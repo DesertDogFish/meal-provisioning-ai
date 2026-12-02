@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
 
@@ -25,7 +25,7 @@
         <maven.compiler.release>21</maven.compiler.release>
         <mapstruct.version>1.6.3</mapstruct.version>
         <jjwt.version>0.13.0</jjwt.version>
-        <springdoc.version>3.2.0</springdoc.version>
+        <springdoc.version>3.2.1</springdoc.version>
         <mockito.version>5.14.2</mockito.version>
         <!-- Явная версия Testcontainers: 1.19.7 иногда отдаёт 502 на Maven Central (битый кэш артефакта) -->
         <testcontainers.version>1.20.4</testcontainers.version>
