@@ -1,8 +1,10 @@
 package com.provision.controller;
 
 import com.provision.dto.PageResponse;
+import com.provision.dto.ingredient.IngredientImportRequest;
 import com.provision.dto.ingredient.IngredientRequest;
 import com.provision.dto.ingredient.IngredientResponse;
+import com.provision.service.IngredientImportService;
 import com.provision.service.IngredientService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +21,19 @@ import java.util.List;
 public class IngredientController {
 
     private final IngredientService ingredientService;
+    private final IngredientImportService ingredientImportService;
+
+    /**
+     * Задача product-nomenclature (п.9): массовый импорт номенклатуры.
+     *
+     * POST, а не PUT: импорт создаёт записи. Ответ — построчный отчёт, чтобы
+     * файл на 400 строк можно было исправить, а не гадать, что не прошло.
+     */
+    @PostMapping("/import")
+    public IngredientImportService.ImportOutcome importIngredients(
+            @RequestBody IngredientImportRequest request) {
+        return ingredientImportService.importIngredients(request);
+    }
 
     @GetMapping
     public List<IngredientResponse> getAllIngredients() {

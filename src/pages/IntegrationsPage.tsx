@@ -23,6 +23,7 @@ import { api } from '../api/client';
 import EmisSettingsTab, { formatFileSize, type IntegrationInfo } from '../components/EmisSettingsTab';
 import SyncLogsTab from '../components/SyncLogsTab';
 import CatalogImportTab from '../components/CatalogImportTab';
+import ProductImportTab from '../components/ProductImportTab';
 import PageHero from '../components/PageHero';
 
 /** Запуск синхронизации в короткой форме SyncLogDto (GET /admin/integrations/sync-logs)
@@ -43,7 +44,7 @@ interface SyncLogEntry {
  * и с client_max_body_size в nginx.conf — полная SDMX-выгрузка весит ~65 МБ. */
 const MAX_UPLOAD_BYTES = 96 * 1024 * 1024;
 
-type IntegrationsTab = 'settings' | 'logs' | 'import';
+type IntegrationsTab = 'settings' | 'logs' | 'import' | 'products';
 
 function parseTab(raw: string | null): IntegrationsTab {
   return raw === 'logs' || raw === 'import' ? raw : 'settings';
@@ -53,6 +54,8 @@ const TABS: Array<{ id: IntegrationsTab; label: string }> = [
   { id: 'settings', label: 'Настройка' },
   { id: 'logs', label: 'Журнал синков' },
   { id: 'import', label: 'Импорт каталога' },
+  // product-nomenclature п.9: массовое заведение номенклатуры из CSV
+  { id: 'products', label: 'Импорт продуктов' },
 ];
 
 export default function IntegrationsPage() {
@@ -338,6 +341,8 @@ export default function IntegrationsPage() {
       {tab === 'logs' && <SyncLogsTab onGoToSettings={() => setTab('settings')} />}
 
       {tab === 'import' && <CatalogImportTab />}
+
+      {tab === 'products' && <ProductImportTab />}
     </div>
   );
 }
