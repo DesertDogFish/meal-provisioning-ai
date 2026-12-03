@@ -7,6 +7,7 @@ import type { UnitOfMeasure } from '../types';
 import CustomSelect from './CustomSelect';
 import { Button } from './Button';
 import { useToast } from './ToastProvider';
+import { errorDetail } from '../utils/apiError';
 
 /** Продукт, созданный (или найденный через check-name) из свободного ввода. */
 export interface CreatedProduct {
@@ -29,11 +30,12 @@ export function useProductCategories(isAdmin: boolean): Array<{ id: string; name
   useEffect(() => {
     if (!isAdmin) return;
     let cancelled = false;
-    api.get<any>('/product-categories')
+    // Задача «убрать any»: форма ответа категорий (Page или массив)
+    api.get<CategoryRow[] | { content?: CategoryRow[] }>('/product-categories')
       .then((res) => {
         if (cancelled) return;
         const list = Array.isArray(res) ? res : (res?.content ?? []);
-        setCategories(list.map((c: any) => ({ id: String(c.id), name: String(c.name ?? '') })));
+        setCategories(list.map((c) => ({ id: String(c.id), name: String(c.name ?? '') })));
       })
       .catch(() => { /* не-админ/офлайн — создание и так недоступно */ });
     return () => { cancelled = true; };
@@ -62,6 +64,15 @@ interface Props {
  * POST /admin/products → продукт автоматически выбирается у хозяина.
  * Не-админу — подсказка «продукты добавляет администратор».
  */
+/**
+ * Категория в ответе `/product-categories`.
+ * Задача «убрать any»: `(c: any)` скрывал опечатки в имени поля категории.
+ */
+interface CategoryRow {
+  id: string | number;
+  name?: string | null;
+}
+
 export default function FreeProductCreate({ query, isAdmin, categories, onCreated, testId = 'create-product' }: Props) {
   const { showError } = useToast();
   const [showCreate, setShowCreate] = useState(false);
@@ -74,7 +85,9 @@ export default function FreeProductCreate({ query, isAdmin, categories, onCreate
     if (!name) return;
     setCreating(true);
     try {
-      const chk = await api.get<any>(
+      // Проверка дубля: {duplicate, existingId} — без типа опечатка в существующем
+      // поле давала бы «создать дубль» вместо «выбрать существующий».
+      const chk = await api.get<{ duplicate?: boolean; existingId?: string | number } | null>(
         `/admin/products/check-name?name=${encodeURIComponent(name)}&unit=${encodeURIComponent(createUnit)}`
       ).catch(() => null);
       let id: string;
@@ -88,14 +101,14 @@ export default function FreeProductCreate({ query, isAdmin, categories, onCreate
           showError('Не выбрана категория для нового продукта');
           return;
         }
-        const created = await api.post<any>('/admin/products', { name, unit: createUnit, categoryId: Number(categoryId) });
+        const created = await api.post<{ id?: string | number }>('/admin/products', { name, unit: createUnit, categoryId: Number(categoryId) });
         if (created?.id == null) throw new Error('Сервер не вернул id продукта');
         id = String(created.id);
       }
       setShowCreate(false);
       onCreated({ id, name, unit: createUnit });
-    } catch (err: any) {
-      showError(err?.detail || err?.message || 'Не удалось завести продукт');
+    } catch (err) {
+      showError(errorDetail(err) ?? 'Не удалось завести продукт');
     } finally {
       setCreating(false);
     }

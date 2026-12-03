@@ -299,7 +299,7 @@ export default function TripDetailPage() {
         const inCatalog = d.recipes.some(r => String(r.id) === globalId);
         const ingredients = mealRow
           ? mealRow.ingredients.map(i => ({ name: i.name, amount: i.amount, unit: i.unit }))
-          : (recipe.ingredients ?? []).map((ri: any) => ({
+          : (recipe.ingredients ?? []).map((ri) => ({
               name: ri.ingredient?.name ?? 'Неизвестный',
               amount: Number(ri.amount),
               unit: ri.ingredient?.unit ?? 'PCS',

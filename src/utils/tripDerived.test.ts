@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 
 import type { TripManualItem } from '../api/tripManualItems';
 import type { Trip, Recipe, Price } from '../types/tripDetail';
+import type { Ingredient } from '../types';
 
 import { deriveTripView, type TripViewInput } from './tripDerived';
 
@@ -220,7 +221,7 @@ describe('deriveTripView — дни, чеклист, готовность, ру�
   it('опции ручных позиций: справочник продуктов, фолбэк — ингредиенты блюд (U40)', () => {
     const fallback = deriveTripView(input());
     expect(fallback.manualProductOptions.map((o: any) => o.id).sort()).toEqual(['i1', 'i2', 'i3']);
-    const products = [{ id: 'i5', name: 'Товар', category: 'Бакалея' }];
+    const products: Ingredient[] = [{ id: 'i5', name: 'Товар', category: 'Бакалея', unit: 'KG', createdAt: '2026-01-01' } as unknown as Ingredient];
     const withProducts = deriveTripView(input({ products }));
     expect(withProducts.manualProductOptions).toEqual(products);
   });

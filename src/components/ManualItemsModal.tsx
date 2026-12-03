@@ -13,6 +13,7 @@ import ProductAddRow from './ProductAddRow';
 import FreeProductCreate, { useProductCategories, normalizeProductName } from './FreeProductCreate';
 import { useToast } from './ToastProvider';
 import { useConfirm } from './ConfirmDialog'; // Fix-6 (п.7)
+import { errorDetail } from '../utils/apiError';
 
 /**
  * U40 (список 26.10) / PLAN R3 (mock+UI-часть): ручные позиции закупки —
@@ -85,8 +86,8 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
       await addManualItem(tripId, { dayId, ingredientId: selected, amount, note: note.trim() || undefined });
       setSelected(''); setAmount(null); setNote('');
       onChanged();
-    } catch (err: any) {
-      showError(err?.detail || 'Не удалось добавить позицию');
+    } catch (err) {
+      showError(errorDetail(err) ?? 'Не удалось добавить позицию');
     } finally {
       setBusy(false);
     }
@@ -103,8 +104,8 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
     try {
       await deleteManualItem(tripId, itemId);
       onChanged();
-    } catch (err: any) {
-      showError(err?.detail || 'Не удалось удалить позицию');
+    } catch (err) {
+      showError(errorDetail(err) ?? 'Не удалось удалить позицию');
     }
   };
 

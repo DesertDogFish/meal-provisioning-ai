@@ -5,6 +5,7 @@ import { Search, X, Link2, Link2Off, AlertTriangle } from 'lucide-react';
 import { api } from '../api/client';
 import type { EmisProduct, UnitOfMeasure } from '../types';
 import { UNIT_LABELS } from '../types';
+import { errorDetail } from '../utils/apiError';
 
 interface EmisLinkPickerProps {
   /** Выбранный код позиции ЕМИСС; '' — продукт не привязан (цену ведёт человек). */
@@ -84,10 +85,10 @@ export function EmisLinkPicker({
       if (my !== seq.current) return; // ответ устарел — уже идёт более новый поиск
       setResults(Array.isArray(data) ? data : []);
       setError(null);
-    } catch (e: any) {
+    } catch (e) {
       if (my !== seq.current) return;
       setResults([]);
-      setError(e?.error?.detail ?? e?.message ?? 'Справочник ЕМИСС недоступен');
+      setError(errorDetail(e) ?? 'Справочник ЕМИСС недоступен');
     } finally {
       if (my === seq.current) setSearching(false);
     }

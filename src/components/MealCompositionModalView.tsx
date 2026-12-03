@@ -24,7 +24,10 @@ import { parseAmount } from './AddMealModal';
 import AmountInput from './AmountInput';
 import { useMealCompositionModal, MEAL_TYPE_LABELS, fmtQty, type DraftState } from './useMealCompositionModal';
 
-export default function MealCompositionModalView({ vm }: { vm: any }) {
+/** Задача «убрать any»: тип vm выводится из хука, а не описывается руками. */
+export type MealCompositionVm = ReturnType<typeof useMealCompositionModal>;
+
+export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm }) {
   const {
     addAmount,
     addAsk,

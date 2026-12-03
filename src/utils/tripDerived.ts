@@ -45,7 +45,8 @@ export interface TripViewInput {
   /** U40: ручные позиции (к дню и к походу) */
   manualItems: TripManualItem[];
   /** U38/U40: справочник продуктов (фасовка/категории), best effort */
-  products: Array<Record<string, unknown> & { id: string }>;
+  /** Задача «убрать any»: справочник продуктов — Ingredient, не произвольный Record. */
+  products: Ingredient[];
   /** Фаза 13: черновики фактических цен из чека (общий стейдж tripStaging) */
   draftOverrides: Record<string, ActualPriceDraft>;
   /** Fix-2 (п.5): soft-disable — глобальные и по-дневные ключи */

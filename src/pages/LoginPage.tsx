@@ -10,6 +10,7 @@ import BrandMark from '../components/BrandMark';
 import seaLogin from '../assets/atmosphere/sea-login.webp';
 import { useOffline } from '../hooks/useOffline';
 import { Button } from '../components/Button';
+import { errorDetail } from '../utils/apiError';
 
 interface AuthResponse {
   accessToken: string;
@@ -117,8 +118,8 @@ export default function LoginPage() {
         await refresh(); // cleanup-п.7: контекст узнаёт пользователя ОДНИМ запросом
         navigate('/trips');
       }
-    } catch (err: any) {
-      setError(err.detail || err.message || 'Ошибка авторизации');
+    } catch (err) {
+      setError(errorDetail(err) ?? 'Ошибка авторизации');
     } finally {
       setLoading(false);
     }

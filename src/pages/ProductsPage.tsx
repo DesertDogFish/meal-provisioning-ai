@@ -15,6 +15,7 @@ import type { ProductCategory, IngredientPrice } from '../types';
 import { recipesWord, productsWord, categoriesWord } from '../utils/text';
 import { Button } from '../components/Button';
 import PageLoader from '../components/PageLoader';
+import { errorDetail } from '../utils/apiError';
 type Product = ProductRow;
 
 /**
@@ -153,8 +154,8 @@ export default function ProductsPage() {
       await api.del(`/admin/products/${product.id}`);
       showSuccess('Продукт удалён');
       await loadData();
-    } catch (error: any) {
-      showError(error.detail || 'Ошибка удаления');
+    } catch (error) {
+      showError(errorDetail(error) ?? 'Ошибка удаления');
     }
   };
 

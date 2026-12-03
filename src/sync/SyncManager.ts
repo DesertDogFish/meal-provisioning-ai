@@ -3,6 +3,7 @@ import { notifyConcurrentModification } from '../api/conflictSignal';
 import { networkMonitor } from './NetworkMonitor';
 import { syncQueue } from './SyncQueue';
 import { getSyncSettings, subscribeSyncSettings } from './syncSettings';
+import { errorStatus } from '../utils/apiError';
 
 /**
  * Риск синка (`tasks/bugs-ui-owner-list.md`, «Риск по синку»): раньше путь
@@ -160,7 +161,7 @@ export class SyncManager {
           await syncQueue.remove(item.id);
           sent++;
         } catch (err) {
-          const status = (err as any)?.status ?? (err as any)?.error?.status;
+          const status = errorStatus(err);
           if (status === 409) notifyConcurrentModification();
           await syncQueue.incrementRetry(item.id, String(err));
         }

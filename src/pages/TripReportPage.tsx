@@ -12,6 +12,7 @@ import { pluralize } from '../utils/pluralize';
 import { mealsWord, mealTypeLabels, daysCountLabel } from '../utils/text'; // cleanup-п.9: лейблы из единого источника
 import { WhoOwesBlock } from '../components/WhoOwesBlock'; // cleanup-п.9: без своего дубля «кто должен»
 import type { Trip } from '../types/tripDetail';
+import { errorDetail } from '../utils/apiError';
 
 /**
  * Plan plans/2026-10-30-mobile-workflow-ux.md (подзадача 7): in-app отчёт
@@ -46,8 +47,8 @@ export default function TripReportPage() {
         if (cancelled) return;
         setTrip(tripData);
         setView(v);
-      } catch (e: any) {
-        if (!cancelled) setError(e?.detail || 'Не удалось загрузить отчёт');
+      } catch (e) {
+        if (!cancelled) setError(errorDetail(e) ?? 'Не удалось загрузить отчёт');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -79,7 +80,7 @@ export default function TripReportPage() {
         return;
       }
       throw new Error('no-share');
-    } catch (e: any) {
+    } catch {
       // Фолбэк: скопировать текст итога (e2e проверяет именно его)
       try {
         await navigator.clipboard.writeText(shareText);

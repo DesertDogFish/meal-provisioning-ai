@@ -37,7 +37,7 @@ export interface TripBundle {
   /** U40: ручные позиции (к дню и к походу) */
   manualItems: TripManualItem[];
   /** U38/U40: справочник продуктов (фасовка/категории); пусто без withProducts */
-  products: any[];
+  products: Ingredient[];
   /** серверные факт-цены (чек, введённый в другой сессии) — фолбэк стейджа */
   serverOverrides: Record<string, ActualPriceDraft>;
 }

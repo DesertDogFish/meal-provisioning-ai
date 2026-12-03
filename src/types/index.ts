@@ -107,6 +107,12 @@ export interface IngredientPrice {
 export interface RecipeIngredient {
   ingredientId: string;
   ingredient?: Ingredient;
+  /**
+   * Задача «убрать any»: бэкенд в некоторых ответах (состав похода) отдаёт имя
+   * продукта плоско, без вложенного `ingredient`. Поле было в коде, но не в типе —
+   * `any` скрывал, что потребитель читает то, чего может не быть.
+   */
+  ingredientName?: string;
   amount: number;
   /** CONTRACT-P1 (PLAN.md, Backlog P1 п.1): id замещаемого продукта (SubstitutionModal) */
   substitutedFrom?: string;

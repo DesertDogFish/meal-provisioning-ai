@@ -22,6 +22,8 @@ import { useToast } from '../components/ToastProvider';
 import { api } from '../api/client';
 // Задача «убрать any»: типизированные вызовы интеграций вместо api.post<any>
 import { connectRosstat, disconnectRosstat, syncRosstatPrices } from '../api/integrations';
+import type { SyncRunResult } from '../api/integrations';
+import { errorDetail, errorStatus } from '../utils/apiError';
 import EmisSettingsTab, { formatFileSize, type IntegrationInfo } from '../components/EmisSettingsTab';
 import SyncLogsTab from '../components/SyncLogsTab';
 import CatalogImportTab from '../components/CatalogImportTab';
@@ -75,16 +77,19 @@ export default function IntegrationsPage() {
   };
 
   // FIX: корректное извлечение детали ошибки из ApiClientError.
-  const extractErrorMessage = (error: any): string =>
-    error?.error?.detail ?? error?.detail ?? error?.message ?? 'Неизвестная ошибка';
+  // Задача «убрать any»: разбор ошибки живёт в utils/apiError (один владелец),
+  // здесь были три локальные копии на .
+  const extractErrorMessage = (error: unknown): string =>
+    errorDetail(error) ?? 'Неизвестная ошибка';
 
   // FIX: ProblemDetail со свойством "type" приходит и при успехе — ошибкой
   // считаем только HTTP 4xx/5xx (у ApiClientError есть error.status).
-  const isFailureEnvelope = (response: any): boolean =>
-    response != null && typeof response === 'object' &&
-    typeof response.status === 'number' && response.status >= 400;
+  const isFailureEnvelope = (response: unknown): boolean => {
+    const status = errorStatus(response);
+    return status != null && status >= 400;
+  };
 
-  const handleApiError = (error: any, fallback: string) => {
+  const handleApiError = (error: unknown, fallback: string) => {
     const msg = extractErrorMessage(error);
     if (/not connected|Provider is not connected/i.test(msg)) {
       showError('Интеграция не подключена — сначала подключите её, чтобы обновлять цены');
@@ -153,7 +158,7 @@ export default function IntegrationsPage() {
         showSuccess('Успешно подключено');
       }
       await loadIntegrations();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to connect:', error);
       handleApiError(error, 'Не удалось подключиться');
     } finally {
@@ -171,7 +176,7 @@ export default function IntegrationsPage() {
         showSuccess('Отключено');
       }
       await loadIntegrations();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to disconnect:', error);
       handleApiError(error, 'Не удалось отключить');
     } finally {
@@ -199,7 +204,7 @@ export default function IntegrationsPage() {
         if (Number.isFinite(numeric)) setWatchedLogId(numeric);
       }
       await loadIntegrations();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to sync prices:', error);
       handleApiError(error, 'Не удалось обновить цены');
       setSyncing(false);
@@ -233,7 +238,7 @@ export default function IntegrationsPage() {
     setUploading(true);
     setFileError(null);
     try {
-      const result = await api.postFile<any>('/admin/integrations/ROSSTAT/upload', selectedFile);
+      const result = await api.postFile<SyncRunResult>('/admin/integrations/ROSSTAT/upload', selectedFile);
       if (isFailureEnvelope(result)) {
         showError(extractErrorMessage(result));
         setUploading(false);
@@ -252,7 +257,7 @@ export default function IntegrationsPage() {
         if (Number.isFinite(numeric)) setWatchedLogId(numeric);
       }
       await loadIntegrations();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to upload snapshot:', error);
       handleApiError(error, 'Не удалось загрузить файл');
       setUploading(false);

@@ -16,6 +16,7 @@ import { mealTypeLabels } from '../utils/text'; // cleanup-п.9
 import { useToast } from './ToastProvider';
 import { Button } from './Button';
 import PageLoader from './PageLoader';
+import { errorDetail } from '../utils/apiError';
 
 /** Черновик импорта в форме StagingRecipeResponse (backend) / mockStaging. */
 export interface StagingRecipe {
@@ -89,9 +90,9 @@ export function CatalogImportTab({ askRejectReason }: CatalogImportTabProps) {
       });
       showSuccess('Блюдо одобрено и добавлено в каталог');
       await loadData();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to approve staging recipe:', err);
-      showError(err?.detail || 'Не удалось одобрить черновик');
+      showError(errorDetail(err) ?? 'Не удалось одобрить черновик');
     }
   };
 
@@ -106,9 +107,9 @@ export function CatalogImportTab({ askRejectReason }: CatalogImportTabProps) {
       await api.post(`/admin/staging/${staging.id}/reject`, { reason });
       showSuccess('Черновик отклонён');
       await loadData();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to reject staging recipe:', err);
-      showError(err?.detail || 'Не удалось отклонить черновик');
+      showError(errorDetail(err) ?? 'Не удалось отклонить черновик');
     }
   };
 

@@ -1,3 +1,9 @@
+/** Минимальная форма плагина @capacitor/network, которой мы пользуемся. */
+interface CapacitorNetwork {
+  getStatus(): Promise<{ connected: boolean }>;
+  addListener(event: string, cb: (status: { connected: boolean }) => void): void;
+}
+
 export class NetworkMonitor {
   private listeners: ((online: boolean) => void)[] = [];
   private online = navigator.onLine;
@@ -9,14 +15,16 @@ export class NetworkMonitor {
   }
 
   private async initCapacitor() {
-    const cap = (window as any).Capacitor;
+    // Задача «убрать any»: Capacitor приходит извне (нативная обёртка), поэтому
+    // описываем только тот узкий кусок, который реально используем.
+    const cap = (window as unknown as { Capacitor?: { Plugins?: { Network?: CapacitorNetwork } } }).Capacitor;
     const Network = cap?.Plugins?.Network;
     if (!Network) return; // web-режим
     try {
       const status = await Network.getStatus();
       this.online = status.connected;
       this.notify(status.connected);
-      Network.addListener('networkStatusChange', (s: any) => {
+      Network.addListener('networkStatusChange', (s: { connected: boolean }) => {
         this.online = s.connected;
         this.notify(s.connected);
       });

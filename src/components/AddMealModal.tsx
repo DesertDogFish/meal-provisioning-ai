@@ -10,6 +10,7 @@ import RecipeSearchSelect from './RecipeSearchSelect';
 import { Button } from './Button';
 import Modal from './Modal';
 import { useToast } from './ToastProvider';
+import { errorDetail } from '../utils/apiError';
 
 /**
  * FORM-meal-composition-spec §2.1 — Модалка A «Добавить приём пищи» (быстрая).
@@ -170,9 +171,9 @@ export default function AddMealModal({
         recipeId: selected.id,
       });
       onAdded(meal, { openComposition: openB });
-    } catch (err: any) {
+    } catch (err) {
       // §2.1: 409/400 показываются пользователю (ProblemDetail-семантика через тост)
-      showError(err?.detail || err?.message || 'Не удалось добавить приём пищи');
+      showError(errorDetail(err) ?? 'Не удалось добавить приём пищи');
     } finally {
       setSubmitting(false);
     }

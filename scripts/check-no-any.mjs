@@ -20,7 +20,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const SCAN_DIR = 'src/api';
+const SCAN_DIR = 'src';
 
 /** Явный `any` в типе (`: any`, `: any[]`) или в приведении (`as any`). */
 const ANY_RE = /(?::\s*any\b|\bas\s+any\b)/;
@@ -30,7 +30,7 @@ const ANY_RE = /(?::\s*any\b|\bas\s+any\b)/;
  * отдельными карточками вместе с DTO, которые проверяют; гейт закрывает
  * продовый код мок-слоя, а не тестовые данные.
  */
-const TEST_FILE_SUFFIX = '.test.ts';
+const TEST_FILE_SUFFIXES = ['.test.ts', '.test.tsx', '.spec.ts', '.spec.tsx'];
 
 /**
  * Известный долг: файл → почему `any` там пока терпится.
@@ -48,15 +48,9 @@ const ALLOWLIST = new Map([
   ['src/api/mockState.ts', 'in-memory состояние мока: типы строк задаются вместе с обработчиками'],
   // --- клиентский API-слой: вне области карточки мок-слоя ---
   ['src/api/client.ts', 'ApiClient вне области карточки; типизируется отдельной карточкой'],
-  ['src/api/products.ts', 'клиент продуктов вне области карточки мок-слоя'],
-  ['src/api/trips.ts', 'клиент походов вне области карточки мок-слоя'],
   ['src/api/tripDetail.ts', 'клиент деталей похода вне области карточки мок-слоя'],
   ['src/api/recipeEditor.ts', 'клиент редактора рецептов вне области карточки мок-слоя'],
   ['src/api/meals.ts', 'клиент приёмов пищи вне области карточки мок-слоя'],
-  ['src/api/syncLogs.ts', 'клиент журнала синка вне области карточки мок-слоя'],
-  ['src/api/integrations.ts', 'клиент интеграций вне области карточки мок-слоя'],
-  ['src/api/freeProduct.ts', 'клиент свободного продукта вне области карточки мок-слоя'],
-  ['src/api/catalog.ts', 'клиент каталога вне области карточки мок-слоя'],
   ['src/api/catalogImport.ts', 'клиент импорта каталога вне области карточки мок-слоя'],
   ['src/api/mode.ts', 'MODE-сьют вне области карточки мок-слоя'],
   ['src/api/modeResolver.ts', 'резолвер режима вне области карточки мок-слоя'],
@@ -122,7 +116,7 @@ for (const file of files) {
   const rel = toRelPath(file);
   const hits = findAny(file);
 
-  if (rel.endsWith(TEST_FILE_SUFFIX)) {
+  if (TEST_FILE_SUFFIXES.some((suf) => rel.endsWith(suf))) {
     testFiles += 1;
     continue;
   }

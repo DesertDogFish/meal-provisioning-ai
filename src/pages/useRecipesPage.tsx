@@ -1,4 +1,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
+
+import { errorDetail } from '../utils/apiError';
+import type { RecipeIngredient, TripSummary } from '../types';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { PackagePlus, Pencil, Plus, Search, Trash2, Utensils, X } from 'lucide-react';
 import { Flame } from 'lucide-react';
@@ -27,11 +30,16 @@ export interface Recipe {
   baseServings: number;
   caloriesPerServing?: number;
   source?: string;
-  ingredients: any[];
+  ingredients: RecipeIngredient[];
 }
 
 // cleanup-п.9: mealTypeLabels — из utils/text (единый источник)
-export function useRecipesPage(): any {
+/**
+ * Задача «убрать any». Тип возвращаемого значения ВЫВОДИТСЯ из самого объекта
+ * (ReturnType), а не описывается руками: ручной интерфейс разъехался бы с
+ * реализацией при первой правке, и вью молча читала бы несуществующее поле.
+ */
+export function useRecipesPage() {
   const { showError, showSuccess } = useToast();
   const { confirm, dialog: confirmDialog } = useConfirm(); // Fix-6 (п.7)
   // U37 (список 26.10): переход из похода «Изменить блюдо в справочнике» ведёт на
@@ -51,7 +59,7 @@ export function useRecipesPage(): any {
   const [selectedRecipe, setSelectedRecipe] = useState<string | null>(null);
   // подзадача 10 (30.10.2026): «В меню» — sheet с выбором похода и дня
   const [menuSheet, setMenuSheet] = useState<Recipe | null>(null);
-  const [menuTrips, setMenuTrips] = useState<any[] | null>(null);
+  const [menuTrips, setMenuTrips] = useState<TripSummary[] | null>(null);
   const [menuTrip, setMenuTrip] = useState<any | null>(null);
   const navigate = useNavigate();
   const [visibleCount, setVisibleCount] = useState(24);
@@ -93,8 +101,8 @@ export function useRecipesPage(): any {
       showSuccess('Рецепт удалён');
       setSelectedRecipe(null);
       await loadRecipes();
-    } catch (err: any) {
-      showError(err?.detail || err?.message || 'Не удалось удалить рецепт');
+    } catch (err) {
+      showError(errorDetail(err) ?? 'Не удалось удалить рецепт');
     }
   };
 
@@ -104,12 +112,12 @@ export function useRecipesPage(): any {
       setError(null);
       const data = await getRecipes();
       setRecipes(data);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to load recipes:', err);
       // ЗАДАЧА 3: тост + сброс устаревшего каталога
       setRecipes([]);
       setError('Не удалось загрузить рецепты');
-      showError(err?.detail || 'Не удалось загрузить рецепты');
+      showError(errorDetail(err) ?? 'Не удалось загрузить рецепты');
     } finally {
       setLoading(false);
     }
@@ -127,7 +135,7 @@ export function useRecipesPage(): any {
     const base = editId.includes('::t') ? editId.split('::t')[0] : editId;
     const target = recipes.find(r => String(r.id) === editId)
       ?? recipes.find(r => String(r.id) === base)
-      ?? recipes.find(r => String((r as any).snapshotOf ?? '') === editId);
+      ?? recipes.find(r => String((r as { snapshotOf?: string }).snapshotOf ?? '') === editId);
     dropParam('edit');
     if (target) openEdit(target);
     else showError('Блюдо для редактирования не найдено в каталоге');
@@ -143,7 +151,7 @@ export function useRecipesPage(): any {
     const base = viewId.includes('::t') ? viewId.split('::t')[0] : viewId;
     const target = recipes.find(r => String(r.id) === viewId)
       ?? recipes.find(r => String(r.id) === base)
-      ?? recipes.find(r => String((r as any).snapshotOf ?? '') === viewId);
+      ?? recipes.find(r => String((r as { snapshotOf?: string }).snapshotOf ?? '') === viewId);
     dropParam('view');
     if (target) setSelectedRecipe(target.id);
     else showError('Блюдо не найдено в каталоге');
@@ -194,7 +202,7 @@ export function useRecipesPage(): any {
 
       // navigation-п.6: фильтр по ингредиенту (id продукта)
       if (filterIngredient) {
-        const hit = (r.ingredients ?? []).some((ri: any) =>
+        const hit = (r.ingredients ?? []).some((ri) =>
           String(ri.ingredientId ?? ri.ingredient?.id ?? '') === String(filterIngredient));
         if (!hit) return false;
       }
@@ -210,7 +218,7 @@ export function useRecipesPage(): any {
   const filterIngredientName = useMemo(() => {
     if (!filterIngredient) return null;
     for (const r of recipes) {
-      for (const ri of (r.ingredients ?? []) as any[]) {
+      for (const ri of (r.ingredients ?? [])) {
         if (String(ri.ingredientId ?? ri.ingredient?.id ?? '') === String(filterIngredient)) {
           return ri.ingredient?.name ?? ri.ingredientName ?? 'продукт';
         }

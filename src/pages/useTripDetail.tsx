@@ -29,6 +29,7 @@ import type { AddMealDayContext } from '../components/AddMealModal';
 import type { MealType } from '../types';
 import type { ActualAmount } from '../utils/checkUnits';
 import type { Trip, Recipe, Price, TabType, ShoppingSortField } from '../types/tripDetail';
+import type { Ingredient } from '../types';
 
 export function useTripDetail() {
   const { showError, showSuccess } = useToast();
@@ -165,7 +166,8 @@ export function useTripDetail() {
   // чекбокс-чеклист «куплено» в рамках сессии (U38). =====
   const [tripEdits, setTripEdits] = useState<TripIngredientEdit[]>([]);
   const [manualItems, setManualItems] = useState<TripManualItem[]>([]);
-  const [products, setProducts] = useState<Array<Record<string, unknown> & { id: string }>>([]);
+  // Задача «убрать any»: продукты — это Ingredient, а не Record<string, unknown>.
+  const [products, setProducts] = useState<Ingredient[]>([]);
   const [sortSpec, setSortSpec] = useState<{ field: ShoppingSortField; dir: SortDir }>({ field: 'ingredientName', dir: 'asc' });
   const [manualCtx, setManualCtx] = useState<{ dayId: string | null; dayLabel?: string } | null>(null);
 

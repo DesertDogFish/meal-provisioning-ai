@@ -62,7 +62,8 @@ export interface TripMeal {
   tripDayId: string;
   mealType: MealType;
   recipeId: string;
-  recipe?: any;
+  /** Задача «убрать any»: тип рецепта уже определён ниже в этом же файле. */
+  recipe?: Pick<Recipe, 'id' | 'name' | 'mealType' | 'instructions' | 'description'>;
   peopleOverride?: number;
   sortOrder: number;
 }
@@ -80,7 +81,8 @@ export interface Recipe {
    */
   instructions?: string | null;
   description?: string | null;
-  ingredients: any[];
+  /** Состав: имена/количества из API рецепта (V41) */
+  ingredients: Array<{ingredientId?: string | number; ingredient?: {id?: string; name?: string; unit?: string} | null; ingredientName?: string; amount?: number; unit?: string}>;
 }
 
 export interface Price {

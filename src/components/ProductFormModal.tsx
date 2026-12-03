@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { X } from 'lucide-react';
 
 import { api } from '../api/client';
+import type { ProductNameCheck } from '../api/productTypes';
 import type { UnitOfMeasure, ProductCategory, IngredientPrice } from '../types';
 import { humanizeUnit, recipesWord, productsWord, categoriesWord } from '../utils/text';
 
@@ -12,6 +13,7 @@ import CustomSelect from './CustomSelect';
 import { DatePicker } from './DatePicker';
 import { EmisLinkPicker } from './EmisLinkPicker';
 import { Button } from './Button';
+import { errorDetail, toApiError } from '../utils/apiError';
 
 export interface ProductFormModalProduct {
   id?: string | number;
@@ -86,7 +88,7 @@ export default function ProductFormModal(props: ProductFormModalProps) {
     if (!code) { setEmisPriceSeries([]); return; }
     let cancelled = false;
     api.get(`/admin/emis/products/${code}/prices`)
-      .then((data: any) => { if (!cancelled) setEmisPriceSeries(Array.isArray(data) ? data : []); })
+      .then((data: unknown) => { if (!cancelled) setEmisPriceSeries(Array.isArray(data) ? data : []); })
       .catch(() => { if (!cancelled) setEmisPriceSeries([]); });
     return () => { cancelled = true; };
   }, [formEmisCode]);
@@ -128,7 +130,7 @@ export default function ProductFormModal(props: ProductFormModalProps) {
       return;
     }
     try {
-      const response = await api.get<any>(
+      const response = await api.get<ProductNameCheck>(
         `/admin/products/check-name?name=${encodeURIComponent(name)}&unit=${unit}`
       );
       if (seq !== dupCheckSeq.current) return;
@@ -214,8 +216,8 @@ export default function ProductFormModal(props: ProductFormModalProps) {
               effectiveFrom: formPriceDate || new Date().toISOString().slice(0, 10),
             });
             showSuccess('Цена установлена');
-          } catch (priceErr: any) {
-            showError(priceErr?.error?.detail || priceErr?.detail || 'Продукт сохранён, но цену установить не удалось');
+          } catch (priceErr) {
+            showError(errorDetail(priceErr) ?? 'Продукт сохранён, но цену установить не удалось');
           }
         }
       }
@@ -223,12 +225,15 @@ export default function ProductFormModal(props: ProductFormModalProps) {
       const cb = props.onSaved ?? props.onSave ?? props.onSubmitted;
       if (cb) await cb();
       handleClose();
-    } catch (error: any) {
-      const raw = String(error?.message ?? '') + ' ' + String(error?.error?.detail ?? error?.detail ?? '');
+    } catch (error) {
+      // Сужение через общий хелпер: без него приходилось писать String(error?.message)
+      // на any, и опечатка в поле молча давала пустую строку.
+      const e = toApiError(error);
+      const raw = `${e.message ?? ''} ${e.detail ?? ''}`;
       if (raw.includes('DUPLICATE_PRODUCT') || /already exists/i.test(raw)) {
         showError('Продукт с таким названием и единицей измерения уже существует.');
       } else {
-        showError(error?.error?.detail || error?.detail || error?.message || 'Ошибка сохранения');
+        showError(errorDetail(error) ?? 'Ошибка сохранения');
       }
     }
   };

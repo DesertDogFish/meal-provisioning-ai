@@ -22,7 +22,14 @@ import PageLoader from '../components/PageLoader';
 
 import { useRecipesPage, type Recipe } from './useRecipesPage';
 
-export default function RecipesPageView({ vm }: { vm: any }) {
+/**
+ * Задача «убрать any»: тип vm ВЫВОДИТСЯ из хука (ReturnType<typeof useRecipesPage>).
+ * Ручной интерфейс разъехался бы с реализацией при первой правке хука — и вью
+ * молча читала бы несуществующее поле вместо ошибки компиляции.
+ */
+export type RecipesPageVm = ReturnType<typeof useRecipesPage>;
+
+export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
   const {
     categories,
     counts,
@@ -252,7 +259,8 @@ export default function RecipesPageView({ vm }: { vm: any }) {
                       первые два названия + «+N», полный список в title. */}
                   {(() => {
                     const names = (recipe.ingredients ?? [])
-                      .map((ri: any) => ri.ingredient?.name ?? ri.ingredientName)
+                      .map((ri) => (ri.ingredient as { name?: string } | undefined)?.name
+                        ?? (ri as { ingredientName?: string }).ingredientName)
                       .filter((n: unknown): n is string => Boolean(n));
                     // Fix-5 (п.20): составов до 10 — показываем ВСЕ сразу,
                     // больше — первые два и «+N» (полный список в title)
@@ -361,7 +369,7 @@ export default function RecipesPageView({ vm }: { vm: any }) {
           )}
           {menuTrip && (
             <div role="list">
-              {(menuTrip.days ?? []).map((d: any, i: number) => (
+              {(menuTrip.days ?? []).map((d, i: number) => (
                 <button key={d.id} type="button" role="listitem" className="sheet-option" data-testid={`menu-sheet-day-${d.id}`}
                         onClick={() => {
                           const dayId = String(d.id);

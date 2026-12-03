@@ -7,6 +7,8 @@ import {
 } from '../api/client';
 import { formatRub, categoryName } from '../utils/format'; // Release-1.0: единый формат чисел
 import type { CompositionItem, CompositionPutRequest, CompositionResponse } from '../api/client';
+import type { CreatedProduct, ProductNameCheck } from '../api/productTypes';
+import { errorDetail, toApiError } from '../utils/apiError';
 import type { Ingredient, MealType, UnitOfMeasure } from '../types';
 import { loadActualPrices, loadBought, loadActualQty, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from '../utils/tripStaging'; // transparency-п.3 + KB-15
 import { pluralize } from '../utils/pluralize';
@@ -65,7 +67,11 @@ interface ProductCategoryRow {
   name?: string | null;
 }
 
-export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClose, onSaved, onEditCatalogRecipe }: Props): any {
+/**
+ * Возвращаемое значение ВЫВОДИТСЯ из объекта (см. возврат в конце функции),
+ * а не объявляется как any: иначе вью молча читала бы несуществующее поле.
+ */
+export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClose, onSaved, onEditCatalogRecipe }: Props) {
   const { showError } = useToast();
   const { confirm, dialog: confirmDialog } = useConfirm(); // Fix-6 (п.7)
   const [server, setServer] = useState<CompositionResponse | null>(null);
@@ -96,8 +102,8 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       setDrafts({});
       setExtraRows([]);
       setSubstitutes([]);
-    } catch (err: any) {
-      setLoadError(err?.detail || 'Не удалось загрузить состав приёма');
+    } catch (err) {
+      setLoadError(errorDetail(err) ?? 'Не удалось загрузить состав приёма');
     } finally {
       setLoading(false);
     }
@@ -350,7 +356,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     }
     for (const row of freeRows) {
       try {
-        const chk = await api.get<any>(
+        const chk = await api.get<ProductNameCheck>(
           `/admin/products/check-name?name=${encodeURIComponent(row.name)}&unit=${encodeURIComponent(row.unit)}`
         );
         if (chk?.duplicate && chk?.existingId != null) {
@@ -372,17 +378,17 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
           });
           return null;
         }
-        const created = await api.post<any>('/admin/products', {
+        const created = await api.post<CreatedProduct>('/admin/products', {
           name: row.name, unit: row.unit, categoryId: Number(categoryId),
         });
         if (created?.id == null) throw { status: 500, detail: 'Сервер не вернул id созданного продукта' };
         idMap.set(row.ingredientId, String(created.id));
-      } catch (err: any) {
-        const e = err?.error ?? err;
+      } catch (err) {
+        const e = toApiError(err);
         setSaveProblem({
-          status: e?.status ?? 500,
-          title: e?.title ?? `Не удалось завести продукт «${row.name}» в справочнике`,
-          detail: e?.detail ?? e?.message ?? String(err),
+          status: e.status ?? 500,
+          title: e.title ?? `Не удалось завести продукт «${row.name}» в справочнике`,
+          detail: errorDetail(err) ?? String(err),
           type: e?.type ?? 'about:blank',
         });
         return null;
@@ -442,12 +448,12 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       setExtraRows([]);
       setSubstitutes([]);
       onSaved?.(); // refetch summary (T6-пайплайн)
-    } catch (err: any) {
-      const e = err?.error ?? err;
+    } catch (err) {
+      const e = toApiError(err);
       setSaveProblem({
-        status: e?.status ?? 500,
-        title: e?.title ?? 'Не удалось сохранить состав',
-        detail: e?.detail ?? e?.message,
+        status: e.status ?? 500,
+        title: e.title ?? 'Не удалось сохранить состав',
+        detail: errorDetail(err) ?? 'Ошибка сохранения',
         type: e?.type ?? 'about:blank',
       });
     } finally {
