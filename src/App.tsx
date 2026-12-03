@@ -30,6 +30,8 @@ const RecipesPage = lazy(() => import('./pages/RecipesPage'));
 // V41 (recipe-instructions-ui, п.8): экран «Готовим» — крупный текст рецепта.
 const RecipeCookPage = lazy(() => import('./pages/RecipeCookPage'));
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage'));
+// recipe-ingredient-resolution: экран «Разобрать» (сопоставление названий с продуктами)
+const ResolutionPage = lazy(() => import('./pages/ResolutionPage'));
 const ProductsPage = lazy(() => import('./pages/ProductsPage'));
 
 function App() {
@@ -111,6 +113,14 @@ function App() {
           <Route path="/integrations" element={
             <ProtectedRoute adminOnly>
               <Layout><IntegrationsPage /></Layout>
+            </ProtectedRoute>
+          } />
+          {/* recipe-ingredient-resolution (п.5): единый экран «Разобрать» —
+              все нерешённые названия ингредиентов со всех рецептов.
+              Только ADMIN: работает с глобальным каталогом продуктов. */}
+          <Route path="/resolution" element={
+            <ProtectedRoute adminOnly>
+              <Layout><ResolutionPage /></Layout>
             </ProtectedRoute>
           } />
           {/* cleanup-п.3: журнал синков — таб раздела «Интеграции»; роут

@@ -1,0 +1,248 @@
+package com.provision.service.ingredient;
+
+import com.provision.entity.Ingredient;
+import com.provision.entity.IngredientMapping;
+import com.provision.entity.Recipe;
+import com.provision.entity.RecipeIngredient;
+import com.provision.entity.UnitOfMeasure;
+import com.provision.repository.IngredientMappingRepository;
+import com.provision.repository.IngredientRepository;
+import com.provision.repository.RecipeRepository;
+import com.provision.service.ingredient.IngredientMatcher.MatchResult;
+import com.provision.service.ingredient.IngredientMatcher.Status;
+import com.provision.service.ingredient.IngredientPhraseParser.ParsedPhrase;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Задача recipe-ingredient-resolution, подзадачи 4, 8, 9.
+ *
+ * Прогон разбора: берёт строки состава всех рецептов, парсит «имя как написано»
+ * и матчит на продукты. Результат — единый список нерешённых, сгруппированный
+ * ПО НАЗВАНИЮ (одно «молоко» из 20 рецептов — одна карточка, а не 20).
+ *
+ * <b>Ничего не создаётся молча</b> (решение владельца): этот сервис только
+ * классифицирует и предлагает. Создание продукта — отдельное явное действие
+ * человека на экране «Разобрать» (см. {@link #applyResolution}).
+ *
+ * <b>Идемпотентность:</b> повторный прогон не плодит записи — точные совпадения
+ * пишутся в кэш через upsert (unique source+name_norm), фаззи и нерешённые
+ * пересчитываются на чтение.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class RecipeResolutionService {
+
+    private final RecipeRepository recipeRepository;
+    private final IngredientRepository ingredientRepository;
+    private final IngredientMappingRepository mappingRepository;
+    private final IngredientPhraseParser parser;
+    private final IngredientMatcher matcher;
+
+    // ---------- модели для UI ----------
+
+    /** Одна строка-упоминание: где встретилось. */
+    public record Occurrence(
+            Long recipeId,
+            String recipeName,
+            String raw,
+            BigDecimal amount
+    ) {}
+
+    /**
+     * Карточка экрана «Разобрать»: одно название и все его упоминания.
+     */
+    public record ResolutionItem(
+            String nameNorm,
+            String displayName,
+            List<Occurrence> occurrences,
+            int usageCount,
+            Status status,
+            Long suggestedIngredientId,
+            String suggestedIngredientName,
+            String suggestedUnit,
+            BigDecimal suggestedAmount,
+            double confidence,
+            String vagueness
+    ) {}
+
+    /** Сводка прогона: метрики «решено N из M». */
+    public record ResolutionSummary(
+            int total,
+            int resolved,
+            int suggested,
+            int unresolved,
+            int percentResolved
+    ) {}
+
+    public record ResolutionReport(ResolutionSummary summary, List<ResolutionItem> items) {}
+
+    // ---------- прогон ----------
+
+    /**
+     * Полный прогон разбора по всем рецептам.
+     *
+     * @param writeCache писать ли точные совпадения в кэш маппинга
+     */
+    @Transactional
+    public ResolutionReport run(boolean writeCache) {
+        List<Recipe> recipes = recipeRepository.findAllWithIngredients();
+        // findAllOrderByname уже фильтрует trip_id IS NULL — берём только глобальный каталог
+        List<Ingredient> pool = ingredientRepository.findAllOrderByname();
+
+        // группируем по нормализованному имени: одно «молоко» = одна карточка
+        Map<String, List<Occurrence>> byName = new LinkedHashMap<>();
+        Map<String, ParsedPhrase> sample = new LinkedHashMap<>();
+
+        for (Recipe recipe : recipes) {
+            for (RecipeIngredient ri : recipe.getIngredients()) {
+                Ingredient ing = ri.getIngredient();
+                String rawName = ing != null && ing.getName() != null ? ing.getName() : "";
+                ParsedPhrase parsed = parser.parse(rawName);
+                String key = parsed.nameNorm().isEmpty()
+                        ? rawName.toLowerCase().strip()
+                        : parsed.nameNorm();
+                if (key.isEmpty()) continue;
+
+                byName.computeIfAbsent(key, k -> new ArrayList<>())
+                        .add(new Occurrence(recipe.getId(), recipe.getName(), rawName, ri.getAmount()));
+                // для матчинга используем единицу продукта, а не «как написано»:
+                // в базе хранится уже нормализованная единица (KG/L/PCS/PACK)
+                sample.putIfAbsent(key, parsed);
+            }
+        }
+
+        List<ResolutionItem> items = new ArrayList<>();
+        int resolved = 0, suggested = 0, unresolved = 0;
+
+        for (Map.Entry<String, List<Occurrence>> e : byName.entrySet()) {
+            String key = e.getKey();
+            List<Occurrence> occ = e.getValue();
+            ParsedPhrase parsed = sample.get(key);
+
+            // Кэш: если это имя уже сопоставлено раньше — берём решение оттуда
+            var cached = mappingRepository.findBySourceAndNameNorm(IngredientMapping.Source.RECIPE_TEXT, key);
+            MatchResult result;
+            if (cached.isPresent()) {
+                Ingredient ing = cached.get().getIngredient();
+                result = new MatchResult(Status.RESOLVED, ing,
+                        parsed.amount() == null ? BigDecimal.ZERO : parsed.amount(),
+                        cached.get().getConfidence().doubleValue());
+            } else {
+                result = matcher.match(parsed, pool);
+            }
+
+            switch (result.status()) {
+                case RESOLVED -> resolved++;
+                case SUGGESTED -> suggested++;
+                case UNRESOLVED -> unresolved++;
+            }
+
+            // Точное совпадение фиксируем в кэш, чтобы следующий прогон был мгновенным
+            if (writeCache && result.status() == Status.RESOLVED && cached.isEmpty()
+                    && result.ingredient() != null) {
+                saveMapping(key, occ.get(0).raw(), result.ingredient(), result.confidence());
+            }
+
+            items.add(new ResolutionItem(
+                    key,
+                    occ.get(0).raw(),
+                    occ,
+                    occ.size(),
+                    result.status(),
+                    result.ingredient() != null ? result.ingredient().getId() : null,
+                    result.ingredient() != null ? result.ingredient().getName() : null,
+                    result.ingredient() != null ? String.valueOf(result.ingredient().getUnit()) : null,
+                    result.amount(),
+                    result.confidence(),
+                    parsed.vagueness().name()
+            ));
+        }
+
+        // Сортировка: сначала то, что требует человека (в очереди — по частоте),
+        // затем уже решённое. Так экран сразу показывает главное.
+        items.sort(Comparator
+                .comparingInt((ResolutionItem i) -> switch (i.status()) {
+                    case UNRESOLVED -> 0;
+                    case SUGGESTED -> 1;
+                    case RESOLVED -> 2;
+                })
+                .thenComparing(Comparator.comparingInt(ResolutionItem::usageCount).reversed())
+                .thenComparing(ResolutionItem::displayName));
+
+        int total = items.size();
+        int percent = total == 0 ? 100 : Math.round(resolved * 100f / total);
+        return new ResolutionReport(
+                new ResolutionSummary(total, resolved, suggested, unresolved, percent),
+                items);
+    }
+
+    /** Только сводка — для бейджа в меню (без тяжёлого списка). */
+    @Transactional(readOnly = true)
+    public ResolutionSummary summary() {
+        ResolutionReport r = run(false);
+        return r.summary();
+    }
+
+    /**
+     * Применить решение человека: связать внешнее имя с продуктом.
+     * Источник — MANUAL: ручное решение не перетирается автоматикой.
+     */
+    @Transactional
+    public IngredientMapping applyResolution(String externalName, String nameNorm,
+                                             Long ingredientId, IngredientMapping.Source source) {
+        Ingredient ingredient = ingredientRepository.findById(ingredientId)
+                .orElseThrow(() -> new com.provision.exception.NotFoundException(
+                        "Ingredient not found with id: " + ingredientId));
+        String norm = (nameNorm == null || nameNorm.isBlank())
+                ? IngredientPhraseParser.normalizeName(externalName)
+                : nameNorm;
+        return saveMapping(norm, externalName, ingredient, 1.0,
+                source == null ? IngredientMapping.Source.MANUAL : source);
+    }
+
+    /** Пометить строку как «не заводить» — кэшем не управляется, только отчётом. */
+    @Transactional(readOnly = true)
+    public int ignoredCount() {
+        // Пока игнорированные не хранятся отдельной таблицей: решение владельца —
+        // «делать по одной задаче», а таблица ignored тут не нужна. Метод-заглушка
+        // держит контракт сводки, чтобы UI не менялся при добавлении хранения.
+        return 0;
+    }
+
+    private IngredientMapping saveMapping(String nameNorm, String externalName,
+                                          Ingredient ingredient, double confidence) {
+        return saveMapping(nameNorm, externalName, ingredient, confidence,
+                IngredientMapping.Source.RECIPE_TEXT);
+    }
+
+    private IngredientMapping saveMapping(String nameNorm, String externalName,
+                                          Ingredient ingredient, double confidence,
+                                          IngredientMapping.Source source) {
+        var existing = mappingRepository.findBySourceAndNameNorm(source, nameNorm);
+        IngredientMapping m = existing.orElseGet(() -> IngredientMapping.builder()
+                .source(source)
+                .nameNorm(nameNorm)
+                .externalName(externalName)
+                .build());
+        m.setIngredient(ingredient);
+        m.setExternalName(externalName);
+        m.setConfidence(BigDecimal.valueOf(confidence).setScale(2, java.math.RoundingMode.HALF_UP));
+        return mappingRepository.save(m);
+    }
+
+    /** Единица продукта как текст (для предзаполнения формы создания). */
+    public static String unitLabel(UnitOfMeasure unit) {
+        return unit == null ? "" : unit.name();
+    }
+}

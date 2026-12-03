@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { ChevronUp, LogOut, Mountain, Package, RefreshCw, UtensilsCrossed } from 'lucide-react';
+import { ChevronUp, ListChecks, LogOut, Mountain, Package, RefreshCw, UtensilsCrossed } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 
 import ApiModeBadge from './ApiModeBadge';
@@ -150,6 +150,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       // cleanup-п.3 (31.10.2026): «Журнал синков» — таб раздела «Интеграции»
       // (/integrations?tab=logs), отдельный пункт сайдбара убран (дубль витрины).
       { to: '/integrations', label: 'Интеграции', icon: <RefreshCw size={20} /> },
+      // recipe-ingredient-resolution: единый экран «Разобрать» — нерешённые
+      // названия ингредиентов со всех рецептов, с группировкой по названию.
+      { to: '/resolution', label: 'Разобрать', icon: <ListChecks size={20} /> },
     ] : []),
   ];
 
