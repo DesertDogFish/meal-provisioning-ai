@@ -94,6 +94,13 @@ public class TripCatalogSnapshotService {
                 .cookMinutes(full.getCookMinutes())
                 .baseServings(full.getBaseServings())
                 .caloriesPerServing(full.getCaloriesPerServing())
+                // V41 (recipe-instructions-ui п.4): ГЛАВНЫЙ риск задачи — если не
+                // скопировать текст в снепшот, рецепты пропадут во всех походах,
+                // созданных после миграции. Состав заморожен, а текст владелец
+                // разрешил редактировать в походе — поэтому он копируется, но
+                // потом у снепшота может меняться независимо от каталога.
+                .description(full.getDescription())
+                .instructions(full.getInstructions())
                 .source(full.getSource())
                 .tripId(trip.getId())
                 .snapshotOf(full.getId())

@@ -312,6 +312,13 @@ export default function TripDetailPage() {
             catalogRecipeId={inCatalog ? globalId : null}
             onClose={() => d.setViewRecipeId(null)}
             onOpenInCatalog={inCatalog ? () => navigate(`/recipes?view=${globalId}`) : undefined}
+            // V41 (recipe-instructions-ui, п.8): «открыть рецепт полностью» —
+            // экран «Готовим» с крупным текстом и Wake Lock. Порции передаём,
+            // чтобы состав на кухне совпадал с тем, на сколько людей готовят.
+            onOpenCook={recipe.instructions ? () => navigate(
+              `/recipes/${encodeURIComponent(String(recipe.id))}/cook` +
+              (mealRow?.servings ? `?servings=${mealRow.servings}` : '')
+            ) : undefined}
           />
         );
       })()}

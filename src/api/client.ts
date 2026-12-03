@@ -240,6 +240,16 @@ export async function getRecipes(search?: string): Promise<Recipe[]> {
 }
 
 /**
+ * Задача recipe-instructions-ui (п.8): одно блюдо по id — для экрана «Готовим»
+ * (`/recipes/:id/cook`). Нормализация та же, что у списка: без неё плоские DTO
+ * дают «Неизвестный» и единицу «шт» по умолчанию.
+ */
+export async function getRecipe(id: string | number): Promise<Recipe> {
+  const data = await api.get<Recipe>(`/recipes/${id}`);
+  return normalizeRecipe(data);
+}
+
+/**
  * Release-1.0 (UI-consistency): trip-scoped копии блюд (V20) — та же нормализация,
  * что и GET /recipes. Использовать вместо api.get(`/trips/${id}/recipes`):
  * без неё плоские DTO снапшотов дают «Unknown» и единицу «шт» по умолчанию.

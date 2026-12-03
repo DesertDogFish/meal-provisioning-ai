@@ -15,6 +15,10 @@ export interface EditableRecipe {
   category?: string;
   cookMinutes?: number;
   baseServings: number;
+  // V41 (recipe-instructions-ui): текст рецепта одним блоком + описание.
+  // null/undefined = «не заполнено».
+  instructions?: string | null;
+  description?: string | null;
   ingredients: Array<{
     ingredientId: string | number;
     amount: number;

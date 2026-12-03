@@ -425,6 +425,18 @@ export function handleRecipesImpl(
     return recipes.filter(r => isGlobalRecipe(r)).filter(hit).map(r => srv.recipeToResponse(r));
   }
 
+  // GET /recipes/:id — одно блюдо (V41, экран «Готовим» /recipes/:id/cook).
+  // Ищем и среди снепшотов похода: экран может открываться и для копии (id вида
+  // `rec1::trip1`), поэтому фильтр isGlobalRecipe здесь НЕ применяем.
+  if (method === 'GET' && /^\/recipes\/[^/]+$/.test(url.pathname)) {
+    const id = decodeURIComponent(url.pathname.split('/')[2]);
+    const rec = recipes.find(r => String(r.id) === id);
+    if (!rec) {
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Recipe ${id} not found` });
+    }
+    return srv.recipeToResponse(rec);
+  }
+
   // PUT /admin/recipes/:id — правка состава блюда прямо из окна добавления
   // приёма пищи (замена/добавление продукта). В mock роль не проверяем.
   if (method === 'PUT' && url.pathname.startsWith('/admin/recipes/')) {
@@ -447,6 +459,11 @@ export function handleRecipesImpl(
       name: body?.name ?? recipes[idx].name,
       mealType: body?.mealType ?? recipes[idx].mealType,
       baseServings: body?.baseServings ?? recipes[idx].baseServings,
+      // V41 (recipe-instructions-ui): текст рецепта и описание — паритет с бэкендом.
+      // `?? undefined` не годится: null — валидное значение «стереть текст», поэтому
+      // отличаем «поле не передали» (undefined) от «передали null».
+      ...(body?.description !== undefined ? { description: body.description } : {}),
+      ...(body?.instructions !== undefined ? { instructions: body.instructions } : {}),
       ingredients: items.map(it => ({
         ingredientId: String(it.ingredientId),
         amount: Number(it.amount),
@@ -492,6 +509,9 @@ export function handleRecipesImpl(
       cookMinutes: body?.cookMinutes ?? 0,
       baseServings,
       caloriesPerServing: body?.caloriesPerServing ?? undefined,
+      // V41: текст рецепта одним блоком (переводы строк значимы) + описание
+      description: body?.description ?? null,
+      instructions: body?.instructions ?? null,
       source: 'MANUAL',
       ingredients: items.map(it => ({
         ingredientId: String(it.ingredientId),

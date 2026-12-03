@@ -73,6 +73,13 @@ export interface Recipe {
   mealType: MealType;
   baseServings: number;
   caloriesPerServing?: number;
+  /**
+   * V41 (recipe-instructions-ui): текст рецепта одним блоком (переводы строк
+   * значимы) и короткое описание. null/undefined = «не заполнено».
+   * У снепшота похода текст редактируем — осознанное отступление от V20.
+   */
+  instructions?: string | null;
+  description?: string | null;
   ingredients: any[];
 }
 

@@ -30,10 +30,41 @@ public record RecipeRequest(
     // CR-1: caloriesPerServing deprecated, считается из продуктов
     // @Deprecated
     Integer caloriesPerServing,
-    
+
+    // Задача recipe-instructions-ui (п.3): короткое описание блюда. null допустим.
+    @Size(max = 2000)
+    String description,
+
+    // Текст рецепта одним блоком (не шаги). null допустим — «рецепт не заполнен».
+    // 20000 символов ≈ 60–80 шагов подробного рецепта с запасом; предел защищает
+    // от случайной вставки мегабайта текста в TEXT-колонку.
+    @Size(max = 20000)
+    String instructions,
+
     @NotEmpty @Valid
     List<RecipeIngredientItem> ingredients
 ) {
+    /**
+     * Совместимый конструктор без текста рецепта (V41).
+     *
+     * Поля {@code description}/{@code instructions} добавлены в контракт, но для
+     * большинства существующих вызовов (тесты, seed-скрипты, старые клиенты)
+     * текст не нужен. Компактный конструктор сохраняет прежний вид вызова
+     * {@code new RecipeRequest(name, mealType, ...)} и не заставляет править
+     * десятки мест ради двух необязательных полей.
+     */
+    public RecipeRequest(
+            String name,
+            com.provision.entity.MealType mealType,
+            String category,
+            Integer cookMinutes,
+            Integer baseServings,
+            Integer caloriesPerServing,
+            List<RecipeIngredientItem> ingredients) {
+        this(name, mealType, category, cookMinutes, baseServings, caloriesPerServing,
+                null, null, ingredients);
+    }
+
     public record RecipeIngredientItem(
         @NotNull
         Long ingredientId,

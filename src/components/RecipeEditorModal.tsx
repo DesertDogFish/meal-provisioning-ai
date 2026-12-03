@@ -40,6 +40,10 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
   const [baseServings, setBaseServings] = useState<string>(
     recipe?.baseServings != null ? String(recipe.baseServings) : '1'
   );
+  // V41 (recipe-instructions-ui, подзадача 6): текст рецепта ОДНИМ блоком,
+  // без разбивки на шаги — решение владельца. Переводы строк значимы.
+  const [instructions, setInstructions] = useState(recipe?.instructions ?? '');
+  const [description, setDescription] = useState(recipe?.description ?? '');
   const [rows, setRows] = useState<Row[]>(() =>
     (recipe?.ingredients ?? []).map(ri => ({
       key: rowSeq++,
@@ -142,6 +146,10 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
       category: category.trim() || undefined,
       cookMinutes: cook,
       baseServings: servings,
+      // V41: пустая строка → null («не заполнено»), чтобы UI показал заглушку,
+      // а не пустой блок. Переводы строк сохраняются как есть.
+      description: description.trim() ? description : null,
+      instructions: instructions.trim() ? instructions : null,
       ingredients: meaningful.map(r => ({
         ingredientId: r.ingredientId as string | number,
         amount: parseAmount(r.amount) as number,
@@ -310,6 +318,44 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
                 style={inputStyle}
               />
             </div>
+          </div>
+          {/* V41 (recipe-instructions-ui, п.6): описание и текст рецепта одним блоком.
+              Многострочное поле — потому что переводы строк и есть структура рецепта;
+              отдельной таблицы шагов сознательно нет (решение владельца 03.12.2026). */}
+          <div>
+            <label className="block text-sm mb-1" style={{ color: 'var(--muted)' }} htmlFor="recipe-description">
+              Описание (необязательно)
+            </label>
+            <input
+              id="recipe-description"
+              type="text"
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              placeholder="Короткая заметка о блюде"
+              maxLength={2000}
+              className="w-full px-3 py-2.5 rounded-lg outline-none"
+              style={inputStyle}
+              data-testid="recipe-description-input"
+            />
+          </div>
+          <div>
+            <label className="block text-sm mb-1" style={{ color: 'var(--muted)' }} htmlFor="recipe-instructions">
+              Рецепт (необязательно)
+            </label>
+            <textarea
+              id="recipe-instructions"
+              value={instructions}
+              onChange={e => setInstructions(e.target.value)}
+              placeholder={'1. Подготовить продукты\n2. …\n3. …'}
+              rows={8}
+              maxLength={20000}
+              className="w-full px-3 py-2.5 rounded-lg outline-none resize-y"
+              style={{ ...inputStyle, fontFamily: 'inherit', lineHeight: 1.5 }}
+              data-testid="recipe-instructions-input"
+            />
+            <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
+              Пишите как удобно: каждый шаг с новой строки — в режиме «Готовим» они пронумеруются сами.
+            </p>
           </div>
           <div>
             <div className="flex items-center justify-between mb-2">

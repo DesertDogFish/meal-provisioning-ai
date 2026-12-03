@@ -72,6 +72,9 @@ public class RecipeService {
                 .cookMinutes(request.cookMinutes() != null ? request.cookMinutes() : 0)
                 .baseServings(request.baseServings())
                 .caloriesPerServing(request.caloriesPerServing())
+                // V41 (recipe-instructions-ui п.4): текст рецепта сохраняется как есть
+                .description(request.description())
+                .instructions(request.instructions())
                 .source(RecipeSource.MANUAL)
                 .ingredients(new ArrayList<>())
                 .build();
@@ -107,6 +110,13 @@ public class RecipeService {
         recipe.setCookMinutes(request.cookMinutes() != null ? request.cookMinutes() : 0);
         recipe.setBaseServings(request.baseServings());
         recipe.setCaloriesPerServing(request.caloriesPerServing());
+
+        // V41 (recipe-instructions-ui): текст рецепта и описание.
+        // Правка снепшота (trip_id != null) разрешена осознанно — решение владельца:
+        // шаги в походе редактируемы, в отличие от состава. Так как снепшот — отдельная
+        // строка, правка здесь физически не может изменить глобальный каталог.
+        recipe.setDescription(request.description());
+        recipe.setInstructions(request.instructions());
 
         // Fix-4 (список 26.10): раньше clear() + повторный add тех же ингредиентов
         // давал 500 «An unexpected error occurred» на ЛЮБОМ блюде с существующим
@@ -219,6 +229,9 @@ public class RecipeService {
                 kcalResult.caloriesPerServing(),
                 kcalResult.missingKcalIngredients(),
                 recipe.getSource(),
+                // V41: null = «рецепт/описание не заполнены», UI показывает заглушку
+                recipe.getDescription(),
+                recipe.getInstructions(),
                 ingredients,
                 recipe.getCreatedAt()
         );

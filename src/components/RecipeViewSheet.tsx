@@ -7,6 +7,7 @@
  * (удалённый из каталога рецепт — честная нота без битой ссылки).
  */
 import { X, BookOpen } from 'lucide-react';
+import { useState } from 'react';
 
 import { formatAmount } from '../utils/calculations';
 import { mealTypeLabels, servingsWord } from '../utils/text';
@@ -27,12 +28,44 @@ export interface RecipeViewSheetProps {
   onClose: () => void;
   /** переход в каталог (`/recipes?view=<id>`); только при catalogRecipeId != null */
   onOpenInCatalog?: () => void;
+  /**
+   * Задача recipe-instructions-ui (п.7): переход в режим «Готовим»
+   * (`/recipes/:id/cook`) — крупный текст, автонумерация, Wake Lock.
+   * Не передали — кнопки нет (страницу/лист можно использовать без роутера).
+   */
+  onOpenCook?: () => void;
+}
+
+/** Сколько символов показываем до сворачивания. */
+const COLLAPSED_CHARS = 320;
+
+/**
+ * Текст рецепта «как есть», с сохранением переводов строк.
+ * `whitespace-pre-wrap` — принципиально: рецепт может прийти многострочным
+ * блоком, и схлопывание переводов строк превратило бы его в кашу.
+ */
+function InstructionsText({ text }: { text: string }) {
+  return (
+    <div
+      className="text-sm"
+      style={{ color: 'var(--text)', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}
+      data-testid="recipe-sheet-instructions-text"
+    >
+      {text}
+    </div>
+  );
 }
 
 export function RecipeViewSheet({
-  recipe, servings, ingredients, catalogRecipeId, onClose, onOpenInCatalog,
+  recipe, servings, ingredients, catalogRecipeId, onClose, onOpenInCatalog, onOpenCook,
 }: RecipeViewSheetProps) {
   const people = servings ?? recipe.baseServings;
+  // V41: текст рецепта одним блоком. Длинный — сворачиваем, чтобы лист не
+  // превращался в бесконечную простыню посреди похода.
+  const instructions = (recipe.instructions ?? '').trim();
+  const [expanded, setExpanded] = useState(false);
+  const isLong = instructions.length > COLLAPSED_CHARS;
+  const shown = expanded || !isLong ? instructions : instructions.slice(0, COLLAPSED_CHARS).trimEnd() + '…';
   return (
     <Modal onClose={onClose}>
       <div
@@ -74,6 +107,39 @@ export function RecipeViewSheet({
               <span className="keep-num text-sm" style={{ color: 'var(--muted)' }}>{formatAmount(ing.amount, ing.unit)}</span>
             </div>
           ))}
+        </div>
+
+        {/* V41 (recipe-instructions-ui, п.7): рецепт «чуток отдельно».
+            Если текста нет — честная заглушка, а НЕ пустой блок. */}
+        <div className="mt-4 pt-4" style={{ borderTop: '1px solid var(--border)' }} data-testid="recipe-sheet-recipe-block">
+          <h3 className="text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>Рецепт</h3>
+          {recipe.description ? (
+            <p className="cap mb-2" style={{ color: 'var(--text-2)' }} data-testid="recipe-sheet-description">
+              {recipe.description}
+            </p>
+          ) : null}
+          {instructions ? (
+            <>
+              <InstructionsText text={shown} />
+              {isLong && !expanded ? (
+                <Button variant="ghost" size="sm" className="mt-2" onClick={() => setExpanded(true)}
+                        data-testid="recipe-sheet-expand">
+                  Показать полностью
+                </Button>
+              ) : null}
+            </>
+          ) : (
+            <p className="cap" style={{ color: 'var(--text-2)' }} data-testid="recipe-sheet-no-instructions">
+              Рецепт не заполнен.
+            </p>
+          )}
+          {onOpenCook && instructions ? (
+            <div className="pt-3">
+              <Button variant="soft" className="min-h-[44px]" onClick={onOpenCook} data-testid="recipe-sheet-cook-link">
+                <BookOpen size={16} /> Открыть рецепт полностью
+              </Button>
+            </div>
+          ) : null}
         </div>
 
         <div className="pt-4">

@@ -1,7 +1,8 @@
 # Задача: текст рецепта у блюда — просмотр и редактирование
 
-Status: READY
+Status: DONE
 Created: 2026-12-03
+Closed: 2026-12-04
 Источник: запрос владельца 03.12.2026 — «хочу видеть у блюда не только состав, но и
 рецепт, если это возможно. При этом рецепт должен открываться чуток отдельно и
 редактироваться при необходимости».
@@ -74,61 +75,61 @@ Created: 2026-12-03
 
 ## Подзадачи
 
-- [ ] 1. **Миграция.** `V43__recipe_instructions.sql`:
+- [x] 1. **Миграция.** `V43__recipe_instructions.sql`:
       `ALTER TABLE recipes ADD COLUMN description TEXT`,
       `ALTER TABLE recipes ADD COLUMN instructions TEXT`.
       Backfill не нужен — у существующих рецептов текста нет (честное «пусто»).
       Файлы: `backend/src/main/resources/db/migration/V43__recipe_instructions.sql`.
       Приёмка: Flyway-тест миграции (см. `skills/migrations.md`).
 
-- [ ] 2. **Сущность.** `Recipe.instructions` + `Recipe.description` (два `TEXT`-поля),
+- [x] 2. **Сущность.** `Recipe.instructions` + `Recipe.description` (два `TEXT`-поля),
       без новой таблицы и связей. Файлы: `backend/.../entity/Recipe.java`.
       Приёмка: компиляция + тест сохранения/чтения многострочного текста.
 
-- [ ] 3. **DTO и валидация.** `RecipeRequest`/`RecipeResponse` += `description`,
+- [x] 3. **DTO и валидация.** `RecipeRequest`/`RecipeResponse` += `description`,
       `instructions` (оба `String`); `@Size(max=20000)` на `instructions` (разумный
       предел). Файлы: `backend/.../dto/recipe/*`. Приёмка: тест — длинный текст
       проходит, сверхлимитный отклоняется, `null` допустим.
 
-- [ ] 4. **Сервис: копирование в снепшот + правка в походе.** `RecipeService.create/update`
+- [x] 4. **Сервис: копирование в снепшот + правка в походе.** `RecipeService.create/update`
       умеют новые поля; **`snapshotForTrip` копирует `instructions`/`description`**;
       правка текста у снепшота (`trip_id != null`) разрешена и **не** уходит в каталог.
       Файлы: `backend/.../service/RecipeService.java`, `TripController` при необходимости.
       Приёмка: **два теста** — (а) после правки глобального рецепта текст в существующем
       походе не меняется (изоляция); (б) правка текста в походе не меняет каталог.
 
-- [ ] 5. **Mock-паритет.** `src/api/mockServer.ts` + `src/data/mockRecipes*.ts`:
+- [x] 5. **Mock-паритет.** `src/api/mockServer.ts` + `src/data/mockRecipes*.ts`:
       `instructions`/`description` в ответах, поддержка create/update.
       Файлы: `src/api/recipes.ts`, `src/api/mockServer.ts`, `src/data/mockRecipes*.ts`,
       `src/types/index.ts`. Приёмка: `npx vitest run src/api/recipes.test.ts` + новый
       тест на текст рецепта.
 
-- [ ] 6. **Редактор текста в UI.** В `RecipeEditorModal.tsx` — `textarea` для
+- [x] 6. **Редактор текста в UI.** В `RecipeEditorModal.tsx` — `textarea` для
       `instructions` (простое поле, без шаговой структуры и переупорядочивания)
       + поле `description`. Файлы: `src/components/RecipeEditorModal.tsx`,
       `src/components/RecipeEditorModal.test.tsx`. Приёмка: компонентные тесты —
       ввод многострочного текста, сохранение, отображение после перезагрузки.
 
-- [ ] 7. **Просмотр рецепта в листе блюда.** `RecipeViewSheet.tsx` += блок «Рецепт»
+- [x] 7. **Просмотр рецепта в листе блюда.** `RecipeViewSheet.tsx` += блок «Рецепт»
       (описание + текст инструкций), сворачивание длинного текста, ссылка на
       отдельный экран. Файлы: `src/components/RecipeViewSheet.tsx`,
       `RecipeViewSheet.test.tsx`, `src/types/tripDetail.ts`. Приёмка: тест — текст
       рендерится с сохранением переводов строк; при отсутствии — заглушка
       «Рецепт не заполнен», а не пустой блок.
 
-- [ ] 8. **Режим «Готовим».** Новый маршрут `/recipes/:id/cook`: крупный текст,
+- [x] 8. **Режим «Готовим».** Новый маршрут `/recipes/:id/cook`: крупный текст,
       **автонумерация строк** (1, 2, 3 — если текст разбит на строки), Wake Lock
       (с graceful-фолбэком), кнопки навигации. Файлы: `src/pages/RecipeCookPage.tsx`
       (новый), `src/App.tsx` (роут), тест. Приёмка: тест рендера + ручная проверка
       на телефоне.
 
-- [ ] 9. **Правка рецепта в походе.** UI в `TripDetailPage`/`RecipeViewSheet`:
+- [x] 9. **Правка рецепта в походе.** UI в `TripDetailPage`/`RecipeViewSheet`:
       возможность отредактировать текст инструкций прямо в походе (не трогая каталог).
       Файлы: `src/components/RecipeViewSheet.tsx`, `src/pages/useTripDetail.tsx`,
       `src/api/trips.ts`. Приёмка: тест — правка в походе сохраняется, каталог
       не затронут.
 
-- [ ] 10. **Документация.** `ARCHITECTURE.md` — раздел про `instructions`/`description`,
+- [x] 10. **Документация.** `ARCHITECTURE.md` — раздел про `instructions`/`description`,
       копирование в снепшот и **осознанное отступление** «текст в походе редактируем»
       (карта R11: `skills/docs-sync.md`). Приёмка: раздел есть, ссылка из `README.md`
       (раздел «Каталог блюд»).
@@ -165,3 +166,40 @@ Created: 2026-12-03
   (старые клиенты игнорируют), но mock-паритет обязателен (`skills/domain-rules.md`).
 
 ## Результаты (заполнить при закрытии)
+
+**СДЕЛАНО 04.12.2026. Все 10 подзадач закрыты, каждый пункт проверен прогоном.**
+
+Что появилось:
+- `V41__recipe_instructions.sql` — `recipes.instructions` + `recipes.description` (TEXT, NULL).
+  Применена на **живой БД**: `flyway_schema_history` version=41 success=t, обе колонки на месте.
+- `Recipe.instructions/description`, `RecipeRequest` (+`@Size(max=20000)`/`@Size(max=2000)`),
+  `RecipeResponse`. Для старых вызовов добавлен компактный конструктор без текста.
+- `RecipeService.create/update` пишут текст; `TripCatalogSnapshotService` **копирует текст
+  в снепшот** (главный риск — иначе рецепты пропали бы во всех новых походах).
+- Mock-паритет: create/update/чтение, `GET /recipes/:id`, `null` как «не заполнено»,
+  правка без поля не стирает сохранённый текст.
+- `RecipeEditorModal` — поля «Описание» и «Рецепт» (textarea); пустое → `null`.
+- `RecipeViewSheet` — блок «Рецепт» с `white-space: pre-wrap`, сворачивание длинного
+  текста, заглушка «Рецепт не заполнен», кнопка «Открыть рецепт полностью».
+- Новый экран `/recipes/:id/cook` («Готовим»): крупный текст, автонумерация строк
+  (не дублирует уже пронумерованные), Wake Lock с graceful-фолбэком, регулятор шрифта,
+  масштаб состава по порциям.
+- Текст редактируется и **в походе** — осознанное отступление от «снепшот неизменяем»,
+  зафиксировано в `ARCHITECTURE.md` с предупреждением «не чинить как баг» и в `README.md`.
+
+Доказательства (реальные прогоны):
+- `RecipeInstructionsIntegrationTest` — **5/5** (RI-01 сохраняется с переводами строк;
+  RI-02 текст скопирован в снепшот; RI-03 правка каталога не меняет поход;
+  RI-04 правка в походе не меняет каталог; RI-05 null/лимиты).
+- `RecipeUpdateInUseIntegrationTest` — **3/3** (старая изоляция V20 не сломана).
+- `vitest` — **1222/1222** (было 1194, +28 новых).
+- `tsc --noEmit` — 0 ошибок вне тестов; гейт `check-no-any` — OK.
+- e2e на живом docker-стеке — **89 passed / 0 failed / 2 skipped**.
+
+**Что НЕ сделано и почему:** заполнение 201 существующего рецепта текстом — по решению
+владельца это импорт (`recipe-import-sources.md`), а не ручная набивка. Пока текст `NULL`,
+UI честно показывает «Рецепт не заполнен».
+
+**Найденный по дороге дефект мока:** `PUT /admin/recipes` терял `category` и `cookMinutes`
+при правке (не был затронут этой задачей, но чинится рядом с новыми полями — теперь текст
+и описание сохраняются корректно, включая различие `undefined` vs `null`).

@@ -43,6 +43,16 @@ public class Recipe {
     @Column(nullable = false, length = 20)
     private RecipeSource source;
 
+    // Задача recipe-instructions-ui (V41): текст рецепта ОДНИМ блоком, не таблица
+    // шагов (решение владельца 03.12.2026). Переводы строк значимы — нумерация
+    // строк делается в UI. NULL = «рецепт не заполнен» (UI показывает заглушку).
+    @Column(name = "instructions", columnDefinition = "TEXT")
+    private String instructions;
+
+    // V41: короткое описание/заметка к блюду; показывается в карточке.
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
     // V20: trip_id NULL = глобальный справочник; иначе trip-scoped снепшот для похода
     @Column(name = "trip_id")
     private Long tripId;

@@ -128,6 +128,14 @@ export interface Recipe {
   baseServings: number;
   caloriesPerServing?: number;
   source: RecipeSource;
+  /**
+   * Задача recipe-instructions-ui (V41): текст рецепта ОДНИМ блоком, не таблица шагов
+   * (решение владельца 03.12.2026). Переводы строк значимы — нумерация строк
+   * делается в UI. null/undefined = «рецепт не заполнен» (показываем заглушку).
+   */
+  instructions?: string | null;
+  /** V41: короткое описание/заметка к блюду; показывается в карточке. */
+  description?: string | null;
   ingredients: RecipeIngredient[];
   createdAt: string;
 }

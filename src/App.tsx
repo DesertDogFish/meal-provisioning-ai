@@ -27,6 +27,8 @@ const TripsPage = lazy(() => import('./pages/TripsPage'));
 const TripDetailPage = lazy(() => import('./pages/TripDetailPage'));
 const TripPrintPage = lazy(() => import('./pages/TripPrintPage'));
 const RecipesPage = lazy(() => import('./pages/RecipesPage'));
+// V41 (recipe-instructions-ui, п.8): экран «Готовим» — крупный текст рецепта.
+const RecipeCookPage = lazy(() => import('./pages/RecipeCookPage'));
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage'));
 const ProductsPage = lazy(() => import('./pages/ProductsPage'));
 
@@ -86,6 +88,14 @@ function App() {
               <Route path="/recipes" element={
                 <ProtectedRoute>
                   <Layout><RecipesPage /></Layout>
+                </ProtectedRoute>
+              } />
+              {/* V41 (recipe-instructions-ui): «открыть рецепт полностью» —
+                  крупный текст, автонумерация, Wake Lock. Отдельный маршрут,
+                  а не модалка: на кухне нужен весь экран. */}
+              <Route path="/recipes/:id/cook" element={
+                <ProtectedRoute>
+                  <Layout><RecipeCookPage /></Layout>
                 </ProtectedRoute>
               } />
           {/* cleanup-п.2 (31.10.2026): страница-сирота /admin демонтирована —

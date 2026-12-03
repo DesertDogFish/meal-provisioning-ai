@@ -19,6 +19,9 @@ public record RecipeResponse(
     BigDecimal calculatedCaloriesPerServing,
     List<String> missingKcalIngredients,
     RecipeSource source,
+    // V41: описание и текст рецепта (null = не заполнено)
+    String description,
+    String instructions,
     List<RecipeIngredientResponse> ingredients,
     LocalDateTime createdAt
 ) {
