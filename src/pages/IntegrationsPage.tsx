@@ -20,6 +20,8 @@ import { useSearchParams } from 'react-router-dom';
 
 import { useToast } from '../components/ToastProvider';
 import { api } from '../api/client';
+// Задача «убрать any»: типизированные вызовы интеграций вместо api.post<any>
+import { connectRosstat, disconnectRosstat, syncRosstatPrices } from '../api/integrations';
 import EmisSettingsTab, { formatFileSize, type IntegrationInfo } from '../components/EmisSettingsTab';
 import SyncLogsTab from '../components/SyncLogsTab';
 import CatalogImportTab from '../components/CatalogImportTab';
@@ -139,7 +141,7 @@ export default function IntegrationsPage() {
   const handleConnect = async () => {
     setLoading(true);
     try {
-      const result = await api.post<any>('/admin/integrations/ROSSTAT/connect');
+      const result = await connectRosstat();
       const failedByStatus = result?.status === 'ERROR' || result?.available === false;
       if (failedByStatus) {
         showError(`Ошибка: ${result?.errorMessage || extractErrorMessage(result) || 'Неизвестная ошибка'}`);
@@ -162,7 +164,7 @@ export default function IntegrationsPage() {
   const handleDisconnect = async () => {
     setLoading(true);
     try {
-      const result = await api.post<any>('/admin/integrations/ROSSTAT/disconnect');
+      const result = await disconnectRosstat();
       if (isFailureEnvelope(result)) {
         showError(extractErrorMessage(result));
       } else {
@@ -180,7 +182,7 @@ export default function IntegrationsPage() {
   const handleSyncPrices = async () => {
     setSyncing(true);
     try {
-      const result = await api.post<any>('/admin/integrations/ROSSTAT/sync/prices');
+      const result = await syncRosstatPrices();
       if (isFailureEnvelope(result)) {
         showError(extractErrorMessage(result));
         setSyncing(false);
@@ -191,7 +193,11 @@ export default function IntegrationsPage() {
         `Синхронизация цен запущена${result?.logId != null ? ` (задача #${result.logId})` : ''}`
       );
       await loadSyncLogs();
-      if (result?.logId != null) setWatchedLogId(result.logId);
+      // logId приходит и числом, и строкой — состояние следит за числовым id.
+      if (result?.logId != null) {
+        const numeric = Number(result.logId);
+        if (Number.isFinite(numeric)) setWatchedLogId(numeric);
+      }
       await loadIntegrations();
     } catch (error: any) {
       console.error('Failed to sync prices:', error);
@@ -240,7 +246,11 @@ export default function IntegrationsPage() {
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       await loadSyncLogs();
-      if (result?.logId != null) setWatchedLogId(result.logId);
+      // logId приходит и числом, и строкой — состояние следит за числовым id.
+      if (result?.logId != null) {
+        const numeric = Number(result.logId);
+        if (Number.isFinite(numeric)) setWatchedLogId(numeric);
+      }
       await loadIntegrations();
     } catch (error: any) {
       console.error('Failed to upload snapshot:', error);

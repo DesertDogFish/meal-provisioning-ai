@@ -136,7 +136,9 @@ Created: 2026-12-03
       переиспользовать. Файлы: скрипт проверки (SQL в «Заметках»). Приёмка: запрос
       на дубли по `name_norm` даёт 0 строк.
 
-- [ ] 7. **Mock-паритет.** `src/data/mockIngredients.ts` — те же позиции (или
+- [x] ~~7. **Mock-паритет.**~~ ПЕРЕНЕСЕНО в tasks/product-data-fill.md п.5a (решение владельца 04.12.2026).
+      Причина: держать в TS сотни позиций, которых ещё нет в базе, бессмысленно.
+- `src/data/mockIngredients.ts` — те же позиции (или
       репрезентативная выборка, если полный набор тяжело держать в TS).
       Файлы: `src/data/mockIngredients.ts`, `src/api/mockCatalog.ts`. Приёмка:
       contract-тест mock↔real (`src/test/contract.test.ts`) зелёный.

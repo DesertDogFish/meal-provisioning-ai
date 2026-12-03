@@ -19,6 +19,7 @@ import { getManualItems, type TripManualItem } from '../api/tripManualItems';
 import { getTripEdits, type TripIngredientEdit } from '../api/tripEdits';
 import { getServerExclusions } from '../api/shoppingExclusions';
 import type { Trip, Recipe, Price } from '../types/tripDetail';
+import type { Ingredient } from '../types';
 
 import { loadActualPrices, loadExcluded, loadBought, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS, type ActualPriceDraft } from './tripStaging';
 import { categoryName } from './format';
@@ -59,15 +60,19 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
     getTripEdits(String(tripId)).catch(() => [] as TripIngredientEdit[]),
     getManualItems(String(tripId)).catch(() => [] as TripManualItem[]),
     opts.withProducts
-      ? api.get<any>('/admin/products', { params: { size: '1000' } }).catch(() => null)
+      // Задача «убрать any»: бэкенд отдаёт Spring Page, mock — массив.
+      ? api.get<Ingredient[] | { content?: Ingredient[] }>('/admin/products', { params: { size: '1000' } })
+          .catch(() => null)
       : Promise.resolve(null),
     // cleanup-п.5/п.6: серверные оверрайды факт-цен — часть единого пайплайна
     api.get<Array<{ ingredientId: string; actualPrice: number }>>(`/trips/${tripId}/price-overrides`)
       .catch(() => [] as Array<{ ingredientId: string; actualPrice: number }>),
   ]);
 
-  const prodList = Array.isArray(productsData) ? productsData : ((productsData as any)?.content ?? []);
-  const products = (prodList as any[]).map((p: any) => ({ ...p, category: categoryName(p) }));
+  const prodList: Ingredient[] = Array.isArray(productsData)
+    ? productsData
+    : (productsData?.content ?? []);
+  const products = prodList.map((p) => ({ ...p, category: categoryName(p) }));
   const serverOverrides: Record<string, ActualPriceDraft> = Object.fromEntries(
     (serverOvs || []).map(o => [String(o.ingredientId), { price: o.actualPrice, total: 0 } as ActualPriceDraft]),
   );

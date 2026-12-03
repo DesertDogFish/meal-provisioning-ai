@@ -54,6 +54,17 @@ export function ratioFromAmount(derived: number | null | undefined, newAmount: n
   if (!(d > 0)) return 1;
   return Math.round((newAmount / d) * 10000) / 10000;
 }
+/**
+ * Категория продукта в ответе `/product-categories`.
+ *
+ * Задача «убрать any»: раньше здесь был `(c: any)`, и `c.nmae` вместо `c.name`
+ * дал бы тихо пустое название категории, а не ошибку компиляции.
+ */
+interface ProductCategoryRow {
+  id: string | number;
+  name?: string | null;
+}
+
 export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClose, onSaved, onEditCatalogRecipe }: Props): any {
   const { showError } = useToast();
   const { confirm, dialog: confirmDialog } = useConfirm(); // Fix-6 (п.7)
@@ -97,7 +108,8 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   }, [tripId]);
   useEffect(() => {
     let cancelled = false;
-    api.get<any>('/admin/products', { params: { size: '1000' } })
+    // Задача «убрать any»: форма ответа описана (Spring Page или массив мока).
+    api.get<Ingredient[] | { content?: Ingredient[] }>('/admin/products', { params: { size: '1000' } })
       .then((res) => {
         if (cancelled) return;
         const list = Array.isArray(res) ? res : (res?.content ?? []);
@@ -108,11 +120,11 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
         );
       })
       .catch(() => {});
-    api.get<any>('/product-categories')
+    api.get<ProductCategoryRow[] | { content?: ProductCategoryRow[] }>('/product-categories')
       .then((res) => {
         if (cancelled) return;
         const list = Array.isArray(res) ? res : (res?.content ?? []);
-        setCategories(list.map((c: any) => ({ id: String(c.id), name: String(c.name ?? '') })));
+        setCategories(list.map((c) => ({ id: String(c.id), name: String(c.name ?? '') })));
       })
       .catch(() => {});
     return () => { cancelled = true; };
