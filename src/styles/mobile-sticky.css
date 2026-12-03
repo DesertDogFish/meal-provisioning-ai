@@ -36,6 +36,39 @@
     background: var(--bg);
     border-radius: 0;
   }
+
+  /* A5-хвост (владелец п.25): «при прокрутке шапка уменьшается/группируется».
+     Раньше шапка просто липла во всю высоту. Теперь при прокрутке она
+     СВОРАЧИВАЕТСЯ: подзаголовок (вторая строка — даты, счётчики, подсказка)
+     уходит, вертикальные паддинги сжимаются. Высоту после сворачивания
+     PageHero сам пишет в --hero-sticky-h через ResizeObserver, поэтому всё,
+     что липнет ниже (фильтры, поиск, полоса похода), подтягивается
+     автоматически — без магических чисел. */
+  .page-hero__sub,
+  .page-hero [data-hero-sub] {
+    overflow: hidden;
+    max-height: 10rem;
+    opacity: 1;
+    transition: max-height .18s ease, opacity .14s ease, margin .18s ease;
+  }
+  html.is-scrolled .page-hero__sub,
+  html.is-scrolled .page-hero [data-hero-sub] {
+    max-height: 0;
+    opacity: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+  /* Сжимаем вертикальные отступы самой шапки (только внутри мобильного шелла). */
+  html.is-scrolled .page-hero__in {
+    padding-top: calc(var(--sp-4) * 0.55);
+    padding-bottom: calc(var(--sp-4) * 0.55);
+    transition: padding .18s ease;
+  }
+  /* Заголовок чуть уменьшается — «группируется», а не просто липнет. */
+  html.is-scrolled .page-hero h1 {
+    font-size: calc(var(--fs-h1, 1.75rem) * 0.82);
+    transition: font-size .18s ease;
+  }
   /* Полоса похода сливается с шапкой (один фон, без рамки и скруглений). */
   html.is-scrolled .trip-strip {
     background: var(--bg);

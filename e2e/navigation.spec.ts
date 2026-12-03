@@ -88,9 +88,14 @@ test('N-2 ① → CTA ② → CTA ③ → всё взято → CTA ④ → че
   await page.getByTestId('stage-next-cta').click();
   await expect(page).toHaveURL(/stage=store/);
 
-  // ③ «Отметить всё» (с брендовым подтверждением) → CTA «Ввести чеки ④»
+  // ③ «Отметить всё» (с брендовым подтверждением) → подтверждение закупки → CTA «Ввести чеки ④».
+  // B3 (#9): с 03.12.2026 этап ③ требует ЯВНОГО подтверждения закупки (как этап ① —
+  // утверждения меню): пока закупка не подтверждена, вместо «Ввести чеки ④»
+  // показывается «Подтвердить закупку». Порядок шага обновлён под это поведение.
   await page.getByTestId('checklist-all').click();
   await page.getByTestId('confirm-yes').click();
+  await expect(page.getByTestId('stage-shopping-approve-cta')).toHaveText(/Подтвердить закупку/, { timeout: 10_000 });
+  await page.getByTestId('stage-shopping-approve-cta').click();
   await expect(page.getByTestId('stage-next-cta')).toHaveText(/Ввести чеки ④/, { timeout: 10_000 });
   await page.getByTestId('stage-next-cta').click();
   await expect(page).toHaveURL(/stage=checks/);
@@ -274,9 +279,21 @@ test('N-7 опечатка в URL: в сессии — явный 404, вне с
   await expect(page).toHaveURL(/\/login(\?|$)/, { timeout: 15_000 });
   await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible();
 
-  // в сессии: страница «Страница не найдена» + CTA «К списку походов»
+  // в сессии: страница «Страница не найдена» + CTA «К списку походов».
+  // A9 (07.11.2026): на ХОЛОДНОМ старте (первая запись истории, location.key
+  // === 'default') 404 намеренно уводит на /trips — владелец: «после ребута
+  // всегда попадаю на страницу ошибки». `page.goto('/ololo')` даёт именно
+  // холодный старт, поэтому там 404 больше не показывается.
+  // Внутри сессии 404 остаётся (BL-66 не сломан). Воспроизводим ВНУТРЕННЮЮ
+  // навигацию: pushState с собственным key (не 'default') + popstate — это
+  // тот же путь, которым React Router двигает историю. Проверено замером:
+  // после такой навигации NotFoundPage рендерится (count = 1).
   await login(page, USER);
-  await page.goto('/ololo');
+  await page.evaluate(() => {
+    const state = { usr: null, key: 'e2e-in-session', idx: 1 };
+    window.history.pushState(state, '', '/ololo');
+    window.dispatchEvent(new PopStateEvent('popstate', { state }));
+  });
   const notFound = page.getByTestId('not-found-page');
   await expect(notFound).toBeVisible({ timeout: 15_000 });
   await expect(notFound.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible();

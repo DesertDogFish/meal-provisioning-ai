@@ -51,9 +51,16 @@ test('cleanup R3: /errors-demo и /dashboard → /trips', async ({ page }) => {
 
 test('cleanup R4: неизвестный маршрут не оставляет тупика (404 + CTA «К списку походов»)', async ({ page }) => {
   await login(page);
-  await page.goto('/no-such-page');
-  // BL-66 (аудит 02.11.2026): в сессии catch-all показывает явный 404 с CTA, а не
-  // молчаливый редирект на /login → /trips. Тест приведён к текущему поведению.
+  // A9 (07.11.2026): `page.goto` — это ХОЛОДНЫЙ старт (первая запись истории,
+  // location.key === 'default'), и 404 намеренно уводит на /trips: владелец
+  // жаловался «после ребута всегда попадаю на страницу ошибки».
+  // BL-66 (аудит 02.11.2026) остаётся в силе ВНУТРИ сессии: catch-all показывает
+  // явный 404 с CTA. Воспроизводим внутреннюю навигацию pushState с ключом.
+  await page.evaluate(() => {
+    const state = { usr: null, key: 'e2e-in-session', idx: 1 };
+    window.history.pushState(state, '', '/no-such-page');
+    window.dispatchEvent(new PopStateEvent('popstate', { state }));
+  });
   await expect(page.getByTestId('not-found-page')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Страница не найдена')).toBeVisible();
   await page.getByTestId('not-found-cta').click();

@@ -242,9 +242,12 @@ export default function TripDetailPage() {
       {/* navigation-п.2: явный CTA «Далее» в конце каждого этапа — следующий шаг
           одним кликом; на незаполненном этапе — подсказка, чего не хватает */}
       <div className="stage-next-wrap">
-        {/* redesign п.4: CTA ① до утверждения — кнопка «Утвердить меню» (мутация) */}
+        {/* redesign п.4: CTA ① до утверждения — кнопка «Утвердить меню» (мутация);
+            B3: на этапе ③ — «Подтвердить закупку» отдельно от меню */}
         <StageNextCta tripId={String(trip.id)} stage={stage} done={done} onStage={setActiveTab}
-                      onApproveMenu={d.approveMenu} />
+                      onApproveMenu={d.approveMenu}
+                      onApproveShopping={d.approveShopping}
+                      shoppingApproved={trip.shoppingApproved === true} />
       </div>
 
       {/* Модалка A — «Добавить приём пищи» (FORM-spec §2.1): одна commit-кнопка,

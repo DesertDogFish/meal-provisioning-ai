@@ -63,6 +63,15 @@ public class TripController {
         return tripService.toggleMenuApproval(id, user.getId());
     }
 
+    /**
+     * B3 (#9): toggle подтверждения закупки этапа ③ (owner-only). Аналог
+     * menu-approval; до утверждения меню возвращает 409.
+     */
+    @PostMapping("/{id}/shopping-approval")
+    public TripResponse toggleShoppingApproval(@PathVariable Long id, @AuthenticationPrincipal User user) {
+        return tripService.toggleShoppingApproval(id, user.getId());
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteTrip(@PathVariable Long id, @AuthenticationPrincipal User user) {

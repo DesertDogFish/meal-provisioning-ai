@@ -8,6 +8,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import ReportRedirect from './components/ReportRedirect'; // redesign п.5
 import PageLoader from './components/PageLoader';
 import { AuthProvider } from './components/AuthProvider'; // cleanup-п.7: один /auth/me на сессию
+import NetworkStatus from './components/NetworkStatus';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
 import { syncManager } from './sync/SyncManager';
@@ -43,6 +44,7 @@ function App() {
       <ToastProvider>
           <BrowserRouter>
             <AuthProvider>
+            <NetworkStatus />
             <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />

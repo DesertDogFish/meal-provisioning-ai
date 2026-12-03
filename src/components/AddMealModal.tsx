@@ -78,6 +78,9 @@ export default function AddMealModal({
   // navigation-п.1: предвыбор блюда из deep-link (параметр ?recipe=)
   const [recipeId, setRecipeId] = useState(initialRecipeId ?? '');
   const [query, setQuery] = useState('');
+  // C1 (#1): вместо слайдера типа приёма — мультивыбор категорий блюд
+  // (паттерн фильтров каталога). Тип приёма остаётся, но уезжает под поиск.
+  const [categoryFilter, setCategoryFilter] = useState<Set<string>>(new Set());
   const [results, setResults] = useState<Recipe[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [openB, setOpenB] = useState(false);
@@ -120,8 +123,27 @@ export default function AddMealModal({
 
   const pool = useMemo(() => {
     const base = results != null ? [...results, ...catalog.filter(r => !results.some(sr => sr.id === r.id))] : catalog;
-    return base;
-  }, [results, catalog]);
+    // C1 (#1): выбранные категории — ИЛИ между собой (мультивыбор «ищу в любой
+    // из них»), пустой набор = без фильтра. Блюда без категории остаются
+    // видны только при пустом фильтре, чтобы их нельзя было потерять насовсем.
+    if (categoryFilter.size === 0) return base;
+    return base.filter(r => r.category != null && categoryFilter.has(r.category));
+  }, [results, catalog, categoryFilter]);
+
+  // C1: доступные категории — из каталога, по алфавиту, без пустых
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of catalog) if (r.category && r.category.trim()) set.add(r.category);
+    return [...set].sort((a, b) => a.localeCompare(b, 'ru'));
+  }, [catalog]);
+
+  const toggleCategory = (c: string) => {
+    setCategoryFilter(prev => {
+      const next = new Set(prev);
+      if (next.has(c)) next.delete(c); else next.add(c);
+      return next;
+    });
+  };
 
   const selected = useMemo(
     () => pool.find(r => r.id === recipeId) ?? catalog.find(r => r.id === recipeId),
@@ -182,26 +204,9 @@ export default function AddMealModal({
           {formatDayDate(day.dayDate)} · «{tripName}»
         </p>
 
-        {/* Тип приёма: Fix-7 (п.3) — единый сегментированный контрол (.seg):
-            «или-или» визуально читается как одна группа выбора */}
-        <label className="block text-sm font-medium mb-1" style={{ color: 'var(--muted)' }}>Тип приёма</label>
-        <div className="seg mb-4" role="group" aria-label="Тип приёма">
-          {MEAL_TYPES.map((t) => {
-            const active = mealType === t.value;
-            return (
-              <button
-                key={t.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setMealType(t.value)}
-                className={`seg-btn flex-1 ${active ? 'active' : ''}`}
-              >
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-
+        {/* C1 (#1): порядок как просил владелец — СНАЧАЛА поиск блюда,
+            затем мультивыбор категорий (вместо слайдера «Тип приёма»),
+            и только ВНИЗУ под всем — тип приёма. */}
         {/* Блюдо: комбобокс с поиском */}
         <label className="block text-sm font-medium mb-1" style={{ color: 'var(--muted)' }}>Блюдо</label>
         <RecipeSearchSelect
@@ -223,6 +228,50 @@ export default function AddMealModal({
           autoFocus
           onQueryChange={setQuery}
         />
+
+        {/* C1 (#1): категория поиска — мультивыбор pill-кнопками (как фильтры
+            каталога). Пустой набор = не фильтруем. Блюда без категории при
+            активном фильтре скрыты (иначе фильтр «врёт» пользователю). */}
+        {categories.length > 0 && (
+          <div className="mt-3" data-testid="add-meal-categories">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-sm font-medium" style={{ color: 'var(--muted)' }}>Категория</span>
+              {categoryFilter.size > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter(new Set())}
+                  className="text-xs px-2 py-1 rounded-md shrink-0"
+                  style={{ color: 'var(--text-2)', background: 'var(--elev)' }}
+                  data-testid="add-meal-categories-reset"
+                >
+                  Сбросить
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {categories.map((c) => {
+                const active = categoryFilter.has(c);
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleCategory(c)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${active ? 'active' : ''}`}
+                    data-testid={`add-meal-category-${c}`}
+                    style={{
+                      background: active ? 'var(--wave-400)' : 'var(--elev)',
+                      color: active ? '#fff' : 'var(--text-2)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    {c}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Превью-карточка выбранного блюда (проблема №7 макета).
             Fix-8 (п.4): место под превью зарезервировано ВСЕГДА (фиксированная
@@ -314,6 +363,29 @@ export default function AddMealModal({
             >
               <Plus size={14} />
             </Button>
+          </div>
+        </div>
+
+        {/* C1 (#1): «тип приёма» переехал сюда — вниз под поиск и категории.
+            Слайдер сохранён как сегментный контрол (он задаёт mealType при
+            сохранении), но больше не занимает первый экран. */}
+        <div className="mt-4">
+          <label className="block text-sm font-medium mb-1" style={{ color: 'var(--muted)' }}>Тип приёма</label>
+          <div className="seg" role="group" aria-label="Тип приёма">
+            {MEAL_TYPES.map((t) => {
+              const active = mealType === t.value;
+              return (
+                <button
+                  key={t.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setMealType(t.value)}
+                  className={`seg-btn flex-1 ${active ? 'active' : ''}`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 

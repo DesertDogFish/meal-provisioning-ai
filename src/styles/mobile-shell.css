@@ -52,6 +52,11 @@
     position: sticky !important;
     top: 0;
     z-index: calc(var(--z-nav) - 12);
+    /* E2E-3: шапка на всю ширину экрана не должна превышать layout-ширину.
+       Здесь layout 354, а `width: 100%` у sticky-элемента разрешался в 390 →
+       scrollWidth 391 и горизонтальный скролл на всех страницах со шапкой. */
+    max-width: 100%;
+    box-sizing: border-box;
     margin-top: calc(-1 * var(--head-inset));
     padding-top: var(--head-inset);
     background: var(--bg);

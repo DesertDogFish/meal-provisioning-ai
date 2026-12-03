@@ -16,6 +16,11 @@ public record TripResponse(
      * Контракт mock↔real (п.3): поле присутствует во всех ответах TripResponse.
      */
     Boolean menuApproved,
+    /**
+     * B3 (#9): закупка этапа ③ подтверждена владельцем похода отдельно от меню.
+     * Контракт mock↔real: поле присутствует во всех ответах TripResponse.
+     */
+    Boolean shoppingApproved,
     LocalDateTime createdAt,
     List<TripDayResponse> days,
     /**

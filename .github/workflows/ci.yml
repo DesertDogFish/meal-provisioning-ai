@@ -392,6 +392,24 @@ jobs:
       - name: Dependency audit (BL-36)
         run: npm audit --omit=dev --audit-level=high
 
+      # Vulns-4 (tasks/frontend-dep-vulns.md подзадача 4): full report, NON-blocking.
+      # Выше гейт по high в прод-зависимостях. Здесь пишем в summary ВСЁ, включая
+      # moderate и dev-only: пока `react-router` 6→7 не обновлён, прод-часть
+      # (4 advisory, высокий ReDoS) остаётся — build из-за неё не ломаем,
+      # но и не прячем: разбор — задачами в tasks/ (AGENTS.md: CI).
+      - name: Dependency audit, full report (Vulns-4, non-blocking)
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          {
+            echo "### npm audit --omit=dev (Vulns-4)"
+            echo ""
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          npm audit --omit=dev 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
       - run: npm run lint
       
       # FIX (T0, гейты CI): typecheck как отдельный blocking-шаг — ловит ошибки

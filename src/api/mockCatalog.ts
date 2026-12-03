@@ -4,14 +4,139 @@
  * Код маршрутов сохранён дословно; общее состояние — в `mockState.ts`.
  */
 
-import type { Ingredient, Recipe, IngredientPrice } from '../types';
+import type { Ingredient, Recipe, IngredientPrice, ProductCategory, StagingStatus, UnitOfMeasure } from '../types';
 import { calculateRecipeKcal } from '../utils/calc';
 
 import { products, categories, recipes, trips, prices, normalize, UNIT_LABELS } from './mockState';
 import { emisByCode, priceSyncStatusOf } from './mockEmis';
+import type { ApiError } from './problemDetailParser';
 
-// CONTRACT-P1 (PLAN.md Backlog п.1): где продукт занят — для PRODUCT_IN_USE.usedIn
-export function findUsedIn(productId: string): { resourceType: string; resourceId: string; resourceName: string }[] {
+/**
+ * Форма отказов mock-сервера. Это не `ApiClientError`: mock бросает «сырой»
+ * объект ProblemDetail (`{status, message|title, detail, ...}`), который
+ * `client.ts` отдаёт вызывающему коду как есть — тесты проверяют именно
+ * `err.status`. Поле `message` — диалект мока (у бэкенда — `title`).
+ */
+export type MockError = ApiError & { message?: string };
+
+/** Отказ mock-сервера в исходной форме (было `throw {...} as any`). */
+export function mockError(body: MockError): MockError {
+  return body;
+}
+
+/**
+ * Тело запроса каталога. Mock-роуты принимают его НА ГРАНИЦЕ, поэтому поля
+ * здесь — `Partial`: ветка роутера читает только свои поля, а пустое тело
+ * прежде просто давало `undefined`-поля (поведение сохранено).
+ */
+export interface CatalogRequestBody extends Partial<Omit<Recipe, 'ingredients'>> {
+  unit?: UnitOfMeasure;
+  categoryId?: string;
+  packSize?: number;
+  roundToPacks?: boolean;
+  kcalPer100g?: number;
+  pieceWeightG?: number;
+  emisCode?: string | null;
+  pricePerUnit?: number;
+  currency?: string;
+  effectiveFrom?: string;
+  ingredients?: Array<{ ingredientId: string; amount: number }>;
+}
+
+/**
+ * Что обработчик получает как `body`: фасад `mockServer.ts` прокидывает тело
+ * как есть (клиентский `handleRequest<T>` объявляет его `unknown`), а форму
+ * проверяет каждая ветка сама — она читает только свои поля и отвечает
+ * 400/409 в прежней форме. Поэтому `CatalogRequestBody | unknown` = `unknown`.
+ */
+export type CatalogRequestData = CatalogRequestBody | unknown;
+
+/**
+ * Ответ роутера каталога. Каждая ветка возвращает только свои поля
+ * (страница / продукт / check-name / цена / рецепт), поэтому объединение —
+ * точная картина ответа без `any` на границе.
+ */
+export type CatalogRouteResult =
+  | CatalogPageResponse
+  | CatalogProductResponse
+  | CheckNameResponse
+  | IngredientPrice
+  | Ingredient
+  | RecipeResponse
+  | Recipe[]
+  | null;
+
+/** Продукт глазами каталога: trip-scoped копия (V20) видна по `tripId`. */
+type CatalogProduct = Ingredient & { tripId?: string | null };
+
+const isGlobalProduct = (p: Ingredient): boolean => !((p as CatalogProduct).tripId);
+
+/** Рецепт глазами каталога: trip-scoped копия (V20) видна по `tripId`. */
+const isGlobalRecipe = (r: Recipe): boolean => !((r as Recipe & { tripId?: string | null }).tripId);
+
+/**
+ * Продукт в форме ответа GET /admin/products (ProductResponse + обогащение мока).
+ * Не `extends Ingredient`: `emisCode` у ответа всегда нормализован в `string | null`,
+ * а `priceSyncStatus` приходит из `priceSyncStatusOf` (его сигнатура — `string`,
+ * ужесточение до `PriceSyncStatus` потребовало бы правки mockEmis.ts).
+ * `ingredientId`-поля совпадают с `Ingredient` по имени и типу.
+ */
+export interface CatalogProductResponse extends Omit<Ingredient, 'emisCode' | 'priceSyncStatus'> {
+  unitLabel: string;
+  categoryName: string;
+  usageRecipes: number;
+  currentPrice: ReturnType<typeof currentPriceOfImpl>;
+  emisCode: string | null;
+  emisName: string | null;
+  priceSyncStatus: string;
+  emisSharedCount: number;
+  bindingStatus: 'BOUND' | 'UNBOUND';
+}
+
+/** Страница каталога — FORM spring PageResponse (`PageResponse.of` на бэкенде). */
+export interface CatalogPageResponse {
+  content: CatalogProductResponse[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+}
+
+/** Ответ GET .../check-name (PRODUCT_DUPLICATE диалог). */
+export interface CheckNameResponse {
+  duplicate: boolean;
+  existingId?: string;
+  existingName?: string;
+  sameUnit?: boolean;
+}
+
+/** Рецепт в форме ответа GET /recipes (каталог + рассчитанная калорийность). */
+export interface RecipeResponse extends Recipe {
+  ingredients: Array<Recipe['ingredients'][number] & { ingredient?: Ingredient; unitLabel?: string }>;
+  calculatedCaloriesPerServing: number | null;
+  missingKcalIngredients: string[];
+}
+
+/**
+ * Часть поверхности mock-сервера (`mockServer`), которая нужна каталогу.
+ * Методы, отдающие данные, типизированы; роутеры — `handleRequest`-подобно,
+ * потому что их ответ зависит от маршрута.
+ */
+export interface CatalogServer {
+  currentPriceOf(p: Ingredient): ReturnType<typeof currentPriceOfImpl>;
+  normalizeEmisCode(raw: unknown): string | null;
+  recipeToResponse(r: Recipe): RecipeResponse;
+  snapRecipeForTrip(tripId: string, r: Recipe): Recipe;
+}
+
+// CONTRACT-P1 (PLAN.md Backlog п.1): где продукт занят — для PRODUCT_IN_USE.usedIn.
+// resourceId — id сущности мока: в сиде строковый ('rec1'/'trip1'), поэтому не сужаем
+// до числового ApiError['usedIn'] (комментарий в problemDetailParser.ts:99 про Long).
+export type UsedInResource = { resourceType: string; resourceId: string; resourceName: string };
+
+export function findUsedIn(productId: string): UsedInResource[] {
   const usedIn: { resourceType: string; resourceId: string; resourceName: string }[] = [];
   for (const r of recipes) {
     if (r.ingredients.some(i => i.ingredientId === productId)) {
@@ -51,7 +176,7 @@ export function currentPriceOfImpl(p: Ingredient): { value: number; currency: st
 
   // Категории
 
-export function handleCategoriesImpl(method: string, _path: string): any {
+export function handleCategoriesImpl(method: string, _path: string): ProductCategory[] {
   if (method === 'GET') {
     return categories.sort((a, b) => a.sortOrder - b.sortOrder);
   }
@@ -60,12 +185,18 @@ export function handleCategoriesImpl(method: string, _path: string): any {
 
   // Продукты (алиас routes: /admin/products ≡ /admin/ingredients — CONTRACT-P1)
 
-export function handleProductsImpl(srv: any, method: string, path: string, body?: any): any {
+export function handleProductsImpl(
+  srv: CatalogServer,
+  method: string,
+  path: string,
+  rawBody?: CatalogRequestData,
+): CatalogRouteResult {
+  const body = rawBody as CatalogRequestBody | undefined;
   // Проверяем fail из query string
   const url = new URL(`http://localhost${path}`);
   const failMode = url.searchParams.get('fail');
   if (failMode === 'products') {
-    throw { status: 500, message: 'Mock server error' } as any;
+    throw mockError({ status: 500, title: 'Mock server error', message: 'Mock server error' });
   }
 
   const parts = path.split('?')[0].split('/').filter(Boolean);
@@ -81,14 +212,14 @@ export function handleProductsImpl(srv: any, method: string, path: string, body?
 
     const normalizedName = normalize(name);
     const existing = products.find(p =>
-      !(p as any).tripId && normalize(p.name) === normalizedName && p.unit === unit
+      isGlobalProduct(p) && normalize(p.name) === normalizedName && p.unit === unit
     );
 
     if (existing) {
       return { duplicate: true, existingId: existing.id, existingName: existing.name, sameUnit: true };
     }
 
-    const softDuplicate = products.find(p => !(p as any).tripId && normalize(p.name) === normalizedName && p.unit !== unit);
+    const softDuplicate = products.find(p => isGlobalProduct(p) && normalize(p.name) === normalizedName && p.unit !== unit);
     if (softDuplicate) {
       return { duplicate: true, existingId: softDuplicate.id, existingName: softDuplicate.name, sameUnit: false };
     }
@@ -100,24 +231,28 @@ export function handleProductsImpl(srv: any, method: string, path: string, body?
   if (method === 'POST' && subResource === 'prices' && idSegment) {
     const ingredient = products.find(p => p.id === idSegment);
     if (!ingredient) {
-      throw { status: 404, message: 'Not found', detail: `Product ${idSegment} not found` } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Product ${idSegment} not found` });
+    }
+    // CONTRACT-P1: в теле IngredientPriceRequest pricePerUnit и effectiveFrom обязательны
+    const { pricePerUnit, effectiveFrom } = body as Pick<CatalogRequestBody, 'pricePerUnit' | 'effectiveFrom'>;
+    if (pricePerUnit == null || !effectiveFrom) {
+      throw mockError({ status: 400, title: 'VALIDATION_ERROR', message: 'VALIDATION_ERROR', detail: 'pricePerUnit and effectiveFrom are required' });
     }
     const dup = prices.find(
-      pr => pr.ingredientId === idSegment && pr.effectiveFrom === body.effectiveFrom
+      pr => pr.ingredientId === idSegment && pr.effectiveFrom === effectiveFrom
     );
     if (dup) {
-      throw {
-        status: 409,
-        message: 'DUPLICATE_PRICE_DATE',
-        detail: `Price for ${body.effectiveFrom} already exists`,
-      } as any;
+      throw mockError({
+        status: 409, title: 'DUPLICATE_PRICE_DATE', message: 'DUPLICATE_PRICE_DATE',
+        detail: `Price for ${effectiveFrom} already exists`,
+      });
     }
     const entry: IngredientPrice = {
       id: `p_${Date.now()}`,
       ingredientId: idSegment,
-      pricePerUnit: body.pricePerUnit,
-      currency: body.currency || 'RUB',
-      effectiveFrom: body.effectiveFrom,
+      pricePerUnit,
+      currency: body?.currency || 'RUB',
+      effectiveFrom,
     };
     prices.push(entry);
     return entry;
@@ -127,7 +262,7 @@ export function handleProductsImpl(srv: any, method: string, path: string, body?
   if (method === 'GET' && isCollection && !idSegment) {
     const page = Number(url.searchParams.get('page') ?? 0);
     const size = Number(url.searchParams.get('size') ?? 100);
-    const content = products.filter(p => !(p as any).tripId).map(p => ({
+    const content = products.filter(isGlobalProduct).map(p => ({
       ...p,
       unitLabel: UNIT_LABELS[p.unit] || p.unit,
       categoryName: p.category,
@@ -139,10 +274,10 @@ export function handleProductsImpl(srv: any, method: string, path: string, body?
       // KB-8 (паритет с ProductService.emisSharedWithOthers): сколько ЕЩЁ глобальных
       // продуктов привязано к той же позиции ЕМИСС — значок «привязка уже используется».
       emisSharedCount: p.emisCode
-        ? products.filter(o => !(o as any).tripId && o.id !== p.id && o.emisCode === p.emisCode).length
+        ? products.filter(o => isGlobalProduct(o) && o.id !== p.id && o.emisCode === p.emisCode).length
         : 0,
       // Привязка к ЕМИСС — «софт»: BOUND означает «источник цены выбран».
-      bindingStatus: p.emisCode ? 'BOUND' : 'UNBOUND'
+      bindingStatus: (p.emisCode ? 'BOUND' : 'UNBOUND') as CatalogProductResponse['bindingStatus']
     }));
     const totalElements = content.length;
     const totalPages = size > 0 ? Math.ceil(totalElements / size) : 0;
@@ -159,35 +294,39 @@ export function handleProductsImpl(srv: any, method: string, path: string, body?
     };
   }
 
-  // POST коллекции — создание продукта
+  // POST коллекции — создание продукта (name/unit обязательны в теле ProductRequest)
   if (method === 'POST' && isCollection && !idSegment) {
-    const nameNorm = normalize(body.name);
-    const duplicate = products.find(p => !(p as any).tripId && normalize(p.name) === nameNorm && p.unit === body.unit);
+    const { name, unit } = body as Pick<CatalogRequestBody, 'name' | 'unit'>;
+    if (!name || !unit) {
+      throw mockError({ status: 400, title: 'VALIDATION_ERROR', message: 'VALIDATION_ERROR', detail: 'name and unit are required' });
+    }
+    const nameNorm = normalize(name);
+    const duplicate = products.find(p => isGlobalProduct(p) && normalize(p.name) === nameNorm && p.unit === unit);
 
     if (duplicate) {
-      throw { status: 409, message: 'DUPLICATE_PRODUCT', detail: 'Product with this name and unit already exists' } as any;
+      throw mockError({ status: 409, title: 'DUPLICATE_PRODUCT', message: 'DUPLICATE_PRODUCT', detail: 'Product with this name and unit already exists' });
     }
 
     // CR-1: валидация piece_weight_g для PCS/PACK
-    if ((body.unit === 'PCS' || body.unit === 'PACK') && body.kcalPer100g && !body.pieceWeightG) {
-      throw { status: 400, message: 'VALIDATION_ERROR', detail: 'pieceWeightG is required for PCS/PACK when kcalPer100g is set' } as any;
+    if ((unit === 'PCS' || unit === 'PACK') && body?.kcalPer100g && !body.pieceWeightG) {
+      throw mockError({ status: 400, title: 'VALIDATION_ERROR', message: 'VALIDATION_ERROR', detail: 'pieceWeightG is required for PCS/PACK when kcalPer100g is set' });
     }
 
     // Паритет с ProductService.normalizeEmisCode: код обязан быть в локальном
     // справочнике, иначе продукт выглядел бы привязанным, а синк не находил бы цен.
-    const emisCode = srv.normalizeEmisCode(body.emisCode);
+    const emisCode = srv.normalizeEmisCode(body?.emisCode);
 
     const newProduct: Ingredient = {
       id: `ing_${Date.now()}`,
-      name: body.name,
-      unit: body.unit,
-      unitLabel: UNIT_LABELS[body.unit],
-      category: categories.find(c => c.id === body.categoryId)?.name || 'Прочее',
-      categoryId: body.categoryId,
-      packSize: body.packSize,
-      roundToPacks: body.roundToPacks,
-      kcalPer100g: body.kcalPer100g,
-      pieceWeightG: body.pieceWeightG,
+      name,
+      unit,
+      unitLabel: UNIT_LABELS[unit],
+      category: categories.find(c => c.id === body?.categoryId)?.name || 'Прочее',
+      categoryId: body?.categoryId,
+      packSize: body?.packSize,
+      roundToPacks: body?.roundToPacks,
+      kcalPer100g: body?.kcalPer100g,
+      pieceWeightG: body?.pieceWeightG,
       emisCode,
       createdAt: new Date().toISOString()
     };
@@ -201,37 +340,37 @@ export function handleProductsImpl(srv: any, method: string, path: string, body?
     const index = products.findIndex(p => p.id === idSegment);
 
     if (index === -1) {
-      throw { status: 404, message: 'Not found' } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found' });
     }
 
+    const current = products[index];
     // CONTRACT-P1: переименование/смена unit занятого продукта -> PRODUCT_IN_USE
     const renaming =
-      (body.name !== undefined && normalize(body.name) !== normalize(products[index].name)) ||
-      (body.unit !== undefined && body.unit !== products[index].unit);
+      (body?.name !== undefined && normalize(body.name) !== normalize(current.name)) ||
+      (body?.unit !== undefined && body.unit !== current.unit);
     if (renaming) {
       const usedIn = findUsedIn(idSegment);
       if (usedIn.length > 0) {
-        throw {
-          status: 409,
-          message: 'PRODUCT_IN_USE',
+        throw mockError({
+          status: 409, title: 'PRODUCT_IN_USE', message: 'PRODUCT_IN_USE',
           detail: 'Product is referenced by recipes/trips',
-          usedIn,
-        } as any;
+          usedIn: usedIn as unknown as ApiError['usedIn'],
+        });
       }
     }
 
     products[index] = {
-      ...products[index],
-      name: body.name,
-      unit: body.unit,
-      unitLabel: UNIT_LABELS[body.unit],
-      category: categories.find(c => c.id === body.categoryId)?.name || products[index].category,
-      packSize: body.packSize,
-      roundToPacks: body.roundToPacks,
-      kcalPer100g: body.kcalPer100g,
-      pieceWeightG: body.pieceWeightG,
+      ...current,
+      name: body?.name ?? current.name,
+      unit: body?.unit ?? current.unit,
+      unitLabel: UNIT_LABELS[body?.unit ?? current.unit],
+      category: categories.find(c => c.id === body?.categoryId)?.name || current.category,
+      packSize: body?.packSize,
+      roundToPacks: body?.roundToPacks,
+      kcalPer100g: body?.kcalPer100g,
+      pieceWeightG: body?.pieceWeightG,
       // Пустая строка/null = отвязать (цену снова ведёт человек)
-      emisCode: body.emisCode === undefined ? products[index].emisCode : srv.normalizeEmisCode(body.emisCode)
+      emisCode: body?.emisCode === undefined ? current.emisCode : srv.normalizeEmisCode(body.emisCode)
     };
 
     return products[index];
@@ -242,34 +381,40 @@ export function handleProductsImpl(srv: any, method: string, path: string, body?
     const index = products.findIndex(p => p.id === idSegment);
 
     if (index === -1) {
-      throw { status: 404, message: 'Not found' } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found' });
     }
 
     const usedIn = findUsedIn(idSegment);
     if (usedIn.length > 0) {
-      throw {
-        status: 409,
-        message: 'PRODUCT_IN_USE',
+      throw mockError({
+        status: 409, title: 'PRODUCT_IN_USE', message: 'PRODUCT_IN_USE',
         detail: 'Product is referenced by recipes/trips',
-        usedIn,
-      } as any;
+        usedIn: usedIn as unknown as ApiError['usedIn'],
+      });
     }
 
     products.splice(index, 1);
     return null;
   }
 
-  throw { status: 404, message: 'Not found' } as any;
+  throw mockError({ status: 404, title: 'Not found', message: 'Not found' });
 }
 
   // Рецепты
 
-export function handleRecipesImpl(srv: any, method: string, path: string, body?: any): any {
+export function handleRecipesImpl(
+  srv: CatalogServer,
+  method: string,
+  path: string,
+  rawBody?: CatalogRequestData,
+): CatalogRouteResult {
+  const body = rawBody as CatalogRequestBody | undefined;
   const url = new URL(`http://localhost${path}`);
   // GET /recipes?search=... — серверный поиск по названию блюда и продуктам
   // (используется поиском блюд в модалке «Добавить приём пищи»).
-  if (method === 'GET' && url.searchParams.get('search')) {
-    const q = normalize(url.searchParams.get('search')!);
+  const search = url.searchParams.get('search');
+  if (method === 'GET' && search) {
+    const q = normalize(search);
     // V20: каталог — только глобальные рецепты
     const hit = (r: Recipe) =>
       normalize(r.name).includes(q) ||
@@ -277,7 +422,7 @@ export function handleRecipesImpl(srv: any, method: string, path: string, body?:
         const ing = products.find(p => p.id === ri.ingredientId) ?? ri.ingredient;
         return ing ? normalize(ing.name).includes(q) : false;
       });
-    return recipes.filter(r => !(r as any).tripId).filter(hit).map(r => srv.recipeToResponse(r));
+    return recipes.filter(r => isGlobalRecipe(r)).filter(hit).map(r => srv.recipeToResponse(r));
   }
 
   // PUT /admin/recipes/:id — правка состава блюда прямо из окна добавления
@@ -286,23 +431,23 @@ export function handleRecipesImpl(srv: any, method: string, path: string, body?:
     const id = url.pathname.split('/')[3];
     const idx = recipes.findIndex(r => r.id === id);
     if (idx === -1) {
-      throw { status: 404, message: 'Not found', detail: `Recipe ${id} not found` } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Recipe ${id} not found` });
     }
     const items = Array.isArray(body?.ingredients) ? body.ingredients : null;
     if (!items || items.length === 0) {
-      throw { status: 400, message: 'Bad request', detail: 'ingredients is required' } as any;
+      throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'ingredients is required' });
     }
     for (const it of items) {
       if (!products.some(p => p.id === String(it.ingredientId))) {
-        throw { status: 400, message: 'VALIDATION_ERROR', detail: `Ingredient ${it.ingredientId} not found` } as any;
+        throw mockError({ status: 400, title: 'VALIDATION_ERROR', message: 'VALIDATION_ERROR', detail: `Ingredient ${it.ingredientId} not found` });
       }
     }
     recipes[idx] = {
       ...recipes[idx],
-      name: body.name ?? recipes[idx].name,
-      mealType: body.mealType ?? recipes[idx].mealType,
-      baseServings: body.baseServings ?? recipes[idx].baseServings,
-      ingredients: items.map((it: any) => ({
+      name: body?.name ?? recipes[idx].name,
+      mealType: body?.mealType ?? recipes[idx].mealType,
+      baseServings: body?.baseServings ?? recipes[idx].baseServings,
+      ingredients: items.map(it => ({
         ingredientId: String(it.ingredientId),
         amount: Number(it.amount),
       })),
@@ -317,7 +462,7 @@ export function handleRecipesImpl(srv: any, method: string, path: string, body?:
     if (!body || typeof body.name !== 'string' || !body.name.trim()) {
       errs.push({ field: 'name', message: 'must not be blank' });
     }
-    if (!['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'].includes(body?.mealType)) {
+    if (!['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'].includes(String(body?.mealType))) {
       errs.push({ field: 'mealType', message: 'must be one of BREAKFAST, LUNCH, DINNER, SNACK' });
     }
     if (!body?.baseServings || body.baseServings < 1) {
@@ -336,21 +481,23 @@ export function handleRecipesImpl(srv: any, method: string, path: string, body?:
       }
     }
     if (errs.length > 0) {
-      throw { status: 400, title: 'Validation Failed', detail: 'Recipe payload is invalid', errors: errs } as any;
+      throw mockError({ status: 400, title: 'Validation Failed', message: 'Validation Failed', detail: 'Recipe payload is invalid', errors: errs });
     }
-    const rec: any = {
+    const { name, mealType = 'LUNCH', baseServings = 1 } = body as Pick<CatalogRequestBody, 'name' | 'mealType' | 'baseServings'>;
+    const rec: Recipe = {
       id: `rec_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      name: String(body.name).trim(),
-      mealType: body.mealType,
-      category: body.category ?? undefined,
-      cookMinutes: body.cookMinutes ?? 0,
-      baseServings: body.baseServings,
-      caloriesPerServing: body.caloriesPerServing ?? undefined,
+      name: String(name).trim(),
+      mealType,
+      category: body?.category ?? undefined,
+      cookMinutes: body?.cookMinutes ?? 0,
+      baseServings,
+      caloriesPerServing: body?.caloriesPerServing ?? undefined,
       source: 'MANUAL',
-      ingredients: items.map((it: any) => ({
+      ingredients: items.map(it => ({
         ingredientId: String(it.ingredientId),
         amount: Number(it.amount),
       })),
+      createdAt: new Date().toISOString(),
     };
     recipes.push(rec);
     return srv.recipeToResponse(rec);
@@ -365,10 +512,10 @@ export function handleRecipesImpl(srv: any, method: string, path: string, body?:
   if (method === 'DELETE' && url.pathname.startsWith('/admin/recipes/')) {
     const id = url.pathname.split('/')[3];
     const idx = recipes.findIndex(r => r.id === id);
-    if (idx === -1) throw { status: 404, message: 'Not found', detail: `Recipe ${id} not found` } as any;
+    if (idx === -1) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Recipe ${id} not found` });
     const target = recipes[idx];
     for (const t of trips) {
-      for (const d of (t as any).days || []) {
+      for (const d of t.days || []) {
         for (const m of d.meals || []) {
           if (String(m.recipeId) === String(id)) {
             m.recipeId = srv.snapRecipeForTrip(t.id, target).id;
@@ -381,7 +528,7 @@ export function handleRecipesImpl(srv: any, method: string, path: string, body?:
   }
 
   if (method === 'GET') {
-    return recipes.filter(r => !(r as any).tripId).map(r => srv.recipeToResponse(r));
+    return recipes.filter(r => isGlobalRecipe(r)).map(r => srv.recipeToResponse(r));
   }
 
   throw { status: 405, message: 'Method not allowed' };
@@ -389,7 +536,7 @@ export function handleRecipesImpl(srv: any, method: string, path: string, body?:
 
   /** Приводит рецепт из in-memory хранилища к форме ответа GET /recipes. */
 
-export function recipeToResponseImpl(r: Recipe): any {
+export function recipeToResponseImpl(r: Recipe): RecipeResponse {
       const ingredients = r.ingredients.map(ri => {
         const ing = products.find(p => p.id === ri.ingredientId);
         return {

@@ -4,6 +4,53 @@ import { networkMonitor } from './NetworkMonitor';
 import { syncQueue } from './SyncQueue';
 import { getSyncSettings, subscribeSyncSettings } from './syncSettings';
 
+/**
+ * Риск синка (`tasks/bugs-ui-owner-list.md`, «Риск по синку»): раньше путь
+ * строился как `/${entityType}s/${id}`, то есть для shopping/checklist выходило
+ * `/shoppings/1` и `/checklists/1` — таких роутов на бэкенде нет, отправка
+ * навсегда оседала в retry.
+ *
+ * Здесь явная карта «тип сущности → серверный ресурс». В отличие от наивного
+ * `+s`, она покрывает исключения и учитывает, что часть сущностей на бэкенде
+ * вложена в поход:
+ *   product   → /products/{id}    (backend: /api/v1/admin/products)
+ *   recipe    → /recipes/{id}     (backend: /api/v1/admin/recipes)
+ *   trip      → /trips/{id}
+ *   meal      → /trips/{id}       — приёмы правятся через свой поход (TripController)
+ *   shopping  → /shopping/{id}    (НЕ «shoppings») — см. ниже
+ *   checklist → /trips/{id}/checklist-bought (ChecklistBoughtController, PUT всего набора)
+ *
+ * `shopping` остаётся под своим путём, но: отдельного ShoppingController на
+ * бэкенде НЕТ, поэтому отправка такого элемента вернёт 404 и осядет в retry.
+ * Это осознанно оставлено видимым (не спрятано и не притворяется рабочим) —
+ * серверная часть закупки решается отдельной задачей (см. задача синка).
+ *
+ * Возвращает null для типа, которого нет в карте: такой элемент нельзя
+ * отправлять наугад — лучше явно пометить как неподдерживаемый, чем гонять
+ * 404 по кругу. Вызывающий код обязан обработать null.
+ */
+const SYNC_RESOURCE: Record<string, (id: string) => string> = {
+  product: (id) => `/products/${id}`,
+  recipe: (id) => `/recipes/${id}`,
+  trip: (id) => `/trips/${id}`,
+  // Приём пищи адресуется через поход; id элемента — id похода.
+  meal: (id) => `/trips/${id}`,
+  shopping: (id) => `/shopping/${id}`,
+  // Чеклист — идемпотентный PUT всего набора на поход.
+  checklist: (id) => `/trips/${id}/checklist-bought`,
+};
+
+export function syncPathFor(entityType: string, entityId: string): string | null {
+  const build = SYNC_RESOURCE[entityType];
+  if (!build) return null;
+  return build(entityId);
+}
+
+/** Типы, которые сервер умеет принимать через очередь синка. */
+export function isSyncableEntityType(entityType: string): boolean {
+  return Object.prototype.hasOwnProperty.call(SYNC_RESOURCE, entityType);
+}
+
 export interface SyncRunResult {
   /** успешно отправлено записей */
   sent: number;
@@ -93,7 +140,16 @@ export class SyncManager {
       for (const item of items) {
         try {
           const { api } = await import('../api/client');
-          const path = `/${item.entityType}s/${item.entityId}`;
+          const path = syncPathFor(item.entityType, item.entityId);
+          if (path == null) {
+            // Тип, для которого серверного ресурса нет: не гоняем 404 по кругу,
+            // а фиксируем причину и оставляем элемент в очереди для разбора.
+            await syncQueue.incrementRetry(
+              item.id,
+              `sync: unsupported entityType "${item.entityType}" (no server resource)`,
+            );
+            continue;
+          }
           if (item.action === 'create') {
             await api.post(path, item.payload);
           } else if (item.action === 'update') {

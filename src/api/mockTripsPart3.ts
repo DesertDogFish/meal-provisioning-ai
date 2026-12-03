@@ -1,14 +1,100 @@
-import type { Trip } from '../types';
+import type { Trip, TripDay } from '../types';
 
 import { isoDay, MAX_CHECKLIST_BOUGHT_ITEMS } from './mockTripsShared';
 import { nextRemovedSeq, products, trips, priceOverrides, shoppingExcluded, checklistActualQty, removedItems, users, findOwnTrip } from './mockState';
 import { denormalizeOverrideKey } from './mockTripProgress'; // cleanup-п.8
-import type { MockSubstitution, MockChecklistActualQtyItem } from './mockState';
+import type { MockSubstitution, MockChecklistActualQtyItem, MockChecklistBoughtItem } from './mockState';
+import type { TripsServer } from './mockTrips';
+import { asRouteResult } from './mockTrips';
+
+/** Тело запросов походов (часть 3): мок читает только свои поля. */
+interface TripsPart3Body {
+  items?: Array<{ ingredientId?: string | number; amount?: number; unit?: string; dayDate?: string | null }>;
+  ingredientIds?: Array<string | number>;
+  recipeId?: string | number;
+  fromIngredientId?: string | number | null;
+  amountPerServing?: number;
+  comment?: string;
+  userId?: string;
+  name?: string;
+  startDate?: string;
+  endDate?: string;
+  defaultPeople?: number;
+  notes?: string;
+  /** PUT price-overrides/:id — одиночный override. */
+  actualPrice?: number | null;
+}
+
+/** Строка override в bulk-PUT price-overrides. */
+interface PriceOverrideRow {
+  ingredientId: string | number;
+  actualPrice: number | null;
+  comment?: string;
+}
+
+/** Строка ответа GET /trips/:id/shopping — берётся из соседнего маршрута summary. */
+interface ShoppingSummaryRow {
+  ingredientName: string;
+  unit: string;
+  totalAmount: number;
+  plannedCost?: number | null;
+  actualCost?: number | null;
+}
+
+/** Ответ GET /trips/:id/summary/shopping — форма, нужная summary/person. */
+interface ShoppingSummary {
+  items: ShoppingSummaryRow[];
+  totalPlannedCost: number;
+  totalActualCost: number;
+  deltaPercent: number;
+  overriddenCount: number;
+  hasMissingPrices: boolean;
+  missingIngredients: string[];
+}
+
+/** Пара исключения закупки (GET/PUT /trips/:id/shopping-exclusions). */
+interface ShoppingExclusionDto {
+  ingredientId: string;
+  dayDate: string | null;
+}
+
+/** Ответ GET /trips/:id/price-overrides (BL-10: цена + единица + валюта). */
+interface PriceOverrideDto {
+  ingredientId: string;
+  ingredientName: string | undefined;
+  unit: string | null;
+  currency: string;
+  actualPrice: number;
+  comment?: string;
+}
+
+/**
+ * Ответ части 3: маршрут не мой → `undefined`.
+ * `body` у bulk-PUT price-overrides — МАССИВ, поэтому обработчик читает тело
+ * как `unknown` и проверяет форму сам (как и раньше, `Array.isArray`).
+ */
+export type TripsPart3Result =
+  | MockChecklistActualQtyItem[]
+  | ShoppingExclusionDto[]
+  | MockSubstitution
+  | MockSubstitution[]
+  | Trip
+  | TripDay[]
+  | { status: 'ok' }
+  | { ingredientId: string; actualPrice: number | null | undefined; comment: string | undefined }
+  | {
+      ingredients: Array<Record<string, number | string | null>>;
+      tripSummary: Record<string, number | string[] | boolean | null>;
+    }
+  | PriceOverrideDto[]
+  | null
+  | undefined;
 
 let mockTripSeq = 0;
 
-export function handleTripsPart3(srv: any, method: string, path: string, body?: any): any {
+export function handleTripsPart3(srv: TripsServer, method: string, path: string, rawBody?: unknown): TripsPart3Result {
   const parts = path.split('/').filter(Boolean);
+  const body = rawBody as TripsPart3Body | undefined;
 
 
   // BL-27: GET/PUT /trips/:id/checklist-actual-qty — фактическое количество
@@ -81,9 +167,9 @@ export function handleTripsPart3(srv: any, method: string, path: string, body?: 
       throw { status: 400, message: 'Bad request', detail: 'Expected { ingredientIds: [] } or { items: [{ingredientId, dayDate?}] }' };
     }
     const keys: string[] = [];
-    if (legacy) for (const x of body.ingredientIds) keys.push(String(x));
+    if (legacy) for (const x of body!.ingredientIds!) keys.push(String(x));
     if (canon) {
-      for (const it of body.items) {
+      for (const it of body!.items!) {
         if (it?.ingredientId == null) continue;
         keys.push(it.dayDate ? `${String(it.dayDate)}::${String(it.ingredientId)}` : String(it.ingredientId));
       }
@@ -179,10 +265,13 @@ export function handleTripsPart3(srv: any, method: string, path: string, body?: 
     const defaultPeople = trip.defaultPeople || 4;
     
     // Получаем shopping data для расчёта
-    const shoppingData = srv.handleTrips('GET', `/trips/${tripId}/summary/shopping`, null);
-    
+    // Соседний маршрут отдаёт объект ShoppingSummary (см. TripsServer.handleTrips)
+    const shoppingData = asRouteResult<ShoppingSummary>(
+      srv.handleTrips('GET', `/trips/${tripId}/summary/shopping`, null),
+    );
+
     return {
-      ingredients: shoppingData.items.map((i: any) => ({
+      ingredients: shoppingData.items.map(i => ({
         ingredientName: i.ingredientName,
         unit: i.unit,
         amountPerDefaultPerson: i.totalAmount / defaultPeople,
@@ -227,9 +316,9 @@ export function handleTripsPart3(srv: any, method: string, path: string, body?: 
     
     // CONTRACT-P1: override-ключ нормализуется ('ing1'→'1'), чтобы PUT работал
     // и со старыми фикстурами (ingredientId: 1), и с реальными id каталога (ing1).
-    const normOverrideKey = (id: string) => String(id).replace(/^ing/, '');
+    const normOverrideKey = (id: string | number) => String(id).replace(/^ing/, '');
 
-    body.forEach((override: any) => {
+    body.forEach((override: PriceOverrideRow) => {
       if (override.actualPrice === null) {
         delete priceOverrides[tripId][normOverrideKey(override.ingredientId)];
       } else {
@@ -257,19 +346,19 @@ export function handleTripsPart3(srv: any, method: string, path: string, body?: 
       priceOverrides[tripId] = {};
     }
     
-    if (body.actualPrice === null) {
+    if (body?.actualPrice === null) {
       delete priceOverrides[tripId][ingredientId];
     } else {
       priceOverrides[tripId][ingredientId] = {
-        actualPrice: body.actualPrice,
-        comment: body.comment
+        actualPrice: Number(body?.actualPrice),
+        comment: body?.comment
       };
     }
     
     return {
       ingredientId,
-      actualPrice: body.actualPrice,
-      comment: body.comment
+      actualPrice: body?.actualPrice,
+      comment: body?.comment
     };
   }
   
@@ -327,19 +416,20 @@ export function handleTripsPart3(srv: any, method: string, path: string, body?: 
     const token = localStorage.getItem('accessToken') || '';
     const tokenMatch = token.match(/mock-access-token-(\d+)$/);
     const sessionUser = tokenMatch && users.find(u => u.id === tokenMatch[1]);
+    const { name, startDate = '', endDate = '' } = body ?? {};
     const newTrip: Trip = {
       id: `trip-${Date.now()}-${++mockTripSeq}`,
       userId: body?.userId ?? (sessionUser ? sessionUser.id : users[0].id),
-      name: body.name,
-      startDate: body.startDate,
-      endDate: body.endDate,
-      defaultPeople: body.defaultPeople ?? 1,
-      notes: body.notes,
+      name: name ?? '',
+      startDate,
+      endDate,
+      defaultPeople: body?.defaultPeople ?? 1,
+      notes: body?.notes,
       menuApproved: false, // redesign п.2: новый поход — меню не утверждено
       createdAt: new Date().toISOString(),
     };
     // Паритет с бэкендом (TripService.createTrip): дни создаются автоматически
-    const days: any[] = [];
+    const days: TripDay[] = [];
     const start = new Date(`${newTrip.startDate}T00:00:00`);
     const end = new Date(`${newTrip.endDate}T00:00:00`);
     for (let d = new Date(start), i = 0; d <= end; d.setDate(d.getDate() + 1), i++) {
@@ -350,7 +440,7 @@ export function handleTripsPart3(srv: any, method: string, path: string, body?: 
         meals: [],
       });
     }
-    (newTrip as any).days = days;
+    newTrip.days = days;
     trips.push(newTrip);
     return newTrip;
   }

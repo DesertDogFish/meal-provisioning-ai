@@ -25,6 +25,13 @@ export interface StageNextCtaProps {
    * CTA этапа ① до утверждения — кнопка «Утвердить меню» вместо подсказки.
    */
   onApproveMenu?: () => void;
+  /**
+   * B3 (#9): мутация подтверждения закупки ③
+   * (POST /trips/{id}/shopping-approval). Независима от утверждения меню.
+   */
+  onApproveShopping?: () => void;
+  /** B3: закупка уже подтверждена — на этапе ③ кнопка подтверждения не нужна */
+  shoppingApproved?: boolean;
 }
 
 const NEXT_LABEL: Record<StageId, string> = {
@@ -51,7 +58,7 @@ const HINT: Record<StageId, string> = {
   ready: 'Поход готов: отчёт, делёж и печать — на этом экране.',
 };
 
-export function StageNextCta({ tripId, stage, done, onStage, onApproveMenu }: StageNextCtaProps) {
+export function StageNextCta({ tripId, stage, done, onStage, onApproveMenu, onApproveShopping, shoppingApproved }: StageNextCtaProps) {
   const navigate = useNavigate();
 
   // redesign п.4: ① до утверждения меню — заметная кнопка утверждения (мутация),
@@ -70,6 +77,25 @@ export function StageNextCta({ tripId, stage, done, onStage, onApproveMenu }: St
     );
   }
 
+  // B3 (#9): этап ③ готов, но закупка не подтверждена — отдельная кнопка,
+  // аналогичная «Утвердить меню». Утверждённое меню НЕ означает согласие с
+  // закупкой: позиции проверяются на самом этапе ③.
+  // Условие `done.store` обязательно: пока этап не готов, пользователю нужнее
+  // подсказка «чего не хватает», а не кнопка подтверждения пустого списка.
+  if (stage === 'store' && done.store && !shoppingApproved) {
+    return (
+      <Button
+        variant="primary"
+        className="stage-next-cta"
+        icon={<CheckCircle2 size={16} />}
+        data-testid="stage-shopping-approve-cta"
+        onClick={() => onApproveShopping?.()}
+      >
+        Подтвердить закупку
+      </Button>
+    );
+  }
+
   if (!done[stage]) {
     return (
       <p className="cap stage-next-hint" style={{ color: 'var(--text-2)' }} data-testid={`stage-next-hint-${stage}`}>
@@ -81,6 +107,14 @@ export function StageNextCta({ tripId, stage, done, onStage, onApproveMenu }: St
   // redesign п.5: на ⑤ CTA не нужен — отчёт сам содержит «Поделиться» и «PDF»
   if (stage === 'ready') return null;
 
+  // B4 (#10) «Если закупка не подтверждена, то при нажатии…» — пункт владельца
+  // в исходном списке обрезан, а полный текст нигде не сохранился (проверены
+  // репозиторий, git-история и все 19 сессий DSH). Поведение восстановлено по
+  // смыслу и уже покрыто выше: на этапе ③ С ГОТОВЫМ списком без подтверждённой
+  // закупки CTA не ведёт на чеки, а заменяется кнопкой «Подтвердить закупку»
+  // (ветка B3 выше, тест `StageNextCta.shopping.test.tsx`). То есть нажатие
+  // «ввести чеки» до подтверждения закупки физически невозможно, а после
+  // подтверждения переход работает как раньше. Отдельной ветки здесь не нужно.
   const next = NEXT_STAGE[stage];
   return (
     <Button

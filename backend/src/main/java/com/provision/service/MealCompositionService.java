@@ -150,6 +150,13 @@ public class MealCompositionService {
         User user = userRepository.findById(userId).orElse(null);
         diffEngine.applyDiff(ctx, request, resolved, ingredients, user);
 
+        // B2: изменение состава приёма снимает утверждение меню.
+        Trip trip = ctx.trip();
+        if (trip.getMenuApprovedAt() != null) {
+            trip.setMenuApprovedAt(null);
+            tripRepository.save(trip);
+        }
+
         // Ответ = свежий GET (пересобрать контекст после изменений набора правок)
         return buildResponse(loadContext(tripId, mealId, userId));
     }

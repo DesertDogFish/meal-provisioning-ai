@@ -16,6 +16,9 @@ export class OnlineTripRepository implements IRepository<LocalTrip> {
       endDate: t.endDate,
       defaultPeople: t.defaultPeople,
       notes: t.notes,
+      // B1 (#5): menuApproved — часть контракта TripResponse; терять его здесь
+      // значило «читать неподтверждённое меню как подтверждённое».
+      menuApproved: t.menuApproved === true,
       createdAt: t.createdAt,
       updatedAt: t.createdAt,
       syncStatus: 'synced',
@@ -32,6 +35,8 @@ export class OnlineTripRepository implements IRepository<LocalTrip> {
       endDate: data.endDate,
       defaultPeople: data.defaultPeople,
       notes: data.notes,
+      // B1 (#5): см. комментарий в getAll — поле обязано пережить маппинг.
+      menuApproved: data.menuApproved === true,
       createdAt: data.createdAt,
       updatedAt: data.createdAt,
       syncStatus: 'synced',

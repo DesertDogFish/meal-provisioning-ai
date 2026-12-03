@@ -16,13 +16,21 @@
  *  - после закрытия фокус возвращается на триггер;
  *  - программный фокус — без прокрутки (preventScroll), иначе получаем KB-29.
  */
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 import Modal from './Modal';
 import BottomSheet from './BottomSheet';
 
 afterEach(() => {
+  // E2E-3/долг тестов (03.12.2026): раньше здесь был только
+  // `document.body.innerHTML = ''`. Это убирает DOM, но НЕ размонтирует
+  // React-дерево: компоненты остаются смонтированными, их эффекты (в т.ч.
+  // overlayStack и слушатели клавиатуры из Modal) продолжают жить между
+  // тестами. Второй `render` в том же файле падал с
+  // «Error: Should not already be working» — падал не из-за кода модалки,
+  // а из-за утёкшего дерева. `cleanup()` размонтирует корректно.
+  cleanup();
   document.body.innerHTML = '';
 });
 

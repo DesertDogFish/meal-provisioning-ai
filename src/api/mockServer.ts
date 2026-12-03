@@ -6,7 +6,7 @@
  * публичную поверхность объекта (тесты и ApiClient вызывают те же методы).
  */
 
-import type { Ingredient, Recipe } from '../types';
+import type { Ingredient, IngredientPrice, ProductCategory, Recipe } from '../types';
 
 import { normalizeEmisCodeImpl, tryEmisRoutes } from './mockEmis';
 import { handleIntegrationsImpl, trySyncRoutes } from './mockSync';
@@ -14,7 +14,9 @@ import { tryStagingRoutes } from './mockStaging'; // cleanup-п.2: стагин�
 import { latestPerIngredientImpl, snapProductForTripImpl, snapRecipeForTripImpl } from './mockSnapshot';
 import { tryPriceRoutes } from './mockPrices';
 import { applyCompositionPutImpl, buildCompositionResponseImpl, handleMealCompositionImpl } from './mockComposition';
+import type { CompositionDay, CompositionMeal, CompositionRecipe, CompositionResponse, CompositionTrip } from './mockComposition';
 import { currentPriceOfImpl, handleCategoriesImpl, handleProductsImpl, handleRecipesImpl, recipeToResponseImpl } from './mockCatalog';
+import type { CatalogRequestData, CatalogRouteResult } from './mockCatalog';
 import { handleTripsImpl } from './mockTrips';
 import { handleAuthImpl } from './mockAuth';
 
@@ -37,7 +39,11 @@ export const mockServer = {
   currentPriceOf(p: Ingredient): { value: number; currency: string; effectiveFrom: string; source: string } | undefined {
     return currentPriceOfImpl(p);
   },
-  handleRequest<T>(method: string, path: string, body?: any): T {
+  /**
+   * `T` объявляет ожидание ВЫЗЫВАЮЩЕГО (клиент парсит ответ как JSON своей DTO),
+   * mock его не проверяет — ответ зависит от маршрута (см. `mock*Impl`).
+   */
+  handleRequest<T>(method: string, path: string, body?: unknown): T {
     // Отрезаем query string для матчинга маршрута
     const pathWithoutQuery = path.split('?')[0];
     
@@ -98,35 +104,37 @@ export const mockServer = {
     throw { status: 404, message: 'Not found', detail: `Route ${path} not implemented in mock` };
   },
   // Категории
-  handleCategories(method: string, _path: string): any {
+  handleCategories(method: string, _path: string): ProductCategory[] {
     return handleCategoriesImpl(method, _path);
   },
   // CONTRACT-P1 (PLAN.md Backlog п.1): синхронизация интеграций — SYNC_ALREADY_RUNNING
-  handleIntegrations(method: string, pathWithoutQuery: string): any {
+  handleIntegrations(method: string, pathWithoutQuery: string): unknown {
     return handleIntegrationsImpl(method, pathWithoutQuery);
   },
-  // Продукты (алиас routes: /admin/products ≡ /admin/ingredients — CONTRACT-P1)
-  handleProducts(method: string, path: string, body?: any): any {
+  // Продукты (алиас routes: /admin/products ≡ /admin/ingredients — CONTRACT-P1).
+  // Тип выхода проверяется во `handleProductsImpl` (CatalogRouteResult); фасад
+  // сужает его до этого контракта — ответов, не описанных в нём, роутер не отдаёт.
+  handleProducts(method: string, path: string, body?: CatalogRequestData): CatalogRouteResult {
     return handleProductsImpl(mockServer, method, path, body);
   },
   // Рецепты
-  handleRecipes(method: string, path: string, body?: any): any {
+  handleRecipes(method: string, path: string, body?: CatalogRequestData): CatalogRouteResult {
     return handleRecipesImpl(mockServer, method, path, body);
   },
   /** Приводит рецепт из in-memory хранилища к форме ответа GET /recipes. */
-  recipeToResponse(r: Recipe): any {
+  recipeToResponse(r: Recipe): ReturnType<typeof recipeToResponseImpl> {
     return recipeToResponseImpl(r);
   },
   // Походы
   // V20 (mock-паритет): copy-on-write снепшоты каталога для похода.
   // Идентификаторы копий детерминированные: `${origId}::t${tripId}` — findOrCreate идемпотентен.
-  latestPerIngredient(rows: any[]): any[] {
+  latestPerIngredient(rows: IngredientPrice[]): IngredientPrice[] {
     return latestPerIngredientImpl(rows);
   },
-  snapProductForTrip(tripId: string, p: any): any {
+  snapProductForTrip(tripId: string, p: Ingredient): Ingredient {
     return snapProductForTripImpl(tripId, p);
   },
-  snapRecipeForTrip(tripId: string, r: any): any {
+  snapRecipeForTrip(tripId: string, r: Recipe): Recipe {
     return snapRecipeForTripImpl(mockServer, tripId, r);
   },
   /**
@@ -135,22 +143,22 @@ export const mockServer = {
    * (MealCompositionService): SCALE = from===to, EXTRA = added (абсолют на приём,
    * хранится per-serving), EXCLUDE = removed/to=null, SUBST = from→to × ratio.
    */
-  handleMealComposition(method: string, tripId: string, mealId: string, body?: any): any {
+  handleMealComposition(method: string, tripId: string, mealId: string, body?: unknown): CompositionResponse {
     return handleMealCompositionImpl(mockServer, method, tripId, mealId, body);
   },
   /** Атомарный диф-коммит желаемого состояния (паритет с MealCompositionService.putComposition). */
-  applyCompositionPut(tripId: string, day: any, meal: any, recipe: any, body: any): void {
+  applyCompositionPut(tripId: string, day: CompositionDay | null, meal: CompositionMeal, recipe: CompositionRecipe, body?: unknown): void {
     return applyCompositionPutImpl(tripId, day, meal, recipe, body);
   },
   /** Сборка ответа composition — тот же порядок, что §3 и buildResponse на Java. */
-  buildCompositionResponse(trip: any, day: any, meal: any, recipe: any): any {
+  buildCompositionResponse(trip: CompositionTrip, day: CompositionDay | null, meal: CompositionMeal, recipe: CompositionRecipe): CompositionResponse {
     return buildCompositionResponseImpl(trip, day, meal, recipe);
   },
-  handleTrips(method: string, path: string, body?: any): any {
+  handleTrips(method: string, path: string, body?: unknown): unknown {
     return handleTripsImpl(mockServer, method, path, body);
   },
   // Авторизация
-  handleAuth(method: string, path: string, body?: any): any {
+  handleAuth(method: string, path: string, body?: unknown): unknown {
     return handleAuthImpl(method, path, body);
   },
 };

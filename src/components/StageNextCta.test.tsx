@@ -21,12 +21,16 @@ function LocationProbe() {
   return <div data-testid="loc">{loc.pathname}</div>;
 }
 
-function renderCta(stage: StageId, done: Record<StageId, boolean>) {
+function renderCta(
+  stage: StageId,
+  done: Record<StageId, boolean>,
+  extra: { shoppingApproved?: boolean; onApproveShopping?: () => void } = {},
+) {
   const onStage = vi.fn();
   const { unmount } = render(
     <MemoryRouter initialEntries={[`/trips/t1?stage=${stage}`]}>
       <Routes>
-        <Route path="/trips/:id" element={<><StageNextCta tripId="t1" stage={stage} done={done} onStage={onStage} /><LocationProbe /></>} />
+        <Route path="/trips/:id" element={<><StageNextCta tripId="t1" stage={stage} done={done} onStage={onStage} {...extra} /><LocationProbe /></>} />
         <Route path="/trips/:id/report" element={<LocationProbe />} />
       </Routes>
     </MemoryRouter>
@@ -49,7 +53,14 @@ describe('StageNextCta (navigation-п.2)', () => {
     expect(first.onStage).toHaveBeenCalledWith('store');
     first.unmount();
 
-    renderCta('store', ALL_DONE);
+    // B3 (#9): этап ③ требует ЯВНОГО подтверждения закупки, как этап ① — меню.
+    // Поэтому при готовом этапе ③ без подтверждения показывается кнопка
+    // «Подтвердить закупку», а «Ввести чеки ④» доступны после него.
+    renderCta('store', ALL_DONE, { shoppingApproved: false });
+    expect(screen.getByTestId('stage-shopping-approve-cta').textContent).toContain('Подтвердить закупку');
+
+    // после подтверждения — прежний переход на чеки
+    renderCta('store', ALL_DONE, { shoppingApproved: true });
     expect(screen.getByTestId('stage-next-cta').textContent).toContain('чеки');
   });
 

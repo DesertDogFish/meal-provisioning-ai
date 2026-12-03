@@ -1,9 +1,52 @@
+import type { Recipe, Trip, TripDay, TripMeal } from '../types';
+
 import { isoDay } from './mockTripsShared';
 import { nextManualSeq, products, recipes, manualItems, r3, r2, findOwnTrip, ownTripOr404, takeConcurrentConflict } from './mockState';
 import { tripPricesFor, tripsWithProgress } from './mockTripProgress'; // cleanup-п.8
+import type { TripPriceRow, TripWithProgress } from './mockTripProgress';
 import type { MockManualItem } from './mockState';
+import { mockError } from './mockCatalog';
+import type { RecipeResponse } from './mockCatalog';
+import type { CompositionResponse, CompositionSubstitutionDto } from './mockComposition';
+import type { TripsServer } from './mockTrips';
 
-export function handleTripsPart1(srv: any, method: string, path: string, body?: any): any {
+/** Тело запросов походов: мок принимает его на границе и читает только свои поля. */
+interface TripsRequestBody {
+  recipeId?: string;
+  mealType?: TripMeal['mealType'];
+  peopleOverride?: number | null;
+  sortOrder?: number;
+  startDate?: string;
+  endDate?: string;
+  name?: string;
+  notes?: string | null;
+  defaultPeople?: number;
+  ingredientId?: string;
+  amount?: number;
+  dayId?: string | null;
+  note?: string;
+}
+
+/** Ответ части 1: маршрут не мой → `undefined`. */
+export type TripsPart1Result =
+  | TripWithProgress[]
+  | TripPriceRow[]
+  | CompositionResponse
+  | RecipeResponse
+  | RecipeResponse[]
+  | TripDay
+  | TripDay['meals']
+  | TripMeal
+  | Trip
+  | MockManualItem[]
+  | MockManualItem
+  | CompositionSubstitutionDto
+  | { tripId: string; mealCount: number; kcalTotal: number; weightGrams: number; plannedCost: number }
+  | null
+  | undefined;
+
+export function handleTripsPart1(srv: TripsServer, method: string, path: string, rawBody?: unknown): TripsPart1Result {
+  const body = rawBody as TripsRequestBody | undefined;
   const parts = path.split('/').filter(Boolean);
 
   // BL-41 (AU-13): инъекция 409 CONCURRENT_MODIFICATION для контракт-/e2e-сценариев
@@ -24,10 +67,31 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
   if (method === 'GET' && parts.length === 3 && parts[2] === 'prices') {
     const tripId = parts[1];
     if (!findOwnTrip(tripId)) {
-      throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${tripId} not found` });
     }
     // cleanup-п.8/п.9: логика среза цен — общий хелпер (mockTripProgress.tripPricesFor)
     return tripPricesFor(tripId);
+  }
+
+  // B2 (#8) / паритет с TripService.updateDay: PUT /trips/:id/days/:dayId —
+  // смена числа людей по дню (peopleOverride). Раньше роута в моке не было,
+  // поэтому в демо-режиме переключение людей молча не применялось.
+  if (parts.length === 4 && parts[2] === 'days' && method === 'PUT') {
+    const tripId = parts[1];
+    const dayId = parts[3];
+    const trip = findOwnTrip(tripId);
+    if (!trip) {
+      throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` };
+    }
+    const day = (trip.days || []).find(d => d.id === dayId);
+    if (!day) {
+      throw { status: 404, message: 'Not found', detail: `Trip day ${dayId} not found` };
+    }
+    const raw = body?.peopleOverride;
+    day.peopleOverride = raw == null || String(raw) === '' ? undefined : Number(raw);
+    // B2: пересчёт порций по дню снимает утверждение меню (как в бэкенде).
+    trip.menuApproved = false;
+    return day;
   }
 
   // CONTRACT-P1 (E2E): POST/DELETE /trips/:id/days/:dayId/meals — раньше роута не
@@ -47,23 +111,25 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
 
     if (method === 'POST') {
       if (!body?.recipeId) {
-        throw { status: 400, message: 'Bad request', detail: 'recipeId is required' };
+        throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'recipeId is required' });
       }
       // V20: приём пищи ссылается на trip-scoped копию блюда, а не на справочник
-      const globalRecipe: any = recipes.find(r => r.id === body.recipeId && !(r as any).tripId);
+      const globalRecipe: Recipe | undefined = recipes.find(r => r.id === body.recipeId && !r.tripId);
       const snap = globalRecipe ? srv.snapRecipeForTrip(tripId, globalRecipe) : recipes.find(r => r.id === body.recipeId);
       if (!snap) {
-        throw { status: 404, message: 'Not found', detail: `Recipe ${body.recipeId} not found` } as any;
+        throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Recipe ${body.recipeId} not found` });
       }
-      const meal = {
+      const meal: TripMeal = {
         id: `m-${Date.now()}`,
         tripDayId: dayId,
         mealType: body.mealType ?? 'LUNCH',
         recipeId: snap.id,
-        peopleOverride: body.peopleOverride,
+        peopleOverride: body.peopleOverride ?? undefined,
         sortOrder: body.sortOrder ?? day.meals.length + 1,
       };
       day.meals.push(meal);
+      // B2: мутация состава меню снимает утверждение меню.
+      trip.menuApproved = false;
       return meal; // mock трактует отсутствие status как успешный ответ (200)
     }
     if (method === 'GET') {
@@ -77,15 +143,17 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
   if (parts.length === 4 && parts[2] === 'meals' && method === 'PATCH') {
     const tripId = parts[1];
     const trip = findOwnTrip(tripId);
-    if (!trip) throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` } as any;
-    let meal: any = null;
+    if (!trip) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${tripId} not found` });
+    let meal: TripMeal | null = null;
     for (const d of trip.days || []) {
-      const m = (d.meals || []).find((x: any) => String(x.id) === String(parts[3]));
+      const m = (d.meals || []).find(x => String(x.id) === String(parts[3]));
       if (m) meal = m;
     }
-    if (!meal) throw { status: 404, message: 'Not found', detail: `Meal ${parts[3]} not found in trip` } as any;
+    if (!meal) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Meal ${parts[3]} not found in trip` });
     if (body?.peopleOverride != null) meal.peopleOverride = Number(body.peopleOverride);
     if (body?.mealType != null) meal.mealType = body.mealType;
+    // B2: мутация приёма снимает утверждение меню.
+    trip.menuApproved = false;
     return meal;
   }
 
@@ -93,7 +161,7 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
   // GET/PUT /trips/:id/meals/:mealId/composition — mock-паритет с реальным бэкендом:
   // сервер считает ВСЁ масштабирование (§3: SCALE → people → EXCLUDE → EXTRA → SUBST).
   if (parts.length === 5 && parts[2] === 'meals' && parts[4] === 'composition') {
-    return srv.handleMealComposition(method, parts[1], parts[3], body) as any;
+    return srv.handleMealComposition(method, parts[1], parts[3], body);
   }
 
   // FORM-meal-composition-spec §2.2: после batch PUT UI делает refetch summary (T6-пайплайн).
@@ -101,12 +169,12 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
   if (parts.length === 2 && parts[1] === 'summary' && method === 'GET') {
     const tripId = parts[0];
     const trip = findOwnTrip(tripId);
-    if (!trip) throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` } as any;
+    if (!trip) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${tripId} not found` });
     let kcal = 0, weightGrams = 0, plannedCost = 0, mealCount = 0;
     for (const d of trip.days || []) {
       for (const m of d.meals || []) {
         try {
-          const rec: any = recipes.find(r => r.id === m.recipeId);
+          const rec: Recipe | undefined = recipes.find(r => r.id === m.recipeId);
           if (!rec) continue;
           const comp = srv.buildCompositionResponse(trip, d, m, rec);
           kcal += comp.totals.kcal;
@@ -137,6 +205,8 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
       throw { status: 404, message: 'Not found', detail: `Meal ${parts[5]} not found` };
     }
     day.meals!.splice(idx, 1);
+    // B2: мутация состава меню снимает утверждение меню.
+    trip.menuApproved = false;
     return null;
   }
   
@@ -155,7 +225,7 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
     const tripId = parts[1];
     const trip = findOwnTrip(tripId);
     if (!trip) {
-      throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${tripId} not found` });
     }
     const datesChanged =
       (body?.startDate != null && body.startDate !== trip.startDate) ||
@@ -168,7 +238,7 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
       trip.endDate = String(body.endDate ?? trip.endDate);
       // Fix-2 (п.1): стираются данные ТОЛЬКО дней, ушедших из диапазона.
       // Пересекающиеся дни сохраняются вместе с приёмами; новые даты добавляются.
-      const oldDays: any[] = (trip as any).days || [];
+      const oldDays: TripDay[] = trip.days || [];
       const removedDayIds = new Set(
         oldDays
           .filter(d => d.dayDate < trip.startDate || d.dayDate > trip.endDate)
@@ -180,7 +250,7 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
       const end = new Date(`${trip.endDate}T00:00:00`);
       // seq — за максимальным числовым суффиксом существующих id (несколько PUT
       // подряд не должны давать коллизии 'd-<trip>-N')
-      let seq = kept.reduce((mx: number, d: any) => {
+      let seq = kept.reduce((mx: number, d: TripDay) => {
         const m = String(d.id).match(/-(\d+)$/);
         return m ? Math.max(mx, Number(m[1]) + 1) : mx;
       }, oldDays.length);
@@ -191,7 +261,7 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
         }
       }
       kept.sort((a, b) => a.dayDate.localeCompare(b.dayDate));
-      (trip as any).days = kept;
+      trip.days = kept;
       // ручные позиции удалённых дней — стираются; походные (dayId=null) — живут
       if (removedDayIds.size > 0 && manualItems[trip.id]) {
         manualItems[trip.id] = manualItems[trip.id].filter(
@@ -210,7 +280,7 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
     const tripId = parts[1];
     const trip = findOwnTrip(tripId);
     if (!trip) {
-      throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${tripId} not found` });
     }
     const list = manualItems[tripId] || (manualItems[tripId] = []);
     if (method === 'GET') return list;
@@ -218,19 +288,19 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
     const amount = Number(body?.amount);
     const product = ingredientId ? products.find(p => p.id === ingredientId) : null;
     if (!product) {
-      throw { status: 404, message: 'Not found', detail: `Ingredient ${ingredientId} not found` } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Ingredient ${ingredientId} not found` });
     }
     if (!(amount > 0)) {
-      throw { status: 400, message: 'Bad request', detail: 'amount must be > 0' } as any;
+      throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'amount must be > 0' });
     }
     const dayId = body?.dayId == null || body.dayId === '' ? null : String(body.dayId);
-    if (dayId != null && !(trip.days || []).some((d: any) => d.id === dayId)) {
-      throw { status: 404, message: 'Not found', detail: `Trip day ${dayId} not found` } as any;
+    if (dayId != null && !(trip.days || []).some(d => d.id === dayId)) {
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip day ${dayId} not found` });
     }
     // AGENTS §9 / Fix-2: ссылка «поход → продукт» указывает на trip-scoped копию,
     // если она есть (иначе id ручной позиции и id строки закупки не сольются в одну).
     const snap = products.find(
-      (x: any) => (x as any).tripId === tripId && String((x as any).snapshotOf ?? '') === String(product.id)
+      x => x.tripId === tripId && String(x.snapshotOf ?? '') === String(product.id)
     );
     const created: MockManualItem = {
       id: `mi-${nextManualSeq()}`,
@@ -244,6 +314,8 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
       createdAt: new Date().toISOString(),
     };
     list.push(created);
+    // B2: добавление продукта к дню/походу снимает утверждение меню.
+    trip.menuApproved = false;
     return created;
   }
 
@@ -255,10 +327,33 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
     const list = manualItems[tripId] || [];
     const idx = list.findIndex(x => x.id === parts[3]);
     if (idx === -1) {
-      throw { status: 404, message: 'Not found', detail: `Manual item ${parts[3]} not found` } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Manual item ${parts[3]} not found` });
     }
     list.splice(idx, 1);
+    // B2: удаление продукта из дня/похода снимает утверждение меню.
+    const trip = findOwnTrip(tripId);
+    if (trip) trip.menuApproved = false;
     return null;
+  }
+
+  // B3 (#9): toggle подтверждения закупки этапа ③ — паритет с
+  // POST /api/v1/trips/{id}/shopping-approval. Отдельно от меню; до утверждения
+  // меню — 409 (список покупок собирается из меню).
+  if (parts.length === 3 && parts[2] === 'shopping-approval' && method === 'POST') {
+    const trip = findOwnTrip(parts[1]);
+    if (!trip) {
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${parts[1]} not found` });
+    }
+    if (!trip.shoppingApproved && !trip.menuApproved) {
+      throw mockError({
+        status: 409,
+        title: 'Conflict',
+        message: 'Conflict',
+        detail: 'Cannot approve shopping before the menu is approved',
+      });
+    }
+    trip.shoppingApproved = !trip.shoppingApproved;
+    return trip;
   }
 
   // trip-workflow-redesign п.2/п.3: toggle утверждения меню ① — паритет с
@@ -286,10 +381,10 @@ export function handleTripsPart1(srv: any, method: string, path: string, body?: 
   if (parts.length === 3 && parts[2] === 'recipes' && method === 'GET') {
     const tripId = parts[1];
     if (!findOwnTrip(tripId)) {
-      throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${tripId} not found` });
     }
     return recipes
-      .filter(r => (r as any).tripId === tripId)
+      .filter(r => r.tripId === tripId)
       .map(r => srv.recipeToResponse(r));
   }
 }

@@ -49,6 +49,15 @@ public class Trip {
     @Column(name = "menu_approved_at")
     private LocalDateTime menuApprovedAt;
 
+    /**
+     * B3 (#9): момент подтверждения закупки этапа ③ (null = не подтверждена).
+     * Отдельно от меню: утвердить меню не значит согласиться с закупкой.
+     * Toggle-мутация POST /api/v1/trips/{id}/shopping-approval, owner-only.
+     * Хранение — trips.shopping_approved_at (V40), по образцу menu_approved_at.
+     */
+    @Column(name = "shopping_approved_at")
+    private LocalDateTime shoppingApprovedAt;
+
     @OneToMany(mappedBy = "trip", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("dayDate ASC")
     @Builder.Default

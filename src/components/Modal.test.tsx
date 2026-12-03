@@ -1,8 +1,12 @@
 /// <reference types="vitest/globals" />
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Modal, { lockBodyScroll, unlockBodyScroll, bodyScrollLockCount } from './Modal';
+
+function drainBodyScrollLocks() {
+  while (bodyScrollLockCount() > 0) unlockBodyScroll();
+}
 
 /**
  * Подзадачи 4/10 (plans/done/2026-10-29-ui-nowrap-and-mobile.md): модалка всегда
@@ -14,6 +18,15 @@ import Modal, { lockBodyScroll, unlockBodyScroll, bodyScrollLockCount } from './
  * модалки — её прямой потомок.
  */
 describe('Modal — портал, центрирование, ограничение по высоте экрана', () => {
+  beforeEach(() => {
+    drainBodyScrollLocks();
+    document.body.style.overflow = '';
+    document.body.style.paddingRight = '';
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
   it('рендерится в портале document.body, а не в дереве страницы', () => {
     const { container } = render(
       <Modal onClose={() => {}}>
@@ -60,13 +73,14 @@ describe('Modal — портал, центрирование, ограничен
   });
 
   it('блокирует скролл фона на всё время жизни и снимает блокировку при размонтировании', () => {
+    document.body.style.overflow = 'auto';
     const before = bodyScrollLockCount();
     const { unmount } = render(<Modal onClose={() => {}}><div role="dialog">x</div></Modal>);
     expect(document.body.style.overflow).toBe('hidden');
     expect(bodyScrollLockCount()).toBe(before + 1);
     unmount();
     expect(bodyScrollLockCount()).toBe(before);
-    expect(document.body.style.overflow).not.toBe('hidden');
+    expect(document.body.style.overflow).toBe('auto');
   });
 
   it('счётчик блокировок не уходит в минус (защита от двойного unlock)', () => {

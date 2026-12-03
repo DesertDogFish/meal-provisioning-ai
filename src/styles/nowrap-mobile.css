@@ -52,8 +52,18 @@
 /* Иерархия мобильной шапки (п.12): на очень узком экране знак бренда важнее
    дев-бейджа — текст бейджа скрывается, остаётся цветная точка-индикатор. */
 @media (max-width: 399px) {
-  .api-badge--inline .api-badge__text { display: none; }
-  .api-badge--inline { padding-inline: var(--sp-2); }
+  .api-badge--inline .api-badge__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .api-badge--inline { padding-inline: var(--sp-2); position: relative; }
 }
 
 /* bugs-trip-list п.1: мобильный FAB «Создать поход» (position:fixed bottom) УДАЛЁН —

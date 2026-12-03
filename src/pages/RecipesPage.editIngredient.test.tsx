@@ -14,10 +14,21 @@ import { ToastProvider } from '../components/ToastProvider';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { AuthProvider } from '../components/AuthProvider'; // cleanup-п.7
 import { mockServer } from '../api/mockServer';
+import { api } from '../api/client';
 
 import RecipesPage from './RecipesPage';
 
 beforeEach(() => {
+  // Долг тестов (03.12.2026). Тест проверяет РЕАЛЬНЫЙ mockServer, поэтому режим
+  // API обязан быть mock. Но `VITE_API_MODE=auto` из .env даёт auto-резолв с
+  // пингом `{baseUrl}/meta`, а `VITE_API_URL=/api/v1` — ОТНОСИТЕЛЬНЫЙ путь,
+  // который happy-dom резолвит против своего дефолта `http://localhost:3000`.
+  // Режим к тому же «решён» при импорте модуля — до beforeEach, поэтому
+  // localStorage/window.meta уже не помогали.
+  // Проверено экспериментом: с поднятым docker-стеком тест падал (реальный 401),
+  // без стека — проходил. Изоляция достигается прямым `api.setMode('mock')`
+  // (публичный сеттер ModeResolver) — тогда сеть не участвует вовсе.
+  api.setMode('mock');
   localStorage.setItem('apiMode', 'mock');
   localStorage.setItem('accessToken', 'mock-access-token-1');
 });

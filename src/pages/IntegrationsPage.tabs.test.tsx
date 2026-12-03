@@ -130,7 +130,13 @@ describe('IntegrationsPage: табы раздела (cleanup-п.2/3)', () => {
 
   it('таб «Импорт каталога»: стагинг-флоу approve/reject переехал с /admin', async () => {
     const user = userEvent.setup();
-    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('не подходит');
+    // E2E-3/долг тестов (03.12.2026): в happy-dom `window.prompt` НЕ определён,
+    // а `vi.spyOn` на undefined падает с «can only spy on a function».
+    // Подставляем стаб явно: тест про флоу approve/reject, а не про наличие
+    // браузерного prompt в тестовом окружении.
+    const promptStub = vi.fn().mockReturnValue('не подходит');
+    vi.stubGlobal('prompt', promptStub);
+    const promptSpy = promptStub;
     renderPage();
     await user.click(await screen.findByTestId('integrations-tab-import'));
     const tab = await screen.findByTestId('catalog-import-tab');

@@ -15,7 +15,7 @@ import { api } from './client';
 export interface TripManualItem {
   id: string;
   tripId: string;
-  /** null = позиция на весь поход; иначе — id дня */
+  /** null = позиция на весь поход; иначе — id дня (всегда строка, см. normalizeManualItem) */
   dayId: string | null;
   ingredientId: string;
   ingredientName: string;
@@ -32,18 +32,47 @@ export interface ManualItemInput {
   note?: string;
 }
 
+/**
+ * C4 (#7): бэкенд отдаёт `ManualItemResponse` с числовыми `Long id/tripId/dayId`
+ * (Java), а мок — строки. Фронт сравнивает dayId через фильтры (`manualForDay`,
+ * `manualForTrip`) и держит их в state как `string`, поэтому числовой dayId
+ * ломал фильтрацию: позиция дня не находилась (день показывал пустой список —
+ * «добавил, а не видно, видно только после переоткрытия»), а день-независимая
+ * позиция (dayId = null) с number-днями попадала в «на весь поход».
+ *
+ * Нормализуем на границе API: любые числовые идентификаторы → строки,
+ * '' и undefined → null. Экспортируется — есть тест на паритет с моком.
+ */
+export function normalizeManualItem(raw: unknown): TripManualItem {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const asId = (v: unknown): string => (v == null ? '' : String(v));
+  const dayIdRaw = r.dayId;
+  const dayId = dayIdRaw == null || dayIdRaw === '' ? null : String(dayIdRaw);
+  return {
+    id: asId(r.id),
+    tripId: asId(r.tripId),
+    dayId,
+    ingredientId: asId(r.ingredientId),
+    ingredientName: r.ingredientName == null ? '' : String(r.ingredientName),
+    unit: (r.unit ?? 'PCS') as UnitOfMeasure,
+    amount: Number(r.amount),
+    note: r.note == null ? undefined : String(r.note),
+  };
+}
+
 export async function getManualItems(tripId: string): Promise<TripManualItem[]> {
-  const data = await api.get<TripManualItem[]>(`/trips/${tripId}/manual-items`);
-  return Array.isArray(data) ? data : [];
+  const data = await api.get<unknown[]>(`/trips/${tripId}/manual-items`);
+  return Array.isArray(data) ? data.map(normalizeManualItem) : [];
 }
 
 export async function addManualItem(tripId: string, input: ManualItemInput): Promise<TripManualItem> {
-  return api.post<TripManualItem>(`/trips/${tripId}/manual-items`, {
+  const raw = await api.post<unknown>(`/trips/${tripId}/manual-items`, {
     dayId: input.dayId ?? null,
     ingredientId: input.ingredientId,
     amount: input.amount,
     note: input.note || undefined,
   });
+  return normalizeManualItem(raw);
 }
 
 export async function deleteManualItem(tripId: string, itemId: string): Promise<void> {

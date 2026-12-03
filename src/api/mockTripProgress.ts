@@ -16,12 +16,24 @@
  * логики, cleanup-п.9).
  */
 import { deriveTripView } from '../utils/tripDerived';
+import type { Trip as TripViewTrip, Recipe as TripViewRecipe } from '../types/tripDetail';
 import type { TripProgressDto } from '../types/tripDetail';
+import type { IngredientPrice, Recipe, Trip } from '../types';
 
 import { products, recipes, prices, priceOverrides, shoppingExcluded, manualItems, allTripEdits, editRecipeKey, editIngredientKey, visibleTrips } from './mockState';
+import type { MockManualItem } from './mockState';
+import type { TripIngredientEdit } from './tripEdits';
+import type { TripManualItem } from './tripManualItems';
 
 // cleanup-п.9: форма прогресса — общий контракт types/tripDetail (TripProgressDto)
 export type MockTripProgress = TripProgressDto;
+
+/**
+ * Ответ GET /trips/:id/prices и GET /trips — плоский список походов с прогрессом
+ * карточки (паритет `TripResponse` с `progress`).
+ */
+export type TripPriceRow = IngredientPrice;
+export type TripWithProgress = Trip & { progress: MockTripProgress | null };
 
 /**
  * CONTRACT-P1: PUT price-overrides нормализует ключ ('ing1'→'1'), а клиентский
@@ -38,12 +50,12 @@ export function denormalizeOverrideKey(key: string): string {
 }
 
 /** Trip-scoped срез цен (V20): снепшоты продуктов похода, фолбэк — глобальный срез. */
-export function tripPricesFor(tripId: string): any[] {
-  const snapIds = new Set(products.filter(p => (p as any).tripId === tripId).map(p => p.id));
+export function tripPricesFor(tripId: string): TripPriceRow[] {
+  const snapIds = new Set(products.filter(p => p.tripId === tripId).map(p => p.id));
   const rows = snapIds.size === 0
-    ? prices.filter(pr => products.find(p => p.id === pr.ingredientId && !(p as any).tripId))
+    ? prices.filter(pr => products.find(p => p.id === pr.ingredientId && !p.tripId))
     : prices.filter(pr => snapIds.has(pr.ingredientId));
-  const latestByIng = new Map<string, any>();
+  const latestByIng = new Map<string, TripPriceRow>();
   for (const pr of rows) {
     const cur = latestByIng.get(pr.ingredientId);
     if (!cur || pr.effectiveFrom >= cur.effectiveFrom) latestByIng.set(pr.ingredientId, pr);
@@ -52,7 +64,7 @@ export function tripPricesFor(tripId: string): any[] {
 }
 
 /** Паритет backend TripIngredientEditResponse: правки состава с именами/единицами. */
-export function ingredientEditsFor(tripId: string): any[] {
+export function ingredientEditsFor(tripId: string): TripIngredientEdit[] {
   const nameOf = (id: string | null): { name: string | null; unit: string | null } => {
     if (id == null) return { name: null, unit: null };
     const pr = products.find(x => x.id === String(id))
@@ -75,25 +87,25 @@ export function ingredientEditsFor(tripId: string): any[] {
 }
 
 /** Прогресс карточки похода — из серверных данных мока (best effort, как backend). */
-export function buildTripProgress(trip: any): MockTripProgress | null {
+export function buildTripProgress(trip: Trip): MockTripProgress | null {
   try {
-    const tripRecipes = recipes.filter((r: any) => (r as any).tripId === trip.id);
-    const globalRecipes = recipes.filter((r: any) => !(r as any).tripId);
-    const recipesMap = new Map<string, any>(
-      [...globalRecipes, ...tripRecipes].map((r: any) => [String(r.id), r]),
+    const tripRecipes = recipes.filter(r => r.tripId === trip.id);
+    const globalRecipes = recipes.filter(r => !r.tripId);
+    const recipesMap = new Map<string, Recipe>(
+      [...globalRecipes, ...tripRecipes].map(r => [String(r.id), r]),
     );
     const draftOverrides: Record<string, { price: number; total: number }> = {};
     for (const [ingId, ov] of Object.entries(priceOverrides[trip.id] ?? {})) {
-      draftOverrides[denormalizeOverrideKey(String(ingId))] = { price: (ov as any).actualPrice, total: 0 };
+      draftOverrides[denormalizeOverrideKey(String(ingId))] = { price: ov.actualPrice, total: 0 };
     }
     const view = deriveTripView({
-      trip: trip as any,
-      recipes: globalRecipes as any,
-      tripRecipes: tripRecipes as any,
-      recipesMap: recipesMap as any,
-      tripEdits: ingredientEditsFor(trip.id) as any,
-      prices: tripPricesFor(trip.id) as any,
-      manualItems: (manualItems[trip.id] ?? []) as any,
+      trip: trip as unknown as TripViewTrip,
+      recipes: globalRecipes as unknown as TripViewRecipe[],
+      tripRecipes: tripRecipes as unknown as TripViewRecipe[],
+      recipesMap: recipesMap as unknown as Map<string, TripViewRecipe>,
+      tripEdits: ingredientEditsFor(trip.id),
+      prices: tripPricesFor(trip.id),
+      manualItems: (manualItems[trip.id] ?? []) as unknown as TripManualItem[],
       products: [],
       draftOverrides,
       shoppingExcluded: new Set<string>(shoppingExcluded[trip.id] ?? []),
@@ -101,7 +113,7 @@ export function buildTripProgress(trip: any): MockTripProgress | null {
       checklistBought: new Set<string>(),
       sortSpec: { field: 'ingredientName', dir: 'asc' },
     });
-    const meals = (trip.days ?? []).reduce((a: number, d: any) => a + (d.meals?.length ?? 0), 0);
+    const meals = (trip.days ?? []).reduce((a: number, d) => a + (d.meals?.length ?? 0), 0);
     const checklistTotal = view.checklistRowIds.length;
     const facts = view.factCount;
     return {
@@ -121,7 +133,7 @@ export function buildTripProgress(trip: any): MockTripProgress | null {
 }
 
 /** GET /trips — список с прогрессом (один запрос вместо N+1 на клиенте). */
-export function tripsWithProgress(): any[] {
+export function tripsWithProgress(): TripWithProgress[] {
   // KB-34 (UX-осмотр 31.10, п.11): только свои походы — паритет
   // TripService.getUserTrips → tripRepository.findByUserId(userId).
   return visibleTrips().map(t => ({ ...t, progress: buildTripProgress(t) }));

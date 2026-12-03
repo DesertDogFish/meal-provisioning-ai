@@ -197,7 +197,46 @@ npm run lint         # eslint (гейт CI)
 npm run test         # vitest (гейт CI)
 npm run test:coverage# coverage-гейт R5: lines ≥80% per-file на зоне изменения
 npm run test:e2e     # Playwright, mock-режим (real-режим: E2E_BASE_URL против compose-стека)
+npm run test:e2e:smoke  # то же, но только smoke-набор e2e/smoke/ (гейт, ~30–60 с)
 ```
+
+### E2E: smoke-набор для гейта (E2E-5)
+
+Полный прогон `e2e/` — 10 спеков и три проекта конфига (`chromium`, `mobile-390`,
+`mobile-360`), 4.7–5 минут и больше; для быстрого гейта есть минимальный набор
+`e2e/smoke/smoke.spec.ts` — 5 коротких сценариев в mock-режиме:
+
+| Кейс | Что ловит |
+|---|---|
+| S-1 логин → «Походы» | битый бандл, mock-сервер, auth/сессия |
+| S-2 создание похода | главный user-флоу: форма, спаривание дат (CR-3), переход в этап ① |
+| S-3 открытие сид-похода | список → карточка → детали (id в URL) |
+| S-4 этапы `?stage=` + CTA «Далее» | связность экранов ①②③ |
+| S-5 опечатка в URL | редирект на `/login` вне сессии, явный 404 в сессии (BL-66) |
+
+```bash
+npm run test:e2e:smoke          # весь каталог e2e/smoke
+npx playwright test --grep @smoke   # те же тесты по тегу
+```
+
+Скрипт `playwright test e2e/smoke` запускает только эти файлы: `mobile.spec.ts`
+проектам `mobile-390`/`mobile-360` раздаётся по пути (`testMatch` в
+`playwright.config.ts`), поэтому smoke идёт в одном `chromium` и не тянет WebKit.
+Dev-сервер по-прежнему поднимает `webServer` из `playwright.config.ts`.
+
+### E2E: проверка против настоящего стека (REAL-01)
+
+Спек `e2e/real-mode.spec.ts` работает не с mock, а с живым бэкендом из
+`docker-compose.yml`. По умолчанию он обращается к `http://localhost:8080`, но в
+compose backend порт наружу **не публикует** — трафик идёт через фронт-контейнер
+(`3000 -> 8080`). Поэтому:
+
+```bash
+docker compose up -d            # postgres + backend + frontend, ждём healthy
+E2E_BACKEND_URL=http://localhost:3000 npx playwright test --project=chromium e2e/real-mode.spec.ts
+```
+
+Без поднятого стека спек падает на `fetch failed` — это ожидаемо и не дефект.
 
 Гейты перед пушем: backend-тесты (в песочнице агента — только per-class: рецепт и список тяжёлых сьютов в `skills/testing.md`), `typecheck:all`, `lint`, `test`, contract-паритет mock↔real для затронутых эндпоинтов.
 

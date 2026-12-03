@@ -1,9 +1,15 @@
+import type { RecipeIngredient } from '../types';
+
 import { MAX_CHECKLIST_BOUGHT_ITEMS } from './mockTripsShared';
 import { nextSubstitutionSeq, nextRemovedSeq, products, recipes, priceOverrides, shoppingExcluded, checklistBought, substitutions, removedItems, allTripEdits, applyTripEditsToRows, loadClientStage, UNIT_LABELS, editRecipeKey, editIngredientKey, findOwnTrip } from './mockState';
 import { ingredientEditsFor } from './mockTripProgress'; // cleanup-п.8
 import type { MockSubstitution, MockChecklistBoughtItem } from './mockState';
+import { mockError } from './mockCatalog';
+import type { TripsPart2Body, TripsPart2Result } from './mockTripsPart2Types';
 
-export function handleTripsPart2(srv: any, method: string, path: string, body?: any): any {
+/** `srv` части 2 не используется (маршруты работают с общим состоянием mockState). */
+export function handleTripsPart2(_srv: unknown, method: string, path: string, body?: unknown): TripsPart2Result {
+  const req = body as TripsPart2Body | undefined;
   const parts = path.split('/').filter(Boolean);
 
 
@@ -130,7 +136,7 @@ export function handleTripsPart2(srv: any, method: string, path: string, body?: 
     const substitutedIds = new Set<string>();
     for (const r of recipes) {
       for (const ri of r.ingredients) {
-        if ((ri as any).substitutedFrom) substitutedIds.add(ri.ingredientId);
+        if (ri.substitutedFrom) substitutedIds.add(ri.ingredientId);
       }
     }
     for (const s of substitutions[tripId] || []) {
@@ -193,7 +199,7 @@ export function handleTripsPart2(srv: any, method: string, path: string, body?: 
   if (parts.length === 3 && parts[2] === 'ingredient-edits' && method === 'GET') {
     const tripId = parts[1];
     if (!findOwnTrip(tripId)) {
-      throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${tripId} not found` });
     }
     // cleanup-п.8/п.9: обогащение правок — общий хелпер (mockTripProgress.ingredientEditsFor)
     return ingredientEditsFor(tripId);
@@ -240,12 +246,12 @@ export function handleTripsPart2(srv: any, method: string, path: string, body?: 
     if (!trip) {
       throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` };
     }
-    const recipeId = String(body?.recipeId ?? '');
+    const recipeId = String(req?.recipeId ?? '');
     if (!recipes.find(r => r.id === recipeId)) {
       throw { status: 404, message: 'Not found', detail: `Recipe ${recipeId} not found` };
     }
-    const fromId = body?.fromIngredientId == null ? null : String(body.fromIngredientId);
-    const toId = body?.toIngredientId == null ? null : String(body.toIngredientId);
+    const fromId = req?.fromIngredientId == null ? null : String(req.fromIngredientId);
+    const toId = req?.toIngredientId == null ? null : String(req.toIngredientId);
     if (fromId == null && toId == null) {
       throw { status: 400, message: 'Bad request', detail: 'fromIngredientId or toIngredientId required' };
     }
@@ -264,11 +270,11 @@ export function handleTripsPart2(srv: any, method: string, path: string, body?: 
         recipeId,
         fromIngredientId: fromId,
         toIngredientId: null,
-        amountPerServing: Number(body?.amountPerServing ?? 0),
+        amountPerServing: Number(req?.amountPerServing ?? 0),
         ratio: 1,
         added: false,
         removed: true,
-        comment: body?.comment,
+        comment: req?.comment,
       };
       (removedItems[tripId] || (removedItems[tripId] = [])).push(created);
       return created;
@@ -278,11 +284,11 @@ export function handleTripsPart2(srv: any, method: string, path: string, body?: 
       recipeId,
       fromIngredientId: fromId,
       toIngredientId: toId,
-      amountPerServing: Number(body?.amountPerServing ?? 0),
-      ratio: Number(body?.ratio ?? 1) || 1,
+      amountPerServing: Number(req?.amountPerServing ?? 0),
+      ratio: Number(req?.ratio ?? 1) || 1,
       added: fromId == null,
       removed: false,
-      comment: body?.comment,
+      comment: req?.comment,
     };
     list.push(created);
     return created;
@@ -315,7 +321,7 @@ export function handleTripsPart2(srv: any, method: string, path: string, body?: 
       throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` };
     }
     if (method === 'PUT') {
-      const items = body?.items;
+      const items = req?.items;
       if (!Array.isArray(items)) {
         throw { status: 400, message: 'Bad request', detail: 'Expected { items: [{ingredientId, neededStamp}] }' };
       }

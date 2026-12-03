@@ -138,12 +138,12 @@ test('E2E-06 фолбэк: принудительный real без бэкенд
   await page.reload();
   // watchdog/health-check должен либо показать статус бэкенда, либо вернуть в демо — но не белый экран
   await expect(page.locator('body')).toBeVisible();
-  await expect(page.locator('.api-badge__text:visible').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('api-mode-badge').first()).toBeVisible({ timeout: 20_000 });
 });
 
 test('E2E-07 смена режима через модалку бейджа', async ({ page }) => {
   await login(page);
-  const badge = page.locator('.api-badge__text:visible').first();
+  const badge = page.getByTestId('api-mode-badge').first();
   await expect(badge).toBeVisible({ timeout: 15_000 });
   await badge.click();
   // карточки режимов в модалке — кликабельные div (не <button>)
@@ -153,20 +153,22 @@ test('E2E-07 смена режима через модалку бейджа', as
 
 test('E2E-08 очистка демо-кеша с подтверждением', async ({ page }) => {
   await login(page);
-  const badge = page.locator('.api-badge__text:visible').first();
+  const badge = page.getByTestId('api-mode-badge').first();
   await expect(badge).toBeVisible({ timeout: 15_000 });
   await badge.click();
   page.once('dialog', d => d.accept());
   await page.getByRole('button', { name: /Сбросить демо-данные/ }).click();
   // после resetSeedData() идёт reload — снова видимый бейдж demo-режима
-  await expect(page.locator('.api-badge__text:visible').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('api-mode-badge').first()).toBeVisible({ timeout: 15_000 });
 });
 
 test('E2E-09 поход с сидами: открывается, имена блюд видны, добавление приёма (U6/U7)', async ({ page }) => {
   await login(page, { email: 'user@provision.app', password: 'password123' });
   await page.goto('/trips');
   // U6: сидовый поход (userId 2 = user@) открывается без белого экрана/краша
-  await page.locator('[data-testid^="trip-card-"]', { hasText: 'Карельский' }).first().click();
+  const karelCard = page.locator('[data-testid^="trip-card-"]', { hasText: 'Карельский' }).first();
+  await expect(karelCard).toBeVisible({ timeout: 15_000 });
+  await karelCard.click();
   await expect(page).toHaveURL(/\/trips\/trip1/, { timeout: 15_000 });
   // Карточка открывает поход на ТЕКУЩЕМ этапе (готов у сид-похода), а тесту нужен
   // аккордеон дней — переходим на этап меню явно (как в navigation N-2).
@@ -201,7 +203,10 @@ test('E2E-10 модалка на десктопе: по центру, ≤560px �
   // вьюпорт и терял центрирование (на 360px лист состава был 512px и прижат влево).
   // Десктопный вид при этом не должен пострадать — фиксируем центровку и ширину.
   await login(page, { email: 'user@provision.app', password: 'password123' });
-  await page.locator('[data-testid^="trip-card-"]', { hasText: 'Карельский' }).first().click();
+  await page.goto('/trips');
+  const karelCard = page.locator('[data-testid^="trip-card-"]', { hasText: 'Карельский' }).first();
+  await expect(karelCard).toBeVisible({ timeout: 15_000 });
+  await karelCard.click();
   await expect(page).toHaveURL(/\/trips\/trip1/, { timeout: 15_000 });
   // Карточка открывает поход на ТЕКУЩЕМ этапе (готов у сид-похода), а тесту нужен
   // аккордеон дней — переходим на этап меню явно (как в navigation N-2).

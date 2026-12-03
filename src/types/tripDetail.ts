@@ -22,6 +22,11 @@ export interface Trip {
   /** trip-workflow-redesign п.2: меню этапа ① утверждено владельцем
    * (контракт backend TripResponse.menuApproved, mock-паритет п.3). */
   menuApproved?: boolean;
+  /**
+   * B3 (#9): закупка этапа ③ подтверждена отдельно от меню
+   * (контракт backend TripResponse.shoppingApproved, хранение trips.shopping_approved_at).
+   */
+  shoppingApproved?: boolean;
   days?: TripDay[];
   /** cleanup-п.8 (вариант A): прогресс карточки — только в ответе списка
    * GET /trips (backend TripProgressService / mock mockTripProgress);

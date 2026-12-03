@@ -2,6 +2,7 @@ package com.provision.service;
 
 import com.provision.dto.trip.*;
 import com.provision.entity.*;
+import com.provision.exception.ConflictException;
 import com.provision.exception.ForbiddenException;
 import com.provision.exception.NotFoundException;
 import com.provision.repository.*;
@@ -158,6 +159,26 @@ public class TripService {
         return toResponse(trip);
     }
 
+    /**
+     * B3 (#9): toggle подтверждения закупки этапа ③ (owner-only), по образцу
+     * {@link #toggleMenuApproval}. Закупку НЕЛЬЗЯ подтвердить, пока не утверждено
+     * меню: список покупок собирается из меню, и подтверждать его до согласования
+     * состава бессмысленно. Нарушение — 409 через {@link ConflictException}.
+     */
+    @Transactional
+    public TripResponse toggleShoppingApproval(Long tripId, Long userId) {
+        Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
+                .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
+        if (trip.getShoppingApprovedAt() == null && trip.getMenuApprovedAt() == null) {
+            throw new ConflictException("Cannot approve shopping before the menu is approved");
+        }
+        boolean approved = trip.getShoppingApprovedAt() == null;
+        trip.setShoppingApprovedAt(approved ? java.time.LocalDateTime.now() : null);
+        trip = tripRepository.save(trip);
+        log.info("Shopping approval toggled for trip {}: {}", tripId, approved);
+        return toResponse(trip);
+    }
+
     @Transactional
     public void deleteTrip(Long tripId, Long userId) {
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
@@ -179,6 +200,10 @@ public class TripService {
 
         day.setPeopleOverride(request.peopleOverride());
         tripDayRepository.save(day);
+        // B2 (#8): смена числа людей по дню пересчитывает порции и закупку —
+        // утверждение меню снимается так же, как при правке состава/продуктов.
+        trip.setMenuApprovedAt(null);
+        tripRepository.save(trip);
 
         return toDayResponse(day);
     }
@@ -214,6 +239,9 @@ public class TripService {
                 .build();
 
         meal = tripMealRepository.save(meal);
+        // B2: любая мутация состава меню снимает утверждение меню.
+        trip.setMenuApprovedAt(null);
+        tripRepository.save(trip);
         log.info("Added meal to trip: {}", trip.getName());
         return toMealResponse(meal);
     }
@@ -247,6 +275,9 @@ public class TripService {
         meal.setSortOrder(request.sortOrder());
 
         meal = tripMealRepository.save(meal);
+        // B2: мутация состава меню снимает утверждение меню.
+        trip.setMenuApprovedAt(null);
+        tripRepository.save(trip);
         return toMealResponse(meal);
     }
 
@@ -260,6 +291,8 @@ public class TripService {
         TripMeal meal = findOwnedMeal(trip, dayId, mealId);
         TripDay day = meal.getTripDay();
         day.getMeals().remove(meal);
+        // B2: мутация состава меню снимает утверждение меню.
+        trip.setMenuApprovedAt(null);
         tripRepository.save(trip);
         log.info("Deleted meal {} from day {} of trip {}", mealId, dayId, tripId);
     }
@@ -296,6 +329,8 @@ public class TripService {
                 trip.getDefaultPeople(),
                 trip.getNotes(),
                 trip.getMenuApprovedAt() != null,
+                // B3 (#9): закупка подтверждается отдельно от меню
+                trip.getShoppingApprovedAt() != null,
                 trip.getCreatedAt(),
                 days,
                 progress

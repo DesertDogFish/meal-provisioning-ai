@@ -49,6 +49,48 @@ export function bodyScrollLockCount(): number {
   return lockCount;
 }
 
+/**
+ * C2 (#2): «В „Состав приёма" на мобилке ввод названия продукта перекрывается
+ * экранной клавиатурой. Нужно, чтобы форма поднималась (касается всех модалок)».
+ *
+ * CSS-единица `dvh` в mobile WebView не учитывает открытую экранную клавиатуру
+ * (она не меняет layout-вьюпорт, только visualViewport). Поэтому при фокусе
+ * поля внутри модалки высота листа оставалась «на весь экран», а его низ уходил
+ * под клавиатуру. Здесь пишем реальную высоту видимой части в CSS-переменную
+ * `--modal-vvh`, которую использует `.modal-wrap` resp. `.modal-sheet`.
+ *
+ * Реализация через `visualViewport.height` + `resize`/`scroll`: поддержано в
+ * Chrome/WebView и iOS Safari 13+; если API нет — переменная не ставится и
+ * поведение остаётся прежним (dvh).
+ */
+const MODAL_VVH_VAR = '--modal-vvh';
+let vvhListeners = 0;
+
+function syncModalViewportHeight(): void {
+  const vv = window.visualViewport;
+  // height в CSS-пикселях видимой части; округляем, чтобы не дёргать layout зря.
+  const h = vv ? Math.round(vv.height) : window.innerHeight;
+  if (h > 0) document.documentElement.style.setProperty(MODAL_VVH_VAR, `${h}px`);
+}
+
+function connectModalViewportHeight(): void {
+  vvhListeners += 1;
+  if (vvhListeners > 1) return;
+  syncModalViewportHeight();
+  window.visualViewport?.addEventListener('resize', syncModalViewportHeight);
+  window.visualViewport?.addEventListener('scroll', syncModalViewportHeight);
+  window.addEventListener('orientationchange', syncModalViewportHeight);
+}
+
+function disconnectModalViewportHeight(): void {
+  vvhListeners = Math.max(0, vvhListeners - 1);
+  if (vvhListeners > 0) return;
+  window.visualViewport?.removeEventListener('resize', syncModalViewportHeight);
+  window.visualViewport?.removeEventListener('scroll', syncModalViewportHeight);
+  window.removeEventListener('orientationchange', syncModalViewportHeight);
+  document.documentElement.style.removeProperty(MODAL_VVH_VAR);
+}
+
 export default function Modal({
   children,
   onClose,
@@ -76,14 +118,15 @@ export default function Modal({
   }, [onClose]);
 
   // KB-29 + п.14: фокус заходит в лист и возвращается на триггер.
-  // focus() БЕЗ preventScroll делает scroll-into-view: переполненный лист
-  // (.modal-wrap > * — overflow-y:auto) прокручивался в момент фокуса, модалка
-  // «съезжала» на ~30px, и координатный клик приходился мимо кнопки
-  // (pointerdown и pointerup на разных элементах → click не синтезируется).
-  // Если внутри уже есть сфокусированный элемент (autoFocus поиска в
-  // AddMealModal) — не перехватываем: поведение потребителя важнее.
+  // restoreTo фиксируем в ref при первом рендере (до autoFocus внутри модалки),
+  // иначе cleanup может вернуть фокус не туда, если activeElement уже изменился.
+  const restoreToRef = useRef<HTMLElement | null>(null);
+  const restoreCapturedRef = useRef(false);
+  if (!restoreCapturedRef.current) {
+    restoreToRef.current = document.activeElement as HTMLElement | null;
+    restoreCapturedRef.current = true;
+  }
   useEffect(() => {
-    const restoreTo = document.activeElement as HTMLElement | null;
     const sheet = wrapRef.current?.firstElementChild as HTMLElement | null;
     const active = document.activeElement;
     if (sheet && !(active && active !== document.body && sheet.contains(active))) {
@@ -91,7 +134,10 @@ export default function Modal({
       sheet.focus({ preventScroll: true });
     }
     return () => {
-      restoreTo?.focus?.({ preventScroll: true });
+      const restoreTo = restoreToRef.current;
+      if (restoreTo && restoreTo.isConnected) {
+        restoreTo.focus({ preventScroll: true });
+      }
     };
   }, []);
 
@@ -99,6 +145,12 @@ export default function Modal({
   useEffect(() => {
     lockBodyScroll();
     return unlockBodyScroll;
+  }, []);
+
+  // C2 (#2): держим --modal-vvh в актуальном состоянии, пока открыта модалка
+  useEffect(() => {
+    connectModalViewportHeight();
+    return disconnectModalViewportHeight;
   }, []);
 
   return createPortal(

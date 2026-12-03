@@ -419,8 +419,30 @@ export function useTripDetail() {
     }
   };
 
-  const setAllBought = (on: boolean, allKeys: string[]) => {
-    const next = on ? new Set(allKeys) : new Set<string>();
+  /**
+   * B3 (#9): toggle подтверждения закупки этапа ③ — зеркало approveMenu.
+   * POST /trips/{id}/shopping-approval (owner-only). До утверждения меню сервер
+   * отвечает 409 — показываем его detail, чтобы пользователь понял порядок этапов.
+   */
+  const [approvingShopping, setApprovingShopping] = useState(false);
+  const approveShopping = async () => {
+    if (!trip || approvingShopping) return;
+    setApprovingShopping(true);
+    try {
+      const resp = await api.post<Trip>(`/trips/${trip.id}/shopping-approval`, {});
+      const approved = resp?.shoppingApproved === true;
+      setTrip({ ...trip, shoppingApproved: approved });
+      showSuccess(approved ? 'Закупка подтверждена' : 'Подтверждение закупки снято');
+    } catch (err) {
+      const e = err as { status?: number; error?: { status?: number }; detail?: string };
+      console.error('Failed to toggle shopping approval:', err);
+      showError(e?.detail || 'Не удалось изменить подтверждение закупки');
+    } finally {
+      setApprovingShopping(false);
+    }
+  };
+
+  const setAllBought = (on: boolean, allKeys: string[]) => {    const next = on ? new Set(allKeys) : new Set<string>();
     persistBought(tripKey, next);
     setChecklistBought(next);
     // «Снять всё» — снимаем и цены чеков затронутых позиций
@@ -503,6 +525,7 @@ export function useTripDetail() {
     toggleDay, handleMealAdded, handleDeleteMeal, handleUpdateDayPeople,
     handleSortField, toggleShoppingExcluded, refreshManual, handleDeleteManual,
     toggleBought, commitActualQty, setAllBought, approveMenu,
+    approveShopping,
     reloadAfterConflict,
   };
 }

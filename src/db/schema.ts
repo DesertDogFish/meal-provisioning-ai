@@ -39,6 +39,13 @@ export interface LocalTrip {
   endDate: string;
   defaultPeople: number;
   notes?: string;
+  /**
+   * trip-workflow-redesign п.2 / B1 (#5): утверждение меню этапа ①.
+   * Контракт TripResponse.menuApproved обязан доживать до локального слоя:
+   * без этого поля в офлайне «не утверждено» читалось как утверждённое.
+   * undefined трактуется как false (новый поход — меню не утверждено).
+   */
+  menuApproved?: boolean;
   createdAt: string;
   updatedAt: string;
   syncStatus: 'synced' | 'pending' | 'conflict';

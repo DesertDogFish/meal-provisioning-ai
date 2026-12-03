@@ -34,4 +34,18 @@ describe('PageHero — BUG-002', () => {
     // без подписи — <p> не рендерится
     expect(hero.querySelector('p')).toBeNull();
   });
+
+  /**
+   * A5-хвост (владелец п.25): «при прокрутке шапка уменьшается/группируется».
+   * Сворачивание живёт в CSS (html.is-scrolled .page-hero__sub), поэтому тест
+   * держит КРЮЧОК: подпись обязана иметь класс page-hero__sub, иначе правило
+   * сворачивания не к чему применить и шапка просто липнет во всю высоту.
+   */
+  it('убранный класс-крючок A5: подпись помечена page-hero__sub', () => {
+    render(<PageHero title="Блюда" subtitle="201 блюдо" />);
+    const hero = screen.getByTestId('page-hero');
+    const sub = hero.querySelector('.page-hero__sub');
+    expect(sub).toBeTruthy();
+    expect(sub?.textContent).toBe('201 блюдо');
+  });
 });

@@ -75,7 +75,10 @@ test.describe('REAL mode (docker compose stack)', () => {
         name: `E2E Real ${stamp}`,
         startDate: '2026-11-01',
         endDate: '2026-11-03',
-        peopleCount: 2,
+        // Контракт TripRequest: поле называется `defaultPeople` (обязательное,
+        // `@NotNull`). Раньше тест слал `peopleCount` и получал 400
+        // «defaultPeople must not be null» — проверено запросом к живому стеку.
+        defaultPeople: 2,
       }),
     });
     expect(tripRes.ok).toBeTruthy();

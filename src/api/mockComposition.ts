@@ -4,9 +4,99 @@
  * Код маршрутов сохранён дословно; общее состояние — в `mockState.ts`.
  */
 
-import type {  } from '../types';
+import type { Ingredient, MealType, Recipe, Trip, TripDay, TripMeal, UnitOfMeasure } from '../types';
 import { nextSubstitutionSeq, nextRemovedSeq, products, recipes, substitutions, removedItems, allTripEdits, priceOf, r3, r2, editRecipeKey, editIngredientKey, findOwnTrip } from './mockState';
 import type { MockSubstitution } from './mockState';
+import { mockError } from './mockCatalog';
+
+/**
+ * Типы состава приёма (§3/§4 спеки). Формы запроса/ответа — паритет с бэкендом
+ * (MealCompositionDtos.java); на входе мок принимает тело погруженным, поэтому
+ * поля запроса необязательны — обработчик сам валидирует и отвечает 400.
+ */
+export type CompositionDay = TripDay;
+export type CompositionMeal = TripMeal;
+/** Рецепт, по которому считается состав (базовый каталог либо trip-scoped копия). */
+export type CompositionRecipe = Recipe;
+export type CompositionTrip = Pick<Trip, 'id' | 'defaultPeople'>;
+
+/** Состояние строки состава (§3): RECIPE | SCALED | EXTRA | EXCLUDED. */
+export type CompositionItemState = 'RECIPE' | 'SCALED' | 'EXTRA' | 'EXCLUDED';
+
+/** Строка PUT-тела composition (§4.2): полный желаемый диф-состав. */
+export interface CompositionPutItem {
+  ingredientId?: string;
+  state?: CompositionItemState | string;
+  amount?: number | null;
+  ratio?: number | null;
+}
+
+/** Замена в PUT-теле composition (§4.2). */
+export interface CompositionPutSubstitution {
+  fromIngredientId?: string | null;
+  toIngredientId?: string | null;
+  ratio?: number | null;
+}
+
+/** Тело PUT composition: атомарный batch-коммит желаемого состояния. */
+export interface CompositionPutRequest {
+  items?: CompositionPutItem[];
+  substitutions?: CompositionPutSubstitution[];
+}
+
+/** Строка ответа composition (CompositionItem бэкенда). */
+export interface CompositionItemDto {
+  ingredientId: string;
+  name: string;
+  unit: UnitOfMeasure;
+  packSize: number | null;
+  pieceWeightG: number | null;
+  kcalPer100g: number | null;
+  baseAmountPerServing: number | null;
+  derivedAmount: number | null;
+  effectiveAmount: number | null;
+  state: CompositionItemState;
+  ratio: number | null;
+  substitutedFrom: string | null;
+  kcalTotal: number;
+}
+
+/** Замена в ответе composition (CompositionSubstitution бэкенда). */
+export interface CompositionSubstitutionDto {
+  id: string;
+  fromIngredientId: string;
+  fromName: string;
+  toIngredientId: string;
+  toName: string;
+  ratio: number;
+}
+
+/** Ответ GET/PUT /trips/:t/meals/:m/composition (тот же порядок, что §3 на Java). */
+export interface CompositionResponse {
+  mealId: string;
+  dayDate: string;
+  mealType: MealType;
+  people: number;
+  baseServings: number;
+  recipeId: string;
+  catalogRecipeId: string;
+  recipeName: string;
+  items: CompositionItemDto[];
+  substitutions: CompositionSubstitutionDto[];
+  totals: { kcal: number; weightGrams: number; plannedCost: number };
+}
+
+/**
+ * Часть поверхности mock-сервера (`mockServer`), которая нужна составу приёма.
+ * `handleMealCompositionImpl` принимает `CompositionMealServer` (параметр
+ * контравариантен) — поэтому фасад с более широкой поверхностью подходит.
+ */
+export interface CompositionServer {
+  applyCompositionPut(tripId: string, day: CompositionDay | null, meal: CompositionMeal, recipe: CompositionRecipe, body?: unknown): void;
+  buildCompositionResponse(trip: CompositionTrip, day: CompositionDay | null, meal: CompositionMeal, recipe: CompositionRecipe): CompositionResponse;
+}
+
+export type CompositionMealServer = Pick<CompositionServer, 'applyCompositionPut'>;
 
 /**
  * FORM-meal-composition-spec §4.4 (mock-паритет): разложение правок похода для
@@ -74,75 +164,80 @@ export function mockKcalOf(qty: number, unit?: string, kcalPer100g?: number | nu
    * хранится per-serving), EXCLUDE = removed/to=null, SUBST = from→to × ratio.
    */
 
-export function handleMealCompositionImpl(srv: any, method: string, tripId: string, mealId: string, body?: any): any {
+export function handleMealCompositionImpl(srv: CompositionServer, method: string, tripId: string, mealId: string, body?: unknown): CompositionResponse {
   // KB-34: состав приёма — тоже только своего похода (чужой → 404)
   const trip = findOwnTrip(tripId);
-  if (!trip) throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` } as any;
-  let day: any = null;
-  let meal: any = null;
+  if (!trip) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${tripId} not found` });
+  let day: CompositionDay | null = null;
+  let meal: CompositionMeal | null = null;
   for (const d of trip.days || []) {
-    const m = (d.meals || []).find((x: any) => String(x.id) === String(mealId));
+    const m = (d.meals || []).find(x => String(x.id) === String(mealId));
     if (m) { day = d; meal = m; }
   }
-  if (!meal) throw { status: 404, message: 'Not found', detail: `Meal ${mealId} not found in trip` } as any;
+  if (!meal) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Meal ${mealId} not found in trip` });
   // Паритет с бэкендом: composition резолвит блюдо и по каталожному id ('rec1'),
   // и по trip-scoped копии ('rec1::ttrip1') — POST /days/:d/meals создаёт снепшот-копию.
-  const baseRecipe: any =
+  const baseRecipe: Recipe | undefined =
     recipes.find(r => r.id === meal.recipeId) ??
     recipes.find(r => editRecipeKey(r.id) === editRecipeKey(meal.recipeId));
-  if (!baseRecipe) throw { status: 404, message: 'Not found', detail: `Recipe ${meal.recipeId} not found` } as any;
+  if (!baseRecipe) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Recipe ${meal.recipeId} not found` });
   // Для расчётов берём базовый рецепт каталога: его ingredientIds совпадают с id
   // правок/ответа composition (каталожные 'ingN'), тогда как у trip-scoped копии
   // ссылки — снепшот-id ('ingN::ttrip1'), из-за чего строки терялись (undefined).
-  const recipe: any =
-    (baseRecipe as any).snapshotOf != null
-      ? recipes.find(r => r.id === (baseRecipe as any).snapshotOf) ?? baseRecipe
+  const recipe: Recipe =
+    baseRecipe.snapshotOf != null
+      ? recipes.find(r => r.id === baseRecipe.snapshotOf) ?? baseRecipe
       : baseRecipe;
 
-  if (method === 'PUT') srv.applyCompositionPut(tripId, day, meal, recipe, body);
+  if (method === 'PUT') {
+    srv.applyCompositionPut(tripId, day, meal, recipe, body);
+    // B2: изменение состава приёма снимает утверждение меню.
+    trip.menuApproved = false;
+  }
   return srv.buildCompositionResponse(trip, day, meal, recipe);
 }
 
   /** Атомарный диф-коммит желаемого состояния (паритет с MealCompositionService.putComposition). */
 
-export function applyCompositionPutImpl(tripId: string, day: any, meal: any, recipe: any, body: any): void {
-  const items: any[] = body?.items ?? [];
-  if (!Array.isArray(body?.items)) throw { status: 400, message: 'Bad request', detail: 'items are required' } as any;
+export function applyCompositionPutImpl(tripId: string, day: CompositionDay | null, meal: CompositionMeal, recipe: CompositionRecipe, rawBody?: unknown): void {
+  const body = rawBody as CompositionPutRequest | undefined;
+  const items: CompositionPutItem[] = body?.items ?? [];
+  if (!Array.isArray(body?.items)) throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'items are required' });
 
   // Валидации спеки §4.2: state/amount/ratio > 0, дубли ingredientId → 400
   const seen = new Set<string>();
   for (const it of items) {
     const st = String(it.state ?? '');
     if (!['RECIPE', 'SCALED', 'EXTRA', 'EXCLUDED'].includes(st)) {
-      throw { status: 400, message: 'Bad request', detail: `Unknown state: ${st}` } as any;
+      throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: `Unknown state: ${st}` });
     }
     if (st === 'EXTRA' && !(Number(it.amount) > 0)) {
-      throw { status: 400, message: 'Bad request', detail: 'EXTRA requires amount > 0' } as any;
+      throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'EXTRA requires amount > 0' });
     }
     if (st === 'SCALED' && !(Number(it.ratio) > 0)) {
-      throw { status: 400, message: 'Bad request', detail: 'SCALED requires ratio > 0' } as any;
+      throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'SCALED requires ratio > 0' });
     }
     const key = String(it.ingredientId);
-    if (seen.has(key)) throw { status: 400, message: 'Bad request', detail: `Duplicate ingredientId: ${key}` } as any;
+    if (seen.has(key)) throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: `Duplicate ingredientId: ${key}` });
     seen.add(key);
   }
-  const subs: any[] = body?.substitutions ?? [];
+  const subs: CompositionPutSubstitution[] = body?.substitutions ?? [];
   const subSeen = new Set<string>();
   for (const s of subs) {
     if (String(s.fromIngredientId) === String(s.toIngredientId)) {
-      throw { status: 400, message: 'Bad request', detail: 'From and to ingredients must be different' } as any;
+      throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'From and to ingredients must be different' });
     }
     if (s.ratio != null && !(Number(s.ratio) > 0)) {
-      throw { status: 400, message: 'Bad request', detail: 'substitution ratio must be > 0' } as any;
+      throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'substitution ratio must be > 0' });
     }
     if (subSeen.has(String(s.fromIngredientId))) {
-      throw { status: 400, message: 'Bad request', detail: `Duplicate substitution from: ${s.fromIngredientId}` } as any;
+      throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: `Duplicate substitution from: ${s.fromIngredientId}` });
     }
     subSeen.add(String(s.fromIngredientId));
   }
   for (const id of [...seen, ...subs.flatMap(s => [String(s.fromIngredientId), String(s.toIngredientId)])]) {
     if (!products.find(p => p.id === id)) {
-      throw { status: 404, message: 'Not found', detail: `Ingredient not found: ${id}` } as any;
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Ingredient not found: ${id}` });
     }
   }
 
@@ -370,30 +465,29 @@ export function applyCompositionPutImpl(tripId: string, day: any, meal: any, rec
 
   /** Сборка ответа composition — тот же порядок, что §3 и buildResponse на Java. */
 
-export function buildCompositionResponseImpl(trip: any, day: any, meal: any, recipe: any): any {
-  const people = meal.peopleOverride ?? day.peopleOverride ?? trip.defaultPeople ?? 1;
+export function buildCompositionResponseImpl(trip: CompositionTrip, day: CompositionDay | null, meal: CompositionMeal, recipe: CompositionRecipe): CompositionResponse {
+  const people = meal.peopleOverride ?? day?.peopleOverride ?? trip.defaultPeople ?? 1;
   const baseServings = recipe.baseServings && recipe.baseServings > 0 ? recipe.baseServings : 1;
   const { scaleRatios, extraAmounts, extraAbsolutes, excluded, replacements } = classifyMealEdits(trip.id, recipe.id);
 
-  type CompItem = Record<string, any>;
-  const itemsById = new Map<string, CompItem>();
+  const itemsById = new Map<string, CompositionItemDto>();
   const effective = new Map<string, number>();
 
-  const mkItem = (p: any, base: number | null, derived: number | null, eff: number,
-                  state: string, ratio: number | null, substitutedFrom: string | null): CompItem => ({
+  const mkItem = (p: Ingredient, base: number | null, derived: number | null, eff: number,
+                  state: CompositionItemState, ratio: number | null, substitutedFrom: string | null): CompositionItemDto => ({
     ingredientId: p.id, name: p.name, unit: p.unit, packSize: p.packSize ?? null,
     pieceWeightG: p.pieceWeightG ?? null, kcalPer100g: p.kcalPer100g ?? null,
     baseAmountPerServing: base, derivedAmount: derived, effectiveAmount: eff,
-    state, ratio, substitutedFrom,
+    state, ratio, substitutedFrom, kcalTotal: 0,
   });
 
   // Продукт позиции: composition всегда отдаёт КАТАЛОЖНЫЕ id ('ingN'), даже если
   // расчёт идёт по trip-scoped копии рецепта/продуктов ('ingN::ttripX').
-  const compProduct = (id: string | null | undefined): any => {
+  const compProduct = (id: string | null | undefined): Ingredient | null => {
     if (id == null) return null;
     const direct = products.find(x => x.id === String(id));
     if (!direct) return null;
-    return (direct as any).snapshotOf != null ? products.find(x => x.id === (direct as any).snapshotOf) ?? direct : direct;
+    return direct.snapshotOf != null ? products.find(x => x.id === direct.snapshotOf) ?? direct : direct;
   };
 
   for (const ri of recipe.ingredients || []) {
@@ -430,14 +524,14 @@ export function buildCompositionResponseImpl(trip: any, day: any, meal: any, rec
   }
 
   // substitutions: qty[to] += qty[from]×ratio; qty[from]:=0; state наследуется (§3)
-  const subDtos: any[] = [];
+  const subDtos: CompositionSubstitutionDto[] = [];
   for (const s of replacements) {
     const fromItem = itemsById.get(s.fromIngredientId);
     const toItem = itemsById.get(s.toIngredientId);
     const qtyFrom = effective.get(s.fromIngredientId) ?? 0;
     const moved = r3(qtyFrom * s.ratio);
-    const baseTo = toItem ? toItem.effectiveAmount : 0;
-    let newState = toItem ? toItem.state : 'RECIPE';
+    const baseTo = toItem ? toItem.effectiveAmount ?? 0 : 0;
+    let newState: CompositionItemState = toItem ? toItem.state : 'RECIPE';
     let newRatio = toItem ? toItem.ratio : null;
     if (!toItem || newState === 'RECIPE') {
       if (fromItem?.state === 'SCALED') { newState = 'SCALED'; newRatio = scaleRatios[s.fromIngredientId] ?? null; }
@@ -479,7 +573,7 @@ export function buildCompositionResponseImpl(trip: any, day: any, meal: any, rec
   });
 
   return {
-    mealId: meal.id, dayDate: day.dayDate, mealType: meal.mealType, people,
+    mealId: meal.id, dayDate: day?.dayDate ?? '', mealType: meal.mealType, people,
     // recipe в mock уже резолвится к базовому каталожному блюду; catalogRecipeId —
     // паритет с backend CompositionResponse (id ГЛОБАЛЬНОГО рецепта для «Изменить
     // блюдо в справочнике» — meal.recipeId может быть trip-scoped снепшотом).

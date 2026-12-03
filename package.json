@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
+    "typecheck:no-any": "node scripts/check-no-any.mjs",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -17,6 +18,7 @@
     "test:watch": "vitest",
     "test:contract": "vitest run contract",
     "test:e2e": "playwright test",
+    "test:e2e:smoke": "playwright test e2e/smoke",
     "typecheck:all": "npm run typecheck && tsc -p tsconfig.e2e.json && tsc -p tsconfig.node.json",
     "depcheck": "depcheck",
     "kanban:triage": "python scripts/kanban_blocked_triage.py",
@@ -31,7 +33,7 @@
     "react": "^18.2.0",
     "react-datepicker": "^9.1.0",
     "react-dom": "^18.2.0",
-    "react-router-dom": "^6.30.6"
+    "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

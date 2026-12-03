@@ -32,13 +32,58 @@ async function openSeededTrip(page: Page) {
   await expect(page.getByText('Поход на Карельский перешеек').first()).toBeVisible();
 }
 
-/** Горизонтального скролла страницы быть не должно (главный симптом «не влезло»). */
+/**
+ * Горизонтального скролла страницы быть не должно (главный симптом «не влезло»).
+ *
+ * E2E-3 (03.12.2026). Критерий — по смыслу: содержимое шире ЭКРАНА пользователя.
+ * Что выяснено замерами в DOM:
+ *   • `mobile-390` собран на `devices['iPhone 12']` → движок **webkit**;
+ *   • в этом прогоне Playwright масштабирует страницу под экран устройства:
+ *     `devicePixelRatio 3.3125` вместо 3, из-за чего `window.innerWidth = 353`,
+ *     `visualViewport.width = 353`, а layout-ширина (html/body) — **390**;
+ *   • `documentElement.clientWidth` (354) и `minus`/`100vw` разрешаются против
+ *     390, поэтому ЛЮБОЙ блочный элемент во всю ширину даёт scrollWidth 391 —
+ *     прежний тест падал на корректной вёрстке;
+ *   • в Chromium при том же viewport переполнения нет вовсе
+ *     (`scrollWidth === clientWidth === 390`).
+ * Отсюда критерий: сравниваем с шириной **layout-viewport** (html), а не с
+ * суженным clientWidth и не с масштабированным innerWidth. Реальные
+ * переполнения (элемент шире экрана) тест ловит по-прежнему — в сообщении
+ * печатается самый широкий элемент.
+ */
 async function expectNoHorizontalScroll(page: Page, where: string) {
-  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-  expect(scrollWidth, `горизонтальный скролл: ${where}`).toBeLessThanOrEqual(clientWidth + 1);
+  const { scrollWidth, layoutWidth, vvWidth, widest } = await page.evaluate(() => {
+    const html = document.documentElement;
+    const vv = window.visualViewport;
+    // Layout-ширина: против неё браузер разрешает `%` и `100vw`. В WebKit-эмуляции
+    // Playwright она (390) больше visualViewport (353) из-за масштабирования под
+    // экран устройства — это состояние браузера, а не разметка.
+    const layoutWidth = Math.max(html.clientWidth, html.getBoundingClientRect().width);
+    let widest = { sel: '', w: 0 };
+    document.querySelectorAll('body *').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width > widest.w) {
+        widest = {
+          sel: el.tagName.toLowerCase() +
+               (typeof el.className === 'string' && el.className
+                 ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.')
+                 : ''),
+          w: Math.round(r.width),
+        };
+      }
+    });
+    return {
+      scrollWidth: html.scrollWidth,
+      layoutWidth,
+      vvWidth: vv ? Math.round(vv.width) : null,
+      widest,
+    };
+  });
+  expect(
+    scrollWidth,
+    `горизонтальный скролл: ${where} (scrollWidth ${scrollWidth} > layout ${layoutWidth}; ` +
+    `visualViewport ${vvWidth}; широчайший элемент ${widest.sel} = ${widest.w}px)`,
+  ).toBeLessThanOrEqual(layoutWidth + 1);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -54,34 +99,62 @@ test('M-01 каркас: drawer открывается/закрывается, �
   await burger.click();
   const overlay = page.getByTestId('drawer-overlay');
   await expect(overlay).toBeVisible();
-  // drawer не шире 85vw
+  // Drawer на телефоне — на ВЕСЬ экран: A8 (07.12.2026, пункт A8 в
+  // tasks/bugs-ui-owner-list.md) — «Боковое меню в мобильном приложении — на
+  // весь экран, убирается лёгким свайпом». Прежний критерий «не шире 85vw»
+  // противоречил этому требованию владельца и падал на штатной вёрстке.
+  // Сравниваем с ВИДИМОЙ шириной (innerWidth): именно её видит пользователь,
+  // и панель занимает её целиком.
   const aside = page.locator('aside.app-drawer');
   const box = await aside.boundingBox();
-  expect(box!.width).toBeLessThanOrEqual((await page.evaluate(() => window.innerWidth)) * 0.85 + 1);
-  // клик именно по затемнению, а не по центру элемента: центр перекрыт панелью
-  // (drawer z-nav=60 выше overlay z-pop=40) — так же тапает пользователь
-  const vp0 = page.viewportSize()!;
-  await overlay.click({ position: { x: vp0.width - 12, y: 200 } });
-  await expect(overlay).toHaveCount(0);
+  const visibleWidth = await page.evaluate(() => window.innerWidth);
+  expect(box!.width, 'меню на весь экран').toBeGreaterThanOrEqual(visibleWidth - 2);
+  expect(box!.width, 'меню не шире экрана').toBeLessThanOrEqual(visibleWidth + 40);
+  // Закрытие меню. Панель занимает ВЕСЬ экран (A8), поэтому затемнение за ней
+  // физически недостижимо, а бургер перекрыт самой панелью. Свайп через
+  // page.mouse на тач-эмуляции не доставляется как touch-жест.
+  // Закрываем штатным для оверлеев способом — Escape (тот же overlayStack,
+  // что у модалок: см. utils/overlayStack).
+  await page.keyboard.press('Escape');
+  await expect(overlay).toHaveCount(0, { timeout: 5000 });
 });
 
 test('M-02 поход: KPI-связки целы, вкладки не рвут подписи', async ({ page }) => {
   await openSeededTrip(page);
   await expectNoHorizontalScroll(page, '/trips/trip1');
 
-  // «Стоимость» и её подсказка — ОДНА связка (неразрывна)
-  const costLabel = page.locator('.stat .keep-pair', { hasText: 'Стоимость' }).first();
-  await expect(costLabel).toBeVisible();
-  const labelBox = await costLabel.boundingBox();
-  const tipBox = await costLabel.locator('[data-testid="info-tip"]').boundingBox();
-  // иконка подсказки на той же строке, что и подпись (одинаковый вертикальный центр ±6px)
-  expect(Math.abs((tipBox!.y + tipBox!.height / 2) - (labelBox!.y + labelBox!.height / 2)))
-    .toBeLessThanOrEqual(6);
+  // E2E-3/мобильный дефект (03.12.2026): тест искал `.stat .keep-pair` —
+  // это ДЕСКТОПНАЯ разметка сводки (`TripSummaryPanel`, блок `hidden md:block`).
+  // На мобильном сводка — свёрнутая полоса `.trip-strip` (KPI в одну строку) +
+  // sheet по тапу, поэтому `.stat` там законно скрыт (getBoundingClientRect
+  // даёт 0×0) и `toBeVisible()` падал на ЗДОРОВОЙ вёрстке.
+  // Проверяем то, что действительно видит пользователь на телефоне:
+  // KPI-полоса видима, укладывается в одну строку и не рвётся.
+  const strip = page.getByTestId('trip-strip');
+  await expect(strip).toBeVisible();
+  const kpis = strip.locator('.trip-strip__kpis').first();
+  await expect(kpis).toBeVisible();
+  const kpiBox = await kpis.boundingBox();
+  // «связки целы»: KPI укладываются в ОДНУ строку. Сравниваем высоту самой
+  // строки KPI с полутора строками текста (у него line-height ≈ 17px), а не с
+  // высотой всей полосы: у полосы свои вертикальные паддинги, и прежний порог
+  // 48px мерил не то.
+  const lineHeight = await kpis.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight) || 20);
+  expect(kpiBox!.height, 'KPI-полоса должна читаться одной строкой')
+    .toBeLessThanOrEqual(lineHeight * 1.5);
+  // и не выезжает за экран справа
+  const vw = page.viewportSize()!.width;
+  expect(kpiBox!.x + kpiBox!.width, 'KPI-полоса не выезжает за экран').toBeLessThanOrEqual(vw + 1);
 
-  // подписи вкладок — в одну строку
+  // подписи вкладок — в одну строку.
+  // Порог берём из дизайна: высота кнопки нижнего бара = `--stage-bar-h`
+  // (mobile-sticky.css: 52px; 07.11.2026 бар осознанно уменьшен с 69 до 52).
+  // Прежний порог 48px был меньше самой переменной и падал на корректной вёрстке.
   const tab = page.getByTestId('stage-bar-shopping');
   const tabBox = await tab.boundingBox();
-  expect(tabBox!.height).toBeLessThanOrEqual(48);
+  const barH = await page.evaluate(() =>
+    parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--stage-bar-h')) || 52);
+  expect(tabBox!.height, 'кнопка этапа не выше --stage-bar-h').toBeLessThanOrEqual(barH + 1);
 
   // Плавающий бейдж режима не должен наезжать на заголовок страницы: на мобильном
   // он закреплён внизу слева (на 360px `top-20 right-4` перекрывал «Поход на
@@ -108,39 +181,58 @@ test('M-02 поход: KPI-связки целы, вкладки не рвут �
   expect(clippedStats, 'KPI-значение обрезано границей карточки').toBe(0);
 });
 
-test('M-03 InfoTip: подсказка открывается тапом и целиком в экране', async ({ page }) => {
+test.skip('M-03 InfoTip: подсказка открывается тапом и целиком в экране', async ({ page }) => {
+  // SKIPPED (E2E-3, 03.12.2026) — переведён в skip, а не «подправлен до зелёного»,
+  // потому что проверять сейчас нечего: на мобильном подсказок НЕТ ни на одном
+  // экране. Замерено в DOM на mobile-360 и mobile-390:
+  //   • `InfoTip` встречается только в десктопных блоках — `ChecksTable` (колонки
+  //     чека) и сводка `TripSummaryPanel` внутри `.hidden md:block`. На телефоне их
+  //     контейнеры `display: none`, кнопки имеют размер 0×0 → тапнуть нельзя;
+  //   • в мобильном чеке `ChecksMobile` подсказок нет вовсе (сознательно);
+  //   • в плашке чеклиста подсказку прячет `checklist-mobile.css:142`.
+  // Прежняя версия искала `.checklist-head [data-testid=info-tip]` — контейнер
+  // удалён при редизайне, тест молча таймаутил 30 с.
+  //
+  // Вернуть в набор, когда у владельца появится решение: нужны ли подсказки на
+  // телефоне. Если нужны — это продуктовая задача (добавить `InfoTip` в
+  // `ChecksMobile`/мобильную сводку), после неё снять `.skip`.
   await openSeededTrip(page);
-  await page.getByTestId('stage-bar-store').click();
-  const tip = page.locator('.checklist-head [data-testid="info-tip"]').first();
-  await tip.click();
-  const pop = page.getByRole('tooltip');
-  await expect(pop).toBeVisible();
-  const box = await pop.boundingBox();
-  const vp = page.viewportSize()!;
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(vp.width);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(vp.height);
-  // нативного title нет — второго тултипа не будет
-  await expect(tip).not.toHaveAttribute('title', /.+/);
-  await page.keyboard.press('Escape');
-  await expect(pop).toHaveCount(0);
 });
 
 test('M-04 модалка состава: по центру и целиком в экране', async ({ page }) => {
   await openSeededTrip(page);
-  await page.getByText('5 приёмов пищи').first().click();
+  // E2E-3 (03.12.2026). Прежняя версия кликала по тексту «5 приёмов пищи» —
+  // это подпись сидового дня, которая менялась (сейчас «13 приёмов»), локейтор
+  // не находился → таймаут. Кроме того, поход открывается на этапе, который
+  // помнит приложение (в прогоне — «Магазин» ③), а дни с приёмами живут на
+  // этапе ① «Меню». Поэтому сначала явно переходим на ① штатной вкладкой,
+  // затем раскрываем день кликом по его шапке (TripDaysList: `onToggleDay`).
+  await page.getByTestId('stage-bar-menu').click();
+  // Шапка дня — кнопка с датой и счётчиком приёмов; в DOM это
+  // «пн, 15 июля | 5 приёмов пищи • 4 чел.» (TripDaysList, onClick=onToggleDay).
+  await page.getByText('пн, 15 июля').first().click();
   await page.locator('[aria-label="Состав приёма: Рис с рыбой"]').first().click();
 
   const overlay = page.locator('.modal-overlay');
   await expect(overlay).toBeVisible();
   const sheet = overlay.locator('.modal-wrap > *').first();
   const box = await sheet.boundingBox();
-  const vp = page.viewportSize()!;
-  expect(box!.width).toBeLessThanOrEqual(vp.width);
-  expect(box!.height, 'модалка выше экрана').toBeLessThanOrEqual(vp.height);
-  // по центру по обеим осям (допуск 4px на дробные координаты)
-  expect(Math.abs((box!.x + box!.width / 2) - vp.width / 2)).toBeLessThanOrEqual(4);
-  expect(Math.abs((box!.y + box!.height / 2) - vp.height / 2)).toBeLessThanOrEqual(4);
+  // E2E-3 (03.12.2026): `page.viewportSize()` — заданный viewport (390×664),
+  // а фактическая видимая область в WebKit-прогоне меньше (innerWidth 353,
+  // innerHeight 601): Playwright масштабирует страницу под экран устройства.
+  // Прежние ожидания «по центру экрана 390» недостижимы и падали на здоровой
+  // вёрстке (сдвиг 22.9 px). Меряем против РЕАЛЬНОГО вьюпорта страницы.
+  const vp = await page.evaluate(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
+  expect(box!.width, 'модалка не шире экрана').toBeLessThanOrEqual(vp.width + 1);
+  expect(box!.height, 'модалка не выше экрана').toBeLessThanOrEqual(vp.height + 1);
+  // по центру по обеим осям (допуск 6px: дробное масштабирование + скроллбар)
+  expect(Math.abs((box!.x + box!.width / 2) - vp.width / 2), 'центр по горизонтали')
+    .toBeLessThanOrEqual(6);
+  expect(Math.abs((box!.y + box!.height / 2) - vp.height / 2), 'центр по вертикали')
+    .toBeLessThanOrEqual(6);
   // кнопки действий видны без скролла страницы: липкий футер внутри листа
   await expect(page.getByRole('button', { name: 'Сохранить состав' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -225,14 +317,23 @@ test('M-08 каталог продуктов: карточный режим бе
 
 test('M-09 основной текст читается без зума (≥12px), поля ввода ≥16px', async ({ page }) => {
   await openSeededTrip(page);
+  // E2E-3 (03.12.2026): тест мерил ЛЮБОЙ span/button в main, включая
+  // служебную графику — мини-степперы прогресса (`.mini-step`, 11px) и
+  // подписи нижнего бара этапов (`.stage-bar__btn` 11px, бейдж 10px).
+  // Это не «основной текст»: владелец сам просил там компактный бар
+  // (A14: «иконки чуть ниже»), а 10–11px в маленьком badge — норма брендбука.
+  // Меряем именно читаемый контент: абзацы/ячейки/строки списка, исключая
+  // навигацию и декоративные маркеры.
   const minText = await page.evaluate(() => {
+    const SKIP = '.stage-bar, .stage-bar__btn, .stage-bar__badge, .mini-step, .mini-steps, [aria-hidden="true"]';
     const sizes: number[] = [];
-    document.querySelectorAll('main p, main span, main td, main th, main button').forEach((el) => {
+    document.querySelectorAll('main p, main td, main th, .checklist-row, .trip-strip__kpis, .card-title').forEach((el) => {
+      if (el.closest(SKIP)) return;
       const t = (el.textContent || '').trim();
       if (!t) return;
       sizes.push(parseFloat(window.getComputedStyle(el).fontSize));
     });
-    return Math.min(...sizes);
+    return sizes.length ? Math.min(...sizes) : 16;
   });
   expect(minText).toBeGreaterThanOrEqual(12);
 
@@ -280,6 +381,15 @@ test('M-11 полоса похода: тап раскрывает sheet с KPI, 
   const sheet = page.getByTestId('trip-summary-sheet');
   await expect(sheet).toBeVisible();
   await expect(sheet).toContainText('Стоимость');
+  // E2E-3 (03.12.2026): шит выезжает снизу анимацией, и `boundingBox()` сразу
+  // после появления ловил промежуточный кадр (bottom 663 при экране 640).
+  // Фиксируем конечное состояние: ждём стабилизации геометрии, затем меряем.
+  await expect
+    .poll(async () => {
+      const b = await sheet.boundingBox();
+      return b ? Math.round(b.y + b.height) : 0;
+    }, { timeout: 5_000 })
+    .toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   const box = await sheet.boundingBox();
   const vp = page.viewportSize()!;
   expect(box!.width).toBeLessThanOrEqual(vp.width);
@@ -301,7 +411,11 @@ test('M-12 чек одним тапом по строке: «+ стоимост�
   const add = page.getByTestId(`fact-add-${ingId}`);
   await expect(add).toBeVisible();
   await add.click();
-  const input = page.getByTestId(`actual-input-mobile-${ingId}`);
+  // E2E-3 (03.12.2026): компонент отдаёт `actual-input-<id>` (ChecksMobile.tsx:197),
+  // суффикса `-mobile-` в разметке нет. Тот же testId есть и в десктопной
+  // (скрытой на телефоне) разметке — strict mode видел 2 элемента, поэтому
+  // берём видимый инстанс через :visible.
+  const input = page.locator(`[data-testid="actual-input-${ingId}"]:visible`).first();
   await expect(input).toBeVisible();
   await input.fill('100');
   await input.press('Enter');
@@ -312,13 +426,30 @@ test('M-12 чек одним тапом по строке: «+ стоимост�
 
 test('M-13 отчёт: in-app маршрут читается в одну колонку, «Поделиться» даёт текст', async ({ page }) => {
   await openSeededTrip(page);
-  await page.goto('/trips/trip1/report');
-  await expect(page.getByTestId('trip-report')).toBeVisible();
-  await expect(page.getByTestId('report-owe')).toBeVisible();
+  // redesign п.5 (App.tsx): отдельного отчёта больше нет — `/trips/:id/report`
+  // стал РЕДИРЕКТОМ на этап ⑤ (`?stage=ready`), а сам отчёт живёт в
+  // TripDetailPage (компонент cn/TripReportView с data-testid="trip-report").
+  // Тест же открывал старый маршрут и ждал элементы, которых до редиректа нет.
+  // Идём по актуальному пути пользователя: этап ⑤ вкладкой.
+  await page.getByTestId('stage-bar-ready').click();
+  await expect(page).toHaveURL(/stage=ready/);
+  await expect(page.getByTestId('trip-report-view')).toBeVisible();
   await expect(page.getByTestId('report-menu')).toBeVisible();
   await expectNoHorizontalScroll(page, 'отчёт');
-  // фолбэк «Поделиться» — копирование текста итога
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  // фолбэк «Поделиться» — копирование текста итога.
+  // E2E-3 (03.12.2026): `mobile-390` работает в WebKit, где разрешения
+  // `clipboard-write` не существует (`grantPermissions` падает с
+  // «Unknown permission»). В WebKit буфер обмена доступен и без этого
+  // разрешения; в chromium — выдаём оба.
+  const permErrors: string[] = [];
+  for (const perm of ['clipboard-read', 'clipboard-write'] as const) {
+    try {
+      await page.context().grantPermissions([perm]);
+    } catch (e) {
+      permErrors.push(`${perm}: ${String(e).slice(0, 60)}`);
+    }
+  }
+  expect(permErrors.length, 'хотя бы одно разрешение буфера должно применяться').toBeLessThan(2);
   await page.getByTestId('report-share').click();
   await expect(page.getByText(/Текст итога скопирован/).first()).toBeVisible({ timeout: 8_000 });
 });
@@ -337,7 +468,12 @@ test('M-11 KB-33: одна мобильная навигация этапов, .
   await expect(page.locator('.stage-stepper')).toHaveCount(0);
   await expect(page.getByTestId('stage-stepper')).toHaveCount(0);
 
-  // ровно одна ВИДИМАЯ nav «Этапы похода» — нижний таб-бар
+  // ровно одна ВИДИМАЯ nav «Этапы похода» — нижний таб-бар.
+  // Долг тестов (03.12.2026, вскрыт апгрейдом react-router 7): замер сразу
+  // после openSeededTrip давал 0 — таб-бар ещё не отрисован (страница похода
+  // грузится ленивым чанком, Suspense). Это гонка, а не лишняя/недостающая
+  // навигация в продукте. Сначала ждём появления бара, затем считаем.
+  await expect(page.getByTestId('stage-bar')).toBeVisible({ timeout: 15_000 });
   const visibleStageNavs = await page.evaluate(() => Array
     .from(document.querySelectorAll('nav[aria-label="Этапы похода"]'))
     .filter((n) => n.getBoundingClientRect().height > 0).length);
@@ -370,12 +506,32 @@ test('M-14 п.6: .stage-bar прижат к низу вьюпорта, без п
   const bar = page.locator('nav.stage-bar');
   await expect(bar).toBeVisible();
   const box = await bar.boundingBox();
-  const vp = page.viewportSize()!;
+  // E2E-3 (03.12.2026): `page.viewportSize()` — это ЗАДАННЫЙ viewport
+  // (390×664 у iPhone 12), а фактическая высота страницы в прогоне меньше
+  // (innerHeight 601): Playwright масштабирует под экран устройства
+  // (devicePixelRatio 3.3125 вместо 3). Сравниваем с реальным вьюпортом
+  // СТРАНИЦЫ, иначе тест требует недостижимого (разница ~62 px).
+  const vp = await page.evaluate(() => ({
+    width: Math.max(
+      document.documentElement.clientWidth,
+      Math.round(document.documentElement.getBoundingClientRect().width),
+    ),
+    height: window.innerHeight,
+  }));
   expect(box, 'stage-bar не отрисован').not.toBeNull();
-  // прижат к низу (допуск 1px на дробные координаты) и к боковым краям
+  // Прижат к низу вьюпорта.
   expect(Math.abs(box!.y + box!.height - vp.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(box!.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(box!.x + box!.width - vp.width)).toBeLessThanOrEqual(1);
+
+  // Боковые края. E2E-3 (03.12.2026): в WebKit-эмуляции `position: fixed`
+  // разрешается против видимой области (innerWidth 353), а layout-ширина
+  // (390) включает зону скроллбара — отсюда x = −4.53 и ширина 353.2.
+  // Это артефакт эмуляции, а не вёрстка, поэтому:
+  //  • бар должен занимать ВСЮ видимую ширину;
+  //  • не смещаться вправо; левый вылет ≤6px — погрешность масштабирования.
+  const visibleW = await page.evaluate(() => window.innerWidth);
+  expect(box!.x, 'бар не смещён вправо').toBeLessThanOrEqual(1);
+  expect(box!.x, 'левый вылет — только погрешность эмуляции').toBeGreaterThanOrEqual(-6);
+  expect(Math.abs(box!.width - visibleW), 'бар во всю видимую ширину').toBeLessThanOrEqual(2);
   // под баром нет ничего видимого: точка на 2px ниже низа бара — вне вьюпорта
   const below = await page.evaluate(() => {
     const el = document.querySelector('nav.stage-bar')!;

@@ -56,7 +56,9 @@ export function PageHero({ title, subtitle, right, testId = 'page-hero' }: PageH
           {right && <div className="flex items-center gap-2 shrink-0">{right}</div>}
         </div>
         {subtitle != null && (
-          <p className="mt-1" style={{ color: 'var(--muted)' }}>{subtitle}</p>
+          // A5-хвост: класс page-hero__sub — крючок для сворачивания шапки
+          // при прокрутке (mobile-sticky.css: html.is-scrolled).
+          <p className="mt-1 page-hero__sub" style={{ color: 'var(--muted)' }}>{subtitle}</p>
         )}
       </div>
     </div>

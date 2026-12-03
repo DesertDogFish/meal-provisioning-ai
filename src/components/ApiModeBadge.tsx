@@ -115,12 +115,11 @@ function ApiModeBadgeInner({ inline = false }: { inline?: boolean } = {}) {
           flow-элемент слота над контентом (`.dev-badge-flow`), ничего не
           перекрывает по построению. В прод-сборке компонент возвращает null
           (BL-52), слот схлопывается в нулевую высоту. */}
-      <div
+      <button
+        type="button"
+        data-testid="api-mode-badge"
         className={[
           'flex items-center gap-2 px-3 py-1.5 rounded-[var(--r-pill)] cursor-pointer transition-colors',
-          // Ревизия скриншотов 29.10: плавающий бейдж закрывал данные списка
-          // (снизу) или заголовок (сверху). На мобильном он теперь живёт В
-          // топбаре (inline), плавающим остаётся только на десктопе.
           inline ? 'api-badge api-badge--inline shrink-0' : 'api-badge dev-badge-flow',
         ].join(' ')}
         style={{
@@ -133,6 +132,7 @@ function ApiModeBadgeInner({ inline = false }: { inline?: boolean } = {}) {
         }}
         onClick={() => setShowModal(true)}
         title="Клик для настройки режима"
+        aria-label={getBadgeText()}
       >
         <div
           className="w-2 h-2 rounded-full"
@@ -140,11 +140,12 @@ function ApiModeBadgeInner({ inline = false }: { inline?: boolean } = {}) {
             background: getBadgeColor(),
             boxShadow: `0 0 8px ${getBadgeColor()}`
           }}
+          aria-hidden
         />
         <span className="api-badge__text" style={{ color: 'var(--muted)' }}>
           {getBadgeText()}
         </span>
-      </div>
+      </button>
 
       {/* Модалка. Список багов 25.10 (U3/U14): единый оверлей приложения —
           общий <Modal> (портал в body, .modal-overlay), а не собственный fixed-div. */}

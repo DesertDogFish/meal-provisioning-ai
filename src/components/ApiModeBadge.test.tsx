@@ -121,7 +121,7 @@ describe('ApiModeBadge — отображение статуса', () => {
 describe('ApiModeBadge — переключение режимов (MODE-05)', () => {
   it('клик по бейджу открывает модалку выбора режима', () => {
     renderBadge();
-    fireEvent.click(screen.getByTitle('Клик для настройки режима'));
+    fireEvent.click(screen.getByTestId('api-mode-badge'));
     expect(screen.getByText('Режим данных')).toBeInTheDocument();
     expect(screen.getByText('Бэкенд')).toBeInTheDocument();
     expect(screen.getByText('Демо-данные')).toBeInTheDocument();
@@ -129,7 +129,7 @@ describe('ApiModeBadge — переключение режимов (MODE-05)', (
 
   it('выбор «Бэкенд» вызывает api.setMode(real) и тост о переключении', async () => {
     renderBadge();
-    fireEvent.click(screen.getByTitle('Клик для настройки режима'));
+    fireEvent.click(screen.getByTestId('api-mode-badge'));
     fireEvent.click(screen.getByText('HTTP запросы к Spring Boot API').closest('div.rounded-xl')!);
 
     await waitFor(() => expect(apiMock.setMode).toHaveBeenCalledWith('real'));
@@ -141,7 +141,7 @@ describe('ApiModeBadge — переключение режимов (MODE-05)', (
   it('выбор «Демо-данные» вызывает api.setMode(mock)', async () => {
     modeState.mode = 'real';
     renderBadge();
-    fireEvent.click(screen.getByTitle('Клик для настройки режима'));
+    fireEvent.click(screen.getByTestId('api-mode-badge'));
     fireEvent.click(screen.getByText('Локальные данные в localStorage').closest('div.rounded-xl')!);
 
     await waitFor(() => expect(apiMock.setMode).toHaveBeenCalledWith('mock'));
@@ -150,7 +150,7 @@ describe('ApiModeBadge — переключение режимов (MODE-05)', (
 
   it('кнопка «Проверить соединение» обращается к /meta и показывает латентность', async () => {
     renderBadge();
-    fireEvent.click(screen.getByTitle('Клик для настройки режима'));
+    fireEvent.click(screen.getByTestId('api-mode-badge'));
     fireEvent.click(screen.getByText('Проверить соединение'));
 
     await waitFor(() => expect(apiMock.get).toHaveBeenCalledWith('/meta'));
@@ -164,7 +164,7 @@ describe('ApiModeBadge — переключение режимов (MODE-05)', (
   it('при ошибке проверки соединения показывает тост ошибки', async () => {
     apiMock.get.mockRejectedValue(new Error('Network down'));
     renderBadge();
-    fireEvent.click(screen.getByTitle('Клик для настройки режима'));
+    fireEvent.click(screen.getByTestId('api-mode-badge'));
     fireEvent.click(screen.getByText('Проверить соединение'));
 
     await waitFor(() => expect(toastMock.showError).toHaveBeenCalledWith('API недоступен'));
@@ -174,14 +174,14 @@ describe('ApiModeBadge — переключение режимов (MODE-05)', (
 describe('ApiModeBadge — очистка кеша (reset seed)', () => {
   it('в mock-режиме видна кнопка сброса демо-данных', () => {
     renderBadge();
-    fireEvent.click(screen.getByTitle('Клик для настройки режима'));
+    fireEvent.click(screen.getByTestId('api-mode-badge'));
     expect(screen.getByText('Сбросить демо-данные')).toBeInTheDocument();
   });
 
   it('в real-режиме кнопка сброса скрыта', () => {
     modeState.mode = 'real';
     renderBadge();
-    fireEvent.click(screen.getByTitle('Клик для настройки режима'));
+    fireEvent.click(screen.getByTestId('api-mode-badge'));
     expect(screen.queryByText('Сбросить демо-данные')).not.toBeInTheDocument();
   });
 
@@ -194,7 +194,7 @@ describe('ApiModeBadge — очистка кеша (reset seed)', () => {
     });
 
     renderBadge();
-    fireEvent.click(screen.getByTitle('Клик для настройки режима'));
+    fireEvent.click(screen.getByTestId('api-mode-badge'));
     fireEvent.click(screen.getByText('Сбросить демо-данные'));
 
     // Fix-6 (п.7): подтверждение — брендовый диалог вместо window.confirm
@@ -207,7 +207,7 @@ describe('ApiModeBadge — очистка кеша (reset seed)', () => {
 
   it('отказ от подтверждения НЕ сбрасывает кеш', async () => {
     renderBadge();
-    fireEvent.click(screen.getByTitle('Клик для настройки режима'));
+    fireEvent.click(screen.getByTestId('api-mode-badge'));
     fireEvent.click(screen.getByText('Сбросить демо-данные'));
 
     // Fix-6 (п.7): «Отмена» в брендовом диалоге — данные не трогаем

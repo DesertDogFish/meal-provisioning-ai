@@ -66,6 +66,13 @@ input.compact-input {
   align-items: center;
   justify-content: center;
   gap: var(--sp-3);
+  /* E2E-3: лоадер растягивался до 390 px при layout-ширине 354 и давал
+     горизонтальный скролл на КАЖДОЙ странице (он рендерится как фолбэк
+     Suspense/ProtectedRoute). Явно ограничиваем его видимой областью. */
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   min-height: 40vh;
   padding: var(--sp-6) var(--sp-4);
   animation: page-loader-in var(--t-slow, .3s) var(--ease, ease) both;

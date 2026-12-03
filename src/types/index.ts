@@ -142,6 +142,11 @@ export interface Trip {
   notes?: string;
   /** trip-workflow-redesign п.2: меню этапа ① утверждено (контракт TripResponse.menuApproved). */
   menuApproved?: boolean;
+  /**
+   * B3 (#9): закупка этапа ③ подтверждена отдельно от меню
+   * (контракт TripResponse.shoppingApproved, хранение trips.shopping_approved_at).
+   */
+  shoppingApproved?: boolean;
   createdAt: string;
   days?: TripDay[];
 }
