@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 /// <reference types="vitest/globals" />
 /**
  * KB-15 (C, интеграционный): список походов на НОВОМ устройстве.
@@ -12,6 +13,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import TripsPage from './TripsPage';
+import { ChecklistRepository } from '../repositories/ChecklistRepository';
+import { forgetChecklistCache } from '../repositories/ChecklistStore';
 
 import { ToastProvider } from '../components/ToastProvider';
 import { AuthProvider } from '../components/AuthProvider';
@@ -40,9 +43,13 @@ const renderPage = () =>
     </MemoryRouter>
   );
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   localStorage.clear();
+  // Задача offline-storage-unify: состояние «взято» живёт в Dexie и в памяти.
+  // Без сброса второй тест унаследовал бы отметки первого («2/5» вместо «0/5»).
+  await ChecklistRepository.forgetTrip('t1');
+  forgetChecklistCache('t1');
   localStorage.setItem('accessToken', 'mock-access-token-1');
   (api.get as any).mockImplementation((path: string) => {
     if (path === '/auth/me') return Promise.resolve({ id: '1', email: 'a@b.c', role: 'ADMIN' });
@@ -67,7 +74,11 @@ describe('TripsPage — гидрация отметок «взято» с сер
     // до гидрации — этап ② «Закупка» без отметок
     await waitFor(() => expect(row.textContent).toContain('Магазин'));
     expect(row.textContent).toContain('2/5');
-    expect(localStorage.getItem('trip-checklist-bought-t1')).toContain('ing1@1000');
+    // Задача offline-storage-unify: «взято» теперь в Dexie, не в localStorage.
+    // Запись в базу асинхронна (кэш обновляется синхронно), поэтому ждём.
+    await waitFor(async () => {
+      expect(await ChecklistRepository.loadBought('t1')).toContain('ing1@1000');
+    });
     // серверный набор — источник истины: обратно ничего не досылаем
     expect(api.put).not.toHaveBeenCalled();
   });

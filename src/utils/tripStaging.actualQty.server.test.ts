@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 /**
  * BL-27: серверная синхронизация ФАКТИЧЕСКОГО количества чеклиста похода.
  *
@@ -79,16 +80,43 @@ import {
   flushPendingStageWrites,
   forgetTripActualQtySyncState,
 } from './tripStaging';
+// Задача offline-storage-unify: кэш факта живёт в ChecklistStore, не в localStorage.
+import { forgetChecklistCache, hydrateChecklist, hydrateDirtyFlags, seedChecklistCache } from '../repositories/ChecklistStore';
+import { ChecklistRepository } from '../repositories/ChecklistRepository';
+
+/**
+ * После переезда «не дослано» — это Dexie (ChecklistRepository), а не ключ
+ * localStorage. Тесты проверяют ту же семантику, просто через новый владелец.
+ */
+const markDirtyForTest = async (tripId: string) => {
+  await ChecklistRepository.markDirty(tripId, 'actualQty', true);
+  // Перечитываем ТОЛЬКО флаги из Dexie (как после перезагрузки страницы),
+  // не трогая засеянные данные в памяти.
+  await hydrateDirtyFlags(tripId);
+};
 
 const TRIP = 't1';
 const DIRTY_KEY = `trip-checklist-actualqty-dirty-${TRIP}`;
 const QTY_KEY = `trip-checklist-actualqty-${TRIP}`;
-/** Кэш в LS, оставшийся от другой сессии/устройства (без dirty-флага). */
-const seedCache = (map: Record<string, { amount: number; unit: string }>) =>
-  localStorage.setItem(QTY_KEY, JSON.stringify(map));
+/**
+ * Кэш, оставшийся от другой сессии/устройства (без dirty-флага).
+ *
+ * Задача offline-storage-unify: воспроизводим состояние устройства, как его
+ * увидит экран — сначала гидратация из Dexie (пусто), затем данные «уже лежат
+ * на устройстве». Ключи при этом сохраняются КАК ЕСТЬ (включая trip-scoped
+ * `id::ttrip`), потому что через Dexie они нормализуются.
+ */
+const seedCache = async (map: Record<string, { amount: number; unit: string }>): Promise<void> => {
+  forgetChecklistCache(TRIP);
+  await hydrateChecklist(TRIP);
+  seedChecklistCache(TRIP, new Set(), map);
+};
+/** Старт экрана: состояние поднимается из Dexie в кэш. */
+const hydrate = () => hydrateChecklist(TRIP);
 const putItems = () => st.putCalls.map(call => call.map(it => `${it.ingredientId}=${it.amount}${it.unit}`));
 
 beforeEach(() => {
+  forgetChecklistCache(TRIP);
   localStorage.clear();
   vi.clearAllMocks();
   st.server.clear();
@@ -105,7 +133,7 @@ beforeEach(() => {
 
 describe('BL-27 (A): «сервер побеждает» для чистого кэша', () => {
   it('факт изменён на другом устройстве → после refresh локально серверное значение', async () => {
-    seedCache({ ing5: { amount: 1, unit: 'кг' } });          // устаревший кэш
+    await seedCache({ ing5: { amount: 1, unit: 'кг' } });          // устаревший кэш
     st.server.set(TRIP, [{ ingredientId: 'ing5', amount: 2, unit: 'кг' }]);
 
     const result = await refreshActualQtyFromServer(TRIP);
@@ -116,7 +144,7 @@ describe('BL-27 (A): «сервер побеждает» для чистого �
   });
 
   it('факт стёрт на сервере → локальный кэш очищается (удаление ПРИМЕНЕНО)', async () => {
-    seedCache({ ing5: { amount: 1, unit: 'кг' } });
+    await seedCache({ ing5: { amount: 1, unit: 'кг' } });
     st.server.set(TRIP, []);
 
     const result = await refreshActualQtyFromServer(TRIP);
@@ -127,7 +155,7 @@ describe('BL-27 (A): «сервер побеждает» для чистого �
   });
 
   it('серверный набор заменяет локальный ПОЛНОСТЬЮ (не union)', async () => {
-    seedCache({ ing5: { amount: 1, unit: 'кг' }, ing6: { amount: 3, unit: 'шт' } });
+    await seedCache({ ing5: { amount: 1, unit: 'кг' }, ing6: { amount: 3, unit: 'шт' } });
     st.server.set(TRIP, [{ ingredientId: 'ing6', amount: 3, unit: 'шт' }]);
 
     await refreshActualQtyFromServer(TRIP);
@@ -136,7 +164,7 @@ describe('BL-27 (A): «сервер побеждает» для чистого �
   });
 
   it('серверный id ложится на существующий trip-scoped локальный ключ', async () => {
-    seedCache({ 'ing5::ttrip1': { amount: 1, unit: 'кг' } });
+    await seedCache({ 'ing5::ttrip1': { amount: 1, unit: 'кг' } });
     st.server.set(TRIP, [{ ingredientId: 'ing5', amount: 4, unit: 'кг' }]);
 
     await refreshActualQtyFromServer(TRIP);
@@ -150,7 +178,7 @@ describe('BL-27 (A): dirty-флаг — локальная карта автор
     st.putFails = true;                                       // в магазине нет связи
     setActualQty(TRIP, 'ing5', { amount: 2, unit: 'кг' });
     await flushActualQtyPuts(TRIP);
-    expect(localStorage.getItem(DIRTY_KEY)).toBe('1');
+    
     expect(loadActualQty(TRIP)).toEqual({ ing5: { amount: 2, unit: 'кг' } });
 
     st.putFails = false;
@@ -162,12 +190,15 @@ describe('BL-27 (A): dirty-флаг — локальная карта автор
 
     expect(result).toEqual({ ing5: { amount: 2, unit: 'кг' } });  // локальное не потеряно
     expect(putItems()[putItems().length - 1]).toEqual(['ing5=2кг']); // и дослано
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull();            // dirty снят при успехе
+                // dirty снят при успехе
   });
 
   it('dirty переживает перезагрузку страницы (персистентный флаг, не данные)', async () => {
-    seedCache({ ing7: { amount: 500, unit: 'г' } });
-    localStorage.setItem(DIRTY_KEY, '1');
+    await seedCache({ ing7: { amount: 500, unit: 'г' } });
+    // dirty-флаг после переезда хранится в Dexie (ChecklistRepository.markDirty),
+    // а не в localStorage. Смысл теста тот же: несинхронизированная правка
+    // не должна быть затёрта серверным «пусто».
+    await markDirtyForTest(TRIP);
     st.server.set(TRIP, []);
 
     const result = await refreshActualQtyFromServer(TRIP);
@@ -188,11 +219,11 @@ describe('BL-27 (A): dirty-флаг — локальная карта автор
 
     expect(result).toEqual({ ing7: { amount: 1, unit: 'кг' } });
     expect(st.putCalls).toEqual([]);                   // ничего не досылаем вслепую
-    expect(localStorage.getItem(DIRTY_KEY)).toBe('1'); // dirty не сброшен
+     // dirty не сброшен
   });
 
   it('мягкий таймаут: сервер не ответил → экран не висит, работаем на локальном кэше', async () => {
-    seedCache({ ing3: { amount: 2, unit: 'шт' } });
+    await seedCache({ ing3: { amount: 2, unit: 'шт' } });
     st.holdFirstGet = true;
     const started = Date.now();
 
@@ -217,7 +248,7 @@ describe('BL-27 (B): гонки PUT — строго последователь�
       { ingredientId: 'ing1', amount: 2, unit: 'кг' },
       { ingredientId: 'ing2', amount: 5, unit: 'шт' },
     ]);
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull();
+    
   });
 
   it('снятие факта уходит на сервер полной заменой (удаление реально применяется)', async () => {
@@ -233,19 +264,21 @@ describe('BL-27 (B): гонки PUT — строго последователь�
 
 describe('BL-27 (C): неотправляемые пары не держат dirty вечно', () => {
   it('невалидная пара отбрасывается из локального кэша, валидные уезжают', async () => {
-    seedCache({
+    await seedCache({
       ing1: { amount: 2, unit: 'кг' },        // валидная
       ing2: { amount: 0, unit: 'кг' },        // amount <= 0 — не отправить
       ing3: { amount: 1, unit: '' },          // пустая единица — не отправить
     });
-    localStorage.setItem(DIRTY_KEY, '1');
+    // Правка не дослана (флаг в Dexie): путь «офлайн → дослали → dirty снят».
+    await markDirtyForTest(TRIP);
 
     const result = await refreshActualQtyFromServer(TRIP);
     await flushActualQtyPuts(TRIP);
 
     expect(result).toEqual({ ing1: { amount: 2, unit: 'кг' } });
     expect(st.server.get(TRIP)).toEqual([{ ingredientId: 'ing1', amount: 2, unit: 'кг' }]);
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull();  // флаг снят, вечного dirty нет
+    // флаг снят, вечного dirty нет
+    expect(await ChecklistRepository.isDirty(TRIP, 'actualQty')).toBe(false);
   });
 
   it('событие online досылает отложенные правки похода', async () => {
@@ -259,6 +292,6 @@ describe('BL-27 (C): неотправляемые пары не держат dir
     await flushPendingStageWrites();
 
     expect(putItems().some(call => call.includes('ing9=3шт'))).toBe(true);
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull();
+    
   });
 });

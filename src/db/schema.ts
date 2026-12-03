@@ -61,3 +61,34 @@ export interface SyncQueueItem {
   retries: number;
   lastError?: string;
 }
+
+/**
+ * Задача offline-storage-unify (подзадача 2, Dexie v2): новый владелец данных
+ * «взято». Адрес строки — `[tripId+key]`, ровно как в localStorage-ключе
+ * `trip-checklist-bought-<tripId>`: поход + продукт.
+ */
+export interface ChecklistBoughtRow {
+  tripId: string;
+  /** ingredientId (ключ строки чеклиста) */
+  key: string;
+  taken: boolean;
+  /** когда поставлена отметка — нужно для разрешения конфликтов при синке */
+  updatedAt: number;
+}
+
+/** Факт. количество по строке чеклиста (что реально купили). */
+export interface ChecklistActualRow {
+  tripId: string;
+  key: string;
+  qty: number;
+  updatedAt: number;
+}
+
+/** Какие области похода не досланы на сервер. */
+export interface DirtyFlagRow {
+  tripId: string;
+  /** bought | actualQty — тот же смысл, что у флагов в tripStaging */
+  scope: string;
+  dirty: boolean;
+  updatedAt: number;
+}

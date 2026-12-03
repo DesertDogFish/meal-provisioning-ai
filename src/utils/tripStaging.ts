@@ -5,6 +5,20 @@ import {
   syncServerActualQty,
   type ServerActualQtyItem,
 } from '../api/checklistActual';
+// Задача offline-storage-unify (подзадача 7): владелец «взято»/факта — Dexie.
+// Чтение идёт из синхронного кэша (чтобы не переписывать 60 вызовов на async),
+// запись — в базу. localStorage в этом пути больше не участвует.
+import {
+  forgetChecklistCache,
+  hydrateChecklist,
+  loadActualQtyCached,
+  loadBoughtCached,
+  replaceActualQtyCached,
+  setActualQtyCached,
+  setBoughtCached,
+  isDirtyCached,
+  setDirtyCached,
+} from '../repositories/ChecklistStore';
 export interface ActualPriceDraft {
   price: number;
   total: number;
@@ -22,10 +36,7 @@ export interface TripSubstitution {
 const PRICES_KEY = (tripId: string) => `trip-actual-prices-${tripId}`;
 const EXCLUDED_KEY = (tripId: string) => `trip-shopping-excluded-${tripId}`;
 const SUBST_KEY = (tripId: string) => `trip-substitutions-${tripId}`;
-const BOUGHT_KEY = (tripId: string) => `trip-checklist-bought-${tripId}`;
-const BOUGHT_DIRTY_KEY = (tripId: string) => `trip-checklist-bought-dirty-${tripId}`;
 export const BOUGHT_SYNC_SOFT_TIMEOUT_MS = 1500;
-const ACTUAL_QTY_KEY = (tripId: string) => `trip-checklist-actualqty-${tripId}`;
 export interface ChecklistActual {
   amount: number;
   unit: string;
@@ -94,34 +105,21 @@ export function saveRecipeSubstitutions(tripId: string, recipeId: string, subs: 
   notify(tripId, 'subs');
 }
 const boughtDirtyMem = new Set<string>();
+// Задача offline-storage-unify (подзадача 7): флаг «не дослано» больше не живёт
+// в localStorage — единственный владелец Dexie (через ChecklistStore/DirtyFlags).
+// В памяти он остаётся, потому что читается синхронно из UI.
 function readBoughtDirtyFlag(tripId: string): boolean {
-  try {
-    return localStorage.getItem(BOUGHT_DIRTY_KEY(tripId)) === '1';
-  } catch {
-    return false;
-  }
+  return isDirtyCached(tripId, 'bought');
 }
 function isBoughtDirty(tripId: string): boolean {
-  if (boughtDirtyMem.has(tripId)) return true;
-  if (!readBoughtDirtyFlag(tripId)) return false;
-  boughtDirtyMem.add(tripId);
-  return true;
+  // память — быстрый путь; Dexie-зеркало поднято гидратацией после перезагрузки
+  return isDirtyCached(tripId, 'bought');
 }
 function markBoughtDirty(tripId: string) {
-  boughtDirtyMem.add(tripId);
-  try {
-    localStorage.setItem(BOUGHT_DIRTY_KEY(tripId), '1');
-  } catch {
-    /* ignore */
-  }
+  setDirtyCached(tripId, 'bought', true);
 }
 function clearBoughtDirty(tripId: string) {
-  boughtDirtyMem.delete(tripId);
-  try {
-    localStorage.removeItem(BOUGHT_DIRTY_KEY(tripId));
-  } catch {
-    /* ignore */
-  }
+  setDirtyCached(tripId, 'bought', false);
 }
 const boughtMutationSeq = new Map<string, number>();
 const boughtSeq = (tripId: string) => boughtMutationSeq.get(tripId) ?? 0;
@@ -163,7 +161,7 @@ function dropUnsendableBoughtKeys(tripId: string, rejected: string[]) {
     `[checklist-bought] dropped ${dropped.length} unsendable key(s) from local cache of trip ${tripId}:`,
     dropped.slice(0, 10),
   );
-  writeJson(BOUGHT_KEY(tripId), [...cur]);
+  setBoughtCached(tripId, cur);
   notify(tripId, 'bought');
 }
 export function forgetTripBoughtSyncState(tripId: string) {
@@ -193,17 +191,15 @@ function withSoftTimeout<T>(p: Promise<T>, timeoutMs?: number): Promise<T | null
 function writeBoughtIfChanged(tripId: string, next: Set<string>) {
   const cur = loadBought(tripId);
   if (cur.size === next.size && [...next].every(k => cur.has(k))) return;
-  writeJson(BOUGHT_KEY(tripId), [...next]);
+  setBoughtCached(tripId, next);
   notify(tripId, 'bought');
 }
 export function loadBought(tripId: string): Set<string> {
-  const raw = readJson<unknown>(BOUGHT_KEY(tripId), []);
-  return Array.isArray(raw)
-    ? new Set(raw.filter((x): x is string => typeof x === 'string'))
-    : new Set();
+  // Чтение из синхронного кэша: владелец — Dexie, но сигнатура прежняя (60 вызовов).
+  return new Set(loadBoughtCached(tripId));
 }
 export function setBought(tripId: string, next: Set<string>) {
-  writeJson(BOUGHT_KEY(tripId), [...next]);
+  setBoughtCached(tripId, next);
   boughtMutationSeq.set(tripId, boughtSeq(tripId) + 1);
   markBoughtDirty(tripId);
   bindOnlineFlush();
@@ -251,39 +247,21 @@ async function runBoughtRefresh(
   }
   return loadBought(tripId);
 }
-const ACTUAL_QTY_DIRTY_KEY = (tripId: string) => `trip-checklist-actualqty-dirty-${tripId}`;
 const actualQtyDirtyMem = new Set<string>();
 const actualQtyPutQueue = new Map<string, Promise<boolean>>();
 const actualQtyLatestSeq = new Map<string, number>();
 let actualQtySeqCounter = 0;
 function readActualQtyDirtyFlag(tripId: string): boolean {
-  try {
-    return localStorage.getItem(ACTUAL_QTY_DIRTY_KEY(tripId)) === '1';
-  } catch {
-    return false;
-  }
+  return isDirtyCached(tripId, 'actualQty');
 }
 function isActualQtyDirty(tripId: string): boolean {
-  if (actualQtyDirtyMem.has(tripId)) return true;
-  if (!readActualQtyDirtyFlag(tripId)) return false;
-  actualQtyDirtyMem.add(tripId);
-  return true;
+  return isDirtyCached(tripId, 'actualQty');
 }
 function markActualQtyDirty(tripId: string) {
-  actualQtyDirtyMem.add(tripId);
-  try {
-    localStorage.setItem(ACTUAL_QTY_DIRTY_KEY(tripId), '1');
-  } catch {
-    /* ignore */
-  }
+  setDirtyCached(tripId, 'actualQty', true);
 }
 function clearActualQtyDirty(tripId: string) {
-  actualQtyDirtyMem.delete(tripId);
-  try {
-    localStorage.removeItem(ACTUAL_QTY_DIRTY_KEY(tripId));
-  } catch {
-    /* ignore */
-  }
+  setDirtyCached(tripId, 'actualQty', false);
 }
 const stageSyncTrips = new Set<string>();
 function enqueueActualQtyPut(tripId: string, map: Record<string, ChecklistActual>): Promise<boolean> {
@@ -318,7 +296,7 @@ function dropUnsendableActualKeys(tripId: string, rejected: string[]) {
     `[checklist-actual-qty] dropped ${dropped.length} unsendable key(s) from local cache of trip ${tripId}:`,
     dropped.slice(0, 10),
   );
-  writeJson(ACTUAL_QTY_KEY(tripId), cur);
+  replaceActualQtyCached(tripId, cur);
   notify(tripId, 'qty');
 }
 function applyServerActual(
@@ -340,7 +318,7 @@ function writeActualQtyIfChanged(tripId: string, next: Record<string, ChecklistA
   const same = Object.keys(cur).length === Object.keys(next).length
     && Object.entries(next).every(([k, v]) => cur[k] && cur[k].amount === v.amount && cur[k].unit === v.unit);
   if (same) return;
-  writeJson(ACTUAL_QTY_KEY(tripId), next);
+  replaceActualQtyCached(tripId, next);
   notify(tripId, 'qty');
 }
 export async function refreshActualQtyFromServer(
@@ -389,20 +367,15 @@ export async function flushPendingStageWrites(): Promise<void> {
   }
 }
 export function loadActualQty(tripId: string): Record<string, ChecklistActual> {
-  const raw = readJson<Record<string, ChecklistActual | number>>(ACTUAL_QTY_KEY(tripId), {});
-  if (typeof raw !== 'object' || raw === null) return {};
-  const out: Record<string, ChecklistActual> = {};
-  for (const [k, v] of Object.entries(raw)) {
-    if (typeof v === 'number') out[k] = { amount: v, unit: '' };
-    else if (v && typeof v.amount === 'number') out[k] = v;
-  }
-  return out;
+  // Задача offline-storage-unify (подзадача 7): владелец — Dexie, чтение из
+  // синхронного кэша (см. ChecklistStore), чтобы не переписывать 60 вызовов.
+  return loadActualQtyCached(tripId);
 }
 export function setActualQty(tripId: string, ingredientId: string, value: ChecklistActual | null) {
   const cur = loadActualQty(tripId);
   if (value == null || !(value.amount > 0) || !value.unit) delete cur[ingredientId];
   else cur[ingredientId] = value;
-  writeJson(ACTUAL_QTY_KEY(tripId), cur);
+  replaceActualQtyCached(tripId, cur);
   notify(tripId, 'qty');
   markActualQtyDirty(tripId);
   bindOnlineFlush();
@@ -414,7 +387,9 @@ export function onTripStageChange(tripId: string, handler: () => void): () => vo
     if (detail?.tripId === tripId) handler();
   };
   const storage = (e: StorageEvent) => {
-    const keys = [PRICES_KEY(tripId), EXCLUDED_KEY(tripId), SUBST_KEY(tripId), BOUGHT_KEY(tripId), ACTUAL_QTY_KEY(tripId)];
+    // Задача offline-storage-unify: «взято» и факт больше не в localStorage,
+    // поэтому их ключей здесь нет — остались цены/исключения/замены.
+    const keys = [PRICES_KEY(tripId), EXCLUDED_KEY(tripId), SUBST_KEY(tripId)];
     if (e.key && keys.includes(e.key)) handler();
   };
   window.addEventListener(STAGE_EVENT, local);

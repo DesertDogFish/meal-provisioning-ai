@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 /**
  * KB-15: серверная синхронизация отметок «взято» чеклиста похода.
  *
@@ -78,12 +79,30 @@ vi.mock('../api/client', () => {
 import { api } from '../api/client';
 
 import { loadBought, setBought, refreshBoughtFromServer, flushBoughtPuts } from './tripStaging';
+// Задача offline-storage-unify: «взято» и флаги переехали в Dexie (ChecklistStore).
+import {
+  forgetChecklistCache,
+  hydrateChecklist,
+  hydrateDirtyFlags,
+  seedChecklistCache,
+} from '../repositories/ChecklistStore';
+import { ChecklistRepository } from '../repositories/ChecklistRepository';
 
 const TRIP = 't1';
 const DIRTY_KEY = `trip-checklist-bought-dirty-${TRIP}`;
 const BOUGHT_KEY = `trip-checklist-bought-${TRIP}`;
 /** Кэш в LS, оставшийся от другой сессии/устройства (без dirty-флага). */
-const seedCache = (keys: string[]) => localStorage.setItem(BOUGHT_KEY, JSON.stringify(keys));
+const seedCache = async (keys: string[]) => {
+  forgetChecklistCache(TRIP);
+  await hydrateChecklist(TRIP);
+  seedChecklistCache(TRIP, new Set(keys));
+};
+/** Пометить «не дослано» так, как это переживает перезагрузку (Dexie). */
+const markDirtyForTest = async () => {
+  await ChecklistRepository.markDirty(TRIP, 'bought', true);
+  await hydrateDirtyFlags(TRIP);
+};
+const isDirtyNow = () => ChecklistRepository.isDirty(TRIP, 'bought');
 
 beforeEach(() => {
   localStorage.clear();
@@ -101,7 +120,7 @@ beforeEach(() => {
 
 describe('KB-15 (A): «сервер побеждает» для чистого кэша', () => {
   it('отметка снята на сервере другим устройством → после refresh её НЕТ локально и PUT не отправляется', async () => {
-    seedCache(['5@2000']);                       // устаревший кэш: отметка была
+    await seedCache(['5@2000']);                       // устаревший кэш: отметка была
     st.server.set(TRIP, []);                     // на сервере её уже сняли
     expect(loadBought(TRIP).has('5@2000')).toBe(true);
 
@@ -122,7 +141,7 @@ describe('KB-15 (A): «сервер побеждает» для чистого �
   });
 
   it('серверный набор заменяет локальный ПОЛНОСТЬЮ (не union): старая локальная отметка снимается', async () => {
-    seedCache(['5@2000', '6@3000']);
+    await seedCache(['5@2000', '6@3000']);
     st.server.set(TRIP, ['6@3000']);
 
     await refreshBoughtFromServer(TRIP);
@@ -136,7 +155,7 @@ describe('KB-15 (A): dirty-флаг — union только для несинхр
     st.putFails = true;                          // в магазине нет связи
     setBought(TRIP, new Set(['5@2000']));
     await flushBoughtPuts(TRIP);
-    expect(localStorage.getItem(DIRTY_KEY)).toBe('1');
+    expect(await isDirtyNow()).toBe(true);
     expect([...loadBought(TRIP)]).toEqual(['5@2000']);
 
     st.putFails = false;
@@ -149,13 +168,13 @@ describe('KB-15 (A): dirty-флаг — union только для несинхр
     expect([...merged].sort()).toEqual(['12@5000', '5@2000']); // локальное не потеряно
     expect([...loadBought(TRIP)].sort()).toEqual(['12@5000', '5@2000']);
     expect([...st.putCalls[st.putCalls.length - 1]!].sort()).toEqual(['12@5000', '5@2000']); // объединение дослано
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull();               // dirty снят при успехе
+    expect(await isDirtyNow()).toBe(false); // dirty снят при успехе
   });
 
   it('dirty переживает перезагрузку страницы (персистентный флаг, не данные)', async () => {
     // «перезагрузка»: память пуста, в LS — кэш + флаг синхронизации
-    seedCache(['7@700']);
-    localStorage.setItem(DIRTY_KEY, '1');
+    await seedCache(['7@700']);
+    await markDirtyForTest();
     st.server.set(TRIP, []);
 
     const result = await refreshBoughtFromServer(TRIP);
@@ -177,11 +196,11 @@ describe('KB-15 (A): dirty-флаг — union только для несинхр
     expect([...loadBought(TRIP)].sort()).toEqual(['7@1000', '9@500']);
     expect([...result].sort()).toEqual(['7@1000', '9@500']);
     expect(st.putCalls).toEqual([]);                    // пустой набор на сервер не досылаем
-    expect(localStorage.getItem(DIRTY_KEY)).toBe('1');  // dirty не сброшен
+    expect(await isDirtyNow()).toBe(true);  // dirty не сброшен
   });
 
   it('мягкий таймаут: сервер не ответил → работаем на локальном кэше, экран не висит', async () => {
-    seedCache(['3@300']);
+    await seedCache(['3@300']);
     st.holdFirstGet = true;            // GET «висит»
     const started = Date.now();
 
@@ -227,10 +246,10 @@ describe('KB-15 (B): сериализация PUT и снимок refresh', () =
     setBought(TRIP, new Set(['1@100']));     // первый PUT «висит» в очереди
     setBought(TRIP, new Set(['1@100', '2@200']));
     // пока первый PUT в полёте, dirty обязан остаться (вторая правка ещё не на сервере)
-    expect(localStorage.getItem(DIRTY_KEY)).toBe('1');
+    expect(await isDirtyNow()).toBe(true);
 
     await flushBoughtPuts(TRIP);
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull();
+    expect(await isDirtyNow()).toBe(false);
   });
 });
 
@@ -243,7 +262,7 @@ describe('KB-15 (MAJOR A): neededStamp=0 валиден, мусорные шта
 
     expect(st.putCalls[st.putCalls.length - 1]!.sort()).toEqual(['12@0', '13@2000']);
     expect(st.server.get(TRIP)!.sort()).toEqual(['12@0', '13@2000']);
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull();
+    expect(await isDirtyNow()).toBe(false);
     expect([...loadBought(TRIP)].sort()).toEqual(['12@0', '13@2000']);
   });
 
@@ -257,7 +276,7 @@ describe('KB-15 (MAJOR A): neededStamp=0 валиден, мусорные шта
     // неотправляемые ключи вычищены из локального кэша...
     expect([...loadBought(TRIP)]).toEqual(['12@5000']);
     // ...поэтому вечного dirty нет
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull();
+    expect(await isDirtyNow()).toBe(false);
 
     // и следующая гидрация ничего не «воскрешает»
     const after = await refreshBoughtFromServer(TRIP);
@@ -274,19 +293,19 @@ describe('KB-15 (R12): только неотправляемые ключи пр
 
     expect(st.putCalls).toEqual([]);              // ни одной валидной пары — PUT не делался
     expect([...loadBought(TRIP)]).toEqual([]);    // ключ вычищен из локального кэша
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull(); // вечного dirty нет
+    expect(await isDirtyNow()).toBe(false); // вечного dirty нет
 
     const after = await refreshBoughtFromServer(TRIP);
     expect([...after]).toEqual([]);               // серверный «пусто» применился
     expect([...loadBought(TRIP)]).toEqual([]);
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull();
+    expect(await isDirtyNow()).toBe(false);
     expect(st.putCalls).toEqual([]);              // и повторной досылки не появилось
   });
 
   it('dirty из LS + битый ключ в кэше: refresh снимает флаг за один проход', async () => {
     // «перезагрузка» после офлайн-клика по битому ключу: память пуста, в LS кэш + флаг
-    seedCache(['9@-100']);
-    localStorage.setItem(DIRTY_KEY, '1');
+    await seedCache(['9@-100']);
+    await markDirtyForTest();
     st.server.set(TRIP, []);
 
     const result = await refreshBoughtFromServer(TRIP);
@@ -294,7 +313,7 @@ describe('KB-15 (R12): только неотправляемые ключи пр
 
     expect([...result]).toEqual([]);
     expect([...loadBought(TRIP)]).toEqual([]);
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull(); // без фикса флаг оставался навсегда
+    expect(await isDirtyNow()).toBe(false); // без фикса флаг оставался навсегда
     st.putCalls = [];
 
     // вторая гидрация — обычная «сервер побеждает», без досылки
@@ -311,7 +330,7 @@ describe('KB-15 (MAJOR B): строковые ingredientId (mock-каталог)
 
     expect(st.putCalls).toEqual([['ing7@2000']]);
     expect(st.server.get(TRIP)).toEqual(['ing7@2000']);
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull();
+    expect(await isDirtyNow()).toBe(false);
 
     const after = await refreshBoughtFromServer(TRIP);
     expect([...after]).toEqual(['ing7@2000']);   // серверный снимок не «стёр» строковый id
@@ -321,7 +340,7 @@ describe('KB-15 (MAJOR B): строковые ingredientId (mock-каталог)
   it('смешанный набор (числовые + строковые) не теряет ничего на втором refresh', async () => {
     setBought(TRIP, new Set(['12@5000', 'ing7@2000']));
     await flushBoughtPuts(TRIP);
-    expect(localStorage.getItem(DIRTY_KEY)).toBeNull();
+    expect(await isDirtyNow()).toBe(false);
 
     await refreshBoughtFromServer(TRIP);
     const again = await refreshBoughtFromServer(TRIP);
@@ -334,7 +353,7 @@ describe('KB-15 (MAJOR B): строковые ingredientId (mock-каталог)
 
 describe('KB-15 (R11): мягкий таймаут — свой у каждого вызывающего', () => {
   it('зависший общий GET не блокирует вызов с timeoutMs (печать ждёт не дольше таймаута)', async () => {
-    seedCache(['3@300']);
+    await seedCache(['3@300']);
     st.holdFirstGet = true;                     // GET «висит» навсегда
     const first = refreshBoughtFromServer(TRIP); // страница похода: без явного таймаута
     const started = Date.now();

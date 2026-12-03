@@ -9,6 +9,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { saveActualPrice, setBought, setActualQty } from '../utils/tripStaging';
+import { seedChecklistCache } from '../repositories/ChecklistStore';
 
 import MealCompositionModal from './MealCompositionModal';
 import { ToastProvider } from './ToastProvider';
@@ -136,8 +137,11 @@ describe('MealCompositionModal — U39 удаление добавленного
 describe('MealCompositionModal — transparency-п.3: предупреждение о сбросе чека', () => {
   beforeEach(() => {
     localStorage.removeItem('trip-actual-prices-t1');
-    localStorage.removeItem('trip-checklist-bought-t1');
-    localStorage.removeItem('trip-checklist-actualqty-t1');
+    // Задача offline-storage-unify: «взято»/факт переехали из localStorage в
+    // ChecklistStore (память + Dexie), поэтому прежние removeItem больше ни на
+    // что не влияют. Сбрасываем нового владельца: иначе отметка из теста про
+    // setBought протекает в следующий кейс и рождает ложное предупреждение.
+    seedChecklistCache('t1', new Set(), {});
   });
 
   it('введён чек по затрагиваемой позиции → подтверждение, PUT только после «Да»', async () => {

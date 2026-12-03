@@ -235,6 +235,44 @@ UI: лист блюда (`RecipeViewSheet`) показывает текстов�
 
 **«Соль по вкусу»** (решение владельца): продукт создаётся с `amount = 0`.
 
+## Локальное хранение
+
+В приложении **два** локальных хранилища. Это осознанный переходный период
+(задача `offline-storage-unify`), а не два равноправных владельца: цель — свести
+всё к IndexedDB + `SyncQueue`, но только после того, как новый слой докажет
+эквивалентность на работающем сценарии «в магазине нет связи».
+
+### Инвентаризация (03.12.2026)
+
+| Тип данных | Где лежит | Кто пишет | Кто читает | Кто синкает |
+|---|---|---|---|---|
+| Отметки «взято» | `localStorage`: `trip-checklist-bought-<tripId>` | `setBought` (`tripStaging.ts`) | `loadBought` — 9 потребителей, в т.ч. `useTripDetail`, `TripsPage`, `TripPrintPage`, `ChecksMobile` | `enqueueBoughtPut` → `flushBoughtPuts` (**рабочий** ручной PUT) |
+| Флаг «взято не дослано» | `localStorage`: `trip-checklist-bought-dirty-<tripId>` | `markBoughtDirty` | `readBoughtDirtyFlag` | — |
+| Факт. количество чеклиста | `localStorage`: `trip-checklist-actualqty-<tripId>` | `setActualQty` | `loadActualQty` | `enqueueActualQtyPut` → `flushActualQtyPuts` (**рабочий**) |
+| Флаг «факт не дослан» | `localStorage`: `trip-checklist-actualqty-dirty-<tripId>` | `markActualQtyDirty` | `readActualQtyDirtyFlag` | — |
+| Факт. цены | `localStorage`: `trip-actual-prices-<tripId>` | `saveActualPrice` | `loadActualPrices` — 5 файлов | PUT через `api` (без очереди) |
+| Исключённые из закупки | `localStorage`: `trip-shopping-excluded-<tripId>` | `setExcluded` | `loadExcluded` — 3 файла | PUT через `api` (без очереди) |
+| Замены в блюде | `localStorage`: `trip-substitutions-<tripId>` | `saveRecipeSubstitutions` | `loadSubstitutions` (0 внешних потребителей) | PUT через `api` (без очереди) |
+| Каталог: продукты | Dexie `products` | `SyncManager`/импорт | страницы каталога | `SyncQueue` (**не наполняется**) |
+| Каталог: рецепты | Dexie `recipes` | `SyncManager`/импорт | страницы каталога | `SyncQueue` (**не наполняется**) |
+| Походы | Dexie `trips` | `SyncManager`/импорт | страницы походов | `SyncQueue` (**не наполняется**) |
+| Очередь синка | Dexie `syncQueue` | — (**пусто**) | `SyncManager` | — |
+| Токены | Dexie `auth` | `saveTokens` | `getTokens` | — |
+
+**Вывод.** Работает сейчас только левая половина (localStorage + ручной PUT).
+Dexie-таблицы каталога заполняются, но очередь пуста — механизм не задействован.
+Отсюда задача `offline-first-mobile` (наполнить очередь) и эта (свести владельцев).
+
+### Правила переходного периода
+
+1. `tripStaging.ts` **не трогать**, пока новый слой не доказал эквивалентность:
+   это единственный работающий офлайн-механизм.
+2. Никакого «big bang» — по одному типу данных, с тестом на каждый шаг.
+3. **Один владелец на тип данных**: нельзя, чтобы «взято» писалось и в
+   localStorage, и в Dexie одновременно.
+4. Старые данные localStorage **не мигрируются** (приложение в бете, решение
+   владельца 03.12.2026): ключи просто игнорируются и впоследствии удаляются.
+
 ## Правки состава приёма (composition API)
 
 Хранение — поверх `trip_ingredient_substitutions` (без отдельной таблицы):
