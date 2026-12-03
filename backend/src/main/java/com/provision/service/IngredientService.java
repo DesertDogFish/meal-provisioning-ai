@@ -104,6 +104,7 @@ public class IngredientService {
         Ingredient ingredient = ingredientRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Ingredient not found with id: " + id));
 
+
         // Проверка использования в рецептах
         List<Long> recipeIds = recipeRepository.findAll().stream()
                 .filter(r -> r.getIngredients().stream()
