@@ -10,11 +10,42 @@ import CustomMultiSelect from '../components/CustomMultiSelect';
 import CustomSelect from '../components/CustomSelect';
 import FilterSheet from '../components/FilterSheet';
 import { api } from '../api/client';
+import type { UnitOfMeasure } from '../types';
 import type { ProductCategory, IngredientPrice } from '../types';
 import { recipesWord, productsWord, categoriesWord } from '../utils/text';
 import { Button } from '../components/Button';
 import PageLoader from '../components/PageLoader';
 type Product = ProductRow;
+
+/**
+ * Задача product-nomenclature (п.8): тип ответа GET /admin/products.
+ *
+ * Раньше здесь стоял `api.get<any>`, и при 500 продуктах любая ошибка в полях
+ * маппинга тихо давала пустую таблицу вместо ошибки компиляции. Теперь форма
+ * ответа описана явно — бэкенд отдаёт Spring Page, mock отдаёт массив.
+ */
+interface ProductPayloadRow {
+  id: string | number;
+  name: string;
+  unit: UnitOfMeasure;
+  category?: { id?: string | number; name?: string } | null;
+  categoryName?: string;
+  categoryId?: string | number;
+  code?: string;
+  packSize?: number;
+  roundToPacks?: boolean;
+  kcalPer100g?: number;
+  pieceWeightG?: number;
+  emisCode?: string | null;
+  usageRecipes?: number;
+  createdBy?: string;
+  bindingStatus?: string;
+}
+
+interface ProductPagePayload {
+  content: ProductPayloadRow[];
+  totalElements?: number;
+}
 
 export default function ProductsPage() {
   const { showError, showSuccess } = useToast();
@@ -50,7 +81,11 @@ export default function ProductsPage() {
       setError(null);
       
       const [productsData, categoriesData, pricesData] = await Promise.all([
-        api.get<any>('/admin/products?size=1000'),
+        // Бэкенд отдаёт Spring Page ({content,...}), mock — массив. Тип ответа
+        // описываем честно (было `api.get<any>`), чтобы поля ниже проверялись
+        // компилятором: при 500 продуктах ошибка в маппинге не должна тихо
+        // превращаться в пустую таблицу.
+        api.get<ProductPagePayload | ProductPayloadRow[]>('/admin/products?size=1000'),
         api.get<ProductCategory[]>('/product-categories'),
         api.get<IngredientPrice[]>('/prices').catch(() => [] as IngredientPrice[])
       ]);
@@ -60,7 +95,7 @@ export default function ProductsPage() {
 
       // FIX: бэкенд (/api/v1/admin/products) возвращает Spring Page (список в content),
       // mock-сервер — обычный массив. Нормализуем оба варианта.
-      const rawList: any[] = Array.isArray(productsData)
+      const rawList: ProductPayloadRow[] = Array.isArray(productsData)
         ? productsData
         : (productsData?.content ?? []);
 
@@ -69,13 +104,24 @@ export default function ProductsPage() {
       // bindingStatus больше не приходит с бэкенда: «привязан» = выбран источник цены
       // (emis_code), поэтому выводим его из привязки к ЕМИСС.
       setProducts(
-        rawList.map(p => ({
-          ...p,
-          id: String(p.id),
-          categoryName: p.categoryName ?? p.category?.name ?? '',
-          categoryId: p.categoryId ?? (p.category != null ? String(p.category.id ?? '') : undefined),
-          bindingStatus: p.bindingStatus ?? (p.emisCode ? 'BOUND' : 'UNBOUND')
-        }))
+        rawList.map(p => {
+          // Разбираем вложенную категорию бэкенда и НЕ тащим её дальше: в
+          // ProductRow.category — строка (имя), а не объект.
+          const { category: nestedCategory, ...rest } = p;
+          return {
+            ...rest,
+            id: String(p.id),
+            category: p.categoryName ?? nestedCategory?.name ?? '',
+            categoryName: p.categoryName ?? nestedCategory?.name ?? '',
+            categoryId: p.categoryId != null
+              ? String(p.categoryId)
+              : (nestedCategory?.id != null ? String(nestedCategory.id) : undefined),
+            bindingStatus: p.bindingStatus ?? (p.emisCode ? 'BOUND' : 'UNBOUND'),
+            // usageRecipes обязателен в ProductRow: 0 означает «не используется»,
+            // и от него зависит, можно ли удалить продукт.
+            usageRecipes: p.usageRecipes ?? 0,
+          };
+        })
       );
       setCategories(categoriesData);
     } catch (err) {
