@@ -136,6 +136,15 @@ body:has(.stage-bar) .scroll-fade--bottom {
   bottom: calc(var(--stage-bar-h, 52px) + max(env(safe-area-inset-bottom, 0px), var(--pv-inset-bottom, 0px)));
 }
 
+/* Фикс 04.12.2026 (репорт владельца с устройства): у страниц с нижним баром
+   этапов НЕ было отступа под него — замер .stage-bar top:791 h:53 при
+   padding-bottom у main всего 12px. Последний текст (строка состава приёма)
+   уезжал под полупрозрачный бар и читался сквозь него.
+   Даём контенту запас высотой бара + safe-area. */
+body:has(.stage-bar) main.app-main {
+  padding-bottom: calc(var(--stage-bar-h, 52px) + max(env(safe-area-inset-bottom, 0px), var(--pv-inset-bottom, 0px)) + var(--sp-4, 16px)) !important;
+}
+
 
 /* Плашка прогресса сворачивается над областью прокрутки — без этого браузер
    «привязывает» позицию (scroll anchoring) и подкручивает scrollY на её высоту,

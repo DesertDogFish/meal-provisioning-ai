@@ -132,6 +132,11 @@
   padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-2);
 }
 .list-search__input::placeholder { color: var(--text-3); }
+/* Фикс 04.12.2026: на узком экране (360) подсказке нужно 175px, а доступно
+   147px — обрывалась. Ужимаем шрифт подсказки, чтобы влезала целиком. */
+@media (max-width: 400px) {
+  .list-search__input::placeholder { font-size: 12.5px; }
+}
 .list-search:focus-within { border-color: var(--amber-500); }
 /* Глобальное правило input:focus-visible рисует ВТОРУЮ янтарную рамку внутри
    поля — в поиске она лишняя (рамку даёт сам .list-search). Владелец 07.11.2026. */

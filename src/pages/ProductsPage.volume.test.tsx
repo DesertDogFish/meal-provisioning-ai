@@ -95,7 +95,9 @@ describe('ProductsPage — объём и маппинг', () => {
     render(<ProductsPage />);
     await waitFor(() => expect(screen.getByText('Продукт 1')).toBeTruthy());
 
-    fireEvent.change(screen.getByPlaceholderText(/Поиск по названию/i), { target: { value: 'Продукт 299' } });
+    // Фикс 04.12.2026: подсказка сокращена («Название или штрихкод») — старая
+    // не влезала в поле на 390/360 и обрывалась.
+    fireEvent.change(screen.getByPlaceholderText(/Название или штрихкод/i), { target: { value: 'Продукт 299' } });
 
     await waitFor(() => {
       expect(screen.getByText('Продукт 299')).toBeTruthy();
