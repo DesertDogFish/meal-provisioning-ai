@@ -67,10 +67,16 @@
   }
   .meal-comp tbody tr {
     display: grid;
+    /* Мобайл-фикс (04.12.2026): было `name badge` / `qty actions` — количество
+       и кнопки «Заменить/Исключить» стояли в одной строке и не влезали в 336px:
+       кнопки вылезали за край листа и перекрывали поле количества (замер:
+       «Исключить × Сохранить 104×20», элементы за границей модалки).
+       Теперь действия — отдельной полной строкой под количеством. */
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       'name badge'
-      'qty actions';
+      'qty qty'
+      'actions actions';
     gap: var(--sp-2) var(--sp-3);
     align-items: center;
   }
@@ -78,7 +84,8 @@
   .meal-comp tbody td:nth-child(1) { grid-area: name; font-weight: 600; }
   .meal-comp tbody td:nth-child(2) { grid-area: qty; }
   .meal-comp tbody td:nth-child(3) { grid-area: badge; justify-self: end; }
-  .meal-comp tbody td:nth-child(4) { grid-area: actions; justify-self: end; }
+  .meal-comp tbody td:nth-child(4) { grid-area: actions; justify-self: stretch; }
+  .meal-comp tbody td:nth-child(4) > div { align-items: flex-start; }
 }
 
 /* 5. Липкий футер модалки: текст статуса — отдельной строкой, кнопки ниже

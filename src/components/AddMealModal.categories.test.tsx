@@ -43,7 +43,6 @@ describe('AddMealModal — C1: фильтр по категориям вмест
       <ToastProvider>
         <AddMealModal
           tripId="t1"
-          tripName="Алтай"
           defaultPeople={4}
           day={DAY}
           onClose={vi.fn()}

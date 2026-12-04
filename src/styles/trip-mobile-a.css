@@ -7,10 +7,23 @@
    оговорённого (степпер-стрелки заменяют .seg только на мобильном).
    ============================================================ */
 
-/* --- 1. Компактная sticky-полоса похода (вместо KPI-плиток на телефоне) --- */
+/* --- 1. Компактная sticky-полоса похода --- */
+/* Решение владельца 04.12.2026: на телефоне полоса показателей УБРАНА.
+   Она дублировала нижний .stage-bar (мини-шаги этапов один в один) и съедала
+   пол-экрана над меню по дням. Суммы («стоимость», «на человека») остаются в
+   нижних вкладках похода. Правило display:none, а не удаление JSX: десктопная
+   ветка (KPI-плитки) живёт в том же компоненте. */
+.trip-strip {
+  display: none;
+}
+
+/* Прежняя реализация полосы — оставлена закомментированной как справка,
+   CSS-класс .trip-strip__kpis/.trip-strip__sep/.mini-steps ниже переиспользуется
+   липкой полосой поиска в чеках, поэтому не удалён. */
+/*
 .trip-strip {
   position: sticky;
-  top: calc(52px + env(safe-area-inset-top, 0px)); /* под липкой шапкой Layout */
+  top: calc(52px + env(safe-area-inset-top, 0px));
   z-index: calc(var(--z-nav) - 22);
   display: flex;
   align-items: center;
@@ -27,9 +40,9 @@
   text-align: left;
   cursor: pointer;
   min-height: var(--touch-target);
-  /* подзадача 8: узкий экран (360px) — дети переносятся, а не обрезаются */
   flex-wrap: wrap;
 }
+*/
 .trip-strip:focus-visible { outline: 2px solid var(--amber-500); outline-offset: 2px; }
 .trip-strip__kpis {
   display: inline-flex;

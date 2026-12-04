@@ -228,7 +228,7 @@ export default function ProductsPage() {
             type="text"
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Поиск по названию или штрихкоду..."
+            placeholder="Поиск по названию или штрихкоду"
             className="w-full pl-10 pr-4 py-2.5 rounded-lg outline-none"
             style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)' }}
           />

@@ -123,7 +123,7 @@ export function ProductImportTab() {
               <CheckCircle2 size={15} /> готово к импорту: {preview.valid.length}
             </span>
             {preview.errors.length > 0 ? (
-              <span className="flex items-center gap-1 text-sm" style={{ color: '#E4571B' }} data-testid="import-error-count">
+              <span className="flex items-center gap-1 text-sm" style={{ color: 'var(--danger)' }} data-testid="import-error-count">
                 <AlertTriangle size={15} /> с ошибками: {preview.errors.length}
               </span>
             ) : null}
@@ -132,7 +132,7 @@ export function ProductImportTab() {
           {preview.errors.length > 0 ? (
             <div className="mb-3 max-h-48 overflow-y-auto" data-testid="import-errors">
               {preview.errors.slice(0, 50).map((e, i) => (
-                <div key={i} className="text-xs py-1" style={{ color: '#E4571B' }}>
+                <div key={i} className="text-xs py-1" style={{ color: 'var(--danger)' }}>
                   строка {e.lineNumber}: {e.field} — {e.message}
                   {e.value ? ` («${e.value}»)` : ''}
                 </div>

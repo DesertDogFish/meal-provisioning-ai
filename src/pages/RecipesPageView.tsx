@@ -132,7 +132,7 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Поиск по названию или ингредиенту..."
+              placeholder="Поиск по названию или ингредиенту"
               className="w-full pl-10 pr-4 py-2.5 rounded-lg outline-none"
               style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)' }}
             />

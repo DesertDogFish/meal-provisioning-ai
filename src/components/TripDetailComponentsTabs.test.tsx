@@ -92,11 +92,12 @@ describe('TripShoppingTab', () => {
     return { props, view };
   }
 
-  // bugs-trip-shopping-stage пп.1–2: «Предварительная закупка» без пугающих
-  // итогов в шапке + подсказка про исключение «уже есть дома»
-  it('заголовок «Предварительная закупка», в шапке нет «Итого» и «нет цен», есть InfoTip про исключение', () => {
+  // Решение владельца 04.12.2026: заголовок «Предварительная закупка» вводил в
+  // заблуждение → «Закупка: исключить лишнее»; «Итого» и «нет цен» в шапке нет,
+  // подсказка про исключение «уже есть дома» остаётся.
+  it('заголовок «Закупка: исключить лишнее», в шапке нет «Итого» и «нет цен», есть InfoTip про исключение', () => {
     const { props } = setup();
-    expect(screen.getByText('Предварительная закупка')).toBeTruthy();
+    expect(screen.getByText('Закупка: исключить лишнее')).toBeTruthy();
     expect(screen.queryByText(/Итого:/)).toBeNull();
     expect(screen.queryByText(/нет цен/)).toBeNull();
     expect(screen.getByText(/позиций: 2/)).toBeTruthy();
@@ -174,10 +175,11 @@ describe('TripDayShoppingTab', () => {
       <TripDayShoppingTab dayShopping={view.dayShopping} manualItems={[]} priceOf={view.manualPriceOf}
         excluded={new Set()} onToggleExcluded={vi.fn()} />
     );
-    // bugs-trip-shopping-stage пп.3–4: новый заголовок + подсказка про исключение
-    expect(screen.getByText('Предварительная закупка по дням')).toBeTruthy();
+    // Решение владельца 04.12.2026: заголовок «Закупка: исключить лишнее — по дням»,
+  // «Итого за поход» из шапки убрано (итог живёт в сводке).
+  expect(screen.getByText('Закупка: исключить лишнее — по дням')).toBeTruthy();
     expect(screen.getByLabelText('Про исключение позиций')).toBeTruthy();
-    expect(screen.getByText(/Итого за поход:/)).toBeTruthy();
+    expect(screen.queryByText(/Итого за поход/)).toBeNull();
     expect(screen.getByText('есть без цены')).toBeTruthy();
     expect(screen.getByText('—')).toBeTruthy(); // без цены — прочерк
     expect(screen.getAllByLabelText('Исключить из этого дня')).toHaveLength(2);

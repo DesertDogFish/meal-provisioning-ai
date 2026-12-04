@@ -40,10 +40,10 @@ export function TripDayShoppingTab({
           bugs-trip-shopping-stage пп.3–4: заголовок «Предварительная закупка по дням»
           + подсказка про исключение позиций дня. */}
       <TabHeader
-        title="Предварительная закупка по дням"
+        title="Закупка: исключить лишнее — по дням"
         subtitle={
           <span className="keep-pair">
-            {`Итого за поход: ${formatRub(dayShopping.reduce((a, d) => a + d.dayCost, 0))} · ${dayShopping.length} дн.`}
+            {`${dayShopping.length} дн.`}
             <InfoTip
               label="Про исключение позиций"
               text="Позиции конкретного дня можно исключить, если они уже есть: снимите галочку у позиции — она останется в списке дня (полупрозрачной), но не будет учитываться в сумме дня и в общем итоге."

@@ -42,11 +42,14 @@ input.compact-input {
 
 /* поиск-комбобокс чуть ниже и вне модалок */
 .rss-input {
-  padding: 7px 0;
+  /* Мобайл-фикс (04.12.2026): было `padding: 7px 0` — текст слипался с левой
+     рамкой. Даём постоянный левый отступ (иконки/стрелки в rss нет — отступ
+     чисто воздушный, чтобы текст не прилипал). */
+  padding: 7px var(--sp-2, 8px);
 }
 
 .modal-overlay .rss-input {
-  padding: 6px 0;
+  padding: 6px var(--sp-2, 8px);
   font-size: 13.5px;
 }
 
@@ -165,5 +168,27 @@ input.compact-input {
   .mob-scroll > table { min-width: 560px; }
   /* шапки KPI в одну колонку не ломаются: grid-cols-2 уже есть — уменьшаем зазоры */
   .stat { padding-left: 10px; padding-right: 10px; }
+}
+
+/* Глобальный фикс (04.12.2026): подсказка (placeholder) в любом поиске/инпуте
+   не должна обрезаться молча по левому краю. Если она шире поля — показываем
+   многоточие в конце, а не режем начало. Правило общее, не заплатка. */
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Мобайл-фикс (04.12.2026): названия блюд в меню похода рвались посреди слова
+   («Гречка по-/купечески», «Иван-чай с сушёными яблоками» в три строки). Держим
+   слова целыми: перенос только по словам, а не по слогам; длинное имя/количество
+   выносится, а не режется. */
+.meal-name-link,
+.trip-meal .meal-name {
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: manual;
 }
 

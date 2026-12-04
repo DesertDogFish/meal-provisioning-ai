@@ -9,6 +9,7 @@
  * исключено, действия только через меню).
  */
 import { useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 
 import type { Trip } from '../types/tripDetail';
 
@@ -34,12 +35,14 @@ export function TripActions({ trip }: TripActionsProps) {
   }, []);
   return (
     <div className="trip-head-row" ref={headRef}>
-      {/* Просьба владельца 07.11.2026: дублирующая стрелка «назад» убрана —
-          из похода выходят кнопкой меню (слева от заголовка). Даты и число
-          людей тоже убраны: они есть в сводке похода (.trip-strip / KPI). */}
       <div className="flex items-center gap-1 min-w-0">
         <AppMenuButton />
-        <h1 className="text-xl min-[480px]:text-2xl font-bold truncate flex-1 min-w-0" style={{ color: 'var(--text)' }}>{trip.name}</h1>
+        {/* Решение владельца 04.12.2026: на телефоне название похода в шапке УБРАНО —
+            мы и так в нём, незачем занимать верх. Кнопка меню (слева) остаётся:
+            через неё возврат в меню/к походам. На десктопе название прежнее. */}
+        <h1 className="hidden md:block text-xl min-[480px]:text-2xl font-bold truncate flex-1 min-w-0" style={{ color: 'var(--text)' }}>{trip.name}</h1>
+        {/* «К списку походов» — явный путь назад на телефоне, когда шапка с названием скрыта. */}
+        <Link to="/trips" className="md:hidden ml-auto shrink-0 px-2 py-1 rounded-lg text-sm" style={{ color: 'var(--muted)' }} aria-label="К списку походов">← Походы</Link>
       </div>
     </div>
   );

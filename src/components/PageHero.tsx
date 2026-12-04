@@ -29,7 +29,16 @@ export function PageHero({ title, subtitle, right, testId = 'page-hero' }: PageH
   useEffect(() => {
     const el = rootRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const apply = () => document.documentElement.style.setProperty('--hero-sticky-h', `${Math.round(el.getBoundingClientRect().height)}px`);
+    const apply = () => {
+      // Мобайл-фикс (04.12.2026): height у .page-hero включает padding-top
+      // (= --head-inset, т.е. зону статус-бара). Поиск/фильтры липнут на эту
+      // переменную, поэтому получали лишний отступ и просвет под шапкой, в
+      // котором ехали карточки. Считаем ТОЛЬКО видимую высоту шапки.
+      const cs = getComputedStyle(el);
+      const padTop = parseFloat(cs.paddingTop) || 0;
+      const visible = Math.max(0, Math.round(el.getBoundingClientRect().height - padTop));
+      document.documentElement.style.setProperty('--hero-sticky-h', `${visible}px`);
+    };
     apply();
     const ro = new ResizeObserver(apply);
     ro.observe(el);

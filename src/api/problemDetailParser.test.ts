@@ -65,11 +65,13 @@ describe('readEnvelope', () => {
       .rejects.toThrow('Not Found');
   });
 
-  it('не-JSON тело ошибки → Unknown Error + statusText', async () => {
+  it('не-JSON тело ошибки → человеческий русский текст, а не Unknown Error/statusText', async () => {
+    // Мобайл-фикс 04.12.2026: английские «Unknown Error» и сырой statusText
+    // больше не показываются человеку — только русское сообщение по статусу.
     const res = new Response('<html>boom</html>', { status: 502, statusText: 'Bad Gateway' });
     await expect(readEnvelope(res)).rejects.toMatchObject({
       name: 'ApiClientError',
-      error: { status: 502, title: 'Unknown Error', detail: 'Bad Gateway' }
+      error: { status: 502, title: 'Сервер отдал ошибку' }
     });
   });
 });

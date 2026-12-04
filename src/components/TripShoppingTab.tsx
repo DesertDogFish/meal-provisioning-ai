@@ -41,7 +41,7 @@ export function TripShoppingTab({
           (итог и отсутствующие цены живут в KPI сводки TripSummaryPanel),
           добавлена подсказка про исключение позиций «уже есть дома». */}
       <TabHeader
-        title="Предварительная закупка"
+        title="Закупка: исключить лишнее"
         subtitle={
           <span className="keep-pair">
             позиций: {rows.length}

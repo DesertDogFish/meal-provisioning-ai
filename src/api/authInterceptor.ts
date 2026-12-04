@@ -43,7 +43,13 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
     return await fetch(url, { ...init, signal: controller.signal });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new TypeError('Failed to fetch: сервер не ответил за 45 секунд');
+      // Мобайл-фикс (04.12.2026): сообщение видит человек — по-русски, без
+      // английского «Failed to fetch» (иначе оно всплывает в модалках как есть).
+      // `cause` недоступен (tsconfig без ES2022 в lib), поэтому исходную ошибку
+      // оставляем в поле для диагностики.
+      const timeoutError = new TypeError('Сервер не ответил вовремя. Проверьте интернет и повторите.');
+      (timeoutError as TypeError & { cause?: unknown }).cause = err;
+      throw timeoutError;
     }
     throw err;
   } finally {

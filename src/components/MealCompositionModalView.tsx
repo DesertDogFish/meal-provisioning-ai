@@ -114,8 +114,11 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
             </h2>
             {server && (
               <p className="text-sm mt-0.5" style={{ color: 'var(--muted)' }}>
-                День{server.dayDate ? ` · ${new Date(`${server.dayDate}T00:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : ''}
-                {' · '}{MEAL_TYPE_LABELS[server.mealType]} · {server.recipeName} · {server.people} человека
+                {/* Решение владельца 04.12.2026: подзаголовок был «День · 10 октября ·
+                    Завтрак · Гречневая каша молочная · 5 человека» — три строки дубля
+                    с кривым склонением. Оставляем самое полезное: дата · тип приёма. */}
+                {server.dayDate ? `${new Date(`${server.dayDate}T00:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · ` : ''}
+                {MEAL_TYPE_LABELS[server.mealType]}
               </p>
             )}
           </div>
@@ -155,7 +158,7 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
 
         {!loading && server && (
           <>
-            <table className="w-full text-sm meal-comp" aria-label="Состав приёма">
+            <table className="w-full text-sm meal-comp" aria-label="Состав приёма" style={{ marginBottom: '1rem' }}>
               <thead>
                 <tr style={{ color: 'var(--muted)' }}>
                   <th className="text-left font-medium py-1">Продукт</th>
@@ -204,7 +207,12 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                           {subActive ? `замена → ${products.find((p) => String(p.id) === subActive.toIngredientId)?.name ?? '?'}` : badge.text}
                         </span>
                       </td>
-                      <td className="py-2 align-top text-right whitespace-nowrap">
+                      <td className="py-2 align-top text-right">
+                        {/* Мобайл-фикс (04.12.2026): кнопки «Заменить/Исключить»
+                            стояли в один ряд с nowrap и на 390 вылезали за край
+                            модалки (замер: элементы за границей + перекрытие
+                            с полем количества). Переносим их в колонку. */}
+                        <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
                         {(state === 'RECIPE' || state === 'SCALED') && !fromReplaced && (
                           <>
                             <Button variant="ghost" size="sm" onClick={() => openSubst(row)} aria-label={`Заменить: ${row.name}`}>Заменить</Button>
@@ -225,6 +233,7 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                         {(fromReplaced || subActive) && (
                           <Button variant="ghost" size="sm" onClick={() => cancelSubst(ingId)} aria-label={`Отменить замену: ${row.name}`}>Отменить замену</Button>
                         )}
+                        </div>
                       </td>
                     </tr>
                   );

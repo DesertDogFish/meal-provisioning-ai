@@ -1,5 +1,6 @@
 /// <reference types="vitest/globals" />
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { deriveTripView, type TripViewInput } from '../utils/tripDerived';
@@ -79,13 +80,16 @@ afterEach(() => {
 });
 
 describe('TripActions', () => {
-  it('шапка: только меню и название — без «назад» и без строки дат/людей', () => {
-    render(<TripActions trip={trip} />);
+  it('шапка: меню + название, без строки дат/людей; на мобилке название скрыто, есть путь к походам', () => {
+    render(<MemoryRouter><TripActions trip={trip} /></MemoryRouter>);
     expect(screen.getByRole('heading', { name: 'Тестовый поход' })).toBeTruthy();
     // просьбы владельца 07.11.2026: стрелка «назад» и подпись «даты • N чел.» убраны
     expect(screen.queryByLabelText('Назад к походам')).toBeNull();
     expect(screen.queryByText(/чел\./)).toBeNull();
     expect(screen.queryByText(/2026/)).toBeNull();
+    // решение владельца 04.12.2026: на телефоне название скрыто (hidden md:block),
+    // а возврат к походам даёт явная ссылка «← Походы» (md:hidden).
+    expect(screen.getByRole('link', { name: 'К списку походов' })).toBeTruthy();
   });
 });
 

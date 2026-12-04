@@ -66,11 +66,13 @@ beforeEach(() => {
 });
 
 describe('TripDetailPage — этап ⑤ «Поход готов» (redesign п.5)', () => {
-  it('?stage=ready рендерит отчёт с WhoOwesBlock внутри страницы похода', async () => {
+  it('?stage=ready рендерит отчёт внутри страницы похода (без блока «Итог: поровну»)', async () => {
     renderPage();
     const reportView = await screen.findByTestId('trip-report-view');
     expect(reportView).toBeTruthy();
-    expect(reportView.textContent).toContain('Итог: поровну'); // WhoOwesBlock variant=report
+    // Решение владельца 04.12.2026: WhoOwesBlock («Итог: поровну») вырезан из этапа ⑤
+    // как бесполезная инфа — суммы и «на человека» живут в строке сводки выше.
+    expect(reportView.textContent).not.toContain('Итог: поровну');
   });
 
   it('stage-bar содержит 5 этапов, ⑤ активен на ?stage=ready', async () => {

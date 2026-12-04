@@ -109,6 +109,18 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 5173,
     strictPort: true,
+    // Dev-прокси (04.12.2026): CSP в index.html разрешает `connect-src 'self'`,
+    // поэтому прямой fetch с dev-сервера на :3000 блокируется — вход через
+    // http://localhost:5173 не работал вовсе (всегда экран логина). Прокси
+    // /api -> nginx :3000 держит запросы same-origin. Без запущенного стека
+    // (docker compose up) dev-сервер просто отдаст 502 на /api.
+    proxy: {
+      "/api": {
+        target: "http://localhost:3000",
+        changeOrigin: true,
+        secure: false,
+      },
+    },
     hmr: {
       port: 5173,
     },

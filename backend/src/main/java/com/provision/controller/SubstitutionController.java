@@ -49,21 +49,26 @@ public class SubstitutionController {
         substitutionService.deleteSubstitution(tripId, substitutionId, user.getId());
     }
 
-    // ===== Фаза 14 (N3): пер-походные правки состава блюда (add/replace/remove) =====
+    // ===== Фаза 14 (N3): пер-походные правки состава блюда — ПЕРЕНЕСЕНЫ =====
+    // Канонический адрес `GET/POST /trips/{id}/ingredient-edits` живёт в
+    // TripIngredientEditController: фронт и мок зовут его, а не путь под /substitutions.
+    // Здесь оставлены лишь прежние адреса (делегируют туда же) — внешние клиенты не ломаются.
 
-    /** GET /trips/{id}/ingredient-edits — все правки состава похода. */
+    /** @deprecated старый адрес: GET /trips/{id}/substitutions/ingredient-edits — делегирует канону. */
+    @Deprecated
     @GetMapping("/ingredient-edits")
-    public List<TripIngredientEditResponse> getEdits(
+    public List<TripIngredientEditResponse> getEditsLegacy(
             @PathVariable Long tripId,
             @AuthenticationPrincipal User user
     ) {
         return substitutionService.getEdits(tripId, user.getId());
     }
 
-    /** POST /trips/{id}/ingredient-edits — создать замену/добавление/мягкое удаление. */
+    /** @deprecated старый адрес: POST /trips/{id}/substitutions/ingredient-edits — делегирует канону. */
+    @Deprecated
     @PostMapping("/ingredient-edits")
     @ResponseStatus(HttpStatus.CREATED)
-    public TripIngredientEditResponse createEdit(
+    public TripIngredientEditResponse createEditLegacy(
             @PathVariable Long tripId,
             @Valid @RequestBody TripIngredientEditRequest request,
             @AuthenticationPrincipal User user
@@ -71,10 +76,11 @@ public class SubstitutionController {
         return substitutionService.createEdit(tripId, request, user.getId());
     }
 
-    /** DELETE /trips/{id}/ingredient-edits/{editId} — отменить правку (рецепт не менялся). */
+    /** @deprecated старый адрес: DELETE /trips/{id}/substitutions/ingredient-edits/{editId}. */
+    @Deprecated
     @DeleteMapping("/ingredient-edits/{editId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteEdit(
+    public void deleteEditLegacy(
             @PathVariable Long tripId,
             @PathVariable Long editId,
             @AuthenticationPrincipal User user

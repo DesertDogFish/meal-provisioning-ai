@@ -32,8 +32,6 @@ const RecipesPage = lazy(() => import('./pages/RecipesPage'));
 // V41 (recipe-instructions-ui, п.8): экран «Готовим» — крупный текст рецепта.
 const RecipeCookPage = lazy(() => import('./pages/RecipeCookPage'));
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage'));
-// recipe-ingredient-resolution: экран «Разобрать» (сопоставление названий с продуктами)
-const ResolutionPage = lazy(() => import('./pages/ResolutionPage'));
 const ProductsPage = lazy(() => import('./pages/ProductsPage'));
 
 function App() {
@@ -124,14 +122,10 @@ function App() {
               <Layout><IntegrationsPage /></Layout>
             </ProtectedRoute>
           } />
-          {/* recipe-ingredient-resolution (п.5): единый экран «Разобрать» —
-              все нерешённые названия ингредиентов со всех рецептов.
-              Только ADMIN: работает с глобальным каталогом продуктов. */}
-          <Route path="/resolution" element={
-            <ProtectedRoute adminOnly>
-              <Layout><ResolutionPage /></Layout>
-            </ProtectedRoute>
-          } />
+          {/* «Разобрать» (/resolution) убран из маршрутов 04.12.2026 (решение владельца):
+              экран проверял сам себя (строки состава уже связаны с продуктом по схеме).
+              Роут оставлен редиректом на «Блюда» — старые ссылки и закладки не 404. */}
+          <Route path="/resolution" element={<Navigate to="/recipes" replace />} />
           {/* cleanup-п.3: журнал синков — таб раздела «Интеграции»; роут
               редиректит с сохранением deep-link (?tab=logs из тостов/доков). */}
           <Route path="/sync-logs" element={<Navigate to="/integrations?tab=logs" replace />} />

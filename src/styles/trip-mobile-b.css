@@ -127,7 +127,9 @@
   background: transparent;
   color: var(--text-1);
   font: 500 var(--fs-body)/1.2 var(--font-body);
-  padding: var(--sp-1) 0;
+  /* Мобайл-фикс (04.12.2026): было `var(--sp-1) 0` — текст слипался с левой
+     рамкой и с иконкой поиска. Даём постоянный левый отступ под иконку. */
+  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-2);
 }
 .list-search__input::placeholder { color: var(--text-3); }
 .list-search:focus-within { border-color: var(--amber-500); }

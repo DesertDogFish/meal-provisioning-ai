@@ -256,7 +256,6 @@ export default function TripDetailPage() {
       {d.addMealCtx && (
         <AddMealModal
           tripId={trip.id}
-          tripName={trip.name}
           defaultPeople={trip.defaultPeople}
           dayPeople={
             trip.days?.find(dd => dd.id === d.addMealCtx?.dayId)?.peopleOverride ?? trip.defaultPeople

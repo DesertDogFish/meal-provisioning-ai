@@ -137,7 +137,9 @@ export class SyncManager {
     this.isSyncing = true;
     this.patch({ syncing: true });
     let sent = 0;
-    let total = 0;
+    // total присваивается сразу после чтения очереди — стартовый 0 не нужен
+    // (lint: no-useless-assignment); значение всё равно задаётся до первого чтения.
+    let total: number;
     try {
       const items = await syncQueue.getAll();
       total = items.length;

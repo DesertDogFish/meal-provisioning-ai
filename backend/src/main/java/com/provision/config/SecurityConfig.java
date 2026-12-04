@@ -118,7 +118,14 @@ public class SecurityConfig {
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList());
-        for (String mobile : List.of("capacitor://localhost", "https://localhost")) {
+        // Задача offline-first-mobile (04.12.2026): на живом Android-устройстве оболочка
+        // Capacitor шлёт origin `capacitor://localhost`, `http://localhost` (http-схема
+        // WebView) или `ionic://localhost` (старый Capacitor). Без них preflight отвечал
+        // 403 без CORS-заголовков — модалка показывала «Failed to fetch», хотя сервер жив.
+        // `http://localhost` ДОБАВЛЯЕТСЯ явно: он несовместим с `http://localhost:3000`
+        // только по мнению Spring при неявном сравнении — как отдельный origin в списке
+        // он отдаётся корректно (проверено CORS-пробой).
+        for (String mobile : List.of("capacitor://localhost", "http://localhost", "https://localhost", "ionic://localhost")) {
             if (!origins.contains(mobile)) origins.add(mobile);
         }
         config.setAllowedOrigins(origins);

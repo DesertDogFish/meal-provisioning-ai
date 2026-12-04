@@ -64,10 +64,22 @@ export function toApiError(err: unknown): ApiErrorLike {
  * Человеческое сообщение из ошибки: detail → message → title → null.
  * Порядок не случайный: бэкенд кладёт точную причину в `detail`, а `title`
  * обычно общий («Validation Error»).
+ *
+ * Мобайл-фикс (04.12.2026): сетевая ошибка fetch приходит английским сырым
+ * текстом (`Failed to fetch`, `NetworkError`, `Load failed`, abort по таймауту) —
+ * человек видел его в модалках как есть. Теперь такие сообщения получают
+ * русский текст; прочие сырые остатки тоже не отдаём наружу без перевода.
  */
 export function errorDetail(err: unknown): string | null {
   const e = toApiError(err);
-  return e.detail ?? e.message ?? e.title ?? null;
+  const raw = e.detail ?? e.message ?? e.title ?? null;
+  if (raw && /failed to fetch|networkerror|network error|load failed/i.test(raw)) {
+    return 'Нет связи с сервером. Проверьте интернет и повторите.';
+  }
+  if (raw && /abort|timeout|45 ?сек/i.test(raw)) {
+    return 'Сервер не ответил вовремя. Проверьте интернет и повторите.';
+  }
+  return raw;
 }
 
 /** HTTP-статус ошибки, если он есть. */

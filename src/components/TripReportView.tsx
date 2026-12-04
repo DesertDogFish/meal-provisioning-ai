@@ -7,7 +7,6 @@ import { formatRub, formatQty } from '../utils/format';
 import { pluralize } from '../utils/pluralize';
 import { mealsWord, mealTypeLabels, daysCountLabel } from '../utils/text';
 
-import { WhoOwesBlock } from './WhoOwesBlock';
 import { useToast } from './ToastProvider';
 import { Button } from './Button';
 
@@ -83,7 +82,10 @@ export function TripReportView({ trip, view }: TripReportViewProps) {
         </div>
       </header>
 
-      <WhoOwesBlock variant="report" totalActual={factTotal} realPeople={view.realPeople} />
+      {/* Решение владельца 04.12.2026: блок «Итог: поровну» (кто сколько должен)
+          вырезан из этапа ⑤ — инфы бесполезной полно, суммы и персоналка живут
+          в строке сводки выше. Кто сколько должен — не теряется: «Поделиться
+          итогом» по-прежнему включает список участников в текст (ниже). */}
 
       {/* Меню по дням: одна колонка, день → приёмы списком (мок mock-06) */}
       <section className="rounded-xl overflow-hidden" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }} data-testid="report-menu">

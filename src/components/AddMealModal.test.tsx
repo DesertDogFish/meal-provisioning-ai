@@ -30,7 +30,6 @@ function renderModal(props: Partial<React.ComponentProps<typeof AddMealModal>> =
     <ToastProvider>
       <AddMealModal
         tripId="t1"
-        tripName="Алтай"
         defaultPeople={4}
         day={DAY}
         onClose={vi.fn()}

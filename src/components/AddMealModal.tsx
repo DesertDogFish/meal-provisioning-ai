@@ -27,7 +27,6 @@ export interface AddMealDayContext {
 
 interface Props {
   tripId: string;
-  tripName: string;
   defaultPeople: number;
   day: AddMealDayContext;
   /** Fix-7 (п.7): эффективные люди ДНЯ (peopleOverride дня ?? defaultPeople) —
@@ -54,16 +53,6 @@ const MEAL_TYPES: Array<{ value: MealType; label: string }> = [
 const PEOPLE_MIN = 1;
 const PEOPLE_MAX = 20;
 
-function formatDayDate(dayDate: string): string {
-  try {
-    return new Date(`${dayDate}T00:00:00`).toLocaleDateString('ru-RU', {
-      weekday: 'short', day: 'numeric', month: 'long',
-    });
-  } catch {
-    return dayDate;
-  }
-}
-
 /** Число с плавающей точкой из ввода пользователя («0,18» → 0.18). */
 export function parseAmount(value: string): number | null {
   const n = Number(String(value).replace(',', '.'));
@@ -71,7 +60,7 @@ export function parseAmount(value: string): number | null {
 }
 
 export default function AddMealModal({
-  tripId, tripName, defaultPeople, day, dayPeople, initialMealType = 'LUNCH',
+  tripId, defaultPeople, day, dayPeople, initialMealType = 'LUNCH',
   initialRecipeId, onClose, onAdded,
 }: Props) {
   const { showError } = useToast();
@@ -189,7 +178,11 @@ export default function AddMealModal({
       >
         {/* Шапка + контекст дня (§2.1, проблема №6 макета); U21: крестик закрытия */}
         <div className="modal-head flex items-start justify-between gap-3">
-          <h2 className="text-xl font-bold" style={{ color: 'var(--text)' }}>Добавить приём пищи</h2>
+          {/* Решение владельца 04.12.2026: название похода и полная дата в заголовке —
+              шум, человек уже в походе и уже выбрал день. Остаётся номер дня. */}
+          <h2 className="text-xl font-bold" style={{ color: 'var(--text)' }}>
+            {day.dayIndex != null ? `Добавить приём пищи · День ${day.dayIndex}` : 'Добавить приём пищи'}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -200,10 +193,6 @@ export default function AddMealModal({
             <X size={18} />
           </button>
         </div>
-        <p className="text-sm mt-1 mb-4" style={{ color: 'var(--muted)' }}>
-          {day.dayIndex != null ? `День ${day.dayIndex} · ` : ''}
-          {formatDayDate(day.dayDate)} · «{tripName}»
-        </p>
 
         {/* C1 (#1): порядок как просил владелец — СНАЧАЛА поиск блюда,
             затем мультивыбор категорий (вместо слайдера «Тип приёма»),
@@ -262,7 +251,7 @@ export default function AddMealModal({
                     data-testid={`add-meal-category-${c}`}
                     style={{
                       background: active ? 'var(--wave-400)' : 'var(--elev)',
-                      color: active ? '#fff' : 'var(--text-2)',
+                      color: active ? 'var(--on-fire)' : 'var(--text-2)',
                       border: '1px solid var(--border)',
                     }}
                   >
