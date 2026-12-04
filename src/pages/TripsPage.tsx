@@ -20,6 +20,7 @@ import { formatRub } from '../utils/format';
 import { Button } from '../components/Button';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: без своего /auth/me
 import PageLoader from '../components/PageLoader';
+import { cacheTrips, readCachedTrips } from '../offline/tripCache';
 // cleanup-п.9: вместо локальных интерфейсов — общие типы (types/tripDetail)
 
 /**
@@ -155,6 +156,7 @@ export default function TripsPage() {
       const tripsData = await api.get<Trip[]>('/trips');
       if (!aliveRef.current) return;
       setTrips(tripsData);
+      cacheTrips(tripsData);
       // cleanup-п.8: прогресс — из того же ответа (без отдельных запросов на поход)
       setProgress(buildProgressMap(tripsData));
       // KB-15: «взято» — серверный источник истины, а на новом устройстве LS
@@ -168,6 +170,16 @@ export default function TripsPage() {
     } catch (err) {
       const e = err as { detail?: string; error?: { detail?: string } };
       console.error('Failed to load trips:', err);
+      // Фикс 04.12.2026 (офлайн на устройстве): без сети список походов не
+      // читался ниоткуда и экран показывал «Не удалось загрузить данные».
+      // Теперь при ошибке показываем локальную копию — офлайн это штатный режим.
+      const cached = readCachedTrips();
+      if (cached.length > 0) {
+        setTrips(cached);
+        setProgress(buildProgressMap(cached));
+        setError(null);
+        return;
+      }
       // ЗАДАЧА 3: тост + сброс устаревшего списка
       setTrips([]);
       setProgress({});

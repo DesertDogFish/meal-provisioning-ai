@@ -274,7 +274,7 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <Button type="submit" variant="primary" loading={loading} className="w-full">
+            <Button type="submit" variant="primary" loading={loading} className="w-full" onClick={handleSubmit}>
               {isRegister ? 'Зарегистрироваться' : 'Войти'}
             </Button>
           </form>

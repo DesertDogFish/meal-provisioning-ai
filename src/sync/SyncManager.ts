@@ -31,15 +31,17 @@ import { errorStatus } from '../utils/apiError';
  * 404 по кругу. Вызывающий код обязан обработать null.
  */
 const SYNC_RESOURCE: Record<string, (id: string) => string> = {
-  product: (id) => `/products/${id}`,
+  // Фикс 04.12.2026 (карточка «синк в вечной загрузке»): было `/products/${id}` —
+  // на бэкенде такого ресурса нет (404), продукт живёт на /admin/ingredients/{id}.
+  // Каждый элемент вечно чейнсился в очереди, забивая её мусором.
+  product: (id) => `/admin/ingredients/${id}`,
+  // То же: рецепт живёт на `/recipes/{id}` (GET отдаётся), а админ-CRUD — PUT/POST
+  // на /admin/recipes; клиентский путь синка — канонический /recipes/{id}.
   recipe: (id) => `/recipes/${id}`,
   trip: (id) => `/trips/${id}`,
   // Приём пищи адресуется через поход; id элемента — id похода.
   meal: (id) => `/trips/${id}`,
-  // ЗАДАЧА offline-first-mobile п.5: роут `shopping: /shopping/{id}` УДАЛЁН.
-  // Такого эндпоинта на бэкенде нет: каждый элемент закупки уходил в 404 и
-  // вечно ретраился, забивая очередь мусором. Закупка живёт внутри похода и
-  // синхронизируется trip-scoped путём (через `trip`), отдельного ресурса нет.
+  // Закупка живёт внутри похода (trip-scoped), отдельного ресурса нет.
   // Чеклист — идемпотентный PUT всего набора на поход.
   checklist: (id) => `/trips/${id}/checklist-bought`,
 };

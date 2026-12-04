@@ -14,8 +14,8 @@ import { syncPathFor, isSyncableEntityType } from './SyncManager';
  *  - все типы из SyncQueueItem.entityType покрыты.
  */
 describe('syncPathFor — путь серверного ресурса по типу сущности', () => {
-  it('product → /products/{id}', () => {
-    expect(syncPathFor('product', '42')).toBe('/products/42');
+  it('product → /admin/ingredients/{id}', () => {
+    expect(syncPathFor('product', '42')).toBe('/admin/ingredients/42');
   });
 
   it('recipe → /recipes/{id}', () => {
@@ -52,7 +52,7 @@ describe('syncPathFor — путь серверного ресурса по ти
   it('не ломается на id с тире и UUID', () => {
     expect(syncPathFor('trip', 'trip-1764783000000-1')).toBe('/trips/trip-1764783000000-1');
     expect(syncPathFor('product', '550e8400-e29b-41d4-a716-446655440000'))
-      .toBe('/products/550e8400-e29b-41d4-a716-446655440000');
+      .toBe('/admin/ingredients/550e8400-e29b-41d4-a716-446655440000');
   });
 
   it('покрывает все СИНХРОНИЗИРУЕМЫЕ типы из SyncQueueItem.entityType', () => {
