@@ -1,11 +1,26 @@
 # Build stage
 FROM maven:3.9-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320 AS build
 WORKDIR /app
+
+# Зависимости отдельным слоем: пока pom.xml не менялся, Docker переиспользует
+# скачанный ~/.m2 и в сеть за ними не ходит вовсе.
 COPY pom.xml .
+RUN mvn -B dependency:go-offline
+
 COPY src ./src
-# -U: принудительно обновлять артефакты — защищает от залипших 502-ответов Maven Central,
-# которые кэшируются в ~/.m2 как "absent" и ломают сборку до следующей пересборки образа
-RUN mvn -B -U clean package -DskipTests
+
+# Флаг -U (принудительное обновление артефактов) УБРАН.
+#
+# Он стоял как защита «от залипших 502, которые кэшируются в ~/.m2 как absent».
+# Но на практике -U заставляет Maven перекачивать всё на КАЖДОЙ сборке, а Maven
+# Central отвечает 429 Too Many Requests — сборка образа падает, и деплой
+# Render не проходит. Проверено: CI-джоб «Compose up + smoke» красный в 4 из 5
+# последних прогонов именно на шаге Build images с этой ошибкой, включая
+# dependabot-коммиты без единой строки кода. Проблема была не в коде.
+#
+# Отсутствие артефактов теперь лечится слоем выше: если скачивание когда-то
+# «залипло» как absent, слой с ~/.m2 пересобирается при изменении pom.xml.
+RUN mvn -B clean package -DskipTests
 
 # Runtime stage
 FROM eclipse-temurin:21-jre-alpine@sha256:82cf3d9ccbe1ed46252008d51b2f2329e6b9e8a2f4394c4bebefc3ea7f4b1372
