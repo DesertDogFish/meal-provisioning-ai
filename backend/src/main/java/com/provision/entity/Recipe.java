@@ -49,6 +49,15 @@ public class Recipe {
     @Column(name = "instructions", columnDefinition = "TEXT")
     private String instructions;
 
+    // V46 (recipe-import-sources п.9): атрибуция импортированного рецепта.
+    // Требование раздела B: храним структуру + ссылку на оригинал, показываем
+    // источник. Без этого поля адрес теряется при approve из тамбура.
+    @Column(name = "source_url", length = 2048)
+    private String sourceUrl;
+
+    @Column(name = "source_name", length = 255)
+    private String sourceName;
+
     // V41: короткое описание/заметка к блюду; показывается в карточке.
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;

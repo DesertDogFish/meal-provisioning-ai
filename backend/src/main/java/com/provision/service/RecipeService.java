@@ -232,6 +232,8 @@ public class RecipeService {
                 // V41: null = «рецепт/описание не заполнены», UI показывает заглушку
                 recipe.getDescription(),
                 recipe.getInstructions(),
+                recipe.getSourceUrl(),
+                recipe.getSourceName(),
                 ingredients,
                 recipe.getCreatedAt()
         );

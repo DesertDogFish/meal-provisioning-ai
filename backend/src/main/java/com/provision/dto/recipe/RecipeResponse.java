@@ -22,6 +22,11 @@ public record RecipeResponse(
     // V41: описание и текст рецепта (null = не заполнено)
     String description,
     String instructions,
+    // V46 (recipe-import-sources п.9): атрибуция. NULL у собственных рецептов.
+    // Требование раздела B: у импортированного рецепта ОБЯЗАТЕЛЬНА ссылка на
+    // оригинал и подпись источника — это условие правовой чистоты импорта.
+    String sourceUrl,
+    String sourceName,
     List<RecipeIngredientResponse> ingredients,
     LocalDateTime createdAt
 ) {

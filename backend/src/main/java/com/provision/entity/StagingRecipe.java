@@ -6,6 +6,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 @Entity
@@ -54,6 +55,44 @@ public class StagingRecipe {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    // ---------- поля импорта (V45, recipe-import-sources п.2) ----------
+
+    /** Импортёр: `jsonld:eda.ru`, `csv`, `themealdb`. NULL для ручных записей. */
+    @Column(name = "source_id", length = 64)
+    private String sourceId;
+
+    /** Адрес оригинала — обязателен для атрибуции (раздел B задачи). */
+    @Column(name = "source_url", length = 2048)
+    private String sourceUrl;
+
+    /** Человеческое имя источника для карточки: «eda.ru». */
+    @Column(name = "source_name", length = 255)
+    private String sourceName;
+
+    /**
+     * Стадия: pending (скачано, ждёт разбора) / mapped (ингредиенты сматчены) /
+     * failed (импорт не удался). Отдельно от `status` (там PENDING/APPROVED/
+     * REJECTED — решение админа): это разные оси, и смешивать их нельзя.
+     */
+    @Column(name = "import_status", nullable = false, length = 20)
+    @Builder.Default
+    private String importStatus = "pending";
+
+    @Column(name = "imported_at")
+    private LocalDateTime importedAt;
+
+    /**
+     * Предупреждения разбора как JSON-массив. Пустой список — не ошибка:
+     * это значит «всё сматчилось». Сами предупреждения показываем админу.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "parse_warnings", columnDefinition = "jsonb")
+    private List<String> parseWarnings;
+
+    /** Шаги рецепта из источника (структурный текст, не копия страницы). */
+    @Column(name = "steps", columnDefinition = "TEXT")
+    private String steps;
 
     @PrePersist
     protected void onCreate() {

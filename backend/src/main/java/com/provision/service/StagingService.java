@@ -80,6 +80,16 @@ public class StagingService {
                 .baseServings(request.baseServings())
                 .caloriesPerServing(request.caloriesPerServing())
                 .source(staging.getSource())
+                // V46 (recipe-import-sources п.9): атрибуция переезжает из тамбура
+                // в каталог. Без этого адрес источника теряется при approve, и
+                // правовая основа импорта («структура + ссылка») пропадает ровно
+                // в тот момент, когда рецепт становится видимым пользователю.
+                .sourceUrl(staging.getSourceUrl())
+                .sourceName(staging.getSourceName())
+                // Шаги из тамбура — то, ради чего импорт и делался: у блюда есть
+                // не только состав, но и рецепт.
+                .instructions(request.instructions() != null
+                        ? request.instructions() : staging.getSteps())
                 .ingredients(new ArrayList<>())
                 .build();
 

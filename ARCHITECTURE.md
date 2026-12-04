@@ -108,6 +108,78 @@ Allowlist — только для файлов мок-слоя с известн
 `ingredient_aliases.alias_norm` уникален: один псевдоним не может вести к двум
 продуктам, иначе импорт станет недетерминированным.
 
+### Источники данных: рецепты, продукты, цены
+
+> Полная спека источников — ниже, отдельным разделом (в `docs/` её держать нельзя:
+> белый список MD в `skills/docs-sync.md` его не допускает).
+
+**Рецепты — JSON-LD (основной путь).** Сайты отдают `schema.org/Recipe` в
+`<script type="application/ld+json">` ради сниппетов в поиске
+([schema.org/Recipe](https://schema.org/Recipe),
+[Google Recipe](https://developers.google.com/search/docs/appearance/structured-data/recipe)).
+Русскоязычные кандидаты: `eda.ru`, `povarenok.ru`, `iamcook.ru`, `koolinar.ru`.
+Обход — только по белому списку доменов и только вручную.
+
+**API (вспомогательно).** [TheMealDB](https://www.themealdb.com/api.php) — бесплатно,
+английский; [API Ninjas](https://api-ninjas.com/api/recipe) — нужен ключ;
+[DummyJSON](https://dummyjson.com/docs/recipes) — только отладка.
+
+**CSV (аварийный путь).** Свой файл, не зависит от чужой вёрстки:
+`docs/examples/recipes-import-sample.csv`.
+
+**Продукты.** Open Food Facts демонтирован миграцией `V28` (решение 29.10.2026);
+возврат — только отдельной задачей с явной санкцией. Реально доступно: ЕМИСС
+(цены, 191 из 204 привязано) и ручное/CSV-заполнение КБЖУ и фасовки. Отсюда и
+`tasks/product-data-fill.md` — наполнение ведётся, а не импортируется.
+
+**Цены.** Живых цен по конкретному магазину в открытом доступе нет. Два уровня:
+ЕМИСС/Росстат как «порядок цен по региону» + накопление собственных чеков
+(`TripPriceOverride`) как реальность.
+
+#### Права и этика — обязательный чек-лист импортёров
+
+Каждый пункт покрыт тестом, иначе он забывается на ревью:
+
+| Требование | Где в коде | Тест |
+|---|---|---|
+| Структура вместо копии текста + `source_url` | `RecipeImportService.store` | — |
+| `robots.txt` `Disallow`/`Allow` | `PoliteFetcher.isAllowed` | `PB-01..08` |
+| Пауза ≥ 1 сек на хост | `PoliteFetcher.throttle` | `PB-07` |
+| Честный `User-Agent`, не браузер | `PoliteFetcher.USER_AGENT` | `PB-09` |
+| Остановка при 429 | `PoliteFetcher.fetch` | — |
+| Атрибуция в UI (`source_name`) | поля `V45` | — |
+
+Дословная перепубликация текста рецептов с чужих сайтов — нарушение
+авторских прав; храним структуру, шаги в структурном виде и ссылку на оригинал.
+
+#### Конвейер и его два статуса
+
+```
+JSON-LD страница ──► PoliteFetcher (robots, пауза, UA)
+                    └─► JsonLdRecipeImporter (нормализация)
+                        └─► RecipeImportService
+                            └─► staging_recipes  (тамбур)
+                                ├─ import_status: pending | mapped | failed
+                                ├─ parse_warnings: что не сматчилось и почему
+                                └─ raw_payload: перепарсинг без перекачки
+                                    ▼
+                            админ: approve / reject ──► recipes
+```
+
+`status` (решение админа: PENDING/APPROVED/REJECTED) и `import_status` (стадия
+конвейера) — **разные оси**, и смешивать их нельзя: утверждённый рецепт не
+перестаёт быть «сматченным».
+
+#### Точки отказа
+
+| Симптом | Причина | Куда смотреть |
+|---|---|---|
+| «Нет JSON-LD» | сайт сменил разметку | лог `PoliteFetcher`, открыть страницу |
+| `import_status=failed` | состав не сматчился | `parse_warnings` строки |
+| «Похожий, но не применён» | уверенность < 0.75 | добавить синоним в `ingredient_aliases` |
+| дубль в тамбуре | повторная скачка URL | `uniq_staging_recipes_source_url` |
+| «Продукт не найден» пачками | справочник походный | это `product-data-fill.md` |
+
 ## Core Calculations
 
 ### Калорийность

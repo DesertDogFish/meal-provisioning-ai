@@ -20,7 +20,14 @@ public record ApproveStagingRequest(
     Integer baseServings,
     
     Integer caloriesPerServing,
-    
+
+    /**
+     * Шаги рецепта (V46, recipe-import-sources п.9). Необязательное: если админ
+     * не правил текст, берётся `steps` из тамбура — импорт их уже принёс, и
+     * заставлять вводить заново значит терять данные.
+     */
+    String instructions,
+
     @NotEmpty @Valid
     List<ApprovedIngredient> ingredients
 ) {
