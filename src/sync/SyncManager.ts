@@ -36,7 +36,10 @@ const SYNC_RESOURCE: Record<string, (id: string) => string> = {
   trip: (id) => `/trips/${id}`,
   // Приём пищи адресуется через поход; id элемента — id похода.
   meal: (id) => `/trips/${id}`,
-  shopping: (id) => `/shopping/${id}`,
+  // ЗАДАЧА offline-first-mobile п.5: роут `shopping: /shopping/{id}` УДАЛЁН.
+  // Такого эндпоинта на бэкенде нет: каждый элемент закупки уходил в 404 и
+  // вечно ретраился, забивая очередь мусором. Закупка живёт внутри похода и
+  // синхронизируется trip-scoped путём (через `trip`), отдельного ресурса нет.
   // Чеклист — идемпотентный PUT всего набора на поход.
   checklist: (id) => `/trips/${id}/checklist-bought`,
 };

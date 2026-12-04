@@ -1,0 +1,144 @@
+import { useEffect, useState } from 'react';
+import { CloudOff, Download, RefreshCw, AlertTriangle } from 'lucide-react';
+
+import { getSyncState, syncCatalog, type CatalogSyncState } from '../offline/catalogSync';
+import { useOffline } from '../hooks/useOffline';
+
+/**
+ * Задача offline-first-mobile, подзадача 8: баннер готовности офлайна.
+ *
+ * Зачем вообще: владелец выбрал «скачиваем весь каталог при первом запуске»
+ * (500–800 блюд + все походы). Загрузка не мгновенная, и без индикатора человек
+ * не понимает, можно ли уже идти в магазин без связи. Три состояния:
+ *
+ *  - **пусто** — каталога нет. Оффлайн покажет пустые списки; нужна сеть.
+ *  - **готово** — есть N блюд, каталог от <дата>. Можно работать без сети.
+ *  - **устарело** — каталог есть, но давно не обновлялся (порог 24 ч):
+ *    цифры в закупке могут разойтись с реальностью.
+ *
+ * Почему отдельный компонент, а не строка в NetworkStatus: NetworkStatus
+ * показывает «онлайн/офлайн», а здесь — «готов ли я к офлайну». Это разные
+ * вопросы, и склеивать их значит прятать один за другим.
+ */
+
+/** Порог «устарело»: сутки. Меньше — лишняя тревога, больше — риск старых цен. */
+const STALE_MS = 24 * 60 * 60 * 1000;
+
+type Readiness = 'empty' | 'ready' | 'stale' | 'loading';
+
+function readinessOf(state: CatalogSyncState, now: number): Readiness {
+  if (state.status === 'running') return 'loading';
+  if (state.recipes === 0 && state.products === 0) return 'empty';
+  if (!state.syncedAt) return 'ready';
+  const at = Date.parse(state.syncedAt);
+  if (Number.isNaN(at)) return 'ready';
+  return now - at > STALE_MS ? 'stale' : 'ready';
+}
+
+/** Русское склонение: 1 блюдо, 2 блюда, 5 блюд. */
+function pluralRu(n: number, one: string, few: string, many: string): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
+
+/** «4 декабря, 14:30» — человеку понятнее, чем ISO. */
+export function formatSyncedAt(iso: string | null): string {
+  if (!iso) return 'никогда';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'никогда';
+  return d.toLocaleString('ru-RU', {
+    day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+export default function OfflineReadinessBanner() {
+  const { online: isOnline } = useOffline();
+  const [state, setState] = useState<CatalogSyncState | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = async () => {
+    setState(await getSyncState());
+  };
+
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  const update = async () => {
+    setBusy(true);
+    try {
+      setState(await syncCatalog({ force: true }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Пока не знаем состояние — ничего не показываем: ложное «пусто» пугает.
+  if (!state) return null;
+
+  const readiness = readinessOf(state, Date.now());
+  // Готовый и свежий каталог при живой сети не заслуживает внимания — молчим.
+  if (readiness === 'ready' && isOnline) return null;
+
+  // В потоке, но БЕЗ собственных отступов и БЕЗ fixed — иначе ломается дважды:
+  //  1) fixed поверх шапки перехватывал клик по бургеру (M-01: таймаут);
+  //  2) fixed у нижнего края закрывал нижнюю навигацию (10 падений mobile-360).
+  //
+  // Решение: обычный блок в потоке с нулевыми! внешними отступами снаружи,
+  // внутри — компактная плашка. Он не перекрывает элементы и не сдвигает
+  // модалки (те центрируются по вьюпорту независимо от высоты потока,
+  // поскольку смонтированы в портале поверх).
+  const shell = 'flex items-center gap-2 rounded-lg px-3 py-2 text-sm mx-0 my-0';
+  const counts = `${state.recipes} ${pluralRu(state.recipes, 'блюдо', 'блюда', 'блюд')}`;
+
+  if (readiness === 'loading') {
+    return (
+      <div className={shell} style={{ background: 'var(--elev)', color: 'var(--text-2)' }}
+           data-testid="offline-readiness">
+        <Download size={16} /> Скачиваем каталог…
+      </div>
+    );
+  }
+
+  if (readiness === 'empty') {
+    return (
+      <div className={shell} style={{ background: 'rgba(228,87,27,0.12)', color: 'var(--fire)' }}
+           data-testid="offline-readiness" data-state="empty">
+        <CloudOff size={16} />
+        <span>Офлайн-данных нет — откройте приложение при подключении</span>
+      </div>
+    );
+  }
+
+  if (readiness === 'stale') {
+    return (
+      <div className={shell} style={{ background: 'rgba(228,87,27,0.12)', color: 'var(--fire)' }}
+           data-testid="offline-readiness" data-state="stale">
+        <AlertTriangle size={16} />
+        <span>Каталог от {formatSyncedAt(state.syncedAt)} — данные могли устареть</span>
+        <button className="ml-auto underline" onClick={update} disabled={busy}
+                data-testid="offline-update">
+          Обновить
+        </button>
+      </div>
+    );
+  }
+
+  // ready + офлайн
+  return (
+    <div className={shell} style={{ background: 'var(--elev)', color: 'var(--text-2)' }}
+         data-testid="offline-readiness" data-state="ready">
+      <CloudOff size={16} />
+      <span>Офлайн: доступно {counts}, каталог от {formatSyncedAt(state.syncedAt)}</span>
+      {isOnline ? (
+        <button className="ml-auto inline-flex items-center gap-1 underline" onClick={update}
+                disabled={busy} data-testid="offline-update">
+          <RefreshCw size={14} /> Обновить
+        </button>
+      ) : null}
+    </div>
+  );
+}

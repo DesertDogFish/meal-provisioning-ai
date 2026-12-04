@@ -60,8 +60,20 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
-  // стартуем с loading=true, только если есть токен (иначе редирект на /login мгновенный)
-  const [loading, setLoading] = useState<boolean>(() => Boolean(localStorage.getItem('accessToken')));
+  /**
+   * Стартовое значение loading — НЕ «есть ли токен в localStorage».
+   *
+   * Найдено при разборе офлайн-входа (offline-first-mobile п.6): токен мог
+   * лежать только в Dexie (браузер почистил localStorage). Тогда loading
+   * начинался с false, `load()` ещё не отработал, ProtectedRoute видел
+   * «не авторизован» и дёргал редирект на /login — ДО того, как токен успевал
+   * подняться из Dexie. То есть офлайн-вход ломался на первом же кадре.
+   *
+   * Поэтому начинаем с true ВСЕГДА и опускаем его в `load()` (в finally).
+   * Цена — краткая «Проверяем сессию…» даже для гостя; она честнее, чем
+   * мигающий редирект у пользователя, который на самом деле авторизован.
+   */
+  const [loading, setLoading] = useState<boolean>(true);
   const [profileError, setProfileError] = useState(false);
   const inflight = useRef<Promise<AuthUser | null> | null>(null);
 

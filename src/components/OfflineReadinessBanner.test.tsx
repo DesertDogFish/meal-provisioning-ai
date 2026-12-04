@@ -1,0 +1,100 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+import type { CatalogSyncState } from '../offline/catalogSync';
+
+/**
+ * Задача offline-first-mobile, подзадача 8: баннер готовности офлайна.
+ *
+ * Три состояния из задачи: пусто / готово / устарело. Ложное «готово» опаснее
+ * отсутствия баннера: человек идёт в магазин, доверяя старым цифрам.
+ */
+vi.mock('../offline/catalogSync', () => ({
+  getSyncState: vi.fn(),
+  syncCatalog: vi.fn(),
+}));
+
+vi.mock('../hooks/useOffline', () => ({
+  useOffline: () => ({ online: false, offlineMode: true }),
+}));
+
+import { getSyncState } from '../offline/catalogSync';
+import OfflineReadinessBanner, { formatSyncedAt } from './OfflineReadinessBanner';
+
+const state = (over: Partial<CatalogSyncState>): CatalogSyncState => ({
+  status: 'ready', recipes: 0, products: 0, version: null, syncedAt: null, error: null, ...over,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('OfflineReadinessBanner', () => {
+  it('пустая база → «данных нет», а не молчание', async () => {
+    (getSyncState as any).mockResolvedValue(state({ recipes: 0, products: 0 }));
+    render(<OfflineReadinessBanner />);
+
+    const el = await screen.findByTestId('offline-readiness');
+    expect(el.getAttribute('data-state')).toBe('empty');
+    expect(el.textContent).toContain('нет');
+  });
+
+  it('свежий каталог в офлайне → «доступно N блюд»', async () => {
+    (getSyncState as any).mockResolvedValue(state({
+      recipes: 201, products: 204, syncedAt: new Date().toISOString(),
+    }));
+    render(<OfflineReadinessBanner />);
+
+    const el = await screen.findByTestId('offline-readiness');
+    expect(el.getAttribute('data-state')).toBe('ready');
+    expect(el.textContent).toContain('201');
+    expect(el.textContent).toContain('блюдо');
+  });
+
+  it('каталог старше суток → «данные могли устареть»', async () => {
+    const old = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+    (getSyncState as any).mockResolvedValue(state({ recipes: 10, syncedAt: old }));
+    render(<OfflineReadinessBanner />);
+
+    const el = await screen.findByTestId('offline-readiness');
+    expect(el.getAttribute('data-state')).toBe('stale');
+    expect(el.textContent).toContain('устареть');
+  });
+
+  it('склонение: 1 блюдо, 2 блюда, 5 блюд', async () => {
+    for (const [n, word] of [[1, 'блюдо'], [2, 'блюда'], [5, 'блюд']] as const) {
+      (getSyncState as any).mockResolvedValue(state({
+        recipes: n, syncedAt: new Date().toISOString(),
+      }));
+      const { unmount } = render(<OfflineReadinessBanner />);
+      const el = await screen.findByTestId('offline-readiness');
+      expect(el.textContent).toContain(`${n} ${word}`);
+      unmount();
+    }
+  });
+
+  it('пустое состояние не предлагает «Обновить» (сеть недоступна)', async () => {
+    (getSyncState as any).mockResolvedValue(state({ recipes: 0, products: 0 }));
+    render(<OfflineReadinessBanner />);
+
+    await screen.findByTestId('offline-readiness');
+    // Кнопка есть только когда есть что обновлять и есть чем.
+    expect(screen.queryByTestId('offline-update')).toBeNull();
+  });
+});
+
+describe('formatSyncedAt', () => {
+  it('null → «никогда»', () => {
+    expect(formatSyncedAt(null)).toBe('никогда');
+  });
+
+  it('битая дата → «никогда», а не «Invalid Date»', () => {
+    expect(formatSyncedAt('не-дата')).toBe('никогда');
+  });
+
+  it('нормальная дата содержит день и время', () => {
+    const s = formatSyncedAt('2026-12-04T14:30:00.000Z');
+    expect(s).toMatch(/\d{1,2}/);
+    expect(s).not.toBe('никогда');
+  });
+});

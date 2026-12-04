@@ -112,6 +112,25 @@ describe('офлайн-логин (offline-first-mobile п.6)', () => {
     expect(localStorage.getItem('accessToken')).toBe('from-dexie');
   });
 
+  it('ДО подъёма токена из Dexie loading = true (иначе редирект на первом кадре)', async () => {
+    // Регрессия: loading стартовал как Boolean(localStorage.token) → false,
+    // когда токен лежал только в Dexie. ProtectedRoute успевал увидеть
+    // «не авторизован» и дёрнуть /login до восстановления.
+    await saveTokens('from-dexie', 'ref-dexie');
+    await saveProfile(USER);
+    // Профиль отдаём с задержкой, чтобы поймать промежуточное состояние.
+    (api.get as any).mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(USER), 30)),
+    );
+
+    renderProbe();
+
+    // Первый кадр: ещё проверяем, а НЕ «не авторизован».
+    expect(screen.getByTestId('loading').textContent).toBe('true');
+    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
+    expect(screen.getByTestId('email').textContent).toBe('a@b.c');
+  });
+
   it('401 (сессия мертва) → токены очищаются, отличие от офлайна', async () => {
     localStorage.setItem('accessToken', 'tok');
     await saveTokens('tok', 'ref');

@@ -9,9 +9,11 @@ import ReportRedirect from './components/ReportRedirect'; // redesign п.5
 import PageLoader from './components/PageLoader';
 import { AuthProvider } from './components/AuthProvider'; // cleanup-п.7: один /auth/me на сессию
 import NetworkStatus from './components/NetworkStatus';
+import OfflineReadinessBanner from './components/OfflineReadinessBanner';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
 import { syncManager } from './sync/SyncManager';
+import { syncCatalog } from './offline/catalogSync';
 import { installEnterBlur } from './ui/enterBlur';
 
 /**
@@ -40,6 +42,12 @@ function App() {
   useEffect(() => {
     syncManager.startAutoSync();
   }, []);
+  // offline-first-mobile п.3: первичная загрузка каталога в Dexie.
+  // Ошибку НЕ показываем тостом: при офлайне она ожидаема, а состояние
+  // честно отрисовывает OfflineReadinessBanner («данных нет — нужна сеть»).
+  useEffect(() => {
+    void syncCatalog().catch(() => {});
+  }, []);
   // «Готово» на экранной клавиатуре закрывает её (числовые поля).
   useEffect(() => installEnterBlur(), []);
 
@@ -49,6 +57,7 @@ function App() {
           <BrowserRouter>
             <AuthProvider>
             <NetworkStatus />
+            <OfflineReadinessBanner />
             <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />

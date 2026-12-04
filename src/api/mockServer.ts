@@ -10,7 +10,8 @@ import type { Ingredient, IngredientPrice, ProductCategory, Recipe } from '../ty
 
 import { normalizeEmisCodeImpl, tryEmisRoutes } from './mockEmis';
 import { handleIntegrationsImpl, trySyncRoutes } from './mockSync';
-import { tryStagingRoutes } from './mockStaging'; // cleanup-п.2: стагинг импорта каталога (R3 mock-паритет)
+import { tryStagingRoutes } from './mockStaging';
+import { tryCatalogRoutes } from './mockCatalogSync'; // offline-first-mobile: паритет /catalog/*
 import { latestPerIngredientImpl, snapProductForTripImpl, snapRecipeForTripImpl } from './mockSnapshot';
 import { tryPriceRoutes } from './mockPrices';
 import { tryResolutionRoutes } from './mockResolution';
@@ -77,6 +78,11 @@ export const mockServer = {
     // cleanup-п.2: /admin/staging — «Импорт каталога» переехал из /admin в «Интеграции»
     const stagingRoute = tryStagingRoutes<T>(method, pathWithoutQuery, path, body);
     if (stagingRoute.hit) return stagingRoute.result;
+
+    // offline-first-mobile (п.2/п.5): контракт каталога для первичной загрузки.
+    // Без него syncCatalog() получал 404 и офлайн-кэш был вечно пуст.
+    const catalogRoute = tryCatalogRoutes<T>(method, pathWithoutQuery);
+    if (catalogRoute.hit) return catalogRoute.result as T;
 
     // recipe-ingredient-resolution (п.8): экран «Разобрать» — паритет с бэкендом
     const resolutionRoute = tryResolutionRoutes(method, pathWithoutQuery);

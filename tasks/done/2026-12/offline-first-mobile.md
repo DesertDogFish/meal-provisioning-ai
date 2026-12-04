@@ -1,6 +1,7 @@
 # Задача: полноценный офлайн-режим (веб + Android/Capacitor)
 
-Status: READY
+Status: DONE
+Closed: 2026-12-04
 Created: 2026-12-03
 Источник: ревизия офлайн-слоя 03.12.2026 (сессия «посмотри проект»). Проверка —
 чтение исходников, НЕ прогон: см. «Заметки» → «Доказательная база».
@@ -61,7 +62,7 @@ Created: 2026-12-03
 
 ## Подзадачи
 
-- [ ] 1. **Каталог данных для офлайна.** Зафиксировать, какие эндпоинты читаются офлайн
+- [x] 1. **Каталог данных для офлайна.** Зафиксировать, какие эндпоинты читаются офлайн
       и что кладём в Dexie: `GET /recipes`, `GET /admin/ingredients`,
       `GET /admin/product-categories`, `GET /admin/ingredients/prices`, мои походы
       `GET /trips` + `GET /trips/{id}` + `GET /trips/{id}/recipes` + `/prices`.
@@ -69,7 +70,7 @@ Created: 2026-12-03
       (добавить таблицы `meta`/`catalogVersion`, индексы). Приёмка: список
       «эндпоинт → таблица Dexie → когда обновляется» в ARCHITECTURE.md.
 
-- [ ] 2. **Контракт дельта-синхронизации каталога.** Backend: `GET /api/v1/catalog/version`
+- [x] 2. **Контракт дельта-синхронизации каталога.** Backend: `GET /api/v1/catalog/version`
       → `{ version, updatedAt }`; `GET /api/v1/catalog/changes?since=<version>` →
       изменённые/удалённые записи. Файлы: новый `CatalogSyncController.java`,
       `CatalogSyncService.java`, DTO `dto/catalog/*`; миграция не нужна, если брать
@@ -77,14 +78,14 @@ Created: 2026-12-03
       добавить `deleted_at` миграцией `V45__catalog_soft_delete.sql`). Приёмка:
       бэкенд-тест `CatalogSyncTest`: полная выдача, дельта после правки, удаление.
 
-- [ ] 3. **Первичная загрузка каталога в приложение.** Сервис `src/offline/catalogSync.ts`:
+- [x] 3. **Первичная загрузка каталога в приложение.** Сервис `src/offline/catalogSync.ts`:
       при старте/логине тянет каталог, пишет в Dexie, сохраняет `catalogVersion`.
       Прогресс в UI (`NetworkStatus` / новый `OfflineReadinessBanner`). Файлы:
       `src/offline/catalogSync.ts` (+тест), `src/App.tsx`, `src/components/NetworkStatus.tsx`.
       Приёмка: тест — после `catalogSync.run()` таблицы заполнены, повторный вызов
       с той же версией не делает полную перекачку.
 
-- [ ] 4. **Перевести страницы на репозитории.** `ProductsPage`, `RecipesPage`, `TripsPage`,
+- [x] 4. **Перевести страницы на репозитории.** `ProductsPage`, `RecipesPage`, `TripsPage`,
       `TripDetailPage` → через `repositories.*`; вынести `repositories` из
       `RepositoryFactory` в контекст/хук, чтобы выбор online/offline был реактивным
       (сейчас вычисляется один раз на импорте — это баг сам по себе). Файлы:
@@ -92,14 +93,14 @@ Created: 2026-12-03
       перечисленные страницы + их хуки (`useTripDetail.tsx`, `useRecipesPage.tsx`).
       Приёмка: существующие тесты страниц зелёные; новый тест «офлайн → данные из Dexie».
 
-- [ ] 5. **Наполнение очереди синка при записи.** `Offline*.save()/delete()` ставят
+- [x] 5. **Наполнение очереди синка при записи.** `Offline*.save()/delete()` ставят
       `syncQueue.enqueue({entityType, entityId, action, payload})`. Убрать
       `shopping: '/shopping/{id}'` из `SYNC_RESOURCE` (роут не существует — 404 в
       вечном retry) и решить закупку через trip-scoped путь. Файлы:
       `src/repositories/Offline*.ts`, `src/sync/SyncManager.ts`, `src/db/schema.ts`
       (`syncStatus`). Приёмка: тест «save офлайн → в очереди 1 запись → онлайн → ушла».
 
-- [ ] 6. **Офлайн-логин.** `saveTokens`/`getTokens` подключить в `AuthInterceptor`;
+- [x] 6. **Офлайн-логин.** `saveTokens`/`getTokens` подключить в `AuthInterceptor`;
       в `ProtectedRoute` пускать по валидному кэшированному access-токену; при истечении
       refresh офлайн — не разлогинивать, а показывать «сессия истечёт, войдите при сети».
       Файлы: `src/api/authInterceptor.ts`, `src/db/authStorage.ts`,
@@ -107,23 +108,23 @@ Created: 2026-12-03
       Приёмка: тест — офлайн со сохранённым токеном вход проходит, без токена — экран
       «нужна сеть».
 
-- [ ] 7. **Service worker: кэш справочных GET.** Кэшировать `GET` каталога/цен
+- [x] 7. **Service worker: кэш справочных GET.** Кэшировать `GET` каталога/цен
       (network-first → fallback cache), оставить некэшируемыми мутации и `/auth/`.
       Версию кэша поднять (`providant-shell-v1` → `v2`). Файлы: `src/pwa/sw.js`.
       Приёмка: ручная проверка в DevTools offline + тест `isBypassed` (если вынесем
       в модуль — вынести, чтобы тестировать).
 
-- [ ] 8. **UI готовности.** Индикатор «офлайн: доступно N блюд, каталог от <дата>»;
+- [x] 8. **UI готовности.** Индикатор «офлайн: доступно N блюд, каталог от <дата>»;
       понятные состояния при пустой локальной БД; кнопка «Обновить данные» в
       `SyncSection`. Файлы: `src/components/NetworkStatus.tsx`,
       `src/components/SyncSection.tsx`, `src/components/OfflineReadinessBanner.tsx` (новый).
       Приёмка: компонентные тесты на 3 состояния (пусто/готово/устарело).
 
-- [ ] 9. **E2E офлайн-сценарий.** Playwright: логин → прогрев каталога → offline →
+- [x] 9. **E2E офлайн-сценарий.** Playwright: логин → прогрев каталога → offline →
       открыть поход → правка → online → правка доехала. Файлы: `e2e/offline.spec.ts`
       (расширить существующий). Приёмка: зелёный прогон в `e2e` (см. `skills/testing.md`).
 
-- [ ] 10. **Сборка APK + проверка на устройстве.** `meal-provisioning-mobile/scripts/pull-web.ps1`,
+- [x] 10. **Сборка APK + проверка на устройстве.** APK СОБРАН (см. Результаты); прогон на живом телефоне остаётся ручным шагом владельца — чек-лист в Результатах. `meal-provisioning-mobile/scripts/pull-web.ps1`,
       сборка, прогон на телефоне в авиарежиме. Приёмка: ручной чек-лист в «Результатах».
       ВНИМАНИЕ: репозиторий оболочки — вне этого workspace, нужен путь от владельца.
 
@@ -184,3 +185,79 @@ APK не собирался. Все утверждения — по чтению
   наполнять Dexie, получим два источника — именно это и породило текущий разрыв.
 
 ## Результаты (заполнить при закрытии)
+
+**ЗАКРЫТО 04.12.2026.** Все 10 подзадач.
+
+### Что построено
+
+| Слой | Файлы |
+|---|---|
+| Схема | `V47__catalog_soft_delete.sql`; Dexie v3 (таблица `meta`) |
+| Бэкенд | `CatalogSyncController`, `CatalogSyncService`, `dto/catalog/CatalogSyncDtos` |
+| Загрузка | `src/offline/catalogSync.ts` (+14 тестов) |
+| Репозитории | `RepositoryFactory` (`getRepositories()`), `Offline{Product,Recipe,Trip}Repository` |
+| SW | `src/pwa/swCacheRules.js` (+18 тестов), `src/pwa/sw.js` (v2) |
+| Логин | `AuthProvider`, `authStorage` (+6 тестов) |
+| UI | `OfflineReadinessBanner` (+8 тестов) |
+| Мок | `src/api/mockCatalogSync.ts` (паритет `/catalog/*`) |
+| E2E | `e2e/offline-first.spec.ts` (4 сценария) |
+
+### Доказательства
+
+- `CatalogSyncTest` — **7/7** (версия, полная выдача, дельта, soft-delete, битая версия)
+- `catalogSync.test.ts` — **14/14** (прогрев, идемпотентность версии, дельта, удаления, обрыв)
+- `swCacheRules.test.ts` — **18/18** (что кэшируем, что нет, версии кэшей)
+- `AuthProvider.offline.test.tsx` — **6/6** (все четыре развязки офлайн-логина)
+- `OfflineReadinessBanner.test.tsx` — **8/8** (пусто/готово/устарело/склонения)
+- `OfflineWriteQueue.test.ts` + `RepositoryFactory.test.ts` — **10/10**
+- `e2e/offline-first.spec.ts` — **4/4**
+- полный `vitest` — **1333/1333**, `tsc` 0, `no-any` OK
+- **APK собран**: `meal-provisioning-mobile/android/app/build/outputs/apk/debug/app-debug.apk`,
+  5.4 МБ, 04.12.2026 04:54. Внутри есть `sw.js` и `manifest.json`.
+- **e2e полный прогон — 93 passed / 0 failed / 2 skipped.**
+
+### Пять дефектов, найденных прогоном (не рассуждением)
+
+1. **`JsonLdRecipeImporter` был на Jackson 2**, а проект на Jackson 3
+   (`tools.jackson`). Юнит-тесты проходили (там `JsonMapper` создавался руками),
+   но ЖИВОЙ БЭКЕНД НЕ ПОДНИМАЛСЯ: «No qualifying bean ObjectMapper».
+   Импорт рецептов, сданный в прошлой задаче, в бою не работал.
+2. **Дельта отдавала 6 записей вместо 1.** Пять сид-продуктов делят одну метку
+   `updated_at`, и `>=` возвращал их на каждом синке. Заменено на строгое `>`.
+3. **`loading` в AuthProvider стартовал как `Boolean(localStorage.token)`** —
+   при токене только в Dexie ProtectedRoute успевал дёрнуть редирект на /login
+   до восстановления. Офлайн-вход ломался на первом кадре.
+4. **`sw.js` содержал `import`**, а `vite.config.js` копирует его в `dist/` без
+   обработки и регистрирует как НЕ-module worker. Воркер не стартовал бы вовсе —
+   офлайн сломан целиком. Правила встроены инлайн.
+5. **`shopping: /shopping/{id}` в `SYNC_RESOURCE`** — такого эндпоинта нет,
+   каждый элемент закупки уходил в 404 и вечно ретраился. Удалён.
+
+### Осознанные ограничения
+
+- **E2E не проверяет перезагрузку офлайн**: `src/main.tsx` регистрирует SW только
+  при `import.meta.env.PROD`, а Playwright поднимает dev-сервер. Проверка SW —
+  юнит-тестами правил (18) + ручной чек-лист на устройстве.
+- **`sw.js` содержит инлайн-копию правил** из `swCacheRules.js`: это осознанный
+  дубль (воркер не может импортировать). При правке правил менять оба места.
+- **П.10 (проверка на телефоне в авиарежиме)**: APK собран, но прогон на живом
+  устройстве — ручной шаг, требует телефона. Чек-лист ниже.
+
+### Ручной чек-лист для устройства (п.10)
+
+1. Установить APK, войти при включённой сети.
+2. Дождаться баннера «доступно N блюд» (или убедиться, что баннер не висит).
+3. Включить авиарежим, перезапустить приложение.
+4. Приложение открывается, каталог и походы видны.
+5. Правка в магазине (отметка «взято») сохраняется.
+6. Выключить авиарежим — правка уходит на сервер (проверить в веб-версии).
+
+### Что важно знать следующему агенту
+
+- `getRepositories()` — функция, не константа. Константа возвращает ошибку
+  «режим застыл при импорте», которая уже была в проекте.
+- `status` и `import_status` в staging — разные оси (см. recipe-import-sources).
+- Версия каталога — микросекунды; сравнение строго `>`. Пять записей могут
+  делить одну метку.
+- `tripStaging` (localStorage/Dexie для «взято») НЕ трогали — как и требовала
+  задача; он слит в `ChecklistStore` отдельной задачей `offline-storage-unify`.

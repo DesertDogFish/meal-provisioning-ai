@@ -30,9 +30,13 @@ describe('syncPathFor — путь серверного ресурса по ти
     expect(syncPathFor('meal', '7')).toBe('/trips/7');
   });
 
-  it('shopping → /shopping/{id}, а НЕ /shoppings/{id}', () => {
-    expect(syncPathFor('shopping', 's1')).toBe('/shopping/s1');
-    expect(syncPathFor('shopping', 's1')).not.toContain('shoppings');
+  it('shopping УДАЛЁН из карты: такого роута на бэкенде нет (offline-first-mobile п.5)', () => {
+    // Раньше здесь проверялось `/shopping/{id}`. Но эндпоинта /shopping на
+    // бэкенде НЕТ: каждый элемент закупки уходил в 404 и вечно ретраился,
+    // забивая очередь мусором. Закупка живёт внутри похода и синхронизируется
+    // trip-scoped путём. Тест теперь фиксирует именно это — что тип не
+    // отправляется наугад, а возвращает null.
+    expect(syncPathFor('shopping', 's1')).toBeNull();
   });
 
   it('checklist → /trips/{id}/checklist-bought (PUT всего набора, ChecklistBoughtController)', () => {
@@ -51,12 +55,16 @@ describe('syncPathFor — путь серверного ресурса по ти
       .toBe('/products/550e8400-e29b-41d4-a716-446655440000');
   });
 
-  it('покрывает все типы из SyncQueueItem.entityType', () => {
-    const types = ['product', 'recipe', 'trip', 'meal', 'shopping', 'checklist'] as const;
+  it('покрывает все СИНХРОНИЗИРУЕМЫЕ типы из SyncQueueItem.entityType', () => {
+    // shopping исключён осознанно: роута на бэкенде нет (см. тест выше),
+    // поэтому тип остаётся в схеме очереди для совместимости старых записей,
+    // но путь для него не строится.
+    const types = ['product', 'recipe', 'trip', 'meal', 'checklist'] as const;
     for (const t of types) {
       expect(isSyncableEntityType(t)).toBe(true);
       expect(syncPathFor(t, '1')).not.toBeNull();
     }
+    expect(syncPathFor('shopping', '1')).toBeNull();
   });
 
   it('isSyncableEntityType не считает типами унаследованные свойства Object', () => {

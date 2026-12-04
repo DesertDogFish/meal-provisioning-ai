@@ -18,13 +18,62 @@
    без этого «этап 3.1» был помечен сделанным, а по факту резал весь /api/.
    ============================================================ */
 
-import {
-  CACHE_NAME,
-  API_CACHE_NAME,
-  isCacheableApiRequest,
-  isBypassed,
-  isStaleCache,
-} from "./swCacheRules.js";
+/* ============================================================
+   ВАЖНО: правила встроены ИНЛАЙН, а не импортированы из swCacheRules.js.
+   Причина, найденная прогоном: vite.config.js копирует этот файл в dist/sw.js
+   БЕЗ обработки, а main.tsx регистрирует его как обычный (не module) worker.
+    в классическом service worker — синтаксическая ошибка, воркер не
+   стартует, и офлайн сломан целиком. Юнит-тесты этого не ловят: они
+   импортируют модуль напрямую.
+
+   Логика дублирует swCacheRules.js, и это ОСОЗНАННЫЙ дубль: там — источник
+   правил с тестами (18 проверок), здесь — исполняемая копия для воркера.
+   При изменении правил править ОБА места; тест swCacheRules.test.ts
+   фиксирует поведение.
+   ============================================================ */
+const CACHE_NAME = "providant-shell-v2";
+const API_CACHE_NAME = "providant-api-v1";
+
+const CACHEABLE_API_PREFIXES = [
+  "/api/v1/recipes",
+  "/api/v1/admin/ingredients",
+  "/api/v1/admin/products",
+  "/api/v1/product-categories",
+  "/api/v1/prices",
+  "/api/v1/catalog",
+];
+const NEVER_CACHE_PREFIXES = ["/api/v1/auth", "/auth/"];
+
+function isCacheableApiRequest(req, selfOrigin) {
+  if (req.method !== "GET") return false;
+  let url;
+  try { url = new URL(req.url); } catch { return false; }
+  if (url.origin !== selfOrigin) return false;
+  for (const never of NEVER_CACHE_PREFIXES) {
+    if (url.pathname.startsWith(never)) return false;
+  }
+  return CACHEABLE_API_PREFIXES.some((p) => url.pathname.startsWith(p));
+}
+
+function isBypassed(url, request, selfOrigin) {
+  if (request.method !== "GET") return true;
+  if (url.origin !== selfOrigin) return true;
+  if (url.pathname === "/sw.js") return true;
+  for (const never of NEVER_CACHE_PREFIXES) {
+    if (url.pathname.startsWith(never)) return true;
+  }
+  if (isCacheableApiRequest(
+    { method: request.method, url: request.url, origin: url.origin }, selfOrigin)) {
+    return false;
+  }
+  if (url.pathname.startsWith("/api/")) return true;
+  return false;
+}
+
+function isStaleCache(name) {
+  return name.startsWith("providant-") &&
+    name !== CACHE_NAME && name !== API_CACHE_NAME;
+}
 
 const CACHE = CACHE_NAME;
 const API_CACHE = API_CACHE_NAME;
