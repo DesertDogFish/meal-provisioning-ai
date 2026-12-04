@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 /// <reference types="vitest/globals" />
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -7,6 +8,7 @@ import TripsPage from './TripsPage';
 
 import { ToastProvider } from '../components/ToastProvider';
 import { AuthProvider } from '../components/AuthProvider';
+import { clearTokens } from '../db/authStorage';
 import { setBought } from '../utils/tripStaging';
 
 /**
@@ -49,8 +51,11 @@ const renderPage = () =>
     </MemoryRouter>
   );
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
+  // Быстрый старт по кэшу профиля (фикс «минуты на спиннере»): без сброса
+  // профиль из прошлого теста перебивает мок /auth/me и роль не применяется.
+  await clearTokens();
   localStorage.clear();
   localStorage.setItem('accessToken', 'mock-access-token-1');
   (api.get as any).mockImplementation((path: string) => {

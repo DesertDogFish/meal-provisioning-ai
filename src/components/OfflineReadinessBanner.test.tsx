@@ -18,6 +18,15 @@ vi.mock('../hooks/useOffline', () => ({
   useOffline: () => ({ online: false, offlineMode: true }),
 }));
 
+// Плашка не показывается до входа и на /login (найдено на живом устройстве).
+// В тестах считаем пользователя авторизованным и путь — не логин.
+vi.mock('./AuthProvider', () => ({
+  useAuth: () => ({ user: { id: '1', email: 'a@b.c' }, isAdmin: false, loading: false }),
+}));
+vi.mock('react-router-dom', () => ({
+  useLocation: () => ({ pathname: '/trips' }),
+}));
+
 import { getSyncState } from '../offline/catalogSync';
 import OfflineReadinessBanner, { formatSyncedAt } from './OfflineReadinessBanner';
 
@@ -80,6 +89,33 @@ describe('OfflineReadinessBanner', () => {
     await screen.findByTestId('offline-readiness');
     // Кнопка есть только когда есть что обновлять и есть чем.
     expect(screen.queryByTestId('offline-update')).toBeNull();
+  });
+});
+
+describe('OfflineReadinessBanner — дефекты, найденные на живом устройстве', () => {
+  it('НЕ показывается до входа (иначе встречает на форме логина)', async () => {
+    // Регрессия: плашка «Офлайн-данных нет» висела на экране логина, где
+    // каталог скачать невозможно — /catalog/version отвечает 401 без токена.
+    vi.doMock('./AuthProvider', () => ({
+      useAuth: () => ({ user: null, isAdmin: false, loading: false }),
+    }));
+    vi.resetModules();
+    const { default: Banner } = await import('./OfflineReadinessBanner');
+    (getSyncState as any).mockResolvedValue(state({ recipes: 0, products: 0 }));
+
+    const { container } = render(<Banner />);
+    expect(container.querySelector('[data-testid="offline-readiness"]')).toBeNull();
+    vi.doUnmock('./AuthProvider');
+    vi.resetModules();
+  });
+
+  it('есть отступ от системного статус-бара (safe-area)', async () => {
+    (getSyncState as any).mockResolvedValue(state({ recipes: 0, products: 0 }));
+    render(<OfflineReadinessBanner />);
+
+    const el = await screen.findByTestId('offline-readiness');
+    // На устройстве плашка накладывалась на часы и батарею.
+    expect(el.className).toContain('safe-area-inset-top');
   });
 });
 

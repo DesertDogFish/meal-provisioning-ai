@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 /**
  * План plans/2026-10-31-ux-audit-cleanup-dedup.md (п.7): /auth/me — ОДИН раз
  * на сессию. Провайдер: single-flight загрузка, refresh после логина,
@@ -8,6 +9,8 @@ import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
+
+import { clearTokens } from '../db/authStorage';
 
 const sessionLostHandlers: Array<() => void> = [];
 const getMock = vi.fn();
@@ -52,11 +55,15 @@ function renderTree(initialEntry = '/x') {
 }
 
 describe('AuthProvider (cleanup-п.7)', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     sessionLostHandlers.length = 0;
     localStorage.clear();
     localStorage.setItem('accessToken', 'mock-access-token-1');
+    // Быстрый старт по кэшу профиля (исправление «минуты на спиннере»):
+    // если в Dexie остался профиль от прошлого теста, AuthProvider отдаст
+    // интерфейс сразу и НЕ пойдёт в /auth/me — тесты это ломало.
+    await clearTokens();
     getMock.mockResolvedValue(ADMIN);
     postMock.mockResolvedValue(null);
   });

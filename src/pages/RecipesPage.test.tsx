@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 /// <reference types="vitest/globals" />
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
@@ -7,6 +8,7 @@ import RecipesPage from './RecipesPage';
 
 import { ToastProvider } from '../components/ToastProvider';
 import { AuthProvider } from '../components/AuthProvider'; // cleanup-п.7: роль из контекста
+import { clearTokens } from '../db/authStorage';
 
 vi.mock('../api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), onSessionLost: vi.fn(() => () => {}) },
@@ -41,8 +43,11 @@ const renderPage = (route = '/recipes') =>
     </MemoryRouter>
   );
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
+  // Быстрый старт по кэшу профиля: без сброса Dexie-профиль от прошлого теста
+  // перебивает мок /auth/me, и роль ADMIN не применяется.
+  await clearTokens();
   // cleanup-п.7: AuthProvider грузит /auth/me только при наличии токена
   localStorage.setItem('accessToken', 'mock-access-token-1');
   (getRecipes as any).mockResolvedValue([recipeStub]);

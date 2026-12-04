@@ -77,6 +77,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profileError, setProfileError] = useState(false);
   const inflight = useRef<Promise<AuthUser | null> | null>(null);
 
+  /**
+   * Фоновая проверка сессии после быстрого старта по кэшу.
+   *
+   * Не трогает `loading` (экран уже работает) и не выкидывает пользователя:
+   * если токен мёртв — сработает штатный `api.onSessionLost` из интерсептора
+   * при первом же запросе страницы. Смысл здесь только в одном: обновить
+   * профиль, если сервер отдал более свежие данные (например, сменилась роль).
+   */
+  const verifySessionInBackground = useCallback(async (cached: AuthUser) => {
+    try {
+      const fresh = await api.get<AuthUser>('/auth/me');
+      setUser(fresh);
+      void saveProfile(fresh).catch(() => {});
+    } catch {
+      // Молча: сеть недоступна или сессию уже отсеял интерсептор.
+      // Показывать ошибку не нужно — пользователь работает с кэшем.
+      void cached;
+    }
+  }, []);
+
   const load = useCallback((): Promise<AuthUser | null> => {
     if (inflight.current) return inflight.current;
     const p = (async () => {
@@ -104,6 +124,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(null);
           return null;
         }
+
+        /**
+         * БЫСТРЫЙ СТАРТ по кэшу профиля.
+         *
+         * Найдено на живом устройстве: приложение минуту показывало «Проверяем
+         * сессию…». Причина — бэкенд на бесплатном Render спит, и `/auth/me`
+         * ждёт пробуждения 30–60 секунд. Всё это время человек не видит
+         * приложения, хотя токен у него есть и профиль лежит в Dexie.
+         *
+         * Теперь: если профиль закэширован — показываем интерфейс СРАЗУ и
+         * проверяем сессию ФОНОМ. Неверный токен отсеет первый же запрос
+         * страницы (api.onSessionLost → выход), а пользователь не сидит
+         * перед спиннером.
+         */
+        const cached = await getProfile<AuthUser>();
+        if (cached) {
+          setUser(cached);
+          setProfileError(false);
+          setLoading(false);
+          // Фоновая проверка: результат применяется, но экран уже работает.
+          void verifySessionInBackground(cached);
+          return cached;
+        }
+
         try {
           const u = await api.get<AuthUser>('/auth/me');
           setUser(u);
@@ -117,12 +161,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Раньше любой сбой /auth/me чистил токены и выкидывал на /login —
           // то есть офлайн-вход был невозможен по определению.
           if (isNetworkError(err)) {
-            const cached = await getProfile<AuthUser>();
-            if (cached) {
-              setUser(cached);
-              setProfileError(false);
-              return cached;
-            }
             // Кэша нет (первый вход на этом устройстве) — честно показываем,
             // что нужна сеть, но токены НЕ выкидываем: сеть вернётся.
             setUser(null);

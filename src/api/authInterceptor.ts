@@ -12,6 +12,45 @@
 const LS_ACCESS_KEY = 'accessToken';
 const LS_REFRESH_KEY = 'refreshToken';
 
+/**
+ * Таймаут запроса.
+ *
+ * Найден на живом устройстве: приложение висело на «Проверяем сессию…»
+ * около МИНУТЫ. Причина не в коде экрана, а в отсутствии таймаута: бэкенд на
+ * бесплатном Render засыпает, и первый запрос ждёт пробуждения 30–60 секунд.
+ * `fetch` без таймаута ждёт столько, сколько нужно серверу, — а `AuthProvider`
+ * держит `loading = true` ровно до ответа `/auth/me`. Пользователь всё это
+ * время смотрит на спиннер и не понимает, работает приложение или нет.
+ *
+ * 45 секунд — компромисс: холодный старт Render (30–60 с) в большинстве
+ * случаев укладывается, а настоящий обрыв сети не заставляет ждать вечно.
+ * По истечении запрос отклоняется как сетевая ошибка — `AuthProvider` уже
+ * умеет отличать её от «сессия мертва» и пускает по кэшу профиля.
+ */
+const REQUEST_TIMEOUT_MS = 45_000;
+
+/**
+ * `fetch` с таймаутом через AbortController.
+ *
+ * AbortError приводим к понятной сетевой ошибке: вызывающий код отличает
+ * «сервер не ответил» от «сервер отказал» по наличию HTTP-статуса, и таймаут
+ * обязан попасть в первую категорию (иначе офлайн-логин снова сломается).
+ */
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new TypeError('Failed to fetch: сервер не ответил за 45 секунд');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 interface AuthTokens {
   accessToken: string;
   refreshToken?: string;
@@ -88,7 +127,7 @@ export class AuthInterceptor {
     body?: unknown
   ): Promise<Response> {
     const token = this.getToken();
-    return fetch(url, {
+    return fetchWithTimeout(url, {
       method,
       headers: {
         'Content-Type': 'application/json',

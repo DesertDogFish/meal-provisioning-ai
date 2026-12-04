@@ -134,6 +134,11 @@ describe('офлайн-логин (offline-first-mobile п.6)', () => {
   it('401 (сессия мертва) → токены очищаются, отличие от офлайна', async () => {
     localStorage.setItem('accessToken', 'tok');
     await saveTokens('tok', 'ref');
+    // ВАЖНО: профиль в кэше должен ОТСУТСТВОВАТЬ. С быстрым стартом по кэшу
+    // (исправление «минуты на спиннере») наличие профиля означает, что до
+    // /auth/me дело не доходит вовсе — и 401 не воспроизводится. Прошлый тест
+    // в этом файле профиль как раз сохраняет, поэтому чистим явно.
+    await db.table('auth').delete('profile');
     // ApiClientError всегда со статусом — это НЕ сеть.
     (api.get as any).mockRejectedValue({ status: 401, detail: 'Unauthorized' });
 

@@ -103,10 +103,25 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(Arrays.stream(corsAllowedOrigins.split(","))
+        // Задача offline-first-mobile: к списку добавляются origins мобильной
+        // оболочки Capacitor. Найдено на живом устройстве: APK шлёт запросы с
+        // origin `capacitor://localhost` (Android WebView), бэкенд его не знал,
+        // preflight отвечал 403 без CORS-заголовков — и приложение показывало
+        // «Failed to fetch», хотя сервер жив и логин по curl проходит.
+        //
+        // `https://localhost` — iOS-вариант того же WebView. `http://localhost`
+        // НЕ добавляем: Spring считает origin без порта несовместимым с уже
+        // разрешённым `http://localhost:3000` и перестаёт отдавать заголовок
+        // вообще (проверено тестом COR-03) — то есть «дополнительная» запись
+        // ломает соседнюю. Для livereload хватает localhost:5173/:3000.
+        List<String> origins = new java.util.ArrayList<>(Arrays.stream(corsAllowedOrigins.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList());
+        for (String mobile : List.of("capacitor://localhost", "https://localhost")) {
+            if (!origins.contains(mobile)) origins.add(mobile);
+        }
+        config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         // РЕШЕНИЕ (аудит 29.10.2026, подзадача 9): allowCredentials=false — осознанно.

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { CloudOff, Download, RefreshCw, AlertTriangle } from 'lucide-react';
 
 import { getSyncState, syncCatalog, type CatalogSyncState } from '../offline/catalogSync';
 import { useOffline } from '../hooks/useOffline';
+import { useAuth } from './AuthProvider';
 
 /**
  * Задача offline-first-mobile, подзадача 8: баннер готовности офлайна.
@@ -56,6 +58,8 @@ export function formatSyncedAt(iso: string | null): string {
 
 export default function OfflineReadinessBanner() {
   const { online: isOnline } = useOffline();
+  const { user } = useAuth();
+  const location = useLocation();
   const [state, setState] = useState<CatalogSyncState | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -63,9 +67,11 @@ export default function OfflineReadinessBanner() {
     setState(await getSyncState());
   };
 
+  // Обновляем состояние при смене пользователя: после входа каталог как раз
+  // скачивается, и плашка обязана это отразить, а не висеть с прошлым текстом.
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [user?.id]);
 
   const update = async () => {
     setBusy(true);
@@ -75,6 +81,18 @@ export default function OfflineReadinessBanner() {
       setBusy(false);
     }
   };
+
+  /**
+   * НЕ показываем плашку на экране входа и до авторизации.
+   *
+   * Найдено на живом устройстве: плашка «Офлайн-данных нет — откройте приложение
+   * при подключении» встречала пользователя ПРЯМО НА ФОРМЕ ЛОГИНА. Это бессмысленно
+   * и пугает: до входа каталог скачать невозможно по определению — он требует
+   * авторизации (`/catalog/version` отвечает 401 без токена). Человек видит
+   * «данных нет» ещё до того, как у него появился шанс их получить.
+   */
+  if (!user) return null;
+  if (location.pathname.startsWith('/login')) return null;
 
   // Пока не знаем состояние — ничего не показываем: ложное «пусто» пугает.
   if (!state) return null;
@@ -91,7 +109,12 @@ export default function OfflineReadinessBanner() {
   // внутри — компактная плашка. Он не перекрывает элементы и не сдвигает
   // модалки (те центрируются по вьюпорту независимо от высоты потока,
   // поскольку смонтированы в портале поверх).
-  const shell = 'flex items-center gap-2 rounded-lg px-3 py-2 text-sm mx-0 my-0';
+  //
+  // Отступ сверху — safe-area: на живом устройстве плашка в потоке упиралась
+  // в системный статус-бар и накладывалась на часы и иконки батареи. `env()`
+  // учитывает вырез/строку состояния на Android и iOS.
+  const shell = 'flex items-center gap-2 rounded-lg px-3 py-2 text-sm mx-0 my-0 '
+    + 'mt-[env(safe-area-inset-top)]';
   const counts = `${state.recipes} ${pluralRu(state.recipes, 'блюдо', 'блюда', 'блюд')}`;
 
   if (readiness === 'loading') {
@@ -104,11 +127,17 @@ export default function OfflineReadinessBanner() {
   }
 
   if (readiness === 'empty') {
+    // Текст зависит от наличия сети. Без сети «откройте при подключении» —
+    // единственно верный совет; С сетью каталог просто ещё качается, и
+    // говорить «данных нет» значит пугать раньше времени.
+    const text = isOnline
+      ? 'Каталог загружается — данные появятся через несколько секунд'
+      : 'Офлайн-данных нет — откройте приложение при подключении';
     return (
       <div className={shell} style={{ background: 'rgba(228,87,27,0.12)', color: 'var(--fire)' }}
            data-testid="offline-readiness" data-state="empty">
         <CloudOff size={16} />
-        <span>Офлайн-данных нет — откройте приложение при подключении</span>
+        <span>{text}</span>
       </div>
     );
   }

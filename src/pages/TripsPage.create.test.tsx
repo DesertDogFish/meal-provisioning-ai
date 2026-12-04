@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 /// <reference types="vitest/globals" />
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
@@ -7,6 +8,7 @@ import TripsPage from './TripsPage';
 
 import { ToastProvider } from '../components/ToastProvider';
 import { AuthProvider } from '../components/AuthProvider';
+import { clearTokens } from '../db/authStorage';
 
 /**
  * Navigation-п.9: создание похода открывает поход (этап ① «Меню»), а не
@@ -52,8 +54,11 @@ const fillAndSubmit = async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
+  // Быстрый старт по кэшу профиля (фикс «минуты на спиннере»): без сброса
+  // профиль из прошлого теста перебивает мок /auth/me и роль не применяется.
+  await clearTokens();
   localStorage.clear();
   localStorage.setItem('accessToken', 'mock-access-token-1');
   (api.get as any).mockImplementation((path: string) => {
