@@ -11,6 +11,7 @@ import seaLogin from '../assets/atmosphere/sea-login.webp';
 import { useOffline } from '../hooks/useOffline';
 import { Button } from '../components/Button';
 import { errorDetail } from '../utils/apiError';
+import { saveTokens } from '../db/authStorage';
 
 interface AuthResponse {
   accessToken: string;
@@ -103,6 +104,9 @@ export default function LoginPage() {
 
         localStorage.setItem('accessToken', regResponse.accessToken);
         localStorage.setItem('refreshToken', regResponse.refreshToken);
+        // offline-first-mobile п.6: дублируем в Dexie — localStorage чистится при
+        // logout, а офлайн-вход должен пережить перезапуск приложения.
+        void saveTokens(regResponse.accessToken, regResponse.refreshToken).catch(() => {});
         await refresh(); // cleanup-п.7: контекст узнаёт пользователя ОДНИМ запросом
         navigate('/trips');
       } else {
@@ -115,6 +119,7 @@ export default function LoginPage() {
         const response = await api.post<AuthResponse>('/auth/login', { email, password });
         localStorage.setItem('accessToken', response.accessToken);
         localStorage.setItem('refreshToken', response.refreshToken);
+        void saveTokens(response.accessToken, response.refreshToken).catch(() => {});
         await refresh(); // cleanup-п.7: контекст узнаёт пользователя ОДНИМ запросом
         navigate('/trips');
       }

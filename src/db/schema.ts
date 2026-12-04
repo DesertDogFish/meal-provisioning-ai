@@ -92,3 +92,29 @@ export interface DirtyFlagRow {
   dirty: boolean;
   updatedAt: number;
 }
+/**
+ * Задача offline-first-mobile, подзадача 1.
+ *
+ * Служебная запись в таблице `meta` (Dexie v3). Хранит состояние контракта
+ * дельта-синхронизации каталога: с какой версии сервера мы синхронизированы и
+ * когда это было.
+ *
+ * Почему не localStorage: `logout` чистит localStorage целиком, а локальный
+ * каталог при этом остаётся валидным кэшем. Если версия лежит рядом с данными
+ * (в той же IndexedDB), её нельзя «потерять» отдельно от них — иначе после
+ * выхода/входа приложение скачает каталог заново без нужды.
+ */
+export interface MetaRow {
+  /** Ключ настройки. Сейчас используются: catalogVersion, catalogSyncedAt. */
+  key: string;
+  value: string;
+  updatedAt: string;
+}
+
+/** Известные ключи meta — чтобы не разводить строковые литералы по коду. */
+export const META_KEYS = {
+  /** Версия каталога, полученная от сервера (GET /catalog/version). */
+  catalogVersion: 'catalogVersion',
+  /** ISO-время последней успешной синхронизации каталога. */
+  catalogSyncedAt: 'catalogSyncedAt',
+} as const;

@@ -28,7 +28,10 @@ describe('Dexie v2 — схема под «взято»/факт', () => {
     expect(db.checklistBought).toBeDefined();
     expect(db.checklistActual).toBeDefined();
     expect(db.dirtyFlags).toBeDefined();
-    expect(db.verno).toBe(2);
+    // v2 добавила таблицы «взято»/факта; v3 (offline-first-mobile п.1) —
+    // служебную `meta` для версии каталога. Проверяем «не ниже», а не точное
+    // равенство: иначе каждый следующий шаг схемы ломал бы этот тест.
+    expect(db.verno).toBeGreaterThanOrEqual(2);
   });
 
   it('миграция v1 → v2 сохраняет данные старых таблиц', async () => {

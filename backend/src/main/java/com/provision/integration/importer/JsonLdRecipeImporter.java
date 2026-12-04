@@ -1,10 +1,10 @@
 package com.provision.integration.importer;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -28,13 +28,19 @@ import java.util.Map;
  *   <li>{@code recipeInstructions} бывает строкой, массивом строк,
  *       массивом HowToStep или HowToSection с вложенными шагами.</li>
  * </ul>
+ *
+ * ВАЖНО: проект на Jackson 3 ({@code tools.jackson}), а не на Jackson 2
+ * ({@code com.fasterxml.jackson}). Первая версия этого класса использовала
+ * старый пакет — контекст Spring не поднимался в бою («No qualifying bean of
+ * type ObjectMapper»), хотя юнит-тесты проходили: в них JsonMapper создавался
+ * руками. Поймано прогоном живого стека.
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class JsonLdRecipeImporter {
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     /** Идентификатор этого импортёра в staging.source_id. */
     public static final String SOURCE_PREFIX = "jsonld:";
@@ -74,7 +80,7 @@ public class JsonLdRecipeImporter {
         Integer servings = yieldToServings(recipe.get("recipeYield"), warnings);
         String category = firstText(recipe.get("recipeCategory"));
 
-        Map<String, Object> raw = objectMapper.convertValue(recipe, Map.class);
+        Map<String, Object> raw = jsonMapper.convertValue(recipe, Map.class);
 
         return new ImportedRecipe(name, ingredients, steps, cookMinutes, servings, category,
                 sourceUrl, sourceId, host, raw, warnings);
@@ -101,7 +107,7 @@ public class JsonLdRecipeImporter {
         boolean parseFailed = false;
         for (String block : blocks) {
             try {
-                JsonNode root = objectMapper.readTree(block);
+                JsonNode root = jsonMapper.readTree(block);
                 JsonNode found = searchForRecipe(root, 0);
                 if (found != null) return found;
             } catch (Exception e) {
@@ -257,7 +263,7 @@ public class JsonLdRecipeImporter {
         String raw = v.asText().trim();
         if (raw.isEmpty()) return null;
 
-        // Иногда сайты пишут просто «90» или «90 минут».
+        // Иногда сайты пишут просто «90».
         if (raw.chars().allMatch(Character::isDigit)) {
             try {
                 return Integer.parseInt(raw);
@@ -295,7 +301,8 @@ public class JsonLdRecipeImporter {
 
     /**
      * recipeYield → порции. Встречается «4», «4 servings», «4 порции»,
-     * «1 loaf» (не число порций → null), массив ["4", "4 порции"].
+     * «1 loaf» (не число порций, но число — принимаем и предупреждаем),
+     * массив ["4", "4 порции"].
      */
     Integer yieldToServings(JsonNode v, List<String> warnings) {
         if (v == null || v.isNull()) return null;

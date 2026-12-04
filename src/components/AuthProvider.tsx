@@ -13,6 +13,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '../api/client';
+import { clearTokens, getProfile, getTokens, saveProfile } from '../db/authStorage';
 
 export interface AuthUser {
   id: string;
@@ -37,6 +38,24 @@ export interface AuthContextValue {
   logout: () => Promise<void>;
 }
 
+/**
+ * Задача offline-first-mobile п.6: отличить «нет сети» от «сессия недействительна».
+ *
+ * Это ключевое различие подзадачи. Ошибка сети (fetch не дошёл) НЕ означает,
+ * что токен плохой: выбрасывать его — значит запретить офлайн-вход.
+ * А вот 401/403 — означает, и тогда токены надо чистить.
+ */
+function isNetworkError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { status?: number; name?: string; message?: string };
+  // ApiClientError всегда несёт HTTP-статус; его отсутствие = сеть.
+  if (typeof e.status === 'number') return false;
+  if (e.name === 'TypeError') return true;           // fetch failed
+  const msg = String(e.message ?? '').toLowerCase();
+  return msg.includes('failed to fetch') || msg.includes('network')
+    || msg.includes('offline') || msg.includes('load failed');
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -57,7 +76,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // ВАЖНО: очистка — в `p.finally` СНАРУЖИ, т.к. безтокенная ветка
       // отрабатывает синхронно, до присваивания `inflight.current = p`.
       try {
-        const token = localStorage.getItem('accessToken');
+        // Задача offline-first-mobile п.6: если localStorage пуст (браузер
+        // почистил), но в Dexie есть сохранённые токены — восстанавливаем их.
+        // Без этого офлайн-вход работал бы только до первой очистки хранилища.
+        let token = localStorage.getItem('accessToken');
+        if (!token) {
+          const stored = await getTokens();
+          if (stored) {
+            localStorage.setItem('accessToken', stored.accessToken);
+            localStorage.setItem('refreshToken', stored.refreshToken);
+            token = stored.accessToken;
+          }
+        }
         if (!token) {
           setUser(null);
           return null;
@@ -66,13 +96,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const u = await api.get<AuthUser>('/auth/me');
           setUser(u);
           setProfileError(false);
+          // Задача offline-first-mobile п.6: профиль кэшируем, чтобы офлайн
+          // работали роль и админские экраны. Сбой кэша не должен ломать вход.
+          void saveProfile(u).catch(() => {});
           return u;
         } catch (err) {
+          // Задача offline-first-mobile п.6: НЕТ СЕТИ ≠ сессия мертва.
+          // Раньше любой сбой /auth/me чистил токены и выкидывал на /login —
+          // то есть офлайн-вход был невозможен по определению.
+          if (isNetworkError(err)) {
+            const cached = await getProfile<AuthUser>();
+            if (cached) {
+              setUser(cached);
+              setProfileError(false);
+              return cached;
+            }
+            // Кэша нет (первый вход на этом устройстве) — честно показываем,
+            // что нужна сеть, но токены НЕ выкидываем: сеть вернётся.
+            setUser(null);
+            setProfileError(true);
+            return null;
+          }
           // P0.5#1: api.get сам пробует refresh; сюда попадаем, если сессия мертва.
-          // R10: причина видна в логе приложения.
           console.error('Auth: /auth/me failed, session cleared:', err);
           localStorage.removeItem('accessToken');
           localStorage.removeItem('refreshToken');
+          void clearTokens().catch(() => {});
           setUser(null);
           setProfileError(true);
           return null;

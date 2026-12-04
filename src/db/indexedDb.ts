@@ -7,6 +7,7 @@ import type {
   LocalProduct,
   LocalRecipe,
   LocalTrip,
+  MetaRow,
   SyncQueueItem,
 } from './schema';
 
@@ -22,6 +23,9 @@ export class ProvisionDB extends Dexie {
   checklistBought!: Table<ChecklistBoughtRow, [string, string]>;
   checklistActual!: Table<ChecklistActualRow, [string, string]>;
   dirtyFlags!: Table<DirtyFlagRow, [string, string]>;
+
+  // Задача offline-first-mobile (v3): состояние синхронизации каталога.
+  meta!: Table<MetaRow, string>;
 
   constructor() {
     super('ProvisionDB');
@@ -44,6 +48,17 @@ export class ProvisionDB extends Dexie {
       checklistBought: '[tripId+key], tripId, key, taken',
       checklistActual: '[tripId+key], tripId, key, qty',
       dirtyFlags: '[tripId+scope], tripId, scope, dirty',
+    });
+    // Задача offline-first-mobile (подзадача 1): служебная таблица для контракта
+    // дельта-синхронизации и состояния первичной загрузки.
+    //
+    // Зачем отдельная таблица, а не localStorage: версия каталога и признак
+    // «загрузка начата» должны переживать очистку localStorage (приложение
+    // сбрасывает её при logout, а каталог при этом остаётся валидным кэшем).
+    //
+    // Щадящая миграция: v3 не трогает таблицы v1/v2 — данные не теряются.
+    this.version(3).stores({
+      meta: 'key',
     });
   }
 }

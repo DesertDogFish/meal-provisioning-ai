@@ -1,6 +1,6 @@
 package com.provision.unit.importer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.provision.integration.importer.ImportedRecipe;
 import com.provision.integration.importer.JsonLdRecipeImporter;
 import org.junit.jupiter.api.*;
@@ -21,7 +21,7 @@ class JsonLdRecipeImporterTest {
 
     @BeforeEach
     void setUp() {
-        importer = new JsonLdRecipeImporter(new ObjectMapper());
+        importer = new JsonLdRecipeImporter(new JsonMapper());
     }
 
     private String html(String jsonLd) {
