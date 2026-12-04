@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { CloudOff, Download, RefreshCw, AlertTriangle } from 'lucide-react';
 
-import { getSyncState, syncCatalog, type CatalogSyncState } from '../offline/catalogSync';
+import { getSyncState, onCatalogSyncDone, syncCatalog, type CatalogSyncState } from '../offline/catalogSync';
 import { useOffline } from '../hooks/useOffline';
 import { useAuth } from './AuthProvider';
 
@@ -73,6 +73,13 @@ export default function OfflineReadinessBanner() {
     void refresh();
   }, [user?.id]);
 
+  // Фикс 04.12.2026 (карточка «баннер в вечной загрузке»): баннер читал состояние
+  // ДО старта синка и больше не обновлялся — висел в «не загружен» даже когда
+  // каталог уже пришёл. Подписка на завершение синка обновляет его сразу.
+  useEffect(() => {
+    return onCatalogSyncDone((s) => setState(s));
+  }, []);
+
   const update = async () => {
     setBusy(true);
     try {
@@ -127,17 +134,23 @@ export default function OfflineReadinessBanner() {
   }
 
   if (readiness === 'empty') {
-    // Текст зависит от наличия сети. Без сети «откройте при подключении» —
-    // единственно верный совет; С сетью каталог просто ещё качается, и
-    // говорить «данных нет» значит пугать раньше времени.
+    // Фикс 04.12.2026 (карточка «баннер в вечной загрузке»): «данные появятся
+    // через несколько секунд» — врали: пока каталог не синкался, фраза висела
+    // вечно. Говорим честно про состояние и даём путь.
     const text = isOnline
-      ? 'Каталог загружается — данные появятся через несколько секунд'
+      ? 'Каталог не загружен — данные ещё не пришли'
       : 'Офлайн-данных нет — откройте приложение при подключении';
+    const retry = isOnline ? (
+      <button className="ml-auto underline" onClick={() => void update()} disabled={busy} data-testid="offline-retry">
+        Повторить
+      </button>
+    ) : null;
     return (
       <div className={shell} style={{ background: 'rgba(228,87,27,0.12)', color: 'var(--fire)' }}
            data-testid="offline-readiness" data-state="empty">
         <CloudOff size={16} />
         <span>{text}</span>
+        {retry}
       </div>
     );
   }

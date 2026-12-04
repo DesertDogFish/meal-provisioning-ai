@@ -12,6 +12,9 @@ import type { CatalogSyncState } from '../offline/catalogSync';
 vi.mock('../offline/catalogSync', () => ({
   getSyncState: vi.fn(),
   syncCatalog: vi.fn(),
+  // Фикс 04.12.2026: баннер подписывается на завершение синка каталога —
+  // в моке нужна та же функция, иначе «No onCatalogSyncDone export is defined».
+  onCatalogSyncDone: vi.fn(() => () => {}),
 }));
 
 vi.mock('../hooks/useOffline', () => ({

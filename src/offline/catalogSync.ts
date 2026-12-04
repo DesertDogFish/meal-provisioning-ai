@@ -126,6 +126,32 @@ export async function syncCatalog(opts: {
   force?: boolean;
   onProgress?: (state: CatalogSyncState) => void;
 } = {}): Promise<CatalogSyncState> {
+  const result = await syncCatalogInner(opts);
+  // Фикс 04.12.2026: баннеру нужно узнать о завершении синка, иначе он держит
+  // состояние, прочитанное ДО старта, и висит в «каталог не загружен».
+  emitCatalogSyncDone(result);
+  return result;
+}
+
+/** Слушатели завершения синка каталога (баннер готовности офлайна). */
+const syncDoneListeners = new Set<(state: CatalogSyncState) => void>();
+
+/** Подписаться на завершение синка. Возвращает отписку. */
+export function onCatalogSyncDone(listener: (state: CatalogSyncState) => void): () => void {
+  syncDoneListeners.add(listener);
+  return () => { syncDoneListeners.delete(listener); };
+}
+
+function emitCatalogSyncDone(state: CatalogSyncState): void {
+  syncDoneListeners.forEach((listener) => {
+    try { listener(state); } catch { /* подписчик не должен ломать синк */ }
+  });
+}
+
+async function syncCatalogInner(opts: {
+  force?: boolean;
+  onProgress?: (state: CatalogSyncState) => void;
+} = {}): Promise<CatalogSyncState> {
   // 1) Лёгкий запрос версии. Если совпала — не качаем ничего.
   let server: VersionDto;
   try {

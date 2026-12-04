@@ -7,7 +7,7 @@ import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import ReportRedirect from './components/ReportRedirect'; // redesign п.5
 import PageLoader from './components/PageLoader';
-import { AuthProvider } from './components/AuthProvider'; // cleanup-п.7: один /auth/me на сессию
+import { AuthProvider, useAuth } from './components/AuthProvider'; // cleanup-п.7: один /auth/me на сессию
 import NetworkStatus from './components/NetworkStatus';
 import OfflineReadinessBanner from './components/OfflineReadinessBanner';
 import LoginPage from './pages/LoginPage';
@@ -34,18 +34,32 @@ const RecipeCookPage = lazy(() => import('./pages/RecipeCookPage'));
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage'));
 const ProductsPage = lazy(() => import('./pages/ProductsPage'));
 
+/**
+ * Фикс 04.12.2026 (карточка «каталог не синхронизируется»): первичная загрузка
+ * каталога в Dexie запускалась на монтировании App — ДО аутентификации, ловила
+ * 401 на /catalog/version, а `.catch(() => {})` глушил ошибку. IndexedDB оставался
+ * пустым, баннер вечно висел в «Каталог загружается…», офлайн не работал.
+ *
+ * Теперь синк живёт ВНУТРИ AuthProvider (там доступен `useAuth`) и ждёт появления
+ * пользователя — к этому моменту токен уже есть. `user` в зависимостях
+ * перезапускает синк после логина.
+ */
+function CatalogSync() {
+  const { user } = useAuth();
+  useEffect(() => {
+    if (user === null) return;
+    void syncCatalog().catch(() => {});
+  }, [user]);
+  return null;
+}
+
 function App() {
   // п.14 (07.11.2026): автосинхронизация офлайн-очереди стартует на старте приложения,
   // а не только когда открыто меню. Интервал берётся из настроек (по умолчанию 5 минут).
   useEffect(() => {
     syncManager.startAutoSync();
   }, []);
-  // offline-first-mobile п.3: первичная загрузка каталога в Dexie.
-  // Ошибку НЕ показываем тостом: при офлайне она ожидаема, а состояние
-  // честно отрисовывает OfflineReadinessBanner («данных нет — нужна сеть»).
-  useEffect(() => {
-    void syncCatalog().catch(() => {});
-  }, []);
+  // Синк каталога — в <CatalogSync /> внутри AuthProvider (см. выше): нужен токен.
   // «Готово» на экранной клавиатуре закрывает её (числовые поля).
   useEffect(() => installEnterBlur(), []);
 
@@ -54,6 +68,7 @@ function App() {
       <ToastProvider>
           <BrowserRouter>
             <AuthProvider>
+            <CatalogSync />
             <NetworkStatus />
             <OfflineReadinessBanner />
             <Suspense fallback={<PageLoader />}>
