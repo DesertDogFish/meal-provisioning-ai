@@ -23,6 +23,16 @@ export interface LocalRecipe {
   category?: string;
   baseServings: number;
   caloriesPerServing?: number;
+  /**
+   * V41 (recipe-instructions-ui): текст рецепта, короткое описание и время
+   * готовки. Сервер отдаёт их в /catalog/changes — без них офлайн-карточка
+   * блюда показывала «рецепт не заполнен» при непустом поле на сервере.
+   * Необязательные: записи из старого кэша их не содержат (undefined = не
+   * заполнено), null — сервер явно прислал пустое.
+   */
+  instructions?: string | null;
+  description?: string | null;
+  cookMinutes?: number | null;
   source: string;
   ingredients: { ingredientId: string; amount: number }[];
   tripId?: string | null;
@@ -53,13 +63,43 @@ export interface LocalTrip {
 
 export interface SyncQueueItem {
   id: string;
-  entityType: 'product' | 'recipe' | 'trip' | 'meal' | 'shopping' | 'checklist';
+  /**
+   * Тип сущности. `shopping` и `meal` живут внутри похода — их адреса
+   * строит SyncManager (trip-scoped), а не «/shoppings/{id}».
+   *
+   * `composition` (k388): правка состава приёма офлайн. entityId — «{tripId}/{mealId}»,
+   * payload — тело PUT composition (то же, что уходит на сервер в онлайне).
+   * Этим же типом помечено состояние модуля (запомненный снимок состава),
+   * action при этом — `update`: перед этим бэкенд применяет ещё не досланные
+   * правки других приёмов того же похода.
+   */
+  entityType: 'product' | 'recipe' | 'trip' | 'meal' | 'shopping' | 'checklist' | 'composition';
   entityId: string;
   action: 'create' | 'update' | 'delete';
   payload: Record<string, unknown>;
   timestamp: number;
   retries: number;
   lastError?: string;
+  /**
+   * Задача offline-write-durability (подзадача 2): сервер ответил 401/403.
+   * Элемент не теряется — он ждёт повторного входа, а UI показывает причину
+   * («требуется вход») вместо «вечной загрузки». Снимается clearAuthWait().
+   */
+  needsAuth?: boolean;
+}
+
+/**
+ * k388 (Dexie v4): запомненный снимок состава приёмов похода.
+ *
+ * Нужен офлайн-режиму модули состава (`useMealCompositionModal`): сама правка
+ * уезжает на сервер через `syncQueue`, а здесь лежит последний известный
+ * ПОЛНЫЙ ответ composition — иначе офлайн-ввод было бы нечем отрисовать.
+ * Ключ `{tripId}/{mealId}`; `{tripId}/*` — походный ответ «после правок»,
+ * к которому применяется ответ сервера, пока правки не досланы.
+ */
+export interface CompositionCacheRow {
+  tripId: string;
+  snapshot: Record<string, unknown>;
 }
 
 /**

@@ -5,6 +5,9 @@
  * ({state:'EXTRA'}) и воскресала при сохранении. Фикс: черновик REMOVED — строка
  * скрывается и НЕ попадает в PUT (keepExtra-семантика: отсутствует ⇒ удаляется).
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -218,6 +221,100 @@ describe('MealCompositionModal — transparency-п.3: предупреждени
   });
 });
 
+
+/**
+ * k328 (05.12.2026): на телефоне у КАЖДОЙ строки состава действия стоят
+ * в один ряд — «Заменить» (иконка+текст), «Исключить» (иконка) и kebab для
+ * редких. aria-label у кнопок остаются прежними (на них завязаны и тесты, и
+ * скринридер): переезд в меню НЕ должен прятать их из DOM.
+ */
+describe('MealCompositionModal — k328: действия каждой строки в DOM', () => {
+  const compositionTwo = () => ({
+    ...composition,
+    items: [
+      composition.items[0], // Гречка, RECIPE
+      {
+        ...composition.items[0], ingredientId: '12', name: 'Соль',
+        baseAmountPerServing: 0.01, derivedAmount: 0.02, effectiveAmount: 0.02,
+      },
+    ],
+  });
+
+  beforeEach(() => {
+    (getMealComposition as any).mockResolvedValue(compositionTwo());
+  });
+
+  it('два продукта: у обеих строк есть «Заменить: X» и «Исключить: X»', async () => {
+    renderModal();
+    await screen.findByText('Гречка');
+    await screen.findByText('Соль');
+    // «Заменить» — видимая кнопка ряда у каждой строки
+    for (const name of ['Гречка', 'Соль']) {
+      expect(screen.getByLabelText(`Заменить: ${name}`)).toBeTruthy();
+    }
+    // «Исключить» есть у каждой строки в DOM и видна в раскрытом kebab'е
+    // (на телефоне десктопная кнопка спрятана CSS — дубля кнопок нет)
+    for (const [name, id] of [['Гречка', '1'], ['Соль', '12']]) {
+      fireEvent.click(screen.getByLabelText(`Другие действия: ${name}`));
+      const menu = await screen.findByTestId(`row-more-menu-${id}`);
+      expect(within(menu).getByLabelText(`Исключить: ${name}`)).toBeTruthy();
+      fireEvent.click(screen.getByLabelText(`Другие действия: ${name}`));
+    }
+  });
+
+  it('«Исключить» переносит строку в меню-кнопку «Другие действия: X» и остаётся в DOM', async () => {
+    renderModal();
+    await screen.findByText('Гречка');
+    // кнопка-меню (kebab) раскрывает список — кнопка «Исключить» не теряется
+    fireEvent.click(screen.getByLabelText('Другие действия: Гречка'));
+    const menu = await screen.findByTestId('row-more-menu-1');
+    expect(within(menu).getByLabelText('Исключить: Гречка')).toBeTruthy();
+  });
+
+  it('замена открывается инлайн только у выбранной строки и с заголовком панели', async () => {
+    renderModal();
+    await screen.findByText('Гречка');
+    expect(screen.queryByTestId('subst-editor')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Заменить: Гречка'));
+    const editor = await screen.findByTestId('subst-editor');
+    expect(within(editor).getByText('Замена продукта')).toBeTruthy();
+    expect(within(editor).getByText(/Заменить «Гречка» на…/)).toBeTruthy();
+    // ровно одна панель поиска замены — у второй строки своего поля нет
+    expect(document.querySelectorAll('[data-testid="subst-editor"]').length).toBe(1);
+  });
+
+  it('CSS k328: тап-таргет kebab строки — 44×44 (width/height, не только min-*)', () => {
+    // Регрессия k328: CSS правил kebab'а рассчитывал только на min-width/min-height,
+    // а у Button.iconOnly заданы width/height — тап-таргет kebab'а выходил 30×30.
+    // Проверяем исходник CSS (jsdom не применяет внешние стили).
+    const css = readFileSync(path.resolve(__dirname, '../styles/mobile-shell.css'), 'utf8');
+    const kebabRule = css.match(/\.row-actions \.row-more > button \{[^}]*\}/);
+    expect(kebabRule).toBeTruthy();
+    expect(kebabRule![0]).toMatch(/width:\s*44px/);
+    expect(kebabRule![0]).toMatch(/height:\s*44px/);
+  });
+
+  it('обе панели поиска — .composition-panel с видимым заголовком (замена и добавление)', async () => {
+    renderModal();
+    await screen.findByText('Гречка');
+    // до раскрытия замены — одна панель (добавление)
+    expect(document.querySelectorAll('.composition-panel').length).toBe(1);
+    fireEvent.click(screen.getByLabelText('Заменить: Гречка'));
+    const editor = await screen.findByTestId('subst-editor');
+    expect(editor.classList.contains('composition-panel')).toBe(true);
+    const titles = [...document.querySelectorAll('.composition-panel .composition-panel__title')].map((el) => el.textContent?.trim());
+    expect(titles).toEqual(['Замена продукта', 'Добавить продукт в состав']);
+  });
+
+  it('у блока добавления — видимый заголовок «Добавить продукт в состав»', async () => {
+    renderModal();
+    await screen.findByText('Гречка');
+    const row = screen.getByTestId('product-add-row');
+    const panel = row.closest('.composition-panel');
+    expect(panel).toBeTruthy();
+    expect(within(panel as HTMLElement).getByText('Добавить продукт в состав', { selector: '.composition-panel__title' })).toBeTruthy();
+  });
+});
 
 describe('MealCompositionModal — простой поиск в одну строку (bugs-trip-menu-stage п.4)', () => {
   it('блок добавления — одна строка «поиск+кол-во+добавить» без лейблов-заголовков', async () => {

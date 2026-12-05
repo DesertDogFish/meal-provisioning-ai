@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { deriveTripView, type TripViewInput } from '../utils/tripDerived';
 import type { TripManualItem } from '../api/tripManualItems';
 import type { Trip, Recipe, Price } from '../types/tripDetail';
+import type { Ingredient } from '../types';
 
 import {
   buildCheckRows, groupCheckRows, dayPlanFacts, checkTotals,
@@ -31,11 +32,13 @@ const trip: Trip = {
 
 const recipes: Recipe[] = [
   { id: 'r1', name: 'Каша', mealType: 'BREAKFAST', baseServings: 2, ingredients: [
-    { ingredientId: 'i1', amount: 1, ingredient: { id: 'i1', name: 'Гречка', unit: 'KG', category: 'Крупы' } },
-    { ingredientId: 'i3', amount: 2, ingredient: { id: 'i3', name: 'Без цены', unit: 'PCS', category: 'Прочее' } },
+    // Категория продукта в Recipes.ingredient НЕ живёт (тип: id/name/unit).
+    // Источник категории для чеков — справочник `products` (см. productsFor ниже).
+    { ingredientId: 'i1', amount: 1, ingredient: { id: 'i1', name: 'Гречка', unit: 'KG' } },
+    { ingredientId: 'i3', amount: 2, ingredient: { id: 'i3', name: 'Без цены', unit: 'PCS' } },
   ] },
   { id: 'r2', name: 'Тушёнка', mealType: 'DINNER', baseServings: 2, ingredients: [
-    { ingredientId: 'i2', amount: 1, ingredient: { id: 'i2', name: 'Тушёнка', unit: 'PCS', category: 'Консервы' } },
+    { ingredientId: 'i2', amount: 1, ingredient: { id: 'i2', name: 'Тушёнка', unit: 'PCS' } },
   ] },
 ];
 
@@ -48,6 +51,25 @@ const manualItems: TripManualItem[] = [
   { id: 'mi1', tripId: 't1', dayId: null, ingredientId: 'i9', ingredientName: 'Аптечка', unit: 'PCS', amount: 1 },
 ];
 
+/**
+ * Справочник продуктов похода — ЕДИНСТВЕННЫЙ источник категорий для чеков
+ * (groupCheckRows читает view.productInfo, а тот наполняется products и
+ * полями ingredient/categoryName в API-ответе). В `Recipe.ingredient` категории
+ * нет (тип: id/name/unit) — раньше фикстура клала её туда, компилятор это не
+ * позволял, и категории в этапе ④ молча терялись.
+ */
+function productsFor(ids: Array<{ id: string; name: string; unit: 'KG' | 'PCS'; category: string }>): Ingredient[] {
+  return ids.map(({ id, name, unit, category }) => ({
+    id, name, unit, category, createdAt: '2026-01-01',
+  }));
+}
+
+const products = productsFor([
+  { id: 'i1', name: 'Гречка', unit: 'KG', category: 'Крупы' },
+  { id: 'i2', name: 'Тушёнка', unit: 'PCS', category: 'Консервы' },
+  { id: 'i3', name: 'Без цены', unit: 'PCS', category: 'Прочее' },
+]);
+
 function input(over: Partial<TripViewInput> = {}): TripViewInput {
   return {
     trip,
@@ -57,7 +79,7 @@ function input(over: Partial<TripViewInput> = {}): TripViewInput {
     tripEdits: [],
     prices,
     manualItems,
-    products: [],
+    products,
     draftOverrides: {},
     shoppingExcluded: new Set<string>(),
     checklistBought: new Set<string>(),

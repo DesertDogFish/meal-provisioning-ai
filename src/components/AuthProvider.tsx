@@ -14,6 +14,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { api } from '../api/client';
 import { clearTokens, getProfile, getTokens, saveProfile } from '../db/authStorage';
+import { probeOnline } from '../sync/NetworkMonitor';
 
 export interface AuthUser {
   id: string;
@@ -76,6 +77,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState<boolean>(true);
   const [profileError, setProfileError] = useState(false);
   const inflight = useRef<Promise<AuthUser | null> | null>(null);
+  /** k430: размонтирован — фоновая проверка не трогает состояние после выхода с экрана. */
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
 
   /**
    * Фоновая проверка сессии после быстрого старта по кэшу.
@@ -86,6 +90,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * профиль, если сервер отдал более свежие данные (например, сменилась роль).
    */
   const verifySessionInBackground = useCallback(async (cached: AuthUser) => {
+    // k430: без сети запрос уйдёт в никуда — и браузер будет ждать ответа, пока
+    // не сработает таймаут fetch. Экран уже на кэше, так что проверять нечего:
+    // штатный путь (аудит сессии) сработает после появления сети.
+    if (!(await probeOnline())) return;
+    if (!mounted.current) return;
     try {
       const fresh = await api.get<AuthUser>('/auth/me');
       setUser(fresh);
@@ -138,14 +147,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
          * страницы (api.onSessionLost → выход), а пользователь не сидит
          * перед спиннером.
          */
-        const cached = await getProfile<AuthUser>();
+        // Сеть уточняем параллельно с чтением кэша: оба шага локальные.
+        const [cached, online] = await Promise.all([getProfile<AuthUser>(), probeOnline()]);
         if (cached) {
           setUser(cached);
           setProfileError(false);
           setLoading(false);
-          // Фоновая проверка: результат применяется, но экран уже работает.
-          void verifySessionInBackground(cached);
+          // k430 (владелец: «офлайн что-то грузит, а грузить нечего»): без сети НЕ
+          // идём в /auth/me ни в фоне, ни тем более в блокирующей ветке ниже —
+          // приложение сразу живёт на локальном профиле.
+          if (online) void verifySessionInBackground(cached);
           return cached;
+        }
+
+        // k430: кэша профиля нет и сети нет — идти в /auth/me некуда. Раньше
+        // такой старт ждал «пробуждение» fetch (на мобильной сети — минуты) и
+        // только потом показывал «нужна сеть». Отвечаем сразу.
+        if (!online) {
+          setUser(null);
+          setProfileError(true);
+          return null;
         }
 
         try {

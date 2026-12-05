@@ -80,10 +80,19 @@ export default function OfflineReadinessBanner() {
     return onCatalogSyncDone((s) => setState(s));
   }, []);
 
+  /**
+   * Повторная загрузка (k316): «Повторить» обязан работать после сбоя.
+   *
+   * syncCatalog({ force: true }) теперь не бросает — причину он кладёт в
+   * состояние 'error'. Если промис всё же отвергнется, плашку НЕ сваливаем:
+   * иначе её выбьет ErrorBoundary и офлайн-состояние пропадёт с экрана.
+   */
   const update = async () => {
     setBusy(true);
     try {
       setState(await syncCatalog({ force: true }));
+    } catch {
+      setState(await getSyncState());
     } finally {
       setBusy(false);
     }

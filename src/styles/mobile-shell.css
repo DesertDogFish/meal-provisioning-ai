@@ -90,3 +90,234 @@
     background: var(--bg);
   }
 }
+
+/* Фикс 04.12.2026 (репорт владельца: «шапка огроменная ненужная»): на телефоне
+   hero-карточка занимала 110px (13% экрана) на КАЖДОМ экране и дублировала
+   название пункта меню, плюс арт-слой под ней. Убираем арт и ужимаем отступы:
+   остаётся компактная строка с заголовком экрана и кнопкой действия. */
+@media (max-width: 767px) {
+  .page-hero__art {
+    display: none;
+  }
+  .page-hero {
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    box-shadow: none;
+    background: var(--bg);
+  }
+  .page-hero__in {
+    padding: var(--sp-2) var(--sp-3);
+  }
+  /* k326 (05.12.2026): подзаголовок-описание дублировал пункт меню («Походы»,
+     «Блюда», «Продукты») и в покое занимал ВТОРУЮ строку шапки на каждом экране.
+     Сворачивание при прокрутке (mobile-sticky.css, html.is-scrolled) эту строку
+     уже убирало, но в покое она оставалась. На телефоне подписей в шапке нет
+     всегда; в DOM они остаются (PageHero рендерит их для планшета/десктопа).
+     display:none — а не visibility/opacity: подпись не занимает высоту вообще. */
+  .page-hero__sub {
+    display: none;
+  }
+  /* k326: колонка «Действия» шапки таблицы состава на телефоне не нужна —
+     строки-карточки (mobile-revision.css п.4) выкладывают кнопки собственной
+     сеткой, и лишний столбец только забирал ширину у названия и количества. */
+  .meal-comp thead th.meal-comp__act-col {
+    width: 0;
+    padding: 0;
+    font-size: 0;
+  }
+
+  /* ---------- k328: «Состав приёма» — действия строки в один ряд ----------
+     До 05.12.2026 действия строки шли колонкой (mobile-revision.css п.4):
+     до четырёх кнопок в стопку — ячейка вырастала до ~80px и растила строку.
+     Теперь в ряду «Заменить» (иконка + текст), «Исключить» (иконка) и kebab;
+     редкие действия — в kebab'е. Тап-таргет 44×44 (масштаб 1.375 к
+     --h-control 32px у кнопки size=sm: 44×44 ровно). */
+  .meal-comp tbody td:nth-child(4) > div.row-actions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--sp-1, 4px);
+  }
+  /* width/height, а не только min-*: у иконной кнопки Button.iconOnly заданы
+     width/height = --h-control - 6px (30px при 36px), и они перебивали min-size —
+     замер k328 05.12.2026: kebab «Другие действия» был 30×30 вместо 44×44.
+     flex:none — кнопка не сжимается, когда ряд действий упирается в край. */
+  .row-actions > button {
+    min-height: 44px;
+    min-width: 44px;
+    height: 44px;
+    width: auto;
+    padding-left: var(--sp-2, 8px);
+    padding-right: var(--sp-2, 8px);
+    flex: none;
+  }
+  /* height обязателен: у Button.iconOnly .iconOnly.sm задаёт height = --h-control - 6px
+     (30px) той же специфичностью, и min-height его не перебивает. */
+  .row-actions .row-more > button {
+    height: 44px;
+    min-height: 44px;
+    width: 44px;
+    padding-left: 0;
+    padding-right: 0;
+    justify-content: center;
+  }
+  .row-actions > button:active { background: var(--elev); }
+  /* k328: кнопки редких действий на телефоне не дублируют kebab — они остаются
+     в DOM (тесты, скринридер), но показывает их только меню. */
+  .row-actions > button[data-desktop-only='true'] { display: none; }
+  /* Kebab стоит последним — прижат к правому краю ячейки. Своего стиля-кнопки
+     у него нет (Button iconOnly), поэтому рамки/ширины берутся из общего правил. */
+  .row-actions .row-more { position: relative; display: inline-flex; flex: none; }
+  /* Раскрытый список: под kebab'ом, по правому краю строки. Пункты высокие
+     (44px), поэтому в 336px листа он читается как «шторка действий строки». */
+  .row-more__menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + var(--sp-1, 4px));
+    z-index: calc(var(--z-pop) - 1);
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    padding: var(--sp-1, 4px);
+    border-radius: var(--r-md, 10px);
+    border: 1px solid var(--line);
+    background: var(--bg-1);
+    box-shadow: var(--shadow-2, 0 10px 24px rgb(0 0 0 / .35));
+  }
+  .row-more__menu .row-more__item {
+    justify-content: flex-start;
+    min-height: 44px;
+    width: 100%;
+    white-space: nowrap;
+  }
+  /* Панели поиска состава (замена / добавление): видимый заголовок + воздух,
+     чтобы два блока с полем поиска не сливались. */
+  .composition-panel .composition-panel__title { letter-spacing: .01em; }
+  .composition-panel + .composition-panel { margin-top: var(--sp-4); }
+}
+
+/* На десктопе kebab не нужен: там действия — ряд кнопок (или заголовок над
+   панелью). Список всё равно не раскрывается (aria-expanded=false), поэтому
+   прячем только кнопку, а не узлы меню. */
+@media (min-width: 768px) {
+  .row-actions .row-more { display: none; }
+}
+
+/* ============================================================
+   k348 (из аудита k199): тач-таргеты ≥44×44 и кегли ≥11px на телефоне.
+
+   Почему ОТДЕЛЬНЫЙ блок в конце файла: правила выше описывают «визуальную»
+   вёрстку; этот блок — точечные переопределения под @media только для
+   ≤767px, чтобы десктоп не раздувался.
+
+   Почему нужны и min-*, и явные width/height: `min-height` НЕ перебивает
+   заданные `height`/`width` (у .ibtn height: 42px, у .btn.iconOnly —
+   var(--h-control)) — CSS берёт высоту из `height`, а min лишь поднимает
+   нижнюю границу. Поэтому ниже у каждой такой кнопки переопределяются И
+   height/width, И min-*.
+   ============================================================ */
+@media (max-width: 767px) {
+  /* Иконочные кнопки: .ibtn (гамбургер в шапке) — было 36×36/42×42 */
+  .ibtn {
+    width: var(--touch-target);
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+
+  /* Иконочная Button (iconOnly: «Создать …» справа в шапке, крестики в
+     модалках). Класс стилей из Button.module.css — .iconOnly задаёт
+     width/height = var(--h-control) (36px); поднимаем оба размера. */
+  .btn.icon-btn {
+    width: var(--touch-target);
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+
+  /* Инфо-иконка с формулой: сама иконка остаётся 20×20 (брендбук), но
+     триггер на телефоне занимает 44×44 — палец попадает с первого раза.
+     Раньше 44 давал только невидимый ::after при (pointer: coarse), и замер
+     rect видел 20×20. */
+  .infotip-trigger {
+    width: var(--touch-target);
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+
+  /* Крестик уведомления (ToastProvider, «Закрыть уведомление: …»): было
+     16×16 — теперь квадрат 44×44, сама иконка не меняется. */
+  .toast__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    margin: calc(var(--sp-2) * -1) calc(var(--sp-2) * -1) 0 0;
+  }
+
+  /* Ссылки внутри текста и таблиц («Продукты» в описании интеграции, «3» в
+     колонке «В рецептах»): inline-ссылка не может быть 44px высотой, не
+     разорвав абзац. Даём «перчаточную» зону ::after 44×44 по центру строки
+     — тот же паттерн, что у .infotip-trigger и .touch-hit. */
+  .tap-target {
+    position: relative;
+  }
+  .tap-target::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    transform: translate(-50%, -50%);
+  }
+
+  /* Вкладки-«пилюли» .seg: было 40px высоты и 12px кегля */
+  .seg-btn,
+  .seg--subtle .seg-btn {
+    min-height: var(--touch-target);
+    font-size: 13px;
+    line-height: 1.2;
+  }
+
+  /* Иконочные действия в строках и карточках (правка, удаление, «в меню
+     похода»): p-1.5 + иконка 14 = 26×26, p-2 + иконка 15/16 = 31–32px.
+     Явные width/height — padding у таких кнопок задан Tailwind-утилитой. */
+  .icon-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    padding: 0;
+  }
+
+  /* Кнопка «наверх»: 44×44 на телефоне (раньше 44 давал только
+     @media (pointer: coarse), и в узком окне с мышью оставалось 36).
+     Размер — с !important: правило в этой же секции выше по файлу задаёт
+     width/height через var(--touch-target), и порядок «своё после чужого»
+     здесь ломался (в сборке сохраняются обе стороны shorthand/full). */
+  body .scroll-top-btn {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+
+
+  /* Текстовые поля и поиск (ProductsPage, RecipesPageView, SyncSection):
+     38px — палец промахивается мимо строки ввода. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]),
+  select,
+  textarea {
+    min-height: var(--touch-target);
+  }
+}
+

@@ -347,10 +347,15 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
               value={instructions}
               onChange={e => setInstructions(e.target.value)}
               placeholder={'1. Подготовить продукты\n2. …\n3. …'}
-              rows={8}
+              /* k328 (05.12.2026): 8 строк раздували форму до ~700px и гнали
+                 «Отмена/Создать блюдо» за экран телефона. Держим 5 строк —
+                 лист модалки (.modal-sheet) укладывается в экран, клавиатура
+                 не закрывает кнопки (их поднимает --modal-vvh у <Modal>).
+                 Растянуть при необходимости можно вниз (resize: vertical). */
+              rows={5}
               maxLength={20000}
-              className="w-full px-3 py-2.5 rounded-lg outline-none resize-y"
-              style={{ ...inputStyle, fontFamily: 'inherit', lineHeight: 1.5 }}
+              className="w-full px-3 py-2.5 rounded-lg outline-none"
+              style={{ ...inputStyle, fontFamily: 'inherit', lineHeight: 1.5, resize: 'vertical' }}
               data-testid="recipe-instructions-input"
             />
             <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
@@ -378,8 +383,10 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
                 const nq = normalizeProductName(row.query);
                 const freeRow = !row.ingredientId && nq.length >= 2
                   && !products.some(p => normalizeProductName(p.name).includes(nq));
+                // k414: обёртка строки — сама сетка; кнопка «Удалить строку» растёт
+                // вниз внутри неё (была 36×31 px — меньше тач-таргета 44×44).
                 return (
-                  <div key={row.key} className="relative grid grid-cols-[1fr_auto_36px] gap-2 items-center">
+                  <div key={row.key} className="relative grid grid-cols-[1fr_auto_36px] gap-2 items-stretch">
                     <div className="relative">
                       <input
                         type="text"
@@ -427,13 +434,16 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
                       onChange={v => updateRow(row.key, { amount: String(v) })}
                       ariaLabel="Количество"
                     />
-                    {/* Fix-5 (п.14): иконка-действие без обводки — не «кнопка-кирпич» */}
+                    {/* Fix-5 (п.14): иконка-действие без обводки — не «кнопка-кирпич».
+                        k414: было 36×31 px (иконка 15px + p-2) — меньше тач-таргета
+                        44×44. Колонка 36px не меняется, кнопка растёт вниз в строку
+                        (input 44px) и остаётся выровненной с ним по верхнему краю. */}
                     <button
                       type="button"
                       aria-label="Удалить строку"
                       title="Удалить строку"
                       onClick={() => removeRow(row.key)}
-                      className="p-2 flex items-center justify-center transition-colors"
+                      className="p-2 self-start mt-1 min-h-11 flex items-center justify-center transition-colors"
                       style={{ color: 'var(--muted)', borderRadius: 'var(--r-input, 8px)' }}
                       onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--danger)'; }}
                       onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--muted)'; }}

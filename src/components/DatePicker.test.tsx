@@ -9,7 +9,7 @@
  */
 /// <reference types="vitest/globals" />
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 import { DatePicker } from './DatePicker';
 import { DateRange } from './DateRange';
@@ -99,6 +99,59 @@ describe('DatePicker — брендовый попапер вместо нати
     expect(calendar).not.toBeNull();
     // Брендовый стиль: calendarClassName="dark-calendar" (styles/DatePicker.css)
     expect(calendar!.classList.contains('dark-calendar')).toBe(true);
+  });
+});
+
+/**
+ * k274: календарь вылезал за модалку на телефоне. Поппер react-datepicker
+ * позиционируется по полю (170px справа в строке цены) и на 390px уезжал за
+ * правый край листа — «декабрь 2026» был обрезан. Решение: на ≤767px календарь
+ * рендерится ИНЛАЙН (прямо в форме, под полем) — у него нет абсолютного
+ * позиционирования, поэтому вылезти за лист он физически не может;
+ * .dp-inline — блок в потоке на всю ширину контейнера. Десктоп не трогаем:
+ * там остаётся поппер (placement 'bottom-end', react-datepicker сам его
+ * разворачивает, если не влезает по краю).
+ */
+const MOBILE_QUERY = '(max-width: 767px)';
+
+describe('DatePicker — календарь не выходит за модалку на телефоне (k274)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('на ≤767px календарь инлайн в форме (нет поппера и клика вне), на всю ширину', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q === MOBILE_QUERY, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    render(<DatePicker value="2026-12-10" onChange={() => {}} id="dp-inline" />);
+    // Открывать нечего: календарь уже в потоке под полем.
+    const inline = document.querySelector('.dp-inline');
+    expect(inline).not.toBeNull();
+    // В инлайн-режиме ДЕРЖАТЕЛЬ и есть календарь: ему react-datepicker передаёт
+    // calendarClassName («dark-calendar»), но НЕ базовый класс .react-datepicker
+    // (его получает только контейнер поппера). Проверяем и Заголовок месяца —
+    // ровно то, что обрезалось у владельца («декабрь 2026»).
+    // Держатель несёт тему календаря (.dark-calendar) и сам заголовок месяца —
+    // именно его обрезало у владельца. Базовый .react-datepicker в инлайне
+    // не ставится вовсе (его вешает только контейнер поппера), поэтому стили
+    // фона/рамки для инлайна описаны в DatePicker.css через .dp-inline.
+    expect(inline!.classList.contains('dark-calendar')).toBe(true);
+    expect(inline!.querySelector('.react-datepicker__current-month')?.textContent).toContain('декабрь 2026');
+    // Поппера нет — значит, нечему позиционироваться мимо листа.
+    expect(document.querySelector('.react-datepicker-popper')).toBeNull();
+    // Поле ввода в этот момент на экране нет: инлайн-календарь его заменяет.
+    // Сама дата уже в форме (значение пришло строкой ISO) — форма не страдает.
+    expect(document.getElementById('dp-inline')).toBeNull();
+  });
+
+  it('на десктопе календарь по-прежнему поппер: до клика его нет, после — есть', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    render(<DatePicker value="2026-10-10" onChange={() => {}} id="dp-desktop" />);
+    expect(document.querySelector('.react-datepicker')).toBeNull();
+    fireEvent.click(input('dp-desktop'));
+    expect(document.querySelector('.react-datepicker')).not.toBeNull();
   });
 });
 

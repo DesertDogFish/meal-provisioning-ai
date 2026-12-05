@@ -35,6 +35,20 @@
 }
 /* Тач-таргет ≥44×44px без изменения вёрстки: прозрачная «перчаточная» зона
    псевдоэлементом (иконка остаётся 13px, как в брендбуке). */
+/* ≥768px: подсказки в шапке таблицы чека стояли 20×20 — на десктопе
+   touch-курсора нет, правило для (pointer: coarse) не срабатывает, а
+   mobile-shell.css растит таргет только на ≤767px. Растёт хит-зона. */
+@media (min-width: 768px) {
+  .infotip-trigger::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    transform: translate(-50%, -50%);
+  }
+}
 @media (pointer: coarse) {
   .infotip-trigger::after {
     content: "";

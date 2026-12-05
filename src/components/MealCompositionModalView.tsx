@@ -1,6 +1,8 @@
 // @ts-nocheck
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Info, Undo2, X } from 'lucide-react'; // Plus удалён: неиспользуемый импорт (lint-error на HEAD)
+// k328 (05.12.2026): MoreVertical — kebab строки (редкие действия), Replace —
+// «Заменить» с текстом на десктопе и иконкой на телефоне, Ban — «Исключить».
+import { Ban, Info, MoreVertical, Replace, Undo2, X } from 'lucide-react'; // Plus удалён: неиспользуемый импорт (lint-error на HEAD)
 
 import type { ProblemDetail } from '../types/errors';
 import {
@@ -27,7 +29,23 @@ import { useMealCompositionModal, MEAL_TYPE_LABELS, fmtQty, type DraftState } fr
 /** Задача «убрать any»: тип vm выводится из хука, а не описывается руками. */
 export type MealCompositionVm = ReturnType<typeof useMealCompositionModal>;
 
+/** k328: пункт kebab-меню строки (иконка — только в меню). */
+interface RowAction {
+  label: string;
+  onClick: () => void;
+  icon?: React.ReactNode;
+  danger?: boolean;
+  /** пункт живёт только в меню (на десктопе у него есть своя кнопка в ряду) */
+  mobileOnly?: boolean;
+}
+
+/** k328: состояние раскрытого kebab-меню — id строки (ingredientId) или null. */
+const EMPTY_MORE: string | null = null;
+
 export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm }) {
+  // k328: какое меню строки раскрыто (ровно одно за раз). Состояние локальное:
+  // к логике состава не относится и сбрасывается вместе с модалкой.
+  const [moreOpen, setMoreOpen] = useState<string | null>(EMPTY_MORE);
   const {
     addAmount,
     addAsk,
@@ -54,8 +72,10 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
     mergeAsk,
     offerFreeTextAdd,
     onQuantityChange,
+    offlineNotice,
     openSubst,
     products,
+    queued,
     reload,
     removeExtra,
     requestClose,
@@ -148,6 +168,19 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
           </p>
         )}
 
+        {/* k388: без сети модуль показывает запомненный снимок и говорит об
+            этом прямым текстом — иначе человек думает, что видит свежие данные. */}
+        {offlineNotice && !loading && (
+          <p
+            className="text-xs mb-3 px-2 py-1.5 rounded"
+            data-testid="composition-offline-banner"
+            role="status"
+            style={{ background: 'color-mix(in srgb, var(--fire, #d97706) 12%, transparent)', color: 'var(--text)' }}
+          >
+            {offlineNotice.text}
+          </p>
+        )}
+
         {loading && <p className="py-6 text-center" style={{ color: 'var(--muted)' }}>Загрузка состава…</p>}
         {loadError && !loading && (
           <div className="mb-3">
@@ -164,7 +197,9 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                   <th className="text-left font-medium py-1">Продукт</th>
                   <th className="text-left font-medium py-1">Кол-во на приём</th>
                   <th className="text-left font-medium py-1">Статус</th>
-                  <th className="text-right font-medium py-1">Действия</th>
+                  {/* k328: на телефоне колонка действий схлопнута (mobile-shell.css) —
+                      строки-карточки выкладывают кнопки своей сеткой. */}
+                  <th className="text-right font-medium py-1 meal-comp__act-col">Действия</th>
                 </tr>
               </thead>
               <tbody>
@@ -178,6 +213,22 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                   const subActive = substitutes.find((s) => s.fromIngredientId === ingId);
                   const fromReplaced = (server.substitutions ?? []).some((s) => String(s.fromIngredientId) === ingId) || !!subActive;
                   const hint = packHint(row);
+                  // k328: редкие действия строки. На десктопе рисуются кнопками,
+                  // на телефоне — пунктами kebab'а (эйджет из одного и того же
+                  // списка: ничего не дублируется и не теряется из DOM).
+                  // k328: пункты kebab'а на телефоне. Состав меняется со
+                  // state: «Исключить» есть у обычной строки, «Вернуть» — у
+                  // исключённой; «Сбросить» — только у изменённой.
+                  const desktopActions: RowAction[] = [];
+                  if (state === 'SCALED') desktopActions.push({ label: 'Сбросить', onClick: () => resetRow(row), icon: <Undo2 size={13} /> });
+                  if (state === 'EXTRA') desktopActions.push({ label: 'Удалить', onClick: () => removeExtra(row), danger: true });
+                  if (fromReplaced || subActive) desktopActions.push({ label: 'Отменить замену', onClick: () => cancelSubst(ingId) });
+                  // Пункты kebab'а: «Исключить» (у обычной строки — единственная
+                  // замена старой видимой кнопке) + всё, что уходит из ряда.
+                  const menuActions: RowAction[] = [...desktopActions];
+                  if ((state === 'RECIPE' || state === 'SCALED') && !fromReplaced) {
+                    menuActions.unshift({ label: 'Исключить', onClick: () => toggleExclude(row), icon: <Ban size={15} />, mobileOnly: true });
+                  }
                   return (
                     <tr key={ingId} data-row={ingId} style={{ borderTop: '1px solid var(--border)', opacity: excluded || fromReplaced ? 0.55 : 1 }}>
                       <td className="py-2 pr-2 align-top">
@@ -208,30 +259,77 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                         </span>
                       </td>
                       <td className="py-2 align-top text-right">
-                        {/* Мобайл-фикс (04.12.2026): кнопки «Заменить/Исключить»
-                            стояли в один ряд с nowrap и на 390 вылезали за край
-                            модалки (замер: элементы за границей + перекрытие
-                            с полем количества). Переносим их в колонку. */}
-                        <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
+                        {/* k328 (05.12.2026): на телефоне действия строки — ОДИН ряд:
+                            «Заменить» (иконка + текст), «Исключить» (иконка) и kebab
+                            для редких («Сбросить», «Отменить замену», «Вернуть»,
+                            «Удалить»). Раньше здесь была колонка из 3–4 кнопок — ячейка
+                            вырастала до 80px и растягивала строку. В меню кнопки не
+                            дублируются, а ПОКАЗЫВАЮТСЯ: сами узлы живут в раскрытом
+                            списке (aria-label прежние — на них завязаны тесты и
+                            скринридер). На десктопе — прежний ряд кнопок. */}
+                        <div className="row-actions flex flex-wrap items-center justify-end gap-1">
+                        {/* Десктоп: прежний ряд кнопок (k328 его не меняет). На
+                            телефоне подпись «Заменить» остаётся, «Исключить» —
+                            иконкой в kebab'е (span прячет текст, aria-label — прежняя). */}
                         {(state === 'RECIPE' || state === 'SCALED') && !fromReplaced && (
                           <>
-                            <Button variant="ghost" size="sm" onClick={() => openSubst(row)} aria-label={`Заменить: ${row.name}`}>Заменить</Button>
-                            <Button variant="ghost" size="sm" onClick={() => toggleExclude(row)} aria-label={`Исключить: ${row.name}`}>Исключить</Button>
+                            <Button variant="ghost" size="sm" onClick={() => openSubst(row)} aria-label={`Заменить: ${row.name}`}>
+                              <Replace size={13} /> <span className="row-actions__label">Заменить</span>
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => toggleExclude(row)} aria-label={`Исключить: ${row.name}`} data-desktop-only="true">
+                              <Ban size={15} /> <span className="row-actions__label">Исключить</span>
+                            </Button>
                           </>
                         )}
-                        {state === 'SCALED' && (
-                          <Button variant="ghost" size="sm" onClick={() => resetRow(row)} aria-label={`Сбросить: ${row.name}`}>
-                            <Undo2 size={13} /> Сбр.
+                        {/* k328: на десктопе — по-прежнему отдельными кнопками; на
+                            телефоне спрятаны (CSS) и живут только в kebab'е. */}
+                        {desktopActions.map((a) => (
+                          <Button
+                            key={a.label} variant="ghost" size="sm" onClick={a.onClick}
+                            aria-label={`${a.label}: ${row.name}`} data-desktop-only="true"
+                          >
+                            {a.icon} {a.label}
                           </Button>
-                        )}
-                        {state === 'EXCLUDED' && (
-                          <Button variant="ghost" size="sm" onClick={() => toggleExclude(row)} aria-label={`Вернуть: ${row.name}`}>Вернуть</Button>
-                        )}
-                        {state === 'EXTRA' && (
-                          <Button variant="ghost" size="sm" onClick={() => removeExtra(row)} aria-label={`Удалить: ${row.name}`}>Удалить</Button>
-                        )}
-                        {(fromReplaced || subActive) && (
-                          <Button variant="ghost" size="sm" onClick={() => cancelSubst(ingId)} aria-label={`Отменить замену: ${row.name}`}>Отменить замену</Button>
+                        ))}
+                        {/* k328: kebab — конец ряда действий на телефоне; на десктопе
+                            прячется CSS, а список никогда не раскрывается (moreOpen
+                            пуст) — там прежний ряд кнопок, без дублей. Кнопка есть
+                            у строки, у которой есть хоть один пункт меню. */}
+                        {menuActions.length > 0 && (
+                        <div className="row-more">
+                            <Button
+                              variant="ghost" size="sm" iconOnly
+                              onClick={() => setMoreOpen((cur) => String(cur) === ingId ? null : ingId)}
+                              aria-label={`Другие действия: ${row.name}`}
+                              aria-expanded={String(moreOpen) === ingId}
+                              aria-controls={`row-more-menu-${ingId}`}
+                            >
+                              <MoreVertical size={16} />
+                            </Button>
+                            {String(moreOpen) === ingId && (
+                              <div
+                                id={`row-more-menu-${ingId}`}
+                                className="row-more__menu"
+                                role="group"
+                                data-testid={`row-more-menu-${ingId}`}
+                                onClick={() => setMoreOpen(null)}
+                              >
+                                {menuActions.map((a) => (
+                                  <Button
+                                    key={a.label}
+                                    variant={a.danger ? 'danger' : 'ghost'}
+                                    size="sm"
+                                    className="row-more__item"
+                                    onClick={a.onClick}
+                                    aria-label={`${a.label}: ${row.name}`}
+                                  >
+                                    {a.icon}
+                                    {a.label}
+                                  </Button>
+                                ))}
+                              </div>
+                            )}
+                        </div>
                         )}
                         </div>
                       </td>
@@ -248,8 +346,15 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
               const target = products.find((p) => String(p.id) === substTarget);
               const unitMismatch = target && target.unit !== row.unit;
               return (
-                <div className="mt-2 rounded-lg p-3 flex flex-wrap items-end gap-3" data-testid="subst-editor"
+                <div className="composition-panel mt-2 rounded-lg p-3" data-testid="subst-editor"
                      style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}>
+                  {/* k328: у панели замены был только лейбл поля — рядом со строкой
+                      добавления два поисковых блока читались как один. Заголовок
+                      панели даёт контекст «что это за поле» без дубля самого поля. */}
+                  <h3 className="composition-panel__title text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>
+                    Замена продукта
+                  </h3>
+                  <div className="flex flex-wrap items-end gap-3">
                   <div className="flex-1" style={{ minWidth: 220 }}>
                     <label className="block text-xs mb-1" style={{ color: 'var(--muted)' }}>
                       Заменить «{row.name}» на…
@@ -282,6 +387,7 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                   </div>
                   <Button variant="primary" size="sm" onClick={() => commitSubst(row)}>Применить замену</Button>
                   <Button variant="ghost" size="sm" onClick={() => setSubstOpenFor(null)}>Отмена</Button>
+                  </div>
                 </div>
               );
             })()}
@@ -292,7 +398,14 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                 одна строка «поиск + кол-во + добавить», как в создании блюда
                 (RecipeIngredientsEditor); подтверждения (новый продукт / merge)
                 остаются под строкой в той же панели. */}
-            <div className="mt-4 p-3 rounded-lg" style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}>
+            {/* k328: видимый заголовок над полем поиска + разделитель от таблицы:
+                два блока с поиском (замена / добавление) больше не сливаются —
+                оба обёрнуты .composition-panel с .composition-panel__title
+                («Замена продукта» / «Добавить продукт в состав»). */}
+            <div className="composition-panel mt-4 p-3 rounded-lg" style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}>
+              <h3 className="composition-panel__title text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>
+                Добавить продукт в состав
+              </h3>
               <ProductAddRow
                 options={products.map((p) => ({ value: String(p.id), label: p.name, hint: `${p.category} · ${humanize(1, p.unit)}` }))}
                 value={addSelected}
@@ -368,8 +481,16 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
 
             {/* Одна commit-кнопка + сброс (§2.2) */}
             <div className="modal-foot flex items-center justify-end gap-3 mt-4">
-              <span className="text-sm mr-auto" style={{ color: isDirty ? 'var(--fire, #d97706)' : 'var(--muted)' }}>
-                {isDirty ? 'Изменения не сохранены ●' : 'Всё сохранено'}
+              <span
+                className="text-sm mr-auto"
+                data-testid="composition-save-state"
+                style={{ color: isDirty ? 'var(--fire, #d97706)' : queued ? 'var(--fire, #d97706)' : 'var(--muted)' }}
+              >
+                {isDirty
+                  ? 'Изменения не сохранены ●'
+                  : queued
+                    ? 'Сохранено офлайн — уйдёт при связи ●'
+                    : 'Всё сохранено'}
               </span>
               <Button variant="ghost" onClick={resetDrafts} disabled={!isDirty} aria-label="Сбросить изменения">Сбросить</Button>
               <Button variant="primary" onClick={() => void save()} disabled={!isDirty || saving} aria-label="Сохранить состав">

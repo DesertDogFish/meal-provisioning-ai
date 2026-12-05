@@ -21,7 +21,8 @@ import { getServerExclusions } from '../api/shoppingExclusions';
 import type { Trip, Recipe, Price } from '../types/tripDetail';
 import type { Ingredient } from '../types';
 
-import { loadActualPrices, loadExcluded, loadBought, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS, type ActualPriceDraft } from './tripStaging';
+import { loadActualPrices, loadExcluded, loadBought, refreshBoughtFromServer, withSoftTimeout, BOUGHT_SYNC_SOFT_TIMEOUT_MS, type ActualPriceDraft } from './tripStaging';
+import { cacheTripDetail, readCachedTripDetail } from '../offline/tripDetailCache';
 import { categoryName } from './format';
 import { deriveTripView, type TripView, type TripViewInput } from './tripDerived';
 
@@ -40,6 +41,9 @@ export interface TripBundle {
   products: Ingredient[];
   /** серверные факт-цены (чек, введённый в другой сессии) — фолбэк стейджа */
   serverOverrides: Record<string, ActualPriceDraft>;
+  /** k332: бандл поднят из локального кэша (сервер не ответил) — UI не показывает
+   * ошибку. undefined — данные свежие с сервера. */
+  fromCache?: boolean;
 }
 
 export interface LoadTripOptions {
@@ -48,25 +52,51 @@ export interface LoadTripOptions {
   withProducts?: boolean;
 }
 
+/**
+ * k332: сколько максимум ждём запросы бандла. Без этого GET /trips/{id} при
+ * офлайне/плохой сети не резолвится никогда — страница похода висит в спиннере.
+ * Главный запрос по таймауту уходит в локальный кэш (see tripDetailCache),
+ * опциональные — отдаются пустыми (best effort, как и при ошибке).
+ */
+export const TRIP_LOAD_TIMEOUT_MS = 8000;
+
 /** Все запросы данных похода — одним пакетом (best effort для опциональных). */
 export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {}): Promise<TripBundle> {
-  const [trip, recipes, prices, tripRecipes, tripEdits, manualItems, productsData, serverOvs] = await Promise.all([
-    api.get<Trip>(`/trips/${tripId}`),
-    getRecipes(),
+  const mainReq = api.get<Trip>(`/trips/${tripId}`);
+  const trip = await withSoftTimeout(mainReq, TRIP_LOAD_TIMEOUT_MS);
+  if (!trip) {
+    // Сервер не ответил (ошибка/таймаут): последний успешный бандл из кэша.
+    const cached = readCachedTripDetail(String(tripId));
+    if (cached) return { ...cached.bundle, fromCache: true };
+    // Кэша нет — ошибку отдаём как раньше (она содержательнее ошибки таймаута);
+    // само ожидание mainReq не висит: ограничитель уже отвалился, значит запрос
+    // либо отклонён, либо его таймаут где-то дальше (fetch-таймаут клиента) —
+    // исход мы не ждём, но и бандл из ничего собрать нельзя.
+    await mainReq;
+    throw new Error(`Не удалось загрузить данные похода ${tripId}`);
+  }
+  // k332: опциональные запросы — тоже по таймауту (withSoftTimeout гасит и
+  // ошибку, и повисание → пусто/дефолт, как раньше делал .catch).
+  const [recipes, prices, tripRecipes, tripEdits, manualItems, productsData, serverOvs] = await Promise.all([
+    withSoftTimeout(getRecipes(), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? [] as Recipe[]),
     // V20: цены КОНКРЕТНОГО похода (trip-scoped копии продуктов)
-    api.get<Price[]>(`/trips/${tripId}/prices`),
+    withSoftTimeout(api.get<Price[]>(`/trips/${tripId}/prices`), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? [] as Price[]),
     // V20 + Release-1.0: копии блюд через getTripRecipes (нормализация плоских DTO)
-    getTripRecipes(String(tripId)).catch(() => [] as Recipe[]),
-    getTripEdits(String(tripId)).catch(() => [] as TripIngredientEdit[]),
-    getManualItems(String(tripId)).catch(() => [] as TripManualItem[]),
+    withSoftTimeout(getTripRecipes(String(tripId)), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? [] as Recipe[]),
+    withSoftTimeout(getTripEdits(String(tripId)), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? [] as TripIngredientEdit[]),
+    withSoftTimeout(getManualItems(String(tripId)), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? [] as TripManualItem[]),
     opts.withProducts
       // Задача «убрать any»: бэкенд отдаёт Spring Page, mock — массив.
-      ? api.get<Ingredient[] | { content?: Ingredient[] }>('/admin/products', { params: { size: '1000' } })
-          .catch(() => null)
+      ? withSoftTimeout(
+          api.get<Ingredient[] | { content?: Ingredient[] }>('/admin/products', { params: { size: '1000' } }),
+          TRIP_LOAD_TIMEOUT_MS,
+        ).then(v => v ?? null)
       : Promise.resolve(null),
     // cleanup-п.5/п.6: серверные оверрайды факт-цен — часть единого пайплайна
-    api.get<Array<{ ingredientId: string; actualPrice: number }>>(`/trips/${tripId}/price-overrides`)
-      .catch(() => [] as Array<{ ingredientId: string; actualPrice: number }>),
+    withSoftTimeout(
+      api.get<Array<{ ingredientId: string; actualPrice: number }>>(`/trips/${tripId}/price-overrides`),
+      TRIP_LOAD_TIMEOUT_MS,
+    ).then(v => v ?? [] as Array<{ ingredientId: string; actualPrice: number }>),
   ]);
 
   const prodList: Ingredient[] = Array.isArray(productsData)
@@ -77,7 +107,10 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
     (serverOvs || []).map(o => [String(o.ingredientId), { price: o.actualPrice, total: 0 } as ActualPriceDraft]),
   );
 
-  return { trip, recipes, tripRecipes, prices, tripEdits, manualItems, products, serverOverrides };
+  const bundle: TripBundle = { trip, recipes, tripRecipes, prices, tripEdits, manualItems, products, serverOverrides };
+  // k332: последний успешный бандл — фолбэк для офлайна (никогда не бросает).
+  cacheTripDetail(String(tripId), bundle);
+  return bundle;
 }
 
 export interface BundleToViewOptions {

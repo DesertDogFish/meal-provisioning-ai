@@ -191,6 +191,54 @@ input::-webkit-calendar-picker-indicator {
   color: var(--amber-500);
 }
 
+/* --- k274: мобильный инлайн-календарь ---
+   На ≤767px react-datepicker рендерится с `inline`: календарь стоит в потоке
+   прямо под полем. Поппера нет вовсе — поэтому «вылезти за модалку» ему нечем:
+   ширина ограничена контейнером, а не экраном. Строку цены на телефоне мы
+   дополнительно переводим в колонку (ProductFormModal), чтобы у календаря
+   было не 170px, а вся ширина листа. */
+.dp-inline {
+  display: block;
+  width: 100%;
+  margin-top: var(--sp-2);
+}
+
+.dp-inline {
+  /* Классы, которые react-datepicker вешает на календарь в его собственном
+     поппер-контейнере (.react-datepicker.dark-calendar), в инлайн-режиме
+     приходят НА ДЕРЖАТЕЛЬ calendarContainer (dark-calendar приходит, базовый
+     .react-datepicker — нет). Поэтому опираемся на свой класс, а не на чужой:
+     поппер по умолчанию inline-block с шириной по контенту (7 × 36px дней).
+     Тянем на всю ширину поля и разрешаем горизонтальную прокрутку на самых
+     узких экранах — календарь в любом случае не выходит за модалку. */
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.dp-inline .react-datepicker__month-container {
+  float: none;
+  width: 100%;
+}
+
+.dp-inline .react-datepicker__day,
+.dp-inline .react-datepicker__day-name {
+  /* Сетка дней подстраивается под ширину: 7 равных колонок вместо фикс. 36px. */
+  width: calc((100% - 2px) / 7);
+  margin: 0;
+}
+
+@media (max-width: 767px) {
+  .dp-inline .react-datepicker__day,
+  .dp-inline .react-datepicker__day-name {
+    /* На телефоне дни — не меньше 36px по высоте (палец), ширина — по сетке. */
+    height: 38px;
+    line-height: 38px;
+  }
+}
+
 /* --- Скрыть стандартный чекбокс --- */
 .react-datepicker__close-picker {
   color: var(--amber-500);
@@ -199,4 +247,69 @@ input::-webkit-calendar-picker-indicator {
 
 .react-datepicker__close-picker:hover {
   opacity: 1;
+}
+
+/* --- k286: мини-график истории цены ЕМИСС (.emis-hist) ---
+   Был голый <svg> из прямоугольников: без подписей он читался как «пустые
+   бирюзовые квадраты». Теперь это колонки: цена над баром, короткий месяц под
+   ним, крайние значения подсвечены; сжимается по ширине листа без скролла. */
+.emis-hist {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-1);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--bg-0) 70%, transparent);
+}
+
+.emis-hist__bar {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.emis-hist__value {
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  color: var(--text-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.emis-hist__track {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 44px;
+  border-bottom: 1px solid var(--line);
+}
+
+.emis-hist__fill {
+  display: block;
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  background: var(--wave-400);
+}
+
+.emis-hist__month {
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  color: var(--text-3);
+}
+
+/* Крайние точки: первая и последняя цена — то, что сравнивают на глаз. */
+.emis-hist__bar--edge .emis-hist__fill {
+  background: var(--amber-500);
+}
+
+.emis-hist__bar--edge .emis-hist__value {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.emis-hist__bar--edge .emis-hist__month {
+  color: var(--text-2);
 }

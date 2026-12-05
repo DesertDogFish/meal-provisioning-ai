@@ -11,6 +11,7 @@ import { formatAmount } from '../utils/calculations';
 import { humanizeCategory, servingsWord, ingredientsWord, mealTypeLabels, dishesWord, categoriesWord } from '../utils/text';
 import CustomSelect from '../components/CustomSelect'; // Fix-5 (п.19): «Все категории» — как везде
 import { api, getRecipes } from '../api/client';
+import { readLocalRecipes } from '../offline/localCatalog'; // k314: каталог блюд без сети
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7)
 import Modal from '../components/Modal';
@@ -114,10 +115,20 @@ export function useRecipesPage() {
       setRecipes(data);
     } catch (err) {
       console.error('Failed to load recipes:', err);
-      // ЗАДАЧА 3: тост + сброс устаревшего каталога
-      setRecipes([]);
-      setError('Не удалось загрузить рецепты');
-      showError(errorDetail(err) ?? 'Не удалось загрузить рецепты');
+      // k314 (k307 «офлайн на всех экранах»): сеть недоступна — экран живёт на
+      // локальном каталоге из IndexedDB (его наполняет catalogSync). Ошибку не
+      // показываем и тост не поднимаем: пользователь видит данные, а не тупик.
+      const local = await readLocalRecipes();
+      if (local.length > 0) {
+        console.warn('Каталог блюд загружен из локального кэша:', local.length);
+        setRecipes(local);
+        setError(null);
+      } else {
+        // ЗАДАЧА 3: тост + сброс устаревшего каталога (кэша нет — прежнее поведение)
+        setRecipes([]);
+        setError('Не удалось загрузить рецепты');
+        showError(errorDetail(err) ?? 'Не удалось загрузить рецепты');
+      }
     } finally {
       setLoading(false);
     }

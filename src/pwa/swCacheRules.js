@@ -1,21 +1,31 @@
 /**
  * Задача offline-first-mobile, подзадача 7: кэш справочных GET в service worker.
  *
- * Логика вынесена из `sw.js` в обычный модуль по простой причине: `sw.js` живёт
- * в ServiceWorkerGlobalScope и юнит-тестом не проверяется. Правила «что кэшируем
+ * Логика вынесена из `sw.js` в обычный модуль: `sw.js` живёт в
+ * ServiceWorkerGlobalScope и юнит-тестом не проверяется. Правила «что кэшируем
  * и что нет» — это как раз то, что должно быть покрыто тестом, а не проверяться
- * глазами в DevTools (этап 3.1 из `offline-sync.md` был помечен `[x]`, но не
- * сделан именно потому, что проверить было нечем).
+ * глазами в DevTools.
+ *
+ * Модульных конструкций (import / export со списком имён) здесь НЕТ намеренно:
+ * файл исполняется и воркером через importScripts, а любой `import` делает
+ * классический воркер невалидным («ServiceWorker script evaluation failed»).
+ * Поэтому имена кэшей объявлены в swStrategies.js, а isStaleCache получает
+ * текущий кэш оболочки параметром.
  *
  * Правила (по задаче и разделу «Решения владельца»):
  * - кэшируем только GET к своему origin;
  * - кэшируем СПРАВОЧНЫЕ данные: каталог, продукты, категории, теги;
  * - НЕ кэшируем: мутации (не GET), авторизацию, `/api/v1/auth/**`, всё
  *   пользовательское с идентификаторами (`/trips/...`) — поход скачивается в
- *   Dexie (подзадача 3), а не в HTTP-кэш: у него свои правила устаревания;
+ *   Dexie, а не в HTTP-кэш: у него свои правила устаревания;
  * - цены кэшируем: владелец решил скрывать их в офлайне на уровне UI, но
- *   HTTP-кэш от этого не вредит — блок просто не показывается. Экономить на
- *   этом значит показывать «нет данных» там, где они есть.
+ *   HTTP-кэш от этого не вредит — блок просто не показывается.
+ */
+
+/**
+ * Публичный API — одним namespace-объектом: `export` со списком имён в классическом
+ * воркере недопустим (этот файл встривается в sw.js текстом), а namespace-импорт
+ * работает и в тестах, и в vite.config.js.
  */
 
 /** Пути API, которые можно отдавать из кэша при офлайне. */
@@ -27,6 +37,10 @@ const CACHEABLE_API_PREFIXES = [
   '/api/v1/prices',
   '/api/v1/catalog',
 ];
+
+/** Имена кэшей: оболочка (с хэшем сборки в имени) и API-ответы. */
+const CACHE_NAME = 'providant-shell-v3';
+const API_CACHE_NAME = 'providant-api-v1';
 
 /** Точечные запреты — важнее префиксов выше (проверяются первыми). */
 const NEVER_CACHE_PREFIXES = [
@@ -40,7 +54,7 @@ const NEVER_CACHE_PREFIXES = [
  * @param {{ method: string, url: string, origin: string }} req
  * @param {string} selfOrigin origin воркера
  */
-export function isCacheableApiRequest(req, selfOrigin) {
+function isCacheableApiRequest(req, selfOrigin) {
   if (req.method !== 'GET') return false;
   let url;
   try {
@@ -61,13 +75,13 @@ export function isCacheableApiRequest(req, selfOrigin) {
  * подменять ответом из кэша).
  *
  * Мутации и авторизация идут напрямую в сеть: подмена ответа на POST создала бы
- * ложное «сохранено», а офлайн-логин решается в подзадаче 6, не здесь.
+ * ложное «сохранено», а офлайн-логин решается отдельно, не здесь.
  *
  * @param {URL} url
  * @param {{ method: string, url: string }} request
  * @param {string} selfOrigin origin воркера (передаётся явно — для тестов)
  */
-export function isBypassed(url, request, selfOrigin) {
+function isBypassed(url, request, selfOrigin) {
   if (request.method !== 'GET') return true;
   if (url.origin !== selfOrigin) return true;
   if (url.pathname === '/sw.js') return true;
@@ -89,15 +103,30 @@ export function isBypassed(url, request, selfOrigin) {
   return false;
 }
 
-/** Имя кэша поднято: логика изменилась относительно v1. */
-export const CACHE_NAME = 'providant-shell-v2';
-
-/** Имя кэша справочных API-ответов — отдельно от оболочки. */
-export const API_CACHE_NAME = 'providant-api-v1';
-
-/** Префиксы старых кэшей, которые надо удалить в activate. */
-export function isStaleCache(name) {
-  return name.startsWith('providant-') &&
-    name !== CACHE_NAME &&
-    name !== API_CACHE_NAME;
+/**
+ * Стоит ли удалить кэш в activate.
+ *
+ * Сравнение по ПРЕФИКСУ кэшей оболочки, а не по общему `providant-`: иначе одно
+ * приложение (или вложенное демо на том же origin) снесло бы кэш соседа.
+ * Текущий кэш оболочки (с хэшем сборки) и API-кэш не удаляются никогда.
+ *
+ * @param {string} name имя кэша из `caches.keys()`
+ * @param {string} [currentShell] имя текущего кэша оболочки
+ * @param {string} [shellPrefix] префикс кэшей оболочки (`providant-shell-v3`)
+ * @param {string} [apiCacheName] имя API-кэша
+ */
+function isStaleCache(name, currentShell, shellPrefix, apiCacheName) {
+  const shell = shellPrefix || CACHE_NAME;
+  const api = apiCacheName || API_CACHE_NAME;
+  if (name === api || name === currentShell || name === shell) return false;
+  return name.startsWith(shell + '-');
 }
+
+/** Публичный API модуля (см. шапку файла): используется тестами и сборкой воркера. */
+export const swCacheRules = {
+  CACHE_NAME,
+  API_CACHE_NAME,
+  isCacheableApiRequest,
+  isBypassed,
+  isStaleCache,
+};

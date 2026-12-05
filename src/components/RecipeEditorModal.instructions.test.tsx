@@ -98,6 +98,22 @@ describe('RecipeEditorModal — текст рецепта (V41)', () => {
     expect(screen.getByTestId('recipe-instructions-input')).toBeTruthy();
   });
 
+  /**
+   * k328 (05.12.2026): поле рецепта на 8 строк раздувало форму так, что
+   * «Отмена/Создать блюдо» уходили за экран телефона. Держим фиксированные
+   * 5 строк и растяжение только вниз (resize: vertical).
+   */
+  it('k328: поле рецепта — 5 строк и растяжение только по вертикали', () => {
+    renderNew();
+    const ta = screen.getByTestId('recipe-instructions-input') as HTMLTextAreaElement;
+    // jsdom держит rows атрибутом — читаем строкой и нормализуем
+    expect(Number(ta.getAttribute('rows'))).toBe(5);
+    expect(ta.style.resize).toBe('vertical');
+    // модалка — лист .modal-sheet (иначе клавиатура закрывает низ листа)
+    expect(ta.closest('.modal-sheet')).toBeTruthy();
+    expect(ta.closest('.modal-foot')).toBeNull();
+  });
+
   it('многострочный текст сохраняется с переводами строк', async () => {
     renderNew();
     await waitFor(() => expect(screen.queryByText(/Загрузка продуктов/)).toBeNull());

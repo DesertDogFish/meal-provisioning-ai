@@ -1,0 +1,87 @@
+/// <reference types="vitest/globals" />
+/**
+ * Mock-паритет экрана «Разобрать» (api/mockResolution.ts).
+ *
+ * Что проверяем: демо-набор даёт осмысленный экран, ручное связывание убирает
+ * название из очереди, а похожее само по себе не применяется — ровно те же
+ * правила, что у бэкенда.
+ */
+import { describe, it, expect, beforeEach } from 'vitest';
+
+import {
+  applyMockResolution,
+  buildResolutionReport,
+  resetMockResolution,
+  tryResolutionRoutes,
+} from './mockResolution';
+import { products } from './mockState';
+
+beforeEach(() => resetMockResolution());
+
+describe('mockResolution — отчёт разбора', () => {
+  it('отдаёт сводку, где суммы категорий сходятся с total', () => {
+    const r = buildResolutionReport();
+    expect(r.summary.total).toBe(r.items.length);
+    expect(r.summary.resolved + r.summary.suggested + r.summary.unresolved).toBe(r.summary.total);
+    expect(r.summary.percentResolved).toBe(
+      Math.round((r.summary.resolved * 100) / Math.max(1, r.summary.total)),
+    );
+  });
+
+  it('карточки отсортированы: сначала требующие человека', () => {
+    const r = buildResolutionReport();
+    const rank = (s: string) => (s === 'UNRESOLVED' ? 0 : s === 'SUGGESTED' ? 1 : 2);
+    const ranks = r.items.map((i) => rank(i.status));
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+  });
+
+  it('демо-названия попадают в отчёт и у них есть примеры написаний', () => {
+    const r = buildResolutionReport();
+    const grechka = r.items.find((i) => i.nameNorm === 'крупа гречневая');
+    expect(grechka).toBeTruthy();
+    expect(grechka!.usageCount).toBeGreaterThan(1);
+    expect((grechka!.variants ?? []).length).toBeGreaterThan(1);
+  });
+
+  it('у названия без кандидатов — только предложение «создать»', () => {
+    const r = buildResolutionReport();
+    const truffle = r.items.find((i) => i.nameNorm === 'трюфель черный');
+    expect(truffle).toBeTruthy();
+    expect(truffle!.similar?.every((c) => c.isNew)).toBe(true);
+  });
+
+  it('«приправа универсальная» — «по вкусу»: продукта нет, граммов нет', () => {
+    const r = buildResolutionReport();
+    const season = r.items.find((i) => i.nameNorm === 'приправа универсальная');
+    expect(season).toBeTruthy();
+    expect(season!.vagueness).toBe('TO_TASTE');
+    expect(season!.occurrences.every((o) => o.amount == null)).toBe(true);
+    // граммов нет не «пока», а «вообще»: название всё равно требует решения
+    expect(season!.status).not.toBe('RESOLVED');
+  });
+});
+
+describe('mockResolution — решения человека', () => {
+  it('ручное связывание переводит название в RESOLVED', () => {
+    const before = buildResolutionReport();
+    const target = before.items.find((i) => i.status !== 'RESOLVED')!;
+    const product = products[0];
+    applyMockResolution(target.displayName, target.nameNorm, String(product.id));
+    const after = buildResolutionReport();
+    const updated = after.items.find((i) => i.nameNorm === target.nameNorm)!;
+    expect(updated.status).toBe('RESOLVED');
+    expect(String(updated.suggestedIngredientId)).toBe(String(product.id));
+    expect(after.summary.resolved).toBe(before.summary.resolved + 1);
+  });
+
+  it('несуществующий продукт — 404, а не молчаливое «связано»', () => {
+    expect(() => applyMockResolution('соль', 'соль', 'nope')).toThrow();
+  });
+
+  it('маршруты: только GET/POST /admin/resolution*', () => {
+    expect(tryResolutionRoutes('GET', '/admin/resolution').hit).toBe(true);
+    expect(tryResolutionRoutes('POST', '/admin/resolution/run').hit).toBe(true);
+    expect(tryResolutionRoutes('GET', '/admin/resolution/summary').hit).toBe(true);
+    expect(tryResolutionRoutes('GET', '/admin/products').hit).toBe(false);
+  });
+});

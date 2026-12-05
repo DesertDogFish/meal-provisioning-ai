@@ -23,6 +23,32 @@ import { ProblemDetailAlert } from './ProblemDetailAlert';
 import { useToast } from './ToastProvider';
 import { parseAmount } from './AddMealModal';
 import AmountInput from './AmountInput';
+import {
+  applyLocalComposition,
+  composeCompositionResponse,
+  CompositionTimeoutError,
+  enqueueCompositionWrite,
+  forgetComposition,
+  hasPendingComposition,
+  isOfflineLikeError,
+  loadCompositionSnapshot,
+  loadCompositionSnapshotMap,
+  withCompositionTimeout,
+} from './mealCompositionOffline';
+
+/**
+ * k388: сколько ждать сервер при загрузке состава. Без лимита fetch в браузере
+ * висит минутами — модуль стояла в «Загрузка…» при живом телефоне без сети.
+ */
+const LOAD_TIMEOUT_MS = 8000;
+/** Сколько ждать сервер при сохранении, прежде чем считать, что сети нет. */
+const SAVE_TIMEOUT_MS = 8000;
+
+/** Пометка офлайн-загрузки: показать человеку, что ввод не потерян. */
+export interface OfflineNotice {
+  /** текст-объяснение («Нет сети: снимок от …») */
+  text: string;
+}
 
 export interface Props {
   tripId: string;
@@ -82,6 +108,10 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   const [substitutes, setSubstitutes] = useState<SubstDraft[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveProblem, setSaveProblem] = useState<ProblemDetail | null>(null);
+  /** k388: сохранено в очередь (дослать при появлении сети) — «Сохранено офлайн». */
+  const [queued, setQueued] = useState(false);
+  /** k388: состав показан из запомненного снимка, сервер не ответил. */
+  const [offlineNotice, setOfflineNotice] = useState<OfflineNotice | null>(null);
   const [products, setProducts] = useState<Ingredient[]>([]);
   const [addQuery, setAddQuery] = useState('');
   const [addSelected, setAddSelected] = useState<string>('');
@@ -96,16 +126,59 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   const reload = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
+    setOfflineNotice(null);
     try {
-      const data = await getMealComposition(tripId, mealId);
-      setServer(data);
+      // k388: с таймаутом — иначе без сети модуль висит в «Загрузка…» до
+      // победы fetch'а над сетевым стеком (это минуты).
+      const data = await withCompositionTimeout(getMealComposition(tripId, mealId), LOAD_TIMEOUT_MS);
+      if (data == null) {
+        await loadOfflineSnapshot();
+        return;
+      }
+      // Ответ сервера кладём поверх запомненного снимка похода: если правки
+      // других приёмов ещё не досланы, сервер их не знает, и без наложения
+      // они бы тихо откатились в UI.
+      const { response } = await composeCompositionResponse(tripId, mealId, data);
+      setServer(response);
       setDrafts({});
       setExtraRows([]);
       setSubstitutes([]);
     } catch (err) {
+      if (isOfflineLikeError(err)) {
+        await loadOfflineSnapshot();
+        return;
+      }
+      // Сервер ответил ошибкой: запомненный снимок всё равно не хуже пустоты,
+      // но причину показываем (её не прячем за «офлайн»).
+      const snapshot = await loadCompositionSnapshot(tripId, mealId);
+      if (snapshot) setServer(snapshot);
       setLoadError(errorDetail(err) ?? 'Не удалось загрузить состав приёма');
     } finally {
       setLoading(false);
+    }
+
+    /** k388: сервер недоступен — показываем запомненный снимок вместо падения. */
+    async function loadOfflineSnapshot() {
+      const [snapshot, pending] = await Promise.all([
+        loadCompositionSnapshot(tripId, mealId),
+        hasPendingComposition(tripId),
+      ]);
+      if (snapshot) {
+        setServer(snapshot);
+        setDrafts({});
+        setExtraRows([]);
+        setSubstitutes([]);
+        setOfflineNotice({
+          text: pending
+            ? 'Нет связи с сервером. Показан состав из памяти — с вашими правками, они ждут отправки.'
+            : 'Нет связи с сервером. Показан состав из памяти — правки сохранятся в очередь.',
+        });
+        return;
+      }
+      // Состава никогда не открывали — рисовать нечего, но и «пусто» врать
+      // нельзя: показываем честную причину.
+      setLoadError('Нет связи с сервером, а состав этого приёма ещё не сохранён в памяти. '
+        + 'Откройте его один раз при связи — дальше он будет доступен офлайн.');
     }
   }, [tripId, mealId]);
   useEffect(() => { void reload(); }, [reload]);
@@ -439,27 +512,93 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     }
     setSaving(true);
     setSaveProblem(null);
+    setQueued(false);
+    // Тело PUT собирается ДО похода в сеть: и для сервера, и для очереди оно
+    // одно и то же (никакого «офлайн-формата» нет).
+    let body = buildPutBody(new Map());
     try {
-      const idMap = await resolveFreeRows();
-      if (idMap == null) return; // проблема уже показана
-      const fresh = await putMealComposition(tripId, mealId, buildPutBody(idMap));
-      setServer(fresh);
+      const idMap = await withCompositionTimeout(resolveFreeRows(), SAVE_TIMEOUT_MS);
+      if (idMap == null) {
+        // Свободные продукты без сети не завести (id выдаёт сервер) — уходят
+        // в черновик, остальное сохранение продолжается.
+        body = buildPutBody(new Map());
+      } else {
+        body = buildPutBody(idMap);
+      }
+      const fresh = await withCompositionTimeout(putMealComposition(tripId, mealId, body), SAVE_TIMEOUT_MS);
+      // null = сервер не успел ответить: это та же «нет связи», но не TypeError,
+      // поэтому помечаем причину нашим классом (isOfflineLikeError её узнаёт).
+      if (fresh == null) throw new CompositionTimeoutError();
+      const local = await applyLocalComposition({ tripId, mealId, body, before: fresh });
+      setServer(local);
       setDrafts({});
       setExtraRows([]);
       setSubstitutes([]);
+      setOfflineNotice(null);
       onSaved?.(); // refetch summary (T6-пайплайн)
     } catch (err) {
-      const e = toApiError(err);
-      setSaveProblem({
-        status: e.status ?? 500,
-        title: e.title ?? 'Не удалось сохранить состав',
-        detail: errorDetail(err) ?? 'Ошибка сохранения',
-        type: e?.type ?? 'about:blank',
-      });
+      if (!isOfflineLikeError(err)) {
+        // Сервер ответил ошибкой — это НЕ офлайн: не прячем, не ставим в очередь
+        // (иначе мусорная правка уедет на сервер и вернёт ту же ошибку).
+        const e = toApiError(err);
+        setSaveProblem({
+          status: e.status ?? 500,
+          title: e.title ?? 'Не удалось сохранить состав',
+          detail: errorDetail(err) ?? 'Ошибка сохранения',
+          type: e?.type ?? 'about:blank',
+        });
+        return;
+      }
+      // Сети нет: правка уходит в очередь синка — тем же телом PUT. Канал
+      // записи один (SyncQueue), досылает существующий SyncManager при
+      // возврате сети. Ввод при этом НЕ теряется: снимок показан и запомнен.
+      try {
+        const local = await applyLocalComposition({
+          tripId, mealId, body, before: server ?? buildBaseFromRows(),
+        });
+        await enqueueCompositionWrite({ tripId, mealId, body, local });
+        setServer(local);
+        setDrafts({});
+        setExtraRows([]);
+        setSubstitutes([]);
+        setQueued(true);
+        setOfflineNotice({
+          text: 'Нет связи: состав сохранён в очередь — уйдёт на сервер, как только появится сеть.',
+        });
+        onSaved?.();
+      } catch (queueErr) {
+        // Очередь недоступна (приватный режим/квота): не показываем «сохранено».
+        const e = toApiError(queueErr);
+        setSaveProblem({
+          status: e.status ?? 503,
+          title: 'Не удалось сохранить состав',
+          detail: 'Нет связи с сервером, а локальная очередь недоступна в этом браузере. '
+            + 'Правки остались в модуле — не закрывайте её до появления связи.',
+          type: 'about:blank',
+        });
+      }
     } finally {
       setSaving(false);
     }
   };
+
+  /**
+   * Ответ-заглушка для офлайн-ветки, когда серверного снимка ещё нет в памяти:
+   * строки — из всего, что модуль уже знает (пусто бывает только на пустом
+   * приёме, тогда и сохранять нечего).
+   */
+  const buildBaseFromRows = (): CompositionResponse => ({
+    mealId,
+    dayDate: '',
+    mealType: 'LUNCH',
+    people: 1,
+    baseServings: 1,
+    recipeId: '',
+    recipeName: '',
+    items: rows.filter((r) => r.draft?.state !== 'REMOVED'),
+    substitutions: [],
+    totals: { kcal: 0, weightGrams: 0, plannedCost: 0 },
+  });
   const liveTotals = useMemo(() => {
     if (!server) return null;
     let kcal = 0, weightGrams = 0;
@@ -478,4 +617,4 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     return { kcal: Math.round(kcal), weightGrams };
   }, [server, rows, effOf]);
   const hasExtras = rows.some((r) => (r.draft?.state ?? r.state) === 'EXTRA');
-  return { addAmount, addAsk, addAskCategory, addProduct, addQuery, addSelected, affectedResetNames, applyFreeTextAdd, badgeOf, buildPutBody, cancelSubst, categories, commitAdd, commitSubst, drafts, effOf, extraRows, hasExtras, isDirty, liveTotals, loadError, loading, mergeAsk, offerFreeTextAdd, onQuantityChange, openSubst, products, reload, removeExtra, requestClose, resetDrafts, resetRow, resolveFreeRows, rows, save, saveProblem, saving, server, setAddAmount, setAddAsk, setAddAskCategory, setAddQuery, setAddSelected, setCategories, setDraft, setDrafts, setExtraRows, setLoadError, setLoading, setMergeAsk, setProducts, setSaveProblem, setSaving, setServer, setSubstOpenFor, setSubstRatio, setSubstTarget, setSubstitutes, substOpenFor, substRatio, substTarget, substitutes, toggleExclude, confirm, confirmDialog, isAdmin, onEditCatalogRecipe, }; };
+  return { queued, offlineNotice, loadCompositionSnapshotMap, forgetComposition, addAmount, addAsk, addAskCategory, addProduct, addQuery, addSelected, affectedResetNames, applyFreeTextAdd, badgeOf, buildPutBody, cancelSubst, categories, commitAdd, commitSubst, drafts, effOf, extraRows, hasExtras, isDirty, liveTotals, loadError, loading, mergeAsk, offerFreeTextAdd, onQuantityChange, openSubst, products, reload, removeExtra, requestClose, resetDrafts, resetRow, resolveFreeRows, rows, save, saveProblem, saving, server, setAddAmount, setAddAsk, setAddAskCategory, setAddQuery, setAddSelected, setCategories, setDraft, setDrafts, setExtraRows, setLoadError, setLoading, setMergeAsk, setProducts, setSaveProblem, setSaving, setServer, setSubstOpenFor, setSubstRatio, setSubstTarget, setSubstitutes, substOpenFor, substRatio, substTarget, substitutes, toggleExclude, confirm, confirmDialog, isAdmin, onEditCatalogRecipe, }; };

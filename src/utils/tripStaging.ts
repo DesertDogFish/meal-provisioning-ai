@@ -178,7 +178,13 @@ export async function flushBoughtPuts(tripId: string): Promise<void> {
     await pending.catch(() => false);
   }
 }
-function withSoftTimeout<T>(p: Promise<T>, timeoutMs?: number): Promise<T | null> {
+/**
+ * Ожидание не дольше timeoutMs: по таймауту И по ошибке — null (не бросает).
+ * Экспортирована для единого загрузчика данных похода (utils/tripLoader, k332):
+ * второй модуль таймаутов не заводим. Таймер не оставляет висящих таймаутов —
+ * очищается в обоих исходах.
+ */
+export function withSoftTimeout<T>(p: Promise<T>, timeoutMs?: number): Promise<T | null> {
   if (!timeoutMs || timeoutMs <= 0) return p;
   return new Promise<T | null>(resolve => {
     const timer = setTimeout(() => resolve(null), timeoutMs);

@@ -138,7 +138,10 @@ input.compact-input {
   cursor: pointer;
   z-index: calc(var(--z-nav) - 5);
   opacity: 0;
-  transform: translateY(8px) scale(0.9);
+  /* k348: без scale(0.9) — в скрытом состоянии getBoundingClientRect отдавал
+     36→32px, и кнопка «наверх» не проходила замер тач-таргета. Появление
+     читается и по сдвигу вниз + прозрачности. */
+  transform: translateY(8px);
   pointer-events: none;
   transition: opacity 0.25s ease, transform 0.25s ease, color 0.15s ease, border-color 0.15s ease;
   backdrop-filter: blur(6px);

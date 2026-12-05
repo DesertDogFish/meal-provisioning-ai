@@ -26,6 +26,33 @@ function formatTime(ms: number): string {
   return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 
+/**
+ * k410: склонение счётчиков очереди. Русская тройка форм: 1 запись /
+ * 2–4 записи / 5+ записей (11–14 — тоже «записей»).
+ */
+function plural(n: number, one: string, few: string, many: string): string {
+  const tail10 = n % 10;
+  const tail100 = n % 100;
+  if (tail10 === 1 && tail100 !== 11) return one;
+  if (tail10 >= 2 && tail10 <= 4 && (tail100 < 12 || tail100 > 14)) return few;
+  return many;
+}
+
+/** «1 запись ждёт отправки» / «3 записи ждут отправки» */
+function pendingLabel(n: number): string {
+  return `${n} ${plural(n, 'запись ждёт', 'записи ждут', 'записей ждут')} отправки`;
+}
+
+/** «5 изменений ждут отправки» — для строки «Последняя синхронизация» */
+function failedLabel(n: number): string {
+  return `${n} ${plural(n, 'изменение ждёт', 'изменения ждут', 'изменений ждут')} отправки`;
+}
+
+/** «1 изменение» / «3 изменения» / «10 изменений» */
+function changesWord(n: number): string {
+  return `${n} ${plural(n, 'изменение', 'изменения', 'изменений')}`;
+}
+
 export function SyncSection({ onAfterAction }: SyncSectionProps) {
   const { online } = useOffline();
   const { showSuccess, showError } = useToast();
@@ -52,9 +79,15 @@ export function SyncSection({ onAfterAction }: SyncSectionProps) {
     if (result.failed > 0) {
       showError(`Отправлено ${result.sent}, осталось в очереди ${result.failed}`);
     } else if (result.sent > 0) {
-      showSuccess(`Синхронизировано: ${result.sent} ${result.sent === 1 ? 'изменение' : 'изменений'}`);
+      // k410: 2–4 раньше были «изменений» — теперь форма числа по каждому счёту
+      showSuccess(`Синхронизировано: ${changesWord(result.sent)}`);
     } else {
-      showSuccess('Синхронизировано: всё уже на сервере');
+      // Фикс 04.12.2026 (репорт владельца со скриншотами): «всё уже на сервере»
+      // показывалось ЗДЕСЬ ЖЕ, где экран писал «Не удалось загрузить рецепты» и
+      // «Не удалось загрузить данные похода». Пустая очередь значит лишь, что
+      // ОТПРАВЛЯТЬ нечего; про чтение данных она ничего не говорит.
+      // Теперь честно: отправлять было нечего — без обещаний про сервер.
+      showSuccess('Отправлять нечего: очередь пуста');
     }
     onAfterAction?.();
   };
@@ -73,8 +106,11 @@ export function SyncSection({ onAfterAction }: SyncSectionProps) {
           {online ? <Wifi size={14} aria-hidden /> : <WifiOff size={14} aria-hidden />}
           {online ? 'Онлайн' : 'Офлайн'}
         </span>
+        {/* k410: число без подписи («в очереди 2») не говорило, ЧЕГО ждёт.
+            Теперь слово от количества: «1 запись ждёт отправки» / «3 записи
+            ждут отправки». Формулировка одна на оба места (здесь и внизу). */}
         <span className="text-xs keep-num" style={{ color: 'var(--text-3)' }} data-testid="sync-pending">
-          {state.pending > 0 ? `в очереди ${state.pending}` : 'очередь пуста'}
+          {state.pending > 0 ? pendingLabel(state.pending) : 'Очередь пуста'}
         </span>
       </div>
 
@@ -107,11 +143,13 @@ export function SyncSection({ onAfterAction }: SyncSectionProps) {
         </select>
       </label>
 
+      {/* k410: время без «синхронизации» и число без единицы («отправлено 2»)
+          читались как загадка — каждая цифра получила подпись. */}
       {state.lastRunAt != null && (
         <p className="text-xs" style={{ color: 'var(--text-3)' }} data-testid="sync-last">
-          Последняя: {formatTime(state.lastRunAt)}
-          {state.lastSent > 0 ? ` · отправлено ${state.lastSent}` : ''}
-          {state.lastFailed > 0 ? ` · в очереди ${state.lastFailed}` : ''}
+          Последняя синхронизация: {formatTime(state.lastRunAt)}
+          {state.lastSent > 0 ? ` · отправлено ${changesWord(state.lastSent)}` : ''}
+          {state.lastFailed > 0 ? ` · ${failedLabel(state.lastFailed)}` : ''}
         </p>
       )}
     </div>

@@ -16,7 +16,9 @@ import { computeDropdownPosition } from '../utils/dropdownPos';
  *  - позиция — `position: fixed` по расчёту `dropdownPos.ts` (не вылезает за вьюпорт
  *    ни на 360px, ни у правого края таблицы), слой `--z-pop`;
  *  - a11y: `role="tooltip"` + `aria-describedby` на триггере, `aria-expanded`;
- *  - тач-таргет иконки ≥44×44px — «перчаточная» зона в CSS (.infotip-trigger::after).
+ *  - тач-таргет иконки ≥44×44px: в CSS «перчаточная» зона (.infotip-trigger::after
+ *    при pointer: coarse) и, с k348, сам триггер 44×44 под @media (max-width: 767px) —
+ *    иначе на телефоне кнопка оставалась 20×20 и палец промахивался.
  * Нативный `title` НЕ возвращаем: браузер рисовал бы второй тултип поверх поповера.
  */
 export interface InfoTipProps {

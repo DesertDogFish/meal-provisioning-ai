@@ -47,8 +47,9 @@
 
 /* Подзадача 5/6: компактный степпер NumberField на тач-устройстве — не 20px,
    а 32px (минимум WCAG 2.5.8), иначе в «Заплатили» невозможно попасть пальцем. */
+/* 32px — минимум WCAG 2.5.8; цель проекта — 44×44 (замер чека: 32×32). */
 @media (pointer: coarse) {
-  .nf-sm .nf-btn { width: 32px; height: 32px; }
+  .nf-sm .nf-btn { width: 44px; height: 44px; }
   .nf-sm { gap: var(--sp-1); }
 }
 

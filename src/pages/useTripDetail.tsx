@@ -13,7 +13,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7)
-import { checklistRowKey } from '../utils/checklist';
+import { checklistRowKey, ingredientKeyOf } from '../utils/checklist';
 import { loadActualPrices, saveActualPrice, loadExcluded, setExcluded as persistExcluded, loadBought, setBought as persistBought, loadActualQty, setActualQty, onTripStageChange, refreshBoughtFromServer, forgetTripBoughtSyncState, refreshActualQtyFromServer, forgetTripActualQtySyncState, type ChecklistActual, type ActualPriceDraft } from '../utils/tripStaging'; // U32 + Fix-2(п.6) + Fix-5(п.21) + Fix-8(п.6)
 import { unitFromTotal } from '../utils/checkInput'; // cleanup-п.5: чек-мутация переехала со вкладки на страницу
 import type { CheckRow } from '../components/ChecksModel';
@@ -23,6 +23,7 @@ import { nextDir, type SortDir } from '../utils/rowSort'; // U26–U28
 import { getServerExclusions, syncServerExclusions } from '../api/shoppingExclusions'; // Fix-3 / R2
 import { deriveTripView } from '../utils/tripDerived';
 import { loadTripBundle } from '../utils/tripLoader'; // cleanup-п.6: единый загрузчик
+import { hydrateChecklist } from '../repositories/ChecklistStore'; // k201: «взято»/факт из Dexie
 import { parseStage } from '../components/StageTabBar';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: роль — из контекста
 import type { AddMealDayContext } from '../components/AddMealModal';
@@ -73,6 +74,10 @@ export function useTripDetail() {
   const [prices, setPrices] = useState<Price[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // k201: идёт ФОНОВАЯ перечитка (после мутации). Новая загрузка похода (:id
+  // сменился) не должна считаться завершённой по `finally` старой — иначе
+  // экран на миг показывал «Поход не найден» до ответа своего GET.
+  const [reloading, setReloading] = useState(false);
 
   // ===== FORM-meal-composition-spec §2: Модалка A (добавление приёма) + Модалка B (состав) =====
   // cleanup-п.7: роль редактора — из AuthContext (без своего /auth/me)
@@ -172,9 +177,18 @@ export function useTripDetail() {
   const [manualCtx, setManualCtx] = useState<{ dayId: string | null; dayLabel?: string } | null>(null);
 
   useEffect(() => {
-    if (id) {
-      void loadData();
-    }
+    // k201: «взято» и факт количества — владелец Dexie, чтение СИНХРОННОЕ из
+    // кэша памяти (ChecklistStore). Без гидратации после перезагрузки кэш пуст:
+    // магазин/чеки считают по пустому набору и тут же перезаписывают его
+    // (PUT полной заменой). Гидратируем ДО загрузки бандла.
+    if (!id) return;
+    let cancelled = false;
+    void hydrateChecklist(String(id))
+      .catch(() => undefined)
+      .then(() => {
+        if (!cancelled) void loadData();
+      });
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -184,12 +198,21 @@ export function useTripDetail() {
    * остаётся на месте, данные обновляются по ответу.
    */
   const loadData = async (background = false) => {
+    // k201: ответ старой загрузки (другой поход/устаревшая перечитка) не должен
+    // ни гасить спиннер нового экрана, ни выставлять ему ошибку.
+    const requestedId = String(id ?? '');
+    const stillCurrent = () => String(id ?? '') === requestedId;
+    if (background) setReloading(true);
     try {
       if (!background) setLoading(true);
       setError(null);
       // cleanup-п.6: ЕДИНЫЙ загрузчик данных похода (utils/tripLoader) —
       // те же запросы, что и у отчёта/печати; один пайплайн на три потребителя.
       const b = await loadTripBundle(String(id), { withProducts: true });
+      // k332: бандл поднят из локального кэша (сервер не ответил) — данные есть,
+      // ошибку/тост не показываем: страница читаемая, только данные прошлой сессии.
+      if (b.fromCache) console.warn('[trip] данные похода из локального кэша (нет сети)');
+      if (!stillCurrent()) return;
       setTrip(b.trip);
       setRecipes(b.recipes);
       setTripRecipes(b.tripRecipes);
@@ -199,6 +222,7 @@ export function useTripDetail() {
       setProducts(b.products);
       setServerOverrides(b.serverOverrides);
     } catch (err) {
+      if (!stillCurrent()) return;
       const e = err as { status?: number; error?: { status?: number }; detail?: string };
       console.error('Failed to load trip:', err);
       // ЗАДАЧА 3: тост; устаревшие данные не сбрасываем намеренно —
@@ -214,7 +238,10 @@ export function useTripDetail() {
       setError(message);
       showError(notFound ? message : (e?.detail || 'Не удалось загрузить данные похода'));
     } finally {
-      setLoading(false);
+      if (stillCurrent()) {
+        setLoading(false);
+        setReloading(false);
+      }
     }
   };
 
@@ -386,7 +413,7 @@ export function useTripDetail() {
     persistBought(tripKey, next);
     setChecklistBought(next);
     // отметку сняли -> цена в «Чеках» слетает (ключ = ingredientId@нужно)
-    if (wasBought) clearCheckPrice(String(key).split('@')[0]);
+    if (wasBought) clearCheckPrice(ingredientKeyOf(key));
   };
 
   // Fix-8 (п.6): факт «Взяли» НЕ штампуется потребностью — изменение числа
@@ -444,13 +471,6 @@ export function useTripDetail() {
     }
   };
 
-  const setAllBought = (on: boolean, allKeys: string[]) => {    const next = on ? new Set(allKeys) : new Set<string>();
-    persistBought(tripKey, next);
-    setChecklistBought(next);
-    // «Снять всё» — снимаем и цены чеков затронутых позиций
-    if (!on) allKeys.forEach((k) => clearCheckPrice(String(k).split('@')[0]));
-  };
-
   /** U26: клик по заголовку таблицы — то же поле меняет направление, другое — asc. */
   const handleSortField = (field: ShoppingSortField) => {
     setSortSpec(prev => prev.field === field
@@ -475,6 +495,18 @@ export function useTripDetail() {
         products, draftOverrides: effectiveOverrides, shoppingExcluded, checklistBought, sortSpec,
       })
     : null;
+
+  const setAllBought = (on: boolean, allKeys: string[]) => {
+    // k201: «взять всё» — КУПЛЕНО только то, что есть в этом походе. Раньше набор
+    // собирался из всех переданных ключей, включая устаревшие (позиция со старым
+    // «нужно»): на сервер уезжали отметки по неактуальным количествам.
+    const all = new Set(view?.checklistRowIds ?? []);
+    const next = on ? new Set(allKeys.filter((k) => all.has(k))) : new Set<string>();
+    persistBought(tripKey, next);
+    setChecklistBought(next);
+    // «Снять всё» — снимаем и цены чеков затронутых позиций
+    if (!on) allKeys.forEach((k) => clearCheckPrice(ingredientKeyOf(k)));
+  };
 
   useEffect(() => {
     if (!trip || addMealHandled.current) return;
@@ -522,6 +554,8 @@ export function useTripDetail() {
     tripRecipes, manualItems, products, sortSpec,
     recipes, recipesMap, viewRecipeId, setViewRecipeId,
     checklistBought, actualQty, draftOverrides, shoppingExcluded,
+    // k201: активные ключи строк чеклиста (для «взять всё» и свежести экрана)
+    checklistRowIds: view?.checklistRowIds ?? [], reloading,
     view, confirmDialog,
     loadData, reloadInBackground: () => loadData(true), commitCheckTotal,
     toggleDay, handleMealAdded, handleDeleteMeal, handleUpdateDayPeople,

@@ -19,6 +19,14 @@ import { META_KEYS, type LocalProduct, type LocalRecipe, type MetaRow } from '..
  *   без этого удалённый продукт оставался бы в офлайн-списке вечно.
  * - **Обрыв не портит.** Версия пишется ТОЛЬКО после успешной записи всех
  *   пачек. Если загрузка прервалась, следующая попытка скачает с прежней версии.
+ * - **Один путь записи.** Каталог «сервер → Dexie» пишет ТОЛЬКО этот файл.
+ *   OfflineRecipeRepository/OfflineProductRepository.save пишут локальные правки
+ *   пользователя и ставят их в очередь синка — это другой контракт; их sync()
+ *   намеренно пуст, чтобы не появилось второго владельца дельты.
+ * - **Без токена — не стучимся (k316).** /catalog/version — защищённый эндпоинт:
+ *   запрос без токена получает 401, интерсептор делает бесполезный refresh и
+ *   сеет шум. Синк ждёт появления токена и, если его нет, честно возвращает
+ *   'idle' с причиной, а не пустой кэш и не «ошибку сети».
  */
 
 /** Состояние загрузки — для UI (подзадача 8) и тестов. */
@@ -126,7 +134,14 @@ export async function syncCatalog(opts: {
   force?: boolean;
   onProgress?: (state: CatalogSyncState) => void;
 } = {}): Promise<CatalogSyncState> {
-  const result = await syncCatalogInner(opts);
+  // k316: сбой записи (квота IndexedDB, битый DTO) тоже обязан стать состоянием,
+  // а не отвергнутым промисом — иначе подписчики не узнают о конце синка.
+  let result: CatalogSyncState;
+  try {
+    result = await syncCatalogInner(opts);
+  } catch (err) {
+    result = failedState(await getSyncState(), err);
+  }
   // Фикс 04.12.2026: баннеру нужно узнать о завершении синка, иначе он держит
   // состояние, прочитанное ДО старта, и висит в «каталог не загружен».
   emitCatalogSyncDone(result);
@@ -148,15 +163,73 @@ function emitCatalogSyncDone(state: CatalogSyncState): void {
   });
 }
 
+/**
+ * k316: есть ли сейчас доступ (токен), с которым имеет смысл просить каталог.
+ *
+ * Токен живёт в localStorage (и дублируется в Dexie на случай очистки первого —
+ * см. AuthProvider.load). Один этот признак достаточен: AuthProvider выставляет
+ * user ТОЛЬКО после того, как токен лёг в хранилище, а LoginPage пишет
+ * localStorage, затем Dexie, затем refresh(). Dexie-ветка здесь была бы вторым
+ * источником правды о сессии, поэтому её нет.
+ */
+export function hasCatalogAccess(): boolean {
+  try {
+    return Boolean(localStorage.getItem('accessToken'));
+  } catch {
+    // localStorage недоступен (приватный режим / worker) — пусть решает сеть.
+    return true;
+  }
+}
+
+function isUnauthorized(err: unknown): boolean {
+  return Boolean(err && typeof err === 'object' && (err as { status?: number }).status === 401);
+}
+
+/** Состояние «синк запускали без токена» — не сбой сети, ждём входа. */
+const NOT_AUTHORIZED = 'Вход не выполнен — каталог будет скачан после входа';
+
+/**
+ * k316: сбой не должен ронять синк молчанием.
+ *
+ * Раньше App.tsx вызывал syncCatalog() в монтировании (до авторизации) и
+ * глушил 401 через .catch(() => {}). Теперь вызывающий не обязан ловить
+ * исключения: любой сбой становится состоянием 'error' с причиной, а данные
+ * в Dexie остаются нетронутыми — баннер готовности покажет «Повторить»
+ * (syncCatalog({ force: true })).
+ */
+function failedState(state: CatalogSyncState, err: unknown): CatalogSyncState {
+  return {
+    ...state,
+    status: 'error',
+    error: err instanceof Error ? err.message : String(err ?? 'Не удалось загрузить каталог'),
+  };
+}
+
 async function syncCatalogInner(opts: {
   force?: boolean;
   onProgress?: (state: CatalogSyncState) => void;
 } = {}): Promise<CatalogSyncState> {
+  // k316: 0) без токена в сеть не идём — защищённый /catalog/version ответит 401,
+  // а интерсептор впустую дёрнет refresh и завершит сессию. Ждём вход: вызов
+  // повторит CatalogSync на появлении user (App.tsx) или баннер/повтор по сети.
+  if (!hasCatalogAccess()) {
+    const state = await getSyncState();
+    // Уже скачанный кэш валиден и без сети — это офлайн-режим, а не ошибка.
+    return state.recipes > 0 || state.products > 0
+      ? { ...state, status: 'ready', error: null }
+      : { ...state, status: 'idle', error: NOT_AUTHORIZED };
+  }
+
   // 1) Лёгкий запрос версии. Если совпала — не качаем ничего.
   let server: VersionDto;
   try {
     server = await api.get<VersionDto>('/catalog/version');
   } catch (err) {
+    if (isUnauthorized(err)) {
+      // Токен протух между проверкой и запросом. Версию НЕ трогаем: кэш остаётся
+      // валидным, а после нового входа дельта догонит изменения.
+      return { ...(await getSyncState()), status: 'idle', error: NOT_AUTHORIZED };
+    }
     // Нет сети: работаем на том, что уже лежит локально.
     const state = await getSyncState();
     return { ...state, status: state.recipes > 0 ? 'ready' : 'error',
@@ -177,6 +250,9 @@ async function syncCatalogInner(opts: {
     });
   } catch (err) {
     const state = await getSyncState();
+    // k316: 401 на дельте — это «нужен вход», а не «каталог сломан»: метка
+    // версии в meta НЕ сдвигается, и после входа докачивается ровно дельта.
+    if (isUnauthorized(err)) return { ...state, status: 'idle', error: NOT_AUTHORIZED };
     return { ...state, status: 'error',
       error: err instanceof Error ? err.message : 'Не удалось загрузить каталог' };
   }
@@ -250,6 +326,11 @@ function toLocalRecipe(r: ChangedRecipeDto): LocalRecipe {
     mealType: r.mealType,
     category: r.category ?? undefined,
     baseServings: r.baseServings ?? 2,
+    // V41: инструкции/описание/время готовки — часть RecipeResponse; без переноса
+    // офлайн-карточка блюда врала бы «рецепт не заполнен». null сохраняем как null.
+    instructions: r.instructions ?? null,
+    description: r.description ?? null,
+    cookMinutes: r.cookMinutes ?? null,
     source: r.source ?? 'MANUAL',
     ingredients: (r.ingredients ?? []).map((i) => ({
       ingredientId: String(i.ingredientId),
@@ -283,7 +364,12 @@ function* chunked<T>(list: T[], size: number): Generator<T[]> {
   }
 }
 
-/** Для тестов и выхода из аккаунта. */
+/**
+ * Сбросить курс дельты. ТОЛЬКО для явного сброса/тестов — и НЕ для logout:
+ * выход не должен приводить к повторной полной перекачке каталога (k316, п.4).
+ * Каталог общий для всех пользователей, а версия лежит в той же IndexedDB,
+ * рядом с данными (см. MetaRow в db/schema.ts), поэтому переживает выход.
+ */
 export async function forgetCatalogSync(): Promise<void> {
   await db.meta.bulkDelete([META_KEYS.catalogVersion, META_KEYS.catalogSyncedAt]);
 }

@@ -39,7 +39,23 @@ describe('SyncSection — синк в боковом меню (п.14)', () => {
   it('показывает статус сети и очередь', () => {
     renderSection();
     expect(screen.getByTestId('sync-status').textContent).toContain('Онлайн');
-    expect(screen.getByTestId('sync-pending').textContent).toContain('2');
+    // k410: число с подписью — «2 записи ждут отправки», а не «в очереди 2»
+    expect(screen.getByTestId('sync-pending').textContent).toBe('2 записи ждут отправки');
+  });
+
+  it('k410: очередь с подписью и склонением (1 запись / 3 записи / 5 записей)', () => {
+    for (const [n, expected] of [[1, '1 запись ждёт отправки'], [3, '3 записи ждут отправки'], [5, '5 записей ждут отправки']] as const) {
+      state.pending = n;
+      const { unmount } = renderSection();
+      expect(screen.getByTestId('sync-pending').textContent).toBe(expected);
+      unmount();
+    }
+  });
+
+  it('k410: пустая очередь — словами, без цифры', () => {
+    state.pending = 0;
+    renderSection();
+    expect(screen.getByTestId('sync-pending').textContent).toBe('Очередь пуста');
   });
 
   it('кнопка «Синхронизировать» вызывает принудительный синк и показывает тост', async () => {
@@ -48,6 +64,18 @@ describe('SyncSection — синк в боковом меню (п.14)', () => {
     fireEvent.click(screen.getByTestId('sync-now'));
     await waitFor(() => expect(forceSync).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByText(/Синхронизировано: 2/)).toBeTruthy());
+  });
+
+  it('пустая очередь НЕ обещает «всё на сервере» — только что отправлять нечего', async () => {
+    // Фикс 04.12.2026 (репорт владельца): тост «Успешно: синхронизировано: всё
+    // уже на сервере» висел ОДНОВРЕМЕННО с «Не удалось загрузить рецепты».
+    // Пустая очередь говорит лишь об отправке, не о чтении данных.
+    forceSync.mockResolvedValue({ sent: 0, failed: 0, total: 0, skipped: false });
+    renderSection();
+    fireEvent.click(screen.getByTestId('sync-now'));
+    await waitFor(() => expect(forceSync).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText(/Отправлять нечего/)).toBeTruthy());
+    expect(screen.queryByText(/всё уже на сервере/i)).toBeNull();
   });
 
   it('офлайн — синк не запускается, показывается ошибка', async () => {

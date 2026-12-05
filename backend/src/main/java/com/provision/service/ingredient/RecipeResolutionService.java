@@ -60,7 +60,26 @@ public class RecipeResolutionService {
     ) {}
 
     /**
+     * Кандидат «Похожие продукты».
+     *
+     * `id == null` — продукта ещё нет: экран предложит завести его из названия
+     * («Создать «Трюфель»»). Подсказывать несуществующий продукт честнее, чем
+     * подгонять название под соседний.
+     */
+    public record SimilarCandidate(
+            Long id,
+            String name,
+            String unit,
+            double confidence,
+            boolean isNew
+    ) {}
+
+    /**
      * Карточка экрана «Разобрать»: одно название и все его упоминания.
+     *
+     * @param similar кандидаты нечёткого совпадения; экран показывает их отдельным
+     *                блоком и связывает ТОЛЬКО по кнопке. Для RESOLVED — пусто:
+     *                точное совпадение уже применено и задачи не создаёт.
      */
     public record ResolutionItem(
             String nameNorm,
@@ -73,7 +92,8 @@ public class RecipeResolutionService {
             String suggestedUnit,
             BigDecimal suggestedAmount,
             double confidence,
-            String vagueness
+            String vagueness,
+            List<SimilarCandidate> similar
     ) {}
 
     /** Сводка прогона: метрики «решено N из M». */
@@ -165,7 +185,8 @@ public class RecipeResolutionService {
                     result.ingredient() != null ? String.valueOf(result.ingredient().getUnit()) : null,
                     result.amount(),
                     result.confidence(),
-                    parsed.vagueness().name()
+                    parsed.vagueness().name(),
+                    similarCandidates(parsed, pool, result)
             ));
         }
 
@@ -185,6 +206,36 @@ public class RecipeResolutionService {
         return new ResolutionReport(
                 new ResolutionSummary(total, resolved, suggested, unresolved, percent),
                 items);
+    }
+
+    /**
+     * «Похожие продукты» для карточки.
+     *
+     * Решение владельца 05.12.2026: похожее НЕ применяется само, поэтому экран
+     * должен видеть всех кандидатов выше порога, а не только лучшего. Если
+     * ничего не нашли — предлагаем завести новый продукт из того же названия:
+     * человеку нужно действие, а не тупик.
+     */
+    private List<SimilarCandidate> similarCandidates(ParsedPhrase parsed,
+                                                     List<Ingredient> pool,
+                                                     MatchResult result) {
+        if (result.status() == Status.RESOLVED) {
+            return List.of();
+        }
+        List<SimilarCandidate> out = new ArrayList<>();
+        for (MatchResult m : matcher.suggest(parsed, pool)) {
+            Ingredient ing = m.ingredient();
+            if (ing == null || out.size() >= 4) break;
+            out.add(new SimilarCandidate(ing.getId(), ing.getName(),
+                    ing.getUnit() == null ? null : ing.getUnit().name(),
+                    Math.round(m.confidence() * 1000d) / 1000d, false));
+        }
+        // «Создать …» показываем только когда кандидатов нет совсем: иначе оно
+        // подталкивает плодить дубль рядом с почти-точным совпадением.
+        if (out.isEmpty()) {
+            out.add(new SimilarCandidate(null, parsed.name(), null, 0, true));
+        }
+        return out;
     }
 
     /** Только сводка — для бейджа в меню (без тяжёлого списка). */

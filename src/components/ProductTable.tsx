@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Edit2, Trash2, Share2 } from 'lucide-react';
 
 import type { PriceSyncStatus, UnitOfMeasure } from '../types';
+import { pluralize } from '../utils/pluralize';
 import { humanizeUnit, productsWord } from '../utils/text';
 
 import { Button } from './Button';
@@ -196,6 +197,14 @@ export function ProductTable({ products, filters, onEdit, onDelete, onResetFilte
   };
 
   /**
+   * k410: подпись к числу блюд в колонке «В рецептах». Голая цифра не
+   * говорила, чего 3; «Используется в 3 блюда» неверно — здесь
+   * предложный падеж: «в 1 блюде / в 3 блюдах / в 5 блюдах».
+   */
+  const prepositionalDishes = (n: number): string =>
+    `в ${n} ${pluralize(n, ['блюде', 'блюдах', 'блюдах'])}`;
+
+  /**
    * Колонка «Синхронизация» (bugs-products-catalog п.2): только иконка линка со
    * счётчиком продуктов на позиции ЕМИСС. Нет привязки (NOT_LINKED / нет emisCode)
    * — ячейка ПУСТАЯ. Иконка показывается при любом числе ссылок, включая одну
@@ -229,7 +238,9 @@ export function ProductTable({ products, filters, onEdit, onDelete, onResetFilte
           gap: 2,
         }}
       >
-        <Share2 size={14} />
+        <Share2 size={14} aria-hidden />
+        {/* k410: иконка больше не заменяет текст — счётчик подписан словом
+            «продуктов» (склонение через productsWord). */}
         <span
           data-testid="emis-shared-count"
           style={{ fontSize: 'var(--fs-caption)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}
@@ -322,18 +333,25 @@ export function ProductTable({ products, filters, onEdit, onDelete, onResetFilte
                 {/* navigation-п.6: «В рецептах: N» — ссылка на каталог блюд с фильтром
                     по ингредиенту (?ingredient=<id>, shareable-URL). N=0 — не ссылка
                     (нечего показывать); решение зафиксировано в DESIGN_MIGRATION §12. */}
+                {/* k410: голое число «3» в колонке не говорило, чего 3. Теперь
+                    «Используется в 3 блюдах»; цифра осталась внутри ссылки и
+                    в aria-label (не текстом aria — разметка ссылки прежняя). */}
+                {/* k348 (аудит k199): «перчаточная» зона 44×44 — число стоит в
+                    таблице в одну цифру (8×20), тап промахивался. Класс
+                    .tap-target даёт невидимую зону вокруг ссылки под ≤767px. */}
                 {product.usageRecipes > 0 ? (
                   <Link
                     to={`/recipes?ingredient=${product.id}`}
                     data-testid={`product-usage-link-${product.id}`}
                     title={`Блюда с продуктом «${product.name}»`}
                     aria-label={`Блюда с продуктом «${product.name}»: ${product.usageRecipes}`}
+                    className="tap-target"
                     style={{ color: 'var(--wave-300)', textDecoration: 'underline', textUnderlineOffset: 3 }}
                   >
-                    {product.usageRecipes}
+                    Используется {prepositionalDishes(product.usageRecipes)}
                   </Link>
                 ) : (
-                  <span data-testid={`product-usage-none-${product.id}`}>0</span>
+                  <span data-testid={`product-usage-none-${product.id}`}>Используется в 0 блюдах</span>
                 )}
               </td>
               <td className="no-label px-4 py-3 text-right" data-label="">

@@ -41,6 +41,26 @@ describe('PageHero — BUG-002', () => {
    * держит КРЮЧОК: подпись обязана иметь класс page-hero__sub, иначе правило
    * сворачивания не к чему применить и шапка просто липнет во всю высоту.
    */
+  /**
+   * k326 (05.12.2026): подзаголовок-описание дублировал пункт меню и в покое
+   * держал вторую строку шапки на телефоне. DOM НЕ меняем (подпись нужна
+   * планшету/десктопу, свернутая шапка ищет её по классу) — на ≤767px её
+   * прячет CSS (mobile-shell.css: .page-hero__sub { display: none }).
+   * Тест держит контракт: заголовок h1 и подпись с классом-крючком на месте.
+   */
+  it('k326: подпись остаётся в DOM рядом с h1 (скрытие на телефоне — в CSS)', () => {
+    render(<PageHero title="Продукты" subtitle="128 продуктов · 9 категорий" />);
+    const hero = screen.getByTestId('page-hero');
+    const h1 = screen.getByRole('heading', { level: 1, name: 'Продукты' });
+    expect(hero).toContainElement(h1);
+    const sub = hero.querySelector('.page-hero__sub');
+    expect(sub).toBeTruthy();
+    expect(sub?.tagName).toBe('P');
+    // подпись стоит ПОСЛЕ заголовка — при любом будущем снятии CSS-правила
+    // порядок «заголовок → подпись» не должен поменяться
+    expect(h1.compareDocumentPosition(sub!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('убранный класс-крючок A5: подпись помечена page-hero__sub', () => {
     render(<PageHero title="Блюда" subtitle="201 блюдо" />);
     const hero = screen.getByTestId('page-hero');

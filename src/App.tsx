@@ -13,8 +13,9 @@ import OfflineReadinessBanner from './components/OfflineReadinessBanner';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
 import { syncManager } from './sync/SyncManager';
-import { syncCatalog } from './offline/catalogSync';
+import { getSyncState, syncCatalog } from './offline/catalogSync';
 import { installEnterBlur } from './ui/enterBlur';
+import { protectedDesignRoute } from './routes/protectedDesignRoute';
 
 /**
  * Fix-10 (п.4): тяжёлые страницы — ленивые чанки (React.lazy). Первый пейнт
@@ -33,6 +34,9 @@ const RecipesPage = lazy(() => import('./pages/RecipesPage'));
 const RecipeCookPage = lazy(() => import('./pages/RecipeCookPage'));
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage'));
 const ProductsPage = lazy(() => import('./pages/ProductsPage'));
+const DesignSystemPage = lazy(() => import('./pages/DesignSystemPage'));
+// 05.12.2026: «Разобрать» — сведение незнакомых названий ингредиентов к продуктам.
+const ResolutionPage = lazy(() => import('./pages/ResolutionPage'));
 
 /**
  * Фикс 04.12.2026 (карточка «каталог не синхронизируется»): первичная загрузка
@@ -41,15 +45,52 @@ const ProductsPage = lazy(() => import('./pages/ProductsPage'));
  * пустым, баннер вечно висел в «Каталог загружается…», офлайн не работал.
  *
  * Теперь синк живёт ВНУТРИ AuthProvider (там доступен `useAuth`) и ждёт появления
- * пользователя — к этому моменту токен уже есть. `user` в зависимостях
- * перезапускает синк после логина.
+ * пользователя — к этому моменту токен уже есть.
+ *
+ * k316 (гарантия «после входа»):
+ *  - ждём `loading === false` — до конца проверки сессии user ещё null, и
+ *    ранний запуск снова упёрся бы в 401;
+ *  - зависимость — `user?.id`, а не объект user: verifySessionInBackground
+ *    подменяет user равным по id объектом, и синк не должен перезапускаться;
+ *  - сбой синка больше не глушится: syncCatalog() сам складывает причину в
+ *    состояние (status 'error'), а кэш в Dexie не чистится;
+ *  - повтор без участия человека — только если кэш ПУСТ: по событию `online`
+ *    и на монтировании баннера с непустым кэшем не нужен (его дёргает «Повторить»).
  */
 function CatalogSync() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  const userId = user?.id ?? null;
+
   useEffect(() => {
-    if (user === null) return;
-    void syncCatalog().catch(() => {});
-  }, [user]);
+    if (loading || userId === null) return;
+    void syncCatalog();
+  }, [loading, userId]);
+
+  // Кэш пуст после сбоя (сеть упала во время первой загрузки) — как только сеть
+  // вернулась, пробуем ещё раз сами: иначе офлайн-режим навсегда без каталога.
+  useEffect(() => {
+    if (loading || userId === null) return;
+    let cancelled = false;
+    // Одна проверка на сессию (или после неудачного синка): лишние чтения
+    // IndexedDB на каждый чих браузера не нужны. После успеха — повтор не нужен.
+    let cacheEmpty: boolean | null = null;
+    const retryIfEmpty = async () => {
+      if (cancelled) return;
+      if (cacheEmpty === null) {
+        const state = await getSyncState();
+        if (cancelled) return;
+        cacheEmpty = state.recipes === 0 && state.products === 0;
+      }
+      if (!cacheEmpty) return;
+      void syncCatalog();
+    };
+    window.addEventListener('online', retryIfEmpty);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', retryIfEmpty);
+    };
+  }, [loading, userId]);
+
   return null;
 }
 
@@ -74,6 +115,11 @@ function App() {
             <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              {/* 05.12.2026: внутренняя страница дизайн-системы — только ADMIN,
+                  тем же механизмом, что /products,/integrations,/resolution
+                  (ProtectedRoute adminOnly → не-админ уходит на /trips).
+                  В основное меню ссылки нет. */}
+              <Route path="/design-system" element={protectedDesignRoute(<DesignSystemPage />)} />
               {/* План plans/2026-10-31-ux-audit-cleanup-dedup.md (п.1) +
                   plans/done/2026-10-31-ux-audit-navigation.md (п.8, решение владельца —
                   вариант A): канон списка походов — /trips («Походы» = /trips,
@@ -137,10 +183,16 @@ function App() {
               <Layout><IntegrationsPage /></Layout>
             </ProtectedRoute>
           } />
-          {/* «Разобрать» (/resolution) убран из маршрутов 04.12.2026 (решение владельца):
-              экран проверял сам себя (строки состава уже связаны с продуктом по схеме).
-              Роут оставлен редиректом на «Блюда» — старые ссылки и закладки не 404. */}
-          <Route path="/resolution" element={<Navigate to="/recipes" replace />} />
+          {/* «Разобрать» (/resolution) вернулся 05.12.2026: экран переделан под
+              настоящую задачу — рецепты пришли с названиями ингредиентов, которых нет
+              в справочнике, и человек сводит их к продуктам (группировка по
+              нормализованному названию, похожие — только по кнопке, «по вкусу» и
+              «Отложенные» — отдельные вкладки). Было: редирект на «Блюда». */}
+          <Route path="/resolution" element={
+            <ProtectedRoute adminOnly>
+              <Layout><ResolutionPage /></Layout>
+            </ProtectedRoute>
+          } />
           {/* cleanup-п.3: журнал синков — таб раздела «Интеграции»; роут
               редиректит с сохранением deep-link (?tab=logs из тостов/доков). */}
           <Route path="/sync-logs" element={<Navigate to="/integrations?tab=logs" replace />} />

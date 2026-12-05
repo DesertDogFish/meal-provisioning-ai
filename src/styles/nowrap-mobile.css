@@ -66,6 +66,22 @@
   .api-badge--inline { padding-inline: var(--sp-2); position: relative; }
 }
 
+/* Дев-бейдж «демо-режим» (ApiModeBadge): в покое 34px высоты — меньше цели
+   44×44. Визуально бейдж не меняется, растёт только невидимая хит-зона
+   ::after (тот же паттерн, что у .tap-target и .infotip-trigger). */
+.api-badge {
+  position: relative;
+}
+.api-badge::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, var(--touch-target));
+  height: var(--touch-target);
+  transform: translate(-50%, -50%);
+}
+
 /* bugs-trip-list п.1: мобильный FAB «Создать поход» (position:fixed bottom) УДАЛЁН —
    владелец: плюс должен быть справа вверху, как на остальных страницах
    (Продукты/Блюда — иконочная кнопка в шапке). Компенсация padding-bottom у

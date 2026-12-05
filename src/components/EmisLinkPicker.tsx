@@ -167,7 +167,11 @@ export function EmisLinkPicker({
               setOpen(true);
             }}
             onFocus={() => setOpen(true)}
-            placeholder="Найдите позицию ЕМИСС: «гречневая», «молоко»…"
+            // k274: на 390px прежняя фраза «Найдите позицию ЕМИСС: …» не влезала
+            // в поле и обрывалась посреди слова — оставляем только образец
+            // запроса. Название поля для скринридера сохранено в aria-label
+            // (на него опираются тесты и ролевые запросы).
+            placeholder="«гречневая», «молоко»…"
             aria-label="Поиск позиции ЕМИСС"
             className="w-full pl-9 pr-8 py-2.5 rounded-lg outline-none"
             style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)' }}

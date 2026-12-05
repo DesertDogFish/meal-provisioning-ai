@@ -1,76 +1,205 @@
-import type { Ingredient, Recipe } from '../types';
+import type { Ingredient, Recipe, RecipeIngredient } from '../types';
+import type {
+  ResolutionCandidate,
+  ResolutionItem,
+  ResolutionOccurrence,
+  ResolutionReport,
+  ResolutionStatus,
+} from '../types/resolution';
 
 import { mockError } from './mockCatalog';
 import { recipes, products } from './mockState';
 
 /**
- * Задача recipe-ingredient-resolution (tasks/recipe-ingredient-resolution.md), подзадача 8.
+ * Mock-паритет экрана «Разобрать» (/resolution).
  *
- * Mock-паритет экрана «Разобрать». Логика повторяет бэкенд по смыслу, но проще:
- * раз строки рецепта в моке уже привязаны к продуктам, «нерешённых» из них не
- * получится — поэтому парсера здесь нет, а статус выводится из совпадения имени.
+ * Зачем этот файл выглядит как «фейк», а не как честный обход рецептов мока:
+ * в mock-данных строки состава уже привязаны к продуктам (`ingredientId`), и
+ * поэтому «незнакомых названий» из них не получить вовсе — экран в демо-режиме
+ * был бы пустым, а e2e и ручная проверка не смогли бы увидеть ни карточку, ни
+ * кнопки. Реальный прогон по рецептам остаётся первым (он даёт честную
+ * автопривязку точных совпадений), а сверху добавляется демо-набор типичных
+ * расхождений каталогов — он и делает экран осмысленным.
  *
- * Зачем это нужно: без mock-паритета экран в демо-режиме был бы пустым, и e2e
- * не смогли бы проверить четыре действия карточки.
+ * Правила паритета с бэкендом:
+ *   • точное совпадение name_norm с продуктом → RESOLVED (автопривязка, как
+ *     ступень 1 IngredientMatcher);
+ *   • нечёткое совпадение выше порога → SUGGESTED + список `similar`;
+ *   • ничего не нашли → UNRESOLVED.
+ * Похожее НЕ применяется само — применяет только applyMockResolution.
  */
-
-export type ResolutionStatus = 'RESOLVED' | 'SUGGESTED' | 'UNRESOLVED';
-
-export interface ResolutionOccurrence {
-  recipeId: string;
-  recipeName: string;
-  raw: string;
-  amount: number;
-}
-
-export interface ResolutionItem {
-  nameNorm: string;
-  displayName: string;
-  occurrences: ResolutionOccurrence[];
-  usageCount: number;
-  status: ResolutionStatus;
-  suggestedIngredientId: string | null;
-  suggestedIngredientName: string | null;
-  suggestedUnit: string | null;
-  suggestedAmount: number | null;
-  confidence: number;
-  vagueness: string;
-}
-
-export interface ResolutionSummary {
-  total: number;
-  resolved: number;
-  suggested: number;
-  unresolved: number;
-  percentResolved: number;
-}
-
-export interface ResolutionReport {
-  summary: ResolutionSummary;
-  items: ResolutionItem[];
-}
 
 const norm = (s: string): string =>
   s.toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9\s-]/gi, ' ').replace(/\s+/g, ' ').trim();
 
+/** Порог нечёткого совпадения — как provision.resolution.fuzzy-threshold по умолчанию. */
+const FUZZY_THRESHOLD = 0.75;
+
 /** Кэш ручных решений в памяти мока: нормализованное имя → id продукта. */
 const manualMapping = new Map<string, string>();
 
+/** Сброс состояния мока между тестами. */
 export function resetMockResolution(): void {
   manualMapping.clear();
 }
 
 /**
- * Прогон разбора по всем рецептам мока.
- * Точное совпадение имени продукта → RESOLVED, иначе → UNRESOLVED.
+ * Демо-набор расхождений: так выглядят каталоги «как прислали из iiko/Excel».
+ *
+ * Порядок важен — именно в нём карточки попадут в отчёт. Названия подобраны
+ * так, чтобы покрыть все состояния экрана: есть и с несколькими написаниями,
+ * и «по вкусу», и без кандидатов, и с длинным названием (проверка переноса на
+ * 390 px), и с одинаковым началом у похожих («сахар» / «сахар-песок»).
  */
-export function buildResolutionReport(): ResolutionReport {
-  const byName = new Map<string, ResolutionOccurrence[]>();
+interface DemoGroup {
+  /** нормализованный ключ (совпадает с тем, что посчитал бы сервер) */
+  key: string;
+  /** показанное имя */
+  display: string;
+  /** исходные написания в рецептах */
+  raws: string[];
+  /** количество за приём и единица */
+  amount: number | null;
+  unit: string | null;
+  /** сколько приёмов этого блюда запланировано (походы) */
+  meals: number[];
+  /** vagueness как у IngredientPhraseParser */
+  vagueness?: 'NONE' | 'TO_TASTE' | 'FOR_PURPOSE' | 'RANGE';
+  /** префикс блюд, чтобы карточка ссылалась на реальные «Гречневая каша» и т.п. */
+  recipes: string[];
+}
 
+const DEMO: DemoGroup[] = [
+  {
+    key: 'крупа гречневая',
+    display: 'Крупа гречневая',
+    raws: ['Крупа гречневая', 'крупа гречневая ядрица', 'Гречка ядрица', 'крупа гречн.'],
+    amount: 150,
+    unit: 'г',
+    meals: [3, 2, 1, 1],
+    recipes: ['Гречневая каша с маслом', 'Гречка по-купечески'],
+  },
+  {
+    key: 'масло растительное рафинированное дезодорированное',
+    display: 'Масло растительное рафинированное дезодорированное',
+    raws: [
+      'Масло растительное рафинированное дезодорированное',
+      'масло раст. рафин. дезодор.',
+      'Масло подсолнечное рафинированное',
+    ],
+    amount: 30,
+    unit: 'мл',
+    meals: [2, 2, 1],
+    recipes: ['Гречка по-купечески', 'Овощи на пару'],
+  },
+  {
+    // «по вкусу»: такого продукта в справочнике нет и граммов в рецептах тоже —
+    // ровно случай, для которого заведена отдельная вкладка.
+    key: 'приправа универсальная',
+    display: 'Приправа универсальная',
+    raws: ['Приправа универсальная', 'приправа универс. по вкусу', 'Приправа — по вкусу'],
+    amount: null,
+    unit: null,
+    meals: [2, 1, 1],
+    vagueness: 'TO_TASTE',
+    recipes: ['Гречка по-купечески', 'Суп-пюре из тыквы'],
+  },
+  {
+    key: 'масло для жарки',
+    display: 'Масло для жарки',
+    raws: ['Масло для жарки', 'масло для обжарки'],
+    amount: null,
+    unit: null,
+    meals: [1, 1],
+    vagueness: 'FOR_PURPOSE',
+    recipes: ['Гречка по-купечески'],
+  },
+  {
+    key: 'трюфель черный',
+    display: 'Трюфель черный',
+    raws: ['Трюфель черный', 'трюфель чёрный консервированный'],
+    amount: 5,
+    unit: 'г',
+    meals: [1],
+    recipes: ['Ризотто с грибами'],
+  },
+  {
+    key: 'специи для плова узбекские',
+    display: 'Специи для плова узбекские',
+    raws: ['Специи для плова узбекские', 'приправа для плова узб.'],
+    amount: 5,
+    unit: 'г',
+    meals: [1, 1],
+    recipes: ['Плов с курицей'],
+  },
+  {
+    key: 'сыр твердый 45',
+    display: 'Сыр твердый 45%',
+    raws: ['Сыр твердый 45%', 'сыр твёрдый 45 %'],
+    amount: 40,
+    unit: 'г',
+    meals: [2],
+    recipes: ['Сырный суп'],
+  },
+];
+
+/** Сходство 1 − Левенштейн/длина — копия семантики IngredientMatcher.similarity. */
+function similarity(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const maxLen = Math.max(a.length, b.length);
+  if (!maxLen) return 1;
+  const prev = new Array<number>(b.length + 1);
+  const cur = new Array<number>(b.length + 1);
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= b.length; j++) prev[j] = cur[j];
+  }
+  return Math.max(0, 1 - prev[b.length] / maxLen);
+}
+
+/** Кандидаты: реальные продукты выше порога + предложение завести новый. */
+function candidatesFor(key: string): ResolutionCandidate[] {
+  const out: ResolutionCandidate[] = [];
+  for (const p of products as Ingredient[]) {
+    const score = similarity(key, norm(p.name));
+    if (score >= FUZZY_THRESHOLD) {
+      out.push({
+        id: p.id,
+        name: p.name,
+        unit: p.unit,
+        confidence: score,
+        grams: null,
+        unitLabel: p.unit,
+        usedInRecipes: null,
+      });
+    }
+  }
+  out.sort((a, b) => b.confidence - a.confidence);
+  // Своё предложение заводить новый продукт — всегда доступно и честно отделено
+  out.push({
+    id: null,
+    name: key,
+    unit: null,
+    confidence: 0,
+    grams: null,
+    isNew: true,
+  });
+  return out;
+}
+
+/** Строки состава из рецептов мока, у которых имя не совпадает с продуктом. */
+function collectFromRecipes(): Map<string, ResolutionOccurrence[]> {
+  const byName = new Map<string, ResolutionOccurrence[]>();
   for (const r of recipes as Recipe[]) {
-    for (const ri of r.ingredients ?? []) {
-      const ing = products.find((p: Ingredient) => String(p.id) === String(ri.ingredientId));
-      const rawName = ing?.name ?? `#${ri.ingredientId}`;
+    for (const ri of (r.ingredients ?? []) as RecipeIngredient[]) {
+      const ing = (products as Ingredient[]).find((p) => String(p.id) === String(ri.ingredientId));
+      const rawName = ing?.name ?? '';
       const key = norm(rawName);
       if (!key) continue;
       const list = byName.get(key) ?? [];
@@ -79,9 +208,44 @@ export function buildResolutionReport(): ResolutionReport {
         recipeName: r.name,
         raw: rawName,
         amount: Number(ri.amount) || 0,
+        unit: ing?.unit ?? null,
+        mealCount: 1,
       });
       byName.set(key, list);
     }
+  }
+  return byName;
+}
+
+/**
+ * Демо-строки: каждая группа раскладывается по блюдам, которых нет в моке
+ * рецептов, поэтому их имена берём из DEMO.recipes.
+ */
+function collectDemo(): Map<string, ResolutionOccurrence[]> {
+  const byName = new Map<string, ResolutionOccurrence[]>();
+  DEMO.forEach((g, gi) => {
+    const occ: ResolutionOccurrence[] = [];
+    g.raws.forEach((raw, i) => {
+      occ.push({
+        recipeId: `demo-${gi}-${i}`,
+        recipeName: g.recipes[i % g.recipes.length],
+        raw,
+        amount: g.amount,
+        unit: g.unit,
+        mealCount: g.meals[i % g.meals.length] ?? 1,
+        mealType: 'LUNCH',
+      });
+    });
+    byName.set(g.key, occ);
+  });
+  return byName;
+}
+
+/** Прогон разбора по рецептам мока + демо-набор расхождений. */
+export function buildResolutionReport(): ResolutionReport {
+  const byName = collectFromRecipes();
+  for (const [k, v] of collectDemo()) {
+    if (!byName.has(k)) byName.set(k, v);
   }
 
   const items: ResolutionItem[] = [];
@@ -91,44 +255,54 @@ export function buildResolutionReport(): ResolutionReport {
 
   for (const [key, occ] of byName) {
     const manual = manualMapping.get(key);
-    const product = manual
-      ? products.find((p: Ingredient) => String(p.id) === manual)
-      : products.find((p: Ingredient) => norm(p.name) === key);
+    const exact = (products as Ingredient[]).find((p) => norm(p.name) === key);
+    const demo = DEMO.find((g) => g.key === key);
+    const linked = manual
+      ? (products as Ingredient[]).find((p) => String(p.id) === manual) ?? null
+      : null;
+    const target = linked ?? exact ?? null;
+
+    const similar = candidatesFor(key);
+    const hasReal = similar.some((c) => !c.isNew);
 
     let status: ResolutionStatus;
-    if (product) {
+    if (target) {
       status = 'RESOLVED';
-      resolved++;
-    } else if (manual) {
-      status = 'UNRESOLVED';
-      unresolved++;
+      resolved += 1;
+    } else if (hasReal) {
+      status = 'SUGGESTED';
+      suggested += 1;
     } else {
       status = 'UNRESOLVED';
-      unresolved++;
+      unresolved += 1;
     }
 
+    const usages = new Set(occ.map((o) => o.recipeId));
     items.push({
       nameNorm: key,
-      displayName: occ[0].raw,
+      displayName: occ[0]?.raw ?? key,
+      variants: [...new Set(occ.map((o) => o.raw))],
       occurrences: occ,
-      usageCount: occ.length,
+      usageCount: usages.size,
       status,
-      suggestedIngredientId: product ? String(product.id) : null,
-      suggestedIngredientName: product ? product.name : null,
-      suggestedUnit: product ? String(product.unit) : null,
-      suggestedAmount: product ? occ[0].amount : null,
-      confidence: product ? 1 : 0,
-      vagueness: 'NONE',
+      suggestedIngredientId: target ? String(target.id) : null,
+      suggestedIngredientName: target ? target.name : null,
+      suggestedUnit: target ? String(target.unit) : null,
+      suggestedAmount: target ? occ[0]?.amount ?? null : null,
+      confidence: target ? 1 : (similar.find((c) => !c.isNew)?.confidence ?? 0),
+      vagueness: demo?.vagueness ?? 'NONE',
+      similar: target ? [] : similar,
     });
   }
 
   // как на бэкенде: сначала требующие человека, внутри — по частоте
   items.sort((a, b) => {
-    const rank = (s: ResolutionStatus) => (s === 'UNRESOLVED' ? 0 : s === 'SUGGESTED' ? 1 : 2);
+    const rank = (s: ResolutionStatus) =>
+      s === 'UNRESOLVED' ? 0 : s === 'SUGGESTED' ? 1 : 2;
     const d = rank(a.status) - rank(b.status);
     if (d !== 0) return d;
     if (b.usageCount !== a.usageCount) return b.usageCount - a.usageCount;
-    return a.displayName.localeCompare(b.displayName);
+    return a.displayName.localeCompare(b.displayName, 'ru');
   });
 
   const total = items.length;
@@ -144,9 +318,9 @@ export function buildResolutionReport(): ResolutionReport {
   };
 }
 
-/** Ручное связывание имени с продуктом (действие «выбрать продукт»). */
+/** Ручное связывание имени с продуктом (действие «связать» / «создать»). */
 export function applyMockResolution(externalName: string, nameNorm: string, ingredientId: string) {
-  const product = products.find((p: Ingredient) => String(p.id) === String(ingredientId));
+  const product = (products as Ingredient[]).find((p) => String(p.id) === String(ingredientId));
   if (!product) {
     throw mockError({
       status: 404,

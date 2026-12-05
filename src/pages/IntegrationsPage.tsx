@@ -24,6 +24,7 @@ import { api } from '../api/client';
 import { connectRosstat, disconnectRosstat, syncRosstatPrices } from '../api/integrations';
 import type { SyncRunResult } from '../api/integrations';
 import { errorDetail, errorStatus } from '../utils/apiError';
+import { pluralize } from '../utils/pluralize';
 import EmisSettingsTab, { formatFileSize, type IntegrationInfo } from '../components/EmisSettingsTab';
 import SyncLogsTab from '../components/SyncLogsTab';
 import CatalogImportTab from '../components/CatalogImportTab';
@@ -291,7 +292,13 @@ export default function IntegrationsPage() {
     setWatchedLogId(null);
     setSyncing(false);
     setUploading(false);
-    const counts = `создано: ${log.createdCount}, обновлено: ${log.updatedCount}, ошибок: ${log.errorCount}`;
+    // k410: каждое число с подписью — было «2», стало «создано записей: 2»
+    // (иначе непонятно, штук чего). Форма слова — pluralize из utils/text.
+    const recordWords: [string, string, string] = ['запись', 'записи', 'записей'];
+    const created = `${log.createdCount} ${pluralize(log.createdCount, recordWords)}`;
+    const updated = `${log.updatedCount} ${pluralize(log.updatedCount, recordWords)}`;
+    const errors = `${log.errorCount} ${pluralize(log.errorCount, ['ошибка', 'ошибки', 'ошибок'])}`;
+    const counts = `создано ${created}, обновлено ${updated}, ошибок ${errors}`;
     if (log.status === 'SUCCESS') {
       showSuccess(`Синхронизация цен завершена (${counts})`);
     } else if (log.status === 'PARTIAL') {

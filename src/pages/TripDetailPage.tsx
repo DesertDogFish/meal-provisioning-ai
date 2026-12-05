@@ -60,13 +60,21 @@ export default function TripDetailPage() {
     );
   }
 
+  // k201: «Поход не найден» — только когда данные РЕАЛЬНО не пришли. Раньше
+  // любая не-error загрузка без trip (после смены :id, пока идёт повторная
+  // загрузка) рисовала «Поход не найден» — страница «переставала открываться».
+  // Теперь пока данные грузятся, экран показывает спиннер, а не «не найден».
+  if ((!trip || !view) && !error && (loading || d.reloading)) {
+    return <PageLoader />;
+  }
+
   if (error || !trip || !view) {
     // navigation-п.4: у ошибки загрузки ОБЯЗАНА быть рабочая «Повторить»
     // (баг: мёртвая кнопка в error-state этапа ④ — PriceOverridesTab.tsx:446
     // до cleanup-п.5) и путь назад к списку походов.
     return (
       <div className="text-center py-12">
-        <p style={{ color: 'var(--fire)' }}>{error || 'Поход не найден'}</p>
+        <p style={{ color: 'var(--fire)' }}>{error || 'Не удалось открыть поход. Попробуйте ещё раз.'}</p>
         <div className="flex items-center justify-center gap-3 mt-4">
           <Button variant="primary" onClick={() => void d.loadData()} data-testid="trip-error-retry">Повторить</Button>
           <Button variant="ghost" onClick={() => navigate('/trips')}>← Назад к походам</Button>

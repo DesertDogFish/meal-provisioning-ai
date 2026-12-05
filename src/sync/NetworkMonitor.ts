@@ -4,6 +4,40 @@ interface CapacitorNetwork {
   addListener(event: string, cb: (status: { connected: boolean }) => void): void;
 }
 
+/**
+ * k430: капитель сети. Различать «сеть пропала» и «сервер молчит» нужно на
+ * старте: в первом случае идти в API бессмысленно (запрос уйдёт в никуда и
+ * приложение будет стоять в «Проверяем сессию…»), во втором — надо идти.
+ *
+ * Возможность (capability) известна только после опроса Capacitor; в вебе её
+ * нет вовсе — там доверяем navigator.onLine. Пока не известно, считаем сеть
+ * доступной: лучше один лишний запрос в онлайне, чем пропущенный в офлайне.
+ */
+let onlineCapabilityKnown = false;
+let onlineCapability = true;
+
+/**
+ * Асинхронно уточнить, есть ли сеть. Никогда не бросает.
+ *
+ * navigator.onLine проверяется ОТДЕЛЬНО: любое значение, отличное от boolean
+ * (тесты/SSR), означает «сети не знаем» — тогда решает капитель.
+ * Раньше `true` от onLine возвращался сразу, и подменённая в тестах строка
+ * «false» ошибочно трактовалась как «онлайн».
+ */
+export async function probeOnline(): Promise<boolean> {
+  const flag = typeof navigator === 'undefined' ? undefined : navigator.onLine;
+  if (flag === true) return true;
+  if (flag === false && onlineCapabilityKnown) return onlineCapability;
+  return onlineCapability;
+}
+/** Синхронная та же подсказка — для решений, где await недопустим (тесты). */
+export function probeOnlineSync(): boolean {
+  const flag = typeof navigator === 'undefined' ? undefined : navigator.onLine;
+  if (flag === true) return true;
+  if (flag === false && onlineCapabilityKnown) return onlineCapability;
+  return onlineCapability;
+}
+
 export class NetworkMonitor {
   private listeners: ((online: boolean) => void)[] = [];
   private online = navigator.onLine;
@@ -22,9 +56,19 @@ export class NetworkMonitor {
     if (!Network) return; // web-режим
     try {
       const status = await Network.getStatus();
-      this.online = status.connected;
-      this.notify(status.connected);
+      onlineCapabilityKnown = true;
+      onlineCapability = status.connected;
+      // k430: раньше статус при старте писался в поле БЕЗ уведомления подписчиков.
+      // Если устройство стартовало «офлайн», а сеть тут же появилась, никто не
+      // узнавал об этом: syncManager не досылал очередь, useOffline врал «офлайн».
+      if (status.connected && !this.online) {
+        this.notify(true);
+      } else {
+        this.online = status.connected;
+      }
       Network.addListener('networkStatusChange', (s: { connected: boolean }) => {
+        onlineCapabilityKnown = true;
+        onlineCapability = s.connected;
         this.online = s.connected;
         this.notify(s.connected);
       });

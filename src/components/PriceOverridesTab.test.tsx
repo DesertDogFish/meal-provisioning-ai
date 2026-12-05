@@ -33,7 +33,7 @@ const trip: Trip = {
 };
 const recipes: Recipe[] = [
   { id: 'r1', name: 'Каша', mealType: 'BREAKFAST', baseServings: 2, ingredients: [
-    { ingredientId: 'i1', amount: 1, ingredient: { id: 'i1', name: 'Гречка', unit: 'KG', category: 'Крупы' } },
+    { ingredientId: 'i1', amount: 1, ingredient: { id: 'i1', name: 'Гречка', unit: 'KG' } },
   ] },
 ];
 const prices: Price[] = [

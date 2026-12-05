@@ -6,6 +6,8 @@ import { ru } from 'date-fns/locale';
 // KB-32 (UX-осмотр 31.10, п.3): единый контракт текста поля — пользователь
 // видит/набирает ДД.ММ.ГГГГ, форма и API хранят ISO YYYY-MM-DD.
 import { parseDateInput, formatDateInput, isCompleteDateText, DATE_INPUT_PATTERN } from '../utils/dateInput';
+// k274: на телефоне календарь рендерим ИНЛАЙН — тот же порог, что у остальной мобилки.
+import { useIsMobile } from './FilterSheet';
 import './DatePicker.css';
 
 export interface DatePickerProps {
@@ -305,6 +307,16 @@ export function DatePicker({
   // ФАЗА 13: text-инпут не имеет браузерного пикера — попапером управляем сами
   // (клик по полю/иконке открывает, кликOutside/выбор даты закрывают).
   const [pickerOpen, setPickerOpen] = React.useState(false);
+  /**
+   * k274: на телефоне (≤767px) календарь выдавливало за модалку. Поппер
+   * позиционируется по полю (в строке цены поле — 170px справа), на 390px
+   * он уезжает за правый край листа — заголовок «декабрь 2026» обрезан.
+   * Поэтому на мобилке рендерим react-datepicker с `inline`: календарь
+   * встаёт в поток прямо под полем и шире контейнера стать не может.
+   * Десктоп не трогаем — там поппер (placement 'bottom-end'), а если у
+   * края не влезает, react-datepicker сам его разворачивает.
+   */
+  const isMobile = useIsMobile();
 
   const handleChange = (date: Date | string | number | null) => {
     // '' — явная очистка поля (текстовое поле отдаёт пустую строку).
@@ -344,12 +356,25 @@ export function DatePicker({
     'aria-describedby': describedBy,
   };
 
+  // k274: мобильный инлайн — свой «холдер» календаря, а не поппер. Класс
+  // .dp-inline держит блок в потоке (DatePicker.css) и не даёт ему вылезти.
+  // calendarClassName react-datepicker передаёт сюда как className — его тоже
+  // отдаём на <div>, иначе календарь в инлайне терял бы тему .dark-calendar.
+  const inlineHolder = isMobile
+    ? ({ children, className }: { children?: React.ReactNode; className?: string }) => (
+      <div className={`dp-inline dark-calendar${className ? ` ${className}` : ''}`} data-testid="dp-inline-calendar">
+        {children}
+      </div>
+    )
+    : undefined;
+
   return (
     <ReactDatePicker
       selected={selected}
       onChange={handleChange}
       onInputClick={() => { if (!disabled) setPickerOpen(true); }}
-      open={pickerOpen}
+      // Инлайн-календарь всегда виден: управлять признаком «открыт» не нужно.
+      {...(isMobile ? { inline: true } : { open: pickerOpen })}
       onFocus={() => setPickerOpen(true)}
       onClickOutside={() => setPickerOpen(false)}
       {...undocumentedPickerProps}
@@ -360,12 +385,17 @@ export function DatePicker({
       maxDate={maxDate}
       disabled={disabled}
       showPopperArrow={false}
+      // k274: на десктопе якорь к правому краю поля — в строке цены календарь
+      // растёт влево от даты и не вылезает за лист модалки.
+      popperPlacement={isMobile ? undefined : 'bottom-end'}
+      popperContainer={undefined}
       id={id}
       aria-label={placeholder ?? DATE_INPUT_PATTERN}
       calendarClassName="dark-calendar"
       className="date-picker-input dp-text-input"
       wrapperClassName="w-full date-picker-wrapper"
       customInput={<NativeInput {...inputProps} />}
+      {...(inlineHolder ? { calendarContainer: inlineHolder } : {})}
     />
   );
 }

@@ -1,0 +1,565 @@
+/* ============================================================
+   Экран «Разобрать» (/resolution).
+   Задача экрана — свести незнакомые названия ингредиентов к продуктам
+   справочника. Отсюда правила вёрстки: карточка читается сверху вниз
+   (что за название → сколько от него зависит → что сделать), а на телефоне
+   всё в одну колонку и тач-таргеты не меньше 44×44 (DESIGN_MIGRATION §11).
+
+   Почему отдельный файл, а не инлайн-стили: экран целиком новый, и его
+   правила не должны расползаться по общим компонентам.
+   ============================================================ */
+
+.resolution-page {
+  /* Тач-таргет по WCAG 2.5.5; одна переменная на все кнопки экрана. */
+  --res-touch: 44px;
+}
+
+.resolution-body {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--sp-4, 16px) var(--sp-4, 16px) var(--sp-8, 32px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4, 16px);
+  /* min-width: 0 — иначе длинное слово внутри (название из каталога пишут
+     слитно, без пробелов) растягивает flex-колонку и даёт горизонтальный скролл. */
+  min-width: 0;
+}
+
+/* ---------- сводка ---------- */
+
+.resolution-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4, 16px);
+  padding: var(--sp-4, 16px);
+  border-radius: var(--r-lg, 14px);
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+}
+
+.resolution-summary__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resolution-summary__percent {
+  font-family: var(--font-display, inherit);
+  font-size: clamp(28px, 7vw, 40px);
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--text-1);
+}
+
+.resolution-summary__caption {
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.resolution-summary__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2, 8px) var(--sp-4, 16px);
+  margin: 0;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.resolution-summary__grid > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2, 8px);
+  min-width: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+.resolution-summary__grid dt {
+  font-size: 13px;
+  color: var(--text-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.resolution-summary__grid dd {
+  margin: 0;
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- вкладки ---------- */
+
+.resolution-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2, 8px);
+  min-width: 0;
+}
+
+.resolution-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2, 8px);
+  /* Не border-box-ловушка: высота ровно 44, кнопка не «прыгает» при смене состояния. */
+  min-height: var(--res-touch);
+  min-width: var(--res-touch);
+  padding: 0 var(--sp-3, 12px);
+  border-radius: var(--r-pill, 999px);
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font: 700 14px/1 var(--font-body, inherit);
+  cursor: pointer;
+  /* Длинная подпись не выталкивает соседние вкладки за край — переносится внутри кнопки. */
+  white-space: normal;
+  text-align: left;
+}
+
+.resolution-tab:hover { filter: brightness(1.06); }
+.resolution-tab:focus-visible { outline: 2px solid var(--amber-500); outline-offset: 2px; }
+
+.resolution-tab.is-active {
+  background: var(--grad-brand, var(--amber-500));
+  color: var(--on-fire, #1a1206);
+  border-color: transparent;
+}
+
+.resolution-tab__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--r-pill, 999px);
+  background: color-mix(in srgb, var(--text-1) 12%, transparent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.resolution-tab.is-active .resolution-tab__count {
+  background: color-mix(in srgb, var(--on-fire, #000) 18%, transparent);
+}
+
+.resolution-tabs__hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- список и карточка ---------- */
+
+.resolution-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3, 12px);
+  min-width: 0;
+}
+
+.resolution-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3, 12px);
+  padding: var(--sp-4, 16px);
+  border-radius: var(--r-lg, 14px);
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  /* Ключ к «длинные названия переносятся, а не висят за краем». */
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.resolution-card[data-status='DEFERRED'] {
+  opacity: .82;
+  border-style: dashed;
+}
+
+.resolution-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-2, 8px);
+  min-width: 0;
+}
+
+.resolution-card__name {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: clamp(18px, 4.6vw, 22px);
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--text-1);
+  /* Название каталога бывает 60+ символов — переносим по словам, а слово без
+     пробелов (артикул) рвём anywhere, иначе оно вылезет за карточку. */
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.resolution-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1, 4px);
+  flex: none;
+}
+
+.resolution-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--r-pill, 999px);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: var(--bg-3);
+  color: var(--text-2);
+}
+
+.resolution-badge--taste {
+  background: color-mix(in srgb, var(--wave-400, #6cf) 20%, transparent);
+  color: var(--wave-300, #9df);
+}
+
+.resolution-badge--deferred {
+  background: color-mix(in srgb, var(--amber-500) 18%, transparent);
+  color: var(--amber-500);
+}
+
+.resolution-card__stats {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.resolution-card__variants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2, 8px);
+  min-width: 0;
+}
+
+.resolution-card__variants-label {
+  font-size: 12px;
+  color: var(--text-3, var(--text-2));
+}
+
+.resolution-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1, 4px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.resolution-chip {
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: var(--r-sm, 6px);
+  border: 1px dashed var(--line-strong, var(--line));
+  font-size: 12px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.resolution-card__hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+  padding-left: var(--sp-3, 12px);
+  border-left: 3px solid color-mix(in srgb, var(--amber-500) 55%, transparent);
+  overflow-wrap: anywhere;
+}
+
+/* «Похожие продукты»: отдельный блок, потому что это НЕ задача — это совет. */
+.resolution-similar {
+  padding: var(--sp-3, 12px);
+  border-radius: var(--r-md, 10px);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+
+.resolution-similar__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-1);
+}
+
+.resolution-similar__note {
+  margin: 0 0 var(--sp-2, 8px);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.resolution-similar__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2, 8px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.resolution-similar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2, 8px);
+  min-width: 0;
+}
+
+.resolution-similar__name {
+  flex: 1 1 140px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.resolution-similar__conf {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+/* Кнопка «Связать с …» — сама цель тапа, не меньше 44 в высоту
+   (button, а не .btn: классы у <Button> хешированы, см. комментарий выше). */
+.resolution-similar__row > button {
+  min-height: var(--res-touch);
+  /* На узком экране кнопка занимает всю строку — иначе её длинная подпись
+     с названием продукта сожмётся в «Связать с…» и наедет на процент. */
+  flex: 1 1 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+@media (min-width: 768px) {
+  .resolution-similar__row > button { flex: 0 0 auto; }
+}
+
+/* ---------- действия карточки ---------- */
+
+.resolution-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2, 8px);
+  min-width: 0;
+}
+
+/* ВАЖНО про селектор: <Button> — CSS-Modules-компонент, его классы хешированы
+   (_btn_xfosm_1, _soft_xfosm_41), и глобального .btn в DOM НЕТ (buttons.css
+   описывает другой, эталонный .btn из design-pack). Замер 05.12.2026 это и
+   показал: правило .resolution-card__actions .btn не срабатывало ни на одной
+   кнопке, кнопки были 41px. Поэтому цепляемся за КОНТЕЙНЕР — это устойчиво к
+   хешам и к смене компонента кнопки. */
+.resolution-card__actions {
+  min-width: 0;
+}
+
+.resolution-card__actions > button {
+  min-height: var(--res-touch);
+  /* basis 100% → на телефоне ровно один столбец кнопок, без наездов друг на друга */
+  flex: 1 1 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+@media (min-width: 640px) {
+  .resolution-card__actions > button { flex: 0 1 auto; }
+}
+
+.resolution-card__toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--res-touch);
+  padding: 0 var(--sp-2, 8px);
+  border: 0;
+  border-radius: var(--r-sm, 6px);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.resolution-card__toggle svg { transition: transform var(--t-fast, .15s) var(--ease, ease); }
+.resolution-card__toggle svg.is-open { transform: rotate(180deg); }
+.resolution-card__toggle:focus-visible { outline: 2px solid var(--amber-500); outline-offset: 2px; }
+
+.resolution-card__occurrences {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--text-2);
+  min-width: 0;
+}
+
+.resolution-card__occurrences li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2, 8px);
+  min-width: 0;
+}
+
+.resolution-card__occurrence-recipe { color: var(--text-1); font-weight: 600; overflow-wrap: anywhere; }
+.resolution-card__occurrence-raw { overflow-wrap: anywhere; }
+
+.resolution-card__new {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- поиск продукта ---------- */
+
+.resolution-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2, 8px);
+  padding-top: var(--sp-3, 12px);
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.resolution-picker__input {
+  width: 100%;
+  min-height: var(--res-touch);
+  padding: 0 var(--sp-3, 12px);
+  border-radius: var(--r-md, 10px);
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: 16px; /* 16px — iOS не зумит страницу на фокусе поля */
+}
+
+.resolution-picker__input:focus-visible { outline: 2px solid var(--amber-500); outline-offset: 1px; }
+
+.resolution-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.resolution-picker__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2, 8px);
+  width: 100%;
+  min-height: var(--res-touch);
+  padding: 6px var(--sp-3, 12px);
+  border: 0;
+  border-radius: var(--r-md, 10px);
+  background: transparent;
+  color: var(--text-1);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.resolution-picker__option:hover { background: var(--bg-2); }
+.resolution-picker__option:focus-visible { outline: 2px solid var(--amber-500); outline-offset: -2px; }
+.resolution-picker__name { min-width: 0; overflow-wrap: anywhere; }
+.resolution-picker__unit { flex: none; font-size: 12px; color: var(--text-2); }
+.resolution-picker__empty { padding: var(--sp-2, 8px) var(--sp-3, 12px); font-size: 14px; color: var(--text-2); }
+
+/* ---------- пустые состояния ---------- */
+
+.resolution-empty,
+.resolution-tab-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3, 12px);
+  padding: var(--sp-6, 24px) var(--sp-4, 16px);
+  border-radius: var(--r-lg, 14px);
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  text-align: center;
+  color: var(--text-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.resolution-empty__icon { color: var(--success, var(--wave-400)); }
+.resolution-empty__title,
+.resolution-tab-empty__title {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-1);
+}
+
+.resolution-empty__text { margin: 0; font-size: 14px; line-height: 1.5; max-width: 52ch; }
+.resolution-tab-empty p { margin: 0; font-size: 14px; line-height: 1.5; max-width: 52ch; }
+
+.resolution-empty button,
+.resolution-tab-empty button {
+  min-height: var(--res-touch);
+  white-space: normal;
+}
+
+/* ---------- телефон ---------- */
+
+/* На 390 px всё в одну колонку: карточка шире экрана читается хуже, а
+   боковые отступы съедают и без того узкое место для длинных названий. */
+@media (max-width: 639px) {
+  .resolution-body {
+    padding-left: var(--sp-3, 12px);
+    padding-right: var(--sp-3, 12px);
+    gap: var(--sp-3, 12px);
+  }
+
+  .resolution-summary {
+    padding: var(--sp-3, 12px);
+    gap: var(--sp-3, 12px);
+  }
+
+  .resolution-summary__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .resolution-card { padding: var(--sp-3, 12px); }
+
+  .resolution-tab { flex: 1 1 auto; justify-content: space-between; }
+}
+
+/* Очень узкий экран (кебаб-меню, 320): подписи не должны давить счётчик. */
+@media (max-width: 380px) {
+  .resolution-tab__label { overflow-wrap: anywhere; }
+  .resolution-card__actions > button { font-size: 14px; }
+}

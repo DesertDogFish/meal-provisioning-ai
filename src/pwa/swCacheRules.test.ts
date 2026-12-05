@@ -1,20 +1,15 @@
 import { describe, it, expect } from 'vitest';
 
-import {
-  API_CACHE_NAME,
-  CACHE_NAME,
-  isBypassed,
-  isCacheableApiRequest,
-  isStaleCache,
-} from './swCacheRules';
+import { swCacheRules } from './swCacheRules';
 
 /**
- * Задача offline-first-mobile, подзадача 7.
+ * Задача offline-first-mobile, подзадача 7 (+ 05.12.2026: API — один namespace).
  *
  * Почему это важно тестировать: «этап 3.1» в offline-sync.md был ПОМЕЧЕН
- * сделанным, а по факту `isBypassed` резал весь `/api/` — то есть офлайн не
+ * сделанным, а по факту isBypassed резал весь /api/ — то есть офлайн не
  * работал, и никто этого не видел, потому что проверки не было.
  */
+const { API_CACHE_NAME, CACHE_NAME, isBypassed, isCacheableApiRequest, isStaleCache } = swCacheRules;
 const ORIGIN = 'https://app.local';
 
 /** Собрать фейковый request. */
@@ -101,24 +96,41 @@ describe('isBypassed — мимо воркера', () => {
 });
 
 describe('версии кэшей', () => {
-  it('новый кэш оболочки — v2', () => {
-    expect(CACHE_NAME).toBe('providant-shell-v2');
+  it('префикс кэша оболочки — v3 (поднят вместе с precache, 05.12.2026)', () => {
+    expect(CACHE_NAME).toBe('providant-shell-v3');
   });
 
   it('API-кэш отдельный от оболочки', () => {
     expect(API_CACHE_NAME).not.toBe(CACHE_NAME);
   });
 
-  it('старый в1 считается устаревшим и будет удалён', () => {
-    expect(isStaleCache('providant-shell-v1')).toBe(true);
+  it('старые кэши оболочки (v3 с другим хэшем) считаются устаревшими и будут удалены', () => {
+    const current = CACHE_NAME + '-0123abcd-l3';
+    expect(isStaleCache(CACHE_NAME + '-ffffffff-l3', current)).toBe(true);
+    expect(isStaleCache(CACHE_NAME + '-0123abcd-l3')).toBe(true);
   });
 
-  it('текущие кэши не удаляются', () => {
+  it('текущий кэш оболочки не удаляется (воркер всегда передаёт его имя)', () => {
+    const current = CACHE_NAME + '-0123abcd-l3';
+    expect(isStaleCache(current, current)).toBe(false);
     expect(isStaleCache(CACHE_NAME)).toBe(false);
+  });
+
+  it('кэши старых версий (v1/v2) — не нашего префикса и не удаляются чужим правилом', () => {
+    // Их удаляет activate прошлой версии; правило v3 их не трогает, чтобы не
+    // сносить кэши соседнего приложения на том же origin.
+    expect(isStaleCache('providant-shell-v1', CACHE_NAME + '-a-l3')).toBe(false);
+    expect(isStaleCache('providant-shell-v2', CACHE_NAME + '-a-l3')).toBe(false);
+  });
+
+  it('API-кэш не удаляется никогда (справочные данные переживают деплой)', () => {
     expect(isStaleCache(API_CACHE_NAME)).toBe(false);
+    expect(isStaleCache(API_CACHE_NAME, CACHE_NAME + '-ffffff-l3')).toBe(false);
   });
 
   it('чужие кэши не трогаем', () => {
     expect(isStaleCache('some-other-app')).toBe(false);
+    expect(isStaleCache('providant-api-v0')).toBe(false);
   });
 });
+

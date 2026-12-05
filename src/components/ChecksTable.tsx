@@ -71,9 +71,12 @@ export function ChecksTable(props: ChecksTableProps) {
           <colgroup>
             {/* Владелец 07.11.2026: колонка-галка «исключить из расчёта» удалена. */}
             <col />
-            <col style={{ width: 84 }} />
-            <col style={{ width: 120 }} />
-            <col style={{ width: 150 }} />
+            <col style={{ width: 174 }} />
+            <col style={{ width: 184 }} />
+            {/* 210: «Взяли» (input 64 + юнит + рамки) и «Стоимость ₽»
+                (степпер 44+44+74 + зазоры = 134) — 44×44 тач-цели не влезали
+                в 120/150 и выпирали в соседнюю колонку. */}
+            <col style={{ width: 210 }} />
           </colgroup>
           <thead>
             <tr style={{ borderBottom: '1px solid var(--border)' }}>

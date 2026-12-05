@@ -2,6 +2,7 @@ import Dexie, { Table } from 'dexie';
 
 import type {
   ChecklistActualRow,
+  CompositionCacheRow,
   ChecklistBoughtRow,
   DirtyFlagRow,
   LocalProduct,
@@ -26,6 +27,9 @@ export class ProvisionDB extends Dexie {
 
   // Задача offline-first-mobile (v3): состояние синхронизации каталога.
   meta!: Table<MetaRow, string>;
+
+  /** k388 (v4): запомненный снимок состава приёма — чтобы правка офлайн не пропала. */
+  compositionCache!: Table<CompositionCacheRow, string>;
 
   constructor() {
     super('ProvisionDB');
@@ -59,6 +63,15 @@ export class ProvisionDB extends Dexie {
     // Щадящая миграция: v3 не трогает таблицы v1/v2 — данные не теряются.
     this.version(3).stores({
       meta: 'key',
+    });
+    // k388: снимок состава приёма (офлайн-правки). Щадящая миграция: v4 не
+    // трогает таблицы v1–v3 — данные каталога и «взято» не теряются.
+    //
+    // Зачем хранить снимок, если правка и так в syncQueue: очередь хранит ТЕЛО
+    // PUT (id и состав), а модалке нужен ответ целиком — имена, единицы,
+    // ккал. Без снимка офлайн-ввод было бы нечем показать.
+    this.version(4).stores({
+      compositionCache: 'tripId',
     });
   }
 }

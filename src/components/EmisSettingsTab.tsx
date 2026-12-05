@@ -92,7 +92,10 @@ export function EmisSettingsTab(props: EmisSettingsTabProps) {
                 портал для расчёта меню не нужен. Привязка продукта к позиции ЕМИСС
                 настраивается в редакторе продукта ({' '}
                 {/* navigation-п.7: текст-инструкция → ссылка */}
-                <Link to="/products" style={{ color: 'var(--w1)' }} data-testid="link-products">«Продукты»</Link>
+                {/* k348: ссылка внутри абзаца была 19px высотой (аудит k199) —
+                    .tap-target добавляет невидимую зону 44×44 на телефоне;
+                    текст абзаца и aria не меняются. */}
+                <Link to="/products" className="tap-target" style={{ color: 'var(--w1)' }} data-testid="link-products">«Продукты»</Link>
                 {' '}→ «Источник цены»).
               </p>
               <p className="text-sm mt-2" style={{ color: 'var(--amber-300, var(--text))' }}>

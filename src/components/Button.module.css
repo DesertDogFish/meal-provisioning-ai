@@ -16,6 +16,18 @@
               background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
 }
 
+/* k348: на телефоне любая кнопка Button — не меньше 44×44 (палец, а не мышка).
+   Размер задаём здесь, а не в mobile-shell.css: CSS-модуль решает
+   специфичность сам, и правило не зависит от порядка импорта глобальных
+   файлов. min-* не перебивает заданные width/height — поэтому у
+   .icon-btn ниже переопределены оба размера. */
+@media (max-width: 767px) {
+  .btn {
+    min-height: var(--touch-target, 44px);
+    min-width: var(--touch-target, 44px);
+  }
+}
+
 /* UX-фикс (список 25.10): без сдвига на hover/active — только «загорание»; рамка по краю */
 .btn:hover { filter: brightness(1.05); }
 .btn:active { filter: brightness(0.97); }
@@ -34,16 +46,25 @@
 .sm { padding: var(--sp-2) var(--sp-3); font-size: 14px; }
 
 /* Fix-7 (п.2/5): иконочная кнопка — квадрат со стороной текущей высоты,
-   без текста (доступность — aria-label/title). «Создать …» — справа в шапках. */
-.iconOnly {
+   без текста (доступность — aria-label/title). «Создать …» — справа в шапках.
+   k348: класс назван по смыслу (.icon-btn), а не camelCase-пропсом — по нему
+   mobile-shell.css на телефоне поднимает размер до 44px, не трогая десктоп. */
+.icon-btn {
   padding: 0;
   width: var(--h-control, 36px);
   height: var(--h-control, 36px);
   flex: none;
 }
-.iconOnly.sm {
+.icon-btn.sm {
   width: calc(var(--h-control, 36px) - 6px);
   height: calc(var(--h-control, 36px) - 6px);
+}
+@media (max-width: 767px) {
+  .icon-btn,
+  .icon-btn.sm {
+    width: var(--touch-target, 44px);
+    height: var(--touch-target, 44px);
+  }
 }
 
 .spin {

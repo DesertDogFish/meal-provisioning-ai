@@ -18,6 +18,11 @@
 .checkline__toggle {
   display: block;
   flex: 1;
+  /* Замер 390 (05.12.2026): кнопка 283px при 332px места в строке —
+     auto-ширина по тексту названия. flex-basis: auto + min-width: 0 —
+     кнопка занимает строку до бейджа количества. width: 100% здесь НЕ
+     работает: при flex-basis:0 ширина контента перебивает её. */
+  flex-basis: auto;
   min-width: 0;
   padding: 0;
   border: 0;

@@ -39,8 +39,15 @@ const login = async (page: import('@playwright/test').Page) => {
   await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 15_000 });
 };
 
-const dexie = (page: import('@playwright/test').Page, script: string) =>
-  page.evaluate(script);
+/**
+ * Выполнить скрипт в странице. Тип результата задаёт вызывающий: Playwright
+ * типизирует `page.evaluate(string)` как `unknown`, и без явного type-аргумента
+ * `tsc -p tsconfig.e2e.json` падал на `result.queued`/данных с ошибкой TS18046.
+ * Сценарии ниже возвращают литералы с известной формой, поэтому тип пишется
+ * на месте вызова.
+ */
+const dexie = <T = unknown>(page: import('@playwright/test').Page, script: string): Promise<T> =>
+  page.evaluate(script) as Promise<T>;
 
 test.describe('Offline-first: состояние и досылка', () => {
   test('OF-1 офлайн честно сообщается пользователю', async ({ page, context }) => {
@@ -78,7 +85,7 @@ test.describe('Offline-first: состояние и досылка', () => {
       })()
     `);
 
-    const result = await dexie(page, `
+    const result = await dexie<{ queued: number; action?: string; status?: string }>(page, `
       (async () => {
         const { db } = await import('/src/db/indexedDb.ts');
         const queued = (await db.syncQueue.toArray()).filter(i => i.entityId === 'e2e-offline-1');
@@ -103,7 +110,7 @@ test.describe('Offline-first: состояние и досылка', () => {
 
     await context.setOffline(true);
 
-    const info = await dexie(page, `
+    const info = await dexie<{ recipes: number; products: number }>(page, `
       (async () => {
         const { db } = await import('/src/db/indexedDb.ts');
         return { recipes: await db.recipes.count(), products: await db.products.count() };

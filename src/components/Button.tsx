@@ -31,7 +31,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(({
   return (
     <button
       ref={ref}
-      className={[styles['btn'], styles[variant], size === 'sm' ? styles.sm : '', iconOnly ? styles.iconOnly : '', className].filter(Boolean).join(' ')}
+      className={[styles['btn'], styles[variant], size === 'sm' ? styles.sm : '', iconOnly ? styles['icon-btn'] : '', className].filter(Boolean).join(' ')}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       style={style}

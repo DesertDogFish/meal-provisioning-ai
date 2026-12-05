@@ -30,7 +30,9 @@ const trip: Trip = {
 };
 const recipes: Recipe[] = [
   { id: 'r1', name: 'Каша', mealType: 'BREAKFAST', baseServings: 2, ingredients: [
-    { ingredientId: 'i1', amount: 1, ingredient: { id: 'i1', name: 'Гречка', unit: 'KG', category: 'Крупы' } },
+    // Категория продукта в Recipes.ingredient НЕ живёт (тип: id/name/unit).
+    // Источник категории для чеков — справочник `products` (см. productsFor ниже).
+    { ingredientId: 'i1', amount: 1, ingredient: { id: 'i1', name: 'Гречка', unit: 'KG' } },
   ] },
 ];
 const prices: Price[] = [

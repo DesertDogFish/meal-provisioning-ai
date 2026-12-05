@@ -29,7 +29,7 @@ const trip: Trip = {
 
 const recipes: Recipe[] = [
   { id: 'r1', name: 'Компот', mealType: 'DINNER', baseServings: 2, ingredients: [
-    { ingredientId: 'i1', amount: 6.53, ingredient: { id: 'i1', name: 'Молоко', unit: 'L', category: 'Молочка' } },
+    { ingredientId: 'i1', amount: 6.53, ingredient: { id: 'i1', name: 'Молоко', unit: 'L' } },
   ] },
 ];
 

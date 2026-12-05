@@ -116,6 +116,17 @@ export function checklistRowKey(row: { ingredientId: string; needed: number }): 
   return `${row.ingredientId}@${Math.round(row.needed * 1000)}`;
 }
 
+/**
+ * k201: id позиции из ключа отметки «взято» (`<id>@<нужно>`). Раньше его брали
+ * через `key.split('@')[0]` — id товара с «@» в названии (созданный из свободного
+ * текста «сахар@цена») обрезался, и цена чека/очистка уходили не той позиции.
+ */
+export function ingredientKeyOf(key: string): string {
+  const s = String(key);
+  const idx = s.lastIndexOf('@');
+  return idx > 0 ? s.slice(0, idx) : s;
+}
+
 /** Все ключи чеклиста — для прогресса «Взято N из M» и массовой отметки. */
 export function collectChecklistKeys(groups: ChecklistGroup[]): string[] {
   return groups.flatMap(g => g.rows.map(checklistRowKey));

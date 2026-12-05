@@ -12,6 +12,8 @@ import { NumberField } from './NumberField';
 import CustomSelect from './CustomSelect';
 import { DatePicker } from './DatePicker';
 import { EmisLinkPicker } from './EmisLinkPicker';
+// k274: тот же порог мобилки, что у DatePicker (≤767px) — строка цены в колонку.
+import { useIsMobile } from './FilterSheet';
 import { Button } from './Button';
 import { errorDetail, toApiError } from '../utils/apiError';
 
@@ -50,6 +52,61 @@ export interface ProductFormModalProps {
 
 const normalizeProduct = (p?: ProductFormModalProduct | null) => p ?? null;
 
+/** Короткие месяцы для подписей под барами (без date-fns — ряд бывает и вне русской локали). */
+const SHORT_MONTHS = ['янв.', 'февр.', 'мар.', 'апр.', 'мая', 'июн.', 'июл.', 'авг.', 'сент.', 'окт.', 'нояб.', 'дек.'];
+
+interface PricePoint {
+  /** Год и месяц периода ЕМИСС (1–12) */
+  year: number;
+  month: number;
+  /** Цена, ₽ (нормализованное число) */
+  price: number;
+}
+
+/**
+ * k286: ряд цен ЕМИСС из GET /admin/emis/products/{code}/prices → точки с валидным
+ * периодом и ценой, по возрастанию периода. Строки без периода или без цены
+ * отбрасываем: бар без координат на графике всё равно ничего не говорит.
+ * Поля терпимы к формату бэкенда: periodYear/periodMonth есть, дата может
+ * прийти в effectiveFrom — тогда берём её год и месяц.
+ */
+function toPricePoints(series: unknown[]): PricePoint[] {
+  const points: PricePoint[] = series.reduce<PricePoint[]>((acc, raw) => {
+    const item = (raw ?? {}) as Record<string, unknown>;
+    const price = Number(item.price);
+    if (!Number.isFinite(price) || price <= 0) return acc;
+    const from = typeof item.effectiveFrom === 'string' ? item.effectiveFrom.slice(0, 10) : '';
+    const year = Number(item.periodYear ?? from.slice(0, 4));
+    const month = Number(item.periodMonth ?? from.slice(5, 7));
+    if (!Number.isInteger(year) || year < 1900 || !Number.isInteger(month) || month < 1 || month > 12) return acc;
+    acc.push({ year, month, price });
+    return acc;
+  }, []);
+  return points.sort((a, b) => (a.year - b.year) || (a.month - b.month));
+}
+
+/** «за кг/л/шт/уп» — единица формы словами (то же склонение, что в подписи поля цены). */
+const unitWord = (unit: UnitOfMeasure): string =>
+  unit === 'KG' ? 'за кг' : unit === 'L' ? 'за л' : unit === 'PCS' ? 'за шт' : 'за уп';
+
+/** «100,00 ₽» — деньги показываем так же, как в EmisLinkPicker. */
+const formatPrice = (v: number): string => v.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** «янв. 2026 — мар. 2026»; если всё в одном месяце — только он. */
+function describePricePeriod(points: PricePoint[]): string {
+  if (points.length === 0) return '';
+  const label = (p: PricePoint) => `${SHORT_MONTHS[p.month - 1]} ${p.year}`;
+  const first = label(points[0]);
+  const last = label(points[points.length - 1]);
+  return first === last ? first : `${first} — ${last}`;
+}
+
+/** Текст для пустого графика: сколько есть и какая цена. */
+function describePricePoints(points: PricePoint[]): string {
+  if (points.length === 0) return 'цен в копии пока нет';
+  return `${describePricePeriod(points)}, ${formatPrice(points[points.length - 1].price)} ₽`;
+}
+
 export default function ProductFormModal(props: ProductFormModalProps) {
   const {
     product,
@@ -69,6 +126,7 @@ export default function ProductFormModal(props: ProductFormModalProps) {
   const priceMap = priceByIngredient ?? prices ?? {};
 
   const { showError, showSuccess } = useToast();
+  const isMobile = useIsMobile();
 
   const [formName, setFormName] = useState(editing?.name ?? '');
   const [formCategory, setFormCategory] = useState<string>(editing?.categoryId != null ? String(editing.categoryId) : '');
@@ -161,6 +219,13 @@ export default function ProductFormModal(props: ProductFormModalProps) {
     return (editing?.currentPrice?.value ?? null);
   }, [formPrice, editing]);
 
+  // k286: нормализованный ряд цен и максимум для высоты баров (ноль его не роняет).
+  // Держим ПОСЛЕ useState/useEffect выше: второй рендер (open=false → return null
+  // → снова те же хуки) обязан видеть те же useState, иначе падает с
+  // «Cannot access … before initialization».
+  const priceHistory = useMemo(() => toPricePoints(emisPriceSeries), [emisPriceSeries]);
+  const maxPrice = useMemo(() => Math.max(...priceHistory.map(p => p.price), 1), [priceHistory]);
+
   if (open === false) return null;
 
   const handleClose = () => {
@@ -237,6 +302,17 @@ export default function ProductFormModal(props: ProductFormModalProps) {
       }
     }
   };
+
+  // k284: одно условие — одна причина. Порядок = порядок полей: название →
+  // категория → жёсткий дубль (тогда кнопка тоже недоступна).
+  const saveBlockedReason = !formName
+    ? 'Укажите название'
+    : !formCategory
+      ? 'Выберите категорию'
+      : duplicateWarning?.type === 'hard'
+        ? 'Продукт уже есть в справочнике — выберите категорию-другого?'
+        : null;
+  const saveDisabled = saveBlockedReason !== null;
 
   return (
     <Modal onClose={handleClose}>
@@ -375,16 +451,55 @@ export default function ProductFormModal(props: ProductFormModalProps) {
             }}
           />
 
-          {emisPriceSeries.length > 0 && (
-            <div className="mt-2" data-testid="emis-price-chart">
-              <p className="text-xs mb-1" style={{ color: 'var(--muted)' }}>История цены ЕМИСС (по месяцам)</p>
-              <svg width="100%" height="80" viewBox={`0 0 ${Math.max(emisPriceSeries.length, 1)} 80`} preserveAspectRatio="none">
-                {emisPriceSeries.map((p, i) => {
-                  const max = Math.max(...emisPriceSeries.map(x => Number(x.price) || 0), 1);
-                  const h = ((Number(p.price) || 0) / max) * 70;
-                  return <rect key={i} x={i} y={80 - h} width={0.8} height={h} fill="var(--wave-300)" />;
+          {/* k286: раньше здесь был голый <svg> из <rect> без осей и подписей —
+              владелец видел «четыре пустых бирюзовых квадрата». Теперь это
+              мини-бары с ценой над каждым и коротким месяцем под ним, с ролью
+              img и словесным описанием диапазона для скринридера. Меньше двух
+              точек — графика нет вовсе (бары из одной колонки ничего не значат). */}
+          {priceHistory.length === 1 && (
+            <p className="text-xs mt-2" style={{ color: 'var(--muted)' }} data-testid="emis-price-history-empty">
+              История появится после 2 синхронизаций: сейчас в копии ЕМИСС одна цена — {describePricePoints(priceHistory)}.
+            </p>
+          )}
+          {priceHistory.length >= 2 && (
+            /* role="img" — на корне блока: скринридер читает ОДНО описание графика
+               (диапазон, период, единицу), а не набор цифр из баров. Сами бары
+               помечены aria-hidden — их значения уже есть в подписи. */
+            <div
+              className="mt-2"
+              data-testid="emis-price-chart"
+              role="img"
+              aria-label={`История цены ЕМИСС: за период ${describePricePeriod(priceHistory)} цена изменилась с ${formatPrice(priceHistory[0].price)} до ${formatPrice(priceHistory[priceHistory.length - 1].price)} ₽, ${unitWord(formUnit)}`}
+            >
+              <p className="text-xs mb-1" style={{ color: 'var(--muted)' }} aria-hidden="true">История цены ЕМИСС (по месяцам)</p>
+              <div className="emis-hist" aria-hidden="true">
+                {priceHistory.map((p, i) => {
+                  const h = Math.max(Math.round((p.price / maxPrice) * 100), 4);
+                  const edge = i === 0 || i === priceHistory.length - 1;
+                  return (
+                    <div
+                      // Ключ — период: он уникален в ряду по месяцам (индекс ушёл бы в React при пересортировке).
+                      key={`${p.year}-${p.month}`}
+                      className={`emis-hist__bar${edge ? ' emis-hist__bar--edge' : ''}`}
+                      data-testid="emis-price-bar"
+                      aria-hidden="true"
+                    >
+                      <span className="keep-num emis-hist__value" data-testid="emis-price-bar-value">
+                        {formatPrice(p.price)}&nbsp;₽
+                      </span>
+                      <span className="emis-hist__track">
+                        <span className="emis-hist__fill" style={{ height: `${h}%` }} />
+                      </span>
+                      <span className="emis-hist__month" data-testid="emis-price-bar-month">
+                        {SHORT_MONTHS[p.month - 1] ?? ''}
+                      </span>
+                    </div>
+                  );
                 })}
-              </svg>
+              </div>
+              <p className="text-xs mt-1" style={{ color: 'var(--muted)' }} aria-hidden="true">
+                {describePricePeriod(priceHistory)} · подсвечены первая и последняя цена
+              </p>
             </div>
           )}
 
@@ -394,7 +509,11 @@ export default function ProductFormModal(props: ProductFormModalProps) {
                 ? `Цена, ₽ за ${formUnit === 'KG' ? 'кг' : formUnit === 'L' ? 'л' : formUnit === 'PCS' ? 'шт' : 'уп'}${priceMap[String(editing.id)] != null ? ` (сейчас ${priceMap[String(editing.id)]})` : ' (сейчас не задана)'}`
                 : `Цена при создании, ₽ за ${formUnit === 'KG' ? 'кг' : formUnit === 'L' ? 'л' : formUnit === 'PCS' ? 'шт' : 'уп'} (опционально)`}
             </label>
-            <div className="flex gap-2">
+            {/* k274: на телефоне (≤767px) цена и дата — в колонку. В одной строке
+                дате доставалось 170px, и её календарь выдавливало за лист;
+                колонкой дата занимает всю ширину, а календарь из DatePicker
+                выходит инлайн (см. useIsMobile там же). */}
+            <div className={isMobile ? 'flex flex-col gap-2' : 'flex gap-2'} data-testid="price-row">
               <input
                 type="text"
                 inputMode="decimal"
@@ -405,7 +524,7 @@ export default function ProductFormModal(props: ProductFormModalProps) {
                 className="flex-1 px-3 py-2 rounded-lg outline-none"
                 style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)' }}
               />
-              <div style={{ width: 170 }}>
+              <div style={{ width: isMobile ? '100%' : 170 }} data-testid="price-date">
                 <DatePicker
                   value={formPriceDate || null}
                   onChange={setFormPriceDate}
@@ -419,9 +538,34 @@ export default function ProductFormModal(props: ProductFormModalProps) {
           </div>
         </div>
 
-        <div className="flex gap-3 mt-6">
+        {/* k284: кнопка «Сохранить» приглушена — рядом причина, ПОЧЕМУ её нельзя
+            нажать (раньше владелец видел только серую кнопку). Класс .modal-foot
+            держит подвал листа: на ≤767px он static и идёт последним — кнопки
+            доступны после прокрутки листа до конца (см. modals-popups.css). */}
+        <div className="modal-foot flex items-center gap-3 mt-6">
           <Button variant="ghost" size="sm" onClick={handleClose}>Отмена</Button>
-          <Button variant="primary" size="sm" onClick={handleSave} disabled={!formName || !formCategory || duplicateWarning?.type === 'hard'} aria-label="Сохранить продукт">Сохранить</Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={handleSave}
+            disabled={saveDisabled}
+            aria-label="Сохранить продукт"
+            aria-describedby={saveBlockedReason ? 'product-save-blocked-reason' : undefined}
+          >
+            Сохранить
+          </Button>
+          {/* Причина недоступности — визуально рядом с кнопкой и голосом скринридера
+              (aria-describedby у кнопки). Кнопка активна — причины нет и span нет. */}
+          {saveBlockedReason && (
+            <span
+              id="product-save-blocked-reason"
+              className="text-xs"
+              data-testid="save-blocked-reason"
+              style={{ color: 'var(--muted)' }}
+            >
+              {saveBlockedReason}
+            </span>
+          )}
         </div>
       </div>
     </Modal>

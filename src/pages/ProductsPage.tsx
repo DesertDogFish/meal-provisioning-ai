@@ -16,6 +16,7 @@ import { recipesWord, productsWord, categoriesWord } from '../utils/text';
 import { Button } from '../components/Button';
 import PageLoader from '../components/PageLoader';
 import { errorDetail } from '../utils/apiError';
+import { readLocalProducts } from '../offline/localProducts';
 type Product = ProductRow;
 
 /**
@@ -46,6 +47,55 @@ interface ProductPayloadRow {
 interface ProductPagePayload {
   content: ProductPayloadRow[];
   totalElements?: number;
+}
+
+/**
+ * Задача B (канбан k318, родитель k307 «офлайн на всех экранах»): маппинг вынесен
+ * из loadData в чистую функцию — тот же код теперь обслуживает и сеть, и
+ * локальный каталог из IndexedDB (src/offline/localProducts.ts), а тестируется
+ * отдельно, без рендера страницы.
+ *
+ * Поведение — бит в бит прежнее: бэкенд отдаёт Spring Page (список в content),
+ * mock — обычный массив; category у бэкенда — объект {name}, id — число.
+ */
+export function toProductRows(
+  productsData: ProductPagePayload | ProductPayloadRow[] | null | undefined
+): ProductRow[] {
+  const rawList: ProductPayloadRow[] = Array.isArray(productsData)
+    ? productsData
+    : (productsData?.content ?? []);
+
+  // FIX: маппинг ProductResponse (бэкенд) -> ProductRow (фронтенд):
+  // category у бэкенда — объект {name}, id — число, а не строка.
+  // bindingStatus больше не приходит с бэкенда: «привязан» = выбран источник цены
+  // (emis_code), поэтому выводим его из привязки к ЕМИСС.
+  return rawList.map(p => {
+    // Разбираем вложенную категорию бэкенда и НЕ тащим её дальше: в
+    // ProductRow.category — строка (имя), а не объект.
+    const { category: nestedCategory, ...rest } = p;
+    return {
+      ...rest,
+      id: String(p.id),
+      category: p.categoryName ?? nestedCategory?.name ?? '',
+      categoryName: p.categoryName ?? nestedCategory?.name ?? '',
+      categoryId: p.categoryId != null
+        ? String(p.categoryId)
+        : (nestedCategory?.id != null ? String(nestedCategory.id) : undefined),
+      bindingStatus: p.bindingStatus ?? (p.emisCode ? 'BOUND' : 'UNBOUND'),
+      // usageRecipes обязателен в ProductRow: 0 означает «не используется»,
+      // и от него зависит, можно ли удалить продукт.
+      usageRecipes: p.usageRecipes ?? 0,
+    };
+  });
+}
+
+/**
+ * Категории справочника для фильтра, когда от сервера их получить не удалось
+ * (офлайн): уникальные имена категорий самих продуктов. Оборот — прежний.
+ */
+function categoriesFromProducts(list: ProductRow[]): ProductCategory[] {
+  return Array.from(new Set(list.map(p => p.categoryName).filter(Boolean)))
+    .map((name, idx) => ({ id: name, name, slug: '', sortOrder: idx } as ProductCategory));
 }
 
 export default function ProductsPage() {
@@ -95,40 +145,29 @@ export default function ProductsPage() {
       setPriceByIngredient(pmap);
 
       // FIX: бэкенд (/api/v1/admin/products) возвращает Spring Page (список в content),
-      // mock-сервер — обычный массив. Нормализуем оба варианта.
-      const rawList: ProductPayloadRow[] = Array.isArray(productsData)
-        ? productsData
-        : (productsData?.content ?? []);
-
-      // FIX: маппинг ProductResponse (бэкенд) -> ProductRow (фронтенд):
-      // category у бэкенда — объект {name}, id — число, а не строка.
-      // bindingStatus больше не приходит с бэкенда: «привязан» = выбран источник цены
-      // (emis_code), поэтому выводим его из привязки к ЕМИСС.
-      setProducts(
-        rawList.map(p => {
-          // Разбираем вложенную категорию бэкенда и НЕ тащим её дальше: в
-          // ProductRow.category — строка (имя), а не объект.
-          const { category: nestedCategory, ...rest } = p;
-          return {
-            ...rest,
-            id: String(p.id),
-            category: p.categoryName ?? nestedCategory?.name ?? '',
-            categoryName: p.categoryName ?? nestedCategory?.name ?? '',
-            categoryId: p.categoryId != null
-              ? String(p.categoryId)
-              : (nestedCategory?.id != null ? String(nestedCategory.id) : undefined),
-            bindingStatus: p.bindingStatus ?? (p.emisCode ? 'BOUND' : 'UNBOUND'),
-            // usageRecipes обязателен в ProductRow: 0 означает «не используется»,
-            // и от него зависит, можно ли удалить продукт.
-            usageRecipes: p.usageRecipes ?? 0,
-          };
-        })
-      );
+      // mock-сервер — обычный массив. Нормализуем оба варианта — в toProductRows.
+      setProducts(toProductRows(productsData));
       setCategories(categoriesData);
     } catch (err) {
-      console.error('Failed to load data:', err);
-      setError('Не удалось загрузить данные');
-      showError('Ошибка загрузки данных');
+      // Задача B (k318): сеть недоступна — но каталог уже лежит в IndexedDB
+      // (src/offline/catalogSync.ts). Показываем его, а не «Не удалось загрузить
+      // данные»: офлайн-экран не должен быть мёртвым.
+      console.warn('Сеть недоступна, читаем локальный каталог продуктов:', err);
+      const localRows = toProductRows(await readLocalProducts());
+      if (localRows.length > 0) {
+        setProducts(localRows);
+        // categories из успешной загрузки (если была) не трогаем; если пусто —
+        // берём уникальные категории локальных строк, иначе фильтр будет пуст.
+        setCategories(prev => (prev.length > 0 ? prev : categoriesFromProducts(localRows)));
+        // Цены офлайн не грузились: пустая карта честнее «цен нет».
+        setPriceByIngredient({});
+        setError(null);
+      } else {
+        // Локального каталога нет — прежнее поведение без изменений.
+        console.error('Failed to load data:', err);
+        setError('Не удалось загрузить данные');
+        showError('Ошибка загрузки данных');
+      }
     } finally {
       setLoading(false);
     }

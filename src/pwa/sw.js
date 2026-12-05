@@ -1,116 +1,197 @@
 /* ============================================================
-   Провиант · service worker (BL-28, offline-first-mobile п.7)
-   Офлайн-слой поверх локальных данных:
-   - оболочка (HTML/статика) — как раньше;
-   - СПРАВОЧНЫЕ GET (`/api/v1/recipes`, продукты, категории, каталог) —
-     network-first с фолбэком из кэша: при офлайне приложение показывает
-     каталог, а не пустые списки;
-   - мутации и авторизация — всегда в сеть, никогда из кэша.
+   Провиант · service worker.
 
-   Стратегии:
-   - навигация (HTML)  — network-first, при офлайне — оболочка из кэша;
-   - статика сборки    — stale-while-revalidate;
-   - справочные API    — network-first, при офлайне — кэш;
-   - походы и действия — не кэшируются: у них свои правила (Dexie).
+   ЭТО ТОНКАЯ ОБЁРТКА: стратегии и правила API — в ./swStrategies.js и
+   ./swCacheRules.js (единственный источник правды, покрытый юнит-тестами).
+   Воркер классический (не module): сборка (vite.config.js) вставляет оба
+   модуля текстом на место блока ###PWA_FACTORY_START/END###, а `export ` перед
+   объявлениями снимает. Поэтому ни `import`, ни `export { … }` здесь нет —
+   на них воркер падает с «ServiceWorker script evaluation failed».
 
-   Версия кэша поднимается при изменении логики — старые чистятся в activate.
-   Правила «что кэшируем» живут в ./swCacheRules.js и покрыты тестами:
-   без этого «этап 3.1» был помечен сделанным, а по факту резал весь /api/.
+   Что делает воркер:
+   - install: поштучно (Promise.allSettled) кладёт в кэш список из
+     precache-manifest.json (чанк, CSS, шрифты, иконки, манифест) — сбой одного
+     файла не мешает остальным и не держит установку;
+   - activate: удаляет старые кэши оболочки, claim клиентов;
+   - fetch: навигация — network-first + кэшированный index.html (любой путь,
+     включая никогда не открытый), статика — stale-while-revalidate,
+     справочные API — network-first, остальное — мимо воркера.
    ============================================================ */
 
-/* ============================================================
-   ВАЖНО: правила встроены ИНЛАЙН, а не импортированы из swCacheRules.js.
-   Причина, найденная прогоном: vite.config.js копирует этот файл в dist/sw.js
-   БЕЗ обработки, а main.tsx регистрирует его как обычный (не module) worker.
-    в классическом service worker — синтаксическая ошибка, воркер не
-   стартует, и офлайн сломан целиком. Юнит-тесты этого не ловят: они
-   импортируют модуль напрямую.
+/* ###PWA_FACTORY_START### */
+/* Заполняется сборкой (vite.config.js): swCacheRules.js + swStrategies.js. */
+/* ###PWA_FACTORY_END### */
 
-   Логика дублирует swCacheRules.js, и это ОСОЗНАННЫЙ дубль: там — источник
-   правил с тестами (18 проверок), здесь — исполняемая копия для воркера.
-   При изменении правил править ОБА места; тест swCacheRules.test.ts
-   фиксирует поведение.
-   ============================================================ */
-const CACHE_NAME = "providant-shell-v2";
-const API_CACHE_NAME = "providant-api-v1";
+/* global STRATEGIES -- объявляется блоком ###PWA_FACTORY_START/END### (сборка вставляет вызов фабрики). */
+// Стратегии и правила собраны фабрикой: один namespace на всё.
+const PRECACHE_MANIFEST_URL = '/precache-manifest.json';
 
-const CACHEABLE_API_PREFIXES = [
-  "/api/v1/recipes",
-  "/api/v1/admin/ingredients",
-  "/api/v1/admin/products",
-  "/api/v1/product-categories",
-  "/api/v1/prices",
-  "/api/v1/catalog",
-];
-const NEVER_CACHE_PREFIXES = ["/api/v1/auth", "/auth/"];
+/** Список оболочки без манифеста (сеть недоступна): фиксированные файлы. */
+const SHELL_URLS = STRATEGIES.sanitizePrecacheList(STRATEGIES.SHELL_BASE_URLS);
 
-function isCacheableApiRequest(req, selfOrigin) {
-  if (req.method !== "GET") return false;
-  let url;
-  try { url = new URL(req.url); } catch { return false; }
-  if (url.origin !== selfOrigin) return false;
-  for (const never of NEVER_CACHE_PREFIXES) {
-    if (url.pathname.startsWith(never)) return false;
-  }
-  return CACHEABLE_API_PREFIXES.some((p) => url.pathname.startsWith(p));
-}
+/**
+ * Имя кэша оболочки: считается от списка precache (манифест сначала пробуем).
+ *
+ * Второй дефект 05.12.2026: имя не константа. Манифест испускается в тех же
+ * generateBundle, что и sw.js, поэтому браузер видит новую сборку раньше, чем
+ * сервер кладёт манифест на диск, и install мог прочитать список прошлой
+ * сборки. Оболочка писалась под имя от одного списка, а активация считала
+ * «текущим» имя от другого и сносила кэш как чужой (isStaleCache — по
+ * префиксу): офлайн-перезагрузка снова упиралась в boot-лоадер. Теперь имя
+ * одно — от фактически записанного списка.
+ */
+let shellCacheName = STRATEGIES.shellCacheName(SHELL_URLS);
 
-function isBypassed(url, request, selfOrigin) {
-  if (request.method !== "GET") return true;
-  if (url.origin !== selfOrigin) return true;
-  if (url.pathname === "/sw.js") return true;
-  for (const never of NEVER_CACHE_PREFIXES) {
-    if (url.pathname.startsWith(never)) return true;
-  }
-  if (isCacheableApiRequest(
-    { method: request.method, url: request.url, origin: url.origin }, selfOrigin)) {
-    return false;
-  }
-  if (url.pathname.startsWith("/api/")) return true;
-  return false;
-}
-
+/** Правило удаления старых кэшей передаём с именем текущего (оно с хэшем). */
 function isStaleCache(name) {
-  return name.startsWith("providant-") &&
-    name !== CACHE_NAME && name !== API_CACHE_NAME;
+  return STRATEGIES.isStaleCache(name, shellCacheName, STRATEGIES.SHELL_CACHE_PREFIX, STRATEGIES.API_CACHE_NAME);
 }
 
-const CACHE = CACHE_NAME;
-const API_CACHE = API_CACHE_NAME;
-const OFFLINE_URL = "/";
+const openCache = (name) => caches.open(name);
 
-/** Оболочка: без неё офлайн-запуск не имеет смысла. */
-const APP_SHELL = [
-  OFFLINE_URL,
-  "/manifest.json",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/icons/icon-512-maskable.png",
-  "/icons/apple-touch-icon.png",
-];
+/**
+ * Поштучный precache без собственного fetch воркера.
+ *
+ * Почему не fetch() из воркера (проверено прогоном 05.12.2026): запросы,
+ * которые воркер делает САМ во время установки, Chromium после активации
+ * обрывает с net::ERR_FAILED у следующих навигаций — приложение не
+ * загружалось вовсе («вечный boot-лоадер»), а КАЖДЫЙ fetch со страницы падал.
+ * cache.addAll(cache.add) идёт через обработку запросов клиентом браузера и
+ * такого побочного эффекта не даёт.
+ *
+ * Почему allSettled, а не addAll: один недоступный файл (иконка, шрифт, манифест
+ * сервера без SPA-фолбэка) не должен отменять установку — главный чанк и CSS
+ * обязаны попасть в кэш, иначе офлайн-перезагрузка упирается в boot-лоадер.
+ */
+async function addToCacheEach(cache, urls) {
+  const results = await Promise.allSettled(
+    urls.map((url) => cache
+      // Свежая копия с сервера, а не из HTTP-кэша браузера.
+      .add(new Request(url, { cache: 'reload' }))
+      .then((response) => {
+        if (response && response.status === 206) throw new Error('range response');
+      })),
+  );
+  return results.map((result, index) => (result.status === 'fulfilled'
+    ? { url: urls[index], ok: true }
+    : {
+      url: urls[index],
+      ok: false,
+      reason: String((result.reason && result.reason.message) || result.reason),
+    }));
+}
 
-self.addEventListener("install", (event) => {
+/**
+ * Список precache из манифеста сборки. Кэш оболочки при этом переносится под
+ * имя, посчитанное от фактического списка: иначе кэш и его имя разъезжались бы.
+ */
+async function loadPrecache() {
+  let urls = SHELL_URLS;
+  try {
+    // Проверка content-type: SPA-фолбэк сервера отвечает 200 + index.html,
+    // и без неё воркер «читал» бы манифест из HTML.
+    const response = await fetch(PRECACHE_MANIFEST_URL, { cache: 'no-store' });
+    const type = response.headers.get('content-type') || '';
+    if (response.ok && type.includes('json')) {
+      const manifest = await response.json();
+      const fromManifest = STRATEGIES.sanitizePrecacheList(manifest && manifest.urls);
+      if (fromManifest.length) urls = fromManifest;
+    }
+  } catch {
+    // манифеста нет — работаем фиксированным списком
+  }
+  return { urls, cacheName: STRATEGIES.shellCacheName(urls) };
+}
+
+self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
-      const cache = await caches.open(CACHE);
-      // Каждый файл отдельно: отсутствие иконки не должно валить установку.
-      await Promise.all(APP_SHELL.map((url) => cache.add(url).catch(() => {})));
+      const { urls, cacheName } = await loadPrecache();
+      shellCacheName = cacheName;
+      const cache = await openCache(cacheName);
+      const results = await addToCacheEach(cache, urls);
+      const failed = STRATEGIES.failedPrecacheEntries(results);
+      if (failed.length) {
+        console.warn('[sw] precache: не закэшированы', failed.map((f) => f.url + ' (' + f.reason + ')'));
+      }
+      // Активация сразу после precache: воркер начинает обслуживать страницы
+      // уже с полным кэшем оболочки (фоновое обновление статики не гоняется
+      // параллельно с самой установкой).
       await self.skipWaiting();
-    })()
+    })(),
   );
 });
 
-self.addEventListener("activate", (event) => {
+self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const names = await caches.keys();
-      await Promise.all(names.filter(isStaleCache).map((n) => caches.delete(n)));
+      // Себя не удаляем никогда: имя текущего кэша могло не совпасть с тем, что
+      // посчитает isStaleCache (активация посреди смены списка precache) —
+      // тогда офлайн оставался бы с пустым кэшем.
+      await Promise.all(names.filter((name) => name !== shellCacheName && isStaleCache(name))
+        .map((name) => caches.delete(name)));
       await self.clients.claim();
-    })()
+    })(),
   );
 });
 
-self.addEventListener("fetch", (event) => {
+/**
+ * Cache-first для статики и справочных API: кэш — мгновенный ответ, сеть —
+ * только для того, чего в кэше нет (первая загрузка, файл вне precache).
+ *
+ * Без фонового обновления: оболочка версионирована хэшем сборки в имени кэша
+ * (stale-while-revalidate писал бы те же immutable-файлы в тот же кэш без
+ * выгоды), а ответ из сети, попадая в ответ воркера, ломал следующие
+ * навигации Chromium (см. комментарий в обработчике).
+ *
+ * Исключение — сами документы (mode === 'navigate'). Случайно попавший в
+ * кэш оболочки документ (кэш не различает «сеть» и «страница» по типу
+ * ответа) потом подменяет ответ любой навигации — в том числе офлайн-фолбэк,
+ * который берёт index.html именно из этой записи, — и страница навсегда
+ * остаётся на boot-лоадере. Документы обслуживает только ветка навигации.
+ */
+async function cacheFirst(request, cacheName) {
+  if (request.mode === 'navigate') return fetch(request);
+  const cache = await openCache(cacheName);
+  const cached = await cache.match(request, { ignoreSearch: true });
+  if (cached) return cached;
+  return serveAny(cache, request);
+}
+
+/**
+ * Ответ из кэша ЛЮБЫМ подходящим ответом (без строгого Vary-матча), а сеть —
+ * после.
+ *
+ * Почему не cache.match(request): браузер ищет в Cache API по ключу с учётом
+ * Vary, а precache делает cache.add(new Request(url, { cache: 'reload' })), и по
+ * правилам Cache API ответ на reload НЕ отдаётся строгим match на обычный
+ * запрос с тем же Vary — caches.match возвращает undefined. Проверено прогоном
+ * (scripts/repro-sw): в кэше 47 записей, caches.match из страницы на все чанки
+ * из index.html — 11 из 12 (favicon MISS), а при офлайн-перезагрузке КАЖДЫЙ
+ * чанк, CSS и шрифт падал с net::ERR_FAILED: ответ воркера отклонялся в
+ * «не ok», и Chromium помечал его как ошибку сети.
+ *
+ * Поэтому после строгого match идём по записям кэша и сравниваем URL, а из
+ * подходящих ответов предпочитаем те, что НЕ построены на reload-запросе
+ * (их отдаём последними, как замену). Ответ кэша не зависит от сети — он не
+ * попадает под отказы Chromium, которые ловились для сетевых ответов.
+ */
+async function serveAny(cache, request) {
+  const wanted = new URL(request.url).pathname;
+  let fallback = null;
+  for (const entry of await cache.keys()) {
+    if (new URL(entry.url).pathname !== wanted) continue;
+    const candidate = await cache.match(entry);
+    if (!candidate) continue;
+    if (entry.cache !== 'reload') return candidate;
+    if (!fallback) fallback = candidate;
+  }
+  if (fallback) return fallback;
+  return fetch(request);
+}
+
+self.addEventListener('fetch', (event) => {
   const request = event.request;
   let url;
   try {
@@ -119,65 +200,47 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Справочные API: сеть в приоритете, при офлайне — кэш.
-  if (isCacheableApiRequest(
-    { method: request.method, url: request.url, origin: url.origin },
-    self.location.origin
-  )) {
-    event.respondWith(networkFirstApi(request));
+  const strategy = STRATEGIES.strategyFor(
+    url,
+    { method: request.method, url: request.url, mode: request.mode },
+    self.location.origin,
+    STRATEGIES.isCacheableApiRequest,
+    STRATEGIES.isBypassed,
+  );
+
+  if (strategy === 'bypass') return;
+
+  // Статика и справочные API — cache-first. Почему не network-first и не
+  // stale-while-revalidate (проверено прогоном 05.12.2026): любой ответ
+  // воркера, построенный на сетевом запросе, Chromium при следующей
+  // навигации обрывает с net::ERR_FAILED — сначала у чанков и CSS, затем и у
+  // самих fetch приложения (вход показывал «Нет связи с сервером»). Решение,
+  // которое работает: отвечаем сразу из кэша оболочки, а сеть — только для
+  // того, чего в кэше нет.
+  if (strategy === 'api') {
+    event.respondWith(cacheFirst(request, STRATEGIES.API_CACHE_NAME));
     return;
   }
 
-  if (isBypassed(url, { method: request.method, url: request.url }, self.location.origin)) return;
-
-  // Навигация: сеть в приоритете (свежий index.html → актуальные чанки),
-  // офлайн — отдаём оболочку, SPA-роутер сам разберёт путь.
-  if (request.mode === "navigate") {
-    event.respondWith(networkFirstShell(request));
+  if (strategy === 'navigation') {
+    event.respondWith(
+      (async () => {
+        const response = await STRATEGIES.networkFirstNavigation(request, {
+          fetchFn: fetch,
+          openCache,
+          cacheName: shellCacheName,
+          fallbackUrl: STRATEGIES.OFFLINE_FALLBACK_URL,
+        });
+        if (response) return response;
+        return new Response(
+          'Приложение ещё не закэшировано — откройте его один раз онлайн.',
+          { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } },
+        );
+      })(),
+    );
     return;
   }
 
-  // Статика сборки: мгновенный ответ из кэша + фоновое обновление.
-  event.respondWith(staleWhileRevalidate(request));
+  event.respondWith(cacheFirst(request, shellCacheName));
 });
 
-async function networkFirstApi(request) {
-  const cache = await caches.open(API_CACHE);
-  try {
-    const response = await fetch(request);
-    // Кэшируем только удачные ответы: 500/401 не должны стать «офлайн-данными».
-    if (response.ok) {
-      cache.put(request, response.clone());
-    }
-    return response;
-  } catch (err) {
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    throw err;
-  }
-}
-
-async function networkFirstShell(request) {
-  try {
-    return await fetch(request);
-  } catch (err) {
-    const cache = await caches.open(CACHE);
-    const cached = await cache.match(OFFLINE_URL);
-    if (cached) return cached;
-    throw err;
-  }
-}
-
-async function staleWhileRevalidate(request) {
-  const cache = await caches.open(CACHE);
-  const cached = await cache.match(request);
-  const network = fetch(request)
-    .then((response) => {
-      if (response.ok) cache.put(request, response.clone());
-      return response;
-    })
-    .catch(() => null);
-  const result = cached || (await network);
-  if (result) return result;
-  throw new Error("offline and not cached");
-}

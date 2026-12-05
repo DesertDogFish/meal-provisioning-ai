@@ -1,0 +1,423 @@
+import { db } from '../db/indexedDb';
+import { syncQueue } from '../sync/SyncQueue';
+import {
+  COMPOSITION_OFFLINE_MEAL,
+  compositionOfflineEntityId,
+} from '../sync/SyncManager';
+import type {
+  CompositionItem,
+  CompositionPutRequest,
+  CompositionResponse,
+  CompositionSubstitution,
+} from '../api/client';
+import { toApiError } from '../utils/apiError';
+
+/**
+ * k388 (05.12.2026): состав приёма без сети — не терять ввод, писать в ту же очередь.
+ *
+ * <b>Что было.</b> `useMealCompositionModal` на неотвечающем сервере висел в
+ * «Загрузка…» (у fetch нет своего лимита), а `putMealComposition` офлайн просто
+ * бросал: правка жила только в стейте модули и умирала при закрытии — ни в
+ * очередь, ни на сервер.
+ *
+ * <b>Канал записи — прежний.</b> Тот же `PUT /trips/{t}/meals/{m}/composition` с
+ * тем же телом (`CompositionPutRequest`), но через `syncQueue` — единственный
+ * канал офлайн-записи (см. SyncQueue.ts). Элемент очереди: entityType
+ * `composition`, entityId `{tripId}/{mealId}`, payload — тело PUT. Досылает
+ * существующий `SyncManager` (адрес — в его `SYNC_ROUTES`).
+ *
+ * <b>Склейка правок приёма.</b> PUT composition — полный ЖЕЛАЕМЫЙ состав
+ * (атомарный диф-коммит), а не инкремент. Пять правок подряд без сети — пять
+ * снимков одного и того же; дослать нужно только последний, иначе старый
+ * снимок откатил бы новый. Повторная правка того же приёма заменяет элемент.
+ *
+ * <b>Пометка на ПОХОД, а не на приём.</b> Ответ composition считает ВСЕ правки
+ * похода: правка соседнего приёма офлайн меняет цифры и здесь. Если сервер жив,
+ * он вернёт снимок БЕЗ этой правки — и она тихо откатилась бы в UI, хотя
+ * досылка в очереди. Поэтому, пока у похода есть недосланные правки состава,
+ * ответ сервера применяется поверх запомненного снимка как база, а локальные
+ * правки ложатся поверх (`overlayComposition`).
+ *
+ * Снимок живёт в Dexie: переживает перезагрузку страницы и закрытие модули.
+ */
+
+/** Снимок состава похода; индекс `{tripId}/*` — ответ похода «после правок». */
+type CompositionSnapshot = Record<string, CompositionResponse>;
+
+const snapKey = (tripId: string, mealId: string) => `${tripId}/${mealId}`;
+
+/**
+ * Сколько ждать сервер в офлайн-ветке записи. Экспортирована: тест ставит её
+ * меньше без таймаутов реального времени.
+ */
+export const COMPOSITION_WRITE_TIMEOUT_MS = 8000;
+
+async function readCache(tripId: string): Promise<CompositionSnapshot> {
+  try {
+    const row = await db.compositionCache.get(tripId);
+    return (row?.snapshot as CompositionSnapshot | undefined) ?? {};
+  } catch {
+    return {}; // IndexedDB недоступна (приватный режим) — работаем без снимка
+  }
+}
+
+async function writeCache(tripId: string, snapshot: CompositionSnapshot): Promise<void> {
+  try {
+    await db.compositionCache.put({ tripId, snapshot: { ...snapshot } });
+  } catch {
+    /* Dexie недоступна: правка уже в очереди, UI живёт в памяти */
+  }
+}
+
+function touch(tripId: string) {
+  try {
+    window.dispatchEvent(new CustomEvent('provision-composition-changed', { detail: { tripId } }));
+  } catch {
+    /* не в браузере — молча */
+  }
+}
+
+/** Запомнить снимок приёма (серверный ответ или локальная правка). */
+export async function rememberComposition(
+  tripId: string,
+  mealId: string,
+  response: CompositionResponse,
+): Promise<void> {
+  const snapshot = await readCache(tripId);
+  await writeCache(tripId, {
+    ...snapshot,
+    [snapKey(tripId, mealId)]: response,
+    [COMPOSITION_OFFLINE_MEAL]: snapshot[COMPOSITION_OFFLINE_MEAL] ?? response,
+  });
+}
+
+/** Запомненный снимок похода. */
+export async function loadCompositionSnapshotMap(tripId: string): Promise<CompositionSnapshot> {
+  return readCache(tripId);
+}
+
+/** Снимок одного приёма, если он был запомнен. */
+export async function loadCompositionSnapshot(
+  tripId: string,
+  mealId: string,
+): Promise<CompositionResponse | null> {
+  return (await readCache(tripId))[snapKey(tripId, mealId)] ?? null;
+}
+
+/**
+ * Есть ли у похода недосланные правки состава.
+ *
+ * Источник истины — очередь, а не снимок: правка попадает в очередь ИМЕННО
+ * как офлайн-запись, и только она решает, дослан ли состав.
+ */
+export async function hasPendingComposition(tripId: string): Promise<boolean> {
+  try {
+    const all = await syncQueue.getAll();
+    return all.some((it) => it.entityType === 'composition' && it.entityId.split('/')[0] === tripId);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ккал строки при новом количестве: у сервера `kcalTotal` линейно зависит от
+ * `effectiveAmount` (та же формула в MealCompositionService/mockKcalOf),
+ * поэтому пересчёт — отношение, без повторной арифметики порций.
+ */
+function scaleKcal(item: CompositionItem, nextAmount: number): number {
+  const was = Number(item.effectiveAmount ?? 0);
+  if (!(was > 0)) return 0;
+  return (Number(item.kcalTotal ?? 0) / was) * nextAmount;
+}
+
+function scaleWeight(item: CompositionItem, nextAmount: number): number {
+  if (item.unit === 'KG' || item.unit === 'L') return nextAmount * 1000;
+  if (item.unit === 'PCS' || item.unit === 'PACK') return nextAmount * Number(item.pieceWeightG ?? 0);
+  return 0;
+}
+
+/** Желаемые строки из тела PUT поверх известных строк (desired ≡ ответ сервера). */
+function desiredRows(base: CompositionItem[], body: CompositionPutRequest): CompositionItem[] {
+  const rows = new Map(base.map((it) => [String(it.ingredientId), it]));
+  const out: CompositionItem[] = [];
+  for (const want of body.items) {
+    const row = rows.get(String(want.ingredientId));
+    if (!row) continue; // появляется в справочнике позже снимка — не выдумываем
+    if (want.state === 'EXCLUDED') {
+      out.push({ ...row, state: 'EXCLUDED', effectiveAmount: 0, ratio: null, kcalTotal: 0 });
+    } else if (want.state === 'EXTRA') {
+      const amount = Number(want.amount ?? row.effectiveAmount ?? 0);
+      out.push({ ...row, state: 'EXTRA', effectiveAmount: amount, ratio: null, kcalTotal: scaleKcal(row, amount) });
+    } else if (want.state === 'SCALED') {
+      // Сервер считает ratio от derivedAmount; если его нет — оставляем текущее.
+      const derived = Number(row.derivedAmount ?? row.effectiveAmount ?? 0);
+      const amount = derived > 0 && want.ratio != null
+        ? derived * Number(want.ratio)
+        : Number(row.effectiveAmount ?? 0);
+      out.push({ ...row, state: 'SCALED', effectiveAmount: amount, ratio: Number(want.ratio ?? row.ratio ?? 1), kcalTotal: scaleKcal(row, amount) });
+    } else {
+      out.push({ ...row, state: 'RECIPE', ratio: null });
+    }
+  }
+  return out;
+}
+
+/** Замены: серверные без «перезаписанных» + желаемые из PUT. */
+function desiredSubstitutions(
+  base: CompositionSubstitution[],
+  body: CompositionPutRequest,
+): CompositionSubstitution[] {
+  const fromPut = new Set(body.substitutions.map((s) => String(s.fromIngredientId)));
+  const known = new Map(base.map((s) => [String(s.fromIngredientId), s]));
+  const nameOf = (id: string) => base.find((s) => String(s.fromIngredientId) === id)?.fromName ?? '';
+  return [
+    ...base.filter((s) => !fromPut.has(String(s.fromIngredientId))),
+    ...body.substitutions.map((s) => known.get(String(s.fromIngredientId)) ?? {
+      id: `local-${s.fromIngredientId}`,
+      fromIngredientId: String(s.fromIngredientId),
+      fromName: nameOf(String(s.fromIngredientId)),
+      toIngredientId: String(s.toIngredientId),
+      toName: '',
+      ratio: Number(s.ratio ?? 1),
+    }),
+  ];
+}
+
+function totalsOf(rows: CompositionItem[]): CompositionResponse['totals'] {
+  let kcal = 0;
+  let weightGrams = 0;
+  for (const r of rows) {
+    kcal += Number(r.kcalTotal ?? 0);
+    weightGrams += scaleWeight(r, Number(r.effectiveAmount ?? 0));
+  }
+  return { kcal: Math.round(kcal), weightGrams, plannedCost: 0 };
+}
+
+/**
+ * Наложить правки приёма (локальный снимок) поверх ответа сервера.
+ *
+ * Формулы — те же, что у сервера: EXCLUDED ⇒ 0, иначе `effectiveAmount` своего
+ * снимка; строки, которых в снимке нет (появились в справочнике позже), остаются
+ * серверными. Цену сервер считает по прайсам — её не выводим сами.
+ */
+export function overlayComposition(
+  server: CompositionResponse,
+  local: CompositionResponse,
+): CompositionResponse {
+  const mine = new Map(local.items.map((it) => [String(it.ingredientId), it]));
+  const items: CompositionItem[] = server.items.map((item) => {
+    const l = mine.get(String(item.ingredientId));
+    if (!l) return item;
+    const nextAmount = l.state === 'EXCLUDED' ? 0 : Number(l.effectiveAmount ?? 0);
+    return {
+      ...item,
+      state: l.state,
+      effectiveAmount: nextAmount,
+      ratio: nextAmount > 0 && Number(item.effectiveAmount ?? 0) > 0
+        ? nextAmount / Number(item.effectiveAmount)
+        : null,
+      substitutedFrom: l.substitutedFrom,
+      kcalTotal: scaleKcal(item, nextAmount),
+    };
+  });
+  return {
+    ...server,
+    items,
+    totals: { ...server.totals, ...totalsOf(items), plannedCost: server.totals.plannedCost },
+  };
+}
+
+/**
+ * Ответ сервера с учётом запомненного снимка похода.
+ *
+ * `merged` = поверх серверных данных положены свои правки (сервер ещё не знает
+ * о чьих-то правках похода — без этого UI откатил бы их). Результат пишется в
+ * снимок, чтобы следующее открытие модули показало то же самое.
+ */
+export async function composeCompositionResponse(
+  tripId: string,
+  mealId: string,
+  server: CompositionResponse,
+): Promise<{ response: CompositionResponse; merged: boolean }> {
+  const snapshot = await readCache(tripId);
+  const local = snapshot[snapKey(tripId, mealId)];
+  const merged = Boolean(local) && (await hasPendingComposition(tripId));
+  const response = merged && local ? overlayComposition(server, local) : server;
+  await writeCache(tripId, {
+    [COMPOSITION_OFFLINE_MEAL]: merged ? (snapshot[COMPOSITION_OFFLINE_MEAL] ?? response) : response,
+    [snapKey(tripId, mealId)]: response,
+  });
+  return { response, merged };
+}
+
+/**
+ * Снимок похода «после правок» — то, что модуль покажет беспамятным и что
+ * досылка вернёт с сервера. `before` — снимок приёма ДО правки.
+ */
+export async function applyLocalComposition(args: {
+  tripId: string;
+  mealId: string;
+  body: CompositionPutRequest;
+  before: CompositionResponse;
+}): Promise<CompositionResponse> {
+  const { tripId, mealId, body, before } = args;
+  const snapshot = await readCache(tripId);
+  const base = snapshot[COMPOSITION_OFFLINE_MEAL] ?? before;
+  // Строки, «удалённые» из состава (их нет в PUT), уходят: сервер трактует
+  // отсутствие как удаление (keepExtra-семантика §4.2).
+  const wanted = new Set(body.items.map((it) => String(it.ingredientId)));
+  const rows = desiredRows(base.items.filter((it) => wanted.has(String(it.ingredientId))), body);
+  const next: CompositionResponse = {
+    ...base,
+    mealId,
+    items: applySubstitutes(rows, body, before),
+    substitutions: desiredSubstitutions(base.substitutions ?? [], body),
+    totals: { ...totalsOf(rows), plannedCost: before.totals.plannedCost },
+  };
+  await writeCache(tripId, {
+    ...snapshot,
+    [COMPOSITION_OFFLINE_MEAL]: next,
+    [snapKey(tripId, mealId)]: next,
+  });
+  return next;
+}
+
+/** Строки-получатели замен: `substitutedFrom` и кол-во from × ratio. */
+function applySubstitutes(
+  rows: CompositionItem[],
+  body: CompositionPutRequest,
+  before: CompositionResponse,
+): CompositionItem[] {
+  if (!body.substitutions.length) return rows;
+  const byId = new Map(rows.map((r) => [String(r.ingredientId), r]));
+  const out = rows.map((r) => ({ ...r }));
+  for (const s of body.substitutions) {
+    const from = byId.get(String(s.fromIngredientId));
+    const to = byId.get(String(s.toIngredientId));
+    if (!from || !to) continue;
+    const idx = out.findIndex((r) => String(r.ingredientId) === String(s.toIngredientId));
+    const amount = Number(from.effectiveAmount ?? 0) * Number(s.ratio ?? 1);
+    if (idx >= 0) {
+      out[idx] = {
+        ...out[idx],
+        state: 'EXTRA',
+        effectiveAmount: amount,
+        ratio: null,
+        substitutedFrom: from.name,
+        kcalTotal: scaleKcal(out[idx], amount),
+      };
+    }
+    void before;
+  }
+  return out;
+}
+
+/**
+ * Поставить правку состава в очередь (единственный канал офлайн-записи).
+ *
+ * Снимок `local` записывается сюда же: он станет ответом UI, и он же —
+ * «что должно быть на сервере» для этого приёма.
+ */
+export async function enqueueCompositionWrite(args: {
+  tripId: string;
+  mealId: string;
+  body: CompositionPutRequest;
+  local: CompositionResponse;
+}): Promise<void> {
+  const { tripId, mealId, body, local } = args;
+  const entityId = `${tripId}/${mealId}`;
+  const markId = compositionOfflineEntityId(tripId);
+
+  const existing = await syncQueue.getAll();
+  // Склейка правок НЕ удаляет старые элементы: у новых записей метка времени
+  // больше, и SyncManager, дойдя до более нового снимка того же приёма, сам
+  // выкидывает устаревший (это здесь не удалось бы: после clear() новая
+  // запись встала бы на место удалённой, перед пометкой похода).
+  if (!existing.some((it) => it.entityType === 'composition' && it.entityId === markId)) {
+    // Пометка ставится ПЕРВОЙ: SyncManager проходит очередь по порядку и решает
+    // «остались ли ещё правки похода», когда ДО неё дошёл. Первой она видит
+    // все недосланные правки (отправленные в этом же прогоне уже вычтены) и
+    // снимается только если их нет; последней она видела бы хвост очереди и
+    // снялась бы сразу, даже если правка соседнего приёма сорвалась.
+    await syncQueue.enqueue({
+      entityType: 'composition',
+      entityId: markId,
+      action: 'update',
+      payload: { offline: true, tripId },
+    });
+  }
+  await syncQueue.enqueue({
+    entityType: 'composition',
+    entityId,
+    action: 'update',
+    payload: body as unknown as Record<string, unknown>,
+  });
+
+  const snapshot = await readCache(tripId);
+  await writeCache(tripId, {
+    ...snapshot,
+    [COMPOSITION_OFFLINE_MEAL]: snapshot[COMPOSITION_OFFLINE_MEAL] ?? local,
+    [snapKey(tripId, mealId)]: local,
+  });
+  touch(tripId);
+}
+
+/** Забыть снимок похода (выход/удаление похода). */
+export async function forgetComposition(tripId: string): Promise<void> {
+  try { await db.compositionCache.delete(tripId); } catch { /* см. выше */ }
+}
+
+/**
+ * Ошибка — «сети нет», а не «сервер ответил ошибкой».
+ *
+ * У `fetch` это `TypeError` без статуса (`Failed to fetch`, `NetworkError`,
+ * `Load failed`). Сужаем до этих трёх текстов: иначе любая TypeError в разборе
+ * ответа отправила бы в очередь правку, которую сервер отверг бы снова.
+ */
+const NETWORK_HINTS = /failed to fetch|networkerror|network error|load failed|err_internet|net::/i;
+
+/** Сервер не успел ответить в отведённое время — для вызывающего это «нет связи». */
+export class CompositionTimeoutError extends Error {
+  constructor(message = 'Сервер не ответил вовремя') {
+    super(message);
+    this.name = 'CompositionTimeoutError';
+  }
+}
+
+export function isOfflineLikeError(err: unknown): boolean {
+  if (err instanceof CompositionTimeoutError) return true;
+  if (toApiError(err).status != null) return false;
+  const text = err instanceof Error ? `${err.name} ${err.message}` : String(err ?? '');
+  return NETWORK_HINTS.test(text);
+}
+
+/**
+ * Ожидание не дольше `timeoutMs`; по таймауту и по сетевой ошибке — `null` (не
+ * бросает). Ошибка сервера (со статусом) пробрасывается: её надо показать.
+ */
+export function withCompositionTimeout<T>(p: Promise<T>, timeoutMs: number): Promise<T | null> {
+  if (typeof setTimeout !== 'function' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return p;
+  return new Promise<T | null>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(null);
+    }, timeoutMs);
+    p.then(
+      (v) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (isOfflineLikeError(err)) resolve(null);
+        else reject(err);
+      },
+    );
+  });
+}

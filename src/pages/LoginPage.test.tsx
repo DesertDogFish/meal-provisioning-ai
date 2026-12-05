@@ -219,6 +219,9 @@ describe('LoginPage — просьбы владельца 07.11.2026', () => {
  */
 const netState = { online: true };
 vi.mock('../sync/NetworkMonitor', () => ({
+  // k430: useOffline уточняет статус через probeOnline() — без него мок падал бы
+  // на вызове несуществующей функции.
+  probeOnline: () => Promise.resolve(netState.online),
   networkMonitor: {
     isOnline: () => netState.online,
     subscribe: () => () => {},

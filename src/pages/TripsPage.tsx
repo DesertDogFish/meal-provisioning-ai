@@ -149,8 +149,19 @@ export default function TripsPage() {
   const [progress, setProgress] = useState<Record<string, TripProgress>>({});
 
   const loadData = useCallback(async () => {
+    // k543: экран «Походы» показывает локальную копию СРАЗУ, не дожидаясь сети.
+    // Раньше кэш читался только в catch: при медленной/пропадающей сети человек
+    // видел спиннер и «Не удалось загрузить данные», хотя список уже лежал в
+    // localStorage (владелец: «что-то грузит, а грузить нечего»). Свежий ответ
+    // сервера придёт позже и заменит копию — это не блокировка экрана.
+    const cachedAtStart = readCachedTrips();
+    if (cachedAtStart.length > 0) {
+      setTrips(cachedAtStart);
+      setProgress(buildProgressMap(cachedAtStart));
+      setLoading(false);
+    }
     try {
-      setLoading(true);
+      setLoading(cachedAtStart.length === 0);
       setError(null);
       // cleanup-п.7/п.8: список — ОДИН запрос; пользователь уже в AuthContext
       const tripsData = await api.get<Trip[]>('/trips');

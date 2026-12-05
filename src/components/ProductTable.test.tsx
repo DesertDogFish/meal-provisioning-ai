@@ -336,12 +336,26 @@ describe('ProductTable: «В рецептах: N» — ссылка на фил�
     const link = screen.getByTestId('product-usage-link-p1');
     expect(link.tagName).toBe('A');
     expect(link.getAttribute('href')).toBe('/recipes?ingredient=p1');
-    expect(link.textContent).toBe('3');
+    // k410: число с подписью, а не голая цифра в колонке
+    expect(link.textContent).toBe('Используется в 3 блюдах');
+  });
+
+  it('k410: подпись склоняется по числу (1 блюдо / 2 блюда / 5 блюд)', () => {
+    renderTable([
+      mk({ id: 'one', name: 'Гречка', usageRecipes: 1 }),
+      mk({ id: 'two', name: 'Рис', usageRecipes: 2 }),
+      mk({ id: 'many', name: 'Соль', usageRecipes: 5 }),
+    ]);
+    expect(screen.getByTestId('product-usage-link-one').textContent).toBe('Используется в 1 блюде');
+    expect(screen.getByTestId('product-usage-link-two').textContent).toBe('Используется в 2 блюдах');
+    expect(screen.getByTestId('product-usage-link-many').textContent).toBe('Используется в 5 блюдах');
+    expect(screen.getByTestId('product-usage-link-many').getAttribute('aria-label')).toBe('Блюда с продуктом «Соль»: 5');
   });
 
   it('N=0 — НЕ ссылка (пустой результат не показываем)', () => {
     renderTable([mk({ id: 'p2', name: 'Соль', usageRecipes: 0 })]);
     expect(screen.queryByTestId('product-usage-link-p2')).toBeNull();
-    expect(screen.getByTestId('product-usage-none-p2').textContent).toBe('0');
+    // k410: и ноль объяснён словами — не голый «0»
+    expect(screen.getByTestId('product-usage-none-p2').textContent).toBe('Используется в 0 блюдах');
   });
 });

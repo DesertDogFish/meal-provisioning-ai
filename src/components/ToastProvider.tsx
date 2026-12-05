@@ -106,6 +106,9 @@ function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: (id: string) =
           <h4 className="toast__title">{toast.title}</h4>
           <p className="toast__msg">{toast.message}</p>
         </div>
+        {/* k348: крестик был 16×16 (попасть пальцем невозможно). Размер до
+            44×44 поднимает .toast__close в mobile-shell.css (≤767px);
+            aria-label не меняется — по нему ищут тесты. */}
         <button
           type="button"
           onClick={() => onRemove(toast.id)}

@@ -58,7 +58,7 @@ export function PageHero({ title, subtitle, right, testId = 'page-hero' }: PageH
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1 min-w-0">
             <AppMenuButton />
-            <h1 className="text-2xl md:text-3xl font-bold truncate" style={{ color: 'var(--text)' }}>
+            <h1 className="text-xl md:text-3xl font-bold truncate" style={{ color: 'var(--text)' }}>
               {title}
             </h1>
           </div>
@@ -66,7 +66,11 @@ export function PageHero({ title, subtitle, right, testId = 'page-hero' }: PageH
         </div>
         {subtitle != null && (
           // A5-хвост: класс page-hero__sub — крючок для сворачивания шапки
-          // при прокрутке (mobile-sticky.css: html.is-scrolled).
+          // при прокрутке (mobile-sticky.css: html.is-scrolled). k326
+          // (05.12.2026): на телефоне (≤767px) подпись скрыта ВСЕГДА
+          // (mobile-shell.css: .page-hero__sub { display: none }) — она
+          // дублировала пункт меню и держала вторую строку шапки. Узел
+          // остаётся в DOM для планшета/десктопа и для тестов-крючков.
           <p className="mt-1 page-hero__sub" style={{ color: 'var(--muted)' }}>{subtitle}</p>
         )}
       </div>
