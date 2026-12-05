@@ -51,8 +51,11 @@ const MAX_UPLOAD_BYTES = 96 * 1024 * 1024;
 
 type IntegrationsTab = 'settings' | 'logs' | 'import' | 'products';
 
+// k603: ?tab=products раньше не распознавался (в списке были только logs/import) —
+// deep-link на «Импорт продуктов» и нажатие «назад» после переключения таба
+// молча открывали «Настройку». Теперь валидны все четыре таба.
 function parseTab(raw: string | null): IntegrationsTab {
-  return raw === 'logs' || raw === 'import' ? raw : 'settings';
+  return raw === 'logs' || raw === 'import' || raw === 'products' ? raw : 'settings';
 }
 
 const TABS: Array<{ id: IntegrationsTab; label: string }> = [
@@ -356,7 +359,6 @@ export default function IntegrationsPage() {
             setSelectedFile(null);
             if (fileInputRef.current) fileInputRef.current.value = '';
           }}
-          onOpenLogs={() => setTab('logs')}
         />
       )}
 

@@ -81,6 +81,15 @@
   height: var(--touch-target);
   transform: translate(-50%, -50%);
 }
+/* k583: дев-бейдж «демо-режим» (flow-вариант) — не кнопка, но на виде сверху
+   он был единственной мелкой целью в шапке на телефоне (28×24). Даём зону 44. */
+/* Бейдж — это <button> с utility-классами (py-1.5 даёт 34 px высоты);
+   utility перебивают min-height из глобальных файлов, поэтому поднимаем
+   через более специфичный селектор по data-testid. */
+[data-testid='api-mode-badge'] {
+  min-height: var(--touch-target, 44px);
+  min-width: var(--touch-target, 44px);
+}
 
 /* bugs-trip-list п.1: мобильный FAB «Создать поход» (position:fixed bottom) УДАЛЁН —
    владелец: плюс должен быть справа вверху, как на остальных страницах
@@ -134,3 +143,111 @@
   min-width: 0;
 }
 
+/* k638 (05.12.2026): строковый триггер селекта на десктопе был 39 px по
+   высоте (fix7.css даёт min-height: --h-control). На тач-экране — промах.
+   Визуально не меняем: невидимая хит-зона ::after. Список раскрывается в
+   портале (position: fixed от rect триггера), расширенная зона его не накрывает.
+   Почему здесь, а не в CSS-модуле рядом с кнопками: модуль подключается при
+   загрузке Button и его порядок в каскаде не предсказуем (CustomSelect.css
+   грузится раньше) — прежняя попытка дала hashed-класс, который не совпал с base. */
+@media (min-width: 768px) {
+  .cselect-trigger {
+    position: relative;
+  }
+  .cselect-trigger::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--touch-target, 44px));
+    height: var(--touch-target, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* k638 (05.12.2026): иконочные действия строк и карточек на десктопе.
+   Замер 1440×900: «Правка/Удалить» в таблице продуктов — 26×26 (p-1.5 +
+   иконка 14), действия карточки блюда — 31×31/32×32 (p-2 + иконка 15/16).
+   На тач-экране это промах. Кнопка поднимается до 44×44 целиком, но размер
+   ИКОНКИ не меняется: 44 − 2×15 padding = 14 px (ровно прежний контент-бокс),
+   поэтому плотность таблицы (строка продуктов 69 px) не страдает.
+   Прежний .icon-action на десктопе не поднимался (правило жило только под
+   ≤767px в mobile-shell.css), поэтому бьём здесь по min-*.
+   Ссылки в таблице (.touch-hit / .tap-target) поднимаются хит-зоной ::after в
+   конце mobile-shell.css — там же, где и кнопки, иначе база k348 в том файле
+   (max-width:767px) перебивала десктопное правило. */
+@media (min-width: 768px) {
+  /* Кнопка: 44×44 включая padding. Иконка не «прыгает» — 44 − 2×15
+     padding = 14px, ровно прежний контент-бокс иконки действия; padding
+     (p-1.5/p-2 из разметки) забирает прежний размер. */
+  button.icon-action {
+    position: relative;
+    min-width: var(--touch-target, 44px);
+    min-height: var(--touch-target, 44px);
+    padding: 15px;
+  }
+  button.icon-action > svg { flex: none; }
+  /* Фильтры-чипы (k638): «Без огня» 105×38, «Сбросить фильтры» 38 px. Свои
+     padding'и (py-2/py-2.5) заданы Tailwind-утилитами и перебивают min-*,
+     поэтому хит-зона — ::after. */
+  .chip-target {
+    position: relative;
+  }
+  .chip-target::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--touch-target, 44px));
+    height: var(--touch-target, 44px);
+    transform: translate(-50%, -50%);
+  }
+
+  /* Поиск (ProductsPage, RecipesPageView): 36 px по высоте. Визуальный размер
+     поля не меняем — хит-зона ::after, как у селекта (.cselect-trigger). */
+  .input-search {
+    position: relative;
+  }
+  .input-search::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--touch-target, 44px));
+    height: var(--touch-target, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* k583 (05.12.2026): тап-таргеты каркаса на десктопе.
+   Замер 1440: theme-toggle 42×42, «Синхронизировать» 223×42, интервал
+   автосинхронизации 140×36, дев-бейдж 118×34, «наверх» 36×36. На тач-экранах
+   это промахи — поднимаем высоту/хит-зону до 44 px. Визуальный размер не
+   раздуваем: где компоновка не терпит, даём ::after-зону. */
+@media (min-width: 768px) {
+  .theme-toggle,
+  .ibtn,
+  .scroll-top-btn {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  .dev-badge {
+    position: relative;
+  }
+  .dev-badge::after,
+  .theme-toggle::after,
+  .scroll-top-btn::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+  }
+  select[aria-label='Интервал автосинхронизации'],
+  .sync-now,
+  [data-testid='sync-now'] {
+    min-height: 44px;
+  }
+}

@@ -215,7 +215,7 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
           onChange={e => setFilterType(e.target.value)}
           aria-label="Фильтр по типу"
           className="px-4 py-2.5 rounded-lg outline-none"
-          style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)' }}
+          style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)', minHeight: 'var(--touch-target, 44px)' }}
         >
           <option value="">Тип: все</option>
           <option value="PRICES">PRICES</option>
@@ -227,7 +227,7 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
           onChange={e => setFilterStatus(e.target.value)}
           aria-label="Фильтр по статусу"
           className="px-4 py-2.5 rounded-lg outline-none"
-          style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)' }}
+          style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)', minHeight: 'var(--touch-target, 44px)' }}
         >
           <option value="">Статус: все</option>
           <option value="RUNNING">RUNNING</option>

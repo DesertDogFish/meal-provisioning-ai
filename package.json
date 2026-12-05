@@ -19,7 +19,7 @@
     "test:contract": "vitest run contract",
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test e2e/smoke",
-    "typecheck:all": "npm run typecheck && tsc -p tsconfig.e2e.json && tsc -p tsconfig.node.json",
+    "typecheck:all": "npm run typecheck && tsc -p tsconfig.e2e.json && tsc -p tsconfig.node.json && tsc -p src/test/tsconfig.json",
     "depcheck": "depcheck",
     "kanban:triage": "python scripts/kanban_blocked_triage.py",
     "kanban:triage:dry": "python scripts/kanban_blocked_triage.py --dry-run"

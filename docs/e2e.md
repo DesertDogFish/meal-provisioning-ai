@@ -31,8 +31,61 @@ E2E_OFFLINE_DEV=1 npx playwright test e2e/offline-fallback.spec.ts
 которые ходят на 4319, требуют отдельного preview, поднятого вручную, — без него
 падают на «сборка недоступна».
 
+## Реальный бэкенд: `offline-real.spec.ts` (k585)
+
+Спека проверяет сквозной офлайн-путь на НАСТОЯЩЕМ бэкенде (не mock): вход через
+UI → список в `tripCache` → экран без сети → очередь синка после онлайна.
+
+Требует **собранный dist**: офлайн-переход без сети нужен service worker, а он
+регистрируется только в PROD-сборке (`src/pwa/registerServiceWorker.ts`). На
+dev-сервере `page.goto` офлайн падает `net::ERR_INTERNET_DISCONNECTED`.
+
+**Сборку для мока не переиспользовать**: mock-сборка даёт `envMode='mock'`, и
+резолвер уходит в `mockServer`. Нужен `VITE_API_MODE=real`.
+
+```bash
+VITE_ENABLE_MOCK=true VITE_API_MODE=real VITE_API_URL=/api/v1 npx vite build
+npx vite preview --port 5173 --strictPort        # dev-сервер Vite на 5173 остановить
+npx playwright test e2e/offline-real.spec.ts --reporter=list
+```
+
+### Ограничение CORS (проверено 05.12.2026)
+
+UI и API должны быть **одним origin**, и этот origin должен быть в
+`CORS_ALLOWED_ORIGINS` бэкенда (docker-compose; сейчас `http://localhost:5173`).
+Запросы с чужим Origin бэкенд отбивает **403 `Invalid CORS request`** — это
+касается `localhost:4319`, `127.0.0.1:5173` и `127.0.0.1:18080`. Прокси
+`vite preview` (`/api` → nginx :3000) Origin **не переписывает**: сборка на
+4319 логинит пользователя и показывает «Нет связи с сервером». Поэтому либо
+preview на 5173 (как выше), либо добавить 4319 в CORS на время прогона.
+
+### Самодостаточность спеки (проверено 05.12.2026)
+
+Спека **не импортирует исходники приложения**: в prod-сборке `/src/...` нет, и
+`import('/src/...')` падал с «Failed to fetch dynamically imported module».
+Dexie-состояние читается напрямую через нативный IndexedDB API — база
+`ProvisionDB`, хранилище `syncQueue` (индекс `entityId`) — это та же база,
+что видит приложение. Офлайн-правка ставится в очередь тем же форматом, что
+пишет `OfflineTripRepository.save()` (`trip` / `update`).
+
+**Не полагайтесь на прогоны в dev-режиме этой спекой.** Она сама проверяет, что
+стенд настоящий: service worker зарегистрирован, офлайн-страница ему
+подконтрольна (`navigator.serviceWorker.controller`), `navigator.onLine === false`,
+и после возврата сети ушёл `PUT /api/v1/trips/{id}`.
+
+Итог прогона 05.12.2026 (preview 5173, real-сборка):
+
+```bash
+E2E_BASE_URL=http://localhost:5173 npx playwright test e2e/offline-real.spec.ts --reporter=list
+```
+
+`1 passed` (3.9 s); `--repeat-each=3` — `3 passed` (11.2 s); `tsc -p tsconfig.e2e.json` — чисто.
+
 ## Стоп-сигналы
 
 - «POST /auth/login вернул 403» → пересобрали без `VITE_ENABLE_MOCK=true` или не пересобрали.
 - «сборка по http://127.0.0.1:4319 недоступна» → не запущен `vite preview`.
 - Зелёный прогон на старой сборке ничего не значит: проверять `dist/` по времени изменения.
+- Тест `offline-real` падает с «Failed to fetch dynamically imported module» → спеке снова подсунули
+  `import('/src/...')`; в prod-сборке исходников нет, читать состояние через IndexedDB API.
+- «service worker ... а не NO_SW» → стенд собран в dev-режиме, офлайн-навигация в нём невозможна.

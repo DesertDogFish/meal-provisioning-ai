@@ -14,6 +14,15 @@
   transition: border-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
 }
 
+/* k603-B: на десктопе поле было 36px (sp-2 8 + 14px кегль + граница) — ниже
+   таргета 44px, тогда как кнопки рядом 44. Выравниваем по таргету. Селектор
+   повторяет атрибут type — иначе общее правило fix7.css
+   (`input[type="text"]:not(.compact-input) { min-height: var(--h-control, 36px) }`)
+   с атрибутом в специфичности выигрывает у .date-picker-input. */
+input.date-picker-input[type="text"] {
+  min-height: var(--touch-target, 44px);
+}
+
 /* 6.2: outline убирать без замены запрещено — кольцо по стандарту пакета */
 .date-picker-input:focus-visible {
   outline: 2px solid var(--amber-500);
@@ -172,6 +181,13 @@ input::-webkit-calendar-picker-indicator {
 /* --- Стрелки навигации --- */
 .dark-calendar .react-datepicker__navigation {
   top: 12px;
+  /* k603-B: стрелки «Previous/Next Month» наследовали 32×32 от react-datepicker —
+     ниже таргета 44px. Картинка стрелки не меняется, растёт только хит-зона. */
+  width: var(--touch-target, 44px);
+  height: var(--touch-target, 44px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .dark-calendar .react-datepicker__navigation-icon::before {

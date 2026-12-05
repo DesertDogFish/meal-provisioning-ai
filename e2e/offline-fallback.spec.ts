@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { chromium, test, expect, type Page } from '@playwright/test';
 
 /**
  * Офлайн-смоук: «Блюда»/«Продукты» открываются из IndexedDB, поход — по
@@ -14,6 +14,15 @@ import { test, expect, type Page } from '@playwright/test';
  *     походов из кэша, либо ошибка с «Повторить». Вечный лоадер — провал.
  *     10 с > TRIP_LOAD_TIMEOUT_MS (8 с), иначе проверка ловила бы таймаут
  *     загрузчика, а не поведение экрана.
+ *
+ * ── k587: офлайн-перезагрузка ЛЮБОГО маршрута (4 страницы) ─────────────
+ * OFFLINE-F3 прогоняет все маршруты с ленивым чанком: /trips, /products,
+ * /recipes, /resolution. Прод-сборка кладёт в precache-manifest.json ВСЕ файлы
+ * dist/assets (src/pwa/precacheManifest.js: collectRouteChunks), поэтому чанк
+ * страницы есть в кэше оболочки ещё до первого перехода. Приёмка k587: ни
+ * одного net::ERR_FAILED и страница открыта (boot-лоадер не висит).
+ * /products и /resolution — adminOnly (ProtectedRoute), поэтому вход admin@,
+ * иначе редирект на /trips выдал бы провал за «страничку без строк».
  *
  * ── Два режима и почему ───────────────────────────────────────────────
  * В dev service worker НЕ регистрируется (main.tsx: только import.meta.env.PROD —
@@ -62,17 +71,37 @@ const BUILD_HINT = `  VITE_ENABLE_MOCK=true npx vite build && npx vite preview -
  * человекочитаемую причину.
  */
 async function detectMockBuild(): Promise<string | null> {
+  // Проба идёт СТРАНИЦЕЙ, а не node-запросом: mock-API монтируется в браузере
+  // (mockServer перехватывает fetch), и POST /auth/login снаружи всегда 404 —
+  // даже на правильной сборке. Раньше beforeAll краснел на каждом честном
+  // прогоне (k587, 05.12.2026). Страница в SW-скоупе отвечает 200 + token,
+  // real-only сборка — 401/403/404 от бэкенда.
+  const browser = await chromium.launch({ chromiumSandbox: false, args: ['--disable-dev-shm-usage', '--no-sandbox'] });
   try {
-    const res = await fetch(`${BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: ADMIN.email, password: ADMIN.password }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (res.ok) return null;
-    return `POST /auth/login вернул ${res.status} — сборка без mock`;
+    const page = await browser.newPage();
+    await page.addInitScript(() => localStorage.setItem('apiMode', 'mock'));
+    // Сначала даём приложению стартовать (резолвер режима DOING| apiMode
+    // применяет после гидрации), иначе fetch/goto из пробы уезжает раньше mock.
+    await page.goto(BASE, { waitUntil: 'networkidle', timeout: 20_000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    // Настоящий путь входа берём из САМОГО приложения: входим через форму и
+    // слушаем ответ на POST входа. В mock монтирование перехватчика зависит
+    // от старта приложения — угаданный URL и ранний fetch давали ложный 404.
+    await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded', timeout: 20_000 });
+    await page.getByPlaceholder('ivan@example.com').fill(ADMIN.email);
+    await page.getByPlaceholder('••••••••').fill(ADMIN.password);
+    await page.getByRole('button', { name: 'Войти' }).click();
+    const entered = await page
+      .waitForURL(/\/trips(\?|$)/, { timeout: 20_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (entered) return null;
+    const shown = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160);
+    return `вход через UI не прошёл (остались на ${new URL(page.url()).pathname}); экран: "${shown}" — сборка без mock`;
   } catch (e) {
     return `сборка по ${BASE} недоступна (${e instanceof Error ? e.message : String(e)})`;
+  } finally {
+    await browser.close();
   }
 }
 
@@ -205,6 +234,21 @@ async function assertOfflineScenario(page: Page, context: { setOffline: (v: bool
   }
 }
 
+/**
+ * k587: офлайн-перезагрузка каждого маршрута с ленивым чанком. Страница
+ * считается открытой, если пришёл её маркер из DOM (не boot-лоадер, не
+ * «Приложение ещё не закэшировано» 503 из воркера) и в консоли нет сетевых
+ * ошибок (net::ERR_FAILED / ERR_INTERNET_DISCONNECTED).
+ */
+const ROUTES_ALL_OFFLINE = ['/trips', '/products', '/recipes', '/resolution'] as const;
+/** Заголовок (h1) страницы — маркер «страница отрисована», независим от данных. */
+const PAGE_HEADINGS: Record<string, RegExp> = {
+  '/trips': /Походы/,
+  '/products': /Продукты/,
+  '/recipes': /Блюда/,
+  '/resolution': /Разобрать|Названия/,
+};
+
 test.beforeAll(async () => {
   const problem = await detectMockBuild();
   if (problem) {
@@ -239,6 +283,53 @@ test.describe('Offline fallback — списки из IndexedDB, поход из
 
     await warmCache(page);
     await assertOfflineScenario(page, context);
+  });
+
+  test('OFFLINE-F3 четыре маршрута открываются офлайн-перезагрузкой без ERR_FAILED', async ({ page, context }) => {
+    test.slow();
+    const netErrors: string[] = [];
+    page.on('requestfailed', (req) => {
+      netErrors.push(`${req.url()} :: ${req.failure()?.errorText ?? ''}`);
+    });
+
+    await page.goto(BASE);
+    await page.waitForFunction(() => navigator.serviceWorker?.controller != null, undefined, {
+      timeout: 30_000,
+    });
+
+    // admin@: /products и /resolution — adminOnly (App.tsx, ProtectedRoute)
+    await loginViaUi(page, ADMIN);
+
+    // Онлайн прогреваем все маршруты: страница отрисовалась (h1) — чанк и
+    // данные загружены. Строки списка у admin@ могут быть пусты (/trips сида
+    // принадлежит user@), поэтому маркер готовности — заголовок; строки офлайн
+    // отдельно проверяет OFFLINE-F1.
+    for (const route of ROUTES_ALL_OFFLINE) {
+      await page.goto(`${BASE}${route}`);
+      await expect(page.getByRole('heading', { name: PAGE_HEADINGS[route] })).toBeVisible({
+        timeout: 20_000,
+      });
+    }
+    await page.waitForTimeout(2000);
+
+    await context.setOffline(true);
+    try {
+      const before = netErrors.length;
+      for (const route of ROUTES_ALL_OFFLINE) {
+        await reloadOffline(page, route);
+        // Документ отдаёт SW из кэша индекса; чанк маршрута — из кэша оболочки.
+        // Проверяем именно ОТКРЫТИЕ страницы (заголовок + нет boot-лоадера):
+        // наличие строк зависит от данных/роли, и его отдельно держит OFFLINE-F1.
+        await expect(page.getByRole('heading', { name: PAGE_HEADINGS[route] })).toBeVisible({
+          timeout: 20_000,
+        });
+        await expect(page.getByTestId('page-loader')).toHaveCount(0);
+        await expect(page.getByText('Приложение ещё не закэшировано')).toHaveCount(0);
+        expect(netErrors.slice(before), `офлайн-перезагрузка ${route}`).toEqual([]);
+      }
+    } finally {
+      await context.setOffline(false);
+    }
   });
 
   test('OFFLINE-F2 список походов открывается офлайн перезагрузкой (PWA)', async ({ page, context }) => {

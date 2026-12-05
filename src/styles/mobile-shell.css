@@ -321,3 +321,45 @@
   }
 }
 
+/* ============================================================
+   k638 (05.12.2026): тач-таргеты ≥44×44 на ДЕСКТОПЕ (замер 1440×900).
+
+   Зачем этот блок В КОНЦЕ файла, а не в nowrap-mobile.css: у k348 выше есть
+   база .tap-target { position: relative } и .icon-action { width/height },
+   а тут — те же селекторы с другим значением. Порядок внутри одного файла
+   решает конфликт; реальный порядок импорта .css (index.css → CustomSelect.css
+   → Button.module.css при загрузке компонента) — нет, поэтому новые значения
+   обязаны жить ПОСЛЕ своих баз, а не в файле рядом с ними.
+
+   Кнопки .icon-action: 26×26 (p-1.5 + icon 14) в таблице продуктов,
+   31×31/32×32 (p-2 + icon 15/16) в карточках блюд. Поднимаем до 44×44
+   целиком, но padding 15 px — контент-бокс иконки остаётся тем же (14 px),
+   поэтому плотность таблицы не меняется.
+   Ссылки .touch-hit / .tap-target: раньше 44 давал только (pointer: coarse);
+   в браузере мышью замер давал 19 px по высоте — растёт невидимая хит-зона.
+   ============================================================ */
+@media (min-width: 768px) {
+  button.icon-action {
+    position: relative;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    padding: 15px;
+  }
+  button.icon-action > svg { flex: none; }
+
+  .touch-hit,
+  .tap-target {
+    position: relative;
+  }
+  .touch-hit::after,
+  .tap-target::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--touch-target));
+    height: var(--touch-target);
+    transform: translate(-50%, -50%);
+  }
+}
+

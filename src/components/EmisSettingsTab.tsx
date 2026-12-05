@@ -10,7 +10,7 @@
  */
 import type { RefObject } from 'react';
 import { Link } from 'react-router-dom';
-import { Wifi, WifiOff, RefreshCw, Upload, X, CheckCircle, XCircle, Link as LinkIcon, Unlink, History } from 'lucide-react';
+import { Wifi, WifiOff, RefreshCw, Upload, X, CheckCircle, XCircle, Link as LinkIcon, Unlink } from 'lucide-react';
 
 import { formatNum } from '../utils/format';
 
@@ -42,15 +42,13 @@ export interface EmisSettingsTabProps {
   onFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onUpload: () => void;
   onClearFile: () => void;
-  /** перейти на таб «Журнал синков» (footer-ссылка, navigation-п.7) */
-  onOpenLogs: () => void;
 }
 
 export function EmisSettingsTab(props: EmisSettingsTabProps) {
   const {
     rosstatIntegration, loading, syncing, uploading, hasRunningSync,
     selectedFile, fileError, fileInputRef, maxUploadLabel,
-    onConnect, onDisconnect, onSyncPrices, onFileChange, onUpload, onClearFile, onOpenLogs,
+    onConnect, onDisconnect, onSyncPrices, onFileChange, onUpload, onClearFile,
   } = props;
 
   const getStatusIcon = (status: string) => {
@@ -146,11 +144,10 @@ export function EmisSettingsTab(props: EmisSettingsTabProps) {
               </Button>
             </>
           )}
-          {/* navigation-п.7: короткий журнал убран (дубль) — ссылка на полный журнал */}
-          <Button variant="ghost" size="sm" onClick={onOpenLogs} data-testid="goto-logs">
-            <History size={16} />
-            Журнал синков →
-          </Button>
+          {/* k603-C: кнопка «Журнал синков →» убрана — она вела ровно туда же,
+              куда вкладка «Журнал синков» в шапке раздела (setTab('logs')), то есть
+              дублировала соседнюю вкладку. Журнал открывается вкладкой; обратный
+              путь из таба журнала («Повторить в «Настройке»») не затронут. */}
         </div>
 
         {/* Ручная загрузка выгрузки: портал ЕМИСС закрывается анти-ботом, файл —
@@ -209,8 +206,13 @@ export function EmisSettingsTab(props: EmisSettingsTabProps) {
           {fileError && (
             <p className="text-xs mt-2" style={{ color: 'var(--fire)' }}>{fileError}</p>
           )}
-          <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>
-            Ограничение размера — {maxUploadLabel} (EMIS_UPLOAD_MAX_FILE_SIZE).
+          {/* k603-A: у файла раньше не было ни формата, ни предела рядом с полем —
+              предел упоминался в отрыве от действия. Формат — accept у file-input
+              (.xml, application/xml, text/xml); предел — лимит multipart бэкенда
+              (EMIS_UPLOAD_MAX_FILE_SIZE, application.yml), он же даёт значение
+              maxUploadLabel из IntegrationsPage (formatFileSize). */}
+          <p className="text-xs mt-2" style={{ color: 'var(--muted)' }} data-testid="emis-upload-hint">
+            Формат файла — SDMX XML (.xml). Ограничение размера — до {maxUploadLabel}.
           </p>
         </div>
       </div>

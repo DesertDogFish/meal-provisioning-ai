@@ -15,7 +15,7 @@
 import type { ManualProductOption } from '../components/ManualItemsModal';
 import type { TripIngredientEdit } from '../api/tripEdits';
 import type { TripManualItem } from '../api/tripManualItems';
-import type { Trip, Recipe, Price, ShoppingSortField } from '../types/tripDetail';
+import type { Trip, Recipe, Price, ShoppingSortField, RecipeIngredientProduct } from '../types/tripDetail';
 import type { Trip as GlobalTrip, Recipe as GlobalRecipe, IngredientPrice, Ingredient } from '../types';
 import type { UnitOfMeasure } from '../types';
 
@@ -55,6 +55,21 @@ export interface TripViewInput {
   checklistBought: Set<string>;
   /** U26: сортировка таблицы «Закупка на поход» */
   sortSpec: { field: ShoppingSortField; dir: SortDir };
+}
+
+/**
+ * k599: продукт строки состава — вложенный `ingredient` (mock и нормализованный
+ * GET /recipes отдают его целиком) или сама строка (состав похода приходит
+ * плоско: id/name/unit/categoryName/фасовка лежат рядом с amount). Раньше обе
+ * ветки читались через каст в Record<string, unknown>; здесь формы сведены к
+ * RecipeIngredientProduct, чтобы поля фасовки/категории были описаны типом.
+ * Проверка в рантайме прежняя: нужен обязательный id (для плоской строки —
+ * ingredientId в id), остальное необязательно.
+ */
+function productOfRow(ri: Recipe['ingredients'][number]): RecipeIngredientProduct | null {
+  const flat = ri as RecipeIngredientProduct & { ingredientId?: string | number };
+  const product: RecipeIngredientProduct | null = ri.ingredient ?? { ...flat, id: flat.id ?? flat.ingredientId };
+  return product?.id != null ? product : null;
 }
 
 /**
@@ -190,10 +205,10 @@ export function deriveTripView(input: TripViewInput) {
   // тогда строки идут «по потребности», backend-долг в PLAN).
   const productInfo = new Map<string, ChecklistProductInfo>();
   for (const r of [...recipes, ...tripRecipes]) {
-    for (const ri of ((((r as { ingredients?: unknown[] }).ingredients) || []) as Array<Record<string, unknown>>)) {
-      const ing = (ri.ingredient ?? ri) as Record<string, unknown> | undefined;
-      if (ing?.id != null && !productInfo.has(String(ing.id))) {
-        productInfo.set(String(ing.id), { packSize: ing.packSize as number | undefined, roundToPacks: ing.roundToPacks as boolean | undefined, category: categoryName(ing), pieceWeightG: ing.pieceWeightG as number | undefined });
+    for (const ri of r.ingredients ?? []) {
+      const ing = productOfRow(ri);
+      if (ing && !productInfo.has(String(ing.id))) {
+        productInfo.set(String(ing.id), { packSize: ing.packSize, roundToPacks: ing.roundToPacks, category: categoryName(ing), pieceWeightG: ing.pieceWeightG });
       }
     }
   }
@@ -206,12 +221,12 @@ export function deriveTripView(input: TripViewInput) {
     if (products.length > 0) return products as unknown as ManualProductOption[];
     const seen = new Map<string, ManualProductOption>();
     for (const r of [...recipes, ...tripRecipes]) {
-      for (const ri of ((((r as { ingredients?: unknown[] }).ingredients) || []) as Array<Record<string, unknown>>)) {
-        const ing = (ri.ingredient ?? ri) as Record<string, unknown> | undefined;
-        if (ing?.id != null && ing?.name && !seen.has(String(ing.id))) {
+      for (const ri of r.ingredients ?? []) {
+        const ing = productOfRow(ri);
+        if (ing && ing.name && !seen.has(String(ing.id))) {
           seen.set(String(ing.id), {
             id: String(ing.id), name: String(ing.name),
-            unit: (ing.unit ?? 'PCS') as UnitOfMeasure, category: categoryName(ing as { category?: unknown }), enabled: ing.enabled as boolean | undefined,
+            unit: (ing.unit ?? 'PCS') as UnitOfMeasure, category: categoryName(ing), enabled: ing.enabled,
           });
         }
       }

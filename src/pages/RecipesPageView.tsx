@@ -133,7 +133,7 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Поиск по названию или ингредиенту"
-              className="w-full pl-10 pr-4 py-2.5 rounded-lg outline-none"
+              className="input-search w-full pl-10 pr-4 py-2.5 rounded-lg outline-none"
               style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)' }}
             />
           </div>
@@ -193,7 +193,7 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
                   эмодзи из шрифтов окружения убраны */}
               <button
                 onClick={() => setNoFireOnly(!noFireOnly)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold transition-all"
+                className="chip-target inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold transition-all"
                 aria-pressed={noFireOnly}
                 data-testid="recipes-nofire"
                 style={{
@@ -208,7 +208,7 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
               {(search || filterMealType || filterCategory || filterIngredient || noFireOnly) && (
                 <button
                   onClick={resetFilters}
-                  className="flex items-center gap-1 px-3 py-2 rounded-full text-xs"
+                  className="chip-target flex items-center gap-1 px-3 py-2 rounded-full text-xs"
                   style={{ color: 'var(--muted)' }}
                   data-testid="recipes-reset"
                 >

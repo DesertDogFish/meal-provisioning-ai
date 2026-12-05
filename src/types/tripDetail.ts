@@ -68,6 +68,31 @@ export interface TripMeal {
   sortOrder: number;
 }
 
+/**
+ * k599: продукт внутри строки состава рецепта. Страница похода читает здесь не
+ * только id/name/unit: tripDerived подставляет из него фасовку и категорию в
+ * чеклист (packSize/roundToPacks/pieceWeightG/categoryName) и отдаёт эти же поля
+ * опциям ручных позиций — раньше тип их не описывал, и чтение шло через каст в
+ * Record<string, unknown>. Поля необязательные: плоский DTO бэкенда присылает
+ * их не всегда (фолбэк — справочник products: Ingredient[]).
+ * category — объединение, потому что бэкенд присылает и объект ProductCategoryDto,
+ * и строку (см. categoryName в utils/format.ts).
+ */
+export interface RecipeIngredientProduct {
+  id?: string | number;
+  name?: string;
+  unit?: string;
+  /** ProductCategoryDto с бэкенда или строка (mock/legacy); приводится через categoryName. */
+  category?: string | { name?: string } | null;
+  categoryName?: string | null;
+  packSize?: number | null;
+  roundToPacks?: boolean | null;
+  pieceWeightG?: number | null;
+  kcalPer100g?: number | null;
+  /** FIX: отключённый продукт (enabled=false) — источник опций ручных позиций. */
+  enabled?: boolean;
+}
+
 export interface Recipe {
   id: string;
   name: string;
@@ -82,7 +107,7 @@ export interface Recipe {
   instructions?: string | null;
   description?: string | null;
   /** Состав: имена/количества из API рецепта (V41) */
-  ingredients: Array<{ingredientId?: string | number; ingredient?: {id?: string; name?: string; unit?: string} | null; ingredientName?: string; amount?: number; unit?: string}>;
+  ingredients: Array<{ingredientId?: string | number; ingredient?: RecipeIngredientProduct | null; ingredientName?: string; amount?: number; unit?: string}>;
 }
 
 export interface Price {
