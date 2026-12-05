@@ -331,6 +331,9 @@ export interface CompositionResponse {
   items: CompositionItem[];
   substitutions: CompositionSubstitution[];
   totals: { kcal: number; weightGrams: number; plannedCost: number };
+  /** k581: план-стоимость не пересчитана (снимок без прайсов / часть строк без
+   * цены) — `totals.plannedCost` последний серверный и может быть устаревшим. */
+  planUnknown?: boolean;
 }
 
 /** Тело PUT composition: полный желаемый диф-состав (§4.2, атомарный batch-коммит). */

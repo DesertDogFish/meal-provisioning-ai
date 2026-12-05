@@ -12,6 +12,7 @@ import { errorDetail, toApiError } from '../utils/apiError';
 import type { Ingredient, MealType, UnitOfMeasure } from '../types';
 import { loadActualPrices, loadBought, loadActualQty, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from '../utils/tripStaging'; // transparency-п.3 + KB-15
 import { pluralize } from '../utils/pluralize';
+import { readCachedTripDetail } from '../offline/tripDetailCache';
 
 import Modal from './Modal';
 import { Button } from './Button';
@@ -33,6 +34,7 @@ import {
   isOfflineLikeError,
   loadCompositionSnapshot,
   loadCompositionSnapshotMap,
+  planCostOf,
   withCompositionTimeout,
 } from './mealCompositionOffline';
 
@@ -110,6 +112,11 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   const [saveProblem, setSaveProblem] = useState<ProblemDetail | null>(null);
   /** k388: сохранено в очередь (дослать при появлении сети) — «Сохранено офлайн». */
   const [queued, setQueued] = useState(false);
+  /**
+   * k581: прайсы похода для пересчёта плана. У офлайн-снимка состава их нет
+   * (Dexie хранит только ответ composition) — план остаётся серверным.
+   */
+  const prices = useMemo(() => readCachedTripDetail(tripId)?.bundle.prices ?? [], [tripId]);
   /** k388: состав показан из запомненного снимка, сервер не ответил. */
   const [offlineNotice, setOfflineNotice] = useState<OfflineNotice | null>(null);
   const [products, setProducts] = useState<Ingredient[]>([]);
@@ -138,7 +145,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       // Ответ сервера кладём поверх запомненного снимка похода: если правки
       // других приёмов ещё не досланы, сервер их не знает, и без наложения
       // они бы тихо откатились в UI.
-      const { response } = await composeCompositionResponse(tripId, mealId, data);
+      const { response } = await composeCompositionResponse(tripId, mealId, data, prices);
       setServer(response);
       setDrafts({});
       setExtraRows([]);
@@ -180,7 +187,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       setLoadError('Нет связи с сервером, а состав этого приёма ещё не сохранён в памяти. '
         + 'Откройте его один раз при связи — дальше он будет доступен офлайн.');
     }
-  }, [tripId, mealId]);
+  }, [tripId, mealId, prices]);
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => {
     void refreshBoughtFromServer(tripId, { timeoutMs: BOUGHT_SYNC_SOFT_TIMEOUT_MS });
@@ -554,7 +561,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       // возврате сети. Ввод при этом НЕ теряется: снимок показан и запомнен.
       try {
         const local = await applyLocalComposition({
-          tripId, mealId, body, before: server ?? buildBaseFromRows(),
+          tripId, mealId, body, before: server ?? buildBaseFromRows(), prices,
         });
         await enqueueCompositionWrite({ tripId, mealId, body, local });
         setServer(local);
@@ -614,7 +621,31 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       if (row.unit === 'KG') weightGrams += qty * 1000;
       else if (row.unit === 'PCS' || row.unit === 'PACK') weightGrams += qty * Number(row.pieceWeightG ?? 0);
     }
-    return { kcal: Math.round(kcal), weightGrams };
-  }, [server, rows, effOf]);
+    // k581: план пересчитан по прайсам похода — тогда число живое. Прайсов нет:
+    // число серверное, и честная пометка рядом — «может быть устаревшим».
+    // количество — по черновику (как ккал выше): план живой ещё ДО сохранения.
+    const plan = planCostOf(
+      rows.map((r) => ({ ...r, effectiveAmount: effOf(r) })),
+      prices,
+      server.dayDate,
+    );
+    const planLive = prices.length > 0 && plan.covered;
+    const plannedCost = planLive ? plan.plannedCost : server.totals.plannedCost;
+    return {
+      kcal: Math.round(kcal),
+      weightGrams,
+      planUnknown: !planLive,
+      plannedCost,
+    };
+  }, [server, rows, effOf, prices]);
   const hasExtras = rows.some((r) => (r.draft?.state ?? r.state) === 'EXTRA');
-  return { queued, offlineNotice, loadCompositionSnapshotMap, forgetComposition, addAmount, addAsk, addAskCategory, addProduct, addQuery, addSelected, affectedResetNames, applyFreeTextAdd, badgeOf, buildPutBody, cancelSubst, categories, commitAdd, commitSubst, drafts, effOf, extraRows, hasExtras, isDirty, liveTotals, loadError, loading, mergeAsk, offerFreeTextAdd, onQuantityChange, openSubst, products, reload, removeExtra, requestClose, resetDrafts, resetRow, resolveFreeRows, rows, save, saveProblem, saving, server, setAddAmount, setAddAsk, setAddAskCategory, setAddQuery, setAddSelected, setCategories, setDraft, setDrafts, setExtraRows, setLoadError, setLoading, setMergeAsk, setProducts, setSaveProblem, setSaving, setServer, setSubstOpenFor, setSubstRatio, setSubstTarget, setSubstitutes, substOpenFor, substRatio, substTarget, substitutes, toggleExclude, confirm, confirmDialog, isAdmin, onEditCatalogRecipe, }; };
+  /**
+   * k581: рядом с планом — «с сервера, может быть устаревшим». Условие:
+   *  • снимок из памяти (offlineNotice) — открывался офлайн, у снимка нет прайсов;
+   *  • снимок с плоским планом (planUnknown) — строки без цены;
+   *  • есть черновик количества «плюс» — число заведомо расходится с серверным.
+   * Честнее лишняя пометка, чем серверное число, выданное за пересчитанное.
+   */
+  const planStale = (liveTotals?.planUnknown === true && (isDirty || Boolean(offlineNotice)))
+    || server?.planUnknown === true;
+  return { planStale, queued, offlineNotice, loadCompositionSnapshotMap, forgetComposition, addAmount, addAsk, addAskCategory, addProduct, addQuery, addSelected, affectedResetNames, applyFreeTextAdd, badgeOf, buildPutBody, cancelSubst, categories, commitAdd, commitSubst, drafts, effOf, extraRows, hasExtras, isDirty, liveTotals, loadError, loading, mergeAsk, offerFreeTextAdd, onQuantityChange, openSubst, products, reload, removeExtra, requestClose, resetDrafts, resetRow, resolveFreeRows, rows, save, saveProblem, saving, server, setAddAmount, setAddAsk, setAddAskCategory, setAddQuery, setAddSelected, setCategories, setDraft, setDrafts, setExtraRows, setLoadError, setLoading, setMergeAsk, setProducts, setSaveProblem, setSaving, setServer, setSubstOpenFor, setSubstRatio, setSubstTarget, setSubstitutes, substOpenFor, substRatio, substTarget, substitutes, toggleExclude, confirm, confirmDialog, isAdmin, onEditCatalogRecipe, }; };

@@ -11,6 +11,8 @@ import type {
   CompositionSubstitution,
 } from '../api/client';
 import { toApiError } from '../utils/apiError';
+import { findPriceForDate } from '../utils/calculations';
+import type { Price } from '../types/tripDetail';
 
 /**
  * k388 (05.12.2026): состав приёма без сети — не терять ввод, писать в ту же очередь.
@@ -183,6 +185,33 @@ function desiredSubstitutions(
   ];
 }
 
+/**
+ * k581: план-стоимость строк по прайсам похода — формула сервера
+ * (MealCompositionService: qty × цена на дату дня приёма, CompositionCalculator.costOf).
+ * Цена — на дату приёма (не на конец похода, как в закупке), берётся последняя
+ * с effectiveFrom ≤ даты; qty ≤ 0 или строки без цены в сумму не входят.
+ * `covered` = все строки с ненулевым количеством имеют цену: только тогда сумма
+ * равна серверной, иначе часть состава считается без цены.
+ */
+export function planCostOf(
+  rows: CompositionItem[],
+  prices: Price[],
+  dayDate: string,
+): { plannedCost: number; covered: boolean } {
+  if (!prices.length) return { plannedCost: 0, covered: false };
+  let plannedCost = 0;
+  let covered = true;
+  for (const r of rows) {
+    const qty = Number(r.effectiveAmount ?? 0);
+    if (!(qty > 0)) continue;
+    const own = prices.filter((p) => String(p.ingredientId) === String(r.ingredientId));
+    const price = findPriceForDate(own as never, dayDate)?.pricePerUnit;
+    if (price == null) { covered = false; continue; }
+    plannedCost += qty * Number(price);
+  }
+  return { plannedCost: Math.round(plannedCost * 100) / 100, covered };
+}
+
 function totalsOf(rows: CompositionItem[]): CompositionResponse['totals'] {
   let kcal = 0;
   let weightGrams = 0;
@@ -203,6 +232,8 @@ function totalsOf(rows: CompositionItem[]): CompositionResponse['totals'] {
 export function overlayComposition(
   server: CompositionResponse,
   local: CompositionResponse,
+  /** k581: прайсы похода; переданы — план пересчитывается по ним, иначе серверный. */
+  prices?: Price[],
 ): CompositionResponse {
   const mine = new Map(local.items.map((it) => [String(it.ingredientId), it]));
   const items: CompositionItem[] = server.items.map((item) => {
@@ -220,10 +251,19 @@ export function overlayComposition(
       kcalTotal: scaleKcal(item, nextAmount),
     };
   });
+  const totals = totalsOf(items);
+  // k581: прайсов нет — плана честно не пересчитать, остаётся серверный.
+  const plan = prices?.length ? planCostOf(items, prices, server.dayDate) : null;
   return {
     ...server,
     items,
-    totals: { ...server.totals, ...totalsOf(items), plannedCost: server.totals.plannedCost },
+    // planUnknown — прайсы есть, но не покрыли часть строк: сумма не серверная.
+    planUnknown: plan ? !plan.covered : server.planUnknown,
+    totals: {
+      ...server.totals,
+      ...totals,
+      plannedCost: plan && plan.covered ? plan.plannedCost : server.totals.plannedCost,
+    },
   };
 }
 
@@ -238,11 +278,13 @@ export async function composeCompositionResponse(
   tripId: string,
   mealId: string,
   server: CompositionResponse,
+  /** k581: прайсы похода — для локального пересчёта плана поверх ответа сервера. */
+  prices?: Price[],
 ): Promise<{ response: CompositionResponse; merged: boolean }> {
   const snapshot = await readCache(tripId);
   const local = snapshot[snapKey(tripId, mealId)];
   const merged = Boolean(local) && (await hasPendingComposition(tripId));
-  const response = merged && local ? overlayComposition(server, local) : server;
+  const response = merged && local ? overlayComposition(server, local, prices) : server;
   await writeCache(tripId, {
     [COMPOSITION_OFFLINE_MEAL]: merged ? (snapshot[COMPOSITION_OFFLINE_MEAL] ?? response) : response,
     [snapKey(tripId, mealId)]: response,
@@ -259,20 +301,30 @@ export async function applyLocalComposition(args: {
   mealId: string;
   body: CompositionPutRequest;
   before: CompositionResponse;
+  /** k581: прайсы похода — по ним план пересчитывается; нет — план «с сервера». */
+  prices?: Price[];
 }): Promise<CompositionResponse> {
-  const { tripId, mealId, body, before } = args;
+  const { tripId, mealId, body, before, prices } = args;
   const snapshot = await readCache(tripId);
   const base = snapshot[COMPOSITION_OFFLINE_MEAL] ?? before;
   // Строки, «удалённые» из состава (их нет в PUT), уходят: сервер трактует
   // отсутствие как удаление (keepExtra-семантика §4.2).
   const wanted = new Set(body.items.map((it) => String(it.ingredientId)));
   const rows = desiredRows(base.items.filter((it) => wanted.has(String(it.ingredientId))), body);
+  const nextRows = applySubstitutes(rows, body, before);
+  // k581: у офлайн-снимка нет прайсов по определению — план остаётся последним
+  // серверным (стоимость строк считает сервер по цене дня приёма).
+  const plan = prices?.length ? planCostOf(nextRows, prices, base.dayDate) : null;
   const next: CompositionResponse = {
     ...base,
     mealId,
-    items: applySubstitutes(rows, body, before),
+    items: nextRows,
     substitutions: desiredSubstitutions(base.substitutions ?? [], body),
-    totals: { ...totalsOf(rows), plannedCost: before.totals.plannedCost },
+    planUnknown: plan ? !plan.covered : true,
+    totals: {
+      ...totalsOf(nextRows),
+      plannedCost: plan && plan.covered ? plan.plannedCost : before.totals.plannedCost,
+    },
   };
   await writeCache(tripId, {
     ...snapshot,

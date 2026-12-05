@@ -47,7 +47,9 @@ import {
   rememberComposition,
   enqueueCompositionWrite,
   applyLocalComposition,
+  planCostOf,
 } from './mealCompositionOffline';
+import { cacheTripDetail } from '../offline/tripDetailCache';
 import type { CompositionResponse } from '../api/client';
 
 const TRIP = 't1';
@@ -158,5 +160,88 @@ describe('k388 — модалка состава без сети', () => {
 
   it('адрес записи состава собирается без «%2F» (составной id не кодируется целиком)', async () => {
     expect(compositionRoutePath('t1', 'm 1')).toBe('/trips/t1/meals/m%201/composition');
+  });
+});
+
+/**
+ * k581 (05.12.2026): план-стоимость офлайн-снимка.
+ *
+ * k388 оставил план «последним серверным»: правка количества офлайн показывала
+ * старое число без пометки. Прайсов похода в Dexie-снимке НЕТ (в снимке — только
+ * ответ composition), поэтому: прайсы есть (локальный кэш бандла похода) —
+ * пересчитываем по формуле сервера; нет — честная пометка «план с сервера».
+ */
+describe('k581 — план-стоимость: пересчёт по прайсам или честная пометка', () => {
+  const PRICES = [
+    { id: 'p1', ingredientId: '1', pricePerUnit: 250, currency: 'RUB', effectiveFrom: '2026-01-01' },
+  ] as never;
+
+  beforeEach(async () => {
+    await db.syncQueue.clear();
+    await db.compositionCache.clear();
+    localStorage.removeItem('trip-detail-cache-v1:' + TRIP);
+    vi.clearAllMocks();
+    vi.mocked(api.get).mockImplementation((async () => []) as never);
+  });
+
+  it('формула: количество × цена похода на дату дня приёма; без цены строки — covered=false', () => {
+    const rows = [
+      { ingredientId: '1', effectiveAmount: 0.4 },
+      { ingredientId: '2', effectiveAmount: 0.5 },
+    ] as never;
+    const onlyOne = planCostOf(rows, PRICES, '2026-12-05');
+    expect(onlyOne).toEqual({ plannedCost: 100, covered: false });
+    const all = planCostOf([{ ingredientId: '1', effectiveAmount: 0.8 }] as never, PRICES, '2026-12-05');
+    expect(all).toEqual({ plannedCost: 200, covered: true });
+    // прайса «будущего» на дату дня ещё нет — цена не берётся
+    expect(planCostOf([{ ingredientId: '1', effectiveAmount: 1 }] as never, PRICES, '2025-12-31').covered).toBe(false);
+    // прайсов нет вовсе
+    expect(planCostOf(rows, [], '2026-12-05').covered).toBe(false);
+  });
+
+  it('офлайн-правка без прайсов: план — серверный, но помечен «может быть устаревшим»', async () => {
+    await rememberComposition(TRIP, MEAL, COMPOSITION);
+    let rejectLoad: (e: unknown) => void = () => {};
+    vi.mocked(getMealComposition).mockImplementation(() => new Promise((_res, rej) => { rejectLoad = rej; }) as never);
+
+    const { result } = renderHook(() => useMealCompositionModal(props as never));
+    act(() => rejectLoad(new TypeError('Failed to fetch')));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.onQuantityChange(result.current.server!.items[0], '0.8'));
+    expect(result.current.liveTotals?.plannedCost).toBe(100); // серверное, не выдумано
+    expect(result.current.liveTotals?.planUnknown).toBe(true);
+    expect(result.current.planStale).toBe(true); // пометка у «план»
+  });
+
+  it('прайсы похода есть: план пересчитывается локально (0,8 кг × 250 ₽ = 200 ₽ ≠ 100 ₽ сервера)', async () => {
+    cacheTripDetail(TRIP, { prices: PRICES } as never);
+    await rememberComposition(TRIP, MEAL, COMPOSITION);
+    let rejectLoad: (e: unknown) => void = () => {};
+    vi.mocked(getMealComposition).mockImplementation(() => new Promise((_res, rej) => { rejectLoad = rej; }) as never);
+
+    const { result } = renderHook(() => useMealCompositionModal(props as never));
+    act(() => rejectLoad(new TypeError('Failed to fetch')));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.onQuantityChange(result.current.server!.items[0], '0.8'));
+    // план пересчитан по прайсам похода (0,8 кг × 250 ₽), а не серверное 100
+    expect(result.current.liveTotals?.plannedCost).toBe(200);
+    expect(result.current.liveTotals?.planUnknown).toBe(false);
+    // снимок из памяти (offlineNotice), но устаревшим план не помечен: он пересчитан
+    expect(result.current.offlineNotice).not.toBeNull();
+    expect(result.current.planStale).toBe(false);
+  });
+
+  it('онлайн: сервер ответил — план серверный, пересчёт по прайсам даёт то же число и пометки нет', async () => {
+    cacheTripDetail(TRIP, { prices: PRICES } as never);
+    vi.mocked(getMealComposition).mockResolvedValue(JSON.parse(JSON.stringify(COMPOSITION)) as never);
+
+    const { result } = renderHook(() => useMealCompositionModal(props as never));
+    await waitFor(() => expect(result.current.server?.items.length).toBe(1));
+
+    expect(result.current.planStale).toBe(false);
+    expect(result.current.liveTotals?.plannedCost).toBe(100); // 0,4 кг × 250 ₽ — как на сервере
+    expect(result.current.server?.planUnknown).toBeUndefined();
   });
 });

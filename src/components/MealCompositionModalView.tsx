@@ -74,6 +74,7 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
     onQuantityChange,
     offlineNotice,
     openSubst,
+    planStale,
     products,
     queued,
     reload,
@@ -469,7 +470,14 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
             {liveTotals && (
               <p className="mt-4 text-sm" data-testid="composition-totals" style={{ color: 'var(--muted)' }}>
                 Итого на приём: {liveTotals.kcal} ккал · {humanizeWeight(liveTotals.weightGrams)}
-                {' · '}план {formatRub(server.totals.plannedCost)}
+                {' · '}план {formatRub(liveTotals.plannedCost ?? server.totals.plannedCost)}
+                {/* k581: план не пересчитан (снимок без прайсов) — не выдаём
+                    серверное число за актуальное. */}
+                {planStale && (
+                  <span data-testid="composition-plan-stale" style={{ color: 'var(--fire, #d97706)' }}>
+                    {' · '}план с сервера, может быть устаревшим
+                  </span>
+                )}
               </p>
             )}
 
