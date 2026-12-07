@@ -79,6 +79,28 @@ describe('ProductsPage — объём и маппинг', () => {
     expect(screen.getAllByText('Молочное').length).toBeGreaterThan(0);
   });
 
+  it('догружает страницы, когда сервер отдаёт Page частями (не теряет после 200)', async () => {
+    const all = Array.from({ length: 450 }, (_, i) => makeProduct(i + 1));
+    (api.get as any).mockImplementation((path: string) => {
+      if (path.startsWith('/admin/products')) {
+        const params = new URLSearchParams(path.split('?')[1] ?? '');
+        const page = Number(params.get('page') ?? '0');
+        const start = page * 200;
+        return Promise.resolve({ content: all.slice(start, start + 200), totalElements: all.length });
+      }
+      if (path === '/product-categories') return Promise.resolve([{ id: '1', name: 'Овощи и зелень' }]);
+      if (path === '/prices') return Promise.resolve([]);
+      return Promise.resolve([]);
+    });
+
+    render(<ProductsPage />);
+
+    await waitFor(() => expect(screen.getByText('Продукт 450')).toBeTruthy());
+    const productCalls = (api.get as any).mock.calls
+      .filter((c: any[]) => String(c[0]).startsWith('/admin/products'));
+    expect(productCalls).toHaveLength(3);
+  });
+
   it('понимает массив вместо Spring Page (mock-режим)', async () => {
     (api.get as any).mockImplementation((path: string) => {
       if (path.startsWith('/admin/products')) return Promise.resolve([makeProduct(1)]); // массив, не Page

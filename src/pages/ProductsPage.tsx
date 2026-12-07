@@ -49,6 +49,41 @@ interface ProductPagePayload {
   totalElements?: number;
 }
 
+/** Сервер режет size до 200 (ProductService), поэтому ходим страницами по 200. */
+const PRODUCTS_PAGE_SIZE = 200;
+/** Предохранитель: 25 страниц = 5000 продуктов; выше — предупреждение в консоль. */
+const MAX_PRODUCT_PAGES = 25;
+
+/**
+ * Дочитывает остальные страницы Spring Page.
+ *
+ * Раньше страница просила `size=1000`, сервер молча отдавал 200 — админ видел
+ * только часть справочника без всякого признака обрезки. Теперь читаем
+ * `totalElements` и догружаем страницы по 200. Mock отдаёт массив целиком —
+ * для него ничего не меняется.
+ */
+async function withAllProductPages(
+  first: ProductPagePayload | ProductPayloadRow[]
+): Promise<ProductPagePayload | ProductPayloadRow[]> {
+  if (Array.isArray(first)) return first;
+  const content = [...(first.content ?? [])];
+  const total = first.totalElements ?? content.length;
+  for (let page = 1; content.length < total && page < MAX_PRODUCT_PAGES; page++) {
+    const next = await api.get<ProductPagePayload>(
+      `/admin/products?size=${PRODUCTS_PAGE_SIZE}&page=${page}`
+    );
+    const chunk = next?.content ?? [];
+    if (chunk.length === 0) break;
+    content.push(...chunk);
+  }
+  if (content.length < total) {
+    console.warn(
+      `ProductsPage: загружено ${content.length} из ${total} продуктов (лимит ${MAX_PRODUCT_PAGES} страниц)`
+    );
+  }
+  return { ...first, content };
+}
+
 /**
  * Задача B (канбан k318, родитель k307 «офлайн на всех экранах»): маппинг вынесен
  * из loadData в чистую функцию — тот же код теперь обслуживает и сеть, и
@@ -131,15 +166,17 @@ export default function ProductsPage() {
       setLoading(true);
       setError(null);
       
-      const [productsData, categoriesData, pricesData] = await Promise.all([
+      const [productsFirst, categoriesData, pricesData] = await Promise.all([
         // Бэкенд отдаёт Spring Page ({content,...}), mock — массив. Тип ответа
         // описываем честно (было `api.get<any>`), чтобы поля ниже проверялись
         // компилятором: при 500 продуктах ошибка в маппинге не должна тихо
         // превращаться в пустую таблицу.
-        api.get<ProductPagePayload | ProductPayloadRow[]>('/admin/products?size=1000'),
+        api.get<ProductPagePayload | ProductPayloadRow[]>(`/admin/products?size=${PRODUCTS_PAGE_SIZE}&page=0`),
         api.get<ProductCategory[]>('/product-categories'),
         api.get<IngredientPrice[]>('/prices').catch(() => [] as IngredientPrice[])
       ]);
+      // Сервер отдаёт максимум 200 за страницу — дочитываем остальное.
+      const productsData = await withAllProductPages(productsFirst);
       const pmap: Record<string, number> = {};
       (pricesData || []).forEach(pr => { pmap[String(pr.ingredientId)] = pr.pricePerUnit; });
       setPriceByIngredient(pmap);
