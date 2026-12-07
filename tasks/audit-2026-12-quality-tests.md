@@ -40,6 +40,7 @@ Closed:
 - `mvn-test.log` (05.11.2026) — `BUILD SUCCESS`, но в логе только **13 тестов** (частичный прогон), не полный набор.
 - `backend/target/surefire-reports` (04-05.12.2026): 9 XML, **61 тест, 6 errors, 0 failures**. Все 6 errors — `RecipeResolutionIntegrationTest` (`res01_reportShape`…`res06_userForbidden`), причина: `Failed to load ApplicationContext` (нет БД/Docker в локальной среде), а не assertion failure. Не считать «тесты упали»; нужен прогон в CI/с PostgreSQL.
 - Итог: «полный backend-набор зелёный» **не подтверждён** локально. R6 запрещает утверждать без прогона.
+- Второй проход 08.12.2026 (Docker/PostgreSQL недоступны): полный `mvn -B -o test` → **542 tests, 0 failures, 168 errors, 1 skipped**. Все 168 ошибок — `Failed to load ApplicationContext` в `integration/` (+ `DockerStackSmokeTest`, `MetaControllerTest`), то есть нет БД/контейнеров; ни одного assertion failure. Unit-часть (≈373 теста) зелёная, но это **НЕ заменяет** прогон с PostgreSQL.
 
 ### 4. Противоречивые e2e-артефакты
 - `e2e-run.log` (29.11.2026) — **1 failed**: E2E-06 real-mode, таймаут на `page.getByPlaceholder('ivan@example.com')` (`e2e/main-flow.spec.ts:14`, `:135`).
