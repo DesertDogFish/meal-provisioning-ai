@@ -28,6 +28,12 @@ Closed:
   3. `softDelete*` либо использовать, либо удалить как мёртвый код;
   4. тесты: удалённое блюдо отсутствует в `GET /recipes`, но присутствует в `/catalog/changes` с `deletedAt != null`; `currentVersion()` уменьшает count.
 - Альтернатива: убрать `deleted_at` из схемы и оставить hard-delete, но тогда offline-клиенты не получат tombstone и будут держать удалённое в IndexedDB. Для offline-first это хуже.
+- **План реализации (второй проход 08.12.2026, НЕ реализовано):**
+  1. Сначала unique-констрейнты: soft-deleted строка продолжает занимать ключ `ingredients.name`, `ingredients.code`, `uniq_product_identity (name_norm, unit)` → повторное создание продукта с тем же именем упадёт. Нужны partial unique indexes `WHERE deleted_at IS NULL` и дроп старых unique отдельной миграцией.
+  2. `@SQLRestriction("deleted_at IS NULL")` действует на ВСЕ JPA-загрузки: проверить `IngredientPrice.ingredient`, `RecipeIngredient.ingredient`, `snapshot_of` и trip-снапшоты; прокси на удалённую строку может дать EntityNotFound.
+  3. `deleteRecipe`/`deleteProduct`/`deleteIngredient` → `deleted_at = now()`; `CatalogSyncService.softDelete*` либо использовать, либо удалить.
+  4. Тесты: `GET /recipes` без удалённого, `/catalog/changes` с tombstone, повторное создание с тем же именем, цена удалённого продукта.
+  5. Без PostgreSQL локально не проверяется — делать только в окружении с прогоном integration tests.
 
 ### A2. Дублирование проверки «ингредиент используется в рецептах»
 - `IngredientService.updateIngredient` (`:109-114`) и `deleteIngredient` (`:151-156`):

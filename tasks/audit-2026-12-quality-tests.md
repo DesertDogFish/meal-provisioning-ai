@@ -78,7 +78,7 @@ Closed:
 - Новый тест `focusTrap.test.ts` нашёл реальный баг: `focusableIn` проверял `hidden/inert/aria-hidden` только на самом элементе, а не на предках. Исправлено на `closest('[hidden], [inert], [aria-hidden="true"]')`.
 
 ## Подзадачи
-- [ ] 1. Починить 11 lint-errors (см. `audit-2026-12-ci-lint.md`), затем зафиксировать baseline warning'ов: `npm run lint -- --format json` → сохранить counts по правилам в этой задаче.
+- [x] 1. Починить 11 lint-errors (см. `audit-2026-12-ci-lint.md`), затем зафиксировать baseline warning'ов: `npm run lint -- --format json` → сохранить counts по правилам в этой задаче. **Сделано 08.12.2026:** 0 errors; baseline **801** warning после исключения `.worktrees/` из линта (разбивка — раздел 1).
 - [ ] 2. `any` (4163): запустить `npm run typecheck:no-any` и зафиксировать pass/fail; подключить шаг в CI **после** того, как он зелёный (allowlist уже есть). Снижать долг пачками: `src/api` → `src/pages` → `src/components`; цель — ≤ 500 `any` за 3 итерации. Приёмка: счётчик уменьшается, CI-шаг `typecheck:no-any` работает. **Частично 07.12.2026:** `typecheck:no-any` проходит (406 файлов, 13 в allowlist) и добавлен blocking-шагом в CI; снижение 4163 `any` ещё не начато.
 - [ ] 3. `no-unused-vars` (1245): включить `noUnusedLocals`/`noUnusedParameters` в `tsconfig.json` (сначала посмотреть масштаб через `tsc --noEmit`), чистить пачками; тесты/моки не трогать без необходимости. Приёмка: warnings < 300.
 - [ ] 4. `import-x/order` (237): `npx eslint src --fix` (правило auto-fixable), проверить diff, не смешивать с логикой. Приёмка: 0 warnings этого правила.

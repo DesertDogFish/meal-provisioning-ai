@@ -63,11 +63,11 @@ Closed:
 
 ## Подзадачи
 - [x] 1. Починить 11 lint-ошибок (таблица выше) — файлы: `scripts/data/lib/recipe-families.mjs`, `recipe-text-extra.mjs`, `recipe-text.mjs`, `scripts/test_kanban_cli.mjs`; приёмка: `npm run lint` → `0 errors`.
-- [ ] 2. Решить судьбу `scripts/` в линте. Рекомендация: **починить**, а не игнорировать, потому что файлы tracked и генераторы данных могут содержать реальные баги. Альтернатива (если это разовые генераторы): добавить `scripts/**` в `eslint.config.js` `ignores` с комментарием «data generators, not shipped» — но не отключать правила глобально. Приёмка: решение зафиксировано в этой задаче/коммите.
+- [x] 2. Решить судьбу `scripts/` в линте. Рекомендация: **починить**, а не игнорировать, потому что файлы tracked и генераторы данных могут содержать реальные баги. Альтернатива (если это разовые генераторы): добавить `scripts/**` в `eslint.config.js` `ignores` с комментарием «data generators, not shipped» — но не отключать правила глобально. Приёмка: решение зафиксировано в этой задаче/коммите. **Решение 08.12.2026: чинить.** 11 ошибок исправлены, `scripts/` остаётся в линте.
 - [x] 3. Удалить job `e2e-nightly` из `.github/workflows/ci.yml` (строки 594 до конца job). Он дублирует `e2e-nightly.yml` и не запускается. Если отдельный real-mode прогон в `ci.yml` нужен — вынести `schedule` в `on:` верхнего уровня и убрать `if`-условие; но тогда будет два источника nightly-расписания. Рекомендация: **удалить**.
 - [ ] 4. Проверить workflow: `npx actionlint .github/workflows/*.yml` (если установлен) или `gh workflow view ci.yml`; приёмка: 0 ошибок схемы, `schedule` только в `on:` верхнего уровня.
 - [ ] 5. (Опционально, после стабилизации) ввести ratchet для warnings: `eslint . --max-warnings <текущее>`; сейчас 6251 warning — сразу включать нельзя. См. `audit-2026-12-quality-tests.md`.
-- [ ] 6. После закрытия — обновить `tasks/audit-2026-12-quality-tests.md` (пункт про warnings) и `tasks/audit-2026-12-architecture.md` (если трогали `scripts/`).
+- [x] 6. После закрытия — обновить `tasks/audit-2026-12-quality-tests.md` (пункт про warnings) и `tasks/audit-2026-12-architecture.md` (если трогали `scripts/`). **Сделано 08.12.2026:** quality обновлён (реальный baseline 801); architecture не трогали.
 - [ ] 7. Добавить `permissions:` в каждый workflow (минимум `contents: read`, точечно больше там, где нужно) и `persist-credentials: false` для checkout без push. Приёмка: `Select-String -Path .github/workflows/*.yml -Pattern '^permissions:'` находит блок в каждом файле; workflow зелёные.
 
 ## Приёмка задачи
