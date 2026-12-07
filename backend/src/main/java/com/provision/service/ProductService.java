@@ -41,6 +41,17 @@ public class ProductService {
     /** V26: локальная копия ЕМИСС — проверка кода привязки и название позиции для ответа. */
     private final EmisCatalogService emisCatalogService;
 
+    /**
+     * Поля, по которым разрешено сортировать справочник продуктов.
+     *
+     * Аудит 2026-12 (P2-3, тот же класс бага, что был в IngredientService):
+     * `Sort.by` на неизвестном поле бросает PropertyReferenceException → 500.
+     * Allowlist превращает это в явный 400 (WebExceptionsHandler).
+     */
+    private static final Set<String> SORTABLE_FIELDS = Set.of(
+            "id", "code", "name", "unit", "category", "kcalPer100g",
+            "pieceWeightG", "packSize", "emisCode", "createdAt", "updatedAt");
+
     @Transactional(readOnly = true)
     public List<ProductCategoryDto> getAllCategories() {
         return categoryRepository.findAllByOrderBySortOrderAsc().stream()
@@ -91,6 +102,9 @@ public class ProductService {
         // (size<=200 — защита от «size=1000000» как способа положить БД/память).
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 200);
+        if (sort != null && !SORTABLE_FIELDS.contains(sort)) {
+            throw new IllegalArgumentException("Unsupported sort field: " + sort);
+        }
         PageRequest pageRequest = PageRequest.of(safePage, safeSize,
                 Sort.by(Sort.Direction.fromString(direction != null ? direction : "asc"),
                         sort != null ? sort : "name"));
