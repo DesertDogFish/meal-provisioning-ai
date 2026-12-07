@@ -53,6 +53,11 @@ Closed:
   - mock-mode job + real-mode job.
 - То есть `ci.yml` дублирует nightly-прогон, причём с другим расписанием (`0 6 * * 1`, Пн 06:00 UTC).
 
+### 3. Второй проход (07.12.2026)
+- Повторный прогон `npm run lint`: **6262 problems (11 errors, 6251 warnings)** — цифры раздела 1 подтверждены; все 11 ошибок в 4 файлах `scripts/`.
+- Ни в одном из 4 workflow (`ci.yml`, `contract-nightly.yml`, `docker-stack.yml`, `e2e-nightly.yml`) нет блока `permissions:` → `GITHUB_TOKEN` получает дефолтные права репозитория. Для сборки/тестов достаточно `contents: read`.
+- `actions/checkout` по умолчанию оставляет токен в `.git/config` (`persist-credentials: true`); шагам без git-push лучше `persist-credentials: false`.
+
 ## Подзадачи
 - [ ] 1. Починить 11 lint-ошибок (таблица выше) — файлы: `scripts/data/lib/recipe-families.mjs`, `recipe-text-extra.mjs`, `recipe-text.mjs`, `scripts/test_kanban_cli.mjs`; приёмка: `npm run lint` → `0 errors`.
 - [ ] 2. Решить судьбу `scripts/` в линте. Рекомендация: **починить**, а не игнорировать, потому что файлы tracked и генераторы данных могут содержать реальные баги. Альтернатива (если это разовые генераторы): добавить `scripts/**` в `eslint.config.js` `ignores` с комментарием «data generators, not shipped» — но не отключать правила глобально. Приёмка: решение зафиксировано в этой задаче/коммите.
@@ -60,6 +65,7 @@ Closed:
 - [ ] 4. Проверить workflow: `npx actionlint .github/workflows/*.yml` (если установлен) или `gh workflow view ci.yml`; приёмка: 0 ошибок схемы, `schedule` только в `on:` верхнего уровня.
 - [ ] 5. (Опционально, после стабилизации) ввести ratchet для warnings: `eslint . --max-warnings <текущее>`; сейчас 6251 warning — сразу включать нельзя. См. `audit-2026-12-quality-tests.md`.
 - [ ] 6. После закрытия — обновить `tasks/audit-2026-12-quality-tests.md` (пункт про warnings) и `tasks/audit-2026-12-architecture.md` (если трогали `scripts/`).
+- [ ] 7. Добавить `permissions:` в каждый workflow (минимум `contents: read`, точечно больше там, где нужно) и `persist-credentials: false` для checkout без push. Приёмка: `Select-String -Path .github/workflows/*.yml -Pattern '^permissions:'` находит блок в каждом файле; workflow зелёные.
 
 ## Приёмка задачи
 - `npm run lint` → exit 0, 0 errors.

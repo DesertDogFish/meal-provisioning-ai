@@ -73,6 +73,7 @@ Closed:
 ### 6. `depcheck`
 - Скрипт `npm run depcheck` есть (`package.json:22`), `depcheck` в devDependencies.
 - Запустить и проверить: `@testing-library/dom` (peer `@testing-library/react`), `fake-indexeddb` (тесты), `date-fns` (react-datepicker/format) — не удалять, если используются транзитивно/в тестах. Приёмка: отчёт depcheck приложен, ложные срабатывания объяснены.
+- Прогон 07.12.2026 (`npx depcheck --json`): unused devDependencies — `tailwindcss` (вероятно ложное: используется через `@tailwindcss/vite`); missing — `@types/node` (для `tsconfig.e2e.json` и `tsconfig.node.json`; сейчас приходит транзитивно). Остальные зависимости чистые.
 
 ## Подзадачи
 - [ ] 1. Закрыть critical/high: `npm audit fix` (или точечно `npm update cross-spawn ws minimatch`); проверить, что `npm audit --omit=dev` остаётся 0, полный `npm audit` — 0 (или только accepted). Приёмка: `npm audit` вывод, `npm ls cross-spawn ws` без уязвимых версий.

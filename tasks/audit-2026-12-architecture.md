@@ -80,7 +80,7 @@ Closed:
 - `CatalogSyncService.softDeleteRecipe` / `softDeleteIngredient` — 0 вызовов (см. A1).
 - `RecipeRepository.findByCategory` (`:16`) — только объявление, вызовов нет (grep = 1).
 - `RecipeRepository.findByCookMinutes` — только объявление, вызовов нет.
-- `RecipeRepository.findAllOrderByName` — проверить (есть `findAllWithIngredients`); если не используется — удалить.
+- `RecipeRepository.findAllOrderByName` — **используется** в `DevTripsInitializer:82`; не удалять.
 - `IngredientRepository.findByTripIdAndSnapshotOf`, `findByTripId` — проверить использование.
 - Решение: прогнать `grep` по каждому методу репозитория; удалить неиспользуемые или пометить `@Deprecated` с причиной. Приёмка: список методов с 0 вызовов сокращён; сборка/тесты зелёные.
 

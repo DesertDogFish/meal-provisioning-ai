@@ -84,7 +84,8 @@ Closed:
 ### P2-3. `size` без cap в пагинации ингредиентов
 - `ProductService.getProducts` уже ограничивает `size` до 200 (`:93`) — хорошо.
 - `IngredientService.getIngredientsPaginated` (`:38-49`) делает `PageRequest.of(page, size, sort)` без cap → `?size=1000000` может вытянуть всё.
-- Решение: `Math.min(Math.max(1, size), 200)`, как в `ProductService`; добавить `@Max` на DTO/параметр.
+- `sortBy` там же не валидируется (`:41-43`): `Sort.by(sortBy)` на неизвестном поле бросает `PropertyReferenceException` → 500 вместо 400.
+- Решение: `Math.min(Math.max(1, size), 200)`, как в `ProductService`; добавить `@Max` на DTO/параметр; allowlist сортируемых полей (`name`, `category`, `updatedAt`, ...) или `@Pattern`.
 - Приёмка: `GET /ingredients?size=1000000` возвращает ≤ 200.
 
 ### P2-4. Фронт просит `size=1000`, сервер молча отдаёт 200
@@ -169,7 +170,7 @@ Closed:
 
 - `docker-compose.yml`: backend `mem_limit: 1g`, `pids_limit: 512`, `read_only`; frontend 256m; postgres 512m. `backend/Dockerfile:37` уже задаёт `-XX:MaxRAMPercentage=70.0` — ок, heap ~700 МБ при 1 ГБ.
 - Nginx: `gzip on` (`nginx.conf:17-19`), brotli нет. `gzip_types` не включает `application/manifest+json` — добавить (мелочь). `font/woff2` сжимать не нужно (уже сжат).
-- Flyway: 47 миграций на старте; на проде это разово, но в CI `migration-upgrade` уже есть (`ci.yml:224+`). Проверить, что нет миграций с `ALTER TABLE ... TYPE` на больших таблицах без `USING`/батчей.
+- Flyway: 44 файла миграций на старте (`V1..V47`, номера V9/V14/V15 отсутствуют); на проде это разово, но в CI `migration-upgrade` уже есть (`ci.yml:224+`). Проверить, что нет миграций с `ALTER TABLE ... TYPE` на больших таблицах без `USING`/батчей.
 - Actuator в prod — только health/info (`application-prod.yml`), метрик Hikari/JPA нет. Для диагностики можно временно включить `metrics` для ADMIN или снимать `pg_stat_statements`.
 - `docker-compose.debug.yml` — проверить, не включает ли лишние порты/режимы в прод-стеке (низкий приоритет).
 

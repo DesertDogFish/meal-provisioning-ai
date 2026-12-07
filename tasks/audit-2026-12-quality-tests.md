@@ -16,7 +16,7 @@ Closed:
 - Разбивка warning'ов (по выводу eslint 07.12):
   - `@typescript-eslint/no-explicit-any` — **4163** (67%);
   - `@typescript-eslint/no-unused-vars` — **1245**;
-  - `jsx-a11y-x/*` — около **500**;
+  - `jsx-a11y-x/*` — **559** (сумма по всем a11y-правилам);
   - `import-x/order` — **237**;
   - `react-hooks/exhaustive-deps` — **29**;
   - `no-console` — **18**.
@@ -29,7 +29,7 @@ Closed:
 - `coverage/` — последний отчёт **05.11.2026 01:31**, `coverage-final.json` 1.48 МБ; по прошлому аудиту — **98.0% statements** по whitelist (11166/11392).
 - Страницы/модалки вне whitelist (например, `pages/*`, часть `components/*`) в гейт не входят; CI печатает второе число «по всему `src`» как non-blocking (`ci.yml:446-460`).
 - CI: `test:coverage` — блокирующий (`ci.yml:443-444`); `check:coverage-include` — `scripts/check-coverage-include.mjs` (`ci.yml:440-441`).
-- Тестов: **188** frontend test-файлов (`*.test.ts/tsx`), **14** e2e spec (`e2e/*.spec.ts`), **85** backend `*Test.java` (+ отдельные `*IT`).
+- Тестов: **188** frontend test-файлов (`*.test.ts/tsx`), **15** e2e spec (`e2e/**/*.spec.ts`), **85** backend `*Test.java` (отдельных `*IT.java` нет — интеграционные входят в 85 как `*IntegrationTest`).
 
 ### 3. Покрытие бэкенда: локально неизвестно
 - `backend/pom.xml` — JaCoCo 0.8.16, профиль `coverage-gate` с LINE ≥ 0.60; CI: `mvn -B -ntp -P coverage-gate verify` (`ci.yml:174-179`), отчёт `backend/target/site/jacoco/` (`:192-198`).
@@ -65,6 +65,12 @@ Closed:
 - `open-in-view: false`, `ddl-auto: validate`, `default_batch_fetch_size: 50` — хорошие настройки.
 - CI: hygiene (BOM/дубли миграций), commitlint, migration-upgrade, bundle-size gate, semgrep + Trivy + dependency-review.
 - `@Disabled`/skip отсутствуют; культура «red→green» зафиксирована в `skills/coding-rules.md`.
+
+### 9. Второй проход 07.12.2026 (проверка этого аудита)
+- Повторный `npm run lint`: **11 errors, 6251 warnings** — совпало; все 11 ошибок в 4 файлах `scripts/`.
+- `npm run typecheck`: чисто. `npm run typecheck:no-any`: **OK** (406 файлов, 13 в allowlist) — шаг можно подключать в CI.
+- `npm audit`: 13 уязвимостей (1 critical / 1 high / 11 moderate), `npm audit --omit=dev`: **0**.
+- Пересчёт тестовых файлов: 188 frontend, 15 e2e spec, 85 backend `*Test.java`.
 
 ## Подзадачи
 - [ ] 1. Починить 11 lint-errors (см. `audit-2026-12-ci-lint.md`), затем зафиксировать baseline warning'ов: `npm run lint -- --format json` → сохранить counts по правилам в этой задаче.
