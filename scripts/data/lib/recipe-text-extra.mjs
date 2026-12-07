@@ -1,7 +1,7 @@
 /**
  * Сборщики текстов: выпечка на костре, напитки и перекусы без готовки.
  */
-import { amount, cap, cleanName, find, g, ingredientAcc, ingredientLabel, joinRu, liters, note, portions, volume } from './recipe-text.mjs';
+import { amount, cap, cleanName, find, g, joinRu, liters, note, portions, volume } from './recipe-text.mjs';
 
 function waterOf(r) {
   return find(r, /Вода питьевая/i);
@@ -23,7 +23,6 @@ export function buildPastry(r) {
   const butter = find(r, /Масло сливочное/i);
   const cheese = find(r, /Сыр твёрдый/i);
   const herbs = find(r, /Зелень сушёная/i);
-  const sausage = find(r, /Колбаса/i);
   const baking = find(r, /Разрыхлитель/i);
   const steps = [];
 
@@ -73,7 +72,6 @@ export function buildPastry(r) {
   }
 
   // Блины и оладьи.
-  const batter = [];
   steps.push(
     'Разведите ' + g(powder) + ' яичного порошка в ' + amount(water ? water : { v: 0.13, u: 'L' }) + ' воды и дайте постоять 10 минут.' +
       (milk ? ' Отдельно разведите ' + g(milk) + ' сухого молока в 100 мл тёплой воды.' : ''),
@@ -107,8 +105,6 @@ export function buildDrink(r) {
   const kissel = find(r, /Кисель/i);
   const iso = find(r, /Изотоник/i);
   const cube = find(r, /Бульонный кубик/i);
-  const croutons = find(r, /Сухарики/i);
-  const garlic = find(r, /Чеснок/i);
   const steps = [];
 
   if (cube) {

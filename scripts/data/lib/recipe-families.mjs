@@ -10,7 +10,7 @@
  * 325 г»), поэтому идеально точными они не бывают — сборщик всегда проверяет
  * результат и, если продукта нет, опускает фразу целиком.
  */
-import { g, find, has, amount } from './recipe-text.mjs';
+import { g, find, has } from './recipe-text.mjs';
 
 /** Семейство рецепта — по названию, состав уточняет ветку. */
 export function familyOf(r) {

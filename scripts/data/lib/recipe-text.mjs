@@ -48,12 +48,6 @@ export function weight(value) {
   return rest === 0 ? kg + ' кг' : kg + ' кг ' + rest + ' г';
 }
 
-/** Округление до 10 г вниз для «с горкой / без». */
-function gramsRounded(value) {
-  const g = Math.max(5, Math.round((value * 1000) / 10) * 10);
-  return g < 100 ? g + ' г' : weight(g / 1000);
-}
-
 /** Количество продукта в человекочитаемом виде (по единице измерения). */
 export function amount(item) {
   if (!item) return '';
@@ -141,9 +135,6 @@ export function ingredientLabel(item) {
  * Полноценная морфология здесь не нужна — покрываем продукты, которые реально
  * встречаются в консервах и упаковках каталога.
  */
-const ACCUSATIVE = [
-  [/^(тушёнка|тушенка),?\s*(говяжья|свиная|куриная)(.*)$/i, (m) => m[1].toLowerCase() + ' ' + m[2] + m[3]],
-];
 export function ingredientAcc(item) {
   const label = ingredientLabel(item).toLowerCase();
   // «тушёнку говяжья» неверно: сохраняем смысл сорта, но уводим его в

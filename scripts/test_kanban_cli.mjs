@@ -24,12 +24,6 @@ const REAL_BOARD_REVISION_BEFORE = fs.statSync(REAL_BOARD).mtimeMs + ':' + fs.st
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'kanban-cli-test-'));
 let boardsCreated = 0;
 
-function makeBoard() {
-  const file = path.join(tmpRoot, 'board-' + ++boardsCreated + '.json');
-  fs.copyFileSync(REAL_BOARD, file);
-  return file;
-}
-
 /** Тестовое состояние: одна карточка с посторонними полями, 4 колонки. */
 function makeCleanBoard(extra = {}) {
   const file = path.join(tmpRoot, 'board-' + ++boardsCreated + '.json');
@@ -78,7 +72,7 @@ function runCli(args, board) {
     child.stderr.on('data', (d) => (stderr += d));
     child.on('error', reject);
     child.on('close', (code) => {
-      let json = null;
+      let json;
       try {
         json = JSON.parse(stdout);
       } catch {
