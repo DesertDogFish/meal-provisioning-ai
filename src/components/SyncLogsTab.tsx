@@ -10,7 +10,7 @@
  *
  * Статус провайдера здесь НЕ дублируется (витрина статуса — таб «Настройка»).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
 
 import { api, ApiClientError } from '../api/client';
@@ -71,6 +71,18 @@ interface Kpi {
   totalErrors: number;
 }
 
+/** Форма Spring Page/PageResponse: бэкенд отдаёт страницу, старый mock мог массив. */
+interface PageResponse<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+/** Размер страницы журнала; сервер всё равно режет до 200. */
+const PAGE_SIZE = 50;
+
 export interface SyncLogsTabProps {
   /** ссылка-действие «запуск синка — в табе Настройка» (единственный триггер) */
   onGoToSettings: () => void;
@@ -86,6 +98,12 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
   // подменяются на месте — витрина больше не мигает.
   const [loading, setLoading] = useState(true);
   const [selectedLog, setSelectedLog] = useState<SyncLog | null>(null);
+  // Пагинация журнала (аудит 2026-12, P1-3): раньше грузился весь список.
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
+  // Текущая страница для поллинга/«ещё» без пересоздания колбэка на каждый ответ.
+  const pageRef = useRef(0);
 
   // Filters
   const [filterType, setFilterType] = useState('');
@@ -93,22 +111,32 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
   const [filterFrom, setFilterFrom] = useState('');
   const [filterTo, setFilterTo] = useState('');
 
-  const loadSyncLogs = useCallback(async () => {
+  const loadSyncLogs = useCallback(async (targetPage?: number) => {
+    const pageToLoad = targetPage ?? pageRef.current;
     // БЕЗ setLoading(true): повторные вызовы — это «обновление», а не «первая
     // загрузка» (bugs-app-ui п.2). setLoading(false) в finally закрывает только
     // первый прогон (повторно — no-op).
     try {
-      const params: Record<string, string> = {};
+      const params: Record<string, string> = { page: String(pageToLoad), size: String(PAGE_SIZE) };
       if (filterType) params.type = filterType;
       if (filterStatus) params.status = filterStatus;
       if (filterFrom) params.from = filterFrom;
       if (filterTo) params.to = filterTo;
-      const data = await api.get<SyncLog[]>('/admin/sync-logs', { params });
-      setSyncLogs(data);
+      const data = await api.get<PageResponse<SyncLog> | SyncLog[]>('/admin/sync-logs', { params });
+      // Терпим массив (старый mock): бэкенд теперь отдаёт страницу.
+      const content = Array.isArray(data) ? data : (data?.content ?? []);
+      const current = Array.isArray(data) ? 0 : (data?.page ?? pageToLoad);
+      pageRef.current = current;
+      setPage(current);
+      setTotalPages(Array.isArray(data) ? 1 : (data?.totalPages ?? 0));
+      setTotalElements(Array.isArray(data) ? data.length : (data?.totalElements ?? content.length));
+      setSyncLogs(content);
     } catch (error) {
       // R10: сбой виден в логе и тостом; 403 — отдельный человеческий текст
       console.error('Failed to load sync logs:', error);
       setSyncLogs([]);
+      setTotalPages(0);
+      setTotalElements(0);
       if (error instanceof ApiClientError && error.error.status === 403) {
         showError('Нет прав для просмотра журнала синков');
       } else {
@@ -135,7 +163,9 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
   }, []);
 
   useEffect(() => {
-    void loadSyncLogs();
+    // Смена фильтров = новая выборка: с первой страницы.
+    pageRef.current = 0;
+    void loadSyncLogs(0);
     void loadKpi();
   }, [loadSyncLogs, loadKpi]);
 
@@ -194,7 +224,7 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
     return <span className="chip-delta" style={style}>{action}</span>;
   };
 
-  const lastFailed = syncLogs.length > 0 && syncLogs[0].status === 'FAILED';
+  const lastFailed = page === 0 && syncLogs.length > 0 && syncLogs[0].status === 'FAILED';
 
   return (
     <div className="space-y-6" data-testid="sync-logs-tab">
@@ -330,6 +360,27 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
               ))}
             </tbody>
           </table>
+          </div>
+        )}
+
+        {/* Пагинация: страница от сервера, поллинг обновляет её же. */}
+        {!loading && totalPages > 1 && (
+          <div
+            className="flex items-center justify-between gap-3 px-4 py-3"
+            style={{ borderTop: '1px solid var(--border)' }}
+            data-testid="sync-logs-pagination"
+          >
+            <span style={{ color: 'var(--muted)', fontSize: 'var(--fs-caption)' }}>
+              Страница {page + 1} из {totalPages} · всего {totalElements}
+            </span>
+            <div className="flex gap-2">
+              <Button variant="ghost" size="sm" disabled={page <= 0}
+                      onClick={() => { void loadSyncLogs(page - 1); }}
+                      data-testid="sync-logs-prev">Назад</Button>
+              <Button variant="ghost" size="sm" disabled={page >= totalPages - 1}
+                      onClick={() => { void loadSyncLogs(page + 1); }}
+                      data-testid="sync-logs-next">Вперёд</Button>
+            </div>
           </div>
         )}
       </div>

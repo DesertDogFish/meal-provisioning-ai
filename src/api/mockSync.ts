@@ -64,7 +64,11 @@ export function trySyncRoutes<T>(method: string, pathWithoutQuery: string, path:
     return { hit: true, result: { totalRuns: 0, successRate: 0, totalUpdated: 0, totalErrors: 0 } as T };
   }
   if (pathWithoutQuery === '/admin/sync-logs' && method === 'GET') {
-    return { hit: true, result: [] as T };
+    // Паритет с бэкендом (P1-3): журнал отдаётся страницей, а не массивом.
+    const q = new URLSearchParams(path.split('?')[1] ?? '');
+    const page = Math.max(0, Number(q.get('page') ?? 0));
+    const size = Math.min(Math.max(1, Number(q.get('size') ?? 50)), 200);
+    return { hit: true, result: { content: [], page, size, totalElements: 0, totalPages: 0 } as T };
   }
   // U11 mock-parity: список интеграций — GET /admin/integrations (IntegrationDto)
   if (pathWithoutQuery === '/admin/integrations' && method === 'GET') {

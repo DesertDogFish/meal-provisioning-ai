@@ -1,20 +1,15 @@
 package com.provision.controller;
 
+import com.provision.dto.PageResponse;
 import com.provision.dto.sync.SyncKpiResponse;
 import com.provision.dto.sync.SyncLogResponse;
-import com.provision.entity.User;
 import com.provision.service.SyncLogService;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/admin/sync-logs")
@@ -25,14 +20,16 @@ public class SyncLogController {
     private final SyncLogService syncLogService;
 
     @GetMapping
-    public List<SyncLogResponse> getSyncLogs(
+    public PageResponse<SyncLogResponse> getSyncLogs(
             @RequestParam(required = false) String provider,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size
     ) {
-        return syncLogService.getSyncLogs(provider, type, status, from, to);
+        return syncLogService.getSyncLogs(provider, type, status, from, to, page, size);
     }
 
     @GetMapping("/{id}")

@@ -61,6 +61,7 @@ Closed:
   2. на фронте — «показать ещё»/виртуализация, не грузить всё;
   3. polling: не пересоздавать `setInterval` на каждый ответ (сейчас `useEffect` зависит от `syncLogs`, таймер пересоздаётся каждые 2 с), зависеть от `hasRunning`; останавливать при `document.hidden`.
 - Приёмка: `GET /sync-logs` возвращает страницу; в DevTools нет запроса размером в мегабайты; таймер не пересоздаётся на каждый poll.
+- **Сделано 08.12.2026:** `GET /admin/sync-logs` принимает `page/size` (default 50, cap 200), порядок стабильный (`startedAt DESC, id DESC`); `SyncLogsTab` листает страницы (Назад/Вперёд) и показывает «страница X из Y · всего N», поллинг обновляет текущую страницу; mock отдаёт Page-форму. Backend 545/0/0/1, затронутые фронт-тесты 324 зелёные.
 
 ### P2-1. Каталог рецептов без пагинации
 - `RecipeService.getAllRecipes` (`:28-33`) и `getRecipesWithFilters` (`:35-56`):
@@ -209,7 +210,7 @@ Closed:
 - [ ] 1. Замерить baseline по разделу «Как измерять»; приложить таблицу к задаче.
 - [ ] 2. `TripService`/`TripProgressService`: убрать N×K, батч или `withProgress=false`; приёмка: ≤ 5 SQL на 20 походов.
 - [ ] 3. `IngredientService`: заменить `recipeRepository.findAll()` на `RecipeIngredientRepository`; приёмка: 2-3 SQL на update/delete продукта.
-- [ ] 4. `SyncLogService`: пагинация + cap; фронт — «показать ещё»; приёмка: ответ ≤ 200 строк, нет мегабайтных JSON.
+- [x] 4. `SyncLogService`: пагинация + cap; фронт — «показать ещё»; приёмка: ответ ≤ 200 строк, нет мегабайтных JSON. **Сделано 08.12.2026:** страницы по 50 (cap 200), UI Назад/Вперёд, mock с Page-формой.
 - [ ] 5. `GET /recipes`: пагинация + cap; фронт — бесконечная прокрутка/виртуализация; приёмка: первая страница ≤ 500 КБ.
 - [ ] 6. Индексы: `idx_recipes_category` (partial), при необходимости `pg_trgm`; приёмка: `EXPLAIN` + замер.
 - [x] 7. `IngredientService.getIngredientsPaginated`: cap 200; `ProductsPage`: `size=200` + `totalElements`/пагинация; приёмка: >200 продуктов доступны. **Сделано 08.12.2026**: cap/allowlist на бэке, страница догружает все страницы по 200; тест 450 продуктов.

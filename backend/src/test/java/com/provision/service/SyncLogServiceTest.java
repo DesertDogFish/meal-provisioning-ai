@@ -4,6 +4,11 @@ import com.provision.dto.sync.SyncKpiResponse;
 import com.provision.repository.SyncLogRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -64,5 +69,21 @@ class SyncLogServiceTest {
         assertThat(kpi.successRate()).isZero();
         assertThat(kpi.totalUpdated()).isZero();
         assertThat(kpi.totalErrors()).isZero();
+    }
+
+    @Test
+    @DisplayName("журнал: size зажимается до 200, page не отрицательный, отдаётся страница")
+    void syncLogsClampedToPage() {
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 200), 0));
+
+        var result = service.getSyncLogs(null, null, null, null, null, -1, 1_000_000);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).findAll(any(Specification.class), captor.capture());
+        assertThat(captor.getValue().getPageNumber()).isZero();
+        assertThat(captor.getValue().getPageSize()).isEqualTo(200);
+        assertThat(result.size()).isEqualTo(200);
+        assertThat(result.totalElements()).isZero();
     }
 }

@@ -7,7 +7,7 @@
  */
 /// <reference types="vitest/globals" />
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import React from 'react';
 
 const showError = vi.fn();
@@ -92,8 +92,7 @@ describe('SyncLogsTab — обновление без мигания табли�
     expect(screen.queryByTestId('page-loader')).toBeNull();
   });
 
-  it('в скрытой вкладке поллинг не шлёт запросы (document.hidden)', async () => {
-    let syncCalls = 0;
+  it('в скрытой вкладке поллинг не шлёт запросы (document.hidden)', async () => {    let syncCalls = 0;
     getMock.mockImplementation((path: string) => {
       if (path.endsWith('/kpi')) return Promise.resolve(KPI);
       syncCalls += 1;
@@ -109,5 +108,25 @@ describe('SyncLogsTab — обновление без мигания табли�
     await act(async () => { vi.advanceTimersByTime(2100); });
     expect(syncCalls).toBe(1);
     hidden.mockRestore();
+  });
+
+  it('листает страницы журнала (page из ответа сервера)', async () => {
+    getMock.mockImplementation((path: string, opts?: { params?: Record<string, string> }) => {
+      if (path.endsWith('/kpi')) return Promise.resolve(KPI);
+      const page = Number(opts?.params?.page ?? 0);
+      return Promise.resolve({
+        content: [runningLog(page + 1)],
+        page,
+        size: 50,
+        totalElements: 2,
+        totalPages: 2,
+      });
+    });
+
+    render(<SyncLogsTab onGoToSettings={() => {}} />);
+    await screen.findByTestId('sync-log-row-1');
+
+    await act(async () => { fireEvent.click(screen.getByTestId('sync-logs-next')); });
+    await screen.findByTestId('sync-log-row-2');
   });
 });

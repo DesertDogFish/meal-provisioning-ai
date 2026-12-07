@@ -2,6 +2,7 @@ package com.provision.service;
 
 import com.provision.dto.sync.SyncKpiResponse;
 import com.provision.dto.sync.SyncLogResponse;
+import com.provision.dto.PageResponse;
 import com.provision.entity.SyncLog;
 import com.provision.exception.NotFoundException;
 import com.provision.repository.SyncLogRepository;
@@ -10,6 +11,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,16 +47,26 @@ public class SyncLogService {
     private final SyncLogRepository syncLogRepository;
 
     @Transactional(readOnly = true)
-    public List<SyncLogResponse> getSyncLogs(
+    public PageResponse<SyncLogResponse> getSyncLogs(
             String provider,
             String type,
             String status,
             LocalDateTime from,
-            LocalDateTime to
+            LocalDateTime to,
+            int page,
+            int size
     ) {
-        return syncLogRepository.findAll(filtersSpec(provider, type, status, from, to)).stream()
-                .map(this::toResponse)
-                .toList();
+        // Аудит 2026-12 (P1-3): журнал отдаётся страницами, как продукты.
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 200);
+        Page<SyncLog> logs = syncLogRepository.findAll(
+                filtersSpec(provider, type, status, from, to),
+                PageRequest.of(safePage, safeSize));
+        return PageResponse.of(
+                logs.getContent().stream().map(this::toResponse).toList(),
+                safePage,
+                safeSize,
+                logs.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -130,7 +143,8 @@ public class SyncLogService {
                 ps.add(cb.lessThanOrEqualTo(root.get("startedAt"), to));
             }
             if (query != null) {
-                query.orderBy(cb.desc(root.get("startedAt")));
+                // Стабильный порядок для страниц: startedAt часто совпадает.
+                query.orderBy(cb.desc(root.get("startedAt")), cb.desc(root.get("id")));
             }
             return ps.isEmpty() ? cb.conjunction() : cb.and(ps.toArray(new Predicate[0]));
         };
