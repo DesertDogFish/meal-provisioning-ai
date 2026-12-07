@@ -1,0 +1,42 @@
+{
+  "screens": {
+    "index.html": {
+      "original": {
+        "kind": "web",
+        "size": "1280x800"
+      }
+    },
+    "trip.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "mobile.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "web.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "single.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "trip2.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      },
+      "followSource": true
+    }
+  },
+  "format": "dsh-design-studio/page-settings@1"
+}

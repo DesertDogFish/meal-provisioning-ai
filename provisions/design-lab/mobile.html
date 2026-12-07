@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Провиант · мобильная витрина</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="kit.css">
+<style>
+  body{display:flex;justify-content:center;background:var(--bg-0)}
+  .phone{width:390px;max-width:100%;min-height:100vh;background:var(--bg-0);border-left:1px solid var(--line);border-right:1px solid var(--line);display:flex;flex-direction:column}
+  .pane{padding:16px 14px 8px}
+  .pane + .pane{border-top:1px solid var(--line)}
+  .pane-title{font-family:var(--font-display);font-size:15px;font-weight:600;margin-bottom:10px}
+  .spacer{flex:1}
+  .phone{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+</style>
+</head>
+<body>
+<div id="toast-host" style="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:999;display:flex;flex-direction:column;gap:8px;width:340px"></div>
+
+<div class="phone">
+
+  <!-- Переключатели стенда -->
+  <div class="pane glass" style="position:sticky;top:0;z-index:80;border-radius:0">
+    <div class="row" style="justify-content:space-between">
+      <div class="tiny">Моб. витрина · <b id="skin-label">Провиант</b></div>
+      <div class="seg" style="--r-pill:999px">
+        <button data-theme-pick="dark" aria-selected="true" style="min-height:28px;padding:0 10px;font-size:12px">Dark</button>
+        <button data-theme-pick="light" aria-selected="false" style="min-height:28px;padding:0 10px;font-size:12px">Light</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px;flex-wrap:nowrap;overflow-x:auto">
+      <button class="chip" data-skin-pick="prov" aria-pressed="true" style="min-height:26px">Провиант</button>
+      <button class="chip" data-skin-pick="terracotta" aria-pressed="false" style="min-height:26px">Терракота</button>
+      <button class="chip" data-skin-pick="sage" aria-pressed="false" style="min-height:26px">Шалфей</button>
+      <button class="chip" data-skin-pick="biolum" aria-pressed="false" style="min-height:26px">Биолюм</button>
+      <button class="chip" data-skin-pick="cocoa" aria-pressed="false" style="min-height:26px">Какао</button>
+    </div>
+  </div>
+
+  <!-- 1. Реальная шапка PageHero -->
+  <div class="pane">
+    <div class="pane-title">Шапка страницы (PageHero)</div>
+    <div class="glass hero-glass" style="padding:14px 16px;border-radius:var(--r-lg)">
+      <div class="hero-row">
+        <div>
+          <div class="hero-title">Походы</div>
+          <div class="hero-sub">2 активных · 1 готов</div>
+        </div>
+        <div class="hero-actions" style="flex-wrap:nowrap">
+          <button class="btn btn-icon btn-sm btn-soft" aria-label="Меню">☰</button>
+          <button class="btn btn-primary btn-sm">Новый</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Степпер этапов -->
+  <div class="pane">
+    <div class="pane-title">Этапы похода (StageTabBar)</div>
+    <div class="steps" id="steps">
+      <button class="step" data-done="true" aria-current="false"><span class="step-num">✓</span>Меню</button>
+      <button class="step" data-done="true" aria-current="false"><span class="step-num">✓</span>Проверка</button>
+      <button class="step" aria-current="step"><span class="step-num">3</span>Магазин</button>
+      <button class="step" aria-current="false"><span class="step-num">4</span>Чеки и итог</button>
+      <button class="step" aria-current="false"><span class="step-num">5</span>Готов</button>
+    </div>
+  </div>
+
+  <!-- 3. Таблица чеков (мобильная) -->
+  <div class="pane" data-checks>
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <div class="pane-title" style="margin:0">Чеки</div>
+      <span class="tiny" data-left>Не введено: 3 из 3</span>
+    </div>
+    <div class="stack" style="gap:8px">
+      <div class="card" style="padding:12px">
+        <div class="row" style="justify-content:space-between"><span>Куриная грудка</span><span class="tiny">1,2 кг</span></div>
+        <div class="amount" style="margin-top:8px"><input class="inp" data-price placeholder="₽" inputmode="numeric"></div>
+      </div>
+      <div class="card" style="padding:12px">
+        <div class="row" style="justify-content:space-between"><span>Молоко 3,2%</span><span class="tiny">2 л</span></div>
+        <div class="amount" style="margin-top:8px"><input class="inp" data-price placeholder="₽" inputmode="numeric"></div>
+      </div>
+      <div class="card" style="padding:12px">
+        <div class="row" style="justify-content:space-between"><span>Хлеб</span><span class="tiny">1 шт</span></div>
+        <div class="amount" style="margin-top:8px"><input class="inp" data-price placeholder="₽" inputmode="numeric"></div>
+      </div>
+    </div>
+    <div class="table-total" style="margin-top:10px;position:sticky;bottom:calc(64px + 8px)"><span>Итого за день</span><span data-total>Итого: нет данных</span></div>
+  </div>
+
+  <!-- 4. Модалка приёма -->
+  <div class="pane">
+    <div class="pane-title">Модалка «Добавить приём пищи»</div>
+    <button class="btn btn-soft" data-open="#meal">Открыть модалку</button>
+  </div>
+
+  <!-- 5. Тосты -->
+  <div class="pane">
+    <div class="pane-title">Тосты</div>
+    <div class="row">
+      <button class="btn btn-sm btn-ghost" data-toast="success" data-toast-text="Сохранено">Успех</button>
+      <button class="btn btn-sm btn-ghost" data-toast="error" data-toast-text="Не удалось сохранить">Ошибка</button>
+      <button class="btn btn-sm btn-ghost" data-toast="warning" data-toast-text="Нет сети — в очередь">Предупреждение</button>
+    </div>
+  </div>
+
+  <div class="spacer"></div>
+
+  <!-- Нижний таб-бар -->
+  <nav class="tabbar glass">
+    <button aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 11h16M6 11V9a6 6 0 0 1 12 0v2M7 11v9M17 11v9"/></svg>Меню</button>
+    <button><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M3 4h2l2.6 11h11L21 7H6"/></svg>Магазин</button>
+    <button><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 3h14v18l-7-4-7 4z"/><path d="M9 8h6"/></svg>Чеки</button>
+    <button><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5a2 2 0 0 1 2-2h6v18H6a2 2 0 0 1-2-2z"/><path d="M20 5a2 2 0 0 0-2-2h-6v18h6a2 2 0 0 0 2-2z"/></svg>Рецепты</button>
+  </nav>
+</div>
+
+<!-- Модалка -->
+<div class="overlay" id="meal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="meal-title">
+    <div class="modal-head">
+      <div class="modal-title" id="meal-title">Добавить приём пищи · День 2</div>
+      <button class="btn btn-icon btn-sm btn-ghost" data-close aria-label="Закрыть">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="seg" id="mealtype">
+        <button aria-selected="true" data-tab="b">Завтрак</button>
+        <button aria-selected="false" data-tab="l">Обед</button>
+        <button aria-selected="false" data-tab="d">Ужин</button>
+      </div>
+      <div class="field">
+        <label class="field-label" for="meal-q">Рецепт</label>
+        <div class="search-wrap"><input class="inp" id="meal-q" placeholder="Найти блюдо…"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div>
+        <div class="field-hint">Или создайте новое по составу</div>
+      </div>
+      <div class="row"><span class="chip" aria-pressed="false">Каши</span><span class="chip" aria-pressed="true">Супы</span><span class="chip">Овощи</span></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-soft" data-close>Отмена</button>
+      <button class="btn btn-primary">Добавить</button>
+    </div>
+  </div>
+</div>
+
+<script src="lab.js"></script>
+</body>
+</html>

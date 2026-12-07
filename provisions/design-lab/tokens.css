@@ -1,0 +1,6 @@
+/* Создан для use_fonts; стили берутся из showcase.css. @font-face добавляются сюда. */
+/* dsh-fonts: fraunces space-grotesk instrument-serif | 设计台字体库（SIL OFL 1.1，免费可商用），文件在 dsh-fonts/。这段由设计台管，别手改 */
+@font-face { font-family: "Fraunces"; src: url("dsh-fonts/fraunces.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Space Grotesk"; src: url("dsh-fonts/space-grotesk.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Instrument Serif"; src: url("dsh-fonts/instrument-serif.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+/* /dsh-fonts */

@@ -1,0 +1,202 @@
+/* ============================================================
+   ПРОВИАНТ · design-lab · showcase.css
+   Витрина живых компонентов. ТОЛЬКО var(--…) — ни одного hex вне :root.
+   Темы: html[data-theme="dark"|"light"]; варианты: html[data-skin="prov|terracotta|sage|biolum|cocoa"]
+   ============================================================ */
+
+/* ---------- БАЗА (работает от любых токенов) ---------- */
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg-0); color:var(--text-1);
+  font-family:var(--font-body); font-size:15px; line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+  transition:background var(--t-slow) var(--ease), color var(--t-slow) var(--ease);
+}
+h1,h2,h3,h4,p,ul{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+img{max-width:100%;display:block}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:var(--r-sm)}
+
+/* ---------- ВАРИАНТ 0 · ПРОВИАНТ (текущий, как есть) ---------- */
+/* ВАРИАНТ 0 · ПРОВИАНТ — БЕЗ СВОИХ ЦВЕТОВ.
+   Все значения — ссылки на реальные токены проекта (proj-tokens.css):
+   --amber-*, --wave-*, --danger, --success, --on-fire, --bg-*, --text-*, --line.
+   Обе темы приходят из проекта автоматически; здесь дублировать нельзя. */
+:root,html[data-skin="prov"]{
+  --accent: var(--amber-300);
+  --accent-strong: var(--amber-500);
+  --accent-quiet: color-mix(in srgb, var(--amber-500) 15%, transparent);
+  --on-accent: var(--on-fire);
+  --accent2: var(--wave-300);
+  --accent2-strong: var(--wave-600);
+  --accent2-quiet: color-mix(in srgb, var(--wave-400) 14%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
+  --success-soft: color-mix(in srgb, var(--success) 12%, transparent);
+  --warning: var(--amber-500);
+  --warning-soft: color-mix(in srgb, var(--amber-500) 15%, transparent);
+  --focus-ring: var(--amber-500);
+  --glass: color-mix(in srgb, var(--bg-1) 80%, transparent);
+  --shadow-glow: 0 0 0 1px color-mix(in srgb, var(--amber-500) 30%, transparent), 0 14px 44px color-mix(in srgb, var(--amber-600) 22%, transparent);
+}
+
+/* ---------- ВАРИАНТ 1 · ТЕРРАКОТА (Industrial Earth + lime) ---------- */
+html[data-skin="terracotta"]{
+  --bg-0:#191510; --bg-1:#211B14; --bg-2:#2A2219; --bg-3:#352A1E;
+  --line:rgba(232,220,196,.14); --line-strong:rgba(232,220,196,.28);
+  --text-1:#F6F1E7; --text-2:#C9BFAE; --text-3:#988C79;
+  --accent:#DE7A5F; --accent-strong:#C25F44; --accent-quiet:rgba(222,122,95,.16);
+  --on-accent:#1A0F0A;
+  --accent2:#C4E86B; --accent2-strong:#9DBF49; --accent2-quiet:rgba(196,232,107,.14);
+  --danger:#F07167; --danger-soft:rgba(240,113,103,.14);
+  --success:#C4E86B; --success-soft:rgba(196,232,107,.12);
+  --warning:#E9B34B; --warning-soft:rgba(233,179,75,.14);
+  --grad-brand:linear-gradient(135deg,#E89173 0%,#D16A4C 55%,#A94A34 100%);
+  --focus-ring:#C4E86B;
+  --font-display:"Fraunces","Georgia",serif;
+  --font-body:"Inter",system-ui,sans-serif;
+  --r-sm:8px; --r-md:12px; --r-lg:18px; --r-pill:999px;
+  --shadow-1:0 14px 40px rgba(0,0,0,.45);
+  --shadow-glow:0 0 0 1px rgba(196,232,107,.25),0 12px 34px rgba(196,232,107,.10);
+  --card-hull:#5B3A2E; --card-deep:#4A3327; --card-forest:#3E4031;
+  --glass:rgba(33,27,20,.78);
+}
+html[data-theme="light"][data-skin="terracotta"]{
+  color-scheme:light;
+  --bg-0:#F6F1E7; --bg-1:#FFFDF8; --bg-2:#EFE7D8; --bg-3:#E4D9C4;
+  --line:rgba(60,40,20,.13); --line-strong:rgba(60,40,20,.26);
+  --text-1:#241A12; --text-2:#5C4A38; --text-3:#7A6852;
+  --accent:#B5513A; --accent-strong:#98402C; --accent-quiet:rgba(181,81,58,.11);
+  --on-accent:#FFF9F2;
+  --accent2:#4E7A1E; --accent2-strong:#3D6116; --accent2-quiet:rgba(78,122,30,.10);
+  --danger:#B03A2E; --danger-soft:rgba(176,58,46,.10);
+  --success:#3D6116; --success-soft:rgba(61,97,22,.10);
+  --warning:#8A5A00; --warning-soft:rgba(138,90,0,.12);
+  --grad-brand:linear-gradient(135deg,#C2694D 0%,#A54B33 55%,#8E3F2B 100%);
+  --focus-ring:#4E7A1E;
+  --shadow-1:0 12px 34px rgba(60,40,20,.12);
+  --shadow-glow:0 0 0 1px rgba(78,122,30,.28),0 12px 30px rgba(78,122,30,.14);
+  --card-hull:#D9C2B4; --card-deep:#E3D6C8; --card-forest:#CBD8BE;
+  --glass:rgba(255,253,248,.82);
+}
+
+/* ---------- ВАРИАНТ 2 · ШАЛФЕЙ (Digital Wellness) ---------- */
+html[data-skin="sage"]{
+  --bg-0:#14161A; --bg-1:#1B1E24; --bg-2:#23272F; --bg-3:#2D323B;
+  --line:rgba(214,224,220,.13); --line-strong:rgba(214,224,220,.26);
+  --text-1:#EDF1EE; --text-2:#B7C1BC; --text-3:#8A968F;
+  --accent:#A8C3AA; --accent-strong:#7FA184; --accent-quiet:rgba(168,195,170,.15);
+  --on-accent:#131A14;
+  --accent2:#C9B8E8; --accent2-strong:#A48FD1; --accent2-quiet:rgba(201,184,232,.14);
+  --danger:#E88C86; --danger-soft:rgba(232,140,134,.14);
+  --success:#A8C3AA; --success-soft:rgba(168,195,170,.13);
+  --warning:#E3C88C; --warning-soft:rgba(227,200,140,.14);
+  --grad-brand:linear-gradient(135deg,#C3D6C4 0%,#A8C3AA 55%,#86A98B 100%);
+  --focus-ring:#A8C3AA;
+  --font-display:"Bricolage Grotesque","Inter",system-ui,sans-serif;
+  --font-body:"Inter",system-ui,sans-serif;
+  --r-sm:10px; --r-md:14px; --r-lg:22px; --r-pill:999px;
+  --shadow-1:0 16px 44px rgba(0,0,0,.45);
+  --shadow-glow:0 0 0 1px rgba(168,195,170,.26),0 14px 36px rgba(168,195,170,.12);
+  --card-hull:#3E4A44; --card-deep:#46524C; --card-forest:#37443A;
+  --glass:rgba(27,30,36,.76);
+}
+html[data-theme="light"][data-skin="sage"]{
+  color-scheme:light;
+  --bg-0:#F4F1EA; --bg-1:#FFFFFF; --bg-2:#EAE7DF; --bg-3:#DEDAD0;
+  --line:rgba(40,52,46,.12); --line-strong:rgba(40,52,46,.24);
+  --text-1:#1C2521; --text-2:#4E5B55; --text-3:#6C7872;
+  --accent:#4E6B54; --accent-strong:#3B5341; --accent-quiet:rgba(78,107,84,.10);
+  --on-accent:#FFFFFF;
+  --accent2:#6B5590; --accent2-strong:#544175; --accent2-quiet:rgba(107,85,144,.10);
+  --danger:#A63D35; --danger-soft:rgba(166,61,53,.10);
+  --success:#3B5341; --success-soft:rgba(59,83,65,.10);
+  --warning:#86671A; --warning-soft:rgba(134,103,26,.12);
+  --grad-brand:linear-gradient(135deg,#5C7C63 0%,#44624B 55%,#35503C 100%);
+  --focus-ring:#4E6B54;
+  --shadow-1:0 14px 40px rgba(40,52,46,.10);
+  --shadow-glow:0 0 0 1px rgba(78,107,84,.26),0 12px 30px rgba(78,107,84,.12);
+  --card-hull:#D5DDD4; --card-deep:#E1E4DC; --card-forest:#CFD8CB;
+  --glass:rgba(255,255,255,.84);
+}
+
+/* ---------- ВАРИАНТ 3 · БИОЛЮМ (Bioluminescent) ---------- */
+html[data-skin="biolum"]{
+  --bg-0:#040C14; --bg-1:#081520; --bg-2:#0C1E2C; --bg-3:#122A3B;
+  --line:rgba(120,200,220,.16); --line-strong:rgba(120,200,220,.30);
+  --text-1:#E6F7FB; --text-2:#9CC2CC; --text-3:#6E959F;
+  --accent:#3FE0D0; --accent-strong:#1FB8A8; --accent-quiet:rgba(63,224,208,.14);
+  --on-accent:#031012;
+  --accent2:#FF8A7A; --accent2-strong:#E2604E; --accent2-quiet:rgba(255,138,122,.14);
+  --danger:#FF8A7A; --danger-soft:rgba(255,138,122,.14);
+  --success:#3FE0D0; --success-soft:rgba(63,224,208,.12);
+  --warning:#FFCB66; --warning-soft:rgba(255,203,102,.14);
+  --grad-brand:linear-gradient(135deg,#7CF2E6 0%,#3FE0D0 50%,#1FB8A8 100%);
+  --focus-ring:#3FE0D0;
+  --font-display:"Space Grotesk","Inter",system-ui,sans-serif;
+  --font-body:"Inter",system-ui,sans-serif;
+  --r-sm:10px; --r-md:16px; --r-lg:24px; --r-pill:999px;
+  --shadow-1:0 18px 50px rgba(0,0,0,.55);
+  --shadow-glow:0 0 0 1px rgba(63,224,208,.32),0 10px 40px rgba(63,224,208,.22);
+  --card-hull:#0E3A4A; --card-deep:#123243; --card-forest:#0F3830;
+  --glass:rgba(8,21,32,.74);
+}
+html[data-theme="light"][data-skin="biolum"]{
+  color-scheme:light;
+  --bg-0:#EEF4F7; --bg-1:#FFFFFF; --bg-2:#E3EDF1; --bg-3:#D3E3E9;
+  --line:rgba(10,50,66,.14); --line-strong:rgba(10,50,66,.28);
+  --text-1:#04222F; --text-2:#3C5F6C; --text-3:#587A87;
+  --accent:#0B7E76; --accent-strong:#075F59; --accent-quiet:rgba(11,126,118,.10);
+  --on-accent:#FFFFFF;
+  --accent2:#B4473A; --accent2-strong:#933527; --accent2-quiet:rgba(180,71,58,.10);
+  --danger:#B4473A; --danger-soft:rgba(180,71,58,.10);
+  --success:#0B7E76; --success-soft:rgba(11,126,118,.10);
+  --warning:#8A6200; --warning-soft:rgba(138,98,0,.12);
+  --grad-brand:linear-gradient(135deg,#12A398 0%,#0B7E76 55%,#075F59 100%);
+  --focus-ring:#0B7E76;
+  --shadow-1:0 16px 44px rgba(10,50,66,.12);
+  --shadow-glow:0 0 0 1px rgba(11,126,118,.28),0 12px 32px rgba(11,126,118,.14);
+  --card-hull:#BFDCE4; --card-deep:#CFE3E9; --card-forest:#C4DCD6;
+  --glass:rgba(255,255,255,.82);
+}
+
+/* ---------- ВАРИАНТ 4 · КАКАО (Cocoa & Cream, монохром-тёплый) ---------- */
+html[data-skin="cocoa"]{
+  --bg-0:#12100E; --bg-1:#1A1714; --bg-2:#221E1A; --bg-3:#2C2721;
+  --line:rgba(226,210,190,.14); --line-strong:rgba(226,210,190,.28);
+  --text-1:#F5EFE6; --text-2:#C7B9A8; --text-3:#95877A;
+  --accent:#E0B489; --accent-strong:#C49366; --accent-quiet:rgba(224,180,137,.14);
+  --on-accent:#1C130B;
+  --accent2:#9FA8B8; --accent2-strong:#7D8798; --accent2-quiet:rgba(159,168,184,.12);
+  --danger:#E8836D; --danger-soft:rgba(232,131,109,.14);
+  --success:#BFC79E; --success-soft:rgba(191,199,158,.12);
+  --warning:#E0B489; --warning-soft:rgba(224,180,137,.14);
+  --grad-brand:linear-gradient(135deg,#EFCBAA 0%,#D9A87B 55%,#B98556 100%);
+  --focus-ring:#E0B489;
+  --font-display:"Instrument Serif","Georgia",serif;
+  --font-body:"Manrope",system-ui,sans-serif;
+  --r-sm:6px; --r-md:10px; --r-lg:16px; --r-pill:999px;
+  --shadow-1:0 16px 44px rgba(0,0,0,.5);
+  --shadow-glow:0 0 0 1px rgba(224,180,137,.26),0 12px 34px rgba(224,180,137,.14);
+  --card-hull:#5A4636; --card-deep:#4E3F33; --card-forest:#464135;
+  --glass:rgba(26,23,20,.78);
+}
+html[data-theme="light"][data-skin="cocoa"]{
+  color-scheme:light;
+  --bg-0:#F7F3EC; --bg-1:#FFFDFA; --bg-2:#F0EAE0; --bg-3:#E6DED0;
+  --line:rgba(58,44,30,.12); --line-strong:rgba(58,44,30,.24);
+  --text-1:#221A12; --text-2:#5A4A3A; --text-3:#7A6A58;
+  --accent:#8C5A2E; --accent-strong:#71461F; --accent-quiet:rgba(140,90,46,.10);
+  --on-accent:#FFFFFF;
+  --accent2:#4A5566; --accent2-strong:#37414F; --accent2-quiet:rgba(74,85,102,.10);
+  --danger:#A9412E; --danger-soft:rgba(169,65,46,.10);
+  --success:#56672F; --success-soft:rgba(86,103,47,.10);
+  --warning:#8A5F16; --warning-soft:rgba(138,95,22,.12);
+  --grad-brand:linear-gradient(135deg,#A26A3A 0%,#875328 55%,#6B4019 100%);
+  --focus-ring:#8C5A2E;
+  --shadow-1:0 14px 36px rgba(58,44,30,.10);
+  --shadow-glow:0 0 0 1px rgba(140,90,46,.26),0 12px 30px rgba(140,90,46,.12);
+  --card-hull:#DDD2C2; --card-deep:#E7DFD3; --card-forest:#D9DBC6;
+  --glass:rgba(255,253,250,.84);
+}
