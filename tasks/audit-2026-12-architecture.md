@@ -100,6 +100,7 @@ Closed:
 ### A8. Обработка ошибок
 - Есть 4 `@RestControllerAdvice`: `AuthExceptionsHandler`, `CatalogExceptionsHandler`, `IntegrationExceptionsHandler`, `WebExceptionsHandler`. Разделение по доменам — ок; проверить, что ProblemDetail-формат единый (см. `src/api/problemDetailParser.ts`).
 - В `AuthController.getCurrentUser` есть явная проверка `user == null` → `UnauthorizedException` (защита от NPE) — хорошо.
+- 08.12.2026: `POST /resolution/apply` принимал пустое тело → `findById(null)` → 500. Добавлены `@Valid` и `@NotBlank externalName`/`@NotNull ingredientId`; пустое тело теперь 400 (`CatalogExceptionsHandler`). Тест `ResolutionControllerApplyRequestTest` 2/2.
 - Решение: добавить contract-тест на ProblemDetail для нового/изменённого эндпоинта (R3), если трогаете обработчики.
 
 ### A9. Документация

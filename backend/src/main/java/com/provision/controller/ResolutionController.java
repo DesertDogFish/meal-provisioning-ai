@@ -4,6 +4,9 @@ import com.provision.entity.IngredientMapping;
 import com.provision.service.ingredient.RecipeResolutionService;
 import com.provision.service.ingredient.RecipeResolutionService.ResolutionReport;
 import com.provision.service.ingredient.RecipeResolutionService.ResolutionSummary;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -57,7 +60,7 @@ public class ResolutionController {
      * Тело: { externalName, nameNorm?, ingredientId }.
      */
     @PostMapping("/apply")
-    public ResponseEntity<Map<String, Object>> apply(@RequestBody ApplyRequest body) {
+    public ResponseEntity<Map<String, Object>> apply(@Valid @RequestBody ApplyRequest body) {
         var mapping = resolutionService.applyResolution(
                 body.externalName(), body.nameNorm(), body.ingredientId(), IngredientMapping.Source.MANUAL);
         return ResponseEntity.ok(Map.of(
@@ -68,5 +71,9 @@ public class ResolutionController {
         ));
     }
 
-    public record ApplyRequest(String externalName, String nameNorm, Long ingredientId) {}
+    public record ApplyRequest(
+            @NotBlank String externalName,
+            String nameNorm,
+            @NotNull Long ingredientId
+    ) {}
 }
