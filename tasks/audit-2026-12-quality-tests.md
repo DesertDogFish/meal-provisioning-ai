@@ -27,6 +27,8 @@ Closed:
 ### 2. Покрытие фронта: 98% по whitelist, но отчёт устарел
 - `vitest.config.ts:29-35`: `thresholds.lines = 80`, `perFile: true`; `coverage.include` — **явный whitelist** (≈77 файлов: `src/api/client.ts`, `authInterceptor`, `modeResolver`, `problemDetailParser`, `mode`, `watchdog`, `utils/*`, ключевые компоненты, `AuthProvider`, `Trip*`, `SyncLogsTab` и т.д.).
 - `coverage/` — последний отчёт **05.11.2026 01:31**, `coverage-final.json` 1.48 МБ; по прошлому аудиту — **98.0% statements** по whitelist (11166/11392).
+- **Свежий прогон 07.12.2026 (коммит `e7f2058a`):** 188 test-файлов, **1531 тест — все зелёные**; coverage по whitelist: statements **91.22%** (2743/3007), branches **82.84%**, functions **91.06%**, lines **93.80%** (2391/2549). НО perFile-порог `lines: 80` не проходят **6 файлов**, поэтому `npm run test:coverage` завершается ошибкой (CI job `frontend` красный): `src/api/problemDetailParser.ts` 65.21%, `src/components/CatalogImportTab.tsx` 73.33%, `src/components/EmisSettingsTab.tsx` 68.75%, `src/components/NumberField.tsx` 74.19%, `src/components/SyncLogsTab.tsx` 78.26%, `src/utils/focusTrap.ts` 76.19%.
+- После добавления тестов 07.12.2026: `problemDetailParser.ts` и `focusTrap.ts` → **100% lines** (проверено с `--coverage.include`); остальные 4 UI-файла остаются ниже порога — их лучше закрывать после редизайна.
 - Страницы/модалки вне whitelist (например, `pages/*`, часть `components/*`) в гейт не входят; CI печатает второе число «по всему `src`» как non-blocking (`ci.yml:446-460`).
 - CI: `test:coverage` — блокирующий (`ci.yml:443-444`); `check:coverage-include` — `scripts/check-coverage-include.mjs` (`ci.yml:440-441`).
 - Тестов: **188** frontend test-файлов (`*.test.ts/tsx`), **15** e2e spec (`e2e/**/*.spec.ts`), **85** backend `*Test.java` (отдельных `*IT.java` нет — интеграционные входят в 85 как `*IntegrationTest`).
@@ -72,6 +74,7 @@ Closed:
 - `npm audit`: 13 уязвимостей (1 critical / 1 high / 11 moderate), `npm audit --omit=dev`: **0**.
 - Пересчёт тестовых файлов: 188 frontend, 15 e2e spec, 85 backend `*Test.java`.
 - Гигиена 07.12.2026: tracked `=` и 8 `backend/hs_err_pid*.log` удалены (`git ls-files -- '='` станет пусто после коммита); stale `coverage/`, `dist/`, `test-results/`, `playwright-report/`, `*.log` не трогались.
+- Новый тест `focusTrap.test.ts` нашёл реальный баг: `focusableIn` проверял `hidden/inert/aria-hidden` только на самом элементе, а не на предках. Исправлено на `closest('[hidden], [inert], [aria-hidden="true"]')`.
 
 ## Подзадачи
 - [ ] 1. Починить 11 lint-errors (см. `audit-2026-12-ci-lint.md`), затем зафиксировать baseline warning'ов: `npm run lint -- --format json` → сохранить counts по правилам в этой задаче.

@@ -25,8 +25,9 @@ export const FOCUSABLE_SELECTOR = [
 export function focusableIn(root: HTMLElement | null): HTMLElement[] {
   if (!root) return [];
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(el => {
-    if (el.hasAttribute('hidden') || el.hasAttribute('inert')) return false;
-    if (el.getAttribute('aria-hidden') === 'true') return false;
+    // Предки тоже важны: контент под [hidden]/[inert]/aria-hidden не должен
+    // попадать в Tab-цикл, даже если сам элемент «фокусируемый».
+    if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
     // визуально скрытые (sr-only) элементы в Tab-цикл не берём
     if (el.classList.contains('sr-only')) return false;
     return true;
