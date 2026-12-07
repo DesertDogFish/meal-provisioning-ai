@@ -9,6 +9,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   # BL-46 / KB-26: гейт на UTF-8 BOM. `fix-encoding.ps1` удалён — BOM в дереве больше
   # нет, а регрессию (PowerShell Out-File, редактор с «UTF-8 with BOM») ловит этот
@@ -23,6 +26,8 @@ jobs:
     steps:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Java version consistency (BL-37)
         run: |
@@ -84,6 +89,7 @@ jobs:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Validate commit messages / PR title
         env:
@@ -118,6 +124,8 @@ jobs:
     steps:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/setup-java@v6
@@ -249,6 +257,7 @@ jobs:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0   # нужны теги и история, чтобы достать предыдущую версию дерева
 
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
@@ -380,6 +389,8 @@ jobs:
     steps:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/setup-node@v7
@@ -516,6 +527,8 @@ jobs:
     steps:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/setup-node@v7
@@ -548,6 +561,8 @@ jobs:
     steps:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       
       # compose fail-fast без JWT_SECRET (${JWT_SECRET:?...}) — задаём CI-only секрет.
       # Значение не используется в рантайме (config/build только интерполируют файл),
@@ -572,6 +587,8 @@ jobs:
     steps:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       
       - name: Semgrep (blocking)
         run: |
@@ -590,92 +607,3 @@ jobs:
           ignore-unfixed: true
           severity: CRITICAL,HIGH
           exit-code: '1'
-
-  # KB-18: E2E-nightly real-mode regression
-  e2e-nightly:
-    name: E2E Nightly (real-mode)
-    runs-on: ubuntu-24.04
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
-    schedule:
-      - cron: '0 6 * * 1'  # Пн 06:00 UTC
-    timeout-minutes: 45
-
-    services:
-      postgres:
-        image: postgres@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984 # postgres:15-alpine
-        env:
-          POSTGRES_DB: provision
-          POSTGRES_USER: provision
-          POSTGRES_PASSWORD: e2e-ci-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U provision"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-
-    env:
-      SPRING_PROFILES_ACTIVE: test
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/provision
-      SPRING_DATASOURCE_USERNAME: provision
-      SPRING_DATASOURCE_PASSWORD: e2e-ci-password
-      JWT_SECRET: e2e-nightly-secret-key-at-least-256-bits-hs256-ok
-      PLAYWRIGHT_SKIP_DOWNLOAD: 1
-
-    steps:
-      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: actions/checkout@v7
-
-      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-
-      - name: Install PostgreSQL 15 (for integration tests)
-        run: |
-          set -o pipefail
-          sudo apt-get update -qq
-          if ! apt-cache show postgresql-15 >/dev/null 2>&1; then
-            sudo apt-get install -yq --no-install-recommends curl ca-certificates gnupg
-            sudo install -d -m 0755 /etc/apt/keyrings
-            curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
-              | sudo gpg --dearmor -o /etc/apt/keyrings/postgresql-pgdg.gpg
-            echo "deb [signed-by=/etc/apt/keyrings/postgresql-pgdg.gpg] http://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo $VERSION_CODENAME)-pgdg main" \
-              | sudo tee /etc/apt/sources.list.d/pgdg.list
-            sudo apt-get update -qq
-          fi
-          if apt-cache show postgresql-15 >/dev/null 2>&1; then
-            sudo apt-get install -yq --no-install-recommends postgresql-15
-          else
-            sudo apt-get install -yq --no-install-recommends postgresql
-          fi
-          psql --version || true
-
-      - name: Backend integration tests (real-mode)
-        working-directory: backend
-        run: mvn -B -ntp verify
-
-      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Frontend e2e tests (real API)
-        run: |
-          npm ci
-          npx playwright test --project=real
-
-      - name: Upload e2e artifacts
-        if: failure()
-        # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-nightly-logs
-          path: |
-            backend/target/surefire-reports/
-            backend/target/test-classes/**/logs/
-            playwright-report/

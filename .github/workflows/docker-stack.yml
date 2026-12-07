@@ -12,6 +12,9 @@ concurrency:
   group: docker-stack-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   stack:
     name: Compose up + smoke
@@ -27,6 +30,8 @@ jobs:
     steps:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # compose теперь fail-fast без JWT_SECRET — генерируем уникальный на job
       - name: Prepare .env
