@@ -75,6 +75,7 @@ Closed:
   Список походов покажет карточки без прогресса, и никто не узнает, что расчёт сломался (кроме warning в логе).
 - `SummaryService.initializeCategoryProxies` ловит `RuntimeException | Error` и пишет `log.debug` (около `:130`) — скрывает проблемы с прокси/батчингом.
 - Решение: добавить счётчик/метрику (`trip.progress.failed`), в dev — fail-fast или `log.error` со стеком; в ответе `TripProgressResponse` можно отдавать флаг `unavailable`, чтобы UI показал «прогресс недоступен», а не пустоту. Приёмка: тест на сломанный расчёт проверяет метрику/флаг, а не только `null`.
+- **Частично 07.12.2026:** оба catch теперь `log.warn` с исключением (было debug/без стека), чтобы причина была видна. Метрика `trip.progress.failed` и флаг `unavailable` в DTO не делались (требуют изменения контракта/DI). `TripProgressServiceTest` + `SummaryServiceTest` 14/14.
 
 ### A6. Мёртвый код / неиспользуемые методы
 - `CatalogSyncService.softDeleteRecipe` / `softDeleteIngredient` — 0 вызовов (см. A1).

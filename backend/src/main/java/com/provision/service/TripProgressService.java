@@ -46,7 +46,8 @@ public class TripProgressService {
                     exclusionRepository.findByTripId(trip.getId());
             return compute(trip, comp, exclusions);
         } catch (RuntimeException e) {
-            log.warn("Trip {} progress unavailable: {}", trip.getId(), e.getMessage());
+            // Не глотаем молча: без стека невозможно понять, что именно сломалось.
+            log.warn("Trip {} progress unavailable", trip.getId(), e);
             return null;
         }
     }

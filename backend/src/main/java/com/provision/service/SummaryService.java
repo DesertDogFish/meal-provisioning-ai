@@ -111,8 +111,9 @@ public class SummaryService {
                 Hibernate.initialize(proxyObj);
             }
         } catch (RuntimeException | Error e) {
-            // Не критично: fallback — обычная ленивая инициализация по одному запросу.
-            log.debug("Batch category proxy init skipped: {}", e.getMessage());
+            // Не критично: fallback — обычная ленивая инициализация по одному запросу,
+            // но причину видно в логе (раньше был debug без стека).
+            log.warn("Batch category proxy init skipped", e);
         }
     }
 
