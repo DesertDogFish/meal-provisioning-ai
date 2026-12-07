@@ -76,6 +76,7 @@ Closed:
 - `npm audit`: 13 уязвимостей (1 critical / 1 high / 11 moderate), `npm audit --omit=dev`: **0**.
 - Пересчёт тестовых файлов: 188 frontend, 15 e2e spec, 85 backend `*Test.java`.
 - Гигиена 07.12.2026: tracked `=` и 8 `backend/hs_err_pid*.log` удалены (`git ls-files -- '='` станет пусто после коммита); stale `coverage/`, `dist/`, `test-results/`, `playwright-report/`, `*.log` не трогались.
+- 08.12.2026: `AuthProvider.catalogSync.test.tsx` один раз упал в полном прогоне, но проходит изолированно и при повторе полного набора (1543/1543) — флейк по таймингу, стоит отдельного разбора.
 - Новый тест `focusTrap.test.ts` нашёл реальный баг: `focusableIn` проверял `hidden/inert/aria-hidden` только на самом элементе, а не на предках. Исправлено на `closest('[hidden], [inert], [aria-hidden="true"]')`.
 
 ## Подзадачи
