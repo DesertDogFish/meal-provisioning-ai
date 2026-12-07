@@ -66,10 +66,10 @@ Closed:
 
 ## Подзадачи
 - [ ] 1. Убрать `unsafe-eval` из `script-src` в `nginx.conf` (3 места) и `index.html:11`. Приёмка: `npm run build && Select-String -Path dist/**/* -Pattern "unsafe-eval"` пусто; e2e mock зелёный; прод-страницы не ломаются (проверить login/trips/recipes). **Частично сделано 07.12.2026**: убран из `nginx.conf` (3), `index.html`, `vercel.json`; `npm run build` OK, в `dist` `unsafe-eval` нет. E2E и ручная проверка страниц остаются.
-- [ ] 2. Убрать `unsafe-inline` из `script-src`:
+- [x] 2. Убрать `unsafe-inline` из `script-src`:
   - вынести inline boot-скрипт из `index.html` в отдельный `/boot.js` (или сгенерировать hash и добавить `'sha256-...'`), либо
   - оставить inline, но добавить `'sha256-...'` вместо `'unsafe-inline'`.
-  Приёмка: CSP без `unsafe-inline` для script; boot-loader работает; `index.html` не содержит inline `<script>` (или содержит только с hash).
+  Приёмка: CSP без `unsafe-inline` для script; boot-loader работает; `index.html` не содержит inline `<script>` (или содержит только с hash). **Сделано 07.12.2026:** boot-скрипт вынесен в `public/boot.js`, inline `onerror` заменён capture-обработчиком в нём же; `script-src 'self'` в nginx (3), index.html, vercel.json. `npm run build` OK: в `dist/index.html` только внешние `<script>`, нет `on*`-атрибутов, `/boot.js` есть и попадает в precache; `src/pwa` + viewport 60/60. E2E в браузере не прогонялся.
 - [ ] 3. Для `style-src`: вынести inline `<style>` из `index.html` в CSS-файл или добавить hash. Приёмка: CSP без `unsafe-inline` для style (если возможно; Tailwind/React могут добавлять inline-стили — проверить).
 - [ ] 4. Синхронизировать CSP: оставить **один источник правды**. Сейчас `index.html` meta и `nginx.conf` дублируются; при расхождении применяется более строгая. Решение: генерировать meta из того же шаблона при сборке или убрать meta и полагаться на nginx (но тогда dev/preview без nginx будет без CSP). Приёмка: в задаче зафиксировано решение, оба места совпадают.
 - [ ] 5. `connect-src`: убрать захардкоженный `https://meal-provisioning-ai.onrender.com` для docker-профиля или подставлять из env. Приёмка: docker-сборка работает с `connect-src 'self'`; Render/Vercel-профиль — с нужным доменом.
@@ -100,6 +100,7 @@ Closed:
 ## Заметки
 - CSP в meta и в nginx действуют одновременно; браузер применяет самую строгую. Не «почините» только одно место — проверяйте оба.
 - `unsafe-inline` для style может понадобиться из-за React inline-style (`style={{...}}`) — это не CSP inline-style (React ставит атрибуты, не `<style>`), но Tailwind/библиотеки могут вставлять `<style>`. Проверьте `document.querySelectorAll('style')` в проде.
+  **Уточнение второго прохода (07.12.2026):** `style`-атрибуты React ТОЖЕ попадают под `style-src` — без `'unsafe-inline'` браузер их блокирует. Пока `style={{...}}` есть в коде, убирать `unsafe-inline` из `style-src` нельзя.
 - Не ломайте `AuthService` reuse-detection: это одна из сильнейших частей проекта.
 - Не запускайте тяжёлые тесты в общем worktree — другие агенты работают (см. `skills/testing.md`).
 

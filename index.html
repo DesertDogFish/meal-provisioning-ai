@@ -8,7 +8,7 @@
          системного фона («зазор»). Весь safe-area-паддинг (бар, модалки, топбар,
          scroll-top) уже заложен в index.css — meta его активирует. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://meal-provisioning-ai.onrender.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://meal-provisioning-ai.onrender.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" />
     <title>Провиант — Планировщик питания для походов</title>
     <!-- Fix-10 (п.5): «стили красоты» дизайн-кода в деле — OG-карточка
          (og-cover.png из design-pack копируется в dist плагином vite) +
@@ -97,25 +97,14 @@
         50%      { opacity: 1; }
       }
     </style>
-    <script>
-      // Тема до загрузки React: data-theme на <html>, персист localStorage['pv-theme']
-      // (try/catch), дефолт dark — по design-pack tokens.json → themeSwitch.
-      (function () {
-        var theme = "dark";
-        try {
-          var stored = localStorage.getItem("pv-theme");
-          if (stored === "light" || stored === "dark") theme = stored;
-        } catch (e) { /* localStorage недоступен — остаёмся на дефолте */ }
-        document.documentElement.setAttribute("data-theme", theme);
-      })();
-    </script>
+    <script src="/boot.js"></script>
   </head>
   <body>
     <div id="root">
       <!-- Fix-11: статичный boot-лоадер (парус design-pack) — виден до загрузки
            JS-бандла; React очистит #root при первом рендере. -->
       <div class="boot-loader" role="status" aria-label="Приложение загружается">
-        <img src="/provisions/design-pack/assets/preloader.svg" alt="" onerror="this.style.display='none'">
+        <img src="/provisions/design-pack/assets/preloader.svg" alt="">
         <span>Провиант</span>
       </div>
     </div>
