@@ -159,6 +159,12 @@ describe('k316 — синк упал ⇒ повтор из баннера гот
     catalogDown();
     render(tree(<OfflineReadinessBanner />));
 
+    const versionCalls = () => (api.get as unknown as ReturnType<typeof vi.fn>).mock.calls
+      .filter((c) => c[0] === '/catalog/version');
+    // Синк стартует эффектом после появления user: дожидаемся самой попытки,
+    // иначе счётчик запросов читается раньше эффекта (флейк 1/15, 08.12.2026).
+    await waitFor(() => expect(versionCalls()).toHaveLength(1));
+
     // Синк упал: в Dexie пусто, плашка честно говорит об этом и даёт путь.
     const banner = await screen.findByTestId('offline-readiness');
     expect(banner.getAttribute('data-state')).toBe('empty');
@@ -169,8 +175,7 @@ describe('k316 — синк упал ⇒ повтор из баннера гот
     expect(await getLocalVersion()).toBeNull();
 
     // Ровно одна попытка без человека: повтор — только по кнопке.
-    expect((api.get as unknown as ReturnType<typeof vi.fn>).mock.calls
-      .filter((c) => c[0] === '/catalog/version')).toHaveLength(1);
+    expect(versionCalls()).toHaveLength(1);
 
     // Сеть вернулась. Онлайн в этом дереве всегда false (мок useOffline),
     // поэтому кнопка «Повторить» — это прямой вызов update() баннера, а сам
@@ -196,23 +201,27 @@ describe('k316 — синк упал ⇒ повтор из баннера гот
       useOffline: () => ({ online: true, offlineMode: false }),
     }));
     vi.resetModules();
-    const { default: Banner } = await import('./OfflineReadinessBanner');
-    const { AuthProvider: Provider } = await import('./AuthProvider');
+    try {
+      const { default: Banner } = await import('./OfflineReadinessBanner');
+      const { AuthProvider: Provider } = await import('./AuthProvider');
 
-    localStorage.setItem('accessToken', 'acc');
-    catalogDown();
-    render(<Provider><Banner /></Provider>);
+      localStorage.setItem('accessToken', 'acc');
+      catalogDown();
+      render(<Provider><Banner /></Provider>);
 
-    const banner = await screen.findByTestId('offline-readiness');
-    expect(banner.textContent).toContain('Каталог не загружен');
+      const banner = await screen.findByTestId('offline-readiness');
+      expect(banner.textContent).toContain('Каталог не загружен');
 
-    serverReady();
-    fireEvent.click(await screen.findByTestId('offline-retry'));
+      serverReady();
+      fireEvent.click(await screen.findByTestId('offline-retry'));
 
-    await waitFor(async () => expect(await db.recipes.count()).toBe(2));
-    expect(await db.products.count()).toBe(2);
-    vi.doUnmock('../hooks/useOffline');
-    vi.resetModules();
+      await waitFor(async () => expect(await db.recipes.count()).toBe(2));
+      expect(await db.products.count()).toBe(2);
+    } finally {
+      // Даже при упавшем expect не оставляем онлайн-мок следующим тестам.
+      vi.doUnmock('../hooks/useOffline');
+      vi.resetModules();
+    }
   });
 });
 
