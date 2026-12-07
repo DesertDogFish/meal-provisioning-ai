@@ -70,7 +70,7 @@ class TripManualItemsIntegrationTest {
         MvcResult ing = mockMvc.perform(post("/api/v1/admin/ingredients")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"mi-antiseptik\",\"name\":\"Антисептик для рук\",\"unit\":\"PCS\",\"category\":\"Хозтовары\"}"))
+                        .content("{\"code\":\"mi-antiseptik\",\"name\":\"Антисептик для рук\",\"unit\":\"PCS\",\"pieceWeightG\":100,\"category\":\"Хозтовары\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         ingredientId = readId(ing);

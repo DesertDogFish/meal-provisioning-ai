@@ -12,6 +12,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -28,6 +30,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ContainerSuite
 @DisplayName("BL-5: product EMIS binding integration")
 class ProductEmisBindingIntegrationTest {
+
+    @DynamicPropertySource
+    static void configureProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> SharedPostgres.jdbcUrl("provision_test_emis_binding"));
+        registry.add("spring.datasource.username", SharedPostgres::username);
+        registry.add("spring.datasource.password", SharedPostgres::password);
+    }
 
     @Autowired
     private MockMvc mockMvc;
