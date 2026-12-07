@@ -3,12 +3,11 @@ package com.provision.service;
 import com.provision.dto.PageResponse;
 import com.provision.dto.ingredient.*;
 import com.provision.entity.Ingredient;
-import com.provision.entity.Recipe;
 import com.provision.exception.ConflictException;
 import com.provision.exception.NotFoundException;
 import com.provision.repository.IngredientRepository;
 import com.provision.repository.ProductCategoryRepository;
-import com.provision.repository.RecipeRepository;
+import com.provision.repository.RecipeIngredientRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -26,7 +25,7 @@ import java.util.List;
 public class IngredientService {
 
     private final IngredientRepository ingredientRepository;
-    private final RecipeRepository recipeRepository;
+    private final RecipeIngredientRepository recipeIngredientRepository;
     private final ProductCategoryRepository categoryRepository;
 
     /**
@@ -122,12 +121,9 @@ public class IngredientService {
                 .orElseThrow(() -> new NotFoundException("Ingredient not found with id: " + id));
 
 
-        // Проверка использования в рецептах
-        List<Long> recipeIds = recipeRepository.findAll().stream()
-                .filter(r -> r.getIngredients().stream()
-                        .anyMatch(ri -> ri.getIngredient().getId().equals(id)))
-                .map(Recipe::getId)
-                .toList();
+        // Проверка использования в рецептах: один запрос по recipe_ingredients
+        // вместо findAll() + ленивого обхода каждого рецепта (N+1).
+        List<Long> recipeIds = recipeIngredientRepository.findRecipeIdsByIngredientId(id);
 
         if (!recipeIds.isEmpty()) {
             throw new ConflictException(
@@ -164,12 +160,9 @@ public class IngredientService {
         Ingredient ingredient = ingredientRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Ingredient not found with id: " + id));
 
-        // Проверка использования в рецептах
-        List<Long> recipeIds = recipeRepository.findAll().stream()
-                .filter(r -> r.getIngredients().stream()
-                        .anyMatch(ri -> ri.getIngredient().getId().equals(id)))
-                .map(Recipe::getId)
-                .toList();
+        // Проверка использования в рецептах: один запрос по recipe_ingredients
+        // вместо findAll() + ленивого обхода каждого рецепта (N+1).
+        List<Long> recipeIds = recipeIngredientRepository.findRecipeIdsByIngredientId(id);
 
         if (!recipeIds.isEmpty()) {
             throw new ConflictException(
