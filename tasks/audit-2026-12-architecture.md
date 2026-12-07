@@ -120,6 +120,7 @@ Closed:
 
 ## Заметки
 - Не трогать незакоммиченные изменения других агентов (см. `audit-2026-12-ci-lint.md`, раздел «Заметки»).
+- Второй проход 07.12.2026: `RecipeImportService.importUrls` (намеренно без транзакции) вызывал `store()` через `this` → `@Transactional` на `store` не применялся. Исправлено self-injection через `ObjectProvider` (как в `IntegrationService`). Проверено компиляцией; интеграционный `RecipeImportPipelineTest` требует PostgreSQL (CI).
 - Soft-delete затрагивает offline-first: перед изменением прочитать `skills/domain-rules.md` и `docs/offline-*`/`ARCHITECTURE.md`.
 - Если решите оставить hard-delete — обязательно обновить `CatalogSyncService.currentVersion` и delta, иначе клиенты будут вечно держать удалённое.
 

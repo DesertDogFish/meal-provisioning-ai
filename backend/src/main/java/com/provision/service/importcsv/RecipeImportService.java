@@ -12,6 +12,7 @@ import com.provision.repository.IngredientRepository;
 import com.provision.repository.StagingRecipeRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +50,13 @@ public class RecipeImportService {
     private final com.provision.service.ingredient.IngredientPhraseParser parser;
     private final com.provision.service.ingredient.IngredientMatcher matcher;
     private final com.provision.repository.SyncLogRepository syncLogRepository;
+    /**
+     * Self-провайдер: {@link #store} помечен {@code @Transactional}, а {@link #importUrls}
+     * намеренно без транзакции и вызывает его изнутри класса. Через {@code this}
+     * прокси обходится и аннотация не работает — вызываем бин из контекста
+     * (тот же приём, что в IntegrationService для @Async).
+     */
+    private final ObjectProvider<RecipeImportService> selfProvider;
 
     /** Порог приёма «похожего» совпадения — тот же, что в CSV-импорте. */
     static final double FUZZY_ACCEPT_THRESHOLD = 0.75;
@@ -102,7 +110,7 @@ public class RecipeImportService {
             try {
                 String html = fetcher.fetch(clean);
                 ImportedRecipe imported = jsonLd.fromHtml(html, clean);
-                StagingRecipe saved = store(imported);
+                StagingRecipe saved = self().store(imported);
                 queued++;
                 results.add(new UrlResult(clean, "queued", saved.getId(),
                         imported.isUsable() ? "Добавлен в тамбур" : "Добавлен с предупреждениями"));
@@ -153,6 +161,11 @@ public class RecipeImportService {
             log.warn("Не удалось записать импорт в журнал синков (данные в тамбуре сохранены): {}",
                     e.getMessage());
         }
+    }
+
+    /** Прокси этого бина (см. selfProvider); в тестах без контекста — сам объект. */
+    private RecipeImportService self() {
+        return selfProvider != null ? selfProvider.getObject() : this;
     }
 
     /** Разложить нормализованный рецепт в staging с разбором состава. */
