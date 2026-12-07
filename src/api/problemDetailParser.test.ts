@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ApiClientError, readEnvelope } from './problemDetailParser';
+import { ApiClientError, humanizeNetworkError, readEnvelope } from './problemDetailParser';
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -73,5 +73,34 @@ describe('readEnvelope', () => {
       name: 'ApiClientError',
       error: { status: 502, title: 'Сервер отдал ошибку' }
     });
+  });
+});
+
+describe('humanizeNetworkError', () => {
+  it('таймаут/abort → «Сервер не ответил»', () => {
+    const abort = new Error('aborted');
+    abort.name = 'AbortError';
+    expect(humanizeNetworkError(abort)).toMatchObject({
+      status: 0,
+      title: 'Сервер не ответил',
+    });
+    expect(humanizeNetworkError(new Error('timeout after 45 сек')).title)
+      .toBe('Сервер не ответил');
+  });
+
+  it('сетевая ошибка fetch → «Нет связи с сервером»', () => {
+    expect(humanizeNetworkError(new TypeError('Failed to fetch')).title)
+      .toBe('Нет связи с сервером');
+    expect(humanizeNetworkError(new Error('NetworkError when attempting to fetch resource.')).title)
+      .toBe('Нет связи с сервером');
+  });
+
+  it('неизвестная ошибка → нейтральный русский текст без английского', () => {
+    const result = humanizeNetworkError('boom');
+    expect(result).toMatchObject({
+      status: 0,
+      title: 'Не удалось выполнить запрос',
+    });
+    expect(result.detail).not.toMatch(/boom/);
   });
 });
