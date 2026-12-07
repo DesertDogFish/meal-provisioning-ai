@@ -71,6 +71,7 @@ Closed:
 - `npm run typecheck`: чисто. `npm run typecheck:no-any`: **OK** (406 файлов, 13 в allowlist) — шаг можно подключать в CI.
 - `npm audit`: 13 уязвимостей (1 critical / 1 high / 11 moderate), `npm audit --omit=dev`: **0**.
 - Пересчёт тестовых файлов: 188 frontend, 15 e2e spec, 85 backend `*Test.java`.
+- Гигиена 07.12.2026: tracked `=` и 8 `backend/hs_err_pid*.log` удалены (`git ls-files -- '='` станет пусто после коммита); stale `coverage/`, `dist/`, `test-results/`, `playwright-report/`, `*.log` не трогались.
 
 ## Подзадачи
 - [ ] 1. Починить 11 lint-errors (см. `audit-2026-12-ci-lint.md`), затем зафиксировать baseline warning'ов: `npm run lint -- --format json` → сохранить counts по правилам в этой задаче.

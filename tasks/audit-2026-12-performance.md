@@ -87,6 +87,7 @@ Closed:
 - `sortBy` там же не валидируется (`:41-43`): `Sort.by(sortBy)` на неизвестном поле бросает `PropertyReferenceException` → 500 вместо 400.
 - Решение: `Math.min(Math.max(1, size), 200)`, как в `ProductService`; добавить `@Max` на DTO/параметр; allowlist сортируемых полей (`name`, `category`, `updatedAt`, ...) или `@Pattern`.
 - Приёмка: `GET /ingredients?size=1000000` возвращает ≤ 200.
+- **Сделано 07.12.2026 (backend):** `size` зажат до 200, `page ≥ 0`, `sortBy` — allowlist (неизвестное поле → 400, не 500); `IngredientServiceTest` 3/3, `mvn -o compile` OK. Фронтовая часть — в подзадаче 7.
 
 ### P2-4. Фронт просит `size=1000`, сервер молча отдаёт 200
 - `ProductsPage.tsx:139`: `api.get('/admin/products?size=1000')`.

@@ -78,10 +78,10 @@ Closed:
 
 ### A6. Мёртвый код / неиспользуемые методы
 - `CatalogSyncService.softDeleteRecipe` / `softDeleteIngredient` — 0 вызовов (см. A1).
-- `RecipeRepository.findByCategory` (`:16`) — только объявление, вызовов нет (grep = 1).
-- `RecipeRepository.findByCookMinutes` — только объявление, вызовов нет.
+- `RecipeRepository.findByCategory` / `findByCookMinutes` / `findByMealType` — 0 вызовов, **удалены 07.12.2026** (второй проход).
 - `RecipeRepository.findAllOrderByName` — **используется** в `DevTripsInitializer:82`; не удалять.
 - `IngredientRepository.findByTripIdAndSnapshotOf`, `findByTripId` — проверить использование.
+- `src/sync/ConflictResolver.ts` (+ тест) — в синке не подключён: используется только собственным тестом; реальные 409 идут через `conflictSignal`/`ConflictDialog`. Решить: удалить или подключить (второй проход 07.12.2026).
 - Решение: прогнать `grep` по каждому методу репозитория; удалить неиспользуемые или пометить `@Deprecated` с причиной. Приёмка: список методов с 0 вызовов сокращён; сборка/тесты зелёные.
 
 ### A7. Границы модулей
@@ -104,7 +104,7 @@ Closed:
 - [ ] 3. Перенести `@Transactional` из `TripPriceController`/`UserPriceController` в сервисы. Файлы: 3 контроллера + 2 сервиса; приёмка: grep по контроллерам пуст.
 - [ ] 4. Упростить `SummaryService`: один конструктор, `ObjectProvider`/`@Nullable` для manual items, `ShoppingListCalculator` как бин/фабрика; убрать `EntityManager == null` fallback. Файлы: `SummaryService.java`, `ShoppingListCalculator.java`, тесты.
 - [ ] 5. Добавить метрику/флаг для `TripProgressService` и `initializeCategoryProxies`; не глотать ошибки молча. Файлы: `TripProgressService.java`, `SummaryService.java`, `TripProgressResponse` (если добавляете поле), тесты.
-- [ ] 6. Инвентаризация мёртвых методов репозиториев (`findByCategory`, `findByCookMinutes`, `findAllOrderByName`, trip-методы); удалить/пометить. Приёмка: список 0-вызовов пуст/обоснован.
+- [x] 6. Инвентаризация мёртвых методов репозиториев (`findByCategory`, `findByCookMinutes`, `findAllOrderByName`, trip-методы); удалить/пометить. Приёмка: список 0-вызовов пуст/обоснован. **Сделано 07.12.2026**: `findByCategory`/`findByCookMinutes`/`findByMealType` удалены; `findAllOrderByName`, `findByTripId*` используются; `mvn -o compile` OK.
 - [ ] 7. (Низкий приоритет) Решить, нужны ли подпакеты `service.calc/import/sync`; если да — отдельная задача, не смешивать с фиксами.
 - [ ] 8. Обновить `ARCHITECTURE.md`/`skills/domain-rules.md` по итогам A1/A3/A4.
 

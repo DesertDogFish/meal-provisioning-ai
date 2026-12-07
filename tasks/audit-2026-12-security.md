@@ -60,8 +60,8 @@ Closed:
 
 ### 5. Второй проход (07.12.2026)
 - Подтверждено: CSP продублирован в `nginx.conf` (3 location-блока) и `index.html:11`; в `src` нет `eval(`/`new Function`; ownership-проверки trip-scoped сервисов (Trip/Substitution/Checklist/PriceOverride/Exclusions/ManualItems) везде есть (404 вместо 403); JWT проверяет issuer/audience (`JwtService:86-87`).
-- Новое: `client_max_body_size 96m` действует и на `location = /api/v1/auth/login`, и на весь `/api` (`nginx.conf`). Login не должен принимать 96 МБ (DoS по памяти/каналу); лимит нужен только загрузкам EMIS.
-- Новое: гонка refresh между вкладками. Single-flight (`src/api/authInterceptor.ts:78`) живёт в контексте одной вкладки, а refresh-токен общий (localStorage). Две вкладки одновременно ловят 401 → вторая ротация трактуется бэкендом как reuse/race (`AuthService.java:201-208`) и отзывает всю семью токенов → обе вкладки разлогинивает. Нужен cross-tab lock (BroadcastChannel/storage) или grace-window на бэкенде.
+- Новое: `client_max_body_size 96m` действует и на `location = /api/v1/auth/login`, и на весь `/api` (`nginx.conf`). Login не должен принимать 96 МБ (DoS по памяти/каналу); лимит нужен только загрузкам EMIS. **Исправлено 07.12.2026:** для login `1m`; проверка 413 на живом стенде не выполнялась.
+- Новое: гонка refresh между вкладками. Single-flight (`src/api/authInterceptor.ts:78`) живёт в контексте одной вкладки, а refresh-токен общий (localStorage). Две вкладки одновременно ловят 401 → вторая ротация трактуется бэкендом как reuse/race (`AuthService.java:201-208`) и отзывает всю семью токенов → обе вкладки разлогинивает. Нужен cross-tab lock (BroadcastChannel/storage) или grace-window на бэкенде. **Исправлено 07.12.2026 (фронт):** Web Locks + перечитывание токена после лока; серверный grace-window не делали.
 - Новое: `LoginAttemptService` хранит окна в памяти инстанса (`security/LoginAttemptService.java:90`) — при нескольких репликах лимит становится «на реплику». Для одного инстанса ок; зафиксировать в документации.
 
 ## Подзадачи
@@ -84,9 +84,9 @@ Closed:
   Приёмка: ADR/решение в `ARCHITECTURE.md`; если решено не делать — зафиксировать риск и компенсирующие меры (CSP, XSS-тесты).
 - [ ] 9. Проверить security-заголовки на живом стенде: `curl -sI http://localhost:3000 | Select-String -Pattern 'Content-Security|X-Frame|Referrer|Permissions|Strict-Transport'`. Приёмка: вывод приложен к задаче.
 - [ ] 10. Обновить dev-зависимости с critical/high (см. `audit-2026-12-deps-updates.md`), чтобы `npm audit` не пугал разработчиков.
-- [ ] 11. Очищать токены и профиль в IndexedDB при logout и потере сессии (`clearTokens()` в `AuthProvider.logout`/обработчике `auth:session-lost`). Приёмка: тест «logout → перезагрузка без сети» не восстанавливает пользователя. Файлы: `AuthProvider.tsx`, `authStorage.ts`, тесты.
+- [x] 11. Очищать токены и профиль в IndexedDB при logout и потере сессии (`clearTokens()` в `AuthProvider.logout`/обработчике `auth:session-lost`). Приёмка: тест «logout → перезагрузка без сети» не восстанавливает пользователя. Файлы: `AuthProvider.tsx`, `authStorage.ts`, тесты. **Сделано 07.12.2026**: `clearTokens()` в `logout` и `onSessionLost`; `AuthProvider.test.tsx` 10/10 + 34 смежных теста зелёные.
 - [ ] 12. Сузить `client_max_body_size` для login (например, `1m`), оставив `96m` только для EMIS-загрузок. Приёмка: большое тело на login → 413, загрузка EMIS работает.
-- [ ] 13. Убрать гонку refresh между вкладками (BroadcastChannel-лок или серверный grace-window с идемпотентной ротацией). Приёмка: две вкладки с истёкшим access не разлогинивают друг друга. Не ломать reuse-detection (`AuthService.java:174-208`).
+- [x] 13. Убрать гонку refresh между вкладками (BroadcastChannel-лок или серверный grace-window с идемпотентной ротацией). Приёмка: две вкладки с истёкшим access не разлогинивают друг друга. Не ломать reuse-detection (`AuthService.java:174-208`). **Сделано 07.12.2026 (фронт):** Web Locks `provision-auth-refresh` в `authInterceptor` + перечитывание refresh-токена после лока; тест «вторая вкладка не шлёт устаревший refresh», `src/api` 309/309. Серверный grace-window не делали.
 - [ ] 14. Учесть IndexedDB во всех решениях по хранению токенов (п. 8): список хранилищ и мест очистки должен быть полным.
 
 ## Приёмка задачи
