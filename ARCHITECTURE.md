@@ -968,10 +968,22 @@ frontend (nginx: SPA + прокси `/api`). Прод-сценарий: `SPRING_
     конфликт редок, UX — 409 с понятным текстом.
 14. **Документация — задача-центричная:** работа живёт в файлах `tasks/`, закрытие = `mv` в
     `tasks/done/`; этот документ — только факты/решения (правило правок — в шапке).
+15. **Хранение refresh-токена: Bearer в localStorage/Dexie остаётся до отдельного решения
+    (08.12.2026).** httpOnly-cookie требует `allowCredentials=true`, CSRF-защиты, точных
+    CORS-origins и переделки mock/contract/e2e; Capacitor- и офлайн-клиенты стартуют без
+    cookie-контекста, а офлайн-старту токены нужны в JS. Принятый XSS-риск компенсируется:
+    CSP без `unsafe-eval` и inline-script, ротация + reuse-detection, короткий access (1 ч),
+    очистка токенов при logout/потере сессии, self-host без сторонних скриптов. Пересмотреть
+    при росте XSS-поверхности или появлении secure-storage плагина; отмена — новая запись.
+16. **Политика обновлений зависимостей (08.12.2026).** Security-фиксы (critical/high) — сразу;
+    minor/patch — ежемесячно через Dependabot-группы; majors (React 19, TS 7, jest-dom 8) —
+    отдельная задача с планом и полным прогоном; Dependabot-ветки мажоров автоматически не
+    мержить; `package-lock.json` менять только вместе с прогоном build/tests; backend-версии
+    проверять `versions:display-dependency-updates` в отдельном worktree/CI. Node baseline — 22.
 
 ## Известные ограничения
 
-- Refresh-токен в localStorage (XSS-риск) — httpOnly-cookie в задаче `tasks/docker-nginx-hardening.md`.
+- Refresh-токен в localStorage (XSS-риск) — httpOnly-cookie в задаче `tasks/docker-nginx-hardening.md`; решение 08.12.2026 оставить пока как есть с компенсациями — ADR 15.
 - ЕМИСС геоблокирует зарубежные ЦОД — live-проверка протокола только из сети РФ; CI покрыт
   фейк-транспортом и golden-фикстурами.
 - Pack репозитория ~112 МБ (исторический коммит `node_modules`) — переписывание истории

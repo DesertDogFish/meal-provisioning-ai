@@ -84,7 +84,7 @@ Closed:
 - [ ] 6. TypeScript 7 — **исследовательская** задача: проверить совместимость `typescript-eslint`, `vite`, `vitest`; не мержить Dependabot-ветку до стабилизации экосистемы. Приёмка: решение (обновляем/ждём) с обоснованием.
 - [ ] 7. Backend: `mvn versions:display-dependency-updates` + `display-plugin-updates` в отдельном worktree/CI; обновить безопасные patch/minor (Spring Boot 4.1.x, jjwt, springdoc, Testcontainers); мажоры — отдельно. Приёмка: отчёт версий, тесты в CI.
 - [ ] 8. `npm run depcheck`: убрать реально неиспользуемые зависимости, объяснить ложные. Приёмка: отчёт + diff.
-- [ ] 9. Зафиксировать политику обновлений в `ARCHITECTURE.md`/`AGENTS.md` (или отдельном `docs/deps-policy.md`): security fixes — сразу; minor/patch — раз в месяц; majors — отдельная задача с планом; Dependabot-ветки мажоров не мержить автоматически.
+- [x] 9. Зафиксировать политику обновлений в `ARCHITECTURE.md`/`AGENTS.md` (или отдельном `docs/deps-policy.md`): security fixes — сразу; minor/patch — раз в месяц; majors — отдельная задача с планом; Dependabot-ветки мажоров не мержить автоматически. **Сделано 08.12.2026:** `ARCHITECTURE.md`, ADR 16.
 
 ## Приёмка задачи
 - `npm audit` — 0 (или только документированные accepted); `npm audit --omit=dev` — 0.

@@ -75,13 +75,13 @@ Closed:
 - [ ] 5. `connect-src`: убрать захардкоженный `https://meal-provisioning-ai.onrender.com` для docker-профиля или подставлять из env. Приёмка: docker-сборка работает с `connect-src 'self'`; Render/Vercel-профиль — с нужным доменом.
 - [ ] 6. Ограничить mobile-origins (`capacitor://`, `http://localhost`, `https://localhost`, `ionic://`) профилем `dev`/`mobile` или env-флагом. Приёмка: в prod-профиле `CORS_ALLOWED_ORIGINS` содержит только реальные домены; тест CORS (`CapacitorCorsTest`) обновлён.
 - [ ] 7. Добавить HSTS при HTTPS-терминации: `add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;` (только на HTTPS-хосте). Приёмка: `curl -I https://...` содержит заголовок; на HTTP-хосте его нет. **Сделано 07.12.2026 (конфиг):** HSTS добавлен во все 3 header-блока `nginx.conf` (server, index.html, /assets); `curl`-проверка на живом стенде не выполнялась (Docker не запущен).
-- [ ] 8. Оценить перенос refresh в httpOnly-cookie (отдельная задача, не в этом PR):
+- [x] 8. Оценить перенос refresh в httpOnly-cookie (отдельная задача, не в этом PR):
   - `Set-Cookie: refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`,
   - `allowCredentials(true)` + точные origins,
   - CSRF-защита для cookie-пути,
   - access — in-memory (или короткий localStorage),
   - обновить mock/contract/e2e.
-  Приёмка: ADR/решение в `ARCHITECTURE.md`; если решено не делать — зафиксировать риск и компенсирующие меры (CSP, XSS-тесты).
+  Приёмка: ADR/решение в `ARCHITECTURE.md`; если решено не делать — зафиксировать риск и компенсирующие меры (CSP, XSS-тесты). **Решение 08.12.2026:** пока оставляем Bearer в localStorage/Dexie (офлайн-старт и Capacitor требуют токены в JS), риск принят с компенсациями — `ARCHITECTURE.md`, ADR 15.
 - [ ] 9. Проверить security-заголовки на живом стенде: `curl -sI http://localhost:3000 | Select-String -Pattern 'Content-Security|X-Frame|Referrer|Permissions|Strict-Transport'`. Приёмка: вывод приложен к задаче.
 - [ ] 10. Обновить dev-зависимости с critical/high (см. `audit-2026-12-deps-updates.md`), чтобы `npm audit` не пугал разработчиков.
 - [x] 11. Очищать токены и профиль в IndexedDB при logout и потере сессии (`clearTokens()` в `AuthProvider.logout`/обработчике `auth:session-lost`). Приёмка: тест «logout → перезагрузка без сети» не восстанавливает пользователя. Файлы: `AuthProvider.tsx`, `authStorage.ts`, тесты. **Сделано 07.12.2026**: `clearTokens()` в `logout` и `onSessionLost`; `AuthProvider.test.tsx` 10/10 + 34 смежных теста зелёные.
