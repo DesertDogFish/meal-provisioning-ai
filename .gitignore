@@ -22,6 +22,7 @@ blob-report/
 .env.local
 .env.*.local
 *.log
+hs_err_pid*.log
 
 # IDE
 .idea/
