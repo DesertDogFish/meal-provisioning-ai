@@ -428,6 +428,11 @@ jobs:
       # не проверяет (esbuild стирает типы).
       - name: Typecheck
         run: npm run typecheck
+
+      # Аудит 2026-12: шаг зелёный локально (406 файлов, 13 в allowlist) —
+      # теперь CI блокирует новые `any` вне allowlist.
+      - name: Typecheck (no any)
+        run: npm run typecheck:no-any
       
       - run: npm run build
 
