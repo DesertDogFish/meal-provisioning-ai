@@ -54,7 +54,7 @@ Closed:
 
 ### P1-3. Логи синхронизации без пагинации
 - `SyncLogService.getSyncLogs` (`:46-59`) возвращает `syncLogRepository.findAll(spec).stream()...` — **все** строки, без `Pageable`.
-- `SyncLogService` также `findAll(filtersSpec(...))` для KPI (`:142`) — возможно, ок для агрегата, но проверить.
+- `SyncLogService` также `findAll(filtersSpec(...))` для KPI (`:142`) — загружал все сущности с JSONB details ради 4 чисел. **Исправлено 07.12.2026:** два агрегатных JPQL-запроса (`aggregateKpiSince`/`aggregateKpiByProviderSince`, NULL-параметр не используем), `SyncLogServiceTest` 3/3. Пагинация самого журнала и фронт остаются.
 - UI: `SyncLogsTab` опрашивает `loadSyncLogs()` каждые 2 с, пока есть `RUNNING` (`SyncLogsTab.tsx:146`), и рендерит весь список; `IntegrationsPage` — тоже 2 с (`IntegrationsPage.tsx:274`).
 - Решение:
   1. `Page<SyncLogResponse> getSyncLogs(..., Pageable)` с дефолтом 50 и максимумом 200;

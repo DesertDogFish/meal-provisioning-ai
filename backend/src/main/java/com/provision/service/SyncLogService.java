@@ -138,16 +138,23 @@ public class SyncLogService {
     @Transactional(readOnly = true)
     public SyncKpiResponse getKpi(String provider, Integer days) {
         LocalDateTime since = LocalDateTime.now().minusDays(days != null ? days : 7);
-        
-        List<SyncLog> logs = syncLogRepository.findAll(filtersSpec(provider, null, null, since, null));
-        
-        long totalRuns = logs.size();
-        long successfulRuns = logs.stream().filter(l -> "SUCCESS".equals(l.getStatus())).count();
-        double successRate = totalRuns > 0 ? (double) successfulRuns / totalRuns * 100 : 0;
-        long totalUpdated = logs.stream().mapToLong(SyncLog::getUpdatedCount).sum();
-        long totalErrors = logs.stream().mapToLong(SyncLog::getErrorCount).sum();
 
-        return new SyncKpiResponse(totalRuns, successRate, totalUpdated, totalErrors);
+        // Аудит 2026-12 (P1-3): один агрегат в БД вместо findAll + stream по всем
+        // сущностям (включая JSONB details). Пустой/пробельный провайдер = все.
+        List<Object[]> rows = provider != null && !provider.isBlank()
+                ? syncLogRepository.aggregateKpiByProviderSince(provider, since)
+                : syncLogRepository.aggregateKpiSince(since);
+
+        Object[] row = rows.isEmpty() ? new Object[] { 0L, 0L, 0L, 0L } : rows.get(0);
+        long totalRuns = asLong(row[0]);
+        long successfulRuns = asLong(row[1]);
+        double successRate = totalRuns > 0 ? (double) successfulRuns / totalRuns * 100 : 0;
+
+        return new SyncKpiResponse(totalRuns, successRate, asLong(row[2]), asLong(row[3]));
+    }
+
+    private static long asLong(Object value) {
+        return value instanceof Number number ? number.longValue() : 0L;
     }
 
     private SyncLogResponse toResponse(SyncLog syncLog) {

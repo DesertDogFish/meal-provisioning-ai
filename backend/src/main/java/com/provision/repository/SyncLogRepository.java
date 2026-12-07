@@ -21,20 +21,27 @@ public interface SyncLogRepository extends JpaRepository<SyncLog, Long>,
     
     @Query("SELECT s FROM SyncLog s WHERE s.status = 'RUNNING'")
     List<SyncLog> findAllRunning();
-    
-    // Fix-12: findByFilters с JPQL-паттерном «(:param IS NULL OR col = :param)»
-    // УДАЛЁН — на Hibernate 6 + PostgreSQL NULL-параметры в таких запросах
-    // падают в рантайме («could not determine data type of parameter»), и журнал
-    // синков + KPI (/admin/sync-logs, /admin/sync-logs/kpi) отдавали 500.
-    // Фильтрация переехала в JPA Specification (SyncLogService.filtersSpec):
-    // предикаты собираются в Java только для непустых фильтров — NULL-параметров
-    // в запросе нет вовсе.
-    @Query("SELECT COUNT(s) FROM SyncLog s WHERE s.provider = :provider AND s.status = 'SUCCESS' AND s.startedAt >= :since")
-    long countSuccessfulSince(@Param("provider") String provider, @Param("since") LocalDateTime since);
-    
-    @Query("SELECT COALESCE(SUM(s.updatedCount), 0) FROM SyncLog s WHERE s.provider = :provider AND s.startedAt >= :since")
-    long sumUpdatedSince(@Param("provider") String provider, @Param("since") LocalDateTime since);
-    
-    @Query("SELECT COALESCE(SUM(s.errorCount), 0) FROM SyncLog s WHERE s.provider = :provider AND s.startedAt >= :since")
-    long sumErrorsSince(@Param("provider") String provider, @Param("since") LocalDateTime since);
+
+    /**
+     * Аудит 2026-12 (P1-3): KPI считается одним агрегатом в БД, без загрузки
+     * всех SyncLog (включая JSONB details) в память.
+     *
+     * Два метода вместо «(:provider IS NULL OR ...)»: NULL-параметр в JPQL на
+     * Hibernate 6 + PostgreSQL падает «could not determine data type» (см. комментарий
+     * выше про удалённый findByFilters).
+     *
+     * Возвращает одну строку: [totalRuns, successfulRuns, totalUpdated, totalErrors].
+     */
+    @Query("SELECT COUNT(s), " +
+           "COALESCE(SUM(CASE WHEN s.status = 'SUCCESS' THEN 1 ELSE 0 END), 0), " +
+           "COALESCE(SUM(s.updatedCount), 0), COALESCE(SUM(s.errorCount), 0) " +
+           "FROM SyncLog s WHERE s.startedAt >= :since")
+    List<Object[]> aggregateKpiSince(@Param("since") LocalDateTime since);
+
+    @Query("SELECT COUNT(s), " +
+           "COALESCE(SUM(CASE WHEN s.status = 'SUCCESS' THEN 1 ELSE 0 END), 0), " +
+           "COALESCE(SUM(s.updatedCount), 0), COALESCE(SUM(s.errorCount), 0) " +
+           "FROM SyncLog s WHERE s.provider = :provider AND s.startedAt >= :since")
+    List<Object[]> aggregateKpiByProviderSince(@Param("provider") String provider,
+                                               @Param("since") LocalDateTime since);
 }
