@@ -7,8 +7,9 @@ import com.provision.entity.Trip;
 import com.provision.entity.TripDay;
 import com.provision.entity.TripShoppingExclusion;
 import com.provision.repository.TripShoppingExclusionRepository;
-import lombok.RequiredArgsConstructor;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,12 +32,27 @@ import java.util.Set;
  * карточка просто без строки этапа) — ровно как прежний клиентский best-effort.
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class TripProgressService {
 
     private final SummaryService summaryService;
     private final TripShoppingExclusionRepository exclusionRepository;
+    /** Метрика сбоев; null в unit-тестах (конструктор без метрик). */
+    private final ObjectProvider<MeterRegistry> meterRegistryProvider;
+
+    public TripProgressService(SummaryService summaryService,
+                               TripShoppingExclusionRepository exclusionRepository) {
+        this(summaryService, exclusionRepository, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TripProgressService(SummaryService summaryService,
+                               TripShoppingExclusionRepository exclusionRepository,
+                               ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        this.summaryService = summaryService;
+        this.exclusionRepository = exclusionRepository;
+        this.meterRegistryProvider = meterRegistryProvider;
+    }
 
     @Transactional(readOnly = true)
     public TripProgressResponse computeForList(Trip trip) {
@@ -46,10 +62,16 @@ public class TripProgressService {
                     exclusionRepository.findByTripId(trip.getId());
             return compute(trip, comp, exclusions);
         } catch (RuntimeException e) {
-            // Не глотаем молча: без стека невозможно понять, что именно сломалось.
+            // Аудит 2026-12 (A5): не глотаем молча — метрика + стек в логе.
+            countProgressFailure();
             log.warn("Trip {} progress unavailable", trip.getId(), e);
             return null;
         }
+    }
+
+    private void countProgressFailure() {
+        if (meterRegistryProvider == null) return;
+        meterRegistryProvider.ifAvailable(registry -> registry.counter("trip.progress.failed").increment());
     }
 
     /** Чистый расчёт — вынесен для unit-тестов (без БД/моков Spring). */

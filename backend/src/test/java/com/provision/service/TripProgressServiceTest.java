@@ -11,8 +11,11 @@ import com.provision.entity.TripMeal;
 import com.provision.entity.TripShoppingExclusion;
 import com.provision.entity.UnitOfMeasure;
 import com.provision.repository.TripShoppingExclusionRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -205,6 +208,20 @@ class TripProgressServiceTest {
         when(exclusionRepository.findByTripId(any())).thenReturn(List.of());
 
         assertThat(service.computeForList(trip)).isNull();
+    }
+
+    @Test
+    void computeForList_countsFailureMetric() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("meterRegistry", registry);
+        TripProgressService withMetrics = new TripProgressService(
+                summaryService, exclusionRepository, beans.getBeanProvider(MeterRegistry.class));
+
+        when(summaryService.computeShoppingForTrip(any())).thenThrow(new RuntimeException("boom"));
+
+        assertThat(withMetrics.computeForList(trip(2, null, null))).isNull();
+        assertThat(registry.counter("trip.progress.failed").count()).isEqualTo(1.0);
     }
 
     @Test
