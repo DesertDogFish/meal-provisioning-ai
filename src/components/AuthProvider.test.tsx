@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { clearTokens } from '../db/authStorage';
+import { clearTokens, getTokens, saveTokens } from '../db/authStorage';
 
 const sessionLostHandlers: Array<() => void> = [];
 const getMock = vi.fn();
@@ -117,6 +117,24 @@ describe('AuthProvider (cleanup-п.7)', () => {
     await screen.findByText('a@b.c');
     act(() => { sessionLostHandlers.forEach(h => h()); });
     await waitFor(() => expect(screen.queryByTestId('probe-user')).toBeNull());
+  });
+
+  it('logout чистит токены и в Dexie: после перезагрузки без сети сессия не восстанавливается', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('refreshToken', 'rt-1');
+    await saveTokens('at-dexie', 'rt-dexie');
+    renderTree();
+    await screen.findByText('a@b.c');
+    await user.click(screen.getByTestId('probe-logout'));
+    await waitFor(async () => expect(await getTokens()).toBeNull());
+  });
+
+  it('session-lost чистит токены и в Dexie', async () => {
+    await saveTokens('at-dexie', 'rt-dexie');
+    renderTree();
+    await screen.findByText('a@b.c');
+    act(() => { sessionLostHandlers.forEach(h => h()); });
+    await waitFor(async () => expect(await getTokens()).toBeNull());
   });
 
   it('баг (e2e navigation-п.10): монтирование БЕЗ токена → логин → refresh() реально запрашивает /auth/me', async () => {

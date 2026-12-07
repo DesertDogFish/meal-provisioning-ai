@@ -213,7 +213,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // P0.5#1: сессия потеряна во время работы (refresh не помог) — контекст пустеет,
   // ProtectedRoute редиректит на /login (подписка в ОДНОМ месте, а не в каждом роуте).
   useEffect(() => {
-    const unsubscribe = api.onSessionLost(() => { setUser(null); setProfileError(false); });
+    const unsubscribe = api.onSessionLost(() => {
+      setUser(null);
+      setProfileError(false);
+      // Сессия мертва: токены и кэш профиля в Dexie тоже не должны пережить
+      // перезагрузку, иначе офлайн-старт восстановил бы «вошедшего» пользователя.
+      void clearTokens().catch(() => {});
+    });
     return unsubscribe;
   }, []);
 
@@ -232,6 +238,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // локальный выход выполняется всегда (как прежний Layout.handleLogout)
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
+      // Токены дублируются в Dexie (офлайн-вход): без очистки следующий старт
+      // восстановит их из IndexedDB и офлайн покажет пользователя вошедшим.
+      await clearTokens().catch(() => {});
       setUser(null);
       setProfileError(false);
     }

@@ -13,6 +13,17 @@ const LS_ACCESS_KEY = 'accessToken';
 const LS_REFRESH_KEY = 'refreshToken';
 
 /**
+ * Имя Web Locks-мьютекса для refresh.
+ *
+ * Лок общий для всех вкладок одного origin. Без него две вкладки могут
+ * одновременно отправить один и тот же refresh UUID: бэкенд считает вторую
+ * ротацию reuse/race и отзывает всю семью токенов (AuthService). Web Locks
+ * есть в современных браузерах; без него поведение прежнее (single-flight
+ * внутри вкладки).
+ */
+const REFRESH_LOCK_NAME = 'provision-auth-refresh';
+
+/**
  * Таймаут запроса.
  *
  * Найден на живом устройстве: приложение висело на «Проверяем сессию…»
@@ -85,35 +96,51 @@ export class AuthInterceptor {
     if (this.refreshPromise) return this.refreshPromise;
 
     this.refreshPromise = (async () => {
-      const refreshToken = localStorage.getItem(LS_REFRESH_KEY);
-      if (!refreshToken) return false;
       try {
-        // fetch напрямую: этот вызов сам не должен попадать в retry-цикл
-        const response = await fetch(`${baseUrl}/auth/refresh`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken })
-        });
-        if (!response.ok) return false;
-        const data = (await response.json()) as AuthTokens;
-        if (!data.accessToken) return false;
-        localStorage.setItem(LS_ACCESS_KEY, data.accessToken);
-        // Бэкенд ротирует refresh-токен (старый удаляется) — сохраняем новый
-        if (data.refreshToken) {
-          localStorage.setItem(LS_REFRESH_KEY, data.refreshToken);
+        const refreshToken = localStorage.getItem(LS_REFRESH_KEY);
+        if (!refreshToken) return false;
+
+        const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+        if (!locks || typeof locks.request !== 'function') {
+          return await this.performRefresh(baseUrl, refreshToken);
         }
-        return true;
-      } catch {
-        return false;
+        return await locks.request(REFRESH_LOCK_NAME, async () => {
+          // Пока ждали лок, другая вкладка могла ротировать пару (или потерять
+          // сессию). Тогда свой запрос не шлём: он был бы reuse-гонкой.
+          if (localStorage.getItem(LS_REFRESH_KEY) !== refreshToken) {
+            return Boolean(localStorage.getItem(LS_ACCESS_KEY));
+          }
+          return this.performRefresh(baseUrl, refreshToken);
+        });
       } finally {
-        // сбрасываем lock асинхронно, чтобы все дождавшиеся уже получили результат
-        const p = this.refreshPromise;
         this.refreshPromise = null;
-        void p;
       }
     })();
 
     return this.refreshPromise;
+  }
+
+  /** Сам запрос ротации; вызывается только под single-flight/кросс-вкладочным локом. */
+  private async performRefresh(baseUrl: string, refreshToken: string): Promise<boolean> {
+    try {
+      // fetch напрямую: этот вызов сам не должен попадать в retry-цикл
+      const response = await fetch(`${baseUrl}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken })
+      });
+      if (!response.ok) return false;
+      const data = (await response.json()) as AuthTokens;
+      if (!data.accessToken) return false;
+      localStorage.setItem(LS_ACCESS_KEY, data.accessToken);
+      // Бэкенд ротирует refresh-токен (старый удаляется) — сохраняем новый
+      if (data.refreshToken) {
+        localStorage.setItem(LS_REFRESH_KEY, data.refreshToken);
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   clearSession() {
