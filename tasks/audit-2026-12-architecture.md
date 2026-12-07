@@ -63,6 +63,7 @@ Closed:
 - Риск: если `manualItemRepository` не подставится (например, в unit-тесте/другом профиле), ручные позиции молча выпадут из закупки — а R3 требует их учитывать.
 - Решение: один конструктор, `ObjectProvider<TripManualItemRepository>` или `@Nullable` с явной проверкой и fail-fast/feature-flag; `ShoppingListCalculator` — бин или явная фабрика; убрать legacy-конструктор, если он не нужен.
 - Приёмка: `SummaryService` создаётся одним конструктором; тест с отсутствующим manual-item репозиторием падает явно, а не молча.
+- **Частично 07.12.2026:** field injection убран, `TripManualItemRepository` — обязательный параметр единственного конструктора (без бина Spring не стартует); тесты переведены на 8-арг конструктор, 32/32 зелёные. `ShoppingListCalculator` по-прежнему создаётся вручную, `EntityManager == null` fallback оставлен для unit-тестов.
 
 ### A5. Молчаливая деградация
 - `TripProgressService.computeForList` (`:42-52`) ловит `RuntimeException` и возвращает `null`:

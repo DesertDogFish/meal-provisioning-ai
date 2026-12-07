@@ -25,16 +25,17 @@ public class SummaryService {
     private final PriceResolutionService priceResolutionService;
     private final TripIngredientSubstitutionRepository substitutionRepository;
     private final TripIngredientEditService tripIngredientEditService; // Фаза 14 (N3)
-    private final EntityManager entityManager; // FIX N+1: пакетная инициализация LAZY-проксей category
 
     /**
      * R3 (Fix-3): ручные позиции закупки (trip_manual_items, V22).
-     * Опциональная инъекция: существующие unit-тесты конструируют сервис старыми
-     * конструкторами (null-репозитории) — при null ручные позиции просто не
-     * участвуют (поведение прежних тестов не меняется).
+     *
+     * Аудит 2026-12 (A4): раньше это была field injection с required=false, и при
+     * отсутствии бина ручные позиции МОЛЧА выпадали из закупки. Теперь зависимость
+     * обязательная: без неё Spring не поднимет контекст.
      */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private TripManualItemRepository manualItemRepository;
+    private final TripManualItemRepository manualItemRepository;
+
+    private final EntityManager entityManager; // FIX N+1: пакетная инициализация LAZY-проксей category
 
     // Подзадача 12: калькуляторы — отдельные модули (см. их javadoc); создаются здесь,
     // чтобы существующие unit-тесты могли конструировать сервис напрямую (new SummaryService(...)).
@@ -47,18 +48,8 @@ public class SummaryService {
                           RecipeRepository recipeRepository,
                           PriceResolutionService priceResolutionService,
                           TripIngredientSubstitutionRepository substitutionRepository,
-                          TripIngredientEditService tripIngredientEditService) {
-        this(tripRepository, priceRepository, recipeRepository, priceResolutionService,
-                substitutionRepository, tripIngredientEditService, null);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public SummaryService(TripRepository tripRepository,
-                          IngredientPriceRepository priceRepository,
-                          RecipeRepository recipeRepository,
-                          PriceResolutionService priceResolutionService,
-                          TripIngredientSubstitutionRepository substitutionRepository,
                           TripIngredientEditService tripIngredientEditService,
+                          TripManualItemRepository manualItemRepository,
                           EntityManager entityManager) {
         this.tripRepository = tripRepository;
         this.priceRepository = priceRepository;
@@ -66,6 +57,7 @@ public class SummaryService {
         this.priceResolutionService = priceResolutionService;
         this.substitutionRepository = substitutionRepository;
         this.tripIngredientEditService = tripIngredientEditService;
+        this.manualItemRepository = manualItemRepository;
         this.entityManager = entityManager;
         this.shoppingListCalculator = new ShoppingListCalculator(
                 priceRepository, priceResolutionService, tripIngredientEditService);
