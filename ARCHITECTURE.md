@@ -573,6 +573,14 @@ period-months, max-response-bytes}`; `integration.contact-email` — конта�
 входа — кнопка синхронизации (или файл), её смысл — положить в БД свежие данные.
 Страж биндинга конфига — `RosstatConfigBindingTest`.
 
+**Пул соединений и async-очередь (аудит 2026-12, P3-2):** Hikari задан явно в
+`application.yml` (`spring.datasource.hikari.*`, env `DB_POOL_*`; по умолчанию
+max 10 / min 2, connection-timeout 30 с, max-lifetime 30 мин). Не поднимать
+max вслепую: PostgreSQL `max_connections` общий на все сервисы. `AsyncConfig`
+синка цен — core 2 / max 5 / queue 2 + `AbortPolicy` → 409 `SYNC_QUEUE_FULL`;
+маленькая очередь осознанна (не маскировать зависший провайдер), не увеличивать
+без решения владельца.
+
 **Версия приложения в User-Agent:** единственный источник версии — `backend/pom.xml`;
 `app.version: ${APP_VERSION:@project.version@}` (фильтрация ресурсов spring-boot-parent),
 `APP_VERSION` переопределяет без пересборки; `build-info` (spring-boot-maven-plugin) кладёт

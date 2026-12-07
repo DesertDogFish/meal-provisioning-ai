@@ -9,6 +9,15 @@ spring:
     # Локально: export POSTGRES_PASSWORD=... (или SPRING_DATASOURCE_PASSWORD=...), см. backend/README.md.
     password: ${POSTGRES_PASSWORD:}
     driver-class-name: org.postgresql.Driver
+    # Явный пул (аудит 2026-12, P3-2): Tomcat держит до 200 потоков, но БД столько
+    # соединений не выдержит. 10 по умолчанию + env для настройки под стенд.
+    # Не поднимайте вслепую: PostgreSQL max_connections общий на все сервисы.
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_POOL_CONNECTION_TIMEOUT_MS:30000}
+      idle-timeout: ${DB_POOL_IDLE_TIMEOUT_MS:600000}
+      max-lifetime: ${DB_POOL_MAX_LIFETIME_MS:1800000}
 
   jpa:
     hibernate:

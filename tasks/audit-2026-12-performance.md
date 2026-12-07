@@ -102,7 +102,7 @@ Closed:
 - Приёмка: SQL-лог на `GET /trips/{id}/summary` показывает ≤ 10 запросов; нет запросов `where id=?` в цикле > 50.
 
 ### P3-2. Пул соединений и async
-- `application.yml` не задаёт `spring.datasource.hikari.*` → Hikari default `maximum-pool-size=10`. Tomcat по умолчанию 200 потоков; async-пул `AsyncConfig:49-57` — core 2 / max 5 / queue 2 (только для синка цен).
+- `application.yml` не задаёт `spring.datasource.hikari.*` → Hikari default `maximum-pool-size=10`. Tomcat по умолчанию 200 потоков; async-пул `AsyncConfig:49-57` — core 2 / max 5 / queue 2 (только для синка цен). **Исправлено 07.12.2026:** Hikari задан явно (`DB_POOL_*`, max 10 / min 2 / timeout 30 с / max-lifetime 30 мин), async-пул описан в `ARCHITECTURE.md`. Нагрузочный прогон не делали.
 - Риск: при нагрузке 10 соединений — узкое место; при этом поднимать до 200 нельзя (БД не выдержит). Явно задайте `maximum-pool-size` (например, 10-20), `connection-timeout`, `max-lifetime` и мониторьте.
 - `AsyncConfig` queue=2 + `AbortPolicy` — осознанное решение (409 `SYNC_QUEUE_FULL`), не «баг»; задокументировать в `ARCHITECTURE.md`, чтобы не подняли вслепую.
 - Приёмка: в конфиге есть явные pool-настройки; в логах нет `Connection is not available, request timed out`.
@@ -215,7 +215,7 @@ Closed:
 - [ ] 11. IndexedDB: индексированные выборки вместо `toArray()` на главных экранах; приёмка: нет long tasks > 100 мс.
 - [ ] 12. Precache: исключить тяжёлые изображения/необязательные чанки; приёмка: манифест меньше, offline e2e зелёный.
 - [ ] 13. Виртуализация/мемоизация длинных списков; приёмка: прокрутка 500+ строк без long tasks > 50 мс.
-- [ ] 14. Явные Hikari-настройки + документировать async-пул; приёмка: конфиг, отсутствие таймаутов соединений.
+- [x] 14. Явные Hikari-настройки + документировать async-пул; приёмка: конфиг, отсутствие таймаутов соединений. **Сделано 07.12.2026:** `spring.datasource.hikari.*` с env `DB_POOL_*`, async-пул описан в `ARCHITECTURE.md`; отсутствие таймаутов проверяется на стенде (локального прогона не было).
 
 ## Приёмка задачи
 - Есть baseline и after-таблица (запросы/время/размер) в «Результатах».
