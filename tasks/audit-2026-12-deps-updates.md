@@ -28,6 +28,7 @@ Closed:
   happy-dom@21.0.4 -> ws@8.22.0
   ```
 - Вывод: прод не затронут; но `npm audit` в CI/локали шумит, а critical/high в dev — плохая гигиена. Обновление `eslint`/`happy-dom` (или их транзитивных зависимостей) должно закрыть.
+- **После `npm audit fix` (08.12.2026):** осталось **2 moderate** (оба — `depcheck`/`minimatch`), 0 high/critical; установлены `cross-spawn@7.1.2`, `ws@8.23.1`. Остаток закрывается только breaking-обновлением `depcheck` — не форсировали. Проверено: полный фронт 189 файлов / **1543 теста**, `typecheck`, `build`, `lint` (0 errors).
 
 ### 2. `npm outdated` (установлено → latest)
 Мажоры:
@@ -76,7 +77,7 @@ Closed:
 - Прогон 07.12.2026 (`npx depcheck --json`): unused devDependencies — `tailwindcss` (вероятно ложное: используется через `@tailwindcss/vite`); missing — `@types/node` (для `tsconfig.e2e.json` и `tsconfig.node.json`; сейчас приходит транзитивно). Остальные зависимости чистые.
 
 ## Подзадачи
-- [ ] 1. Закрыть critical/high: `npm audit fix` (или точечно `npm update cross-spawn ws minimatch`); проверить, что `npm audit --omit=dev` остаётся 0, полный `npm audit` — 0 (или только accepted). Приёмка: `npm audit` вывод, `npm ls cross-spawn ws` без уязвимых версий.
+- [x] 1. Закрыть critical/high: `npm audit fix` (или точечно `npm update cross-spawn ws minimatch`); проверить, что `npm audit --omit=dev` остаётся 0, полный `npm audit` — 0 (или только accepted). Приёмка: `npm audit` вывод, `npm ls cross-spawn ws` без уязвимых версий. **Сделано 08.12.2026:** `cross-spawn@7.1.2`, `ws@8.23.1`, осталось 2 moderate у `depcheck` (breaking fix отложен); прод 0; фронт 1543/1543.
 - [ ] 2. Обновить безопасные миноры одним PR: `vite`, `vitest`, `@vitest/coverage-v8`, `eslint`, `@typescript-eslint/*`, `eslint-plugin-import-x`, `jsx-a11y-x`, `react-refresh`, `@playwright/test`, `@testing-library/user-event`, `tailwindcss`, `@tailwindcss/vite`, `rollup-plugin-visualizer`, `globals`, `fake-indexeddb`, `@vitejs/plugin-react`. Приёмка: `npm run typecheck`, `npm run lint`, `npm run build`, `npm run test` (в безопасном окружении) зелёные; bundle-size gate не превышен.
 - [ ] 3. `lucide-react` 1.63 → 1.88 — отдельным коммитом; проверить, что все импортируемые иконки существуют, бандл не вырос. Приёмка: build + визуальная проверка ключевых экранов.
 - [ ] 4. React 19 + `@types/react` 19 — отдельный PR/задача: проверить peer deps (`npm info react-datepicker peerDependencies`, `npm info react-router-dom peerDependencies`), прогнать тесты, исправить breaking changes. Приёмка: typecheck/build/test/e2e зелёные; в отчёте — список правок.

@@ -20,7 +20,7 @@ Closed:
   - `jsx-a11y-x/*` — **85** (сумма по всем a11y-правилам);
   - `react-hooks/exhaustive-deps` — **5**;
   - `no-console` — **6**.
-  - До фикса конфига было **6251** warning: **5450** из них давали вложенные `.worktrees/` (2077 файлов), которые ESLint сканировал, хотя они в `.gitignore`. Итог после исключения: **0 errors, 801 warning**.
+  - До фикса конфига было **6251** warning: **5450** из них давали вложенные `.worktrees/` (2077 файлов), которые ESLint сканировал, хотя они в `.gitignore`. Итог после исключения: **0 errors, 801 warning**; после `npm audit fix` (08.12.2026) — **804** (0 errors), это новый baseline.
 - Настройки: `eslint.config.js:62-66` — `no-unused-vars` и `no-explicit-any` = `warn`; `:68` `ban-ts-comment` = error; `:69` `react-hooks/rules-of-hooks` = error; a11y = warn (см. `:53-60`).
 - `typecheck:no-any` (`package.json:15`) запускает `scripts/check-no-any.mjs`, который сканирует `src` и падает на `: any` / `as any`, кроме allowlist. В allowlist — legacy `src/api/mock*.ts`, `client.ts`, `tripDetail.ts`, `recipeEditor.ts`, `meals.ts`, `catalogImport.ts`, `mode.ts`, `modeResolver.ts` (см. комментарии в скрипте). **В CI этот шаг не подключён** (`ci.yml` вызывает `npm run typecheck`, но не `typecheck:no-any`).
 - `tsconfig.json` — `strict: true`, но **нет** `noUnusedLocals`/`noUnusedParameters` (поэтому 1245 unused-vars ловит только eslint).

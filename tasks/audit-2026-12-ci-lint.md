@@ -54,7 +54,7 @@ Closed:
 - То есть `ci.yml` дублирует nightly-прогон, причём с другим расписанием (`0 6 * * 1`, Пн 06:00 UTC).
 
 ### 3. Второй проход (07.12.2026)
-- Повторный прогон 07.12.2026 после фиксов и добавления `.worktrees` в ignores: **0 errors, 801 warning** (было 11/6251; 5450 warning'ов давали вложенные worktree). Реальный baseline для ratchet теперь 801.
+- Повторный прогон 07.12.2026 после фиксов и добавления `.worktrees` в ignores: **0 errors, 801 warning** (было 11/6251; 5450 warning'ов давали вложенные worktree). После `npm audit fix` (08.12.2026) — **804** warning, 0 errors.
 - Ни в одном из 4 workflow (`ci.yml`, `contract-nightly.yml`, `docker-stack.yml`, `e2e-nightly.yml`) нет блока `permissions:` → `GITHUB_TOKEN` получает дефолтные права репозитория. Для сборки/тестов достаточно `contents: read`.
 - `actions/checkout` по умолчанию оставляет токен в `.git/config` (`persist-credentials: true`); шагам без git-push лучше `persist-credentials: false`.
 - Сделано 07.12.2026: 11 lint-ошибок исправлены (удалены неиспользуемые импорты/переменные/функции в `scripts/`), `npm run lint` → **0 errors, 6251 warnings**; `node scripts/test_kanban_cli.mjs` → 12/12.
