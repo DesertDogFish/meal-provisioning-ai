@@ -54,7 +54,8 @@ class ShoppingListCostAggregationHappyPathTest {
         when(substitutionRepository.findAllEditsForTrip(org.mockito.ArgumentMatchers.anyLong()))
             .thenReturn(Collections.emptyList());
         tripIngredientEditService = new TripIngredientEditService(substitutionRepository, null);
-        summaryService = new SummaryService(tripRepository, priceRepository, recipeRepository, priceResolutionService, substitutionRepository, tripIngredientEditService, null, null);
+        summaryService = new SummaryService(tripRepository, priceRepository, recipeRepository, priceResolutionService, substitutionRepository, tripIngredientEditService, null,
+                new ShoppingListCalculator(priceRepository, priceResolutionService, tripIngredientEditService));
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.provision.service;
 import com.provision.dto.summary.*;
 import com.provision.entity.*;
 import com.provision.repository.*;
-import jakarta.persistence.EntityManager;
 import org.hibernate.Hibernate;
 import org.hibernate.proxy.HibernateProxy;
 import lombok.extern.slf4j.Slf4j;
@@ -35,10 +34,8 @@ public class SummaryService {
      */
     private final TripManualItemRepository manualItemRepository;
 
-    private final EntityManager entityManager; // FIX N+1: пакетная инициализация LAZY-проксей category
-
-    // Подзадача 12: калькуляторы — отдельные модули (см. их javadoc); создаются здесь,
-    // чтобы существующие unit-тесты могли конструировать сервис напрямую (new SummaryService(...)).
+    // Подзадача 12: калькуляторы — отдельные модули (см. их javadoc). ShoppingListCalculator
+    // теперь Spring-бин (аудит 2026-12, A4): его можно подменить в тесте, не создавая вручную.
     private final ShoppingListCalculator shoppingListCalculator;
     private final DailySummaryCalculator dailySummaryCalculator = new DailySummaryCalculator();
     private final PerUserSummaryCalculator perUserSummaryCalculator = new PerUserSummaryCalculator();
@@ -50,7 +47,7 @@ public class SummaryService {
                           TripIngredientSubstitutionRepository substitutionRepository,
                           TripIngredientEditService tripIngredientEditService,
                           TripManualItemRepository manualItemRepository,
-                          EntityManager entityManager) {
+                          ShoppingListCalculator shoppingListCalculator) {
         this.tripRepository = tripRepository;
         this.priceRepository = priceRepository;
         this.recipeRepository = recipeRepository;
@@ -58,9 +55,7 @@ public class SummaryService {
         this.substitutionRepository = substitutionRepository;
         this.tripIngredientEditService = tripIngredientEditService;
         this.manualItemRepository = manualItemRepository;
-        this.entityManager = entityManager;
-        this.shoppingListCalculator = new ShoppingListCalculator(
-                priceRepository, priceResolutionService, tripIngredientEditService);
+        this.shoppingListCalculator = shoppingListCalculator;
     }
 
     /**
@@ -75,10 +70,10 @@ public class SummaryService {
      * «where category_id in (?, ...)» настройкой hibernate.default_batch_fetch_size
      * (см. application.yml) — это надёжный механизм вместо внутреннего SPI
      * BatchFetchQueue, который не компилируется на текущей версии Hibernate.
-     * Если EntityManager недоступен (unit-тесты с моками) или прокси нет — no-op.
+     * Если прокси нет — no-op.
      */
     private void initializeCategoryProxies(java.util.Collection<Recipe> recipes) {
-        if (recipes == null || recipes.isEmpty() || entityManager == null) {
+        if (recipes == null || recipes.isEmpty()) {
             return;
         }
         Set<Object> proxies = new LinkedHashSet<>();

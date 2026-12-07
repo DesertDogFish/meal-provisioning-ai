@@ -13,6 +13,7 @@ import com.provision.entity.TripMeal;
 import com.provision.repository.IngredientPriceRepository;
 import com.provision.repository.TripManualItemRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -36,8 +37,9 @@ import java.util.Set;
  * <p>Инварианты (Known Bug #1, Фаза 14): план/факт общего списка = Σ по дням
  * qty_day × цена дня; итоги — целые рубли (roundToRub), позиции и цены за ед. — точные.
  */
+@Component
 @RequiredArgsConstructor
-final class ShoppingListCalculator {
+public final class ShoppingListCalculator {
 
     private final IngredientPriceRepository priceRepository;
     private final PriceResolutionService priceResolutionService;
