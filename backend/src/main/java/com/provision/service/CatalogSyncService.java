@@ -256,17 +256,6 @@ public class CatalogSyncService {
         }
     }
 
-    /** Для тестов: пометить удалённым (soft-delete). */
-    @Transactional
-    public void softDeleteRecipe(Long id) {
-        jdbc.update("UPDATE recipes SET deleted_at = now(), updated_at = now() WHERE id = ?", id);
-    }
-
-    @Transactional
-    public void softDeleteIngredient(Long id) {
-        jdbc.update("UPDATE ingredients SET deleted_at = now(), updated_at = now() WHERE id = ?", id);
-    }
-
     /** Для тестов: обновить продукт, чтобы сдвинуть версию. */
     @Transactional
     public void touchIngredient(Long id, BigDecimal kcal) {

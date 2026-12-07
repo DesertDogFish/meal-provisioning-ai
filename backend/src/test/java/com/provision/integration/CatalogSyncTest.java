@@ -135,7 +135,7 @@ class CatalogSyncTest {
 
         Long ingId = jdbc.queryForObject(
                 "SELECT id FROM ingredients WHERE trip_id IS NULL ORDER BY id DESC LIMIT 1", Long.class);
-        catalogSyncService.softDeleteIngredient(ingId);
+        jdbc.update("UPDATE ingredients SET deleted_at = now(), updated_at = now() WHERE id = ?", ingId);
 
         JsonNode c = getJson("/api/v1/catalog/changes?since=" + version, userToken);
         JsonNode deleted = null;

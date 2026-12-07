@@ -280,7 +280,9 @@ public class ProductService {
                     usedInTrips);
         }
 
-        ingredientRepository.deleteById(id);
+        // A1: soft-delete (tombstone для offline-клиентов), не физическое удаление.
+        ingredient.setDeletedAt(java.time.LocalDateTime.now());
+        ingredientRepository.save(ingredient);
         log.info("Deleted product: {} (id={})", ingredient.getName(), id);
     }
 

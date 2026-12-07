@@ -34,6 +34,12 @@ Closed:
   3. `deleteRecipe`/`deleteProduct`/`deleteIngredient` → `deleted_at = now()`; `CatalogSyncService.softDelete*` либо использовать, либо удалить.
   4. Тесты: `GET /recipes` без удалённого, `/catalog/changes` с tombstone, повторное создание с тем же именем, цена удалённого продукта.
   5. Без PostgreSQL локально не проверяется — делать только в окружении с прогоном integration tests.
+- **Реализовано 08.12.2026 (Docker + Testcontainers):**
+  1. `V49__soft_delete_partial_unique.sql`: `ingredients_code_key` и `uniq_product_identity_global` заменены partial unique `WHERE deleted_at IS NULL`.
+  2. `@SQLRestriction("deleted_at IS NULL")` + поле `deletedAt` в `Recipe`/`Ingredient`.
+  3. Админские delete (`RecipeService`, `ProductService`, `IngredientService`) → soft-delete; `CatalogSyncService.softDelete*` удалены (тест пишет `deleted_at` через JDBC).
+  4. `V50__soft_delete_cascade_children.sql`: триггер воспроизводит прежние `ON DELETE CASCADE` для дочерних таблиц (чек-листы, цены, правки и т.д.), иначе оставались «призраки».
+  5. Полный backend-набор: **544 tests, 0 failures, 0 errors, 1 skipped**; JaCoCo LINE 80.16%.
 
 ### A2. Дублирование проверки «ингредиент используется в рецептах»
 - `IngredientService.updateIngredient` (`:109-114`) и `deleteIngredient` (`:151-156`):
@@ -108,7 +114,7 @@ Closed:
 - `tasks/` — 8 активных файлов; этот аудит добавляет 6. Не создавать общий реестр (правило `skills/create-task.md`).
 
 ## Подзадачи
-- [ ] 1. Зафиксировать контракт удаления (soft vs hard) в `ARCHITECTURE.md`; реализовать soft-delete в JPA (`deletedAt`, `@SQLRestriction`), перевести `deleteRecipe`/`deleteProduct` на soft-delete, убрать/использовать `softDelete*`; тесты: `GET /recipes` не отдаёт удалённое, `/catalog/changes` отдаёт tombstone. Файлы: `Recipe.java`, `Ingredient.java`, `RecipeRepository.java`, `IngredientRepository.java`, `RecipeService.java`, `ProductService.java`, `CatalogSyncService.java`, `V47__catalog_soft_delete.sql`, тесты.
+- [x] 1. Зафиксировать контракт удаления (soft vs hard) в `ARCHITECTURE.md`; реализовать soft-delete в JPA (`deletedAt`, `@SQLRestriction`), перевести `deleteRecipe`/`deleteProduct` на soft-delete, убрать/использовать `softDelete*`; тесты: `GET /recipes` не отдаёт удалённое, `/catalog/changes` отдаёт tombstone. Файлы: `Recipe.java`, `Ingredient.java`, `RecipeRepository.java`, `IngredientRepository.java`, `RecipeService.java`, `ProductService.java`, `CatalogSyncService.java`, `V47__catalog_soft_delete.sql`, тесты. **Сделано 08.12.2026**: V49 partial unique, V50 каскад дочерних строк, delete-сервисы soft, полный набор 544/0/0/1; контракт описан в `ARCHITECTURE.md` (раздел про семантику удаления).
 - [x] 2. Убрать дублирование проверки использования ингредиента: `IngredientService` → `RecipeIngredientRepository`; добавить `existsByIngredientId`/`countByIngredientId`; проверить scope `tripId IS NULL`. Файлы: `IngredientService.java`, `RecipeIngredientRepository.java`, `ProductService.java`, тесты. **Сделано 07.12.2026:** `IngredientService` использует существующий `findRecipeIdsByIngredientId` (как `ProductService`); `IngredientServiceTest` 5/5. Отдельный scope `tripId IS NULL` не вводил — запрос общий, как у `ProductService`.
 - [x] 3. Перенести `@Transactional` из `TripPriceController`/`UserPriceController` в сервисы. Файлы: 3 контроллера + 2 сервиса; приёмка: grep по контроллерам пуст. **Сделано 07.12.2026**: логика вынесена в новые `TripPriceService` и `UserPriceService`, контроллеры тонкие; `grep @Transactional` по `controller/` пуст; `mvn -o compile` OK. Добавлены unit-тесты `TripPriceServiceTest`/`UserPriceServiceTest` (6/6): ownership, выбор среза цен, сортировка, дедупликация. Интеграционные ценовые тесты локально не прогонялись (нужна БД, Docker не запущен) — их прогонит CI.
 - [x] 4. Упростить `SummaryService`: один конструктор, `ObjectProvider`/`@Nullable` для manual items, `ShoppingListCalculator` как бин/фабрика; убрать `EntityManager == null` fallback. Файлы: `SummaryService.java`, `ShoppingListCalculator.java`, тесты. **Сделано 07.12.2026:** один конструктор с обязательным `TripManualItemRepository`, `ShoppingListCalculator` — `@Component`, `EntityManager` удалён; 32/32 теста.

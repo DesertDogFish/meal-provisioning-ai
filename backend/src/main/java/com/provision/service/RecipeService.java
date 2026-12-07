@@ -166,7 +166,9 @@ public class RecipeService {
             throw new ConflictException("Recipe is used in trip meals and cannot be deleted");
         }
 
-        recipeRepository.deleteById(id);
+        // A1: soft-delete (tombstone для offline-клиентов), не физическое удаление.
+        recipe.setDeletedAt(java.time.LocalDateTime.now());
+        recipeRepository.save(recipe);
         log.info("Deleted recipe: {}", recipe.getName());
     }
 
