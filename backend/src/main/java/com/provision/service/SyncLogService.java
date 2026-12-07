@@ -72,7 +72,8 @@ public class SyncLogService {
     // Локальный completeSync не знал про PARTIAL (контракт V25) и расходился с finalizeSyncLog.
     // Вызовов ни из кода, ни из контроллеров, ни из фронта не было (проверено grep 29.10.2026).
 
-    @Transactional
+    // Намеренно БЕЗ @Transactional: каждая запись сохраняется отдельно, сбой одной
+    // не мешает пометить остальные (старт приложения важнее атомарности).
     public void markRunningAsFailedOnStartup() {
         List<SyncLog> runningSyncs = syncLogRepository.findAllRunning();
         for (SyncLog syncLog : runningSyncs) {
