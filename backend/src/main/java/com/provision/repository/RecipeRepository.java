@@ -11,12 +11,7 @@ import java.util.List;
 
 @Repository
 public interface RecipeRepository extends JpaRepository<Recipe, Long> {
-    List<Recipe> findByMealType(MealType mealType);
-    
-    List<Recipe> findByCategory(String category);
-    
-    List<Recipe> findByCookMinutes(Integer cookMinutes);
-    
+
     // V20: каталог — только глобальные рецепты (trip_id IS NULL)
     @Query("SELECT r FROM Recipe r WHERE r.tripId IS NULL ORDER BY r.name")
     List<Recipe> findAllOrderByName();

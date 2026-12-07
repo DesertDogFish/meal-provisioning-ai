@@ -29,6 +29,17 @@ public class IngredientService {
     private final RecipeRepository recipeRepository;
     private final ProductCategoryRepository categoryRepository;
 
+    /**
+     * Поля, по которым разрешено сортировать пагинацию.
+     *
+     * Аудит 2026-12 (P2-3): раньше `Sort.by(sortBy)` принимал любое поле и падал
+     * 500 (PropertyReferenceException) на неизвестном. Allowlist превращает это
+     * в явный 400 (WebExceptionsHandler маппит IllegalArgumentException).
+     */
+    private static final java.util.Set<String> SORTABLE_FIELDS = java.util.Set.of(
+            "id", "code", "name", "unit", "category", "kcalPer100g",
+            "pieceWeightG", "packSize", "createdAt", "updatedAt");
+
     @Transactional(readOnly = true)
     public List<IngredientResponse> getAllIngredients() {
         return ingredientRepository.findAllOrderByname().stream()
@@ -38,10 +49,16 @@ public class IngredientService {
 
     @Transactional(readOnly = true)
     public PageResponse<IngredientResponse> getIngredientsPaginated(int page, int size, String sortBy, String sortDir) {
-        Sort sort = sortDir.equalsIgnoreCase("desc") 
-            ? Sort.by(sortBy).descending() 
+        // P2-3: page/size приходят от клиента — зажимаем как в ProductService:92-93.
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 200);
+        if (sortBy == null || !SORTABLE_FIELDS.contains(sortBy)) {
+            throw new IllegalArgumentException("Unsupported sort field: " + sortBy);
+        }
+        Sort sort = "desc".equalsIgnoreCase(sortDir)
+            ? Sort.by(sortBy).descending()
             : Sort.by(sortBy).ascending();
-        Pageable pageable = PageRequest.of(page, size, sort);
+        Pageable pageable = PageRequest.of(safePage, safeSize, sort);
         
         Page<Ingredient> ingredientPage = ingredientRepository.findAll(pageable);
         List<IngredientResponse> content = ingredientPage.getContent().stream()
@@ -50,8 +67,8 @@ public class IngredientService {
         
         return PageResponse.of(
             content,
-            page,
-            size,
+            safePage,
+            safeSize,
             ingredientPage.getTotalElements()
         );
     }
