@@ -140,6 +140,7 @@ Closed:
   - для очереди — concurrency 3-5 с сохранением порядка/идемпотентности, либо batch-эндпоинт;
   - exponential backoff при ошибках (сейчас `incrementRetry` — проверить, есть ли задержка).
 - Приёмка: в фоне (свернутая вкладка) нет poll-запросов; таймер не пересоздаётся каждые 2 с; очередь из 100 элементов уходит заметно быстрее (замерить).
+- **Сделано 07.12.2026 (частично):** `SyncLogsTab` и `IntegrationsPage` зависят от boolean (`hasRunning`), а не от массива логов; в `document.hidden` запросы не шлются; `load*` обёрнуты в `useCallback`, два `eslint-disable` убраны. Тесты 11/11. Остались backoff и concurrency/batch для очереди синка.
 
 ### F4. IndexedDB: полные `toArray()` и фильтрация в памяти
 - `OfflineProductRepository.ts:20` — `db.products.toArray()`; `OfflineRecipeRepository.ts:14` — `db.recipes.toArray()`; `OfflineTripRepository.ts:14` — `db.trips.toArray()`.

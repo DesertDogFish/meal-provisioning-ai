@@ -91,4 +91,23 @@ describe('SyncLogsTab — обновление без мигания табли�
     await screen.findByTestId('sync-log-row-2');
     expect(screen.queryByTestId('page-loader')).toBeNull();
   });
+
+  it('в скрытой вкладке поллинг не шлёт запросы (document.hidden)', async () => {
+    let syncCalls = 0;
+    getMock.mockImplementation((path: string) => {
+      if (path.endsWith('/kpi')) return Promise.resolve(KPI);
+      syncCalls += 1;
+      return Promise.resolve([runningLog(1)]);
+    });
+
+    render(<SyncLogsTab onGoToSettings={() => {}} />);
+    await screen.findByTestId('sync-log-row-1');
+    await act(async () => {});
+    expect(syncCalls).toBe(1);
+
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await act(async () => { vi.advanceTimersByTime(2100); });
+    expect(syncCalls).toBe(1);
+    hidden.mockRestore();
+  });
 });

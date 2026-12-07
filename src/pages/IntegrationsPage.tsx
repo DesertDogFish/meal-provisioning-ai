@@ -15,7 +15,7 @@
  * Ручная привязка товаров отсюда убрана (боль запусков №14–17): продукт связывается
  * с позицией ЕМИСС в своём же редакторе («Продукты» → «Источник цены») — ссылка там.
  */
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { useToast } from '../components/ToastProvider';
@@ -113,13 +113,7 @@ export default function IntegrationsPage() {
   // Fix-15: id запуска, за которым следим после «Обновить цены»/загрузки файла
   const [watchedLogId, setWatchedLogId] = useState<number | null>(null);
 
-  useEffect(() => {
-    void loadIntegrations();
-    void loadSyncLogs();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const loadIntegrations = async () => {
+  const loadIntegrations = useCallback(async () => {
     try {
       const data = await api.get<IntegrationInfo[]>('/admin/integrations');
       setIntegrations(data);
@@ -129,9 +123,9 @@ export default function IntegrationsPage() {
       setIntegrations([]);
       showError('Не удалось загрузить список интеграций');
     }
-  };
+  }, [showError]);
 
-  const loadSyncLogs = async () => {
+  const loadSyncLogs = useCallback(async () => {
     try {
       const data = await api.get<SyncLogEntry[]>('/admin/integrations/sync-logs');
       setSyncLogs(data);
@@ -140,7 +134,12 @@ export default function IntegrationsPage() {
       setSyncLogs([]);
       showError('Не удалось загрузить журнал синков');
     }
-  };
+  }, [showError]);
+
+  useEffect(() => {
+    void loadIntegrations();
+    void loadSyncLogs();
+  }, [loadIntegrations, loadSyncLogs]);
 
   // Fix-13: единственная интеграция — Росстат (ЕМИСС)
   const rosstatIntegration = integrations.find(i => i.provider === 'ROSSTAT');
@@ -268,16 +267,18 @@ export default function IntegrationsPage() {
     }
   };
 
-  // Fix-15: поллинг журнала и интеграций, пока есть RUNNING-записи
+  // Fix-15: поллинг журнала и интеграций, пока есть RUNNING-записи.
+  // Зависим от boolean, а не от массива, чтобы таймер не пересоздавался на каждый
+  // ответ; в фоне (document.hidden) запросы не шлём.
   useEffect(() => {
-    if (watchedLogId == null && !syncLogs.some(l => l.status === 'RUNNING')) return;
+    if (watchedLogId == null && !hasRunningSync) return;
     const t = setInterval(() => {
+      if (document.hidden) return;
       void loadSyncLogs();
       void loadIntegrations();
     }, 2000);
     return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [syncLogs, watchedLogId]);
+  }, [hasRunningSync, watchedLogId, loadSyncLogs, loadIntegrations]);
 
   // Fix-15: наблюдаемый запуск достиг терминального статуса — честный итог
   useEffect(() => {

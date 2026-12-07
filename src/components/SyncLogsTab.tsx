@@ -139,14 +139,18 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
     void loadKpi();
   }, [loadSyncLogs, loadKpi]);
 
-  // Polling for RUNNING status (Fix-15): журнал оживает без F5
+  // Polling for RUNNING status (Fix-15): журнал оживает без F5.
+  // Зависим от boolean, а не от массива: иначе таймер пересоздаётся на каждый
+  // ответ поллинга. В фоне (document.hidden) сеть не дёргаем.
+  const hasRunning = syncLogs.some(log => log.status === 'RUNNING');
   useEffect(() => {
-    const hasRunning = syncLogs.some(log => log.status === 'RUNNING');
     if (!hasRunning) return;
-    const interval = setInterval(() => { void loadSyncLogs(); }, 2000);
+    const interval = setInterval(() => {
+      if (document.hidden) return;
+      void loadSyncLogs();
+    }, 2000);
     return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [syncLogs]);
+  }, [hasRunning, loadSyncLogs]);
 
   const resetFilters = () => {
     setFilterType('');
