@@ -80,6 +80,7 @@ Closed:
   - при необходимости поиска: `CREATE EXTENSION IF NOT EXISTS pg_trgm;` + GIN-индексы `lower(name) gin_trgm_ops`, `lower(ingredient.name) gin_trgm_ops`;
   - проверить `EXPLAIN (ANALYZE, BUFFERS)` до/после.
 - Приёмка: `EXPLAIN` показывает Index Scan/Bitmap Index Scan для фильтра по категории; время < 50 мс на 10k рецептов (или зафиксировать реальный объём).
+- **Сделано 07.12.2026 (частично):** `V48__recipes_category_partial_index.sql` — partial index `idx_recipes_category ON recipes(category) WHERE trip_id IS NULL`. `EXPLAIN` на реальных данных не снимался (нужна БД), `pg_trgm` не добавлялся.
 
 ### P2-3. `size` без cap в пагинации ингредиентов
 - `ProductService.getProducts` уже ограничивает `size` до 200 (`:93`) — хорошо.
@@ -171,7 +172,7 @@ Closed:
 
 - `docker-compose.yml`: backend `mem_limit: 1g`, `pids_limit: 512`, `read_only`; frontend 256m; postgres 512m. `backend/Dockerfile:37` уже задаёт `-XX:MaxRAMPercentage=70.0` — ок, heap ~700 МБ при 1 ГБ.
 - Nginx: `gzip on` (`nginx.conf:17-19`), brotli нет. `gzip_types` не включает `application/manifest+json` — добавить (мелочь). `font/woff2` сжимать не нужно (уже сжат).
-- Flyway: 44 файла миграций на старте (`V1..V47`, номера V9/V14/V15 отсутствуют); на проде это разово, но в CI `migration-upgrade` уже есть (`ci.yml:224+`). Проверить, что нет миграций с `ALTER TABLE ... TYPE` на больших таблицах без `USING`/батчей.
+- Flyway: 45 файлов миграций на старте (`V1..V48`, номера V9/V14/V15 отсутствуют); на проде это разово, но в CI `migration-upgrade` уже есть (`ci.yml:224+`). Проверить, что нет миграций с `ALTER TABLE ... TYPE` на больших таблицах без `USING`/батчей.
 - Actuator в prod — только health/info (`application-prod.yml`), метрик Hikari/JPA нет. Для диагностики можно временно включить `metrics` для ADMIN или снимать `pg_stat_statements`.
 - `docker-compose.debug.yml` — проверить, не включает ли лишние порты/режимы в прод-стеке (низкий приоритет).
 
