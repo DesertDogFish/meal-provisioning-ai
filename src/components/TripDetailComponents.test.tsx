@@ -79,17 +79,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TripActions', () => {
-  it('шапка: меню + название, без строки дат/людей; на мобилке название скрыто, есть путь к походам', () => {
+describe('TripActions — макет trip2 (решение владельца 07.12.2026, подзадача 1)', () => {
+  it('мобильная шапка: назад + kebab; цены/ккал/дат/людей в шапке нет', () => {
     render(<MemoryRouter><TripActions trip={trip} /></MemoryRouter>);
-    expect(screen.getByRole('heading', { name: 'Тестовый поход' })).toBeTruthy();
-    // просьбы владельца 07.11.2026: стрелка «назад» и подпись «даты • N чел.» убраны
-    expect(screen.queryByLabelText('Назад к походам')).toBeNull();
-    expect(screen.queryByText(/чел\./)).toBeNull();
+    // ux-rules 1.1: мы уже внутри похода — шапка = назад + действия; гамбургер заменён «назад»
+    expect(screen.getByTestId('trip-back')).toBeTruthy();
+    expect(screen.queryByTestId('app-menu-button')).toBeNull();
+    // приёмка подзадачи 1: в шапке нет цены/ккал и стройной инфы (даты, люди)
+    expect(screen.queryByText(/₽/)).toBeNull();
+    expect(screen.queryByText(/ккал/i)).toBeNull();
     expect(screen.queryByText(/2026/)).toBeNull();
-    // решение владельца 04.12.2026: на телефоне название скрыто (hidden md:block),
-    // а возврат к походам даёт явная ссылка «← Походы» (md:hidden).
-    expect(screen.getByRole('link', { name: 'К списку походов' })).toBeTruthy();
+    expect(screen.queryByText(/чел/)).toBeNull();
+    // десктопное название остаётся (hidden md:block); ссылки «← Походы» больше нет —
+    // назад = кнопка, список походов = пункт kebab-меню
+    const h1 = screen.getByRole('heading', { name: 'Тестовый поход' });
+    expect(h1.className).toContain('hidden');
+    expect(h1.className).toContain('md:block');
+    expect(screen.queryByRole('link', { name: 'К списку походов' })).toBeNull();
+  });
+
+  it('kebab шапки: «К списку походов» и «Отчёт по походу» (печать/PDF), меню закрыто по умолчанию', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    render(<MemoryRouter><TripActions trip={trip} /></MemoryRouter>);
+    expect(screen.queryByTestId('trip-kebab-trips')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Действия с походом'));
+    expect(screen.getByTestId('trip-kebab-trips')).toBeTruthy();
+    expect(screen.getByTestId('trip-kebab-report')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('trip-kebab-report'));
+    expect(open).toHaveBeenCalledWith('/trips/t1/print', '_blank');
+    open.mockRestore();
   });
 });
 
@@ -327,50 +345,40 @@ describe('TripDaysList', () => {
     return props;
   }
 
-  it('день свёрнут: заголовок, бейдж override, кнопка «людей» начинает редактирование', () => {
+  it('шапка дня: номер, «День N», дата; чип «N чел» начинает редактирование людей', () => {
     const p = setup();
-    expect(screen.getByText(/1 июля/)).toBeTruthy();
-    expect(screen.getByText('3 чел.')).toBeTruthy(); // peopleOverride дня 1
-    const header = screen.getByText(/1 июля/).closest('div.cursor-pointer') as HTMLElement;
-    fireEvent.mouseEnter(header);
-    fireEvent.mouseLeave(header);
-    fireEvent.click(header);
-    expect(p.onToggleDay).toHaveBeenCalledWith('d1');
-    fireEvent.click(screen.getAllByTitle('Изменить количество людей')[0]);
+    expect(screen.getByText('День 1')).toBeTruthy();
+    expect(screen.getByText('День 2')).toBeTruthy();
+    // чип людей: день 1 — override 3, день 2 — дефолт похода 2
+    expect(screen.getByLabelText('Люди на день 1').textContent).toContain('3 чел');
+    expect(screen.getByLabelText('Люди на день 2').textContent).toContain('2 чел');
+    fireEvent.click(screen.getByLabelText('Люди на день 1'));
     expect(p.onStartEditDay).toHaveBeenCalledWith('d1', '3');
+    // тап по шапке (не по чипу) сворачивает/разворачивает день
+    fireEvent.click(screen.getByTestId('day-header-d1'));
+    expect(p.onToggleDay).toHaveBeenCalledWith('d1');
   });
 
-  // UX-осмотр 31.10 (п.1): подпись дня была хардкодом «2 приёмов пищи».
-  it('подзаголовок дня: плюрализация «N приёмов пищи» (1/2/5)', () => {
-    setup();
-    expect(screen.getByText('1 приём пищи • 3 чел.')).toBeTruthy();
-    const two = { ...trip, days: [{ ...trip.days![0], meals: [
-      { id: 'm1', tripDayId: 'd1', mealType: 'BREAKFAST' as MealType, recipeId: 'r1', sortOrder: 1 },
-      { id: 'm3', tripDayId: 'd1', mealType: 'LUNCH' as MealType, recipeId: 'r2', sortOrder: 2 },
-    ] }] };
-    const view2 = deriveTripView(viewInput({ trip: two }));
-    render(<TripDaysList
-      menuByDays={view2.menuByDays}
-      trip={two}
-      manualItems={[]}
-      expandedDays={new Set<string>()}
-      editingDay={null}
-      dayPeopleOverride=""
-      onToggleDay={vi.fn()} onStartEditDay={vi.fn()} onDayPeopleChange={vi.fn()}
-      onSaveDayPeople={vi.fn()} onCancelEditDay={vi.fn()} onAddDayProduct={vi.fn()}
-      onAddMeal={vi.fn()} onOpenComposition={vi.fn()} onDeleteMeal={vi.fn()}
-      onDeleteManual={vi.fn()} onAddTripProduct={vi.fn()}
-    />);
-    expect(screen.getByText('2 приёма пищи • 3 чел.')).toBeTruthy();
-    expect(screen.queryByText(/2 приёмов пищи/)).toBeNull();
+  it('«+» в шапке дня: меню «Добавить блюдо / Добавить продукт или товар / Продукт на весь поход»', () => {
+    const p = setup();
+    const openMenu = () => fireEvent.click(screen.getByLabelText('Добавить в день 1'));
+    openMenu();
+    fireEvent.click(screen.getByTestId('day-add-d1-meal'));
+    expect(p.onAddMeal).toHaveBeenCalledWith({ dayId: 'd1', dayDate: '2026-07-01', dayIndex: 1 });
+    openMenu();
+    fireEvent.click(screen.getByTestId('day-add-d1-product'));
+    expect(p.onAddDayProduct).toHaveBeenCalledWith('d1', expect.stringMatching(/1 июля/));
+    openMenu();
+    fireEvent.click(screen.getByTestId('day-add-d1-trip-product'));
+    expect(p.onAddTripProduct).toHaveBeenCalledTimes(1);
   });
 
-  // UX-осмотр 31.10 (п.6): иконочные кнопки дня («Изменить количество людей»,
-  // «Добавить приём пищи») несли только title — скринридер объявлял «button».
-  it('a11y: probe кнопок без accessible name = 0, иконки дня продублированы aria-label', () => {
+  // UX-осмотр 31.10 (п.6): у кнопок дня должно быть доступное имя; макет trip2:
+  // чип «N чел» и «+» с меню вместо трёх иконок
+  it('a11y: probe кнопок без accessible name = 0, чип и «+» дня названы', () => {
     setup({ expandedDays: new Set(['d1']) });
-    expect(screen.getAllByLabelText('Изменить количество людей').length).toBeGreaterThan(0);
-    expect(screen.getAllByLabelText('Добавить приём пищи').length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText('Люди на день 1').length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(/^Добавить в день/).length).toBeGreaterThan(0);
     expect(namelessButtons(document)).toEqual([]);
   });
 
@@ -391,16 +399,6 @@ describe('TripDaysList', () => {
     expect(screen.getByLabelText('Что добавляют к походу')).toBeTruthy();
   });
 
-  it('кнопки дня: продукт к дню, приём пищи (контекст §2.1)', () => {
-    const p = setup();
-    // bugs-trip-menu-stage п.3: «Добавить продукт или товар» вместо «продукт к дню (не блюдо)»
-    expect(screen.getAllByTitle('Добавить продукт или товар')[0]).toBeTruthy();
-    fireEvent.click(screen.getAllByLabelText('Добавить продукт или товар')[0]);
-    expect(p.onAddDayProduct).toHaveBeenCalledWith('d1', expect.stringMatching(/1 июля/));
-    fireEvent.click(screen.getAllByTitle('Добавить приём пищи')[0]);
-    expect(p.onAddMeal).toHaveBeenCalledWith({ dayId: 'd1', dayDate: '2026-07-01', dayIndex: 1 });
-  });
-
   it('раскрытый день: карточки приёмов, состав/удаление, ручные позиции дня', () => {
     const p = setup({ expandedDays: new Set(['d1']) });
     expect(screen.getByText('Каша')).toBeTruthy();
@@ -418,32 +416,49 @@ describe('TripDaysList', () => {
     expect(p.onDeleteManual).toHaveBeenCalledWith('mm2', 'Антисептик');
   });
 
-  it('редактор «людей на день»: ввод, OK, отмена', () => {
+  it('поповер людей дня: − / + / Сохранить / Отмена; сохранение меняет только этот день', () => {
     const p = setup({ editingDay: 'd1', dayPeopleOverride: '4' });
-    const input = screen.getByPlaceholderText('2') as HTMLInputElement;
-    expect(input.value).toBe('4');
-    fireEvent.change(input, { target: { value: '5' } });
+    // редактор ровно у одного дня: у дня 2 его нет (приёмка подзадачи 2)
+    expect(screen.queryByTestId('day-people-pop-d2')).toBeNull();
+    expect(screen.getByTestId('day-people-pop-d1').textContent).toContain('Человек');
+    fireEvent.click(screen.getByLabelText('Меньше людей'));
+    expect(p.onDayPeopleChange).toHaveBeenCalledWith('3');
+    fireEvent.click(screen.getByLabelText('Больше людей'));
     expect(p.onDayPeopleChange).toHaveBeenCalledWith('5');
     fireEvent.click(screen.getByLabelText('Сохранить количество людей'));
+    expect(p.onSaveDayPeople).toHaveBeenCalledTimes(1);
     expect(p.onSaveDayPeople).toHaveBeenCalledWith('d1');
     fireEvent.click(screen.getByLabelText('Отмена'));
     expect(p.onCancelEditDay).toHaveBeenCalledTimes(1);
   });
 
-  it('день без приёмов: подсказка; карточка «На весь поход» с чипами', () => {
+  it('поповер людей дня: без override стартует с эффективного числа, границы 1…20', () => {
+    const p = setup({ editingDay: 'd2', dayPeopleOverride: '' }); // день 2: дефолт похода 2
+    expect(screen.getByTestId('day-people-pop-d2').textContent).toContain('2');
+    fireEvent.click(screen.getByLabelText('Меньше людей'));
+    expect(p.onDayPeopleChange).toHaveBeenCalledWith('1'); // кламп снизу
+    fireEvent.click(screen.getByLabelText('Больше людей'));
+    expect(p.onDayPeopleChange).toHaveBeenCalledWith('3');
+  });
+
+  it('пустой день: ТОЛЬКО кнопка «Добавить блюдо», текста-заглушки нет (подзадача 3)', () => {
     const p = setup({
       menuByDays: [{ dayDate: '2026-07-01', effectivePeople: 2, meals: [] }],
       trip: { ...trip, days: [trip.days![0]] },
       expandedDays: new Set(['d1']),
     });
-    expect(screen.getByText('Нет приёмов пищи. Нажмите + чтобы добавить.')).toBeTruthy();
-    expect(screen.getByText('Продукты и товары')).toBeTruthy();
-    expect(screen.getByText(/Аптечка/)).toBeTruthy();
-    expect(screen.getByText(/· 1 поз\./)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Добавить продукт или товар (на весь поход)'));
-    expect(p.onAddTripProduct).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByLabelText('Удалить позицию: Аптечка'));
-    expect(p.onDeleteManual).toHaveBeenCalledWith('mm1', 'Аптечка');
+    // ux-rules 2.4: пустой экран обозначается действием, а не текстом
+    expect(screen.queryByText(/Нет приёмов пищи/)).toBeNull();
+    expect(screen.queryByText(/Нажмите \+/)).toBeNull();
+    fireEvent.click(screen.getByLabelText('Добавить блюдо в день 1'));
+    expect(p.onAddMeal).toHaveBeenCalledWith({ dayId: 'd1', dayDate: '2026-07-01', dayIndex: 1 });
+  });
+
+  it('«Добавить блюдо» — большая кнопка в каждом дне (ux-rules 2.5), в том числе в полном', () => {
+    const p = setup({ expandedDays: new Set(['d1']) });
+    expect(screen.getAllByLabelText(/^Добавить блюдо в день/)).toHaveLength(2);
+    fireEvent.click(screen.getByLabelText('Добавить блюдо в день 2'));
+    expect(p.onAddMeal).toHaveBeenCalledWith({ dayId: 'd2', dayDate: '2026-07-02', dayIndex: 2 });
   });
 });
 

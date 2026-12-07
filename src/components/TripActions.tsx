@@ -1,25 +1,28 @@
 /**
- * Подзадача 26 аудита (2026-10-29): шапка страницы похода (кнопка «назад»,
- * название, даты, люди) — вынесена из `TripDetailPage.tsx` (R8/R9).
- * Компонент презентационный: состояние живёт в хуке `useTripDetail`.
+ * Подзадача 26 аудита (2026-10-29): шапка страницы похода — вынесена из
+ * `TripDetailPage.tsx` (R8/R9). Компонент презентационный.
  *
- * Plan plans/2026-10-30-mobile-workflow-ux.md (подзадачи 1/7): кнопка отчёта
- * на мобильном переехала из полосы готовности в этап ④ и в kebab шапки —
- * здесь kebab-меню «Отчёт по походу» / «Печать / PDF» (случайное нажатие
- * исключено, действия только через меню).
+ * Макет trip2.html (решение владельца 07.12.2026, подзадача 1): на мобильном
+ * шапка = «назад» (слева) + kebab-меню действий (справа); названия, даты,
+ * цена и ккал в шапке не нужны (ux-rules 1.1/1.2 — мы уже внутри похода,
+ * каждая цифра живёт на своём экране). На десктопе название остаётся.
+ * Kebab: «К списку походов» и «Отчёт по походу» (печать/PDF) — на мобильном
+ * липкая полоса сводки скрыта, отчёт больше некуда вынести, кроме шапки.
  */
 import { useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 
 import type { Trip } from '../types/tripDetail';
 
-import { AppMenuButton } from './AppMenuButton';
+import { KebabMenu } from './KebabMenu';
 
 export interface TripActionsProps {
   trip: Trip;
 }
 
 export function TripActions({ trip }: TripActionsProps) {
+  const navigate = useNavigate();
   // Владелец 07.11.2026: полоса похода липла на «расчётные» 96px (инсет + 60px),
   // а фактическая высота шапки — 72px: между ними оставалась щель 24px, в которой
   // просвечивала прокрутка. Пишем реальную высоту в --trip-head-h, липкость — по ней.
@@ -35,18 +38,39 @@ export function TripActions({ trip }: TripActionsProps) {
   }, []);
   return (
     <div className="trip-head-row" ref={headRef}>
-      <div className="flex items-center gap-1 min-w-0">
-        <AppMenuButton />
-        {/* Решение владельца 04.12.2026: на телефоне название похода в шапке УБРАНО —
-            мы и так в нём, незачем занимать верх. Кнопка меню (слева) остаётся:
-            через неё возврат в меню/к походам. На десктопе название прежнее. */}
+      <div className="flex items-center gap-1 min-w-0 flex-1">
+        {/* Макет trip2: слева «назад» (родительский экран — список походов).
+            .ibtn: 42×42, на телефоне 44×44 (mobile-shell.css, тач-таргет ≥44),
+            скрыта на десктопе (там шапку ведёт заголовок и свои действия). */}
+        <button
+          type="button"
+          className="ibtn shrink-0 lg:hidden"
+          data-testid="trip-back"
+          aria-label="Назад к походам"
+          title="Назад к походам"
+          onClick={() => navigate('/trips')}
+        >
+          <ArrowLeft size={20} aria-hidden />
+        </button>
+        {/* Десктоп: название остаётся; на телефоне скрыто (ux-rules 1.1) —
+            решение владельца 04.12.2026 сохранено, 07.12 подтверждено макетом. */}
         <h1 className="hidden md:block text-xl min-[480px]:text-2xl font-bold truncate flex-1 min-w-0" style={{ color: 'var(--text)' }}>{trip.name}</h1>
-        {/* «К списку походов» — явный путь назад на телефоне, когда шапка с названием скрыта. */}
-        <Link to="/trips" className="md:hidden ml-auto shrink-0 px-2 py-1 rounded-lg text-sm" style={{ color: 'var(--muted)' }} aria-label="К списку походов">← Походы</Link>
+        {/* Макет trip2: kebab действий справа. Пункты, существующие в приложении:
+            список походов и отчёт (печать/PDF). «Поделиться итогом» и «Добавленные
+            позиции» из макета — вне подзадач 1–3 (нет экрана/контракта), отложены. */}
+        <div className="lg:hidden ml-auto shrink-0">
+          <KebabMenu
+            label="Действия с походом"
+            testId="trip-kebab"
+            items={[
+              { id: 'trips', label: 'К списку походов', testId: 'trip-kebab-trips', onSelect: () => navigate('/trips') },
+              { id: 'report', label: 'Отчёт по походу', testId: 'trip-kebab-report', onSelect: () => window.open(`/trips/${trip.id}/print`, '_blank') },
+            ]}
+          />
+        </div>
       </div>
     </div>
   );
-
 }
 
 export default TripActions;

@@ -363,3 +363,120 @@
   }
 }
 
+/* ============================================================
+   Макет provisions/design-lab/trip2.html (решение владельца 07.12.2026):
+   этап ① «Меню» — дни карточками (подзадачи 2–3 задачи
+   tasks/mobile-menu-ui-port.md). Токены — только
+   provisions/design-pack/tokens.css; алиасы макета --accent/--accent2
+   в приложение не переносятся (→ --amber-*/--wave-*, ux-rules 6.3).
+   ============================================================ */
+.trip-day__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+  cursor: pointer;
+  transition: background var(--t-fast) var(--ease);
+}
+.trip-day__head:hover { background: color-mix(in srgb, var(--line-strong) 12%, transparent); }
+.trip-day__meta { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.trip-day__num {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--amber-500) 14%, transparent);
+  /* amber-300 в light-теме не проходит AA на светлом фоне (skills/coding-rules) —
+     для мелкого текста номера дня берём --amber-600 в обеих темах */
+  color: var(--amber-600);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+}
+.trip-day__name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--text-1);
+}
+.trip-day__date { font-size: 12px; color: var(--text-2); margin-top: 1px; }
+.trip-day__tools { display: flex; align-items: center; gap: var(--sp-1); }
+/* чип «N чел» (макет .chip-btn): высота 44 — тач-таргет ≥44 (ux-rules 6.1) */
+.trip-day__people {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 var(--sp-2);
+  height: var(--touch-target, 44px);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.trip-day__people:hover { color: var(--amber-600); }
+.trip-day__people:focus-visible { outline: 2px solid var(--amber-500); outline-offset: -2px; }
+/* поповер «люди на день» (макет #pop-people): − / + / Сохранить / Отмена */
+.trip-day__pop {
+  margin: 0 var(--sp-3) var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-1);
+  box-shadow: var(--shadow-1);
+}
+.trip-day__pop-title { font-size: 13px; font-weight: 700; color: var(--text-1); margin: 0 0 var(--sp-2); }
+.trip-day__pop-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.trip-day__pop-label { font-size: 13px; color: var(--text-2); }
+.trip-day__stepper { display: inline-flex; align-items: center; gap: var(--sp-2); }
+/* шаги 44×44: тач-таргет ≥44 (в макете 38×40 — для мыши; в приложении палец) */
+.trip-day__step {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.trip-day__step:hover { color: var(--amber-600); }
+.trip-day__step:focus-visible { outline: 2px solid var(--amber-500); outline-offset: -2px; }
+.trip-day__step-val { min-width: 40px; text-align: center; font-weight: 700; color: var(--text-1); }
+.trip-day__pop-foot { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-3); }
+/* «Добавить блюдо» — большая кнопка дня (макет .add-row, ux-rules 2.5);
+   в пустом дне — единственный контент (ux-rules 2.4, подзадача 3) */
+.add-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: calc(100% - 2 * var(--sp-3));
+  margin: var(--sp-2) var(--sp-3) var(--sp-3);
+  min-height: 46px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+}
+.add-row:hover {
+  border-color: var(--amber-600);
+  color: var(--amber-600);
+  background: color-mix(in srgb, var(--amber-500) 14%, transparent);
+}
+.add-row:focus-visible { outline: 2px solid var(--amber-500); outline-offset: -2px; }
+

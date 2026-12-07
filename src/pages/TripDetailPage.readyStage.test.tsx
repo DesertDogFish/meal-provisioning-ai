@@ -6,7 +6,7 @@
  */
 /// <reference types="vitest/globals" />
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
 const TRIP = {
@@ -85,12 +85,17 @@ describe('TripDetailPage — этап ⑤ «Поход готов» (redesign п
 });
 
 describe('TripDetailPage — redesign п.6: дубли навигации удалены', () => {
-  it('нет десктопного .seg-дубля этапов и kebab шапки (отчёт/печать живут на ⑤)', async () => {
+  it('нет десктопного .seg-дубля этапов; в шапке — kebab макета trip2 (07.12.2026)', async () => {
     renderPage('/trips/77?stage=menu');
     await screen.findByTestId('stage-bar-menu');
     expect(screen.queryByTestId('desktop-stage-seg')).toBeNull();
-    expect(screen.queryByTestId('trip-kebab')).toBeNull();
-    expect(screen.queryByTestId('kebab-report')).toBeNull();
+    // макет trip2 (решение владельца 07.12.2026) вернул kebab в шапку
+    // (назад + действия) — supersedes redesign п.6 от 03.11.2026
+    expect(screen.getByTestId('trip-kebab')).toBeTruthy();
+    // пункты kebab рендерятся только в открытом меню (KebabMenu)
+    fireEvent.click(screen.getByTestId('trip-kebab'));
+    expect(screen.getByTestId('trip-kebab-report')).toBeTruthy();
+    // отдельной «Печать» нет: отчёт = печать/PDF (одна страница TripPrintPage)
     expect(screen.queryByTestId('kebab-print')).toBeNull();
   });
 

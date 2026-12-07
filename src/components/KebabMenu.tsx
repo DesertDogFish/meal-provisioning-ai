@@ -23,9 +23,11 @@ export interface KebabMenuProps {
   label: string;
   items: KebabItem[];
   testId?: string;
+  /** иконка триггера вместо ⋮ (например, «+» в шапке дня — макет trip2, подзадача 2) */
+  icon?: React.ReactNode;
 }
 
-export function KebabMenu({ label, items, testId }: KebabMenuProps) {
+export function KebabMenu({ label, items, testId, icon }: KebabMenuProps) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -86,7 +88,7 @@ export function KebabMenu({ label, items, testId }: KebabMenuProps) {
           setOpen((v) => !v);
         }}
       >
-        <MoreVertical size={18} />
+        {icon ?? <MoreVertical size={18} />}
       </button>
       {open && pos && (
         <div
