@@ -19,7 +19,7 @@ Closed:
   font-src 'self'; connect-src 'self' https://meal-provisioning-ai.onrender.com;
   frame-ancestors 'none'; base-uri 'self'; form-action 'self'
   ```
-- То же самое продублировано в `index.html:11` (`<meta http-equiv="Content-Security-Policy" ...>`).
+- То же самое продублировано в `index.html:11` (`<meta http-equiv="Content-Security-Policy" ...>`) и в `vercel.json` (`headers` → CSP).
 - `unsafe-eval`: в `src` **нет** `eval(`, `new Function`, `Function(` (grep 07.12 — 0 совпадений). Vite prod-сборка eval не требует; dev-режим может требовать, но dev-CSP можно ослабить отдельно.
 - `unsafe-inline` для `script-src` нужен из-за inline-скриптов в `index.html` (boot-loader, см. `<script>` около строк 90+). Для `style-src` — из-за inline `<style>` в `index.html` (boot-стили).
 - `connect-src` захардкожен на `https://meal-provisioning-ai.onrender.com`: для self-hosted docker это лишнее разрешение, для Render/Vercel — нужное. Лучше подставлять из env при сборке или держать только `'self'` для docker-профиля.
@@ -65,7 +65,7 @@ Closed:
 - Новое: `LoginAttemptService` хранит окна в памяти инстанса (`security/LoginAttemptService.java:90`) — при нескольких репликах лимит становится «на реплику». Для одного инстанса ок; зафиксировать в документации.
 
 ## Подзадачи
-- [ ] 1. Убрать `unsafe-eval` из `script-src` в `nginx.conf` (3 места) и `index.html:11`. Приёмка: `npm run build && Select-String -Path dist/**/* -Pattern "unsafe-eval"` пусто; e2e mock зелёный; прод-страницы не ломаются (проверить login/trips/recipes).
+- [ ] 1. Убрать `unsafe-eval` из `script-src` в `nginx.conf` (3 места) и `index.html:11`. Приёмка: `npm run build && Select-String -Path dist/**/* -Pattern "unsafe-eval"` пусто; e2e mock зелёный; прод-страницы не ломаются (проверить login/trips/recipes). **Частично сделано 07.12.2026**: убран из `nginx.conf` (3), `index.html`, `vercel.json`; `npm run build` OK, в `dist` `unsafe-eval` нет. E2E и ручная проверка страниц остаются.
 - [ ] 2. Убрать `unsafe-inline` из `script-src`:
   - вынести inline boot-скрипт из `index.html` в отдельный `/boot.js` (или сгенерировать hash и добавить `'sha256-...'`), либо
   - оставить inline, но добавить `'sha256-...'` вместо `'unsafe-inline'`.
