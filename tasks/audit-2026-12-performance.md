@@ -1,0 +1,252 @@
+# Задача: аудит 2026-12 — производительность
+
+Status: READY
+Created: 2026-12-07
+Closed:
+Источник: аудит проекта 07.12.2026 (ветка `main`, коммит `a2db49f2`), дополнительное направление «почему приложение может работать медленно».
+Связанные задачи: `audit-2026-12-architecture.md` (soft-delete, DI), `audit-2026-12-quality-tests.md` (размер файлов).
+
+## Цель
+Найти и убрать узкие места, которые проявятся на реальных данных: N+1 при списке походов, полный `findAll` при редактировании продукта, отсутствие пагинации в логах/каталоге, лишние запросы с фронта, тяжёлый datepicker-чанк и неочевидные таймеры.
+
+**Важно:** ниже — статический разбор кода, без профайлера. Перед оптимизацией снимите baseline (раздел «Как измерять»), иначе легко «оптимизировать» не то.
+
+---
+
+## Backend
+
+### P1-1. Список походов: прогресс считается по одному походу (N×K запросов)
+- `TripService.getUserTrips` (`TripService.java:33-53`):
+  - `tripRepository.findByUserId(userId)` — все походы без пагинации (`TripRepository.java:14`);
+  - батч-загрузка `findDaysByTripIds` + `findMealsWithRecipesByDayIds` (`TripService.java:41-46`) — это хорошо;
+  - но затем `trips.stream().map(t -> toResponse(t, progressService.computeForList(t)))` (`:52`).
+- `TripProgressService.computeForList` (`:42-52`) на **каждый** поход вызывает `summaryService.computeShoppingForTrip(trip)`.
+- `SummaryService.computeShoppingForTrip` (`:221-224`) → `loadCalculationContext`:
+  - `recipeRepository.findAllWithIngredientsByIds(recipeIds)` (`SummaryService.java:170`);
+  - `tripIngredientEditService.bundleForTrip(trip.getId())` (`:191`);
+  - `initializeCategoryProxies` (`:189`);
+  - затем `ShoppingListCalculator.compute`:
+    - `priceResolutionService.getAllOverrides(tripId)` (`ShoppingListCalculator.java:49`);
+    - `priceRepository.findByIngredientIdInOrderByEffectiveFromDesc(...)` (`:149`, `:179`);
+    - `priceRepository.findLatestPricesAsOfForIngredients(...)` (`:199`);
+    - `exclusionRepository.findByTripId` (`TripProgressService:43`).
+- Итог: для N походов — примерно 5-7 запросов **на каждый**, т.е. 100-350 запросов на список из 20-50 походов. На локальной БД это незаметно, на проде с latency — секунды.
+- Решение (в порядке возрастания сложности):
+  1. добавить в `GET /trips` параметр `withProgress=false` (по умолчанию true для обратной совместимости) и не считать прогресс для списка, если он не нужен;
+  2. батчить: собрать все `tripId`, одним запросом загрузить дни/блюда/цены/оверрайды/исключения, посчитать прогресс в памяти;
+  3. кэшировать прогресс по `tripId + updatedAt` (Caffeine/Redis или поле в БД), инвалидировать при изменении состава/чек-листа.
+- Приёмка: на 20 походах `GET /trips` делает ≤ 5 SQL-запросов (проверить по логу `org.hibernate.SQL: DEBUG`, `application.yml:210`), p95 < 300 мс на seed-данных.
+
+### P1-2. Редактирование/удаление продукта: `findAll()` всех рецептов + N+1
+- `IngredientService.updateIngredient` (`:109-114`) и `deleteIngredient` (`:151-156`):
+  ```java
+  List<Long> recipeIds = recipeRepository.findAll().stream()
+      .filter(r -> r.getIngredients().stream()
+          .anyMatch(ri -> ri.getIngredient().getId().equals(id)))
+  ```
+- Проблемы:
+  - `findAll()` тянет **все** рецепты, включая trip-снапшоты (`trip_id != null`);
+  - `r.getIngredients()` — LAZY, на каждый рецепт отдельный `select` (N+1);
+  - на 1000 рецептов это 1000+ запросов при каждом сохранении продукта.
+- Правильный путь уже есть: `recipeIngredientRepository.findRecipeIdsByIngredientId(id)` (`ProductService.java:201,247,287`).
+- Решение: добавить в `RecipeIngredientRepository` методы `existsByIngredientId(Long)`, `countByIngredientId(Long)`, `findRecipeIdsByIngredientId(Long)`; в `IngredientService` использовать их; решить, учитывать ли trip-снапшоты (скорее нет).
+- Приёмка: `PUT/DELETE /admin/products/{id}` — 2-3 запроса вместо N+1; тест на «продукт используется в рецепте» и «не используется» зелёный.
+
+### P1-3. Логи синхронизации без пагинации
+- `SyncLogService.getSyncLogs` (`:46-59`) возвращает `syncLogRepository.findAll(spec).stream()...` — **все** строки, без `Pageable`.
+- `SyncLogService` также `findAll(filtersSpec(...))` для KPI (`:142`) — возможно, ок для агрегата, но проверить.
+- UI: `SyncLogsTab` опрашивает `loadSyncLogs()` каждые 2 с, пока есть `RUNNING` (`SyncLogsTab.tsx:146`), и рендерит весь список; `IntegrationsPage` — тоже 2 с (`IntegrationsPage.tsx:274`).
+- Решение:
+  1. `Page<SyncLogResponse> getSyncLogs(..., Pageable)` с дефолтом 50 и максимумом 200;
+  2. на фронте — «показать ещё»/виртуализация, не грузить всё;
+  3. polling: не пересоздавать `setInterval` на каждый ответ (сейчас `useEffect` зависит от `syncLogs`, таймер пересоздаётся каждые 2 с), зависеть от `hasRunning`; останавливать при `document.hidden`.
+- Приёмка: `GET /sync-logs` возвращает страницу; в DevTools нет запроса размером в мегабайты; таймер не пересоздаётся на каждый poll.
+
+### P2-1. Каталог рецептов без пагинации
+- `RecipeService.getAllRecipes` (`:28-33`) и `getRecipesWithFilters` (`:35-56`):
+  - без фильтров — `findAllWithIngredients()` (`RecipeRepository:45`), все рецепты + `JOIN FETCH` ингредиентов (декартово произведение строк);
+  - с фильтрами — `findWithFilters` (`:63`), тоже все совпадения.
+- `GET /recipes` (`RecipeController:22-31`) не принимает `page/size`.
+- Фронт: `getRecipes()` (`client.ts:236-239`) грузит всё, `RecipesPageView` фильтрует/сортирует в памяти.
+- Решение: добавить `page/size` (cap 100), `Page<RecipeResponse>`; сохранить фильтры на сервере; на фронте — бесконечная прокрутка/виртуализация. Для каталога до ~500 рецептов можно оставить как есть, но зафиксировать порог.
+- Приёмка: `GET /recipes?page=0&size=50` возвращает `content/totalElements`; первая страница < 500 КБ JSON.
+
+### P2-2. Индексы: `recipes(category)` и поиск
+- `RecipeRepository.findByCategory` (`:16`) и `findWithFilters` (`:63`) фильтруют по `r.category`.
+- В миграциях есть только `idx_recipes_meal_category (meal_type, category)` (`V2__catalog_extensions.sql:12`) и `idx_recipes_meal_type` (`V1:70`). Композитный индекс **не используется** для фильтра только по `category` (нет ведущего `meal_type`).
+- `findWithFilters` ищет `LOWER(r.name) LIKE '%...%'` и `LOWER(ri.ingredient.name) LIKE ...` — seq scan по определению; для небольших каталогов ок, для тысяч — нужен `pg_trgm`.
+- Решение:
+  - `CREATE INDEX IF NOT EXISTS idx_recipes_category ON recipes(category) WHERE trip_id IS NULL;` (partial, чтобы не раздувать trip-снапшоты);
+  - при необходимости поиска: `CREATE EXTENSION IF NOT EXISTS pg_trgm;` + GIN-индексы `lower(name) gin_trgm_ops`, `lower(ingredient.name) gin_trgm_ops`;
+  - проверить `EXPLAIN (ANALYZE, BUFFERS)` до/после.
+- Приёмка: `EXPLAIN` показывает Index Scan/Bitmap Index Scan для фильтра по категории; время < 50 мс на 10k рецептов (или зафиксировать реальный объём).
+
+### P2-3. `size` без cap в пагинации ингредиентов
+- `ProductService.getProducts` уже ограничивает `size` до 200 (`:93`) — хорошо.
+- `IngredientService.getIngredientsPaginated` (`:38-49`) делает `PageRequest.of(page, size, sort)` без cap → `?size=1000000` может вытянуть всё.
+- Решение: `Math.min(Math.max(1, size), 200)`, как в `ProductService`; добавить `@Max` на DTO/параметр.
+- Приёмка: `GET /ingredients?size=1000000` возвращает ≤ 200.
+
+### P2-4. Фронт просит `size=1000`, сервер молча отдаёт 200
+- `ProductsPage.tsx:139`: `api.get('/admin/products?size=1000')`.
+- Сервер режет до 200 (`ProductService:93`), UI не показывает пагинацию/`totalElements` → админ видит только первые 200 продуктов и не знает об этом.
+- Решение: запрашивать `size=200` + читать `totalElements`; добавить пагинацию или явное «показано 200 из N»; для поиска — серверный query.
+- Приёмка: на данных >200 продуктов UI показывает общее количество и позволяет дойти до последнего.
+
+### P3-1. Транзакции/DI, влияющие на предсказуемость
+- `@Transactional` в контроллерах (`TripPriceController:42`, `UserPriceController:53,69`) — см. `audit-2026-12-architecture.md`, A3. Не прямой perf-баг, но длинная транзакция в web-слое мешает батчингу.
+- `SummaryService.initializeCategoryProxies` (`:88-135`) вручную инициализирует прокси в цикле; `default_batch_fetch_size: 50` (`application.yml:24`) должен батчить, но проверьте по SQL-логу: если видите `select ... where id=?` пачками по 1 — добавьте `LEFT JOIN FETCH i.category` в `findAllWithIngredientsByIds` (`RecipeRepository`).
+- `ShoppingListCalculator` грузит **всю историю цен** для `needHistoryOverall` (`:141-149`), а для «последней цены» уже есть `findLatestPricesAsOfForIngredients` (`:199`). Если история большая — рассмотрите `DISTINCT ON`/окно и ограничение по дате.
+- Приёмка: SQL-лог на `GET /trips/{id}/summary` показывает ≤ 10 запросов; нет запросов `where id=?` в цикле > 50.
+
+### P3-2. Пул соединений и async
+- `application.yml` не задаёт `spring.datasource.hikari.*` → Hikari default `maximum-pool-size=10`. Tomcat по умолчанию 200 потоков; async-пул `AsyncConfig:49-57` — core 2 / max 5 / queue 2 (только для синка цен).
+- Риск: при нагрузке 10 соединений — узкое место; при этом поднимать до 200 нельзя (БД не выдержит). Явно задайте `maximum-pool-size` (например, 10-20), `connection-timeout`, `max-lifetime` и мониторьте.
+- `AsyncConfig` queue=2 + `AbortPolicy` — осознанное решение (409 `SYNC_QUEUE_FULL`), не «баг»; задокументировать в `ARCHITECTURE.md`, чтобы не подняли вслепую.
+- Приёмка: в конфиге есть явные pool-настройки; в логах нет `Connection is not available, request timed out`.
+
+---
+
+## Frontend
+
+### F1. Тяжёлый `datepicker`-чанк
+- `dist/assets/datepicker-B2oYe8m-.js` — **318.5 КБ** raw; `datepicker-Wk3Ob2xl.css` — 22.1 КБ; `index-wilINf40.js` — 175.8 КБ; `TripDetailPage` — 133.3 КБ; весь `dist` — 2.9 МБ / 61 файл.
+- `vite.config.js:223` `manualChunks` группирует `react-datepicker` + `date-fns` в один чанк. `DatePicker.tsx` используется на страницах походов/фильтров, поэтому чанк грузится на первом же экране.
+- CI-гейт: `ci.yml:427-431` baseline 220.24 КБ gzip, лимит +5% — datepicker входит в общий вес.
+- Решение:
+  1. ленивая загрузка: `const ReactDatePicker = lazy(() => import('react-datepicker'))` внутри `DatePicker.tsx`, `Suspense` с нативным `<input type="date">` как fallback;
+  2. на мобильных — нативный `<input type="date">` (в тестах уже упоминается native-fallback, `DatePicker.test.tsx:87-95`), без библиотеки;
+  3. заменить `date-fns`-форматирование на `Intl.DateTimeFormat`, если используется только для подписей;
+  4. проверить `dist/stats.html` (rollup-plugin-visualizer) — что ещё в чанке.
+- Приёмка: чанк `datepicker` не входит в initial load (Network: не грузится до открытия календаря); gzip-вес initial JS снижается; e2e/тесты DatePicker зелёные.
+
+### F2. Список походов: много запросов на старте
+- `TripsPage.tsx:167` — `GET /trips`; `:178` — `hydrateBoughtBounded(tripsData.map(t => String(t.id)))`.
+- `refreshBoughtFromServer` (`tripStaging.ts`) с soft-timeout 1500 мс; если внутри — по одному `GET /trips/{id}/checklist-bought` на поход, то на 50 походов это 50 запросов параллельно/последовательно.
+- Решение: батч-эндпоинт (`GET /trips/checklist-bought?ids=...`) или ограничить гидратацию первыми N походами/видимыми карточками; `Promise.allSettled` с concurrency limit (3-5), а не `Promise.all` на всё.
+- Приёмка: Network на `/trips` — 1 запрос списка + 1 батч (или ≤ 5), а не N.
+
+### F3. Polling и таймеры
+- `SyncLogsTab.tsx:146` — `setInterval(loadSyncLogs, 2000)`, пока есть `RUNNING`; `useEffect` зависит от `syncLogs`, поэтому таймер пересоздаётся на каждый ответ.
+- `IntegrationsPage.tsx:274` — `setInterval` 2 с, пока `watchedLogId`/`RUNNING`.
+- `SyncManager.ts:478` — автосинк по `intervalMin * 60 * 1000`; `:354` — последовательная отправка очереди (`for ... await`), каждый элемент — отдельный HTTP.
+- Решение:
+  - depend on `hasRunning` (boolean), не на весь массив;
+  - `if (document.hidden) return;` — не опрашивать в фоне;
+  - для очереди — concurrency 3-5 с сохранением порядка/идемпотентности, либо batch-эндпоинт;
+  - exponential backoff при ошибках (сейчас `incrementRetry` — проверить, есть ли задержка).
+- Приёмка: в фоне (свернутая вкладка) нет poll-запросов; таймер не пересоздаётся каждые 2 с; очередь из 100 элементов уходит заметно быстрее (замерить).
+
+### F4. IndexedDB: полные `toArray()` и фильтрация в памяти
+- `OfflineProductRepository.ts:20` — `db.products.toArray()`; `OfflineRecipeRepository.ts:14` — `db.recipes.toArray()`; `OfflineTripRepository.ts:14` — `db.trips.toArray()`.
+- Схема (`src/db/indexedDb.ts:36-75`): `products: 'id, name, category, syncStatus'`, `recipes: 'id, name, mealType, tripId, syncStatus'`, `trips: 'id, userId, name, syncStatus'` — индексы есть, но `getAll()` их не использует.
+- Риск: на телефоне с 2-5k продуктов/рецептов `toArray()` + сортировка в JS дают jank при открытии экрана.
+- Решение: использовать `where('category').equals(...)`, `orderBy('name')`, `offset/limit`; для поиска — `filter` по индексу или отдельная таблица поиска; кэшировать результаты в памяти с инвалидацией по `updatedAt`.
+- Приёмка: профиль Performance на throttled mobile: открытие списка < 100 мс long tasks; `toArray()` не вызывается для полных таблиц на главных экранах.
+
+### F5. Каталог-синк и precache
+- `catalogSync.ts` — версия + delta `since`, запись чанками (`WRITE_CHUNK`, `:284-303`). Хорошо. Проверить, что запись идёт одной транзакцией на чанк, а не по строке.
+- `precacheManifest.js:51` — в precache попадают **все** `.js/.css/.woff2/.png/.svg/.webp/.jpg/.ico` из `dist/assets` + `buildPrecacheList(indexHtml)` (`:67-68`), включая datepicker 318 КБ и крупные webp (`sea-login` 124 КБ, `camp-ready` 119 КБ).
+- Риск: первый install service worker скачивает много; на медленной сети — долго; кэш раздувается.
+- Решение: исключить из precache тяжёлые изображения/необязательные route-chunks; для них — runtime cache (stale-while-revalidate); оставить в precache только app-shell + critical CSS/JS.
+- Приёмка: `dist/precache-manifest.json` не содержит `sea-login`/`camp-ready`/datepicker (или содержит только по требованию); первый offline-install быстрее; offline-сценарии e2e зелёные.
+
+### F6. Рендеринг длинных списков
+- Нет `React.memo` (0), `useMemo` 66, `useCallback` 36; в `package.json` нет `react-window`/`@tanstack/react-virtual`.
+- Длинные списки: `ProductsPage` (6 `.map`), `TripPrintPage` (10), `RecipesPageView` (7), `ResolutionPage` (4), `TripReportPage` (4).
+- Решение: для продуктов/рецептов — виртуализация (`@tanstack/react-virtual`) или пагинация; для печати — оставить все (нужен полный документ), но проверить, что нет лишних ре-рендеров; мемоизировать строки (`memo`) и колбэки.
+- Приёмка: прокрутка списка 500+ строк без long tasks > 50 мс; профиль React DevTools показывает ограниченное число ререндеров.
+
+### F7. Крупные файлы/хуки (не только стиль, но и риск ререндеров)
+- `useMealCompositionModal.tsx` 643 строки, `mockComposition.ts` 549, `useTripDetail.tsx` 535, `ProductFormModal.tsx` 535, `mockCatalog.ts` 528, `MealCompositionModalView.tsx` 497, `RecipeEditorModal.tsx` 493, `TripsPage.tsx` 487, `SyncManager.ts` 456.
+- R8: файл ≤ 500 строк (цель 300). Крупные хуки часто означают много `useState`/`useEffect` и лишние ререндеры.
+- Решение: декомпозировать по ответственности (см. `audit-2026-12-quality-tests.md`), мемоизировать производные значения.
+- Приёмка: файлы ≤ 500 строк или есть задача-декомпозиция со ссылкой.
+
+---
+
+## Инфраструктура
+
+- `docker-compose.yml`: backend `mem_limit: 1g`, `pids_limit: 512`, `read_only`; frontend 256m; postgres 512m. `backend/Dockerfile:37` уже задаёт `-XX:MaxRAMPercentage=70.0` — ок, heap ~700 МБ при 1 ГБ.
+- Nginx: `gzip on` (`nginx.conf:17-19`), brotli нет. `gzip_types` не включает `application/manifest+json` — добавить (мелочь). `font/woff2` сжимать не нужно (уже сжат).
+- Flyway: 47 миграций на старте; на проде это разово, но в CI `migration-upgrade` уже есть (`ci.yml:224+`). Проверить, что нет миграций с `ALTER TABLE ... TYPE` на больших таблицах без `USING`/батчей.
+- Actuator в prod — только health/info (`application-prod.yml`), метрик Hikari/JPA нет. Для диагностики можно временно включить `metrics` для ADMIN или снимать `pg_stat_statements`.
+- `docker-compose.debug.yml` — проверить, не включает ли лишние порты/режимы в прод-стеке (низкий приоритет).
+
+---
+
+## Как измерять (обязательный baseline до/после)
+
+### Backend
+1. В dev уже включён SQL-лог: `application.yml:210` `org.hibernate.SQL: DEBUG`. Запустить, воспроизвести:
+   - `GET /api/v1/trips` (20+ походов);
+   - `GET /api/v1/recipes`;
+   - `PUT /api/v1/admin/products/{id}`;
+   - `GET /api/v1/sync-logs`.
+2. Посчитать SQL-запросы по логу; для топ-3 запросов — `EXPLAIN (ANALYZE, BUFFERS)` в psql.
+3. Включить на dev `spring.jpa.properties.hibernate.generate_statistics=true` и/или `hibernate.session.events.log.LOG_QUERIES_SLOWER_THAN_MS=50` — увидеть медленные запросы.
+4. Зафиксировать: число запросов, p50/p95 времени, размер ответа.
+
+### Frontend
+1. `npm run build` → `dist/stats.html` (rollup-plugin-visualizer) — топ-чанки, gzip.
+2. Lighthouse mobile (throttling Fast 3G/4x CPU) для `/trips`, `/recipes`, `/products`, `/login` — LCP/TBT/TTI.
+3. Performance panel: long tasks, layout shifts; Network — количество запросов на старте.
+4. IndexedDB: DevTools → Application → IndexedDB, размер `ProvisionDB`; замерить `toArray()` на реалистичном объёме.
+
+### Ограничения
+- Не запускать полный `mvn test`/Playwright в общем worktree (6 активных worktree, другие агенты). Использовать отдельный worktree или CI.
+- Не менять `package-lock.json` без согласования (см. `audit-2026-12-deps-updates.md`).
+
+---
+
+## Подзадачи (приоритет сверху вниз)
+- [ ] 1. Замерить baseline по разделу «Как измерять»; приложить таблицу к задаче.
+- [ ] 2. `TripService`/`TripProgressService`: убрать N×K, батч или `withProgress=false`; приёмка: ≤ 5 SQL на 20 походов.
+- [ ] 3. `IngredientService`: заменить `recipeRepository.findAll()` на `RecipeIngredientRepository`; приёмка: 2-3 SQL на update/delete продукта.
+- [ ] 4. `SyncLogService`: пагинация + cap; фронт — «показать ещё»; приёмка: ответ ≤ 200 строк, нет мегабайтных JSON.
+- [ ] 5. `GET /recipes`: пагинация + cap; фронт — бесконечная прокрутка/виртуализация; приёмка: первая страница ≤ 500 КБ.
+- [ ] 6. Индексы: `idx_recipes_category` (partial), при необходимости `pg_trgm`; приёмка: `EXPLAIN` + замер.
+- [ ] 7. `IngredientService.getIngredientsPaginated`: cap 200; `ProductsPage`: `size=200` + `totalElements`/пагинация; приёмка: >200 продуктов доступны.
+- [ ] 8. Datepicker: lazy/native fallback; приёмка: чанк не в initial load, gzip-вес снижен.
+- [ ] 9. `TripsPage` гидратация чек-листа: батч/ограничение; приёмка: ≤ 5 запросов на старте.
+- [ ] 10. Polling: `hasRunning` + `document.hidden` + backoff; приёмка: нет фоновых poll-запросов.
+- [ ] 11. IndexedDB: индексированные выборки вместо `toArray()` на главных экранах; приёмка: нет long tasks > 100 мс.
+- [ ] 12. Precache: исключить тяжёлые изображения/необязательные чанки; приёмка: манифест меньше, offline e2e зелёный.
+- [ ] 13. Виртуализация/мемоизация длинных списков; приёмка: прокрутка 500+ строк без long tasks > 50 мс.
+- [ ] 14. Явные Hikari-настройки + документировать async-пул; приёмка: конфиг, отсутствие таймаутов соединений.
+
+## Приёмка задачи
+- Есть baseline и after-таблица (запросы/время/размер) в «Результатах».
+- `GET /trips` (20 походов) ≤ 5 SQL, p95 < 300 мс на seed.
+- `PUT/DELETE /admin/products/{id}` ≤ 3 SQL.
+- `GET /sync-logs` и `GET /recipes` пагинированы; нет ответов > 1 МБ.
+- Datepicker не в initial load; initial JS gzip не вырос.
+- Нет фонового polling при `document.hidden`.
+- CI зелёный (typecheck/lint/build/coverage/e2e), bundle-size gate не превышен.
+
+## Заметки
+- Не «оптимизировать» вслепую: сначала baseline. На seed-данных N+1 может быть незаметен — используйте объём, близкий к проду (или сгенерируйте 1000 рецептов/50 походов).
+- `open-in-view: false` (`application.yml:25`) — хорошо; не включайте обратно ради «удобства».
+- `default_batch_fetch_size: 50` (`:24`) — хороший дефолт; не отключайте.
+- Не трогать незакоммиченные изменения других агентов (см. `audit-2026-12-ci-lint.md`).
+
+## Результаты (заполнить при закрытии)
+### Baseline
+| Сценарий | SQL-запросов | p50 | p95 | Размер ответа |
+|---|---:|---:|---:|---:|
+| GET /trips (20) | | | | |
+| GET /recipes | | | | |
+| PUT /admin/products/{id} | | | | |
+| GET /sync-logs | | | | |
+
+### After
+| Сценарий | SQL-запросов | p50 | p95 | Размер ответа |
+|---|---:|---:|---:|---:|
+| GET /trips (20) | | | | |
+| GET /recipes | | | | |
+| PUT /admin/products/{id} | | | | |
+| GET /sync-logs | | | | |
+
+- Initial JS gzip: до / после
+- Datepicker chunk: до / после
+- Lighthouse mobile (LCP/TBT): до / после

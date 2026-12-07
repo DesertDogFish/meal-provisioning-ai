@@ -1,0 +1,99 @@
+# Задача: аудит 2026-12 — безопасность
+
+Status: READY
+Created: 2026-12-07
+Closed:
+Источник: аудит проекта 07.12.2026 (ветка `main`, коммит `a2db49f2`), направление «безопасность».
+Связанные задачи: `audit-2026-12-deps-updates.md` (уязвимости dev-зависимостей), `audit-2026-12-quality-tests.md` (XSS-тесты).
+
+## Цель
+Убрать главные риски фронтенда: ослабленную CSP и хранение refresh-токена в `localStorage`. Остальное (JWT, refresh-ротация, brute-force, контейнеры) — проверить и не сломать: там сделано хорошо.
+
+## Факты (проверено 07.12.2026)
+
+### 1. CSP с `'unsafe-inline'` и `'unsafe-eval'`
+- `nginx.conf:15`, `:34`, `:55` (три location-блока):
+  ```
+  default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval';
+  style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;
+  font-src 'self'; connect-src 'self' https://meal-provisioning-ai.onrender.com;
+  frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  ```
+- То же самое продублировано в `index.html:11` (`<meta http-equiv="Content-Security-Policy" ...>`).
+- `unsafe-eval`: в `src` **нет** `eval(`, `new Function`, `Function(` (grep 07.12 — 0 совпадений). Vite prod-сборка eval не требует; dev-режим может требовать, но dev-CSP можно ослабить отдельно.
+- `unsafe-inline` для `script-src` нужен из-за inline-скриптов в `index.html` (boot-loader, см. `<script>` около строк 90+). Для `style-src` — из-за inline `<style>` в `index.html` (boot-стили).
+- `connect-src` захардкожен на `https://meal-provisioning-ai.onrender.com`: для self-hosted docker это лишнее разрешение, для Render/Vercel — нужное. Лучше подставлять из env при сборке или держать только `'self'` для docker-профиля.
+- `frame-ancestors 'none'` + `X-Frame-Options: DENY` — ок; `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` — ок (`nginx.conf:11-14`).
+- HSTS (`Strict-Transport-Security`) в `nginx.conf` **не найден**. Если TLS терминируется на nginx/прокси — добавить (только на HTTPS-хосте).
+
+### 2. Токены в `localStorage`
+- `src/api/authInterceptor.ts:12-13`:
+  ```ts
+  const LS_ACCESS_KEY = 'accessToken';
+  const LS_REFRESH_KEY = 'refreshToken';
+  ```
+- `:80-105`: access читается из `localStorage`; refresh читается из `localStorage`, отправляется в теле `POST /auth/refresh`, новый refresh пишется обратно.
+- Последствия: любой XSS (в т.ч. через `unsafe-inline`) уводит **refresh на 7 дней** (`application.yml:101` `refresh-token-expiration: 604800000`), а не только часовой access (`:100`).
+- Бэкенд сейчас stateless Bearer: `SecurityConfig:64` `SessionCreationPolicy.STATELESS`, `:143` `setAllowCredentials(false)`, `AuthController:31-34` `/refresh` принимает `RefreshTokenRequest` в body. Переход на httpOnly-cookie — отдельное архитектурное решение, ломает CORS/mock/contract-тесты.
+- Сильные стороны, которые нельзя сломать:
+  - refresh-ротация + reuse-detection: `AuthService:154+`, при повторе отозванного токена — `revokeAllByUserId` (`:177-180`), метрика `auth.refresh.reuse`;
+  - HMAC-SHA256 хеш refresh-токена с отдельным ключом (`AuthService:41-55`);
+  - timing-safe login / защита от user-enumeration;
+  - brute-force guard: `LoginAttemptService` (в т.ч. глобальный ключ для `/refresh`, `AuthService:157`);
+  - access 1 ч, refresh 7 дней, issuer/audience (`application.yml:98-107`).
+
+### 3. CORS
+- `SecurityConfig:131` — origins из `CORS_ALLOWED_ORIGINS`; `:126-130` — **всегда** добавляются `capacitor://localhost`, `http://localhost`, `https://localhost`, `ionic://localhost`.
+- В проде это лишние origins (особенно `http://localhost`). Риск невысокий (нужен контроль браузера/устройства), но лучше включать mobile-origins только для профилей `dev`/`mobile` или через отдельный env-флаг.
+- `setAllowCredentials(false)` (`:143`) — согласовано с Bearer; при переходе на cookie станет `true` + точные origins (не `*`).
+
+### 4. Проверено и в порядке
+- CSRF off (`SecurityConfig:53`) — корректно для stateless Bearer; при cookie-refresh станет актуален (SameSite + CSRF-токен).
+- Actuator: `SecurityConfig:75-79` — `/actuator/health`, `/actuator/info` permitAll, остальное `ADMIN`; `application-prod.yml` — `exposure.include: health,info`, `show-details: never`.
+- Swagger: prod `springdoc.api-docs.enabled=false`, `swagger-ui.enabled=false`; при выключенном springdoc `/api-docs/**` → `ADMIN` (`SecurityConfig:83-90`).
+- JWT_SECRET: `application.yml:99` `${JWT_SECRET:}`; fail-fast на длину ≥32 байт (проверено ранее в `JwtService`/конфиге). `docker-compose.yml:76` требует `JWT_SECRET: ${JWT_SECRET:?...}`.
+- Пароли: BCrypt (`SecurityConfig:113-116`); `POSTGRES_PASSWORD` обязателен (`docker-compose.yml:30,73`); локальный `.env` не дефолтный, в git не попадает.
+- `SEED_DEMO_USERS=true` — только локально; дефолт compose `false` (`docker-compose.yml:68`). Проверить прод-конфиг перед деплоем.
+- Контейнеры: `read_only`, `cap_drop: ALL`, `no-new-privileges`, non-root, digest-pinned образы (`docker-compose.yml`, `Dockerfile.frontend`) — сильно.
+- `npm audit --omit=dev` → **0 уязвимостей**. Dev-уязвимости — в `audit-2026-12-deps-updates.md`.
+
+## Подзадачи
+- [ ] 1. Убрать `unsafe-eval` из `script-src` в `nginx.conf` (3 места) и `index.html:11`. Приёмка: `npm run build && Select-String -Path dist/**/* -Pattern "unsafe-eval"` пусто; e2e mock зелёный; прод-страницы не ломаются (проверить login/trips/recipes).
+- [ ] 2. Убрать `unsafe-inline` из `script-src`:
+  - вынести inline boot-скрипт из `index.html` в отдельный `/boot.js` (или сгенерировать hash и добавить `'sha256-...'`), либо
+  - оставить inline, но добавить `'sha256-...'` вместо `'unsafe-inline'`.
+  Приёмка: CSP без `unsafe-inline` для script; boot-loader работает; `index.html` не содержит inline `<script>` (или содержит только с hash).
+- [ ] 3. Для `style-src`: вынести inline `<style>` из `index.html` в CSS-файл или добавить hash. Приёмка: CSP без `unsafe-inline` для style (если возможно; Tailwind/React могут добавлять inline-стили — проверить).
+- [ ] 4. Синхронизировать CSP: оставить **один источник правды**. Сейчас `index.html` meta и `nginx.conf` дублируются; при расхождении применяется более строгая. Решение: генерировать meta из того же шаблона при сборке или убрать meta и полагаться на nginx (но тогда dev/preview без nginx будет без CSP). Приёмка: в задаче зафиксировано решение, оба места совпадают.
+- [ ] 5. `connect-src`: убрать захардкоженный `https://meal-provisioning-ai.onrender.com` для docker-профиля или подставлять из env. Приёмка: docker-сборка работает с `connect-src 'self'`; Render/Vercel-профиль — с нужным доменом.
+- [ ] 6. Ограничить mobile-origins (`capacitor://`, `http://localhost`, `https://localhost`, `ionic://`) профилем `dev`/`mobile` или env-флагом. Приёмка: в prod-профиле `CORS_ALLOWED_ORIGINS` содержит только реальные домены; тест CORS (`CapacitorCorsTest`) обновлён.
+- [ ] 7. Добавить HSTS при HTTPS-терминации: `add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;` (только на HTTPS-хосте). Приёмка: `curl -I https://...` содержит заголовок; на HTTP-хосте его нет.
+- [ ] 8. Оценить перенос refresh в httpOnly-cookie (отдельная задача, не в этом PR):
+  - `Set-Cookie: refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`,
+  - `allowCredentials(true)` + точные origins,
+  - CSRF-защита для cookie-пути,
+  - access — in-memory (или короткий localStorage),
+  - обновить mock/contract/e2e.
+  Приёмка: ADR/решение в `ARCHITECTURE.md`; если решено не делать — зафиксировать риск и компенсирующие меры (CSP, XSS-тесты).
+- [ ] 9. Проверить security-заголовки на живом стенде: `curl -sI http://localhost:3000 | Select-String -Pattern 'Content-Security|X-Frame|Referrer|Permissions|Strict-Transport'`. Приёмка: вывод приложен к задаче.
+- [ ] 10. Обновить dev-зависимости с critical/high (см. `audit-2026-12-deps-updates.md`), чтобы `npm audit` не пугал разработчиков.
+
+## Приёмка задачи
+- `nginx.conf` и `index.html` не содержат `'unsafe-eval'`.
+- `script-src` не содержит `'unsafe-inline'` (или содержит только hash/nonce).
+- `npm run build` + e2e mock зелёные; ручная проверка login → trips → recipes → products.
+- `curl -I` показывает ожидаемые заголовки (CSP, HSTS при HTTPS).
+- Решение по refresh-токену зафиксировано (сделано / отложено с обоснованием).
+- `npm audit --omit=dev` остаётся 0.
+
+## Заметки
+- CSP в meta и в nginx действуют одновременно; браузер применяет самую строгую. Не «почините» только одно место — проверяйте оба.
+- `unsafe-inline` для style может понадобиться из-за React inline-style (`style={{...}}`) — это не CSP inline-style (React ставит атрибуты, не `<style>`), но Tailwind/библиотеки могут вставлять `<style>`. Проверьте `document.querySelectorAll('style')` в проде.
+- Не ломайте `AuthService` reuse-detection: это одна из сильнейших частей проекта.
+- Не запускайте тяжёлые тесты в общем worktree — другие агенты работают (см. `skills/testing.md`).
+
+## Результаты (заполнить при закрытии)
+- Итоговый CSP:
+- Решение по refresh-токену:
+- Проверка заголовков (`curl -I`):
+- Ссылка на CI/e2e run:

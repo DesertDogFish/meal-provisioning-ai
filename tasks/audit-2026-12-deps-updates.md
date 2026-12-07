@@ -1,0 +1,110 @@
+# Задача: аудит 2026-12 — зависимости и обновления
+
+Status: READY
+Created: 2026-12-07
+Closed:
+Источник: аудит проекта 07.12.2026 (ветка `main`, коммит `a2db49f2`), направление «зависимости».
+Связанные задачи: `audit-2026-12-security.md` (CSP/токены), `audit-2026-12-ci-lint.md` (CI).
+
+## Цель
+Убрать уязвимости dev-цепочки, обновить безопасные миноры и составить план мажоров (React 19, TypeScript 7), не сломав сборку/тесты. Прод-зависимости уже чистые — это важно сохранить.
+
+## Факты (проверено 07.12.2026)
+
+### 1. `npm audit`
+- `npm audit --omit=dev` → **0 уязвимостей** (прод чист).
+- `npm audit` (с dev) → **13 уязвимостей**: 1 critical, 1 high, 11 moderate. Все — dev-only.
+  - **critical**: `cross-spawn@7.0.6` — command injection on Windows (3 advisory). Цепочка: `eslint@10.14.0 → cross-spawn@7.0.6`. `fixAvailable: true`.
+  - **high**: `ws@8.22.0` — memory exhaustion DoS via unbounded pong. Цепочка: `happy-dom@21.0.4 → ws@8.22.0`. `fixAvailable: true`.
+  - **moderate** (11): `minimatch` — DoS via globparts amplification + `escape()` mismatch. Цепочки:
+    - `eslint@10.14.0` / `@eslint/config-array`;
+    - `@typescript-eslint/eslint-plugin`, `parser`, `type-utils`, `typescript-estree`, `utils`;
+    - `eslint-plugin-import-x`;
+    - `eslint-plugin-jsx-a11y-x`;
+    - `depcheck`.
+- Проверка цепочек: `npm ls cross-spawn ws --all`:
+  ```
+  eslint@10.14.0 -> cross-spawn@7.0.6
+  happy-dom@21.0.4 -> ws@8.22.0
+  ```
+- Вывод: прод не затронут; но `npm audit` в CI/локали шумит, а critical/high в dev — плохая гигиена. Обновление `eslint`/`happy-dom` (или их транзитивных зависимостей) должно закрыть.
+
+### 2. `npm outdated` (установлено → latest)
+Мажоры:
+- `react` 18.3.1 → **19.3.1**; `react-dom` 18.3.1 → **19.3.1**;
+- `@types/react` 18.3.31 → **19.3.3**; `@types/react-dom` 18.3.7 → **19.3.0**;
+- `typescript` 5.9.3 → **7.0.2**;
+- `@testing-library/jest-dom` 7.0.1 → **8.0.0**.
+
+Миноры/патчи (безопасные кандидаты):
+- `vite` 8.3.5 → 8.4.1; `vitest` 5.0.5 → 5.1.2; `@vitest/coverage-v8` 5.0.5 → 5.1.2;
+- `eslint` 10.14.0 → 10.16.0; `@typescript-eslint/eslint-plugin`/`parser` 8.72.1 → 8.74.0;
+- `eslint-plugin-import-x` 4.17.1 → 4.19.0; `eslint-plugin-jsx-a11y-x` 0.2.0 → 0.2.1; `eslint-plugin-react-refresh` 0.5.7 → 0.5.8;
+- `@playwright/test` 1.64.1 → 1.65.2;
+- `@testing-library/user-event` 14.6.8 → 14.6.14;
+- `tailwindcss`/`@tailwindcss/vite` 4.3.3 → 4.3.5;
+- `lucide-react` 1.63.0 → 1.88.0 (минор, но много иконок — проверить бандл);
+- `rollup-plugin-visualizer` 7.1.1 → 7.3.0;
+- `globals` 17.14.0 → 17.15.0; `fake-indexeddb` 6.2.7 → 6.2.9;
+- `@vitejs/plugin-react` 6.1.2 → 6.3.1.
+
+Примечание: `package.json` использует `^`, поэтому часть миноров уже разрешена диапазоном, но `package-lock.json` не обновлён (`wanted` > `current`). Обновление — через `npm update`/Dependabot, не ручной правкой версий.
+
+### 3. Backend (`backend/pom.xml`)
+- Spring Boot **4.1.2**, Java **21**.
+- `jjwt` **0.13.0**, `mapstruct` **1.6.3**, `springdoc` **3.2.0**, Testcontainers **1.20.4**, JaCoCo **0.8.16**, Lombok (версия из свойства).
+- Онлайн-проверку актуальности **не делали** (чтобы не трогать `~/.m2`/сеть в общем окружении). Нужно отдельно:
+  `cd backend && mvn -B versions:display-dependency-updates versions:display-plugin-updates`.
+- Dependabot для Maven настроен (`.github/dependabot.yml`), weekly, группы minor/patch, cooldown 7 дней.
+
+### 4. Dependabot
+- `.github/dependabot.yml`: npm/maven/github-actions, weekly, `open-pull-requests-limit: 10`, `cooldown.default-days: 7`, группы `npm-minor-patch`, `maven-minor-patch`, `actions-minor-patch`.
+- В origin есть ветки Dependabot, включая `typescript-7.0.2` (проверить `git branch -r | Select-String dependabot`). Не мержить мажоры вслепую.
+- Node `engines: >=22`, CI `node-version: 22` — согласовано.
+- `allowScripts` — только `esbuild@0.25.12`; при обновлении esbuild проверить, не нужен ли новый allowlist.
+
+### 5. Потенциальные риски мажоров
+- **React 19**: `react-router-dom` 7.18.7 (проверить peer), `react-datepicker` 9.1.0 (peer React 19?), `@testing-library/react` 16.3.3 (поддерживает 19), `@types/react` 19. Нужны: codemod/ручная правка `ReactDOM.render` (если есть), `act`-предупреждения, `ref`-пропсы. Отдельный PR + полный прогон тестов.
+- **TypeScript 7**: крупный мажор (новая архитектура/парсер). Проверить совместимость `typescript-eslint` 8.x (может требовать TS ≤ 5.x/6.x), `vite`, `vitest`, `tsc`-плагины. Не мержить Dependabot-ветку без отдельного исследования.
+- **jest-dom 8**: проверить changelog/breaking changes (matchers, `toBeInTheDocument` и т.п.), обновить setup-файлы.
+- **lucide-react 1.63 → 1.88**: минор, но иконки могут переименовываться; проверить `dist/stats.html` и визуальные тесты.
+- **Vite 8.4 / Vitest 5.1**: низкий риск, делать первыми.
+
+### 6. `depcheck`
+- Скрипт `npm run depcheck` есть (`package.json:22`), `depcheck` в devDependencies.
+- Запустить и проверить: `@testing-library/dom` (peer `@testing-library/react`), `fake-indexeddb` (тесты), `date-fns` (react-datepicker/format) — не удалять, если используются транзитивно/в тестах. Приёмка: отчёт depcheck приложен, ложные срабатывания объяснены.
+
+## Подзадачи
+- [ ] 1. Закрыть critical/high: `npm audit fix` (или точечно `npm update cross-spawn ws minimatch`); проверить, что `npm audit --omit=dev` остаётся 0, полный `npm audit` — 0 (или только accepted). Приёмка: `npm audit` вывод, `npm ls cross-spawn ws` без уязвимых версий.
+- [ ] 2. Обновить безопасные миноры одним PR: `vite`, `vitest`, `@vitest/coverage-v8`, `eslint`, `@typescript-eslint/*`, `eslint-plugin-import-x`, `jsx-a11y-x`, `react-refresh`, `@playwright/test`, `@testing-library/user-event`, `tailwindcss`, `@tailwindcss/vite`, `rollup-plugin-visualizer`, `globals`, `fake-indexeddb`, `@vitejs/plugin-react`. Приёмка: `npm run typecheck`, `npm run lint`, `npm run build`, `npm run test` (в безопасном окружении) зелёные; bundle-size gate не превышен.
+- [ ] 3. `lucide-react` 1.63 → 1.88 — отдельным коммитом; проверить, что все импортируемые иконки существуют, бандл не вырос. Приёмка: build + визуальная проверка ключевых экранов.
+- [ ] 4. React 19 + `@types/react` 19 — отдельный PR/задача: проверить peer deps (`npm info react-datepicker peerDependencies`, `npm info react-router-dom peerDependencies`), прогнать тесты, исправить breaking changes. Приёмка: typecheck/build/test/e2e зелёные; в отчёте — список правок.
+- [ ] 5. `@testing-library/jest-dom` 8 — отдельный PR: changelog, setup-файлы, тесты. Приёмка: тесты зелёные.
+- [ ] 6. TypeScript 7 — **исследовательская** задача: проверить совместимость `typescript-eslint`, `vite`, `vitest`; не мержить Dependabot-ветку до стабилизации экосистемы. Приёмка: решение (обновляем/ждём) с обоснованием.
+- [ ] 7. Backend: `mvn versions:display-dependency-updates` + `display-plugin-updates` в отдельном worktree/CI; обновить безопасные patch/minor (Spring Boot 4.1.x, jjwt, springdoc, Testcontainers); мажоры — отдельно. Приёмка: отчёт версий, тесты в CI.
+- [ ] 8. `npm run depcheck`: убрать реально неиспользуемые зависимости, объяснить ложные. Приёмка: отчёт + diff.
+- [ ] 9. Зафиксировать политику обновлений в `ARCHITECTURE.md`/`AGENTS.md` (или отдельном `docs/deps-policy.md`): security fixes — сразу; minor/patch — раз в месяц; majors — отдельная задача с планом; Dependabot-ветки мажоров не мержить автоматически.
+
+## Приёмка задачи
+- `npm audit` — 0 (или только документированные accepted); `npm audit --omit=dev` — 0.
+- `npm outdated` — нет безопасных миноров/патчей (остались только запланированные мажоры).
+- `npm run typecheck` / `npm run lint` / `npm run build` / тесты — зелёные в CI.
+- Bundle-size gate (`ci.yml:427-431`, baseline 220.24 КБ gzip) не превышен.
+- Backend: отчёт `versions:display-dependency-updates` приложен; обновления прошли CI.
+- Политика обновлений зафиксирована.
+
+## Заметки
+- Не запускать `mvn` в общем worktree без необходимости: он может трогать `~/.m2` и мешать другим агентам. Лучше отдельный worktree/CI.
+- Не обновлять `package-lock.json` в одиночку без прогона сборки: lockfile-диффы большие, а CI может не поймать визуальные регрессии.
+- `cross-spawn` critical — Windows-specific command injection; проект разрабатывается на Windows, поэтому приоритет выше, чем кажется (dev-скрипты).
+- `ws` high — DoS в `happy-dom` (тестовая среда); не влияет на прод, но обновить стоит.
+- Проверить, не используется ли `typescript` 5.9 в `tsconfig.e2e.json`/`tsconfig.node.json`/`src/test/tsconfig.json` — обновление TS 7 должно покрыть все конфиги (`npm run typecheck:all`).
+
+## Результаты (заполнить при закрытии)
+- `npm audit` до/после:
+- Обновлённые версии (таблица):
+- React 19: сделано/отложено, причина:
+- TypeScript 7: сделано/отложено, причина:
+- Backend versions report:
+- `depcheck`:
+- Ссылка на CI:
