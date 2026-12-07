@@ -27,7 +27,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .day-num{width:30px;height:30px;min-width:30px;border-radius:10px;background:var(--accent-quiet);color:var(--accent);display:grid;place-items:center;font-family:var(--font-display);font-weight:700;font-size:14px}
 .day-meta{display:flex;align-items:center;gap:10px;min-width:0}
 .day-name{font-family:var(--font-display);font-size:14px;font-weight:600;line-height:1.1}
-.day-date{font-size:11.5px;color:var(--text-2);margin-top:1px}
+.day-date{font-size:12px;color:var(--text-2);margin-top:1px}
 .day-tools{display:flex;gap:6px;align-items:center}
 .chip-btn{display:inline-flex;align-items:center;gap:5px;padding:0 6px;height:44px;border:0;background:transparent;color:var(--text-2);font-size:13px;font-weight:600;cursor:pointer;border-radius:10px;font-family:inherit}
 .chip-btn:hover{color:var(--accent)}
@@ -40,15 +40,16 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .meal-body{flex:1;min-width:0}
 .meal-name{font-size:14px;font-weight:600;line-height:1.3}
 .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;background:var(--accent2-quiet);color:var(--accent2);margin-left:6px}
-.day-empty{padding:18px 16px;text-align:center;font-size:12.5px;color:var(--text-3);border-bottom:1px dashed var(--line)}
+.day-empty{padding:18px 16px;text-align:center;font-size:13px;color:var(--text-3);border-bottom:1px dashed var(--line)}
 .add-row{display:flex;align-items:center;justify-content:center;gap:7px;width:calc(100% - 24px);margin:8px 12px 12px;min-height:46px;border:1px dashed var(--line-strong);border-radius:12px;background:transparent;color:var(--text-2);font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}
 .add-row:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-quiet)}
-.manual-block{border-top:1px solid var(--line);background:color-mix(in srgb, var(--accent2) 7%, transparent);padding:10px 16px 12px}
+.manual-block{border-top:1px solid var(--line);background:color-mix(in srgb, var(--accent2) 7%, transparent);padding:10px 16px 0}
 .manual-h{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);margin-bottom:6px}
-.manual-cnt{padding:1px 6px;border-radius:999px;background:var(--bg-3);color:var(--text-2);font-size:10.5px}
-.manual-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.manual-cnt{padding:1px 6px;border-radius:999px;background:var(--bg-3);color:var(--text-2);font-size:11px}
+.manual-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;margin:0;border-top:1px solid var(--line)}
 .manual-row:first-of-type{border-top:0}
-.manual-name{font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.manual-block .manual-row:last-child{padding-bottom:10px}
+.manual-name{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .manual-right{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .row-amt{font-size:13px;color:var(--text-2);white-space:nowrap}
 .manual-del{width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--text-3);cursor:pointer}
@@ -75,10 +76,10 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .cb{width:24px;height:24px;accent-color:var(--accent);flex:0 0 auto}
 .cat-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .cat-left{display:flex;align-items:center;gap:6px;min-width:0}
-.cat-trigger{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--line-strong);background:transparent;color:var(--text-1);font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
+.cat-trigger{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--line-strong);background:transparent;color:var(--text-1);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
 .cat-trigger:hover{border-color:var(--accent);color:var(--accent)}
 .cat-cnt{padding:1px 6px;border-radius:999px;background:var(--bg-2);color:var(--text-3);font-size:11px;font-weight:700}
-.list-counter{font-size:11.5px;color:var(--text-3)}
+.list-counter{font-size:12px;color:var(--text-3)}
 .fav-toggle{width:36px;height:36px;min-width:36px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--line-strong);background:transparent;color:var(--text-3);cursor:pointer}
 .fav-toggle:hover{border-color:var(--accent);color:var(--accent)}
 .fav-toggle[aria-pressed="true"]{background:var(--accent-quiet);border-color:var(--accent);color:var(--accent)}
@@ -92,14 +93,14 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .pick[aria-selected="true"] .pick-mark{border-color:var(--accent);background:var(--accent)}
 .pick[aria-selected="true"] .pick-mark::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--on-accent)}
 .pick-body{flex:1;min-width:0;display:block}
-.pick-name{display:block;font-size:13.5px;font-weight:600;line-height:1.25}
-.pick-meta{display:block;font-size:11.5px;color:var(--text-2);margin-top:2px}
+.pick-name{display:block;font-size:14px;font-weight:600;line-height:1.25}
+.pick-meta{display:block;font-size:12px;color:var(--text-2);margin-top:2px}
 .pick-info{display:inline-block;margin-top:7px;padding:0;border:0;background:transparent;color:var(--accent);font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
-.pick-empty{padding:20px 12px;text-align:center;font-size:12.5px;color:var(--text-2)}
+.pick-empty{padding:20px 12px;text-align:center;font-size:13px;color:var(--text-2)}
 .list-more{height:44px;display:flex;align-items:center}
 .list-more[hidden]{display:flex;visibility:hidden}
-.list-more button{width:100%;min-height:40px;border:0;background:var(--bg-2);color:var(--text-1);border-radius:10px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
-.cat-list .cat-item{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--text-1);font-size:13.5px;font-family:inherit;cursor:pointer;text-align:left;min-height:44px}
+.list-more button{width:100%;min-height:40px;border:0;background:var(--bg-2);color:var(--text-1);border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.cat-list .cat-item{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--text-1);font-size:14px;font-family:inherit;cursor:pointer;text-align:left;min-height:44px}
 .cat-list .cat-item:first-child{border-top:0}
 .cat-list .cat-item:hover{background:var(--bg-2)}
 .cat-list .cat-item[aria-selected="true"]{background:var(--accent-quiet);color:var(--accent)}
@@ -107,16 +108,16 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .m-type-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .m-type-label{font-size:12px;font-weight:600;color:var(--text-3);flex:0 0 auto}
 .seg-sm{padding:3px}
-.seg-sm button{min-height:30px;padding:0 10px;font-size:12.5px}
+.seg-sm button{min-height:30px;padding:0 10px;font-size:13px}
 .qty-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0 6px}
 .qty-right{display:flex;align-items:center;gap:8px}
-.qty-hint{font-size:11.5px;color:var(--text-3)}
+.qty-hint{font-size:12px;color:var(--text-3)}
 .amount-field{display:flex;align-items:stretch;border:1px solid var(--line-strong);border-radius:10px;overflow:hidden;background:var(--bg-2)}
 .amount-inp{width:84px;height:40px;text-align:right;padding:0 10px;border:0;background:transparent;color:var(--text-1);font-size:14px;font-weight:600;font-family:inherit;outline:none}
 .amount-inp::placeholder{color:var(--text-3);font-weight:400}
-.unit-chip{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 10px;border:0;border-left:1px solid var(--line-strong);background:var(--bg-3);color:var(--text-1);font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.unit-chip{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 10px;border:0;border-left:1px solid var(--line-strong);background:var(--bg-3);color:var(--text-1);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
 .unit-chip:hover{color:var(--accent)}
-.step-btn{width:38px;height:40px;border:0;border-right:1px solid var(--line-strong);background:var(--bg-3);color:var(--text-1);font-size:17px;cursor:pointer}
+.step-btn{width:38px;height:40px;border:0;border-right:1px solid var(--line-strong);background:var(--bg-3);color:var(--text-1);font-size:16px;cursor:pointer}
 .step-btn:hover{color:var(--accent)}
 .pk-label{font-size:12px;font-weight:600;color:var(--text-3);flex:0 0 auto}
 .pk-amount{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 0 6px}
@@ -124,23 +125,35 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .units-item:first-child{border-top:0}
 .units-item:hover{background:var(--bg-2)}
 .units-item[aria-selected="true"]{background:var(--accent-quiet);color:var(--accent);font-weight:600}
+.sostav-hint{padding:10px 16px 0;font-size:12px;color:var(--text-2);line-height:1.4}
+.sostav-days{padding:10px 16px 6px;gap:8px}
+.sostav-row{display:flex;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+.sostav-row.is-excluded{opacity:.5}
+.sostav-row.is-excluded .sostav-name{text-decoration:line-through}
+.sostav-check{width:26px;height:26px;min-width:26px;border-radius:8px;border:1.5px solid var(--line-strong);background:transparent;color:transparent;cursor:pointer;display:grid;place-items:center}
+.sostav-check[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.sostav-body{flex:1;min-width:0}
+.sostav-name{font-size:14px;font-weight:600;line-height:1.25}
+.sostav-meta{font-size:12px;color:var(--text-2);margin-top:2px}
+.row-item.bought{opacity:.45}
+.row-item.bought .row-name{text-decoration:line-through}
 .comp-row{padding:10px 14px;border-bottom:1px solid var(--line)}
 .comp-row.is-excluded{opacity:.55}
 .comp-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .comp-line--bottom{margin-top:8px}
-.comp-name{font-size:13.5px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.comp-name{font-size:14px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .comp-row.is-excluded .comp-name{text-decoration:line-through}
 .qty-inline{display:inline-flex;align-items:center;border:1px solid var(--line-strong);border-radius:9px;background:var(--bg-2);overflow:hidden}
 .qty-input{width:62px;height:34px;border:0;background:transparent;color:var(--text-1);text-align:right;padding:0 6px;font-size:13px;font-weight:600;font-family:inherit;outline:none}
 .qty-inline>span{font-size:12px;color:var(--text-3);padding-right:8px}
 .qty-none{color:var(--text-3);font-size:13px}
 .comp-acts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
-.badge-s{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid var(--line);background:var(--bg-2);color:var(--text-2);white-space:nowrap}
+.badge-s{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid var(--line);background:var(--bg-2);color:var(--text-2);white-space:nowrap}
 .badge-s.scaled{color:var(--accent);border-color:var(--accent)}
 .badge-s.excluded{color:var(--danger);border-color:var(--danger)}
 .badge-s.sub{color:var(--accent2);border-color:var(--accent2)}
-.comp-totals{padding:10px 16px;font-size:12.5px;color:var(--text-2);border-top:1px solid var(--line)}
-.tot-line{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;color:var(--text-2);padding:2px 0}
+.comp-totals{padding:10px 16px;font-size:13px;color:var(--text-2);border-top:1px solid var(--line)}
+.tot-line{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--text-2);padding:2px 0}
 .tot-line b{color:var(--text-1);font-weight:600}
 .comp-foot-add{padding:12px 14px 14px}
 .save-state{font-size:12px;color:var(--text-3);margin-right:auto}
@@ -149,10 +162,10 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .btn:disabled,.btn[disabled]{background:var(--bg-2)!important;color:var(--text-3)!important;border-color:var(--line)!important;box-shadow:none!important;opacity:1}
 .rec-section{padding:0 16px 12px}
 .rec-h{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);margin:14px 0 8px}
-.rec-ing{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13.5px}
+.rec-ing{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
 .rec-ing:first-of-type{border-top:0}
 .rec-amt{color:var(--text-2);white-space:nowrap;font-variant-numeric:tabular-nums}
-.rec-step{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px;line-height:1.45}
+.rec-step{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.45}
 .rec-step:first-of-type{border-top:0}
 .rec-num{flex:0 0 20px;height:20px;border-radius:50%;background:var(--accent-quiet);color:var(--accent);font-size:11px;font-weight:700;display:grid;place-items:center;margin-top:1px}
 .tripblock .day{background:transparent;border-bottom:1px solid var(--line)}
@@ -191,7 +204,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
   </div>
   <div class="view" id="v-shop" hidden>
     <div class="searchbar"><div class="search-wrap"><input class="inp" id="q-shop" placeholder="Найти продукт…"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div></div>
-    <div class="tools"><div class="seg" id="shop-mode"><button data-tab="trip" aria-selected="true">Весь поход</button><button data-tab="day" aria-selected="false">По дням</button></div><button class="btn btn-ghost btn-sm" id="btn-sort">По названию</button><button class="btn btn-soft btn-sm" id="btn-checkall">Отметить всё</button></div>
+    <div class="tools"><span class="list-counter" id="shop-progress"></span><span style="flex:1"></span><button class="btn btn-ghost btn-sm" id="btn-sort">По названию</button><button class="btn btn-soft btn-sm" id="btn-checkall">Отметить всё купленным</button></div>
     <div id="shop-list"></div>
   </div>
   <div class="view" id="v-checks" hidden>
@@ -274,13 +287,12 @@ body.no-scroll{overflow:hidden!important;height:100%}
     <div class="pk-amount" id="pk-amount" hidden><span class="pk-label">Количество</span>
       <div class="amount-field"><button class="step-btn" id="pk-minus">−</button><input class="amount-inp" id="pk-val" inputmode="decimal">
       <button class="step-btn" id="pk-plus">+</button><button class="unit-chip" id="pk-unit-btn"><span id="pk-unit">г</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button></div></div>
-    <div id="pk-ratio-wrap" hidden style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0 6px"><span class="pk-label">Коэффициент</span><input class="qty-input" id="pk-ratio" value="1" inputmode="decimal" style="width:70px;height:36px;border:1px solid var(--line-strong);border-radius:9px;background:var(--bg-2)"></div>
   </div>
   <div class="modal-foot" style="gap:8px"><button class="btn btn-soft" data-close style="flex:1">Отмена</button><button class="btn btn-primary" id="pk-ok" disabled style="flex:1">Добавить</button></div>
 </div></div>
 <div class="overlay" id="ov-units"><div class="modal" role="dialog" aria-modal="true" style="max-width:300px">
   <div class="modal-head"><div class="modal-title">Единица</div><button class="btn btn-icon btn-sm btn-ghost" data-close>✕</button></div>
-  <div class="modal-body" style="padding:0" id="units-list"></div></div></div>
+  <div class="modal-body" style="padding:0;flex-direction:column;gap:0" id="units-list"></div></div></div>
 <div class="overlay" id="ov-cats"><div class="modal" role="dialog" aria-modal="true" style="max-width:420px">
   <div class="modal-head"><div class="modal-title">Категории</div><button class="btn btn-icon btn-sm btn-ghost" data-close>✕</button></div>
   <div class="modal-body" style="gap:8px;padding-bottom:0"><div class="search-wrap"><input class="inp" id="c-q" placeholder="Найти категорию…" autocomplete="off"></div>
@@ -295,6 +307,11 @@ body.no-scroll{overflow:hidden!important;height:100%}
   <div class="modal-head"><div class="modal-title">Добавленные позиции</div><button class="btn btn-icon btn-sm btn-ghost" data-close>✕</button></div>
   <div class="modal-body" id="manual-body"></div>
   <div class="modal-foot"><button class="btn btn-primary" data-close>Готово</button></div></div></div>
+<div class="overlay" id="ov-ask"><div class="modal" role="dialog" aria-modal="true" style="max-width:360px">
+  <div class="modal-head"><div class="modal-title" id="ask-title">Подтвердить?</div></div>
+  <div class="modal-body"><div style="font-size:14px;color:var(--text-2)" id="ask-text"></div></div>
+  <div class="modal-foot" style="gap:8px"><button class="btn btn-soft" id="ask-cancel" style="flex:1">Отмена</button><button class="btn btn-primary" id="ask-ok" style="flex:1">Да</button></div>
+</div></div>
 <div class="overlay" id="ov-del"><div class="modal" role="dialog" aria-modal="true" style="max-width:360px">
   <div class="modal-head"><div class="modal-title">Убрать позицию?</div></div>
   <div class="modal-body"><div style="font-size:14px;color:var(--text-2)"><b id="del-name" style="color:var(--text-1)"></b> будет убрана из списка. Это не удалит продукт из справочника.</div></div>
@@ -371,7 +388,7 @@ var PAGE=60;
 var ORDER=["menu","sostav","shop","checks","ready"];
 var TITLES={menu:"Меню",sostav:"Состав",shop:"Магазин",checks:"Чеки",ready:"Готов"};
 var SHOP=[{n:"Овсяные хлопья Геркулес",u:"кг",a:1.8,off:false,day:"Д1"},{n:"Крупа гречневая",u:"кг",a:0.9,off:false,day:"Д1"},{n:"Тушёнка говяжья",u:"кг",a:1.2,off:false,day:"Д1"},{n:"Молоко сухое",u:"кг",a:0.6,off:false,day:"Д2"},{n:"Сахар-песок",u:"кг",a:0.5,off:false,day:"Д1"},{n:"Рис шлифованный",u:"кг",a:0.8,off:false,day:"Д2"},{n:"Соль",u:"кг",a:0.2,off:true,day:"Д1"},{n:"Вода питьевая",u:"л",a:12,off:false,day:"Д3"}];
-var S={stage:"menu",okMenu:false,okShop:false,people:[4,4,3,4],pending:null,popDay:0,draft:4,mode:"trip",alpha:false,
+var S={stage:"menu",okMenu:false,okShop:false,people:[4,4,3,4],pending:null,popDay:0,draft:4,mode:"trip",alpha:false,sostavDay:"all",
  manual:[{n:"Соль",amt:0.2,u:"кг",day:"День 1",di:0},{n:"Газ в баллоне",amt:1,u:"шт",day:"День 1",di:0},{n:"Батон нарезной",amt:1,u:"шт",day:"День 2",di:1},{n:"Салфетки",amt:2,u:"уп",day:"Весь поход",di:"trip"}]};
 var M={day:0,type:"Завтрак",cat:"",pick:null,people:4,shown:PAGE};
 var MP={day:0,cat:"",shown:PAGE,idx:-1,amt:1};
@@ -393,7 +410,7 @@ function renderMenu(){
   return "<section class='dayblock'><div class='day'><div class='day-meta'><span class='day-num'>"+(di+1)+"</span><div><div class='day-name'>"+d.label+"</div><div class='day-date'>"+d.date+"</div></div></div>"+
    "<div class='day-tools'><button class='chip-btn' data-people='"+di+"'><svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/></svg>"+S.people[di]+" чел</button>"+
    "<button class='icon-btn' data-addday='"+di+"' aria-label='Добавить'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg></button></div></div>"+
-   (meals||"<div class='day-empty'>Блюд пока нет</div>")+manualFor(di)+
+   meals+manualFor(di)+
    "<button class='add-row' data-addmeal='"+di+"'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg>Добавить блюдо</button></section>";
  }).join("")+manualTrip();
 }
@@ -411,21 +428,41 @@ function manualTrip(){
   "<div class='manual-block manual-block--trip'>"+items.map(function(m){ return "<div class='manual-row'><span class='manual-name'>"+m.n+"</span><span class='manual-right'><span class='row-amt'>"+String(m.amt).replace(".",",")+" "+m.u+"</span><button class='manual-del' data-delman='"+S.manual.indexOf(m)+"' aria-label='Убрать'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M18 6L6 18M6 6l12 12'/></svg></button></span></div>"; }).join("")+"</div></section>";
 }
 function renderSostav(){
- var q=($("q-sostav").value||"").toLowerCase(); var out=[];
- DAYS.forEach(function(d){ d.meals.forEach(function(m){
-  if(q&&m.recipe.toLowerCase().indexOf(q)<0)return;
-  var ing=COMP[m.recipe]||COMP["default"];
-  out.push("<div class='comp-row'><div class='comp-line'><span class='comp-name'>"+m.recipe+"</span></div><div class='comp-line comp-line--bottom'><span class='hint' style='padding:0'>"+d.label+" · "+m.type+" · "+ing.length+" продуктов</span></div></div>");
- }); });
- $("sostav-list").innerHTML=out.length?out.join(""):"<div class='empty'>Ничего не найдено</div>";
+ var q=($("q-sostav").value||"").toLowerCase();
+ var daySel=S.sostavDay;
+ var head="<div class='sostav-hint'>Отметьте блюда, которые убираем из похода — они останутся в справочнике, но не пойдут в закупку.</div>";
+ var chips="<div class='toolrow sostav-days'><div class='seg' id='sostav-days'><button data-day='all' aria-selected='"+(daySel==="all")+"'>Все дни</button>"+
+  DAYS.map(function(d,i){ return "<button data-day='"+i+"' aria-selected='"+(daySel===i)+"'>"+(i+1)+"</button>"; }).join("")+
+  "</div><span class='list-counter' id='sostav-cnt'></span></div>";
+ var out=[]; var total=0, kept=0;
+ DAYS.forEach(function(d,di){
+  if(daySel!=="all"&&daySel!==di)return;
+  d.meals.forEach(function(m,mi){
+   if(q&&m.recipe.toLowerCase().indexOf(q)<0)return;
+   total++; if(!m.excluded)kept++;
+   out.push("<div class='sostav-row"+(m.excluded?" is-excluded":"")+"'>"+
+    "<button class='sostav-check' data-excl-dish='"+di+":"+mi+"' aria-pressed='"+(!m.excluded)+"' aria-label='Оставить "+m.recipe+"'>"+
+    "<svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.4' stroke-linecap='round'><path d='M20 6L9 17l-5-5'/></svg></button>"+
+    "<div class='sostav-body'><div class='sostav-name'>"+m.recipe+"</div>"+
+    "<div class='sostav-meta'>"+d.label+" · "+m.type+"</div></div></div>");
+  });
+ });
+ $("sostav-list").innerHTML=head+chips+(out.length?out.join(""):"<div class='empty'>Ничего не найдено</div>");
+ var c=$("sostav-cnt"); if(c)c.textContent=kept+" из "+total+" в походе";
 }
 function renderShop(){
  var q=($("q-shop").value||"").toLowerCase();
  var list=SHOP.map(function(s,i){return {s:s,i:i};});
  if(q)list=list.filter(function(x){return x.s.n.toLowerCase().indexOf(q)>=0;});
  if(S.alpha)list.sort(function(a,b){return a.s.n.localeCompare(b.s.n,"ru");});
+ var bought=SHOP.filter(function(s){return s.off;}).length;
+ var allBought=bought===SHOP.length&&SHOP.length>0;
+ $("btn-checkall").textContent=allBought?"Снять все отметки":"Отметить всё купленным";
+ $("shop-progress").textContent=bought+" из "+SHOP.length+" куплено";
  $("shop-list").innerHTML=list.length?list.map(function(x){
-  return "<div class='row-item"+(x.s.off?" off":"")+"'><input class='cb' type='checkbox' data-shop='"+x.i+"'"+(x.s.off?"":" checked")+"><div class='row-name'>"+x.s.n+"</div><div class='row-amt'>"+x.s.a+" "+x.s.u+(S.mode==="day"?" · "+x.s.day:"")+"</div></div>";
+  return "<div class='row-item"+(x.s.off?" bought":"")+"'>"+
+   "<input class='cb' type='checkbox' data-shop='"+x.i+"'"+(x.s.off?" checked":"")+" aria-label='Куплено: "+x.s.n+"'>"+
+   "<div class='row-name'>"+x.s.n+"</div><div class='row-amt'>"+x.s.a+" "+x.s.u+"</div></div>";
  }).join(""):"<div class='empty'>Ничего не найдено</div>";
 }
 function renderChecks(){
@@ -505,7 +542,6 @@ function pkRender(){
   return "<div class='pick' role='button' tabindex='0' data-pk='"+pp.i+"' aria-selected='"+(PK.idx===pp.i)+"'><span class='pick-mark'></span><span class='pick-body'><span class='pick-name'>"+pp.n+"</span><span class='pick-meta'>"+pp.c+" · "+pp.u+"</span></span></div>";
  }).join(""):"<div class='pick-empty'>Не найдено</div>";
  $("pk-amount").hidden=PK.idx<0;
- $("pk-ratio-wrap").hidden=!(PK.mode==="subst"&&PK.idx>=0);
  $("pk-ok").disabled=PK.idx<0;
  $("pk-val").value=String(PK.amount).replace(".",",");
  $("pk-unit").textContent=PK.unit;
@@ -514,12 +550,24 @@ function openPicker(mode,row){
  PK.mode=mode; PK.row=(typeof row==="number")?row:-1; PK.idx=-1;
  $("pk-q").value="";
  if(mode==="add"){ $("pk-title").textContent="Добавить продукт"; $("pk-sub").textContent="в состав блюда"; $("pk-ok").textContent="Добавить"; }
- else { $("pk-title").textContent="Замена продукта"; $("pk-sub").textContent="Заменить «"+CR.rows[row].n+"»"; $("pk-ok").textContent="Заменить"; }
- PK.unit="г"; PK.amount=100; $("pk-ratio").value="1";
+ else {
+  var src=CR.rows[row];
+  $("pk-title").textContent="Замена продукта";
+  $("pk-sub").textContent="«"+src.n+"» — сейчас "+src.grams+" г · выберите, на что заменить";
+  $("pk-ok").textContent="Заменить";
+  PK.srcGrams=src.grams;
+ }
+ PK.unit="г"; PK.amount=100;
  pkRender(); $("ov-picker").classList.add("is-open"); syncScrollLock();
  setTimeout(function(){ $("pk-q").focus(); },80);
 }
-function pkPick(i){ PK.idx=i; var opts=pkUnits(PRODUCTS[i][2]); PK.unit=opts[0]; PK.amount=(PK.unit==="г"||PK.unit==="мл")?100:1; pkRender(); }
+function pkPick(i){
+ PK.idx=i;
+ var opts=pkUnits(PRODUCTS[i][2]);
+ PK.unit = opts.indexOf("г")>=0 ? "г" : opts[0];
+ PK.amount = (PK.mode==="subst" && PK.srcGrams) ? PK.srcGrams : ((PK.unit==="г"||PK.unit==="мл")?100:1);
+ pkRender();
+}
 function typeByTime(){ var h=new Date().getHours(); if(h<11)return "Завтрак"; if(h<16)return "Обед"; if(h<21)return "Ужин"; return "Перекус"; }
 function openMeal(day){
  M.day=(typeof day==="number")?day:0; M.people=S.people[M.day]; M.pick=null; M.type=typeByTime(); M.cat=""; M.shown=PAGE;
@@ -682,7 +730,7 @@ $("pk-ok").addEventListener("click",function(){
  if(PK.idx<0)return;
  var pp=PRODUCTS[PK.idx]; var grams=Math.round(toBase(PK.unit,PK.amount));
  if(PK.mode==="add"){ CR.rows.push({n:pp[0],grams:grams,base:0,kcal100:120,state:"extra",sub:""}); toast("success",pp[0]+" добавлен"); }
- else { var ratio=parseFloat(String($("pk-ratio").value||"1").replace(",","."))||1; CR.rows[PK.row].n=CR.rows[PK.row].n+" → "+pp[0]; CR.rows[PK.row].sub=pp[0]; CR.rows[PK.row].grams=Math.round(grams*ratio); toast("success","Замена применена"); }
+ else { CR.rows[PK.row].n=CR.rows[PK.row].n+" → "+pp[0]; CR.rows[PK.row].sub=pp[0]; CR.rows[PK.row].grams=grams; toast("success","Замена применена"); }
  CR.dirty=true; $("ov-picker").classList.remove("is-open"); syncScrollLock(); renderComp();
 });
 
@@ -721,6 +769,35 @@ $("p-add").addEventListener("click",function(){
  $("ov-prod").classList.remove("is-open"); syncScrollLock(); renderMenu(); renderManual(); toast("success",pp[0]+" → "+lbl);
 });
 
+var ASK=null;
+function askConfirm(title,text,okLabel,fn){ ASK=fn; $("ask-title").textContent=title; $("ask-text").textContent=text; $("ask-ok").textContent=okLabel; $("ov-ask").classList.add("is-open"); syncScrollLock(); }
+$("ask-cancel").addEventListener("click",function(){ ASK=null; $("ov-ask").classList.remove("is-open"); syncScrollLock(); });
+$("ask-ok").addEventListener("click",function(){ var f=ASK; ASK=null; $("ov-ask").classList.remove("is-open"); syncScrollLock(); if(f)f(); });
+
+$("sostav-list").addEventListener("click",function(ev){
+ var d=ev.target.closest("[data-day]");
+ if(d){ var v=d.getAttribute("data-day"); S.sostavDay=(v==="all")?"all":Number(v); renderSostav(); return; }
+ var x=ev.target.closest("[data-excl-dish]");
+ if(x){
+  var parts=x.getAttribute("data-excl-dish").split(":");
+  var meal=DAYS[Number(parts[0])].meals[Number(parts[1])];
+  meal.excluded=!meal.excluded;
+  renderSostav(); renderMenu();
+  toast("success", meal.excluded ? meal.recipe+" исключено" : meal.recipe+" возвращено");
+ }
+});
+$("btn-checkall").addEventListener("click",function(){
+ var anyLeft=SHOP.some(function(s){return !s.off;});
+ if(anyLeft){
+  askConfirm("Отметить всё купленным?","Все "+SHOP.length+" позиций будут помечены как купленные. Потом можно снять отметки.","Отметить",function(){
+   SHOP.forEach(function(s){s.off=true;}); renderShop(); renderChecks(); toast("success","Всё отмечено купленным");
+  });
+ } else {
+  askConfirm("Снять все отметки?","Все позиции снова станут «не куплено».","Снять",function(){
+   SHOP.forEach(function(s){s.off=false;}); renderShop(); renderChecks(); toast("success","Отметки сняты");
+  });
+ }
+});
 $("del-cancel").addEventListener("click",function(){ PENDING_DEL=-1; $("ov-del").classList.remove("is-open"); syncScrollLock(); });
 $("del-ok").addEventListener("click",function(){ if(PENDING_DEL<0)return; var nm=S.manual[PENDING_DEL]?S.manual[PENDING_DEL].n:""; S.manual.splice(PENDING_DEL,1); PENDING_DEL=-1; $("ov-del").classList.remove("is-open"); syncScrollLock(); renderMenu(); renderManual(); toast("success",nm+" убрано"); });
 
@@ -729,10 +806,10 @@ $("q-sostav").addEventListener("input",renderSostav);
 $("q-checks").addEventListener("input",renderChecks);
 $("checks-list").addEventListener("input",updateChecks);
 $("btn-to-shop").addEventListener("click",function(){setStage("shop");});
-$("shop-list").addEventListener("click",function(ev){ var b=ev.target.closest?ev.target.closest("[data-shop]"):null; if(!b)return; SHOP[Number(b.getAttribute("data-shop"))].off=!b.checked; renderShop(); });
+$("shop-list").addEventListener("click",function(ev){ var b=ev.target.closest?ev.target.closest("[data-shop]"):null; if(!b)return; SHOP[Number(b.getAttribute("data-shop"))].off=b.checked; renderShop(); renderChecks(); });
 $("btn-checkall").addEventListener("click",function(){ var anyOn=SHOP.some(function(s){return !s.off;}); SHOP.forEach(function(s){s.off=anyOn;}); renderShop(); });
 $("btn-sort").addEventListener("click",function(){ S.alpha=!S.alpha; this.textContent=S.alpha?"По названию ↓":"По названию"; renderShop(); });
-$("shop-mode").addEventListener("click",function(ev){ var b=ev.target.closest("[data-tab]"); if(!b)return; S.mode=b.getAttribute("data-tab"); Array.prototype.forEach.call(this.querySelectorAll("[data-tab]"),function(x){x.setAttribute("aria-selected",String(x===b));}); renderShop(); });
+
 $("btn-share").addEventListener("click",function(){toast("success","Итог скопирован");});
 $("btn-print").addEventListener("click",function(){toast("success","Печать");});
 $("btn-back").addEventListener("click",function(){toast("success","К списку походов");});
