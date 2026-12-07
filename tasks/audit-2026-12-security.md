@@ -74,7 +74,7 @@ Closed:
 - [ ] 4. Синхронизировать CSP: оставить **один источник правды**. Сейчас `index.html` meta и `nginx.conf` дублируются; при расхождении применяется более строгая. Решение: генерировать meta из того же шаблона при сборке или убрать meta и полагаться на nginx (но тогда dev/preview без nginx будет без CSP). Приёмка: в задаче зафиксировано решение, оба места совпадают.
 - [ ] 5. `connect-src`: убрать захардкоженный `https://meal-provisioning-ai.onrender.com` для docker-профиля или подставлять из env. Приёмка: docker-сборка работает с `connect-src 'self'`; Render/Vercel-профиль — с нужным доменом.
 - [ ] 6. Ограничить mobile-origins (`capacitor://`, `http://localhost`, `https://localhost`, `ionic://`) профилем `dev`/`mobile` или env-флагом. Приёмка: в prod-профиле `CORS_ALLOWED_ORIGINS` содержит только реальные домены; тест CORS (`CapacitorCorsTest`) обновлён.
-- [ ] 7. Добавить HSTS при HTTPS-терминации: `add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;` (только на HTTPS-хосте). Приёмка: `curl -I https://...` содержит заголовок; на HTTP-хосте его нет.
+- [ ] 7. Добавить HSTS при HTTPS-терминации: `add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;` (только на HTTPS-хосте). Приёмка: `curl -I https://...` содержит заголовок; на HTTP-хосте его нет. **Сделано 07.12.2026 (конфиг):** HSTS добавлен во все 3 header-блока `nginx.conf` (server, index.html, /assets); `curl`-проверка на живом стенде не выполнялась (Docker не запущен).
 - [ ] 8. Оценить перенос refresh в httpOnly-cookie (отдельная задача, не в этом PR):
   - `Set-Cookie: refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`,
   - `allowCredentials(true)` + точные origins,
