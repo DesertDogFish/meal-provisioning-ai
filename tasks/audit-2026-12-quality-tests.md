@@ -13,13 +13,14 @@ Closed:
 
 ### 1. Warning-и: 6251, из них 4163 — `any`
 - `npm run lint` → 11 errors + **6251 warnings** (errors — см. `audit-2026-12-ci-lint.md`).
-- Разбивка warning'ов (по выводу eslint 07.12):
-  - `@typescript-eslint/no-explicit-any` — **4163** (67%);
-  - `@typescript-eslint/no-unused-vars` — **1245**;
-  - `jsx-a11y-x/*` — **559** (сумма по всем a11y-правилам);
-  - `import-x/order` — **237**;
-  - `react-hooks/exhaustive-deps` — **29**;
-  - `no-console` — **18**.
+- Разбивка warning'ов (07.12.2026, после исключения `.worktrees/` из линта):
+  - `@typescript-eslint/no-explicit-any` — **397**;
+  - `@typescript-eslint/no-unused-vars` — **199**;
+  - `import-x/order` — **109**;
+  - `jsx-a11y-x/*` — **85** (сумма по всем a11y-правилам);
+  - `react-hooks/exhaustive-deps` — **5**;
+  - `no-console` — **6**.
+  - До фикса конфига было **6251** warning: **5450** из них давали вложенные `.worktrees/` (2077 файлов), которые ESLint сканировал, хотя они в `.gitignore`. Итог после исключения: **0 errors, 801 warning**.
 - Настройки: `eslint.config.js:62-66` — `no-unused-vars` и `no-explicit-any` = `warn`; `:68` `ban-ts-comment` = error; `:69` `react-hooks/rules-of-hooks` = error; a11y = warn (см. `:53-60`).
 - `typecheck:no-any` (`package.json:15`) запускает `scripts/check-no-any.mjs`, который сканирует `src` и падает на `: any` / `as any`, кроме allowlist. В allowlist — legacy `src/api/mock*.ts`, `client.ts`, `tripDetail.ts`, `recipeEditor.ts`, `meals.ts`, `catalogImport.ts`, `mode.ts`, `modeResolver.ts` (см. комментарии в скрипте). **В CI этот шаг не подключён** (`ci.yml` вызывает `npm run typecheck`, но не `typecheck:no-any`).
 - `tsconfig.json` — `strict: true`, но **нет** `noUnusedLocals`/`noUnusedParameters` (поэтому 1245 unused-vars ловит только eslint).

@@ -27,6 +27,9 @@ export default [
       'node_modules',
       'backend',
       '.eslintrc.cjs',
+      // Аудит 2026-12: вложенные worktree агентов (в .gitignore, но eslint
+      // flat-config не читает .gitignore) давали 5450 из 6251 warning'ов.
+      '.worktrees',
     ],
   },
   js.configs.recommended,

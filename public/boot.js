@@ -12,7 +12,7 @@
   try {
     var stored = localStorage.getItem("pv-theme");
     if (stored === "light" || stored === "dark") theme = stored;
-  } catch (e) { /* localStorage недоступен — остаёмся на дефолте */ }
+  } catch { /* localStorage недоступен — остаёмся на дефолте */ }
   document.documentElement.setAttribute("data-theme", theme);
 
   document.addEventListener("error", function (event) {
