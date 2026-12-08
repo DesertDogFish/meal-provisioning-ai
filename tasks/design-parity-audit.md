@@ -64,3 +64,10 @@ Closed:
 - `mockServer`-чанк попадает в precache (см. `tasks/mock-isolation.md`) — это отдельный вес, не дизайн.
 
 ## Результаты (заполнить при закрытии)
+
+## Кривые контролы и вёрстка нового UI (статические замеры 08.12.2026)
+- 27 <button> без type (риск submit в форме), 12 <div onClick> в 8 файлах (a11y).
+- web-shell.css: 52 !important (борьба с каскадом legacy).
+- CSS hex-цвета мимо токенов: controls-solid 7, mobile-revision 4, resolution 3, web-shell 3.
+- TSX inline hex: TripPrintPage 38, MealCompositionModalView 8, Layout 2, ListSearch 2.
+- a11y warnings 82; 4 UI-файла coverage < 80.
