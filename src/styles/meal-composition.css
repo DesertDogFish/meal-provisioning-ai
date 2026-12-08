@@ -1,0 +1,13 @@
+/* k1205: модалка «Состав блюда» по #ov-comp (trip-web.html). */
+.meal-comp-modal { width: 560px; max-width: 560px; }
+.meal-comp-modal .modal-head { padding: 16px 20px 10px; }
+.meal-comp-modal .modal-title { font: 700 17px/1.2 var(--font-body); color: var(--text-1); display: flex; align-items: center; gap: 6px; }
+.meal-comp-modal .modal-sub { font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
+.meal-comp-modal .dirty-dot { color: var(--warning); font-size: 12px; }
+.meal-comp-modal .modal-body { padding: 0 20px; max-height: 52vh; overflow: auto; }
+.meal-comp-modal .modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
+.meal-comp-modal .save-state { font-size: 12.5px; color: var(--text-2); }
+.meal-comp-modal .save-state.dirty { color: var(--warning); }
+.meal-comp-modal .modal-foot > span:last-child, .meal-comp-modal .modal-foot .foot-actions { display: flex; gap: 8px; }
+.meal-comp-modal .tot-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 20px; font-size: 13px; color: var(--text-2); }
+.meal-comp-modal .tot-line b { color: var(--text-1); font-weight: 600; }

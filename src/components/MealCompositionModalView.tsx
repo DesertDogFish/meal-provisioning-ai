@@ -15,6 +15,7 @@ import CustomSelect from './CustomSelect'; // Fix-6 (п.1)
 import { ProblemDetailAlert } from './ProblemDetailAlert';
 import AmountInput from './AmountInput';
 import { useMealCompositionModal, MEAL_TYPE_LABELS, fmtQty, type DraftState } from './useMealCompositionModal';
+import '../styles/meal-composition.css';
 
 /** Задача «убрать any»: тип vm выводится из хука, а не описывается руками. */
 export type MealCompositionVm = ReturnType<typeof useMealCompositionModal>;
@@ -92,27 +93,22 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
   } = vm;
   return (
     <Modal onClose={() => void requestClose()}>
-      <div
-        className="modal-sheet rounded-2xl shadow-xl w-full max-w-3xl p-6 my-8"
-        style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-        role="dialog"
-        aria-label="Состав приёма"
-      >
+      <div className="modal meal-comp-modal" role="dialog" aria-label="Состав блюда">
         {/* Шапка с контекстом дня/типа (§2.2) */}
         <div className="modal-head flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold flex items-center gap-2" style={{ color: 'var(--text)' }}>
-              Состав приёма
-              {isDirty && <span title="Изменения не сохранены" data-testid="dirty-dot" style={{ color: 'var(--fire, #d97706)' }}>●</span>}
-            </h2>
+            <div className="modal-title">
+              Состав блюда
+              <span className="dirty-dot" hidden={!isDirty} data-testid="dirty-dot" title="Изменения не сохранены">●</span>
+            </div>
             {server && (
-              <p className="text-sm mt-0.5" style={{ color: 'var(--muted)' }}>
+              <div className="modal-sub">
                 {/* Решение владельца 04.12.2026: подзаголовок был «День · 10 октября ·
                     Завтрак · Гречневая каша молочная · 5 человека» — три строки дубля
                     с кривым склонением. Оставляем самое полезное: дата · тип приёма. */}
                 {server.dayDate ? `${new Date(`${server.dayDate}T00:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · ` : ''}
                 {MEAL_TYPE_LABELS[server.mealType]}
-              </p>
+              </div>
             )}
           </div>
           {/* U21: крестик — иконка приложения, а не текстовый глиф «✕» */}
