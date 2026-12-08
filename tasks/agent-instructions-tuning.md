@@ -74,3 +74,4 @@ Closed:
 - Следующая — фаза 3 (устаревшие ссылки).
 - Фаза 3 (устаревшие ссылки) — сделана 08.12.2026: domain-rules.md (GlobalExceptionHandler, ux-behavior.md, EconomicConsistencyTest); скрипт-проверка ссылок на tasks/*.md больше не находит битых.
 - Фаза 4 (белый список MD и карта папок) — сделана 08.12.2026: docs/**.md в docs-sync; docs/, scripts/, public/, .github/ в карте AGENTS.
+- Фазы 5-7 сделаны 08.12.2026: мобильный репозиторий и его контракт в AGENTS; старшинство AGENTS → skills → task; новый skills/subagent-brief.md + строка в таблице.
