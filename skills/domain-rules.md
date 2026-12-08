@@ -17,7 +17,7 @@
   форматирует (`formatRub`, `humanize`). Исключение — preview в админ-редакторах и
   live-итоги модалок до сохранения.
 - Округление — строго по «Эталону округлений» в `ARCHITECTURE.md`; инвариант сумм
-  (by-days = shopping = person-итоги) охраняет `EconomicConsistencyTest`.
+  (by-days = shopping = person-итоги) охраняет `EconomicConsistency*Test`.
 
 ## Mock-паритет (R3)
 - Новые эндпоинты и семантики (latest-срез цен, снепшоты, composition batch PUT)
@@ -27,7 +27,7 @@
 
 ## Хранилища
 - Данные похода — только сервер. НОВЫЕ localStorage/`tripStaging`-хранилища для правок,
-  исключений и факта запрещены; существующие — долг (задача `tasks/ux-behavior.md`), не расширять.
+  исключений и факта запрещены; существующие — долг, не расширять.
 
 ## Auth (с 02.11.2026)
 - Refresh: ротация mark-based (`revoked_at`/`replaced_by_id`, V36); предъявление отозванного
@@ -39,5 +39,5 @@
 - Side-effect перед броском исключения в `@Transactional` — с `noRollbackFor` (иначе откатится).
 
 ## Ошибки API
-- Единый формат ProblemDetail (`GlobalExceptionHandler`); неизвестный API-путь → 404
+- Единый формат ProblemDetail (4 handler'а: Auth/Catalog/Integration/WebExceptionsHandler); неизвестный API-путь → 404
   ProblemDetail (не 500); в prod `detail` внутренних исключений не отдаётся (стабильный код).

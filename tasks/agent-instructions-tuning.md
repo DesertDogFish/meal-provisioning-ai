@@ -72,3 +72,4 @@ Closed:
 - Фаза 1 (доска) — сделана 08.12.2026.
 - Фаза 2 (окружение) — сделана 08.12.2026: AGENTS (PowerShell + Docker-детект) и testing.md (детект Docker, Windows-пути, ratchet, новые гейты).
 - Следующая — фаза 3 (устаревшие ссылки).
+- Фаза 3 (устаревшие ссылки) — сделана 08.12.2026: domain-rules.md (GlobalExceptionHandler, ux-behavior.md, EconomicConsistencyTest); скрипт-проверка ссылок на tasks/*.md больше не находит битых.
