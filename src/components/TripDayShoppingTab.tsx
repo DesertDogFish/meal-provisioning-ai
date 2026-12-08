@@ -1,10 +1,12 @@
+import { CalendarDays } from 'lucide-react';
+
+import { pluralize } from '../utils/pluralize';
 /**
  * Подзадача 26 аудита (2026-10-29): вкладка «Закупка по дням» — вынесена из
  * `TripDetailPage.tsx` (R8/R9). Карточки дней (факт-цены и исключения уже
  * применены в `deriveTripView`) + карточка позиций «На весь поход» (U40).
  * Компонент презентационный.
  */
-import { CalendarDays } from 'lucide-react';
 
 import { formatAmount } from '../utils/calculations';
 import { formatRub } from '../utils/format' // cleanup-п.9: shim formatRub удалён;
@@ -43,7 +45,7 @@ export function TripDayShoppingTab({
         title="Закупка: исключить лишнее — по дням"
         subtitle={
           <span className="keep-pair">
-            {`${dayShopping.length} дн.`}
+            {`${dayShopping.length} ${pluralize(dayShopping.length, ['день', 'дня', 'дней'])}`}
             <InfoTip
               label="Про исключение позиций"
               text="Позиции конкретного дня можно исключить, если они уже есть: снимите галочку у позиции — она останется в списке дня (полупрозрачной), но не будет учитываться в сумме дня и в общем итоге."

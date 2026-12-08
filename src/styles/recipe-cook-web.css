@@ -1,0 +1,15 @@
+/* k1187: десктопная «Готовка» по recipes-cook-web.html */
+.cook-page .cook-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cook-page .cook-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cook-page .cook-tool-label { font-size: 13px; color: var(--text-2); }
+.cook-page .cook-font button, .cook-page .cook-portions button { height: 36px; min-height: 36px; padding: 0 12px; font-size: 13px; }
+.cook-page .cook-font button[aria-selected="true"] { background: var(--bg-1); color: var(--text-1); border-color: var(--text-1); }
+.cook-page .cook-port { display: grid; place-items: center; padding: 0 12px; font-size: 14px; }
+.cook-page .cook-title { margin: 22px 0 4px; font: 600 30px/1.15 var(--font-display); color: var(--text-1); }
+.cook-page .cook-sub { font-size: 13px; color: var(--text-2); }
+.cook-page .cook-kpis { margin-top: 16px; }
+.cook-page .cook-panel { margin-top: 14px; }
+.cook-page { box-sizing: border-box; }
+.cook-page .cook-step { grid-template-columns: 30px minmax(0, 1fr); padding: 12px 16px; }
+.cook-page .cook-step > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.cook-page .cook-step-num { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: 12px; font-weight: 700; }

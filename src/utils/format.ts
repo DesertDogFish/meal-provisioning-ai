@@ -111,3 +111,11 @@ export function categoryName(p: { category?: unknown; categoryName?: unknown } |
   }
   return String(raw);
 }
+
+export function formatDateRange(start: string | null | undefined, end: string | null | undefined): string {
+  if (!start || !end) return '—';
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' };
+  const a = new Date(`${start.slice(0, 10)}T00:00:00`).toLocaleDateString('ru-RU', opts);
+  const b = new Date(`${end.slice(0, 10)}T00:00:00`).toLocaleDateString('ru-RU', opts);
+  return `${a} — ${b}`;
+}

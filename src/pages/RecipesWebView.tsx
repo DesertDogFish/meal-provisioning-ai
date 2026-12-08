@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import type { Recipe } from '../types';
-import { humanizeCategory } from '../utils/text';
+import { humanizeCategory, dishesWord, categoriesWord } from '../utils/text';
 
 import '../styles/recipes-web.css';
 
@@ -34,7 +34,7 @@ export default function RecipesWebView({
         <div>
           <h1>Блюда</h1>
           <div className="head-sub">
-            {recipes.length} блюд · {categories.length} категорий
+            {recipes.length} {dishesWord(recipes.length)} · {categories.length} {categoriesWord(categories.length)}
           </div>
         </div>
         <div className="head-actions">

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Mountain } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 
 import { useToast } from '../components/ToastProvider';
 import { TripForm, type TripFormData } from '../components/TripForm';
@@ -15,7 +15,7 @@ import { STAGES, type StageId } from '../components/StageTabBar';
 import { pluralize } from '../utils/pluralize'; // ревизия скриншотов 29.10: «4 дней» → «4 дня»
 // UX-осмотр 31.10 (п.1): счётчики «N приёмов пищи»/«N дней» — единый источник формы слова
 import { mealsCountLabel, daysCountLabel } from '../utils/text';
-import { formatRub } from '../utils/format';
+import { formatRub, formatDateRange } from '../utils/format';
 import { Button } from '../components/Button';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: без своего /auth/me
 import PageLoader from '../components/PageLoader';
@@ -129,10 +129,6 @@ interface TripProgress {
   facts: number;
 }
 
-function stageOf(p: TripProgress): { label: string; num: number } {
-  const meta = STAGES.find(s => s.id === p.stage)!;
-  return { label: meta.label, num: meta.num };
-}
 
 export default function TripsPage() {
   const navigate = useNavigate();
@@ -354,7 +350,7 @@ export default function TripsPage() {
           <div className="searchbar">
             <div className="search-wrap">
               <Search size={16} aria-hidden />
-              <input className="inp" style={{ width: 364, background: 'var(--bg-1)' }} value={mQuery} placeholder="Найти поход…" onChange={(e) => setMQuery(e.target.value)} />
+              <input className="inp" style={{ width: 364, background: 'var(--bg-1)' }} value={mQuery} aria-label="Найти поход" placeholder="Найти поход…" onChange={(e) => setMQuery(e.target.value)} />
             </div>
           </div>
           <div style={{ padding: '4px 12px 10px' }}>
@@ -382,7 +378,7 @@ export default function TripsPage() {
             </div>
           </div>
           <div className="toolbar">
-            <input className="search" style={{ borderRadius: 10, background: 'var(--bg-1)' }} value={mQuery} placeholder="Найти поход по названию…" onChange={(e) => setMQuery(e.target.value)}
+            <input className="search" style={{ borderRadius: 10, background: 'var(--bg-1)' }} value={mQuery} aria-label="Найти поход по названию" placeholder="Найти поход по названию…" onChange={(e) => setMQuery(e.target.value)}
                    />
             <div className="seg" role="tablist" aria-label="Фильтр походов">
               {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
@@ -443,7 +439,7 @@ export default function TripsPage() {
             const state = p?.ready ? 'ready' : past ? 'past' : live ? 'live' : 'draft';
             const label = state === 'ready' ? 'Готов к походу' : state === 'past' ? 'Завершён' : state === 'live' ? 'Идёт сейчас' : 'Запланирован';
             const badge = `badge ${state === 'ready' ? 'ok' : state === 'live' ? 'live' : ''}`;
-            const dates = `${new Date(trip.startDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} — ${new Date(trip.endDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}`;
+            const dates = formatDateRange(trip.startDate, trip.endDate);
             if (isMobile) {
               return (
                 <a key={trip.id} className="card" href={`/trips/${trip.id}`} data-testid={`trip-card-${trip.id}`}
@@ -454,7 +450,7 @@ export default function TripsPage() {
                   </div>
                   <div className="row" data-testid={`trip-progress-${trip.id}`} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                      <span className="row-meta">{daysCount} дней · {p?.meals ?? 0} блюд</span>
+                      <span className="row-meta">{daysCount} {pluralize(daysCount, ['день', 'дня', 'дней'])} · {p?.meals ?? 0} {pluralize(p?.meals ?? 0, ['блюдо', 'блюда', 'блюд'])}</span>
                       <span className="row-val">{p && p.totalCost ? `≈ ${formatRub(p.totalCost)}` : '—'}</span>
                     </div>
                     {p && p.checklistTotal > 0 ? (

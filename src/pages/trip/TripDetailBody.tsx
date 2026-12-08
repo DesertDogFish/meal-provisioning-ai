@@ -19,6 +19,8 @@ import { StageNextCta } from '../../components/StageNextCta';
 import { KebabMenu } from '../../components/KebabMenu';
 import { Button } from '../../components/Button';
 import { formatAmount } from '../../utils/calculations';
+import { formatDateRange } from '../../utils/format';
+import { pluralize } from '../../utils/pluralize';
 import { api } from '../../api/client';
 import type { Trip } from '../../types';
 import type { useTripDetail } from '../useTripDetail';
@@ -52,11 +54,9 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
             <div>
               <h1>{trip.name}</h1>
               <div className="head-sub">
-                {new Date(trip.startDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
-                {' — '}
-                {new Date(trip.endDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
-                {' · '}{view.realPeople} чел · {(trip.days?.length ?? 0)} дн ·{' '}
-                {(trip.days ?? []).reduce((a, dd) => a + (dd.meals?.length ?? 0), 0)} блюд
+                {formatDateRange(trip.startDate, trip.endDate)}
+                {' · '}{view.realPeople} {pluralize(view.realPeople, ['человек', 'человека', 'человек'])} · {(trip.days?.length ?? 0)} {pluralize(trip.days?.length ?? 0, ['день', 'дня', 'дней'])} ·{' '}
+                {(trip.days ?? []).reduce((a, dd) => a + (dd.meals?.length ?? 0), 0)} {pluralize((trip.days ?? []).reduce((a, dd) => a + (dd.meals?.length ?? 0), 0), ['блюдо', 'блюда', 'блюд'])}
               </div>
             </div>
             <div className="head-actions flex">

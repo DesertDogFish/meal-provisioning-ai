@@ -12,6 +12,7 @@ export interface RecipeCookMobileProps {
   fontScale: number;
   onServings: (delta: number) => void;
   onBack: () => void;
+  wakeLocked?: boolean;
 }
 
 /** k1235: мобильная «Готовка» по m-cook.html. */

@@ -189,7 +189,7 @@ export function TripSummaryPanel({
         onClick={() => setSheetOpen(true)}
       >
         <span className="trip-strip__kpis">
-          <span className="keep-num">{days} дн</span>
+          <span className="keep-num">{days} {pluralize(days, ['день', 'дня', 'дней'])}</span>
           <span className="trip-strip__sep" aria-hidden>·</span>
           <span className="keep-num">{meals} {mealsWord(meals)}</span>
           <span className="trip-strip__sep" aria-hidden>·</span>
