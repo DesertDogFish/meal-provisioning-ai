@@ -6,6 +6,7 @@ import { ru } from 'date-fns/locale';
 // KB-32 (UX-осмотр 31.10, п.3): единый контракт текста поля — пользователь
 // видит/набирает ДД.ММ.ГГГГ, форма и API хранят ISO YYYY-MM-DD.
 import { parseDateInput, formatDateInput, isCompleteDateText, DATE_INPUT_PATTERN } from '../utils/dateInput';
+
 // k274: на телефоне календарь рендерим ИНЛАЙН — тот же порог, что у остальной мобилки.
 import { useIsMobile } from './FilterSheet';
 import './DatePicker.css';

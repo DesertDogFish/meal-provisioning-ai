@@ -14,9 +14,6 @@ import TripActions from './TripActions';
 import TripSummaryPanel from './TripSummaryPanel';
 import TripMealCard from './TripMealCard';
 import TripDaysList from './TripDaysList';
-import TripShoppingTab from './TripShoppingTab';
-import TripDayShoppingTab from './TripDayShoppingTab';
-import ChecklistTab from './ChecklistTab';
 import ExclusionCheckbox from './ExclusionCheckbox';
 
 /**

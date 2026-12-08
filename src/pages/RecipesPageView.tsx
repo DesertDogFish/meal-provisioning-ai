@@ -1,6 +1,4 @@
 // @ts-nocheck
-import { useState, useMemo, useEffect, useCallback } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
 import { PackagePlus, Pencil, Plus, Search, Trash2, Utensils, X } from 'lucide-react';
 import { Flame } from 'lucide-react';
 
@@ -8,19 +6,16 @@ import { MealType } from '../types';
 import { formatAmount } from '../utils/calculations';
 import { humanizeCategory, servingsWord, ingredientsWord, mealTypeLabels, dishesWord, categoriesWord } from '../utils/text';
 import CustomSelect from '../components/CustomSelect'; // Fix-5 (п.19): «Все категории» — как везде
-import { api, getRecipes } from '../api/client';
-import { useToast } from '../components/ToastProvider';
-import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7)
+import { api } from '../api/client';
 import Modal from '../components/Modal';
 import PageHero from '../components/PageHero'; // BUG-002: hero-шапка страницы
 import RecipeEditorModal from '../components/RecipeEditorModal';
 import FilterSheet from '../components/FilterSheet';
 import BottomSheet from '../components/BottomSheet';
 import { Button } from '../components/Button';
-import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: роль — из контекста
 import PageLoader from '../components/PageLoader';
 
-import { useRecipesPage, type Recipe } from './useRecipesPage';
+import { useRecipesPage } from './useRecipesPage';
 
 /**
  * Задача «убрать any»: тип vm ВЫВОДИТСЯ из хука (ReturnType<typeof useRecipesPage>).
@@ -55,29 +50,19 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
     recipes,
     resetFilters,
     search,
-    searchParams,
     selected,
-    selectedRecipe,
-    setEditingRecipe,
     setEditorOpen,
-    setError,
     setFilterCategory,
     setFilterIngredient,
     setFilterMealType,
-    setLoading,
     setMenuSheet,
     setMenuTrip,
     setMenuTrips,
     setNoFireOnly,
-    setRecipes,
     setSearch,
-    setSearchParams,
     setSelectedRecipe,
     setVisibleCount,
     visibleCount,
-    showError,
-    showSuccess,
-    confirm,
     confirmDialog,
     isAdmin,
   } = vm;

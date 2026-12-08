@@ -4,10 +4,11 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi } from 'vitest';
 
-import TripsPage from './TripsPage';
 
 import { AuthProvider } from '../components/AuthProvider';
 import { ToastProvider } from '../components/ToastProvider';
+
+import TripsPage from './TripsPage';
 
 /**
  * k543: экран «Походы» показывает локальную копию списка СРАЗУ, не ожидая сеть.

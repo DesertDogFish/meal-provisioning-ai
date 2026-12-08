@@ -3,11 +3,11 @@ import { Plus } from 'lucide-react';
 
 import { api } from '../api/client';
 import type { UnitOfMeasure } from '../types';
+import { errorDetail } from '../utils/apiError';
 
 import CustomSelect from './CustomSelect';
 import { Button } from './Button';
 import { useToast } from './ToastProvider';
-import { errorDetail } from '../utils/apiError';
 
 /** Продукт, созданный (или найденный через check-name) из свободного ввода. */
 export interface CreatedProduct {

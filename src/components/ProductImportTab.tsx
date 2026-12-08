@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Upload, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 import { api } from '../api/client';
-import { Button } from './Button';
-import { useToast } from './ToastProvider';
 import { parseCsv } from '../utils/csv';
 import { IMPORT_COLUMNS, validateImport, type ValidationResult } from '../utils/productImport';
+
+import { Button } from './Button';
+import { useToast } from './ToastProvider';
 
 /**
  * Задача product-nomenclature, подзадача 9.

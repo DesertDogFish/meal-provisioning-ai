@@ -182,7 +182,7 @@ interface GroupRowsProps {
 function GroupRows(props: GroupRowsProps) {
   const {
     category, items, excluded, actualMap, pieceWeightById, canEnterCheck,
-    onCommitActualTotal, onCommitTook, onToggleExcluded,
+    onCommitActualTotal, onCommitTook,
   } = props;
   return (
     <>

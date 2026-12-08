@@ -12,11 +12,11 @@ import { Check, Download, X } from 'lucide-react';
 import { api } from '../api/client';
 import type { MealType } from '../types';
 import { mealTypeLabels } from '../utils/text'; // cleanup-п.9
+import { errorDetail } from '../utils/apiError';
 
 import { useToast } from './ToastProvider';
 import { Button } from './Button';
 import PageLoader from './PageLoader';
-import { errorDetail } from '../utils/apiError';
 
 /** Черновик импорта в форме StagingRecipeResponse (backend) / mockStaging. */
 export interface StagingRecipe {

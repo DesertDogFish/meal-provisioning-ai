@@ -62,9 +62,9 @@ vi.mock('../components/AuthProvider', () => ({
 
 import { hydrateChecklist, isChecklistHydrated, forgetChecklistCache } from '../repositories/ChecklistStore';
 import { ToastProvider } from '../components/ToastProvider';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 import TripDetailPage from './TripDetailPage';
-import { ErrorBoundary } from '../components/ErrorBoundary';
 
 function tree(url: string) {
   return (

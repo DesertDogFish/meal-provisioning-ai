@@ -4,6 +4,7 @@ import { RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { useOffline } from '../hooks/useOffline';
 import { syncManager, type SyncState } from '../sync/SyncManager';
 import { getSyncSettings, setSyncSettings, subscribeSyncSettings, SYNC_INTERVALS_MIN, type SyncSettings } from '../sync/syncSettings';
+
 import { useToast } from './ToastProvider';
 import { Button } from './Button';
 

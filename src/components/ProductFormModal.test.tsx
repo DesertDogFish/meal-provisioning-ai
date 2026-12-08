@@ -3,14 +3,14 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 
+import { api } from '../api/client';
+
 import ProductFormModal from './ProductFormModal';
 import { ToastProvider } from './ToastProvider';
 
 vi.mock('../api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() },
 }));
-
-import { api } from '../api/client';
 
 const categories = [
   { id: 1, name: 'Крупы' },

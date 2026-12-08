@@ -3,9 +3,10 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import ProductsPage from './ProductsPage';
-
 import { ToastProvider } from '../components/ToastProvider';
+import { api } from '../api/client';
+
+import ProductsPage from './ProductsPage';
 
 /**
  * bugs-products-catalog п.4: фильтр по категориям — UI-контрол в FilterSheet.
@@ -18,8 +19,6 @@ import { ToastProvider } from '../components/ToastProvider';
 vi.mock('../api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), onSessionLost: vi.fn(() => () => {}) },
 }));
-
-import { api } from '../api/client';
 
 const productsFixture = {
   content: [

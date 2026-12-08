@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { saveActualPrice, setBought, setActualQty } from '../utils/tripStaging';
 import { seedChecklistCache } from '../repositories/ChecklistStore';
+import { api, getMealComposition, putMealComposition } from '../api/client';
 
 import MealCompositionModal from './MealCompositionModal';
 import { ToastProvider } from './ToastProvider';
@@ -26,8 +27,6 @@ vi.mock('../api/client', () => ({
   humanizeWeight: (g: number) => `${g} г`,
   formatRub: undefined,
 }));
-
-import { api, getMealComposition, putMealComposition } from '../api/client';
 
 const composition = {
   mealId: 'm1',

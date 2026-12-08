@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 import { namelessButtons } from '../test/a11y';
+import { getRecipes } from '../api/client';
 
 import AddMealModal from './AddMealModal';
 import { ToastProvider } from './ToastProvider';
@@ -12,8 +13,6 @@ vi.mock('../api/client', () => ({
   getRecipes: vi.fn(),
   humanize: (n: number, u: string) => `${n} ${u}`,
 }));
-
-import { getRecipes } from '../api/client';
 
 const DAY = { dayId: 'd1', dayDate: '2026-07-10', dayIndex: 2 };
 

@@ -21,7 +21,6 @@ import type { TripProgressDto } from '../types/tripDetail';
 import type { IngredientPrice, Recipe, Trip } from '../types';
 
 import { products, recipes, prices, priceOverrides, shoppingExcluded, manualItems, allTripEdits, editRecipeKey, editIngredientKey, visibleTrips } from './mockState';
-import type { MockManualItem } from './mockState';
 import type { TripIngredientEdit } from './tripEdits';
 import type { TripManualItem } from './tripManualItems';
 

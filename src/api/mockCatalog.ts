@@ -4,7 +4,7 @@
  * Код маршрутов сохранён дословно; общее состояние — в `mockState.ts`.
  */
 
-import type { Ingredient, Recipe, IngredientPrice, ProductCategory, StagingStatus, UnitOfMeasure } from '../types';
+import type { Ingredient, Recipe, IngredientPrice, ProductCategory, UnitOfMeasure } from '../types';
 import { calculateRecipeKcal } from '../utils/calc';
 
 import { products, categories, recipes, trips, prices, normalize, UNIT_LABELS } from './mockState';

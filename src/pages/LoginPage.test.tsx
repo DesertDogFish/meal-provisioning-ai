@@ -10,6 +10,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { namelessButtons, namelessFields } from '../test/a11y';
+import { api } from '../api/client';
 
 vi.mock('../api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), onSessionLost: vi.fn(() => () => {}) },
@@ -20,8 +21,6 @@ const authState: { user: null | { id: string; email: string; firstName: string; 
 vi.mock('../components/AuthProvider', () => ({
   useAuth: () => ({ user: authState.user, refresh: refreshMock, loading: false }),
 }));
-
-import { api } from '../api/client';
 
 import LoginPage from './LoginPage';
 

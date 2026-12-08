@@ -2,13 +2,14 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { ChevronUp, ListChecks, LogOut, Mountain, Package, RefreshCw, UtensilsCrossed } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 
+import { onOpenAppDrawer } from '../ui/drawerBus'; // подзадача 9: фон не скроллится под открытым drawer
+
 import ApiModeBadge from './ApiModeBadge';
 import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
 import ScrollTopButton from './ScrollTopButton';
 import SyncSection from './SyncSection';
 import { lockBodyScroll, unlockBodyScroll } from './Modal';
-import { onOpenAppDrawer } from '../ui/drawerBus'; // подзадача 9: фон не скроллится под открытым drawer
 import { useToast } from './ToastProvider';
 import { useAuth } from './AuthProvider'; // cleanup-п.7: профиль — из общего контекста
 

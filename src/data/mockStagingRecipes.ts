@@ -1,4 +1,4 @@
-import { Ingredient, IngredientPrice, Recipe, Trip, User, StagingRecipe, IngredientMapping, ProductCategory } from '../types';
+import type { StagingRecipe } from '../types';
 export const mockStagingRecipes: StagingRecipe[] = [
   {
     id: 'stg1', source: 'API', status: 'PENDING',

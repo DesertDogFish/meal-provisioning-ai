@@ -2,7 +2,6 @@ import { useId, useMemo, useState } from 'react';
 import { Check, ChevronDown, Clock, Plus, Sparkles } from 'lucide-react';
 
 import type { ResolutionItem } from '../types/resolution';
-import { Button } from './Button';
 import {
   createCandidates,
   dishesLabel,
@@ -13,6 +12,8 @@ import {
   totalMeals,
   variantsOf,
 } from '../utils/resolutionView';
+
+import { Button } from './Button';
 
 /**
  * Карточка экрана «Разобрать» (/resolution): одно нормализованное название.

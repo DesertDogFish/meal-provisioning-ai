@@ -3,8 +3,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import Layout from './Layout';
 import { openAppDrawer } from '../ui/drawerBus';
+import { api } from '../api/client';
+
+import Layout from './Layout';
 import { ToastProvider } from './ToastProvider';
 import { AuthProvider } from './AuthProvider'; // cleanup-п.7: профиль из контекста
 
@@ -24,8 +26,6 @@ vi.mock('../api/watchdog', () => ({
   stopWatchdog: vi.fn(),
   onWatchdogChange: vi.fn(() => () => {}),
 }));
-
-import { api } from '../api/client';
 
 /**
  * Fix-8 (п.3): «когда я говорил оторвать от центра, я имел ввиду не только

@@ -1,7 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-
-import type { CatalogSyncState } from '../offline/catalogSync';
 
 /**
  * Задача offline-first-mobile, подзадача 8: баннер готовности офлайна.
@@ -30,7 +28,8 @@ vi.mock('react-router-dom', () => ({
   useLocation: () => ({ pathname: '/trips' }),
 }));
 
-import { getSyncState } from '../offline/catalogSync';
+import { getSyncState, type CatalogSyncState } from '../offline/catalogSync';
+
 import OfflineReadinessBanner, { formatSyncedAt } from './OfflineReadinessBanner';
 
 const state = (over: Partial<CatalogSyncState>): CatalogSyncState => ({

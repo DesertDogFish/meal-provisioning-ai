@@ -13,6 +13,15 @@ import 'fake-indexeddb/auto';
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import { api } from '../api/client';
+import {
+  forgetChecklistCache,
+  hydrateChecklist,
+  hydrateDirtyFlags,
+  seedChecklistCache,
+} from '../repositories/ChecklistStore';
+import { ChecklistRepository } from '../repositories/ChecklistRepository';
+
 const st = vi.hoisted(() => ({
   /** tripId -> набор клиентских ключей «на сервере» */
   server: new Map<string, string[]>(),
@@ -76,22 +85,9 @@ vi.mock('../api/client', () => {
   };
 });
 
-import { api } from '../api/client';
-
-// Задача offline-storage-unify: «взято» и флаги переехали в Dexie (ChecklistStore).
-import {
-  forgetChecklistCache,
-  hydrateChecklist,
-  hydrateDirtyFlags,
-  seedChecklistCache,
-} from '../repositories/ChecklistStore';
-import { ChecklistRepository } from '../repositories/ChecklistRepository';
-
 import { loadBought, setBought, refreshBoughtFromServer, flushBoughtPuts } from './tripStaging';
 
 const TRIP = 't1';
-const DIRTY_KEY = `trip-checklist-bought-dirty-${TRIP}`;
-const BOUGHT_KEY = `trip-checklist-bought-${TRIP}`;
 /** Кэш в LS, оставшийся от другой сессии/устройства (без dirty-флага). */
 const seedCache = async (keys: string[]) => {
   forgetChecklistCache(TRIP);

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { OnlineTripRepository } from '../repositories/OnlineTripRepository';
+import { api } from '../api/client';
 
 /**
  * B1 (#5): «В офлайн-режиме при создании блюда меню сразу подтверждено, а не должно».
@@ -21,8 +22,6 @@ vi.mock('../api/client', () => ({
     del: vi.fn(),
   },
 }));
-
-import { api } from '../api/client';
 
 const mockedApi = vi.mocked(api);
 

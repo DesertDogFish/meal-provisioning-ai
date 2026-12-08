@@ -16,6 +16,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { clearTokens } from '../db/authStorage';
+import { AuthProvider } from '../components/AuthProvider';
+import { protectedDesignRoute } from '../routes/protectedDesignRoute';
 
 const getMock = vi.fn();
 vi.mock('../api/client', () => ({
@@ -26,8 +28,6 @@ vi.mock('../api/client', () => ({
   },
 }));
 
-import { AuthProvider } from '../components/AuthProvider';
-import { protectedDesignRoute } from '../routes/protectedDesignRoute';
 import DesignSystemPage from './DesignSystemPage';
 
 const ADMIN = { id: 'u1', email: 'admin@provision.app', firstName: 'A', lastName: 'B', role: 'ADMIN' };

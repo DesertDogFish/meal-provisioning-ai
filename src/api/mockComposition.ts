@@ -5,6 +5,7 @@
  */
 
 import type { Ingredient, MealType, Recipe, Trip, TripDay, TripMeal, UnitOfMeasure } from '../types';
+
 import { nextSubstitutionSeq, nextRemovedSeq, products, recipes, substitutions, removedItems, allTripEdits, priceOf, r3, r2, editRecipeKey, editIngredientKey, findOwnTrip } from './mockState';
 import type { MockSubstitution } from './mockState';
 import { mockError } from './mockCatalog';

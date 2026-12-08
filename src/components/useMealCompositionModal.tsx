@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Info, Undo2, X } from 'lucide-react'; // Plus удалён: неиспользуемый импорт (lint-error на HEAD)
 
 import type { ProblemDetail } from '../types/errors';
 import {
-  api, getMealComposition, putMealComposition, humanize, packHint, humanizeWeight,
+  api, getMealComposition, putMealComposition, humanize,
 } from '../api/client';
-import { formatRub, categoryName } from '../utils/format'; // Release-1.0: единый формат чисел
+import { categoryName } from '../utils/format'; // Release-1.0: единый формат чисел
 import type { CompositionItem, CompositionPutRequest, CompositionResponse } from '../api/client';
 import type { CreatedProduct, ProductNameCheck } from '../api/productTypes';
 import { errorDetail, toApiError } from '../utils/apiError';
@@ -14,16 +13,9 @@ import { loadActualPrices, loadBought, loadActualQty, refreshBoughtFromServer, B
 import { pluralize } from '../utils/pluralize';
 import { readCachedTripDetail } from '../offline/tripDetailCache';
 
-import Modal from './Modal';
-import { Button } from './Button';
-import RecipeSearchSelect from './RecipeSearchSelect';
-import ProductAddRow from './ProductAddRow';
-import CustomSelect from './CustomSelect'; // Fix-6 (п.1)
 import { useConfirm } from './ConfirmDialog'; // Fix-6 (п.7)
-import { ProblemDetailAlert } from './ProblemDetailAlert';
 import { useToast } from './ToastProvider';
 import { parseAmount } from './AddMealModal';
-import AmountInput from './AmountInput';
 import {
   applyLocalComposition,
   composeCompositionResponse,

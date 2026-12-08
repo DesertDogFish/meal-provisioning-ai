@@ -2,6 +2,8 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import { api } from '../api/client';
+
 import RecipeEditorModal from './RecipeEditorModal';
 import { ToastProvider } from './ToastProvider';
 
@@ -17,8 +19,6 @@ vi.mock('../api/client', () => ({
   formatMoney: (v: number) => String(v),
   UNIT_LABELS: { KG: 'кг', L: 'л', PCS: 'шт', PACK: 'уп' },
 }));
-
-import { api } from '../api/client';
 
 const renderEditor = (recipe: any = null, props: Record<string, unknown> = {}) =>
   render(

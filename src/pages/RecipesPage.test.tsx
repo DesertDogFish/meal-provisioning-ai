@@ -4,11 +4,12 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import RecipesPage from './RecipesPage';
-
 import { ToastProvider } from '../components/ToastProvider';
 import { AuthProvider } from '../components/AuthProvider'; // cleanup-п.7: роль из контекста
 import { clearTokens } from '../db/authStorage';
+import { api, getRecipes } from '../api/client';
+
+import RecipesPage from './RecipesPage';
 
 vi.mock('../api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), onSessionLost: vi.fn(() => () => {}) },
@@ -17,8 +18,6 @@ vi.mock('../api/client', () => ({
   formatMoney: (v: number) => String(v),
   UNIT_LABELS: { KG: 'кг', L: 'л', PCS: 'шт', PACK: 'уп' },
 }));
-
-import { api, getRecipes } from '../api/client';
 
 const recipeStub = {
   id: 'r1',

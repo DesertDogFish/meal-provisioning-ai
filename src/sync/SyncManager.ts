@@ -99,8 +99,6 @@ const SYNC_ROUTES: Record<string, Partial<Record<SyncAction, RouteBuilder>>> = {
  *    локальных правок: сервер ещё не знает о правке соседнего приёма, и его
  *    снимок тихо откатил бы её в UI.
  */
-const COMPOSITION_OFFLINE_MARK = '__compositionOffline';
-
 /** Индекс, под которым пометка похода лежит в запомненном снимке состава. */
 export const COMPOSITION_OFFLINE_MEAL = '*';
 
@@ -397,9 +395,6 @@ export class SyncManager {
           // бросает на не-2xx, значит сюда попадаем лишь после 2xx.
           await syncQueue.remove(item.id);
           sent++;
-          if (item.entityType === 'composition') {
-            const tripId = item.entityId.split('/')[0] ?? '';
-          }
         } catch (err) {
           const status = errorStatus(err);
           if (item.entityType === 'composition') {

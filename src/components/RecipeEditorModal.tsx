@@ -5,7 +5,7 @@ import { Plus, Trash2, X } from 'lucide-react';
 import { api } from '../api/client';
 import { validateRecipe } from '../utils/validation';
 import { humanizeFieldError } from '../utils/validationMessages';
-import type { MealType, UnitOfMeasure } from '../types';
+import type { MealType } from '../types';
 
 import InfoTip from './InfoTip';
 import FreeProductCreate, { useProductCategories, normalizeProductName } from './FreeProductCreate';

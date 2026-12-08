@@ -4,12 +4,13 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import TripsPage from './TripsPage';
-
 import { ToastProvider } from '../components/ToastProvider';
 import { AuthProvider } from '../components/AuthProvider';
 import { clearTokens } from '../db/authStorage';
 import { setBought } from '../utils/tripStaging';
+import { api } from '../api/client';
+
+import TripsPage from './TripsPage';
 
 /**
  * План plans/2026-10-31-ux-audit-cleanup-dedup.md (п.8, критерий): «открытие
@@ -22,8 +23,6 @@ import { setBought } from '../utils/tripStaging';
 vi.mock('../api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), onSessionLost: vi.fn(() => () => {}) },
 }));
-
-import { api } from '../api/client';
 
 const tripsFixture = [
   {

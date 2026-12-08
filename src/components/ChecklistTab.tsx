@@ -116,7 +116,7 @@ export function ChecklistTab({
         tone: 'danger',
       });
     // R10: по логу видно, кто и что сделал с чеклистом (и что действие отменили)
-    console.info('[checklist] массовое действие', { on, total, bought: boughtCount, confirmed: ok });
+    console.warn('[checklist] массовое действие', { on, total, bought: boughtCount, confirmed: ok });
     if (ok) onSetAll(on);
   };
 

@@ -7,7 +7,6 @@ import type { FieldError } from '../types/errors';
 
 import { DateRange } from './DateRange';
 // UX-осмотр 31.10 (п.2): ошибки формы — человеческие RU-тексты, без префикса поля
-
 import Modal from './Modal';
 import { Button } from './Button';
 
@@ -59,7 +58,7 @@ export function TripForm({ onSubmit, onCancel, externalErrors = [], submitLabel 
     if (errors.length > 0) {
       // R10: техническая сторона ошибки (поле + rejectedValue) — в лог, пользователю
       // показываем только человеческую копи (humanizeFieldError ниже).
-      console.info('[trip-form] валидация не прошла', errors.map(e => ({ field: e.field, rejectedValue: e.rejectedValue })));
+      console.warn('[trip-form] валидация не прошла', errors.map(e => ({ field: e.field, rejectedValue: e.rejectedValue })));
       setFormErrors(errors);
       return;
     }

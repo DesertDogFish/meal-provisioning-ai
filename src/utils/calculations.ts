@@ -1,4 +1,5 @@
 import { Trip, TripDay, TripMeal, IngredientPrice, ShoppingItem, DayShopping, MenuDay, PersonSummary, TripSummary, UnitOfMeasure, Recipe, RecipeIngredient } from '../types';
+import type { TripManualItem } from '../api/tripManualItems';
 
 import { calculateKcal } from './calc';
 import { formatQty } from './format';
@@ -13,7 +14,6 @@ type RecipeIngredientLike = RecipeIngredient & {
   absolute?: boolean;
   added?: boolean;
 };
-import type { TripManualItem } from '../api/tripManualItems';
 
 /**
  * Release-1.0 (UI-consistency): бэкенд в DTO рецепта отдаёт плоские поля

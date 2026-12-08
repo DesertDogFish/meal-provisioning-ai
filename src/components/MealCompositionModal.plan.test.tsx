@@ -16,10 +16,11 @@ vi.mock('../api/client', () => ({
 }));
 
 import { api, getMealComposition } from '../api/client';
+import type { CompositionResponse } from '../api/client';
+
 import { rememberComposition } from './mealCompositionOffline';
 import MealCompositionModal from './MealCompositionModal';
 import { ToastProvider } from './ToastProvider';
-import type { CompositionResponse } from '../api/client';
 
 const COMPOSITION: CompositionResponse = {
   mealId: 'm1', dayDate: '2026-12-05', mealType: 'LUNCH', people: 4, baseServings: 2,

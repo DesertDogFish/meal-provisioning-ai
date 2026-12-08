@@ -41,16 +41,15 @@ import { api, getMealComposition, putMealComposition } from '../api/client';
 import { db } from '../db/indexedDb';
 import { syncQueue } from '../sync/SyncQueue';
 import { compositionRoutePath } from '../sync/compositionOffline';
+import { cacheTripDetail } from '../offline/tripDetailCache';
+import type { CompositionResponse } from '../api/client';
+
 import { useMealCompositionModal } from './useMealCompositionModal';
 import {
   loadCompositionSnapshot,
   rememberComposition,
-  enqueueCompositionWrite,
-  applyLocalComposition,
   planCostOf,
 } from './mealCompositionOffline';
-import { cacheTripDetail } from '../offline/tripDetailCache';
-import type { CompositionResponse } from '../api/client';
 
 const TRIP = 't1';
 const MEAL = 'm1';

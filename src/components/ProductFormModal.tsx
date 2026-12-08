@@ -3,8 +3,9 @@ import { X } from 'lucide-react';
 
 import { api } from '../api/client';
 import type { ProductNameCheck } from '../api/productTypes';
-import type { UnitOfMeasure, ProductCategory, IngredientPrice } from '../types';
-import { humanizeUnit, recipesWord, productsWord, categoriesWord } from '../utils/text';
+import type { UnitOfMeasure, ProductCategory } from '../types';
+import { humanizeUnit } from '../utils/text';
+import { errorDetail, toApiError } from '../utils/apiError';
 
 import { useToast } from './ToastProvider';
 import Modal from './Modal';
@@ -15,7 +16,6 @@ import { EmisLinkPicker } from './EmisLinkPicker';
 // k274: тот же порог мобилки, что у DatePicker (≤767px) — строка цены в колонку.
 import { useIsMobile } from './FilterSheet';
 import { Button } from './Button';
-import { errorDetail, toApiError } from '../utils/apiError';
 
 export interface ProductFormModalProduct {
   id?: string | number;

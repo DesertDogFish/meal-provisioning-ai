@@ -5,9 +5,12 @@ import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import ProductsPage, { toProductRows } from './ProductsPage';
-
 import { ToastProvider } from '../components/ToastProvider';
+import { api } from '../api/client';
+import { db } from '../db/indexedDb';
+import type { LocalProduct } from '../db/schema';
+
+import ProductsPage, { toProductRows } from './ProductsPage';
 
 /**
  * Задача B (канбан k318, родитель k307 «офлайн на всех экранах»).
@@ -31,10 +34,6 @@ vi.mock('../components/ToastProvider', async () => {
 vi.mock('../api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), onSessionLost: vi.fn(() => () => {}) },
 }));
-
-import { api } from '../api/client';
-import { db } from '../db/indexedDb';
-import type { LocalProduct } from '../db/schema';
 
 const renderPage = () =>
   render(

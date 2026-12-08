@@ -1,5 +1,3 @@
-import type { RecipeIngredient } from '../types';
-
 import { MAX_CHECKLIST_BOUGHT_ITEMS } from './mockTripsShared';
 import { nextSubstitutionSeq, nextRemovedSeq, products, recipes, priceOverrides, shoppingExcluded, checklistBought, substitutions, removedItems, allTripEdits, applyTripEditsToRows, loadClientStage, UNIT_LABELS, editRecipeKey, editIngredientKey, findOwnTrip } from './mockState';
 import { ingredientEditsFor } from './mockTripProgress'; // cleanup-п.8

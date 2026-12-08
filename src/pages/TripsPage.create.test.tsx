@@ -4,11 +4,12 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import TripsPage from './TripsPage';
-
 import { ToastProvider } from '../components/ToastProvider';
 import { AuthProvider } from '../components/AuthProvider';
 import { clearTokens } from '../db/authStorage';
+import { api } from '../api/client';
+
+import TripsPage from './TripsPage';
 
 /**
  * Navigation-п.9: создание похода открывает поход (этап ① «Меню»), а не
@@ -21,8 +22,6 @@ import { clearTokens } from '../db/authStorage';
 vi.mock('../api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), onSessionLost: vi.fn(() => () => {}) },
 }));
-
-import { api } from '../api/client';
 
 function LocationProbe() {
   const loc = useLocation();

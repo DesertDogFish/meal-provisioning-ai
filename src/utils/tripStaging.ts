@@ -9,12 +9,9 @@ import {
 // Чтение идёт из синхронного кэша (чтобы не переписывать 60 вызовов на async),
 // запись — в базу. localStorage в этом пути больше не участвует.
 import {
-  forgetChecklistCache,
-  hydrateChecklist,
   loadActualQtyCached,
   loadBoughtCached,
   replaceActualQtyCached,
-  setActualQtyCached,
   setBoughtCached,
   isDirtyCached,
   setDirtyCached,
@@ -108,9 +105,6 @@ const boughtDirtyMem = new Set<string>();
 // Задача offline-storage-unify (подзадача 7): флаг «не дослано» больше не живёт
 // в localStorage — единственный владелец Dexie (через ChecklistStore/DirtyFlags).
 // В памяти он остаётся, потому что читается синхронно из UI.
-function readBoughtDirtyFlag(tripId: string): boolean {
-  return isDirtyCached(tripId, 'bought');
-}
 function isBoughtDirty(tripId: string): boolean {
   // память — быстрый путь; Dexie-зеркало поднято гидратацией после перезагрузки
   return isDirtyCached(tripId, 'bought');
@@ -257,9 +251,6 @@ const actualQtyDirtyMem = new Set<string>();
 const actualQtyPutQueue = new Map<string, Promise<boolean>>();
 const actualQtyLatestSeq = new Map<string, number>();
 let actualQtySeqCounter = 0;
-function readActualQtyDirtyFlag(tripId: string): boolean {
-  return isDirtyCached(tripId, 'actualQty');
-}
 function isActualQtyDirty(tripId: string): boolean {
   return isDirtyCached(tripId, 'actualQty');
 }

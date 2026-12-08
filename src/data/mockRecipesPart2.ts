@@ -1,4 +1,4 @@
-import { Ingredient, IngredientPrice, Recipe, Trip, User, StagingRecipe, IngredientMapping, ProductCategory } from '../types';
+import type { Recipe } from '../types';
 export const mockRecipesPart2: Recipe[] = [
   {
     id: 'rec33', name: 'Лапша б/п с сыром', mealType: 'LUNCH', category: 'ВТОРОЕ', cookMinutes: 5, baseServings: 1, caloriesPerServing: 350, source: 'MANUAL',

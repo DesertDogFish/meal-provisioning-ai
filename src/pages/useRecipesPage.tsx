@@ -1,27 +1,14 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 
 import { errorDetail } from '../utils/apiError';
 import type { RecipeIngredient, TripSummary } from '../types';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import { PackagePlus, Pencil, Plus, Search, Trash2, Utensils, X } from 'lucide-react';
-import { Flame } from 'lucide-react';
-
 import { MealType } from '../types';
-import { formatAmount } from '../utils/calculations';
-import { humanizeCategory, servingsWord, ingredientsWord, mealTypeLabels, dishesWord, categoriesWord } from '../utils/text';
-import CustomSelect from '../components/CustomSelect'; // Fix-5 (п.19): «Все категории» — как везде
 import { api, getRecipes } from '../api/client';
 import { readLocalRecipes } from '../offline/localCatalog'; // k314: каталог блюд без сети
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7)
-import Modal from '../components/Modal';
-import PageHero from '../components/PageHero'; // BUG-002: hero-шапка страницы
-import RecipeEditorModal from '../components/RecipeEditorModal';
-import FilterSheet from '../components/FilterSheet';
-import BottomSheet from '../components/BottomSheet';
-import { Button } from '../components/Button';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: роль — из контекста
-import PageLoader from '../components/PageLoader';
 export interface Recipe {
   id: string;
   name: string;

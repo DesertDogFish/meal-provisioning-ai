@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 
 import { useToast } from '../components/ToastProvider';

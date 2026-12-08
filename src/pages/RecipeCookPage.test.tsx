@@ -12,7 +12,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { splitSteps, alreadyNumbered } from './RecipeCookPage';
+import RecipeCookPage, { splitSteps, alreadyNumbered } from './RecipeCookPage';
 
 const getRecipe = vi.fn();
 
@@ -31,8 +31,6 @@ vi.mock('../components/ToastProvider', () => {
     useToast: () => ({ showError: stableShowError, showSuccess: stableShowSuccess }),
   };
 });
-
-import RecipeCookPage from './RecipeCookPage';
 
 const MULTILINE = 'Промыть крупу\nЗалить водой\nВарить 20 минут';
 

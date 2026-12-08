@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { ToastProvider } from './ToastProvider';
+import SyncSection from './SyncSection';
 
 const state = { syncing: false, pending: 2, lastRunAt: null as number | null, lastSent: 0, lastFailed: 0 };
 const forceSync = vi.fn();
@@ -19,8 +20,6 @@ vi.mock('../sync/SyncManager', () => ({
 
 let online = true;
 vi.mock('../hooks/useOffline', () => ({ useOffline: () => ({ online, offlineMode: !online }) }));
-
-import SyncSection from './SyncSection';
 
 function renderSection() {
   return render(<ToastProvider><SyncSection /></ToastProvider>);

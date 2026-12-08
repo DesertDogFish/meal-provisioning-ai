@@ -7,6 +7,10 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import { addManualItem, deleteManualItem } from '../api/tripManualItems';
+import type { TripManualItem } from '../api/tripManualItems';
+import { api } from '../api/client';
+
 import ManualItemsModal from './ManualItemsModal';
 import { ToastProvider } from './ToastProvider';
 
@@ -19,10 +23,6 @@ vi.mock('../api/tripManualItems', () => ({
 vi.mock('../api/client', () => ({
   api: { get: vi.fn(), post: vi.fn() },
 }));
-
-import { addManualItem, deleteManualItem } from '../api/tripManualItems';
-import type { TripManualItem } from '../api/tripManualItems';
-import { api } from '../api/client';
 
 const products = [
   { id: 'p1', name: 'Антисептик для рук', unit: 'PCS' as const, category: 'Хозтовары' },

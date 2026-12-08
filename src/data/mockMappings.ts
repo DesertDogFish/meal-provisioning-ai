@@ -1,4 +1,4 @@
-import { Ingredient, IngredientPrice, Recipe, Trip, User, StagingRecipe, IngredientMapping, ProductCategory } from '../types';
+import type { IngredientMapping } from '../types';
 export const mockMappings: IngredientMapping[] = [
   { id: 'map1', externalName: 'buckwheat', source: 'API', internalIngredientId: 'ing1' },
   { id: 'map2', externalName: 'rolled oats', source: 'API', internalIngredientId: 'ing3' },

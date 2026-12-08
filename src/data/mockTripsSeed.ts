@@ -1,4 +1,4 @@
-import { Ingredient, IngredientPrice, Recipe, Trip, User, StagingRecipe, IngredientMapping, ProductCategory } from '../types';
+import type { Trip } from '../types';
 export const mockTrips: Trip[] = [
   {
     id: 'trip1', userId: '2', name: 'Поход на Карельский перешеек', startDate: '2024-07-15', endDate: '2024-07-18',

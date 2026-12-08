@@ -4,6 +4,7 @@ import { CloudOff, Download, RefreshCw, AlertTriangle } from 'lucide-react';
 
 import { getSyncState, onCatalogSyncDone, syncCatalog, type CatalogSyncState } from '../offline/catalogSync';
 import { useOffline } from '../hooks/useOffline';
+
 import { useAuth } from './AuthProvider';
 
 /**

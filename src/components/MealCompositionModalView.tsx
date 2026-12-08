@@ -1,28 +1,18 @@
 // @ts-nocheck
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 // k328 (05.12.2026): MoreVertical — kebab строки (редкие действия), Replace —
 // «Заменить» с текстом на десктопе и иконкой на телефоне, Ban — «Исключить».
 import { Ban, Info, MoreVertical, Replace, Undo2, X } from 'lucide-react'; // Plus удалён: неиспользуемый импорт (lint-error на HEAD)
 
-import type { ProblemDetail } from '../types/errors';
-import {
-  api, getMealComposition, putMealComposition, humanize, packHint, humanizeWeight,
-} from '../api/client';
-import { formatRub, categoryName } from '../utils/format'; // Release-1.0: единый формат чисел
-import type { CompositionItem, CompositionPutRequest, CompositionResponse } from '../api/client';
-import type { Ingredient, MealType, UnitOfMeasure } from '../types';
-import { loadActualPrices, loadBought, loadActualQty, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from '../utils/tripStaging'; // transparency-п.3 + KB-15
-import { pluralize } from '../utils/pluralize';
+import { humanize, packHint, humanizeWeight } from '../api/client';
+import { formatRub } from '../utils/format'; // Release-1.0: единый формат чисел
 
 import Modal from './Modal';
 import { Button } from './Button';
 import RecipeSearchSelect from './RecipeSearchSelect';
 import ProductAddRow from './ProductAddRow';
 import CustomSelect from './CustomSelect'; // Fix-6 (п.1)
-import { useConfirm } from './ConfirmDialog'; // Fix-6 (п.7)
 import { ProblemDetailAlert } from './ProblemDetailAlert';
-import { useToast } from './ToastProvider';
-import { parseAmount } from './AddMealModal';
 import AmountInput from './AmountInput';
 import { useMealCompositionModal, MEAL_TYPE_LABELS, fmtQty, type DraftState } from './useMealCompositionModal';
 
@@ -51,19 +41,13 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
     addAsk,
     addAskCategory,
     addProduct,
-    addQuery,
     addSelected,
-    affectedResetNames,
     applyFreeTextAdd,
     badgeOf,
-    buildPutBody,
     cancelSubst,
     categories,
-    commitAdd,
     commitSubst,
-    drafts,
     effOf,
-    extraRows,
     hasExtras,
     isDirty,
     liveTotals,
@@ -82,7 +66,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
     requestClose,
     resetDrafts,
     resetRow,
-    resolveFreeRows,
     rows,
     save,
     saveProblem,
@@ -93,27 +76,16 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
     setAddAskCategory,
     setAddQuery,
     setAddSelected,
-    setCategories,
-    setDraft,
-    setDrafts,
-    setExtraRows,
-    setLoadError,
-    setLoading,
     setMergeAsk,
-    setProducts,
     setSaveProblem,
-    setSaving,
-    setServer,
     setSubstOpenFor,
     setSubstRatio,
     setSubstTarget,
-    setSubstitutes,
     substOpenFor,
     substRatio,
     substTarget,
     substitutes,
     toggleExclude,
-    confirm,
     confirmDialog,
     isAdmin,
     onEditCatalogRecipe,

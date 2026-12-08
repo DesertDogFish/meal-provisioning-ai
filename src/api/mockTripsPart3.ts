@@ -3,7 +3,7 @@ import type { Trip, TripDay } from '../types';
 import { isoDay, MAX_CHECKLIST_BOUGHT_ITEMS } from './mockTripsShared';
 import { nextRemovedSeq, products, trips, priceOverrides, shoppingExcluded, checklistActualQty, removedItems, users, findOwnTrip } from './mockState';
 import { denormalizeOverrideKey } from './mockTripProgress'; // cleanup-п.8
-import type { MockSubstitution, MockChecklistActualQtyItem, MockChecklistBoughtItem } from './mockState';
+import type { MockSubstitution, MockChecklistActualQtyItem } from './mockState';
 import type { TripsServer } from './mockTrips';
 import { asRouteResult } from './mockTrips';
 

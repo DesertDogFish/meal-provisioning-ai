@@ -5,12 +5,12 @@ import { api, getRecipes, humanize } from '../api/client';
 import { productsWord } from '../utils/text'; // Release-1.0: «4 продукта», не «4 продуктов»
 import type { MealType } from '../types';
 import type { Recipe } from '../types';
+import { errorDetail } from '../utils/apiError';
 
 import RecipeSearchSelect from './RecipeSearchSelect';
 import { Button } from './Button';
 import Modal from './Modal';
 import { useToast } from './ToastProvider';
-import { errorDetail } from '../utils/apiError';
 
 /**
  * FORM-meal-composition-spec §2.1 — Модалка A «Добавить приём пищи» (быстрая).

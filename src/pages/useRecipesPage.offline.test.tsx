@@ -8,7 +8,8 @@ import { ToastProvider } from '../components/ToastProvider';
 import { AuthProvider } from '../components/AuthProvider';
 import { clearTokens } from '../db/authStorage';
 import { db } from '../db/indexedDb';
-import RecipesPage from './RecipesPage';
+import { api, getRecipes } from '../api/client';
+import { readLocalRecipes } from '../offline/localCatalog';
 
 /**
  * Задача k314 (k307 «офлайн на всех экранах»): экран «Блюда» открывается без
@@ -27,8 +28,7 @@ vi.mock('../api/client', () => ({
   UNIT_LABELS: { KG: 'кг', L: 'л', PCS: 'шт', PACK: 'уп' },
 }));
 
-import { api, getRecipes } from '../api/client';
-import { readLocalRecipes } from '../offline/localCatalog';
+import RecipesPage from './RecipesPage';
 
 /** Мок getRecipes: в тестах он настраивается разными способами, тип размыт намеренно. */
 const mockGetRecipes = getRecipes as unknown as { mockRejectedValue: (e: Error) => void };

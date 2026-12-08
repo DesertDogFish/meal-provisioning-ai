@@ -1,4 +1,4 @@
-import { Ingredient, IngredientPrice, Recipe, Trip, User, StagingRecipe, IngredientMapping, ProductCategory } from '../types';
+import type { ProductCategory } from '../types';
 export const mockProductCategories: ProductCategory[] = [
   { id: 'cat1', name: 'Крупы', slug: 'krupy', sortOrder: 1 },
   { id: 'cat2', name: 'Консервы', slug: 'konservy', sortOrder: 2 },

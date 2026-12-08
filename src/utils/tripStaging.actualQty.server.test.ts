@@ -14,6 +14,10 @@ import 'fake-indexeddb/auto';
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import { api } from '../api/client';
+import { forgetChecklistCache, hydrateChecklist, hydrateDirtyFlags, seedChecklistCache } from '../repositories/ChecklistStore';
+import { ChecklistRepository } from '../repositories/ChecklistRepository';
+
 const st = vi.hoisted(() => ({
   /** tripId -> набор [{ingredientId, amount, unit}] «на сервере» */
   server: new Map<string, Array<{ ingredientId: string; amount: number; unit: string }>>(),
@@ -70,12 +74,6 @@ vi.mock('../api/client', () => {
   };
 });
 
-import { api } from '../api/client';
-
-// Задача offline-storage-unify: кэш факта живёт в ChecklistStore, не в localStorage.
-import { forgetChecklistCache, hydrateChecklist, hydrateDirtyFlags, seedChecklistCache } from '../repositories/ChecklistStore';
-import { ChecklistRepository } from '../repositories/ChecklistRepository';
-
 import {
   loadActualQty,
   setActualQty,
@@ -97,8 +95,6 @@ const markDirtyForTest = async (tripId: string) => {
 };
 
 const TRIP = 't1';
-const DIRTY_KEY = `trip-checklist-actualqty-dirty-${TRIP}`;
-const QTY_KEY = `trip-checklist-actualqty-${TRIP}`;
 /**
  * Кэш, оставшийся от другой сессии/устройства (без dirty-флага).
  *
@@ -112,8 +108,6 @@ const seedCache = async (map: Record<string, { amount: number; unit: string }>):
   await hydrateChecklist(TRIP);
   seedChecklistCache(TRIP, new Set(), map);
 };
-/** Старт экрана: состояние поднимается из Dexie в кэш. */
-const hydrate = () => hydrateChecklist(TRIP);
 const putItems = () => st.putCalls.map(call => call.map(it => `${it.ingredientId}=${it.amount}${it.unit}`));
 
 beforeEach(() => {

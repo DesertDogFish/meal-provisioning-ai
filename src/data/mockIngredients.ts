@@ -1,4 +1,4 @@
-import { Ingredient, IngredientPrice, Recipe, Trip, User, StagingRecipe, IngredientMapping, ProductCategory } from '../types';
+import type { Ingredient } from '../types';
 export const mockIngredients: Ingredient[] = [
   // emisCode — софт-привязка к позиции локального справочника ЕМИСС (V26/V28);
   // ing14/ing15 намеренно без привязки (NOT_LINKED), ing17 — позиция без цен (NO_DATA).

@@ -12,18 +12,17 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import TripsPage from './TripsPage';
 import { ChecklistRepository } from '../repositories/ChecklistRepository';
 import { forgetChecklistCache } from '../repositories/ChecklistStore';
-
 import { ToastProvider } from '../components/ToastProvider';
 import { AuthProvider } from '../components/AuthProvider';
+import { api } from '../api/client';
+
+import TripsPage from './TripsPage';
 
 vi.mock('../api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), onSessionLost: vi.fn(() => () => {}) },
 }));
-
-import { api } from '../api/client';
 
 const tripsFixture = [{
   id: 't1', userId: '1', name: 'Поход один', startDate: '2026-07-01', endDate: '2026-07-03',

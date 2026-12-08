@@ -1,4 +1,4 @@
-import { Ingredient, IngredientPrice, Recipe, Trip, User, StagingRecipe, IngredientMapping, ProductCategory } from '../types';
+import type { IngredientPrice } from '../types';
 export const mockPrices: IngredientPrice[] = [
   { id: 'p1', ingredientId: 'ing1', pricePerUnit: 120, currency: 'RUB', effectiveFrom: '2024-01-01' },
   { id: 'p2', ingredientId: 'ing2', pricePerUnit: 100, currency: 'RUB', effectiveFrom: '2024-01-01' },
