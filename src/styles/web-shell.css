@@ -901,3 +901,15 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .m-trip .m-topbar .ico { border-radius: 12px; border: 1px solid rgba(255,255,255,.22); background: rgba(8,18,26,.34); padding: 0; }
 .m-trip .add-row { padding: 0; border-radius: 12px; }
 .m-trip .add-product { width: 167px; height: 46px; border-radius: 12px; border-color: var(--line); }
+
+.m-trip .m-meal { display: grid; grid-template-columns: 64px minmax(0,1fr) 44px; align-items: center; gap: 8px; min-height: 68px; height: 68px; padding: 10px 6px 10px 12px; border-bottom: 1px solid var(--line); background: transparent; text-align: left; cursor: pointer; }
+.m-trip .m-meal:last-of-type { border-bottom: 0; }
+.m-trip .meal-del { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--text-3); }
+.m-trip .meal-del:hover { background: var(--bg-2); color: var(--danger); }
+.m-trip .add-product { width: 167px; height: 46px; min-height: 46px; border-radius: 12px; border: 1px solid var(--line); padding: 0; font: 600 13px/1 var(--font-body); }
+
+.m-trip .meal { display: grid; grid-template-columns: 64px minmax(0,1fr) 44px; align-items: center; gap: 8px; width: 100%; min-height: 68px; height: 68px; padding: 10px 6px 10px 12px; border-bottom: 1px solid var(--line); background: transparent; text-align: left; cursor: pointer; }
+.m-trip .meal .meal-body { min-width: 0; }
+.m-trip .meal .meal-type { font-size: 12px; font-weight: 600; color: var(--text-3); }
+.m-trip .meal .meal-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-trip .m-topbar .ico { padding: 1px 6px; }

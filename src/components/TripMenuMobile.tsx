@@ -1,4 +1,4 @@
-import { ChevronLeft, MoreVertical, Plus } from 'lucide-react';
+import { ChevronLeft, MoreVertical, Plus, Trash2 } from 'lucide-react';
 
 import type { MenuDay } from '../types';
 import type { Trip } from '../types/tripDetail';
@@ -61,14 +61,20 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
               </div>
 
               <div className="m-meals">
-                {day.meals.map((meal, mi) => (
-                  <button key={mi} type="button" className="meal meal--row" data-testid="m-meal-row"
-                    onClick={() => { const tm = tripDay.meals?.[mi]; if (tm) onOpenComposition(String(tripDay.id), String(tm.id)); }}>
-                    <span className="meal-type">{mealTypeLabels[meal.mealType]}</span>
-                    <span className="meal-name">{meal.recipeName}</span>
-                    <span className="meal-arrow" aria-hidden>›</span>
-                  </button>
-                ))}
+                {day.meals.map((meal, mi) => {
+                  const tm = tripDay.meals?.[mi];
+                  return (
+                    <div key={mi} className="meal meal--row" data-testid="m-meal-row" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && tm) onOpenComposition(String(tripDay.id), String(tm.id)); }}
+                      onClick={() => { if (tm) onOpenComposition(String(tripDay.id), String(tm.id)); }}>
+                      <div className="meal-type">{mealTypeLabels[meal.mealType]}</div>
+                      <div className="meal-body"><div className="meal-name">{meal.recipeName}</div></div>
+                      <button type="button" className="meal-del" aria-label={`Убрать ${meal.recipeName}`}
+                        onClick={(e) => { e.stopPropagation(); if (tm) onDeleteMeal(String(tripDay.id), String(tm.id), meal.recipeName, tripDay.dayDate); }}>
+                        <Trash2 size={16} aria-hidden />
+                      </button>
+                    </div>
+                  );
+                })}
                 {manual.map(mi => (
                   <div className="meal meal--row" key={mi.id}>
                     <span className="meal-type">Продукт</span>
@@ -90,7 +96,6 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
                 </div>
                 <button type="button" className="add-product" onClick={() => onAddDayProduct(String(tripDay.id), caption)}>Добавить продукт</button>
               </div>
-              <span hidden onClick={() => onDeleteMeal(String(tripDay.id), '', '', '')} />
             </div>
           );
         })}
