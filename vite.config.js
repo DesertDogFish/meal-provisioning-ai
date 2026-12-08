@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 
 import { writePrecacheManifest } from "./src/pwa/precacheManifest.js";
+import { CSP_CONNECT_SRC_PLACEHOLDER, cspConnectSrcFromEnv } from "./scripts/csp-shared.mjs";
 
 /**
  * Fix-10 (п.4): index.html ссылается на /provisions/design-pack/tokens.css —
@@ -187,30 +188,34 @@ function pwaAssets() {
 }
 
 /**
- * Fix 04.12.2026 (карточка «вход на устройстве»): CSP в index.html держал
- * жёсткий `connect-src 'self' https://meal-provisioning-ai.onrender.com`.
- * При сборке под локальный стенд (`VITE_API_URL=http://10.0.2.2:3000/api/v1`,
- * адрес хоста из эмулятора) запросы к API блокировались CSP, и вход на
- * устройстве не работал вовсе. Плагин подставляет origin из VITE_API_URL в
- * connect-src, поэтому CSP всегда пускает тот API, что реально вшит в бандл.
+ * k761: единый источник `connect-src`. index.html содержит плейсхолдер
+ * __CSP_CONNECT_SRC__; при dev/сборке он заменяется значением CSP_CONNECT_SRC
+ * (по умолчанию — прод-дефолт Render/Vercel из scripts/csp-shared.mjs).
+ *
+ * Fix 04.12.2026 (вход на устройстве): если VITE_API_URL — абсолютный URL
+ * (локальный стенд/эмулятор), его origin дописывается в connect-src, иначе
+ * запросы к API блокируются CSP.
  */
-function cspApiOrigin() {
+function cspConnectSrc() {
   return {
-    name: "csp-api-origin",
+    name: "csp-connect-src",
     transformIndexHtml(html) {
+      let out = html.replaceAll(CSP_CONNECT_SRC_PLACEHOLDER, cspConnectSrcFromEnv());
       const apiUrl = process.env.VITE_API_URL;
-      if (!apiUrl || !/^https?:\/\//.test(apiUrl)) return html;
-      const origin = new URL(apiUrl).origin;
-      return html.replace(
-        /(connect-src 'self')([^;]*)/,
-        (match, head, tail) => (match.includes(origin) ? match : `${head} ${origin}${tail}`),
-      );
+      if (apiUrl && /^https?:\/\//.test(apiUrl)) {
+        const origin = new URL(apiUrl).origin;
+        out = out.replace(
+          /(connect-src [^;]*)/,
+          (match) => (match.includes(origin) ? match : `${match} ${origin}`),
+        );
+      }
+      return out;
     },
   };
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), copyDesignPackAssets(), pwaAssets(), cspApiOrigin(), visualizer({ filename: "dist/stats.html", open: false, gzipSize: true, brotliSize: true })],
+  plugins: [react(), tailwindcss(), copyDesignPackAssets(), pwaAssets(), cspConnectSrc(), visualizer({ filename: "dist/stats.html", open: false, gzipSize: true, brotliSize: true })],
   build: {
     rollupOptions: {
       output: {

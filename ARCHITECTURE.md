@@ -854,6 +854,15 @@ PUT /api/v1/trips/{tripId}/checklist-actual-qty body {items:[{ingredientId, amou
   location nginx (вложенный location НЕ наследует server-`add_header`), и в `vercel.json`
   (+ HSTS); `Referrer-Policy: strict-origin-when-cross-origin`; fail-fast `POSTGRES_PASSWORD`
   в compose (`${POSTGRES_PASSWORD:?…}`).
+- **CSP `connect-src` (k761):** единый параметр `CSP_CONNECT_SRC`; дефолт —
+  `'self' https://meal-provisioning-ai.onrender.com` (Render/Vercel и APK web-профиль).
+  `index.html` содержит плейсхолдер `__CSP_CONNECT_SRC__` (Vite-трансформ в `vite.config.js`),
+  `nginx.conf` — envsubst-шаблон (подстановка при старте контейнера), `vercel.json` — явный
+  прод-профиль. Для self-hosted/docker: `CSP_CONNECT_SRC="'self'"` — одно значение на сборку
+  и запуск (compose передаёт его и в build args, и в environment). Согласованность таргетов,
+  совпадение дефолтов Vite/Docker и отсутствие захардкоженного origin проверяет
+  `npm run check:csp`. Мобильный `pull-web.ps1` (репозиторий `../meal-provisioning-mobile`,
+  не менялся) по-прежнему дописывает свой API-origin в скопированный `dist/index.html`.
 - **Открытый риск (зафиксирован):** refresh-токен в localStorage (XSS); перевод в httpOnly-cookie
   — открытая задача (`tasks/docker-nginx-hardening.md`, смежно с nginx XFF/limit_req).
 

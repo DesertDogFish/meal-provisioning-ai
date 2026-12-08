@@ -9,15 +9,28 @@ COPY . .
 # передаём их как build-args, а не runtime-env
 ARG VITE_API_URL=/api/v1
 ARG VITE_API_MODE=real
+# k761: CSP connect-src — единый параметр сборки/запуска. Дефолт — Render/Vercel.
+ARG CSP_CONNECT_SRC="'self' https://meal-provisioning-ai.onrender.com"
 ENV VITE_API_URL=$VITE_API_URL
 ENV VITE_API_MODE=$VITE_API_MODE
+ENV CSP_CONNECT_SRC=$CSP_CONNECT_SRC
 
 RUN npm run build
 
 # Runtime stage
 FROM nginxinc/nginx-unprivileged:alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 COPY --from=build /app/dist /usr/share/nginx/html
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# k761: nginx.conf — envsubst-шаблон, подстановка при сборке: CSP-заголовок
+# обязан совпадать с meta в index.html, собранным с тем же build-arg. Runtime-
+# шаблоны не используем: фронт-контейнер запускается с read_only rootfs.
+ARG CSP_CONNECT_SRC="'self' https://meal-provisioning-ai.onrender.com"
+# База nginx-unprivileged запускается от uid 101; на этапе сборки нужен root,
+# чтобы записать /etc/nginx/conf.d/default.conf. Runtime снова nginx.
+USER root
+COPY nginx.conf /tmp/nginx.conf
+RUN envsubst '${CSP_CONNECT_SRC}' < /tmp/nginx.conf > /etc/nginx/conf.d/default.conf \
+    && rm /tmp/nginx.conf
+USER nginx
 EXPOSE 8080
 # BL-50: healthcheck
 HEALTHCHECK --interval=10s --timeout=5s --retries=3 CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:8080/ || exit 1

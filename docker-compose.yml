@@ -108,6 +108,9 @@ services:
       args:
         - VITE_API_URL=/api/v1
         - VITE_API_MODE=real
+        # k761: CSP connect-src; дефолт — Render/Vercel, для self-hosted можно
+        # задать CSP_CONNECT_SRC="'self'" (одно значение на build и runtime).
+        - "CSP_CONNECT_SRC=${CSP_CONNECT_SRC:-'self' https://meal-provisioning-ai.onrender.com}"
     container_name: provision-frontend
     restart: unless-stopped
     security_opt:
