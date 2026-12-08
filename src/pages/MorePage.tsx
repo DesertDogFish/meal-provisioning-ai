@@ -9,6 +9,7 @@ import { getResolutionReport } from '../api/resolution';
 import { syncManager, type SyncState } from '../sync/SyncManager';
 
 import './MorePage.css';
+import '../styles/m-more.css';
 
 /**
  * k870: мобильный экран «Ещё» (m-more.html) — сервис и аккаунт.
