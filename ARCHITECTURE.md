@@ -636,6 +636,8 @@ GET  /api/v1/trips/{id}/recipes           trip-scoped копии блюд
 GET  /api/v1/trips/{id}/prices            trip-scoped срезы цен (fallback: глобальные)
 GET  /api/v1/prices                       глобальные latest-срезы
 GET  /api/v1/trips/{id}/summary/{menu|shopping|shopping/by-days|person}
+                                          закупка (k706): estimated / estimatedTotal /
+                                          avgUnitPrice — оценка по средней последних цен
 GET/PUT /api/v1/trips/{id}/meals/{mealId}/composition     состав приёма (batch-диф)
 GET/POST /api/v1/trips/{id}/manual-items, DELETE .../{itemId}
                                           ручные позиции; DTO {id, tripId, dayId|null,

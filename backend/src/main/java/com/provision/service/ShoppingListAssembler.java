@@ -29,7 +29,11 @@ final class ShoppingListAssembler {
         BigDecimal totalActualCost,
         int overriddenCount,
         boolean hasMissingPrices,
-        List<String> missingIngredients) {}
+        List<String> missingIngredients,
+        /** k706: плановая сумма + оценки по средней (целые рубли). */
+        BigDecimal estimatedTotal,
+        /** k706: в сумме есть приблизительные позиции (UI рисует «≈»). */
+        boolean estimated) {}
 
     static PackCalculation calculatePacks(Ingredient ingredient, BigDecimal totalAmount) {
         BigDecimal packSize = ingredient.getPackSize();
@@ -54,15 +58,29 @@ final class ShoppingListAssembler {
                         .multiply(BigDecimal.valueOf(100)));
     }
 
+    /** Совместимость: без карты средних (k706) — оценок нет. */
     static OverallResult assembleOverall(
         Map<Long, ShoppingAggregation> aggregation,
         Map<LocalDate, Map<Long, ShoppingAggregation>> perDayAggregation,
         Map<Long, BigDecimal> overrides,
         Map<Long, IngredientPrice> plannedPricesByIngredient,
         Map<Long, List<IngredientPrice>> overallPriceSeries) {
+        return assembleOverall(aggregation, perDayAggregation, overrides,
+                plannedPricesByIngredient, overallPriceSeries, Map.of());
+    }
+
+    static OverallResult assembleOverall(
+        Map<Long, ShoppingAggregation> aggregation,
+        Map<LocalDate, Map<Long, ShoppingAggregation>> perDayAggregation,
+        Map<Long, BigDecimal> overrides,
+        Map<Long, IngredientPrice> plannedPricesByIngredient,
+        Map<Long, List<IngredientPrice>> overallPriceSeries,
+        Map<Long, BigDecimal> avgUnitPrices) {
         List<ShoppingItemResponse> items = new ArrayList<>();
         BigDecimal totalPlannedCost = BigDecimal.ZERO;
         BigDecimal totalActualCost = BigDecimal.ZERO;
+        // k706: оценки по средней — отдельно от точной плановой суммы.
+        BigDecimal totalEstimatedCost = BigDecimal.ZERO;
         boolean hasMissingPrices = false;
         List<String> missingIngredients = new ArrayList<>();
         int overriddenCount = 0;
@@ -118,15 +136,42 @@ final class ShoppingListAssembler {
             if (itemHasActualPrice) totalActualCost = totalActualCost.add(actualCost);
             if (overridden) overriddenCount++;
 
+            // k706: позиции без каталоговой цены и без введённого факта оцениваем по
+            // средней из последних цен. Точные поля (plannedCost/actualCost) не меняем —
+            // оценка живёт в отдельном поле и в estimatedTotal.
+            BigDecimal avgUnitPrice = avgUnitPrices.get(ingredientId);
+            boolean itemEstimated = false;
+            if (!itemHasPlannedPrice && overridePrice == null && avgUnitPrice != null) {
+                itemEstimated = true;
+                totalEstimatedCost = totalEstimatedCost.add(
+                        ShoppingRounding.scaleMoney(totalAmount.multiply(avgUnitPrice)));
+            }
+
             PackCalculation packs = calculatePacks(aggProto.ingredient(), totalAmount);
             items.add(new ShoppingItemResponse(
                     ingredientId, aggProto.ingredient().getName(), aggProto.ingredient().getUnit(),
                     totalAmount, plannedUnitPrice, actualUnitPrice, plannedCost, actualCost, overridden,
                     itemHasPlannedPrice, packs.packSize(), packs.packsToBuy(), packs.buyAmount(),
-                    packs.leftoverAmount(), substitutedFromName));
+                    packs.leftoverAmount(), substitutedFromName, avgUnitPrice, itemEstimated));
         }
 
-        return new OverallResult(items, totalPlannedCost, totalActualCost, overriddenCount, hasMissingPrices, missingIngredients);
+        return new OverallResult(items, totalPlannedCost, totalActualCost, overriddenCount,
+                hasMissingPrices, missingIngredients,
+                ShoppingRounding.roundToRub(totalPlannedCost.add(totalEstimatedCost)),
+                hasMissingPrices);
+    }
+
+    /** Совместимость: без карты средних (k706) — оценок в днях нет. */
+    static List<DayShoppingResponse> assembleByDays(
+        Trip trip,
+        TripCalculationContext ctx,
+        TripIngredientEditService tripIngredientEditService,
+        TripIngredientEditService.TripEditBundle edits,
+        Map<Long, BigDecimal> overrides,
+        Map<Long, IngredientPrice> basePrices,
+        Map<Long, List<IngredientPrice>> priceSeries) {
+        return assembleByDays(trip, ctx, tripIngredientEditService, edits, overrides,
+                basePrices, priceSeries, Map.of());
     }
 
     static List<DayShoppingResponse> assembleByDays(
@@ -136,11 +181,14 @@ final class ShoppingListAssembler {
         TripIngredientEditService.TripEditBundle edits,
         Map<Long, BigDecimal> overrides,
         Map<Long, IngredientPrice> basePrices,
-        Map<Long, List<IngredientPrice>> priceSeries) {
+        Map<Long, List<IngredientPrice>> priceSeries,
+        Map<Long, BigDecimal> avgUnitPrices) {
         return trip.getDays().stream().map(day -> {
             Map<Long, ShoppingAggregation> dayAggregation = new LinkedHashMap<>();
             BigDecimal dayPlannedCost = BigDecimal.ZERO;
             BigDecimal dayActualCost = BigDecimal.ZERO;
+            // k706: оценки по средней в сумме дня.
+            BigDecimal dayEstimatedCost = BigDecimal.ZERO;
             boolean dayHasMissingPrices = false;
             LocalDate dayDate = day.getDayDate();
 
@@ -185,16 +233,39 @@ final class ShoppingListAssembler {
                     actualCost = ShoppingRounding.scaleMoney(agg.totalAmount().multiply(actualUnitPrice));
                     dayActualCost = dayActualCost.add(actualCost);
                 }
+                // k706: день без цены — оцениваем по средней (как в общем списке).
+                BigDecimal avgUnitPrice = avgUnitPrices.get(ingredientId);
+                boolean itemEstimated = false;
+                if (!hasPlannedPrice && overridePrice == null && avgUnitPrice != null) {
+                    itemEstimated = true;
+                    dayEstimatedCost = dayEstimatedCost.add(
+                            ShoppingRounding.scaleMoney(agg.totalAmount().multiply(avgUnitPrice)));
+                }
                 PackCalculation packs = calculatePacks(agg.ingredient(), agg.totalAmount());
                 dayItems.add(new ShoppingItemResponse(ingredientId, agg.ingredient().getName(), agg.ingredient().getUnit(),
                         agg.totalAmount(), plannedUnitPrice, actualUnitPrice, plannedCost, actualCost, overridden,
                         hasPlannedPrice, packs.packSize(), packs.packsToBuy(), packs.buyAmount(), packs.leftoverAmount(),
-                        agg.substitutedFromName));
+                        agg.substitutedFromName, avgUnitPrice, itemEstimated));
             }
             return new DayShoppingResponse(day.getDayDate().toString(), dayItems,
                     ShoppingRounding.roundToRub(dayPlannedCost), ShoppingRounding.roundToRub(dayActualCost),
-                    dayHasMissingPrices);
+                    dayHasMissingPrices, dayHasMissingPrices,
+                    ShoppingRounding.roundToRub(dayPlannedCost.add(dayEstimatedCost)));
         }).toList();
+    }
+
+    /** Совместимость: прежняя форма без k706-полей. */
+    static ShoppingListResponse assembleShoppingList(
+        List<ShoppingItemResponse> items,
+        BigDecimal totalPlannedCost,
+        BigDecimal totalActualCost,
+        BigDecimal deltaPercent,
+        int overriddenCount,
+        boolean hasMissingPrices,
+        List<String> missingIngredients) {
+        return assembleShoppingList(items, totalPlannedCost, totalActualCost, deltaPercent,
+                overriddenCount, hasMissingPrices, missingIngredients,
+                hasMissingPrices, totalPlannedCost);
     }
 
     static ShoppingListResponse assembleShoppingList(
@@ -204,11 +275,25 @@ final class ShoppingListAssembler {
         BigDecimal deltaPercent,
         int overriddenCount,
         boolean hasMissingPrices,
-        List<String> missingIngredients) {
+        List<String> missingIngredients,
+        boolean estimated,
+        BigDecimal estimatedTotal) {
         // Итоговые суммы на уровне API округляются до целых рублей (Фаза 14).
         return new ShoppingListResponse(items, ShoppingRounding.roundToRub(totalPlannedCost),
                 ShoppingRounding.roundToRub(totalActualCost), deltaPercent,
-                overriddenCount, hasMissingPrices, missingIngredients);
+                overriddenCount, hasMissingPrices, missingIngredients,
+                estimated, ShoppingRounding.roundToRub(estimatedTotal));
+    }
+
+    /** Совместимость: прежняя форма без k706-полей. */
+    static DayShoppingResponse assembleDay(
+        LocalDate dayDate,
+        List<ShoppingItemResponse> items,
+        BigDecimal dayPlannedCost,
+        BigDecimal dayActualCost,
+        boolean hasMissingPrices) {
+        return assembleDay(dayDate, items, dayPlannedCost, dayActualCost, hasMissingPrices,
+                dayPlannedCost);
     }
 
     static DayShoppingResponse assembleDay(
@@ -216,8 +301,11 @@ final class ShoppingListAssembler {
         List<ShoppingItemResponse> items,
         BigDecimal dayPlannedCost,
         BigDecimal dayActualCost,
-        boolean hasMissingPrices) {
-        return new DayShoppingResponse(dayDate.toString(), items, ShoppingRounding.roundToRub(dayPlannedCost), ShoppingRounding.roundToRub(dayActualCost), hasMissingPrices);
+        boolean hasMissingPrices,
+        BigDecimal estimatedTotal) {
+        return new DayShoppingResponse(dayDate.toString(), items, ShoppingRounding.roundToRub(dayPlannedCost),
+                ShoppingRounding.roundToRub(dayActualCost), hasMissingPrices, hasMissingPrices,
+                ShoppingRounding.roundToRub(estimatedTotal));
     }
 
     // helper duplicated (package-private) for assembler internal use

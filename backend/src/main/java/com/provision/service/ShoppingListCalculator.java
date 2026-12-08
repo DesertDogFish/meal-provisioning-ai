@@ -46,6 +46,13 @@ public final class ShoppingListCalculator {
     private final TripIngredientEditService tripIngredientEditService;
 
     /**
+     * k706: сколько последних срезов цен усредняем для оценки позиции без цены.
+     * Три — компромисс: один срез может быть выбросом (акция/ошибка), а длинная
+     * история тянет цену к устаревшей.
+     */
+    private static final int AVG_PRICE_WINDOW = 3;
+
+    /**
      * P1-1: предзагруженные на весь список походов данные. `null`-поля означают
      * «грузить как обычно» — одиночный расчёт ведёт себя ровно как раньше.
      */
@@ -176,14 +183,21 @@ public final class ShoppingListCalculator {
             }
         }
 
+        // k706: средняя цена по последним срезам — ТОЛЬКО для позиций без каталоговой
+        // цены и без введённого факта (введённая цена всегда точнее средней).
+        Map<Long, BigDecimal> avgUnitPrices = loadAverageUnitPrices(
+                aggregation.keySet(), overrides, plannedPricesByIngredient, batch);
+
         ShoppingListAssembler.OverallResult overall = ShoppingListAssembler.assembleOverall(
-                aggregation, perDayAggregation, overrides, plannedPricesByIngredient, overallPriceSeries);
+                aggregation, perDayAggregation, overrides, plannedPricesByIngredient, overallPriceSeries,
+                avgUnitPrices);
 
         BigDecimal deltaPercent = ShoppingListAssembler.calculateDeltaPercent(overall.totalPlannedCost(), overall.totalActualCost());
 
         ShoppingListResponse shoppingList = ShoppingListAssembler.assembleShoppingList(
                 overall.items(), overall.totalPlannedCost(), overall.totalActualCost(), deltaPercent,
-                overall.overriddenCount(), overall.hasMissingPrices(), overall.missingIngredients());
+                overall.overriddenCount(), overall.hasMissingPrices(), overall.missingIngredients(),
+                overall.estimated(), overall.estimatedTotal());
 
         Set<Long> allIngredientIds = new HashSet<>();
         for (Recipe r : ctx.recipesById().values()) {
@@ -206,7 +220,8 @@ public final class ShoppingListCalculator {
         }
 
         List<DayShoppingResponse> byDays = ShoppingListAssembler.assembleByDays(
-                trip, ctx, tripIngredientEditService, edits, overrides, basePrices, priceSeries);
+                trip, ctx, tripIngredientEditService, edits, overrides, basePrices, priceSeries,
+                avgUnitPrices);
 
         return new SummaryService.ShoppingComputation(shoppingList, byDays, totalPersonMeals, totalCalories);
     }
@@ -240,6 +255,52 @@ public final class ShoppingListCalculator {
             result.putIfAbsent(p.getIngredient().getId(), p);
         }
         return result;
+    }
+
+    /**
+     * k706: средняя цена за единицу по последним {@value #AVG_PRICE_WINDOW} срезам
+     * {@code ingredient_prices}. Считается только для позиций БЕЗ каталоговой цены и
+     * БЕЗ введённого факта (override) — они точные. Нет истории — позиции нет в карте
+     * (оценивать нечем, сумма остаётся неполной, как раньше).
+     *
+     * <p>Округление — до минорной единицы валюты (2 знака), как у цен в API.</p>
+     */
+    private Map<Long, BigDecimal> loadAverageUnitPrices(Collection<Long> ingredientIds,
+                                                        Map<Long, BigDecimal> overrides,
+                                                        Map<Long, IngredientPrice> plannedPrices,
+                                                        BatchCalcData batch) {
+        if (ingredientIds == null || ingredientIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> unpriced = new HashSet<>();
+        for (Long id : ingredientIds) {
+            if (!plannedPrices.containsKey(id) && !overrides.containsKey(id)) {
+                unpriced.add(id);
+            }
+        }
+        if (unpriced.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<IngredientPrice>> seriesById = new HashMap<>();
+        for (IngredientPrice price : loadPriceSeries(unpriced, batch)) {
+            seriesById.computeIfAbsent(price.getIngredient().getId(), k -> new ArrayList<>())
+                    .add(price);
+        }
+        Map<Long, BigDecimal> avgByIngredient = new HashMap<>();
+        for (Map.Entry<Long, List<IngredientPrice>> entry : seriesById.entrySet()) {
+            // loadPriceSeries отдаёт DESC по effectiveFrom: первые N — самые свежие.
+            List<IngredientPrice> series = entry.getValue();
+            int window = Math.min(AVG_PRICE_WINDOW, series.size());
+            BigDecimal sum = BigDecimal.ZERO;
+            for (int i = 0; i < window; i++) {
+                sum = sum.add(series.get(i).getPricePerUnit());
+            }
+            if (window > 0) {
+                avgByIngredient.put(entry.getKey(),
+                        ShoppingRounding.divideMoney(sum, BigDecimal.valueOf(window)));
+            }
+        }
+        return avgByIngredient;
     }
 
     /** Ценовой ряд на набор ингредиентов: из предзагрузки или из БД. */
