@@ -44,6 +44,8 @@ export interface TripBundle {
   /** k332: бандл поднят из локального кэша (сервер не ответил) — UI не показывает
    * ошибку. undefined — данные свежие с сервера. */
   fromCache?: boolean;
+  /** k706: серверная оценка итога, если часть цен не введена. */
+  shoppingEstimate?: { estimated: boolean; estimatedTotal: number };
 }
 
 export interface LoadTripOptions {
@@ -77,7 +79,7 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
   }
   // k332: опциональные запросы — тоже по таймауту (withSoftTimeout гасит и
   // ошибку, и повисание → пусто/дефолт, как раньше делал .catch).
-  const [recipes, prices, tripRecipes, tripEdits, manualItems, productsData, serverOvs] = await Promise.all([
+  const [recipes, prices, tripRecipes, tripEdits, manualItems, productsData, serverOvs, shoppingSummary] = await Promise.all([
     withSoftTimeout(getRecipes(), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? [] as Recipe[]),
     // V20: цены КОНКРЕТНОГО похода (trip-scoped копии продуктов)
     withSoftTimeout(api.get<Price[]>(`/trips/${tripId}/prices`), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? [] as Price[]),
@@ -97,6 +99,11 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
       api.get<Array<{ ingredientId: string; actualPrice: number }>>(`/trips/${tripId}/price-overrides`),
       TRIP_LOAD_TIMEOUT_MS,
     ).then(v => v ?? [] as Array<{ ingredientId: string; actualPrice: number }>),
+    // k706: estimated/estimatedTotal — только для «≈», точные суммы не меняются.
+    withSoftTimeout(
+      api.get<{ estimated?: boolean; estimatedTotal?: number }>(`/trips/${tripId}/summary/shopping`),
+      TRIP_LOAD_TIMEOUT_MS,
+    ).then(v => v ?? null),
   ]);
 
   const prodList: Ingredient[] = Array.isArray(productsData)
@@ -107,7 +114,10 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
     (serverOvs || []).map(o => [String(o.ingredientId), { price: o.actualPrice, total: 0 } as ActualPriceDraft]),
   );
 
-  const bundle: TripBundle = { trip, recipes, tripRecipes, prices, tripEdits, manualItems, products, serverOverrides };
+  const shoppingEstimate = shoppingSummary && shoppingSummary.estimated === true
+    ? { estimated: true, estimatedTotal: Number(shoppingSummary.estimatedTotal ?? 0) }
+    : undefined;
+  const bundle: TripBundle = { trip, recipes, tripRecipes, prices, tripEdits, manualItems, products, serverOverrides, shoppingEstimate };
   // k332: последний успешный бандл — фолбэк для офлайна (никогда не бросает).
   cacheTripDetail(String(tripId), bundle);
   return bundle;
@@ -157,6 +167,7 @@ export async function bundleToViewInput(
     shoppingExcluded: excluded,
     checklistBought: loadBought(key),
     sortSpec: { field: 'ingredientName', dir: 'asc' },
+    shoppingEstimate: b.shoppingEstimate,
   };
 }
 

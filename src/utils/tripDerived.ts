@@ -55,6 +55,8 @@ export interface TripViewInput {
   checklistBought: Set<string>;
   /** U26: сортировка таблицы «Закупка на поход» */
   sortSpec: { field: ShoppingSortField; dir: SortDir };
+  /** k706: серверная оценка, если часть цен не введена (estimatedTotal). */
+  shoppingEstimate?: { estimated: boolean; estimatedTotal: number };
 }
 
 /**
@@ -81,6 +83,7 @@ export function deriveTripView(input: TripViewInput) {
   const {
     trip, recipes, tripRecipes, recipesMap, tripEdits, prices, manualItems,
     products, draftOverrides, shoppingExcluded, checklistBought, sortSpec,
+    shoppingEstimate,
   } = input;
 
   // Фаза 13 (п.6): фактические цены и исключения применяются поверх базового
@@ -277,6 +280,8 @@ export function deriveTripView(input: TripViewInput) {
     dayShopping,
     realPeople,
     tripSummary,
+    /** k706: «≈» — сумма примерная, часть цен не введена. */
+    shoppingEstimate: shoppingEstimate ?? { estimated: false, estimatedTotal: totalCostFinal },
     sortedShopping,
     productInfo,
     manualProductOptions,

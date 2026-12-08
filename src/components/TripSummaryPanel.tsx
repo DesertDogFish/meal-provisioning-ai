@@ -44,6 +44,9 @@ export interface TripSummaryPanelProps {
   /** мобильный воркфлоу: текущий этап и статусы этапов для мини-степпера */
   stage?: StageId;
   done?: Record<StageId, boolean>;
+  /** k706: сумма примерная — часть цен не введена. */
+  estimated?: boolean;
+  estimatedTotal?: number;
   /**
    * transparency-п.2 (решение владельца 31.10 — «кликабельные чипы»): чипы
    * готовности = переключение этапа. С колбэком чип становится кнопкой;
@@ -56,7 +59,7 @@ export interface TripSummaryPanelProps {
 
 export function TripSummaryPanel({
   trip, tripSummary, realPeople, readiness, boughtInList, checklistTotal, factCount, factsTotal,
-  stage, done, onStage, onOpenReport,
+  stage, done, onStage, onOpenReport, estimated, estimatedTotal,
 }: TripSummaryPanelProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   // Владелец 07.11.2026: липкий поиск в чеках должен вставать ровно под полосой —
@@ -73,6 +76,9 @@ export function TripSummaryPanel({
   }, []);
   const days = trip.days?.length || 0;
   const meals = trip.days?.reduce((a, d) => a + (d.meals?.length || 0), 0) || 0;
+  // k706: при неполных ценах показываем серверную оценку с «≈», точные суммы не трогаем.
+  const costValue = estimated ? estimatedTotal ?? tripSummary.totalCost : tripSummary.totalCost;
+  const costLabel = estimated ? `≈ ${formatRub(costValue)}` : formatRub(costValue);
 
   /**
    * transparency-п.1: ОДИН словарь этапов во всём UI — каждый чип соответствует
@@ -155,7 +161,7 @@ export function TripSummaryPanel({
           </span>
         </span>
         {/* Release-1.0: formatRub — целые рубли, неразрывный пробел; без «123,678 ₽» */}
-        <span className="stat-value keep-num text-lg font-bold">{formatRub(tripSummary.totalCost)}</span>
+        <span className="stat-value keep-num text-lg font-bold">{costLabel}</span>
       </div>
       <div className="stat px-3 py-2 flex items-baseline justify-between gap-2">
         <span className="text-xs" style={{ color: 'var(--muted)' }}>
@@ -187,7 +193,7 @@ export function TripSummaryPanel({
           <span className="trip-strip__sep" aria-hidden>·</span>
           <span className="keep-num">{meals} {mealsWord(meals)}</span>
           <span className="trip-strip__sep" aria-hidden>·</span>
-          <span className="trip-strip__sum keep-num">{formatRub(tripSummary.totalCost)}</span>
+          <span className="trip-strip__sum keep-num">{costLabel}</span>
           <span className="trip-strip__sep" aria-hidden>·</span>
           <span className="keep-num">{formatRub(tripSummary.costPerDefaultPerson)}/чел</span>
         </span>
@@ -228,6 +234,9 @@ export function TripSummaryPanel({
       {/* Десктоп: прежний вид (KPI-строки + сквозная готовность) */}
       <div className="hidden md:block space-y-3">
         {kpiGrid}
+        {estimated && (
+          <p className="hint" data-testid="estimated-hint">примерно, часть цен не введена</p>
+        )}
         {/* Готовность похода — сквозная полоса на каждой вкладке */}
         <div className="readiness-chain rounded-xl px-3 py-2 flex flex-wrap items-center gap-x-1.5 gap-y-1.5"
              style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>

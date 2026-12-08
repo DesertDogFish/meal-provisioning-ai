@@ -314,7 +314,7 @@ export default function IntegrationsPage() {
   }, [syncLogs, watchedLogId]);
 
   return (
-    <div className="space-y-6">
+    <div className="integrations-page space-y-6">
       {/* Просьба владельца 07.11.2026: на странице не было кнопки меню — заголовок
           переведён на общий PageHero (как «Походы»/«Блюда»/«Продукты»), он же даёт
           гамбургер, липкую шапку и полноширинную плашку на телефоне. */}

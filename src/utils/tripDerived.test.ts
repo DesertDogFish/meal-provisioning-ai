@@ -244,3 +244,16 @@ describe('deriveTripView — дни, чеклист, готовность, ру�
       .toEqual([...asc.sortedShopping.map(i => i.ingredientName)].reverse());
   });
 });
+describe('k706 — примерная цена (estimated)', () => {
+  it('без серверной оценки estimated=false, total — точный итог', () => {
+    const v = deriveTripView(input());
+    expect(v.shoppingEstimate.estimated).toBe(false);
+    expect(v.shoppingEstimate.estimatedTotal).toBe(v.totalCostFinal);
+  });
+
+  it('серверная оценка прокидывается в view как есть, точные суммы не меняются', () => {
+    const v = deriveTripView(input({ shoppingEstimate: { estimated: true, estimatedTotal: 210 } }));
+    expect(v.shoppingEstimate).toEqual({ estimated: true, estimatedTotal: 210 });
+    expect(v.totalCostFinal).toBe(150);
+  });
+});

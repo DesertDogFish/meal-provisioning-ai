@@ -291,3 +291,64 @@ Closed:
 - «Убрать заголовок внутри панели» нельзя без изменения разметки: панели этапов
   рендерят внутренние шапки компонентами; стили панели приведены, структура — нет.
 - Визуальная сверка скриншотами не выполнялась (запрещены в потоке), только DOM-замеры.
+
+## [BOARD] Отчёт (k739, проход 3) — 08.12.2026
+
+### Сделано (десктоп ≥1024)
+- **Интеграции** (`web-shell.css` + класс `integrations-page` на корне): вкладки
+  `.seg-btn` — 36px/radius 9, фон seg bg-1; панели и карточки `.rounded-xl` — radius 16,
+  border line, bg-1; таблицы журнала/импорта — шапка 12px/700 uppercase text-3,
+  ячейки 12/16, строки line; кнопки `.btn-sm` 32, обычные 44.
+- **Разбор**: карточки 16, бейджи 24px pill, действия 44 (значения resolution.css
+  подтверждены замером; строки 13–14px уже в файле).
+- **Печать** (только CSS): `.print-doc` без панелей/радиусов, таблицы и ячейки
+  рамка 1px `#e3e8ec`, шапки 12px/700 uppercase, 6 разделов-страниц.
+- **Настройки**: экрана в `src` нет (`tasks/settings-screen.md` — READY, маршрута
+  нет), целиком не реализовывал. CSS-примитивы `.set-grid` (220px + 1fr), `.set-nav`,
+  `.set-row` (16/18, line), `.set-row .seg` (40px) уже в `web-shell.css` — соответствуют
+  `settings-web.html`; в DOM не применяются, пока нет экрана.
+
+### Замеры (Playwright, 1440×900, mock; temp-спек удалён)
+| Что | Замер |
+|---|---|
+| `.integrations-page .seg-btn` | **36px, radius 9** |
+| панель интеграций | **radius 16** |
+| `.resolution-card` radius / badge | **16px / 24px, pill** |
+| кнопка действия «Разбора» | **44px** |
+| `.print-doc th` | **12px / 700 / uppercase**, border **1px solid** |
+| страниц в печати | **6** |
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| lint | **0 errors, 489 warnings** |
+| typecheck | **чисто** |
+| test | **192 файла / 1595 тестов** (+2 теста k706) |
+| build | **успешно** |
+
+### Файлы
+`src/styles/web-shell.css`, `src/pages/IntegrationsPage.tsx`, `tasks/design-v2.md`.
+
+## [BOARD] Отчёт (k706, UI «≈») — 08.12.2026
+
+### Сделано
+- `tripLoader` дополнительно (best effort, soft-timeout) читает
+  `GET /trips/:id/summary/shopping` и прокидывает `{estimated, estimatedTotal}`
+  в `TripBundle`/`TripViewInput`.
+- `deriveTripView` отдаёт `shoppingEstimate`; **точные суммы не меняются**
+  (`totalCostFinal`/`shoppingTotalFinal` прежние).
+- `TripSummaryPanel`: при `estimated` стоимость показывается как «**≈ N ₽**»
+  (и в мобильной полосе), под KPI — `.hint` «примерно, часть цен не введена».
+- `TripShoppingTab`: при `estimated` — `.hint` «≈ примерно, часть цен не введена».
+- Тесты: 2 кейса в `tripDerived.test.ts` — без оценки `estimated=false` и
+  `estimatedTotal=total`, с оценкой значение прокидывается, точные суммы не меняются.
+
+### Ограничение
+Мок-сервер пока не отдаёт `estimated/estimatedTotal` (в моке поля не добавлены),
+поэтому в mock-режиме/e2e «≈» не появится — только с реальным backend k706.
+Реальные суммы и подписи при `estimated=false` не изменились.
+
+### Файлы
+`src/utils/tripLoader.ts`, `src/utils/tripDerived.ts`, `src/pages/useTripDetail.tsx`,
+`src/components/TripSummaryPanel.tsx`, `src/components/TripShoppingTab.tsx`,
+`src/pages/TripDetailPage.tsx`, `src/utils/tripDerived.test.ts`.

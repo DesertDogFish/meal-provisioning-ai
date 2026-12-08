@@ -28,10 +28,12 @@ export interface TripShoppingTabProps {
   onToggleExcluded: (key: string) => void;
   /** navigation-п.3: CTA пустого состояния — переключить этап на «Меню ①» */
   onGoToMenu?: () => void;
+  /** k706: часть цен не введена — итог примерный. */
+  estimated?: boolean;
 }
 
 export function TripShoppingTab({
-  rows, sortSpec, onSortField, excluded, onToggleExcluded, onGoToMenu,
+  rows, sortSpec, onSortField, excluded, onToggleExcluded, onGoToMenu, estimated,
 }: TripShoppingTabProps) {
   return (
     <div className="space-y-3 max-w-4xl">
@@ -52,6 +54,9 @@ export function TripShoppingTab({
           </span>
         }
       />
+      {estimated && (
+        <p className="hint" data-testid="shopping-estimated-hint">≈ примерно, часть цен не введена</p>
+      )}
       {/* navigation-п.3: пустая закупка — не «пустая таблица без слов», а выход на ① */}
       {rows.length === 0 && (
         <EmptyState

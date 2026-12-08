@@ -103,6 +103,8 @@ export function useTripDetail() {
   // фолбэк-источник чека, введённого в другой сессии. Загружает СТРАНИЦА (единый
   // пайплайн), этап ④ своих запросов больше не делает.
   const [serverOverrides, setServerOverrides] = useState<Record<string, ActualPriceDraft>>({});
+  /** k706: серверная оценка итога (если часть цен не введена). */
+  const [shoppingEstimate, setShoppingEstimate] = useState<{ estimated: boolean; estimatedTotal: number } | undefined>();
   const [shoppingExcluded, setShoppingExcluded] = useState<Set<string>>(new Set());
   const [checklistBought, setChecklistBought] = useState<Set<string>>(new Set());
   // Владелец 07.11.2026: очищенная цена должна исчезнуть и с серверной части —
@@ -221,6 +223,7 @@ export function useTripDetail() {
       setManualItems(b.manualItems);
       setProducts(b.products);
       setServerOverrides(b.serverOverrides);
+      setShoppingEstimate(b.shoppingEstimate);
     } catch (err) {
       if (!stillCurrent()) return;
       const e = err as { status?: number; error?: { status?: number }; detail?: string };
@@ -493,6 +496,7 @@ export function useTripDetail() {
     ? deriveTripView({
         trip, recipes, tripRecipes, recipesMap, tripEdits, prices, manualItems,
         products, draftOverrides: effectiveOverrides, shoppingExcluded, checklistBought, sortSpec,
+        shoppingEstimate,
       })
     : null;
 

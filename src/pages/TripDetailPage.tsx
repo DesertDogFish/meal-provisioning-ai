@@ -127,6 +127,8 @@ export default function TripDetailPage() {
         factsTotal={view.factsTotal}
         stage={stage}
         done={done}
+        estimated={view.shoppingEstimate.estimated}
+        estimatedTotal={view.shoppingEstimate.estimatedTotal}
         onStage={(s) => { setActiveTab(s); }}
         onOpenReport={() => setActiveTab('ready')} // redesign п.5/п.6: отчёт — этап ⑤
       />
@@ -180,6 +182,7 @@ export default function TripDetailPage() {
           </div>
           {shopView === 'total' && (
             <TripShoppingTab
+              estimated={view.shoppingEstimate.estimated}
               rows={view.sortedShopping}
               sortSpec={d.sortSpec}
               onSortField={d.handleSortField}
