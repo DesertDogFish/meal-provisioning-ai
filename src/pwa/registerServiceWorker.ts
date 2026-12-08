@@ -29,8 +29,41 @@ export interface ServiceWorkerEnv {
  * Зарегистрировать `/sw.js`. Возвращает промис регистрации или `null`, если
  * PWA не нужен/недоступен (dev, старый браузер, ошибка регистрации).
  */
+/**
+ * k1058: в нативной оболочке (Capacitor) service worker не нужен и опасен.
+ *
+ * Ассеты WebView отдаёт локальный сервер Capacitor, поэтому «офлайн» там и так
+ * работает; а SW перехватывал навигацию, его собственный fetch к https://localhost
+ * падал, и приложение упиралось в «Приложение ещё не закэшировано» — ровно после
+ * обновления APK. Чистим старые регистрации и кэши (самовосстановление после
+ * прошлых сборок) и больше не регистрируемся.
+ */
+export async function isNativeShell(): Promise<boolean> {
+  const cap = (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  try {
+    return !!(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
+  } catch {
+    return false;
+  }
+}
+
+async function removeServiceWorkerArtifacts(): Promise<void> {
+  try {
+    const regs = await navigator.serviceWorker?.getRegistrations?.();
+    await Promise.all((regs ?? []).map((r) => r.unregister()));
+  } catch { /* нет доступа — не блокируем старт */ }
+  try {
+    const keys = await caches?.keys?.();
+    await Promise.all((keys ?? []).map((k) => caches.delete(k)));
+  } catch { /* Cache API может быть недоступен */ }
+}
+
 export async function registerServiceWorker(env: ServiceWorkerEnv): Promise<ServiceWorkerRegistration | null> {
   if (!env.isProd) return null;
+  if (await isNativeShell()) {
+    await removeServiceWorkerArtifacts();
+    return null;
+  }
   const container = env.serviceWorker;
   if (!container || typeof container.register !== 'function') return null;
 

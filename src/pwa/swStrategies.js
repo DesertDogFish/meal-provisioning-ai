@@ -254,8 +254,22 @@ export async function networkFirstNavigation(request, deps) {
     return response;
   } catch {
     const cache = await deps.openCache(deps.cacheName);
-    const cached = await cache.match(fallbackUrl, { ignoreSearch: true });
-    return cached || null;
+    // ignoreVary: записи precache кладутся reload-запросами, и строгий match по
+    // Vary их не находит (та же ловушка, что у статики, см. serveAny в sw.js).
+    const cached = await cache.match(fallbackUrl, { ignoreSearch: true, ignoreVary: true });
+    if (cached) return cached;
+    // Последний шанс: любая запись с путём индекса (в т.ч. /index.html).
+    const entries = typeof cache.keys === 'function' ? await cache.keys() : [];
+    for (const entry of entries) {
+      try {
+        if (new URL(entry.url).pathname !== '/index.html') continue;
+      } catch {
+        continue;
+      }
+      const candidate = await cache.match(entry, { ignoreVary: true });
+      if (candidate) return candidate;
+    }
+    return null;
   }
 }
 

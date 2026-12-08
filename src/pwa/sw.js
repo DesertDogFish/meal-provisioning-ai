@@ -232,6 +232,11 @@ self.addEventListener('fetch', (event) => {
           fallbackUrl: STRATEGIES.OFFLINE_FALLBACK_URL,
         });
         if (response) return response;
+        // k1058: заглушка — ТОЛЬКО при реальном офлайне. Если сеть есть, а fetch
+        // не удался (WebView/Capacitor, транзиентный сбой), отдаём сетевую ошибку,
+        // а не текст «откройте один раз онлайн»: он выглядит как поломка приложения.
+        const online = typeof self.navigator === 'undefined' || self.navigator.onLine !== false;
+        if (online) return new Response('', { status: 504, statusText: 'Network error' });
         return new Response(
           'Приложение ещё не закэшировано — откройте его один раз онлайн.',
           { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } },

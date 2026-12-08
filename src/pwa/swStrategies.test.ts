@@ -47,6 +47,8 @@ function fakeCache() {
       store.set(typeof request === 'string' ? request : request.url, response);
     }),
     match: vi.fn(async (request: Request | string) => store.get(typeof request === 'string' ? request : request.url)),
+    // k1058: strategy ищет запасной ключ /index.html, поэтому фейку нужны keys().
+    keys: vi.fn(async () => [...store.keys()].map((url) => new Request(new URL(url, 'https://localhost')))),
   };
 }
 
@@ -203,13 +205,28 @@ describe('networkFirstNavigation — SPA открывается офлайн п�
     expect(await response!.text()).toBe('index');
   });
 
-  it('нет индекса в кэше — null (честная ошибка сети, а не пустой документ)', async () => {
+  it('нет индекса в кэше — null (решение о заглушке принимает sw.js, а не стратегия)', async () => {
+    // Семантика k1058: стратегия честно возвращает null, когда ни сети, ни индекса.
+    // sw.js по этому null отдаёт 504 при живой сети и заглушку 503 только офлайн —
+    // поэтому «пустого документа» здесь нет.
     const response = await S.networkFirstNavigation('/trips', {
       fetchFn: (async () => { throw new TypeError('offline'); }) as unknown as typeof fetch,
       openCache: async () => fakeCache() as unknown as Cache,
       cacheName: 'providant-shell-v3-test',
     });
     expect(response).toBeNull();
+  });
+
+  it('индекс лежит только как /index.html — отдаём его (запасной ключ, не пустая страница)', async () => {
+    const cache = fakeCache();
+    await cache.put(new Request('https://localhost/index.html'), new Response('index-html', { status: 200 }));
+    const response = await S.networkFirstNavigation('/trips', {
+      fetchFn: (async () => { throw new TypeError('offline'); }) as unknown as typeof fetch,
+      openCache: async () => cache as unknown as Cache,
+      cacheName: 'providant-shell-v3-test',
+    });
+    expect(response).not.toBeNull();
+    expect(await response!.text()).toBe('index-html');
   });
 
   it('онлайн: ответ сети и обновление индекса в кэше', async () => {
