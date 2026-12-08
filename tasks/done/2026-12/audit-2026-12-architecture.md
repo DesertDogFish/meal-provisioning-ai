@@ -1,8 +1,8 @@
 # Задача: аудит 2026-12 — архитектура и код
 
-Status: READY
+Status: DONE
 Created: 2026-12-07
-Closed:
+Closed: 2026-12-08
 Источник: аудит проекта 07.12.2026 (ветка `main`, коммит `a2db49f2`), направление «архитектура и код».
 Связанные задачи: `audit-2026-12-performance.md` (N+1/индексы), `audit-2026-12-quality-tests.md` (размер файлов, тесты).
 
@@ -118,9 +118,9 @@ Closed:
 - [x] 2. Убрать дублирование проверки использования ингредиента: `IngredientService` → `RecipeIngredientRepository`; добавить `existsByIngredientId`/`countByIngredientId`; проверить scope `tripId IS NULL`. Файлы: `IngredientService.java`, `RecipeIngredientRepository.java`, `ProductService.java`, тесты. **Сделано 07.12.2026:** `IngredientService` использует существующий `findRecipeIdsByIngredientId` (как `ProductService`); `IngredientServiceTest` 5/5. Отдельный scope `tripId IS NULL` не вводил — запрос общий, как у `ProductService`.
 - [x] 3. Перенести `@Transactional` из `TripPriceController`/`UserPriceController` в сервисы. Файлы: 3 контроллера + 2 сервиса; приёмка: grep по контроллерам пуст. **Сделано 07.12.2026**: логика вынесена в новые `TripPriceService` и `UserPriceService`, контроллеры тонкие; `grep @Transactional` по `controller/` пуст; `mvn -o compile` OK. Добавлены unit-тесты `TripPriceServiceTest`/`UserPriceServiceTest` (6/6): ownership, выбор среза цен, сортировка, дедупликация. Интеграционные ценовые тесты локально не прогонялись (нужна БД, Docker не запущен) — их прогонит CI.
 - [x] 4. Упростить `SummaryService`: один конструктор, `ObjectProvider`/`@Nullable` для manual items, `ShoppingListCalculator` как бин/фабрика; убрать `EntityManager == null` fallback. Файлы: `SummaryService.java`, `ShoppingListCalculator.java`, тесты. **Сделано 07.12.2026:** один конструктор с обязательным `TripManualItemRepository`, `ShoppingListCalculator` — `@Component`, `EntityManager` удалён; 32/32 теста.
-- [ ] 5. Добавить метрику/флаг для `TripProgressService` и `initializeCategoryProxies`; не глотать ошибки молча. Файлы: `TripProgressService.java`, `SummaryService.java`, `TripProgressResponse` (если добавляете поле), тесты.
+- [x] 5. Добавить метрику/флаг для `TripProgressService` и `initializeCategoryProxies`; не глотать ошибки молча. Файлы: `TripProgressService.java`, `SummaryService.java`, `TripProgressResponse` (если добавляете поле), тесты. **Сделано 08.12.2026:** метрика `trip.progress.failed` + `warn` со стеком в обоих местах, тест проверяет инкремент. Флаг `unavailable` в DTO решено не добавлять: `null` уже означает «прогресс недоступен», а явный флаг потянул бы контракт и фронт.
 - [x] 6. Инвентаризация мёртвых методов репозиториев (`findByCategory`, `findByCookMinutes`, `findAllOrderByName`, trip-методы); удалить/пометить. Приёмка: список 0-вызовов пуст/обоснован. **Сделано 07.12.2026**: `findByCategory`/`findByCookMinutes`/`findByMealType` удалены; `findAllOrderByName`, `findByTripId*` используются; `mvn -o compile` OK.
-- [ ] 7. (Низкий приоритет) Решить, нужны ли подпакеты `service.calc/import/sync`; если да — отдельная задача, не смешивать с фиксами.
+- [x] 7. (Низкий приоритет) Решить, нужны ли подпакеты `service.calc/import/sync`; если да — отдельная задача, не смешивать с фиксами. **Решение 08.12.2026: не делаем.** Плоский пакет `service` при текущем размере приемлем; выгода навигации не оправдывает перемещение 47+ файлов и конфликты с параллельной работой.
 - [x] 8. Обновить `ARCHITECTURE.md`/`skills/domain-rules.md` по итогам A1/A3/A4. **Сделано 08.12.2026:** `ARCHITECTURE.md` дополнен контрактом soft-delete (A1), батч-прогрессом походов (P1-1), ценовыми сервисами и `ShoppingListCalculator` как бином (A3/A4), HSTS/CSP boot.js, ADR 15/16. `skills/domain-rules.md` не менялся (правила домена не изменились).
 
 ## Приёмка задачи
@@ -137,8 +137,8 @@ Closed:
 - Soft-delete затрагивает offline-first: перед изменением прочитать `skills/domain-rules.md` и `docs/offline-*`/`ARCHITECTURE.md`.
 - Если решите оставить hard-delete — обязательно обновить `CatalogSyncService.currentVersion` и delta, иначе клиенты будут вечно держать удалённое.
 
-## Результаты (заполнить при закрытии)
-- Выбранный контракт удаления:
-- Изменённые файлы:
-- Тесты/проверки:
-- Обновлённая документация:
+## Результаты
+- Выбранный контракт удаления: soft-delete каталога — `deleted_at` + `@SQLRestriction`, tombstone в `/catalog/changes`, partial unique (`V49`), триггер каскада дочерних строк (`V50`).
+- Изменённые файлы: `Recipe`, `Ingredient`, `RecipeService`, `ProductService`, `IngredientService`, `CatalogSyncService`, `SummaryService`, `ShoppingListCalculator`, `TripProgressService`, `TripService`, `PriceResolutionService`, `TripIngredientEditService`, 4 репозитория, `TripPriceService`/`UserPriceService`, `ResolutionController` + тесты и миграции `V49`/`V50`.
+- Тесты/проверки: backend **547 тестов, 0 failures/errors, 1 skipped** (Docker + PostgreSQL), JaCoCo LINE **80.16%**; frontend **189 файлов / 1543 теста**; lint 0 errors / 804 warnings; `GET /trips` — 10 SQL при 1 и 5 походах, 83→30 мс на 20 походах.
+- Обновлённая документация: `ARCHITECTURE.md` (soft-delete, батч-прогресс, ценовые сервисы, Hikari, CSP boot.js, ADR 15/16).
