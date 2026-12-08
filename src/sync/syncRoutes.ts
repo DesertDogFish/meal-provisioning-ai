@@ -1,0 +1,120 @@
+/**
+ * Владелец адресов серверной записи: карта «тип сущности -> действие -> метод и
+ * путь» и сборка маршрута элемента очереди. Вынесено из `SyncManager.ts` (k757)
+ * без изменения поведения; публичный API сохранён реэкспортом.
+ */
+
+type SyncMethod = 'post' | 'put' | 'del';
+
+interface SyncRoute {
+  method: SyncMethod;
+  path: string;
+}
+
+type SyncAction = 'create' | 'update' | 'delete';
+
+type RouteBuilder = (entityId: string) => SyncRoute | null;
+
+const SYNC_ROUTES: Record<string, Partial<Record<SyncAction, RouteBuilder>>> = {
+  product: {
+    create: () => ({ method: 'post', path: '/admin/ingredients' }),
+    update: (id) => ({ method: 'put', path: `/admin/ingredients/${id}` }),
+    delete: (id) => ({ method: 'del', path: `/admin/ingredients/${id}` }),
+  },
+  recipe: {
+    create: () => ({ method: 'post', path: '/admin/recipes' }),
+    update: (id) => ({ method: 'put', path: `/admin/recipes/${id}` }),
+    delete: (id) => ({ method: 'del', path: `/admin/recipes/${id}` }),
+  },
+  trip: {
+    create: () => ({ method: 'post', path: '/trips' }),
+    update: (id) => ({ method: 'put', path: `/trips/${id}` }),
+    delete: (id) => ({ method: 'del', path: `/trips/${id}` }),
+  },
+  // Строка меню не имеет собственного ресурса: правка/удаление идут через поход,
+  // создание — через trip-scoped копию блюда (TripController POST /{id}/recipes).
+  meal: {
+    create: (id) => ({ method: 'post', path: `/trips/${id}/recipes` }),
+    update: (id) => ({ method: 'put', path: `/trips/${id}` }),
+    delete: (id) => ({ method: 'del', path: `/trips/${id}` }),
+  },
+  // Закупка живёт внутри похода (отдельного /shopping на бэкенде нет).
+  shopping: {
+    create: (id) => ({ method: 'put', path: `/trips/${id}/shopping-exclusions` }),
+    update: (id) => ({ method: 'put', path: `/trips/${id}/shopping-exclusions` }),
+    // Удаление адресует КОНКРЕТНЫЙ ингредиент — id берётся из payload (см. ниже).
+    delete: () => null,
+  },
+  checklist: {
+    create: (id) => ({ method: 'put', path: `/trips/${id}/checklist-bought` }),
+    update: (id) => ({ method: 'put', path: `/trips/${id}/checklist-bought` }),
+    // Полная замена набора: «удаление» — тоже PUT (пустой/укороченный набор).
+    delete: (id) => ({ method: 'put', path: `/trips/${id}/checklist-bought` }),
+  },
+  // k388: состав приёма. entityId — «{tripId}/{mealId}» (строка меню + поход),
+  // payload — тело PUT composition (§4.2: полный желаемый диф-состав, атомарный).
+  // Действие всегда update: PUT идемпотентен, отдельного ресурса «создать» нет.
+  composition: {
+    // id уже закодирован по сегментам (resolveSyncRoute): «{tripId}/{mealId}».
+    update: (id) => ({ method: 'put', path: `/trips/${id}/composition` }),
+  },
+};
+
+/** Типы, которые сервер умеет принимать через очередь синка. */
+export function isSyncableEntityType(entityType: string): boolean {
+  return Object.prototype.hasOwnProperty.call(SYNC_ROUTES, entityType);
+}
+
+/** Сегмент пути: id иногда приходит свободным текстом, поэтому кодируем. */
+const enc = (segment: string): string => encodeURIComponent(segment);
+
+/**
+ * Маршрут для элемента очереди — единственная точка, где из типа сущности
+ * рождается URL записи.
+ *
+ * shopping/delete требует ingredientId в payload: без него непонятно, какую
+ * позицию снимать, и действие не отправляется (null).
+ */
+export function resolveSyncRoute(item: {
+  entityType: string;
+  entityId: string;
+  action: string;
+  payload?: Record<string, unknown>;
+}): SyncRoute | null {
+  const byAction = SYNC_ROUTES[item.entityType];
+  if (!byAction) return null;
+  const build = byAction[item.action as SyncAction];
+  if (typeof build !== 'function') return null;
+
+  if (item.entityType === 'shopping' && item.action === 'delete') {
+    const raw = item.payload?.ingredientId;
+    const ingredientId = typeof raw === 'number' || typeof raw === 'string' ? String(raw).trim() : '';
+    if (ingredientId === '') return null;
+    return { method: 'del', path: `/trips/${enc(item.entityId)}/shopping-exclusions/${enc(ingredientId)}` };
+  }
+
+  // k388: у состава приёма entityId — СОСТАВНОЙ адрес «{tripId}/{mealId}»,
+  // и слэш в нём — разделитель адреса, а не данные. Кодируем сегменты (иначе
+  // «t1/m1» → «t1%2Fm1» и путь неверен). Остальные типы адресуются одним
+  // сегментом — для них прежнее правило «весь id — один сегмент» не меняется.
+  //
+  // Составу приёма нужен вложенный адрес (/trips/{t}/meals/{m}/composition)
+  // с разделителем-слэшем: собираем его здесь, а ветка composition ниже
+  // принимает уже готовую пару «tripId/mealId».
+  if (item.entityType === 'composition') {
+    const [tripId = '', ...rest] = item.entityId.split('/');
+    const route = build(`${enc(tripId)}/${enc(rest.join('/'))}`);
+    return route == null ? null : { ...route, path: `/trips/${enc(tripId)}/meals/${enc(rest.join('/'))}/composition` };
+  }
+  return build(enc(item.entityId));
+}
+
+/**
+ * Путь записи для типа сущности (для диагностики и кода вне очереди).
+ * Оставлен ради прежнего экспортируемого контракта: это канонический адрес
+ * ОБЪЕКТА (update). null = такого ресурса на сервере нет.
+ */
+export function syncPathFor(entityType: string, entityId: string): string | null {
+  if (!isSyncableEntityType(entityType)) return null;
+  return resolveSyncRoute({ entityType, entityId, action: 'update' })?.path ?? null;
+}

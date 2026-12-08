@@ -1,3 +1,14 @@
+/**
+ * Очередь офлайн-изменений (IndexedDB) -> сервер.
+ *
+ * Владелец 07.11.2026: автосинк должен идти сам, раз в 5 минут по умолчанию,
+ * с настраиваемым интервалом (`syncSettings`), плюс принудительный запуск
+ * кнопкой в боковом меню. До этой правки `startAutoSync()` не вызывался НИГДЕ,
+ * поэтому очередь никогда не разбиралась.
+ *
+ * k757: карта маршрутов вынесена в `syncRoutes.ts`, пометка состава — в
+ * `syncCompositionMark.ts`; публичный API модуля сохранён реэкспортом.
+ */
 import { notifyConcurrentModification } from '../api/conflictSignal';
 import { errorStatus } from '../utils/apiError';
 
@@ -5,165 +16,11 @@ import { networkMonitor } from './NetworkMonitor';
 import { syncQueue } from './SyncQueue';
 import { getSyncSettings, subscribeSyncSettings } from './syncSettings';
 import { compositionSyncRoute } from './compositionOffline';
+import { resolveSyncRoute } from './syncRoutes';
+import { isCompositionTripMark } from './syncCompositionMark';
 
-/**
- * Владелец адресов серверной записи. ОДИН на весь офлайн-путь: и репозитории
- * каталога (OfflineProduct/Recipe/TripRepository), и UI, ставящий задачу в
- * очередь, ходят сюда. Второго канала записи быть не должно — именно двойной
- * владелец порождает «правка уехала дважды / в разном порядке».
- *
- * Карта «тип сущности -> действие -> метод и путь». Сверено с бэкендом
- * (backend/src/main/java/com/provision/controller), префикс /api/v1 добавляет
- * api-клиент (baseUrl), поэтому пути здесь — БЕЗ него:
- *
- *   product   -> IngredientController        /admin/ingredients       POST | PUT /{id} | DELETE /{id}
- *                (раньше было /products/{id} — 404: такого ресурса нет, очередь
- *                навсегда забивалась ретраями; см. k272)
- *   recipe    -> RecipeController            /admin/recipes           POST | PUT /{id} | DELETE /{id}
- *                (на /recipes/{id} объявлен ТОЛЬКО GET; запись туда — 405/404)
- *   trip      -> TripController              /trips                   POST | PUT /{id} | DELETE /{id}
- *   meal      -> TripController              строка меню живёт в походе
- *   shopping  -> ShoppingExclusionController /trips/{id}/shopping-exclusions   PUT | DELETE /{ingredientId}
- *   checklist -> ChecklistBoughtController   /trips/{id}/checklist-bought     только PUT всего набора
- *
- * Почему карта различает действие: create и update у части контроллеров — РАЗНЫЕ
- * URL (POST /admin/recipes vs PUT /admin/recipes/{id}). Одна функция «тип -> путь»
- * дала бы на create адрес элемента с выдуманным id.
- *
- * Неизвестный тип/действие -> null: элемент нельзя отправлять наугад, лучше явно
- * пометить причину, чем гонять 404 по кругу.
- */
-type SyncMethod = 'post' | 'put' | 'del';
-
-interface SyncRoute {
-  method: SyncMethod;
-  path: string;
-}
-
-type SyncAction = 'create' | 'update' | 'delete';
-
-type RouteBuilder = (entityId: string) => SyncRoute | null;
-
-const SYNC_ROUTES: Record<string, Partial<Record<SyncAction, RouteBuilder>>> = {
-  product: {
-    create: () => ({ method: 'post', path: '/admin/ingredients' }),
-    update: (id) => ({ method: 'put', path: `/admin/ingredients/${id}` }),
-    delete: (id) => ({ method: 'del', path: `/admin/ingredients/${id}` }),
-  },
-  recipe: {
-    create: () => ({ method: 'post', path: '/admin/recipes' }),
-    update: (id) => ({ method: 'put', path: `/admin/recipes/${id}` }),
-    delete: (id) => ({ method: 'del', path: `/admin/recipes/${id}` }),
-  },
-  trip: {
-    create: () => ({ method: 'post', path: '/trips' }),
-    update: (id) => ({ method: 'put', path: `/trips/${id}` }),
-    delete: (id) => ({ method: 'del', path: `/trips/${id}` }),
-  },
-  // Строка меню не имеет собственного ресурса: правка/удаление идут через поход,
-  // создание — через trip-scoped копию блюда (TripController POST /{id}/recipes).
-  meal: {
-    create: (id) => ({ method: 'post', path: `/trips/${id}/recipes` }),
-    update: (id) => ({ method: 'put', path: `/trips/${id}` }),
-    delete: (id) => ({ method: 'del', path: `/trips/${id}` }),
-  },
-  // Закупка живёт внутри похода (отдельного /shopping на бэкенде нет).
-  shopping: {
-    create: (id) => ({ method: 'put', path: `/trips/${id}/shopping-exclusions` }),
-    update: (id) => ({ method: 'put', path: `/trips/${id}/shopping-exclusions` }),
-    // Удаление адресует КОНКРЕТНЫЙ ингредиент — id берётся из payload (см. ниже).
-    delete: () => null,
-  },
-  checklist: {
-    create: (id) => ({ method: 'put', path: `/trips/${id}/checklist-bought` }),
-    update: (id) => ({ method: 'put', path: `/trips/${id}/checklist-bought` }),
-    // Полная замена набора: «удаление» — тоже PUT (пустой/укороченный набор).
-    delete: (id) => ({ method: 'put', path: `/trips/${id}/checklist-bought` }),
-  },
-  // k388: состав приёма. entityId — «{tripId}/{mealId}» (строка меню + поход),
-  // payload — тело PUT composition (§4.2: полный желаемый диф-состав, атомарный).
-  // Действие всегда update: PUT идемпотентен, отдельного ресурса «создать» нет.
-  composition: {
-    // id уже закодирован по сегментам (resolveSyncRoute): «{tripId}/{mealId}».
-    update: (id) => ({ method: 'put', path: `/trips/${id}/composition` }),
-  },
-};
-
-/**
- * k388: у типа composition в очереди два смысла, и оба — «самый свежий снимок».
- *
- *  - элемент с payload.items — правка состава приёма, которую надо дослать;
- *  - элемент с payload.offline — пометка «этот состав держит ещё не досланные
- *    правки других приёмов того же похода». Досылать нечего (тело пустое),
- *    но пока пометка стоит, офлайн-ответ GET composition не больше чем набор
- *    локальных правок: сервер ещё не знает о правке соседнего приёма, и его
- *    снимок тихо откатил бы её в UI.
- */
-/** Индекс, под которым пометка похода лежит в запомненном снимке состава. */
-export const COMPOSITION_OFFLINE_MEAL = '*';
-
-export function compositionOfflineEntityId(tripId: string): string {
-  return `${tripId}/${COMPOSITION_OFFLINE_MEAL}`;
-}
-
-/** Типы, которые сервер умеет принимать через очередь синка. */
-export function isSyncableEntityType(entityType: string): boolean {
-  return Object.prototype.hasOwnProperty.call(SYNC_ROUTES, entityType);
-}
-
-/** Сегмент пути: id иногда приходит свободным текстом, поэтому кодируем. */
-const enc = (segment: string): string => encodeURIComponent(segment);
-
-/**
- * Маршрут для элемента очереди — единственная точка, где из типа сущности
- * рождается URL записи.
- *
- * shopping/delete требует ingredientId в payload: без него непонятно, какую
- * позицию снимать, и действие не отправляется (null).
- */
-export function resolveSyncRoute(item: {
-  entityType: string;
-  entityId: string;
-  action: string;
-  payload?: Record<string, unknown>;
-}): SyncRoute | null {
-  const byAction = SYNC_ROUTES[item.entityType];
-  if (!byAction) return null;
-  const build = byAction[item.action as SyncAction];
-  if (typeof build !== 'function') return null;
-
-  if (item.entityType === 'shopping' && item.action === 'delete') {
-    const raw = item.payload?.ingredientId;
-    const ingredientId = typeof raw === 'number' || typeof raw === 'string' ? String(raw).trim() : '';
-    if (ingredientId === '') return null;
-    return { method: 'del', path: `/trips/${enc(item.entityId)}/shopping-exclusions/${enc(ingredientId)}` };
-  }
-
-  // k388: у состава приёма entityId — СОСТАВНОЙ адрес «{tripId}/{mealId}»,
-  // и слэш в нём — разделитель адреса, а не данные. Кодируем сегменты (иначе
-  // «t1/m1» → «t1%2Fm1» и путь неверен). Остальные типы адресуются одним
-  // сегментом — для них прежнее правило «весь id — один сегмент» не меняется.
-  //
-  // Составу приёма нужен вложенный адрес (/trips/{t}/meals/{m}/composition)
-  // с разделителем-слэшем: собираем его здесь, а ветка composition ниже
-  // принимает уже готовую пару «tripId/mealId».
-  if (item.entityType === 'composition') {
-    const [tripId = '', ...rest] = item.entityId.split('/');
-    const route = build(`${enc(tripId)}/${enc(rest.join('/'))}`);
-    return route == null ? null : { ...route, path: `/trips/${enc(tripId)}/meals/${enc(rest.join('/'))}/composition` };
-  }
-  return build(enc(item.entityId));
-}
-
-/**
- * Путь записи для типа сущности (для диагностики и кода вне очереди).
- * Оставлен ради прежнего экспортируемого контракта: это канонический адрес
- * ОБЪЕКТА (update). null = такого ресурса на сервере нет.
- */
-export function syncPathFor(entityType: string, entityId: string): string | null {
-  if (!isSyncableEntityType(entityType)) return null;
-  return resolveSyncRoute({ entityType, entityId, action: 'update' })?.path ?? null;
-}
+export { COMPOSITION_OFFLINE_MEAL, compositionOfflineEntityId } from './syncCompositionMark';
+export { isSyncableEntityType, resolveSyncRoute, syncPathFor } from './syncRoutes';
 
 /**
  * Почему прогон синка не отправил всё, что хотел. Нужен, чтобы UI не выдавал
@@ -221,10 +78,7 @@ export interface SyncState {
  *    элемент остаётся с lastError, иначе опечатка (как /products/{id}) молча
  *    съедала бы правку.
  */
-/** k388: элемент очереди — не правка состава, а пометка «состав этого похода офлайн». */
-function isCompositionTripMark(item: { entityType: string; entityId: string }): boolean {
-  return item.entityType === 'composition' && item.entityId.endsWith(`/${COMPOSITION_OFFLINE_MEAL}`);
-}
+
 
 function isGoneError(status: number | null, action: string): boolean {
   if (status !== 404) return false;

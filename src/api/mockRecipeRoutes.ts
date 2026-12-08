@@ -1,0 +1,196 @@
+/**
+ * Роуты каталога: рецепты (admin/recipes, recipes) и форма ответа рецепта.
+ * Вынесено из `mockCatalog.ts` (k757) без изменения поведения.
+ */
+import type { Recipe } from '../types';
+import { calculateRecipeKcal } from '../utils/calc';
+
+import { products, recipes, trips, normalize, UNIT_LABELS } from './mockState';
+import type { CatalogRequestData, CatalogRequestBody, CatalogRouteResult, CatalogServer, RecipeResponse } from './mockCatalogTypes';
+import { isGlobalRecipe, mockError } from './mockCatalogHelpers';
+
+  // Рецепты
+
+export function handleRecipesImpl(
+  srv: CatalogServer,
+  method: string,
+  path: string,
+  rawBody?: CatalogRequestData,
+): CatalogRouteResult {
+  const body = rawBody as CatalogRequestBody | undefined;
+  const url = new URL(`http://localhost${path}`);
+  // GET /recipes?search=... — серверный поиск по названию блюда и продуктам
+  // (используется поиском блюд в модалке «Добавить приём пищи»).
+  const search = url.searchParams.get('search');
+  if (method === 'GET' && search) {
+    const q = normalize(search);
+    // V20: каталог — только глобальные рецепты
+    const hit = (r: Recipe) =>
+      normalize(r.name).includes(q) ||
+      r.ingredients.some(ri => {
+        const ing = products.find(p => p.id === ri.ingredientId) ?? ri.ingredient;
+        return ing ? normalize(ing.name).includes(q) : false;
+      });
+    return recipes.filter(r => isGlobalRecipe(r)).filter(hit).map(r => srv.recipeToResponse(r));
+  }
+
+  // GET /recipes/:id — одно блюдо (V41, экран «Готовим» /recipes/:id/cook).
+  // Ищем и среди снепшотов похода: экран может открываться и для копии (id вида
+  // `rec1::trip1`), поэтому фильтр isGlobalRecipe здесь НЕ применяем.
+  if (method === 'GET' && /^\/recipes\/[^/]+$/.test(url.pathname)) {
+    const id = decodeURIComponent(url.pathname.split('/')[2]);
+    const rec = recipes.find(r => String(r.id) === id);
+    if (!rec) {
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Recipe ${id} not found` });
+    }
+    return srv.recipeToResponse(rec);
+  }
+
+  // PUT /admin/recipes/:id — правка состава блюда прямо из окна добавления
+  // приёма пищи (замена/добавление продукта). В mock роль не проверяем.
+  if (method === 'PUT' && url.pathname.startsWith('/admin/recipes/')) {
+    const id = url.pathname.split('/')[3];
+    const idx = recipes.findIndex(r => r.id === id);
+    if (idx === -1) {
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Recipe ${id} not found` });
+    }
+    const items = Array.isArray(body?.ingredients) ? body.ingredients : null;
+    if (!items || items.length === 0) {
+      throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'ingredients is required' });
+    }
+    for (const it of items) {
+      if (!products.some(p => p.id === String(it.ingredientId))) {
+        throw mockError({ status: 400, title: 'VALIDATION_ERROR', message: 'VALIDATION_ERROR', detail: `Ingredient ${it.ingredientId} not found` });
+      }
+    }
+    recipes[idx] = {
+      ...recipes[idx],
+      name: body?.name ?? recipes[idx].name,
+      mealType: body?.mealType ?? recipes[idx].mealType,
+      baseServings: body?.baseServings ?? recipes[idx].baseServings,
+      // V41 (recipe-instructions-ui): текст рецепта и описание — паритет с бэкендом.
+      // `?? undefined` не годится: null — валидное значение «стереть текст», поэтому
+      // отличаем «поле не передали» (undefined) от «передали null».
+      ...(body?.description !== undefined ? { description: body.description } : {}),
+      ...(body?.instructions !== undefined ? { instructions: body.instructions } : {}),
+      ingredients: items.map(it => ({
+        ingredientId: String(it.ingredientId),
+        amount: Number(it.amount),
+      })),
+    };
+    return srv.recipeToResponse(recipes[idx]);
+  }
+
+  // CONTRACT-P1: POST /admin/recipes — создание блюда (паритет валидации с бэкендом:
+  // 400 c errors[] по полям RecipeRequest)
+  if (method === 'POST' && url.pathname === '/admin/recipes') {
+    const errs: Array<{ field: string; message: string }> = [];
+    if (!body || typeof body.name !== 'string' || !body.name.trim()) {
+      errs.push({ field: 'name', message: 'must not be blank' });
+    }
+    if (!['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'].includes(String(body?.mealType))) {
+      errs.push({ field: 'mealType', message: 'must be one of BREAKFAST, LUNCH, DINNER, SNACK' });
+    }
+    if (!body?.baseServings || body.baseServings < 1) {
+      errs.push({ field: 'baseServings', message: 'must be >= 1' });
+    }
+    const items = Array.isArray(body?.ingredients) ? body.ingredients : [];
+    if (items.length === 0) {
+      errs.push({ field: 'ingredients', message: 'must contain at least one ingredient' });
+    }
+    for (const it of items) {
+      if (!products.some(p => p.id === String(it?.ingredientId))) {
+        errs.push({ field: 'ingredients', message: `ingredient ${it?.ingredientId} not found` });
+      }
+      if (!(Number(it?.amount) > 0)) {
+        errs.push({ field: 'ingredients', message: 'amount must be > 0' });
+      }
+    }
+    if (errs.length > 0) {
+      throw mockError({ status: 400, title: 'Validation Failed', message: 'Validation Failed', detail: 'Recipe payload is invalid', errors: errs });
+    }
+    const { name, mealType = 'LUNCH', baseServings = 1 } = body as Pick<CatalogRequestBody, 'name' | 'mealType' | 'baseServings'>;
+    const rec: Recipe = {
+      id: `rec_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      name: String(name).trim(),
+      mealType,
+      category: body?.category ?? undefined,
+      cookMinutes: body?.cookMinutes ?? 0,
+      baseServings,
+      caloriesPerServing: body?.caloriesPerServing ?? undefined,
+      // V41: текст рецепта одним блоком (переводы строк значимы) + описание
+      description: body?.description ?? null,
+      instructions: body?.instructions ?? null,
+      source: 'MANUAL',
+      ingredients: items.map(it => ({
+        ingredientId: String(it.ingredientId),
+        amount: Number(it.amount),
+      })),
+      createdAt: new Date().toISOString(),
+    };
+    recipes.push(rec);
+    return srv.recipeToResponse(rec);
+  }
+
+  // U16 (список багов 25.10) + паритет V20: блюдо — сущность верхнего уровня.
+  // Семантика бэкенда (ConflictIntegrationTest «409 RECIPE_IN_USE ушёл в историю»):
+  // приём пищи держит trip-scoped копию, удаление глобального блюда всегда 204,
+  // поход продолжает считаться из копии. В mock-сиде походы ссылаются на глобальные
+  // id напрямую (legacy) — при удалении переводим такие ссылки на снепшот-копии
+  // (snapRecipeForTrip идемпотентен), вместо 409.
+  if (method === 'DELETE' && url.pathname.startsWith('/admin/recipes/')) {
+    const id = url.pathname.split('/')[3];
+    const idx = recipes.findIndex(r => r.id === id);
+    if (idx === -1) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Recipe ${id} not found` });
+    const target = recipes[idx];
+    for (const t of trips) {
+      for (const d of t.days || []) {
+        for (const m of d.meals || []) {
+          if (String(m.recipeId) === String(id)) {
+            m.recipeId = srv.snapRecipeForTrip(t.id, target).id;
+          }
+        }
+      }
+    }
+    recipes.splice(idx, 1);
+    return null;
+  }
+
+  if (method === 'GET') {
+    return recipes.filter(r => isGlobalRecipe(r)).map(r => srv.recipeToResponse(r));
+  }
+
+  throw { status: 405, message: 'Method not allowed' };
+}
+
+  /** Приводит рецепт из in-memory хранилища к форме ответа GET /recipes. */
+
+export function recipeToResponseImpl(r: Recipe): RecipeResponse {
+      const ingredients = r.ingredients.map(ri => {
+        const ing = products.find(p => p.id === ri.ingredientId);
+        return {
+          ...ri,
+          ingredient: ing,
+          unitLabel: ing ? UNIT_LABELS[ing.unit] : ri.ingredient?.unit
+        };
+      });
+
+      // CR-1: расчёт калорийности из продуктов
+      const kcalResult = calculateRecipeKcal(
+        ingredients.map(i => ({
+          amount: i.amount,
+          unit: i.ingredient?.unit || 'KG',
+          kcalPer100g: i.ingredient?.kcalPer100g,
+          pieceWeightG: i.ingredient?.pieceWeightG,
+          name: i.ingredient?.name || ''
+        })),
+        r.baseServings
+      );
+
+      return {
+        ...r,
+        ingredients,
+        calculatedCaloriesPerServing: kcalResult.caloriesPerServing,
+        missingKcalIngredients: kcalResult.missingKcalIngredients
+      };
+}
