@@ -1,8 +1,8 @@
 # Задача: миграция backend на Jackson 3 (Spring Boot 4.2)
 
-Status: REVIEW
+Status: DONE
 Created: 2026-12-08
-Closed:
+Closed: 2026-12-08
 Источник: `tasks/audit-2026-12-deps-updates.md` (подзадача 7) — попытка обновить Spring Boot 4.1.2 → 4.2.0.
 Связанные: `audit-2026-12-deps-updates.md`, `ARCHITECTURE.md` (API-контракт/ошибки).
 
@@ -13,13 +13,13 @@ Spring Boot 4.2.0 приносит Jackson 3 (`tools.jackson.*`), а backend ц�
 Нужно осознанно мигрировать на Jackson 3, а не откатывать Boot навсегда.
 
 ## Подзадачи
-- [ ] 1. Инвентаризация: все импорты `com.fasterxml.jackson.*` в `backend/src/main` и `backend/src/test` (grep), плюс места, где тип Jackson протекает в API/DTO. Файлы: отчёт в этой задаче.
-- [ ] 2. Обновить parent Spring Boot до 4.2.x (сейчас откатано на 4.1.2) и springdoc до актуального; зафиксировать точные версии в `backend/pom.xml`.
-- [ ] 3. Перевести main-код на `tools.jackson.*`: `ObjectMapper` → `JsonMapper` там, где это требуется API Jackson 3, импорты `JsonNode`/`JsonProcessingException`/`JsonMapper`. Файлы: по инвентаризации (минимум `integration/EmisPortalPage`, конфиг ObjectMapper, JSONB-маппинг).
-- [ ] 4. Перевести тесты на Jackson 3 (тестовые импорты, `ObjectMapper` в тестах).
-- [ ] 5. Проверить сериализацию контрактов: ProblemDetail/ErrorResponse, `SyncLog.details` JSONB, EMIS/SDMX-парсинг, `@JsonInclude`.
-- [ ] 6. Полный backend-набор с PostgreSQL (`mvn -B test`, сейчас 547 тестов) зелёный; JaCoCo-гейт не упал.
-- [ ] 7. Обновить `ARCHITECTURE.md`, если меняется API-описание/ошибки; закрыть подзадачу 7 в deps-аудите.
+- [x] 1. Инвентаризация: все импорты `com.fasterxml.jackson.*` в `backend/src/main` и `backend/src/test` (grep), плюс места, где тип Jackson протекает в API/DTO. Файлы: отчёт в этой задаче.
+- [x] 2. Обновить parent Spring Boot до 4.2.x (сейчас откатано на 4.1.2) и springdoc до актуального; зафиксировать точные версии в `backend/pom.xml`.
+- [x] 3. Перевести main-код на `tools.jackson.*`: `ObjectMapper` → `JsonMapper` там, где это требуется API Jackson 3, импорты `JsonNode`/`JsonProcessingException`/`JsonMapper`. Файлы: по инвентаризации (минимум `integration/EmisPortalPage`, конфиг ObjectMapper, JSONB-маппинг).
+- [x] 4. Перевести тесты на Jackson 3 (тестовые импорты, `ObjectMapper` в тестах).
+- [x] 5. Проверить сериализацию контрактов: ProblemDetail/ErrorResponse, `SyncLog.details` JSONB, EMIS/SDMX-парсинг, `@JsonInclude`.
+- [x] 6. Полный backend-набор с PostgreSQL (`mvn -B test`, сейчас 547 тестов) зелёный; JaCoCo-гейт не упал.
+- [x] 7. Обновить `ARCHITECTURE.md`, если меняется API-описание/ошибки; закрыть подзадачу 7 в deps-аудите.
 
 ## Заметки
 - 08.12.2026: обновление Boot 4.2.0 пробовали в этом дереве; сборка упала на компиляции, `backend/pom.xml` откатан к 4.1.2/springdoc 3.2.0. Рабочее дерево после отката чистое.
@@ -99,6 +99,9 @@ $ mvn -B -o dependency:tree | grep -c com.fasterxml.jackson.databind
 - `backend/src/main/java/com/provision/security/JwtService.java` — кодек в builder/parser
 - `backend/src/test/java/com/provision/security/JwtServiceTest.java` — кодек в ручных токенах
 - `tasks/jackson3-migration.md` (этот отчёт)
+
+## Результаты
+- Проверено 08.12.2026: parent 4.2.0, springdoc 3.2.1, main/tests на `tools.jackson.*`; полный backend-набор 629 тестов, 0 failures/errors, 1 skipped, JaCoCo LINE 80.76%. Карточка k765 была в Done — файл закрыт по правилу «Done → закрыть файл».
 ## [BOARD] Отчёт (k765)
 
 Поток: `dev-backend` (саб-агент, без доступа к канбану). Дата: 08.12.2026.

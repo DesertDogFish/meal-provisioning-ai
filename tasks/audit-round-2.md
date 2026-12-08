@@ -1,0 +1,56 @@
+# Задача: аудит проекта 2026-12 — второй раунд
+
+Status: IN_PROGRESS
+Created: 2026-12-08
+Closed:
+Карточка: k969
+Источник: ре-аудит после 135 коммитов с прошлого аудита (`a2db49f2..HEAD`).
+Связанные: `audit-2026-12-performance.md`, `audit-2026-12-quality-tests.md` (старый раунд, ещё открыты),
+`jackson3-migration.md`, `oversized-files.md`.
+
+## Цель
+Проверить текущее состояние проекта после большой волны работ (дизайн-миграция, Spring Boot 4.2 +
+Jackson 3, офлайн-конфликты и идемпотентность, CSP из env, декомпозиция, снижение lint-долга)
+и выдать новый список задач: что реально сломано/рискует, что устарело, что закрыть.
+
+## Подзадачи
+- [ ] 1. Факты: git-диапазон, текущие прогоны (lint/typecheck/vitest/coverage, backend test+JaCoCo,
+      npm audit, e2e), размеры бандла, Docker.
+- [ ] 2. Архитектура и backend-код: новые сервисы/миграции, транзакции, идемпотентность, N+1.
+- [ ] 3. Фронт/офлайн/синк: конфликты, откат, очереди, Dexie, service worker.
+- [ ] 4. Безопасность: CSP (env), CORS, секреты, заголовки, идемпотентность mutation, зависимости.
+- [ ] 5. Производительность: bundle, SQL, пагинация, lazy-чаки.
+- [ ] 6. Качество/тесты/документация/процесс: покрытие, флейки, устаревшие task-файлы, AGENTS/skills.
+- [ ] 7. Сверить старые аудит-файлы (performance, quality-tests) с текущим кодом: закрыть устаревшее.
+- [ ] 8. Итог: сводка + новые task-файлы по направлениям, старые закрыть/обновить.
+
+## Заметки
+- `[BOARD]` k969: карточка создана и переведена в In Progress 08.12.2026.
+- Мобильное приложение `../meal-provisioning-mobile` не ломать (WebView-origin https://localhost,
+  pull-web.ps1 патчит CSP connect-src).
+- Работаем по правилам `skills/kanban-workflow.md`; результат — в карточку k969.
+
+### Факты первого прохода (08.12.2026)
+- **Зелёное:** backend 629 тестов, 0 failures/errors, 1 skipped, JaCoCo LINE **80.76%**;
+  frontend **207 файлов / 1656 тестов**; `typecheck:all` чисто; e2e chromium **65 passed, 5 skipped, 0 failed**;
+  `check:csp` согласован (4 вхождения nginx/meta + vercel);
+  `npm audit --omit=dev` чист, полный — 2 moderate (depcheck); `docker compose config` OK.
+- **Красное (CI frontend):**
+  1. `npm run test:coverage` exit 1 — perFile lines < 80: `src/api/client.ts` 79.56%,
+     `src/components/ManualItemsModal.tsx` 73.68%, `src/utils/preferences.ts` 43.75%;
+  2. `npm run check:coverage-include` exit 1 — 17 новых файлов не в `coverage.include`
+     (`src/utils/url.ts`, `mockProductImport*`, `userProfile*`, `ProductThumb`, `RecipeThumbnail`,
+     `RecipeUrlImportModal` + их тесты);
+  3. bundle-size gate: **361.08 KB gzip** против baseline 300.13 (лимит 315.14).
+- **Устаревшие task-файлы при Done-карточках:** `jackson3-migration.md` (k765), `oversized-files.md` (k757),
+  `audit-2026-12-performance.md` (k753+k784), `audit-2026-12-quality-tests.md` (k755+k803) — нужна сверка.
+- **Патчи впереди:** `lucide-react` 1.89, `vite` 8.4.2; мажор `typescript` 7 ждёт экосистему.
+- Lint: 0 errors, **489 warnings** (ratchet).
+- Tracked мусора/секретов не найдено; `.env` не в git; `design-lab.zip` больше не tracked.
+
+### Сверка задач и доски (в процессе)
+- `jackson3-migration.md` **закрыт** 08.12.2026: parent Boot 4.2.0, springdoc 3.2.1, main/tests на `tools.jackson.*`, полный набор 629/0/0/1; карточка k765 была Done. Перенесён в `tasks/done/2026-12/`.
+- Заведена карточка **k970** + `tasks/frontend-ci-gates.md` на три красных гейта.
+- **Расхождения доски и файлов, требуют сверки:** `oversized-files.md` (6 открытых, IN_PROGRESS; k757 Done), `audit-2026-12-performance.md` (8 открытых, IN_PROGRESS; k753+k784 Done), `audit-2026-12-quality-tests.md` (8 открытых, READY; k755+k803 Done).
+
+## Результаты (заполнить при закрытии)
