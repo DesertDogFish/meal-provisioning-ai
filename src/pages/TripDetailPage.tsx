@@ -35,6 +35,7 @@ import headerArt from '../assets/atmosphere/camp-ready.webp';
 import TripSummaryPanel from '../components/TripSummaryPanel';
 import TripDaysList from '../components/TripDaysList';
 import TripMenuWeb from '../components/TripMenuWeb';
+import TripMenuMobile from '../components/TripMenuMobile';
 import type { Trip } from '../types';
 
 
@@ -212,25 +213,19 @@ export default function TripDetailPage() {
         />
       )}
       {stage === 'menu' && isMobile && (
-        <TripDaysList
-          menuByDays={view.menuByDays}
+        <TripMenuMobile
           trip={trip}
+          menuByDays={view.menuByDays}
           manualItems={d.manualItems}
-          expandedDays={d.expandedDays}
-          editingDay={d.editingDay}
-          dayPeopleOverride={d.dayPeopleOverride}
-          onToggleDay={d.toggleDay}
-          onStartEditDay={(dayId, current) => { d.setEditingDay(dayId); d.setDayPeopleOverride(current); }}
+          stage={stage}
+          onStage={setActiveTab}
+          onBack={() => navigate('/trips')}
           onDayPeopleChange={d.setDayPeopleOverride}
           onSaveDayPeople={(dayId) => void d.handleUpdateDayPeople(dayId)}
-          onCancelEditDay={() => d.setEditingDay(null)}
-          onAddDayProduct={(dayId, dayLabel) => d.setManualCtx({ dayId, dayLabel })}
           onAddMeal={(ctx) => d.setAddMealCtx(ctx)}
+          onAddDayProduct={(dayId, dayLabel) => d.setManualCtx({ dayId, dayLabel })}
           onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
-          onViewRecipe={(recipeId) => d.setViewRecipeId(recipeId)}
           onDeleteMeal={(dayId, mealId, mealName, dayDate) => void d.handleDeleteMeal(dayId, mealId, mealName, dayDate)}
-          onDeleteManual={(itemId, itemName) => void d.handleDeleteManual(itemId, itemName)}
-          onAddTripProduct={() => d.setManualCtx({ dayId: null })}
         />
       )}
 

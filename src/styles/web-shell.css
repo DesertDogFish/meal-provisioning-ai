@@ -871,3 +871,33 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .cselect-list { border-radius: 12px; background: var(--bg-1); border: 1px solid var(--line-strong); box-shadow: var(--shadow-1); }
 .cselect-option { height: 36px; min-height: 36px; border-radius: 8px; padding: 0 10px; }
 .cselect-count { margin-left: auto; padding: 0 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-2); font-size: 12px; line-height: 20px; }
+
+.m-trip { width: 100%; max-width: 100%; overflow-x: hidden; }
+.m-trip .m-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; padding: max(8px, env(safe-area-inset-top)) 12px 8px; background: var(--bg-1); border-bottom: 1px solid var(--line); }
+.m-trip .m-topbar h1 { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-trip .m-topbar .ico { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--text-1); }
+.m-trip .seg.m-stages { margin: 12px; display: flex; gap: 4px; padding: 4px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px; }
+.m-trip .seg.m-stages button { flex: 1 1 0; min-width: 0; min-height: 44px; height: 44px; padding: 0 6px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font: 600 13px/1 var(--font-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-trip .seg.m-stages button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); }
+.m-trip .m-days { padding: 0 12px 96px; }
+.m-trip .day-label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 16px 0 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.m-trip .day-label-cnt { text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--text-2); }
+.m-trip .m-meals { background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.m-trip .meal--row { display: grid; grid-template-columns: 78px minmax(0,1fr) 16px; align-items: center; gap: 8px; width: 100%; min-height: 68px; height: 68px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text-1); text-align: left; font: inherit; }
+.m-trip .meal-type { font-size: 12px; font-weight: 600; color: var(--text-3); }
+.m-trip .meal-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-trip .meal-arrow { color: var(--text-3); }
+.m-trip .add-row { display: flex; align-items: center; justify-content: center; gap: 6px; width: 167px; height: 46px; margin: 12px auto; padding: 0; border: 1px solid var(--line-strong); border-radius: 10px; background: transparent; color: var(--text-1); font: 600 13px/1 var(--font-body); }
+.m-trip .m-day-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.m-trip .day-ctrl { display: flex; align-items: center; gap: 6px; }
+.m-trip .day-ctrl button { width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-1); color: var(--text-1); }
+.m-trip .add-product { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text-2); font: 600 12px/1 var(--font-body); }
+
+@media (max-width: 1023px) {
+  .app-main { width: 100% !important; max-width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; overflow-x: hidden; }
+  .m-trip { max-width: 100vw; overflow-x: hidden; }
+}
+
+.m-trip .m-topbar .ico { border-radius: 12px; border: 1px solid rgba(255,255,255,.22); background: rgba(8,18,26,.34); padding: 0; }
+.m-trip .add-row { padding: 0; border-radius: 12px; }
+.m-trip .add-product { width: 167px; height: 46px; border-radius: 12px; border-color: var(--line); }
