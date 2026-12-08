@@ -1,0 +1,17 @@
+/* k1241: мобильный «Разбор» по m-resolution.html */
+.m-resolution { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+.m-resolution .m-topbar { min-height: 56px; padding: 6px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.m-resolution .m-topbar h1 { font: 600 17px/1.2 var(--font-display); margin: 0; }
+.m-resolution .ico { width: 44px; height: 44px; min-width: 44px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); cursor: pointer; }
+.m-resolution .subtabs { display: flex; gap: 4px; padding: 4px; margin: 8px 12px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; }
+.m-resolution .subtabs button { flex: 1 1 0; height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font: 600 13px/1 var(--font-body); cursor: pointer; }
+.m-resolution .subtabs button[aria-selected="true"] { background: var(--bg-1); color: var(--text-1); box-shadow: var(--shadow-1); }
+.m-resolution .card-label { padding: 10px 14px 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+.m-resolution .m-res-list { margin: 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.m-resolution .row { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-1); }
+.m-resolution .row-name { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.m-resolution .row-meta { margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-2); }
+.m-resolution .row-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.m-resolution .row-acts .btn { height: 32px; min-height: 32px; }
+.m-resolution .res-result { font-size: 12.5px; color: var(--text-2); }
+.m-resolution .empty { margin: 0 12px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-1); color: var(--text-2); font-size: 13px; }

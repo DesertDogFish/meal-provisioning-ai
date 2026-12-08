@@ -5,6 +5,7 @@ import type { useIntegrationsPage } from './useIntegrationsPage';
 import IntegrationsSettingsPanels from './IntegrationsSettingsPanels';
 import SyncLogPanel from '../../components/integrations/SyncLogPanel';
 import CatalogImportPanel from '../../components/integrations/CatalogImportPanel';
+import IntegrationsMobile from '../mobile/IntegrationsMobile';
 import '../../styles/integrations-web.css';
 
 type Vm = ReturnType<typeof useIntegrationsPage>;
@@ -12,6 +13,8 @@ type Vm = ReturnType<typeof useIntegrationsPage>;
 /** k1191: разметка страницы «Интеграции» по integrations-web.html. */
 export default function IntegrationsWebView({ vm }: { vm: Vm }) {
   const isMobile = useIsMobile();
+  if (isMobile) return <IntegrationsMobile vm={vm} />;
+
   return (
     <div className="integrations-page space-y-6">
       {isMobile ? (
