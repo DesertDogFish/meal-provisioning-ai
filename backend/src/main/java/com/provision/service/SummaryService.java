@@ -211,6 +211,110 @@ public class SummaryService {
         return shoppingListCalculator.compute(trip, ctx, trip.getId(), manualItemRepository);
     }
 
+    /**
+     * P1-1 (аудит 2026-12): данные, предзагруженные на весь список походов, чтобы
+     * `GET /trips` делал O(1) запросов, а не O(N). Каждая карта ключуется id.
+     */
+    record ShoppingBatch(
+            Map<Long, Recipe> recipesById,
+            Map<Long, TripIngredientEditService.TripEditBundle> editsByTrip,
+            Map<Long, Map<Long, BigDecimal>> overridesByTrip,
+            Map<Long, List<TripManualItem>> manualItemsByTrip,
+            Map<Long, List<IngredientPrice>> pricesByIngredient) {}
+
+    /**
+     * P1-1: один пакетный запрос на каждый вид данных для набора походов.
+     * Ценовые ряды грузятся целиком по объединению ингредиентов (DESC по effectiveFrom),
+     * поэтому резолв «цена на дату» дальше идёт в памяти тем же правилом, что DISTINCT ON.
+     */
+    @Transactional(readOnly = true)
+    public ShoppingBatch preloadShopping(List<Trip> trips) {
+        List<Long> tripIds = trips.stream().map(Trip::getId).toList();
+
+        Set<Long> recipeIds = new HashSet<>();
+        for (Trip trip : trips) {
+            for (TripDay day : trip.getDays()) {
+                for (TripMeal meal : day.getMeals()) {
+                    if (meal.getRecipe() != null) recipeIds.add(meal.getRecipe().getId());
+                }
+            }
+        }
+        Map<Long, Recipe> recipesById = new HashMap<>();
+        if (!recipeIds.isEmpty()) {
+            for (Recipe r : recipeRepository.findAllWithIngredientsByIds(recipeIds)) {
+                recipesById.putIfAbsent(r.getId(), r);
+            }
+        }
+        // Фолбэк из графа (unit-тесты/недостающие строки) — как в loadCalculationContext.
+        for (Trip trip : trips) {
+            for (TripDay day : trip.getDays()) {
+                for (TripMeal meal : day.getMeals()) {
+                    Recipe r = meal.getRecipe();
+                    if (r != null && r.getId() != null) recipesById.putIfAbsent(r.getId(), r);
+                }
+            }
+        }
+        initializeCategoryProxies(recipesById.values());
+
+        Map<Long, TripIngredientEditService.TripEditBundle> editsByTrip =
+                tripIngredientEditService.bundlesForTrips(tripIds);
+        Map<Long, Map<Long, BigDecimal>> overridesByTrip =
+                priceResolutionService.getAllOverridesForTrips(tripIds);
+
+        Map<Long, List<TripManualItem>> manualItemsByTrip = new HashMap<>();
+        for (TripManualItem mi : manualItemRepository.findByTripIdInWithRefs(tripIds)) {
+            manualItemsByTrip.computeIfAbsent(mi.getTrip().getId(), k -> new ArrayList<>()).add(mi);
+        }
+
+        // Объединение всех ингредиентов, для которых калькулятор спросит цену:
+        // состав рецептов + правки + ручные позиции.
+        Set<Long> ingredientIds = new HashSet<>();
+        for (Recipe r : recipesById.values()) {
+            if (r.getIngredients() != null) {
+                r.getIngredients().forEach(ri -> ingredientIds.add(ri.getIngredient().getId()));
+            }
+        }
+        for (TripIngredientEditService.TripEditBundle b : editsByTrip.values()) {
+            for (Map<Long, TripIngredientSubstitution> subs : b.substitutionsByRecipeAndFrom().values()) {
+                for (TripIngredientSubstitution sub : subs.values()) {
+                    if (sub.getToIngredient() != null) ingredientIds.add(sub.getToIngredient().getId());
+                }
+            }
+            for (List<TripIngredientSubstitution> added : b.addedByRecipe().values()) {
+                for (TripIngredientSubstitution a : added) {
+                    if (a.getToIngredient() != null) ingredientIds.add(a.getToIngredient().getId());
+                }
+            }
+        }
+        for (List<TripManualItem> items : manualItemsByTrip.values()) {
+            for (TripManualItem mi : items) ingredientIds.add(mi.getIngredient().getId());
+        }
+        Map<Long, List<IngredientPrice>> pricesByIngredient = new HashMap<>();
+        if (!ingredientIds.isEmpty()) {
+            for (IngredientPrice p : priceRepository.findByIngredientIdInOrderByEffectiveFromDesc(ingredientIds)) {
+                pricesByIngredient.computeIfAbsent(p.getIngredient().getId(), k -> new ArrayList<>()).add(p);
+            }
+        }
+
+        return new ShoppingBatch(recipesById, editsByTrip, overridesByTrip,
+                manualItemsByTrip, pricesByIngredient);
+    }
+
+    /** P1-1: расчёт закупки похода на уже предзагруженных данных списка. */
+    @Transactional(readOnly = true)
+    public ShoppingComputation computeShoppingForTrip(Trip trip, ShoppingBatch batch) {
+        ensureIngredientsLoaded(trip, batch.recipesById());
+        TripIngredientEditService.TripEditBundle edits = batch.editsByTrip().getOrDefault(
+                trip.getId(), new TripIngredientEditService.TripEditBundle(Map.of(), Map.of()));
+        TripCalculationContext ctx = new TripCalculationContext(batch.recipesById(), edits);
+        ShoppingListCalculator.BatchCalcData calc = new ShoppingListCalculator.BatchCalcData(
+                batch.pricesByIngredient(),
+                // Пустая карта важна: null означал бы «не предзагружено» и вернул бы запрос в БД.
+                batch.overridesByTrip().getOrDefault(trip.getId(), Map.of()),
+                batch.manualItemsByTrip().getOrDefault(trip.getId(), List.of()));
+        return shoppingListCalculator.compute(trip, ctx, trip.getId(), manualItemRepository, calc);
+    }
+
     public List<MenuByDayResponse> getMenuByDays(Long tripId, Long userId) {
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new com.provision.exception.NotFoundException("Trip not found or access denied"));

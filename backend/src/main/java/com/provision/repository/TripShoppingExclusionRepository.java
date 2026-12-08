@@ -16,6 +16,10 @@ public interface TripShoppingExclusionRepository extends JpaRepository<TripShopp
     @Query("SELECT e FROM TripShoppingExclusion e JOIN FETCH e.ingredient WHERE e.trip.id = :tripId")
     List<TripShoppingExclusion> findByTripId(@Param("tripId") Long tripId);
 
+    /** P1-1: исключения по набору походов — один запрос на прогресс списка. */
+    @Query("SELECT e FROM TripShoppingExclusion e JOIN FETCH e.ingredient WHERE e.trip.id IN :tripIds")
+    List<TripShoppingExclusion> findByTripIdIn(@Param("tripIds") java.util.Collection<Long> tripIds);
+
     /**
      * Fix-5 / R2 (шаг 2): с по-дневной областью у пары (trip, ingredient) может быть
      * НЕСКОЛЬКО строк (глобальная + дневные) — поэтому List, а не Optional

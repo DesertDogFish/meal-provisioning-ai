@@ -47,9 +47,11 @@ public class TripService {
         }
 
         // cleanup-п.8 (вариант A): прогресс карточек — на сервере, в этом же
-        // запросе (клиент больше не делает N+1 запросов на список).
+        // запросе. P1-1 (аудит 2026-12): прогресс считается батчем на весь список,
+        // а не по одному походу (O(N) запросов → O(1)).
+        var progressByTrip = progressService.computeForListBatch(trips);
         return trips.stream()
-                .map(t -> toResponse(t, progressService.computeForList(t)))
+                .map(t -> toResponse(t, progressByTrip.get(t.getId())))
                 .toList();
     }
 

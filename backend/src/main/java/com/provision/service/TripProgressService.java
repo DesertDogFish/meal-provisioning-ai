@@ -15,8 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -72,6 +75,37 @@ public class TripProgressService {
     private void countProgressFailure() {
         if (meterRegistryProvider == null) return;
         meterRegistryProvider.ifAvailable(registry -> registry.counter("trip.progress.failed").increment());
+    }
+
+    /**
+     * P1-1 (аудит 2026-12): прогресс сразу для списка походов на общих
+     * предзагруженных данных — O(1) запросов вместо O(N). Best effort сохранён:
+     * сбой одного похода не роняет остальные (progress = null).
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, TripProgressResponse> computeForListBatch(List<Trip> trips) {
+        if (trips.isEmpty()) return Map.of();
+        SummaryService.ShoppingBatch batch = summaryService.preloadShopping(trips);
+
+        List<Long> tripIds = trips.stream().map(Trip::getId).toList();
+        Map<Long, List<TripShoppingExclusion>> exclusionsByTrip = new HashMap<>();
+        for (TripShoppingExclusion e : exclusionRepository.findByTripIdIn(tripIds)) {
+            exclusionsByTrip.computeIfAbsent(e.getTrip().getId(), k -> new ArrayList<>()).add(e);
+        }
+
+        Map<Long, TripProgressResponse> result = new HashMap<>();
+        for (Trip trip : trips) {
+            try {
+                SummaryService.ShoppingComputation comp = summaryService.computeShoppingForTrip(trip, batch);
+                result.put(trip.getId(), compute(trip, comp,
+                        exclusionsByTrip.getOrDefault(trip.getId(), List.of())));
+            } catch (RuntimeException e) {
+                countProgressFailure();
+                log.warn("Trip {} progress unavailable", trip.getId(), e);
+                result.put(trip.getId(), null);
+            }
+        }
+        return result;
     }
 
     /** Чистый расчёт — вынесен для unit-тестов (без БД/моков Spring). */

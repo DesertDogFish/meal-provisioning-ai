@@ -108,9 +108,30 @@ public class TripIngredientEditService {
 
     /** Группировка правок по типу для конкретного рецепта. */
     public TripEditBundle bundleForTrip(Long tripId) {
+        return bundleFrom(substitutionRepository.findAllEditsForTrip(tripId));
+    }
+
+    /**
+     * P1-1: бандлы сразу для набора походов — один запрос вместо N
+     * (прогресс списка походов).
+     */
+    public Map<Long, TripEditBundle> bundlesForTrips(Collection<Long> tripIds) {
+        if (tripIds == null || tripIds.isEmpty()) return Map.of();
+        Map<Long, List<TripIngredientSubstitution>> byTrip = new HashMap<>();
+        for (TripIngredientSubstitution s : substitutionRepository.findAllEditsForTrips(tripIds)) {
+            byTrip.computeIfAbsent(s.getTrip().getId(), k -> new ArrayList<>()).add(s);
+        }
+        Map<Long, TripEditBundle> result = new HashMap<>();
+        for (Long tripId : tripIds) {
+            result.put(tripId, bundleFrom(byTrip.getOrDefault(tripId, List.of())));
+        }
+        return result;
+    }
+
+    private static TripEditBundle bundleFrom(List<TripIngredientSubstitution> edits) {
         Map<Long, Map<Long, TripIngredientSubstitution>> byRecipeFrom = new HashMap<>();
         Map<Long, List<TripIngredientSubstitution>> byRecipeAdded = new HashMap<>();
-        for (TripIngredientSubstitution s : substitutionRepository.findAllEditsForTrip(tripId)) {
+        for (TripIngredientSubstitution s : edits) {
             Long recipeId = s.getRecipe().getId();
             if (s.isAdded() || s.getFromIngredient() == null) {
                 byRecipeAdded.computeIfAbsent(recipeId, k -> new ArrayList<>()).add(s);

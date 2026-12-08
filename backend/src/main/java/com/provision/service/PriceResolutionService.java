@@ -53,6 +53,20 @@ public class PriceResolutionService {
     }
 
     /**
+     * P1-1: оверрайды сразу для набора походов — один запрос вместо N.
+     * Форма: tripId → (ingredientId → actualPrice).
+     */
+    public Map<Long, Map<Long, BigDecimal>> getAllOverridesForTrips(java.util.Collection<Long> tripIds) {
+        if (tripIds == null || tripIds.isEmpty()) return Map.of();
+        Map<Long, Map<Long, BigDecimal>> result = new java.util.HashMap<>();
+        for (TripPriceOverride override : overrideRepository.findByTripIdInWithIngredient(tripIds)) {
+            result.computeIfAbsent(override.getTrip().getId(), k -> new java.util.HashMap<>())
+                    .put(override.getIngredient().getId(), override.getActualPrice());
+        }
+        return result;
+    }
+
+    /**
      * Разрешить цену: фактическая (если есть) или плановая
      */
     public PriceResolution resolvePrice(Long tripId, Long ingredientId, LocalDate date) {

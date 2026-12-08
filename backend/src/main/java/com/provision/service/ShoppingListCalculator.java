@@ -45,10 +45,27 @@ public final class ShoppingListCalculator {
     private final PriceResolutionService priceResolutionService;
     private final TripIngredientEditService tripIngredientEditService;
 
+    /**
+     * P1-1: предзагруженные на весь список походов данные. `null`-поля означают
+     * «грузить как обычно» — одиночный расчёт ведёт себя ровно как раньше.
+     */
+    record BatchCalcData(
+            Map<Long, List<IngredientPrice>> pricesByIngredient,
+            Map<Long, BigDecimal> overrides,
+            List<TripManualItem> manualItems) {}
+
     SummaryService.ShoppingComputation compute(Trip trip, TripCalculationContext ctx, Long tripId,
                                                TripManualItemRepository manualItemRepository) {
+        return compute(trip, ctx, tripId, manualItemRepository, null);
+    }
+
+    SummaryService.ShoppingComputation compute(Trip trip, TripCalculationContext ctx, Long tripId,
+                                               TripManualItemRepository manualItemRepository,
+                                               BatchCalcData batch) {
         ShoppingListValidator.validate(trip, ctx, tripId);
-        Map<Long, BigDecimal> overrides = priceResolutionService.getAllOverrides(tripId);
+        Map<Long, BigDecimal> overrides = batch != null && batch.overrides() != null
+                ? batch.overrides()
+                : priceResolutionService.getAllOverrides(tripId);
 
         Map<Long, ShoppingAggregation> aggregation = new LinkedHashMap<>();
         int totalPersonMeals = 0;
@@ -109,9 +126,16 @@ public final class ShoppingListCalculator {
         // участвуют в агрегации наравне с позициями блюд: дневные попадают в свой
         // день, походные (day_id IS NULL) — в последний день похода (плановая цена
         // этого дня = срез endDate, тот же механизм, что у общего списка).
-        if (manualItemRepository != null) {
-            List<TripManualItem> manualItems = manualItemRepository.findByTripIdWithRefs(tripId);
-            if (!manualItems.isEmpty()) {
+        // P1-1: в батче список уже загружен на все походы.
+        List<TripManualItem> manualItems;
+        if (batch != null && batch.manualItems() != null) {
+            manualItems = batch.manualItems();
+        } else if (manualItemRepository != null) {
+            manualItems = manualItemRepository.findByTripIdWithRefs(tripId);
+        } else {
+            manualItems = List.of();
+        }
+        if (!manualItems.isEmpty()) {
                 LocalDate lastDay = trip.getDays().stream()
                         .map(TripDay::getDayDate)
                         .max(LocalDate::compareTo)
@@ -126,7 +150,6 @@ public final class ShoppingListCalculator {
                     aggregation.computeIfAbsent(
                             mi.getIngredient().getId(), k -> new ShoppingAggregation(mi.getIngredient()));
                 }
-            }
         }
 
         // --- Общий список покупок (сборка делегирована в ShoppingListAssembler) ---
@@ -135,7 +158,7 @@ public final class ShoppingListCalculator {
         // ингредиенту — N+1. Теперь плановые цены на дату окончания грузятся одним пакетным
         // запросом DISTINCT ON; оверрайды и так уже в памяти (getAllOverrides).
         Map<Long, IngredientPrice> plannedPricesByIngredient = loadLatestPrices(
-                aggregation.keySet(), trip.getEndDate());
+                aggregation.keySet(), trip.getEndDate(), batch);
 
         // FIX Known Bug #1: ценовые ряды нужны только тем ингредиентам, чей срез на endDate
         // датируется позже startDate (иначе одна и та же цена действовала все дни — поправка
@@ -148,7 +171,7 @@ public final class ShoppingListCalculator {
         }
         Map<Long, List<IngredientPrice>> overallPriceSeries = new HashMap<>();
         if (!needHistoryOverall.isEmpty()) {
-            for (IngredientPrice p : priceRepository.findByIngredientIdInOrderByEffectiveFromDesc(needHistoryOverall)) {
+            for (IngredientPrice p : loadPriceSeries(needHistoryOverall, batch)) {
                 overallPriceSeries.computeIfAbsent(p.getIngredient().getId(), k -> new ArrayList<>()).add(p);
             }
         }
@@ -171,14 +194,14 @@ public final class ShoppingListCalculator {
         for (List<TripIngredientSubstitution> added : edits.addedByRecipe().values())
             for (TripIngredientSubstitution a : added) if (a.getToIngredient() != null) allIngredientIds.add(a.getToIngredient().getId());
 
-        Map<Long, IngredientPrice> basePrices = loadLatestPrices(allIngredientIds, trip.getEndDate());
+        Map<Long, IngredientPrice> basePrices = loadLatestPrices(allIngredientIds, trip.getEndDate(), batch);
         Map<Long, List<IngredientPrice>> priceSeries = new HashMap<>();
         if (!allIngredientIds.isEmpty()) {
             Set<Long> needHistory = new HashSet<>();
             for (Map.Entry<Long, IngredientPrice> e : basePrices.entrySet())
                 if (e.getValue().getEffectiveFrom().isAfter(trip.getStartDate())) needHistory.add(e.getKey());
             if (!needHistory.isEmpty())
-                for (IngredientPrice p : priceRepository.findByIngredientIdInOrderByEffectiveFromDesc(needHistory))
+                for (IngredientPrice p : loadPriceSeries(needHistory, batch))
                     priceSeries.computeIfAbsent(p.getIngredient().getId(), k -> new ArrayList<>()).add(p);
         }
 
@@ -193,16 +216,41 @@ public final class ShoppingListCalculator {
      * ингредиента из набора — один DISTINCT ON запрос вместо N вызовов findEffectivePrice.
      * Возвращает map ingredientId -> IngredientPrice; ингредиенты без цен в мапе отсутствуют.
      */
-    private Map<Long, IngredientPrice> loadLatestPrices(Collection<Long> ingredientIds, LocalDate date) {
+    private Map<Long, IngredientPrice> loadLatestPrices(Collection<Long> ingredientIds, LocalDate date,
+                                                        BatchCalcData batch) {
         if (ingredientIds == null || ingredientIds.isEmpty()) {
             return Map.of();
         }
         Map<Long, IngredientPrice> result = new HashMap<>();
+        if (batch != null && batch.pricesByIngredient() != null) {
+            // Предзагрузка: ряды уже DESC по effectiveFrom, берём первый срез <= date
+            // (то же, что DISTINCT ON ... ORDER BY effective_from DESC).
+            for (Long id : ingredientIds) {
+                for (IngredientPrice p : batch.pricesByIngredient().getOrDefault(id, List.of())) {
+                    if (!p.getEffectiveFrom().isAfter(date)) {
+                        result.put(id, p);
+                        break;
+                    }
+                }
+            }
+            return result;
+        }
         for (IngredientPrice p : priceRepository.findLatestPricesAsOfForIngredients(date, ingredientIds)) {
             // DISTINCT ON + ORDER BY effective_from DESC => первая запись на ингредиент — самая свежая.
             result.putIfAbsent(p.getIngredient().getId(), p);
         }
         return result;
+    }
+
+    /** Ценовой ряд на набор ингредиентов: из предзагрузки или из БД. */
+    private List<IngredientPrice> loadPriceSeries(Collection<Long> ingredientIds, BatchCalcData batch) {
+        if (ingredientIds == null || ingredientIds.isEmpty()) return List.of();
+        if (batch != null && batch.pricesByIngredient() != null) {
+            List<IngredientPrice> out = new ArrayList<>();
+            for (Long id : ingredientIds) out.addAll(batch.pricesByIngredient().getOrDefault(id, List.of()));
+            return out;
+        }
+        return priceRepository.findByIngredientIdInOrderByEffectiveFromDesc(ingredientIds);
     }
 
     /**

@@ -37,6 +37,14 @@ public interface TripIngredientSubstitutionRepository extends JpaRepository<Trip
            "WHERE s.trip.id = :tripId")
     List<TripIngredientSubstitution> findAllEditsForTrip(@Param("tripId") Long tripId);
 
+    /** P1-1: те же правки по набору походов — один запрос на прогресс списка. */
+    @Query("SELECT s FROM TripIngredientSubstitution s " +
+           "JOIN FETCH s.recipe r " +
+           "LEFT JOIN FETCH s.fromIngredient " +
+           "LEFT JOIN FETCH s.toIngredient " +
+           "WHERE s.trip.id IN :tripIds")
+    List<TripIngredientSubstitution> findAllEditsForTrips(@Param("tripIds") java.util.Collection<Long> tripIds);
+
     /**
      * FIX P1: правки состава похода вместе с составом затронутых рецептов —
      * одним запросом (JOIN FETCH), чтобы при open-in-view:false не получать

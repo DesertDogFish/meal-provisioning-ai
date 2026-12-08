@@ -16,6 +16,13 @@ public interface TripManualItemRepository extends JpaRepository<TripManualItem, 
             "WHERE i.trip.id = :tripId ORDER BY i.id ASC")
     List<TripManualItem> findByTripIdWithRefs(@Param("tripId") Long tripId);
 
+    /** P1-1: те же позиции по набору походов — один запрос на прогресс списка. */
+    @Query("SELECT i FROM TripManualItem i " +
+            "LEFT JOIN FETCH i.day " +
+            "JOIN FETCH i.ingredient " +
+            "WHERE i.trip.id IN :tripIds ORDER BY i.id ASC")
+    List<TripManualItem> findByTripIdInWithRefs(@Param("tripIds") java.util.Collection<Long> tripIds);
+
     /** R3 (Fix-3): usedIn-проверка удаления продукта — ручные позиции, ссылающиеся на него. */
     @Query("SELECT i FROM TripManualItem i JOIN FETCH i.trip WHERE i.ingredient.id = :ingredientId")
     List<TripManualItem> findByIngredientId(@Param("ingredientId") Long ingredientId);
