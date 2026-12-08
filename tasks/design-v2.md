@@ -137,3 +137,53 @@ Closed:
 - Визуальная сверка скриншотами не делалась (в потоке запрещены); проверены сборка и
   наличие токенов/правил в итоговом CSS.
 - `provisions/**` — только чтение.
+
+## [BOARD] Отчёт (k743, срез 3) — 08.12.2026
+
+### Что сделано (визуальный слой, layout/JSX не менялись)
+- `src/styles/mobile-shell.css`: мобильная шапка `.page-hero` — поверхность `bg-1`
+  + нижняя граница `line` (как `.topbar` макета); карточка дня: отступы 12/14,
+  заголовок 15px/600; поповер людей и `.add-row` — radius/высота по токенам
+  (`--dd-menu-radius`, 44px).
+- `src/styles/trip-mobile-a.css`: док `.stage-bar` — `var(--glass)` + blur 16 +
+  нижний отступ `max(14px, safe-area)`; пункт 48px, подпись 12px/600, активный —
+  `var(--accent)` (вместо amber-300); шит `.sheet` — radius 18 сверху, border line,
+  отступы 14/16, заголовок 16px/600 display; `.sheet-option`/`.kebab-pop` radius 12;
+  `.checklist-head`/`.checklist-toolbar` — bg-1, line, radius 16.
+- `src/styles/trip-mobile-b.css`: `.checkline` — border line, отступы 12/14, имя
+  15px/600; details — непрозрачный bg-2; `.fact-add` 44px/radius 12 (текст amber-600
+  из-за контраста в светлой теме); `.who-owes` 16, `.list-search` 12, футер модалки 18px.
+- `src/styles/resolution.css`: сводка/карточки radius 16; вкладки — radius 12,
+  600 14px, активная — bg-1 + line-strong + shadow (как `.seg`); бейджи — 24px/pill;
+  picker input/option — radius 12/8; `.resolution-similar` radius 12.
+- `src/styles/nowrap-mobile.css`: **не менялся осознанно** — в файле только
+  no-wrap/тач-зоны (`white-space`, `::after` 44px, `keep-pair`/`keep-num`),
+  визуальных панелей/радиусов там нет; правка рисковала бы сломать no-wrap-инварианты.
+
+### Значения до/после (примеры)
+| Элемент | До | После |
+|---|---|---|
+| `.stage-bar` | bg `color-mix(bg-1 94%)`, blur 14, padding 0 | **`--glass`, blur 16, низ 14px+safe** |
+| `.stage-bar__btn` | 56px, `700 11px`, active amber-300 | **48px, `600 12px`, active accent** |
+| `.sheet` | radius 26 сверху, border line-strong, padding 12/16+20 | **18 сверху, line, 14/16+14** |
+| `.sheet__title` | `800 14px` body | **`600 16px` display** |
+| `.checkline` | border `--border`, padding 12/16 | **line, 12/14; имя 15px/600** |
+| `.trip-card` | radius 26, border `--border` | **16, line** |
+| `.resolution-card` | radius 26 | **16** |
+| `.resolution-tab` | pill, градиент у активной | **radius 12, bg-2; active bg-1+line-strong+shadow** |
+| `.resolution-badge` | padding 3/9, нет min-height | **24px, pill, 0 9** |
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| `npm run lint` | **0 errors, 489 warnings** |
+| `npm run typecheck` | **чисто** |
+| `npm test` | **192 файла / 1593 теста passed** |
+| `npm run build` | **успешно** |
+| e2e `mobile.spec.ts` (mobile-390 + mobile-360) | **12 passed, 2 skipped** — мобильные раскладки/таб-бар/шит не сломаны |
+
+### Что осталось / не проверено
+- Десктопные экранные стили не трогались; `provisions/**` — только чтение.
+- Визуальная сверка скриншотами не делалась (в потоке запрещены); проверены сборка,
+  мобильные e2e и отсутствие регрессий unit-тестов.
+- `nowrap-mobile.css` без правок — обоснование выше.

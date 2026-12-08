@@ -95,16 +95,17 @@
   z-index: var(--z-nav);
   display: grid;
   grid-template-columns: repeat(5, 1fr); /* redesign п.5: пятый этап ⑤ */
-  background: color-mix(in srgb, var(--bg-1) 94%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  /* k743: док — стекло как mobile-app .dock (blur 16, line сверху). */
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border-top: 1px solid var(--line);
   /* UX-список владельца п.6: бар должен прилегать к кромке. Зазор 16px давала НЕ эта
      правка, а утилита space-y родителя (.stage-page > * + *: margin-block-end).
      В WebView env(safe-area-inset-bottom) всегда 0 — реальный инсет приходит из
      нативного шима (native-ui.js) как --pv-inset-bottom. */
   margin-bottom: 0 !important;
-  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--pv-inset-bottom, 0px));
+  padding-bottom: max(14px, env(safe-area-inset-bottom, 0px), var(--pv-inset-bottom, 0px));
 }
 .stage-bar__btn {
   position: relative;
@@ -113,16 +114,18 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  min-height: 56px;
+  min-height: 48px;
   padding: 6px 2px 8px;
   border: 0;
   background: transparent;
   color: var(--text-2);
-  font: 700 11px/1.1 var(--font-body);
+  /* k743: подпись дока — 12px/600 (mobile-app .dock b). */
+  font: 600 12px/1.1 var(--font-body);
   cursor: pointer;
 }
 .stage-bar__btn:focus-visible { outline: 2px solid var(--amber-500); outline-offset: -2px; }
-.stage-bar__btn.active { color: var(--amber-300); }
+/* k743: активный пункт — accent из макета, не amber-300 (тот не проходит AA на светлом). */
+.stage-bar__btn.active { color: var(--accent); }
 .stage-bar__btn.done { color: var(--success); }
 .stage-bar__btn.active.done { color: var(--success); }
 .stage-bar__badge {
@@ -167,10 +170,11 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--bg-1);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-bottom: 0;
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
-  padding: var(--sp-3) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
+  /* k743: шит — radius 18 сверху, отступы 14/16 (mobile-app .sheet/.sheet-b). */
+  border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
   animation: sheet-up var(--t-base) var(--ease) both;
 }
 .sheet:focus { outline: none; }
@@ -189,7 +193,7 @@
   margin: 0 auto var(--sp-3);
 }
 .sheet__title {
-  font: 800 var(--fs-body)/1.2 var(--font-body);
+  font: 600 16px/1.2 var(--font-display);
   color: var(--text-1);
   margin: 0 0 var(--sp-3);
 }
@@ -202,7 +206,7 @@
   min-height: var(--touch-target);
   padding: var(--sp-2) var(--sp-3);
   border: 0;
-  border-radius: var(--r-md);
+  border-radius: var(--dd-menu-radius);
   background: transparent;
   color: var(--text-1);
   font: 600 var(--fs-body)/1.2 var(--font-body);
@@ -221,7 +225,7 @@
   padding: var(--sp-1);
   background: var(--bg-2);
   border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
+  border-radius: var(--dd-menu-radius);
   box-shadow: var(--shadow-1);
   animation: infotip-in var(--t-fast) var(--ease) both;
 }
@@ -273,19 +277,19 @@
   align-items: center;
   gap: var(--sp-2) var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md) var(--r-md) 0 0;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius) var(--panel-radius) 0 0;
 }
 .checklist-head__count { font: 800 var(--fs-body)/1 var(--font-body); color: var(--text-1); }
 .checklist-toolbar {
   display: flex;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-4) var(--sp-3);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--bg-1);
+  border: 1px solid var(--line);
   border-top: 0;
-  border-radius: 0 0 var(--r-md) var(--r-md);
+  border-radius: 0 0 var(--panel-radius) var(--panel-radius);
 }
 .checklist-toolbar .btn { flex: 1 1 auto; min-height: var(--touch-target); }
 @media (max-width: 767px) {

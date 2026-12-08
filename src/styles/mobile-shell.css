@@ -103,8 +103,10 @@
     border-radius: 0;
     border-left: 0;
     border-right: 0;
+    /* k743: шапка как mobile-app .topbar — поверхность bg-1 и нижняя линия. */
+    border-bottom: 1px solid var(--line);
     box-shadow: none;
-    background: var(--bg);
+    background: var(--bg-1);
   }
   .page-hero__in {
     padding: var(--sp-2) var(--sp-3);
@@ -375,7 +377,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+  /* k743: карточка дня — отступы как mobile-app .card-h (12/14). */
+  padding: 12px 14px;
   cursor: pointer;
   transition: background var(--t-fast) var(--ease);
 }
@@ -398,9 +401,10 @@
 }
 .trip-day__name {
   font-family: var(--font-display);
-  font-size: 14px;
+  /* k743: заголовок карточки — 15px/600 (mobile-app .card-title). */
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.2;
   color: var(--text-1);
 }
 .trip-day__date { font-size: 12px; color: var(--text-2); margin-top: 1px; }
@@ -428,7 +432,7 @@
   margin: 0 var(--sp-3) var(--sp-3);
   padding: var(--sp-3);
   border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
+  border-radius: var(--dd-menu-radius);
   background: var(--bg-1);
   box-shadow: var(--shadow-1);
 }
@@ -462,7 +466,7 @@
   gap: 7px;
   width: calc(100% - 2 * var(--sp-3));
   margin: var(--sp-2) var(--sp-3) var(--sp-3);
-  min-height: 46px;
+  min-height: 44px;
   border: 1px dashed var(--line-strong);
   border-radius: 12px;
   background: transparent;
