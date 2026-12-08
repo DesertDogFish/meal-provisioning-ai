@@ -1,13 +1,13 @@
 # Skill: тесты и проверки (копии команд, не изобретай свои)
 
-## Ограничения среды агента (песочница 2 vCPU / ~1 ГБ RAM, без Docker-демона) - только для Linux
-- ПОЛНЫЙ `mvn test` — OOM (137). Backend-тесты — только per-class, рецепт ниже.
-- НЕ запускать никогда (OOM даже при -Xmx256m): `UserPricesIntegrationTest`,
-  `EconomicConsistencyTest`, `DockerStackSmokeTest`. В отчёте: «не запускались из-за
-  лимита памяти», это НЕ «упали».
-- Playwright/e2e в песочнице не стартует — e2e проверяет CI.
+## Ограничения среды агента (проверяй, а не предполагай)
+- `docker info` отвечает → полный `mvn test` и e2e можно гонять локально (проверено 08.12.2026: 629 тестов).
+- Docker недоступен (обычно Linux-песочница 2 vCPU / ~1 ГБ) → полный `mvn test` может упасть OOM (137);
+  backend-тесты гоняй per-class рецептом ниже.
+- Без Docker/памяти НЕ запускать: `UserPricesIntegrationTest`, `EconomicConsistency*Test`,
+  `DockerStackSmokeTest`. В отчёте: «не запускались из-за лимита памяти/нет Docker», это НЕ «упали».
+- Playwright/e2e: браузеры ставятся `npx playwright install chromium`; стенды и порты — `docs/e2e.md`.
 - Интеграционные тесты без Docker идут через LocalPgFallback: PostgreSQL на порту **5433**.
-- Возможно ты на Windows и у тебя есть все кроме PostgreSQL!
 
 ## Backend: прогон одного класса (копировать как есть)
 ```bash
@@ -16,13 +16,14 @@ MAVEN_OPTS="-Xmx400m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -XX:ReservedCode
 JWT_SECRET=ci-test-secret-key-for-jwt-tokens-must-be-at-least-256-bits-long-hs256-ok \
 mvn -B -o test -DforkCount=0 -Dtest='ИмяКласса' -DfailIfNoSpecifiedTests=false
 ```
-- `-o` (offline) обязательно — иначе Maven виснет на сети.
+- `-o` (offline) — в песочнице без сети обязателен (иначе Maven виснет); при рабочей сети можно без него.
 - `-DforkCount=0` обязательно — форк без него OOM.
 - **На Windows/git-bash `mvn` из PATH не стартует** (`ClassNotFoundException:
   org.codehaus.plexus.classworlds.launcher.Launcher`) — запускать `cmd.exe /c "mvn ..."`,
   а переменные брать из `.env`: `set -a; . ../.env; set +a` (подробнее — `AGENTS.md`,
   «Грабли окружения»).
-- Несколько классов: `-Dtest='A,B,C'` (суммарно ≤ 3 Spring-классов за прогон).
+- Несколько классов: `-Dtest='A,B,C'` (в песочнице суммарно ≤ 3 Spring-классов за прогон).
+- PowerShell: `$env:MAVEN_OPTS = '-Xmx400m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=64m -XX:EnableDynamicAgentLoading -Xshare:off -Dfile.encoding=UTF-8'`.
 
 ## Между прогонами: чистка тестовых БД (иначе stale-состояние)
 ```bash
@@ -42,19 +43,23 @@ version N») при чистом исходном дереве. Лечить: `r
 ## Покрытие backend (JaCoCo)
 Измерение: прогнать тесты с javaagent (при forkCount=0 `prepare-agent` не работает):
 ```bash
-MAVEN_OPTS="$MAVEN_OPTS -javaagent:/root/.m2/repository/org/jacoco/org.jacoco.agent/0.8.12/org.jacoco.agent-0.8.12-runtime.jar=destfile=$PWD/target/jacoco.exec,append=true" mvn -B -o test -DforkCount=0 -Dtest='...'
+MAVEN_OPTS="$MAVEN_OPTS -javaagent:$HOME/.m2/repository/org/jacoco/org.jacoco.agent/0.8.12/org.jacoco.agent-0.8.12-runtime.jar=destfile=$PWD/target/jacoco.exec,append=true" mvn -B -o test -DforkCount=0 -Dtest='...'
 ```
+(`$HOME/.m2` = `/root/.m2` на Linux, `C:\Users\<user>\.m2` на Windows.)
 Отчёт+гейт: `mvn -B -o -P coverage-gate jacoco:report jacoco:check@coverage-gate`;
 LINE-доля в `target/site/jacoco/jacoco.csv` ($8=missed, $9=covered). Порог 0.60 (pom).
 
 ## Frontend
 ```bash
-npm run lint            # 0 errors (warnings допустимы)
-npm run typecheck:all   # app + e2e + node конфиги
-npm run test            # vitest, весь сьют
-npm run test:coverage   # гейт R5: lines ≥ 80% на зоне изменения
-npm run build           # если трогал src/
-npm run test:contract   # если трогал API/mock (файлы *contract*)
+npm run lint                   # 0 errors; ratchet: warnings ≤ 489
+npm run typecheck:all          # app + e2e + node конфиги
+npm run typecheck:no-any       # явный any вне allowlist (CI-шаг)
+npm run test                   # vitest, весь сьют
+npm run test:coverage          # гейт R5: lines ≥ 80% per-file
+npm run build                  # если трогал src/
+npm run check:csp              # если трогал CSP/nginx/index.html/vercel.json
+npm run check:coverage-include # если добавлял файлы в src/utils|api|components
+npm run test:contract          # если трогал API/mock (файлы *contract*)
 ```
 
 ## Гейты перед завершением работы (что прогнать — по факту правок)
@@ -65,6 +70,8 @@ npm run test:contract   # если трогал API/mock (файлы *contract*)
 | src/ фронтенд | lint + typecheck:all + vitest (затронутые файлы) + build |
 | API-контракт | contract-тесты (mock ↔ real) |
 | CI yml | хотя бы `yq`/визуально; полный прогон — только в GitHub Actions |
+| CSP/nginx/index.html/vercel.json | `npm run check:csp` (+ `nginx -t` в контейнере) |
+| новый файл в src/utils\|api\|components | `npm run check:coverage-include` |
 
 ## Отчёт о прогонах — честно (R6)
 Пиши числа: «AuthIntegrationTest 10/10», «vitest 935/935». Не прогонял — так и напиши
