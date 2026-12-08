@@ -43,22 +43,18 @@ export default function CompositionRows({ rows }: { rows: CompositionRowModel[] 
             {row.hint && <span className="comp-hint">{row.hint}</span>}
           </div>
           <div className="comp-acts">
-            {(row.state === 'RECIPE' || row.state === 'SCALED') && !row.replaced && (
-              <>
-                {row.onPick && (
-                  <Button variant="ghost" size="sm" onClick={row.onPick} aria-label={`Заменить: ${row.name}`}>
-                    <Replace size={13} /> <span className="row-actions__label">Заменить</span>
-                  </Button>
-                )}
-                {row.actions.map((a) => (
-                  <Button key={a.label} variant={a.danger ? 'danger' : 'ghost'} size="sm"
-                    onClick={a.onClick} aria-label={`${a.label}: ${row.name}`}>
-                    {a.label === 'Исключить' ? <Ban size={15} /> : a.label === 'Сбросить' ? <Undo2 size={13} /> : null}
-                    {a.label}
-                  </Button>
-                ))}
-              </>
+            {row.onPick && (
+              <Button variant="ghost" size="sm" onClick={row.onPick} aria-label={`Заменить: ${row.name}`}>
+                <Replace size={13} /> <span className="row-actions__label">Заменить</span>
+              </Button>
             )}
+            {row.actions.map((a) => (
+              <Button key={a.label} variant={a.danger ? 'danger' : 'ghost'} size="sm"
+                onClick={a.onClick} aria-label={`${a.label}: ${row.name}`}>
+                {a.label === 'Исключить' ? <Ban size={15} /> : a.label === 'Сбросить' ? <Undo2 size={13} /> : null}
+                {a.label}
+              </Button>
+            ))}
           </div>
         </div>
       ))}

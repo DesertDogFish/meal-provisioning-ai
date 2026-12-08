@@ -1,8 +1,8 @@
+import { Info, X } from 'lucide-react';
 // @ts-nocheck
 import { useState } from 'react';
 // k328 (05.12.2026): MoreVertical — kebab строки (редкие действия), Replace —
 // «Заменить» с текстом на десктопе и иконкой на телефоне, Ban — «Исключить».
-import { Ban, Info, MoreVertical, Replace, Undo2, X } from 'lucide-react'; // Plus удалён: неиспользуемый импорт (lint-error на HEAD)
 
 import { humanize, packHint, humanizeWeight } from '../api/client';
 import { formatRub } from '../utils/format'; // Release-1.0: единый формат чисел
@@ -13,7 +13,8 @@ import RecipeSearchSelect from './RecipeSearchSelect';
 import ProductAddRow from './ProductAddRow';
 import CustomSelect from './CustomSelect'; // Fix-6 (п.1)
 import { ProblemDetailAlert } from './ProblemDetailAlert';
-import AmountInput from './AmountInput';
+import CompositionRows, { type CompositionRowModel } from './composition/CompositionRows';
+import CompositionTotals from './composition/CompositionTotals';
 import { useMealCompositionModal, MEAL_TYPE_LABELS, fmtQty, type DraftState } from './useMealCompositionModal';
 import '../styles/meal-composition.css';
 
@@ -36,7 +37,6 @@ const EMPTY_MORE: string | null = null;
 export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm }) {
   // k328: какое меню строки раскрыто (ровно одно за раз). Состояние локальное:
   // к логике состава не относится и сбрасывается вместе с модалкой.
-  const [moreOpen, setMoreOpen] = useState<string | null>(EMPTY_MORE);
   const {
     addAmount,
     addAsk,
@@ -91,6 +91,29 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
     isAdmin,
     onEditCatalogRecipe,
   } = vm;
+  const compRows: CompositionRowModel[] = rows.map((row) => {
+    const ingId = String(row.ingredientId);
+    const d = row.draft;
+    const state: DraftState = d?.state ?? row.state;
+    const excluded = state === 'EXCLUDED';
+    const eff = effOf(row);
+    const badge = badgeOf(row);
+    const subActive = substitutes.find((s) => s.fromIngredientId === ingId);
+    const fromReplaced = (server?.substitutions ?? []).some((s) => String(s.fromIngredientId) === ingId) || !!subActive;
+    const actions: CompositionRowModel['actions'] = [];
+    if (state === 'SCALED') actions.push({ label: 'Сбросить', onClick: () => resetRow(row) });
+    if (state === 'EXTRA') actions.push({ label: 'Удалить', onClick: () => removeExtra(row), danger: true });
+    if (fromReplaced || subActive) actions.push({ label: 'Отменить замену', onClick: () => cancelSubst(ingId) });
+    if ((state === 'RECIPE' || state === 'SCALED') && !fromReplaced) actions.push({ label: 'Исключить', onClick: () => toggleExclude(row) });
+    return {
+      id: ingId, name: row.name, state, excluded, replaced: fromReplaced, grams: eff, unit: row.unit,
+      badgeText: subActive ? `замена → ${products.find((p) => String(p.id) === subActive.toIngredientId)?.name ?? '?'}` : badge.text,
+      badgeTone: badge.tone, hint: packHint(row), actions,
+      onQuantityChange: (v) => onQuantityChange(row, v),
+      onPick: (state === 'RECIPE' || state === 'SCALED') && !fromReplaced ? () => openSubst(row) : undefined,
+    };
+  });
+
   return (
     <Modal onClose={() => void requestClose()}>
       <div className="modal meal-comp-modal" role="dialog" aria-label="Состав блюда">
@@ -160,153 +183,7 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
 
         {!loading && server && (
           <>
-            <table className="w-full text-sm meal-comp" aria-label="Состав приёма" style={{ marginBottom: '1rem' }}>
-              <thead>
-                <tr style={{ color: 'var(--muted)' }}>
-                  <th className="text-left font-medium py-1">Продукт</th>
-                  <th className="text-left font-medium py-1">Кол-во на приём</th>
-                  <th className="text-left font-medium py-1">Статус</th>
-                  {/* k328: на телефоне колонка действий схлопнута (mobile-shell.css) —
-                      строки-карточки выкладывают кнопки своей сеткой. */}
-                  <th className="text-right font-medium py-1 meal-comp__act-col">Действия</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => {
-                  const ingId = String(row.ingredientId);
-                  const d = row.draft;
-                  const state: DraftState = d?.state ?? row.state;
-                  const excluded = state === 'EXCLUDED';
-                  const eff = effOf(row);
-                  const badge = badgeOf(row);
-                  const subActive = substitutes.find((s) => s.fromIngredientId === ingId);
-                  const fromReplaced = (server.substitutions ?? []).some((s) => String(s.fromIngredientId) === ingId) || !!subActive;
-                  const hint = packHint(row);
-                  // k328: редкие действия строки. На десктопе рисуются кнопками,
-                  // на телефоне — пунктами kebab'а (эйджет из одного и того же
-                  // списка: ничего не дублируется и не теряется из DOM).
-                  // k328: пункты kebab'а на телефоне. Состав меняется со
-                  // state: «Исключить» есть у обычной строки, «Вернуть» — у
-                  // исключённой; «Сбросить» — только у изменённой.
-                  const desktopActions: RowAction[] = [];
-                  if (state === 'SCALED') desktopActions.push({ label: 'Сбросить', onClick: () => resetRow(row), icon: <Undo2 size={13} /> });
-                  if (state === 'EXTRA') desktopActions.push({ label: 'Удалить', onClick: () => removeExtra(row), danger: true });
-                  if (fromReplaced || subActive) desktopActions.push({ label: 'Отменить замену', onClick: () => cancelSubst(ingId) });
-                  // Пункты kebab'а: «Исключить» (у обычной строки — единственная
-                  // замена старой видимой кнопке) + всё, что уходит из ряда.
-                  const menuActions: RowAction[] = [...desktopActions];
-                  if ((state === 'RECIPE' || state === 'SCALED') && !fromReplaced) {
-                    menuActions.unshift({ label: 'Исключить', onClick: () => toggleExclude(row), icon: <Ban size={15} />, mobileOnly: true });
-                  }
-                  return (
-                    <tr key={ingId} data-row={ingId} className="comp-row" style={{ opacity: excluded || fromReplaced ? 0.55 : 1 }}>
-                      <td className="py-2 pr-2 align-top">
-                        <span style={{ color: 'var(--text)', textDecoration: excluded ? 'line-through' : undefined }}>{row.name}</span>
-                      </td>
-                      <td className="py-2 pr-2 align-top" style={{ minWidth: 120 }}>
-                        {excluded ? (
-                          <span style={{ color: 'var(--muted)' }}>———</span>
-                        ) : (
-                          <>
-                            {/* U31: ввод в г/мл с переключателем — без «0,015 кг» */}
-                            <AmountInput
-                              size="sm"
-                              value={eff}
-                              unit={row.unit}
-                              disabled={fromReplaced}
-                              onChange={(n) => onQuantityChange(row, String(n))}
-                              ariaLabel={`Количество: ${row.name}`}
-                              testId={`qty-${ingId}`}
-                            />
-                            {hint && <div className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>{hint}</div>}
-                          </>
-                        )}
-                      </td>
-                      <td className="py-2 pr-2 align-top">
-                        <span className="text-xs px-2 py-0.5 rounded-full" style={{ color: badge.tone, background: 'var(--elev)', border: '1px solid var(--border)' }}>
-                          {subActive ? `замена → ${products.find((p) => String(p.id) === subActive.toIngredientId)?.name ?? '?'}` : badge.text}
-                        </span>
-                      </td>
-                      <td className="py-2 align-top text-right">
-                        {/* k328 (05.12.2026): на телефоне действия строки — ОДИН ряд:
-                            «Заменить» (иконка + текст), «Исключить» (иконка) и kebab
-                            для редких («Сбросить», «Отменить замену», «Вернуть»,
-                            «Удалить»). Раньше здесь была колонка из 3–4 кнопок — ячейка
-                            вырастала до 80px и растягивала строку. В меню кнопки не
-                            дублируются, а ПОКАЗЫВАЮТСЯ: сами узлы живут в раскрытом
-                            списке (aria-label прежние — на них завязаны тесты и
-                            скринридер). На десктопе — прежний ряд кнопок. */}
-                        <div className="row-actions flex flex-wrap items-center justify-end gap-1">
-                        {/* Десктоп: прежний ряд кнопок (k328 его не меняет). На
-                            телефоне подпись «Заменить» остаётся, «Исключить» —
-                            иконкой в kebab'е (span прячет текст, aria-label — прежняя). */}
-                        {(state === 'RECIPE' || state === 'SCALED') && !fromReplaced && (
-                          <>
-                            <Button variant="ghost" size="sm" onClick={() => openSubst(row)} aria-label={`Заменить: ${row.name}`}>
-                              <Replace size={13} /> <span className="row-actions__label">Заменить</span>
-                            </Button>
-                            <Button variant="ghost" size="sm" onClick={() => toggleExclude(row)} aria-label={`Исключить: ${row.name}`} data-desktop-only="true">
-                              <Ban size={15} /> <span className="row-actions__label">Исключить</span>
-                            </Button>
-                          </>
-                        )}
-                        {/* k328: на десктопе — по-прежнему отдельными кнопками; на
-                            телефоне спрятаны (CSS) и живут только в kebab'е. */}
-                        {desktopActions.map((a) => (
-                          <Button
-                            key={a.label} variant="ghost" size="sm" onClick={a.onClick}
-                            aria-label={`${a.label}: ${row.name}`} data-desktop-only="true"
-                          >
-                            {a.icon} {a.label}
-                          </Button>
-                        ))}
-                        {/* k328: kebab — конец ряда действий на телефоне; на десктопе
-                            прячется CSS, а список никогда не раскрывается (moreOpen
-                            пуст) — там прежний ряд кнопок, без дублей. Кнопка есть
-                            у строки, у которой есть хоть один пункт меню. */}
-                        {menuActions.length > 0 && (
-                        <div className="row-more">
-                            <Button
-                              variant="ghost" size="sm" iconOnly
-                              onClick={() => setMoreOpen((cur) => String(cur) === ingId ? null : ingId)}
-                              aria-label={`Другие действия: ${row.name}`}
-                              aria-expanded={String(moreOpen) === ingId}
-                              aria-controls={`row-more-menu-${ingId}`}
-                            >
-                              <MoreVertical size={16} />
-                            </Button>
-                            {String(moreOpen) === ingId && (
-                              <div
-                                id={`row-more-menu-${ingId}`}
-                                className="row-more__menu"
-                                role="group"
-                                data-testid={`row-more-menu-${ingId}`}
-                                onClick={() => setMoreOpen(null)}
-                              >
-                                {menuActions.map((a) => (
-                                  <Button
-                                    key={a.label}
-                                    variant={a.danger ? 'danger' : 'ghost'}
-                                    size="sm"
-                                    className="row-more__item"
-                                    onClick={a.onClick}
-                                    aria-label={`${a.label}: ${row.name}`}
-                                  >
-                                    {a.icon}
-                                    {a.label}
-                                  </Button>
-                                ))}
-                              </div>
-                            )}
-                        </div>
-                        )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <CompositionRows rows={compRows} />
 
             {/* Инлайн-раскрытие замены (§2.2) */}
             {substOpenFor && (() => {
@@ -314,7 +191,9 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
               if (!row) return null;
               const target = products.find((p) => String(p.id) === substTarget);
               const unitMismatch = target && target.unit !== row.unit;
-              return (
+
+
+  return (
                 <div className="composition-panel mt-2 rounded-lg p-3" data-testid="subst-editor"
                      style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}>
                   {/* k328: у панели замены был только лейбл поля — рядом со строкой
@@ -436,17 +315,7 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
 
             {/* Итоги live (§2.2) */}
             {liveTotals && (
-              <p className="mt-4 text-sm" data-testid="composition-totals" style={{ color: 'var(--muted)' }}>
-                Итого на приём: {liveTotals.kcal} ккал · {humanizeWeight(liveTotals.weightGrams)}
-                {' · '}план {formatRub(liveTotals.plannedCost ?? server.totals.plannedCost)}
-                {/* k581: план не пересчитан (снимок без прайсов) — не выдаём
-                    серверное число за актуальное. */}
-                {planStale && (
-                  <span data-testid="composition-plan-stale" style={{ color: 'var(--fire, #d97706)' }}>
-                    {' · '}план с сервера, может быть устаревшим
-                  </span>
-                )}
-              </p>
+              <CompositionTotals kcal={liveTotals.kcal} grams={liveTotals.weightGrams} />
             )}
 
             {saveProblem && (
