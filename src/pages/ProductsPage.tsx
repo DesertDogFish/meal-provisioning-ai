@@ -1,4 +1,5 @@
 import ProductsWebView from '../components/products/ProductsWebView';
+import ProductsMobile from './mobile/ProductsMobile';
 import { ProductFormModal } from '../components/ProductFormModal';
 import PageHero from '../components/PageHero';
 import PageLoader from '../components/PageLoader';
@@ -38,7 +39,7 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-6">
-      <ProductsWebView
+      {vm.isMobile ? <ProductsMobile vm={vm} /> : <ProductsWebView
         products={vm.products}
         categories={vm.categories}
         selectedCategories={vm.selectedCategories}
@@ -49,7 +50,7 @@ export default function ProductsPage() {
         onCreate={() => { vm.setEditingProduct(null); vm.setShowModal(true); }}
         onEdit={vm.openEditModal}
         onDelete={vm.handleDelete}
-      />
+      />}
       {vm.showModal && (
         <ProductFormModal
           product={vm.editingProduct}

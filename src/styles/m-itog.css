@@ -2,7 +2,8 @@
 .m-itog { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
 .m-itog .m-topbar { min-height: 100px; padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
 .m-itog .m-topbar h1 { font-size: 17px; font-weight: 600; font-family: var(--font-display); }
-.m-itog .ico { width: 44px; height: 44px; min-width: 44px; display: grid; place-items: center; border-radius: 12px; border: 1px solid rgba(255,255,255,.22); background: rgba(8,18,26,.34); backdrop-filter: blur(6px); color: #F2F7F5; cursor: pointer; }
+.m-itog .ico { width: 44px; height: 44px; min-width: 44px; display: grid; place-items: center; border-radius: 12px; border: 1px solid rgba(255,255,255,.22); background: rgba(8,18,26,.34); backdrop-filter: blur(6px); color: #F2F7F5; font: 400 15px/1 var(--font-body); cursor: pointer; }
+.m-itog .m-topbar .ico { color: #F2F7F5; }
 .m-itog .ico:hover { background: rgba(8,18,26,.55); border-color: rgba(255,255,255,.4); }
 .m-itog .subtabs { display: flex; gap: 4px; padding: 4px; margin: 10px 12px; overflow-x: auto; background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; }
 .m-itog .subtabs button { flex: 0 0 auto; height: 44px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font: 600 13px/1 var(--font-body); cursor: pointer; }

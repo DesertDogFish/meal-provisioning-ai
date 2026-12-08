@@ -44,7 +44,7 @@ const view = opt('view', cfg.width <= 640 ? 'mobile' : 'web');
 const width = Number(opt('width', cfg.width));
 const TOL = 1;
 
-const SELECTOR = 'button, a, input, select, textarea, h1, h2, h3, h4, .section-label, .meal, .prow, .trip-card, .modal, .overlay';
+const SELECTOR = 'button, a, input, select, textarea, h1, h2, h3, h4, .section-label, .meal, .prow, .trip-card, .modal, .overlay, .ready-kv, .stage-ready .kv, .stage-ready .rowitem';
 
 const collect = (page) => page.evaluate((sel) => {
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
