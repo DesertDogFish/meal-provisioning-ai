@@ -73,3 +73,22 @@ Jackson 3, офлайн-конфликты и идемпотентность, CS
   Рекомендация: дизейблить офлайн или чистить локальный патч явно.
 - `tasks/offline-trip-edits.md`: 6 открытых пунктов при Done-карточках k941/k943 — требует сверки владельцем.
 - Процесс: канон правил по карточкам — skills/kanban-workflow.md; docs/agent-kanban-workflow.md теперь ссылается на него. CLI-запись в доску не durable, пока её держит живой UI владельца.
+
+
+### Архитектурное качество и ограничители (08.12.2026)
+Замеры:
+- backend: 250 файлов / 19 683 строки; frontend: 459 / 56 584; mock-слой: 40 файлов / 5 392 строки.
+- backend: **0** controller→repository, **0** service→controller, **0** controller'ов возвращают entity, **0** файлов > 500 строк.
+- frontend: **0** циклов импортов (import-x/no-cycle), но 6 runtime-импортов utils→components/api (`printModel`, `tripLoader`, `tripStaging`), 10 components→db, есть pages→db (`SettingsPage`).
+- `mockServer`-чанк **105 КБ raw / 24.6 КБ gzip попадает в dist и в precache-manifest** (SW скачивает его всем).
+- lint 486 warnings (any 400, a11y 82); coverage-гейт: 4 файла < 80%.
+
+Вывод: это не спагетти, а крупный модульный монолит с точечными проблемами (god-файлы, mock-слой в проде, отдельные инверсии слоёв, долг any/a11y).
+
+Предлагаемые ограничители:
+1. **ArchUnit** на backend: правила слоёв (controller→service→repository), запрет repository в controller, границы @Transactional, лимит размера класса.
+2. **dependency-cruiser / eslint-boundaries** на frontend: карта слоёв (pages→hooks→api/repositories; components не читают db; utils — лист; api не импортирует UI), `no-cycle` как error, `max-lines`/`complexity`.
+3. **Изоляция mock**: build-time флаг вместо runtime-ветки + проверка «в dist/precache нет mock-чанков».
+4. **Ratchet'ы** (lint/coverage/bundle) уже есть — только понижать.
+5. **Процесс**: одна ответственность на карточку, acceptance-команды в задаче, red→green, отдельный поток ревью.
+6. **Для DeepSeek-агентов**: узкий контекст (задача + скилл + точные файлы), план до кода, обязательный self-check с числами, маленький дифф, ревью оркестратором.
