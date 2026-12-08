@@ -820,3 +820,19 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .cal-day { height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--text-1); font: inherit; font-size: 13px; cursor: pointer; }
 .cal-day:hover { background: var(--bg-2); }
 .cal-day.is-selected { background: var(--accent); color: #10202b; font-weight: 700; }
+
+.trip-add-modal { width: 560px; max-width: 560px; }
+.trip-add-modal .modal-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.trip-add-modal .m-sec-label { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); margin-bottom: 6px; }
+.trip-add-modal .picklist { max-height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-1); }
+.trip-add-modal .picklist-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text-1); text-align: left; font: inherit; font-size: 14px; cursor: pointer; }
+.trip-add-modal .picklist-item:last-child { border-bottom: 0; }
+.trip-add-modal .picklist-item:hover { background: var(--bg-2); }
+.trip-add-modal .picklist-item.is-selected { background: var(--accent-quiet); color: var(--accent); }
+.trip-add-modal .picklist-item small { display: block; font-size: 12px; color: var(--text-3); }
+.trip-add-modal .picklist-empty { padding: 12px; font-size: 13px; color: var(--text-3); }
+.trip-add-modal .num { display: inline-flex; align-items: center; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); overflow: hidden; }
+.trip-add-modal .num input { width: 100px; height: 44px; border: 0; background: transparent; color: var(--text-1); font: inherit; text-align: center; outline: none; }
+.trip-add-modal .num button { height: 44px; padding: 0 12px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--text-2); font: inherit; }
+.trip-add-modal .modal-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.trip-add-modal .modal-foot .btn { height: 44px; min-height: 44px; }

@@ -140,7 +140,7 @@ describe('Мутации без full-page мигания (transparency-п.5)', (
     await expandFirstDay();
 
     fireEvent.click(screen.getByText('Уха'));
-    await screen.findByRole('dialog', { name: 'Состав приёма' });
+    await screen.findByRole('dialog', { name: 'Состав блюда' });
     // dirty: исключаем позицию — иначе «Сохранить состав» disabled
     fireEvent.click(await screen.findByLabelText('Исключить: Гречка'));
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить состав' }));

@@ -9,7 +9,7 @@ import { createLocalManualItem, deleteLocalManualItem, isNetworkError } from '..
 
 import Modal from './Modal';
 import { Button } from './Button';
-import ProductAddRow from './ProductAddRow';
+import AddProductPicker from './AddProductPicker';
 // Fix-6 (п.13) → bugs-recipes-catalog п.5 (R8): создание продукта из свободного
 // ввода — общий компонент (тот же сценарий в редакторе блюда)
 import FreeProductCreate, { useProductCategories, normalizeProductName } from './FreeProductCreate';
@@ -137,15 +137,16 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
   return (
     <Modal onClose={onClose}>
       <div
-        className="modal-sheet rounded-2xl shadow-xl w-full max-w-lg p-6"
+        className="modal trip-add-modal"
         style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
         role="dialog"
         aria-label={title}
       >
         <div className="modal-head flex items-start justify-between gap-3 mb-1">
-          <h2 className="text-lg font-bold flex items-center gap-2" style={{ color: 'var(--text)' }}>
-            <PackagePlus size={18} /> {title}
-          </h2>
+          <div>
+            <div className="modal-title">Добавить продукт</div>
+            <div className="modal-sub">{dayId == null ? 'На весь поход' : dayLabel || 'В день'}</div>
+          </div>
           <button type="button" onClick={onClose} aria-label="Закрыть"
             className="p-2 rounded-lg transition-colors shrink-0" style={{ color: 'var(--muted)' }}>
             <X size={18} />
@@ -188,46 +189,18 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
             «поиск + кол-во + добавить» без многоуровневых лейблов; free-text
             «создать продукт» (Fix-6 п.13) остаётся доступным из того же поиска. */}
         <div className="space-y-3">
-          <ProductAddRow
-            options={options}
-            value={selected}
-            onValueChange={(v) => { setSelected(v); setAddQuery(''); }}
-            onQueryChange={setAddQuery}
+          <AddProductPicker
+            onCancel={onClose}
+            options={options.map(o => ({ value: o.value, label: o.label, hint: o.hint, unit: o.unit }))}
+            selected={selected}
+            onSelect={(v) => { setSelected(v); setAddQuery(''); }}
             amount={amount}
-            onAmountChange={setAmount}
+            onAmount={setAmount}
             unit={productUnit}
-            searchAriaLabel="Продукт ручной позиции"
-            searchPlaceholder="Найти продукт…"
-            searchEmptyText="Не найдено"
-            amountAriaLabel="Количество ручной позиции"
-            amountTestId="manual-amount"
             onAdd={() => void handleAdd()}
-            addBusy={busy}
-            addAriaLabel="Добавить позицию"
-          >
-            {options.length === 0 && (
-              <p className="text-xs mt-1" style={{ color: 'var(--fire, #d97706)' }}>
-                Справочник продуктов недоступен — добавьте продукт в каталог (админ) и повторите.
-              </p>
-            )}
-            {/* Fix-6 (п.13) → bugs-recipes-catalog п.5 (R8): продукта нет в списке —
-                общий блок создания (админ создаёт в справочнике, позиция сразу
-                выбирается; не-админу — подсказка). Тот же компонент, что в
-                редакторе блюда. */}
-            {freeQuery && (
-              <FreeProductCreate
-                query={addQuery.trim()}
-                isAdmin={isAdmin}
-                categories={categories}
-                testId="manual-create-product"
-                onCreated={(np) => {
-                  setExtraOptions(prev => prev.some(o => o.value === np.id) ? prev : [...prev, { value: np.id, label: np.name, hint: 'новый продукт', unit: np.unit }]);
-                  setSelected(np.id);
-                  setAddQuery('');
-                }}
-              />
-            )}
-          </ProductAddRow>
+            busy={busy}
+            onQueryChange={setAddQuery}
+          />
           {/* Примечание — компактная строка без лейбла (aria-label + placeholder):
               функциональность сохранена, «лесенки» из подписей нет */}
           <input
