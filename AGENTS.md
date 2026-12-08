@@ -60,6 +60,10 @@ tasks/done/        закрытые (по месяцам; archive/ — замо�
 plans/             заглушки «расформировано» (не наполнять)
 src/ frontend      React+TS (mock-режим в src/api/mockServer.ts)
 backend/           Spring Boot (backend/README.md)
+docs/              справочники (e2e, архитектурные правила)
+scripts/           служебные скрипты (канбан, проверки, генераторы)
+public/            статика (шрифты, иконки, boot.js)
+.github/           CI-workflows и dependabot
 e2e/               Playwright
 provisions/        дизайн-система (design-pack) и макеты (design-lab)
 ```
