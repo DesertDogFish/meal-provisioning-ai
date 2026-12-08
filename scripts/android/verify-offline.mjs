@@ -105,8 +105,26 @@ async function attach() {
 async function reconnect() {
   assertEnvironment();
   await attach();
-  await page.goto(`${BASE_URL}/trips/${tripId}?stage=store`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  const target = tripId ? `${BASE_URL}/trips/${tripId}?stage=store` : `${BASE_URL}/`;
+  await page.goto(target, { waitUntil: 'domcontentloaded' }).catch(() => {});
   await page.waitForTimeout(1500);
+}
+
+/** Полный перезапуск приложения: force-stop → am start → новый pid → forward → CDP. */
+async function restartApp() {
+  tryAdb('shell', 'am', 'force-stop', APP_ID);
+  tryAdb('shell', 'am', 'start', '-n', `${APP_ID}/.MainActivity`);
+  const deadline = Date.now() + 15_000;
+  let pid = '';
+  while (Date.now() < deadline) {
+    pid = tryAdb('shell', 'pidof', APP_ID);
+    if (pid) break;
+    await new Promise(r => setTimeout(r, 500));
+  }
+  if (!pid) return false;
+  await new Promise(r => setTimeout(r, 2500));
+  try { await reconnect(); } catch { return false; }
+  return true;
 }
 
 /** Ошибка «страница закрылась» → один переподключ + повтор действия. */
@@ -127,23 +145,37 @@ async function ensureAppShell() {
   const isFallback = () => page.evaluate(() =>
     document.body.innerText.includes('ещё не закэшировано')).catch(() => false);
   if (!(await isFallback())) return true;
-  await page.evaluate(async () => {
-    const regs = await navigator.serviceWorker.getRegistrations();
-    await Promise.all(regs.map(r => r.unregister()));
-  }).catch(() => {});
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(2000);
-  const ok = !(await isFallback());
-  step('устаревший Service Worker снят', ok, ok ? 'страница перезагружена' : 'offline-fallback остался');
-  return ok;
+  // k1058: на нативной сборке SW больше не регистрируется, поэтому «снимать и
+  // перезагружать» не нужно и опасно (перезагрузка WebView ловит chrome-error).
+  const regs = await page.evaluate(async () => {
+    const list = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(list.map(r => r.unregister()));
+    return list.length;
+  }).catch(() => 0);
+  if (regs > 0) {
+    // Наследие старой сборки: без сброса данных WebView заглушка не уходит.
+    const ok = await restartApp();
+    const fixed = ok && !(await isFallback());
+    step('устаревший Service Worker снят', fixed, fixed ? `регистраций было ${regs}, приложение перезапущено`
+      : 'заглушка осталась после перезапуска');
+    return fixed;
+  }
+  step('устаревший Service Worker снят', true, 'регистраций нет');
+  return true;
 }
 
 /** WebView мог остаться на chrome-error:// (приложение упало/сеть пропала) — это не приложение. */
 async function ensureRealPage() {
   const onError = () => /^chrome-error:/.test(page.url()) || page.url() === 'about:blank';
   if (!onError()) return true;
+  // Сначала пробуем мягко перейти, затем — жёсткий перезапуск приложения (k1058).
   await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' }).catch(() => {});
   await page.waitForTimeout(1500);
+  if (onError()) {
+    await restartApp();
+    await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+    await page.waitForTimeout(1500);
+  }
   const ok = !onError();
   step('страница WebView восстановлена', ok, ok ? page.url() : 'chrome-error://chromewebdata');
   if (!ok) {
@@ -354,9 +386,10 @@ async function main() {
   // странице, WebView возврат сети не доводит флаш очереди до PUT — запрос уходит
   // только после отсоединения devtools. Отсоединяемся, ждём и подключаемся снова:
   // это и триггер флаша, и честная проверка «после рестарта UI совпадает с сервером».
+  // Не отсоединяем CDP: закрытие сессии обрывает PUT, который уже в полёте
+  // (диагностика k1055: очередь пустеет после 2xx, но отвал соединения рвёт запрос).
   const uiBeforeDetach = await withReconnect(() => uiBoughtIds());
-  await browser?.close().catch(() => {});
-  await new Promise(r => setTimeout(r, 2500));
+  await forceSync();
 
   // Ждём, пока серверный набор сойдётся с UI (а не «одна позиция пришла»):
   // так проверка работает и для отметки, и для снятия отметки.
