@@ -83,6 +83,8 @@ services:
       # Origin мобильной оболочки (Capacitor WebView = https://localhost): без него
       # preflight из приложения получает 403, и любой запрос падает «Failed to fetch».
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000,https://localhost,http://localhost}
+      # true по умолчанию: APK (Capacitor, https://localhost) иначе получит 403.
+      CORS_MOBILE_ORIGINS_ENABLED: ${CORS_MOBILE_ORIGINS_ENABLED:-true}
       ROSSTAT_INDICATOR_ID: ${ROSSTAT_INDICATOR_ID:-31448}
       ROSSTAT_REGION: ${ROSSTAT_REGION:-Российская Федерация без учета новых субъектов (с 01.01.2023)}
       ROSSTAT_REGION_CODE: ${ROSSTAT_REGION_CODE:-643004.АГ}

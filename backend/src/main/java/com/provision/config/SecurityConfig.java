@@ -37,6 +37,14 @@ public class SecurityConfig {
      */
     @Value("${cors.allowed-origins:http://localhost:5173,http://localhost:3000}")
     private String corsAllowedOrigins;
+    /**
+     * Мобильные origin'ы Capacitor. По умолчанию ВКЛЮЧЕНЫ: собранный APK
+     * (androidScheme=https) живёт на `https://localhost` и без них получает 403
+     * на preflight. Флаг — только для деплоев, которые мобильное приложение не
+     * поставляют (аудит 2026-12, security #6).
+     */
+    @Value("${cors.mobile-origins-enabled:true}")
+    private boolean mobileOriginsEnabled;
 
     /**
      * Публичность swagger/openapi (аудит 29.10.2026, подзадача 10).
@@ -125,8 +133,10 @@ public class SecurityConfig {
         // `http://localhost` ДОБАВЛЯЕТСЯ явно: он несовместим с `http://localhost:3000`
         // только по мнению Spring при неявном сравнении — как отдельный origin в списке
         // он отдаётся корректно (проверено CORS-пробой).
-        for (String mobile : List.of("capacitor://localhost", "http://localhost", "https://localhost", "ionic://localhost")) {
-            if (!origins.contains(mobile)) origins.add(mobile);
+        if (mobileOriginsEnabled) {
+            for (String mobile : List.of("capacitor://localhost", "http://localhost", "https://localhost", "ionic://localhost")) {
+                if (!origins.contains(mobile)) origins.add(mobile);
+            }
         }
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));

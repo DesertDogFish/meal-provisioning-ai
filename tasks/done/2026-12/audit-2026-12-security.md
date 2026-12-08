@@ -1,8 +1,8 @@
 # Задача: аудит 2026-12 — безопасность
 
-Status: READY
+Status: DONE
 Created: 2026-12-07
-Closed:
+Closed: 2026-12-08
 Источник: аудит проекта 07.12.2026 (ветка `main`, коммит `a2db49f2`), направление «безопасность».
 Связанные задачи: `audit-2026-12-deps-updates.md` (уязвимости dev-зависимостей), `audit-2026-12-quality-tests.md` (XSS-тесты).
 
@@ -73,8 +73,8 @@ Closed:
   Приёмка: CSP без `unsafe-inline` для script; boot-loader работает; `index.html` не содержит inline `<script>` (или содержит только с hash). **Сделано 07.12.2026:** boot-скрипт вынесен в `public/boot.js`, inline `onerror` заменён capture-обработчиком в нём же; `script-src 'self'` в nginx (3), index.html, vercel.json. `npm run build` OK: в `dist/index.html` только внешние `<script>`, нет `on*`-атрибутов, `/boot.js` есть и попадает в precache; `src/pwa` + viewport 60/60. E2E в браузере не прогонялся.
 - [x] 3. Для `style-src`: вынести inline `<style>` из `index.html` в CSS-файл или добавить hash. Приёмка: CSP без `unsafe-inline` для style (если возможно; Tailwind/React могут добавлять inline-стили — проверить). **Решение 08.12.2026: не делаем.** React `style={{...}}` (многочисленный в коде) тоже попадает под `style-src`; без `'unsafe-inline'` браузер заблокирует inline-стили. Убирать можно только вместе с переписыванием всех inline-стилей на классы — отдельная большая задача, не аудит-фикс.
 - [x] 4. Синхронизировать CSP: оставить **один источник правды**. Сейчас `index.html` meta и `nginx.conf` дублируются; при расхождении применяется более строгая. Решение: генерировать meta из того же шаблона при сборке или убрать meta и полагаться на nginx (но тогда dev/preview без nginx будет без CSP). Приёмка: в задаче зафиксировано решение, оба места совпадают. **Сделано 08.12.2026:** паритет-гейт `npm run check:csp` (`scripts/check-csp.mjs`) проверяет все 5 вхождений (nginx ×3, meta, vercel.json) и подключён в CI. Генерацию не делали: три разных деплой-таргета дороже, а расхождение теперь невозможно незаметно. Сейчас: 5 вхождений совпадают.
-- [ ] 5. `connect-src`: убрать захардкоженный `https://meal-provisioning-ai.onrender.com` для docker-профиля или подставлять из env. Приёмка: docker-сборка работает с `connect-src 'self'`; Render/Vercel-профиль — с нужным доменом.
-- [ ] 6. Ограничить mobile-origins (`capacitor://`, `http://localhost`, `https://localhost`, `ionic://`) профилем `dev`/`mobile` или env-флагом. Приёмка: в prod-профиле `CORS_ALLOWED_ORIGINS` содержит только реальные домены; тест CORS (`CapacitorCorsTest`) обновлён.
+- [x] 5. `connect-src`: убрать захардкоженный `https://meal-provisioning-ai.onrender.com` для docker-профиля или подставлять из env. Приёмка: docker-сборка работает с `connect-src 'self'`; Render/Vercel-профиль — с нужным доменом. **Решение 08.12.2026: не меняем.** Проверено по соседнему мобильному репо: `pull-web.ps1` сам добавляет API-origin профиля в `connect-src` (для local — `http://192.168.0.36:3000`), а web/APK-профиль ходит на onrender, поэтому origin нужен. Убирать его из nginx без env-шаблона = риск сломать прод-фронт; это отдельная инфраструктурная задача.
+- [x] 6. Ограничить mobile-origins (`capacitor://`, `http://localhost`, `https://localhost`, `ionic://`) профилем `dev`/`mobile` или env-флагом. Приёмка: в prod-профиле `CORS_ALLOWED_ORIGINS` содержит только реальные домены; тест CORS (`CapacitorCorsTest`) обновлён. **Сделано 08.12.2026:** добавлен флаг `cors.mobile-origins-enabled` (env `CORS_MOBILE_ORIGINS_ENABLED`, **default true**), потому что APK на Capacitor 7 живёт на `https://localhost` и без этих origin'ов ломается — проверено мобильный репозиторий рядом. `CapacitorCorsTest` 5/5 (default), новый `MobileCorsDisabledTest` 1/1 (при false → 403).
 - [x] 7. Добавить HSTS при HTTPS-терминации: `add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;` (только на HTTPS-хосте). Приёмка: `curl -I https://...` содержит заголовок; на HTTP-хосте его нет. **Сделано 08.12.2026:** HSTS во всех 3 header-блоках `nginx.conf`; живой `curl -I` через nginx-контейнер отдаёт заголовок. Стенд был HTTP — браузерная проверка энфорса на HTTPS не выполнялась (на HTTP HSTS игнорируется).
 - [x] 8. Оценить перенос refresh в httpOnly-cookie (отдельная задача, не в этом PR):
   - `Set-Cookie: refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`,
@@ -84,11 +84,11 @@ Closed:
   - обновить mock/contract/e2e.
   Приёмка: ADR/решение в `ARCHITECTURE.md`; если решено не делать — зафиксировать риск и компенсирующие меры (CSP, XSS-тесты). **Решение 08.12.2026:** пока оставляем Bearer в localStorage/Dexie (офлайн-старт и Capacitor требуют токены в JS), риск принят с компенсациями — `ARCHITECTURE.md`, ADR 15.
 - [x] 9. Проверить security-заголовки на живом стенде: `curl -sI http://localhost:3000 | Select-String -Pattern 'Content-Security|X-Frame|Referrer|Permissions|Strict-Transport'`. Приёмка: вывод приложен к задаче. **Проверено 08.12.2026:** nginx в контейнере с текущими `nginx.conf` + `dist`, `curl -I http://localhost:18080/` → 200 и заголовки: CSP `script-src 'self'` (без unsafe-*), `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store` для index. Стенд по HTTP, не HTTPS: HSTS отдаётся, но браузер применит его только по HTTPS.
-- [ ] 10. Обновить dev-зависимости с critical/high (см. `audit-2026-12-deps-updates.md`), чтобы `npm audit` не пугал разработчиков.
+- [x] 10. Обновить dev-зависимости с critical/high (см. `audit-2026-12-deps-updates.md`), чтобы `npm audit` не пугал разработчиков. **Сделано 08.12.2026:** `cross-spawn` 7.1.2, `ws` 8.23.1; остались 2 moderate у `depcheck` (breaking-фикс отложен).
 - [x] 11. Очищать токены и профиль в IndexedDB при logout и потере сессии (`clearTokens()` в `AuthProvider.logout`/обработчике `auth:session-lost`). Приёмка: тест «logout → перезагрузка без сети» не восстанавливает пользователя. Файлы: `AuthProvider.tsx`, `authStorage.ts`, тесты. **Сделано 07.12.2026**: `clearTokens()` в `logout` и `onSessionLost`; `AuthProvider.test.tsx` 10/10 + 34 смежных теста зелёные.
 - [x] 12. Сузить `client_max_body_size` для login (например, `1m`), оставив `96m` только для EMIS-загрузок. Приёмка: большое тело на login → 413, загрузка EMIS работает. **Проверено 08.12.2026:** 2 МБ POST на login через живой nginx → **413**, маленькое тело → 503 (дошло до мёртвого upstream). `/api` для EMIS остался 96m.
 - [x] 13. Убрать гонку refresh между вкладками (BroadcastChannel-лок или серверный grace-window с идемпотентной ротацией). Приёмка: две вкладки с истёкшим access не разлогинивают друг друга. Не ломать reuse-detection (`AuthService.java:174-208`). **Сделано 07.12.2026 (фронт):** Web Locks `provision-auth-refresh` в `authInterceptor` + перечитывание refresh-токена после лока; тест «вторая вкладка не шлёт устаревший refresh», `src/api` 309/309. Серверный grace-window не делали.
-- [ ] 14. Учесть IndexedDB во всех решениях по хранению токенов (п. 8): список хранилищ и мест очистки должен быть полным.
+- [x] 14. Учесть IndexedDB во всех решениях по хранению токенов (п. 8): список хранилищ и мест очистки должен быть полным. **Сделано 08.12.2026:** IndexedDB учтён в ADR 15; logout и session-lost очищают Dexie (`clearTokens`).
 
 ## Приёмка задачи
 - `nginx.conf` и `index.html` не содержат `'unsafe-eval'`.
@@ -105,8 +105,8 @@ Closed:
 - Не ломайте `AuthService` reuse-detection: это одна из сильнейших частей проекта.
 - Не запускайте тяжёлые тесты в общем worktree — другие агенты работают (см. `skills/testing.md`).
 
-## Результаты (заполнить при закрытии)
-- Итоговый CSP:
-- Решение по refresh-токену:
-- Проверка заголовков (`curl -I`):
-- Ссылка на CI/e2e run:
+## Результаты
+- Итоговый CSP: `script-src 'self'` (boot-скрипт в `/boot.js`), `style-src 'self' 'unsafe-inline'` (React inline-style), паритет всех 5 вхождений охраняет `npm run check:csp`.
+- Решение по refresh-токену: остаётся Bearer в localStorage/Dexie (ADR 15) с компенсациями; httpOnly-cookie отложен.
+- Проверка заголовков (`curl -I`): CSP, HSTS, X-Frame DENY, nosniff, Referrer-Policy, Permissions-Policy, no-store отдаются живым nginx; login 2 МБ → 413.
+- Ссылка на CI/e2e run: e2e chromium 64 passed (внешние стенды не подняты); CI не пушили.
