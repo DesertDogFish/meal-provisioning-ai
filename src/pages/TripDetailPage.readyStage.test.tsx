@@ -89,14 +89,11 @@ describe('TripDetailPage — redesign п.6: дубли навигации уда
     renderPage('/trips/77?stage=menu');
     await screen.findByTestId('stage-bar-menu');
     expect(screen.queryByTestId('desktop-stage-seg')).toBeNull();
-    // макет trip2 (решение владельца 07.12.2026) вернул kebab в шапку
-    // (назад + действия) — supersedes redesign п.6 от 03.11.2026
-    expect(screen.getByTestId('trip-kebab')).toBeTruthy();
-    // пункты kebab рендерятся только в открытом меню (KebabMenu)
-    fireEvent.click(screen.getByTestId('trip-kebab'));
-    expect(screen.getByTestId('trip-kebab-report')).toBeTruthy();
-    // отдельной «Печать» нет: отчёт = печать/PDF (одна страница TripPrintPage)
-    expect(screen.queryByTestId('kebab-print')).toBeNull();
+    // k1035: на десктопе действия — в page-head (PDF из trip-web.html);
+    // kebab «назад/отчёт» остаётся мобильной шапкой (TripActions).
+    expect(screen.getByTestId('trip-page-head')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'PDF' })).toBeTruthy();
+    expect(screen.queryByTestId('trip-kebab')).toBeNull();
   });
 
   it('этапы на десктопе переключаются чипами сводки (stage-chip-* кликабельны)', async () => {

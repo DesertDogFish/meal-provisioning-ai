@@ -40,6 +40,7 @@ import StageTabBar, { type StageId } from '../components/StageTabBar';
 import TripReportView from '../components/TripReportView'; // redesign п.5: отчёт этапом ⑤
 import { StageNextCta } from '../components/StageNextCta';
 import { RecipeViewSheet } from '../components/RecipeViewSheet';
+import { useIsMobile } from '../components/FilterSheet';
 import { ConflictDialog } from '../components/ConflictDialog'; // BL-41: 409 «данные изменились»
 import { globalCatalogRecipeId } from '../utils/recipeRef'; // navigation-п.2: CTA «Далее»
 import { Button } from '../components/Button';
@@ -51,6 +52,7 @@ import { useTripDetail } from './useTripDetail';
 export default function TripDetailPage() {
   const navigate = useNavigate();
   const d = useTripDetail();
+  const isMobile = useIsMobile();
   const { trip, loading, error, activeTab, setActiveTab, view } = d;
   // Подзадача 3: вид списка закупки — локальное состояние этапа ②
   const [shopView, setShopView] = useState<ShoppingView>('total');
@@ -110,11 +112,28 @@ export default function TripDetailPage() {
           (redesign п.6: десктопные сегменты из карточки удалены). На mobile
           обёртка уходит в display:contents (CSS), чтобы sticky .trip-strip
           не терял липкость. */}
+      {/* k1035: десктопная шапка похода — page-head из trip-web.html (h1 26 + sub,
+          PDF-действие 44); ряд «назад/kebab» на десктопе скрыт в web-shell.css. */}
+      {!isMobile && (
+        <div className="page-head" data-testid="trip-page-head">
+          <div>
+            <h1>{trip.name}</h1>
+            <div className="head-sub">
+              {trip.defaultPeople} чел · {(trip.days?.length ?? 0)} дн ·{' '}
+              {(trip.days ?? []).reduce((a, dd) => a + (dd.meals?.length ?? 0), 0)} блюд
+            </div>
+          </div>
+          <div className="head-actions flex">
+            <Button variant="ghost" onClick={() => navigate('/trips')}>К походам</Button>
+            <Button variant="soft" onClick={() => window.open(`/trips/${trip.id}/print`, '_blank')}>PDF</Button>
+          </div>
+        </div>
+      )}
       <div className="trip-header-glass" data-testid="trip-header-glass">
       <div className="trip-header-glass__art" aria-hidden style={{ backgroundImage: `url(${headerArt})` }} />
       <div className="trip-header-glass__in space-y-4 md:space-y-6">
       {/* Header — подзадача 26: TripActions (+ kebab с отчётом, подзадача 7) */}
-      <TripActions trip={trip} />
+      {isMobile && <TripActions trip={trip} />}
       <TripSyncBadge />
 
       {/* Мобильная sticky-полоса похода (подзадача 1); на десктопе — прежние KPI */}

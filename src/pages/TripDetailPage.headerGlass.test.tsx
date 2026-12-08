@@ -72,12 +72,10 @@ beforeEach(() => {
 describe('TripDetailPage — glass-шапка «стекло поверх арта» (design-п.5)', () => {
   it('обёртка trip-header-glass содержит TripActions и сводку; .seg-дубля нет (redesign п.6)', async () => {
     renderPage();
-    // дожидаемся отрисовки шапки похода
-    // макет trip2 (решение владельца 07.12.2026): гамбургер заменён кнопкой «назад»
-    await screen.findByRole('button', { name: 'Назад к походам' });
+    // k1035: на десктопе название живёт в page-head (trip-web.html), не в карточке
+    const head = await screen.findByTestId('trip-page-head');
+    expect(within(head).getByText('У моря')).toBeTruthy();
     const glass = await screen.findByTestId('trip-header-glass');
-    // название похода (TripActions) — внутри карточки
-    expect(within(glass).getByText('У моря')).toBeTruthy();
     // redesign п.6: десктопный переключатель этапов УДАЛЁН (дубль навигации)
     expect(within(glass).queryByTestId('desktop-stage-seg')).toBeNull();
     expect(screen.queryByTestId('desktop-stage-seg')).toBeNull();

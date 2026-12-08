@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Mountain, Calendar, Users, Trash2, Edit2, Check, FileDown } from 'lucide-react';
+import { Plus, Search, Mountain, Trash2, Edit2, FileDown } from 'lucide-react';
 
 import { useToast } from '../components/ToastProvider';
 import { TripForm, type TripFormData } from '../components/TripForm';
@@ -325,7 +325,9 @@ export default function TripsPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <PageHero title="Походы" />
+        {isMobile ? <PageHero title="Походы" /> : (
+          <div className="page-head"><div><h1>Походы</h1><div className="head-sub">Загрузка…</div></div></div>
+        )}
         {/* Fix-10 (п.4): брендовый лоаджер вместо «Загрузка…» */}
         <PageLoader />
       </div>
@@ -335,11 +337,18 @@ export default function TripsPage() {
   if (error) {
     return (
       <div className="space-y-6">
-        <PageHero
-          title="Походы"
-          subtitle={<span style={{ color: 'var(--fire)' }}>{error}</span>}
-          right={<Button variant="ghost" onClick={loadData}>Повторить</Button>}
-        />
+        {isMobile ? (
+          <PageHero
+            title="Походы"
+            subtitle={<span style={{ color: 'var(--fire)' }}>{error}</span>}
+            right={<Button variant="ghost" onClick={loadData}>Повторить</Button>}
+          />
+        ) : (
+          <div className="page-head">
+            <div><h1>Походы</h1><div className="head-sub" style={{ color: 'var(--fire)' }}>{error}</div></div>
+            <div className="head-actions"><Button variant="ghost" onClick={loadData}>Повторить</Button></div>
+          </div>
+        )}
       </div>
     );
   }
@@ -367,15 +376,36 @@ export default function TripsPage() {
           </div>
         </div>
       ) : (
-        <PageHero
-          title="Походы"
-          subtitle={<>Планирование питания: <span className="keep-pair">меню, закупка, чеки</span></>}
-          right={(
-            <Button variant="primary" iconOnly onClick={() => setShowCreate(true)}
-                    className="touch-hit"
-                    aria-label="Создать поход" title="Создать поход" icon={<Plus size={18} />} />
-          )}
-        />
+        <>
+          <div className="page-head" data-testid="page-head">
+            <div>
+              <h1>Походы</h1>
+              <div className="head-sub">
+                {myTrips.length} {pluralize(myTrips.length, ['поход', 'похода', 'походов'])}
+                {' · '}готовых {myTrips.filter(t => progress[t.id]?.ready).length}
+                {' · '}активных {myTrips.filter(t => !progress[t.id]?.ready && new Date(t.endDate).getTime() >= Date.now()).length}
+              </div>
+            </div>
+            <div className="head-actions flex">
+              <Button variant="primary" onClick={() => setShowCreate(true)}
+                      aria-label="Создать поход" title="Создать поход">Новый поход</Button>
+            </div>
+          </div>
+          <div className="toolbar">
+            <div className="search-wrap">
+              <Search size={16} aria-hidden />
+              <input className="search" value={mQuery} onChange={(e) => setMQuery(e.target.value)}
+                     placeholder="Найти поход по названию…" aria-label="Найти поход" />
+            </div>
+            <div className="seg" role="tablist" aria-label="Фильтр походов">
+              {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={mFilter === id}
+                        onClick={() => setMFilter(id)}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="section-label">Мои походы</div>
+        </>
       )}
 
       {/* Create modal */}
@@ -413,7 +443,7 @@ export default function TripsPage() {
           </Button>
         </div>
       ) : (
-        <div className="space-y-3 trips-list">
+        <div className={isMobile ? 'space-y-3 trips-list' : 'cards trips-cards'}>
           {myTrips.filter((trip) => {
             if (mQuery.trim() && !trip.name.toLowerCase().includes(mQuery.trim().toLowerCase())) return false;
             const pr = progress[trip.id];
@@ -494,6 +524,12 @@ export default function TripsPage() {
                     <span>{daysCount} {pluralize(daysCount, ['день', 'дня', 'дней'])} · {p?.meals ?? 0} {mealsWord(p?.meals ?? 0)}</span>
                     <b>{p ? formatRub(p.totalCost) : '—'}</b>
                   </div>
+                  <div className="trip-card__stats">
+                    <div className="trip-stat">Дней<b>{daysCount}</b></div>
+                    <div className="trip-stat">Блюд<b>{p?.meals ?? 0}</b></div>
+                    <div className="trip-stat">Продуктов<b>{p?.checklistTotal ?? 0}</b></div>
+                    <div className="trip-stat">Закупка<b>{p ? formatRub(p.totalCost) : '—'}</b></div>
+                  </div>
                   {trip.notes && <p className="trip-card__notes">{trip.notes}</p>}
                   {p && (
                     <div className="m-progress" data-testid={`trip-progress-${trip.id}`}>
@@ -508,6 +544,7 @@ export default function TripsPage() {
                       </span>
                     </div>
                   )}
+                  <div className="trip-card__open">Открыть <span aria-hidden>→</span></div>
                 </button>
               </div>
             );

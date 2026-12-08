@@ -168,14 +168,13 @@ describe('TripsPage — «Создать поход» в шапке и «Отч�
   });
 });
 
-// BUG-002 (tasks/bugs-page-headers.md п.2): шапка страницы — hero-блок с арт-слоем.
-describe('TripsPage — BUG-002: hero-шапка', () => {
-  it('шапка — page-hero: арт-слой aria-hidden, h1 «Походы» внутри блока', async () => {
+// k1035: десктопная шапка — page-head из trips-web.html (hero-арт убран макетом).
+describe('TripsPage — веб-шапка k1035', () => {
+  it('шапка — page-head: h1 «Походы» внутри блока, кнопка создания в head-actions', async () => {
     renderPage();
-    const hero = await screen.findByTestId('page-hero');
-    const art = hero.querySelector('.page-hero__art');
-    expect(art).toBeTruthy();
-    expect(art?.getAttribute('aria-hidden')).toBe('true');
-    expect(hero).toContainElement(screen.getByRole('heading', { level: 1 }));
+    const head = await screen.findByTestId('page-head');
+    expect(head).toContainElement(screen.getByRole('heading', { level: 1 }));
+    expect(head.querySelector('.head-actions')).toBeTruthy();
+    expect(head.querySelector('.page-hero__art')).toBeNull();
   });
 });
