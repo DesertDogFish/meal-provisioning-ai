@@ -1103,3 +1103,16 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
   .meal-comp-modal .modal-head { position: sticky; top: 0; z-index: 2; background: var(--bg-1); }
   .meal-comp-modal .modal-foot { position: sticky; bottom: 0; z-index: 2; background: var(--bg-1); }
 }
+
+@media (max-width: 1023px) {
+  .dp-field { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); box-sizing: border-box; }
+  .dp-field .dp-input { flex: 1; height: 42px; border: 0; background: transparent; color: var(--text-1); font: 400 14px/1 var(--font-body); outline: none; }
+  .dp-field .dp-icon { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); }
+  .cal { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 120; width: 100%; height: auto; max-height: 90vh; margin: 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; border: 1px solid var(--line-strong); border-bottom: 0; box-sizing: border-box; }
+  .cal::before { content: ''; display: block; width: 36px; height: 4px; border-radius: 999px; background: var(--line-strong); margin: 4px auto 8px; }
+  .cal .cal-head { font-size: 15px; margin-bottom: 10px; }
+  .cal .cal-nav { width: 32px; height: 32px; }
+  .cal .cal-grid { gap: 4px; }
+  .cal .cal-day { height: 40px; min-height: 40px; border-radius: 8px; font-size: 14px; }
+  .cal .cal-dow { padding: 2px 0 6px; }
+}
