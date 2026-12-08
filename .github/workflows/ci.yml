@@ -422,6 +422,9 @@ jobs:
           exit 0
 
       - run: npm run lint
+
+      # Аудит 2026-12 (security #4): CSP в nginx/index.html/vercel.json не должен разъезжаться.
+      - run: npm run check:csp
       
       # FIX (T0, гейты CI): typecheck как отдельный blocking-шаг — ловит ошибки
       # вроде parseDate в DatePicker.tsx (react-datepicker v9), которые vite build

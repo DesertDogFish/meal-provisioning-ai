@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "check:coverage-include": "node scripts/check-coverage-include.mjs",
+    "check:csp": "node scripts/check-csp.mjs",
     "test:watch": "vitest",
     "test:contract": "vitest run contract",
     "test:e2e": "playwright test",
