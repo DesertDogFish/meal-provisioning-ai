@@ -60,6 +60,19 @@
 - **Таймбокс 10 минут:** нет отчёта — запроси статус; 15 минут без прогресса — `interrupt_agent`, зафиксируй и перевыдай меньший срез.
 - **Декомпозиция до выдачи:** карточка = один проверяемый результат (экран/баг), не «весь редизайн».
 - В карточке при выдаче: поток, файлы, критерий приёмки, запрещённые зоны.
+## Инструменты доски (Hermes CLI)
+```bash
+hermes kanban list [--status ready|running|review|done|blocked]
+hermes kanban show <task_id>
+hermes kanban create "Заголовок" --body "Задача: tasks/<имя>.md"
+hermes kanban comment <task_id> "текст" --author <профиль>
+hermes kanban request-review <task_id> --summary "что сделано, числа проверок"
+hermes kanban complete <task_id> --result "итог"
+```
+Тикеты Hermes: id `t_...`, статусы `todo/ready/running/review/done/blocked`.
+`.dsh-kanban.json` (`k...`, колонки c1–c4) — зеркало UI владельца: скриптами в него не писать,
+живой UI перетирает. Нет инструментов доски → файлы `tasks/*.md` + пометки `[BOARD]`.
+
 ## Быстрый чек-лист перед началом
 - [ ] Карточка существует и она в In Progress (или я только что её создал).
 - [ ] В карточке указан файл задачи.
