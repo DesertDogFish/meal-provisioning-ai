@@ -1,8 +1,8 @@
 # Задача: ленивая загрузка datepicker (F1)
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-08
-Closed:
+Closed: 2026-12-08
 Источник: `tasks/audit-2026-12-performance.md`, пункт F1.
 Связанные: `tasks/frontend-lint-debt.md`.
 
@@ -78,7 +78,10 @@ Closed:
   доказательство — отсутствие preload/статического импорта в `dist/index.html`.
 - Bundle-size gate считает все `.js` в `dist`: суммарный вес сборки не уменьшился
   (добавился отдельный react-чанк), выигрыш — в initial load.
-- В рабочем дереве есть чужие незакоммиченные изменения (`backend/**`, `ARCHITECTURE.md`,
-  `backend/README.md`, `.dsh-kanban.json`) — не трогал.
+## Результаты
 
-## Результаты (заполнить при закрытии)
+- `react-datepicker` и `date-fns` вынесены в ленивый чанк (`DatePickerLibrary-*.js` 187 КБ / 48 КБ gzip),
+  грузятся по фокусу/клику; fallback — нативный input сразу.
+- Initial JS: index 386.69 → 221.38 КБ raw (121.10 → 71.01 КБ gzip), preload datepicker в `dist/index.html` нет.
+- Проверено: lint 0 errors / 489 warnings, typecheck чисто, vitest 189/1543, build успешно.
+- Не проверено: e2e (нужен стенд) — проверка в CI; браузерный network-профиль не снимался.
