@@ -252,3 +252,29 @@
   .set-nav { flex-direction: row; overflow: auto; }
 }
 
+/* --- k741, проход 1: мобильные экраны (390×844) --- */
+@media (max-width: 767px) {
+  .page-hero { background: var(--bg-1); }
+  .page-hero h1 { font-size: 17px; }
+  .page-hero__in { min-height: 56px; padding: 4px 12px; }
+  html.is-scrolled .page-hero {
+    background: color-mix(in srgb, var(--bg-1) 88%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  .stage-bar__btn { min-height: 47px; }
+  .login-panel {
+    padding: 16px;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--bg-1) 82%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .login-panel .btn { min-height: 48px; }
+  .trip-card { padding: 14px 16px; border-radius: 16px; }
+  .recipe-card { padding: 14px 16px !important; border-radius: 16px !important; }
+  .recipe-card h3 { font-size: 15px; font-weight: 600; }
+  .seg-scroll, .seg--scroll { flex-wrap: nowrap; overflow-x: auto; }
+  .seg-scroll .seg-btn, .seg--scroll .seg-btn { flex: 0 0 auto; padding: 0 14px; }
+  .product-table tbody tr[data-testid="product-row"] { min-height: 61px; }
+}
