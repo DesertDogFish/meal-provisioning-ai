@@ -81,3 +81,4 @@ Closed:
 - MD-гейты CI проверены локально (08.12.2026): whitelist 0 нарушений, битых ссылок 0. Whitelist расширен на docs/ и provisions/design-lab; починены 3 ссылки в tasks/mobile-menu-ui-port.md и tasks/offline-trip-edits.md.
 - README/ARCHITECTURE актуализированы 08.12.2026: React 18 → 19, ссылки на перенесённые задачи (docker-nginx-hardening, ux-behavior), ADR про мажоры.
 - **KANBAN.json устарел:** tracked-снапшот от 05.12 (21 карточка, без schemaVersion/колонок) рядом с актуальным .dsh-kanban.json (137 карточек, schema 6). Решить: удалить или явно задокументировать как архив.
+- Env-сверка 08.12.2026: все 26  из application*.yml упомянуты в compose/.env.example/README. Добавлены JWT_ISSUER/AUDIENCE, ACTUATOR_EXPOSE/HEALTH_DETAILS, ROSSTAT_BASE_URL/USER_AGENT.
