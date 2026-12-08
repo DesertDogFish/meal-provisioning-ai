@@ -135,6 +135,8 @@ public class TripCatalogSnapshotService {
                 .pieceWeightG(global.getPieceWeightG())
                 .packSize(global.getPackSize())
                 .roundToPacks(global.getRoundToPacks())
+                // k968: картинка переезжает в снепшот — иначе в походе её не будет.
+                .imageUrl(global.getImageUrl())
                 .tripId(trip.getId())
                 .snapshotOf(global.getId())
                 .build();

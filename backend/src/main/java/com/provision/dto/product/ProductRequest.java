@@ -35,5 +35,14 @@ public record ProductRequest(
      * что код есть в локальной копии: опечатка не должна молча ломать синхронизацию.
      */
     @Size(max = 16)
-    String emisCode
+    String emisCode,
+
+    /**
+     * k968: картинка продукта — только http(s) или пусто. Длина ограничена 2048
+     * (как колонка); {@code null}/пустая строка = без картинки, а не ошибка.
+     */
+    @Size(max = 2048)
+    @Pattern(regexp = "^https?://\\S+$|^$",
+            message = "imageUrl: только http(s)-ссылка или пусто")
+    String imageUrl
 ) {}

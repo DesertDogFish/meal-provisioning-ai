@@ -41,7 +41,9 @@ public record ProductResponse(
     String emisName,
     String priceSyncStatus,
     Integer emisSharedCount,
-    LocalDateTime updatedAt
+    LocalDateTime updatedAt,
+    /** k968: картинка продукта (http(s)-ссылка; null — нет). */
+    String imageUrl
 ) {
     public record CurrentPriceDto(
         BigDecimal value,

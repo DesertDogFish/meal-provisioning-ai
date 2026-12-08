@@ -133,7 +133,8 @@ public class ProductResponseMapper {
                 emis == null ? null : emis.name(),
                 status,
                 emisSharedCount,
-                ingredient.getUpdatedAt()
+                ingredient.getUpdatedAt(),
+                ingredient.getImageUrl()
         );
     }
 

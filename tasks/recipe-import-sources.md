@@ -24,6 +24,70 @@ Closed:
 - Ничего не публиковать в каталог в обход approve (тамбур — единственный вход).
 
 ## Результаты (заполнить при закрытии)
+## [BOARD] Отчёт (k968) — 08.12.2026
+
+Поток: `dev-backend` (саб-агент, без доступа к канбану). Коммитов нет; фронт,
+`provisions/**` и канбан не трогал.
+
+### 1. Миграция
+`V54__product_image_url.sql`: `ALTER TABLE ingredients ADD COLUMN IF NOT EXISTS image_url VARCHAR(2048)`.
+**Отклонение от формулировки задачи:** таблица называется `ingredients`, а не `products` —
+в API сущность называется Product, но физически это `ingredients` (одна таблица для глобального
+каталога и trip-снепшотов). Колонка добавлена туда же, где живёт продукт, иначе картинка не
+доехала бы до снепшотов похода.
+
+### 2. Поля (аддитивно)
+- `Ingredient.imageUrl` (`image_url`, 2048, nullable).
+- `ProductRequest.imageUrl`: `@Size(max = 2048)` + `@Pattern("^https?://\\S+$|^$")` —
+  только http(s) или пусто.
+- `ProductResponse.imageUrl` (в конце record), `ProductResponseMapper` пробрасывает.
+- `ProductService`: `normalizeImageUrl` — trim, пусто → null («снять картинку»), проверка схемы
+  и длины продублирована в сервисе (его зовут не только из HTTP: импорт/тесты).
+- `TripCatalogSnapshotService.createIngredientCopy` копирует `imageUrl` — иначе в походе
+  картинки бы не было.
+
+**Позиции закупки:** `ShoppingItemResponse` отдаёт только `ingredientId/name/unit/amount` и
+прочие расчётные поля — картинки продукта там нет и не было, UI закупки её не рисует. Ничего не
+добавлял (иначе поле-пустышка в контракте).
+
+### 3. Найден и исправлен реальный баг (не связан с картинками)
+Тест «список отдаёт imageUrl» упал **500 NPE**: `ProductService.getProducts` делал
+`emisByCode.get(i.getEmisCode())`, где `emisByCode = Map.of()` для страницы без привязок ЕМИСС,
+а `Map.of()` не принимает `null`-ключ → NPE у любого продукта без `emis_code`.
+Исправлено null-guard'ом (`i.getEmisCode() == null ? null : emisByCode.get(...)`) + комментарий.
+Раньше не ловилось, потому что тесты списка гоняли продукты с привязкой; список с хотя бы одним
+непривязанным продуктом в проде отдавал бы 500.
+
+### 4. Тесты: `ProductImageIntegrationTest` (новый, 5 кейсов)
+| Кейс | Проверка |
+|---|---|
+| создание с картинкой | 201, `imageUrl` в ответе и в `ingredients.image_url` |
+| создание без картинки | 201, `imageUrl = null` |
+| обновление | поставили картинку → 200 с URL; пустая строка → `null` и в ответе, и в БД |
+| невалидные URL | `ftp://…`, `not-a-url`, строка >2048 → **400**, продукт не создан |
+| список продуктов | `GET /admin/products?query=…` отдаёт `imageUrl` |
+
+### 5. Проверки
+| Команда | Результат |
+|---|---|
+| `mvn -B -o test -DforkCount=0` (полный backend, Testcontainers) | **629 run, 0 failures, 0 errors, 1 skipped**, BUILD SUCCESS (+5 к 624) |
+| `npm run typecheck` | **EXIT=0** (0 ошибок) |
+
+### Что не проверено / осталось
+- Фронт не трогал: карточка продукта в UI поле пока не рисует (отдельный фронт-срез).
+- Загрузка файла картинки (media_asset) не делалась — только URL, как у рецептов (V52).
+- Legacy `IngredientResponse`/`IngredientRequest` (`/admin/ingredients`) не расширял: задача
+  про Product*; если понадобится паритет — отдельным маленьким срезом.
+
+### Файлы
+- `backend/src/main/resources/db/migration/V54__product_image_url.sql` (новый)
+- `backend/src/main/java/com/provision/entity/Ingredient.java`
+- `backend/src/main/java/com/provision/dto/product/ProductRequest.java`, `ProductResponse.java`
+- `backend/src/main/java/com/provision/service/ProductService.java` (imageUrl + фикс NPE списка)
+- `backend/src/main/java/com/provision/service/ProductResponseMapper.java`
+- `backend/src/main/java/com/provision/service/TripCatalogSnapshotService.java`
+- `backend/src/test/java/com/provision/integration/ProductImageIntegrationTest.java` (новый)
+- `backend/README.md`, `tasks/recipe-import-sources.md` (этот отчёт)
 
 ## [BOARD] Отчёт (k694)
 

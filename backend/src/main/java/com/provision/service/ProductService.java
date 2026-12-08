@@ -157,7 +157,11 @@ public class ProductService {
 
         return ingredients.map(i -> productMapper.toResponse(i, priceByIngredient.get(i.getId()),
                 usageCountByIngredient.getOrDefault(i.getId(), 0),
-                emisByCode.get(i.getEmisCode()), syncedIds.contains(i.getId()),
+                // k968: у продукта без привязки emisCode == null, а Map.of() не принимает
+                // null-ключ в get() (NPE). Список с хоть одним непривязанным продуктом
+                // падал в 500 — поймано тестом картинок.
+                i.getEmisCode() == null ? null : emisByCode.get(i.getEmisCode()),
+                syncedIds.contains(i.getId()),
                 ProductResponseMapper.emisSharedWithOthers(i.getEmisCode(), emisTotalByCode)));
     }
 
@@ -191,6 +195,7 @@ public class ProductService {
                 .kcalPer100g(request.kcalPer100g())
                 .pieceWeightG(request.pieceWeightG())
                 .emisCode(normalizeEmisCode(request.emisCode()))
+                .imageUrl(normalizeImageUrl(request.imageUrl()))
                 .build();
 
         ingredient = ingredientRepository.save(ingredient);
@@ -251,6 +256,8 @@ public class ProductService {
         // V26: привязка к позиции локального справочника ЕМИСС меняется свободно —
         // продукт может быть занят в рецептах, на состав это не влияет.
         ingredient.setEmisCode(normalizeEmisCode(request.emisCode()));
+        // k968: пустая строка = «убрать картинку», поэтому не «если не null», а нормализация.
+        ingredient.setImageUrl(normalizeImageUrl(request.imageUrl()));
 
         ingredient = ingredientRepository.save(ingredient);
         log.info("Updated product: {} (id={}, emisCode={})",
@@ -299,6 +306,26 @@ public class ProductService {
                     + "Выберите позицию из поиска; если её нет — сначала выполните синхронизацию");
         }
         return code;
+    }
+
+    /**
+     * k968: картинка продукта. Пусто → null (убрать), иначе — только http(s)-ссылка
+     * длиной до 2048. Валидация продублирована здесь, а не только в DTO: сервис
+     * зовут и из импорта/тестов, и «битая» ссылка не должна попасть в БД в обход API.
+     */
+    private String normalizeImageUrl(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String url = raw.trim();
+        if (url.isEmpty()) {
+            return null;
+        }
+        if (!(url.startsWith("http://") || url.startsWith("https://")) || url.length() > 2048) {
+            throw new com.provision.exception.ValidationException(
+                    "VALIDATION_ERROR: imageUrl должна быть http(s)-ссылкой до 2048 символов");
+        }
+        return url;
     }
 
     private String normalizeName(String name) {

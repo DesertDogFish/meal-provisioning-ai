@@ -67,6 +67,13 @@ public class Ingredient {
     @Column(name = "emis_factor", precision = 10, scale = 3)
     private BigDecimal emisFactor;
 
+    /**
+     * k968: картинка продукта (http(s)-ссылка; null — без картинки). Файлового
+     * хранилища у продуктов нет — храним ссылку, как у рецептов (V52).
+     */
+    @Column(name = "image_url", length = 2048)
+    private String imageUrl;
+
     // V20: trip_id NULL = глобальный справочник; иначе копия продукта для похода
     @Column(name = "trip_id")
     private Long tripId;
