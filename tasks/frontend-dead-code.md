@@ -1,36 +1,72 @@
-# Задача: мёртвый фронтовый код и legacy-слой
+# Задача: мёртвый фронтовый код (бриф для сабагента)
 
 Status: READY
 Created: 2026-12-08
 Closed:
 Источник: `tasks/audit-round-2.md` + `tasks/design-parity-audit.md` (08.12.2026).
+[BOARD] Карточку передаёт владелец; агент работает по этому файлу.
 
-## Цель
-Убрать код, который никто не импортирует, и legacy-CSS, который остался в каскаде после миграции дизайна.
+## Цель (одна, проверяемая)
+Удалить 6 файлов фронта, которые не импортируются живым кодом, и подтвердить, что
+`typecheck:all`, `lint`, `test`, `build` остаются зелёными. Поведение приложения НЕ меняется.
 
-## Факты (граф импортов `src/**` с учётом тестов, 08.12.2026)
-Не импортируются нигде:
-- `src/components/IntegrationSyncLogs.tsx` (заменён `SyncLogsTab`)
-- `src/components/RecipeIngredientsEditor.tsx`
-- `src/components/TripPersonTab.tsx` (по `tasks/done/2026-11/bugs-trip-shopping-stage.md` его уже удаляли — файл снова существует)
-- `src/pages/TripReportPage.tsx` (по `tasks/done/2026-11/trip-workflow-redesign.md` удаляли)
-- `src/utils/formatRub.ts`
+## Почему файлы мертвы (проверено 08.12.2026 графом импортов с учётом тестов)
+| Файл | Почему безопасно |
+|---|---|
+| `src/components/IntegrationSyncLogs.tsx` | заменён на `SyncLogsTab`; в `src` только комментарии |
+| `src/components/RecipeIngredientsEditor.tsx` | только комментарии в `ProductAddRow`/`MealCompositionModalView` |
+| `src/components/TripPersonTab.tsx` | ни одной ссылки (ранее уже удалялся) |
+| `src/pages/TripReportPage.tsx` | маршрут `/trips/:id/report` ведёт на `ReportRedirect`; упоминания только в комментариях |
+| `src/utils/formatRub.ts` | шим `export { formatRub } from './format'`; ВСЕ живые импорты идут из `utils/format.ts` |
+| `src/sync/ConflictResolver.ts` + `ConflictResolver.test.ts` | файл используется только своим тестом |
 
-Импортируется только своим тестом:
-- `src/sync/ConflictResolver.ts` (в синке не используется; реальные конфликты идут через `conflictSignal`/`ConflictDialog`).
+## Шаги (выполнять по порядку)
 
-Legacy-CSS в каскаде: `fix5.css`, `fix7.css`, `nowrap-mobile.css`, `readability.css`, `mobile-revision.css`,
-`trip-mobile-a/b.css` и др. При этом `web-shell.css` содержит **52** `!important` — признак борьбы с каскадом.
+### 0. Убедиться, что нет живых ссылок
+Из корня репозитория:
+```powershell
+git grep -n "utils/formatRub" -- src          # ожидаем: пусто
+git grep -n "IntegrationSyncLogs" -- src      # только комментарии (файл SyncLogsTab.tsx)
+git grep -n "RecipeIngredientsEditor" -- src  # только комментарии
+git grep -n "TripPersonTab" -- src            # только сам файл
+git grep -n "TripReportPage" -- src           # только комментарии
+git grep -n "ConflictResolver" -- src         # только сам файл и его тест
+```
+Если появился реальный импорт (`import ... from '.../Имя'`) или строка маршрута — СТОП, не удалять, написать в отчёт.
 
-## Подзадачи
-- [ ] 1. По каждому из 5 файлов: проверить планы (grep по `tasks/`) и удалить либо записать причину, почему оставлен.
-- [ ] 2. `ConflictResolver.ts` + его тест: удалить или подключить к реальному пути 409.
-- [ ] 3. Legacy-CSS: определить полностью перекрытые файлы и удалять по одному с прогоном e2e/скриншотов.
-- [ ] 4. Снизить `!important` в `web-shell.css`, разобрав, какие legacy-правила он перебивает.
-- [ ] 5. После удалений: `typecheck:all`, lint, vitest, build зелёные; coverage-гейт не упал.
+### 1. Удалить файлы
+```powershell
+git rm src/components/IntegrationSyncLogs.tsx src/components/RecipeIngredientsEditor.tsx src/components/TripPersonTab.tsx src/pages/TripReportPage.tsx src/utils/formatRub.ts src/sync/ConflictResolver.ts src/sync/ConflictResolver.test.ts
+```
 
-## Заметки
-- Удаление только по подтверждённому «нет импортов и нет планов»; чужие черновики в `design-lab` не трогать.
-- Проверять наличие планов: `grep -r "ИмяФайла" tasks/`.
+### 2. Гейты (все должны пройти)
+```powershell
+npm run typecheck:all
+npm run lint
+npm run test
+npm run build
+```
+Ожидаемо: typecheck 0 ошибок; lint 0 errors (warnings в пределах ratchet 804); vitest все зелёные
+(число тестов станет меньше ровно на тесты удалённого `ConflictResolver.test.ts`); build OK.
+
+### 3. Отчёт (в задачу или карточку)
+```
+Удалено: 7 файлов (список).
+Гейты: typecheck OK | lint N warnings / 0 errors | vitest X/Y passed | build OK.
+Не проверено: e2e в браузере.
+```
+
+## НЕ трогать
+- `src/api/mock*.ts` (зона владельца), `provisions/**`, `tasks/done/**`, `.dsh-kanban.json`;
+- `scripts/android/verify-offline.mjs` (чужая незакоммиченная правка);
+- никакого рефакторинга рядом, переименований, `eslint --fix` по всему репозиторию.
+
+## Откат
+Пока нет коммита: `git restore --source=HEAD --staged --worktree <пути>`.
+
+## Запрещено
+- Коммитить/пушить без прямой просьбы.
+- Удалять что-то кроме перечисленных 7 файлов или менять логику приложения.
+- Писать «готово» без вывода гейтов (R6).
 
 ## Результаты (заполнить при закрытии)
