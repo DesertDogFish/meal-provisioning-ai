@@ -278,3 +278,43 @@
   .seg-scroll .seg-btn, .seg--scroll .seg-btn { flex: 0 0 auto; padding: 0 14px; }
   .product-table tbody tr[data-testid="product-row"] { min-height: 61px; }
 }
+/* --- k741, проход 2: поход, чеки, итог (mobile ≤767) --- */
+@media (max-width: 767px) {
+  /* Шапка похода — карточка 16 с артом .55; при скролле — bg-1/veil. */
+  .trip-header-glass {
+    display: block;
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .trip-header-glass__in { display: block; padding: 12px; }
+  .trip-header-glass__art { display: block; opacity: .55; }
+  html.is-scrolled .trip-header-glass {
+    background: color-mix(in srgb, var(--bg-1) 88%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  /* Панели дня/этапа — 16, line, bg-1. */
+  .stage-page .rounded-xl {
+    border-radius: 16px !important;
+    border-color: var(--line) !important;
+    background: var(--bg-1) !important;
+  }
+  .stat { border-radius: 16px; }
+
+  /* Меню: строки приёмов 44. */
+  .stage-page .meal-row { min-height: 44px; }
+  .trip-day__tools button, .trip-day__head { min-height: 44px; }
+
+  /* Чеки: строка 44, липкий итог над доком. */
+  .checkline { min-height: 44px; }
+  .sticky-totals {
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    border-radius: 16px;
+  }
+}
