@@ -333,3 +333,93 @@ Closed:
   `PageResponse`) без `Object` и без ломания существующего контракта.
 - Риск/решение: `size` без `page` игнорируется (описано в javadoc и README). Если нужно
   400 вместо игнорирования — это отдельное изменение, ломающее легаси-вызовы.
+## [BOARD] Отчёт (k784)
+
+Поток: `dev-backend` (саб-агент, без доступа к канбану). Дата: 08.12.2026, HEAD `aa9eae65`.
+Объём: перф-остаток по backend — EXPLAIN на реальных объёмах, контракт `GET /recipes?page=`,
+p50/p95 на синтетике. Фронт-поллинг (k739) не трогал, `provisions/**` и канбан не трогал.
+
+### 1. EXPLAIN (ANALYZE, BUFFERS) каталога рецептов и цен — новый тест, индексы менять не пришлось
+`backend/src/test/java/com/provision/integration/CatalogExplainAnalyzeTest.java` (новый).
+Объём (Testcontainers PostgreSQL, `ANALYZE` перед планами): **500** глобальных рецептов,
+**2000** строк состава, **~40 000** строк `ingredient_prices` (200 продуктов × 200 дат),
+плюс сид-каталог. SQL повторяет форму Hibernate-запросов `findCatalogIdPage`,
+`findLatestPricesAsOfForIngredients`, `findByIngredientIdInOrderByEffectiveFromDesc`.
+
+| Запрос | План (главное) | Время |
+|---|---|---:|
+| каталог `category='СУПЫ'` (100 из 500), `ORDER BY name,id LIMIT 50` | **Bitmap Index Scan on `idx_recipes_category`** → Bitmap Heap Scan → top-N Sort | **0.116 мс** |
+| поиск по названию/составу (500 рецептов, 2000 строк состава) | Index Scan `idx_recipes_name`; подзапрос — Bitmap Index Scan `idx_recipe_ingredients_ingredient_id`; Seq Scan только по `ingredients` (200 строк) | **0.398 мс** |
+| `DISTINCT ON` последних цен по 50 продуктам (40k строк) | **Bitmap Index Scan `idx_ingredient_prices_ingredient_id`** + quicksort 1.3 МБ | **5.493 мс** |
+| история цен по 10 продуктам (40k строк) | Bitmap Index Scan `idx_ingredient_prices_ingredient_id` + Sort | **1.061 мс** |
+
+Выводы и решения:
+- **Seq scan по `ingredient_prices` отсутствует**, время 1–5.5 мс на 40k строк — новую миграцию
+  не добавлял: индексы `idx_ingredient_prices_ingredient_id` (V1) и `idx_ingredient_prices_latest`
+  (V30) уже есть, DDL-изменение ничего бы не дало.
+- Partial-индекс `idx_recipes_category` (V48) **реально используется** — прежняя запись аудита
+  «EXPLAIN не снимался» закрыта измерением.
+- Честное наблюдение: композитный `idx_ingredient_prices_latest (ingredient_id, effective_from DESC)`
+  (V30) на этом профиле планировщик **не выбирает** — `Bitmap Index Scan` по одноколоночному
+  индексу + сортировка дешевле (cost 1675 vs сортировка). Вреда нет, удалять/переделывать не стал
+  (это отдельное решение по индексам, не перф-фикс).
+- Seq scan остаётся только на маленьких таблицах (`ingredients` 200 строк, `recipes`/`recipe_ingredients`
+  в поисковой ветке) — это корректный выбор планировщика, не проблема.
+
+### 2. Контракт `GET /recipes?page=` — mock и backend сходятся
+Backend-половина уже была (`RecipesPaginationIntegrationTest`, 8/8 в полном прогоне): форма
+`PageResponse`, порядок `name,id`, cap 100, `page<0`→0, легаси-массив без `page`.
+Mock-половина **не поддерживала `page`** (возвращала полный массив) — расхождение найдено и закрыто:
+- `src/api/mockRecipeRoutes.ts` — ветка `GET /recipes?page=` с той же формой и правилами, что у
+  backend (`size` default 50, cap 100, `page<0`→0, `first/last`, сортировка `name,id`); legacy-ветка
+  без `page` не менялась; поиск с `page` уходит в пагинированную ветку (на backend это два маппинга).
+- `src/api/mockCatalogTypes.ts` — тип `RecipesPageResponse` (+ в union `CatalogRouteResult`).
+- `src/api/recipesPaginationContract.test.ts` (новый, **8/8**): ключи PageResponse, порядок `name,id`,
+  `totalElements` = размер каталога, последняя страница, cap 100, `page=-1`→0, страница за концом,
+  `search`+`page`, легаси-массив без `page`.
+Остаточное (осознанное) расхождение: mock в пагинированной ветке поддерживает только `search`, а
+backend — ещё `mealType/category/cookMinutes`; mock и в легаси-ветке эти фильтры не поддерживал,
+менять его фильтрацию — вне объёма. Коллация: mock сортирует `localeCompare` (Node), PG —
+коллацией БД; инвариант «сортировка по name,id» соблюдён, но буквальный порядок кириллицы между
+моком и PostgreSQL тестом не сравнивается (единого harness «mock ↔ живой backend» в репозитории нет).
+
+### 3. p50/p95 на синтетике (без профайлера)
+`backend/src/test/java/com/provision/integration/PerfTimingBaselineTest.java` (новый): MockMvc
+end-to-end (фильтры + сериализация + БД), 3 прогрева + 15 замеров, p50/p95 по ближайшему рангу.
+
+| Сценарий | p50 | p95 |
+|---|---:|---:|
+| `GET /trips`, 20 походов (по 3 дня) | **17.6 мс** | **22.9 мс** |
+| `GET /trips`, 50 походов | **17.9 мс** | **19.9 мс** |
+| `GET /recipes?page=0&size=50`, 500 рецептов | **11.2 мс** | **12.5 мс** |
+
+Условия: локальная Windows-машина, Testcontainers PostgreSQL, JVM после прогрева; это НЕ прод и
+не p95 под нагрузкой — только порядок величин и отсутствие деградации с ростом N.
+
+### 4. Проверки
+
+| Команда | Результат |
+|---|---|
+| `mvn -B -o test -DforkCount=0` (полный backend) | **563 run, 0 failures, 0 errors, 1 skipped**, BUILD SUCCESS (+6 новых тестов к 557) |
+| `mvn ... -Dtest=CatalogExplainAnalyzeTest,PerfTimingBaselineTest` | **6/6** |
+| `npx vitest run src/api/recipesPaginationContract.test.ts` | **8/8** |
+| `npm run typecheck` | **EXIT=0** |
+| `npm test` (vitest) | **192 файла / 1593 теста passed** |
+| `npm run lint` | **EXIT=0**, 0 errors, **489 warnings** (ratchet не превышен) |
+
+### Что не проверено / ограничения
+- Прод-профиль (`pg_stat_statements`, реальная нагрузка) не снимался — только локальный EXPLAIN
+  на синтетике 500/40k.
+- `EXPLAIN` для `findLatestGlobalPricesAsOf` (цена с JOIN на `ingredients`, экран `/prices`) не снимал:
+  выборка та же `DISTINCT ON` по `ingredient_prices`, план отличается только фильтром по `trip_id`
+  (partial-индекс `uniq_product_identity` не нужен).
+- E2E и фронт-UI не трогал; CI (GitHub Actions) не запускал — только локальные прогоны.
+
+### Изменённые файлы
+- `backend/src/test/java/com/provision/integration/CatalogExplainAnalyzeTest.java` (новый)
+- `backend/src/test/java/com/provision/integration/PerfTimingBaselineTest.java` (новый)
+- `src/api/recipesPaginationContract.test.ts` (новый)
+- `src/api/mockRecipeRoutes.ts` (ветка пагинации + компаратор `name,id`)
+- `src/api/mockCatalogTypes.ts` (`RecipesPageResponse`)
+- `tasks/audit-2026-12-performance.md` (этот отчёт)
+- Миграций нет: измерение показало, что индексы уже покрывают горячие запросы.

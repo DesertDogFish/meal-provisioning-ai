@@ -6,7 +6,14 @@ import type { Recipe } from '../types';
 import { calculateRecipeKcal } from '../utils/calc';
 
 import { products, recipes, trips, normalize, UNIT_LABELS } from './mockState';
-import type { CatalogRequestData, CatalogRequestBody, CatalogRouteResult, CatalogServer, RecipeResponse } from './mockCatalogTypes';
+import type {
+  CatalogRequestData,
+  CatalogRequestBody,
+  CatalogRouteResult,
+  CatalogServer,
+  RecipeResponse,
+  RecipesPageResponse,
+} from './mockCatalogTypes';
 import { isGlobalRecipe, mockError } from './mockCatalogHelpers';
 
   // Рецепты
@@ -22,7 +29,9 @@ export function handleRecipesImpl(
   // GET /recipes?search=... — серверный поиск по названию блюда и продуктам
   // (используется поиском блюд в модалке «Добавить приём пищи»).
   const search = url.searchParams.get('search');
-  if (method === 'GET' && search) {
+  // k784: с параметром page отвечает пагинированная ветка (она сама применяет search),
+  // поэтому legacy-поиск работает только без page — как два маппинга на backend.
+  if (method === 'GET' && search && url.searchParams.get('page') === null) {
     const q = normalize(search);
     // V20: каталог — только глобальные рецепты
     const hit = (r: Recipe) =>
@@ -156,11 +165,69 @@ export function handleRecipesImpl(
     return null;
   }
 
+  // GET /recipes?page=&size= — k784: пагинация каталога той же формой PageResponse, что и
+  // backend (RecipeController.getRecipesPage → PageResponse.of): size по умолчанию 50, cap 100,
+  // page<0 → 0, порядок name, id. Без параметра page — прежний массив (легаси-контракт фронта).
+  const pageParam = url.searchParams.get('page');
+  if (method === 'GET' && pageParam !== null) {
+    return recipePage(srv, url.searchParams.get('search'), pageParam, url.searchParams.get('size'));
+  }
+
   if (method === 'GET') {
     return recipes.filter(r => isGlobalRecipe(r)).map(r => srv.recipeToResponse(r));
   }
 
   throw { status: 405, message: 'Method not allowed' };
+}
+
+/** Сравнение для порядка «name, id» (тот же компаратор использует контракт-тест). */
+export function compareRecipesByNameThenId(a: RecipeResponse, b: RecipeResponse): number {
+  const byName = a.name.localeCompare(b.name);
+  if (byName !== 0) return byName;
+  return String(a.id).localeCompare(String(b.id));
+}
+
+/**
+ * Страница каталога рецептов (k784). Фильтры: только `search` — как в mock-каталоге
+ * (mealType/category/cookMinutes mock не поддерживает и в легаси-ветке).
+ */
+function recipePage(
+  srv: CatalogServer,
+  search: string | null,
+  pageRaw: string,
+  sizeRaw: string | null,
+): RecipesPageResponse {
+  const q = search ? normalize(search) : null;
+  const hit = (r: Recipe) =>
+    q !== null &&
+    (normalize(r.name).includes(q) ||
+      r.ingredients.some(ri => {
+        const ing = products.find(p => p.id === ri.ingredientId) ?? ri.ingredient;
+        return ing ? normalize(ing.name).includes(q) : false;
+      }));
+
+  const all = recipes
+    .filter(r => isGlobalRecipe(r))
+    .filter(r => (q === null ? true : hit(r)))
+    .map(r => srv.recipeToResponse(r))
+    .sort(compareRecipesByNameThenId);
+
+  const page = Math.max(0, Math.floor(Number(pageRaw) || 0));
+  const parsedSize = Number(sizeRaw ?? 50);
+  const safeSize = Number.isFinite(parsedSize) && parsedSize > 0 ? Math.floor(parsedSize) : 50;
+  const size = Math.min(Math.max(1, safeSize), 100);
+  const totalElements = all.length;
+  const totalPages = Math.ceil(totalElements / size);
+  const content = all.slice(page * size, page * size + size);
+  return {
+    content,
+    page,
+    size,
+    totalElements,
+    totalPages,
+    first: page === 0,
+    last: page >= totalPages - 1,
+  };
 }
 
   /** Приводит рецепт из in-memory хранилища к форме ответа GET /recipes. */

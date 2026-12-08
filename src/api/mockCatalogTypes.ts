@@ -45,6 +45,7 @@ export type CatalogRequestData = CatalogRequestBody | unknown;
  */
 export type CatalogRouteResult =
   | CatalogPageResponse
+  | RecipesPageResponse
   | CatalogProductResponse
   | CheckNameResponse
   | IngredientPrice
@@ -70,6 +71,20 @@ export interface CatalogProductResponse extends Omit<Ingredient, 'emisCode' | 'p
   priceSyncStatus: string;
   emisSharedCount: number;
   bindingStatus: 'BOUND' | 'UNBOUND';
+}
+
+/**
+ * Страница каталога рецептов — k784: та же FORM spring `PageResponse`
+ * (`RecipeController.getRecipesPage` → `PageResponse.of`), но content — рецепты.
+ */
+export interface RecipesPageResponse {
+  content: RecipeResponse[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
 }
 
 /** Страница каталога — FORM spring PageResponse (`PageResponse.of` на бэкенде). */
