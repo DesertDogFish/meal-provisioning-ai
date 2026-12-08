@@ -22,7 +22,7 @@ Closed:
 - [ ] 1. Политика: по одному файлу на PR; сначала backend (не пересекается с редизайном), фронт — после него.
 - [ ] 2. Backend `SdmxStreamParser` 429: выделить разбор значений/единиц и работу со StAX-потоком.
 - [ ] 3. Backend `ProductService` 394: разделить чтение/маппинг/удаление (или вынести usage-check).
-- [ ] 4. Backend `MealCompositionService` 366: загрузка контекста vs диф-коммит.
+- [x] 4. Backend `MealCompositionService` 366: загрузка контекста vs диф-коммит. **Сделано 08.12.2026:** сборка ответа (`buildResponse` + `toItem`/`withKcal`) вынесена в `CompositionResponseBuilder`; сервис **366 → 208** строк, билдер 191. Полный backend-набор 548/0/0/1.
 - [x] 5. Backend `EmisUnit` 347: разбор единицы vs пересчёт цены/предупреждения. **Сделано 08.12.2026:** разбор суффикса вынесен в `EmisUnitParser` (паттерны + `of` + `decimal`), `EmisUnit` 347 → **280** строк; публичный API прежний, `EmisUnitTest` 20/20. Пересчёт цены и предупреждения остались в `EmisUnit`.
 - [ ] 6. Backend `IntegrationService` 346: оркестрация синка vs upload/асинхронный dispatch.
 - [ ] 7. Backend остальные (`RosstatEmisProvider`, `IngredientPhraseParser`, `PriceSyncService`, `DevTripsInitializer`, `RecipeCsvImportService`) — по потребности. **08.12.2026:** `IngredientPhraseParser` 317 → **276** (разбор количества вынесен в `IngredientAmountParser`, тесты 8/8).
