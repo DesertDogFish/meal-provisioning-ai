@@ -848,3 +848,4 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .meal-comp-modal .modal-foot button { height: 44px; min-height: 44px; }
 .meal-comp-modal .comp-row .comp-qty input { max-height: 20px !important; min-height: 0 !important; padding: 0 4px 0 10px !important; border: 0 !important; background: transparent !important; }
 .meal-comp-modal .modal-foot button { padding: 0 16px; height: 44px; min-height: 44px; }
+.meal-comp-modal .modal-foot button { min-width: 106px; padding: 0 16px; }
