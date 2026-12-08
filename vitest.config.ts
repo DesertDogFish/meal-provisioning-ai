@@ -151,6 +151,35 @@ export default defineConfig({
         'src/components/ConflictDialog.tsx',
         // BL-27 (V37): серверный факт количества чеклиста — новый api-модуль
         'src/api/checklistActual.ts',
+        // k803 (08.12.2026): 24 legacy-исходника, у которых УЖЕ ≥80% lines — по
+        // замеру `test:coverage` с ними в include. Раньше они не входили в гейт
+        // (BL-34), хотя тесты их реально покрывают; теперь под perFile-порогом.
+        // 9 исходников с <80% и 28 тестовых файлов — в coverage-include-legacy.txt
+        // с процентом и причиной (правило R5: не гнаться за 100% legacy).
+        'src/utils/preferences.ts',
+        'src/api/mockRecipeRoutes.ts',
+        'src/components/SyncSection.tsx',
+        'src/utils/productImport.ts',
+        'src/utils/apiError.ts',
+        'src/components/datepicker/NativeInput.tsx',
+        'src/api/mockCompositionEdits.ts',
+        'src/api/mockProductRoutes.ts',
+        'src/components/TripSyncBadge.tsx',
+        'src/api/mockCompositionResponse.ts',
+        'src/components/OfflineReadinessBanner.tsx',
+        'src/api/mockCompositionPut.ts',
+        'src/utils/resolutionView.ts',
+        'src/api/mockResolution.ts',
+        'src/utils/csv.ts',
+        'src/utils/recipeCategories.ts',
+        'src/api/mockCatalogHelpers.ts',
+        'src/api/mockCatalogTypes.ts',
+        'src/api/mockCompositionTypes.ts',
+        'src/api/mockTripsPart2Types.ts',
+        'src/api/recipeCategories.ts',
+        'src/components/AppDock.tsx',
+        'src/components/datepicker/types.ts',
+        'src/components/HeaderIconButton.tsx',
       ],
     },
   },
