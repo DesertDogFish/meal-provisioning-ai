@@ -49,6 +49,8 @@ export class SyncQueue {
       id: crypto.randomUUID(),
       timestamp: this.stamp(),
       retries: 0,
+      // k704: ключ живёт вместе с элементом — повторная отправка не создаёт дубль.
+      idempotencyKey: crypto.randomUUID(),
     };
     await db.syncQueue.add(queueItem);
   }

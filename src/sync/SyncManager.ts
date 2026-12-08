@@ -239,7 +239,7 @@ export class SyncManager {
             continue;
           }
           if (route.method === 'post') {
-            const response = await api.post(route.path, item.payload);
+            const response = await api.post(route.path, item.payload, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } });
             // k684: временный id продукта → настоящий во всех локальных ссылках.
             if (item.entityType === 'product' && item.action === 'create') {
               const realId = (response as { id?: string | number } | null)?.id;
@@ -249,9 +249,9 @@ export class SyncManager {
               }
             }
           } else if (route.method === 'put') {
-            await api.put(route.path, item.payload);
+            await api.put(route.path, item.payload, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } });
           } else {
-            await api.del(route.path);
+            await api.del(route.path, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } });
           }
           // Успех — ТОЛЬКО когда запрос разрешился: api-клиент (readEnvelope)
           // бросает на не-2xx, значит сюда попадаем лишь после 2xx.

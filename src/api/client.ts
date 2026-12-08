@@ -67,7 +67,7 @@ export class ApiClient {
     method: string,
     path: string,
     body?: unknown,
-    options?: { failMode?: string; params?: Record<string, string> }
+    options?: { failMode?: string; params?: Record<string, string>; headers?: Record<string, string> }
   ): Promise<T> {
     // Авто-резолв режима если ещё не определён
     if (!this.modes.isResolved()) {
@@ -125,13 +125,13 @@ export class ApiClient {
     // Real API
     const url = `${this.baseUrl}${fullPath}`;
 
-    const response = await this.auth.sendAuthHeader(method, url, body);
+    const response = await this.auth.sendAuthHeader(method, url, body, options?.headers);
 
     // P0.5#1: 401 от protected-эндпоинта → один refresh + повтор исходного запроса
     // (запросы к /auth/* не ретраятся); неудачный refresh → очистка сессии и
     // событие auth:session-lost. Всё — в authInterceptor.retryOnUnauthorized.
     const finalResponse = await this.auth.retryOnUnauthorized({
-      response, path, method, url, body, baseUrl: this.baseUrl
+      response, path, method, url, body, headers: options?.headers, baseUrl: this.baseUrl
     });
 
     // BL-41 (AU-13): конфликт оптимистичной блокировки поднимаем сигналом ДО того,
@@ -148,7 +148,7 @@ export class ApiClient {
     return this.request<T>('GET', path, undefined, options);
   }
 
-  async post<T>(path: string, body?: unknown, options?: { failMode?: string }): Promise<T> {
+  async post<T>(path: string, body?: unknown, options?: { failMode?: string; headers?: Record<string, string> }): Promise<T> {
     return this.request<T>('POST', path, body, options);
   }
 
@@ -187,11 +187,11 @@ export class ApiClient {
     return readEnvelope<T>(response);
   }
 
-  async put<T>(path: string, body?: unknown, options?: { failMode?: string }): Promise<T> {
+  async put<T>(path: string, body?: unknown, options?: { failMode?: string; headers?: Record<string, string> }): Promise<T> {
     return this.request<T>('PUT', path, body, options);
   }
 
-  async del<T>(path: string, options?: { failMode?: string }): Promise<T> {
+  async del<T>(path: string, options?: { failMode?: string; headers?: Record<string, string> }): Promise<T> {
     return this.request<T>('DELETE', path, undefined, options);
   }
 }

@@ -132,7 +132,10 @@ describe('SyncManager — URL и метод на каждый entityType (све
   it('shopping/delete адресует конкретную позицию: DELETE /trips/{id}/shopping-exclusions/{entityId}', async () => {
     await syncQueue.enqueue({ entityType: 'shopping', entityId: '7', action: 'delete', payload: { ingredientId: 'ing42' } });
     await manager.forceSync();
-    expect(api.del).toHaveBeenCalledWith('/trips/7/shopping-exclusions/ing42');
+    expect(api.del).toHaveBeenCalledWith(
+      '/trips/7/shopping-exclusions/ing42',
+      { headers: { 'Idempotency-Key': expect.any(String) } },
+    );
   });
 
   it('НИ ОДИН тип очереди не ходит на /products/{id} (тот самый 404, закрытый в k272)', async () => {

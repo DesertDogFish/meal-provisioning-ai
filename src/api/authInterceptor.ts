@@ -157,14 +157,16 @@ export class AuthInterceptor {
   async sendAuthHeader(
     method: string,
     url: string,
-    body?: unknown
+    body?: unknown,
+    extraHeaders?: Record<string, string>,
   ): Promise<Response> {
     const token = this.getToken();
     return fetchWithTimeout(url, {
       method,
       headers: {
         'Content-Type': 'application/json',
-        ...(token && { Authorization: `Bearer ${token}` })
+        ...(token && { Authorization: `Bearer ${token}` }),
+        ...extraHeaders,
       },
       body: body ? JSON.stringify(body) : undefined
     });
@@ -197,6 +199,7 @@ export class AuthInterceptor {
     method: string;
     url: string;
     body?: unknown;
+    headers?: Record<string, string>;
     baseUrl: string;
   }): Promise<Response> {
     let { response } = params;
@@ -208,7 +211,7 @@ export class AuthInterceptor {
     ) {
       const refreshed = await this.refreshTokens(params.baseUrl);
       if (refreshed) {
-        response = await this.sendAuthHeader(params.method, params.url, params.body);
+        response = await this.sendAuthHeader(params.method, params.url, params.body, params.headers);
       } else {
         this.clearSession();
         emitSessionLost();

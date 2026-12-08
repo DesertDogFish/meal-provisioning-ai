@@ -80,6 +80,8 @@ export interface SyncQueueItem {
   timestamp: number;
   retries: number;
   lastError?: string;
+  /** k704: ключ идемпотентности mutation (стабилен при повторах). */
+  idempotencyKey?: string;
   /**
    * Задача offline-write-durability (подзадача 2): сервер ответил 401/403.
    * Элемент не теряется — он ждёт повторного входа, а UI показывает причину

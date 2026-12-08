@@ -32,6 +32,7 @@ import TripActions from '../components/TripActions';
 // отката фото-обложек SVG-заглушки под blur не читались — владелец: «пропала»)
 import headerArt from '../assets/atmosphere/camp-ready.webp';
 import TripSummaryPanel from '../components/TripSummaryPanel';
+import TripSyncBadge from '../components/TripSyncBadge';
 import TripDaysList from '../components/TripDaysList';
 import TripShoppingTab from '../components/TripShoppingTab';
 import TripDayShoppingTab from '../components/TripDayShoppingTab';
@@ -114,6 +115,7 @@ export default function TripDetailPage() {
       <div className="trip-header-glass__in space-y-4 md:space-y-6">
       {/* Header — подзадача 26: TripActions (+ kebab с отчётом, подзадача 7) */}
       <TripActions trip={trip} />
+      <TripSyncBadge />
 
       {/* Мобильная sticky-полоса похода (подзадача 1); на десктопе — прежние KPI */}
       <TripSummaryPanel

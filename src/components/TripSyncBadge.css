@@ -1,0 +1,33 @@
+.trip-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.trip-sync__dot { width: 8px; height: 8px; border-radius: 999px; background: var(--success); flex: 0 0 auto; }
+.trip-sync--offline .trip-sync__dot { background: var(--text-3); }
+.trip-sync--sync .trip-sync__dot { background: var(--amber-500); }
+.trip-sync--pending .trip-sync__dot { background: var(--amber-500); }
+.trip-sync--error { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.trip-sync--error .trip-sync__dot { background: var(--danger); }
+.trip-sync__retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-1);
+  color: var(--text-1);
+  font: 600 12px/1 var(--font-body);
+  cursor: pointer;
+}
+.trip-sync__retry:disabled { opacity: .5; cursor: default; }

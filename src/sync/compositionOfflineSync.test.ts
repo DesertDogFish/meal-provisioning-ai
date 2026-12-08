@@ -73,7 +73,9 @@ async function waitedBought(): Promise<void> {
 
 /** Вызовы PUT, принадлежащие составу приёма (сеть набора «взято» — не наш путь). */
 function compositionPuts() {
-  return vi.mocked(api.put).mock.calls.filter(([path]) => String(path).includes('/composition'));
+  return vi.mocked(api.put).mock.calls
+    .filter(([path]) => String(path).includes('/composition'))
+    .map(([path, payload]) => [path, payload]);
 }
 
 describe('k388 — состав приёма офлайн и закупка', () => {
