@@ -302,8 +302,8 @@ export default function ProductsPage() {
           title="Продукты"
           subtitle={<>{products.length} {productsWord(products.length)} · {categories.length} {categoriesWord(categories.length)}</>}
           right={(
-            <Button variant="primary" iconOnly onClick={() => { setEditingProduct(null); setShowModal(true); }}
-                    aria-label="Добавить продукт" title="Добавить продукт" icon={<Plus size={18} />} />
+            <Button variant="primary" onClick={() => { setEditingProduct(null); setShowModal(true); }}
+                    aria-label="Добавить продукт" title="Добавить продукт">Новый продукт</Button>
           )}
         />
       )}

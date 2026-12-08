@@ -86,7 +86,11 @@ async function attach() {
   try { await browser?.close(); } catch { /* уже закрыт */ }
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
   const pages = browser.contexts().flatMap(c => c.pages());
-  page = pages.find(p => p.url().startsWith(BASE_URL)) || pages[0];
+  // Предпочитаем страницу приложения; chrome-error:// и about:blank берём только
+  // если других нет — их потом вылечит ensureRealPage().
+  page = pages.find(p => p.url().startsWith(BASE_URL))
+    || pages.find(p => !/^chrome-error:/.test(p.url()) && p.url() !== 'about:blank')
+    || pages[0];
   if (!page) throw new Error('в WebView нет открытой страницы');
   return page;
 }
@@ -128,10 +132,27 @@ async function ensureAppShell() {
   return ok;
 }
 
+/** WebView мог остаться на chrome-error:// (приложение упало/сеть пропала) — это не приложение. */
+async function ensureRealPage() {
+  const onError = () => /^chrome-error:/.test(page.url()) || page.url() === 'about:blank';
+  if (!onError()) return true;
+  await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  await page.waitForTimeout(1500);
+  const ok = !onError();
+  step('страница WebView восстановлена', ok, ok ? page.url() : 'chrome-error://chromewebdata');
+  if (!ok) {
+    fail('WebView показывает страницу ошибки, а не приложение',
+      'Перезапустите приложение:\n' +
+      `  ${ADB} shell am force-stop ${APP_ID} && ${ADB} shell am start -n ${APP_ID}/.MainActivity`);
+  }
+  return ok;
+}
+
 async function loginIfNeeded() {
   await page.goto(`${BASE_URL}/trips`, { waitUntil: 'domcontentloaded' }).catch(() => {});
   await page.waitForTimeout(1500);
-  if (!page.url().includes('/login')) {
+  await ensureRealPage();
+  if (!page.url().includes('/login') && page.url().startsWith(BASE_URL)) {
     step('сессия есть', true, page.url());
     return;
   }
@@ -237,11 +258,17 @@ async function main() {
   await attach();
   step('CDP подключён', true, page.url());
 
+  await ensureRealPage();
   await ensureAppShell();
   await loginIfNeeded();
   await ensureAppShell();
 
-  token = await withReconnect(() => getToken());
+  try {
+    token = await withReconnect(() => getToken());
+  } catch (e) {
+    fail('IndexedDB недоступен', String(e && e.message ? e.message : e) +
+      '\nПодсказка: страница должна быть на ' + BASE_URL + ', а не chrome-error://.');
+  }
   if (!token) fail('нет access-токена в IndexedDB', 'Логин не сохранился?');
   step('токен из Dexie', true);
 
@@ -304,24 +331,26 @@ async function main() {
   }, n => n === 0, 45_000);
   step('очередь дослана', drained === 0, `syncQueue=${drained}`);
 
-  // Наблюдение живой проверки: в WebView возврат сети через CDP не всегда доводит
-  // флаш очереди до PUT (событие online есть, а запрос остаётся в подвешенном
-  // состоянии до перезагрузки). Перезагружаем страницу — это и надёжный триггер
-  // флаша, и честная проверка «после рестарта UI совпадает с сервером».
-  await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
-  await page.waitForTimeout(2500);
-  await ensureAppShell();
-  await page.goto(`${BASE_URL}/trips/${tripId}?stage=store`, { waitUntil: 'domcontentloaded' }).catch(() => {});
-  await page.waitForSelector('label.check-hit', { timeout: 20_000 }).catch(() => {});
-  await kickSync();
+  // Наблюдение живой проверки (несколько прогонов): пока CDP-сессия висит на
+  // странице, WebView возврат сети не доводит флаш очереди до PUT — запрос уходит
+  // только после отсоединения devtools. Отсоединяемся, ждём и подключаемся снова:
+  // это и триггер флаша, и честная проверка «после рестарта UI совпадает с сервером».
+  const uiBeforeDetach = await withReconnect(() => uiBoughtIds());
+  await browser?.close().catch(() => {});
+  await new Promise(r => setTimeout(r, 2500));
+  assertEnvironment();
+  await attach();
+  await ensureRealPage();
+  await page.waitForTimeout(1500);
 
   // Ждём, пока серверный набор сойдётся с UI (а не «одна позиция пришла»):
   // так проверка работает и для отметки, и для снятия отметки.
   let ticks = 0;
-  const uiAfter = await withReconnect(() => uiBoughtIds());
-  const expectIds = new Set(uiAfter.filter(x => x.checked).map(x => String(x.id)));
+  const expectIds = new Set(uiBeforeDetach.filter(x => x.checked).map(x => String(x.id)));
   const server = await waitFor(async () => {
-    if (++ticks % 8 === 0) await kickSync();
+    if (++ticks % 8 === 0 && page) {
+      await page.evaluate(() => window.dispatchEvent(new Event('online'))).catch(() => {});
+    }
     return apiGet(`/trips/${tripId}/checklist-bought`);
   }, s => !!s && setsEqual(new Set((s.items || []).map(x => String(x.ingredientId))), expectIds),
     45_000, 500);
