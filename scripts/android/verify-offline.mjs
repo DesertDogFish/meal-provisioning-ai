@@ -316,6 +316,20 @@ async function main() {
   step('магазин открыт', true, `/trips/${tripId}?stage=store`);
 
   await resetBought();
+  // Чистим хвосты прошлых прогонов: старый dirty-флаг заставляет приложение
+  // при загрузке дослать «пустой» набор и затереть нашу офлайн-правку.
+  const cleared = await page.evaluate(() => new Promise((res) => {
+    const open = indexedDB.open('ProvisionDB');
+    open.onsuccess = () => {
+      const tx = open.result.transaction(['syncQueue', 'dirtyFlags'], 'readwrite');
+      tx.objectStore('syncQueue').clear();
+      tx.objectStore('dirtyFlags').clear();
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => res(false);
+    };
+    open.onerror = () => res(false);
+  }));
+  step('хвосты прошлых прогонов очищены', cleared, 'syncQueue + dirtyFlags');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('label.check-hit', { timeout: 20_000 });
   await page.waitForTimeout(1200);
