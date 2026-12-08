@@ -1,8 +1,8 @@
 # Задача: фронтовый lint/coverage-долг
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-08
-Closed:
+Closed: 2026-12-08
 Источник: `tasks/audit-2026-12-quality-tests.md` (открытые пункты 2-8, 12).
 
 ## Цель
@@ -78,10 +78,12 @@ Closed:
   (`backend/**`, `ARCHITECTURE.md`, `.dsh-kanban.json`) — я их не трогал и не откатывал.
 
 ### Изменённые файлы (73)
-- `package.json` — ratchet `--max-warnings 489`.
-- `src/**` — 71 файл: мёртвые импорты/переменные, порядок импортов, 2 `console.warn`;
-  конкретный список — `git status --porcelain -- src package.json`.
-- `tasks/frontend-lint-debt.md` — статус, чекбоксы и этот отчёт.
-- Дизайн/макеты (`provisions/**`), backend и карточки канбана не менялись.
+## Результаты
 
-## Результаты (заполнить при закрытии)
+- warnings 769 → 489 (0 errors), порог зафиксирован: `npm run lint -- --max-warnings 489`.
+- `no-unused-vars` 199 → 0, `import-x/order` 79 → 0, `no-console` 2 → 0.
+- Удалён мёртвый код: `COMPOSITION_OFFLINE_MARK`, пустая ветка `composition` в `SyncManager`,
+  неиспользуемые флаги в `tripStaging`.
+- Проверено: `npm run lint` 0 errors / 489 warnings; `npm run typecheck` чисто;
+  `npm run test` 189 файлов / 1543 теста passed; `npm run build` успешно.
+- Не проверено: `any` (400 в тестах/mock-слое), a11y (85), `exhaustive-deps` (4) — отдельные направления.
