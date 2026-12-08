@@ -1,7 +1,7 @@
 package com.provision.integration;
 import java.nio.charset.StandardCharsets;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.provision.dto.ingredient.IngredientRequest;
 import com.provision.dto.recipe.RecipeRequest;
 import com.provision.dto.trip.TripMealRequest;

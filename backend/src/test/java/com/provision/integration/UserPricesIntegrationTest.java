@@ -1,6 +1,6 @@
 package com.provision.integration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.provision.dto.ingredient.IngredientPriceRequest;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -139,7 +139,7 @@ class UserPricesIntegrationTest {
                 .andReturn();
         var root = objectMapper.readTree(r.getResponse().getContentAsString(StandardCharsets.UTF_8));
         Assertions.assertTrue(root.isArray(), "ответ должен быть массивом");
-        com.fasterxml.jackson.databind.JsonNode ours = null;
+        tools.jackson.databind.JsonNode ours = null;
         for (var node : root) {
             if (Long.parseLong(node.get("ingredientId").asText()) == ingredientId) { ours = node; break; }
         }

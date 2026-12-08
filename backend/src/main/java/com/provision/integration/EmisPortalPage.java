@@ -1,10 +1,9 @@
 package com.provision.integration;
 
-import com.fasterxml.jackson.core.json.JsonReadFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.json.JsonMapper;
+import tools.jackson.core.json.JsonReadFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,7 +38,7 @@ final class EmisPortalPage {
      *  (нецитированные ключи, одинарные кавычки, trailing commas) — вместо
      *  хрупких строковых преобразований из fedstatAPIr (parse_js1/parse_js2). */
     private static final JsonMapper JS_MAPPER = JsonMapper.builder()
-            .enable(JsonReadFeature.ALLOW_UNQUOTED_FIELD_NAMES)
+            .enable(JsonReadFeature.ALLOW_UNQUOTED_PROPERTY_NAMES)
             .enable(JsonReadFeature.ALLOW_SINGLE_QUOTES)
             .enable(JsonReadFeature.ALLOW_TRAILING_COMMA)
             .build();
@@ -151,7 +150,7 @@ final class EmisPortalPage {
         try {
             JsonNode root = JS_MAPPER.readTree(js);
             LinkedHashMap<String, EmisField> fields = new LinkedHashMap<>();
-            var it = root.fields();
+            var it = root.properties().iterator();
             while (it.hasNext()) {
                 var entry = it.next();
                 JsonNode f = entry.getValue();
@@ -160,7 +159,7 @@ final class EmisPortalPage {
                 LinkedHashMap<String, String> values = new LinkedHashMap<>();
                 JsonNode vs = f.path("values");
                 if (vs.isObject()) {
-                    var vit = vs.fields();
+                    var vit = vs.properties().iterator();
                     while (vit.hasNext()) {
                         var ve = vit.next();
                         JsonNode v = ve.getValue();
@@ -170,7 +169,7 @@ final class EmisPortalPage {
                 fields.put(entry.getKey(), new EmisField(entry.getKey(), title, values));
             }
             return fields.isEmpty() ? null : new EmisFilters(fields);
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             return null;
         }
     }
@@ -195,7 +194,7 @@ final class EmisPortalPage {
                 for (JsonNode n : node) out.add(n.asText());
             }
             return out;
-        } catch (IOException e) {
+        } catch (RuntimeException e) {
             return List.of();
         }
     }

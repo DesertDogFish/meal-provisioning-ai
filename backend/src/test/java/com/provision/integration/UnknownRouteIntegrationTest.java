@@ -1,6 +1,6 @@
 package com.provision.integration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.provision.dto.auth.LoginRequest;
 import com.provision.dto.auth.RegisterRequest;
 import org.junit.jupiter.api.BeforeEach;

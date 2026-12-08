@@ -1,22 +1,16 @@
 package com.provision;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-
 /**
- * Spring Boot 4 auto-configures Jackson 3 ({@code tools.jackson.*}), so the Jackson 2
- * {@link ObjectMapper} that many integration tests (and {@code TestUsers}) inject is no
- * longer a bean. Register it explicitly for the test context.
+ * k765: до миграции здесь регистрировался Jackson 2 {@code ObjectMapper} — Spring Boot 4
+ * авто-конфигурировал только Jackson 3, и тестам нужен был бин Jackson 2.
  *
- * Test-classpath only: this class lives in {@code src/test/java} and is picked up by the
- * component scan of the {@code com.provision} package during {@code @SpringBootTest}.
+ * <p>После перехода main и тестов на {@code tools.jackson.*} отдельный бин не нужен:
+ * Boot 4.2 сам создаёт {@code JsonMapper} (он же {@code tools.jackson.databind.ObjectMapper}),
+ * и все тесты инжектят его. Класс оставлен пустым, чтобы не менять component scan;
+ * удалить файл целиком — при следующей уборке (в этой среде удаление файла заблокировано).</p>
  */
-@Configuration
-public class TestJacksonConfig {
+final class TestJacksonConfig {
 
-    @Bean
-    public ObjectMapper jackson2ObjectMapper() {
-        return new ObjectMapper().findAndRegisterModules();
+    private TestJacksonConfig() {
     }
 }
