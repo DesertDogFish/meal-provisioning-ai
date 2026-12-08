@@ -139,3 +139,45 @@ Closed:
   `repository/RecipeRepository.java`, `service/RecipeService.java`, `service/TripCatalogSnapshotService.java`,
   `controller/RecipeController.java`, `backend/README.md`, `ARCHITECTURE.md`, `src/types/index.ts`,
   `src/api/mockCatalogTypes.ts`, `tasks/recipe-categories.md` (этот отчёт)
+
+## [BOARD] Отчёт (k837) — 08.12.2026
+
+### Сделано
+- `src/api/recipeCategories.ts`: `getRecipeCategories()` → `GET /recipe-categories`,
+  нормализация `{id,name}`, сортировка, **дедуп по имени без учёта регистра**.
+- `RecipeEditorModal`: вместо свободного ввода — `<select>` из справочника
+  (`categoryId` + `category` в payload); legacy-рецепт без id предвыбирает категорию
+  по имени; карточка блюда показывает `categoryName`.
+- `useRecipesPage`: категории грузятся из справочника (офлайн-fallback — из рецептов);
+  фильтр хранит **id категории**, матчинг `recipeMatchesCategory` (id, иначе имя
+  без регистра); выбранная категория больше не сбрасывается при перезагрузке.
+- `RecipesPageView`: опции фильтра строятся из `{id,name}`, значение — id.
+- mock: `GET /recipe-categories` (справочник), `POST/PUT /admin/recipes` принимают
+  `categoryId`, ответ содержит `categoryId/categoryName`; для сидов id выводится
+  из имени, поэтому фильтр по id работает и на старых данных.
+
+### Тесты
+- `RecipeEditorModal.test.tsx`: выбор из справочника → payload `categoryId: 2`,
+  `category: 'Каши'`; legacy-рецепт `category: 'Супы'` → предвыбран id 1.
+- `src/api/recipeCategories.test.ts` (3): справочник без дублей по регистру;
+  создание с `categoryId` отдаёт id/name; матчинг по id и fallback по имени.
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| lint | **0 errors, 489 warnings** |
+| typecheck | **чисто** |
+| test | **196 файлов / 1611 тестов** (+3) |
+| build | **успешно** |
+
+### Файлы
+`src/api/recipeCategories.ts`, `src/utils/recipeCategories.ts`, `src/types/index.ts`,
+`src/pages/useRecipesPage.tsx`, `src/pages/RecipesPageView.tsx`,
+`src/components/RecipeEditorModal.tsx`, `src/components/recipeEditorHelpers.ts`,
+`src/components/RecipeEditorModal.test.tsx`, `src/data/mockRecipeCategories.ts`,
+`src/api/mockServer.ts`, `src/api/mockRecipeRoutes.ts`, `src/api/recipeCategories.test.ts`.
+
+### Ограничения
+- E2E-кейс не добавлял: фильтр категорий — `CustomSelect` (не нативный select),
+  сценарий требует кликов по портальному меню; покрыто unit-тестами.
+- Backend не трогал; используется уже существующий `GET /recipe-categories`.

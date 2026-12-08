@@ -155,7 +155,7 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
                   className="w-full"
                   value={filterCategory}
                   onChange={setFilterCategory}
-                  options={[{ value: '', label: 'Все категории' }, ...categories.map(cat => ({ value: cat, label: humanizeCategory(cat) }))]}
+                  options={[{ value: '', label: 'Все категории' }, ...categories.map(cat => ({ value: String(cat.id), label: humanizeCategory(cat.name) }))]}
                   ariaLabel="Категория блюда"
                 />
               </div>
@@ -219,9 +219,9 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
               >
                 <h3 className="font-bold mb-2" style={{ color: 'var(--text)' }}>{recipe.name}</h3>
                 <div className="flex flex-wrap gap-2 mb-3">
-                  {recipe.category && (
+                  {(recipe.categoryName ?? recipe.category) && (
                     <span className="px-2 py-0.5 text-xs font-medium rounded-full capitalize" style={{ background: 'color-mix(in srgb, var(--wave-400) 14%, transparent)', color: 'var(--wave-300)' }}>
-                      {humanizeCategory(recipe.category)}
+                      {humanizeCategory(recipe.categoryName ?? recipe.category ?? '')}
                     </span>
                   )}
                   {recipe.cookMinutes === 0 ? (

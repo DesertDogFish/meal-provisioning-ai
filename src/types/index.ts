@@ -122,6 +122,11 @@ export interface RecipeIngredient {
   added?: boolean;
 }
 
+export interface RecipeCategory {
+  id: number;
+  name: string;
+}
+
 export interface Recipe {
   id: string;
   name: string;

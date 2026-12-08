@@ -7,6 +7,7 @@
  */
 
 import type { Ingredient, IngredientPrice, ProductCategory, Recipe } from '../types';
+import { mockRecipeCategories } from '../data/mockRecipeCategories';
 
 import { normalizeEmisCodeImpl, tryEmisRoutes } from './mockEmis';
 import { handleIntegrationsImpl, trySyncRoutes } from './mockSync';
@@ -91,6 +92,10 @@ export const mockServer = {
     // CONTRACT-P1: CRUD рецептов админа живёт в handleRecipes (POST/PUT/DELETE /admin/recipes)
     if (pathWithoutQuery.startsWith('/admin/recipes')) {
       return this.handleRecipes(method, pathWithoutQuery, body) as T;
+    }
+    // k837: справочник категорий блюд (паритет GET /recipe-categories).
+    if (pathWithoutQuery === '/recipe-categories' && method === 'GET') {
+      return mockRecipeCategories as T;
     }
     if (pathWithoutQuery.startsWith('/recipes')) {
       return this.handleRecipes(method, path, body) as T;

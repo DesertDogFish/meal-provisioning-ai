@@ -15,6 +15,7 @@ import type {
   RecipesPageResponse,
 } from './mockCatalogTypes';
 import { isGlobalRecipe, mockError } from './mockCatalogHelpers';
+import { mockRecipeCategories } from '../data/mockRecipeCategories';
 
   // Рецепты
 
@@ -77,6 +78,16 @@ export function handleRecipesImpl(
       name: body?.name ?? recipes[idx].name,
       mealType: body?.mealType ?? recipes[idx].mealType,
       baseServings: body?.baseServings ?? recipes[idx].baseServings,
+      ...(body?.category !== undefined || body?.categoryId !== undefined ? {
+        category: body?.category
+          ?? mockRecipeCategories.find(c => String(c.id) === String(body?.categoryId))?.name
+          ?? undefined,
+      } : {}),
+      ...(body?.categoryId !== undefined ? {
+        categoryId: Number.isFinite(Number(body.categoryId)) ? Number(body.categoryId) : undefined,
+        categoryName: mockRecipeCategories.find(c => String(c.id) === String(body.categoryId))?.name
+          ?? body?.category ?? null,
+      } : {}),
       // V41 (recipe-instructions-ui): текст рецепта и описание — паритет с бэкендом.
       // `?? undefined` не годится: null — валидное значение «стереть текст», поэтому
       // отличаем «поле не передали» (undefined) от «передали null».
@@ -123,7 +134,13 @@ export function handleRecipesImpl(
       id: `rec_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       name: String(name).trim(),
       mealType,
-      category: body?.category ?? undefined,
+      category: body?.category
+        ?? mockRecipeCategories.find(c => String(c.id) === String(body?.categoryId))?.name
+        ?? undefined,
+      categoryId: body?.categoryId != null && Number.isFinite(Number(body.categoryId)) ? Number(body.categoryId) : undefined,
+      categoryName: body?.categoryId != null
+        ? (mockRecipeCategories.find(c => String(c.id) === String(body.categoryId))?.name ?? body?.category ?? null)
+        : (body?.category ?? null),
       cookMinutes: body?.cookMinutes ?? 0,
       baseServings,
       caloriesPerServing: body?.caloriesPerServing ?? undefined,
@@ -254,8 +271,14 @@ export function recipeToResponseImpl(r: Recipe): RecipeResponse {
         r.baseServings
       );
 
+      const categoryName = r.categoryName ?? r.category ?? null;
+      const categoryId = r.categoryId
+        ?? mockRecipeCategories.find(c => c.name.toLowerCase() === String(categoryName ?? '').toLowerCase())?.id
+        ?? null;
       return {
         ...r,
+        categoryId,
+        categoryName,
         ingredients,
         calculatedCaloriesPerServing: kcalResult.caloriesPerServing,
         missingKcalIngredients: kcalResult.missingKcalIngredients

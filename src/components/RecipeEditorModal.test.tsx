@@ -23,7 +23,7 @@ vi.mock('../api/client', () => ({
 const renderEditor = (recipe: any = null, props: Record<string, unknown> = {}) =>
   render(
     <ToastProvider>
-      <RecipeEditorModal recipe={recipe} categories={['Супы', 'Каши']} onClose={vi.fn()} onSaved={vi.fn()} {...props} />
+      <RecipeEditorModal recipe={recipe} categories={[{ id: 1, name: 'Супы' }, { id: 2, name: 'Каши' }]} onClose={vi.fn()} onSaved={vi.fn()} {...props} />
     </ToastProvider>
   );
 
@@ -131,27 +131,26 @@ describe('RecipeEditorModal — редактирование', () => {
   });
 });
 
-describe('RecipeEditorModal — категория (U15: свободный ввод + подсказки)', () => {
-  it('фокус открывает стилизованный список существующих категорий', async () => {
-    renderEditor();
-    await waitFor(() => expect(api.get).toHaveBeenCalled());
-    const cat = screen.getByLabelText('Категория') as HTMLInputElement;
-    fireEvent.focus(cat);
-    expect(await screen.findByRole('listbox', { name: 'Существующие категории' })).toBeTruthy();
-    expect(screen.getByText('Каши')).toBeTruthy();
+describe('RecipeEditorModal — категория (k837: справочник + categoryId)', () => {
+  it('категория выбирается из справочника и уходит как categoryId', async () => {
+    renderEditor({
+      id: 'r1', name: 'Плов', mealType: 'LUNCH', category: 'Супы', baseServings: 1,
+      ingredients: [{ ingredientId: 'p1', amount: 0.05, ingredient: { name: 'Гречка', unit: 'KG' } }],
+    });
+    await screen.findByDisplayValue('Гречка');
+    const cat = screen.getByLabelText('Категория') as HTMLSelectElement;
+    expect(Array.from(cat.options).map(o => o.textContent)).toEqual(['Без категории', 'Супы', 'Каши']);
+    fireEvent.change(cat, { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      '/admin/recipes/r1',
+      expect.objectContaining({ categoryId: 2, category: 'Каши' }),
+    ));
   });
 
-  it('клик по подсказке подставляет категорию; свой текст сохраняется', async () => {
-    renderEditor();
-    await waitFor(() => expect(api.get).toHaveBeenCalled());
-    const cat = screen.getByLabelText('Категория') as HTMLInputElement;
-    fireEvent.focus(cat);
-    fireEvent.change(cat, { target: { value: 'Суп' } });
-    fireEvent.mouseDown(await screen.findByText('Супы'));
-    expect(cat.value).toBe('Супы');
-    // категория — свободный ввод: можно вписать своё значение, которого нет в списке
-    fireEvent.change(cat, { target: { value: 'Десерты' } });
-    expect(cat.value).toBe('Десерты');
+  it('legacy-рецепт без id предвыбирает категорию по имени', async () => {
+    renderEditor({ id: 'r1', name: 'Уха', mealType: 'LUNCH', category: 'Супы', baseServings: 1, ingredients: [] });
+    await waitFor(() => expect((screen.getByLabelText('Категория') as HTMLSelectElement).value).toBe('1'));
   });
 });
 
@@ -159,13 +158,13 @@ describe('RecipeEditorModal — категория (U15: свободный вв
 // продукта — создание из редактора (паттерн ManualItemsModal Fix-6 п.13, общий
 // компонент FreeProductCreate — R8 без дубля).
 describe('RecipeEditorModal — bugs-recipes-catalog пп.4–5', () => {
-  it('п.4: подсказка категории убрана в InfoTip — видимого текста под полем нет', async () => {
+  it('k837: категория — select справочника, без свободного ввода', async () => {
     renderEditor();
     await waitFor(() => expect(api.get).toHaveBeenCalled());
+    const cat = screen.getByLabelText('Категория') as HTMLSelectElement;
+    expect(cat.tagName).toBe('SELECT');
     expect(screen.queryByText('Свободный ввод: выберите существующую или впишите свою.')).toBeNull();
-    expect(screen.getByTestId('info-tip')).toBeTruthy();
-    // aria-describedby не ссылается на удалённую подсказку
-    expect(screen.getByLabelText('Категория').getAttribute('aria-describedby')).toBeNull();
+    expect(cat.getAttribute('aria-describedby')).toBeNull();
   });
 
   it('п.5: админ — неизвестный продукт создаётся (check-name → POST) и выбирается в строке', async () => {

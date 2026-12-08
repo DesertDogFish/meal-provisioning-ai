@@ -2,9 +2,11 @@ import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 
 import { errorDetail } from '../utils/apiError';
-import type { RecipeIngredient, TripSummary } from '../types';
+import type { RecipeCategory, RecipeIngredient, TripSummary } from '../types';
 import { MealType } from '../types';
 import { api, getRecipes } from '../api/client';
+import { getRecipeCategories } from '../api/recipeCategories';
+import { recipeMatchesCategory } from '../utils/recipeCategories';
 import { readLocalRecipes } from '../offline/localCatalog'; // k314: каталог блюд без сети
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7)
@@ -14,6 +16,8 @@ export interface Recipe {
   name: string;
   mealType: MealType;
   category?: string;
+  categoryId?: number | null;
+  categoryName?: string | null;
   cookMinutes?: number;
   baseServings: number;
   caloriesPerServing?: number;
@@ -34,6 +38,8 @@ export function useRecipesPage() {
   // /recipes?edit=<id> — редактор должен открыться СРАЗУ, а не искать блюдо руками.
   const [searchParams, setSearchParams] = useSearchParams();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
+  // k837: справочник категорий (GET /recipe-categories); офлайн — fallback из рецептов.
+  const [categoryOptions, setCategoryOptions] = useState<RecipeCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -125,6 +131,14 @@ export function useRecipesPage() {
     loadRecipes();
   }, [loadRecipes]);
 
+  useEffect(() => {
+    let alive = true;
+    void getRecipeCategories()
+      .then((list) => { if (alive) setCategoryOptions(list); })
+      .catch(() => { /* офлайн: категории соберём из рецептов */ });
+    return () => { alive = false; };
+  }, []);
+
   // U37: авто-открытие редактора по ?edit=<recipeId> после загрузки каталога.
   // Параметр чистим сразу (replace), чтобы повторный рендер не открывал модалку вновь.
   useEffect(() => {
@@ -173,11 +187,22 @@ export function useRecipesPage() {
     }, { replace: true });
   }, [setSearchParams]);
 
-  // Получить уникальные категории
-  const categories = useMemo(() => {
-    const cats = new Set(recipes.map(r => r.category).filter((c): c is string => Boolean(c)));
-    return Array.from(cats).sort();
-  }, [recipes]);
+  // k837: категории — из справочника; fallback (офлайн) — из рецептов.
+  // Одинаковые имена без учёта регистра не дублируются.
+  const categories = useMemo<RecipeCategory[]>(() => {
+    if (categoryOptions.length > 0) return categoryOptions;
+    const seen = new Set<string>();
+    const fallback: RecipeCategory[] = [];
+    for (const r of recipes) {
+      const name = r.categoryName ?? r.category;
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      fallback.push({ id: -fallback.length - 1, name });
+    }
+    return fallback.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  }, [categoryOptions, recipes]);
 
   // Фильтрация
   const filtered = useMemo(() => {
@@ -195,8 +220,11 @@ export function useRecipesPage() {
       // Фильтр по типу приёма
       if (filterMealType && r.mealType !== filterMealType) return false;
       
-      // Фильтр по категории
-      if (filterCategory && r.category !== filterCategory) return false;
+      // Фильтр по категории: id из справочника, для legacy/mock без id — имя.
+      if (filterCategory) {
+        const cat = categories.find(c => String(c.id) === filterCategory) ?? null;
+        if (!recipeMatchesCategory(r, cat)) return false;
+      }
 
       // navigation-п.6: фильтр по ингредиенту (id продукта)
       if (filterIngredient) {
@@ -210,7 +238,7 @@ export function useRecipesPage() {
       
       return true;
     });
-  }, [recipes, search, filterMealType, filterCategory, filterIngredient, noFireOnly]);
+  }, [recipes, search, filterMealType, filterCategory, filterIngredient, noFireOnly, categories]);
 
   // navigation-п.6: имя продукта для чипа — из состава любого подходящего рецепта
   const filterIngredientName = useMemo(() => {

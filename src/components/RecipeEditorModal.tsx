@@ -1,17 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Plus, Trash2, X } from 'lucide-react';
 
 import { api } from '../api/client';
 import { validateRecipe } from '../utils/validation';
 import { humanizeFieldError } from '../utils/validationMessages';
-import type { MealType } from '../types';
+import type { MealType, RecipeCategory } from '../types';
 
-import InfoTip from './InfoTip';
 import FreeProductCreate, { useProductCategories, normalizeProductName } from './FreeProductCreate';
 import { Button } from './Button';
 import Modal from './Modal';
-import { usePortalDropdown } from './CustomSelect';
 import { useToast } from './ToastProvider';
 import AmountInput from './AmountInput';
 import {
@@ -20,7 +17,7 @@ import {
 let rowSeq = 1;
 interface Props {
   recipe: EditableRecipe | null; // null = создание
-  categories: string[];
+  categories: RecipeCategory[];
   isAdmin?: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -33,7 +30,8 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
   const productCategories = useProductCategories(isAdmin);
   const [name, setName] = useState(recipe?.name ?? '');
   const [mealType, setMealType] = useState<MealType>(recipe?.mealType ?? 'LUNCH');
-  const [category, setCategory] = useState(recipe?.category ?? '');
+  const [category, setCategory] = useState(recipe?.categoryName ?? recipe?.category ?? '');
+  const [categoryId, setCategoryId] = useState(recipe?.categoryId != null ? String(recipe.categoryId) : '');
   const [cookMinutes, setCookMinutes] = useState<string>(
     recipe?.cookMinutes != null ? String(recipe.cookMinutes) : '0'
   );
@@ -53,9 +51,15 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
     }))
   );
   const [openPicker, setOpenPicker] = useState<number | null>(null);
-  const [catOpen, setCatOpen] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  // k837: legacy-рецепт без categoryId — находим id по имени в справочнике.
+  useEffect(() => {
+    if (categoryId || !category) return;
+    const found = categories.find(c => c.name.toLowerCase() === category.trim().toLowerCase());
+    if (found) setCategoryId(String(found.id));
+  }, [categories, category, categoryId]);
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -104,14 +108,6 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
       .filter(p => p.name.toLowerCase().includes(q) && !taken.has(String(p.id)))
       .slice(0, 7);
   };
-  const catSuggestions = useMemo(() => {
-    const q = category.trim().toLowerCase();
-    return categories
-      .filter(c => c.toLowerCase() !== q && (!q || c.toLowerCase().includes(q)))
-      .slice(0, 8);
-  }, [categories, category]);
-  const { anchorRef: catAnchorRef, pos: catPos } =
-    usePortalDropdown<HTMLDivElement>(catOpen && catSuggestions.length > 0);
   const updateRow = (key: number, patch: Partial<Row>) =>
     setRows(prev => prev.map(r => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = () => setRows(prev => [...prev, { key: rowSeq++, ingredientId: null, query: '', amount: '' }]);
@@ -144,6 +140,7 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
       name: name.trim(),
       mealType,
       category: category.trim() || undefined,
+      categoryId: categoryId ? Number(categoryId) : undefined,
       cookMinutes: cook,
       baseServings: servings,
       // V41: пустая строка → null («не заполнено»), чтобы UI показал заглушку,
@@ -228,67 +225,24 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              {/* bugs-recipes-catalog п.4: подсказка «Свободный ввод…» ломала
-                  вёрстку на фуллскрине — переведена в тултип рядом с лейблом.
-                  InfoTip ВНЕ <label>: кнопка-триггер — labelable-элемент, внутри
-                  лейбла она получила бы тот же accessible name, что и поле
-                  (дубль для скринридера и getByLabelText). */}
-              <div className="flex items-center gap-1 mb-1">
-                <label className="text-sm" style={{ color: 'var(--muted)' }} htmlFor="recipe-category">
-                  Категория
-                </label>
-                <InfoTip text="Свободный ввод: выберите существующую или впишите свою." label="Про ввод категории" />
-              </div>
-              <div className="relative" ref={catAnchorRef}>
-                <input
-                  id="recipe-category"
-                  type="text"
-                  value={category}
-                  onChange={e => { setCategory(e.target.value); setCatOpen(true); }}
-                  onFocus={() => setCatOpen(true)}
-                  onBlur={() => setTimeout(() => setCatOpen(false), 150)}
-                  placeholder="Супы, Каши, Второе…"
-                  className="w-full px-3 py-2.5 rounded-lg outline-none"
-                  style={inputStyle}
-                />
-                {catOpen && catSuggestions.length > 0 && catPos && createPortal(
-                  <ul
-                    className="rounded-lg text-sm"
-                    style={{
-                      position: 'fixed',
-                      top: catPos.top,
-                      left: catPos.left,
-                      minWidth: catPos.minWidth,
-                      maxWidth: catPos.maxWidth,
-                      maxHeight: catPos.maxHeight,
-                      overflowY: 'auto',
-                      overflowX: 'hidden',
-                      zIndex: 110,
-                      background: 'var(--elev)',
-                      border: '1px solid var(--line-strong, var(--border))',
-                      boxShadow: 'var(--shadow-1, 0 12px 32px rgba(0,0,0,0.45))',
-                      borderRadius: 'var(--r-input, 8px)',
-                      padding: 4,
-                    }}
-                    role="listbox"
-                    aria-label="Существующие категории"
-                  >
-                    {catSuggestions.map(c => (
-                      <li key={c}>
-                        <button
-                          type="button"
-                          className="w-full text-left px-3 py-2 hover:opacity-80"
-                          style={{ color: 'var(--text)' }}
-                          onMouseDown={() => { setCategory(c); setCatOpen(false); }}
-                        >
-                          {c}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>,
-                  document.body,
-                )}
-              </div>
+              <label className="block text-sm mb-1" style={{ color: 'var(--muted)' }} htmlFor="recipe-category">
+                Категория
+              </label>
+              <select
+                id="recipe-category"
+                value={categoryId}
+                onChange={e => {
+                  const next = e.target.value;
+                  setCategoryId(next);
+                  const found = categories.find(c => String(c.id) === next);
+                  setCategory(found?.name ?? '');
+                }}
+                className="w-full px-3 py-2.5 rounded-lg outline-none"
+                style={inputStyle}
+              >
+                <option value="">Без категории</option>
+                {categories.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+              </select>
             </div>
             <div>
               <label className="block text-sm mb-1" style={{ color: 'var(--muted)' }} htmlFor="recipe-cook">
