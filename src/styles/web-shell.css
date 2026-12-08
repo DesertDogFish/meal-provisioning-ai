@@ -1067,3 +1067,4 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
   .settings-page .set-row input:disabled, .settings-page .set-row .locked { height: 40px; }
   .settings-page .settings-panel { margin: 0 12px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 }
+.settings-page .set-seg button { height: 44px !important; min-height: 44px !important; }
