@@ -67,7 +67,17 @@ export function hydrateChecklist(tripId: string): Promise<void> {
         ChecklistRepository.isDirty(tripId, 'bought'),
         ChecklistRepository.isDirty(tripId, 'actualQty'),
       ]);
-      boughtCache.set(tripId, bought);
+      // B1 k1007: если пользователь успел переключить «взято» до гидратации,
+      // не затираем свежий кэш пустой/старой базой — объединяем (снятие
+      // галочки до гидратации тоже сохраняется: кэш уже отражает выбор).
+      const cached = boughtCache.get(tripId);
+      if (cached) {
+        const merged = new Set(bought);
+        for (const key of cached) merged.add(key);
+        boughtCache.set(tripId, merged);
+      } else {
+        boughtCache.set(tripId, bought);
+      }
       actualQtyCache.set(tripId, actual);
       // Флаги «не дослано» тоже переезжают: без них после перезагрузки сервер
       // затёр бы несинхронизированную правку (это уже чинили, см. BL-27).

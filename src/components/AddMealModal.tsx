@@ -7,6 +7,7 @@ import type { MealType } from '../types';
 import type { Recipe } from '../types';
 import { errorDetail } from '../utils/apiError';
 import { createLocalMeal, isNetworkError } from '../offline/tripLocalActions';
+import { readLocalRecipes } from '../offline/localCatalog';
 
 import RecipeSearchSelect from './RecipeSearchSelect';
 import { Button } from './Button';
@@ -95,7 +96,12 @@ export default function AddMealModal({
         if (found) setMealType(found.mealType);
         else showError('Блюдо не найдено в каталоге — возможно, оно удалено. Выберите другое.');
       }
-    }).catch(() => {});
+    }).catch(async () => {
+      // B2 k1009: сервер недоступен — каталог из кэша (402+ блюд), иначе поиск пуст.
+      const local = await readLocalRecipes();
+      if (cancelled) return;
+      if (local.length > 0) setCatalog(local);
+    });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -106,11 +112,19 @@ export default function AddMealModal({
     if (!q) { setResults(null); setSearching(false); return; }
     setSearching(true);
     const t = setTimeout(async () => {
-      try { setResults(await getRecipes(q)); } catch { setResults([]); }
+      try { setResults(await getRecipes(q)); } catch {
+        // B2: офлайн-поиск по кэшу — имя и состав (как онлайн-поиск по ингредиентам).
+        const base = catalog.length > 0 ? catalog : await readLocalRecipes();
+        const needle = q.toLowerCase();
+        const found = base.filter((r) => r.name.toLowerCase().includes(needle)
+          || (r.ingredients ?? []).some((ri) => (ri.ingredient?.name ?? '').toLowerCase().includes(needle)));
+        if (catalog.length === 0 && base.length > 0) setCatalog(base);
+        setResults(found);
+      }
       finally { setSearching(false); }
     }, 250);
     return () => clearTimeout(t);
-  }, [query]);
+  }, [query, catalog]);
 
   const pool = useMemo(() => {
     const base = results != null ? [...results, ...catalog.filter(r => !results.some(sr => sr.id === r.id))] : catalog;
@@ -216,7 +230,7 @@ export default function AddMealModal({
             return {
               value: r.id,
               label: r.name,
-              hint: `${MEAL_TYPES.find(t => t.value === r.mealType)?.label ?? ''}${r.cookMinutes ? ` • готовка ${r.cookMinutes} мин` : ''}${n > 0 ? ` • ${n} ${productsWord(n)}` : ''}`,
+              hint: `${MEAL_TYPES.find(t => t.value === r.mealType)?.label ?? ''}${r.cookMinutes ? ` • готовка ${r.cookMinutes} мин` : ''}${n > 0 ? ` • ${n} ${productsWord(n)}` : ''}${(r.ingredients ?? []).some((ri) => ri.ingredient?.name) ? ` • ${(r.ingredients ?? []).map((ri) => ri.ingredient?.name).filter(Boolean).slice(0, 3).join(', ')}` : ''}`,
             };
           })}
           searchPlaceholder="Блюдо или продукт…"

@@ -1,9 +1,10 @@
 /// <reference types="vitest/globals" />
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { namelessButtons } from '../test/a11y';
 import { getRecipes } from '../api/client';
+import { readLocalRecipes } from '../offline/localCatalog';
 
 import AddMealModal from './AddMealModal';
 import { ToastProvider } from './ToastProvider';
@@ -13,6 +14,8 @@ vi.mock('../api/client', () => ({
   getRecipes: vi.fn(),
   humanize: (n: number, u: string) => `${n} ${u}`,
 }));
+
+vi.mock('../offline/localCatalog', () => ({ readLocalRecipes: vi.fn() }));
 
 const DAY = { dayId: 'd1', dayDate: '2026-07-10', dayIndex: 2 };
 
@@ -144,5 +147,20 @@ describe('AddMealModal — KB-29: лист не меняет высоту при
     const slot = await screen.findByTestId('meal-preview-slot');
     expect(screen.getByTestId('meal-preview-hint')).toBeTruthy();
     expect(slot.className).not.toContain('meal-preview-slot--reserved');
+  });
+});
+describe('AddMealModal — B2 k1009 офлайн-поиск по кэшу', () => {
+  it('при недоступном сервере каталог берётся из кэша и ищется по составу', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- мок модуля
+    (getRecipes as any).mockRejectedValue(new Error('offline'));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- мок модуля
+    (readLocalRecipes as any).mockResolvedValue([{
+      ...RECIPE,
+      ingredients: [{ ingredientId: 'p1', amount: 1, ingredient: { name: 'Рыба' } }],
+    }]);
+    renderModal();
+    const input = await screen.findByRole('combobox');
+    fireEvent.change(input, { target: { value: 'рыба' } });
+    await waitFor(() => expect(screen.getByText('Уха')).toBeInTheDocument());
   });
 });

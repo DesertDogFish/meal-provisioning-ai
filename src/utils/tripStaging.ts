@@ -1,4 +1,5 @@
-import { getServerBought, syncServerBought } from '../api/checklist';
+import { buildBoughtItems, getServerBought, syncServerBought } from '../api/checklist';
+import { syncQueue } from '../sync/SyncQueue';
 import {
   baseIngredientKey,
   getServerActualQty,
@@ -120,6 +121,20 @@ const boughtSeq = (tripId: string) => boughtMutationSeq.get(tripId) ?? 0;
 const boughtPutQueue = new Map<string, Promise<boolean>>();
 const boughtPutLatestSeq = new Map<string, number>();
 let boughtPutSeqCounter = 0;
+async function queueBoughtFallback(tripId: string, keys: string[]): Promise<void> {
+  const { items } = buildBoughtItems(keys);
+  if (items.length === 0) return;
+  const pending = await syncQueue.pendingFor('checklist', tripId);
+  for (const item of pending) await syncQueue.remove(item.id);
+  await syncQueue.enqueue({
+    entityType: 'checklist', entityId: tripId, action: 'update', payload: { items },
+  });
+}
+async function clearBoughtFallback(tripId: string): Promise<void> {
+  const pending = await syncQueue.pendingFor('checklist', tripId);
+  for (const item of pending) await syncQueue.remove(item.id);
+}
+
 function enqueueBoughtPut(tripId: string, keys: string[]): Promise<boolean> {
   const seq = ++boughtPutSeqCounter;
   boughtPutLatestSeq.set(tripId, seq);
@@ -128,15 +143,19 @@ function enqueueBoughtPut(tripId: string, keys: string[]): Promise<boolean> {
     .catch(() => null)
     .then(() => syncServerBought(tripId, keys))
     .catch(() => null)
-    .then(res => {
+    .then(async res => {
       if (!res) return false;
       if (res.rejected.length > 0) dropUnsendableBoughtKeys(tripId, res.rejected);
       if (!res.ok) {
+        // B1 k1007: сбой PUT (офлайн) — сохраняем набор в persistent-очередь,
+        // иначе после перезагрузки/потери кэша правка исчезала.
+        await queueBoughtFallback(tripId, keys).catch(() => {});
         if (res.sent === 0 && loadBought(tripId).size === 0 && boughtPutLatestSeq.get(tripId) === seq) {
           clearBoughtDirty(tripId);
         }
         return false;
       }
+      await clearBoughtFallback(tripId).catch(() => {});
       if (boughtPutLatestSeq.get(tripId) === seq) clearBoughtDirty(tripId);
       return true;
     });

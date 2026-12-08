@@ -143,6 +143,19 @@ function describeError(err: unknown): { status?: number; detail: string } {
   };
 }
 
+
+/** k1007 B1: набор для PUT из клиентских ключей (общий с очередью). */
+export function buildBoughtItems(keys: Iterable<string>): { items: ServerChecklistBoughtItem[]; rejected: string[] } {
+  const items: ServerChecklistBoughtItem[] = [];
+  const rejected: string[] = [];
+  for (const key of keys) {
+    const parsed = parseBoughtKey(key);
+    const ingredientId = parsed ? toServerId(parsed.ingredientId) : null;
+    if (!parsed || ingredientId == null) { rejected.push(String(key)); continue; }
+    items.push({ ingredientId, neededStamp: parsed.neededStamp });
+  }
+  return { items, rejected };
+}
 /**
  * Идемпотентно заменить серверный набор отметок (полная замена `items`).
  * Ошибка → `{ ok: false }` (не бросаем): локальный кэш уже сохранён,

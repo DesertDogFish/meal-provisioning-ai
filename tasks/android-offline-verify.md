@@ -39,3 +39,132 @@ Closed:
 - TODO после фиксов: повторить сценарий и закрыть k579.
 
 ## Результаты (заполнить при закрытии)
+## [BOARD] Отчёт (B3) — 08.12.2026
+
+Поток: `dev-backend` (саб-агент, без доступа к канбану). Коммитов нет; `provisions/**`
+только читал; мобильный репозиторий — только конфиг/сборка, без ломки.
+
+### 1. Варианты и почему выбран этот
+| Вариант | Плюсы | Минусы | Вердикт |
+|---|---|---|---|
+| (a) `server.androidScheme: 'http'` только для debug | источник страницы `http://localhost` — Mixed Content исчезает по определению; release не меняется; 2 файла в debug source set | в debug меняется origin (localStorage/сессия: re-login) | **выбран** |
+| (b) https-прокси/туннель к backend | «правильно» и для release | нужен TLS-сертификат, прокси и доверие к нему в WebView; для dev это лишняя инфраструктура, необратимо при раздаче коллегам | отклонён |
+| (c) `allowMixedContent` только debug | один флаг | отключает защиту от mixed content целиком (а не устраняет причину); предупреждение/небезопасный origin остаются; легко утащить в release | отклонён |
+| (d) API по https в dev | честный https | самоподписанный сертификат нужно ставить в trust store эмулятора/WebView; бэкенд локально на http | отклонён для dev |
+
+Выбран **(a)**: минимальный, обратимый, release-профиль не трогает. Реализован **без правки
+корневого `capacitor.config.json`** — через Gradle debug source set, который перекрывает
+main-ассеты только в debug-сборке.
+
+### 2. Что изменено (только mobile, только debug)
+1. `android/app/src/debug/assets/capacitor.config.json` (новый) — копия main-конфига, но
+   `server.androidScheme: "http"` + `server.cleartext: true`. Gradle debug source set
+   перекрывает main-ассеты только в debug-сборке.
+2. `.gitignore` — две негации `!android/app/src/debug/assets/` и
+   `!android/app/src/debug/assets/capacitor.config.json`: без них общее правило `assets/`
+   (мастера арта) молча исключило бы фикс из коммита.
+3. `android/app/src/debug/AndroidManifest.xml` **менять не пришлось**: в нём уже был
+   `usesCleartextTraffic="true"` для локального бэкенда (комментарий упоминает :3000) —
+   сверил хэш файла с HEAD, он совпадает.
+
+Корневой `capacitor.config.json` и `android/app/src/main/assets/capacitor.config.json` остались
+`https`; release-манифест cleartext не получает.
+
+### 3. Проверка на эмуляторе (Medium_Phone_API_37.0, adb)
+**До:** страница `https://localhost/`, в консоли WebView:
+```
+warning: Mixed Content: The page at 'https://localhost/' was loaded over HTTPS, but requested
+an insecure resource 'http://10.0.2.2:8080/api/v1/meta'. This content should also be served over HTTPS.
+```
+**После сборки debug APK:** страница **`http://localhost/login`**, Mixed Content в консоли
+**нет ни одного**, API-запросы идут:
+```
+fetch http://10.0.2.2:8080/api/v1/meta     -> HTTP 200
+fetch http://10.0.2.2:8080/api/v1/auth/me  -> HTTP 401   (норма без токена)
+```
+Приложение стартует: `[native-ui] insets applied`, `StatusBar overlay enabled`, Network-плагин
+подписан — т.е. веб-слой и нативные шимы живы.
+
+Метод проверки: `adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>` → CDP по
+WebSocket (Node 24, глобальный `WebSocket`): `Log.enable` + `Runtime.evaluate` с `fetch`;
+скрипт-зонд лежал в TEMP, в репозиторий не попал.
+
+### 4. Release не сломан (проверено)
+| Проверка | Результат |
+|---|---|
+| `assembleRelease` | **BUILD SUCCESSFUL** (29 с), `app-release-unsigned.apk` собран |
+| `assets/capacitor.config.json` в release APK | `androidScheme: https` (только) |
+| `assets/capacitor.config.json` в debug APK | `androidScheme: http`, `cleartext: true` |
+| `usesCleartextTraffic` в merged manifest | debug: 1, **release: 0** |
+| корневой конфиг / main assets | `https` (как было) |
+
+То есть release-профиль остаётся https-only и без cleartext, а послабление живёт ровно
+в debug-варианте сборки.
+
+### 5. Последствия и оговорки
+- В debug меняется origin (`https://localhost` → `http://localhost`): старая сессия и
+  IndexedDB-кэш под https-origin не видны, после установки нужен повторный вход. Это
+  ожидаемо и касается только debug; release-origin не меняется.
+- Прод/релиз по-прежнему требует https-API (`https://meal-provisioning-ai.onrender.com` уже
+  в CSP), никакие послабления туда не просачиваются.
+- Реальный девайс/прод-API не проверял: проверка на эмуляторе с локальным backend, как в задаче.
+- В канбан не писал; чекбокс «BUG B3» в файле не отмечал — оставляю на закрытие после ревью.
+
+После второй сборки/установки (уже с исправленным .gitignore) проверка повторена:
+страница `http://localhost/`, **ни одного Mixed Content**, `meta HTTP 200`, `auth/me HTTP 401`.
+
+### 6. Файлы
+- `../meal-provisioning-mobile/android/app/src/debug/assets/capacitor.config.json` (новый)
+- `../meal-provisioning-mobile/.gitignore` (+2 негации для debug-ассетов)
+- `../meal-provisioning-mobile/android/app/src/debug/AndroidManifest.xml` — без изменений
+  (хэш совпадает с HEAD)
+- `tasks/android-offline-verify.md` (этот отчёт)
+
+## [BOARD] Отчёт (B1/B2) — 08.12.2026
+
+### B1 (k1007) — офлайн-«взято» терялось
+**Корень:** `toggleBought` → `setBought` писал только в синхронный кэш и сразу
+запускал PUT; при офлайне PUT падал, **persistent-очереди не было**. Плюс гонка
+гидратации: `hydrateChecklist` мог заменить свежий кэш прочитанной (пустой) базой.
+**Исправлено:**
+- при неуспешном PUT набор сохраняется в `syncQueue` (`checklist/update`,
+  `payload.items` — те же server-пары `ingredientId/neededStamp`), предыдущая
+  запись по походу заменяется, чтобы не плодить дубли;
+- успешный PUT снимает подстраховочную запись;
+- `hydrateChecklist` объединяет прочитанное из Dexie с уже переключённым кэшем,
+  а не затирает его;
+- Dexie-запись остаётся владельцем (`ChecklistRepository.setBought`), очередь —
+  страховка на случай сбоя/перезагрузки.
+
+### B2 (k1009) — офлайн-поиск блюда пуст
+**Корень:** `AddMealModal` грузил каталог и поиск только через `getRecipes()`;
+`catch` молча оставлял пустой массив, кэш `readLocalRecipes()` не использовался.
+**Исправлено:**
+- при ошибке первичной загрузки каталог берётся из `readLocalRecipes()`;
+- при ошибке поискового запроса — поиск по кэшу: имя **и состав** ингредиентов;
+- в hint опций добавлены первые ингредиенты, поэтому внутренний фильтр
+  `RecipeSearchSelect` не отбрасывает найденное по составу блюдо.
+
+### Тесты
+- `tripStaging.boughtOffline.test.ts` (2): сбой PUT → набор в Dexie-кэше +
+  `checklist` в очереди с `items`; успешный PUT снимает подстраховку.
+- `AddMealModal.test.tsx` (+1): `getRecipes` падает → каталог из кэша, запрос
+  «рыба» находит блюдо по составу.
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| lint | **0 errors, 489 warnings** |
+| typecheck | **чисто** |
+| test | **208 файлов / 1659 тестов** (+3) |
+| build | **успешно** |
+
+### Файлы
+`src/utils/tripStaging.ts`, `src/repositories/ChecklistStore.ts`, `src/api/checklist.ts`,
+`src/components/AddMealModal.tsx`, тесты `tripStaging.boughtOffline.test.ts`,
+`AddMealModal.test.tsx`.
+
+### Ограничения
+- B3 (Mixed Content) не трогал — это конфигурация WebView/Capacitor.
+- В эмуляторе не проверял (по договорённости: unit-тесты Dexie/очереди; APK
+  пересобирает и проверяет лид).
