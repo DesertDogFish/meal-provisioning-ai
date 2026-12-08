@@ -1,185 +1,177 @@
-import { useState } from 'react';
-import { Upload, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Download, Upload } from 'lucide-react';
 
 import { api } from '../api/client';
-import { parseCsv } from '../utils/csv';
-import { IMPORT_COLUMNS, validateImport, type ValidationResult } from '../utils/productImport';
+import type { ProductImportServiceReport } from '../api/mockProductImportTypes';
+import { errorDetail } from '../utils/apiError';
 
 import { Button } from './Button';
-import { useToast } from './ToastProvider';
 
-/**
- * Задача product-nomenclature, подзадача 9.
- *
- * Массовое заведение номенклатуры: выбрать CSV → увидеть ПРЕДПРОСМОТР
- * (что создастся, что отклонится и почему) → импортировать.
- *
- * Почему предпросмотр обязателен: файл на 400 строк нельзя проверять «на глаз»
- * после заливки. Пользователь должен увидеть ошибки до того, как они попадут в
- * справочник, и видеть НОМЕРА СТРОК, чтобы исправить файл.
- */
-interface ImportOutcome {
-  created: number;
-  updated: number;
-  skipped: number;
-  failed: number;
-  rows: Array<{ lineNumber: number; name: string; status: string; message: string }>;
-}
+/** Лимит backend: spring.servlet.multipart.max-file-size / ProductImportService. */
+export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 
+const TEMPLATE_PATH = '/admin/products/import-template';
+
+/** k708: вкладка «Импорт продуктов» — шаблон, CSV drag&drop, отчёт backend. */
 export function ProductImportTab() {
-  const { showError, showSuccess } = useToast();
-  const [fileName, setFileName] = useState('');
-  const [preview, setPreview] = useState<ValidationResult | null>(null);
-  const [csvText, setCsvText] = useState('');
-  const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState('');
+  const [report, setReport] = useState<ProductImportServiceReport | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleFile = async (file: File | null) => {
-    setOutcome(null);
-    setPreview(null);
-    if (!file) return;
+  const pickFile = (next: File | null) => {
+    setError('');
+    setReport(null);
+    if (!next) { setFile(null); return; }
+    if (!/\.csv$/i.test(next.name)) { setFile(null); setError('Поддерживается только CSV (шаблон — .csv)'); return; }
+    if (next.size > IMPORT_MAX_BYTES) {
+      setFile(null);
+      setError(`Файл больше 5 МБ (${(next.size / 1024 / 1024).toFixed(1)} МБ) — разделите его на части`);
+      return;
+    }
+    setFile(next);
+  };
+
+  const downloadTemplate = async () => {
+    setDownloading(true);
+    setError('');
     try {
-      const text = await file.text();
-      setFileName(file.name);
-      setCsvText(text);
-      const parsed = parseCsv(text);
-      setPreview(validateImport(parsed));
-    } catch (err: unknown) {
-      setFileName('');
-      showError(err instanceof Error ? err.message : 'Не удалось прочитать файл');
+      const blob = await api.getBlob(TEMPLATE_PATH);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'products-import-template.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(errorDetail(err) ?? 'Не удалось скачать шаблон');
+    } finally {
+      setDownloading(false);
     }
   };
 
   const doImport = async () => {
-    if (!preview || preview.valid.length === 0) return;
+    if (!file || busy) return;
     setBusy(true);
+    setError('');
     try {
-      const result = await api.post<ImportOutcome>('/admin/ingredients/import', {
-        updateExisting: false,
-        rows: preview.valid.map((r) => ({
-          name: r.name,
-          unit: r.unit,
-          category: r.category,
-          kcalPer100g: r.kcalPer100g,
-          pieceWeightG: r.pieceWeightG,
-          packSize: r.packSize,
-        })),
-      });
-      setOutcome(result);
-      showSuccess(`Импорт: создано ${result.created}, пропущено ${result.skipped}`);
-      setCsvText('');
-    } catch (err: unknown) {
-      showError(err instanceof Error ? err.message : 'Импорт не удался');
+      const result = await api.postFile<ProductImportServiceReport>('/admin/products/import', file);
+      setReport(result);
+    } catch (err) {
+      setError(errorDetail(err) ?? 'Импорт не удался — файл можно отправить ещё раз');
     } finally {
       setBusy(false);
     }
   };
 
-  const sample = () => {
-    const text = IMPORT_COLUMNS.join(',') + '\n'
-      + 'Морковь,KG,Овощи и зелень,35,,\n'
-      + 'Куриная грудка,KG,Птица,113,,\n'
-      + 'Яйцо куриное,PCS,Яйца,155,55,\n'
-      + 'Молоко,L,Молочное,60,,1\n';
-    setPreview(validateImport(parseCsv(text)));
-    setFileName('пример.csv');
-  };
+  const summary = report
+    ? `строк ${report.totalRows} · создано ${report.created} · обновлено ${report.updated} · пропущено ${report.skipped}`
+    : '';
 
   return (
     <div className="space-y-4" data-testid="product-import-tab">
       <div className="rounded-xl p-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-        <h3 className="font-semibold mb-1" style={{ color: 'var(--text)' }}>Импорт из CSV</h3>
+        <h3 className="font-semibold mb-1" style={{ color: 'var(--text)' }}>Импорт товаров файлом</h3>
         <p className="text-sm mb-3" style={{ color: 'var(--muted)' }}>
-          Колонки: {IMPORT_COLUMNS.join(', ')}. Для единиц PCS и PACK обязателен вес штуки.
+          CSV до 5 МБ, разделитель `;`. Колонки: name;category;unit;price;pieceWeightG;emis_code.
+          Валидные строки применяются, ошибочные — попадают в отчёт.
         </p>
-
         <div className="flex flex-wrap gap-2 items-center">
-          <label
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer text-sm"
-            style={{ background: 'var(--elev)', color: 'var(--text)', border: '1px solid var(--border)' }}
-          >
-            <Upload size={16} />
-            Выбрать файл
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              className="hidden"
-              onChange={(e) => void handleFile(e.target.files?.[0] ?? null)}
-              data-testid="import-file-input"
-            />
-          </label>
-          <Button variant="ghost" size="sm" onClick={sample} data-testid="import-sample">
-            Показать пример
+          <Button variant="soft" size="sm" onClick={() => void downloadTemplate()} disabled={downloading} data-testid="import-template-download">
+            <Download size={15} aria-hidden /> {downloading ? 'Скачиваем…' : 'Скачать шаблон'}
           </Button>
-          {fileName ? (
-            <span className="text-sm" style={{ color: 'var(--muted)' }} data-testid="import-filename">{fileName}</span>
-          ) : null}
+          <Button variant="ghost" size="sm" onClick={() => inputRef.current?.click()} disabled={busy} data-testid="import-choose">
+            <Upload size={15} aria-hidden /> Выбрать файл
+          </Button>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".csv,text/csv"
+            aria-label="Файл импорта CSV"
+            className="hidden"
+            onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+            data-testid="import-file-input"
+          />
+          {file ? <span className="text-sm" style={{ color: 'var(--muted)' }} data-testid="import-filename">{file.name}</span> : null}
         </div>
+
+        <div
+          className="mt-3 rounded-lg px-4 py-6 text-center text-sm"
+          style={{
+            border: `1px dashed ${dragOver ? 'var(--w1)' : 'var(--line-strong)'}`,
+            background: dragOver ? 'color-mix(in srgb, var(--w1) 8%, transparent)' : 'var(--elev)',
+            color: 'var(--muted)',
+          }}
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); pickFile(e.dataTransfer.files?.[0] ?? null); }}
+          role="button"
+          tabIndex={0}
+          onClick={() => inputRef.current?.click()}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click(); } }}
+          data-testid="import-dropzone"
+        >
+          Перетащите CSV сюда или выберите файл — до 5 МБ
+        </div>
+
+        {file ? (
+          <div className="mt-3 flex items-center gap-2">
+            <Button variant="primary" size="sm" onClick={() => void doImport()} disabled={busy} data-testid="import-submit">
+              {busy ? 'Импортируем…' : 'Импортировать'}
+            </Button>
+            {busy ? <span className="text-xs" style={{ color: 'var(--muted)' }} role="status">Файл отправляется, можно продолжать работу</span> : null}
+          </div>
+        ) : null}
+
+        {error ? (
+          <div className="mt-3 flex items-start gap-2 text-sm" style={{ color: 'var(--danger)' }} role="alert" data-testid="import-error">
+            <AlertTriangle size={15} aria-hidden /> {error}
+          </div>
+        ) : null}
       </div>
 
-      {preview ? (
-        <div className="rounded-xl p-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-          <div className="flex flex-wrap items-center gap-3 mb-3">
-            <span className="flex items-center gap-1 text-sm" style={{ color: 'var(--text)' }} data-testid="import-valid-count">
-              <CheckCircle2 size={15} /> готово к импорту: {preview.valid.length}
-            </span>
-            {preview.errors.length > 0 ? (
-              <span className="flex items-center gap-1 text-sm" style={{ color: 'var(--danger)' }} data-testid="import-error-count">
-                <AlertTriangle size={15} /> с ошибками: {preview.errors.length}
-              </span>
-            ) : null}
+      {report ? (
+        <div className="rounded-xl p-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }} data-testid="import-report">
+          <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}>
+            <CheckCircle2 size={16} aria-hidden /> Импорт завершён
           </div>
+          <p className="mt-1 text-sm" style={{ color: 'var(--muted)' }} data-testid="import-summary">{summary}</p>
 
-          {preview.errors.length > 0 ? (
-            <div className="mb-3 max-h-48 overflow-y-auto" data-testid="import-errors">
-              {preview.errors.slice(0, 50).map((e, i) => (
-                <div key={i} className="text-xs py-1" style={{ color: 'var(--danger)' }}>
-                  строка {e.lineNumber}: {e.field} — {e.message}
-                  {e.value ? ` («${e.value}»)` : ''}
-                </div>
-              ))}
+          {report.warnings.length > 0 ? (
+            <div className="mt-3 text-xs" style={{ color: 'var(--amber-500)' }} data-testid="import-warnings">
+              Предупреждения: {report.warnings.length}
+              <ul className="mt-1 space-y-0.5">
+                {report.warnings.slice(0, 50).map((w) => (
+                  <li key={`w-${w.row}-${w.field}`}>строка {w.row}: {w.field} — {w.message}</li>
+                ))}
+              </ul>
             </div>
           ) : null}
 
-          <div className="max-h-64 overflow-y-auto text-sm" data-testid="import-preview-list">
-            {preview.valid.slice(0, 100).map((r) => (
-              <div key={r.lineNumber} className="flex justify-between py-1" style={{ color: 'var(--text-2)' }}>
-                <span>{r.name}</span>
-                <span className="keep-num">{r.unit}{r.pieceWeightG ? ` · ${r.pieceWeightG} г` : ''}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="pt-3">
-            <Button
-              variant="primary"
-              onClick={doImport}
-              disabled={busy || preview.valid.length === 0}
-              data-testid="import-submit"
-            >
-              {busy ? 'Импорт…' : `Импортировать ${preview.valid.length}`}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {outcome ? (
-        <div className="rounded-xl p-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }} data-testid="import-outcome">
-          <div className="text-sm" style={{ color: 'var(--text)' }}>
-            Создано: {outcome.created} · пропущено: {outcome.skipped} · ошибок: {outcome.failed}
-          </div>
-          {outcome.rows.filter((r) => r.status !== 'created').length > 0 ? (
-            <div className="mt-2 max-h-40 overflow-y-auto">
-              {outcome.rows.filter((r) => r.status !== 'created').map((r) => (
-                <div key={r.lineNumber} className="text-xs py-0.5" style={{ color: 'var(--muted)' }}>
-                  строка {r.lineNumber} ({r.name}): {r.message}
-                </div>
-              ))}
+          {report.errors.length > 0 ? (
+            <div className="mt-3 text-xs" style={{ color: 'var(--danger)' }} data-testid="import-errors">
+              Ошибки строк: {report.errors.length}
+              <table className="mt-1 w-full" style={{ borderCollapse: 'collapse' }}>
+                <thead><tr><th className="text-left pr-3">Строка</th><th className="text-left pr-3">Поле</th><th className="text-left">Причина</th></tr></thead>
+                <tbody>
+                  {report.errors.slice(0, 100).map((e) => (
+                    <tr key={`e-${e.row}-${e.field}`}>
+                      <td className="pr-3 keep-num">{e.row}</td>
+                      <td className="pr-3">{e.field}</td>
+                      <td>{e.message}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           ) : null}
         </div>
       ) : null}
-      <input type="hidden" value={csvText} readOnly />
     </div>
   );
 }

@@ -177,7 +177,7 @@ export class ApiClient {
       }
       const { mockServer } = await import('./mockServer');
       return mockServer.handleRequest<T>('POST', path, {
-        __file: { name: file.name, size: file.size },
+        __file: { name: file.name, size: file.size, text: await file.text() },
       });
     }
 
@@ -193,6 +193,21 @@ export class ApiClient {
 
   async patch<T>(path: string, body?: unknown, options?: { failMode?: string; headers?: Record<string, string> }): Promise<T> {
     return this.request<T>('PATCH', path, body, options);
+  }
+
+  /** Скачивание файла (шаблон импорта): blob с авторизацией, mock отдаёт строку. */
+  async getBlob(path: string): Promise<Blob> {
+    if (!this.modes.isResolved()) await this.modes.resolveMode(this.baseUrl);
+    if (this.modes.getMode() === 'mock') {
+      const { mockServer } = await import('./mockServer');
+      const data = mockServer.handleRequest<unknown>('GET', path);
+      return new Blob([typeof data === 'string' ? data : JSON.stringify(data)], { type: 'text/csv;charset=utf-8' });
+    }
+    const response = await this.auth.sendAuthHeader('GET', `${this.baseUrl}${path}`);
+    if (!response.ok) {
+      throw new ApiClientError({ status: response.status, title: 'Download failed', detail: path, type: 'about:blank' });
+    }
+    return response.blob();
   }
 
   async del<T>(path: string, options?: { failMode?: string; headers?: Record<string, string> }): Promise<T> {

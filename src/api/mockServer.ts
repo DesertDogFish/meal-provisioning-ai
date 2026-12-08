@@ -23,6 +23,7 @@ import type { CatalogRequestData, CatalogRouteResult } from './mockCatalog';
 import { handleTripsImpl } from './mockTrips';
 import { handleAuthImpl } from './mockAuth';
 import { handleUserProfile } from './mockUserProfile';
+import { handleProductImport } from './mockProductImport';
 
 /** «Момент старта приложения» mock-сессии — паритет с MetaController.startedAt. */
 const MOCK_STARTED_AT = new Date().toISOString();
@@ -52,6 +53,9 @@ export const mockServer = {
     const pathWithoutQuery = path.split('?')[0];
     
     // Маршрутизация
+    if (pathWithoutQuery === '/admin/products/import-template' || pathWithoutQuery === '/admin/products/import') {
+      return handleProductImport(method, pathWithoutQuery, body) as T;
+    }
     if (pathWithoutQuery.startsWith('/users/me')) {
       return handleUserProfile(method, pathWithoutQuery, body) as T;
     }
