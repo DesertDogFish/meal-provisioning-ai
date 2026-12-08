@@ -34,7 +34,7 @@ export interface EmisSettingsTabProps {
   hasRunningSync: boolean;
   selectedFile: File | null;
   fileError: string | null;
-  fileInputRef: RefObject<HTMLInputElement>;
+  fileInputRef: RefObject<HTMLInputElement | null>;
   maxUploadLabel: string;
   onConnect: () => void;
   onDisconnect: () => void;
