@@ -1,0 +1,42 @@
+/* k1171: вход целиком по макету provisions/design-lab/login-web.html.
+   Только токены палитры; старые login-* классы (atmosphere) для формы не используются. */
+.auth-page{position:relative;min-height:100svh;display:grid;place-items:center;padding:24px;overflow:hidden;background:var(--bg-0)}
+.auth-art{position:absolute;inset:-12% 0;z-index:0;background-image:var(--auth-art);background-size:cover;background-position:center 38%;pointer-events:none}
+.auth-veil{position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,color-mix(in srgb,var(--bg-0) 48%,transparent) 0%,color-mix(in srgb,var(--bg-0) 74%,transparent) 55%,color-mix(in srgb,var(--bg-0) 90%,transparent) 100%)}
+html[data-theme="light"] .auth-veil{background:linear-gradient(180deg,color-mix(in srgb,var(--bg-0) 55%,transparent) 0%,color-mix(in srgb,var(--bg-0) 78%,transparent) 55%,color-mix(in srgb,var(--bg-0) 94%,transparent) 100%)}
+.auth-content{position:relative;z-index:2;width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center}
+.auth-brand{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;margin-bottom:24px}
+.auth-mark{width:44px;height:44px;border-radius:12px;background:var(--grad-brand);box-shadow:var(--shadow-glow);display:inline-flex;align-items:center;justify-content:center;color:var(--bg-0)}
+.auth-title{font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-.01em;color:var(--text-1);margin:0}
+.auth-sub{margin-top:4px;font-size:13px;color:var(--text-2)}
+.auth-card{width:100%;padding:22px;border-radius:16px;background:var(--bg-1);border:1px solid var(--line);box-shadow:var(--shadow-1)}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:16px;padding:4px;border-radius:11px;background:var(--bg-2);border:1px solid var(--line)}
+.auth-tabs button{min-height:36px;border:0;border-radius:9px;background:transparent;color:var(--text-2);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.auth-tabs button[aria-selected="true"]{background:var(--bg-1);color:var(--text-1);box-shadow:var(--shadow-1)}
+.auth-tabs button:hover:not([aria-selected="true"]){color:var(--text-1)}
+.auth-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.auth-field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.auth-fields .auth-field{margin-bottom:0}
+.auth-field label{font-size:13px;font-weight:600;color:var(--text-2);letter-spacing:.02em}
+.auth-field input{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg-2);color:var(--text-1);font:inherit;font-size:15px;outline:none;width:100%}
+.auth-field input::placeholder{color:var(--text-3)}
+.auth-field input:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.auth-pass{position:relative}
+.auth-pass input{padding-right:92px}
+.auth-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--text-2);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.auth-eye:hover{color:var(--text-1);background:var(--bg-1)}
+.auth-error{display:block;margin-bottom:12px;padding:8px 12px;border-radius:10px;border:1px solid var(--warning);color:var(--warning);font-size:13px;background:color-mix(in srgb,var(--warning) 10%,transparent)}
+.auth-submit{width:100%;min-height:44px;border:0;border-radius:12px;background:var(--grad-brand);color:var(--bg-0);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.auth-submit:hover:not(:disabled){filter:brightness(1.05)}
+.auth-submit:active:not(:disabled){transform:translateY(1px)}
+.auth-submit:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.auth-submit:disabled{opacity:.6;cursor:default}
+.auth-hint{margin-top:14px;text-align:center;line-height:1.5;font-size:13px;color:var(--text-2)}
+.auth-session{margin-top:8px;text-align:center;font-size:13px;color:var(--text-2)}
+.auth-session b{color:var(--text-1)}
+.auth-session a{color:var(--accent)}
+@media (max-width:480px){
+  .auth-page{padding:16px}
+  .auth-submit{min-height:48px}
+  .auth-fields{grid-template-columns:1fr}
+}

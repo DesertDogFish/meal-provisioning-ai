@@ -241,23 +241,22 @@ describe('TripMealCard — ссылка на рецепт (navigation-п.5)', ()
     ingredients: [],
   };
 
-  it('название — кнопка: клик → onViewRecipe(recipeId)', () => {
-    const onViewRecipe = vi.fn();
+  it('клик по строке .meal → onOpenComposition(tripMeal.id)', () => {
+    const onOpenComposition = vi.fn();
     render(
       <TripMealCard meal={meal}
         tripMeal={{ id: 'm9', tripDayId: 'd1', mealType: 'LUNCH', recipeId: 'r9', sortOrder: 1 }}
-        onOpenComposition={vi.fn()} onDelete={vi.fn()} onViewRecipe={onViewRecipe} />
+        onOpenComposition={onOpenComposition} onDelete={vi.fn()} />
     );
-    fireEvent.click(screen.getByTestId('meal-recipe-link'));
-    expect(onViewRecipe).toHaveBeenCalledWith('r9');
+    fireEvent.click(screen.getByText('Уха'));
+    expect(onOpenComposition).toHaveBeenCalledWith('m9');
   });
 
-  it('без onViewRecipe название — обычный текст (обратная совместимость)', () => {
+  it('без tripMeal — обычный текст без действий', () => {
     render(
       <TripMealCard meal={meal} tripMeal={null}
         onOpenComposition={vi.fn()} onDelete={vi.fn()} />
     );
-    expect(screen.queryByTestId('meal-recipe-link')).toBeNull();
     expect(screen.getByText('Уха')).toBeTruthy();
   });
 });

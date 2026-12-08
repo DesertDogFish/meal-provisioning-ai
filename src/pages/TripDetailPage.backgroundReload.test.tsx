@@ -110,7 +110,7 @@ describe('Мутации без full-page мигания (transparency-п.5)', (
    *  «2 приёма пищи», «5 приёмов пищи»), текстовый локатор был бы хрупким. */
   const expandFirstDay = async () => {
     // k1132: на десктопе дни раскрыты всегда, строки меню видны сразу
-    await screen.findByLabelText('Состав приёма: Уха');
+    await screen.findByText('Уха');
   };
 
   it('удаление приёма: фоновая перечитка БЕЗ PageLoader, контент не исчезает', async () => {
@@ -119,7 +119,7 @@ describe('Мутации без full-page мигания (transparency-п.5)', (
     await expandFirstDay();
     const getBefore = getMock.mock.calls.length;
 
-    fireEvent.click(screen.getByLabelText('Удалить приём пищи: Уха'));
+    fireEvent.click(screen.getByLabelText('Убрать Уха'));
     fireEvent.click(await screen.findByTestId('confirm-yes'));
 
     await waitFor(() => expect(delMock).toHaveBeenCalledTimes(1));
@@ -139,7 +139,7 @@ describe('Мутации без full-page мигания (transparency-п.5)', (
     await screen.findByRole('heading', { name: 'Алтай' });
     await expandFirstDay();
 
-    fireEvent.click(screen.getByLabelText('Состав приёма: Уха'));
+    fireEvent.click(screen.getByText('Уха'));
     await screen.findByRole('dialog', { name: 'Состав приёма' });
     // dirty: исключаем позицию — иначе «Сохранить состав» disabled
     fireEvent.click(await screen.findByLabelText('Исключить: Гречка'));

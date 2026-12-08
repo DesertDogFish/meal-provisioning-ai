@@ -169,8 +169,8 @@ describe('LoginPage — пароль не короче 8 (подзадача 4.5
 describe('LoginPage — атмосферный фон (design-п.3)', () => {
   it('арт-слой и вуаль присутствуют, оба aria-hidden', () => {
     renderPage();
-    const art = document.querySelector('.login-art');
-    const veil = document.querySelector('.login-art-veil');
+    const art = document.querySelector('.auth-art');
+    const veil = document.querySelector('.auth-veil');
     expect(art).toBeTruthy();
     expect(veil).toBeTruthy();
     expect(art!.getAttribute('aria-hidden')).toBe('true');
@@ -181,7 +181,7 @@ describe('LoginPage — атмосферный фон (design-п.3)', () => {
 
   it('контент формы — НАД фоном (z-index слоя контента ≥ 1)', () => {
     renderPage();
-    const content = document.querySelector('.login-content');
+    const content = document.querySelector('.auth-content');
     expect(content).toBeTruthy();
     const z = parseInt(getComputedStyle(content as HTMLElement).zIndex || '1', 10);
     expect(z).toBeGreaterThanOrEqual(1);
@@ -202,7 +202,7 @@ describe('LoginPage — просьбы владельца 07.11.2026', () => {
     try {
       renderPage();
       expect(screen.getByTestId('login-greeting').textContent).toContain('Олег');
-      expect(screen.getByTestId('login-enter').textContent).toContain('Войти');
+      expect(screen.getByTestId('login-enter').textContent).toContain('Продолжить');
       expect(screen.queryByLabelText('Email')).toBeNull();
     } finally {
       authState.user = null;

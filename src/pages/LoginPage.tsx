@@ -1,17 +1,14 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
 
 import { api } from '../api/client';
 import { PASSWORD_MIN_LENGTH, passwordTooShort } from '../utils/validationMessages';
-import { useAuth } from '../components/AuthProvider'; // cleanup-п.7
-import BrandMark from '../components/BrandMark';
-// design-п.3 (tasks/design-atmosphere-art.md, утверждено 03.11.2026): фон-арт
+import { useAuth } from '../components/AuthProvider';
 import seaLogin from '../assets/atmosphere/sea-login.webp';
 import { useOffline } from '../hooks/useOffline';
-import { Button } from '../components/Button';
 import { errorDetail } from '../utils/apiError';
 import { saveTokens } from '../db/authStorage';
+import './login.css';
 
 interface AuthResponse {
   accessToken: string;
@@ -19,6 +16,12 @@ interface AuthResponse {
   tokenType: string;
 }
 
+/**
+ * k1171: экран входа переписан целиком по provisions/design-lab/login-web.html.
+ * Структура макета: фон bg-0 + арт + вуаль 48/74/90, бренд-блок (44/r12/grad-brand),
+ * карточка 420 (pad 22, r16), табы Войти/Регистрация, поля 44/r12/bg-2,
+ * кнопка 44 (48 на мобайле), ошибка badge warn, подсказка и строка сессии.
+ */
 export default function LoginPage() {
   const navigate = useNavigate();
   const [isRegister, setIsRegister] = useState(false);
@@ -29,98 +32,43 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  // п.3 (список владельца): первый запуск — только онлайн. Логин и регистрация
-  // требуют бэкенда (токен выдаёт сервер), поэтому без сети форма не отправляется,
-  // а под заголовком видно объяснение.
   const { online } = useOffline();
-  // cleanup-п.7: проверка сессии при монтировании — в AuthProvider (один /auth/me);
-  // страница просто уходит на канон, когда контекст сообщает о валидной сессии.
   const { user, refresh } = useAuth();
 
-  // Просьба владельца 07.11.2026: если токен уже выдан (сессия жива), форму не показываем —
-  // только приветствие и кнопка «Войти». Раньше страница молча редиректила на /trips.
-  if (user) {
-    const hi = user.firstName || user.lastName || user.email;
-    return (
-      <div className="relative overflow-hidden min-h-screen flex items-center justify-center p-4" style={{
-        background: 'var(--bg-0)'
-      }}>
-        <div className="login-art" aria-hidden style={{ backgroundImage: `url(${seaLogin})` }} />
-        <div className="login-art-veil" aria-hidden />
-        <div className="login-content w-full max-w-md">
-          <div className="text-center mb-8">
-            <div className="login-mark inline-flex items-center justify-center rounded-[var(--r-lg)] mb-4" style={{
-              width: 44, height: 44, background: 'var(--bg-1)',
-              border: '1px solid var(--line-strong)', boxShadow: 'var(--shadow-glow)'
-            }}>
-              <BrandMark size={24} />
-            </div>
-            <h1 className="login-title text-3xl font-bold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-1)' }}>Провиант</h1>
-          </div>
-          <div className="login-panel rounded-2xl p-8 text-center" style={{ background: 'var(--bg-1)', border: '1px solid var(--line)' }}>
-            <p className="text-lg font-semibold mb-6" style={{ color: 'var(--text-1)' }} data-testid="login-greeting">
-              Здравствуйте, {hi}
-            </p>
-            <Button variant="primary" className="w-full" onClick={() => navigate('/trips')} data-testid="login-enter">
-              Войти
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setError('');
-    // п.3: без сети вход/регистрация невозможны — токен выдаёт бэкенд.
     if (!online) {
       setError('Нет соединения. Первый вход и регистрация требуют интернета.');
       return;
     }
     setLoading(true);
-
     try {
       if (isRegister) {
         if (!firstName || !lastName || !email || !password) {
           setError('Заполните все поля');
           return;
         }
-        // Подзадача 4.5 аудита: парольная политика NIST SP 800-63B (минимум 8) —
-        // клиентская проверка до запроса; бэкенд и mock enforced'ят ту же границу.
         if (password.length < PASSWORD_MIN_LENGTH) {
           setError(passwordTooShort());
           return;
         }
-        
-        // Регистрация: контракт расширён (AUTH-01) — ответ содержит пару токенов,
-        // отдельный round-trip на /login после регистрации больше не нужен.
-        const regResponse = await api.post<AuthResponse>('/auth/register', {
-          email,
-          password,
-          firstName,
-          lastName
-        });
-
-        localStorage.setItem('accessToken', regResponse.accessToken);
-        localStorage.setItem('refreshToken', regResponse.refreshToken);
-        // offline-first-mobile п.6: дублируем в Dexie — localStorage чистится при
-        // logout, а офлайн-вход должен пережить перезапуск приложения.
-        void saveTokens(regResponse.accessToken, regResponse.refreshToken).catch(() => {});
-        await refresh(); // cleanup-п.7: контекст узнаёт пользователя ОДНИМ запросом
+        const reg = await api.post<AuthResponse>('/auth/register', { email, password, firstName, lastName });
+        localStorage.setItem('accessToken', reg.accessToken);
+        localStorage.setItem('refreshToken', reg.refreshToken);
+        void saveTokens(reg.accessToken, reg.refreshToken).catch(() => {});
+        await refresh();
         navigate('/trips');
       } else {
         if (!email || !password) {
           setError('Введите email и пароль');
           return;
         }
-        
-        // Вход
         const response = await api.post<AuthResponse>('/auth/login', { email, password });
         localStorage.setItem('accessToken', response.accessToken);
         localStorage.setItem('refreshToken', response.refreshToken);
         void saveTokens(response.accessToken, response.refreshToken).catch(() => {});
-        await refresh(); // cleanup-п.7: контекст узнаёт пользователя ОДНИМ запросом
+        await refresh();
         navigate('/trips');
       }
     } catch (err) {
@@ -130,133 +78,94 @@ export default function LoginPage() {
     }
   };
 
+  const brand = (
+    <div className="auth-brand">
+      <span className="auth-mark" aria-hidden="true" />
+      <div>
+        <h1 className="auth-title">Провиант</h1>
+        <div className="auth-sub">Планировщик питания для походов и яхт</div>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="relative overflow-hidden min-h-screen flex items-center justify-center p-4" style={{
-      background: 'var(--bg-0)'
-    }}>
-      {/* design-п.3 «море целиком»: арт на весь экран + тёмная вуаль снизу;
-          лёгкий Ken Burns (CSS) отключается prefers-reduced-motion. Слои
-          декоративные — aria-hidden, форма остаётся непрозрачной (контраст). */}
-      <div className="login-art" aria-hidden style={{ backgroundImage: `url(${seaLogin})` }} />
-      <div className="login-art-veil" aria-hidden />
-      <div className="login-content w-full max-w-md">
-        <div className="text-center mb-8">
-          {/* Fix-7 (п.11): «оранжевое лого на оранжевом фоне» — подложка знака стала
-              ТЁМНОЙ (ink) с обводкой; брендовый градиент остался свечением вокруг.
-              Сам знак крупнее (64px в плашке 88px) — заметная точка входа. */}
-          <div className="login-mark inline-flex items-center justify-center rounded-[var(--r-lg)] mb-4" style={{
-            width: 44,
-            height: 44,
-            background: 'var(--bg-1)',
-            border: '1px solid var(--line-strong)',
-            boxShadow: 'var(--shadow-glow)'
-          }}>
-            <BrandMark size={24} />
-          </div>
-          <h1 className="login-title text-3xl font-bold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-1)' }}>Провиант</h1>
-          <p className="login-subtitle" style={{ color: 'var(--text-2)' }}>Планировщик питания для походов и яхт</p>
-        </div>
+    <div className="auth-page">
+      <div className="auth-art" aria-hidden="true" style={{ backgroundImage: `url(${seaLogin})` }} />
+      <div className="auth-veil" aria-hidden="true" />
+      <div className="auth-content">
+        {brand}
 
-        <div className="login-panel rounded-2xl p-8" style={{ background: 'var(--bg-1)', border: '1px solid var(--line)' }}>
-          <div className="seg login-tabs" role="tablist" aria-label="Вход или регистрация">
-            <button type="button" className="seg-btn" role="tab" aria-selected={!isRegister}
-                    onClick={() => { setIsRegister(false); setError(''); }}>Войти</button>
-            <button type="button" className="seg-btn" role="tab" aria-selected={isRegister}
-                    onClick={() => { setIsRegister(true); setError(''); }}>Регистрация</button>
-          </div>
-
-          {/* Подзадача 8 (аудит 02.11.2026): role="alert" (неявный aria-live=
-              assertive) — скринридер объявляет ошибку входа сразу при появлении
-              блока, а не только при фокусе на форме. */}
-          {error && (
-            <div id="login-error" role="alert"
-              className="px-4 py-3 rounded-lg mb-4 text-sm"
-              style={{
-                background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
-                border: '1px solid color-mix(in srgb, var(--danger) 30%, transparent)',
-                color: 'var(--danger)',
-              }}>
-              {error}
+        {user ? (
+          <div className="auth-card" style={{ textAlign: 'center' }}>
+            <p className="auth-session" style={{ margin: 0 }} data-testid="login-greeting">
+              Вы вошли как <b>{user.firstName || user.lastName || user.email}</b>
+            </p>
+            <div className="auth-session">
+              <button type="button" className="auth-submit" style={{ marginTop: 16 }} onClick={() => navigate('/trips')} data-testid="login-enter">
+                Продолжить
+              </button>
             </div>
-          )}
+          </div>
+        ) : (
+          <div className="auth-card">
+            <div id="auth-tabs" className="auth-tabs" role="tablist" aria-label="Вход или регистрация">
+              <button type="button" role="tab" aria-selected={!isRegister}
+                onClick={() => { setIsRegister(false); setError(''); }}>Войти</button>
+              <button type="button" role="tab" aria-selected={isRegister}
+                onClick={() => { setIsRegister(true); setError(''); }}>Регистрация</button>
+            </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {isRegister && (
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="login-first-name" className="block text-sm font-medium mb-1" style={{ color: 'var(--text-2)' }}>Имя</label>
-                  <input
-                      id="login-first-name"
-                      name="firstName"
-                      autoComplete="given-name"
-                      type="text"
-                      value={firstName}
-                      onChange={e => setFirstName(e.target.value)}
-                      className="login-input"
-                      placeholder="Иван"
-                    />
+            <form onSubmit={handleSubmit} noValidate>
+              {isRegister && (
+                <div className="auth-fields">
+                  <div className="auth-field">
+                    <label htmlFor="login-first-name">Имя</label>
+                    <input id="login-first-name" name="firstName" autoComplete="given-name" type="text"
+                      value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="Иван" />
+                  </div>
+                  <div className="auth-field">
+                    <label htmlFor="login-last-name">Фамилия</label>
+                    <input id="login-last-name" name="lastName" autoComplete="family-name" type="text"
+                      value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="Петров" />
+                  </div>
                 </div>
-                <div>
-                  <label htmlFor="login-last-name" className="block text-sm font-medium mb-1" style={{ color: 'var(--text-2)' }}>Фамилия</label>
-                  <input
-                      id="login-last-name"
-                      name="lastName"
-                      autoComplete="family-name"
-                      type="text"
-                      value={lastName}
-                      onChange={e => setLastName(e.target.value)}
-                      className="login-input"
-                      placeholder="Петров"
-                    />
+              )}
+
+              <div className="auth-field">
+                <label htmlFor="login-email">Email</label>
+                <input id="login-email" name="email" autoComplete="email" type="email"
+                  value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ivan@example.com" />
+              </div>
+
+              <div className="auth-field">
+                <label htmlFor="login-password">Пароль</label>
+                <div className="auth-pass">
+                  <input id="login-password" name="password"
+                    autoComplete={isRegister ? 'new-password' : 'current-password'}
+                    type={showPassword ? 'text' : 'password'}
+                    value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+                  <button type="button" className="auth-eye" aria-pressed={showPassword}
+                    aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                    onClick={() => setShowPassword((v) => !v)}>
+                    {showPassword ? 'Скрыть' : 'Показать'}
+                  </button>
                 </div>
               </div>
-            )}
 
-            <div>
-              <label htmlFor="login-email" className="block text-sm font-medium mb-1" style={{ color: 'var(--text-2)' }}>Email</label>
-              <input
-                  id="login-email"
-                  name="email"
-                  autoComplete="email"
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  className="login-input"
-                  placeholder="ivan@example.com"
-                />
-            </div>
+              {error && <div id="login-error" className="auth-error" role="alert">{error}</div>}
 
-            <div>
-              <label htmlFor="login-password" className="block text-sm font-medium mb-1" style={{ color: 'var(--text-2)' }}>Пароль</label>
-              <div className="login-pass">
-                <input
-                  id="login-password"
-                  name="password"
-                  autoComplete={isRegister ? 'new-password' : 'current-password'}
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  className="login-input login-input--pass"
-                  placeholder="••••••••"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
-                  aria-pressed={showPassword}
-                  className="login-eye"
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
+              <button type="submit" className="auth-submit" disabled={loading}>
+                {loading ? 'Проверяем…' : isRegister ? 'Зарегистрироваться' : 'Войти'}
+              </button>
+
+              <div className="auth-hint">
+                {isRegister
+                  ? 'Пароль от 8 символов. Аккаунт сохранится в этом браузере.'
+                  : 'Демо: ivan@example.com · пароль proviant123'}
               </div>
-            </div>
-
-            <Button type="submit" variant="primary" loading={loading} className="w-full" onClick={handleSubmit}>
-              {isRegister ? 'Зарегистрироваться' : 'Войти'}
-            </Button>
-          </form>
-
-        </div>
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );

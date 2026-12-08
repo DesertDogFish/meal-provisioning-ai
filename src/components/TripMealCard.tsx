@@ -3,7 +3,7 @@
  * вынесена из `TripDetailPage.tsx` (R8/R9). Компонент презентационный:
  * состав/удаление — колбэками наверх (модалки и подтверждения живут в странице).
  */
-import { ListChecks, Trash2 } from 'lucide-react';
+import { ListChecks, Trash2, X } from 'lucide-react';
 
 import { formatAmount } from '../utils/calculations';
 import { servingsWord } from '../utils/text';
@@ -42,39 +42,23 @@ export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onVi
   const isMobile = useIsMobile();
   const edited = Boolean((meal as { edited?: boolean }).edited);
 
-  /* trip-web.html: строка приёма — тип 12 uppercase слева, блюдо, «×» справа. */
+  /* trip-web.html: .meal = тип 96px / блюдо / badge / удалить 44px;
+     клик по строке — состав (data-comp в макете). */
   if (!isMobile) {
     return (
-      <div className="meal meal-row meal-row--web">
-        <span className="meal-type">{mealTypeLabels[meal.mealType]}</span>
-        <div className="meal-body">
-          {(!onViewRecipe && !tripMeal) ? (
-            <span className="meal-name">{meal.recipeName}</span>
-          ) : (
-          <button
-            type="button"
-            className="meal-name"
-            data-testid="meal-recipe-link"
-            aria-label={`Рецепт: ${meal.recipeName}`}
-            title={tripMeal ? 'Открыть рецепт' : undefined}
-            onClick={() => (onViewRecipe && meal.recipeId ? onViewRecipe(String(meal.recipeId)) : tripMeal && onOpenComposition(tripMeal.id))}
-          >{meal.recipeName}</button>
-          )}
-          <span className="meal-servings">× {meal.servings} {servingsWord(meal.servings)}</span>
-          {edited && <span className="badge meal-edited">изменено</span>}
-          {tripMeal && (
-            <button type="button" className="meal-compose" aria-label={`Состав приёма: ${meal.recipeName}`}
-                    title="Состав приёма" onClick={() => onOpenComposition(tripMeal.id)}>
-              <ListChecks size={15} aria-hidden />
-            </button>
-          )}
-        </div>
+      <div className="meal" onClick={() => tripMeal && onOpenComposition(tripMeal.id)}>
+        <div className="meal-type">{mealTypeLabels[meal.mealType]}</div>
+        <div className="meal-name">{meal.recipeName}</div>
+        {edited ? <span className="badge meal-flag">изменено</span> : <span />}
         <button
           type="button"
           className="meal-del"
-          aria-label={`Удалить приём пищи: ${meal.recipeName ?? ''}`}
-          onClick={() => tripMeal && onDelete(tripMeal.id, meal.recipeName ?? 'приём')}
-        >×</button>
+          aria-label={`Убрать ${meal.recipeName ?? ''}`}
+          title="Убрать"
+          onClick={(e) => { e.stopPropagation(); if (tripMeal) onDelete(tripMeal.id, meal.recipeName ?? 'приём'); }}
+        >
+          <X size={16} aria-hidden />
+        </button>
       </div>
     );
   }
@@ -91,7 +75,6 @@ export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onVi
             <button
               type="button"
               className="meal-name-link font-medium"
-              data-testid="meal-recipe-link"
               onClick={() => onViewRecipe(String(meal.recipeId))}
               title="Открыть рецепт блюда"
               style={{ color: 'var(--text)' }}
