@@ -60,7 +60,7 @@ public class JsonLdRecipeImporter {
         JsonNode recipe = findRecipeNode(html, warnings);
         if (recipe == null) {
             return new ImportedRecipe(null, List.of(), null, null, null, null,
-                    sourceUrl, sourceId, host, Map.of(), warnings);
+                    sourceUrl, sourceId, host, Map.of(), warnings, null);
         }
 
         String name = text(recipe, "name");
@@ -82,13 +82,41 @@ public class JsonLdRecipeImporter {
 
         Map<String, Object> raw = jsonMapper.convertValue(recipe, Map.class);
 
+        // k694: картинка — schema.org image: строка, массив или ImageObject{url}.
+        String imageUrl = imageUrl(recipe.get("image"));
+
         return new ImportedRecipe(name, ingredients, steps, cookMinutes, servings, category,
-                sourceUrl, sourceId, host, raw, warnings);
+                sourceUrl, sourceId, host, raw, warnings, imageUrl);
     }
 
     /** Разобрать JSON-LD-блок целиком (без HTML) — для тестов и API-источников. */
     public ImportedRecipe fromJsonLd(String json, String sourceUrl) {
         return fromHtml("<script type=\"application/ld+json\">" + json + "</script>", sourceUrl);
+    }
+
+    /**
+     * k694: ссылка на картинку из schema.org {@code image}. Поддержаны три формы,
+     * которые встречаются на сайтах: строка, массив (берём первую непустую) и
+     * {@code ImageObject} с {@code url}. Относительные ссылки не разворачиваем —
+     * это работа потребителя (в рецепт попадает то, что отдал источник).
+     */
+    private static String imageUrl(JsonNode image) {
+        if (image == null || image.isNull()) return null;
+        if (image.isTextual()) {
+            String url = image.asText("").trim();
+            return url.isEmpty() ? null : url;
+        }
+        if (image.isArray()) {
+            for (JsonNode item : image) {
+                String url = imageUrl(item);
+                if (url != null) return url;
+            }
+            return null;
+        }
+        if (image.isObject()) {
+            return imageUrl(image.get("url"));
+        }
+        return null;
     }
 
     // ---------- поиск узла Recipe ----------

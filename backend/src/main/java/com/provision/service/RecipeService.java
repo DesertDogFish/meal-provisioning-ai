@@ -155,6 +155,7 @@ public class RecipeService {
                 // V41 (recipe-instructions-ui п.4): текст рецепта сохраняется как есть
                 .description(request.description())
                 .instructions(request.instructions())
+                .imageUrl(request.imageUrl())
                 .source(RecipeSource.MANUAL)
                 .ingredients(new ArrayList<>())
                 .build();
@@ -200,6 +201,7 @@ public class RecipeService {
         // строка, правка здесь физически не может изменить глобальный каталог.
         recipe.setDescription(request.description());
         recipe.setInstructions(request.instructions());
+        recipe.setImageUrl(request.imageUrl());
 
         // Fix-4 (список 26.10): раньше clear() + повторный add тех же ингредиентов
         // давал 500 «An unexpected error occurred» на ЛЮБОМ блюде с существующим
@@ -325,7 +327,8 @@ public class RecipeService {
                 recipe.getSourceUrl(),
                 recipe.getSourceName(),
                 ingredients,
-                recipe.getCreatedAt()
+                recipe.getCreatedAt(),
+                recipe.getImageUrl()
         );
     }
 }

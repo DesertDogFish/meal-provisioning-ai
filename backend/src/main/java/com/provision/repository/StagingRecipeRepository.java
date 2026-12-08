@@ -17,4 +17,7 @@ public interface StagingRecipeRepository extends JpaRepository<StagingRecipe, Lo
      */
     boolean existsBySourceUrl(String sourceUrl);
 
+    /** k694: повторный импорт — найти существующий черновик, чтобы не качать страницу снова. */
+    java.util.Optional<StagingRecipe> findFirstBySourceUrlOrderByIdDesc(String sourceUrl);
+
 }

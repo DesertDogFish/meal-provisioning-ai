@@ -17,5 +17,7 @@ public record StagingRecipeResponse(
     LocalDateTime reviewedAt,
     String reviewedByEmail,
     String rejectionReason,
-    LocalDateTime createdAt
+    LocalDateTime createdAt,
+    /** k694: картинка из источника (переезжает в рецепт при approve). */
+    String imageUrl
 ) {}

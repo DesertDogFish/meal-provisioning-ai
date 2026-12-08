@@ -70,6 +70,10 @@ public class StagingRecipe {
     @Column(name = "source_name", length = 255)
     private String sourceName;
 
+    /** k694: картинка из разметки источника — переезжает в рецепт при approve. */
+    @Column(name = "image_url", length = 2048)
+    private String imageUrl;
+
     /**
      * Стадия: pending (скачано, ждёт разбора) / mapped (ингредиенты сматчены) /
      * failed (импорт не удался). Отдельно от `status` (там PENDING/APPROVED/

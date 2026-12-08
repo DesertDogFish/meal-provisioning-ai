@@ -187,4 +187,34 @@ class JsonLdRecipeImporterTest {
         assertThat(r.rawPayload()).isNotEmpty();
         assertThat(r.rawPayload().get("name")).isEqualTo("E");
     }
+
+    // ---------- k694: картинка ----------
+
+    @Test
+    @DisplayName("LD-14: image строкой — картинка разобрана")
+    void ld14_imageString() {
+        String json = "{\"@type\":\"Recipe\",\"name\":\"F\",\"recipeIngredient\":[\"1 кг\"],"
+                + "\"image\":\"https://x.ru/img/f.jpg\"}";
+        assertThat(importer.fromJsonLd(json, "https://x.ru/g").imageUrl())
+                .isEqualTo("https://x.ru/img/f.jpg");
+    }
+
+    @Test
+    @DisplayName("LD-15: image массивом и ImageObject — берём первый url")
+    void ld15_imageArrayAndObject() {
+        String json = "{\"@type\":\"Recipe\",\"name\":\"G\",\"recipeIngredient\":[\"1 кг\"],"
+                + "\"image\":[{\"@type\":\"ImageObject\",\"url\":\"https://x.ru/a.jpg\"},"
+                + "\"https://x.ru/b.jpg\"]}";
+        assertThat(importer.fromJsonLd(json, "https://x.ru/h").imageUrl())
+                .isEqualTo("https://x.ru/a.jpg");
+    }
+
+    @Test
+    @DisplayName("LD-16: без image — null, импорт не падает")
+    void ld16_noImage() {
+        String json = "{\"@type\":\"Recipe\",\"name\":\"H\",\"recipeIngredient\":[\"1 кг\"]}";
+        ImportedRecipe r = importer.fromJsonLd(json, "https://x.ru/i");
+        assertThat(r.imageUrl()).isNull();
+        assertThat(r.isUsable()).isTrue();
+    }
 }

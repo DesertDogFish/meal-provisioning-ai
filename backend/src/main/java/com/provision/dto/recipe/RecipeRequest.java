@@ -48,7 +48,10 @@ public record RecipeRequest(
      * k698: id категории блюда. Если задан — главнее строкового {@code category};
      * строка остаётся для обратной совместимости старых клиентов.
      */
-    Long categoryId
+    Long categoryId,
+
+    /** k694: картинка блюда (ссылка); null — без картинки. */
+    String imageUrl
 ) {
     /**
      * Совместимый конструктор без текста рецепта (V41).
@@ -68,7 +71,7 @@ public record RecipeRequest(
             Integer caloriesPerServing,
             List<RecipeIngredientItem> ingredients) {
         this(name, mealType, category, cookMinutes, baseServings, caloriesPerServing,
-                null, null, ingredients, null);
+                null, null, ingredients, null, null);
     }
 
     /**
@@ -86,7 +89,7 @@ public record RecipeRequest(
             String instructions,
             List<RecipeIngredientItem> ingredients) {
         this(name, mealType, category, cookMinutes, baseServings, caloriesPerServing,
-                description, instructions, ingredients, null);
+                description, instructions, ingredients, null, null);
     }
 
     public record RecipeIngredientItem(

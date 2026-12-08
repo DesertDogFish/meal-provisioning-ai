@@ -37,14 +37,27 @@ public record ImportedRecipe(
         /** Исходный JSON-LD целиком — для перепарсинга без повторной скачки. */
         Map<String, Object> rawPayload,
         /** Что не удалось разобрать. Пустой список — не ошибка. */
-        List<String> warnings
+        List<String> warnings,
+        /**
+         * k694: картинка блюда из разметки (schema.org image). null — источника без
+         * картинки; это нормально, а не ошибка импорта.
+         */
+        String imageUrl
 ) {
+    /** Совместимость: прежняя форма без картинки (k694 добавил поле в конец). */
+    public ImportedRecipe(
+            String name, List<String> ingredientLines, String steps, Integer cookMinutes,
+            Integer baseServings, String category, String sourceUrl, String sourceId,
+            String sourceName, Map<String, Object> rawPayload, List<String> warnings) {
+        this(name, ingredientLines, steps, cookMinutes, baseServings, category, sourceUrl,
+                sourceId, sourceName, rawPayload, warnings, null);
+    }
     /** Удобный конструктор для источников без сырого payload (CSV). */
     public static ImportedRecipe of(String name, List<String> ingredients, String steps,
                                     String sourceUrl, String sourceId, String sourceName,
                                     List<String> warnings) {
         return new ImportedRecipe(name, ingredients, steps, null, null, null,
-                sourceUrl, sourceId, sourceName, Map.of(), warnings);
+                sourceUrl, sourceId, sourceName, Map.of(), warnings, null);
     }
 
     /** Есть ли хоть что-то, из чего можно собрать рецепт. */

@@ -70,6 +70,10 @@ public class Recipe {
     @Column(name = "source_name", length = 255)
     private String sourceName;
 
+    /** k694: картинка блюда (ссылка от источника; файловое хранилище — отдельная задача). */
+    @Column(name = "image_url", length = 2048)
+    private String imageUrl;
+
     // V41: короткое описание/заметка к блюду; показывается в карточке.
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;

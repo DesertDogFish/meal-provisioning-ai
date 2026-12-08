@@ -86,6 +86,8 @@ public class StagingService {
                 // в тот момент, когда рецепт становится видимым пользователю.
                 .sourceUrl(staging.getSourceUrl())
                 .sourceName(staging.getSourceName())
+                // k694: картинка источника переезжает в рецепт вместе с атрибуцией.
+                .imageUrl(staging.getImageUrl())
                 // Шаги из тамбура — то, ради чего импорт и делался: у блюда есть
                 // не только состав, но и рецепт.
                 .instructions(request.instructions() != null
@@ -151,7 +153,8 @@ public class StagingService {
                 staging.getReviewedAt(),
                 staging.getReviewedBy() != null ? staging.getReviewedBy().getEmail() : null,
                 staging.getRejectionReason(),
-                staging.getCreatedAt()
+                staging.getCreatedAt(),
+                staging.getImageUrl()
         );
     }
 }

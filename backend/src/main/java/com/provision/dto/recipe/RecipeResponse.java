@@ -33,7 +33,9 @@ public record RecipeResponse(
     String sourceUrl,
     String sourceName,
     List<RecipeIngredientResponse> ingredients,
-    LocalDateTime createdAt
+    LocalDateTime createdAt,
+    /** k694: картинка блюда (ссылка от источника, может быть null). */
+    String imageUrl
 ) {
     public record RecipeIngredientResponse(
         Long ingredientId,

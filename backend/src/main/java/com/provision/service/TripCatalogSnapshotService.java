@@ -104,6 +104,8 @@ public class TripCatalogSnapshotService {
                 // потом у снепшота может меняться независимо от каталога.
                 .description(full.getDescription())
                 .instructions(full.getInstructions())
+                // k694: картинка — часть карточки блюда, снепшот похода её сохраняет.
+                .imageUrl(full.getImageUrl())
                 .source(full.getSource())
                 .tripId(trip.getId())
                 .snapshotOf(full.getId())
