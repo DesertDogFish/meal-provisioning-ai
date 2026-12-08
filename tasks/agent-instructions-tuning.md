@@ -24,7 +24,7 @@ Closed:
 - **Дубль.** `skills/kanban-workflow.md` и `docs/agent-kanban-workflow.md` пересекаются.
 - **Именование.** Активные задачи «без даты в имени», но семейство `audit-2026-12-*` с датами.
 - **DSH и скиллы.** Проектные скиллы лежат плоским `skills/*.md`; DSH ищет `.dsh/skills`/`.agents/skills` в формате `SKILL.md` (или flat `.md` как native-расширение). То есть DSH-агент видит их только если читает по пути из AGENTS или если настроен discovery-путь/бандлы.
-- **Две доски.** `hermes kanban` (SQLite, id `t_...`, статусы todo/ready/running/review/done) и UI владельца `.dsh-kanban.json` (id `k...`, колонки c1–c4). Живой UI перетирает файловые записи скриптов. AGENTS упоминает только вторую и `kanban_add_comment`. **Фаза 1 сделана 08.12.2026:** AGENTS, `skills/kanban-workflow.md` и `docs/agent-kanban-workflow.md` описывают обе доски и `[BOARD]`-режим.
+- **Доски.** Владелец уточнил (08.12.2026): текущая доска — UI в DSH (`.dsh-kanban.json`, id `k...`, c1–c4); Hermes (`hermes kanban`, id `t_...`) — СТАРАЯ, её касается только `kanban-triage.md`. Живой UI перетирает файловые записи скриптов → у агента без UI-инструментов режим `[BOARD]` по `tasks/*.md`. **Исправлено 08.12.2026** в AGENTS, `skills/kanban-workflow.md`, `docs/agent-kanban-workflow.md`.
 - **Устаревшие ссылки в skills:** `GlobalExceptionHandler` в `domain-rules.md` (класса нет, есть 4 handler'а), `tasks/ux-behavior.md` (файла нет), `EconomicConsistencyTest` (набор из нескольких классов).
 - **Карта папок AGENTS неполна:** нет `docs/`, `scripts/`, `public/`, `.github/`.
 

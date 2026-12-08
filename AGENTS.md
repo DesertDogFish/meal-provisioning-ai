@@ -45,9 +45,10 @@
 
 Полная процедура, статусы и чек-листы — `skills/kanban-workflow.md`.
 
-Инструменты доски: `hermes kanban ...` (SQLite-доска Hermes) или UI владельца
-(`.dsh-kanban.json`). Живой UI перетирает файловые записи скриптов; если у агента нет
-инструментов доски, он работает по `tasks/*.md` и помечает всё для доски `[BOARD]`.
+Текущая доска — DSH UI владельца (`.dsh-kanban.json`). Живой UI перетирает файловые записи
+скриптов, поэтому агент без инструментов доски работает по `tasks/*.md` и помечает всё для
+доски `[BOARD]`. Hermes (`hermes kanban`) — старая доска, для новых задач не использовать;
+её касается только `skills/kanban-triage.md`.
 
 ## Карта папок
 
@@ -88,7 +89,7 @@ provisions/        дизайн-система (design-pack) и макеты (de
 
 Фиксы на 1–3 файла — без отдельного планирования, но с записью в пачку багов/задачу.
 
-## Грабли окружения (Windows + git-bash): обходить сразу
+## Грабли окружения (Windows: PowerShell и git-bash): обходить сразу
 
 1. **Maven запускать через `cmd.exe`.** Bash-обёртка `mvn` из PATH падает
    `ClassNotFoundException: org.codehaus.plexus.classworlds.launcher.Launcher`
@@ -97,8 +98,19 @@ provisions/        дизайн-система (design-pack) и макеты (de
    Симптом «Maven не стартует» — это не проект и не pom.
 2. **Переменные из `.env` не подхватываются сами.** Spring падает на старте
    `IllegalStateException: JWT_SECRET is not set` (`JwtProperties.validate`) → все тесты
-   класса красные «не по коду». Перед прогоном бэкенд-тестов:
-   `set -a; . ../.env; set +a` (из каталога `backend/`), затем `cmd.exe /c "mvn ..."`.
+   класса красные «не по коду». Перед прогоном бэкенд-тестов (из каталога `backend/`):
+   - git-bash: `set -a; . ../.env; set +a`
+   - PowerShell:
+     ```powershell
+     Get-Content ..\.env | ForEach-Object {
+       if ($_ -match '^\s*([^#=]+?)\s*=\s*(.*)$') {
+         [Environment]::SetEnvironmentVariable($matches[1], $matches[2].Trim('"'), 'Process')
+       }
+     }
+     ```
+   Затем `cmd.exe /c "mvn ..."`.
+3. **Docker проверяй, а не предполагай.** `docker info` отвечает → можно полный `mvn test`
+   и e2e; не отвечает → per-class прогоны с лимитами (`skills/testing.md`).
 
 ## Прочее
 
