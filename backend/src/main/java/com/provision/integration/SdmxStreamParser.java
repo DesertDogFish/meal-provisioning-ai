@@ -7,8 +7,6 @@ import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
-import java.io.FilterInputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -84,12 +82,12 @@ final class SdmxStreamParser {
             InputStream source = maxBytes > 0 ? new LimitedInputStream(in, maxBytes) : in;
             reader = factory.createXMLStreamReader(source);
 
-            Deque<XmlNode> stack = new ArrayDeque<>();
+            Deque<SdmxXmlNode> stack = new ArrayDeque<>();
             while (reader.hasNext()) {
                 int event = reader.next();
                 switch (event) {
                     case XMLStreamConstants.START_ELEMENT -> {
-                        XmlNode node = XmlNode.of(reader);
+                        SdmxXmlNode node = SdmxXmlNode.of(reader);
                         if (!stack.isEmpty()) {
                             stack.peek().children.add(node);
                             stack.push(node);
@@ -102,7 +100,7 @@ final class SdmxStreamParser {
                     }
                     case XMLStreamConstants.END_ELEMENT -> {
                         if (!stack.isEmpty()) {
-                            XmlNode finished = stack.pop();
+                            SdmxXmlNode finished = stack.pop();
                             if (stack.isEmpty()) {
                                 if ("CodeList".equals(finished.name)) {
                                     state.codeList(finished);
@@ -118,7 +116,7 @@ final class SdmxStreamParser {
                          XMLStreamConstants.SPACE -> {
                         if (!stack.isEmpty()) {
                             String text = reader.getText();
-                            for (XmlNode node : stack) {
+                            for (SdmxXmlNode node : stack) {
                                 node.text.append(text);
                             }
                         }
@@ -153,95 +151,9 @@ final class SdmxStreamParser {
         }
     }
 
-    /**
-     * Лёгкое дерево ОДНОГО элемента ({@code CodeList} или {@code Series}) — замена
-     * {@code org.w3c.dom.Element} для потокового разбора. Ряды малы (десятки {@code Obs}),
-     * словари — сотни {@code Code}, поэтому захват поддерева не возвращает нас к DOM.
-     */
-    private static final class XmlNode {
-        private final String name;
-        private final Map<String, String> attrs;
-        private final List<XmlNode> children = new ArrayList<>();
-        private final StringBuilder text = new StringBuilder();
 
-        private XmlNode(String name, Map<String, String> attrs) {
-            this.name = name;
-            this.attrs = attrs;
-        }
 
-        static XmlNode of(XMLStreamReader reader) {
-            Map<String, String> attrs = new HashMap<>();
-            for (int i = 0; i < reader.getAttributeCount(); i++) {
-                attrs.put(reader.getAttributeLocalName(i), reader.getAttributeValue(i));
-            }
-            return new XmlNode(reader.getLocalName(), attrs);
-        }
 
-        /** Прямые потомки с указанным localName — аналог прежнего {@code children(parent, name)}. */
-        List<XmlNode> byName(String localName) {
-            List<XmlNode> out = new ArrayList<>();
-            for (XmlNode child : children) {
-                if (localName.equals(child.name)) {
-                    out.add(child);
-                }
-            }
-            return out;
-        }
-
-        boolean hasAttr(String localName) {
-            return attrs.containsKey(localName);
-        }
-
-        String attr(String localName) {
-            return attrs.get(localName);
-        }
-
-        /** Текст элемента вместе с текстом потомков, как {@code Element.getTextContent()}. */
-        String text() {
-            return text.toString().trim();
-        }
-    }
-
-    /** Счётчик прочитанного с обрывом по пределу — защита от OOM на гигантском ответе. */
-    private static final class LimitedInputStream extends FilterInputStream {
-        private final long limit;
-        private long total;
-
-        LimitedInputStream(InputStream in, long limit) {
-            super(in);
-            this.limit = limit;
-        }
-
-        @Override
-        public int read() throws IOException {
-            int b = super.read();
-            if (b >= 0) {
-                count(1);
-            }
-            return b;
-        }
-
-        @Override
-        public int read(byte[] buf, int off, int len) throws IOException {
-            int n = super.read(buf, off, len);
-            if (n > 0) {
-                count(n);
-            }
-            return n;
-        }
-
-        private void count(long n) {
-            total += n;
-            if (total > limit) {
-                throw new IntegrationUnavailableException(
-                        "ЕМИСС: ответ выгрузки больше " + limit + " байт (прочитано " + total
-                                + ") — чтение оборвано, чтобы не уронить приложение. Увеличьте "
-                                + "ROSSTAT_MAX_RESPONSE_BYTES или сузьте окно выгрузки "
-                                + "ROSSTAT_PERIOD_MONTHS: портал отклоняет только сужение оси "
-                                + "«Год», «Период» и «Товары» сужать можно");
-            }
-        }
-    }
 
     /**
      * Состояние разбора: словари измерений, определённые по ним поля и собранные цены.
@@ -252,7 +164,7 @@ final class SdmxStreamParser {
         private final Map<String, LinkedHashMap<String, String>> codeLists = new LinkedHashMap<>();
         private final Map<String, String> codeListTitles = new HashMap<>();
         private final Map<String, List<PricePoint>> prices = new LinkedHashMap<>();
-        private final List<XmlNode> pending = new ArrayList<>();
+        private final List<SdmxXmlNode> pending = new ArrayList<>();
 
         private String productField;
         private String regionField;
@@ -265,17 +177,17 @@ final class SdmxStreamParser {
         }
 
         /** Словарь измерения: {@code CodeList/Code@value → текст}, {@code CodeList/Name → заголовок}. */
-        void codeList(XmlNode node) {
+        void codeList(SdmxXmlNode node) {
             String id = node.attr("id");
             if (id == null || id.isEmpty()) {
                 return;
             }
             LinkedHashMap<String, String> values = codeLists.computeIfAbsent(id, k -> new LinkedHashMap<>());
-            for (XmlNode code : node.byName("Code")) {
+            for (SdmxXmlNode code : node.byName("Code")) {
                 values.put(code.attr("value"), code.text());
             }
             String title = "";
-            for (XmlNode name : node.byName("Name")) {
+            for (SdmxXmlNode name : node.byName("Name")) {
                 title = name.text();
                 break;
             }
@@ -312,7 +224,7 @@ final class SdmxStreamParser {
         }
 
         /** Ряд цен: фильтр по товару/типу показателя/региону, затем точки наблюдений. */
-        void series(XmlNode node) {
+        void series(SdmxXmlNode node) {
             if (productField == null) {
                 // Ряд встретился раньше словарей: запоминаем и разберём в конце (в норме не бывает).
                 if (pending.size() >= MAX_PENDING_SERIES) {
@@ -324,8 +236,8 @@ final class SdmxStreamParser {
                 return;
             }
             Map<String, String> dims = new HashMap<>();
-            for (XmlNode key : node.byName("SeriesKey")) {
-                for (XmlNode value : key.byName("Value")) {
+            for (SdmxXmlNode key : node.byName("SeriesKey")) {
+                for (SdmxXmlNode value : key.byName("Value")) {
                     String concept = value.hasAttr("concept") ? value.attr("concept") : value.attr("id");
                     dims.put(concept, value.attr("value"));
                 }
@@ -350,7 +262,7 @@ final class SdmxStreamParser {
             }
             // SDMX 1.0 (боевая форма ЕМИСС): месяц — атрибут РЯДА, год — внутри OBS.
             Integer seriesMonth = EmisValues.monthFromRuName(seriesAttribute(node, "PERIOD"));
-            for (XmlNode obs : node.byName("Obs")) {
+            for (SdmxXmlNode obs : node.byName("Obs")) {
                 BigDecimal price = EmisValues.parseDecimal(obsValue(obs));
                 LocalDate date = obsDate(obs, seriesMonth);
                 if (date == null || price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
@@ -366,9 +278,9 @@ final class SdmxStreamParser {
                         "ЕМИСС: в SDMX-ответе не найдено измерение товаров (CodeList «Виды товаров…») "
                                 + "— структура изменилась");
             }
-            List<XmlNode> early = new ArrayList<>(pending);
+            List<SdmxXmlNode> early = new ArrayList<>(pending);
             pending.clear();
-            for (XmlNode node : early) {
+            for (SdmxXmlNode node : early) {
                 series(node);
             }
             prices.values().forEach(list -> list.sort(Comparator.comparing(PricePoint::date)));
@@ -382,9 +294,9 @@ final class SdmxStreamParser {
         // ---- разбор ряда: те же правила, что и в прежнем DOM-варианте ----
 
         /** Значение атрибута ряда ({@code Attributes/Value}) по имени концепта. */
-        private static String seriesAttribute(XmlNode series, String concept) {
-            for (XmlNode attrs : series.byName("Attributes")) {
-                for (XmlNode value : attrs.byName("Value")) {
+        private static String seriesAttribute(SdmxXmlNode series, String concept) {
+            for (SdmxXmlNode attrs : series.byName("Attributes")) {
+                for (SdmxXmlNode value : attrs.byName("Value")) {
                     String name = value.hasAttr("concept") ? value.attr("concept") : value.attr("id");
                     if (concept.equalsIgnoreCase(name)) {
                         return value.hasAttr("value") ? value.attr("value") : value.text();
@@ -395,8 +307,8 @@ final class SdmxStreamParser {
         }
 
         /** Значение наблюдения: атрибут {@code value} у {@code ObsValue} либо его текст. */
-        private static String obsValue(XmlNode obs) {
-            for (XmlNode value : obs.byName("ObsValue")) {
+        private static String obsValue(SdmxXmlNode obs) {
+            for (SdmxXmlNode value : obs.byName("ObsValue")) {
                 if (value.hasAttr("value")) {
                     return value.attr("value");
                 }
@@ -413,7 +325,7 @@ final class SdmxStreamParser {
          * ({@code ObsDimension}/{@code TimePeriod}/{@code ObsKey}). Годовые ряды без месяца
          * дают 1 января.
          */
-        private static LocalDate obsDate(XmlNode obs, Integer seriesMonth) {
+        private static LocalDate obsDate(SdmxXmlNode obs, Integer seriesMonth) {
             String time = childText(obs, "Time");
             if (time != null) {
                 LocalDate parsed = EmisValues.parsePeriod(time);
@@ -427,8 +339,8 @@ final class SdmxStreamParser {
             return EmisValues.parsePeriod(obsDimension(obs));
         }
 
-        private static String obsDimension(XmlNode obs) {
-            for (XmlNode d : obs.byName("ObsDimension")) {
+        private static String obsDimension(SdmxXmlNode obs) {
+            for (SdmxXmlNode d : obs.byName("ObsDimension")) {
                 if (d.hasAttr("value")) {
                     return d.attr("value");
                 }
@@ -436,13 +348,13 @@ final class SdmxStreamParser {
                     return d.text();
                 }
             }
-            for (XmlNode d : obs.byName("TimePeriod")) {
+            for (SdmxXmlNode d : obs.byName("TimePeriod")) {
                 if (!d.text().isEmpty()) {
                     return d.text();
                 }
             }
-            for (XmlNode key : obs.byName("ObsKey")) {
-                for (XmlNode value : key.byName("Value")) {
+            for (SdmxXmlNode key : obs.byName("ObsKey")) {
+                for (SdmxXmlNode value : key.byName("Value")) {
                     String s = value.hasAttr("value") ? value.attr("value") : value.text();
                     if (s != null && s.matches("\\d{4}.*")) {
                         return s;
@@ -452,8 +364,8 @@ final class SdmxStreamParser {
             return null;
         }
 
-        private static String childText(XmlNode parent, String localName) {
-            for (XmlNode child : parent.byName(localName)) {
+        private static String childText(SdmxXmlNode parent, String localName) {
+            for (SdmxXmlNode child : parent.byName(localName)) {
                 if (!child.text().isEmpty()) {
                     return child.text();
                 }
