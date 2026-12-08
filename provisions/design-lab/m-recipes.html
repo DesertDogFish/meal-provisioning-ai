@@ -16,7 +16,7 @@
 </head>
 <body>
 <div class="phone">
-  <div class="topbar"><a class="icon-btn" href="m-trips.html" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><h1>Блюда</h1><button class="icon-btn primary" id="new" aria-label="Новое блюдо"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <div class="topbar"><h1>Блюда</h1><button class="icon-btn primary" id="new" aria-label="Новое блюдо"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <div class="searchbar"><div class="search-wrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input class="inp" id="q" placeholder="Найти блюдо…"></div></div>
   <div style="padding:6px 12px 10px"><div class="seg" id="cats"></div></div>
   <div class="view" id="list" style="padding-top:0"></div>
@@ -43,18 +43,43 @@
   <div class="sheet-f"><button class="btn btn-soft" data-close style="flex:1">Отмена</button><button class="btn btn-primary" id="ad-ok" style="flex:1">Добавить</button></div>
 </div></div>
 
+<div class="overlay" id="ov-ing"><div class="sheet">
+  <div class="sheet-h"><div><div class="sheet-title">Продукт в состав</div><div class="sheet-sub">Из каталога продуктов</div></div><button class="icon-btn" data-close>✕</button></div>
+  <div class="sheet-b" style="gap:10px">
+    <input class="inp" id="ing-q" placeholder="Найти продукт…" autocomplete="off">
+    <div id="ing-list" style="display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow:auto"></div>
+  </div>
+</div></div>
+
 <div class="overlay" id="ov-edit"><div class="sheet">
-  <div class="sheet-h"><div><div class="sheet-title">Новое блюдо</div><div class="sheet-sub">Название и категория</div></div><button class="icon-btn" data-close>✕</button></div>
+  <div class="sheet-h"><div><div class="sheet-title">Новое блюдо</div><div class="sheet-sub">Название, категория, время и состав</div></div><button class="icon-btn" data-close>✕</button></div>
   <div class="sheet-b">
     <div class="field"><label for="e-name">Название</label><input id="e-name" placeholder="Например, Плов походный"></div>
     <div class="field"><label>Категория</label><div class="seg" id="e-cat"></div></div>
     <div class="field"><label for="e-time">Время, мин</label><input id="e-time" type="number" min="0" value="20"></div>
+    <div class="field"><label>Состав</label><div id="e-ings" class="ing-list"></div><button type="button" class="btn btn-soft btn-sm" id="e-add-ing" style="align-self:flex-start">Добавить продукт</button></div>
   </div>
   <div class="sheet-f"><button class="btn btn-soft" data-close style="flex:1">Отмена</button><button class="btn btn-primary" id="e-save" style="flex:1">Сохранить</button></div>
 </div></div>
 
 <script>
 var CATS=["КАШИ","СУПЫ","ВТОРОЕ","ВЫПЕЧКА","ПЕРЕКУСЫ"];
+var PRODUCTS=[["Картофель","кг"],["Морковь","кг"],["Лук репчатый","кг"],["Капуста белая","кг"],["Свёкла","кг"],["Помидоры","кг"],["Огурцы","кг"],["Перец болгарский","кг"],["Кабачки","кг"],["Чеснок","шт"],["Яблоки","кг"],["Бананы","кг"],["Крупа гречневая","кг"],["Рис","кг"],["Овсяные хлопья","кг"],["Молоко сухое","кг"],["Тушёнка говяжья","уп"],["Сахар-песок","кг"],["Соль","кг"],["Вода питьевая","л"],["Батон нарезной","шт"],["Салфетки","уп"]];
+var EINGS=[];
+function renderEings(){
+ var box=$("e-ings"); if(!box) return;
+ if(!EINGS.length){ box.innerHTML="<div class='ing-empty'>Пока пусто — добавьте продукты, из них соберётся закупка</div>"; return; }
+ box.innerHTML=EINGS.map(function(e,i){
+  return "<div class='ing-row'><span>"+e.n+"</span><input inputmode='decimal' value='"+e.q+"' data-ingq='"+i+"' aria-label='Количество: "+e.n+"'><i>"+e.u+"</i><button type='button' data-ingdel='"+i+"' aria-label='Убрать'>✕</button></div>";
+ }).join("");
+}
+function renderIngPick(){
+ var q=($("ing-q").value||"").toLowerCase();
+ var list=PRODUCTS.filter(function(p){return p[0].toLowerCase().indexOf(q)>=0;});
+ $("ing-list").innerHTML=list.map(function(p){
+  return "<button type='button' class='ing-row' data-ingadd='"+p[0]+"' style='width:100%;text-align:left'><span>"+p[0]+"</span><i>"+p[1]+"</i></button>";
+ }).join("")||"<div class='ing-empty'>Ничего не нашлось</div>";
+}
 var LIST=[
  {n:"Овсянка с сухофруктами",c:"КАШИ",t:10,ings:[["Овсяные хлопья",320],["Молоко сухое",120],["Сахар",60],["Курага",100]]},
  {n:"Манная каша с джемом",c:"КАШИ",t:12,ings:[["Манка",250],["Молоко сухое",100],["Джем",80]]},
@@ -71,6 +96,7 @@ var MEALS=["Завтрак","Обед","Ужин","Перекус"];
 var C="", CUR=null, ADD={d:DAYS[0],m:"Завтрак"}, ECAT="ВТОРОЕ";
 function $(i){return document.getElementById(i);}
 function toast(x){var d=document.createElement("div");d.textContent=x;d.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:100px;padding:10px 16px;border-radius:10px;background:var(--bg-1);border:1px solid var(--line-strong);font-size:14px;z-index:300";document.body.appendChild(d);setTimeout(function(){d.remove();},2400);}
+$("ing-q") && $("ing-q").addEventListener("input", renderIngPick);
 function renderCats(){ $("cats").innerHTML="<button data-c='' aria-selected='"+(C==="")+"'>Все</button>"+CATS.map(function(c){return "<button data-c='"+c+"' aria-selected='"+(C===c)+"'>"+c.toLowerCase()+"</button>";}).join(""); }
 function render(){
  var q=($("q").value||"").toLowerCase();
@@ -110,15 +136,19 @@ document.addEventListener("click",function(e){
  if(t.closest("#ad-ok")){ $("ov-add").classList.remove("is-open"); toast(CUR.n+" → "+ADD.d.split(" · ")[0]+", "+ADD.m); return; }
  if(t.closest("#new")){ openEditor(); return; }
  var ec=t.closest("[data-ec]"); if(ec){ ECAT=ec.getAttribute("data-ec"); openEditor(true); return; }
+ if(t.closest("#e-add-ing")){ $("ing-q").value=""; renderIngPick(); $("ov-ing").classList.add("is-open"); return; }
+ if(t.closest("[data-ingadd]")){ var nm=t.getAttribute("data-ingadd"); var pp=PRODUCTS.filter(function(p){return p[0]===nm;})[0]||[nm,"кг"]; EINGS.push({n:nm,u:pp[1],q:pp[1]==="кг"?100:1}); renderEings(); $("ov-ing").classList.remove("is-open"); return; }
+ if(t.closest("[data-ingdel]")){ EINGS.splice(Number(t.getAttribute("data-ingdel")),1); renderEings(); return; }
  if(t.closest("#e-save")){
   var nm=($("e-name").value||"").trim(); if(!nm){ toast("Укажите название"); return; }
-  LIST.unshift({n:nm,c:ECAT,t:Number($("e-time").value)||0,ings:[]});
+  LIST.unshift({n:nm,c:ECAT,t:Number($("e-time").value)||0,ings:EINGS.map(function(e){return [e.n,Number(e.q)||0];})});
   $("ov-edit").classList.remove("is-open"); render(); toast("Блюдо создано"); return;
  }
 });
 function openEditor(keep){
  if(!keep){ $("e-name").value=""; ECAT="ВТОРОЕ"; }
  $("e-cat").innerHTML=CATS.map(function(c){return "<button data-ec='"+c+"' aria-selected='"+(ECAT===c)+"'>"+c.toLowerCase()+"</button>";}).join("");
+ if(!keep){ EINGS=[]; } renderEings();
  $("ov-edit").classList.add("is-open");
 }
 renderCats();render();

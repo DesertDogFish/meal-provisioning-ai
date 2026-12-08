@@ -126,10 +126,12 @@ h1{margin:0;font-family:var(--font-display);font-size:26px;font-weight:700}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .dp-field{position:relative;display:flex;align-items:center}
 .dp-input{height:44px;width:100%;padding:0 44px 0 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-2);color:var(--text-1);font-family:inherit;font-size:14px;outline:none}
+.dp-input{cursor:pointer}
+.dp-field{cursor:pointer}
 .dp-input:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-quiet)}
 .dp-icon{position:absolute;right:4px;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--text-3);cursor:pointer}
 .dp-icon:hover{color:var(--accent);background:var(--accent-quiet)}
-.cal{position:absolute;z-index:var(--z-pop,40);width:304px;background:var(--bg-1);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-1);padding:12px;font-size:14px}
+.cal{position:absolute;z-index:200;width:304px;background:var(--bg-1);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-1);padding:12px;font-size:14px}
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .cal-month{font-family:var(--font-display);font-size:15px;font-weight:600}
 .cal-nav{display:flex;gap:2px}
@@ -293,10 +295,10 @@ h1{margin:0;font-family:var(--font-display);font-size:26px;font-weight:700}
       <div class="field"><label for="e-name">Название</label><input id="e-name" value="Ладога 2026"></div>
       <div class="field-row">
         <div class="field"><label for="e-start">Начало</label>
-          <div class="dp-field"><input id="e-start" class="dp-input" type="text" placeholder="ДД.ММ.ГГГГ" value="01.05.2026"><button type="button" class="dp-icon" data-dp-open="start" aria-label="Календарь"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg></button></div>
+          <div class="dp-field"><input id="e-start" class="dp-input" type="text" placeholder="ДД.ММ.ГГГГ" value="01.05.2026" readonly inputmode="none" aria-haspopup="dialog" aria-label="Дата начала" title="Выбрать в календаре"><button type="button" class="dp-icon" data-dp-open="start" aria-label="Календарь"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg></button></div>
         </div>
         <div class="field"><label for="e-end">Конец</label>
-          <div class="dp-field"><input id="e-end" class="dp-input" type="text" placeholder="ДД.ММ.ГГГГ" value="04.05.2026"><button type="button" class="dp-icon" data-dp-open="end" aria-label="Календарь"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg></button></div>
+          <div class="dp-field"><input id="e-end" class="dp-input" type="text" placeholder="ДД.ММ.ГГГГ" value="04.05.2026" readonly inputmode="none" aria-haspopup="dialog" aria-label="Дата окончания" title="Выбрать в календаре"><button type="button" class="dp-icon" data-dp-open="end" aria-label="Календарь"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg></button></div>
         </div>
       </div>
       <div class="field"><label for="e-people">Человек</label><input id="e-people" type="number" min="1" max="30" value="4" style="max-width:140px"></div>
@@ -584,6 +586,8 @@ document.addEventListener("click",function(ev){
  }
  if(t.closest("[data-close]")){ var ov=t.closest(".overlay"); if(ov) ov.classList.remove("is-open"); var cp=$("cal-pop"); if(cp) cp.hidden=true; return; }
  if(t.classList&&t.classList.contains("overlay")){ t.classList.remove("is-open"); var cp2=$("cal-pop"); if(cp2) cp2.hidden=true; return; }
+ var dpField=t.closest(".dp-field");
+ if(t.id==="e-start"||t.id==="e-end"){ ev.stopPropagation(); openCal(t.id==="e-start"?"start":"end", dpField); return; }
  var openBtn=t.closest("[data-dp-open]");
  if(openBtn){ ev.stopPropagation(); openCal(openBtn.getAttribute("data-dp-open"), openBtn.closest(".dp-field")); return; }
  var pop=$("cal-pop");
@@ -598,8 +602,8 @@ document.addEventListener("click",function(ev){
    CAL.start=d;
    if(CAL.end&&CAL.end<d) CAL.end=new Date(d.getTime()+dur*86400000);
   }
-  else { if(d<CAL.start){ CAL.start=d; CAL.end=d; } else CAL.end=d; }
-  syncInputs(); renderCal(); return;
+  else { if(CAL.start&&d<CAL.start){ CAL.end=new Date(CAL.start); toast("Конец раньше начала — оставили день начала"); } else CAL.end=d; }
+  syncInputs(); var _cp=$("cal-pop"); if(_cp) _cp.hidden=true; CAL.open=null; return;
  }
  var pr=t.closest("[data-preset]");
  if(pr){
@@ -607,7 +611,7 @@ document.addEventListener("click",function(ev){
   if(pv==="3") CAL.end=new Date(base.getTime()+2*86400000);
   else if(pv==="7") CAL.end=new Date(base.getTime()+6*86400000);
   else if(pv==="weekend"){ var dd=new Date(base); var add=(6-dd.getDay()+7)%7; dd=new Date(dd.getTime()+add*86400000); CAL.start=dd; CAL.end=new Date(dd.getTime()+86400000); }
-  syncInputs(); renderCal(); return;
+  syncInputs(); var _cp=$("cal-pop"); if(_cp) _cp.hidden=true; CAL.open=null; return;
  }
  if(t.closest("#e-save")){ saveEdit(); return; }
  if(t.closest("#del-ok")){ $("ov-del").classList.remove("is-open"); window.location.href="trips-web.html"; return; }
@@ -666,7 +670,7 @@ function renderMenu(){
    return "<div class='meal' data-comp='"+di+":"+mi+"'>"+
     "<div class='meal-type'>"+m.type+"</div>"+
     "<div class='meal-name'>"+m.recipe+"</div>"+
-    (m.edited?"<span class='badge meal-flag'>правлено</span>":"<span></span>")+
+    (m.edited?"<span class='badge meal-flag'>изменено</span>":"<span></span>")+
     "<button class='meal-del' data-deldish='"+di+":"+mi+"' aria-label='Убрать "+m.recipe+"' title='Убрать'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M18 6L6 18M6 6l12 12'/></svg></button>"+
    "</div>";
   }).join("");
@@ -1063,7 +1067,7 @@ document.addEventListener("click",function(ev){
    var _msg="";
    if(PICKER.mode==="subst" && CR.rows[PICKER.row]) _msg="· в рецепте "+CR.rows[PICKER.row].g+" г";
    else if(_was) _msg="· в закупке уже "+(_was.amt!=null?_was.amt:_was.a)+" "+_was.u;
-   if($("p-was")) $("p-was").textContent = _msg;
+   if($("p-was")) $("p-was").textContent = (_was && _was.u===PICKER.unit) || PICKER.mode==="subst" ? _msg : "";
    Array.prototype.forEach.call($("p-list").children,function(r){ r.setAttribute("aria-selected", String(r.getAttribute("data-pickprod")===PICKER.pick)); }); $("p-amount-row").style.display="flex"; $("p-add").disabled=false; return; }
  if(t.closest("#p-add")){
   if(PICKER.mode==="subst"){

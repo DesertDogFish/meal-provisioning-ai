@@ -12,3 +12,10 @@
   .page-loader__text{animation:none;opacity:.8}
   .page-loader__bar span{animation:none;width:100%}
 }
+/* та же вуаль, что у страниц: мягкая пелена поверх загрузочного экрана */
+.page-loader::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+   radial-gradient(120% 80% at 50% -10%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 60%),
+   radial-gradient(90% 70% at 100% 100%, color-mix(in srgb, var(--wave-400, #57c7b8) 8%, transparent) 0%, transparent 55%),
+   linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--bg-0) 55%, transparent) 100%)}
+.page-loader__mark,.page-loader__text,.page-loader__bar{position:relative;z-index:1}

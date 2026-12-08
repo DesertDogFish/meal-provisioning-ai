@@ -162,18 +162,7 @@
     if (user.role !== 'admin') {
       Array.prototype.forEach.call(document.querySelectorAll('[data-admin]'), function (el) { el.hidden = true; });
     }
-    var more = document.querySelector('.phone .view .card');
-    if (more && !document.querySelector('.me-row')) {
-      var row = document.createElement('div');
-      row.className = 'card me-row';
-      row.innerHTML = '<div class="row"><div class="row-name">' + name +
-        '<div class="row-meta">' + user.email + ' · ' + (user.role === 'admin' ? 'администратор' : 'участник') + '</div></div>' +
-        '<a class="row-val" href="m-login.html" data-logout>выйти</a></div>';
-      row.addEventListener('click', function (e) {
-        if (e.target.closest('[data-logout]')) { try { localStorage.removeItem('pv-user'); } catch (err) {} }
-      });
-      more.parentNode.insertBefore(row, more);
-    }
+
   })();
 
   window.pvLoading = function (on) {

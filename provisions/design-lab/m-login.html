@@ -17,30 +17,32 @@
   <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
 </head>
 <body>
-<div class="phone" style="padding-bottom:24px;position:relative;overflow:hidden;min-height:100vh">
+<div class="phone" style="padding-bottom:24px;position:relative;overflow:hidden;min-height:100vh;display:flex;flex-direction:column;justify-content:center">
   <div class="login-art" aria-hidden="true" style="background-image:url('assets/sea-login.webp')"></div>
   <div class="login-art-veil" aria-hidden="true"></div>
-  <div class="login-content" style="padding:calc(12px + max(48px, env(safe-area-inset-top,0px))) 20px 0">
+  <div class="login-content" style="padding:calc(12px + max(24px, env(safe-area-inset-top,0px))) 20px 132px">
     <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;margin-bottom:26px">
       <span style="width:34px;height:34px;border-radius:10px;background:var(--grad-brand)"></span>
       <div><div style="font-family:var(--font-display);font-size:18px;font-weight:700">Провиант</div><div class="row-meta">Питание для походов и яхт</div></div>
     </div>
-    <div class="seg" id="tabs" style="margin-bottom:18px"><button data-m="login" aria-selected="true">Войти</button><button data-m="reg" aria-selected="false">Регистрация</button></div>
-
-    <div id="reg-fields" hidden>
-      <div class="field" style="margin-bottom:10px"><label for="n1">Имя</label><input id="n1" placeholder="Иван" autocomplete="given-name"></div>
-      <div class="field" style="margin-bottom:10px"><label for="n2">Фамилия</label><input id="n2" placeholder="Петров" autocomplete="family-name"></div>
+    <div class="login-card">
+      <div class="seg" id="tabs" style="margin-bottom:18px"><button data-m="login" aria-selected="true">Войти</button><button data-m="reg" aria-selected="false">Регистрация</button></div>
+  
+      <div id="reg-fields" hidden>
+        <div class="field" style="margin-bottom:10px"><label for="n1">Имя</label><input id="n1" placeholder="Иван" autocomplete="given-name"></div>
+        <div class="field" style="margin-bottom:10px"><label for="n2">Фамилия</label><input id="n2" placeholder="Петров" autocomplete="family-name"></div>
+      </div>
+  
+      <div class="field" style="margin-bottom:10px"><label for="e">Email</label><input id="e" type="email" placeholder="ivan@example.com" autocomplete="username" inputmode="email"></div>
+      <div class="field" style="margin-bottom:8px"><label for="p">Пароль</label>
+        <div class="pass-wrap"><input id="p" type="password" placeholder="••••••••" autocomplete="current-password">
+        <button type="button" class="pass-eye" id="eye" aria-label="Показать пароль">Показать</button></div></div>
+  
+      <div class="badge warn" id="err" hidden style="margin-bottom:12px;display:block">Заполните все поля</div>
+      <button class="btn btn-primary" id="go" style="width:100%;min-height:48px">Войти</button>
+      <div class="row-meta" id="hint" style="text-align:center;margin-top:14px;line-height:1.5">Демо: ivan@example.com · пароль proviant123</div>
+      <div class="row-meta" id="sess" style="text-align:center;margin-top:8px" hidden></div>
     </div>
-
-    <div class="field" style="margin-bottom:10px"><label for="e">Email</label><input id="e" type="email" placeholder="ivan@example.com" autocomplete="username" inputmode="email"></div>
-    <div class="field" style="margin-bottom:8px"><label for="p">Пароль</label>
-      <div class="pass-wrap"><input id="p" type="password" placeholder="••••••••" autocomplete="current-password">
-      <button type="button" class="pass-eye" id="eye" aria-label="Показать пароль">Показать</button></div></div>
-
-    <div class="badge warn" id="err" hidden style="margin-bottom:12px;display:block">Заполните все поля</div>
-    <button class="btn btn-primary" id="go" style="width:100%;min-height:48px">Войти</button>
-    <div class="row-meta" id="hint" style="text-align:center;margin-top:14px;line-height:1.5">Демо: ivan@example.com · пароль proviant123</div>
-    <div class="row-meta" id="sess" style="text-align:center;margin-top:8px" hidden></div>
   </div>
 </div>
 <script>

@@ -1,8 +1,10 @@
 /* Атмосферные арты (море на входе, лагерь на «Итоге») — перенос из src/styles/atmosphere.css. */
 .login-art{position:absolute;inset:-12% 0;z-index:0;background-size:cover;background-position:center 38%;animation:login-kenburns 12s ease-in-out infinite alternate;will-change:transform;pointer-events:none}
 @keyframes login-kenburns{from{transform:scale(1.03) translate3d(0,1%,0)}to{transform:scale(1.15) translate3d(0,-3%,0)}}
-.login-art-veil{position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,color-mix(in srgb,var(--bg-0) 30%,transparent) 0%,color-mix(in srgb,var(--bg-0) 62%,transparent) 55%,color-mix(in srgb,var(--bg-0) 90%,transparent) 100%)}
+.login-art-veil{position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,color-mix(in srgb,var(--bg-0) 48%,transparent) 0%,color-mix(in srgb,var(--bg-0) 74%,transparent) 55%,color-mix(in srgb,var(--bg-0) 90%,transparent) 100%)}
 html[data-theme="light"] .login-art-veil{background:linear-gradient(180deg,color-mix(in srgb,var(--bg-0) 55%,transparent) 0%,color-mix(in srgb,var(--bg-0) 78%,transparent) 55%,color-mix(in srgb,var(--bg-0) 94%,transparent) 100%)}
-.stage-ready-art{position:fixed;inset:0;background-size:cover;background-position:center 40%;opacity:.16;filter:saturate(.65) blur(1px);z-index:0;pointer-events:none}
-.stage-ready-veil{position:fixed;inset:0;background:linear-gradient(180deg,color-mix(in srgb,var(--bg-0) 70%,transparent),color-mix(in srgb,var(--bg-0) 92%,transparent));z-index:0;pointer-events:none}
-.stage-ready-in{position:relative;z-index:1}
+/* Картинка лагеря — обои страницы: под контентом, но над фоном body.
+   Фокус-режим с затемнением навигации убран (приём запомнили, но не используем). */
+.stage-ready-art{position:fixed;inset:0;background-size:cover;background-position:center 40%;opacity:.18;filter:saturate(.7);z-index:-1;pointer-events:none}
+/* контент входа — над фото и вуалью (иначе статичные блоки уходят под абсолютный слой) */
+.login-content{position:relative;z-index:2;padding-bottom:135px}

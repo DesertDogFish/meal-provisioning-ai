@@ -18,8 +18,8 @@
 .set-label{font-size:14px;font-weight:600}
 .set-row .btn.btn-sm{height:40px;min-height:40px}
 .set-row .search{height:40px}
-.set-row .seg{height:40px}
-.set-row .seg button{height:38px}
+.set-row .seg{height:40px;align-items:stretch;padding:4px}
+.set-row .seg button{height:auto;min-height:0;align-self:stretch}
 .set-hint{font-size:12px;color:var(--text-2);margin-top:2px}
 @media (max-width:900px){.set-grid{grid-template-columns:1fr}.set-nav{flex-direction:row;overflow:auto}}
 </style>
@@ -64,6 +64,7 @@ function renderPanel(){
  if(CUR==="profile"){
   $("panel").innerHTML="<div class='panel-head'><div><div class='panel-title'>"+S.name+"</div><div class='panel-sub'>"+(S.role==="admin"?"администратор":"участник")+(S.email?" · "+S.email:"")+"</div></div></div>"+
    "<div class='set-row'><div><div class='set-label'>Имя</div><div class='set-hint'>Видно в походах и в тексте для мессенджера</div></div><input class='search' id='s-name' value='"+S.name+"' style='max-width:280px'></div>"+
+   "<div class='set-row'><div><div class='set-label'>Логин</div><div class='set-hint'>Почта, на неё приходит восстановление. Изменить нельзя</div></div><div class='locked-field' title='Логин изменить нельзя'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round'><rect x='4' y='10' width='16' height='10' rx='2'/><path d='M8 10V7a4 4 0 0 1 8 0v3'/></svg><span>"+(S.email||"ivan@example.com")+"</span></div></div>"+
    "<div class='set-row'><div><div class='set-label'>Пароль</div><div class='set-hint'>Письмо со ссылкой для смены</div></div><button class='btn btn-soft btn-sm' id='s-pass'>Изменить</button></div>"+
    "<div class='set-row'><div><div class='set-label'>Выйти из аккаунта</div><div class='set-hint'>Данные походов останутся на сервере</div></div><a class='btn btn-ghost btn-sm' href='login-web.html'>Выйти</a></div>";
  } else if(CUR==="look"){

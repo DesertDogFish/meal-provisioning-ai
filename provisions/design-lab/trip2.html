@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="atmosphere.css">
 <link rel="stylesheet" href="kit.css">
 <style>
-.phone{position:relative;overflow-x:hidden}
+.phone{position:relative;overflow-x:hidden;height:100vh;overflow-y:auto;overscroll-behavior:contain}
 .phone--trip{background:linear-gradient(180deg,rgba(43,74,111,.75) 0px,rgba(51,70,94,.35) 110px,rgba(29,51,38,.12) 210px,transparent 320px),var(--bg-0)}
 body.no-scroll{overflow:hidden!important;height:100%}
 .view{padding-bottom:200px}
@@ -19,6 +19,15 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .topbar .art{position:absolute;inset:0;width:100%;height:100%;display:block}
 .art-fade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,20,27,.10) 0%,rgba(11,20,27,.35) 62%,rgba(11,20,27,.78) 100%)}
 .topbar-row{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:6px 8px;gap:8px}
+.topbar.is-scrolled{padding-top:calc(6px + max(10px, env(safe-area-inset-top,0px)));background:color-mix(in srgb, var(--bg-1) 72%, transparent);border-bottom-color:var(--line-strong);backdrop-filter:blur(14px) saturate(1.15);-webkit-backdrop-filter:blur(14px) saturate(1.15)}
+.topbar.is-scrolled .art,.topbar.is-scrolled .art-fade{opacity:0}
+.topbar .art,.topbar .art-fade{transition:opacity .22s var(--ease)}
+.topbar .art{opacity:.55}
+.topbar::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+ background:radial-gradient(120% 90% at 50% -20%, color-mix(in srgb,var(--accent) 10%, transparent) 0%, transparent 62%),
+            linear-gradient(180deg, color-mix(in srgb,var(--bg-0) 42%, transparent) 0%, color-mix(in srgb,var(--bg-0) 76%, transparent) 100%)}
+.topbar.is-scrolled::after{background:linear-gradient(180deg, color-mix(in srgb,var(--bg-0) 26%, transparent), color-mix(in srgb,var(--bg-0) 48%, transparent))}
+.topbar{transition:padding .22s var(--ease),background .22s var(--ease)}
 .ico{width:44px;height:44px;min-width:44px;display:grid;place-items:center;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(8,18,26,.34);backdrop-filter:blur(6px);color:#F2F7F5;cursor:pointer}
 .ico:hover{background:rgba(8,18,26,.55);border-color:rgba(255,255,255,.4)}
 .menu{position:fixed;right:10px;top:86px;z-index:120;background:var(--bg-1);border:1px solid var(--line-strong);border-radius:14px;box-shadow:var(--shadow-1);min-width:232px;padding:6px;display:none}
@@ -168,8 +177,8 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .day-keep--cut{background:var(--danger-soft);color:var(--danger)}
 .sostav-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);cursor:pointer}
 .sostav-row:first-of-type{border-top:0}
-.sostav-row.is-excluded{opacity:.5}
-.sostav-row.is-excluded .sostav-name{text-decoration:line-through}
+.sostav-row.is-excluded{background:color-mix(in srgb,var(--danger) 7%,transparent);opacity:1}
+.sostav-row.is-excluded .sostav-name{text-decoration:line-through;color:var(--text-3)}
 .sostav-row:hover{background:var(--bg-2)}
 .sostav-body{flex:1;min-width:0}
 .sostav-name{font-size:14px;font-weight:600;line-height:1.25}
@@ -179,21 +188,33 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .sostav-hint{padding:10px 16px 0;font-size:12px;color:var(--text-2);line-height:1.4}
 .sostav-days{padding:10px 16px 6px;gap:8px}
 .sostav-row{display:flex;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
-.sostav-row.is-excluded{opacity:.5}
-.sostav-row.is-excluded .sostav-name{text-decoration:line-through}
+.sostav-row.is-excluded{background:color-mix(in srgb,var(--danger) 7%,transparent);opacity:1}
+.sostav-row.is-excluded .sostav-name{text-decoration:line-through;color:var(--text-3)}
 .sostav-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .sostav-ctrl{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:10px;min-height:40px}
 .qty-unit-btn{min-width:44px;min-height:40px;border:0;border-left:1px solid var(--line-strong);background:var(--bg-3);color:var(--text-1);font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
 .qty-unit-btn:hover{color:var(--accent)}
 .qty-inline{display:inline-flex;align-items:stretch;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-2);overflow:hidden}
-.qty-inline .qty-input{width:76px;height:40px;border:0;background:transparent;color:var(--text-1);text-align:right;padding:0 10px;font-size:14px;font-weight:600;font-family:inherit;outline:none}
+.qty-inline .qty-input{width:62px;height:34px;border:0;background:transparent;color:var(--text-1);text-align:right;padding:0 10px;font-size:14px;font-weight:600;font-family:inherit;outline:none}
 .sostav-check{width:26px;height:26px;min-width:26px;border-radius:8px;border:1.5px solid var(--line-strong);background:transparent;color:transparent;cursor:pointer;display:grid;place-items:center}
 .sostav-check[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .sostav-body{flex:1;min-width:0}
 .sostav-name{font-size:14px;font-weight:600;line-height:1.25}
 .sostav-meta{font-size:12px;color:var(--text-2);margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.row-item.bought{opacity:.45}
-.row-item.bought .row-name{text-decoration:line-through}
+.card-label{display:block;margin:16px 12px 8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.day-wrap .dayblock{margin-top:0}
+.day-wrap .dayblock .day{display:block;position:static;background:transparent;border:0;border-radius:0;padding:0;backdrop-filter:none}
+.tripblock .day{display:block;padding:12px 14px;background:transparent;border-bottom:1px solid var(--line);position:static}
+.tripblock .day-name{line-height:1.2}
+.tripblock .day-date{margin-top:2px}
+.day-foot{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line)}
+.day-add{display:flex;gap:8px;padding:8px 12px 12px}
+.day-add .add-row{flex:1 1 0;min-width:0;width:auto;margin:0}
+.day-label{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.day-label-cnt{text-transform:none;letter-spacing:0;font-weight:600;color:var(--text-2)}
+.row-item.bought{background:color-mix(in srgb,var(--success) 8%,transparent)}
+.row-item.bought .row-name{text-decoration:line-through;color:var(--text-2);text-decoration-color:color-mix(in srgb,var(--success) 60%,transparent)}
+.row-item.bought .row-name::after{content:"куплено";display:inline-block;margin-left:8px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--success);background:var(--success-soft);text-decoration:none;vertical-align:middle}
 .comp-row{padding:10px 14px;border-bottom:1px solid var(--line)}
 .comp-row.is-excluded{opacity:.55}
 .comp-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -260,7 +281,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
   </div>
   <div class="view" id="v-menu"></div>
   <div class="view" id="v-sostav" hidden>
-    <div class="toolrow"><button class="btn btn-primary btn-sm" data-act="add-product">Добавить продукт</button><span style="flex:1"></span></div>
+    
     <div class="searchbar"><div class="search-wrap"><input class="inp" id="q-sostav" placeholder="Найти блюдо в походе…"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div></div>
     <div id="sostav-list"></div>
   </div>
@@ -287,7 +308,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
     <div class="hint" id="checks-left">Введите стоимость</div>
     <div id="checks-list"></div>
     <div class="sum" style="margin-top:14px"><span>Итого по чекам</span><span id="checks-total">нет данных</span></div>
-    <div class="tools"><button class="btn btn-ghost btn-sm" id="btn-to-shop">← К магазину</button></div>
+    
   </div>
   <div class="view" id="v-manual" hidden>
     <div class="subbar">
@@ -367,7 +388,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
       <button class="fav-toggle" id="p-fav" aria-pressed="false" aria-label="Только любимые"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/></svg></button></div>
       <span class="list-counter" id="p-count"></span></div>
     <div class="pick-list" id="p-list"></div><div class="list-more" id="p-more" hidden></div>
-    <div class="qty-row" id="p-qty" hidden><span class="m-type-label">Количество</span><div class="qty-right"><span class="qty-hint" id="p-hint"></span>
+    <div class="qty-row" id="p-qty" hidden><span class="m-type-label">Количество</span><div class="qty-right"><span class="qty-hint" id="p-hint"></span><span class="qty-hint" id="p-was"></span>
       <div class="amount-field"><input class="amount-inp" id="p-amt" inputmode="decimal" placeholder="0"><button class="unit-chip" id="p-unit-btn"><span id="p-unit">кг</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button></div></div></div>
   </div>
   <div class="modal-foot" style="gap:8px"><button class="btn btn-soft" data-close style="flex:1">Отмена</button><button class="btn btn-primary" id="p-add" disabled style="flex:1">Добавить</button></div>
@@ -408,7 +429,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
 </div></div>
 <div class="overlay" id="ov-del"><div class="modal" role="dialog" aria-modal="true" style="max-width:360px">
   <div class="modal-head"><div class="modal-title">Убрать позицию?</div></div>
-  <div class="modal-body"><div style="font-size:14px;color:var(--text-2)"><b id="del-name" style="color:var(--text-1)"></b> будет убрана из списка приёмов. Само блюдо останется в справочнике — вернуть можно через «Добавить блюдо».</div></div>
+  <div class="modal-body"><div style="font-size:14px;color:var(--text-2)"><b id="del-name" style="color:var(--text-1)"></b> <span id="del-where">будет убрана из списка приёмов.</span> <span id="del-tail">Само блюдо останется в справочнике — вернуть можно через «Добавить блюдо».</span></div></div>
   <div class="modal-foot" style="gap:8px"><button class="btn btn-soft" id="del-cancel" style="flex:1">Оставить</button><button class="btn btn-danger" id="del-ok" style="flex:1">Убрать</button></div></div></div>
 <script src="lab.js"></script>
 <script>
@@ -535,17 +556,24 @@ function renderMenu(){
   var meals=d.meals.map(function(m,mi){
    return "<div class='meal' data-dish='"+m.recipe+"'>"+
     "<div class='meal-type'>"+m.type+"</div>"+
-    "<div class='meal-body'><div class='meal-name'>"+m.recipe+(m.edited?"<span class='tag'>правка</span>":"")+"</div></div>"+
+    "<div class='meal-body'><div class='meal-name'>"+m.recipe+(m.edited?"<span class='tag'>изменено</span>":"")+"</div></div>"+
     "<button class='meal-del' data-deldish='"+di+":"+mi+"' aria-label='Убрать "+m.recipe+"' title='Убрать'>"+
     "<svg width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M18 6L6 18M6 6l12 12'/></svg></button>"+
     "</div>";
   }).join("");
-  return "<section class='dayblock'><div class='card-label day-label'>День "+(di+1)+" · "+d.date+"<span class='day-label-cnt'>"+d.meals.length+" "+pluralRu(d.meals.length,"блюдо","блюда","блюд")+"</span></div><div class='day'><div class='day-meta'>"
-   "<div class='day-tools'><button class='chip-btn' data-people='"+di+"'><svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/></svg>"+S.people[di]+" чел</button>"+
-   "<button class='icon-btn' data-addday='"+di+"' aria-label='Добавить'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg></button></div></div>"+
-   meals+manualFor(di)+
-   "<div class='day-add' style='display:flex;gap:8px'><button class='add-row' data-addmeal='"+di+"'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg>Добавить блюдо</button>"+
-   "<button class='add-row' data-addprodd='"+di+"'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg>Добавить продукт</button></div></section>";
+  return "<div class='day-wrap'>"+
+   "<div class='card-label day-label'>День "+(di+1)+" · "+d.date+"<span class='day-label-cnt'>"+d.meals.length+" "+pluralRu(d.meals.length,"блюдо","блюда","блюд")+"</span></div>"+
+   "<section class='dayblock'>"+
+
+   "<div class='day'>"+
+    meals+manualFor(di)+
+    "</div>"+
+    "<div class='day-add' style='display:flex;gap:8px'>"+
+     "<button class='add-row' data-addmeal='"+di+"'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg>Добавить блюдо</button>"+
+     "<button class='add-row' data-addprodd='"+di+"'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg>Добавить продукт</button>"+
+    "</div>"+
+   "</div>"+
+  "</section></div>";
  }).join("")+manualTrip();
 }
 function manualFor(di){
@@ -572,7 +600,7 @@ function renderSostav(){
   total++;
   if(!x.s.off) kept++;
   var changed = x.s.amt != null && x.s.amt !== x.s.base;
-  var badge = (x.s.src==="manual" ? "<span class='badge-s sub'>вручную</span>" : "") + (changed ? "<span class='badge-s scaled'>изменено</span>" : "");
+  var badge = (changed ? "<span class='badge-s scaled'>изменено</span>" : "");
   var ctrl = x.s.off
    ? "<span class='qty-none'>убрано из закупки</span>"
    : "<span class='qty-inline'><input class='qty-input' data-qamt='"+x.i+"' value='"+String(x.s.amt!=null?x.s.amt:x.s.a).replace(".",",")+"' inputmode='decimal' aria-label='Количество: "+x.s.n+"'><button class='qty-unit-btn' data-qunit='"+x.i+"' aria-label='Единица измерения'>"+x.s.u+"</button></span>" +
@@ -720,7 +748,7 @@ function renderReady(){
   "<div class='ready-kv' style='border-top:0'><span>Итого на всех</span><b>"+(fact?money(fact,t.approx):"нет данных")+"</b></div>"+
   "<div class='ready-kv'><span>С каждого</span><b>"+(share?money(share,t.approx):"—")+"</b></div>"+
   names.map(function(nm){ return "<div class='ready-row'><span>"+nm+"</span><span class='ready-sub'>"+(share?money(share,t.approx):"—")+"</span></div>"; }).join("")+"</div>";
- var tabs="<div class='seg' id='rtabs' style='margin-bottom:12px'><button data-r2='summary' aria-selected='"+(S.rt==="summary")+"'>Итог</button><button data-r2='menu' aria-selected='"+(S.rt==="menu")+"'>Меню</button><button data-r2='shop' aria-selected='"+(S.rt==="shop")+"'>Закупка</button><button data-r2='shares' aria-selected='"+(S.rt==="shares")+"'>Кто сколько</button></div>";
+ var tabs="<div class='seg' id='rtabs' style='margin:14px 12px 12px'><button data-r2='summary' aria-selected='"+(S.rt==="summary")+"'>Итог</button><button data-r2='menu' aria-selected='"+(S.rt==="menu")+"'>Меню</button><button data-r2='shop' aria-selected='"+(S.rt==="shop")+"'>Закупка</button><button data-r2='shares' aria-selected='"+(S.rt==="shares")+"'>Кто сколько</button></div>";
  var body = S.rt==="menu"?menu : S.rt==="shop"?shop : S.rt==="shares"?shares : summary+actions;
  $("ready-body").innerHTML=tabs+body;
 }
@@ -913,7 +941,7 @@ function openProd(day){
    b.textContent = isDay ? ("В день "+(day==="trip"?(MP.dayIdx||0)+1:Number(day)+1)) : "На весь поход";
    b.setAttribute("aria-selected", String(isDay ? day!=="trip" : day==="trip"));
  }); }
- $("p-amt").value=""; $("p-hint").textContent="";
+ $("p-amt").value=""; $("p-hint").textContent=""; if($("p-was")) $("p-was").textContent="";
  renderPickP(); $("ov-prod").classList.add("is-open"); syncScrollLock();
  setTimeout(function(){ $("p-rec").focus(); },80);
 }
@@ -941,11 +969,15 @@ function renderManual(){
   return "<div class='manual-row'><div><div style='font-size:14px;font-weight:600'>"+m.n+"</div><div class='hint' style='padding:0'>"+m.day+"</div></div><button class='btn btn-ghost btn-sm' data-del='"+i+"'>Удалить</button></div>";
  }).join(""):"<span class='hint' style='padding:0'>Пока ничего не добавлено.</span>";
 }
-function askDelete(i){ PENDING_DEL=i; PENDING_MEAL=null; if(!S.manual[i])return; $("del-name").textContent=S.manual[i].n; $("del-ok").textContent="Убрать"; $("ov-del").classList.add("is-open"); syncScrollLock(); }
+function askDelete(i){ PENDING_DEL=i; PENDING_MEAL=null; if(!S.manual[i])return; $("del-name").textContent=S.manual[i].n; $("del-ok").textContent="Убрать";
+ if($("del-where")) $("del-where").textContent="будет убрана из списка продуктов.";
+ if($("del-tail")) $("del-tail").textContent="Вернуть можно через «Добавить продукт»."; $("ov-del").classList.add("is-open"); syncScrollLock(); }
 function askDeleteMeal(di,mi){
  var meal=DAYS[di].meals[mi]; if(!meal)return;
  PENDING_MEAL={di:di,mi:mi}; PENDING_DEL=-1;
  $("del-name").textContent=meal.recipe;
+ if($("del-where")) $("del-where").textContent="будет убрано из списка приёмов.";
+ if($("del-tail")) $("del-tail").textContent="Само блюдо останется в справочнике — вернуть можно через «Добавить блюдо».";
  $("del-ok").textContent="Убрать блюдо";
  $("ov-del").classList.add("is-open"); syncScrollLock();
 }
@@ -953,6 +985,20 @@ function askDeleteMeal(di,mi){
 renderMenu();renderSostav();renderShop();renderChecks();renderManual();setStage("menu");
 new MutationObserver(syncScrollLock).observe(document.body,{subtree:true,attributes:true,attributeFilter:["class"]});
 
+(function(){
+ var tb=document.querySelector(".topbar");
+ var sc=document.querySelector(".phone");
+ if(!tb||!sc) return;
+ var last=false; var COLLAPSE=64, EXPAND=18;
+ var raf=0;
+ function upd(){
+  var y=sc.scrollTop;
+  var on=last ? y>EXPAND : y>COLLAPSE;
+  if(on!==last){ last=on; tb.classList.toggle("is-scrolled",on); }
+ }
+ sc.addEventListener("scroll",function(){ if(raf) return; raf=requestAnimationFrame(function(){ raf=0; upd(); }); },{passive:true});
+ upd();
+})();
 document.addEventListener("click",function(ev){
  var t=ev.target; if(!t.closest)return;
  if($("btn-more").contains(t)){ $("kebab").classList.toggle("open"); return; }
@@ -1075,7 +1121,10 @@ $("m-add").addEventListener("click",function(){ if(!M.pick)return; DAYS[M.day].m
 var pt=null;
 $("p-rec").addEventListener("input",function(){ MP.shown=PAGE; clearTimeout(pt); pt=setTimeout(renderPickP,160); });
 $("p-more").addEventListener("click",function(ev){ if(!ev.target.closest("#p-showmore"))return; MP.shown+=PAGE; renderPickP(); });
-$("p-list").addEventListener("click",function(ev){ var b=ev.target.closest("[data-pickp]"); if(!b)return; MP.idx=Number(b.getAttribute("data-pickp")); renderPickP(); $("p-amt").value=""; $("p-hint").textContent=""; setTimeout(function(){ $("p-amt").focus(); },60); });
+$("p-list").addEventListener("click",function(ev){ var b=ev.target.closest("[data-pickp]"); if(!b)return; MP.idx=Number(b.getAttribute("data-pickp")); renderPickP(); $("p-amt").value=""; $("p-hint").textContent="";
+ var _pp=(PRODUCTS[MP.idx]||[""]), _nm=_pp[0]||"";
+ var _was=_nm ? (SHOP||[]).filter(function(x){ return !x.off && (x.n===_nm || x.n.indexOf(_nm)===0); })[0] : null;
+ if($("p-was")) $("p-was").textContent = (_was && _was.u===_pp[2]) ? ("· в закупке уже "+String(_was.amt!=null?_was.amt:_was.a).replace(".",",")+" "+_was.u) : ""; setTimeout(function(){ $("p-amt").focus(); },60); });
 $("p-amt").addEventListener("input",function(){ var unit=MP.idx>=0?PRODUCTS[MP.idx][2]:"кг"; var v=parseFloat(String(this.value).replace(",",".")); if(isNaN(v)){$("p-hint").textContent="";return;} var small=(unit==="кг")?"= "+(Math.round(v/1000*1000)/1000)+" кг":""; $("p-hint").textContent=small; });
 $("p-add").addEventListener("click",function(){
  if(MP.idx<0)return;
@@ -1164,7 +1213,7 @@ $("checks-list").addEventListener("input",function(ev){
  SHOP[idx].price=(!isNaN(v)&&v>0)?v:0;
  updateChecks();
 });
-$("btn-to-shop").addEventListener("click",function(){setStage("shop");});
+
 $("lock-to-shop").addEventListener("click",function(){setStage("shop");});
 $("checks-grand").addEventListener("change",function(){
  var v=parseFloat(String(this.value).replace(",","."));

@@ -18,7 +18,7 @@
 <div class="phone">
   <div class="topbar"><h1>Походы</h1><button class="icon-btn primary" id="new" aria-label="Новый поход"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <div class="searchbar"><div class="search-wrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input class="inp" id="q" placeholder="Найти поход…"></div></div>
-  <div style="padding:4px 12px 10px"><div class="seg" id="filter"><button data-f="all" aria-selected="true">Все</button><button data-f="active" aria-selected="false">В работе</button><button data-f="ready" aria-selected="false">Готовые</button><button data-f="past" aria-selected="false">Прошедшие</button></div></div>
+  <div style="padding:4px 12px 10px"><div class="seg" id="filter"><button data-f="all" aria-selected="true">Все</button><button data-f="active" aria-selected="false">Активные</button><button data-f="ready" aria-selected="false">Готовые</button><button data-f="past" aria-selected="false">Прошедшие</button></div></div>
   <div class="view" id="list"></div>
 <div class="dock">
   <a class="dock-item" href="m-trips.html"><b data-cur="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Походы</b></a>
@@ -73,7 +73,7 @@ function statusBadge(s){
  if(s==="ready") return "<span class='badge ok'>Готов к походу</span>";
  if(s==="draft") return "<span class='badge'>Запланирован</span>";
  if(s==="past") return "<span class='badge'>Завершён</span>";
- return "<span class='badge live'>В работе</span>";
+ return "<span class='badge live'>Идёт сейчас</span>";
 }
 function $(i){return document.getElementById(i);}
 function render(){
