@@ -2,6 +2,8 @@ package com.provision.repository;
 
 import com.provision.entity.MealType;
 import com.provision.entity.Recipe;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -61,6 +63,45 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
             @Param("cookMinutes") Integer cookMinutes,
             @Param("search") String search);
     
+    /**
+     * P2-1 (аудит 2026-12): постраничный каталог рецептов.
+     *
+     * <p>Почему не {@code Page} по сущности с {@code JOIN FETCH}: Hibernate пагинирует
+     * join-fetch коллекцию В ПАМЯТИ (предупреждение HHH000104), то есть вытянул бы весь
+     * каталог ради одной страницы. Поэтому страница строится двухшагово: сначала id
+     * страницы (этот запрос), затем {@link #findAllWithIngredientsByIds} — состав
+     * одним batch-запросом.</p>
+     *
+     * <p>{@code ORDER BY r.name, r.id} — тот же порядок, что у
+     * {@link #findAllWithIngredients}; {@code r.id} — тай-брейк для одинаковых
+     * названий, иначе записи «плавают» между страницами.</p>
+     */
+    @Query(value = "SELECT r.id FROM Recipe r " +
+           "WHERE r.tripId IS NULL " +
+           "AND (:mealType IS NULL OR r.mealType = :mealType) " +
+           "AND (:category IS NULL OR r.category = :category) " +
+           "AND (:cookMinutes IS NULL OR r.cookMinutes = :cookMinutes) " +
+           "AND (CAST(:search AS string) IS NULL OR (" +
+           "LOWER(r.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) ESCAPE '!' " +
+           "OR r.id IN (SELECT ri.recipe.id FROM RecipeIngredient ri " +
+           "WHERE LOWER(ri.ingredient.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) ESCAPE '!'))) " +
+           "ORDER BY r.name, r.id",
+           countQuery = "SELECT COUNT(r) FROM Recipe r " +
+           "WHERE r.tripId IS NULL " +
+           "AND (:mealType IS NULL OR r.mealType = :mealType) " +
+           "AND (:category IS NULL OR r.category = :category) " +
+           "AND (:cookMinutes IS NULL OR r.cookMinutes = :cookMinutes) " +
+           "AND (CAST(:search AS string) IS NULL OR (" +
+           "LOWER(r.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) ESCAPE '!' " +
+           "OR r.id IN (SELECT ri.recipe.id FROM RecipeIngredient ri " +
+           "WHERE LOWER(ri.ingredient.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) ESCAPE '!')))")
+    Page<Long> findCatalogIdPage(
+            @Param("mealType") MealType mealType,
+            @Param("category") String category,
+            @Param("cookMinutes") Integer cookMinutes,
+            @Param("search") String search,
+            Pageable pageable);
+
     @Query("SELECT COUNT(DISTINCT r) FROM Recipe r " +
            "WHERE r.tripId IS NULL " +
            "AND (:mealType IS NULL OR r.mealType = :mealType) " +

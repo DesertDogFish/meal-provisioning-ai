@@ -20,9 +20,16 @@ public class TripController {
     private final com.provision.service.RecipeService recipeService;
     private final com.provision.service.MealCompositionService mealCompositionService;
 
+    /**
+     * Список походов. {@code withProgress=false} — не считать прогресс карточек
+     * (P1-1 аудита 2026-12: экономит batch-запросы прогресса); по умолчанию true,
+     * чтобы существующий клиент получил прежний ответ.
+     */
     @GetMapping
-    public List<TripResponse> getUserTrips(@AuthenticationPrincipal User user) {
-        return tripService.getUserTrips(user.getId());
+    public List<TripResponse> getUserTrips(
+            @RequestParam(name = "withProgress", defaultValue = "true") boolean withProgress,
+            @AuthenticationPrincipal User user) {
+        return tripService.getUserTrips(user.getId(), withProgress);
     }
 
     @GetMapping("/{id}")

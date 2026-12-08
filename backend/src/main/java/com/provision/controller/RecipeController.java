@@ -1,5 +1,6 @@
 package com.provision.controller;
 
+import com.provision.dto.PageResponse;
 import com.provision.dto.recipe.RecipeRequest;
 import com.provision.dto.recipe.RecipeResponse;
 import com.provision.entity.MealType;
@@ -19,7 +20,12 @@ public class RecipeController {
 
     private final RecipeService recipeService;
 
-    @GetMapping("/recipes")
+    /**
+     * Легаси-контракт каталога: без параметра {@code page} — полный список (как раньше),
+     * его использует текущий фронт. Пагинация включается только явным {@code page}
+     * (см. {@link #getRecipesPage}); {@code size} без {@code page} игнорируется.
+     */
+    @GetMapping(value = "/recipes", params = "!page")
     public List<RecipeResponse> getAllRecipes(
             @RequestParam(required = false) MealType mealType,
             @RequestParam(required = false) String category,
@@ -27,6 +33,23 @@ public class RecipeController {
             @RequestParam(required = false) String search
     ) {
         return recipeService.getRecipesWithFilters(mealType, category, cookMinutes, search);
+    }
+
+    /**
+     * P2-1 (аудит 2026-12): постраничный каталог. {@code size} по умолчанию 50, cap 100.
+     * Отдельный маппинг по наличию {@code page} — чтобы не менять ответ легаси-вызова
+     * (массив вместо страницы) и не ломать текущий фронт.
+     */
+    @GetMapping(value = "/recipes", params = "page")
+    public PageResponse<RecipeResponse> getRecipesPage(
+            @RequestParam(required = false) MealType mealType,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Integer cookMinutes,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size
+    ) {
+        return recipeService.getRecipesPage(mealType, category, cookMinutes, search, page, size);
     }
 
     @GetMapping("/recipes/{id}")

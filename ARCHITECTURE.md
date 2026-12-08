@@ -625,7 +625,8 @@ ISO: `YYYY-MM-DD` (date-only) и ISO-8601 datetime; в БД `TIMESTAMP WITHOUT T
 ### Эндпоинты похода (семантика, которую обязан держать и mock)
 
 ```
-GET  /api/v1/trips                        список с полем progress (см. ниже)
+GET  /api/v1/trips                        список с полем progress (см. ниже);
+                                          ?withProgress=false — не считать progress
 PUT  /api/v1/trips/{id}                   имя/заметки/defaultPeople всегда; смена дат —
                                           ЧАСТИЧНОЕ стирание: дни вне диапазона удаляются
                                           (приёмы orphanRemoval, дневные ручные позиции CASCADE),
@@ -666,6 +667,11 @@ mock — `mockTripProgress.buildTripProgress` через клиентский `d
 `progress` заполняется ТОЛЬКО в списке, в `GET /trips/{id}` — null; сбой расчёта одного
 похода не роняет список (best effort: null). `stage` считается без отметок «взято»; клиент
 уточняет shopping → store по отметкам и считает `ready` через `utils/readiness`.
+
+`GET /trips?withProgress=false` (аудит 2026-12, P1-1): прогресс не считается вовсе — в каждом
+элементе `progress: null` (контракт ответа тот же, поле на месте). Экономит batch-запросы
+прогресса (рецепты, правки состава, цены, исключения); замер на 2 походах — 10 SQL → 6.
+По умолчанию `true`, чтобы существующий клиент получил прежний ответ.
 
 **`menuApproved` похода** (`TripResponse`, trip-workflow-redesign п.2): boolean — меню
 этапа ① утверждено владельцем. Toggle `POST /api/v1/trips/{id}/menu-approval` (owner-only;

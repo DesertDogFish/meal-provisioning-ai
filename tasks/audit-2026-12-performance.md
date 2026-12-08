@@ -1,6 +1,6 @@
 # Задача: аудит 2026-12 — производительность
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-07
 Closed:
 Источник: аудит проекта 07.12.2026 (ветка `main`, коммит `a2db49f2`), дополнительное направление «почему приложение может работать медленно».
@@ -39,6 +39,7 @@ Closed:
 - **Baseline 08.12.2026 (Testcontainers, реальный прогон):** 1 поход → **10 SQL**, 5 походов → **26 SQL**, то есть **+4 SQL на поход** уже без блюд (с блюдами добавятся fetch рецептов и ценовые запросы). Рост линейный, N+1 подтверждён.
 - **После батчинга 08.12.2026:** 1 поход → **10 SQL**, 5 походов → **10 SQL**, дельта **0**. Предзагрузка: рецепты, правки состава, оверрайды цен, ручные позиции, ценовые ряды и исключения — каждый вид одним запросом на список. Регрессию держит `TripsListQueryCountTest`. Абсолютные 10 (а не ≤5) — это auth + загрузка походов/дней/блюд сверх прогресса; главное, что рост от числа походов устранён. Полный backend-набор: 547/0/0/1.
 - **Timing 08.12.2026 (20 походов, MockMvc + Testcontainers, медиана 7 прогонов):** до — **83 мс / 87 SQL**, после — **30 мс / 11 SQL**, то есть ≈**2.8× быстрее**. На проде с сетевыми round-trip'ами выигрыш больше (76 запросов меньше), но это локальный замер, не прод.
+- **Сделано 08.12.2026 (поток dev-backend, вариант 1 решения):** `GET /trips?withProgress=false` — прогресс не считается вовсе (поле `progress` остаётся в контракте, значение `null`), по умолчанию `true` (обратная совместимость). Замер `TripsListQueryCountTest` (2 похода): `withProgress=true` → **10 SQL**, `false` → **6 SQL**. Тест `withProgressFalseSkipsProgressComputation` держит и контракт (поле на месте), и экономию.
 
 ### P1-2. Редактирование/удаление продукта: `findAll()` всех рецептов + N+1
 - `IngredientService.updateIngredient` (`:109-114`) и `deleteIngredient` (`:151-156`):
@@ -75,6 +76,7 @@ Closed:
 - Решение: добавить `page/size` (cap 100), `Page<RecipeResponse>`; сохранить фильтры на сервере; на фронте — бесконечная прокрутка/виртуализация. Для каталога до ~500 рецептов можно оставить как есть, но зафиксировать порог.
 - Приёмка: `GET /recipes?page=0&size=50` возвращает `content/totalElements`; первая страница < 500 КБ JSON.
 - **Проверено 08.12.2026:** в каталоге **321** глобальный рецепт (< порога 500 из аудита), пагинация осознанно отложена. При внедрении учесть `JOIN FETCH` коллекции: страница должна идти двухшагово (ids с фильтрами → `findAllWithIngredientsByIds`), иначе Hibernate пагинирует в памяти.
+- **Сделано 08.12.2026 (поток dev-backend):** `GET /recipes?page=&size=` отдаёт `PageResponse` (content/page/size/totalElements/totalPages/first/last — как `/admin/products` и `/sync-logs`), `size` default **50**, cap **100**, `page < 0` → 0; фильтры mealType/category/cookMinutes/search сохранены на сервере; страница двухшаговая (id страницы `findCatalogIdPage` → состав `findAllWithIngredientsByIds`), порядок `name, id`. **Без `page` — прежний массив** (легаси-контракт фронта не менялся; фронт не трогали). Замеры: **5 SQL** на страницу при size=2 и size=10 (роста нет), полная страница size=50 — **66 133 байта** (< 500 КБ). `RecipesPaginationIntegrationTest` **8/8**.
 
 ### P2-2. Индексы: `recipes(category)` и поиск
 - `RecipeRepository.findByCategory` (`:16`) и `findWithFilters` (`:63`) фильтруют по `r.category`.
@@ -217,7 +219,7 @@ Closed:
 - [x] 2. `TripService`/`TripProgressService`: убрать N×K, батч или `withProgress=false`; приёмка: ≤ 5 SQL на 20 походов. **Сделано 08.12.2026:** батч-предзагрузка на список; `TripsListQueryCountTest` 10 SQL при 1 и 5 походах (delta 0; было 26 на 5). Абсолютное ≤5 недостижимо из-за auth/загрузки походов, но зависимость от N устранена.
 - [ ] 3. `IngredientService`: заменить `recipeRepository.findAll()` на `RecipeIngredientRepository`; приёмка: 2-3 SQL на update/delete продукта.
 - [x] 4. `SyncLogService`: пагинация + cap; фронт — «показать ещё»; приёмка: ответ ≤ 200 строк, нет мегабайтных JSON. **Сделано 08.12.2026:** страницы по 50 (cap 200), UI Назад/Вперёд, mock с Page-формой.
-- [ ] 5. `GET /recipes`: пагинация + cap; фронт — бесконечная прокрутка/виртуализация; приёмка: первая страница ≤ 500 КБ.
+- [ ] 5. `GET /recipes`: пагинация + cap; фронт — бесконечная прокрутка/виртуализация; приёмка: первая страница ≤ 500 КБ. **Backend 08.12.2026:** `page/size` + cap 100 + `PageResponse`, страница size=50 = 66 КБ; легаси-массив без `page` сохранён. Остаётся фронт (прокрутка/виртуализация не делались — фронт вне объёма потока) и mock-паритет для новой ветки.
 - [ ] 6. Индексы: `idx_recipes_category` (partial), при необходимости `pg_trgm`; приёмка: `EXPLAIN` + замер.
 - [x] 7. `IngredientService.getIngredientsPaginated`: cap 200; `ProductsPage`: `size=200` + `totalElements`/пагинация; приёмка: >200 продуктов доступны. **Сделано 08.12.2026**: cap/allowlist на бэке, страница догружает все страницы по 200; тест 450 продуктов.
 - [ ] 8. Datepicker: lazy/native fallback; приёмка: чанк не в initial load, gzip-вес снижен.
@@ -263,3 +265,71 @@ Closed:
 - Initial JS gzip: до / после
 - Datepicker chunk: до / после
 - Lighthouse mobile (LCP/TBT): до / после
+
+## [BOARD] Отчёт девелопера (08.12.2026)
+
+Поток: `dev-backend` (саб-агент; доступа к канбану нет — статус и отчёт только здесь).
+Объём: P1-1 (список походов) → P2-1 (каталог рецептов). Ограничения соблюдены: контракты не
+ломались (новые режимы аддитивны), фронтенд не менялся, `provisions/design-lab/**` не тронут,
+коммитов/пушей нет.
+
+### Что сделано
+1. **P1-1, оставшийся пункт решения:** `GET /trips?withProgress=false`. Прогресс не считается
+   (нет batch-запросов прогресса: рецепты, правки состава, цены, оверрайды, исключения);
+   поле `progress` остаётся в JSON со значением `null`. По умолчанию `true` — прежний ответ
+   без изменений. Замер: 2 похода — 10 SQL → 6 SQL.
+2. **P2-1:** `GET /recipes?page=&size=` — `PageResponse`; `size` default 50 / cap 100;
+   `page < 0` → 0; фильтры mealType/category/cookMinutes/search считаются на сервере;
+   страница двухшаговая (`findCatalogIdPage` → `findAllWithIngredientsByIds`), порядок
+   `name, id`. Без `page` — прежний массив (легаси-контракт фронта).
+3. **Документация:** `backend/README.md` (оба эндпоинта), `ARCHITECTURE.md` (список эндпоинтов
+   похода + абзац про `withProgress=false`).
+
+### Проверки (команды и числа)
+Все прогоны — из `backend/`, после `set -a; . ../.env; set +a`, через `cmd.exe /c "mvn ..."`
+(Windows/git-bash). Docker был доступен — интеграционные тесты шли на Testcontainers.
+
+| Команда | Результат |
+|---|---|
+| `mvn -B -o -q compile` | OK |
+| `mvn -B -o test -DforkCount=0 -Dtest=RecipesPaginationIntegrationTest` | **8/8**, 0 fail / 0 error |
+| `mvn -B -o test -DforkCount=0 -Dtest=TripsListQueryCountTest` | **2/2** |
+| `mvn -B -o test -DforkCount=0 -Dtest=CatalogIntegrationTest` | **7/7** (регрессия легаси `GET /recipes`) |
+| `mvn -B -o test -DforkCount=0` (полный backend) | **557 run, 0 failures, 0 errors, 1 skipped**, BUILD SUCCESS |
+
+Числа из прогонов:
+- `TRIPS-QUERY-COUNT withProgress=10 withoutProgress=6` (2 похода).
+- `TripsListQueryCountTest`: рост SQL между 1 и 5 походами — в допуске ≤ 2 (тест зелёный;
+  ранее зафиксировано one=10, five=10).
+- `RECIPES-PAGE-QUERY-COUNT size=2 -> 5, size=10 -> 5` — число SQL не зависит от размера страницы.
+- `RECIPES-PAGE-BYTES size=50 -> 66133 bytes` (< 500 КБ из приёмки).
+
+### Что НЕ проверено / ограничения
+- p50/p95 времени `GET /trips` и `GET /recipes` не замерялись — только SQL-count и размер JSON;
+  прод-профиль не снимался.
+- Mock-паритет и contract-тест для новой ветки `?page=` не добавлялись: `src/api/mockServer.ts` —
+  фронтенд, объём потока запрещает его менять. Легаси-ветка без `page` не менялась, поэтому
+  существующие contract-тесты не затронуты.
+- Фронт (бесконечная прокрутка/виртуализация каталога) не делался — вне объёма потока.
+- `EXPLAIN` для `idx_recipes_category` не снимался (нужна отдельная БД-сессия; это P2-2).
+- Чужие незакоммиченные правки в рабочем дереве не трогал (в ходе работы там появились
+  изменения ~60 файлов `src/**` и `package.json` от другого потока) и `.dsh-kanban.json`.
+
+### Изменённые файлы (мои)
+- `backend/src/main/java/com/provision/service/TripService.java`
+- `backend/src/main/java/com/provision/controller/TripController.java`
+- `backend/src/main/java/com/provision/repository/RecipeRepository.java`
+- `backend/src/main/java/com/provision/service/RecipeService.java`
+- `backend/src/main/java/com/provision/controller/RecipeController.java`
+- `backend/src/test/java/com/provision/integration/RecipesPaginationIntegrationTest.java` (новый)
+- `backend/src/test/java/com/provision/integration/TripsListQueryCountTest.java`
+- `backend/README.md`, `ARCHITECTURE.md`
+- `tasks/audit-2026-12-performance.md` (этот отчёт)
+
+### Для ревью
+- Обратная совместимость: `GET /trips` без параметра и `GET /recipes` без `page` дают прежние
+  ответы — проверено тестами, включая `CatalogIntegrationTest` (фильтры легаси-ветки).
+- Два маппинга `params = "page"` / `"!page"` — сознательно: разные типы ответа (`List` vs
+  `PageResponse`) без `Object` и без ломания существующего контракта.
+- Риск/решение: `size` без `page` игнорируется (описано в javadoc и README). Если нужно
+  400 вместо игнорирования — это отдельное изменение, ломающее легаси-вызовы.

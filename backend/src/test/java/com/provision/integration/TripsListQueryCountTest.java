@@ -14,6 +14,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -70,6 +73,46 @@ class TripsListQueryCountTest {
         mockMvc.perform(get("/api/v1/trips").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
         return statistics().getPrepareStatementCount();
+    }
+
+    /**
+     * P1-1 (аудит 2026-12, п.1 решения): клиент, которому прогресс карточек не нужен,
+     * может попросить {@code withProgress=false} — прогресс не считается вовсе.
+     * Контракт ответа не меняется (поле остаётся, значение null).
+     */
+    @Test
+    @DisplayName("withProgress=false: прогресс = null и SQL-запросов меньше")
+    void withProgressFalseSkipsProgressComputation() throws Exception {
+        createTrip("Trip A");
+        createTrip("Trip B");
+
+        statistics().clear();
+        MvcResult withProgress = mockMvc.perform(get("/api/v1/trips").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        long withProgressSql = statistics().getPrepareStatementCount();
+        String bodyWith = withProgress.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(bodyWith).as("по умолчанию прогресс считается (обратная совместимость)")
+                .contains("\"progress\":{");
+
+        statistics().clear();
+        MvcResult withoutProgress = mockMvc.perform(get("/api/v1/trips")
+                        .param("withProgress", "false")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        long withoutProgressSql = statistics().getPrepareStatementCount();
+        String bodyWithout = withoutProgress.getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(bodyWithout).contains("\"progress\":null");
+        assertThat(bodyWithout).as("поле progress обязано остаться в контракте")
+                .doesNotContain("\"progress\":{");
+        System.out.println("TRIPS-QUERY-COUNT withProgress=" + withProgressSql
+                + " withoutProgress=" + withoutProgressSql);
+        assertThat(withoutProgressSql)
+                .as("без прогресса запросов должно быть меньше (было %d, стало %d)",
+                        withProgressSql, withoutProgressSql)
+                .isLessThan(withProgressSql);
     }
 
     @Test

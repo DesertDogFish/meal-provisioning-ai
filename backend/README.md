@@ -84,7 +84,7 @@ Swagger: http://localhost:8080/swagger-ui.html (dev). Health: `GET /api/v1/meta`
 - `POST /api/v1/auth/register|login|refresh|logout`, `GET /api/v1/auth/me`
 
 ### Походы (владелец)
-- `GET|POST /api/v1/trips`, `GET|PUT|DELETE /api/v1/trips/{id}` — в списке `GET /api/v1/trips` каждый элемент несёт `progress` (`TripProgressResponse`: stage/meals/checklistTotal/facts/factsTotal/totalCost/costPerPerson, cleanup-п.8 — карточки без клиентского N+1; в одиночном GET поле null; считается `TripProgressService` best-effort)
+- `GET|POST /api/v1/trips`, `GET|PUT|DELETE /api/v1/trips/{id}` — `GET /api/v1/trips?withProgress=false` не считает прогресс (поле остаётся, значение `null`; экономит batch-запросы прогресса, аудит 2026-12 P1-1), по умолчанию `true`; в списке `GET /api/v1/trips` каждый элемент несёт `progress` (`TripProgressResponse`: stage/meals/checklistTotal/facts/factsTotal/totalCost/costPerPerson, cleanup-п.8 — карточки без клиентского N+1; в одиночном GET поле null; считается `TripProgressService` best-effort)
 - `PUT /api/v1/trips/{tripId}/days/{dayId}`; `POST|PUT|DELETE .../days/{dayId}/meals[/{mealId}]`
   — `POST .../meals` создаёт **снепшот** блюда и задействованных продуктов для похода (V20)
 
@@ -102,6 +102,7 @@ Swagger: http://localhost:8080/swagger-ui.html (dev). Health: `GET /api/v1/meta`
 
 ### Каталог (все аутентифицированные — чтение; глобальные записи, `trip_id IS NULL`)
 - `GET /api/v1/recipes[/{id}]` (фильтры mealType/category/cookMinutes/search), `GET /api/v1/prices`, `GET /api/v1/product-categories`
+- `GET /api/v1/recipes?page=&size=` — постраничный каталог (аудит 2026-12 P2-1): ответ `PageResponse` (content/page/size/totalElements/totalPages/first/last, как у `/admin/products`), `size` по умолчанию 50, cap 100, `page < 0` → 0, порядок `name, id`; **без `page` — прежний массив** (легаси-контракт фронта), `size` без `page` игнорируется
 
 ### Админка (ADMIN)
 - Продукты: `GET|POST /api/v1/admin/products[/{id}]`, `GET /api/v1/admin/products/paginated`, `check-name`; алиас `/admin/ingredients`

@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -28,8 +29,16 @@ public class TripService {
     private final TripCatalogSnapshotService snapshotService;
     private final TripProgressService progressService; // cleanup-п.8: прогресс карточек списка
 
+    /**
+     * P1-1 (аудит 2026-12): список походов.
+     *
+     * <p>{@code withProgress=false} — прогресс карточек (строки этапов меню/закупки)
+     * не считается вовсе: клиенту, которому он не нужен, не нужны и batch-запросы
+     * прогресса (рецепты, правки состава, цены, исключения). Значение по умолчанию
+     * {@code true} — прежний контракт {@code GET /trips} не меняется.</p>
+     */
     @Transactional(readOnly = true)
-    public List<TripResponse> getUserTrips(Long userId) {
+    public List<TripResponse> getUserTrips(Long userId, boolean withProgress) {
         List<Trip> trips = tripRepository.findByUserId(userId);
         if (trips.isEmpty()) {
             return List.of();
@@ -49,7 +58,9 @@ public class TripService {
         // cleanup-п.8 (вариант A): прогресс карточек — на сервере, в этом же
         // запросе. P1-1 (аудит 2026-12): прогресс считается батчем на весь список,
         // а не по одному походу (O(N) запросов → O(1)).
-        var progressByTrip = progressService.computeForListBatch(trips);
+        var progressByTrip = withProgress
+                ? progressService.computeForListBatch(trips)
+                : Map.<Long, TripProgressResponse>of();
         return trips.stream()
                 .map(t -> toResponse(t, progressByTrip.get(t.getId())))
                 .toList();

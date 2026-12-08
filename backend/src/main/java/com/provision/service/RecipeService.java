@@ -1,5 +1,6 @@
 package com.provision.service;
 
+import com.provision.dto.PageResponse;
 import com.provision.dto.recipe.RecipeRequest;
 import com.provision.dto.recipe.RecipeResponse;
 import com.provision.entity.*;
@@ -8,16 +9,27 @@ import com.provision.exception.NotFoundException;
 import com.provision.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class RecipeService {
+
+    /**
+     * P2-1 (аудит 2026-12): верхняя граница страницы каталога. Аудит просил cap 100 —
+     * меньше, чем 200 у справочника продуктов: страница каталога тянет состав каждого
+     * рецепта, JSON тяжёлый.
+     */
+    public static final int MAX_PAGE_SIZE = 100;
 
     private final RecipeRepository recipeRepository;
     private final com.provision.repository.TripRepository tripRepository;
@@ -52,6 +64,52 @@ public class RecipeService {
                 com.provision.util.SearchEscape.like(search)).stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    /**
+     * P2-1 (аудит 2026-12): страница каталога рецептов.
+     *
+     * <p>Фильтры те же, что у {@link #getRecipesWithFilters}. {@code page} зажимается
+     * до ≥ 0, {@code size} — до [1, {@value #MAX_PAGE_SIZE}] (без cap {@code ?size=1000000}
+     * вытянул бы весь каталог). Запросов на страницу — 4-5 (count, id страницы, состав
+     * одним batch-запросом, пачка категорий через {@code default_batch_fetch_size});
+     * число не зависит от {@code size}, что и держит {@code RecipesPaginationIntegrationTest}.</p>
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<RecipeResponse> getRecipesPage(
+            MealType mealType,
+            String category,
+            Integer cookMinutes,
+            String search,
+            int page,
+            int size
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
+        // Пустая строка поиска — «фильтра нет», как в getRecipesWithFilters.
+        String effectiveSearch = (search == null || search.isBlank()) ? null : search;
+        String escapedSearch = com.provision.util.SearchEscape.like(effectiveSearch);
+
+        Page<Long> idPage = recipeRepository.findCatalogIdPage(
+                mealType, category, cookMinutes, escapedSearch,
+                PageRequest.of(safePage, safeSize));
+        List<Long> ids = idPage.getContent();
+        if (ids.isEmpty()) {
+            return PageResponse.of(List.of(), safePage, safeSize, idPage.getTotalElements());
+        }
+
+        Map<Long, Recipe> byId = new HashMap<>();
+        for (Recipe recipe : recipeRepository.findAllWithIngredientsByIds(ids)) {
+            byId.put(recipe.getId(), recipe);
+        }
+        List<RecipeResponse> content = new ArrayList<>(ids.size());
+        for (Long id : ids) {
+            Recipe recipe = byId.get(id);
+            if (recipe != null) { // null — рецепт удалён между двумя запросами
+                content.add(toResponse(recipe));
+            }
+        }
+        return PageResponse.of(content, safePage, safeSize, idPage.getTotalElements());
     }
 
     @Transactional(readOnly = true)
