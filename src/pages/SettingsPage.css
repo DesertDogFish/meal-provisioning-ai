@@ -125,8 +125,12 @@
 }
 @media (max-width: 767px) {
   .settings-page .set-grid { gap: 12px; margin-top: 14px; }
-  .settings-page .set-row { align-items: stretch; flex-direction: column; gap: 8px; }
-  .settings-inline { max-width: none; }
+  /* k1100: строка настройки — одна линия ~56px, как в мобильном макете. */
+  .settings-page .set-row { align-items: center; flex-direction: row; gap: 8px; min-height: 56px; padding: 10px 12px; }
+  .settings-page .set-row .set-hint { display: none; }
+  .settings-inline { max-width: 58%; flex: 0 1 auto; flex-wrap: nowrap; gap: 6px; }
+  .settings-input { height: 36px; min-height: 36px !important; }
+  .settings-inline .btn { min-height: 32px; height: 32px; padding: 0 10px; }
   .settings-page .set-seg { width: 100%; }
   .settings-page .set-seg button { flex: 1 1 0; }
   .settings-select { width: 100%; }

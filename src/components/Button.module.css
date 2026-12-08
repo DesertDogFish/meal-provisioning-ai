@@ -55,6 +55,8 @@
 .btn {
   min-height: var(--touch-target, 44px);
 }
+/* k1100: «малая» кнопка — 32px по макету (kit .btn-sm), а не 44. */
+.btn.sm { min-height: var(--btn-height-sm); height: var(--btn-height-sm); }
 
 /* Fix-7 (п.2/5): иконочная кнопка — квадрат со стороной текущей высоты,
    без текста (доступность — aria-label/title). «Создать …» — справа в шапках.

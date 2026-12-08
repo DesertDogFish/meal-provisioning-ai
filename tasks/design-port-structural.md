@@ -571,6 +571,52 @@ Closed:
 не перезапускались: последнее состояние по k1039 — lint 0/487, typecheck чисто,
 test 1661/1661, build успешно.
 
+## [BOARD] Отчёт (k1098/k1100) — 08.12.2026
+
+### k1098 — P1 «Готовка»
+Причина: **неверный тестовый id**, а не роут. В mock-данных блюда имеют id
+rec1…recN, аудит открывал /recipes/r1/cook → getRecipe 404 → «Рецепт не найден»,
+и замер снимался с пустого shell. Маршрут /recipes/:id/cook и компонент исправны.
+
+Что сделано:
+- проверено на реальном id: /recipes/rec1/cook открывается, **3 шага**,
+  h1 «Гречка с тушёнкой» 24px, контейнер 672×518, padding 24;
+- в mock-данные rec1 добавлен текст инструкций (3 шага) — иначе mock-стенд
+  всегда показывал заглушку «Рецепт не заполнен»;
+- добавлен тест маршрута: рендер /recipes/rec1/cook → getRecipe('rec1'),
+  заголовок блюда и 3 шага (src/pages/RecipeCookPage.test.tsx).
+
+### k1100 — P2-доводка
+| Пункт | Было | Стало |
+|---|---|---|
+| «Ещё» (веб) ширина | шапка/строки 640 | **1100 / 940, строки 1098 / 938** |
+| Button size=sm | 44 | **32** (интеграции: «Обновить цены», «Отключить», «Выбрать файл», «Прогрузить») |
+| Мобайл «Настройки», строка «Имя» | 114 | **57** (инпут 36, кнопка 32, nowrap) |
+| Мобайл «Поход», полоса этапов | 66 | **56** (padding-bottom 4 + safe-area) |
+| «Разбор» карточка | богатая карточка r16 | **плоский список: list r16, card r0, pad 12×16, border-bottom** |
+| Мёртвый код | — | удалены .head-actions .btn, h1 в TripActions, дубль .section-label, старый desktop-radius карточки разбора |
+
+Файлы: src/pages/MorePage.css, src/pages/SettingsPage.css,
+src/components/Button.module.css, src/components/TripActions.tsx,
+src/styles/trip-mobile-a.css, src/styles/mobile-sticky.css,
+src/styles/resolution.css, src/styles/web-shell.css,
+src/data/mockRecipesPart1.ts, тесты RecipeCookPage/TripDetailComponents.
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| npm run typecheck | **чисто** |
+| npm run lint | **1 error, 487 warnings** — ошибка в scripts/android/verify-offline.mjs ('SYNC_TIMEOUT_MS' unused), зона P1-потока, файл не трогался |
+| npm test | **208 файлов / 1662 теста — все passed** |
+| npm run build | **успешно** (1.67 s) |
+
+### Ограничения
+- Единственная lint-ошибка — вне разрешённых файлов (scripts/**), поэтому не
+  исправлялась; нужен фикс в P1-потоке.
+- В mock только rec1 получил инструкции; остальные блюда по-прежнему показывают
+  честную заглушку «Рецепт не заполнен» — это данные, не UI.
+
+
 
 
 

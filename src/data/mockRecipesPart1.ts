@@ -10,6 +10,7 @@ export const mockRecipesPart1: Recipe[] = [
       { ingredientId: 'ing14', amount: 0.1 },
       { ingredientId: 'ing12', amount: 0.01 },
     ],
+    instructions: 'Промыть гречку и обжарить 2 минуты\nДобавить тушёнку и воду, тушить 15 минут\nПосолить и дать настояться 5 минут',
     createdAt: '2024-01-01'
   },
   {

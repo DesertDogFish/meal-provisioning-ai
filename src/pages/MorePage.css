@@ -1,4 +1,4 @@
-.more-page { max-width: 640px; margin: 0 auto; }
+.more-page { max-width: 100%; margin: 0 auto; }
 
 .more-page .card-label {
   margin: 20px 4px 8px;

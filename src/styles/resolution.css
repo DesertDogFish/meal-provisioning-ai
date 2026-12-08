@@ -178,6 +178,15 @@
   overflow-wrap: anywhere;
 }
 
+/* k1100: на десктопе — плоский список в панели (resolution-web .rowitem). */
+@media (min-width: 1024px) {
+  .resolution-list { gap: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-1); overflow: hidden; }
+  .resolution-page .resolution-card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 16px; gap: 8px; background: transparent; }
+  .resolution-card:last-child { border-bottom: 0; }
+  .resolution-card__name { font-family: var(--font-body); font-size: 14px; font-weight: 600; flex: 1 1 auto; }
+  .resolution-card__badges { align-items: center; }
+}
+
 .resolution-card[data-status='DEFERRED'] {
   opacity: .82;
   border-style: dashed;

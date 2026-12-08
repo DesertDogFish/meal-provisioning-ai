@@ -64,6 +64,19 @@ describe('RecipeCookPage — экран «Готовим»', () => {
 
   afterEach(() => cleanup());
 
+  it('маршрут /recipes/rec1/cook открывает блюдо по реальному mock-id', async () => {
+    getRecipe.mockResolvedValue({
+      id: 'rec1', name: 'Гречка с тушёнкой', mealType: 'LUNCH', baseServings: 4,
+      ingredients: [], instructions: MULTILINE,
+    });
+    renderCook('/recipes/rec1/cook');
+
+    await waitFor(() => expect(screen.getByTestId('cook-title').textContent).toBe('Гречка с тушёнкой'));
+    expect(getRecipe).toHaveBeenCalledWith('rec1');
+    expect(screen.getByTestId('cook-page')).toBeTruthy();
+    expect(screen.getAllByTestId('cook-step-text')).toHaveLength(3);
+  });
+
   it('нумерует строки 1, 2, 3 автоматически', async () => {
     getRecipe.mockResolvedValue({
       id: 'r1', name: 'Гречка', mealType: 'LUNCH', baseServings: 2,

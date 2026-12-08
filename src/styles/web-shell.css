@@ -170,7 +170,6 @@
     border-color: var(--line) !important;
     background: var(--bg-1) !important;
   }
-  .section-label { margin: 20px 0 8px; }
 
   /* Продукты: панель, шапка 12/700 uppercase text-3, строки 61px. */
   .product-panel {
@@ -227,8 +226,7 @@
   .integrations-page .btn-sm { min-height: 32px; }
   .integrations-page .btn:not(.btn-sm) { min-height: 44px; }
 
-  /* Разбор: карточки 16, бейджи 24 pill (значения уже в resolution.css). */
-  .resolution-page .resolution-card { border-radius: 16px; }
+  /* Разбор: бейджи 24 pill; карточки — плоский список (resolution.css, k1100). */
   .resolution-page .resolution-badge { min-height: 24px; border-radius: var(--r-pill); }
 
   /* Печать: документ без панелей, поля 1px, шапки 12/700 uppercase. */
@@ -424,7 +422,6 @@
   .page-head h1 { margin: 0; font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.15; }
   .head-sub { margin-top: 4px; font-size: 14px; color: var(--text-2); }
   .head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .head-actions .btn { min-height: 44px; }
 
   /* Тулбар: поиск 44 + сегменты 36 (trips-web .toolbar/.search/.seg). */
   .toolbar { display: flex; align-items: center; gap: 10px; margin: 18px 0 14px; flex-wrap: wrap; }

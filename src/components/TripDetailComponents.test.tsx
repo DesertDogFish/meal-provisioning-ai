@@ -87,11 +87,8 @@ describe('TripActions — макет trip2 (решение владельца 07
     expect(screen.queryByText(/ккал/i)).toBeNull();
     expect(screen.queryByText(/2026/)).toBeNull();
     expect(screen.queryByText(/чел/)).toBeNull();
-    // десктопное название остаётся (hidden md:block); ссылки «← Походы» больше нет —
-    // назад = кнопка, список походов = пункт kebab-меню
-    const h1 = screen.getByRole('heading', { name: 'Тестовый поход' });
-    expect(h1.className).toContain('hidden');
-    expect(h1.className).toContain('md:block');
+    // k1100: заголовок на десктопе ведёт page-head; в мобильной шапке h1 нет.
+    expect(screen.queryByRole('heading', { name: 'Тестовый поход' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'К списку походов' })).toBeNull();
   });
 

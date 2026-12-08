@@ -52,9 +52,7 @@ export function TripActions({ trip }: TripActionsProps) {
         >
           <ArrowLeft size={20} aria-hidden />
         </button>
-        {/* Десктоп: название остаётся; на телефоне скрыто (ux-rules 1.1) —
-            решение владельца 04.12.2026 сохранено, 07.12 подтверждено макетом. */}
-        <h1 className="hidden md:block text-xl min-[480px]:text-2xl font-bold truncate flex-1 min-w-0" style={{ color: 'var(--text)' }}>{trip.name}</h1>
+        {/* k1100: заголовок на десктопе ведёт page-head — h1 здесь недостижим. */}
         {/* Макет trip2: kebab действий справа. Пункты, существующие в приложении:
             список походов и отчёт (печать/PDF). «Поделиться итогом» и «Добавленные
             позиции» из макета — вне подзадач 1–3 (нет экрана/контракта), отложены. */}
