@@ -15,6 +15,13 @@ html {
 }
 
 @import "./styles/fonts.css";
+
+/* k1342: как в макетах — сглаживание шрифта меняет метрику заголовков (h1 172 → 168.6). */
+html,
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
 @import "./styles/tokens-compat.css";
 @import "./styles/design-tokens.css";
 @import "./styles/brand-mark.css";
