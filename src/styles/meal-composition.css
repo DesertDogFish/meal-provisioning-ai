@@ -11,3 +11,19 @@
 .meal-comp-modal .modal-foot > span:last-child, .meal-comp-modal .modal-foot .foot-actions { display: flex; gap: 8px; }
 .meal-comp-modal .tot-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 20px; font-size: 13px; color: var(--text-2); }
 .meal-comp-modal .tot-line b { color: var(--text-1); font-weight: 600; }
+/* k1205: строки состава — .comp-row (grid: имя+бейдж | qty | действия) */
+.meal-comp-modal .meal-comp { border-collapse: collapse; width: 100%; }
+.meal-comp-modal .meal-comp thead { display: none; }
+.meal-comp-modal .comp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px minmax(0, 190px) 150px;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 8px 4px;
+  border-top: 1px solid var(--line);
+}
+.meal-comp-modal .comp-row td { padding: 0 !important; vertical-align: middle !important; }
+.meal-comp-modal .comp-row td:nth-child(2) input,
+.meal-comp-modal .comp-row .amount-input { min-height: 44px; }
+.meal-comp-modal .comp-row td:nth-child(4) .btn { height: 32px; min-height: 32px; }

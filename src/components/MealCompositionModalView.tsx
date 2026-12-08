@@ -199,7 +199,7 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                     menuActions.unshift({ label: 'Исключить', onClick: () => toggleExclude(row), icon: <Ban size={15} />, mobileOnly: true });
                   }
                   return (
-                    <tr key={ingId} data-row={ingId} style={{ borderTop: '1px solid var(--border)', opacity: excluded || fromReplaced ? 0.55 : 1 }}>
+                    <tr key={ingId} data-row={ingId} className="comp-row" style={{ opacity: excluded || fromReplaced ? 0.55 : 1 }}>
                       <td className="py-2 pr-2 align-top">
                         <span style={{ color: 'var(--text)', textDecoration: excluded ? 'line-through' : undefined }}>{row.name}</span>
                       </td>
