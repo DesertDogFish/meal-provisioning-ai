@@ -1097,3 +1097,9 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
   .meal-comp-modal .modal-foot { flex: 0 0 auto; display: flex; gap: 8px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .meal-comp-modal .modal-foot button { flex: 1; height: 44px; min-height: 44px; }
 }
+
+@media (max-width: 1023px) {
+  .meal-comp-modal { overflow-y: auto !important; overscroll-behavior: contain; }
+  .meal-comp-modal .modal-head { position: sticky; top: 0; z-index: 2; background: var(--bg-1); }
+  .meal-comp-modal .modal-foot { position: sticky; bottom: 0; z-index: 2; background: var(--bg-1); }
+}

@@ -4,6 +4,7 @@ import Modal from '../Modal';
 import { Button } from '../Button';
 import PickProductList, { type PickOption } from './PickProductList';
 import '../../styles/pick-product-modal.css';
+import '../../styles/m-sheet.css';
 
 export interface PickProductModalProps {
   rowName: string;
