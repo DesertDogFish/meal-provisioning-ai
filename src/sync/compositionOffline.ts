@@ -1,4 +1,5 @@
 import { db } from '../db/indexedDb';
+
 import { compositionOfflineEntityId } from './SyncManager';
 
 /**

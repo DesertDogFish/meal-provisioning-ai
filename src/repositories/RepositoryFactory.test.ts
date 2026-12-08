@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { networkMonitor } from '../sync/NetworkMonitor';
+
 import { OfflineProductRepository } from './OfflineProductRepository';
 import { OnlineProductRepository } from './OnlineProductRepository';
 import { getRepositories, isOfflineMode } from './RepositoryFactory';

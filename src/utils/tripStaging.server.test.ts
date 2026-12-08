@@ -78,7 +78,6 @@ vi.mock('../api/client', () => {
 
 import { api } from '../api/client';
 
-import { loadBought, setBought, refreshBoughtFromServer, flushBoughtPuts } from './tripStaging';
 // Задача offline-storage-unify: «взято» и флаги переехали в Dexie (ChecklistStore).
 import {
   forgetChecklistCache,
@@ -87,6 +86,8 @@ import {
   seedChecklistCache,
 } from '../repositories/ChecklistStore';
 import { ChecklistRepository } from '../repositories/ChecklistRepository';
+
+import { loadBought, setBought, refreshBoughtFromServer, flushBoughtPuts } from './tripStaging';
 
 const TRIP = 't1';
 const DIRTY_KEY = `trip-checklist-bought-dirty-${TRIP}`;

@@ -20,9 +20,9 @@ import { getTripEdits, type TripIngredientEdit } from '../api/tripEdits';
 import { getServerExclusions } from '../api/shoppingExclusions';
 import type { Trip, Recipe, Price } from '../types/tripDetail';
 import type { Ingredient } from '../types';
+import { cacheTripDetail, readCachedTripDetail } from '../offline/tripDetailCache';
 
 import { loadActualPrices, loadExcluded, loadBought, refreshBoughtFromServer, withSoftTimeout, BOUGHT_SYNC_SOFT_TIMEOUT_MS, type ActualPriceDraft } from './tripStaging';
-import { cacheTripDetail, readCachedTripDetail } from '../offline/tripDetailCache';
 import { categoryName } from './format';
 import { deriveTripView, type TripView, type TripViewInput } from './tripDerived';
 

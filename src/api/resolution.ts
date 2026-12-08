@@ -1,11 +1,12 @@
-import { api } from './client';
-
 import type {
   ResolutionItem,
   ResolutionReport,
   ResolutionStatus,
   ResolutionSummary,
 } from '../types/resolution';
+
+import { api } from './client';
+
 
 /**
  * Клиент экрана «Разобрать» (/resolution).

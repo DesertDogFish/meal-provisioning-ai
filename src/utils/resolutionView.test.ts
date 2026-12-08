@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest';
 
 import type { ResolutionItem, ResolutionReport } from '../types/resolution';
+
 import {
   autoLinkedItems,
   countResolution,

@@ -1,10 +1,9 @@
 import { notifyConcurrentModification } from '../api/conflictSignal';
+import { errorStatus } from '../utils/apiError';
 
 import { networkMonitor } from './NetworkMonitor';
 import { syncQueue } from './SyncQueue';
 import { getSyncSettings, subscribeSyncSettings } from './syncSettings';
-import { errorStatus } from '../utils/apiError';
-
 import { compositionSyncRoute } from './compositionOffline';
 
 /**

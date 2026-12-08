@@ -68,6 +68,8 @@ vi.mock('../api/client', () => {
   };
 });
 
+import { forgetChecklistCache, seedChecklistCache } from '../repositories/ChecklistStore';
+
 import {
   setBought,
   setActualQty,
@@ -75,7 +77,6 @@ import {
   flushBoughtPuts,
   flushActualQtyPuts,
 } from './tripStaging';
-import { forgetChecklistCache, seedChecklistCache } from '../repositories/ChecklistStore';
 
 /** Белый список: только trip-scoped закупочные эндпоинты. */
 const TRIP_SCOPED = /^\/trips\/[^/]+\/(checklist-bought|checklist-actual-qty|shopping-exclusions|price-overrides|substitutions|manual-items|ingredient-edits)(\/.*)?$/;

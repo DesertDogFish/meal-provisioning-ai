@@ -40,11 +40,12 @@ vi.mock('../api/client', () => ({
 }));
 
 import { db } from '../db/indexedDb';
-import { SyncManager, isSyncableEntityType } from './SyncManager';
-import { syncQueue } from './SyncQueue';
 import { setBought, setActualQty, flushBoughtPuts, flushActualQtyPuts } from '../utils/tripStaging';
 import { forgetChecklistCache, seedChecklistCache } from '../repositories/ChecklistStore';
 import { OfflineTripRepository } from '../repositories/OfflineTripRepository';
+
+import { syncQueue } from './SyncQueue';
+import { SyncManager, isSyncableEntityType } from './SyncManager';
 
 describe('Единственный канал записи: граница владельцев', () => {
   beforeEach(async () => {

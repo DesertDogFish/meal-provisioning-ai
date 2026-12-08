@@ -37,6 +37,7 @@ vi.mock('../api/client', () => ({
 
 import { db } from '../db/indexedDb';
 import { api } from '../api/client';
+
 import { SyncManager } from './SyncManager';
 import { syncQueue } from './SyncQueue';
 

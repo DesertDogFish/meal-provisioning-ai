@@ -206,7 +206,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (inflight.current === p) inflight.current = null;
     });
     return p;
-  }, []);
+  }, [verifySessionInBackground]);
 
   useEffect(() => { void load(); }, [load]);
 

@@ -72,6 +72,10 @@ vi.mock('../api/client', () => {
 
 import { api } from '../api/client';
 
+// Задача offline-storage-unify: кэш факта живёт в ChecklistStore, не в localStorage.
+import { forgetChecklistCache, hydrateChecklist, hydrateDirtyFlags, seedChecklistCache } from '../repositories/ChecklistStore';
+import { ChecklistRepository } from '../repositories/ChecklistRepository';
+
 import {
   loadActualQty,
   setActualQty,
@@ -80,9 +84,6 @@ import {
   flushPendingStageWrites,
   forgetTripActualQtySyncState,
 } from './tripStaging';
-// Задача offline-storage-unify: кэш факта живёт в ChecklistStore, не в localStorage.
-import { forgetChecklistCache, hydrateChecklist, hydrateDirtyFlags, seedChecklistCache } from '../repositories/ChecklistStore';
-import { ChecklistRepository } from '../repositories/ChecklistRepository';
 
 /**
  * После переезда «не дослано» — это Dexie (ChecklistRepository), а не ключ

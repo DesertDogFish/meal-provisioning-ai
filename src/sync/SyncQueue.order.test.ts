@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 
 import { db } from '../db/indexedDb';
+
 import { SyncQueue } from './SyncQueue';
 
 /**

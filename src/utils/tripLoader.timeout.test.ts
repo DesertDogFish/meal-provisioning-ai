@@ -53,9 +53,10 @@ vi.mock('../api/tripEdits', () => ({ getTripEdits: vi.fn(async () => []) }));
 vi.mock('../api/tripManualItems', () => ({ getManualItems: vi.fn(async () => []) }));
 vi.mock('../api/shoppingExclusions', () => ({ getServerExclusions: vi.fn(async () => []) }));
 
+import { cacheTripDetail, readCachedTripDetail } from '../offline/tripDetailCache';
+
 import { loadTripBundle, TRIP_LOAD_TIMEOUT_MS } from './tripLoader';
 import { withSoftTimeout } from './tripStaging';
-import { cacheTripDetail, readCachedTripDetail } from '../offline/tripDetailCache';
 
 const cachedBundle = () => ({
   trip: tripFixture, recipes: [], tripRecipes: [], prices: pricesFixture,

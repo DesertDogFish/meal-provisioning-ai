@@ -1,5 +1,6 @@
-import { ChecklistRepository } from './ChecklistRepository';
 import type { ChecklistActual } from '../utils/tripStaging';
+
+import { ChecklistRepository } from './ChecklistRepository';
 
 /**
  * Задача offline-storage-unify (tasks/offline-storage-unify.md), подзадача 7.

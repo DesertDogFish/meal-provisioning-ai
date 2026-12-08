@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
-
 import Dexie from 'dexie';
 
 import { db } from '../db/indexedDb';
+
 import { ChecklistRepository } from './ChecklistRepository';
 
 /**

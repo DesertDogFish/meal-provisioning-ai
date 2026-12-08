@@ -69,7 +69,7 @@ for (const vp of VIEWPORTS) {
         overflowing: overflowing.slice(0, 5),
       };
     });
-    console.log(`[${vp.name}] scrollWidth=${scroll.scrollWidth} clientWidth=${scroll.clientWidth} body=${scroll.bodyScrollWidth} widest=${scroll.widest.sel}:${scroll.widest.w}px overflowing=${JSON.stringify(scroll.overflowing)}`);
+    console.warn(`[${vp.name}] scrollWidth=${scroll.scrollWidth} clientWidth=${scroll.clientWidth} body=${scroll.bodyScrollWidth} widest=${scroll.widest.sel}:${scroll.widest.w}px overflowing=${JSON.stringify(scroll.overflowing)}`);
     expect(scroll.scrollWidth, 'страница не шире вьюпорта').toBeLessThanOrEqual(scroll.clientWidth + 1);
     expect(scroll.overflowing, 'ни один элемент экрана не вылезает за правый край').toEqual([]);
 
@@ -91,7 +91,7 @@ for (const vp of VIEWPORTS) {
       return out;
     });
     const tooSmall = buttons.filter((b) => b.w < 44 || b.h < 44);
-    console.log(`[${vp.name}] buttons=${buttons.length} smallest=${JSON.stringify(buttons.sort((a, b) => a.h - b.h)[0])} tooSmall=${JSON.stringify(tooSmall)}`);
+    console.warn(`[${vp.name}] buttons=${buttons.length} smallest=${JSON.stringify(buttons.sort((a, b) => a.h - b.h)[0])} tooSmall=${JSON.stringify(tooSmall)}`);
     expect(tooSmall, 'все кнопки экрана ≥44×44').toEqual([]);
 
     // --- 3. тексты не обрезаны посреди слова
@@ -109,7 +109,7 @@ for (const vp of VIEWPORTS) {
       });
       return out;
     });
-    console.log(`[${vp.name}] clipped=${JSON.stringify(clipped)}`);
+    console.warn(`[${vp.name}] clipped=${JSON.stringify(clipped)}`);
     expect(clipped, 'тексты не обрезаны посреди слова').toEqual([]);
 
     // --- 4. карточки в одну колонку на 390
@@ -120,7 +120,7 @@ for (const vp of VIEWPORTS) {
         const lefts = new Set(cards.map((c) => Math.round(c.getBoundingClientRect().left)));
         return lefts.size;
       });
-      console.log(`[${vp.name}] cardColumns=${cols}`);
+      console.warn(`[${vp.name}] cardColumns=${cols}`);
       expect(cols, 'на телефоне карточки в одну колонку').toBe(1);
     }
   });

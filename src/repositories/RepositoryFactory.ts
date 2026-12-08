@@ -5,9 +5,9 @@ import { OfflineRecipeRepository } from '../repositories/OfflineRecipeRepository
 import { OnlineRecipeRepository } from '../repositories/OnlineRecipeRepository';
 import { OfflineTripRepository } from '../repositories/OfflineTripRepository';
 import { OnlineTripRepository } from '../repositories/OnlineTripRepository';
+import type { LocalProduct, LocalRecipe, LocalTrip } from '../db/schema';
 
 import type { IRepository } from './IRepository';
-import type { LocalProduct, LocalRecipe, LocalTrip } from '../db/schema';
 
 /**
  * Задача offline-first-mobile, подзадача 4: выбор online/offline РЕАКТИВНЫЙ.

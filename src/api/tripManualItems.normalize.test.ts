@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 
-import { normalizeManualItem } from './tripManualItems';
 import { manualForDay, manualForTrip } from '../utils/manualItems';
+
+import { normalizeManualItem } from './tripManualItems';
 
 /**
  * C4 (#7): «Продукты к дню: после добавления продукта его сразу не видно в модале,
