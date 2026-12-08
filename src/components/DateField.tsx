@@ -26,8 +26,10 @@ export default function DateField({ id, label, value, onChange, ariaLabel }: Dat
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
   }, [open]);
 
   const commitText = (raw: string) => {
@@ -41,6 +43,7 @@ export default function DateField({ id, label, value, onChange, ariaLabel }: Dat
   const days = new Date(y, m + 1, 0).getDate();
   const cells = Array.from({ length: shift + days }, (_, i) => (i < shift ? null : i - shift + 1));
   const selected = value ? isoToDate(value) : null;
+  const today = new Date();
 
   return (
     <div className="field" ref={root}>
@@ -62,7 +65,7 @@ export default function DateField({ id, label, value, onChange, ariaLabel }: Dat
           <div className="cal-grid">
             {['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map(d => <span key={d} className="cal-dow">{d}</span>)}
             {cells.map((d, i) => d === null ? <span key={`e${i}`} /> : (
-              <button key={d} type="button" className={`cal-day${selected && selected.getDate() === d && selected.getMonth() === m && selected.getFullYear() === y ? ' is-selected' : ''}`}
+              <button key={d} type="button" title={today.getDate() === d && today.getMonth() === m && today.getFullYear() === y ? 'Сегодня' : undefined} className={`cal-day${selected && selected.getDate() === d && selected.getMonth() === m && selected.getFullYear() === y ? ' is-selected' : ''}${today.getDate() === d && today.getMonth() === m && today.getFullYear() === y ? ' is-today' : ''}`}
                 onClick={() => { onChange(toIso(y, m, d)); setOpen(false); }}>{d}</button>
             ))}
           </div>

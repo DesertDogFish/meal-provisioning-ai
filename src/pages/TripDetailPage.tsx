@@ -48,6 +48,7 @@ import { KebabMenu } from '../components/KebabMenu';
 import { globalCatalogRecipeId } from '../utils/recipeRef'; // navigation-п.2: CTA «Далее»
 import { Button } from '../components/Button';
 import { useToast } from '../components/ToastProvider';
+import { api } from '../api/client';
 import { manualForDay, manualForTrip } from '../utils/manualItems'; // U40
 import { formatAmount } from '../utils/calculations';
 
@@ -149,8 +150,10 @@ export default function TripDetailPage() {
                 label="Ещё"
                 testId="trip-page-kebab"
                 items={[
-                  { id: 'trips', label: 'К списку походов', testId: 'trip-page-kebab-trips', onSelect: () => navigate('/trips') },
-                  { id: 'report', label: 'Отчёт по походу', testId: 'trip-page-kebab-report', onSelect: () => setActiveTab('ready') },
+                  { id: 'edit', label: 'Редактировать поход', testId: 'trip-page-kebab-edit', onSelect: () => navigate('/trips') },
+                  { id: 'share', label: 'Поделиться', testId: 'trip-page-kebab-share', onSelect: () => { void shareTripSummary(); } },
+                  { id: 'pdf', label: 'Скачать PDF', testId: 'trip-page-kebab-pdf', onSelect: () => window.open(`/trips/${trip.id}/print`, '_blank') },
+                  { id: 'delete', label: 'Удалить', danger: true, testId: 'trip-page-kebab-delete', onSelect: () => { if (window.confirm('Удалить поход?')) void api.del(`/trips/${trip.id}`).then(() => navigate('/trips')); } },
                 ]}
               />
             </div>
