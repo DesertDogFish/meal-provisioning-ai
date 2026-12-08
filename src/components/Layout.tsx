@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { ChevronUp, ListChecks, LogOut, Mountain, Package, RefreshCw, UtensilsCrossed } from 'lucide-react';
+import { ChevronUp, ListChecks, LogOut, Mountain, Package, RefreshCw, Settings, UtensilsCrossed } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 
 import { onOpenAppDrawer } from '../ui/drawerBus'; // подзадача 9: фон не скроллится под открытым drawer
@@ -145,6 +145,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const navItems = [
     { to: '/trips', label: 'Походы', icon: <Mountain size={20} /> },
     { to: '/recipes', label: 'Блюда', icon: <UtensilsCrossed size={20} /> },
+    { to: '/settings', label: 'Настройки', icon: <Settings size={20} /> },
     // U35 (список 26.10): «Ошибки (демо)» скрыты из навигации (роут редиректит)
     ...(isAdmin ? [
       { to: '/products', label: 'Продукты', icon: <Package size={20} /> },

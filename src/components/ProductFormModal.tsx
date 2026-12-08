@@ -6,6 +6,7 @@ import type { ProductNameCheck } from '../api/productTypes';
 import type { UnitOfMeasure, ProductCategory } from '../types';
 import { humanizeUnit } from '../utils/text';
 import { errorDetail, toApiError } from '../utils/apiError';
+import { getDefaultUnit } from '../utils/preferences';
 
 import { useToast } from './ToastProvider';
 import Modal from './Modal';
@@ -130,7 +131,7 @@ export default function ProductFormModal(props: ProductFormModalProps) {
 
   const [formName, setFormName] = useState(editing?.name ?? '');
   const [formCategory, setFormCategory] = useState<string>(editing?.categoryId != null ? String(editing.categoryId) : '');
-  const [formUnit, setFormUnit] = useState<UnitOfMeasure>(editing?.unit ?? 'KG');
+  const [formUnit, setFormUnit] = useState<UnitOfMeasure>(editing?.unit ?? getDefaultUnit());
   const [formPackSize, setFormPackSize] = useState<number | null>(editing?.packSize ?? null);
   const [formRoundToPacks, setFormRoundToPacks] = useState<boolean>(editing?.roundToPacks ?? false);
   const [formCalories, setFormCalories] = useState<number | null>(editing?.kcalPer100g ?? null);
@@ -158,7 +159,7 @@ export default function ProductFormModal(props: ProductFormModalProps) {
     lastEditingId.current = editing?.id;
     setFormName(editing?.name ?? '');
     setFormCategory(editing?.categoryId != null ? String(editing.categoryId) : '');
-    setFormUnit(editing?.unit ?? 'KG');
+    setFormUnit(editing?.unit ?? getDefaultUnit());
     setFormPackSize(editing?.packSize ?? null);
     setFormRoundToPacks(editing?.roundToPacks ?? false);
     setFormCalories(editing?.kcalPer100g ?? null);

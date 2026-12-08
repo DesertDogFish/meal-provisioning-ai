@@ -37,6 +37,8 @@ const ProductsPage = lazy(() => import('./pages/ProductsPage'));
 const DesignSystemPage = lazy(() => import('./pages/DesignSystemPage'));
 // 05.12.2026: «Разобрать» — сведение незнакомых названий ингредиентов к продуктам.
 const ResolutionPage = lazy(() => import('./pages/ResolutionPage'));
+// k864: экран «Настройки» — профиль, тема, единицы, офлайн.
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 
 /**
  * Фикс 04.12.2026 (карточка «каталог не синхронизируется»): первичная загрузка
@@ -195,6 +197,11 @@ function App() {
           } />
           {/* cleanup-п.3: журнал синков — таб раздела «Интеграции»; роут
               редиректит с сохранением deep-link (?tab=logs из тостов/доков). */}
+          <Route path="/settings" element={
+            <ProtectedRoute>
+              <Layout><SettingsPage /></Layout>
+            </ProtectedRoute>
+          } />
           <Route path="/sync-logs" element={<Navigate to="/integrations?tab=logs" replace />} />
           {/* U35 (список 26.10): страница «Ошибки (демо)» скрыта; cleanup-п.1
               (31.10.2026): мёртвый ErrorsDemoPage.tsx удалён, редирект оставлен. */}
