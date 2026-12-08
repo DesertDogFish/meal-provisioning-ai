@@ -72,6 +72,7 @@ provisions/        дизайн-система (design-pack) и макеты (de
 | Сценарий | Файл |
 |---|---|
 | Любая работа: карточка → разработка → ревью → закрытие | `skills/kanban-workflow.md` |
+| Проверить экран на паритет с макетом | `skills/design-parity.md` |
 | Новая задача / идея «на потом» | `skills/create-task.md` |
 | Чинить баг | `skills/fix-bug.md` |
 | Запустить тесты / проверки | `skills/testing.md` |
