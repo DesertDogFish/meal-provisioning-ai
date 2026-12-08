@@ -913,3 +913,7 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .m-trip .meal .meal-type { font-size: 12px; font-weight: 600; color: var(--text-3); }
 .m-trip .meal .meal-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-trip .m-topbar .ico { padding: 1px 6px; }
+
+.m-trip .m-topbar { min-height: 113px; box-sizing: border-box; padding-top: calc(8px + max(48px, env(safe-area-inset-top, 0px))); padding-bottom: 10px; }
+.m-trip .day-label { height: 18px; min-height: 18px; padding: 0; margin: 16px 0 8px; line-height: 18px; align-items: center; white-space: nowrap; }
+.m-trip .day-label > span { overflow: hidden; text-overflow: ellipsis; }

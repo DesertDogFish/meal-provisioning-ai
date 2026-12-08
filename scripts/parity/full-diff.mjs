@@ -25,6 +25,7 @@ const SCREENS = {
   'm-trips': { mock: 'm-trips.html', route: '/trips', width: 390, auth: true },
   'trip-menu': { mock: 'trip-web.html', route: '/trips/:id?stage=menu', width: 1440, auth: true },
   'm-trip-menu': { mock: 'trip2.html', route: '/trips/:id?stage=menu', width: 390, auth: true },
+  'm-trip-sostav': { mock: 'trip2.html', route: '/trips/:id?stage=shopping', stage: 'sostav', width: 390, auth: true },
   'trip-checks': { mock: 'trip-web.html', route: '/trips/:id?stage=checks', stage: 'checks', width: 1440, auth: true },
   'trip-itog': { mock: 'trip-web.html', route: '/trips/:id?stage=ready', stage: 'ready', width: 1440, auth: true },
   products: { mock: 'products-web.html', route: '/products', width: 1440, auth: true },
@@ -139,7 +140,7 @@ try {
   const page = await ctx.newPage();
   const mockUrl = pathToFileURL(path.resolve('provisions/design-lab', cfg.mock)).href;
   await page.goto(mockUrl, { waitUntil: 'domcontentloaded' });
-  if (cfg.stage) { await page.evaluate((st) => { const b = document.querySelector('#stages [data-st="' + st + '"]'); if (b) b.click(); }, cfg.stage); await page.waitForTimeout(300); }
+  if (cfg.stage) { await page.evaluate((st) => { const b = document.querySelector('#stages [data-st="' + st + '"]') || document.querySelector('#dock [data-stage="' + st + '"]'); if (b) b.click(); }, cfg.stage); await page.waitForTimeout(300); }
   await page.waitForTimeout(600);
   const mock = await collect(page);
 
