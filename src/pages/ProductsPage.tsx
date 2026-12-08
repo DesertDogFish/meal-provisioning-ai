@@ -5,7 +5,8 @@ import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7)
 import { ProductTable, type ProductRow } from '../components/ProductTable';
 import { ProductFormModal } from '../components/ProductFormModal';
-import PageHero from '../components/PageHero'; // BUG-002: hero-шапка страницы
+import PageHero from '../components/PageHero';
+import { useIsMobile } from '../components/FilterSheet'; // BUG-002: hero-шапка страницы
 import CustomMultiSelect from '../components/CustomMultiSelect';
 import CustomSelect from '../components/CustomSelect';
 import FilterSheet from '../components/FilterSheet';
@@ -134,6 +135,7 @@ function categoriesFromProducts(list: ProductRow[]): ProductCategory[] {
 }
 
 export default function ProductsPage() {
+  const isMobile = useIsMobile();
   const { showError, showSuccess } = useToast();
   const { confirm, dialog: confirmDialog } = useConfirm(); // Fix-6 (п.7)
   const [products, setProducts] = useState<Product[]>([]);
@@ -287,14 +289,24 @@ export default function ProductsPage() {
     <div className="space-y-6">
       {/* Header — BUG-002 (tasks/bugs-page-headers.md): PageHero с арт-слоем;
           Fix-7 (п.5): кнопка создания справа, иконочная; aria-label сохранён (E2E-03/04/05) */}
-      <PageHero
-        title="Продукты"
-        subtitle={<>{products.length} {productsWord(products.length)} · {categories.length} {categoriesWord(categories.length)}</>}
-        right={(
-          <Button variant="primary" iconOnly onClick={() => { setEditingProduct(null); setShowModal(true); }}
-                  aria-label="Добавить продукт" title="Добавить продукт" icon={<Plus size={18} />} />
-        )}
-      />
+      {isMobile ? (
+        <div className="m-trips-head" data-testid="m-products-head">
+          <div className="m-topbar">
+            <h1>Продукты</h1>
+            <button type="button" className="icon-btn primary" aria-label="Добавить продукт" onClick={() => { setEditingProduct(null); setShowModal(true); }}><Plus size={18} aria-hidden /></button>
+          </div>
+          <div className="m-subtitle">{products.length} {productsWord(products.length)} · {categories.length} {categoriesWord(categories.length)}</div>
+        </div>
+      ) : (
+        <PageHero
+          title="Продукты"
+          subtitle={<>{products.length} {productsWord(products.length)} · {categories.length} {categoriesWord(categories.length)}</>}
+          right={(
+            <Button variant="primary" iconOnly onClick={() => { setEditingProduct(null); setShowModal(true); }}
+                    aria-label="Добавить продукт" title="Добавить продукт" icon={<Plus size={18} />} />
+          )}
+        />
+      )}
 
       {/* Toolbar */}
       <div className="filters-row flex gap-3 items-center flex-wrap">

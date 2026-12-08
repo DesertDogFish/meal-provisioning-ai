@@ -39,12 +39,12 @@ export interface TripMealCardProps {
 
 export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onViewRecipe }: TripMealCardProps) {
   return (
-    <div className="meal-row px-4 py-3 pl-12">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${mealTypeColors[meal.mealType]}`}>
-            {mealTypeLabels[meal.mealType]}
-          </span>
+    <div className="meal meal-row">
+      <span className={`meal-type ${mealTypeColors[meal.mealType]}`}>
+        {mealTypeLabels[meal.mealType]}
+      </span>
+      <div className="meal-body flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           {/* navigation-п.5: название блюда открывает рецепт (все роли, 1 тап) */}
           {onViewRecipe && meal.recipeId ? (
             <button
@@ -62,7 +62,8 @@ export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onVi
           )}
           <span className="text-xs" style={{ color: 'var(--muted)' }}>({meal.servings} {servingsWord(meal.servings)})</span>
         </div>
-        <div className="flex items-center gap-1">
+      </div>
+        <div className="meal-actions flex items-center gap-1">
           {/* FORM-meal-composition-spec §2.2: кнопка-иконка «Состав» на карточке приёма → Модалка B.
               bugs-app-ui п.5: иконки действий — .icon-action (рыжие), без инлайновых JS-ховеров */}
           <button
@@ -83,7 +84,6 @@ export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onVi
             <Trash2 size={14} />
           </button>
         </div>
-      </div>
       {/* bugs-trip-menu-stage п.5: на узком экране чипы состава — «простыня»;
           скрыты до md (состав и так виден тапом на блюдо — RecipeViewSheet) */}
       <div className="hidden md:flex flex-wrap gap-2 mt-2">

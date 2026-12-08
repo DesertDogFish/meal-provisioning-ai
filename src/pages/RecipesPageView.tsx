@@ -10,6 +10,7 @@ import CustomSelect from '../components/CustomSelect'; // Fix-5 (п.19): «Вс�
 import { api } from '../api/client';
 import Modal from '../components/Modal';
 import PageHero from '../components/PageHero'; // BUG-002: hero-шапка страницы
+import { useIsMobile } from '../components/FilterSheet';
 import RecipeEditorModal from '../components/RecipeEditorModal';
 import RecipeUrlImportModal from '../components/RecipeUrlImportModal';
 import { RecipeThumbnail } from '../components/RecipeThumbnail';
@@ -69,6 +70,7 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
     confirmDialog,
     isAdmin,
   } = vm;
+  const isMobile = useIsMobile();
   const [importOpen, setImportOpen] = useState(false);
   if (loading) {
     return (
@@ -98,20 +100,44 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
       {/* Fix-7 (п.5) + BUG-001/BUG-002 (tasks/bugs-page-headers.md): шапка — PageHero:
           h1 «Блюда», НИЖЕ строкой счётчики (паттерн «Продукты»), кнопка создания
           справа; блок отделён фоновым арт-слоем */}
-      <PageHero
-        title="Блюда"
-        subtitle={<>{recipes.length} {dishesWord(recipes.length)} · {categories.length} {categoriesWord(categories.length)}</>}
-        right={isAdmin ? (
-          <div className="flex items-center gap-2">
-            <Button variant="soft" iconOnly onClick={() => setImportOpen(true)}
-                    aria-label="Импорт по ссылке" title="Импорт по ссылке"
-                    icon={<Link2 size={18} />} data-testid="recipe-import-open" />
-            <Button variant="primary" iconOnly onClick={openCreate}
-                    aria-label="Создать блюдо" title="Создать блюдо"
-                    icon={<Plus size={18} />} />
+      {isMobile ? (
+        <div className="m-trips-head" data-testid="m-recipes-head">
+          <div className="m-topbar">
+            <h1>Блюда</h1>
+            {isAdmin ? (
+              <div className="flex gap-1">
+                <button type="button" className="m-icon-btn" aria-label="Импорт по ссылке" onClick={() => setImportOpen(true)}><Link2 size={18} aria-hidden /></button>
+                <button type="button" className="icon-btn primary" aria-label="Создать блюдо" onClick={openCreate}><Plus size={18} aria-hidden /></button>
+              </div>
+            ) : null}
           </div>
-        ) : undefined}
-      />
+          <div className="m-subtitle">{recipes.length} {dishesWord(recipes.length)} · {categories.length} {categoriesWord(categories.length)}</div>
+        </div>
+      ) : (
+        <PageHero
+          title="Блюда"
+          subtitle={<>{recipes.length} {dishesWord(recipes.length)} · {categories.length} {categoriesWord(categories.length)}</>}
+          right={isAdmin ? (
+            <div className="flex items-center gap-2">
+              <Button variant="soft" iconOnly onClick={() => setImportOpen(true)}
+                      aria-label="Импорт по ссылке" title="Импорт по ссылке"
+                      icon={<Link2 size={18} />} data-testid="recipe-import-open" />
+              <Button variant="primary" iconOnly onClick={openCreate}
+                      aria-label="Создать блюдо" title="Создать блюдо"
+                      icon={<Plus size={18} />} />
+            </div>
+          ) : undefined}
+        />
+      )}
+
+      {isMobile && categories.length > 0 && (
+        <div className="m-cat-row" role="group" aria-label="Категории блюд" data-testid="m-recipes-cats">
+          <button type="button" className={filterCategory === '' ? 'active' : ''} onClick={() => setFilterCategory('')}>Все</button>
+          {categories.map((cat) => (
+            <button key={cat.id} type="button" className={filterCategory === String(cat.id) ? 'active' : ''} onClick={() => setFilterCategory(String(cat.id))}>{humanizeCategory(cat.name).toLowerCase()}</button>
+          ))}
+        </div>
+      )}
 
       {/* Фильтры. Plan plans/2026-10-30-mobile-workflow-ux.md (подзадача 10):
           на мобильном строка фильтров = поиск + кнопка «Фильтры (N)», все
@@ -120,7 +146,7 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
         background: 'linear-gradient(var(--bg) 75%, transparent)'
       }}>
         <div className="flex flex-wrap gap-3 items-center">
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative flex-1 min-w-[200px] m-search-wrap">
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--muted)' }} />
             <input
               type="text"

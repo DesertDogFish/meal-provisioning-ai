@@ -79,21 +79,21 @@ export function TripDaysList(props: TripDaysListProps) {
         };
 
         return (
-          <div key={tripDay.id} className="rounded-xl overflow-hidden" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+          <div key={tripDay.id} className="dayblock rounded-xl overflow-hidden" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
             {/* Шапка дня (макет .day): номер, «День N», дата, чип «N чел», «+» */}
             <div
-              className="trip-day__head"
+              className="day trip-day__head"
               data-testid={`day-header-${tripDay.id}`}
               onClick={() => onToggleDay(tripDay.id)}
             >
-              <div className="trip-day__meta">
+              <div className="day-meta trip-day__meta">
                 {isExpanded
                   ? <ChevronDown size={18} aria-hidden style={{ color: 'var(--muted)' }} />
                   : <ChevronRight size={18} aria-hidden style={{ color: 'var(--muted)' }} />}
-                <span className="trip-day__num" aria-hidden="true">{dayNum}</span>
+                <span className="day-num trip-day__num" aria-hidden="true">{dayNum}</span>
                 <div className="min-w-0">
-                  <p className="trip-day__name">День {dayNum}</p>
-                  <p className="trip-day__date">
+                  <p className="day-name trip-day__name">День {dayNum}</p>
+                  <p className="day-date trip-day__date">
                     {new Date(day.dayDate).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' })}
                   </p>
                 </div>
