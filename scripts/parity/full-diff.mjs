@@ -50,6 +50,15 @@ const collect = (page) => page.evaluate((sel) => {
     const cs = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
   };
+  // k1342: ширина текста по canvas — чтобы отличить «блок тянется родителем» от вёрстки.
+  const measure = (text, cs) => {
+    if (!text) return null;
+    try {
+      const cv = document.createElement('canvas').getContext('2d');
+      cv.font = (cs.fontStyle || 'normal') + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+      return +cv.measureText(text).width.toFixed(2);
+    } catch { return null; }
+  };
   return [...document.querySelectorAll(sel)].filter(vis).map((el, idx) => {
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
@@ -68,6 +77,7 @@ const collect = (page) => page.evaluate((sel) => {
       padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].join(' '),
       font: cs.fontSize + '/' + cs.fontWeight,
       ls: cs.letterSpacing,
+      tw: measure(norm(el.textContent), cs),
       color: cs.color, bg: cs.backgroundColor, border: cs.borderTopColor, bgImage: cs.backgroundImage !== 'none',
     };
   });
@@ -190,7 +200,10 @@ try {
     // это метрика рендера шрифта, а не вёрстка (h1 «Блюда» 131 vs 132.5).
     const sameFont = m.font === a.font && (m.ls || 'normal') === (a.ls || 'normal');
     const wDiff = Math.abs(m.w - a.w);
-    if (wDiff > TOL && !(sameFont && wDiff <= 2)) diffs.push(`w ${m.w}→${a.w}`);
+    // text-block: одинаковый текст и canvas-метрика (±0.5px), а блок шире — ширину тянет
+    // соседний текст (head-sub), это данные, а не вёрстка.
+    const sameText = m.tw != null && a.tw != null && Math.abs(m.tw - a.tw) <= 0.5;
+    if (wDiff > TOL && !(sameFont && wDiff <= 2) && !(sameFont && sameText)) diffs.push(`w ${m.w}→${a.w}`);
     if (Math.abs(m.h - a.h) > TOL) diffs.push(`h ${m.h}→${a.h}`);
     if (px(m.radius) != null && px(a.radius) != null && Math.abs(px(m.radius) - px(a.radius)) > TOL) diffs.push(`r ${m.radius}→${a.radius}`);
     if (paddingDiff(m.padding, a.padding) > TOL) diffs.push(`pad ${m.padding}→${a.padding}`);
