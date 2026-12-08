@@ -6,11 +6,13 @@ import PageLoader from '../components/PageLoader';
 import { Button } from '../components/Button';
 import { useIsMobile } from '../components/FilterSheet';
 
-import RecipesMobileView from './RecipesMobileView';
+import RecipesMobile from './mobile/RecipesMobile';
 import RecipesWebView from './RecipesWebView';
 import { useRecipesPage } from './useRecipesPage';
 
 /** k1185: тонкий контейнер «Блюд» — хуки + веб/мобильная презентация + модалки. */
+export type RecipesPageVm = ReturnType<typeof useRecipesPage>;
+
 export default function RecipesPage() {
   const vm = useRecipesPage();
   const isMobile = useIsMobile();
@@ -43,8 +45,6 @@ export default function RecipesPage() {
     );
   }
 
-  if (isMobile) return <RecipesMobileView vm={vm} />;
-
   const webRecipes = vm.filtered as unknown as Parameters<typeof RecipesWebView>[0]['recipes'];
   const selected = vm.selected as unknown as Parameters<typeof RecipeDetailsModal>[0]['recipe'];
   const menuRecipe = vm.menuSheet as unknown as Parameters<typeof RecipeToMenuSheet>[0]['recipe'];
@@ -54,7 +54,7 @@ export default function RecipesPage() {
 
   return (
     <div className="space-y-6">
-      <RecipesWebView
+      {isMobile ? <RecipesMobile vm={vm} /> : <RecipesWebView
         recipes={webRecipes}
         categories={vm.categories}
         query={vm.search}
@@ -64,7 +64,7 @@ export default function RecipesPage() {
         onReset={vm.resetFilters}
         onOpen={(id) => vm.setSelectedRecipe(id)}
         onCreate={vm.openCreate}
-      />
+      />}
       {vm.selected && (
         <RecipeDetailsModal recipe={selected} isAdmin={vm.isAdmin}
           onClose={() => vm.setSelectedRecipe(null)} onEdit={vm.openEdit} onDelete={vm.handleDelete} />
