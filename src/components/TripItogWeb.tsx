@@ -4,6 +4,7 @@ import type { Trip } from '../types/tripDetail';
 import type { TripView } from '../utils/tripDerived';
 import { formatRub } from '../utils/format';
 import { formatAmount } from '../utils/calculations';
+import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
 
 type Tab = 'summary' | 'menu' | 'shop' | 'shares';
@@ -18,18 +19,20 @@ export interface TripItogWebProps {
 export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps) {
   const [tab, setTab] = useState<Tab>('summary');
   const people = Math.max(1, Math.round(view.realPeople));
+  const peopleWord = pluralize(people, ['человек', 'человека', 'человек']);
   const facts = view.shoppingTotalFinal;
   const bought = view.visibleShopping.filter(i => (view as unknown as { checklistBought?: Set<string> }).checklistBought?.has?.(String(i.ingredientId))).length;
   const days = trip.days?.length ?? 0;
   const meals = view.menuByDays.reduce((a, d) => a + d.meals.length, 0);
-  const dates = `${new Date(trip.startDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} — ${new Date(trip.endDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}`;
+  const shortDate = (v: string) => new Date(v).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  const dates = `${shortDate(trip.startDate)} — ${shortDate(trip.endDate)}`;
   const money = (v: number) => formatRub(v);
 
   return (
     <section className="stage-ready" data-testid="trip-itog" style={{ position: 'relative' }}>
-      <div className="stage-ready__art" aria-hidden style={{ backgroundImage: `url(/assets/atmosphere/camp-ready.webp)` }} />
-      <div className="stage-ready__veil" aria-hidden />
-      <div className="stage-ready__in">
+      <div className="stage-ready-art" aria-hidden />
+      <div className="stage-ready-veil" aria-hidden />
+      <div className="stage-ready-in">
         <div className="subtabs" role="tablist" aria-label="Разделы итога">
           {([['summary', 'Итог похода'], ['menu', 'Меню по дням'], ['shop', 'Закупка'], ['shares', 'Кто сколько']] as const).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
@@ -40,9 +43,9 @@ export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps)
           <>
             <div className="section-label">Итог похода</div>
             <div className="panel">
-              <div className="panel-head"><div className="panel-sub">{dates} · {people} чел</div></div>
-              <div className="kv"><span>Участники</span><b>{people} чел</b></div>
-              <div className="kv"><span>Дней · блюд</span><b>{days} · {meals}</b></div>
+              <div className="panel-head"><div className="panel-sub">{dates} · {people} {peopleWord}</div></div>
+              <div className="kv"><span>Участники</span><b>{people} {peopleWord}</b></div>
+              <div className="kv"><span>Дней · блюд</span><b>{days} · {meals} {pluralize(meals, ['блюдо', 'блюда', 'блюд'])}</b></div>
               <div className="kv"><span>Закупка (факт)</span><b>{facts ? money(facts) : 'нет данных'}</b></div>
               <div className="kv"><span>На человека</span><b>{facts ? money(Math.round(facts / people)) : '—'}</b></div>
               <div className="kv"><span>Куплено позиций</span><b>{bought} из {view.visibleShopping.length}</b></div>

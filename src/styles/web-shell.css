@@ -711,3 +711,17 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 [data-testid="trip-itog"] .subtabs button { min-height: 38px; height: 38px; padding: 0 16px; font-size: 14px; }
 [data-testid="trip-itog"] .stage-ready__in { padding: 0; }
 [data-testid="trip-itog"] .section-label { padding: 0; height: 17px; line-height: 17px; }
+
+[data-testid="trip-itog"] { max-width: 880px; margin: 0 auto; }
+[data-testid="trip-itog"] .stage-ready-art { position: fixed; inset: 0; background: url('/img/camp-ready.webp') center 40% / cover no-repeat; opacity: .18; filter: saturate(.7); z-index: 0; pointer-events: none; }
+[data-testid="trip-itog"] .stage-ready-veil { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(180deg, color-mix(in srgb, var(--bg-0) 66%, transparent) 0%, color-mix(in srgb, var(--bg-0) 88%, transparent) 100%); }
+[data-testid="trip-itog"] .stage-ready-in { position: relative; z-index: 1; padding: 16px; }
+[data-testid="trip-page-head"] h1 { font-size: 26px; line-height: 1.5; }
+
+[data-testid="trip-itog"] { max-width: none; }
+[data-testid="trip-itog"] .stage-ready-in { max-width: none; }
+[data-testid="trip-itog"] .panel, [data-testid="trip-itog"] .subtabs { max-width: 880px; margin-left: auto; margin-right: auto; }
+[data-testid="trip-itog"] .section-label { max-width: none; }
+
+[data-testid="trip-itog"] { border: 0; border-radius: 0; }
+[data-testid="trip-itog"] .stage-ready-in { padding: 16px 0; }

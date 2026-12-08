@@ -184,3 +184,10 @@
   outline: 2px solid var(--amber-500);
   outline-offset: 2px;
 }
+
+.stage-ready__art {
+  background-image: url('/img/camp-ready.webp');
+  background-position: center 40%;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
