@@ -78,3 +78,4 @@ Closed:
 - Фаза 8 решена: path-based чтение скиллов, без discovery-дублей.
 - Фаза 9 (ссылки на ArchUnit/boundaries) ждёт `tasks/architecture-boundaries.md`.
 - [BOARD] Статус: все правки инструкций выполнены, файл готов к ревью владельца.
+- MD-гейты CI проверены локально (08.12.2026): whitelist 0 нарушений, битых ссылок 0. Whitelist расширен на docs/ и provisions/design-lab; починены 3 ссылки в tasks/mobile-menu-ui-port.md и tasks/offline-trip-edits.md.

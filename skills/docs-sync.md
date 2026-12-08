@@ -9,6 +9,7 @@
 - `ARCHITECTURE.md` — только факты, контракты и ADR (правила правок — в шапке файла; история задач сюда НЕ пишется).
 - `backend/README.md` — документация бэкенда.
 - `docs/**.md` — справочники (e2e, архитектурные правила), не правила поведения.
+- `provisions/design-lab/**.md` — доки макетов (README, CONTRAST).
 - `provisions/design-pack/**.md` — источник правды дизайна.
 - `plans/backlog.md`, `plans/knownbugs.md`, `PLAN.md` — заглушки «расформировано», не наполнять.
 

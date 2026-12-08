@@ -8,14 +8,14 @@ Closed:
 
 ## Цель
 Перенести утверждённый макет в React-приложение, не меняя принятых UX-решений.
-Эталон — [provisions/design-lab/trip2.html](../../provisions/design-lab/trip2.html) (390×844).
+Эталон — [provisions/design-lab/trip2.html](../provisions/design-lab/trip2.html) (390×844).
 
 **Граница владелеца (07.12.2026):** утверждён ТОЛЬКО экран ① «Меню». Этапы ②–⑤, их
 переработка и полировка дизайна — НЕ в этой задаче до отдельного решения.
 Подзадачи 8–11 ниже выполнять ТОЛЬКО после явного разрешения владельца.
 
 ## Обязательный вход
-1. **[provisions/design-pack/ux-rules.md](../../provisions/design-pack/ux-rules.md)** — требования
+1. **[provisions/design-pack/ux-rules.md](../provisions/design-pack/ux-rules.md)** — требования
    владельца (кнопки, подтверждения, пустые состояния, терминология). Читать целиком.
 2. `provisions/design-pack/components.md` — спецификации компонентов кита.
 3. Существующие компоненты: `TripDaysList`, `TripActions`, `MealCompositionModalView`,
