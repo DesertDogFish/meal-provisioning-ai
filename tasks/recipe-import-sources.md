@@ -105,3 +105,43 @@ Closed:
 - `backend/src/test/java/com/provision/unit/importer/JsonLdRecipeImporterTest.java` (+3)
 - `backend/src/test/java/com/provision/integration/RecipeDraftImportIntegrationTest.java` (новый)
 - `backend/README.md`, `tasks/recipe-import-sources.md` (этот файл)
+
+## [BOARD] Отчёт (k694 UI) — 08.12.2026
+
+### Сделано
+- Кнопка **«Импорт по ссылке»** в шапке «Блюд» (admin) → модалка: URL,
+  валидация http(s), `POST /admin/recipes/import` (JSON `{url}`), loading.
+- Экран отчёта: `matched` (продукт/единица/количество, флаг «нечётко»),
+  `unresolved` (строка/причина), `warnings`; `duplicate` — «Этот URL уже
+  импортирован»; `failed` — причина из warnings; ссылка «Источник».
+- Карточка блюда: `imageUrl` через `RecipeThumbnail` (при ошибке загрузки —
+  инициалы, без битого `img`), ссылка `sourceUrl` рядом с бейджем источника.
+- Редактор: поле «Ссылка на картинку» (уходит в payload `imageUrl`), превью,
+  read-only ссылка «Источник»; `EditableRecipe` расширен `imageUrl/sourceUrl`.
+- Mock: `POST /admin/recipes/import` — queued/duplicate/failed, matched/
+  unresolved/warnings, imageUrl; повторный URL не создаёт черновик.
+
+### Тесты
+- `RecipeUrlImportModal.test.tsx` (4): успех (matched/unresolved/warnings/
+  источник), duplicate, failed, невалидный URL без отправки.
+- `RecipeThumbnail.test.tsx` (2): картинка и fallback на инициалы при onError.
+- `mockRecipeImport.test.ts` (3): успех, duplicate, 400 для не-http URL.
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| lint | **0 errors, 489 warnings** |
+| typecheck | **чисто** |
+| test | **205 файлов / 1641 тест** (+9) |
+| build | **успешно** |
+
+### Файлы
+`src/types/index.ts`, `src/components/RecipeUrlImportModal.tsx` (+test),
+`RecipeThumbnail.tsx` (+test), `RecipeEditorModal.tsx`, `recipeEditorHelpers.ts`,
+`src/pages/RecipesPageView.tsx`, `src/api/mockRecipeImport.ts` (+test), `mockServer.ts`.
+
+### Ограничения
+- Отдельного e2e нет: сценарий покрыт компонентными тестами.
+- Approve черновика из модалки не запускается — тамбур и approve остаются
+  отдельным существующим потоком (как в backend-отчёте).
+- Картинка только URL (без загрузки файла) — как в backend k694.

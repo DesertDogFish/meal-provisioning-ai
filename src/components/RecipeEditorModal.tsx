@@ -11,6 +11,7 @@ import { Button } from './Button';
 import Modal from './Modal';
 import { useToast } from './ToastProvider';
 import AmountInput from './AmountInput';
+import { RecipeThumbnail } from './RecipeThumbnail';
 import {
   EditorProduct, EditableRecipe, Row, MEAL_TYPES, rowAmountValue, parseAmount,
 } from './recipeEditorHelpers';
@@ -32,6 +33,7 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
   const [mealType, setMealType] = useState<MealType>(recipe?.mealType ?? 'LUNCH');
   const [category, setCategory] = useState(recipe?.categoryName ?? recipe?.category ?? '');
   const [categoryId, setCategoryId] = useState(recipe?.categoryId != null ? String(recipe.categoryId) : '');
+  const [imageUrl, setImageUrl] = useState(recipe?.imageUrl ?? '');
   const [cookMinutes, setCookMinutes] = useState<string>(
     recipe?.cookMinutes != null ? String(recipe.cookMinutes) : '0'
   );
@@ -141,6 +143,7 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
       mealType,
       category: category.trim() || undefined,
       categoryId: categoryId ? Number(categoryId) : undefined,
+      imageUrl: imageUrl.trim() || null,
       cookMinutes: cook,
       baseServings: servings,
       // V41: пустая строка → null («не заполнено»), чтобы UI показал заглушку,
@@ -204,6 +207,25 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
               className="w-full px-3 py-2.5 rounded-lg outline-none"
               style={inputStyle}
             />
+          </div>
+          <div>
+            <label className="block text-sm mb-1" style={{ color: 'var(--muted)' }} htmlFor="recipe-image-url">Ссылка на картинку</label>
+            <input
+              id="recipe-image-url"
+              aria-label="Ссылка на картинку"
+              type="url"
+              value={imageUrl}
+              onChange={e => setImageUrl(e.target.value)}
+              placeholder="https://example.com/photo.jpg"
+              className="w-full px-3 py-2.5 rounded-lg outline-none"
+              style={inputStyle}
+            />
+            {recipe?.sourceUrl ? (
+              <a href={recipe.sourceUrl} target="_blank" rel="noreferrer" className="text-xs underline" style={{ color: 'var(--w1)' }} data-testid="recipe-editor-source">
+                Источник: {recipe.sourceName || recipe.sourceUrl}
+              </a>
+            ) : null}
+            {imageUrl.trim() ? <div className="mt-2"><RecipeThumbnail imageUrl={imageUrl} name={name} size={72} /></div> : null}
           </div>
           <div>
             <span className="block text-sm mb-1" style={{ color: 'var(--muted)' }}>Тип приёма</span>

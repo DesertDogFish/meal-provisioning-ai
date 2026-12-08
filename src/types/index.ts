@@ -152,6 +152,10 @@ export interface Recipe {
   /** V41: короткое описание/заметка к блюду; показывается в карточке. */
   description?: string | null;
   ingredients: RecipeIngredient[];
+  /** k694: ссылка на оригинал и картинка из источника. */
+  sourceUrl?: string | null;
+  sourceName?: string | null;
+  imageUrl?: string | null;
   createdAt: string;
 }
 

@@ -15,6 +15,9 @@ export interface EditableRecipe {
   category?: string;
   categoryId?: number | null;
   categoryName?: string | null;
+  imageUrl?: string | null;
+  sourceUrl?: string | null;
+  sourceName?: string | null;
   cookMinutes?: number;
   baseServings: number;
   // V41 (recipe-instructions-ui): текст рецепта одним блоком + описание.

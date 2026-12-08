@@ -24,6 +24,7 @@ import { handleTripsImpl } from './mockTrips';
 import { handleAuthImpl } from './mockAuth';
 import { handleUserProfile } from './mockUserProfile';
 import { handleProductImport } from './mockProductImport';
+import { handleRecipeDraftImport } from './mockRecipeImport';
 
 /** «Момент старта приложения» mock-сессии — паритет с MetaController.startedAt. */
 const MOCK_STARTED_AT = new Date().toISOString();
@@ -53,6 +54,9 @@ export const mockServer = {
     const pathWithoutQuery = path.split('?')[0];
     
     // Маршрутизация
+    if (pathWithoutQuery === '/admin/recipes/import') {
+      return handleRecipeDraftImport(method, pathWithoutQuery, body) as T;
+    }
     if (pathWithoutQuery === '/admin/products/import-template' || pathWithoutQuery === '/admin/products/import') {
       return handleProductImport(method, pathWithoutQuery, body) as T;
     }

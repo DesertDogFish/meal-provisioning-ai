@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { PackagePlus, Pencil, Plus, Search, Trash2, Utensils, X } from 'lucide-react';
+import { useState } from 'react';
+import { Link2, PackagePlus, Pencil, Plus, Search, Trash2, Utensils, X } from 'lucide-react';
 import { Flame } from 'lucide-react';
 
 import { MealType } from '../types';
@@ -10,6 +11,8 @@ import { api } from '../api/client';
 import Modal from '../components/Modal';
 import PageHero from '../components/PageHero'; // BUG-002: hero-шапка страницы
 import RecipeEditorModal from '../components/RecipeEditorModal';
+import RecipeUrlImportModal from '../components/RecipeUrlImportModal';
+import { RecipeThumbnail } from '../components/RecipeThumbnail';
 import FilterSheet from '../components/FilterSheet';
 import BottomSheet from '../components/BottomSheet';
 import { Button } from '../components/Button';
@@ -66,6 +69,7 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
     confirmDialog,
     isAdmin,
   } = vm;
+  const [importOpen, setImportOpen] = useState(false);
   if (loading) {
     return (
       <div className="space-y-6">
@@ -98,9 +102,14 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
         title="Блюда"
         subtitle={<>{recipes.length} {dishesWord(recipes.length)} · {categories.length} {categoriesWord(categories.length)}</>}
         right={isAdmin ? (
-          <Button variant="primary" iconOnly onClick={openCreate}
-                  aria-label="Создать блюдо" title="Создать блюдо"
-                  icon={<Plus size={18} />} />
+          <div className="flex items-center gap-2">
+            <Button variant="soft" iconOnly onClick={() => setImportOpen(true)}
+                    aria-label="Импорт по ссылке" title="Импорт по ссылке"
+                    icon={<Link2 size={18} />} data-testid="recipe-import-open" />
+            <Button variant="primary" iconOnly onClick={openCreate}
+                    aria-label="Создать блюдо" title="Создать блюдо"
+                    icon={<Plus size={18} />} />
+          </div>
         ) : undefined}
       />
 
@@ -394,6 +403,11 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
                   <span className="px-2 py-0.5 text-xs rounded-full whitespace-nowrap" style={{ background: 'var(--elev)', color: 'var(--muted)' }}>
                     {selected.source === 'MANUAL' ? 'Вручную' : selected.source === 'API' ? 'API' : 'AI'}
                   </span>
+                  {selected.sourceUrl && (
+                    <a href={selected.sourceUrl} target="_blank" rel="noreferrer" className="underline whitespace-nowrap" style={{ color: 'var(--w1)' }} data-testid="recipe-source-link">
+                      {selected.sourceName || 'Источник'}
+                    </a>
+                  )}
                 </div>
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -413,6 +427,9 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
               </div>
             </div>
 
+            <div className="mb-3">
+              <RecipeThumbnail imageUrl={selected.imageUrl} name={selected.name} size={160} />
+            </div>
             <h3 className="font-semibold mb-2" style={{ color: 'var(--text)' }}>Ингредиенты:</h3>
             <div className="space-y-2">
               {selected.ingredients.map(ri => (
@@ -423,6 +440,12 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
               ))}
             </div>
           </div>
+        </Modal>
+      )}
+
+      {importOpen && (
+        <Modal onClose={() => setImportOpen(false)}>
+          <RecipeUrlImportModal onClose={() => setImportOpen(false)} />
         </Modal>
       )}
 
