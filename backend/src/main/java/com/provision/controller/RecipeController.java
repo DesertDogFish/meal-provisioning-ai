@@ -29,10 +29,11 @@ public class RecipeController {
     public List<RecipeResponse> getAllRecipes(
             @RequestParam(required = false) MealType mealType,
             @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Integer cookMinutes,
             @RequestParam(required = false) String search
     ) {
-        return recipeService.getRecipesWithFilters(mealType, category, cookMinutes, search);
+        return recipeService.getRecipesWithFilters(mealType, category, categoryId, cookMinutes, search);
     }
 
     /**
@@ -44,12 +45,13 @@ public class RecipeController {
     public PageResponse<RecipeResponse> getRecipesPage(
             @RequestParam(required = false) MealType mealType,
             @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Integer cookMinutes,
             @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size
     ) {
-        return recipeService.getRecipesPage(mealType, category, cookMinutes, search, page, size);
+        return recipeService.getRecipesPage(mealType, category, categoryId, cookMinutes, search, page, size);
     }
 
     @GetMapping("/recipes/{id}")

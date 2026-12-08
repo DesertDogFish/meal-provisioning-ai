@@ -657,7 +657,18 @@ GET/PUT /api/v1/trips/{id}/checklist-bought               отметки «вз�
 GET/PUT /api/v1/trips/{id}/checklist-actual-qty           фактическое количество чеклиста
                                           («сколько реально берём/взяли»; см. ниже)
 POST/PUT/DELETE /api/v1/admin/recipes[/{id}]              ADMIN CRUD блюд с составом
+GET  /api/v1/recipe-categories            справочник категорий блюд (k698)
 ```
+
+**Категории блюд (k698, V51).** `recipes.category_id → recipe_categories(id)` — источник истины;
+колонка `recipes.category` осталась легаси-зеркалом имени для старого API, офлайн-синка и
+фильтров `findWithFilters`/`findCatalogIdPage` (сервис держит её в синхроне при записи).
+Уникальность без учёта регистра — `uq_recipe_categories_name_lower` (и `uq_recipe_categories_slug`,
+s slug = lower(name)), поэтому «Выпечка» и «ВЫПЕЧКА» — одна запись; вход ищется без учёта регистра,
+неизвестная строка создаёт категорию (прежний UX). `RecipeRequest.categoryId` главнее строки;
+`RecipeResponse.category` — deprecated-алиас, добавлены `categoryId`/`categoryName`.
+`image_id` заложен под `media_assets` и пока не заполняется. Миграция V51 также бэкфиллит сид
+(7 значений) и склеивает дубли по `upper(btrim(category))`.
 
 **`progress` в списке походов** (`TripProgressResponse`):
 `{stage: menu|shopping|checks, meals, checklistTotal, facts, factsTotal, totalCost,

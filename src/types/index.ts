@@ -130,6 +130,10 @@ export interface Recipe {
   snapshotOf?: string | null;
   mealType: MealType;
   category?: string;
+  /** k698: id категории блюда (бэкенд отдаёт вместе с легаси-строкой). */
+  categoryId?: number | null;
+  /** k698: имя категории (то же, что category; бэкенд отдаёт оба). */
+  categoryName?: string | null;
   cookMinutes?: number;
   baseServings: number;
   caloriesPerServing?: number;

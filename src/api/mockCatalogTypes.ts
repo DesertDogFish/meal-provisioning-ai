@@ -16,8 +16,13 @@ export type MockError = ApiError & { message?: string };
  * здесь — `Partial`: ветка роутера читает только свои поля, а пустое тело
  * прежде просто давало `undefined`-поля (поведение сохранено).
  */
-export interface CatalogRequestBody extends Partial<Omit<Recipe, 'ingredients'>> {
+export interface CatalogRequestBody extends Partial<Omit<Recipe, 'ingredients' | 'categoryId'>> {
   unit?: UnitOfMeasure;
+  /**
+   * id категории ПРОДУКТА в мок-справочнике ('cat8'). Исключён из наследования
+   * `Recipe`, где k698 добавил числовой `categoryId` категории блюда: mock
+   * рецептов числовой id пока не принимает (паритет — отдельной задачей).
+   */
   categoryId?: string;
   packSize?: number;
   roundToPacks?: boolean;

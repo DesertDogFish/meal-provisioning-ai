@@ -101,13 +101,14 @@ Swagger: http://localhost:8080/swagger-ui.html (dev). Health: `GET /api/v1/meta`
 - `GET|PUT /api/v1/trips/{id}/checklist-bought` — отметки «взято» чеклиста (KB-15, V32/V33): `[{ingredientId, neededStamp}]`; PUT — идемпотентная полная замена набора, `neededStamp >= 0` (0 — легитимный штамп позиции с нулевой потребностью), `items` ≤ 2000, неизвестный `ingredientId` → 404 с откатом
 
 ### Каталог (все аутентифицированные — чтение; глобальные записи, `trip_id IS NULL`)
-- `GET /api/v1/recipes[/{id}]` (фильтры mealType/category/cookMinutes/search), `GET /api/v1/prices`, `GET /api/v1/product-categories`
+- `GET /api/v1/recipes[/{id}]` (фильтры mealType/category/**categoryId**/cookMinutes/search), `GET /api/v1/prices`, `GET /api/v1/product-categories`
+- `GET /api/v1/recipe-categories` — справочник категорий блюд (k698): `[{id, name, slug, imageId, sortOrder}]`; категории создаются миграцией и неявно при сохранении рецепта, дубли по регистру схлопываются (`uq_recipe_categories_name_lower`). В ответе рецепта `category` — легаси-алиас имени, добавлены `categoryId` и `categoryName`
 - `GET /api/v1/recipes?page=&size=` — постраничный каталог (аудит 2026-12 P2-1): ответ `PageResponse` (content/page/size/totalElements/totalPages/first/last, как у `/admin/products`), `size` по умолчанию 50, cap 100, `page < 0` → 0, порядок `name, id`; **без `page` — прежний массив** (легаси-контракт фронта), `size` без `page` игнорируется
 
 ### Админка (ADMIN)
 - Продукты: `GET|POST /api/v1/admin/products[/{id}]`, `GET /api/v1/admin/products/paginated`, `check-name`; алиас `/admin/ingredients`
 - Цены: `GET /api/v1/admin/ingredient-prices/ingredient/{id}`, `POST /api/v1/admin/ingredient-prices`
-- Блюда: `POST|PUT|DELETE /api/v1/admin/recipes[/{id}]` (состав — в теле запроса)
+- Блюда: `POST|PUT|DELETE /api/v1/admin/recipes[/{id}]` (состав — в теле запроса); в теле допустимы и `categoryId` (главнее строки), и легаси-строка `category` (ищется без учёта регистра)
 - Интеграции (единственный провайдер — `ROSSTAT`): `GET /api/v1/admin/integrations`, `POST .../{provider}/connect|disconnect`, `POST .../{provider}/sync/prices` (202 `{logId}`), `POST .../{provider}/upload` (multipart-поле `file` — ручная загрузка SDMX-выгрузки ЕМИСС, 202 `{logId}`), `GET .../sync-logs`
 - ЕМИСС (локальная копия): `GET /api/v1/admin/emis/products?query=&limit=[&unit=&pieceWeightG=&price=]` — поиск позиций справочника для привязки продукта (`EmisProductDto` с последней ценой и периодом). Необязательные `unit`/`pieceWeightG`/`price` — контекст продукта: с ним ответ дополнительно несёт `pricePerUnit` (цена позиции, пересчитанная на нашу единицу) и `warning` (предупреждение о сомнительной паре — пересчёт невозможен, масштаб не сопоставим ≥ 100×, цена уехала ≥ 10×). Привязку предупреждение НЕ блокирует (решение владельца 29.10.2026, KB-5)
 - Staging: `GET|POST /api/v1/admin/staging`, `POST .../{id}/approve|reject`

@@ -57,3 +57,85 @@ Closed:
 - Порядок миграций: `V48` (эта задача), затем `V49` под `media_assets`.
 
 ## Результаты (заполнить при закрытии)
+## [BOARD] Отчёт (k698)
+
+Поток: `dev-backend` (саб-агент, без доступа к канбану). Дата: 08.12.2026, HEAD `84a4e6dc`.
+Объём: backend-first — миграция, сущность, чтение категорий, сохранение через `categoryId`
+с легаси-строкой в API. `provisions/**` и канбан не тронуты, коммитов нет.
+
+### 1. Миграция V51 (`V51__recipe_categories.sql`)
+Номер V51: V48/V49/V50 уже заняты (`recipes_category_partial_index`, soft-delete).
+
+- `recipe_categories (id, name VARCHAR(40), slug, image_id BIGINT NULL, sort_order, created_at)`;
+  уникальность по регистру — `uq_recipe_categories_name_lower (lower(name))` + `uq_recipe_categories_slug`
+  (`slug = lower(name)`; транслитерация кириллицы — отдельная задача). `image_id` заложен под
+  `media_assets` и намеренно не заполняется (п.5 задачи).
+- `recipes.category_id BIGINT REFERENCES recipe_categories(id)` + `idx_recipes_category_id`.
+- **Бэкфилл:** 7 сидовых значений → строки справочника; ключ слияния — `upper(btrim(category))`,
+  каноническое написание — самое частое, при равенстве — с минимальным `id` (детерминированно);
+  `sort_order` 1..7 по алфавиту; затем `UPDATE recipes SET category_id` для всех непустых категорий.
+- **`recipes.category` не удаляю** (по правилам `skills/db-migration`: DROP COLUMN только с явным
+  подтверждением): колонка остаётся легаси-зеркалом для старого API, офлайн-синка и фильтров
+  `findWithFilters`/`findCatalogIdPage`; сервис держит её в синхроне при каждой записи.
+- Миграция rerun-safe: всё `IF NOT EXISTS`, `INSERT ... ON CONFLICT DO NOTHING`, UPDATE только
+  `category_id IS NULL`; блокирующих операций на больших таблицах нет (ADD COLUMN без дефолта,
+  индексы на новой таблице).
+
+### 2. Сущность, репозиторий, сервис, эндпоинт
+- `entity/RecipeCategory`, `repository/RecipeCategoryRepository` (`findByNameIgnoreCase`, `maxSortOrder`).
+- `service/RecipeCategoryService`: список, `get(id)`, `resolve(category, categoryId)`; нормализация
+  входа — поиск без учёта регистра, неизвестная строка создаётся (прежний UX ручного ввода),
+  гонка двух вставок ловится `DataIntegrityViolationException` → повторный поиск.
+- `GET /api/v1/recipe-categories` (`RecipeCategoryController`) — `[{id,name,slug,imageId,sortOrder}]`.
+- `Recipe`: добавлена `@ManyToOne recipeCategory` (`category_id`, LAZY); во все читающие запросы
+  каталога/похода добавлен `LEFT JOIN FETCH r.recipeCategory`, чтобы не ловить N+1 при сериализации.
+- `RecipeService.create/update`: `categoryId` главнее строки; строка ищется без учёта регистра;
+  легаси-колонка заполняется каноническим именем категории; снепшот похода копирует связь.
+- Фильтр каталога: `?categoryId=` (оба режима — легаси-массив и `?page=`) резолвится в имя и идёт
+  по легаси-колонке (она в синхроне), `?category=` работает как раньше; неизвестный id → 404.
+
+### 3. Контракт API и фронт-типы
+- `RecipeResponse`: `category` сохранён (deprecated-алиас), добавлены `categoryId` и `categoryName`
+  (аддитивно; старые клиенты не ломаются). `RecipeRequest`: добавлен `categoryId` в конец записи;
+  прежние 7- и 9-аргументные конструкторы сохранены — существующие вызовы не правились.
+- `src/types/index.ts`: у `Recipe` добавлены `categoryId?`/`categoryName?` как optional (UI не
+  трогал, `normalizeRecipe` не менял). `src/api/mockCatalogTypes.ts`: `categoryId` исключён из
+  наследования `Recipe` в `CatalogRequestBody` (там строковый id категории ПРОДУКТА).
+- **Расхождение mock (осознанно, вне объёма):** mock по-прежнему не принимает числовой `categoryId`
+  рецепта и не отдаёт `categoryId`/`categoryName` (у него нет справочника категорий); поля во
+  фронт-типе optional, поэтому UI и тесты не падают. Паритет mock — отдельная задача.
+
+### 4. Тесты
+| Класс | Что держит | Результат |
+|---|---|---|
+| `RecipeCategoryMigrationTest` | после миграции 7 категорий и `slug=lower(name)`; ни один рецепт не потерял `category_id`; зеркало совпадает со справочником; БД не даёт вставить «выпечка» второй раз; повторный бэкфилл не создаёт дублей и не рвёт связь | **4/4** |
+| `RecipeCategoryIntegrationTest` | `GET /recipe-categories` (7, поля, порядок); легаси-строка «Выпечка» → существующая «ВЫПЕЧКА», ответ с `categoryId`; `categoryId` главнее строки; неизвестный id → 404 без создания рецепта; новая категория «Десерты»/«десерты» — одна запись; PUT меняет категорию и зеркало; фильтр `?categoryId=`/`?category=`/`?page=&categoryId=` даёт тот же набор; рецепт без категории — оба поля null | **8/8** |
+
+### 5. Проверки
+| Команда | Результат |
+|---|---|
+| `mvn -B -o test -DforkCount=0` (полный backend, Testcontainers) | **575 run, 0 failures, 0 errors, 1 skipped**, BUILD SUCCESS (+12 тестов к 563) |
+| `npm run typecheck` | **EXIT=0** |
+| `npm test` | **192 файла / 1593 теста passed** |
+| `npm run lint` | **EXIT=0**, 0 errors, 489 warnings (ratchet не превышен) |
+В полном прогоне также прошли `FlywayUpgradeIntegrationTest` (миграция с прежней схемы) и
+`SnapshotIsolationIntegrationTest` — V51 не ломает апгрейд существующей БД.
+
+### Что не проверено / ограничения
+- E2E и фронт-UI не трогал (перенос фронта на `categoryId` — отдельная задача/редизайн).
+- Миграция проверена на пустой БД и на апгрейде (Flyway upgrade test), но не на копии
+  прод-объёма: `recipes` там небольшая, ADD COLUMN nullable — мгновенный, индексы на новой таблице.
+- CRUD самих категорий (создание/переименование/удаление админом) не делал: по задаче категории
+  создаются миграцией и неявно при сохранении рецепта; `image_id` пуст (media_assets — отдельно).
+- `humanizeCategory` на фронте не трогал (п.6 задачи): после переезда на сущность он влияет только
+  на печать, а UI в этом потоке вне объёма.
+
+### Изменённые / новые файлы
+- **новые:** `db/migration/V51__recipe_categories.sql`, `entity/RecipeCategory.java`,
+  `dto/recipe/RecipeCategoryDto.java`, `repository/RecipeCategoryRepository.java`,
+  `service/RecipeCategoryService.java`, `controller/RecipeCategoryController.java`,
+  `test/.../RecipeCategoryMigrationTest.java`, `test/.../RecipeCategoryIntegrationTest.java`
+- **изменены:** `entity/Recipe.java`, `dto/recipe/RecipeRequest.java`, `dto/recipe/RecipeResponse.java`,
+  `repository/RecipeRepository.java`, `service/RecipeService.java`, `service/TripCatalogSnapshotService.java`,
+  `controller/RecipeController.java`, `backend/README.md`, `ARCHITECTURE.md`, `src/types/index.ts`,
+  `src/api/mockCatalogTypes.ts`, `tasks/recipe-categories.md` (этот отчёт)

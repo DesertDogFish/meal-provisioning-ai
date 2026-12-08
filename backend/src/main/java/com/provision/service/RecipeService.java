@@ -35,6 +35,8 @@ public class RecipeService {
     private final com.provision.repository.TripRepository tripRepository;
     private final IngredientRepository ingredientRepository;
     private final TripMealRepository tripMealRepository;
+    /** k698: категория блюда — сущность; строка {@code category} остаётся зеркалом. */
+    private final RecipeCategoryService recipeCategoryService;
 
     @Transactional(readOnly = true)
     public List<RecipeResponse> getAllRecipes() {
@@ -47,9 +49,11 @@ public class RecipeService {
     public List<RecipeResponse> getRecipesWithFilters(
             MealType mealType,
             String category,
+            Long categoryId,
             Integer cookMinutes,
             String search
     ) {
+        category = resolveCategoryFilter(category, categoryId);
         // FIX (интеграционные тесты CAT-01/02): при всех фильтрах == null JPQL-запрос
         // findWithFilters содержит LOWER(CONCAT('%', :search, '%')) с не типизированным
         // NULL-параметром -> PostgreSQL выводит lower(bytea) и падает (500 на GET /recipes
@@ -79,11 +83,13 @@ public class RecipeService {
     public PageResponse<RecipeResponse> getRecipesPage(
             MealType mealType,
             String category,
+            Long categoryId,
             Integer cookMinutes,
             String search,
             int page,
             int size
     ) {
+        category = resolveCategoryFilter(category, categoryId);
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
         // Пустая строка поиска — «фильтра нет», как в getRecipesWithFilters.
@@ -121,12 +127,28 @@ public class RecipeService {
         return toResponse(recipe);
     }
 
+    /**
+     * k698: фильтр каталога по категории. {@code categoryId} главнее строки; id
+     * превращается в имя (фильтры ищут по легаси-колонке {@code recipes.category},
+     * которую сервис держит в синхроне со связью). Неизвестный id → 404.
+     */
+    private String resolveCategoryFilter(String category, Long categoryId) {
+        if (categoryId == null) {
+            return category;
+        }
+        return recipeCategoryService.get(categoryId).name();
+    }
+
     @Transactional
     public RecipeResponse createRecipe(RecipeRequest request) {
+        RecipeCategory category = recipeCategoryService.resolve(
+                request.category(), request.categoryId());
         Recipe recipe = Recipe.builder()
                 .name(request.name())
                 .mealType(request.mealType())
-                .category(request.category())
+                // Зеркало строкой: имя категории (каноническое написание из справочника).
+                .category(category != null ? category.getName() : null)
+                .recipeCategory(category)
                 .cookMinutes(request.cookMinutes() != null ? request.cookMinutes() : 0)
                 .baseServings(request.baseServings())
                 .caloriesPerServing(request.caloriesPerServing())
@@ -162,9 +184,12 @@ public class RecipeService {
             throw new NotFoundException("Recipe not found with id: " + id);
         }
 
+        RecipeCategory category = recipeCategoryService.resolve(
+                request.category(), request.categoryId());
         recipe.setName(request.name());
         recipe.setMealType(request.mealType());
-        recipe.setCategory(request.category());
+        recipe.setCategory(category != null ? category.getName() : null);
+        recipe.setRecipeCategory(category);
         recipe.setCookMinutes(request.cookMinutes() != null ? request.cookMinutes() : 0);
         recipe.setBaseServings(request.baseServings());
         recipe.setCaloriesPerServing(request.caloriesPerServing());
@@ -278,11 +303,16 @@ public class RecipeService {
             com.provision.util.KcalCalculator.calculateRecipeKcal(
                 recipe.getIngredients(), recipe.getBaseServings());
 
+        // k698: источник истины — связь; легаси-строка отдаётся как alias.
+        RecipeCategory category = recipe.getRecipeCategory();
+        String categoryName = category != null ? category.getName() : recipe.getCategory();
         return new RecipeResponse(
                 recipe.getId(),
                 recipe.getName(),
                 recipe.getMealType(),
-                recipe.getCategory(),
+                categoryName,
+                category != null ? category.getId() : null,
+                categoryName,
                 recipe.getCookMinutes(),
                 recipe.getBaseServings(),
                 recipe.getCaloriesPerServing(),

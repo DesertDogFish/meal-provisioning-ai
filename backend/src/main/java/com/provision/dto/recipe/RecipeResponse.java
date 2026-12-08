@@ -12,7 +12,12 @@ public record RecipeResponse(
     Long id,
     String name,
     MealType mealType,
+    // k698: легаси-алиас имени категории (deprecated); используйте categoryId
     String category,
+    // k698: id категории (null — категория не задана)
+    Long categoryId,
+    // k698: имя категории (то же, что category; читать удобнее)
+    String categoryName,
     Integer cookMinutes,
     Integer baseServings,
     Integer caloriesPerServing,

@@ -28,8 +28,18 @@ public class Recipe {
     @Column(name = "meal_type", nullable = false, length = 20)
     private MealType mealType;
 
+    /**
+     * k698: легаси-зеркало категории строкой. Осталось для старого API и офлайн-синка
+     * (фильтры {@code findWithFilters}/{@code findCatalogIdPage} идут по этой колонке);
+     * сервис держит её в синхроне с {@link #recipeCategory}. Источник истины — связь.
+     */
     @Column(name = "category", length = 40)
     private String category;
+
+    /** k698: категория блюда — сущность ({@code recipe_categories}); лениво, батчится. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    private RecipeCategory recipeCategory;
 
     @Column(name = "cook_minutes", nullable = false)
     @Builder.Default

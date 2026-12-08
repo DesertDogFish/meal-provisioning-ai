@@ -42,7 +42,13 @@ public record RecipeRequest(
     String instructions,
 
     @NotEmpty @Valid
-    List<RecipeIngredientItem> ingredients
+    List<RecipeIngredientItem> ingredients,
+
+    /**
+     * k698: id категории блюда. Если задан — главнее строкового {@code category};
+     * строка остаётся для обратной совместимости старых клиентов.
+     */
+    Long categoryId
 ) {
     /**
      * Совместимый конструктор без текста рецепта (V41).
@@ -62,7 +68,25 @@ public record RecipeRequest(
             Integer caloriesPerServing,
             List<RecipeIngredientItem> ingredients) {
         this(name, mealType, category, cookMinutes, baseServings, caloriesPerServing,
-                null, null, ingredients);
+                null, null, ingredients, null);
+    }
+
+    /**
+     * k698: компактный конструктор прежней канонической формы (9 полей без categoryId) —
+     * чтобы существующие вызовы (тесты, импортёры, сид-скрипты) не переписывать.
+     */
+    public RecipeRequest(
+            String name,
+            com.provision.entity.MealType mealType,
+            String category,
+            Integer cookMinutes,
+            Integer baseServings,
+            Integer caloriesPerServing,
+            String description,
+            String instructions,
+            List<RecipeIngredientItem> ingredients) {
+        this(name, mealType, category, cookMinutes, baseServings, caloriesPerServing,
+                description, instructions, ingredients, null);
     }
 
     public record RecipeIngredientItem(

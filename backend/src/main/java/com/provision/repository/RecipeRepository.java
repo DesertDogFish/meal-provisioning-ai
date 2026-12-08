@@ -21,7 +21,8 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
     // FIX (скрытый N+1): ingredient.category — LAZY @ManyToOne; при сериализации DTO
     // каждая категория догружалась отдельным «select ... from product_categories».
     // Догружаем категории одним fetch-join вместе с составом рецепта.
-    @Query("SELECT r FROM Recipe r LEFT JOIN FETCH r.ingredients ri LEFT JOIN FETCH ri.ingredient i " +
+    @Query("SELECT r FROM Recipe r LEFT JOIN FETCH r.recipeCategory " +
+           "LEFT JOIN FETCH r.ingredients ri LEFT JOIN FETCH ri.ingredient i " +
            "LEFT JOIN FETCH i.category WHERE r.id = :id")
     Recipe findByIdWithIngredients(@Param("id") Long id);
 
@@ -33,11 +34,13 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
      * SummaryService.loadCalculationContext. Сериализующие пути (RecipeService/ProductService)
      * используют методы выше с LEFT JOIN FETCH i.category.
      */
-    @Query("SELECT r FROM Recipe r LEFT JOIN FETCH r.ingredients ri LEFT JOIN FETCH ri.ingredient " +
+    @Query("SELECT r FROM Recipe r LEFT JOIN FETCH r.recipeCategory " +
+           "LEFT JOIN FETCH r.ingredients ri LEFT JOIN FETCH ri.ingredient " +
            "WHERE r.id IN :ids")
     List<Recipe> findAllWithIngredientsByIds(@Param("ids") java.util.Collection<Long> ids);
     
-    @Query("SELECT r FROM Recipe r LEFT JOIN FETCH r.ingredients ri LEFT JOIN FETCH ri.ingredient i " +
+    @Query("SELECT r FROM Recipe r LEFT JOIN FETCH r.recipeCategory " +
+           "LEFT JOIN FETCH r.ingredients ri LEFT JOIN FETCH ri.ingredient i " +
            "LEFT JOIN FETCH i.category WHERE r.tripId IS NULL ORDER BY r.name")
     List<Recipe> findAllWithIngredients();
     
@@ -47,7 +50,8 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
 
     // NOTE: CAST(:search AS string) типизирует параметр — при search == null PostgreSQL
     // иначе выводит lower(bytea) на не типизированном NULL и падает (500).
-    @Query("SELECT r FROM Recipe r LEFT JOIN FETCH r.ingredients ri LEFT JOIN FETCH ri.ingredient i " +
+    @Query("SELECT r FROM Recipe r LEFT JOIN FETCH r.recipeCategory " +
+           "LEFT JOIN FETCH r.ingredients ri LEFT JOIN FETCH ri.ingredient i " +
            "LEFT JOIN FETCH i.category " +
            "WHERE r.tripId IS NULL " +
            "AND (:mealType IS NULL OR r.mealType = :mealType) " +

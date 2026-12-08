@@ -90,7 +90,10 @@ public class TripCatalogSnapshotService {
         Recipe copy = Recipe.builder()
                 .name(full.getName())
                 .mealType(full.getMealType())
+                // k698: категория — общая запись справочника, копия ссылается на ту же
+                // строку; строковое зеркало сохраняем для старых читателей снепшота.
                 .category(full.getCategory())
+                .recipeCategory(full.getRecipeCategory())
                 .cookMinutes(full.getCookMinutes())
                 .baseServings(full.getBaseServings())
                 .caloriesPerServing(full.getCaloriesPerServing())
