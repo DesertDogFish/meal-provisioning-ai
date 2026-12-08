@@ -92,7 +92,7 @@ Closed:
 - [x] 10. E2E: свежий прогон (CI/отдельный worktree), зафиксировать дату/коммит; если E2E-06 воспроизводится — починить (проверить placeholder/seed-креды/реальный backend). Приёмка: `test-results/.last-run.json` и лог согласованы; в задаче дата и commit. **08.12.2026, chromium:** 64 passed, 3 failed, 2 did not run (2.0 мин). 3 падения требуют внешних стендов, не кода: preview-сборка на 4319 (`offline-fallback`), real backend (`offline-real`), docker compose stack (`real-mode`). Починены 5 устаревших селекторов после редизайна: N-1, N-6, E2E-05, E2E-09, E2E-10. `.last-run.json` согласован с логом.
 - [ ] 11. Гигиена: удалить tracked `=`, 8 `hs_err_pid*.log`; добавить `hs_err_pid*.log` в `.gitignore`; почистить stale `coverage/`, `dist/`, `test-results/`, `playwright-report/`, `*.log` локально. Приёмка: `git ls-files -- '='` пусто; `Get-ChildItem backend -Filter 'hs_err_pid*.log'` пусто.
 - [ ] 12. Декомпозиция oversized-файлов (список выше) — отдельные PR, начиная с `useMealCompositionModal.tsx`, `mockComposition.ts`, `useTripDetail.tsx`, `ProductFormModal.tsx`. Приёмка: файлы ≤ 500 строк или задача-декомпозиция со ссылкой.
-- [ ] 13. Ввести ratchet: после снижения warning'ов добавить `--max-warnings <N>` в `npm run lint` (или отдельный CI-шаг), чтобы новые warning'ы не проходили. Приёмка: CI падает при превышении N.
+- [x] 13. Ввести ratchet: после снижения warning'ов добавить `--max-warnings <N>` в `npm run lint` (или отдельный CI-шаг), чтобы новые warning'ы не проходили. Приёмка: CI падает при превышении N. **Сделано 08.12.2026:** `--max-warnings 804` в `npm run lint`; при росте warning'ов lint падает.
 
 ## Приёмка задачи
 - `npm run lint` — 0 errors, warnings ≤ согласованного порога; ratchet включён.
