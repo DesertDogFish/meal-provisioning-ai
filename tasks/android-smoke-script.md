@@ -33,3 +33,47 @@ Closed:
   (androidScheme=http, Mixed Content не мешает).
 
 ## Результаты (заполнить при закрытии)
+## [BOARD] Отчёт — 08.12.2026
+
+Сделано: `scripts/android/verify-offline.mjs` (Node + Playwright `connectOverCDP`) и эта задача.
+Коммитов нет; `src/**` и `provisions/**` не трогал.
+
+### Что умеет скрипт
+- **adb-разведка**: `adb devices` (если пусто — FAIL с готовой командой запуска AVD),
+  `pidof app.provision.mobile`, поиск `webview_devtools_remote_<pid>` в `/proc/net/unix`,
+  `adb forward tcp:9222`. Всё через env: `EMAIL`/`PASSWORD` (дефолт ivan@example.com/proviant123),
+  `TRIP_ID`, `BASE_URL`, `API_BASE`, `ADB`, `CDP_PORT`, `APP_ID`, `SYNC_TIMEOUT_MS`.
+- **Защита от ложных PASS** (по замечанию лида): если WebView на `chrome-error://`/`about:blank`,
+  скрипт навигирует на `http://localhost/login` и перепроверяет; не восстановилось — FAIL с
+  командой перезапуска приложения. «Сессия есть» засчитывается только на реальной странице.
+  Ошибка IndexedDB больше не роняет процесс стектрейсом, а даёт FAIL с причиной.
+- **Дополнительно найдено на живых прогонах**: устаревший Service Worker отдавал
+  offline-fallback («Приложение ещё не закэшировано») — скрипт снимает регистрации и
+  перезагружается; при перезапуске WebView (pid меняется) — переподключается; API зовётся
+  из Node по токену из Dexie, чтобы не зависеть от CORS страницы.
+- **Сценарий**: фикстура (PUT `checklist-bought` `{items: []}`), `/trips/<id>?stage=store`,
+  CDP `Network.emulateNetworkConditions(offline)`, клик по `label.check-hit`, проверка
+  IndexedDB `ProvisionDB.syncQueue` ≥ 1, сеть обратно + `online`-событие, ожидание очереди 0,
+  сверка `GET /api/v1/trips/<id>/checklist-bought` с UI. PASS/FAIL построчно, exit 1 при FAIL.
+
+### Живой прогон (эмулятор Medium_Phone_API_37.0, debug-APK)
+Последний прогон: **15/16 PASS, exit 1**. Проходят: adb/devtools/CDP, восстановление
+страницы, сессия, токен, поход, магазин, фикстура, выбор строки, CDP-offline, запись в
+`syncQueue` (`syncQueue=1`), возврат сети, `online`, очередь дослана (`syncQueue=0`).
+
+**Не проходит один шаг — «сервер == UI после офлайн-правки»**: после возврата сети очередь
+обнуляется, но PUT на `/checklist-bought` сервер получает **позже 120 с** (проверено вручную
+после завершения скрипта: `ingredientId=607` появился). Похоже, флаш в WebView срабатывает
+по автосинку/резюму страницы, а не сразу по `online`; при этом скрипт не притворяется
+зелёным — это честный FAIL.
+
+### Что осталось (для отдельной карточки)
+1. Триггерить синк детерминированно: нажать «Синхронизировать сейчас» в UI (или вызвать
+   `syncAll()` через приложение), затем сверять сервер. Это уберёт ожидание автосинка.
+2. Либо разобраться, почему `online`/`reload` при открытом CDP не доводят PUT: похоже на
+   поведение WebView+devtools, стоит проверить в B1-задаче.
+3. Почистить временные прогревы: `SYNC_TIMEOUT_MS` уже вынесен в env (дефолт 120 с).
+
+### Файлы
+- `scripts/android/verify-offline.mjs` (новый)
+- `tasks/android-smoke-script.md` (этот отчёт)

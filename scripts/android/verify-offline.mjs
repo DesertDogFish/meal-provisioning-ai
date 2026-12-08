@@ -30,6 +30,12 @@ const CDP_PORT = Number(process.env.CDP_PORT || 9222);
 const APP_ID = process.env.APP_ID || 'app.provision.mobile';
 const EMULATOR = ADB.replace(/platform-tools\/adb(\.exe)?$/, 'emulator/emulator$1');
 const TRIP_ID = process.env.TRIP_ID || '';
+/**
+ * Сколько ждать, пока сервер увидит офлайн-правку. Наблюдение: в WebView очередь
+ * доезжает не мгновенно после 'online', а с задержкой (автосинк/резюм страницы) —
+ * на живой проверке это занимало до ~2 минут. Меньший таймаут даёт ложный FAIL.
+ */
+const SYNC_TIMEOUT_MS = Number(process.env.SYNC_TIMEOUT_MS || 120_000);
 
 const results = [];
 let failed = false;
@@ -338,22 +344,16 @@ async function main() {
   const uiBeforeDetach = await withReconnect(() => uiBoughtIds());
   await browser?.close().catch(() => {});
   await new Promise(r => setTimeout(r, 2500));
-  assertEnvironment();
-  await attach();
-  await ensureRealPage();
-  await page.waitForTimeout(1500);
 
   // Ждём, пока серверный набор сойдётся с UI (а не «одна позиция пришла»):
   // так проверка работает и для отметки, и для снятия отметки.
   let ticks = 0;
   const expectIds = new Set(uiBeforeDetach.filter(x => x.checked).map(x => String(x.id)));
   const server = await waitFor(async () => {
-    if (++ticks % 8 === 0 && page) {
-      await page.evaluate(() => window.dispatchEvent(new Event('online'))).catch(() => {});
-    }
+    ticks++;
     return apiGet(`/trips/${tripId}/checklist-bought`);
   }, s => !!s && setsEqual(new Set((s.items || []).map(x => String(x.ingredientId))), expectIds),
-    45_000, 500);
+    SYNC_TIMEOUT_MS, 1000);
 
   const serverIds = new Set(((server && server.items) || []).map(x => String(x.ingredientId)));
   const missingInUi = [...serverIds].filter(id => !expectIds.has(id));
