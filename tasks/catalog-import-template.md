@@ -39,3 +39,74 @@ Closed:
 - Ошибки не блокируют импорт целиком: валидные строки применяются, битые — в отчёт.
 
 ## Результаты (заполнить при закрытии)
+## [BOARD] Отчёт (k708)
+
+Поток: `dev-backend` (саб-агент, без доступа к канбану). Дата: 08.12.2026.
+Объём: backend-часть — скачиваемый шаблон + импорт товаров файлом. Фронт-UI, `provisions/**`
+и канбан не трогал; коммитов нет.
+
+### 1. Шаблон `GET /api/v1/admin/products/import-template`
+- CSV, **UTF-8 с BOM**, разделитель `;` (Excel по-русски), `Content-Disposition: attachment;
+  filename="products-import-template.csv"`, `text/csv;charset=UTF-8`.
+- Колонки: `name;category;unit;price;pieceWeightG;emis_code` + **3 строки примера**
+  (в т.ч. цена с запятой `89,90` и `шт` с весом штуки).
+- **Отклонение от черновика задачи (осознанно):** `barcode`/`external_id` требуют новых полей
+  схемы (миграция) — в этом срезе не реализованы; вместо них `emis_code` (привязка к справочнику
+  ЕМИСС) и `pieceWeightG` (без него нельзя считать калорийность для «шт»/«уп»). Идемпотентность
+  в задании задана парой (имя, единица) — она и реализована, `external_id` не понадобился.
+  Решение зафиксировано в javadoc сервиса; формат колонок — контракт автоматизации.
+
+### 2. Импорт `POST /api/v1/admin/products/import` (multipart `file`)
+- Разбор — **общий парсер**: `splitCsv` вынесен из `RecipeImportController` в
+  `com.provision.util.CsvParser` и теперь используется и импортом рецептов, и импортом продуктов
+  (BOM, кавычки/`""`, переводы строк в ячейках, `;`/`,` по первой строке). Поведение импорта
+  рецептов не изменилось.
+- Валидация построчно: `name` обязателен (≤255), `unit` — `кг/л/шт/уп` или `KG/L/PCS/PACK`
+  (иначе ошибка), `price` — число ≥ 0 с запятой или точкой, `шт/уп` требует `pieceWeightG > 0`,
+  `emis_code` обязан существовать в справочнике; неизвестная категория → «Прочее» + warning,
+  неизвестный код ЕМИСС → warning (привязка не пишется).
+- Отчёт: `{totalRows, created, updated, skipped, errors[{row, field, message}], warnings[{row, field, message}]}`.
+  Валидные строки применяются, битые — только в `errors` (файл не валится). Пустые строки Excel —
+  `skipped`.
+- Идемпотентность: ключ `(normalize(name), unit)` = существующий уникальный индекс
+  `uniq_product_identity`; повторный импорт → `updated`, дублей нет. Обновляются только явно
+  пришедшие поля (пустая ячейка = «не менять»); категория по умолчанию для новых — «Прочее».
+- `price` пишется срезом на **сегодня** (`source='MANUAL'`); повторный импорт в тот же день
+  обновляет срез, а не плодит строки.
+- Лимиты: файл **> 5 МБ → 413**, больше **5000** строк данных → 400. Для 413 добавлен обработчик
+  `ResponseStatusException` в `WebExceptionsHandler` (до этого общий `Exception` превращал статус
+  в 500 — это была настоящая дыра, а не только для импорта).
+- Транзакция — одна на файл (`@Transactional`); ошибки **валидации** построчные и не прерывают
+  импорт. Ограничение: сбой уровня БД (например, гонка по уникальному индексу) откатит батч —
+  такие случаи ловятся предпроверкой по ключу.
+
+### 3. Тесты
+| Класс | Что держит | Результат |
+|---|---|---|
+| `ProductImportTemplateTest` (новый) | 200, `text/csv` + UTF-8, `Content-Disposition` с именем файла, BOM, точная шапка, 3 примера правильной ширины; **скачанный шаблон без правок импортируется** (created=3) | **2/2** |
+| `ProductImportIntegrationTest` (новый) | happy path (цена с запятой → срез на сегодня); повторный импорт → `updated`, без дублей; обновление реального сидового продукта по паре (имя, единица); 3 битые строки → 3 ошибки с row/field, валидная создана; только шапка → пустой отчёт, пустой файл → 400; >5 МБ → 413 и ничего не импортировано; неизвестная категория/ЕМИСС → warnings + «Прочее»; `шт` без веса → ошибка строки | **8/8** |
+
+### 4. Проверки
+| Команда | Результат |
+|---|---|
+| `mvn -B -o test -DforkCount=0` (полный backend, Testcontainers) | **594 run, 0 failures, 0 errors, 1 skipped**, BUILD SUCCESS (+10 тестов к 584) |
+| `npm run typecheck` | **EXIT=0** |
+
+### Что не проверено / осталось
+- **XLSX** и drag&drop-вход — фронт/следующий шаг (в задании черновика они есть, в этом срезе
+  только CSV по указанию лида).
+- `barcode`/`external_id` — нет полей в схеме; если нужны, это миграция + сущность (отдельный срез).
+- Версия шаблона в шапке файла (п.5 черновика) не реализована: формат зафиксирован javadoc'ом и
+  тестом на точную шапку; при изменении колонок шапка-тест упадёт — это и есть защита контракта.
+- UI-вкладка «Импорт каталога» (веб/мобайл) — вне backend-потока; фронт-тесты (`npm test`) и lint
+  не гонял, потому что `src/**` не менялся.
+
+### Изменённые файлы
+- `backend/src/main/java/com/provision/util/CsvParser.java` (новый — общий парсер)
+- `backend/src/main/java/com/provision/controller/RecipeImportController.java` (использует CsvParser)
+- `backend/src/main/java/com/provision/controller/ProductImportController.java` (новый)
+- `backend/src/main/java/com/provision/service/ProductImportService.java` (новый)
+- `backend/src/main/java/com/provision/exception/WebExceptionsHandler.java` (маппинг ResponseStatusException → его статус)
+- `backend/src/test/java/com/provision/integration/ProductImportTemplateTest.java` (новый)
+- `backend/src/test/java/com/provision/integration/ProductImportIntegrationTest.java` (новый)
+- `backend/README.md`, `tasks/catalog-import-template.md` (этот отчёт)

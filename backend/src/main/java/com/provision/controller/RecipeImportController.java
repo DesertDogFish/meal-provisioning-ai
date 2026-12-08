@@ -1,6 +1,7 @@
 package com.provision.controller;
 
 import com.provision.service.importcsv.RecipeCsvImportService;
+import com.provision.util.CsvParser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -55,47 +56,33 @@ public class RecipeImportController {
      * «Суп, с чесноком» наивный split(',') разорвал бы на колонки.
      */
     static List<RecipeCsvImportService.Row> parse(String text) {
-        List<List<String>> table = splitCsv(text);
+        List<List<String>> table = CsvParser.split(text);
         List<RecipeCsvImportService.Row> rows = new ArrayList<>();
         if (table.isEmpty()) return rows;
 
         List<String> header = table.get(0);
-        int iName = col(header, "name");
-        int iMeal = col(header, "mealType", "meal_type");
-        int iCat = col(header, "category");
-        int iMin = col(header, "cookMinutes", "cook_minutes");
-        int iServ = col(header, "baseServings", "base_servings");
-        int iIng = col(header, "ingredients");
-        int iSteps = col(header, "steps");
+        int iName = CsvParser.column(header, "name");
+        int iMeal = CsvParser.column(header, "mealType", "meal_type");
+        int iCat = CsvParser.column(header, "category");
+        int iMin = CsvParser.column(header, "cookMinutes", "cook_minutes");
+        int iServ = CsvParser.column(header, "baseServings", "base_servings");
+        int iIng = CsvParser.column(header, "ingredients");
+        int iSteps = CsvParser.column(header, "steps");
 
         for (int r = 1; r < table.size(); r++) {
             List<String> row = table.get(r);
             if (row.stream().allMatch(c -> c == null || c.isBlank())) continue;
             rows.add(new RecipeCsvImportService.Row(
-                    at(row, iName),
-                    at(row, iMeal),
-                    at(row, iCat),
-                    toInt(at(row, iMin)),
-                    toInt(at(row, iServ)),
-                    at(row, iIng),
-                    at(row, iSteps)
+                    CsvParser.cell(row, iName),
+                    CsvParser.cell(row, iMeal),
+                    CsvParser.cell(row, iCat),
+                    toInt(CsvParser.cell(row, iMin)),
+                    toInt(CsvParser.cell(row, iServ)),
+                    CsvParser.cell(row, iIng),
+                    CsvParser.cell(row, iSteps)
             ));
         }
         return rows;
-    }
-
-    private static String at(List<String> row, int idx) {
-        return idx >= 0 && idx < row.size() ? row.get(idx) : null;
-    }
-
-    private static int col(List<String> header, String... names) {
-        for (int i = 0; i < header.size(); i++) {
-            String h = header.get(i) == null ? "" : header.get(i).trim();
-            for (String n : names) {
-                if (h.equalsIgnoreCase(n)) return i;
-            }
-        }
-        return -1;
     }
 
     private static Integer toInt(String v) {

@@ -115,6 +115,29 @@ public class WebExceptionsHandler {
                 request);
     }
 
+    /**
+     * k708: явный статус из контроллера (например, 413 «файл больше лимита импорта»)
+     * должен дойти до клиента, а не превратиться в 500 общим обработчиком Exception.
+     */
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleResponseStatus(
+            org.springframework.web.server.ResponseStatusException ex,
+            HttpServletRequest request
+    ) {
+        ErrorResponseFactory.resolveTraceId(request);
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        HttpStatus resolved = status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR;
+        log.warn("Request failed with {}: {} {} — {}", resolved.value(), request.getMethod(),
+                request.getRequestURI(), ex.getReason());
+        ErrorResponse error = ErrorResponseFactory.body(
+                resolved.getReasonPhrase(),
+                resolved.value(),
+                ex.getReason(),
+                request
+        );
+        return ResponseEntity.status(resolved).body(error);
+    }
+
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
     public ResponseEntity<ErrorResponse> handleUnknownRoute(
             Exception ex,
