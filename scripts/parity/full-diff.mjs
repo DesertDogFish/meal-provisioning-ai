@@ -24,6 +24,7 @@ const SCREENS = {
   trips: { mock: 'trips-web.html', route: '/trips', width: 1440, auth: true },
   'm-trips': { mock: 'm-trips.html', route: '/trips', width: 390, auth: true },
   'trip-menu': { mock: 'trip-web.html', route: '/trips/:id?stage=menu', width: 1440, auth: true },
+  'm-trip-menu': { mock: 'trip2.html', route: '/trips/:id?stage=menu', width: 390, auth: true },
   'trip-checks': { mock: 'trip-web.html', route: '/trips/:id?stage=checks', stage: 'checks', width: 1440, auth: true },
   'trip-itog': { mock: 'trip-web.html', route: '/trips/:id?stage=ready', stage: 'ready', width: 1440, auth: true },
   products: { mock: 'products-web.html', route: '/products', width: 1440, auth: true },

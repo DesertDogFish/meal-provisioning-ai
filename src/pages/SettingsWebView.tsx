@@ -1,6 +1,7 @@
 import { Lock, ShieldCheck, Trash2 } from 'lucide-react';
 
 import { Button } from '../components/Button';
+import CustomSelect from '../components/CustomSelect';
 import Modal from '../components/Modal';
 
 import type { useSettingsPage } from './useSettingsPage';
@@ -201,19 +202,12 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
                   <div className="set-label">Автосинхронизация</div>
                   <div className="set-hint">Как часто отправлять очередь</div>
                 </div>
-                <select
-                  className="settings-select"
-                  aria-label="Интервал автосинхронизации"
-                  data-testid="settings-sync-interval"
+                <CustomSelect
+                  ariaLabel="Интервал автосинхронизации"
                   value={syncSettings.enabled ? String(syncSettings.intervalMin) : '0'}
-                  onChange={(e) => {
-                    const minutes = Number(e.target.value);
-                    setSyncSettings({ enabled: minutes > 0, intervalMin: minutes });
-                  }}
-                >
-                  <option value="0">Выключена</option>
-                  {SYNC_INTERVALS_MIN.map((m) => <option key={m} value={String(m)}>Каждые {m} мин</option>)}
-                </select>
+                  onChange={(v) => setSyncSettings({ enabled: Number(v) > 0, intervalMin: Number(v) })}
+                  options={[{ value: '0', label: 'Выключена' }, ...SYNC_INTERVALS_MIN.map((m) => ({ value: String(m), label: 'Каждые ' + m + ' мин' }))]}
+                />
               </div>
               <div className="set-row">
                 <div>

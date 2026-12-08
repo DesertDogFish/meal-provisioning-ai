@@ -21,6 +21,7 @@ import { DatePicker } from './DatePicker';
 import Modal from './Modal';
 import PageLoader from './PageLoader';
 import { Button } from './Button';
+import CustomSelect from './CustomSelect';
 
 // UX-осмотр 31.10 (п.10): числа журнала — через единый ru-формат (запятая, а не toFixed)
 
@@ -244,31 +245,19 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
 
       {/* Toolbar */}
       <div className="flex gap-3 items-center flex-wrap">
-        <select
+        <CustomSelect
           value={filterType}
-          onChange={e => setFilterType(e.target.value)}
-          aria-label="Фильтр по типу"
-          className="px-4 py-2.5 rounded-lg outline-none"
-          style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)', minHeight: 'var(--touch-target, 44px)' }}
-        >
-          <option value="">Тип: все</option>
-          <option value="PRICES">PRICES</option>
-          <option value="CATALOG">CATALOG</option>
-        </select>
+          onChange={setFilterType}
+          ariaLabel="Фильтр по типу"
+          options={[{ value: '', label: 'Тип: все' }, { value: 'PRICES', label: 'PRICES' }, { value: 'CATALOG', label: 'CATALOG' }]}
+        />
 
-        <select
+        <CustomSelect
           value={filterStatus}
-          onChange={e => setFilterStatus(e.target.value)}
-          aria-label="Фильтр по статусу"
-          className="px-4 py-2.5 rounded-lg outline-none"
-          style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)', minHeight: 'var(--touch-target, 44px)' }}
-        >
-          <option value="">Статус: все</option>
-          <option value="RUNNING">RUNNING</option>
-          <option value="SUCCESS">SUCCESS</option>
-          <option value="PARTIAL">PARTIAL</option>
-          <option value="FAILED">FAILED</option>
-        </select>
+          onChange={setFilterStatus}
+          ariaLabel="Фильтр по статусу"
+          options={[{ value: '', label: 'Статус: все' }, { value: 'RUNNING', label: 'RUNNING' }, { value: 'SUCCESS', label: 'SUCCESS' }, { value: 'PARTIAL', label: 'PARTIAL' }, { value: 'FAILED', label: 'FAILED' }]}
+        />
 
         <DatePicker value={filterFrom || null} onChange={(v) => setFilterFrom(v)} placeholder="С" />
         <DatePicker value={filterTo || null} onChange={(v) => setFilterTo(v)} placeholder="По" />

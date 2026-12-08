@@ -865,3 +865,9 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 [data-testid="trip-page-kebab-pop"] button { min-height: 36px; height: 36px; padding: 0 12px; border-radius: 8px; font-size: 14px; font-weight: 400; }
 [data-testid="trip-page-kebab-pop"] button.danger { color: var(--danger); }
 [data-testid="trip-page-kebab-pop"] button { height: 36px !important; min-height: 36px !important; }
+
+.cselect-trigger { height: 44px; min-height: 44px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); padding: 0 14px; }
+.cselect-arrow { width: 16px; height: 16px; }
+.cselect-list { border-radius: 12px; background: var(--bg-1); border: 1px solid var(--line-strong); box-shadow: var(--shadow-1); }
+.cselect-option { height: 36px; min-height: 36px; border-radius: 8px; padding: 0 10px; }
+.cselect-count { margin-left: auto; padding: 0 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-2); font-size: 12px; line-height: 20px; }

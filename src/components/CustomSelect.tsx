@@ -13,6 +13,7 @@ export interface SelectOption {
   label: string;
   /** k968: картинка продукта в списке/триггере. */
   imageUrl?: string | null;
+  count?: number;
 }
 
 interface Props {
@@ -209,6 +210,7 @@ export function CustomSelect({ value, onChange, options, placeholder, id, name, 
                 {opt.imageUrl ? <ProductThumb imageUrl={opt.imageUrl} name={opt.label} size={20} /> : null}
                 {opt.label}
               </span>
+              {typeof opt.count === 'number' && <span className="cselect-count">{opt.count}</span>}
               {/* Fix-6 (п.1): выбранная опция помечена галочкой — видно с ходу */}
               {opt.value === value && <Check size={14} className="cselect-check" aria-hidden />}
             </li>
