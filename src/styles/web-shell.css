@@ -318,3 +318,20 @@
     border-radius: 16px;
   }
 }
+/* --- k741, проход 3: Ещё/интеграции/разбор/печать (mobile ≤767) --- */
+@media (max-width: 767px) {
+  .integrations-page .seg { flex-wrap: nowrap; overflow-x: auto; }
+  .integrations-page .seg-btn { flex: 0 0 auto; min-height: 36px; border-radius: 9px; }
+  .integrations-page .rounded-xl { border-radius: 16px !important; }
+  .integrations-page table th { padding: 10px 12px; font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+  .integrations-page table td { padding: 10px 12px; }
+  .integrations-page table tbody tr { min-height: 44px; }
+  .resolution-page .resolution-card { border-radius: 16px; }
+  .resolution-page .resolution-badge { min-height: 24px; padding: 0 9px; border-radius: var(--r-pill); }
+  .resolution-page .resolution-card__actions > button,
+  .resolution-page .resolution-similar__row > button { min-height: 44px; }
+  .print-doc { max-width: 100% !important; padding: 16px 12px !important; }
+  .print-page { padding-top: 12px !important; }
+  .print-doc table { font-size: 12px; }
+  .print-doc th, .print-doc td { padding: 6px 8px; overflow-wrap: anywhere; }
+}
