@@ -39,7 +39,7 @@ import type { Trip } from '../types';
 
 
 import StageTabBar, { type StageId } from '../components/StageTabBar';
-import TripReportView from '../components/TripReportView'; // redesign п.5: отчёт этапом ⑤
+import TripItogWeb from '../components/TripItogWeb';
 import { StageNextCta } from '../components/StageNextCta';
 import { RecipeViewSheet } from '../components/RecipeViewSheet';
 import { useIsMobile } from '../components/FilterSheet';
@@ -146,7 +146,7 @@ export default function TripDetailPage() {
               <Button variant="soft" size="sm" onClick={() => { void shareTripSummary(); }}>Поделиться итогом</Button>
               <Button variant="ghost" size="sm" onClick={() => window.open(`/trips/${trip.id}/print`, '_blank')}>PDF</Button>
               <KebabMenu
-                label="Действия с походом"
+                label="Ещё"
                 testId="trip-page-kebab"
                 items={[
                   { id: 'trips', label: 'К списку походов', testId: 'trip-page-kebab-trips', onSelect: () => navigate('/trips') },
@@ -319,19 +319,13 @@ export default function TripDetailPage() {
 
       {/* redesign п.5: этап ⑤ «Поход готов» — отчёт ВНУТРИ воркфлоу (R8: TripReportView);
           оформление утверждено 03.11.2026: арт camp-ready.webp под вуалью .66→.88 + blur 3px */}
-      {stage === 'ready' && (isMobile ? (
-        <div className="stage-ready" data-testid="stage-ready-wrap">
-          <div className="stage-ready__art" aria-hidden style={{ backgroundImage: `url(${headerArt})` }} />
-          <div className="stage-ready__veil" aria-hidden />
-          <div className="stage-ready__in">
-            <TripReportView trip={trip} view={view} />
-          </div>
-        </div>
-      ) : (
-        <div className="panel trip-ready-panel" data-testid="stage-ready-wrap">
-          <TripReportView trip={trip} view={view} />
-        </div>
-      ))}
+      {stage === 'ready' && (
+        <TripItogWeb
+          trip={trip}
+          view={view}
+          onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
+        />
+      )}
 
       {/* navigation-п.2: явный CTA «Далее» в конце каждого этапа — следующий шаг
           одним кликом; на незаполненном этапе — подсказка, чего не хватает */}

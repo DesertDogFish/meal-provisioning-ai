@@ -1,0 +1,113 @@
+import { useState } from 'react';
+
+import type { Trip } from '../types/tripDetail';
+import type { TripView } from '../utils/tripDerived';
+import { formatRub } from '../utils/format';
+import { formatAmount } from '../utils/calculations';
+import { mealTypeLabels } from '../utils/text';
+
+type Tab = 'summary' | 'menu' | 'shop' | 'shares';
+
+export interface TripItogWebProps {
+  trip: Trip;
+  view: TripView;
+  onOpenComposition: (dayId: string, mealId: string) => void;
+}
+
+/** k1183: вкладка «Итог» по trip-web.html (renderReady). */
+export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps) {
+  const [tab, setTab] = useState<Tab>('summary');
+  const people = Math.max(1, Math.round(view.realPeople));
+  const facts = view.shoppingTotalFinal;
+  const bought = view.visibleShopping.filter(i => (view as unknown as { checklistBought?: Set<string> }).checklistBought?.has?.(String(i.ingredientId))).length;
+  const days = trip.days?.length ?? 0;
+  const meals = view.menuByDays.reduce((a, d) => a + d.meals.length, 0);
+  const dates = `${new Date(trip.startDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} — ${new Date(trip.endDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}`;
+  const money = (v: number) => formatRub(v);
+
+  return (
+    <section className="stage-ready" data-testid="trip-itog" style={{ position: 'relative' }}>
+      <div className="stage-ready__art" aria-hidden style={{ backgroundImage: `url(/assets/atmosphere/camp-ready.webp)` }} />
+      <div className="stage-ready__veil" aria-hidden />
+      <div className="stage-ready__in">
+        <div className="subtabs" role="tablist" aria-label="Разделы итога">
+          {([['summary', 'Итог похода'], ['menu', 'Меню по дням'], ['shop', 'Закупка'], ['shares', 'Кто сколько']] as const).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
+          ))}
+        </div>
+
+        {tab === 'summary' && (
+          <>
+            <div className="section-label">Итог похода</div>
+            <div className="panel">
+              <div className="panel-head"><div className="panel-sub">{dates} · {people} чел</div></div>
+              <div className="kv"><span>Участники</span><b>{people} чел</b></div>
+              <div className="kv"><span>Дней · блюд</span><b>{days} · {meals}</b></div>
+              <div className="kv"><span>Закупка (факт)</span><b>{facts ? money(facts) : 'нет данных'}</b></div>
+              <div className="kv"><span>На человека</span><b>{facts ? money(Math.round(facts / people)) : '—'}</b></div>
+              <div className="kv"><span>Куплено позиций</span><b>{bought} из {view.visibleShopping.length}</b></div>
+            </div>
+          </>
+        )}
+
+        {tab === 'menu' && (
+          <>
+            <div className="section-label">Меню по дням</div>
+            <div className="panel">
+              {view.menuByDays.map((day, di) => {
+                const tripDay = trip.days?.[di];
+                return (
+                  <div key={day.dayDate}>
+                    <div className="grp"><span>День {di + 1} · {new Date(day.dayDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</span><span className="grp-cnt">{day.effectivePeople} чел</span></div>
+                    {day.meals.length === 0 && <div className="rowitem"><div className="panel-sub">Блюд нет</div></div>}
+                    {day.meals.map((meal, mi) => (
+                      <button key={`${meal.recipeId}-${mi}`} type="button" className="rowitem rowitem--link"
+                              onClick={() => { const tm = tripDay?.meals?.[mi]; if (tm) onOpenComposition(String(tripDay!.id), String(tm.id)); }}>
+                        <div><b>{meal.recipeName}</b><div className="panel-sub">{mealTypeLabels[meal.mealType]}</div></div>
+                        <span className="panel-sub">состав →</span>
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {tab === 'shop' && (
+          <>
+            <div className="section-label">Закупка</div>
+            <div className="panel">
+              <div className="panel-head"><div className="panel-sub">{bought} из {view.visibleShopping.length} куплено · {facts ? money(facts) : 'суммы нет'}</div></div>
+              {view.visibleShopping.map((i) => {
+                const price = i.effectiveCost ?? 0;
+                return (
+                  <div className="rowitem" key={String(i.ingredientId)}>
+                    <div><b>{i.ingredientName}</b><div className="panel-sub">{formatAmount(i.totalAmount, i.unit)}</div></div>
+                    <span className="panel-sub">{price > 0 ? money(price) : 'не куплено'}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {tab === 'shares' && (
+          <>
+            <div className="section-label">Кто сколько должен</div>
+            <div className="panel">
+              <div className="panel-head"><div className="panel-sub">поровну</div></div>
+              <div className="kv"><span>Итого на всех</span><b>{facts ? money(facts) : 'нет данных'}</b></div>
+              <div className="kv"><span>С каждого</span><b>{facts ? money(Math.round(facts / people)) : '—'}</b></div>
+              {Array.from({ length: people }, (_, i) => (
+                <div className="rowitem" key={i}><div>{i === 0 ? 'Вы' : `Участник ${i + 1}`}</div><span className="panel-sub">{facts ? money(Math.round(facts / people)) : '—'}</span></div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export default TripItogWeb;

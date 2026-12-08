@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { Link2, PackagePlus, Pencil, Plus, Search, Trash2, Utensils, X } from 'lucide-react';
 import { Flame } from 'lucide-react';
-
 import { MealType } from '../types';
 import { formatAmount } from '../utils/calculations';
 import { humanizeCategory, servingsWord, ingredientsWord, mealTypeLabels, dishesWord, categoriesWord } from '../utils/text';
@@ -18,11 +17,9 @@ import FilterSheet from '../components/FilterSheet';
 import BottomSheet from '../components/BottomSheet';
 import { Button } from '../components/Button';
 import PageLoader from '../components/PageLoader';
-
 import { useRecipesPage } from './useRecipesPage';
 export type RecipesPageVm = ReturnType<typeof useRecipesPage>;
 import RecipesWebView from './RecipesWebView';
-
 import RecipeToMenuSheet from '../components/recipes/RecipeToMenuSheet';
 import RecipeDetailsModal from '../components/recipes/RecipeDetailsModal';
 /**
@@ -297,4 +294,6 @@ export default function RecipesMobileCatalog({ vm }: { vm: RecipesPageVm }) {
           <Button variant="ghost" onClick={resetFilters} aria-label="Сбросить фильтры">Сбросить фильтры</Button>
         </div>
       )}
-      {/* Подзадача 10: «В меню похода…» — выбор похода и дня в bottom-sheet;
+    </>
+  );
+}

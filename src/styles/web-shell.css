@@ -691,3 +691,23 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 [data-testid="trip-checks"] .num input { width: 66px; height: 36px; border-radius: 0; font-size: 14px; }
 [data-testid="trip-checks"] .num input { height: 36px !important; min-height: 0 !important; border-radius: 0 !important; }
 [data-testid="trip-checks"] .num { --r-input: 0px; } [data-testid="trip-checks"] .prow { border-color: color-mix(in srgb, var(--wave-400) 14%, transparent); }
+
+[data-testid="trip-itog"] .subtabs { display: flex; gap: 2px; padding: 4px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px; width: fit-content; margin: 0 0 16px; flex-wrap: wrap; }
+[data-testid="trip-itog"] .subtabs button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font: 600 14px/1 var(--font-body); cursor: pointer; }
+[data-testid="trip-itog"] .subtabs button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); }
+[data-testid="trip-itog"] .section-label { padding: 0 0 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+[data-testid="trip-itog"] .panel { background: var(--bg-1); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+[data-testid="trip-itog"] .panel-head { padding: 12px 16px; background: var(--bg-2); border-bottom: 1px solid var(--line); }
+[data-testid="trip-itog"] .panel-sub { font-size: 12px; color: var(--text-2); }
+[data-testid="trip-itog"] .kv { display: flex; justify-content: space-between; gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
+[data-testid="trip-itog"] .kv b { font-weight: 700; }
+[data-testid="trip-itog"] .grp { display: flex; align-items: center; justify-content: space-between; padding: 9px 16px; background: var(--bg-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+[data-testid="trip-itog"] .grp-cnt { padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-2); font-size: 12px; }
+[data-testid="trip-itog"] .rowitem { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 16px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text-1); text-align: left; font: 400 14px/1.35 var(--font-body); }
+[data-testid="trip-itog"] .rowitem--link { cursor: pointer; }
+[data-testid="trip-itog"] .rowitem--link:hover { background: var(--bg-2); }
+[data-testid="trip-itog"] .stage-ready__in { padding: 16px; }
+
+[data-testid="trip-itog"] .subtabs button { min-height: 38px; height: 38px; padding: 0 16px; font-size: 14px; }
+[data-testid="trip-itog"] .stage-ready__in { padding: 0; }
+[data-testid="trip-itog"] .section-label { padding: 0; height: 17px; line-height: 17px; }

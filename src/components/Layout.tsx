@@ -194,6 +194,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <div className="side-sec">{group.title}</div>
               {group.items.map(item => (
                 <NavLink
+                  end={item.to === '/trips'}
                   key={item.to}
                   to={item.to}
                   onClick={() => setSidebarOpen(false)}
