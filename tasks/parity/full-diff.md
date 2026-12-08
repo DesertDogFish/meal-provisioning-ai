@@ -45,6 +45,27 @@ route `/trips/:id?stage=menu`; поход берётся через API, при 
   в отчёте это отдельная строка, ревьюер решает.
 - Для `trip-menu` нужен хотя бы один поход у ревьюера (иначе exit 2).
 
+
+## login / m-login → 0 расхождений (k1282)
+
+`node scripts/parity/full-diff.mjs --screen login --view web --width 1440` → **0**.
+`node ... --screen m-login --view mobile --width 390` → **0**.
+
+Что исправлено по таблице (правило из шаблона, а не подгонка):
+| Элемент | Было | Макет | Что сделано |
+|---|---|---|---|
+| табы | pad 0, 14/600 | pad 0 12px, 13/600 | `.auth-tabs button` — padding/font из `kit.css` макета |
+| input | r12, pad 6/14 | r10, pad 0 12 | найдено правило: глобальный `input:not(...)×5 { border-radius: var(--r-input) !important }`; в макете поле 10px → на `.auth-page` задан `--r-input:10px` (переменная, без `!important`-хака) |
+| border input | `--line-strong` (0.28) | `--line` (0.14) | цвет бордера из `mobile-app.css` `.field input` |
+| submit | 0/15/700, `--text-1` | 0 16px/14/600, `--on-accent` | паддинг/шрифт как `.btn-primary`; цвет — `--on-fire`, бордер `1px solid transparent` (в макете прозрачный) |
+| eye | 600, `--text-2` | 400, `--text-3` | `.pass-eye` макета |
+| h1 «Провиант» | `<h1>` | `<div>` | в макете заголовок бренда — `div`, лишний h1 удалён |
+| m-login ширина | 390 | 388 | `.auth-content` max-width 388 (в шаблоне контент 388 из 390) |
+| m-tabs | grid 1fr 1fr, gap 4 | flex, gap 2, растяжение по контенту | `.auth-tabs` flex + `flex:1 1 auto` |
+
+Гейты после правок: `typecheck:all` OK, `vitest LoginPage` **18/18**, `build` ✓ 1.59s.
+Шум данных: нет — оба экрана сопоставились полностью (6/6 элементов).
+
 ## Дальше
 1. Починить найденные расхождения login/m-login (список выше) и перегнать гейт до 0.
 2. Для trip-menu/m-trips ограничить выборку областью макета (панель/карточки), чтобы

@@ -336,42 +336,33 @@ export default function TripsPage() {
   if (error) {
     return (
       <div className="space-y-6">
-        {isMobile ? (
-          <PageHero
-            title="Походы"
-            subtitle={<span style={{ color: 'var(--fire)' }}>{error}</span>}
-            right={<Button variant="ghost" onClick={loadData}>Повторить</Button>}
-          />
-        ) : (
-          <div className="page-head">
-            <div><h1>Походы</h1><div className="head-sub" style={{ color: 'var(--fire)' }}>{error}</div></div>
-            <div className="head-actions"><Button variant="ghost" onClick={loadData}>Повторить</Button></div>
-          </div>
-        )}
+        <div className="empty">{error}</div>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Header — BUG-002 (tasks/bugs-page-headers.md): PageHero с арт-слоем;
-          Fix-7 (п.5): иконочная кнопка создания справа; bugs-trip-list п.1: FAB удалён */}
       {isMobile ? (
-        <div className="m-trips-head" data-testid="m-trips-head">
-          <div className="m-topbar">
+        <div className="phone">
+          <div className="topbar" data-testid="m-trips-head">
             <h1>Походы</h1>
             <button type="button" className="icon-btn primary" onClick={() => setShowCreate(true)} aria-label="Новый поход">
               <Plus size={18} aria-hidden />
             </button>
           </div>
-          <div className="m-search">
-            <Search size={16} aria-hidden />
-            <input value={mQuery} onChange={(e) => setMQuery(e.target.value)} placeholder="Найти поход…" aria-label="Найти поход" />
+          <div className="searchbar">
+            <div className="search-wrap">
+              <Search size={16} aria-hidden />
+              <input className="inp" style={{ width: 364, background: 'var(--bg-1)' }} value={mQuery} onChange={(e) => setMQuery(e.target.value)} />
+            </div>
           </div>
-          <div className="m-seg" role="tablist" aria-label="Фильтр походов">
-            {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={mFilter === id} className={mFilter === id ? 'active' : ''} onClick={() => setMFilter(id)}>{label}</button>
-            ))}
+          <div style={{ padding: '4px 12px 10px' }}>
+            <div className="seg" role="tablist" aria-label="Фильтр походов">
+              {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={mFilter === id} onClick={() => setMFilter(id)}>{label}</button>
+              ))}
+            </div>
           </div>
         </div>
       ) : (
@@ -386,17 +377,13 @@ export default function TripsPage() {
                 {' · '}прошедших {myTrips.filter(t => new Date(t.endDate).getTime() < Date.now()).length}
               </div>
             </div>
-            <div className="head-actions flex">
-              <Button variant="primary" onClick={() => setShowCreate(true)}
-                      aria-label="Создать поход" title="Создать поход">Новый поход</Button>
+            <div className="head-actions">
+              <Button variant="primary" onClick={() => setShowCreate(true)}>Новый поход</Button>
             </div>
           </div>
           <div className="toolbar">
-            <div className="search-wrap">
-              <Search size={16} aria-hidden />
-              <input className="search" value={mQuery} onChange={(e) => setMQuery(e.target.value)}
-                     placeholder="Найти поход по названию…" aria-label="Найти поход" />
-            </div>
+            <input className="search" style={{ borderRadius: 10, background: 'var(--bg-1)' }} value={mQuery} onChange={(e) => setMQuery(e.target.value)}
+                   />
             <div className="seg" role="tablist" aria-label="Фильтр походов">
               {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={mFilter === id}
@@ -433,73 +420,79 @@ export default function TripsPage() {
         />
       )}
 
-      {/* Trips list */}
+      {/* Trips list — trips-web.html / m-trips.html */}
       {myTrips.length === 0 ? (
-        isMobile ? (
-          <div className="m-empty">Походов нет. Создайте первый — кнопка «＋».</div>
-        ) : (
-          <div className="rounded-xl p-12 text-center" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-            <Mountain size={48} className="mx-auto mb-4" style={{ color: 'var(--muted)' }} />
-            <p className="mb-4" style={{ color: 'var(--muted)' }}>У вас пока нет походов</p>
-            <Button variant="primary" onClick={() => setShowCreate(true)}>
-              Создать первый поход
-            </Button>
-          </div>
-        )
+        <div className="empty">Походов не найдено. Создайте новый — кнопка справа сверху.</div>
       ) : (
-        <div className={isMobile ? 'space-y-3 trips-list' : 'cards trips-cards'}>
+        <div className={isMobile ? 'view' : 'cards'}>
           {myTrips.filter((trip) => {
             if (mQuery.trim() && !trip.name.toLowerCase().includes(mQuery.trim().toLowerCase())) return false;
             const pr = progress[trip.id];
+            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const past = new Date(trip.endDate) < today;
             if (mFilter === 'ready') return Boolean(pr?.ready);
-            if (mFilter === 'past') return new Date(trip.endDate).getTime() < Date.now();
-            if (mFilter === 'active') return new Date(trip.endDate).getTime() >= Date.now() && !pr?.ready;
+            if (mFilter === 'past') return past;
+            if (mFilter === 'active') return !past && !pr?.ready;
             return true;
           }).map(trip => {
             const p = progress[trip.id];
-            const _stageLabel = p ? stageOf(p) : null;
             const daysCount = trip.days?.length || 0;
+            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const past = new Date(trip.endDate) < today;
+            const live = !past && new Date(trip.startDate) <= new Date();
+            const state = p?.ready ? 'ready' : past ? 'past' : live ? 'live' : 'draft';
+            const label = state === 'ready' ? 'Готов к походу' : state === 'past' ? 'Завершён' : state === 'live' ? 'Идёт сейчас' : 'Запланирован';
+            const badge = `badge ${state === 'ready' ? 'ok' : state === 'live' ? 'live' : ''}`;
+            const dates = `${new Date(trip.startDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} — ${new Date(trip.endDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}`;
+            if (isMobile) {
+              return (
+                <a key={trip.id} className="card" href={`/trips/${trip.id}`} data-testid={`trip-card-${trip.id}`}
+                   onClick={(e) => { e.preventDefault(); navigate(`/trips/${trip.id}${p ? `?stage=${p.stage}` : ''}`); }}>
+                  <div className="card-h">
+                    <div><div className="card-title">{trip.name}</div><div className="card-sub">{dates} · {trip.defaultPeople} чел</div></div>
+                    <span className={badge}>{label}</span>
+                  </div>
+                  <div className="row" data-testid={`trip-progress-${trip.id}`} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                      <span className="row-meta">{daysCount} дней · {p?.meals ?? 0} блюд</span>
+                      <span className="row-val">{p && p.totalCost ? `≈ ${formatRub(p.totalCost)}` : '—'}</span>
+                    </div>
+                    {p && p.checklistTotal > 0 ? (
+                      <>
+                        <span className="bar"><span style={{ width: `${Math.min(100, Math.round((p.fill ?? 0) * 100))}%` }} /></span>
+                        <div className="row-meta">куплено {Math.min(100, Math.round((p.fill ?? 0) * 100))}%</div>
+                      </>
+                    ) : <div className="row-meta">меню не собрано</div>}
+                  </div>
+                </a>
+              );
+            }
             return (
-              <article key={trip.id} className="trip-card" data-testid={`trip-card-${trip.id}`}>
-                <div className="trip-card__top">
-                  <div className="min-w-0">
-                    <h2 className="trip-card__title">{trip.name}</h2>
-                    <div className="trip-card__sub">
-                      {new Date(trip.startDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} — {new Date(trip.endDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
-                      {' · '}{trip.defaultPeople} чел
-                    </div>
-                  </div>
+              <article key={trip.id} className="trip-card" role="button" tabIndex={0} data-testid={`trip-card-${trip.id}`}
+                       onClick={() => navigate(`/trips/${trip.id}${p ? `?stage=${p.stage}` : ''}`)}
+                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') navigate(`/trips/${trip.id}${p ? `?stage=${p.stage}` : ''}`); }}>
+                <div className="trip-card-top">
+                  <h2 className="trip-name">{trip.name}</h2>
+                  <div className="trip-meta">{dates} · {trip.defaultPeople} чел</div>
                 </div>
-                <button
-                  type="button"
-                  className="trip-card__open-btn"
-                  data-testid={`trip-open-${trip.id}`}
-                  aria-label={`Открыть поход: ${trip.name}`}
-                  onClick={() => navigate(`/trips/${trip.id}${p ? `?stage=${p.stage}` : ''}`)}
-                >
-                  <div className="trip-card__body" data-testid={`trip-progress-${trip.id}`}>
-                    <div className="trip-card__stats">
-                      <div className="trip-stat">Дней<b>{daysCount}</b></div>
-                      <div className="trip-stat">Блюд<b>{p?.meals ?? 0}</b></div>
-                      <div className="trip-stat">Продуктов<b>{p?.checklistTotal ?? 0}</b></div>
-                      <div className="trip-stat">Закупка<b>{p ? formatRub(p.totalCost) : '—'}</b></div>
-                    </div>
-                    <span className="bar trip-card__bar" style={{ display: 'block', height: 6, minHeight: 6, maxHeight: 6, flex: '0 0 6px', borderRadius: 99, background: 'var(--bg-3)', overflow: 'hidden' }}>
-                      <span style={{ display: 'block', height: '100%', width: `${Math.min(100, Math.round((p?.fill ?? 0) * 100))}%`, background: 'var(--accent)' }} />
-                    </span>
-                    <div className="trip-card__meta">
-                      {p && p.checklistTotal > 0
-                        ? `Куплено ${p.bought} из ${p.checklistTotal}`
-                        : 'Меню пока не собрано'}
-                    </div>
+                <div className="trip-body" data-testid={`trip-progress-${trip.id}`}>
+                  <div className="trip-stats">
+                    <div className="trip-stat">Дней<b>{daysCount}</b></div>
+                    <div className="trip-stat">Блюд<b>{p?.meals ?? 0}</b></div>
+                    <div className="trip-stat">Продуктов<b>{p?.checklistTotal ?? 0}</b></div>
+                    <div className="trip-stat">Закупка<b>{p ? formatRub(p.totalCost) : '—'}</b></div>
                   </div>
-                  <div className="trip-card__foot">
-                    <span className={`trip-card__badge${p?.ready ? ' ok' : ''}`}>
-                      {p?.ready ? 'Готов к походу' : new Date(trip.startDate).getTime() <= Date.now() && new Date(trip.endDate).getTime() >= Date.now() ? 'Идёт сейчас' : 'Запланирован'}
-                    </span>
-                    <span className="trip-card__open">Открыть <span aria-hidden>→</span></span>
-                  </div>
-                </button>
+                  {p && p.checklistTotal > 0 ? (
+                    <>
+                      <span className="bar"><span style={{ width: `${Math.min(100, Math.round((p.fill ?? 0) * 100))}%` }} /></span>
+                      <div className="trip-meta">Куплено {p.bought} из {p.checklistTotal}</div>
+                    </>
+                  ) : <div className="trip-meta">Меню пока не собрано</div>}
+                </div>
+                <div className="trip-foot">
+                  <span className={badge}>{label}</span>
+                  <span className="trip-meta" style={{ fontSize: 13 }}>Открыть →</span>
+                </div>
               </article>
             );
           })}

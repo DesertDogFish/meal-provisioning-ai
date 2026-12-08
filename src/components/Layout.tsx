@@ -158,6 +158,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           { to: '/resolution', label: 'Разбор', desc: 'незнакомые названия', icon: <ListChecks size={20} /> },
         ] : []),
         { to: '/settings', label: 'Настройки', desc: 'профиль и синхронизация', icon: <Settings size={20} /> },
+        { to: '/settings?sec=offline', label: 'Синхронизация', desc: 'всё отправлено', icon: <RefreshCw size={20} /> },
       ],
     },
   ];
@@ -185,18 +186,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           if (start - end > 40) setSidebarOpen(false); // «лёгкий» свайп влево
         }}
         className={`app-drawer fixed inset-y-0 left-0 w-64 flex flex-col transform transition-transform lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen lg:inset-auto ${sidebarOpen ? 'app-drawer--open translate-x-0' : '-translate-x-full'}`} style={{ background: 'var(--bg-1)', borderRight: '1px solid var(--line)', zIndex: 'var(--z-nav)' }}>
-        <div className="side-brand flex items-center gap-3 px-6 py-5">
-          {/* DESIGN_MIGRATION 4.1: знак только из design-pack assets/ (mark.svg / mark-light.svg),
-              инлайн-перерисовка и самопальная тень убраны — тень --shadow-glow из токена */}
-          <div id="pv-mark" className="side-mark w-10 h-10 rounded-[var(--r-sm)] flex items-center justify-center p-1.5" style={{ boxShadow: 'var(--shadow-glow)' }}>
-            <BrandMark size={32} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-lg font-bold logo-word" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-1)' }}>Провиант</h1>
-            <p className="text-xs" style={{ color: 'var(--text-3)' }}>Планировщик питания</p>
-          </div>
-        </div>
-        
+        <a className="side-brand" href="/trips"><span className="side-mark" aria-hidden><BrandMark size={32} /></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
+
         <nav className="flex-1 overflow-y-auto px-4 py-6 space-y-1">
           {navGroups.map(group => (
             <div key={group.title} className="side-group">
@@ -226,55 +217,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         {/* Футер сайдбара. U29 (список 26.10): «Выйти» больше не торчит отдельной
             кнопкой с краю — профиль стал меню: клик по карточке пользователя открывает
             поповер с выходом (danger-акцент), тогл темы остался в строке. */}
-        <div className="side-foot mt-auto p-4">
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 min-w-0" ref={profileRef}>
-              {profileOpen && (
-                <div
-                  role="menu"
-                  aria-label="Меню пользователя"
-                  className="absolute bottom-full left-0 right-0 mb-2 rounded-xl p-1.5 shadow-xl"
-                  style={{ background: 'var(--bg-1)', border: '1px solid var(--line)', zIndex: 'var(--z-pop)' }}
-                >
-                  <div className="px-3 py-2 mb-1" style={{ borderBottom: '1px solid var(--line)' }}>
-                    <p className="text-sm font-medium truncate" style={{ color: 'var(--text-1)' }}>{currentUser?.firstName} {currentUser?.lastName}</p>
-                    <p className="text-xs truncate" style={{ color: 'var(--text-3)' }}>{currentUser?.email}</p>
-                  </div>
-                  <button
-                    role="menuitem"
-                    onClick={handleLogout}
-                    className="flex items-center gap-3 w-full px-3 py-2 rounded-lg transition-colors text-sm"
-                    style={{ color: 'var(--danger, #ef4444)' }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = 'color-mix(in srgb, var(--danger, #ef4444) 10%, transparent)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
-                  >
-                    <LogOut size={16} />
-                    <span>Выйти</span>
-                  </button>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => setProfileOpen(v => !v)}
-                aria-expanded={profileOpen}
-                aria-haspopup="menu"
-                aria-label="Меню пользователя"
-                className="flex items-center gap-3 w-full px-3 py-2 rounded-[12px] transition-colors"
-                style={{ color: 'var(--text-2)', background: profileOpen ? 'var(--bg-2)' : 'transparent' }}
-              >
-                <span className="avatar-chip">
-                  {currentUser?.firstName?.[0]}{currentUser?.lastName?.[0]}
-                </span>
-                <span className="flex-1 min-w-0 text-left">
-                  <span className="block text-sm font-medium truncate" style={{ color: 'var(--text-1)' }}>{currentUser?.firstName} {currentUser?.lastName}</span>
-                  <span className="block text-xs truncate" style={{ color: 'var(--text-3)' }}>Профиль</span>
-                </span>
-                <ChevronUp size={16} style={{ transform: profileOpen ? 'rotate(180deg)' : 'none', transition: 'transform 150ms', flexShrink: 0 }} />
-              </button>
-            </div>
-            <ThemeToggle />
-          </div>
-        </div>
+        <div className="side-foot">Провиант · веб-версия</div>
       </aside>
 
       {/* Mobile overlay — подзадача 9: это кнопка (не div), чтобы закрытие drawer
