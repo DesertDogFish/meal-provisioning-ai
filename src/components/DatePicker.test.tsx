@@ -8,7 +8,7 @@
  *  - заблокированное поле окончания объясняет причину подписью.
  */
 /// <reference types="vitest/globals" />
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 import { DatePicker } from './DatePicker';
@@ -91,12 +91,13 @@ describe('DatePicker — брендовый попапер вместо нати
     expect(document.querySelector('input[type="date"]')).toBeNull();
   });
 
-  it('клик по полю открывает попапер react-datepicker с тёмным календарём', () => {
+  it('клик по полю открывает попапер react-datepicker с тёмным календарём', async () => {
     render(<DatePicker value="2026-10-10" onChange={() => {}} id="dp-popper" />);
     expect(document.querySelector('.react-datepicker')).toBeNull();
     fireEvent.click(input('dp-popper'));
+    // k763: библиотека грузится лениво — календарь появляется после чанка.
+    await waitFor(() => expect(document.querySelector('.react-datepicker')).not.toBeNull(), { timeout: 5000 });
     const calendar = document.querySelector('.react-datepicker');
-    expect(calendar).not.toBeNull();
     // Брендовый стиль: calendarClassName="dark-calendar" (styles/DatePicker.css)
     expect(calendar!.classList.contains('dark-calendar')).toBe(true);
   });
@@ -119,12 +120,13 @@ describe('DatePicker — календарь не выходит за модал�
     vi.unstubAllGlobals();
   });
 
-  it('на ≤767px календарь инлайн в форме (нет поппера и клика вне), на всю ширину', () => {
+  it('на ≤767px календарь инлайн в форме (нет поппера и клика вне), на всю ширину', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({
       matches: q === MOBILE_QUERY, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     }));
     render(<DatePicker value="2026-12-10" onChange={() => {}} id="dp-inline" />);
-    // Открывать нечего: календарь уже в потоке под полем.
+    // k763: на мобилке библиотека запрашивается сразу, но чанк грузится асинхронно.
+    await waitFor(() => expect(document.querySelector('.dp-inline')).not.toBeNull(), { timeout: 5000 });
     const inline = document.querySelector('.dp-inline');
     expect(inline).not.toBeNull();
     // В инлайн-режиме ДЕРЖАТЕЛЬ и есть календарь: ему react-datepicker передаёт
@@ -144,14 +146,14 @@ describe('DatePicker — календарь не выходит за модал�
     expect(document.getElementById('dp-inline')).toBeNull();
   });
 
-  it('на десктопе календарь по-прежнему поппер: до клика его нет, после — есть', () => {
+  it('на десктопе календарь по-прежнему поппер: до клика его нет, после — есть', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({
       matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     }));
     render(<DatePicker value="2026-10-10" onChange={() => {}} id="dp-desktop" />);
     expect(document.querySelector('.react-datepicker')).toBeNull();
     fireEvent.click(input('dp-desktop'));
-    expect(document.querySelector('.react-datepicker')).not.toBeNull();
+    await waitFor(() => expect(document.querySelector('.react-datepicker')).not.toBeNull(), { timeout: 5000 });
   });
 });
 

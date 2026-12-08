@@ -215,17 +215,19 @@ export default defineConfig({
     rollupOptions: {
       output: {
         /**
-         * BL-47 / bugs-app-ui п.3: react-datepicker и date-fns (его единственная
-         * зависимость-потребитель — DatePicker) вынесены в отдельный кешируемый
-         * chunk «datepicker», чтобы календарная библиотека не раздувала index-чанк
-         * приложения и переиспользовалась между сборками.
+         * k763: react-datepicker + date-fns грузятся лениво (dynamic import в
+         * DatePicker), поэтому manual-чанк «datepicker» убран — Rollup сам
+         * выделяет их в отдельный чанк DatePickerLibrary. React/react-dom —
+         * отдельный initial-чанк: иначе как зависимости библиотеки они попадали
+         * в её ленивый чанк и статически подтягивались на первом экране.
          */
         manualChunks(id) {
-          if (
-            id.includes("node_modules/react-datepicker") ||
-            id.includes("node_modules/date-fns")
-          ) {
-            return "datepicker";
+          // k763: react-datepicker + date-fns больше не выделяются в manual-чанк:
+          // библиотека грузится динамическим import (DatePickerLibrary) и Rollup
+          // сам делает её ленивый чанк. React/react-dom — общий initial-чанк,
+          // иначе они как зависимости библиотеки попадали в её чанк.
+          if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) {
+            return "react";
           }
         },
       },
