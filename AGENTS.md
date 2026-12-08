@@ -47,8 +47,7 @@
 
 Текущая доска — DSH UI владельца (`.dsh-kanban.json`). Живой UI перетирает файловые записи
 скриптов, поэтому агент без инструментов доски работает по `tasks/*.md` и помечает всё для
-доски `[BOARD]`. Hermes (`hermes kanban`) — старая доска, для новых задач не использовать;
-её касается только `skills/kanban-triage.md`.
+доски `[BOARD]`. Hermes (`hermes kanban`) — старая доска, для новых задач не использовать.
 
 ## Карта папок
 
@@ -77,7 +76,6 @@ provisions/        дизайн-система (design-pack) и макеты (de
 | Чинить баг | `skills/fix-bug.md` |
 | Запустить тесты / проверки | `skills/testing.md` |
 | Закрыть задачу + отчёт | `skills/close-task.md` |
-| Разбор заблокированных задач Kanban (triage) | `skills/kanban-triage.md` |
 | Миграция БД | `skills/migrations.md` |
 | Править доки / новый MD | `skills/docs-sync.md` |
 | Писать код (качество R1–R12) | `skills/coding-rules.md` |
