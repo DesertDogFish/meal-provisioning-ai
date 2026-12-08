@@ -117,3 +117,92 @@ Closed:
 - E2E: дата, commit, результат:
 - Удалённый мусор:
 - Ratchet `--max-warnings`:
+## [BOARD] Отчёт (quality)
+
+Поток: `dev-backend` (саб-агент, без доступа к канбану). Дата: 08.12.2026.
+Объём k755: CI-гейты `typecheck:no-any`/`lint` + артефакты + воспроизводимость.
+Кода не менял (см. «Изменённые файлы»): все гейты уже были в нужном состоянии, проверял
+фактическим прогоном, а не чтением конфигов.
+
+### 1. `typecheck:no-any` — уже подключён и зелёный (правка не нужна)
+- В CI шаг есть: `.github/workflows/ci.yml:437-438` (`- name: Typecheck (no any)` →
+  `npm run typecheck:no-any`), блокирующий, в job `frontend`.
+- Локальный прогон: **OK** — `node scripts/check-no-any.mjs`: «проверено 421 файлов:
+  13 в allowlist, 189 тестовых, остальные чистые». Падений **0**, значит allowlist-политику
+  заводить не требуется (она уже есть и работает как долг, а не разрешение).
+- `npm run typecheck` (`tsc --noEmit`) — **чисто**, 0 ошибок.
+
+### 2. `lint` с порогом — гейт уже есть; CI его использует; локально красный из-за чужого файла
+- Порог в скрипте: `package.json:14` → `eslint . --ext ts,tsx --report-unused-disable-directives
+  --max-warnings 489`.
+- CI вызывает именно его: `ci.yml:424` → `- run: npm run lint` (отдельного `--max-warnings`
+  в workflow нет и не нужно). Правка workflow **не требуется**.
+- Фактический прогон `npm run lint`: **1 error + 489 warnings** (exit 1). Единственная ошибка —
+  `scripts/check-csp.mjs:100:37 [no-useless-escape] Unnecessary escape character: \$`.
+  Файл переписан **другим потоком (k761)** и не закоммичен: `git diff` показывает, что строки
+  с `envsubst` в `HEAD` нет вообще. По AGENTS.md чужие незакоммиченные изменения не трогаю,
+  поэтому строку не правил. Владельцу доски: попросить поток k761 убрать лишний `\` перед `$`
+  в обычной (не шаблонной) строке — это односимвольный фикс, поведение не меняет.
+- Тот же прогон без этого файла:
+  `npx eslint . --ext ts,tsx --max-warnings 489 --ignore-pattern 'scripts/check-csp.mjs'`
+  → **EXIT=0, 0 errors, 489 warnings**. То есть сам гейт исправен, краснота — от in-flight файла.
+- Ratchet фактически «в ноль»: 489 warnings = ровно потолок 489, любой новый warning валит lint.
+
+Разбивка 489 warning'ов (eslint -f json, 08.12.2026):
+
+| Кол-во | Правило |
+|---:|---|
+| 400 | `@typescript-eslint/no-explicit-any` |
+| 26 | `jsx-a11y-x/control-has-associated-label` |
+| 15 | `jsx-a11y-x/label-has-associated-control` |
+| 13 | `jsx-a11y-x/click-events-have-key-events` |
+| 8 | `jsx-a11y-x/no-static-element-interactions` |
+| 7 | `jsx-a11y-x/no-noninteractive-element-to-interactive-role` |
+| 6 | `jsx-a11y-x/no-autofocus` |
+| 4 | `react-hooks/exhaustive-deps` |
+| 3 | `jsx-a11y-x/no-noninteractive-element-interactions` |
+| 3 | `jsx-a11y-x/role-has-required-aria-props` |
+| 2 | `jsx-a11y-x/no-interactive-element-to-noninteractive-role` |
+| 1 | `jsx-a11y-x/interactive-supports-focus` |
+| 1 | `jsx-a11y-x/anchor-is-valid` |
+
+### 3. Противоречивые артефакты — в git их нет, `.gitignore` уже корректен
+Проверено: `git ls-files -- '='` — пусто; `git ls-files | grep '\.log$'` — **0 файлов**.
+Покрытие `.gitignore` (всё уже было, дубли не добавлял):
+
+| Артефакт | Правило `.gitignore` | Состояние |
+|---|---|---|
+| `mvn-test.log` | `*.log` (стр. 24) | untracked, локально 27 316 B от 05.11 |
+| `e2e-run.log` | `*.log` (стр. 24) | untracked, локально 2 281 B от 29.11 |
+| `backend/target/surefire-reports/` | `backend/target/` (стр. 9) | untracked (артефакт сборки) |
+| `test-results/.last-run.json` | `test-results/` (стр. 16) | untracked, локально 292 B от 08.12 |
+
+Локальные копии остались на диске (это кэш прогонов, а не репозиторий): удалять их чужому
+потоку не стал, чтобы не снести доказательства прогонов; в git они попасть не могут.
+
+### 4. Воспроизводимость: числа прогонов (08.12.2026, локально, Docker доступен)
+
+| Команда | Результат |
+|---|---|
+| `npm run typecheck` | OK (0 ошибок) |
+| `npm run typecheck:no-any` | OK — 421 файл, 13 в allowlist, 189 тестовых |
+| `npm run lint` | 1 error + 489 warnings — ошибка в чужом незакоммиченном `scripts/check-csp.mjs`; без него 0 errors / 489 warnings, EXIT=0 |
+| `npm test` (vitest) | **189 test-файлов, 1543 теста — все passed**, 12.92 s |
+| `mvn -B -o test -DforkCount=0` (backend, Testcontainers) | **557 run, 0 failures, 0 errors, 1 skipped**, BUILD SUCCESS |
+
+Бэкенд запускался после `set -a; . ../.env; set +a` из `backend/` через `cmd.exe /c` (Windows/git-bash),
+как в `skills/testing.md`.
+
+### Что не проверено
+- `npm run test:coverage` / `npm run check:coverage-include` — вне объёма k755; в задаче уже
+  зафиксирован известный долг: 4 UI-файла ниже per-file порога 80% (закрывать после редизайна).
+- e2e/Playwright не запускал: нужны внешние стенды (preview-сборка, real backend, docker stack),
+  локально в этом worktree не поднимаются.
+- GitHub Actions не запускал — только локальный прогон тех же команд; фактический зелёный CI
+  нужно подтвердить push'ем (коммит не делал).
+
+### Изменённые файлы
+**Нет.** `package.json` (порог `--max-warnings 489`), `ci.yml` (lint / typecheck / no-any),
+`.gitignore` (`*.log`, `backend/target/`, `test-results/`) уже содержали нужное; править было
+нечего, а чужой незакоммиченный `scripts/check-csp.mjs` не трогал. Единственное изменение —
+этот отчёт в файле задачи.
