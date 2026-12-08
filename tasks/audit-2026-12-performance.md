@@ -135,6 +135,7 @@ Closed:
 - `refreshBoughtFromServer` (`tripStaging.ts`) с soft-timeout 1500 мс; если внутри — по одному `GET /trips/{id}/checklist-bought` на поход, то на 50 походов это 50 запросов параллельно/последовательно.
 - Решение: батч-эндпоинт (`GET /trips/checklist-bought?ids=...`) или ограничить гидратацию первыми N походами/видимыми карточками; `Promise.allSettled` с concurrency limit (3-5), а не `Promise.all` на всё.
 - Приёмка: Network на `/trips` — 1 запрос списка + 1 батч (или ≤ 5), а не N.
+- **Проверено 08.12.2026:** уже ограничено — `hydrateBoughtBounded` запускает не больше **4** воркеров (`TripsPage.tsx:41,48-56`), батч-эндпоинт не обязателен. Остаётся только идея батча как дальнейшая оптимизация.
 
 ### F3. Polling и таймеры
 - `SyncLogsTab.tsx:146` — `setInterval(loadSyncLogs, 2000)`, пока есть `RUNNING`; `useEffect` зависит от `syncLogs`, поэтому таймер пересоздаётся на каждый ответ.
@@ -220,7 +221,7 @@ Closed:
 - [ ] 6. Индексы: `idx_recipes_category` (partial), при необходимости `pg_trgm`; приёмка: `EXPLAIN` + замер.
 - [x] 7. `IngredientService.getIngredientsPaginated`: cap 200; `ProductsPage`: `size=200` + `totalElements`/пагинация; приёмка: >200 продуктов доступны. **Сделано 08.12.2026**: cap/allowlist на бэке, страница догружает все страницы по 200; тест 450 продуктов.
 - [ ] 8. Datepicker: lazy/native fallback; приёмка: чанк не в initial load, gzip-вес снижен.
-- [ ] 9. `TripsPage` гидратация чек-листа: батч/ограничение; приёмка: ≤ 5 запросов на старте.
+- [x] 9. `TripsPage` гидратация чек-листа: батч/ограничение; приёмка: ≤ 5 запросов на старте. **Проверено 08.12.2026:** уже ограничено 4 воркерами (`BOUGHT_HYDRATE_CONCURRENCY`), не N.
 - [ ] 10. Polling: `hasRunning` + `document.hidden` + backoff; приёмка: нет фоновых poll-запросов.
 - [x] 11. IndexedDB: индексированные выборки вместо `toArray()` на главных экранах; приёмка: нет long tasks > 100 мс. **Проверено 08.12.2026:** проблемные `toArray()` живут в неиспользуемом UI-слое `Offline*Repository`; реальные пути уже индексные. Профилирование не требуется.
 - [ ] 12. Precache: исключить тяжёлые изображения/необязательные чанки; приёмка: манифест меньше, offline e2e зелёный.
