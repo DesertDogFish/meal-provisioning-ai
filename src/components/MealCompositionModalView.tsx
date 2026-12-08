@@ -5,6 +5,7 @@ import { formatRub } from '../utils/format'; // Release-1.0: единый фор
 import Modal from './Modal';
 import { Button } from './Button';
 import RecipeSearchSelect from './RecipeSearchSelect';
+import PickProductModal from './composition/PickProductModal';
 import ProductAddRow from './ProductAddRow';
 import CustomSelect from './CustomSelect'; // Fix-6 (п.1)
 import { ProblemDetailAlert } from './ProblemDetailAlert';
@@ -163,49 +164,20 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
             {substOpenFor && (() => {
               const row = rows.find((r) => String(r.ingredientId) === substOpenFor);
               if (!row) return null;
-              const target = products.find((p) => String(p.id) === substTarget);
-              const unitMismatch = target && target.unit !== row.unit;
-  return (
-                <div className="composition-panel mt-2 rounded-lg p-3" data-testid="subst-editor"
-                     style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}>
-                  <h3 className="composition-panel__title text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>
-                    Замена продукта
-                  </h3>
-                  <div className="flex flex-wrap items-end gap-3">
-                  <div className="flex-1" style={{ minWidth: 220 }}>
-                    <label className="block text-xs mb-1" style={{ color: 'var(--muted)' }}>
-                      Заменить «{row.name}» на…
-                    </label>
-                    <RecipeSearchSelect
-                      value={substTarget}
-                      onChange={setSubstTarget}
-                      options={products
-                        .filter((p) => String(p.id) !== substOpenFor)
-                        .map((p) => ({ value: String(p.id), label: p.name, imageUrl: p.imageUrl, hint: p.category }))}
-                      placeholder="Найти продукт-цель…"
-                      emptyText="Не найдено"
-                      ariaLabel="Продукт-цель замены"
-                    />
-                    {unitMismatch && (
-                      <p className="text-xs mt-1" style={{ color: 'var(--fire, #d97706)' }}>
-                        единицы различаются: {row.unit} → {target!.unit} — коэффициент обязателен
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="block text-xs mb-1" style={{ color: 'var(--muted)' }}>Коэфф.</label>
-                    <input
-                      type="text" inputMode="decimal" aria-label="Коэффициент замены"
-                      value={substRatio}
-                      onChange={(e) => setSubstRatio(e.target.value)}
-                      className="w-20 px-2 py-1.5 rounded"
-                      style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}
-                    />
-                  </div>
-                  <Button variant="primary" size="sm" onClick={() => commitSubst(row)}>Применить замену</Button>
-                  <Button variant="ghost" size="sm" onClick={() => setSubstOpenFor(null)}>Отмена</Button>
-                  </div>
-                </div>
+              return (
+                <PickProductModal
+                  rowName={row.name}
+                  unit={row.unit}
+                  options={products
+                    .filter((p) => String(p.id) !== substOpenFor)
+                    .map((p) => ({ id: String(p.id), name: p.name, hint: p.category }))}
+                  target={substTarget}
+                  ratio={substRatio}
+                  onTarget={setSubstTarget}
+                  onRatio={setSubstRatio}
+                  onCommit={() => commitSubst(row)}
+                  onClose={() => setSubstOpenFor(null)}
+                />
               );
             })()}
             <div className="composition-panel mt-4 p-3 rounded-lg" style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}>

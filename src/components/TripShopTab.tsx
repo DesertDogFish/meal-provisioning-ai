@@ -6,6 +6,7 @@ import { checklistRowKey, type ChecklistGroup } from '../utils/checklist';
 import type { ChecklistActual } from '../utils/tripStaging';
 
 import { Button } from './Button';
+import MarkAllConfirmModal from './MarkAllConfirmModal';
 
 /** k1179: вкладка «Магазин» по trip-web.html (renderShop). */
 export interface TripShopTabProps {
@@ -48,6 +49,8 @@ export function TripShopTab({
     return a ? { amount: a.amount, unit: a.unit } : { amount: r.buyAmount, unit: r.unit };
   };
 
+  const [markAllOpen, setMarkAllOpen] = useState(false);
+
   const commit = (id: string, unit: string) => {
     const n = Number(draft.replace(',', '.'));
     if (Number.isFinite(n) && n >= 0) onCommitActualQty(id, { amount: n, unit });
@@ -59,7 +62,7 @@ export function TripShopTab({
       <div className="toolbar" style={{ margin: '0 0 12px' }}>
         <Button variant={onlyLeft ? 'soft' : 'ghost'} size="sm" disabled={left === 0}
                 onClick={() => setOnlyLeft(v => !v)}>Осталось {left}</Button>
-        <Button variant="ghost" size="sm" onClick={() => onSetAll(boughtCount < total)}>
+        <Button variant="ghost" size="sm" onClick={() => setMarkAllOpen(true)}>
           {total > 0 && boughtCount === total ? 'Снять все отметки' : 'Отметить всё купленным'}
         </Button>
         <div className="search-wrap">
@@ -127,8 +130,15 @@ export function TripShopTab({
           <div className="empty" style={{ padding: 18 }}>В закупке нет позиций</div>
         )}
       </div>
+      {markAllOpen && (
+        <MarkAllConfirmModal
+          unmark={boughtCount === total}
+          count={total}
+          onCancel={() => setMarkAllOpen(false)}
+          onConfirm={() => { onSetAll(boughtCount < total); setMarkAllOpen(false); }}
+        />
+      )}
     </div>
   );
 }
-
 export default TripShopTab;

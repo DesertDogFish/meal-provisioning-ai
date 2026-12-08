@@ -849,3 +849,11 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .meal-comp-modal .comp-row .comp-qty input { max-height: 20px !important; min-height: 0 !important; padding: 0 4px 0 10px !important; border: 0 !important; background: transparent !important; }
 .meal-comp-modal .modal-foot button { padding: 0 16px; height: 44px; min-height: 44px; }
 .meal-comp-modal .modal-foot button { min-width: 106px; padding: 0 16px; }
+
+.mark-all-modal { width: 440px; max-width: 440px; }
+.mark-all-modal .modal-title { font-size: 17px; font-weight: 700; }
+.mark-all-modal .modal-sub { font-size: 12.5px; color: var(--text-2); }
+.mark-all-modal .modal-body { padding: 16px 20px; }
+.mark-all-modal .mark-all-text { font-size: 14px; color: var(--text-2); line-height: 1.55; }
+.mark-all-modal .modal-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.mark-all-modal .modal-foot .btn { height: 44px; min-height: 44px; padding: 0 16px; }
