@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { api } from '../api/client';
 import type { UnitOfMeasure } from '../types';
 import { errorDetail } from '../utils/apiError';
+import { createOfflineProductDraft } from '../sync/productDrafts';
 
 import CustomSelect from './CustomSelect';
 import { Button } from './Button';
@@ -74,7 +75,7 @@ interface CategoryRow {
 }
 
 export default function FreeProductCreate({ query, isAdmin, categories, onCreated, testId = 'create-product' }: Props) {
-  const { showError } = useToast();
+  const { showError, showInfo } = useToast();
   const [showCreate, setShowCreate] = useState(false);
   const [createUnit, setCreateUnit] = useState<UnitOfMeasure>('PCS');
   const [createCategory, setCreateCategory] = useState('');
@@ -84,7 +85,16 @@ export default function FreeProductCreate({ query, isAdmin, categories, onCreate
     const name = query.trim();
     if (!name) return;
     setCreating(true);
+    const categoryId = Number(createCategory || categories[0]?.id);
     try {
+      // k684: без сети продукт не теряется — временный id + очередь синка.
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const draft = await createOfflineProductDraft({ name, unit: createUnit, categoryId: Number.isFinite(categoryId) ? categoryId : undefined });
+        setShowCreate(false);
+        showInfo('Нет сети: продукт сохранён локально и уйдёт при синхронизации');
+        onCreated({ id: draft.id, name: draft.name, unit: draft.unit });
+        return;
+      }
       // Проверка дубля: {duplicate, existingId} — без типа опечатка в существующем
       // поле давала бы «создать дубль» вместо «выбрать существующий».
       const chk = await api.get<{ duplicate?: boolean; existingId?: string | number } | null>(
@@ -96,18 +106,26 @@ export default function FreeProductCreate({ query, isAdmin, categories, onCreate
         // выбираем существующий продукт.
         id = String(chk.existingId);
       } else {
-        const categoryId = createCategory || categories[0]?.id;
-        if (!categoryId) {
+        if (!Number.isFinite(categoryId)) {
           showError('Не выбрана категория для нового продукта');
           return;
         }
-        const created = await api.post<{ id?: string | number }>('/admin/products', { name, unit: createUnit, categoryId: Number(categoryId) });
+        const created = await api.post<{ id?: string | number }>('/admin/products', { name, unit: createUnit, categoryId });
         if (created?.id == null) throw new Error('Сервер не вернул id продукта');
         id = String(created.id);
       }
       setShowCreate(false);
       onCreated({ id, name, unit: createUnit });
     } catch (err) {
+      // Сетевой сбой (нет status) — тоже черновик: создание не должно пропадать.
+      const status = (err as { status?: number })?.status;
+      if (status == null) {
+        const draft = await createOfflineProductDraft({ name, unit: createUnit, categoryId: Number.isFinite(categoryId) ? categoryId : undefined });
+        setShowCreate(false);
+        showInfo('Сервер недоступен: продукт сохранён локально и уйдёт при синхронизации');
+        onCreated({ id: draft.id, name: draft.name, unit: draft.unit });
+        return;
+      }
       showError(errorDetail(err) ?? 'Не удалось завести продукт');
     } finally {
       setCreating(false);

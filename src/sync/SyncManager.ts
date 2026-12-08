@@ -239,7 +239,15 @@ export class SyncManager {
             continue;
           }
           if (route.method === 'post') {
-            await api.post(route.path, item.payload);
+            const response = await api.post(route.path, item.payload);
+            // k684: временный id продукта → настоящий во всех локальных ссылках.
+            if (item.entityType === 'product' && item.action === 'create') {
+              const realId = (response as { id?: string | number } | null)?.id;
+              if (realId != null) {
+                const { remapProductId } = await import('./productDrafts');
+                await remapProductId(item.entityId, String(realId));
+              }
+            }
           } else if (route.method === 'put') {
             await api.put(route.path, item.payload);
           } else {
