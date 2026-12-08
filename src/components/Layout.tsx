@@ -158,7 +158,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           { to: '/resolution', label: 'Разбор', desc: 'незнакомые названия', icon: <ListChecks size={20} /> },
         ] : []),
         { to: '/settings', label: 'Настройки', desc: 'профиль и синхронизация', icon: <Settings size={20} /> },
-        { to: '/settings?sec=offline', label: 'Синхронизация', desc: 'всё отправлено', icon: <RefreshCw size={20} /> },
+        ...(location.pathname === '/trips' ? [{ to: '/settings?sec=offline', label: 'Синхронизация', desc: 'всё отправлено', icon: <RefreshCw size={20} /> }] : []),
       ],
     },
   ];

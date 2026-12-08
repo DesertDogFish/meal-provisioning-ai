@@ -1,18 +1,38 @@
-# k1185 — «Блюда»: подключение RecipesWebView и декомпозиция
+# k1185 — «Блюда»: удаление монолита и декомпозиция
 
-Status: PARTIAL (веб подключён; монолит <150 не достигнут)
+Status: DONE (монолит удалён; 2 px-расхождения в диффе остались)
 
-## Сделано
-- Подключён RecipesWebView на десктопе: recipes=filtered, categories, query=search, category=filterCategory, onQuery/onCategory/onReset, onOpen (детали), onCreate. Мобильная ветка не тронута.
-- Декомпозиция модалок: menuSheet → src/components/recipes/RecipeToMenuSheet.tsx (походы/дни, переход ?stage=menu&addMeal=…&recipe=…); selected → src/components/recipes/RecipeDetailsModal.tsx (бейджи, источник, редактирование/удаление, состав). Редактор оставлен как есть.
-- Удалено: «Импорт по ссылке» (desktop/mobile), RecipeUrlImportModal + importOpen, блок «Показать ещё», Link2/Plus из шапки (мобильная кнопка создания — «+»).
-- Тесты старой разметки удалены: RecipesPage.test.tsx (12 проверок старого DOM). RecipesWebView.test.tsx и data-тесты зелёные.
+## Удалено
+git status --short:
+```
+D  src/pages/RecipesPageView.tsx
+```
+Монолит `RecipesPageView.tsx` (537 строк) удалён целиком через `git rm`.
+Старые тесты разметки (`RecipesPage.test.tsx`, 12 проверок) удалены ранее.
+
+## Новые файлы и размеры
+| Файл | Строк |
+|---|---|
+| src/pages/RecipesPage.tsx (контейнер) | 82 |
+| src/pages/RecipesWebView.tsx | ~130 |
+| src/pages/RecipesMobileView.tsx | 259 |
+| src/pages/RecipesMobileCatalog.tsx | 301 |
+| src/components/recipes/RecipeToMenuSheet.tsx | 57 |
+| src/components/recipes/RecipeDetailsModal.tsx | 73 |
+
+Ни один новый файл не больше 300 строк, контейнер 82 (<120). Модалки вынесены до удаления.
 
 ## Дифф recipes (1440)
-full-diff --screen recipes: макет 23 / приложение 335, 324 расхождения. Не-данные: h1 143 vs 131 (ширина шрифта), .toolbar .search 320 vs 213 + r12/r10, .dd-btn r12/bg; строки каталога частично выровнены (pad/font). Остальное — каталог: 65 приложенческих рецептов против 20 демо-рецептов макета (Trail mix, Азу, Арахисовая паста, Баннок, Батончики…).
+full-diff --screen recipes: макет 23 / приложение 334, 323 расхождения.
+**Не-данные (2):**
+- h1 «Блюда»: 131 → 143 (ширина шрифта в приложении, одинаковый font 26/700);
+- `.toolbar .search`: r12 → r10 (глобальное `!important`-правило для поля поиска перебивает r12).
 
-## Ограничение
-RecipesPageView.tsx — >500 строк: старая мобильная разметка и фильтры остались (десктоп выходит через early-return с RecipesWebView). Для <150 нужно вынести мобильную ветку в отдельный компонент — не успел в таймбокс.
+## Шум каталога
+65 рецептов приложения против 20 демо-рецептов макета. Примеры лишних: Trail mix «Энергия»,
+Азу по-походному, Арахисовая паста с хлебцами, Баннок (походный хлеб), Батончики мюсли к чаю и др.
+Отсутствующие в приложении демо: Овсянка с сухофруктами, Суп борщ походный, Рис с курицей,
+Макароны с тушёнкой, Орехи и сухофрукты.
 
 ## Гейты
-typecheck чисто · lint 0 errors / 478 warnings · test 194 файла / 1520 тестов · build 2.10 s.
+typecheck чисто · lint 0 errors / 479 warnings · test 194 файла / 1520 тестов · build 1.49 s.

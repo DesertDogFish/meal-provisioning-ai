@@ -42,7 +42,7 @@ export default function RecipesWebView({
         </div>
       </div>
 
-      <div className="toolbar">
+      <div className="toolbar recipes-toolbar">
         <div className="dd" data-open={ddOpen ? 'true' : 'false'}>
           <button
             type="button"

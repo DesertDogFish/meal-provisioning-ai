@@ -3,7 +3,6 @@ import { Pencil, Trash2, X } from 'lucide-react';
 import type { Recipe } from '../../types';
 import { formatAmount } from '../../utils/calculations';
 import { humanizeCategory, mealTypeLabels, servingsWord } from '../../utils/text';
-
 import { Button } from '../Button';
 import Modal from '../Modal';
 import RecipeThumbnail from '../RecipeThumbnail';
