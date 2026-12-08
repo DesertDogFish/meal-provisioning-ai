@@ -73,6 +73,7 @@ provisions/        дизайн-система (design-pack) и макеты (de
 | Править доки / новый MD | `skills/docs-sync.md` |
 | Писать код (качество R1–R12) | `skills/coding-rules.md` |
 | Походы/каталог/деньги/mock/auth | `skills/domain-rules.md` |
+| Нужен инструмент/плагин/скилл или оптимизация процесса | `skills/research-tools.md` |
 
 ## Workflow для больших задач (≥ 5 файлов)
 
