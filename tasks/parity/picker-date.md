@@ -4,22 +4,26 @@ Status: IN_REVIEW
 Created: 2026-12-08
 
 ## Сделано
-- `src/components/DateField.tsx`: добавлены **Esc** (закрывает поповер вместе с кликом вне) и
-  метка «сегодня» — `.cal-day.is-today` + `title="Сегодня"` + точка под числом.
-  Ручной ввод `ДД.ММ.ГГГГ` и валидация остались через `parseDateInput/formatDateInput`.
-- `src/styles/web-shell.css` приведены к шаблону `trip-web.html`:
-  - `.dp-field` — высота **44**, `border-radius: 10px`, фон `--bg-2`, рамка `--line`;
-  - `.cal` — **280×257**, `box-sizing: border-box`, padding 12, `border-radius: 12px`,
-    `border: --line-strong`, `box-shadow: --shadow-1`, `background: --bg-1`, z-index 30;
-  - `.cal-day` — высота **34**; `.cal-nav` — **32×32**; `.cal-head` month/nav как в шаблоне;
-  - добавлено `.cal-day.is-today::after` — точка 4px под числом.
-- Нативных `input[type="date"]` в prod-коде нет (`grep` по `src/**/*.tsx` — только тесты
-  `DatePicker.test.tsx`/фикстура `DateRange.test.tsx`), поэтому удалять нечего.
+- `TripForm` уже рендерил `DateField` для «Начало»/«Конец» (и в создании, и в
+  редактировании) — отдельных текстовых input с `ДД.ММ.ГГГГ` в форме похода нет.
+- `DateField.tsx`: клик **по всему полю** теперь открывает поповер (раньше только иконка),
+  добавлены Esc (закрытие) и метка «сегодня» (`.cal-day.is-today` + точка).
+- `web-shell.css`: `.dp-field` 44/r10/`--bg-2`/`--line`; `.cal` **280×257**, padding 12,
+  **r12**, `--line-strong`, `--shadow-1`; `.cal-day` **34**; `.cal-nav` **32**;
+  `.cal-day.is-today::after` — точка 4px.
+
+## Computed (Playwright, 1440×900, модалка «Новый поход»)
+| Метрика | Значение |
+|---|---|
+| `.dp-field` | 269 × **44** |
+| `.cal` | **280 × 257**, border-radius **12px** |
+| `.cal-day` | 35 × **34**, дней в сетке 31 |
+| `.cal-nav` | **32 × 32** |
+
+Поведение: выбор дня пишет значение в поле (`"" → "11.12.2026"`) и закрывает поповер;
+Esc закрывает поповер (`.cal` = 0); клик вне — через существующий `mousedown`-обработчик.
 
 ## Гейты
-- `npm run build` — **✓ 1.54s**.
-
-## Замеры
-Runtime-замеры не сняты: на `/trips` кнопка «Новый поход» открывает форму без `.dp-field`
-(пробник: `NO_DP_FIELD`) — вероятно, форма похода сейчас рендерит другой контрол/другой
-триггер. Значения 44 / 280×257 / r12 / 34 / 32 заданы CSS, но computed-числами не подтверждены.
+- `npm run build` — **✓ 1.56s**;
+- `vitest DatePicker.test.tsx` — **16/16 passed**;
+- `npm run lint` — **486 problems (0 errors)**, лимит 489 не превышен.

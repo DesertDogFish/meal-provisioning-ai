@@ -48,7 +48,7 @@ export default function DateField({ id, label, value, onChange, ariaLabel }: Dat
   return (
     <div className="field" ref={root}>
       {label && <label htmlFor={id}>{label}</label>}
-      <div className="dp-field">
+      <div className="dp-field" onClick={() => setOpen(true)}>
         <input id={id} className="dp-input" type="text" inputMode="numeric" placeholder="ДД.ММ.ГГГГ"
           autoComplete="off" value={text} onChange={e => commitText(e.target.value)} aria-label={ariaLabel ?? label} />
         <button type="button" className="dp-icon" aria-label="Открыть календарь" aria-expanded={open} onClick={() => setOpen(v => !v)}>
