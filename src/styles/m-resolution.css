@@ -15,3 +15,11 @@
 .m-resolution .row-acts .btn { height: 32px; min-height: 32px; }
 .m-resolution .res-result { font-size: 12.5px; color: var(--text-2); }
 .m-resolution .empty { margin: 0 12px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-1); color: var(--text-2); font-size: 13px; }
+/* k1241: правки под замеры шаблона */
+.m-resolution .m-topbar { min-height: 111px; padding: calc(16px + env(safe-area-inset-top, 0px)) 8px 16px; }
+.m-resolution .m-res-list { margin: 0 12px; display: block; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-1); overflow: hidden; }
+.m-resolution .m-res-list .row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
+.m-resolution .m-res-list .row:first-child { border-top: 0; }
+.m-resolution .row-name { font-size: 15px; font-weight: 600; }
+.m-resolution .row-meta { margin-top: 4px; font-size: 12.5px; color: var(--text-2); }
+.m-resolution .row-acts { display: flex; gap: 8px; flex-wrap: wrap; }

@@ -1,3 +1,4 @@
+import { ChevronLeft } from 'lucide-react';
 import { Lock, ShieldCheck, Trash2 } from 'lucide-react';
 
 import { Button } from '../components/Button';
@@ -14,7 +15,10 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
     <div className="settings-page">
       {isMobile ? (
         <div className="m-trips-head" data-testid="m-settings-head">
-          <div className="m-topbar"><h1>Настройки</h1></div>
+          <div className="m-topbar">
+            <button type="button" className="ico" aria-label="Назад" onClick={() => window.history.back()}><ChevronLeft size={20} /></button>
+            <h1>Настройки</h1>
+          </div>
         </div>
       ) : (
         <div className="page-head" data-testid="settings-page-head">
@@ -32,7 +36,7 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
       )}
 
       <div className="set-grid">
-        <div className={`set-nav ${isMobile ? 'hidden' : ''}`} role="tablist" aria-label="Разделы настроек">
+        {!isMobile && <div className="set-nav" role="tablist" aria-label="Разделы настроек">
           {SECTIONS.map((s) => (
             <button
               key={s.id}
@@ -45,7 +49,7 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
               {s.label}
             </button>
           ))}
-        </div>
+        </div>}
 
         <section className="panel settings-panel" aria-labelledby="settings-panel-title">
           <div className={isMobile ? 'hidden' : 'panel-head'}>

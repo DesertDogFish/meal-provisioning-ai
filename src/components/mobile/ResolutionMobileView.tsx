@@ -35,7 +35,7 @@ export default function ResolutionMobileView({ vm, onBack }: { vm: Vm; onBack: (
       {vm.items.length === 0 ? (
         <div className="empty">{tab === 'active' ? 'Новых названий нет — всё разобрано.' : 'Пока ничего не разобрано.'}</div>
       ) : (
-        <div className="m-res-list">
+        <div className="card m-res-list">
           {vm.items.map((item) => {
             const isDone = item.status === 'RESOLVED' || item.status === 'DEFERRED';
             const hint = item.occurrences?.[0]?.raw ?? item.occurrences?.[0]?.recipeName ?? '';

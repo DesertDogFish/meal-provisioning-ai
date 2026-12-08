@@ -1054,3 +1054,16 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .m-integrations .rowitem { height: 57px; min-height: 57px; box-sizing: border-box; overflow: hidden; }
 .m-integrations .rowitem > div { min-width: 0; }
 .m-integrations .rowitem small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 1023px) {
+  .settings-page .m-topbar { display: flex; align-items: center; gap: 8px; min-height: 100px; height: 100px; box-sizing: border-box; padding: calc(8px + max(48px, env(safe-area-inset-top, 0px))) 12px 10px; }
+  .settings-page .m-topbar h1 { flex: 1; margin: 0; font-size: 17px; font-weight: 700; }
+  .settings-page .m-topbar .ico { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); color: var(--text-1); }
+  .settings-page .card-label { margin: 18px 12px 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+  .settings-page .set-row { min-height: 56px; height: 56px; box-sizing: border-box; padding: 8px 12px; }
+  .settings-page .set-row .set-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .settings-page .set-seg button { height: 44px; min-height: 44px; }
+  .settings-page .set-row .btn, .settings-page .set-row .cselect-trigger { height: 44px; min-height: 44px; }
+  .settings-page .set-row input:disabled, .settings-page .set-row .locked { height: 40px; }
+  .settings-page .settings-panel { margin: 0 12px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+}
