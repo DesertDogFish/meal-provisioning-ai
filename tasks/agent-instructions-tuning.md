@@ -24,6 +24,9 @@ Closed:
 - **Дубль.** `skills/kanban-workflow.md` и `docs/agent-kanban-workflow.md` пересекаются.
 - **Именование.** Активные задачи «без даты в имени», но семейство `audit-2026-12-*` с датами.
 - **DSH и скиллы.** Проектные скиллы лежат плоским `skills/*.md`; DSH ищет `.dsh/skills`/`.agents/skills` в формате `SKILL.md` (или flat `.md` как native-расширение). То есть DSH-агент видит их только если читает по пути из AGENTS или если настроен discovery-путь/бандлы.
+- **Реальная доска.** `hermes` CLI доступен (`hermes.exe`), а `skills/kanban-triage.md` работает с `~/.hermes/kanban.db`. AGENTS при этом говорит только про `kanban_add_comment` и `.dsh-kanban.json`. Нужно: Hermes = канонная доска, `.dsh-kanban.json`/`scripts/kanban.mjs` = локальное зеркало, которое UI перетирает.
+- **Устаревшие ссылки в skills:** `GlobalExceptionHandler` в `domain-rules.md` (класса нет, есть 4 handler'а), `tasks/ux-behavior.md` (файла нет), `EconomicConsistencyTest` (набор из нескольких классов).
+- **Карта папок AGENTS неполна:** нет `docs/`, `scripts/`, `public/`, `.github/`.
 
 ## Подзадачи
 - [ ] 1. Переписать «Грабли окружения»: PowerShell-команды первыми, bash-вариант ниже.
@@ -41,3 +44,26 @@ Closed:
 - Новый `skills/research-tools.md` уже добавлен (08.12.2026) для поиска инструментов.
 
 ## Результаты (заполнить при закрытии)
+
+## План перестройки (08.12.2026)
+Принцип: один факт — одно место; правила, которые агент обязан соблюдать, должны быть либо короткими, либо исполняемыми.
+
+### Целевая структура
+- `AGENTS.md` (короткий): вступление, золотые правила, карта папок, таблица маршрутизации, приоритет инструкций, владелец доски и режим `[BOARD]`, грабли окружения (PowerShell + cmd/Maven + UTF-8).
+- `skills/` (по сценариям): `kanban-workflow`, `kanban-triage`, `create-task`, `close-task`, `fix-bug`, `testing`, `coding-rules`, `domain-rules`, `migrations`, `docs-sync`, `research-tools`, `subagent-brief` (новый).
+- `docs/`: справочники, не правила: `e2e.md`, `architecture-rules.md` (из architecture-boundaries).
+- `tasks/`: работа; статус и [BOARD]-пометки.
+
+### Фазы (по одной, не смешивать)
+1. **Контроль доски.** Сделать Hermes каноном: `hermes kanban ...`, `.dsh-kanban.json` только как зеркало. В AGENTS/kanban-workflow заменить `kanban_add_comment` на реальные команды или общий термин «инструменты доски». `docs/agent-kanban-workflow.md` свести к ссылке.
+2. **Окружение.** AGENTS и testing: PowerShell-команды первыми, bash-вариант ниже; детект Docker; Windows-путешествия (jacoco, psql). Убрать жёсткие «Linux-only/OOM» без проверки `docker info`.
+3. **Устаревшие ссылки.** `GlobalExceptionHandler`, `ux-behavior.md`, `EconomicConsistencyTest`, порт 5433, «warnings допустимы».
+4. **Белый список MD и карта папок.** Добавить `docs/**.md` (или решить перенос), `docs/`, `scripts/`, `public/`, `.github/` в карту.
+5. **Мобилка.** Явно: `../meal-provisioning-mobile`, origin `https://localhost`, `pull-web.ps1`, не ломать APK.
+6. **Саб-агенты.** Новый `skills/subagent-brief.md`: шаблон брифа (задача, скилл, файлы, acceptance-команды, don't touch, формат отчёта) и правила приёмки.
+7. **Старшинство.** AGENTS > skills > task-файл; противоречие фиксируется в задаче.
+8. **DSH-скиллы.** Решить discovery: чтение по пути или `.dsh/skills`/`.agents/skills` (`SKILL.md`).
+9. **Исполняемые правила.** После ввода ArchUnit/boundaries сослаться на них из `coding-rules`.
+
+### Порядок ввода
+Фазы 1–4 делаются без кода и сразу улучшают предсказуемость агентов; 5–7 меняют поведение потоков; 8–9 после появления машинных правил.
