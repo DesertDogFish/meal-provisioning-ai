@@ -34,6 +34,23 @@ describe('DatePicker — отображение значения (KB-32)', () =>
   });
 });
 
+describe('DatePicker — ленивый календарь и ввод (k812)', () => {
+  it('ввод сразу после фокуса не теряется: узел не подменяется, пока поле в фокусе', () => {
+    const onChange = vi.fn();
+    render(<DatePicker value={null} onChange={onChange} id="dp-focus-race" />);
+    const field = input('dp-focus-race');
+
+    fireEvent.focus(field);
+    // чанк datepicker стартует, но узел обязан остаться тем же
+    expect(input('dp-focus-race')).toBe(field);
+
+    fireEvent.change(field, { target: { value: '10.11.2026' } });
+    expect(onChange).toHaveBeenLastCalledWith('2026-11-10');
+    expect(input('dp-focus-race')).toBe(field);
+    expect(field.value).toBe('10.11.2026');
+  });
+});
+
 describe('DatePicker — коммит набранного с клавиатуры (KB-32)', () => {
   it('полная дата ДД.ММ.ГГГГ уходит в форму сразу (без blur)', () => {
     const onChange = vi.fn();
@@ -91,12 +108,15 @@ describe('DatePicker — брендовый попапер вместо нати
     expect(document.querySelector('input[type="date"]')).toBeNull();
   });
 
-  it('клик по полю открывает попапер react-datepicker с тёмным календарём', async () => {
+  it('один клик по полю открывает календарь, не подменяя input (k812)', async () => {
     render(<DatePicker value="2026-10-10" onChange={() => {}} id="dp-popper" />);
     expect(document.querySelector('.react-datepicker')).toBeNull();
-    fireEvent.click(input('dp-popper'));
-    // k763: библиотека грузится лениво — календарь появляется после чанка.
+    const field = input('dp-popper');
+    fireEvent.click(field);
+    // k812: попапер открывается по готовности чанка, без blur/второго клика.
     await waitFor(() => expect(document.querySelector('.react-datepicker')).not.toBeNull(), { timeout: 5000 });
+    // Поле осталось тем же DOM-узлом: библиотека своего input не создаёт.
+    expect(input('dp-popper')).toBe(field);
     const calendar = document.querySelector('.react-datepicker');
     // Брендовый стиль: calendarClassName="dark-calendar" (styles/DatePicker.css)
     expect(calendar!.classList.contains('dark-calendar')).toBe(true);
@@ -152,8 +172,10 @@ describe('DatePicker — календарь не выходит за модал�
     }));
     render(<DatePicker value="2026-10-10" onChange={() => {}} id="dp-desktop" />);
     expect(document.querySelector('.react-datepicker')).toBeNull();
-    fireEvent.click(input('dp-desktop'));
+    const field = input('dp-desktop');
+    fireEvent.click(field);
     await waitFor(() => expect(document.querySelector('.react-datepicker')).not.toBeNull(), { timeout: 5000 });
+    expect(input('dp-desktop')).toBe(field);
   });
 });
 

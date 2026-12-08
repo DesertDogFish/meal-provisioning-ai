@@ -329,3 +329,33 @@ input::-webkit-calendar-picker-indicator {
 .emis-hist__bar--edge .emis-hist__month {
   color: var(--text-2);
 }
+
+/* k812: десктопное поле живёт всегда, календарь — попапер от невидимого якоря. */
+.dp-root {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.dp-anchor-wrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.dp-anchor {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dp-popover-loading {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 45;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-size: 13px;
+  box-shadow: var(--shadow-1);
+}

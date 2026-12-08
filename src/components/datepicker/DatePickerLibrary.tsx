@@ -1,7 +1,12 @@
 /**
  * Библиотечный календарь (react-datepicker + date-fns). Грузится лениво из
- * `DatePicker.tsx` при первом открытии поля (или сразу на мобилке, где
- * календарь инлайн). До загрузки поле работает как `NativeInput`.
+ * `DatePicker.tsx` при первом клике/фокусе (или сразу на мобилке, где
+ * календарь инлайн).
+ *
+ * k812: на десктопе библиотека НЕ создаёт второй input — поле (`NativeInput`)
+ * живёт в `DatePicker.tsx` постоянно, а календарь рендерится попапером от
+ * невидимого якоря (`mode="anchor"`). Поэтому узел ввода не подменяется:
+ * фокус, каретка и набранное значение не теряются даже пока чанк грузится.
  */
 import React from 'react';
 import ReactDatePicker from 'react-datepicker';
@@ -24,16 +29,32 @@ const parseDate = (text: string): Date | null => {
 /** Пропсы ReactDatePicker, не вошедшие в public .d.ts пакета (но рабочие в рантайме). */
 const undocumentedPickerProps = { parseDate } as unknown as Record<string, never>;
 
+/** Невидимый якорь попапера: real input остаётся в DatePicker.tsx. */
+const AnchorInput = React.forwardRef<HTMLSpanElement>(function AnchorInput(_props, ref) {
+  return <span ref={ref} className="dp-anchor" aria-hidden="true" />;
+});
+
+interface LibraryProps extends DatePickerProps {
+  /** anchor — календарь-попапер без своего input (desktop, k812). */
+  mode?: 'anchor' | 'field';
+  /** Управляемое открытие попапера (anchor-режим). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
+
 export default function DatePickerLibrary({
   value, onChange, placeholder, minDate, maxDate, disabled, error, id, describedBy,
-  initialOpen = false,
-}: DatePickerProps & { initialOpen?: boolean }) {
-  // Значение формы храним как ISO YYYY-MM-DD; текстовое поле принимает его как есть.
+  mode = 'field', open: controlledOpen, onOpenChange,
+}: LibraryProps) {
   const selected = value ? new Date(`${value}T00:00:00`) : null;
-  /** ФАЗА 13: попапером управляем сами (клик по полю/иконке открывает). */
-  const [pickerOpen, setPickerOpen] = React.useState(initialOpen);
   /** k274: на телефоне (≤767px) календарь рендерим инлайн. */
   const isMobile = useIsMobile();
+  const [fieldOpen, setFieldOpen] = React.useState(false);
+  const pickerOpen = mode === 'anchor' ? Boolean(controlledOpen) : fieldOpen;
+  const setPickerOpen = (next: boolean) => {
+    if (mode === 'anchor') onOpenChange?.(next);
+    else setFieldOpen(next);
+  };
 
   const handleChange = (date: Date | string | number | null) => {
     // '' — явная очистка поля (текстовое поле отдаёт пустую строку).
@@ -45,13 +66,8 @@ export default function DatePickerLibrary({
     const iso = dateToISO(date);
     // null/undefined от react-datepicker (нераспознанный текст в его внутреннем
     // handleChange) НЕ означает «очистили поле»: явная очистка приходит строкой
-    // '' выше. Раньше здесь форма молча обнулялась при опечатке в дате.
+    // '' выше.
     if (!iso) return;
-    // ВАЖНО: здесь НЕ фильтруем по minDate/maxDate. Ограничения выборки в
-    // календаре обеспечивает сам react-datepicker (minDate/maxDate), а ручному
-    // вводу текстового поля они не указ (контракт CR-3 в тестах TripForm:
-    // endDate раньше startDate должен доходить до валидатора формы и давать
-    // «endDate must be on or after startDate», а не молча отбрасываться).
     setPickerOpen(false); // день выбран — закрываем попапер
     onChange(iso);
   };
@@ -75,12 +91,35 @@ export default function DatePickerLibrary({
     )
     : undefined;
 
+  if (mode === 'anchor') {
+    return (
+      <ReactDatePicker
+        selected={selected}
+        onChange={handleChange}
+        open={pickerOpen}
+        onClickOutside={() => setPickerOpen(false)}
+        {...undocumentedPickerProps}
+        dateFormat="dd.MM.yyyy"
+        locale={ru}
+        minDate={minDate}
+        maxDate={maxDate}
+        disabled={disabled}
+        showPopperArrow={false}
+        // k274: на десктопе якорь к правому краю поля — календарь растёт влево.
+        popperPlacement="bottom-end"
+        popperContainer={undefined}
+        calendarClassName="dark-calendar"
+        wrapperClassName="dp-anchor-wrap"
+        customInput={<AnchorInput />}
+      />
+    );
+  }
+
   return (
     <ReactDatePicker
       selected={selected}
       onChange={handleChange}
       onInputClick={() => { if (!disabled) setPickerOpen(true); }}
-      // Инлайн-календарь всегда виден: управлять признаком «открыт» не нужно.
       {...(isMobile ? { inline: true } : { open: pickerOpen })}
       onFocus={() => setPickerOpen(true)}
       onClickOutside={() => setPickerOpen(false)}
@@ -92,8 +131,6 @@ export default function DatePickerLibrary({
       maxDate={maxDate}
       disabled={disabled}
       showPopperArrow={false}
-      // k274: на десктопе якорь к правому краю поля — в строке цены календарь
-      // растёт влево от даты и не вылезает за лист модалки.
       popperPlacement={isMobile ? undefined : 'bottom-end'}
       popperContainer={undefined}
       id={id}
