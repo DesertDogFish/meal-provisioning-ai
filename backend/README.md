@@ -82,6 +82,7 @@ Swagger: http://localhost:8080/swagger-ui.html (dev). Health: `GET /api/v1/meta`
 
 ### Аутентификация
 - `POST /api/v1/auth/register|login|refresh|logout`, `GET /api/v1/auth/me`
+- `PATCH /api/v1/users/me` — профиль (firstName/lastName, PATCH-семантика: меняется только переданное; имя 2–100, буквы/пробел/дефис/апостроф) и `POST /api/v1/users/me/password` — смена пароля (401 неверный текущий, 400 слабый/совпадающий, 204 успех, токены не отзываются) — k884
 
 ### Походы (владелец)
 - `GET|POST /api/v1/trips`, `GET|PUT|DELETE /api/v1/trips/{id}` — `GET /api/v1/trips?withProgress=false` не считает прогресс (поле остаётся, значение `null`; экономит batch-запросы прогресса, аудит 2026-12 P1-1), по умолчанию `true`; в списке `GET /api/v1/trips` каждый элемент несёт `progress` (`TripProgressResponse`: stage/meals/checklistTotal/facts/factsTotal/totalCost/costPerPerson, cleanup-п.8 — карточки без клиентского N+1; в одиночном GET поле null; считается `TripProgressService` best-effort)
