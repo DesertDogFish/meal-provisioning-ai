@@ -14,7 +14,7 @@
   z-index: 0;
   background-size: cover;
   background-position: center 38%;
-  animation: login-kenburns 44s var(--ease) infinite alternate;
+  animation: login-kenburns 12s var(--ease) infinite alternate;
   will-change: transform;
   pointer-events: none;
 }
@@ -28,8 +28,8 @@
   z-index: 0;
   pointer-events: none;
   background: linear-gradient(180deg,
-    color-mix(in srgb, var(--bg-0) 30%, transparent) 0%,
-    color-mix(in srgb, var(--bg-0) 62%, transparent) 55%,
+    color-mix(in srgb, var(--bg-0) 48%, transparent) 0%,
+    color-mix(in srgb, var(--bg-0) 74%, transparent) 55%,
     color-mix(in srgb, var(--bg-0) 90%, transparent) 100%);
 }
 /* светлая тема: вуаль плотнее, чтобы тёмный арт не пробивался сквозь светлый UI */

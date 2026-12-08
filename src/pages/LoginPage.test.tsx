@@ -54,7 +54,7 @@ describe('LoginPage — a11y иконочных кнопок (подзадача
 
   it('режим регистрации добавляет поля имени/фамилии — и они тоже с именами', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /Зарегистрироваться|Уже есть аккаунт|Нет аккаунта/ }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Регистрация' }));
     expect(namelessButtons(document)).toEqual([]);
   });
 });
@@ -65,7 +65,7 @@ describe('LoginPage — a11y иконочных кнопок (подзадача
  * озвучка ошибки входа (role="alert"), копи-консистентность placeholder'а.
  */
 function switchToRegister() {
-  fireEvent.click(screen.getByRole('button', { name: /Нет аккаунта\? Зарегистрироваться/ }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Регистрация' }));
 }
 
 describe('LoginPage — a11y полей и менеджеры паролей (подзадача 8)', () => {

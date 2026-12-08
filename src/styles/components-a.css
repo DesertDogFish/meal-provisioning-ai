@@ -140,6 +140,21 @@
   border: 1px solid var(--line);
   border-radius: var(--seg-radius);
 }
+.seg button {
+  min-height: var(--seg-btn-height);
+  padding: 0 var(--sp-4);
+  border: 0;
+  border-radius: var(--seg-btn-radius);
+  background: transparent;
+  color: var(--text-2);
+  font: 600 14px/1 var(--font-body);
+  cursor: pointer;
+}
+.seg button[aria-selected="true"] {
+  background: var(--bg-1);
+  color: var(--text-1);
+  box-shadow: var(--shadow-1);
+}
 .seg-btn {
   border: 0;
   background: transparent;
