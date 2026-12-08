@@ -877,7 +877,7 @@ PUT /api/v1/trips/{tripId}/checklist-actual-qty body {items:[{ingredientId, amou
   `npm run check:csp`. Мобильный `pull-web.ps1` (репозиторий `../meal-provisioning-mobile`,
   не менялся) по-прежнему дописывает свой API-origin в скопированный `dist/index.html`.
 - **Открытый риск (зафиксирован):** refresh-токен в localStorage (XSS); перевод в httpOnly-cookie
-  — открытая задача (`tasks/docker-nginx-hardening.md`, смежно с nginx XFF/limit_req).
+  — открытая задача (`tasks/done/2026-11/docker-nginx-hardening.md`, смежно с nginx XFF/limit_req).
 
 ## Database
 
@@ -995,7 +995,7 @@ frontend (nginx: SPA + прокси `/api`). Прод-сценарий: `SPRING_
    signing-ключ access-токенов не переиспользуется напрямую (key separation).
 9. **Сервер — единственный источник данных похода.** localStorage — только кэш и буфер
    офлайн-записи; новые клиентские хранилища данных похода запрещены (существующие — долг,
-   задача в `tasks/ux-behavior.md`).
+   задача в `tasks/done/2026-11/ux-behavior.md`).
 10. **Деньги и ккал считает сервер; клиент форматирует.** Исключения — preview в
     админ-редакторах и live-итоги модалок до сохранения; формулы — «Эталон округлений».
 11. **Backend не публикуется наружу, только через nginx.** Периметр (заголовки, CSP, лимиты
@@ -1014,18 +1014,18 @@ frontend (nginx: SPA + прокси `/api`). Прод-сценарий: `SPRING_
     очистка токенов при logout/потере сессии, self-host без сторонних скриптов. Пересмотреть
     при росте XSS-поверхности или появлении secure-storage плагина; отмена — новая запись.
 16. **Политика обновлений зависимостей (08.12.2026).** Security-фиксы (critical/high) — сразу;
-    minor/patch — ежемесячно через Dependabot-группы; majors (React 19, TS 7, jest-dom 8) —
+    minor/patch — ежемесячно через Dependabot-группы; majors (TS 7 и будущие; React 19 и jest-dom 8 сделаны 08.12.2026) —
     отдельная задача с планом и полным прогоном; Dependabot-ветки мажоров автоматически не
     мержить; `package-lock.json` менять только вместе с прогоном build/tests; backend-версии
     проверять `versions:display-dependency-updates` в отдельном worktree/CI. Node baseline — 22.
 
 ## Известные ограничения
 
-- Refresh-токен в localStorage (XSS-риск) — httpOnly-cookie в задаче `tasks/docker-nginx-hardening.md`; решение 08.12.2026 оставить пока как есть с компенсациями — ADR 15.
+- Refresh-токен в localStorage (XSS-риск) — httpOnly-cookie в задаче `tasks/done/2026-11/docker-nginx-hardening.md`; решение 08.12.2026 оставить пока как есть с компенсациями — ADR 15.
 - ЕМИСС геоблокирует зарубежные ЦОД — live-проверка протокола только из сети РФ; CI покрыт
   фейк-транспортом и golden-фикстурами.
 - Pack репозитория ~112 МБ (исторический коммит `node_modules`) — переписывание истории
   отложено (задача владельца).
 - `TIMESTAMP WITHOUT TZ` («серверное время») — миграция на TIMESTAMPTZ отложена.
 - Техдолг клиентских расчётов (вкладки закупок на клиенте, `tripStaging`) — задачи
-  `tasks/ux-behavior.md`; список живых задач — `ls tasks/`.
+  `tasks/done/2026-11/ux-behavior.md`; список живых задач — `ls tasks/`.

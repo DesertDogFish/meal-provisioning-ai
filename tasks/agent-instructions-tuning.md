@@ -79,3 +79,5 @@ Closed:
 - Фаза 9 (ссылки на ArchUnit/boundaries) ждёт `tasks/architecture-boundaries.md`.
 - [BOARD] Статус: все правки инструкций выполнены, файл готов к ревью владельца.
 - MD-гейты CI проверены локально (08.12.2026): whitelist 0 нарушений, битых ссылок 0. Whitelist расширен на docs/ и provisions/design-lab; починены 3 ссылки в tasks/mobile-menu-ui-port.md и tasks/offline-trip-edits.md.
+- README/ARCHITECTURE актуализированы 08.12.2026: React 18 → 19, ссылки на перенесённые задачи (docker-nginx-hardening, ux-behavior), ADR про мажоры.
+- **KANBAN.json устарел:** tracked-снапшот от 05.12 (21 карточка, без schemaVersion/колонок) рядом с актуальным .dsh-kanban.json (137 карточек, schema 6). Решить: удалить или явно задокументировать как архив.
