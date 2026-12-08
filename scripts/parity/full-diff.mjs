@@ -24,6 +24,8 @@ const SCREENS = {
   trips: { mock: 'trips-web.html', route: '/trips', width: 1440, auth: true },
   'm-trips': { mock: 'm-trips.html', route: '/trips', width: 390, auth: true },
   'trip-menu': { mock: 'trip-web.html', route: '/trips/:id?stage=menu', width: 1440, auth: true },
+  'trip-checks': { mock: 'trip-web.html', route: '/trips/:id?stage=checks', stage: 'checks', width: 1440, auth: true },
+  recipes: { mock: 'recipes-web.html', route: '/recipes', width: 1440, auth: true },
 };
 
 const slug = opt('screen', 'login');
@@ -50,6 +52,8 @@ const collect = (page) => page.evaluate((sel) => {
       tag: el.tagName.toLowerCase(),
       text: norm(el.textContent).slice(0, 60),
       aria: el.getAttribute('aria-label') || '',
+      placeholder: el.getAttribute('placeholder') || '',
+      type: el.getAttribute('type') || '',
       w: Math.round(r.width), h: Math.round(r.height),
       radius: cs.borderTopLeftRadius,
       padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].join(' '),
@@ -95,12 +99,12 @@ const match = (mock, app) => {
 };
 
 const browser = await chromium.launch();
-const results = [];
 try {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } });
   const page = await ctx.newPage();
   const mockUrl = pathToFileURL(path.resolve('provisions/design-lab', cfg.mock)).href;
   await page.goto(mockUrl, { waitUntil: 'domcontentloaded' });
+  if (cfg.stage) { await page.evaluate((st) => { const b = document.querySelector('#stages [data-st="' + st + '"]'); if (b) b.click(); }, cfg.stage); await page.waitForTimeout(300); }
   await page.waitForTimeout(600);
   const mock = await collect(page);
 
@@ -152,6 +156,8 @@ try {
     // Градиент (background-image) в computed даёт rgba(0,0,0,0) — сравниваем только заливки.
     if (!m.bgImage && !a.bgImage && !same(m.bg, a.bg)) diffs.push(`bg ${m.bg}→${a.bg}`);
     if (!same(m.border, a.border)) diffs.push(`border ${m.border}→${a.border}`);
+    if ((m.placeholder || a.placeholder) && m.placeholder !== a.placeholder) diffs.push(`placeholder «${m.placeholder}»→«${a.placeholder}»`);
+    if (['input','select','textarea'].includes(m.tag) && (m.type || a.type) && m.type !== a.type) diffs.push(`type ${m.type}→${a.type}`);
     if (diffs.length) rows.push({ el: key(m), mock: `${m.w}x${m.h} ${m.font} pad ${m.padding}`, app: `${a.w}x${a.h} ${a.font} pad ${a.padding}`, diff: diffs.join('; ') });
   }
   for (const a of unmatchedApp) rows.push({ el: key(a), mock: '—', app: `${a.w}x${a.h}`, diff: 'ЛИШНЕЕ В ПРИЛОЖЕНИИ' });

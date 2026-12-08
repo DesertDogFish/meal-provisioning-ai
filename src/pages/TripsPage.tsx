@@ -354,7 +354,7 @@ export default function TripsPage() {
           <div className="searchbar">
             <div className="search-wrap">
               <Search size={16} aria-hidden />
-              <input className="inp" style={{ width: 364, background: 'var(--bg-1)' }} value={mQuery} onChange={(e) => setMQuery(e.target.value)} />
+              <input className="inp" style={{ width: 364, background: 'var(--bg-1)' }} value={mQuery} placeholder="Найти поход…" onChange={(e) => setMQuery(e.target.value)} />
             </div>
           </div>
           <div style={{ padding: '4px 12px 10px' }}>
@@ -382,7 +382,7 @@ export default function TripsPage() {
             </div>
           </div>
           <div className="toolbar">
-            <input className="search" style={{ borderRadius: 10, background: 'var(--bg-1)' }} value={mQuery} onChange={(e) => setMQuery(e.target.value)}
+            <input className="search" style={{ borderRadius: 10, background: 'var(--bg-1)' }} value={mQuery} placeholder="Найти поход по названию…" onChange={(e) => setMQuery(e.target.value)}
                    />
             <div className="seg" role="tablist" aria-label="Фильтр походов">
               {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (

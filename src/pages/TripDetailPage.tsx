@@ -24,7 +24,7 @@ import { Search } from 'lucide-react';
 
 import PageLoader from '../components/PageLoader';
 import TripShopTab from '../components/TripShopTab';
-import PriceOverridesTab from '../components/PriceOverridesTab';
+import TripChecksWeb from '../components/TripChecksWeb';
 import AddMealModal from '../components/AddMealModal';
 import MealCompositionModal from '../components/MealCompositionModal';
 import ManualItemsModal from '../components/ManualItemsModal';
@@ -296,19 +296,10 @@ export default function TripDetailPage() {
           страницы (cleanup-п.5): переход на этап НЕ делает сетевых запросов,
           суммы ② и ④ идентичны по построению */}
       {stage === 'checks' && (
-        <PriceOverridesTab
-          trip={trip}
+        <TripChecksWeb
           view={view}
-          draftOverrides={d.draftOverrides}
-          excluded={d.shoppingExcluded}
           boughtSet={d.checklistBought}
-          actualQty={d.actualQty}
           onCommitActualTotal={d.commitCheckTotal}
-          onToggleExcluded={d.toggleShoppingExcluded}
-          onToggleBought={d.toggleBought}
-          onCommitTook={d.commitActualQty}
-          onGoToShopping={() => setActiveTab('shopping')}
-          onGoToStore={() => setActiveTab('store')}
         />
       )}
 
