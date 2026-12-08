@@ -9,6 +9,7 @@ import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
 import ScrollTopButton from './ScrollTopButton';
 import SyncSection from './SyncSection';
+import AppDock from './AppDock';
 import { lockBodyScroll, unlockBodyScroll } from './Modal';
 import { useToast } from './ToastProvider';
 import { useAuth } from './AuthProvider'; // cleanup-п.7: профиль — из общего контекста
@@ -307,6 +308,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             {children}
           </div>
         </main>
+
+        <AppDock />
         {/* Компенсатор: когда плашка прогресса сворачивается, документ не должен
             становиться короче — иначе браузер поджимает scrollY и плашку дёргает. */}
         <div className="scroll-spacer" aria-hidden />

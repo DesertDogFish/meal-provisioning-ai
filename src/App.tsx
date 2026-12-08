@@ -39,6 +39,8 @@ const DesignSystemPage = lazy(() => import('./pages/DesignSystemPage'));
 const ResolutionPage = lazy(() => import('./pages/ResolutionPage'));
 // k864: экран «Настройки» — профиль, тема, единицы, офлайн.
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+// k870: мобильный экран «Ещё» — сервис и аккаунт.
+const MorePage = lazy(() => import('./pages/MorePage'));
 
 /**
  * Фикс 04.12.2026 (карточка «каталог не синхронизируется»): первичная загрузка
@@ -200,6 +202,11 @@ function App() {
           <Route path="/settings" element={
             <ProtectedRoute>
               <Layout><SettingsPage /></Layout>
+            </ProtectedRoute>
+          } />
+          <Route path="/more" element={
+            <ProtectedRoute>
+              <Layout><MorePage /></Layout>
             </ProtectedRoute>
           } />
           <Route path="/sync-logs" element={<Navigate to="/integrations?tab=logs" replace />} />
