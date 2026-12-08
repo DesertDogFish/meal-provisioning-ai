@@ -25,7 +25,7 @@ Closed:
 - [ ] 4. Backend `MealCompositionService` 366: загрузка контекста vs диф-коммит.
 - [x] 5. Backend `EmisUnit` 347: разбор единицы vs пересчёт цены/предупреждения. **Сделано 08.12.2026:** разбор суффикса вынесен в `EmisUnitParser` (паттерны + `of` + `decimal`), `EmisUnit` 347 → **280** строк; публичный API прежний, `EmisUnitTest` 20/20. Пересчёт цены и предупреждения остались в `EmisUnit`.
 - [ ] 6. Backend `IntegrationService` 346: оркестрация синка vs upload/асинхронный dispatch.
-- [ ] 7. Backend остальные (`RosstatEmisProvider`, `IngredientPhraseParser`, `PriceSyncService`, `DevTripsInitializer`, `RecipeCsvImportService`) — по потребности.
+- [ ] 7. Backend остальные (`RosstatEmisProvider`, `IngredientPhraseParser`, `PriceSyncService`, `DevTripsInitializer`, `RecipeCsvImportService`) — по потребности. **08.12.2026:** `IngredientPhraseParser` 317 → **276** (разбор количества вынесен в `IngredientAmountParser`, тесты 8/8).
 - [ ] 8. Frontend после редизайна: 9 файлов из списка выше, начать с `useMealCompositionModal`, `mockComposition`, `useTripDetail`, `ProductFormModal`.
 - [ ] 9. Приёмка: ≤500 строк или документированное исключение; полный backend-набор и фронт vitest зелёные.
 

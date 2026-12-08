@@ -3,11 +3,9 @@ package com.provision.service.ingredient;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -73,11 +71,6 @@ public class IngredientPhraseParser {
     }
 
     // ---------- словари ----------
-
-    /** Юникодные дроби → значение. */
-    private static final Map<Character, String> VULGAR_FRACTIONS = Map.of(
-            '½', "0.5", '⅓', "0.3333", '⅔', "0.6667",
-            '¼', "0.25", '¾', "0.75", '⅕', "0.2", '⅛', "0.125", '⅜', "0.375", '⅝', "0.625", '⅞', "0.875");
 
     /**
      * Единицы «как пишут в рецептах» → каноническое слово.
@@ -161,8 +154,8 @@ public class IngredientPhraseParser {
         Matcher range = RANGE_RE.matcher(text);
         Matcher single = LEADING_NUM_RE.matcher(text);
         if (range.matches()) {
-            BigDecimal low = toNumber(range.group(1));
-            BigDecimal high = toNumber(range.group(2));
+            BigDecimal low = IngredientAmountParser.toNumber(range.group(1));
+            BigDecimal high = IngredientAmountParser.toNumber(range.group(2));
             if (low != null && high != null) {
                 amountLow = low;
                 amount = high; // верхняя граница: лучше взять больше, чем недоложить
@@ -171,7 +164,7 @@ public class IngredientPhraseParser {
                 if (vagueness == Vagueness.NONE) vagueness = Vagueness.RANGE;
             }
         } else if (single.matches()) {
-            BigDecimal value = toNumber(single.group(1));
+            BigDecimal value = IngredientAmountParser.toNumber(single.group(1));
             if (value != null) {
                 amount = value;
                 rest = single.group(2);
@@ -181,7 +174,7 @@ public class IngredientPhraseParser {
             // Без этого «¼ чайной ложки» теряла и количество, и единицу.
             Matcher glued = Pattern.compile("^\\s*([½⅓⅔¼¾⅕⅛⅜⅝⅞])\\s*(.*)$").matcher(text);
             if (glued.matches()) {
-                BigDecimal value = toNumber(glued.group(1));
+                BigDecimal value = IngredientAmountParser.toNumber(glued.group(1));
                 if (value != null) {
                     amount = value;
                     rest = glued.group(2);
@@ -303,43 +296,4 @@ public class IngredientPhraseParser {
         return s.trim();
     }
 
-    /**
-     * Строка → число. Поддержаны: «3», «3.5», «1,5», «3/4», «1 1/2», «½».
-     *
-     * @return null, если это не число
-     */
-    BigDecimal toNumber(String raw) {
-        if (raw == null) return null;
-        String s = raw.trim();
-        if (s.isEmpty()) return null;
-
-        // «1 1/2» — целая часть + смешанная дробь
-        Matcher mixed = Pattern.compile("^(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)$").matcher(s);
-        if (mixed.matches()) {
-            BigDecimal whole = new BigDecimal(mixed.group(1));
-            BigDecimal frac = divide(mixed.group(2), mixed.group(3));
-            return frac == null ? null : whole.add(frac);
-        }
-        // «3/4»
-        Matcher simple = Pattern.compile("^(\\d+)\\s*/\\s*(\\d+)$").matcher(s);
-        if (simple.matches()) {
-            return divide(simple.group(1), simple.group(2));
-        }
-        // «3,5» / «3.5» / «3»
-        if (s.matches("\\d+(?:[.,]\\d+)?")) {
-            return new BigDecimal(s.replace(',', '.'));
-        }
-        // юникодная дробь
-        if (s.length() == 1 && VULGAR_FRACTIONS.containsKey(s.charAt(0))) {
-            return new BigDecimal(VULGAR_FRACTIONS.get(s.charAt(0)));
-        }
-        // «½ стакана» уже отделено; здесь одиночный символ
-        return null;
-    }
-
-    private BigDecimal divide(String num, String den) {
-        BigDecimal d = new BigDecimal(den);
-        if (d.signum() == 0) return null;
-        return new BigDecimal(num).divide(d, 4, RoundingMode.HALF_UP).stripTrailingZeros();
-    }
 }
