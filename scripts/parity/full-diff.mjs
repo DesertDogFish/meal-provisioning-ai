@@ -28,6 +28,7 @@ const SCREENS = {
   'trip-itog': { mock: 'trip-web.html', route: '/trips/:id?stage=ready', stage: 'ready', width: 1440, auth: true },
   products: { mock: 'products-web.html', route: '/products', width: 1440, auth: true },
   settings: { mock: 'settings-web.html', route: '/settings', width: 1440, auth: true },
+  print: { mock: 'print-web.html', route: '/trips/:id/print', width: 1440, auth: true },
   recipes: { mock: 'recipes-web.html', route: '/recipes', width: 1440, auth: true },
   integrations: { mock: 'integrations-web.html', route: '/integrations', width: 1440, auth: true },
   resolution: { mock: 'resolution-web.html', route: '/resolution', width: 1440, auth: true },
@@ -58,6 +59,8 @@ const collect = (page) => page.evaluate((sel) => {
       text: norm(el.textContent).slice(0, 60),
       aria: el.getAttribute('aria-label') || '',
       ph: el.getAttribute('placeholder') || '',
+      tid: el.getAttribute('data-testid') || '',
+      title: el.getAttribute('title') || '',
       placeholder: el.getAttribute('placeholder') || '',
       type: el.getAttribute('type') || '',
       w: Math.round(r.width), h: Math.round(r.height),
@@ -91,7 +94,7 @@ const fontDiff = (a, b) => {
   return Math.abs((px(as) ?? 0) - (px(bs) ?? 0)) + (aw === bw ? 0 : 999);
 };
 
-const key = (e) => e.tag + '|' + (e.aria || e.ph || e.text || '#');
+const key = (e) => (e.tid ? 'tid|' + e.tid : e.tag + '|' + (e.aria || e.ph || e.text || '#'));
 const match = (mock, app) => {
   const used = new Set();
   const pairs = [];
@@ -101,6 +104,10 @@ const match = (mock, app) => {
     // 2) тот же aria или тот же placeholder
     if (!hit) hit = app.find((a, i) => !used.has(i) && a.tag === m.tag
       && ((m.aria && a.aria === m.aria) || (m.ph && a.ph === m.ph)));
+    // 2b) тот же data-testid (самый надёжный признак одного и того же элемента)
+    if (!hit) hit = app.find((a, i) => !used.has(i) && m.tid && a.tid === m.tid);
+    // 2c) тот же title (иконки-кнопки без текста)
+    if (!hit) hit = app.find((a, i) => !used.has(i) && m.title && a.title === m.title);
     // 3) префикс текста — минимум 8 символов, иначе односимвольные кнопки склеиваются
     if (!hit) hit = app.find((a, i) => !used.has(i) && a.tag === m.tag
       && (a.text.length >= 8 || m.text.length >= 8)
@@ -161,6 +168,18 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForTimeout(1800);
   const app = await collect(page);
+  if (process.env.DEBUG_PARITY) {
+    const dbg = await page.evaluate(() => ({
+      href: location.href,
+      htmlLen: document.body.innerHTML.length,
+      rows: document.querySelectorAll('.ptable-row').length,
+      pages: 1,
+      buttons: [...document.querySelectorAll('button')].slice(0, 5).map(b => b.textContent.trim().slice(0, 24)),
+      pager: !!document.querySelector('[data-testid="products-pager"]'),
+    }));
+    console.error('[debug] contexts:', browser.contexts().length, 'pages:', browser.contexts().reduce((n, c) => n + c.pages().length, 0));
+    console.error('[debug] app:', JSON.stringify(dbg));
+  }
 
   const { pairs, unmatchedApp } = match(mock, app);
   const rows = [];
