@@ -1,0 +1,37 @@
+/* k1251: мобильный шит «Добавить продукт» по trip2.html */
+@media (max-width: 767px) {
+  .overlay.is-open, .overlay { backdrop-filter: blur(6px); }
+  .overlay { background: rgba(3, 8, 12, .55); }
+  .modal.trip-add-modal, .modal.pick-product-modal, .modal.meal-comp-modal {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+    width: 100%; max-width: 100%; margin: 0;
+    border-radius: 18px 18px 0 0;
+    max-height: 90vh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    display: flex; flex-direction: column;
+  }
+  .modal.trip-add-modal::before, .modal.pick-product-modal::before, .modal.meal-comp-modal::before {
+    content: ''; align-self: center; flex: 0 0 auto;
+    width: 36px; height: 4px; margin: 8px 0 2px; border-radius: 999px; background: var(--line-strong);
+  }
+  .modal.trip-add-modal .modal-head, .modal.pick-product-modal .modal-head {
+    padding: 10px 16px; gap: 8px;
+  }
+  .modal.trip-add-modal .modal-title, .modal.pick-product-modal .modal-title { font-size: 17px; font-weight: 700; }
+  .modal.trip-add-modal .modal-body, .modal.pick-product-modal .modal-body {
+    overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0;
+  }
+  .modal.trip-add-modal .modal-foot, .modal.pick-product-modal .modal-foot {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    display: flex; gap: 8px;
+  }
+  .modal.trip-add-modal .modal-foot .btn, .modal.pick-product-modal .modal-foot .btn {
+    height: 44px; min-height: 44px; flex: 1;
+  }
+  /* поиск и строки списка */
+  .pick-search input, .modal.pick-product-modal input.search, .modal.trip-add-modal input.search {
+    height: 44px;
+  }
+  .pick-row, .pick-list .row { min-height: 56px; }
+  .pick-row .num, .modal.pick-product-modal .num { height: 44px; min-height: 44px; }
+}

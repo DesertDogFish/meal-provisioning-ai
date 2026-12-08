@@ -10,6 +10,7 @@ import { createLocalManualItem, deleteLocalManualItem, isNetworkError } from '..
 import Modal from './Modal';
 import { Button } from './Button';
 import AddProductPicker from './AddProductPicker';
+import '../styles/m-sheet.css';
 // Fix-6 (п.13) → bugs-recipes-catalog п.5 (R8): создание продукта из свободного
 // ввода — общий компонент (тот же сценарий в редакторе блюда)
 import { useProductCategories, normalizeProductName } from './FreeProductCreate';
