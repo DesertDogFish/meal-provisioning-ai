@@ -429,7 +429,7 @@
   /* Шапка страницы: h1 26 + sub 14, действия 44 (trips-web .page-head). */
   .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .page-head h1 { margin: 0; font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.15; }
-  .head-sub { margin-top: 4px; font-size: 14px; color: var(--text-2); }
+  .head-sub { margin-top: 4px; font-size: 13px; color: var(--text-2); }
   .head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
   /* Тулбар: поиск 44 + сегменты 36 (trips-web .toolbar/.search/.seg). */
@@ -584,3 +584,56 @@
 .trip-card .trip-card__foot { height: 48px; min-height: 48px; padding: 10px 16px; box-sizing: border-box; }
 .trip-card .trip-card__badge { height: 24px; min-height: 24px; line-height: 22px; padding: 0 9px; }
 .trip-card .trip-card__bar, .cards .trip-card .bar { height: 6px !important; min-height: 0 !important; display: block !important; }
+
+/* k1179: магазин по trip-web.html */
+[data-testid="trip-shop"] .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+[data-testid="trip-shop"] .search-wrap { position: relative; display: flex; align-items: center; flex: 1; min-width: 200px; }
+[data-testid="trip-shop"] .search-wrap svg { position: absolute; left: 14px; color: var(--text-3); pointer-events: none; }
+[data-testid="trip-shop"] .search { width: 100%; height: 44px; padding: 0 14px 0 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1); color: var(--text-1); font: 400 14px/1.2 var(--font-body); outline: none; }
+[data-testid="trip-shop"] .search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-quiet); }
+[data-testid="trip-shop"] .section-label { padding: 0 0 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+[data-testid="trip-shop"] .panel { background: var(--bg-1); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+[data-testid="trip-shop"] .panel-head { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+[data-testid="trip-shop"] .panel-sub { font-size: 12px; color: var(--text-2); line-height: 1.45; }
+[data-testid="trip-shop"] .hint { margin: 0; padding: 10px 16px; background: var(--bg-2); border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--text-2); line-height: 1.45; cursor: pointer; }
+[data-testid="trip-shop"] .grp { display: flex; align-items: center; justify-content: space-between; padding: 9px 16px; background: var(--bg-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+[data-testid="trip-shop"] .grp-cnt { padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-2); font-size: 12px; }
+[data-testid="trip-shop"] .prow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 6px 16px 6px 6px; border-bottom: 1px solid var(--line); min-height: 57px; }
+[data-testid="trip-shop"] .prow:last-child { border-bottom: 0; }
+[data-testid="trip-shop"] .prow.is-bought { opacity: .55; }
+[data-testid="trip-shop"] .prow.is-bought .prow-name { text-decoration: line-through; }
+[data-testid="trip-shop"] .chk-hit { display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; border-radius: 10px; cursor: pointer; }
+[data-testid="trip-shop"] .chk-hit:hover { background: var(--bg-2); }
+[data-testid="trip-shop"] .chk { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
+[data-testid="trip-shop"] .prow-name { font-size: 14px; font-weight: 600; color: var(--text-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-testid="trip-shop"] .prow-bought { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--text-3); }
+[data-testid="trip-shop"] .prow-meta { margin-top: 2px; font-size: 12px; color: var(--text-2); }
+[data-testid="trip-shop"] .mini { height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); color: var(--text-1); font: 600 12.5px/1 var(--font-body); cursor: pointer; font-variant-numeric: tabular-nums; }
+[data-testid="trip-shop"] .mini:hover { border-color: var(--line-strong); color: var(--accent); }
+[data-testid="trip-shop"] .num { display: flex; align-items: stretch; width: fit-content; min-width: 120px; height: 44px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-2); overflow: hidden; }
+[data-testid="trip-shop"] .num input { width: 72px; height: 100%; padding: 0 8px; border: 0; background: transparent; color: var(--text-1); text-align: right; font: 600 14px/1 var(--font-body); outline: none; }
+[data-testid="trip-shop"] .num .unit { display: flex; align-items: center; padding: 0 10px; border-left: 1px solid var(--line); color: var(--text-3); font-size: 12.5px; }
+[data-testid="trip-shop"] .empty { padding: 24px; text-align: center; color: var(--text-2); font-size: 13px; }
+[data-testid="trip-shop"] .ghost-btn { width: 100%; min-height: 44px; border: 1px dashed var(--line-strong); border-radius: 10px; background: transparent; color: var(--text-2); font: 600 13px/1 var(--font-body); cursor: pointer; }
+[data-testid="trip-shop"] .ghost-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-quiet); }
+
+/* k1175 fix: ⋮ btn-sm, вуаль модалок, шапка похода */
+.menu-wrap { position: relative; display: inline-flex; }
+.kebab-trigger { width: auto; min-width: 32px; height: 32px; min-height: 32px; padding: 0 10px; border-radius: 10px; }
+.overlay { position: fixed; inset: 0; z-index: 120; background: color-mix(in srgb, var(--bg-0) 72%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 24px; display: flex; align-items: center; justify-content: center; }
+
+/* k1175-rewrite: stages/page-head из trip-web.html */
+.stages { display: flex; gap: 4px; padding: 4px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px; width: fit-content; margin: 20px 0 16px; flex-wrap: wrap; }
+.stages button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.stages button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); }
+.head-actions .btn { min-height: 44px; }
+.head-actions .kebab-trigger { min-height: 32px; }
+
+[data-testid="trip-shop"] .hint { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); font-family: inherit; cursor: pointer; }
+[data-testid="trip-shop"] .toolbar .search-wrap:last-child { margin-left: auto; flex: 0 0 320px; max-width: 320px; }
+
+/* k1175 fix: кнопки шапки 44 (шаблон .head-actions .btn), ⋮ 31×44 pad 0 12 */
+[data-testid="trip-page-head"] .head-actions button { height: 44px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
+[data-testid="trip-page-head"] .head-actions .kebab-trigger { width: 31px; min-width: 31px; padding: 0 12px; box-sizing: border-box; }
+[data-testid="trip-page-head"] .head-actions .kebab-trigger svg { width: 13px; height: 13px; }
+[data-testid="trip-menu"] .day-ctrl button, .day-ctrl button { padding: 1px 6px; }

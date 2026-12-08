@@ -155,7 +155,7 @@ export default function Modal({
 
   return createPortal(
     <div
-      className="modal-overlay"
+      className="modal-overlay overlay"
       data-testid="modal-overlay"
       onClick={onClose}
       onKeyDown={(e) => trapTab(e, wrapRef.current)}

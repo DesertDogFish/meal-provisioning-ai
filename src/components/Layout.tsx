@@ -6,7 +6,6 @@ import { onOpenAppDrawer } from '../ui/drawerBus'; // подзадача 9: фо
 
 import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
-import ScrollTopButton from './ScrollTopButton';
 import AppDock from './AppDock';
 import { lockBodyScroll, unlockBodyScroll } from './Modal';
 import { useToast } from './ToastProvider';
@@ -310,13 +309,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         {/* Компенсатор: когда плашка прогресса сворачивается, документ не должен
             становиться короче — иначе браузер поджимает scrollY и плашку дёргает. */}
         <div className="scroll-spacer" aria-hidden />
-        {/* Владелец 07.11.2026: у кромок прокрутки — мягкий фейд, чтобы элементы
-            не «касались» липких плашек, а растворялись под ними (сверху — под
-            липким стеком, снизу — над нижним баром этапов). */}
-        <div className="scroll-fade scroll-fade--top" aria-hidden />
-        <div className="scroll-fade scroll-fade--bottom" aria-hidden />
-        {/* Fix-7 (п.9): плавающая кнопка «наверх» (появляется, когда шапка скрыта) */}
-        <ScrollTopButton />
       </div>
       </div>{/* /.app-frame — Fix-8 (п.3) */}
     </div>

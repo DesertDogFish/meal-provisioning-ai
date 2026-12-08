@@ -20,10 +20,11 @@ describe('KebabMenu — действия карточки/чеклиста че�
     expect(screen.getByTestId('km-b').className).toContain('danger');
   });
 
-  it('триггер ⋮ — .icon-action (рыжий), без инлайнового серого (bugs-app-ui п.5)', () => {
+  it('k1175: триггер ⋮ — btn-ghost btn-sm в .menu-wrap, без инлайнового серого', () => {
     render(<KebabMenu label="Действия" items={items()} />);
     const trigger = screen.getByTestId('kebab-menu');
-    expect(trigger.classList.contains('icon-action')).toBe(true);
+    expect(trigger.classList.contains('btn-sm')).toBe(true);
+    expect(trigger.closest('.menu-wrap')).toBeTruthy();
     expect(trigger.getAttribute('style') ?? '').not.toContain('muted');
   });
 

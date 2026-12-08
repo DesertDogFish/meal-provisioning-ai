@@ -1,0 +1,44 @@
+/* k1221: мобильный экран «Походы» по provisions/design-lab/m-trips.html.
+   Только мобильная ветка; десктопные правила не переопределяются. */
+@media (max-width: 640px) {
+  .m-trips-head {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    margin: -8px -12px 4px;
+    padding: max(8px, env(safe-area-inset-top, 0px)) 12px 10px;
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--line);
+  }
+  .m-topbar { min-height: 44px; }
+  .m-topbar h1 { font-size: 17px; line-height: 1.2; }
+  .m-topbar .icon-btn { width: 44px; height: 44px; border-radius: 12px; }
+  .m-search { min-height: 44px; margin-top: 10px; border-radius: 12px; background: var(--bg-2); }
+  .m-search input { font-size: 15px; }
+  .m-seg { min-height: 44px; margin-top: 10px; padding: 4px; border-radius: 12px; }
+  .m-seg button { min-height: 44px; font-size: 12px; font-weight: 600; }
+  .m-seg button.active { background: var(--bg-1); box-shadow: var(--shadow-1); }
+  .trips-list { display: flex; flex-direction: column; gap: 10px; }
+  .trips-list .trip-card {
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-1);
+  }
+  .trips-list .trip-card__title { font-size: 15px; }
+  .trips-list .trip-card__sub { font-size: 12px; }
+  .trips-list .trip-card__meta { font-size: 12px; margin-top: 8px; }
+  .trips-list .trip-card__bar { height: 6px; border-radius: 99px; background: var(--bg-3); }
+  .trips-list .trip-card__bar > span { background: var(--accent); }
+  .m-empty {
+    margin: 12px 0;
+    padding: 28px 16px;
+    border-radius: 16px;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+}

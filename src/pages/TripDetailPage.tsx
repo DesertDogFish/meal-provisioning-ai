@@ -23,7 +23,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 
 import PageLoader from '../components/PageLoader';
-import ChecklistTab from '../components/ChecklistTab'; // подзадача 6: вкладка «Чеклист» вынесена из страницы (R8)
+import TripShopTab from '../components/TripShopTab';
 import PriceOverridesTab from '../components/PriceOverridesTab';
 import AddMealModal from '../components/AddMealModal';
 import MealCompositionModal from '../components/MealCompositionModal';
@@ -34,6 +34,9 @@ import TripActions from '../components/TripActions';
 import headerArt from '../assets/atmosphere/camp-ready.webp';
 import TripSummaryPanel from '../components/TripSummaryPanel';
 import TripDaysList from '../components/TripDaysList';
+import TripMenuWeb from '../components/TripMenuWeb';
+import type { Trip } from '../types';
+
 
 import StageTabBar, { type StageId } from '../components/StageTabBar';
 import TripReportView from '../components/TripReportView'; // redesign п.5: отчёт этапом ⑤
@@ -44,12 +47,30 @@ import { ConflictDialog } from '../components/ConflictDialog'; // BL-41: 409 «�
 import { KebabMenu } from '../components/KebabMenu';
 import { globalCatalogRecipeId } from '../utils/recipeRef'; // navigation-п.2: CTA «Далее»
 import { Button } from '../components/Button';
+import { useToast } from '../components/ToastProvider';
 import { manualForDay, manualForTrip } from '../utils/manualItems'; // U40
 import { formatAmount } from '../utils/calculations';
 
 import { useTripDetail } from './useTripDetail';
 
 export default function TripDetailPage() {
+  const { showSuccess, showInfo } = useToast();
+  // trip-web.html:434 — копируем текст итога и показываем тост
+  const shareTripSummary = async () => {
+    const text = `${trip?.name ?? ''}\n${trip?.startDate ?? ''} — ${trip?.endDate ?? ''}\n${view?.tripSummary.totalCost ?? 0} ₽`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      }
+      showSuccess('Текст итога скопирован — вставьте в мессенджер');
+    } catch {
+      showInfo('Не удалось скопировать — выделите текст вручную');
+    }
+  };
   const navigate = useNavigate();
   const d = useTripDetail();
   const isMobile = useIsMobile();
@@ -110,7 +131,7 @@ export default function TripDetailPage() {
           «Поделиться итогом» / PDF / kebab. Только десктоп; мобайл — прежний. */}
       {!isMobile && (
         <>
-          <div className="page-head trip-page-head" data-testid="trip-page-head">
+          <div className="page-head" data-testid="trip-page-head">
             <div>
               <h1>{trip.name}</h1>
               <div className="head-sub">
@@ -122,13 +143,8 @@ export default function TripDetailPage() {
               </div>
             </div>
             <div className="head-actions flex">
-              <Button variant="soft" onClick={() => {
-                const text = `${trip.name}
-${trip.startDate} — ${trip.endDate}
-${view.tripSummary.totalCost} ₽`;
-                void navigator.clipboard?.writeText(text).catch(() => {});
-              }}>Поделиться итогом</Button>
-              <Button variant="ghost" onClick={() => window.open(`/trips/${trip.id}/print`, '_blank')}>PDF</Button>
+              <Button variant="soft" size="sm" onClick={() => { void shareTripSummary(); }}>Поделиться итогом</Button>
+              <Button variant="ghost" size="sm" onClick={() => window.open(`/trips/${trip.id}/print`, '_blank')}>PDF</Button>
               <KebabMenu
                 label="Действия с походом"
                 testId="trip-page-kebab"
@@ -139,10 +155,9 @@ ${view.tripSummary.totalCost} ₽`;
               />
             </div>
           </div>
-          <nav className="seg trip-stages" role="tablist" aria-label="Этапы похода">
+          <nav className="stages" role="tablist" aria-label="Этапы похода">
             {([['menu', 'Меню'], ['shopping', 'Состав'], ['store', 'Магазин'], ['checks', 'Чеки'], ['ready', 'Итог']] as const).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={stage === id}
-                      className={stage === id ? 'active' : ''}
                       data-testid={`trip-stage-${id}`}
                       onClick={() => setActiveTab(id)}>{label}</button>
             ))}
@@ -180,7 +195,20 @@ ${view.tripSummary.totalCost} ₽`;
       </>)}
 
       {/* Этап ①: меню по дням */}
-      {stage === 'menu' && (
+      {stage === 'menu' && !isMobile && (
+        <TripMenuWeb
+          menuByDays={view.menuByDays}
+          trip={trip as Trip}
+          manualItems={d.manualItems}
+          onDayPeopleChange={d.setDayPeopleOverride}
+          onSaveDayPeople={(dayId) => void d.handleUpdateDayPeople(dayId)}
+          onAddMeal={(ctx) => d.setAddMealCtx(ctx)}
+          onAddDayProduct={(dayId, dayLabel) => d.setManualCtx({ dayId, dayLabel })}
+          onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
+          onDeleteMeal={(dayId, mealId, mealName, dayDate) => void d.handleDeleteMeal(dayId, mealId, mealName, dayDate)}
+        />
+      )}
+      {stage === 'menu' && isMobile && (
         <TripDaysList
           menuByDays={view.menuByDays}
           trip={trip}
@@ -287,14 +315,14 @@ ${view.tripSummary.totalCost} ₽`;
       {/* Этап ③: магазин — чеклист «что беру» (U38: ЦЕЛЫЕ упаковки, группы по
           категориям; подзадача 5: мобильный сценарий «одной рукой») */}
       {stage === 'store' && (
-        <ChecklistTab
+        <TripShopTab
           groups={view.checklist}
           bought={d.checklistBought}
           actualQty={d.actualQty}
+          manualIngredientIds={new Set(d.manualItems.map(mi => String(mi.ingredientId)))}
           onToggleRow={d.toggleBought}
           onCommitActualQty={d.commitActualQty}
           onSetAll={(on) => d.setAllBought(on, view.checklistRowIds)}
-          onGoToMenu={() => setActiveTab('menu')}
         />
       )}
 

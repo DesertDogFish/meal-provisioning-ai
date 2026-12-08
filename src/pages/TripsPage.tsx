@@ -19,6 +19,7 @@ import { formatRub } from '../utils/format';
 import { Button } from '../components/Button';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: без своего /auth/me
 import PageLoader from '../components/PageLoader';
+import '../styles/m-trips.css'; // k1221: мобильная ветка списка походов (m-trips.html)
 import { cacheTrips, readCachedTrips } from '../offline/tripCache';
 // cleanup-п.9: вместо локальных интерфейсов — общие типы (types/tripDetail)
 
@@ -434,13 +435,17 @@ export default function TripsPage() {
 
       {/* Trips list */}
       {myTrips.length === 0 ? (
-        <div className="rounded-xl p-12 text-center" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-          <Mountain size={48} className="mx-auto mb-4" style={{ color: 'var(--muted)' }} />
-          <p className="mb-4" style={{ color: 'var(--muted)' }}>У вас пока нет походов</p>
-          <Button variant="primary" onClick={() => setShowCreate(true)}>
-            Создать первый поход
-          </Button>
-        </div>
+        isMobile ? (
+          <div className="m-empty">Походов нет. Создайте первый — кнопка «＋».</div>
+        ) : (
+          <div className="rounded-xl p-12 text-center" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+            <Mountain size={48} className="mx-auto mb-4" style={{ color: 'var(--muted)' }} />
+            <p className="mb-4" style={{ color: 'var(--muted)' }}>У вас пока нет походов</p>
+            <Button variant="primary" onClick={() => setShowCreate(true)}>
+              Создать первый поход
+            </Button>
+          </div>
+        )
       ) : (
         <div className={isMobile ? 'space-y-3 trips-list' : 'cards trips-cards'}>
           {myTrips.filter((trip) => {

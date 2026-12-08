@@ -71,12 +71,11 @@ export function KebabMenu({ label, items, testId, icon }: KebabMenuProps) {
 
   return (
     <>
+      <span className="menu-wrap">
       <button
         ref={btnRef}
         type="button"
-        /* bugs-app-ui п.5: триггер действий — «рыжий» .icon-action (цвет/ховер
-           перекрывают .ibtn: правило ниже по каскаду), коробка 42×42 остаётся */
-        className="ibtn icon-action"
+        className="btn btn-ghost btn-sm kebab-trigger"
         aria-label={label}
         title={label}
         aria-haspopup="menu"
@@ -90,6 +89,7 @@ export function KebabMenu({ label, items, testId, icon }: KebabMenuProps) {
       >
         {icon ?? <MoreVertical size={18} />}
       </button>
+      </span>
       {open && pos && (
         <div
           ref={popRef}

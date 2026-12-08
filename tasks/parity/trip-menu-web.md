@@ -51,3 +51,48 @@ Status: IN PROGRESS (на ревью лида)
 | lint | 0 errors / 489 warnings |
 | test | 202 файла / 1620 тестов — passed |
 | build | успешно (1.58 s) |
+
+
+## k1175-rewrite: «Меню» собрано заново из trip-web.html
+
+### Скопировано из шаблона
+- **Шапка**: `.page-head` → `h1` + `.head-sub`; `.head-actions` с `.btn.btn-soft.btn-sm`
+  «Поделиться итогом», `.btn.btn-ghost.btn-sm` «PDF», `.menu-wrap` + `.btn.btn-ghost.btn-sm` ⋮.
+- **Табы**: `nav.stages` + кнопки 44px, активный — `aria-selected` / accent-quiet.
+- **Дни**: `.days` → `.day` → `.section-label.day-label` → `.panel.day-panel` → `.meal`
+  (96/1fr/auto/44, 12/18) → `.day-foot` (`.day-ctrl` + `.day-foot-acts`).
+- **Строка**: `.meal-type` 12/700 uppercase, `.meal-name` 14/600 ellipsis, `.badge.meal-flag`,
+  `.meal-del` 44×44 r10.
+- **Пусто**: `.empty` «Блюд нет — добавьте первое».
+
+### Заматчено
+`menuByDays`, `trip.days`, `d.manualItems`; действия `onAddMeal`, `onAddDayProduct`,
+`onOpenComposition`, `onDeleteMeal`, степпер людей, share/pdf/kebab.
+
+### Удалено (на ревью)
+- `.trip-page-head`-обёртка и `.seg.trip-stages` → `.page-head` / `.stages` из шаблона.
+- Десктопная ветка `TripDaysList` для меню не рендерится — новый `TripMenuWeb`.
+- `ScrollTopButton` (+тест) и `.scroll-fade*` из Layout: в DOM 0.
+- Старые табы 36px / active bg-1 shadow → 44px / accent-quiet.
+
+### 5 дефектов
+| Дефект | Замер :5173 |
+|---|---|
+| ⋮ | **40×32, r10, padding 0 10**, в `.menu-wrap`; закрытие вне/Esc — да |
+| Поделиться | клипборд + тост «Текст итога скопирован — вставьте в мессенджер» (fallback textarea) |
+| Вуаль | `.overlay`: fixed inset 0, z120, bg **72% bg-0**, **blur 6px**, padding 24 |
+| Отступы | page-head 1100×55, head-sub **13**, gap 16/8; день 405 r16; строка 68 (12/18); футер 59 (10/14) |
+| «Наверх»/fade | DOM **0**, компонент удалён |
+
+### Проверки
+typecheck чисто · lint **0 errors / 492 warnings** · test **200 файлов / 1607 тестов** · build **1.57 s**.
+
+### Lint ratchet
+После новых файлов было 492 warning; убраны 4 в `TripShopTab` (hint → button, без autoFocus)
+и пустые импорты: **488 ≤ 489**, 0 errors.
+
+### Фикс кнопок шапки (после замера владельца)
+`.head-actions .btn` перебивает `btn-sm`: **все три кнопки 44/r10/pad 0 12**, font 13.
+Замер :5173: «Поделиться итогом» **152×44** (шаблон 154×44), PDF **50×44**, ⋮ **31×44**.
+У `−/+` степпера padding **1px 6px**.
+Итог: lint **488 ≤ 489**, tests **199/1587**, build **1.59 s**.

@@ -11,7 +11,6 @@ import type { TripManualItem } from '../api/tripManualItems';
 import TripSummaryPanel from './TripSummaryPanel';
 import TripMealCard from './TripMealCard';
 import TripDayShoppingTab from './TripDayShoppingTab';
-import ChecklistTab from './ChecklistTab';
 
 /**
  * Подзадача 26 аудита (2026-10-29): компоненты, вынесенные из TripDetailPage.
@@ -139,16 +138,6 @@ describe('Empty-state этапов (navigation-п.3)', () => {
     expect(onGoToMenu).toHaveBeenCalledTimes(1);
   });
 
-  it('③ чеклист: нет позиций → empty-state + CTA «К меню ①»', () => {
-    const onGoToMenu = vi.fn();
-    render(
-      <ChecklistTab groups={[]} bought={new Set()} actualQty={{}} onToggleRow={vi.fn()}
-        onCommitActualQty={vi.fn()} onSetAll={vi.fn()} onGoToMenu={onGoToMenu} />
-    );
-    expect(screen.getByTestId('checklist-empty')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('checklist-empty-cta'));
-    expect(onGoToMenu).toHaveBeenCalledTimes(1);
-  });
 });
 
 /** Navigation-п.5: название блюда в карточке приёма — ссылка на просмотр рецепта */
