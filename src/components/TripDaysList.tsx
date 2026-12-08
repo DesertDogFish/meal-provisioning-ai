@@ -12,6 +12,7 @@
 import { ChevronDown, ChevronRight, PackagePlus, X } from 'lucide-react';
 
 import { formatAmount } from '../utils/calculations';
+import { pluralize } from '../utils/pluralize';
 import { manualForDay, manualForTrip } from '../utils/manualItems';
 import type { TripManualItem } from '../api/tripManualItems';
 import type { MenuDay } from '../types';
@@ -84,7 +85,7 @@ export function TripDaysList(props: TripDaysListProps) {
             <section className="trip-day-desktop" key={tripDay.id} data-testid={`trip-day-${tripDay.id}`}>
               <div className="day-cap">
                 <span>День {dayNum} · {caption}</span>
-                <span className="day-cap__count">{day.meals.length} {day.meals.length === 1 ? 'блюдо' : 'блюда'}</span>
+                <span className="day-cap__count">{day.meals.length} {pluralize(day.meals.length, ['блюдо', 'блюда', 'блюд'])}</span>
               </div>
               <div className="panel day-panel">
                 {day.meals.length === 0 && (
@@ -173,7 +174,7 @@ export function TripDaysList(props: TripDaysListProps) {
                 </div>
               </div>
               <span className="trip-day__count" data-testid={`day-count-${tripDay.id}`}>
-                {day.meals.length} {day.meals.length === 1 ? 'блюдо' : 'блюда'}
+                {day.meals.length} {pluralize(day.meals.length, ['блюдо', 'блюда', 'блюд'])}
               </span>
             </div>
 
