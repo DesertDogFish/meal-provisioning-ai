@@ -33,6 +33,19 @@ Closed:
   (androidScheme=http, Mixed Content не мешает).
 
 ## Результаты (заполнить при закрытии)
+### [BOARD] Фикс attach (chrome-error после перезапуска) — 08.12.2026
+
+`attach()` больше не берёт первый попавшийся таргет:
+- читает `/json/list` и выбирает только `page` с URL origin приложения
+  (`http://localhost/…`); `chrome-error://`, `about:blank` и `http://localhost:8080` (backend)
+  отбрасываются;
+- если живого таргета нет — `am force-stop` + `am start`, ожидание нового pid,
+  **пересборка `adb forward`** на новый `webview_devtools_remote_<pid>` (старый forward смотрит
+  в мёртвый сокет — из-за этого `/json/list` молчал), затем опрос `/json/list` каждые 1.5 с до 15 с;
+- после `connectOverCDP` `page.url()` перепроверяется: chrome-error/about:blank → FAIL с URL,
+  без ложного PASS; если за 15 с http-таргета нет — FAIL с командой перезапуска.
+
+**Прогоны:** два подряд — **18/18 PASS, exit 0** оба.
 ### [BOARD] Финал k1102/k1055 — 08.12.2026
 
 **Корень ложного FAIL:** `GET /trips/{id}/checklist-bought` отдаёт **массив** пар

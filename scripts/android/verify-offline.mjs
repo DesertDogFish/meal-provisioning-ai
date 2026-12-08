@@ -88,16 +88,62 @@ let page = null;
 let token = null;
 let tripId = null;
 
+/** Живой http-таргет из /json/list (chrome-error и about:blank не годятся). */
+async function pickHttpTarget() {
+  try {
+    const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`);
+    const list = await res.json();
+    // Только origin приложения: http://localhost:8080 (backend) — не приложение.
+    return (list || []).find((t) => t.type === 'page'
+      && typeof t.url === 'string'
+      && (t.url === BASE_URL || t.url.startsWith(BASE_URL + '/'))) || null;
+  } catch {
+    return null;
+  }
+}
+
 async function attach() {
   try { await browser?.close(); } catch { /* уже закрыт */ }
+  // После перезапуска WebView старый таргет умирает, новый появляется с пустым
+  // URL и лишь потом получает http://localhost. Ждём именно http-таргет, а не
+  // цепляемся за chrome-error (k1058: ложный PASS на странице ошибки).
+  let target = await pickHttpTarget();
+  if (!target) {
+    // am start без force-stop лишь отдаёт intent уже живой активити — WebView мог
+    // остаться на чужом URL (например, http://localhost:8080). Перезапускаем.
+    tryAdb('shell', 'am', 'force-stop', APP_ID);
+    tryAdb('shell', 'am', 'start', '-n', `${APP_ID}/.MainActivity`);
+    const deadline = Date.now() + 15_000;
+    // После force-stop pid и devtools-socket новые: старый forward смотрит в
+    // мёртвый abstract-сокет, и /json/list не отвечает. Пересобираем forward.
+    let pid = '';
+    while (!pid && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 700));
+      pid = tryAdb('shell', 'pidof', APP_ID);
+    }
+    const socket = pid
+      ? (tryAdb('shell', 'cat', '/proc/net/unix').match(/webview_devtools_remote_\d+/) || [])[0]
+      : '';
+    if (socket) {
+      tryAdb('forward', '--remove', `tcp:${CDP_PORT}`);
+      tryAdb('forward', `tcp:${CDP_PORT}`, `localabstract:${socket}`);
+    }
+    while (!target && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1500));
+      target = await pickHttpTarget();
+    }
+  }
+  if (!target) {
+    fail('WebView не отдал http-таргет за 15 с',
+      `Перезапустите приложение:\n  ${ADB} shell am force-stop ${APP_ID} && ${ADB} shell am start -n ${APP_ID}/.MainActivity`);
+  }
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
-  const pages = browser.contexts().flatMap(c => c.pages());
-  // Предпочитаем страницу приложения; chrome-error:// и about:blank берём только
-  // если других нет — их потом вылечит ensureRealPage().
-  page = pages.find(p => p.url().startsWith(BASE_URL))
-    || pages.find(p => !/^chrome-error:/.test(p.url()) && p.url() !== 'about:blank')
-    || pages[0];
-  if (!page) throw new Error('в WebView нет открытой страницы');
+  const pages = browser.contexts().flatMap((c) => c.pages());
+  page = pages.find((p) => p.url() === BASE_URL || p.url().startsWith(BASE_URL + '/')) || null;
+  if (!page || /^chrome-error:/.test(page.url()) || page.url() === 'about:blank') {
+    fail('CDP подключился, но живой страницы приложения нет',
+      `url=${page ? page.url() : 'нет'} — таргет: ${target.url}`);
+  }
   return page;
 }
 
