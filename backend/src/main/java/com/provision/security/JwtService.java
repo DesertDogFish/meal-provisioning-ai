@@ -40,6 +40,8 @@ public class JwtService {
     private static final long CLOCK_SKEW_SECONDS = 60;
 
     private final JwtProperties jwtProperties;
+    /** k917: claims сериализует Jackson 3 — отдельный jjwt-jackson больше не нужен. */
+    private final JwtJsonCodec jwtJsonCodec;
 
     public String generateAccessToken(User user) {
         Map<String, Object> claims = new HashMap<>();
@@ -86,6 +88,7 @@ public class JwtService {
                 .requireIssuer(jwtProperties.getIssuer())
                 .requireAudience(jwtProperties.getAudience())
                 .clockSkewSeconds(CLOCK_SKEW_SECONDS)
+                .deserializeJsonWith(jwtJsonCodec)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
@@ -101,6 +104,7 @@ public class JwtService {
                 .issuedAt(new Date(System.currentTimeMillis()))
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(getSigningKey())
+                .serializeToJsonWith(jwtJsonCodec)
                 .compact();
     }
 

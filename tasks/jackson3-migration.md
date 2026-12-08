@@ -27,6 +27,78 @@ Spring Boot 4.2.0 приносит Jackson 3 (`tools.jackson.*`), а backend ц�
 - Фронтенд не затронут (там свой стек), но контракт JSON общий — после миграции прогнать contract/e2e.
 
 ## Результаты (заполнить при закрытии)
+## [BOARD] Отчёт (k917) — 08.12.2026
+
+Поток: `dev-backend` (саб-агент, без доступа к канбану). Коммитов нет; фронт,
+`provisions/**` и канбан не трогал.
+
+### 1. Кто тянул Jackson 2 (замер `dependency:tree`)
+Оказалось **два** источника, а не один:
+```
+io.jsonwebtoken:jjwt-jackson:0.13.0
+  └─ com.fasterxml.jackson.core:jackson-databind:2.21.8
+       ├─ jackson-annotations:2.21
+       └─ jackson-core:2.21.8
+
+org.springdoc:springdoc-openapi-starter-common:3.2.0
+  └─ io.swagger.core.v3:swagger-core-jakarta:2.2.55
+       ├─ com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.21.8
+       └─ com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.8
+```
+То есть убрать только `jjwt-jackson` было бы недостаточно: springdoc/swagger тянули
+`jackson-databind` через YAML-формат и jsr310.
+
+### 2. Что сделано
+**а) springdoc 3.2.0 → 3.2.1** — в нём `swagger-core:3.0.0` уже на Jackson 3
+(`tools.jackson.dataformat:jackson-dataformat-yaml:3.1.8`), поэтому вся вторая ветка
+Jackson 2 исчезла. Это точечное обновление в рамках задачи, не отдельный deps-аудит.
+
+**б) jjwt: свой кодек на Jackson 3 вместо `jjwt-jackson`** (вариант A).
+- `jjwt-jackson` удалён из `pom.xml` (комментарий на месте зависимости).
+- Новый `security/JwtJsonCodec` — реализация `io.jsonwebtoken.io.Serializer` и
+  `Deserializer` для `Map<String,?>` на `tools.jackson.databind.json.JsonMapper`.
+- `JwtService` передаёт кодек явно: `.serializeToJsonWith(codec)` при выпуске и
+  `.deserializeJsonWith(codec)` при разборе — это штатная точка расширения jjwt
+  (в 0.13 нет артефакта jjwt с Jackson 3; `jjwt-jackson` — опциональный модуль).
+- Формат claims не менялся: тот же компактный JSON, старые access-токены разбираются
+  (важно — токены живут 15 минут и выпущены до деплоя).
+
+**в) Тесты, которые строили JWT «руками»** (`JwtServiceTest`): добавлен helper
+`rawBuilder()` с кодеком и `deserializeJsonWith` в `parseRaw` — без `jjwt-jackson`
+стандартный `Jwts.builder()/parser()` не находит Serializer через ServiceLoader
+(это ожидаемое поведение, а не регресс).
+
+### 3. Проверка classpath
+```
+$ mvn -B -o dependency:tree | grep -c com.fasterxml.jackson.databind
+0
+```
+Осталось только то, что должно остаться:
+- `com.fasterxml.jackson.core:jackson-annotations:2.21` — **аннотации**; Jackson 3
+  использует их как есть (это не databind и не сериализатор);
+- `com.fasterxml:classmate:1.8.0` — не Jackson (утилита Bean Validation/Hibernate).
+- Jackson 3 на месте: `tools.jackson.core:jackson-databind:3.1.8`,
+  `jackson-core:3.1.8`, `jackson-dataformat-yaml:3.1.8`.
+
+### 4. Проверки
+| Команда | Результат |
+|---|---|
+| JWT/профиль/security срез (`AuthIntegrationTest`, `SecurityIntegrationTest`, `UserProfileIntegrationTest`, `JwtServiceTest`) | **35 run, 0 failures, 0 errors** |
+| `mvn -B -o test -DforkCount=0` (полный backend, Testcontainers) | **624 run, 0 failures, 0 errors, 1 skipped**, BUILD SUCCESS |
+
+### Что не проверено / осталось
+- Живой прод-деплой не запускал: проверено тестами (Testcontainers + полный набор).
+- `jackson-annotations` 2.x останется, пока Jackson 3 так устроен — это не «Jackson 2 в
+  classpath» в смысле сериализации; удалить её нельзя без слома Jackson 3.
+- springdoc 3.2.1 поднят в рамках этой задачи; отдельного регресса Swagger-UI не гонял
+  (контекст поднимается, `/api-docs` в тестах не проверяется).
+
+### Файлы
+- `backend/pom.xml` — springdoc 3.2.1, `jjwt-jackson` убран
+- `backend/src/main/java/com/provision/security/JwtJsonCodec.java` (новый)
+- `backend/src/main/java/com/provision/security/JwtService.java` — кодек в builder/parser
+- `backend/src/test/java/com/provision/security/JwtServiceTest.java` — кодек в ручных токенах
+- `tasks/jackson3-migration.md` (этот отчёт)
 ## [BOARD] Отчёт (k765)
 
 Поток: `dev-backend` (саб-агент, без доступа к канбану). Дата: 08.12.2026.

@@ -36,7 +36,7 @@ class JwtServiceTest {
         props.setAccessTokenExpiration(3600_000L);
         props.setIssuer(ISSUER);
         props.setAudience(AUDIENCE);
-        return new JwtService(props);
+        return new JwtService(props, new com.provision.security.JwtJsonCodec());
     }
 
     private JwtService service() {
@@ -52,9 +52,17 @@ class JwtServiceTest {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Билдер с нашим Jackson-3 кодеком: jjwt-jackson из classpath убран (k917). */
+    private static io.jsonwebtoken.JwtBuilder rawBuilder() {
+        return Jwts.builder().serializeToJsonWith(new JwtJsonCodec());
+    }
+
     /** Разбор «в лоб» (без require*) — для инспекции claims в тестах. */
     private Claims parseRaw(String token, String secret) {
-        return Jwts.parser().verifyWith(key(secret)).build()
+        // k917: без jjwt-jackson десериализатор claims передаём явно (Jackson 3).
+        return Jwts.parser().verifyWith(key(secret))
+                .deserializeJsonWith(new JwtJsonCodec())
+                .build()
                 .parseSignedClaims(token).getPayload();
     }
 
@@ -89,7 +97,7 @@ class JwtServiceTest {
     @Test
     @DisplayName("SUB-5: токен без issuer (подпись валидна) отклоняется")
     void tokenWithoutIssuerRejected() {
-        String noIssuer = Jwts.builder()
+        String noIssuer = rawBuilder()
                 .subject("user@example.com")
                 .claim("typ", "access")
                 .audience().add(AUDIENCE).and()
@@ -105,7 +113,7 @@ class JwtServiceTest {
     @Test
     @DisplayName("SUB-5: токен с чужим audience отклоняется")
     void tokenWithWrongAudienceRejected() {
-        String wrongAud = Jwts.builder()
+        String wrongAud = rawBuilder()
                 .subject("user@example.com")
                 .claim("typ", "access")
                 .issuer(ISSUER)
@@ -122,7 +130,7 @@ class JwtServiceTest {
     @Test
     @DisplayName("SUB-5: токен с typ != access не проходит isTokenValid")
     void tokenWithWrongTypRejected() {
-        String wrongTyp = Jwts.builder()
+        String wrongTyp = rawBuilder()
                 .subject("user@example.com")
                 .claim("typ", "refresh")
                 .issuer(ISSUER)
@@ -137,7 +145,7 @@ class JwtServiceTest {
     @Test
     @DisplayName("SUB-5: токен, подписанный другим ключом, отклоняется")
     void tokenWithOtherKeyRejected() {
-        String foreign = Jwts.builder()
+        String foreign = rawBuilder()
                 .subject("user@example.com")
                 .claim("typ", "access")
                 .issuer(ISSUER)
@@ -156,7 +164,7 @@ class JwtServiceTest {
     void expirationAndClockSkew() {
         JwtService svc = service();
 
-        String longExpired = Jwts.builder()
+        String longExpired = rawBuilder()
                 .subject("user@example.com").claim("typ", "access")
                 .issuer(ISSUER).audience().add(AUDIENCE).and()
                 .expiration(new Date(System.currentTimeMillis() - 120_000))
@@ -165,7 +173,7 @@ class JwtServiceTest {
                 .isInstanceOf(ExpiredJwtException.class);
         assertThat(svc.isTokenValid(longExpired, user())).isFalse();
 
-        String expiredWithinSkew = Jwts.builder()
+        String expiredWithinSkew = rawBuilder()
                 .subject("user@example.com").claim("typ", "access")
                 .issuer(ISSUER).audience().add(AUDIENCE).and()
                 .expiration(new Date(System.currentTimeMillis() - 30_000))
