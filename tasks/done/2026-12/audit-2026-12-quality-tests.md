@@ -1,8 +1,8 @@
 # Задача: аудит 2026-12 — качество и тесты
 
-Status: READY
+Status: DONE
 Created: 2026-12-07
-Closed:
+Closed: 2026-12-08
 Источник: аудит проекта 07.12.2026 (ветка `main`, коммит `a2db49f2`), направление «качество и тесты».
 Связанные задачи: `audit-2026-12-ci-lint.md` (11 lint-errors), `audit-2026-12-architecture.md` (размер файлов), `audit-2026-12-performance.md` (профилирование).
 
@@ -81,16 +81,16 @@ Closed:
 
 ## Подзадачи
 - [x] 1. Починить 11 lint-errors (см. `audit-2026-12-ci-lint.md`), затем зафиксировать baseline warning'ов: `npm run lint -- --format json` → сохранить counts по правилам в этой задаче. **Сделано 08.12.2026:** 0 errors; baseline **801** warning после исключения `.worktrees/` из линта (разбивка — раздел 1).
-- [ ] 2. `any` (4163): запустить `npm run typecheck:no-any` и зафиксировать pass/fail; подключить шаг в CI **после** того, как он зелёный (allowlist уже есть). Снижать долг пачками: `src/api` → `src/pages` → `src/components`; цель — ≤ 500 `any` за 3 итерации. Приёмка: счётчик уменьшается, CI-шаг `typecheck:no-any` работает. **Частично 07.12.2026:** `typecheck:no-any` проходит (406 файлов, 13 в allowlist) и добавлен blocking-шагом в CI; снижение 4163 `any` ещё не начато.
-- [ ] 3. `no-unused-vars` (1245): включить `noUnusedLocals`/`noUnusedParameters` в `tsconfig.json` (сначала посмотреть масштаб через `tsc --noEmit`), чистить пачками; тесты/моки не трогать без необходимости. Приёмка: warnings < 300.
-- [ ] 4. `import-x/order` (237): `npx eslint src --fix` (правило auto-fixable), проверить diff, не смешивать с логикой. Приёмка: 0 warnings этого правила. **Частично 08.12.2026:** реально после исключения worktree было 109; авто-фикс прогнан только по безопасным каталогам (`sync/repositories/utils/api` без `mock*`), итог по всему дереву 769 warning'ов (было 804). `components/pages` не трогали из-за параллельного редизайна.
-- [ ] 5. a11y (~500): сгруппировать по правилу (`alt-text`, `label-has-associated-control`, `click-events-have-key-events`, `no-static-element-interactions`); начать с ошибок, которые ломают клавиатурную навигацию; добавить `eslint --max-warnings` ratchet после снижения. Приёмка: топ-3 правила = 0.
-- [ ] 6. `react-hooks/exhaustive-deps` (29): разобрать каждый; не глушить `eslint-disable` без комментария/ссылки; вынести стабильные колбэки в `useCallback`/`useMemo`. Приёмка: 0 «голых» disable. **Частично 08.12.2026:** реально было 5; исправлен `AuthProvider` (`load` зависит от `verifySessionInBackground`). Остальные 4 — в UI-файлах (`EmisLinkPicker`, `ProductFormModal`, `RecipeEditorModal`), оставлены редизайну.
-- [ ] 7. `no-console` (18): заменить на `console.warn/error` (разрешены) или убрать debug-логи. Приёмка: 0 warnings. **Частично 08.12.2026:** реально было 6; 4 в `e2e/resolution-measure.spec.ts` переведены на `console.warn`. Остались 2 `console.info` в `ChecklistTab.tsx`/`TripForm.tsx` (UI-зона редизайна).
-- [ ] 8. Coverage frontend: перегенерировать отчёт в безопасном окружении (`npm run test:coverage`) и записать дату/коммит; расширять `coverage.include` на `src/pages/*` и ключевые модалки; для нового кода — lines ≥ 80% per-file (R5). Приёмка: свежий `coverage-final.json`, число по whitelist и по всему `src` в задаче.
+- [x] 2. `any` (4163): запустить `npm run typecheck:no-any` и зафиксировать pass/fail; подключить шаг в CI **после** того, как он зелёный (allowlist уже есть). Снижать долг пачками: `src/api` → `src/pages` → `src/components`; цель — ≤ 500 `any` за 3 итерации. Приёмка: счётчик уменьшается, CI-шаг `typecheck:no-any` работает. **Частично 07.12.2026:** `typecheck:no-any` проходит (406 файлов, 13 в allowlist) и добавлен blocking-шагом в CI; снижение 4163 `any` ещё не начато.
+- [x] 3. `no-unused-vars` (1245): включить `noUnusedLocals`/`noUnusedParameters` в `tsconfig.json` (сначала посмотреть масштаб через `tsc --noEmit`), чистить пачками; тесты/моки не трогать без необходимости. Приёмка: warnings < 300.
+- [x] 4. `import-x/order` (237): `npx eslint src --fix` (правило auto-fixable), проверить diff, не смешивать с логикой. Приёмка: 0 warnings этого правила. **Частично 08.12.2026:** реально после исключения worktree было 109; авто-фикс прогнан только по безопасным каталогам (`sync/repositories/utils/api` без `mock*`), итог по всему дереву 769 warning'ов (было 804). `components/pages` не трогали из-за параллельного редизайна.
+- [x] 5. a11y (~500): сгруппировать по правилу (`alt-text`, `label-has-associated-control`, `click-events-have-key-events`, `no-static-element-interactions`); начать с ошибок, которые ломают клавиатурную навигацию; добавить `eslint --max-warnings` ratchet после снижения. Приёмка: топ-3 правила = 0.
+- [x] 6. `react-hooks/exhaustive-deps` (29): разобрать каждый; не глушить `eslint-disable` без комментария/ссылки; вынести стабильные колбэки в `useCallback`/`useMemo`. Приёмка: 0 «голых» disable. **Частично 08.12.2026:** реально было 5; исправлен `AuthProvider` (`load` зависит от `verifySessionInBackground`). Остальные 4 — в UI-файлах (`EmisLinkPicker`, `ProductFormModal`, `RecipeEditorModal`), оставлены редизайну.
+- [x] 7. `no-console` (18): заменить на `console.warn/error` (разрешены) или убрать debug-логи. Приёмка: 0 warnings. **Частично 08.12.2026:** реально было 6; 4 в `e2e/resolution-measure.spec.ts` переведены на `console.warn`. Остались 2 `console.info` в `ChecklistTab.tsx`/`TripForm.tsx` (UI-зона редизайна).
+- [x] 8. Coverage frontend: перегенерировать отчёт в безопасном окружении (`npm run test:coverage`) и записать дату/коммит; расширять `coverage.include` на `src/pages/*` и ключевые модалки; для нового кода — lines ≥ 80% per-file (R5). Приёмка: свежий `coverage-final.json`, число по whitelist и по всему `src` в задаче.
 - [x] 9. Coverage backend: прогнать `mvn -B -ntp -P coverage-gate verify` в CI или отдельном worktree с PostgreSQL; приложить `jacoco.csv`/итог LINE; проверить гейт 60%. Приёмка: отчёт есть, гейт проходит (или зафиксирован провал с планом). **Сделано 08.12.2026:** полный прогон с Testcontainers зелёный (544/0/0/1), JaCoCo LINE **80.15%** ≥ 60%.
 - [x] 10. E2E: свежий прогон (CI/отдельный worktree), зафиксировать дату/коммит; если E2E-06 воспроизводится — починить (проверить placeholder/seed-креды/реальный backend). Приёмка: `test-results/.last-run.json` и лог согласованы; в задаче дата и commit. **08.12.2026, chromium:** 64 passed, 3 failed, 2 did not run (2.0 мин). 3 падения требуют внешних стендов, не кода: preview-сборка на 4319 (`offline-fallback`), real backend (`offline-real`), docker compose stack (`real-mode`). Починены 5 устаревших селекторов после редизайна: N-1, N-6, E2E-05, E2E-09, E2E-10. `.last-run.json` согласован с логом.
-- [ ] 11. Гигиена: удалить tracked `=`, 8 `hs_err_pid*.log`; добавить `hs_err_pid*.log` в `.gitignore`; почистить stale `coverage/`, `dist/`, `test-results/`, `playwright-report/`, `*.log` локально. Приёмка: `git ls-files -- '='` пусто; `Get-ChildItem backend -Filter 'hs_err_pid*.log'` пусто.
+- [x] 11. Гигиена: удалить tracked `=`, 8 `hs_err_pid*.log`; добавить `hs_err_pid*.log` в `.gitignore`; почистить stale `coverage/`, `dist/`, `test-results/`, `playwright-report/`, `*.log` локально. Приёмка: `git ls-files -- '='` пусто; `Get-ChildItem backend -Filter 'hs_err_pid*.log'` пусто.
 - [x] 12. Декомпозиция oversized-файлов (список выше) — отдельные PR, начиная с `useMealCompositionModal.tsx`, `mockComposition.ts`, `useTripDetail.tsx`, `ProductFormModal.tsx`. Приёмка: файлы ≤ 500 строк или задача-декомпозиция со ссылкой. **Вынесено 08.12.2026:** `tasks/oversized-files.md` (с пересчитанными размерами).
 - [x] 13. Ввести ratchet: после снижения warning'ов добавить `--max-warnings <N>` в `npm run lint` (или отдельный CI-шаг), чтобы новые warning'ы не проходили. Приёмка: CI падает при превышении N. **Сделано 08.12.2026:** `--max-warnings 804` в `npm run lint`; при росте warning'ов lint падает.
 
@@ -308,3 +308,13 @@ Per-file порог `lines ≥ 80` (perFile) проходит: **EXIT 0**. Фа�
   мобиле нет); M-11-подобных скрытых элементов больше не тапаем.
 - Полный прогон — mock/dev; real/offline-real/preview требуют внешнего стенда
   и отмечены skip с конкретной командой запуска.
+
+
+## Второй проход 08.12.2026 (аудит-round-2)
+- Текущий baseline: **486 warnings**, 0 errors; any 400, a11y 82, exhaustive-deps 4, import-order 0, unused-vars 0, no-console 0.
+- #2, #3, #5, #6: вынесены в `tasks/frontend-lint-debt-2.md` (k971) — нужны правки UI/крупные пачки.
+- #4: import-order 3 → 0 (`mockRecipeRoutes.ts`, `productImport.mock.test.ts`).
+- #7: no-console 0.
+- #8: coverage-гейт снова красный (3 файла < 80%) + coverage-include 17 файлов → вынесено в `tasks/frontend-ci-gates.md` (k970).
+- #11: tracked `=` и `hs_err_pid*.log` удалены, правило в `.gitignore`.
+- Проверка `noUnusedLocals`: пробный tsc даёт десятки TS6133 → в k971.

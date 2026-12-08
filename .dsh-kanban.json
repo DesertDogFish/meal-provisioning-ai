@@ -2300,7 +2300,7 @@
     },
     {
       "id": "k757",
-      "columnId": "c4",
+      "columnId": "c2",
       "title": "Декомпозиция oversized-файлов: фронт — совместить с редизайном",
       "note": "Файл: `tasks/oversized-files.md`.\n\n**Что:** довести крупные файлы до R8 (≤500, цель 300). Backend — отдельно, не пересекается с редизайном.\n\n**Порядок (предложение):**\n1) backend — как идёт;\n2) фронт-файлы, которые редизайн не трогает (`mockComposition`, `mockCatalog`, `SyncManager`, data-hooks) — можно сейчас;\n3) экранные файлы (`TripsPage`, `ProductFormModal`, `useTripDetail`, `useMealCompositionModal`, `RecipeEditorModal`, `MealCompositionModalView`) — **вместе с редизайном**: сначала разбить на компоненты по макетам, потом наполнять UI (иначе двойная работа).\n\n**Приёмка:** ≤500 строк или документированное исключение; тесты зелёные; поведение не менялось.",
       "label": "New Feature",
@@ -2326,10 +2326,16 @@
           "content": "Ревью оркестратора: targeted 38/0/0 (ProductService, IntegrationUpload, RosstatEmisProvider, RecipeCsvImport, PriceSyncPayload), BUILD SUCCESS; по отчёту полный набор 557/0/0/1. Фронт-неэкранные файлы и backend-проход закрыты. Экранные файлы по решению задачи уходят в перенос макетов (k739/k741), файл oversized-files.md остаётся активным для них.",
           "source": "agent",
           "createdAt": "2026-12-08T03:18:28.893Z"
+        },
+        {
+          "id": "m1007",
+          "content": "Аудит k969: карточка была Done, но tasks/oversized-files.md имеет открытые пункты (backend-остатки + фронт после редизайна). Вернул в In Progress по правилу «файл открыт — карточка не Done».",
+          "source": "subagent:orchestrator",
+          "createdAt": "2026-12-08T13:52:24.458Z"
         }
       ],
       "images": [],
-      "completedAt": "2026-12-08T03:18:28.903Z"
+      "completedAt": null
     },
     {
       "id": "k755",
@@ -3120,6 +3126,34 @@
       "priority": null,
       "dueDate": null,
       "createdAt": "2026-12-08T13:43:51.989Z",
+      "createdBy": "subagent:subagent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k971",
+      "columnId": "c1",
+      "title": "Frontend: lint-долг раунд 2 (any/a11y/exhaustive-deps)",
+      "note": "Задача: tasks/frontend-lint-debt-2.md",
+      "label": null,
+      "priority": null,
+      "dueDate": null,
+      "createdAt": "2026-12-08T13:50:07.667Z",
+      "createdBy": "subagent:subagent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k972",
+      "columnId": "c1",
+      "title": "Frontend: перф-остаток (виртуализация, пагинация рецептов)",
+      "note": "Задача: tasks/frontend-perf-remainder.md",
+      "label": null,
+      "priority": null,
+      "dueDate": null,
+      "createdAt": "2026-12-08T13:50:07.731Z",
       "createdBy": "subagent:subagent",
       "comments": [],
       "images": [],

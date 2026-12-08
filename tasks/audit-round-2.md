@@ -51,6 +51,6 @@ Jackson 3, офлайн-конфликты и идемпотентность, CS
 ### Сверка задач и доски (в процессе)
 - `jackson3-migration.md` **закрыт** 08.12.2026: parent Boot 4.2.0, springdoc 3.2.1, main/tests на `tools.jackson.*`, полный набор 629/0/0/1; карточка k765 была Done. Перенесён в `tasks/done/2026-12/`.
 - Заведена карточка **k970** + `tasks/frontend-ci-gates.md` на три красных гейта.
-- **Расхождения доски и файлов, требуют сверки:** `oversized-files.md` (6 открытых, IN_PROGRESS; k757 Done), `audit-2026-12-performance.md` (8 открытых, IN_PROGRESS; k753+k784 Done), `audit-2026-12-quality-tests.md` (8 открытых, READY; k755+k803 Done).
+- **Расхождения доски и файлов:** `oversized-files.md` остаётся активной по делу (6 открытых пунктов); карточка k757 была Done — возвращена в In Progress с комментарием. `audit-2026-12-performance.md` и `audit-2026-12-quality-tests.md` сверены: остатки перерегистрированы в k970–k972, оба файла перенесены в `tasks/done/2026-12/`.
 
 ## Результаты (заполнить при закрытии)
