@@ -38,6 +38,7 @@ import TripMenuWeb from '../components/TripMenuWeb';
 import TripMenuMobile from '../components/TripMenuMobile';
 import TripSostavMobile from '../components/mobile/TripSostavMobile';
 import TripShopMobile from '../components/mobile/TripShopMobile';
+import TripChecksMobile from '../components/mobile/TripChecksMobile';
 import type { Trip } from '../types';
 
 
@@ -309,8 +310,19 @@ export default function TripDetailPage() {
       {/* Этап ④: чеки и итог — данные и view-модели из общего пайплайна
           страницы (cleanup-п.5): переход на этап НЕ делает сетевых запросов,
           суммы ② и ④ идентичны по построению */}
-      {stage === 'checks' && (
+      {stage === 'checks' && !isMobile && (
         <TripChecksWeb
+          view={view}
+          boughtSet={d.checklistBought}
+          onCommitActualTotal={d.commitCheckTotal}
+        />
+      )}
+      {stage === 'checks' && isMobile && (
+        <TripChecksMobile
+          tripName={trip.name}
+          stage={stage}
+          onStage={setActiveTab}
+          onBack={() => navigate('/trips')}
           view={view}
           boughtSet={d.checklistBought}
           onCommitActualTotal={d.commitCheckTotal}
