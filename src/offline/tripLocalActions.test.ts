@@ -20,7 +20,7 @@ vi.mock('./tripDetailCache', () => ({
   cacheTripDetail: (_id: string, b: any) => { cached = JSON.parse(JSON.stringify(b)); },
 }));
 
-import { createLocalMeal, deleteLocalMeal, createLocalManualItem, deleteLocalManualItem, isTempMealId, remapTripLocalId } from './tripLocalActions';
+import { createLocalMeal, deleteLocalMeal, createLocalManualItem, deleteLocalManualItem, isTempMealId, remapTripLocalId, updateLocalMeal } from './tripLocalActions';
 
 const recipe = { id: 'r1', name: 'Плов', mealType: 'LUNCH', baseServings: 1, source: 'MANUAL', ingredients: [], createdAt: 'x' } as any;
 
@@ -69,6 +69,13 @@ describe('k941 — локальные офлайн-действия похода
     await remapTripLocalId('t1', meal.id, 'srv-1');
     expect(cached.trip.days[0].meals[0].id).toBe('srv-1');
     expect(queue[0].payload.mealId).toBe('srv-1');
+  });
+
+  it('офлайн-правка приёма: кэш изменён, очередь meal/update с вложенным адресом', async () => {
+    cached.trip.days[0].meals = [{ id: 'm1', tripDayId: 'd1', mealType: 'LUNCH', recipeId: 'r1', sortOrder: 0 }];
+    await updateLocalMeal({ tripId: 't1', dayId: 'd1', mealId: 'm1', patch: { mealType: 'DINNER' } });
+    expect(cached.trip.days[0].meals[0].mealType).toBe('DINNER');
+    expect(queue[0]).toMatchObject({ entityType: 'meal', action: 'update', entityId: 't1/d1/m1' });
   });
 
   it('каждое новое действие получает свой id/ключ (без дублей)', async () => {

@@ -88,6 +88,22 @@ export async function createLocalManualItem(input: {
   return item;
 }
 
+
+/** k943: офлайн-правка приёма — локально + очередь meal/update. */
+export async function updateLocalMeal(input: {
+  tripId: string; dayId: string; mealId: string;
+  patch: { mealType?: MealType; recipeId?: string; sortOrder?: number };
+}): Promise<void> {
+  patchCachedTrip(input.tripId, (trip) => {
+    const day = trip.days?.find((d) => String(d.id) === String(input.dayId));
+    if (day?.meals) day.meals = day.meals.map((m) => String(m.id) === String(input.mealId) ? { ...m, ...input.patch } : m);
+  });
+  await syncQueue.enqueue({
+    entityType: 'meal', entityId: `${input.tripId}/${input.dayId}/${input.mealId}`,
+    action: 'update', payload: { ...input.patch, mealId: input.mealId },
+  });
+}
+
 /** Рекурсивная замена temp-id в payload очереди/снимке. */
 function replaceDeep(value: unknown, from: string, to: string): { value: unknown; changed: boolean } {
   if (value === from) return { value: to, changed: true };

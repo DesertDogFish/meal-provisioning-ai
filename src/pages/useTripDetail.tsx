@@ -570,6 +570,16 @@ export function useTripDetail() {
     setActualQtyState(qty);
   };
 
+  // k943: «Принять серверное» в бейдже снимает локальную правку и просит
+  // перечитать серверное состояние (включая вне-бандловые наборы).
+  const reloadAfterConflictRef = useRef(reloadAfterConflict);
+  reloadAfterConflictRef.current = reloadAfterConflict;
+  useEffect(() => {
+    const onRollback = () => { void reloadAfterConflictRef.current(); };
+    window.addEventListener('trip:rollback', onRollback);
+    return () => window.removeEventListener('trip:rollback', onRollback);
+  }, []);
+
   return {
     id, trip, loading, error,
     activeTab, setActiveTab,

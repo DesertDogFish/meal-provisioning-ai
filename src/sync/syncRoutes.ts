@@ -114,6 +114,7 @@ export function resolveSyncRoute(item: {
   if (item.entityType === 'meal' && item.entityId.includes('/')) {
     const [tripId = '', dayId = '', mealId = ''] = item.entityId.split('/');
     if (item.action === 'create') return { method: 'post', path: `/trips/${enc(tripId)}/days/${enc(dayId)}/meals` };
+    if (item.action === 'update') return { method: 'put', path: `/trips/${enc(tripId)}/days/${enc(dayId)}/meals/${enc(mealId)}` };
     if (item.action === 'delete') return { method: 'del', path: `/trips/${enc(tripId)}/days/${enc(dayId)}/meals/${enc(mealId)}` };
     return null;
   }
