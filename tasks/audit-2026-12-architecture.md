@@ -121,7 +121,7 @@ Closed:
 - [ ] 5. Добавить метрику/флаг для `TripProgressService` и `initializeCategoryProxies`; не глотать ошибки молча. Файлы: `TripProgressService.java`, `SummaryService.java`, `TripProgressResponse` (если добавляете поле), тесты.
 - [x] 6. Инвентаризация мёртвых методов репозиториев (`findByCategory`, `findByCookMinutes`, `findAllOrderByName`, trip-методы); удалить/пометить. Приёмка: список 0-вызовов пуст/обоснован. **Сделано 07.12.2026**: `findByCategory`/`findByCookMinutes`/`findByMealType` удалены; `findAllOrderByName`, `findByTripId*` используются; `mvn -o compile` OK.
 - [ ] 7. (Низкий приоритет) Решить, нужны ли подпакеты `service.calc/import/sync`; если да — отдельная задача, не смешивать с фиксами.
-- [ ] 8. Обновить `ARCHITECTURE.md`/`skills/domain-rules.md` по итогам A1/A3/A4.
+- [x] 8. Обновить `ARCHITECTURE.md`/`skills/domain-rules.md` по итогам A1/A3/A4. **Сделано 08.12.2026:** `ARCHITECTURE.md` дополнен контрактом soft-delete (A1), батч-прогрессом походов (P1-1), ценовыми сервисами и `ShoppingListCalculator` как бином (A3/A4), HSTS/CSP boot.js, ADR 15/16. `skills/domain-rules.md` не менялся (правила домена не изменились).
 
 ## Приёмка задачи
 - `grep -R "@Transactional" backend/src/main/java/com/provision/controller` — пусто.

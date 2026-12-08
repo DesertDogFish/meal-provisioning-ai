@@ -750,7 +750,11 @@ PUT /api/v1/trips/{tripId}/checklist-actual-qty body {items:[{ingredientId, amou
 - `SummaryService.computeShopping` — единый расчётный конвейер (shopping/by-days/person/kcal),
   price-series кэш, пакетные загрузки (JOIN FETCH / DISTINCT ON / IN-батчи). Расчёт в модулях:
   `MealPlanCalculator` (люди/количества/округление итогов), `ShoppingListCalculator` (закупка,
-  упаковки), `DailySummaryCalculator` (меню по дням), `PerUserSummaryCalculator` («на человека»).
+  упаковки; Spring-бин с 08.12.2026), `DailySummaryCalculator` (меню по дням), `PerUserSummaryCalculator` («на человека»).
+  Для списка походов есть батч-путь `preloadShopping` + `computeShoppingForTrip(trip, batch)`:
+  прогресс всех походов считается O(1) SQL-запросов (P1-1).
+- `TripPriceService`/`UserPriceService` (08.12.2026) — read-модели цен похода и общих цен;
+  вынесены из контроллеров, транзакционная граница в сервисах (A3).
 - `TripCatalogSnapshotService` — copy-on-write снепшоты.
 - `TripIngredientEditService`, `TripShoppingExclusionService` — правки/исключения;
   `MealCompositionService` + `CompositionDiffEngine`/`TripScopedIdResolver`/`CompositionCalculator`
