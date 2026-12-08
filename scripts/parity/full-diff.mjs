@@ -26,6 +26,7 @@ const SCREENS = {
   'trip-menu': { mock: 'trip-web.html', route: '/trips/:id?stage=menu', width: 1440, auth: true },
   'm-trip-menu': { mock: 'trip2.html', route: '/trips/:id?stage=menu', width: 390, auth: true },
   'm-trip-sostav': { mock: 'trip2.html', route: '/trips/:id?stage=shopping', stage: 'sostav', width: 390, auth: true },
+  'm-trip-itog': { mock: 'trip2.html', route: '/trips/:id?stage=ready', stage: 'ready', width: 390, auth: true },
   'trip-checks': { mock: 'trip-web.html', route: '/trips/:id?stage=checks', stage: 'checks', width: 1440, auth: true },
   'trip-itog': { mock: 'trip-web.html', route: '/trips/:id?stage=ready', stage: 'ready', width: 1440, auth: true },
   products: { mock: 'products-web.html', route: '/products', width: 1440, auth: true },
@@ -140,7 +141,18 @@ try {
   const page = await ctx.newPage();
   const mockUrl = pathToFileURL(path.resolve('provisions/design-lab', cfg.mock)).href;
   await page.goto(mockUrl, { waitUntil: 'domcontentloaded' });
-  if (cfg.stage) { await page.evaluate((st) => { const b = document.querySelector('#stages [data-st="' + st + '"]') || document.querySelector('#dock [data-stage="' + st + '"]'); if (b) b.click(); }, cfg.stage); await page.waitForTimeout(300); }
+  if (cfg.stage) {
+    await page.evaluate((st) => { const b = document.querySelector('#stages [data-st="' + st + '"]') || document.querySelector('#dock [data-stage="' + st + '"]'); if (b) b.click(); }, cfg.stage);
+    await page.waitForTimeout(250);
+    // trip2.html: переход вперёд открывает #ov-confirm («Утвердить меню/состав?»)
+    await page.evaluate(() => { const dlg = document.querySelector('#ov-confirm'); if (dlg && dlg.classList.contains('is-open')) { const ok = dlg.querySelector('#cf-ok'); if (ok) ok.click(); } });
+    await page.waitForTimeout(350);
+    const expected = { sostav: 'СОСТАВ', ready: 'Итог' }[cfg.stage];
+    if (expected) {
+      const has = await page.evaluate((t) => document.body.textContent.includes(t), expected);
+      if (!has) { console.error('stage "' + cfg.stage + '": нет «' + expected + '» после переключения — сравнивать нельзя'); process.exit(3); }
+    }
+  }
   await page.waitForTimeout(600);
   const mock = await collect(page);
 
