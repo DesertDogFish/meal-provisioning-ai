@@ -505,25 +505,33 @@
 .trip-ready-panel { padding: 20px 24px; border-radius: 16px; }
 
 /* --- k1132: этап «Состав» страницы похода (trip-web.html) --- */
-.trip-sostav { display: flex; flex-direction: column; gap: 12px; }
-.sostav-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.sostav-head h2 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
-.sostav-head .search { width: 300px; max-width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1); color: var(--text-1); font: 400 14px/1.2 var(--font-body); }
-.sostav-hint { margin: 0; font-size: 12.5px; color: var(--text-2); }
-.sostav-group { border: 1px solid var(--line); border-radius: 16px; background: var(--bg-1); overflow: hidden; }
-.sostav-group .grp { display: flex; align-items: center; justify-content: space-between; padding: 9px 16px; background: var(--bg-2); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
-.sostav-group .grp-cnt { padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-2); font-size: 12px; }
-.sostav-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 120px; align-items: center; gap: 12px; min-height: 57px; padding: 6px 16px 6px 6px; border-top: 1px solid var(--line); }
-.sostav-row:first-of-type { border-top: 0; }
-.sostav-row.is-off { opacity: .5; }
-.sostav-check { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
-.sostav-check input { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
-.sostav-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sostav-name { font-size: 14px; font-weight: 600; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sostav-row.is-off .sostav-name { text-decoration: line-through; }
-.sostav-sub { font-size: 12px; color: var(--text-2); }
-.sostav-qty { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); color: var(--text-1); text-align: right; font: 600 14px/1 var(--font-body); }
-.sostav-empty { padding: 24px; text-align: center; color: var(--text-2); font-size: 13px; }
+/* k1177: состав закупки 1:1 с trip-web.html */
+[data-testid="trip-sostav"] .toolbar { display: flex; align-items: center; gap: 10px; }
+[data-testid="trip-sostav"] .search-wrap { position: relative; display: flex; align-items: center; flex: 1; }
+[data-testid="trip-sostav"] .search-wrap svg { position: absolute; left: 14px; color: var(--text-3); pointer-events: none; }
+[data-testid="trip-sostav"] .search { width: 100%; height: 44px; padding: 0 14px 0 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1); color: var(--text-1); font: 400 14px/1.2 var(--font-body); outline: none; }
+[data-testid="trip-sostav"] .search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-quiet); }
+[data-testid="trip-sostav"] .section-label { padding: 0 0 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+[data-testid="trip-sostav"] .panel { background: var(--bg-1); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+[data-testid="trip-sostav"] .panel-head { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+[data-testid="trip-sostav"] .panel-sub { font-size: 12px; color: var(--text-2); line-height: 1.45; }
+[data-testid="trip-sostav"] .grp { display: flex; align-items: center; justify-content: space-between; padding: 9px 16px; background: var(--bg-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+[data-testid="trip-sostav"] .grp:first-of-type { border-top: 0; }
+[data-testid="trip-sostav"] .grp-cnt { padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-2); font-size: 12px; }
+[data-testid="trip-sostav"] .prow { display: grid; grid-template-columns: 44px minmax(0, 1fr) 120px; gap: 14px; align-items: center; padding: 6px 16px 6px 6px; border-bottom: 1px solid var(--line); min-height: 57px; }
+[data-testid="trip-sostav"] .prow:last-child { border-bottom: 0; }
+[data-testid="trip-sostav"] .prow.off { opacity: .5; }
+[data-testid="trip-sostav"] .chk-hit { display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; border-radius: 10px; cursor: pointer; }
+[data-testid="trip-sostav"] .chk-hit:hover { background: var(--bg-2); }
+[data-testid="trip-sostav"] .chk { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
+[data-testid="trip-sostav"] .prow-name { font-size: 14px; font-weight: 600; color: var(--text-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-testid="trip-sostav"] .prow.off .prow-name { text-decoration: line-through; }
+[data-testid="trip-sostav"] .prow-excl { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--text-3); }
+[data-testid="trip-sostav"] .prow-meta { margin-top: 2px; font-size: 12px; color: var(--text-2); }
+[data-testid="trip-sostav"] .num { display: flex; align-items: stretch; width: fit-content; min-width: 120px; height: 44px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-2); overflow: hidden; }
+[data-testid="trip-sostav"] .num input { width: 72px; height: 100%; padding: 0 8px; border: 0; background: transparent; color: var(--text-1); text-align: right; font: 600 14px/1 var(--font-body); outline: none; }
+[data-testid="trip-sostav"] .num .unit { display: flex; align-items: center; padding: 0 10px; border-left: 1px solid var(--line); color: var(--text-3); font-size: 12.5px; }
+[data-testid="trip-sostav"] .empty { padding: 24px; text-align: center; color: var(--text-2); font-size: 13px; }
 
 /* --- k1160: «Походы» строго по trips-web.html --- */
 .cards { display: grid; grid-template-columns: 1fr; gap: 16px; }

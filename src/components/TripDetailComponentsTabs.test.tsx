@@ -10,7 +10,6 @@ import type { TripManualItem } from '../api/tripManualItems';
 
 import TripSummaryPanel from './TripSummaryPanel';
 import TripMealCard from './TripMealCard';
-import TripShoppingTab from './TripShoppingTab';
 import TripDayShoppingTab from './TripDayShoppingTab';
 import ChecklistTab from './ChecklistTab';
 
@@ -74,75 +73,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TripShoppingTab', () => {
-  function setup(over: Partial<TripViewInput> = {}) {
-    const view = deriveTripView(viewInput(over));
-    const props = {
-      rows: view.sortedShopping,
-      sortSpec: { field: 'ingredientName' as const, dir: 'asc' as const },
-      onSortField: vi.fn(),
-      excluded: over.shoppingExcluded ?? new Set<string>(),
-      onToggleExcluded: vi.fn(),
-    };
-    render(<TripShoppingTab {...props} />);
-    return { props, view };
-  }
-
-  // Решение владельца 04.12.2026: заголовок «Предварительная закупка» вводил в
-  // заблуждение → «Закупка: исключить лишнее»; «Итого» и «нет цен» в шапке нет,
-  // подсказка про исключение «уже есть дома» остаётся.
-  it('заголовок «Закупка: исключить лишнее», в шапке нет «Итого» и «нет цен», есть InfoTip про исключение', () => {
-    const { props } = setup();
-    expect(screen.getByText('Закупка: исключить лишнее')).toBeTruthy();
-    expect(screen.queryByText(/Итого:/)).toBeNull();
-    expect(screen.queryByText(/нет цен/)).toBeNull();
-    expect(screen.getByText(/позиций: 2/)).toBeTruthy();
-    expect(screen.getByLabelText('Про исключение позиций')).toBeTruthy();
-    expect(screen.getByText('Гречка')).toBeTruthy();
-    // aria-sort только у активной колонки
-    expect(screen.getByRole('columnheader', { name: /Продукт/ }).getAttribute('aria-sort')).toBe('ascending');
-    expect(screen.getByRole('columnheader', { name: /Количество/ }).getAttribute('aria-sort')).toBe('none');
-    fireEvent.click(screen.getByLabelText('Сортировать по: Стоимость'));
-    expect(props.onSortField).toHaveBeenCalledWith('effectiveCost');
-  });
-
-  it('позиция без цены: «нет цены» остаётся в строке таблицы (не в шапке); исключённая строка зачёркнута; ✓ чек', () => {
-    const noPrice = deriveTripView(viewInput({
-      recipes: [{ id: 'r1', name: 'Каша', mealType: 'BREAKFAST', baseServings: 2, ingredients: [
-        { ingredientId: 'i3', amount: 1, ingredient: { id: 'i3', name: 'Без цены', unit: 'PCS' } },
-      ] }],
-      recipesMap: new Map([['r1', { id: 'r1', name: 'Каша', mealType: 'BREAKFAST', baseServings: 2, ingredients: [
-        { ingredientId: 'i3', amount: 1, ingredient: { id: 'i3', name: 'Без цены', unit: 'PCS' } },
-      ] }]]),
-      trip: { ...trip, days: [trip.days![0]] },
-    }));
-    render(
-      <TripShoppingTab
-        rows={noPrice.sortedShopping}
-        sortSpec={{ field: 'ingredientName', dir: 'asc' }}
-        onSortField={vi.fn()}
-        excluded={new Set()}
-        onToggleExcluded={vi.fn()}
-      />
-    );
-    // п.1: предупреждение «⚠️ нет цен: …» из шапки убрано
-    expect(screen.queryByText(/нет цен: Без цены/)).toBeNull();
-    expect(screen.getByText('нет цены')).toBeTruthy();
-  });
-
-  it('факт-цена из чека: бейдж «✓ чек»; исключение — чекбокс «Включить в расчёт»', () => {
-    setup({
-      draftOverrides: { i1: { price: 90, total: 0 } },
-      shoppingExcluded: new Set(['i2']),
-    });
-    expect(screen.getByTitle('По введённому чеку').textContent).toBe('✓ чек');
-    // BL-10: рядом с бейджем — цена за единицу с подписью «₽/кг»
-    expect(screen.getByTestId('shopping-unit-price-i1').textContent).toBe(`90,00\u00A0₽/кг`);
-    expect(screen.getByLabelText('Включить в расчёт')).toBeTruthy();
-    expect(screen.getByText('Тушёнка').style.textDecoration).toBe('line-through');
-  });
-});
-
 describe('TripDayShoppingTab', () => {
   function setup(manualItems: TripManualItem[] = [], pricesExtra: Price[] = prices) {
     const view = deriveTripView(viewInput({ manualItems, prices: pricesExtra }));
@@ -198,19 +128,6 @@ describe('TripDayShoppingTab', () => {
 
 /** Navigation-п.3: пустые состояния этапов ②/③ с CTA «К меню ①» */
 describe('Empty-state этапов (navigation-п.3)', () => {
-  it('② «Суммарно»: нет строк → empty-state + CTA «К меню ①»', () => {
-    const onGoToMenu = vi.fn();
-    render(
-      <TripShoppingTab rows={[]} sortSpec={{ field: 'ingredientName', dir: 'asc' }}
-        onSortField={vi.fn()}
-        excluded={new Set()} onToggleExcluded={vi.fn()}
-        onGoToMenu={onGoToMenu} />
-    );
-    expect(screen.getByTestId('shopping-empty')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('shopping-empty-cta'));
-    expect(onGoToMenu).toHaveBeenCalledTimes(1);
-  });
-
   it('② «По дням»: нет дней и ручных позиций → empty-state + CTA', () => {
     const onGoToMenu = vi.fn();
     render(

@@ -9,7 +9,7 @@
  *   готовность) — чистый модуль `utils/tripDerived.ts`;
  * - презентация — компоненты `TripActions` (шапка), `TripSummaryPanel`
  *   (KPI + готовность), `TripDaysList`/`TripMealCard` (меню),
- *   `TripShoppingTab`, `TripDayShoppingTab`, `ExclusionCheckbox`;
+ *   `TripDayShoppingTab`, `ExclusionCheckbox`;
  * - здесь остались только layout, переключатель этапов и модалки.
  *
  * Мобильный воркфлоу (30.10.2026): прежние 6 равноправных вкладок стали
@@ -20,6 +20,7 @@
  */
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Search } from 'lucide-react';
 
 import PageLoader from '../components/PageLoader';
 import ChecklistTab from '../components/ChecklistTab'; // подзадача 6: вкладка «Чеклист» вынесена из страницы (R8)
@@ -206,40 +207,60 @@ ${view.tripSummary.totalCost} ₽`;
       {/* trip-web.html, этап «Состав»: СОСТАВ ЗАКУПКИ + поиск, подсказка,
           категории со счётчиком и строки-чекбоксы с полем количества. */}
       {stage === 'shopping' && (
-        <div className="trip-sostav" data-testid="trip-sostav">
-          <div className="sostav-head">
-            <h2>Состав закупки</h2>
-            <input className="search" value={sostavQuery} onChange={(e) => setSostavQuery(e.target.value)}
-                   placeholder="Найти продукт…" aria-label="Найти продукт" />
+        <div data-testid="trip-sostav">
+          <div className="toolbar" style={{ margin: '0 0 12px' }}>
+            <div className="search-wrap">
+              <Search size={16} aria-hidden />
+              <input className="search" value={sostavQuery} onChange={(e) => setSostavQuery(e.target.value)}
+                     placeholder="Найти продукт…" aria-label="Найти продукт" />
+            </div>
           </div>
-          <p className="sostav-hint">Отметьте, что уже есть дома — исключённое не пойдёт в магазин и в чеки.</p>
-          {view.checklist.map(group => {
-            const rows = group.rows.filter(r => !sostavQuery.trim() || r.name.toLowerCase().includes(sostavQuery.trim().toLowerCase()));
-            if (rows.length === 0) return null;
-            return (
-              <section key={group.category} className="sostav-group">
-                <div className="grp"><span>{group.category}</span><span className="grp-cnt">{rows.length}</span></div>
-                {rows.map(row => {
-                  const excluded = d.shoppingExcluded.has(row.ingredientId);
-                  const manual = d.manualItems.some(mi => String(mi.ingredientId) === String(row.ingredientId));
-                  return (
-                    <div key={`${row.ingredientId}@${row.needed}`} className={`sostav-row${excluded ? ' is-off' : ''}`}>
-                      <label className="sostav-check">
-                        <input type="checkbox" checked={excluded} onChange={() => d.toggleShoppingExcluded(row.ingredientId)}
-                               aria-label={`${row.name}: есть дома`} />
-                      </label>
-                      <div className="sostav-main">
-                        <span className="sostav-name">{row.name}</span>
-                        <span className="sostav-sub">{row.category} · {manual ? 'добавлено вручную' : 'из рецептов'}</span>
+          <div className="section-label">Состав закупки</div>
+          <div className="panel">
+            <div className="panel-head">
+              <div className="panel-sub">Отметьте, что уже есть дома — исключённое не пойдёт в магазин и в чеки</div>
+            </div>
+            {view.checklist.map(group => {
+              const rows = group.rows.filter(r => !sostavQuery.trim() || r.name.toLowerCase().includes(sostavQuery.trim().toLowerCase()));
+              if (rows.length === 0) return null;
+              return (
+                <div key={group.category}>
+                  <div className="grp"><span>{group.category}</span><span className="grp-cnt">{rows.length}</span></div>
+                  {rows.map(row => {
+                    const excluded = d.shoppingExcluded.has(row.ingredientId);
+                    const manual = d.manualItems.some(mi => String(mi.ingredientId) === String(row.ingredientId));
+                    const qty = formatAmount(row.needed, row.unit);
+                    const unit = qty.replace(/^[\d\s,.]+/, '');
+                    return (
+                      <div key={`${row.ingredientId}@${row.needed}`} className={`prow${excluded ? ' off' : ''}`}>
+                        <label className="chk-hit">
+                          <input className="chk" type="checkbox" checked={excluded}
+                                 onChange={() => d.toggleShoppingExcluded(row.ingredientId)}
+                                 aria-label={`Исключить: ${row.name}`} />
+                        </label>
+                        <div>
+                          <div className="prow-name">
+                            {row.name}
+                            {excluded && <span className="prow-excl">исключено из закупки</span>}
+                          </div>
+                          <div className="prow-meta">
+                            {row.category.toLowerCase()} · {manual ? 'добавлено вручную' : 'из рецептов'}
+                          </div>
+                        </div>
+                        <span className="num">
+                          <input value={qty.replace(/\s*\S+$/, '')} readOnly aria-label={`Количество: ${row.name}`} />
+                          <span className="unit">{unit}</span>
+                        </span>
                       </div>
-                      <input className="sostav-qty" readOnly value={formatAmount(row.needed, row.unit)} aria-label={`Количество: ${row.name}`} />
-                    </div>
-                  );
-                })}
-              </section>
-            );
-          })}
-          {view.checklist.length === 0 && <div className="sostav-empty">Состав пуст — сначала соберите меню.</div>}
+                    );
+                  })}
+                </div>
+              );
+            })}
+            {view.checklist.length === 0 && (
+              <div className="empty" style={{ padding: 18 }}>Состав пуст — сначала соберите меню</div>
+            )}
+          </div>
         </div>
       )}
 

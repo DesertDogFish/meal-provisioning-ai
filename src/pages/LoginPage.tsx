@@ -83,7 +83,8 @@ export default function LoginPage() {
       <span className="auth-mark" aria-hidden="true" />
       <div>
         <h1 className="auth-title">Провиант</h1>
-        <div className="auth-sub">Планировщик питания для походов и яхт</div>
+        <div className="auth-sub auth-sub--web">Планировщик питания для походов и яхт</div>
+        <div className="auth-sub auth-sub--mobile">Питание для походов и яхт</div>
       </div>
     </div>
   );
