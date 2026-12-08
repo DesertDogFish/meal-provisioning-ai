@@ -21,7 +21,7 @@ const mk = (over: Partial<ProductRow>): ProductRow => ({
 
 const products: ProductRow[] = [
   // Источник цены: ROSSTAT — из локальной копии ЕМИСС, MANUAL — ввёл человек
-  mk({ id: 'a', name: 'Гречка', categoryName: 'Крупы', usageRecipes: 2, currentPrice: { value: 89, currency: 'RUB', source: 'ROSSTAT' } }),
+  mk({ id: 'a', name: 'Гречка', categoryName: 'Крупы', usageRecipes: 2, imageUrl: 'https://x/buckwheat.jpg', currentPrice: { value: 89, currency: 'RUB', source: 'ROSSTAT' } }),
   mk({ id: 'b', name: 'Соль', categoryName: 'Специи', usageRecipes: 0, unit: 'KG', packSize: undefined }),
   mk({ id: 'c', name: 'Тушёнка', categoryName: 'Мясо', unit: 'PCS', pieceWeightG: 325, usageRecipes: 5, bindingStatus: 'BOUND', code: '4600000000001' }),
   mk({ id: 'd', name: 'Лапша', categoryName: 'Крупы', unit: 'PACK', packSize: 5, currentPrice: { value: 45, currency: 'RUB', source: 'MANUAL' } }),
@@ -130,6 +130,18 @@ describe('ProductTable (рендер и взаимодействия)', () => {
     expect(screen.getAllByRole('row')).toHaveLength(products.length + 1); // + thead
   });
 
+  it('превью 32×32 в строке: картинка или инициалы, без сдвига высоты', () => {
+    renderTable();
+    const img = screen.getByTestId('product-thumb-image');
+    expect(img).toHaveAttribute('src', 'https://x/buckwheat.jpg');
+    expect(img).toHaveAttribute('width', '32');
+    // у остальных продуктов картинки нет — fallback-инициалы, не пустая ячейка
+    expect(screen.getAllByTestId('product-thumb-fallback').length).toBe(products.length - 1);
+    // ячейка названия резервирует 32px под превью — строка не «схлопывается»
+    const cell = screen.getByText('Гречка').closest('td')!;
+    expect(cell.querySelector('span')).toHaveStyle({ minHeight: '32px' });
+  });
+
   it('иконки «Правка»/«Удалить» — .icon-action, без инлайнового цвета (bugs-app-ui п.5)', () => {
     renderTable();
     for (const label of ['Правка: Гречка', 'Удалить: Гречка']) {
@@ -159,7 +171,8 @@ describe('ProductTable (рендер и взаимодействия)', () => {
     expect(screen.getByText(/В рецептах/).textContent).toContain('↑');
     // Порядок строк: usage asc → Соль(0), Лапша(0), Гречка(2), Тушёнка(5)
     const rows = screen.getAllByTestId('product-row').map(el => el.textContent || '');
-    const order = rows.map(t => ['Соль', 'Лапша', 'Гречка', 'Тушёнка'].findIndex(n => t!.startsWith(n)));
+    // k968: перед названием стоит превью (инициалы в textContent), поэтому ищем вхождение
+    const order = rows.map(t => ['Соль', 'Лапша', 'Гречка', 'Тушёнка'].findIndex(n => t!.includes(n)));
     expect(order).toEqual([0, 1, 2, 3]);
   });
 

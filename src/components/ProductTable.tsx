@@ -6,6 +6,7 @@ import type { PriceSyncStatus, UnitOfMeasure } from '../types';
 import { pluralize } from '../utils/pluralize';
 import { humanizeUnit, productsWord } from '../utils/text';
 
+import { ProductThumb } from './ProductThumb';
 import { Button } from './Button';
 
 export interface ProductRow {
@@ -20,6 +21,7 @@ export interface ProductRow {
   kcalPer100g?: number;
   pieceWeightG?: number;
   categoryName: string;
+  imageUrl?: string | null;
   currentPrice?: {
     value: number;
     currency: string;
@@ -307,7 +309,10 @@ export function ProductTable({ products, filters, onEdit, onDelete, onResetFilte
           {sorted.map(product => (
             <tr key={product.id} data-testid="product-row" style={{ borderTop: "1px solid var(--border)" }}>
               <td className="row-title px-4 py-3" data-label="">
-                <b style={{ color: 'var(--text)' }}>{product.name}</b>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minHeight: 32 }}>
+                  <ProductThumb imageUrl={product.imageUrl} name={product.name} />
+                  <b style={{ color: 'var(--text)' }}>{product.name}</b>
+                </span>
                 {product.packSize && (
                   <span className="chip-delta dim" style={{ marginLeft: '8px' }}>
                     уп. {product.packSize} {humanizeUnit(product.unit)}

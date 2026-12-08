@@ -3,11 +3,16 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, Check } from 'lucide-react';
 
 import { computeDropdownPosition, type DropdownPosition } from '../utils/dropdownPos';
+
+import { ProductThumb } from './ProductThumb';
+
 import './CustomSelect.css';
 
 export interface SelectOption {
   value: string;
   label: string;
+  /** k968: картинка продукта в списке/триггере. */
+  imageUrl?: string | null;
 }
 
 interface Props {
@@ -165,7 +170,10 @@ export function CustomSelect({ value, onChange, options, placeholder, id, name, 
         onClick={() => setOpen(o => !o)}
         onKeyDown={onKeyDown}
       >
-        <span className="cselect-value" data-value={value}>{label}</span>
+        <span className="cselect-value" data-value={value} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          {selected?.imageUrl ? <ProductThumb imageUrl={selected.imageUrl} name={selected.label} size={20} /> : null}
+          {label}
+        </span>
         <ChevronDown size={15} className={`cselect-arrow ${open ? 'rotated' : ''}`} />
       </button>
       {open && pos && createPortal(
@@ -197,7 +205,10 @@ export function CustomSelect({ value, onChange, options, placeholder, id, name, 
               onMouseEnter={() => setActiveIdx(idx)}
               onClick={() => commit(idx)}
             >
-              <span className="cselect-label">{opt.label}</span>
+              <span className="cselect-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {opt.imageUrl ? <ProductThumb imageUrl={opt.imageUrl} name={opt.label} size={20} /> : null}
+                {opt.label}
+              </span>
               {/* Fix-6 (п.1): выбранная опция помечена галочкой — видно с ходу */}
               {opt.value === value && <Check size={14} className="cselect-check" aria-hidden />}
             </li>

@@ -7,6 +7,7 @@ import type { UnitOfMeasure, ProductCategory } from '../types';
 import { humanizeUnit } from '../utils/text';
 import { errorDetail, toApiError } from '../utils/apiError';
 import { getDefaultUnit } from '../utils/preferences';
+import { isHttpUrl } from '../utils/url';
 
 import { useToast } from './ToastProvider';
 import Modal from './Modal';
@@ -14,6 +15,7 @@ import { NumberField } from './NumberField';
 import CustomSelect from './CustomSelect';
 import { DatePicker } from './DatePicker';
 import { EmisLinkPicker } from './EmisLinkPicker';
+import { ProductThumb } from './ProductThumb';
 // k274: тот же порог мобилки, что у DatePicker (≤767px) — строка цены в колонку.
 import { useIsMobile } from './FilterSheet';
 import { Button } from './Button';
@@ -29,6 +31,7 @@ export interface ProductFormModalProduct {
   pieceWeightG?: number | null;
   emisCode?: string | null;
   emisName?: string | null;
+  imageUrl?: string | null;
   currentPrice?: { value?: number } | null;
 }
 
@@ -130,6 +133,7 @@ export default function ProductFormModal(props: ProductFormModalProps) {
   const isMobile = useIsMobile();
 
   const [formName, setFormName] = useState(editing?.name ?? '');
+  const [formImageUrl, setFormImageUrl] = useState(editing?.imageUrl ?? '');
   const [formCategory, setFormCategory] = useState<string>(editing?.categoryId != null ? String(editing.categoryId) : '');
   const [formUnit, setFormUnit] = useState<UnitOfMeasure>(editing?.unit ?? getDefaultUnit());
   const [formPackSize, setFormPackSize] = useState<number | null>(editing?.packSize ?? null);
@@ -158,6 +162,7 @@ export default function ProductFormModal(props: ProductFormModalProps) {
     if (lastEditingId.current === editing?.id) return;
     lastEditingId.current = editing?.id;
     setFormName(editing?.name ?? '');
+    setFormImageUrl(editing?.imageUrl ?? '');
     setFormCategory(editing?.categoryId != null ? String(editing.categoryId) : '');
     setFormUnit(editing?.unit ?? getDefaultUnit());
     setFormPackSize(editing?.packSize ?? null);
@@ -246,6 +251,11 @@ export default function ProductFormModal(props: ProductFormModalProps) {
       showError('Для шт/уп с калорийностью обязателен вес 1 шт/уп в граммах');
       return;
     }
+    const imageUrl = formImageUrl.trim();
+    if (imageUrl && !isHttpUrl(imageUrl)) {
+      showError('Ссылка на картинку должна начинаться с http:// или https://');
+      return;
+    }
 
     try {
       const body = {
@@ -257,6 +267,7 @@ export default function ProductFormModal(props: ProductFormModalProps) {
         kcalPer100g: formCalories,
         pieceWeightG: formPieceWeightG,
         emisCode: formEmisCode.trim() || null,
+        imageUrl: imageUrl || null,
       };
 
       let savedId: string | number | undefined = editing?.id;
@@ -358,6 +369,26 @@ export default function ProductFormModal(props: ProductFormModalProps) {
                 {duplicateWarning.message}
               </div>
             )}
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: 'var(--muted)' }} htmlFor="product-image-url">
+              Ссылка на картинку
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <ProductThumb imageUrl={formImageUrl.trim() || null} name={formName || formName || 'Продукт'} size={40} />
+              <input
+                id="product-image-url"
+                type="url"
+                value={formImageUrl}
+                onChange={e => setFormImageUrl(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-lg outline-none"
+                style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                placeholder="https://example.com/product.jpg"
+                aria-label="Ссылка на картинку"
+              />
+            </div>
+            <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Пусто — покажем инициалы; http(s)-ссылка.</p>
           </div>
 
           <div>

@@ -209,3 +209,48 @@ Closed:
 - Approve черновика из модалки не запускается — тамбур и approve остаются
   отдельным существующим потоком (как в backend-отчёте).
 - Картинка только URL (без загрузки файла) — как в backend k694.
+
+## [BOARD] Отчёт (k968 UI) — 08.12.2026
+
+### Сделано
+- `ProductThumb`: превью **32×32, radius 8** с fallback-инициалами; битая
+  ссылка заменяется инициалами, битого `img` не остаётся.
+- Таблица продуктов: превью перед названием, ячейка резервирует 32px;
+  строка не меняет высоту.
+- Форма продукта: поле «Ссылка на картинку», превью, валидация http(s)
+  (`utils/url.ts`), `imageUrl` в payload create/update.
+- Выбор продукта: `CustomSelect` поддерживает `imageUrl` в опциях — маленькое
+  превью (20×20) в списке и триггере; прокинуто в редактор состава блюда,
+  `MealCompositionModalView` (2 селекта) и «Доп. закупку».
+- Mock: `imageUrl` в ответе продукта + демо-картинка у `ing1` («Гречка»).
+
+### Замер строки (Chromium, /products, mock)
+Playwright DOM-замер первых 5 строк: **высота 61px у всех**, превью **32×32**.
+`ROWS=[{h:61,thumb:{w:32,h:32}} ×5]` — строка не сдвинулась.
+
+### Тесты
+- `ProductThumb.test.tsx` (4): картинка 32/radius 8, fallback по `onError`,
+  инициалы без ссылки, валидация URL (http(s) только).
+- `ProductTable.test.tsx` (+1): картинка в строке, fallback у остальных,
+  резерв 32px; порядок строк обновлён под инициалы в textContent.
+- `ProductFormModal.test.tsx` (+2): http(s)-ссылка в payload; не-http
+  отклоняется без запроса.
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| lint | **0 errors, 489 warnings** |
+| typecheck | **чисто** |
+| test | **207 файлов / 1656 тестов** (+7) |
+| build | **успешно** |
+
+### Файлы
+`src/components/ProductThumb.tsx` (+test), `ProductTable.tsx` (+test),
+`ProductFormModal.tsx` (+test), `CustomSelect.tsx`, `RecipeIngredientsEditor.tsx`,
+`MealCompositionModalView.tsx`, `ManualItemsModal.tsx`, `src/types/index.ts`,
+`src/utils/url.ts`, `src/data/mockIngredients.ts`, `src/api/mockProductRoutes.ts`.
+
+### Ограничения
+- E2E-тест не добавлен; замер строки сделан разовым DOM-прогоном (числа выше).
+- Превью в выборе появляется только при наличии `imageUrl` в опции; старые
+  локальные кэши без поля показывают инициалы.

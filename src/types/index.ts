@@ -73,6 +73,8 @@ export interface Ingredient {
   name: string;
   unit: UnitOfMeasure;
   unitLabel?: string;
+  /** k968: ссылка на картинку продукта (V54), null = нет. */
+  imageUrl?: string | null;
   category: string;
   categoryId?: string;
   code?: string;

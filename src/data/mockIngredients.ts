@@ -2,7 +2,7 @@ import type { Ingredient } from '../types';
 export const mockIngredients: Ingredient[] = [
   // emisCode — софт-привязка к позиции локального справочника ЕМИСС (V26/V28);
   // ing14/ing15 намеренно без привязки (NOT_LINKED), ing17 — позиция без цен (NO_DATA).
-  { id: 'ing1', name: 'Гречка', unit: 'KG', category: 'Крупы', kcalPer100g: 340, emisCode: '2307', createdAt: '2024-01-01' },
+  { id: 'ing1', name: 'Гречка', unit: 'KG', category: 'Крупы', kcalPer100g: 340, emisCode: '2307', imageUrl: 'https://example.com/buckwheat.jpg', createdAt: '2024-01-01' },
   { id: 'ing2', name: 'Рис', unit: 'KG', category: 'Крупы', kcalPer100g: 360, emisCode: '2301', createdAt: '2024-01-01' },
   { id: 'ing3', name: 'Овсяные хлопья', unit: 'KG', category: 'Крупы', kcalPer100g: 350, emisCode: '2309', createdAt: '2024-01-01' },
   { id: 'ing4', name: 'Вода', unit: 'L', category: 'Жидкости', kcalPer100g: 0, emisCode: '3306', createdAt: '2024-01-01' },

@@ -120,6 +120,28 @@ describe('ProductFormModal — submit', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
+  it('k968: http(s)-ссылка на картинку уходит в payload', async () => {
+    renderModal();
+    fireEvent.change(screen.getByPlaceholderText('Например: Гречка ядрица'), { target: { value: 'Гречка' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Категория' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Крупы' }));
+    fireEvent.change(screen.getByLabelText('Ссылка на картинку'), { target: { value: 'https://x/p.jpg' } });
+    fireEvent.click(screen.getByRole('button', { name: /Сохранить/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/products',
+      expect.objectContaining({ imageUrl: 'https://x/p.jpg' })));
+  });
+
+  it('k968: не-http ссылка отклоняется без запроса', async () => {
+    renderModal();
+    fireEvent.change(screen.getByPlaceholderText('Например: Гречка ядрица'), { target: { value: 'Гречка' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Категория' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Крупы' }));
+    fireEvent.change(screen.getByLabelText('Ссылка на картинку'), { target: { value: 'ftp://x/p.jpg' } });
+    fireEvent.click(screen.getByRole('button', { name: /Сохранить/ }));
+    expect(await screen.findByText(/должна начинаться с http/)).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalledWith('/admin/products', expect.anything());
+  });
+
   it('edit success calls api.put', async () => {
     const onClose = vi.fn();
     const onSaved = vi.fn();

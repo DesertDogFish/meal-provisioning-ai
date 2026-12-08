@@ -102,6 +102,7 @@ export function handleProductsImpl(
       ...p,
       unitLabel: UNIT_LABELS[p.unit] || p.unit,
       categoryName: p.category,
+      imageUrl: p.imageUrl ?? null,
       usageRecipes: recipes.filter(r => r.ingredients.some(i => i.ingredientId === p.id)).length,
       currentPrice: srv.currentPriceOf(p),
       emisCode: p.emisCode ?? null,

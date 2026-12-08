@@ -116,7 +116,7 @@ export default function RecipeIngredientsEditor({ recipe, products, onChange, di
 
   const productOptions = products
     .filter(p => p.enabled !== false)
-    .map(p => ({ value: String(p.id), label: p.name, hint: `${UNIT_LABELS[p.unit] ?? p.unit} • ${categoryName(p) || 'без категории'}` }));
+    .map(p => ({ value: String(p.id), label: p.name, imageUrl: p.imageUrl, hint: `${UNIT_LABELS[p.unit] ?? p.unit} • ${categoryName(p) || 'без категории'}` }));
 
   return (
     <div className="rounded-lg p-3 space-y-2" style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}>

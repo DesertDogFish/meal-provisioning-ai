@@ -30,6 +30,7 @@ export interface ManualProductOption {
   name: string;
   unit: UnitOfMeasure;
   category?: string;
+  imageUrl?: string | null;
   enabled?: boolean;
 }
 
@@ -65,7 +66,7 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
 
   const allOptions = [...extraOptions, ...products
     .filter(p => p.enabled !== false)
-    .map(p => ({ value: String(p.id), label: p.name, hint: p.category || undefined } as { value: string; label: string; hint?: string; unit?: UnitOfMeasure }))];
+    .map(p => ({ value: String(p.id), label: p.name, imageUrl: p.imageUrl, hint: p.category || undefined } as { value: string; label: string; imageUrl?: string | null; hint?: string; unit?: UnitOfMeasure }))];
   const options = allOptions;
   // единица выбранного продукта (созданные на лету помнят свою unit)
   const productUnit: UnitOfMeasure =

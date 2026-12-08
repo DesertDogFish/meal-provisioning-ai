@@ -337,7 +337,7 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                       onChange={setSubstTarget}
                       options={products
                         .filter((p) => String(p.id) !== substOpenFor)
-                        .map((p) => ({ value: String(p.id), label: p.name, hint: p.category }))}
+                        .map((p) => ({ value: String(p.id), label: p.name, imageUrl: p.imageUrl, hint: p.category }))}
                       placeholder="Найти продукт-цель…"
                       emptyText="Не найдено"
                       ariaLabel="Продукт-цель замены"
@@ -380,7 +380,7 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                 Добавить продукт в состав
               </h3>
               <ProductAddRow
-                options={products.map((p) => ({ value: String(p.id), label: p.name, hint: `${p.category} · ${humanize(1, p.unit)}` }))}
+                options={products.map((p) => ({ value: String(p.id), label: p.name, imageUrl: p.imageUrl, hint: `${p.category} · ${humanize(1, p.unit)}` }))}
                 value={addSelected}
                 onValueChange={(v) => { setAddSelected(v); setMergeAsk(null); }}
                 onQueryChange={setAddQuery}
