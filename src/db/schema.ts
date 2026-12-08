@@ -73,7 +73,7 @@ export interface SyncQueueItem {
    * action при этом — `update`: перед этим бэкенд применяет ещё не досланные
    * правки других приёмов того же похода.
    */
-  entityType: 'product' | 'recipe' | 'trip' | 'meal' | 'shopping' | 'checklist' | 'composition';
+  entityType: 'product' | 'recipe' | 'trip' | 'meal' | 'shopping' | 'checklist' | 'composition' | 'manual';
   entityId: string;
   action: 'create' | 'update' | 'delete';
   payload: Record<string, unknown>;

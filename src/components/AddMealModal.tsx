@@ -6,6 +6,7 @@ import { productsWord } from '../utils/text'; // Release-1.0: «4 продукт
 import type { MealType } from '../types';
 import type { Recipe } from '../types';
 import { errorDetail } from '../utils/apiError';
+import { createLocalMeal, isNetworkError } from '../offline/tripLocalActions';
 
 import RecipeSearchSelect from './RecipeSearchSelect';
 import { Button } from './Button';
@@ -63,7 +64,7 @@ export default function AddMealModal({
   tripId, defaultPeople, day, dayPeople, initialMealType = 'LUNCH',
   initialRecipeId, onClose, onAdded,
 }: Props) {
-  const { showError } = useToast();
+  const { showError, showInfo } = useToast();
   const [mealType, setMealType] = useState<MealType>(initialMealType);
   // navigation-п.1: предвыбор блюда из deep-link (параметр ?recipe=)
   const [recipeId, setRecipeId] = useState(initialRecipeId ?? '');
@@ -161,6 +162,13 @@ export default function AddMealModal({
       });
       onAdded(meal, { openComposition: openB });
     } catch (err) {
+      // k941: без сети — сразу локально (временный id) и в очередь синка.
+      if (isNetworkError(err) && selected) {
+        const local = await createLocalMeal({ tripId, dayId: day.dayId, mealType, recipe: selected });
+        showInfo('Нет сети: приём добавлен локально и уйдёт при синхронизации');
+        onAdded(local, { openComposition: false });
+        return;
+      }
       // §2.1: 409/400 показываются пользователю (ProblemDetail-семантика через тост)
       showError(errorDetail(err) ?? 'Не удалось добавить приём пищи');
     } finally {

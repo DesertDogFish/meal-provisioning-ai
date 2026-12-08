@@ -19,6 +19,8 @@ import { unitFromTotal } from '../utils/checkInput'; // cleanup-п.5: чек-м�
 import type { CheckRow } from '../components/ChecksModel';
 import { type TripIngredientEdit } from '../api/tripEdits'; // U30
 import { getManualItems, deleteManualItem, type TripManualItem } from '../api/tripManualItems'; // U40
+import { deleteLocalMeal } from '../offline/tripLocalActions';
+import { readCachedTripDetail } from '../offline/tripDetailCache';
 import { nextDir, type SortDir } from '../utils/rowSort'; // U26–U28
 import { getServerExclusions, syncServerExclusions } from '../api/shoppingExclusions'; // Fix-3 / R2
 import { deriveTripView } from '../utils/tripDerived';
@@ -33,7 +35,7 @@ import type { Trip, Recipe, Price, TabType, ShoppingSortField } from '../types/t
 import type { Ingredient } from '../types';
 
 export function useTripDetail() {
-  const { showError, showSuccess } = useToast();
+  const { showError, showSuccess, showInfo } = useToast();
   const { confirm, dialog: confirmDialog } = useConfirm(); // Fix-6 (п.7)
   const { id } = useParams<{ id: string }>();
   // Plan plans/2026-10-30-mobile-workflow-ux.md (подзадача 2): этап живёт в
@@ -262,6 +264,13 @@ export function useTripDetail() {
     if (!addMealCtx) return;
     const dayId = addMealCtx.dayId;
     setAddMealCtx(null);
+    // k941: локальный приём вставляем в state сразу, серверную перечитку не ждём.
+    if (meal.id.startsWith('local-meal-')) {
+      const local = meal as unknown as import('../types').TripMeal;
+      setTrip((prev) => prev ? { ...prev, days: prev.days?.map((d) => String(d.id) === String(dayId)
+        ? { ...d, meals: [...(d.meals ?? []), local] } : d) } : prev);
+      return;
+    }
     void (async () => {
       // transparency-п.5: после мутации — фоновая перечитка (контент не гаснет)
       await loadData(true);
@@ -288,6 +297,14 @@ export function useTripDetail() {
       await loadData(true); // transparency-п.5: фоновая перечитка
     } catch (err) {
       const e = err as { status?: number; error?: { status?: number }; detail?: string };
+      // k941: офлайн-удаление — сразу из локального state и в очередь, без перечитки.
+      if ((e?.status ?? e?.error?.status) == null) {
+        await deleteLocalMeal(trip.id, dayId, mealId);
+        setTrip((prev) => prev ? { ...prev, days: prev.days?.map((d) => String(d.id) === String(dayId)
+          ? { ...d, meals: (d.meals ?? []).filter((m) => String(m.id) !== String(mealId)) } : d) } : prev);
+        showInfo('Нет сети: приём удалён локально и уйдёт при синхронизации');
+        return;
+      }
       console.error('Failed to delete meal:', err);
       showError(e?.detail || 'Не удалось удалить приём пищи');
     }
@@ -327,7 +344,11 @@ export function useTripDetail() {
 
   /** U40: перечитать ручные позиции после добавления/удаления. */
   const refreshManual = async () => {
-    try { setManualItems(await getManualItems(String(id))); } catch { /* список останется прежним */ }
+    try { setManualItems(await getManualItems(String(id))); } catch {
+      // k941: офлайн — показываем локально применённые позиции из кэша.
+      const cached = readCachedTripDetail(String(id));
+      if (cached) setManualItems(cached.bundle.manualItems ?? []);
+    }
   };
 
   const handleDeleteManual = async (itemId: string, itemName: string) => {

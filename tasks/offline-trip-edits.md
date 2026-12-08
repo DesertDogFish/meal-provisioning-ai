@@ -185,3 +185,57 @@ Closed:
 `src/components/TripSyncBadge.tsx`, `TripSyncBadge.css`, `TripSyncBadge.test.tsx`,
 `src/pages/TripDetailPage.tsx`, `src/sync/SyncQueue.idempotency.test.ts`,
 `src/sync/compositionOfflineSync.test.ts`, `src/sync/SyncManager.urls.test.ts`.
+
+## [BOARD] Отчёт (k941) — 08.12.2026
+
+### Сделано
+- `src/offline/tripLocalActions.ts`: локальные действия похода —
+  `createLocalMeal`, `deleteLocalMeal`, `createLocalManualItem`,
+  `deleteLocalManualItem`, `remapTripLocalId`; каждое действие сразу патчит
+  локальный кэш (`tripDetailCache`: дни/приёмы, manualItems) и кладёт запись
+  в `syncQueue` (idempotencyKey выдаёт сама очередь).
+- Приём офлайн: `AddMealModal` при сетевом сбое создаёт временный
+  `local-meal-<uuid>`, вставляет его в state через `handleMealAdded` (без
+  ожидания сервера) и показывает info-тост.
+- Удаление приёма офлайн: `handleDeleteMeal` при сетевом сбое убирает приём из
+  state и кэша + очередь `meal/delete`; удаление ещё не ушедшего временного
+  приёма снимает его create из очереди (create→delete не даёт дубля).
+- Ручные позиции: `ManualItemsModal` при сетевом сбое создаёт/удаляет локально
+  (`local-manual-<uuid>`), очередь `manual/create|delete`; `refreshManual` при
+  сбое читает кэш, поэтому позиция видна сразу.
+- `syncRoutes`: вложенные адреса `meal` (`/trips/{t}/days/{d}/meals[/{m}]`) и
+  `manual` (`/trips/{t}/manual-items[/{id}]`); прежние одиночные meal-адреса
+  сохранены для старых записей.
+- После успешного sync create временный id заменяется серверным в кэше и в
+  payload’ах очереди (`remapTripLocalId`), поэтому последующее офлайн-удаление
+  адресует уже серверный id.
+
+### Тесты
+`src/offline/tripLocalActions.test.ts` (6): создание → кэш+очередь; create→delete
+до синка (пусто, без дубля); удаление серверного приёма (вложенный адрес);
+ручная позиция create/delete; перепривязка temp→server; два действия — два id.
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| lint | **0 errors, 489 warnings** |
+| typecheck | **чисто** |
+| test | **206 файлов / 1647 тестов** (+6) |
+| build | **успешно** |
+
+### Файлы
+`src/offline/tripLocalActions.ts` (+test), `src/offline/tripDetailCache.ts` (чтение),
+`src/sync/syncRoutes.ts`, `src/sync/SyncQueue.ts` (+`updatePayload`),
+`src/sync/SyncManager.ts`, `src/db/schema.ts`, `src/pages/useTripDetail.tsx`,
+`src/components/AddMealModal.tsx`, `ManualItemsModal.tsx`.
+
+### Что НЕ сделано (честно)
+- **Редактирование** приёма/позиции офлайн не добавлено: UI-правки состава идут
+  через существующий composition-офлайн (k388), отдельного meal/update/ manual/update
+  нет.
+- **Откат локального изменения по кнопке** не сделан: при ошибке сервера запись
+  остаётся в очереди с `lastError`, общий индикатор `TripSyncBadge` показывает
+  ошибку; per-item rollback — отдельный срез.
+- Порядок гарантируется `timestamp` очереди (`stamp()` монотонный); для одного
+  временного элемента create+delete схлопывается, а не отправляется парой.
+- E2E не добавлял: сценарий покрыт unit-тестами локального слоя.

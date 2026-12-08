@@ -72,6 +72,11 @@ export class SyncQueue {
     await db.syncQueue.delete(id);
   }
 
+  /** k941: заменить payload после перепривязки временного id к серверному. */
+  async updatePayload(id: string, payload: Record<string, unknown>): Promise<void> {
+    await db.syncQueue.update(id, { payload });
+  }
+
   /**
    * Отметить неудачу: счётчик попыток, текст причины и (для 401/403) признак
    * «ждёт входа». Элемент ПРИ ЭТОМ НЕ УДАЛЯЕТСЯ — офлайн-правка не теряется.

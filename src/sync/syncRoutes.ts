@@ -38,6 +38,11 @@ const SYNC_ROUTES: Record<string, Partial<Record<SyncAction, RouteBuilder>>> = {
     update: (id) => ({ method: 'put', path: `/trips/${id}` }),
     delete: (id) => ({ method: 'del', path: `/trips/${id}` }),
   },
+  // k941: ручные позиции — отдельный ресурс похода.
+  manual: {
+    create: (id) => ({ method: 'post', path: `/trips/${id}/manual-items` }),
+    delete: () => null,
+  },
   // Закупка живёт внутри похода (отдельного /shopping на бэкенде нет).
   shopping: {
     create: (id) => ({ method: 'put', path: `/trips/${id}/shopping-exclusions` }),
@@ -101,6 +106,17 @@ export function resolveSyncRoute(item: {
   // Составу приёма нужен вложенный адрес (/trips/{t}/meals/{m}/composition)
   // с разделителем-слэшем: собираем его здесь, а ветка composition ниже
   // принимает уже готовую пару «tripId/mealId».
+  if (item.entityType === 'manual' && item.action === 'delete') {
+    const [tripId = '', itemId = ''] = item.entityId.split('/');
+    return { method: 'del', path: `/trips/${enc(tripId)}/manual-items/${enc(itemId)}` };
+  }
+  // k941: адреса приёма — «tripId/dayId» (create) и «tripId/dayId/mealId» (delete).
+  if (item.entityType === 'meal' && item.entityId.includes('/')) {
+    const [tripId = '', dayId = '', mealId = ''] = item.entityId.split('/');
+    if (item.action === 'create') return { method: 'post', path: `/trips/${enc(tripId)}/days/${enc(dayId)}/meals` };
+    if (item.action === 'delete') return { method: 'del', path: `/trips/${enc(tripId)}/days/${enc(dayId)}/meals/${enc(mealId)}` };
+    return null;
+  }
   if (item.entityType === 'composition') {
     const [tripId = '', ...rest] = item.entityId.split('/');
     const route = build(`${enc(tripId)}/${enc(rest.join('/'))}`);

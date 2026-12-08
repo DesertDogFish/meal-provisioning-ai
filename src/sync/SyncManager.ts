@@ -241,6 +241,14 @@ export class SyncManager {
           if (route.method === 'post') {
             const response = await api.post(route.path, item.payload, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } });
             // k684: временный id продукта → настоящий во всех локальных ссылках.
+            if ((item.entityType === 'meal' || item.entityType === 'manual') && item.action === 'create') {
+              const realId = (response as { id?: string | number } | null)?.id;
+              if (realId != null) {
+                const { remapTripLocalId } = await import('../offline/tripLocalActions');
+                const tripId = item.entityId.split('/')[0] ?? item.entityId;
+                await remapTripLocalId(tripId, String(item.payload?.mealId ?? item.payload?.itemId ?? ''), String(realId));
+              }
+            }
             if (item.entityType === 'product' && item.action === 'create') {
               const realId = (response as { id?: string | number } | null)?.id;
               if (realId != null) {

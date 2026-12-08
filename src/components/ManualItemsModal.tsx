@@ -5,6 +5,7 @@ import { addManualItem, deleteManualItem, type TripManualItem } from '../api/tri
 import { formatQty } from '../utils/format';
 import type { UnitOfMeasure } from '../types';
 import { errorDetail } from '../utils/apiError';
+import { createLocalManualItem, deleteLocalManualItem, isNetworkError } from '../offline/tripLocalActions';
 
 import Modal from './Modal';
 import { Button } from './Button';
@@ -48,7 +49,7 @@ interface Props {
 }
 
 export default function ManualItemsModal({ tripId, dayId, dayLabel, items, products, isAdmin = false, onClose, onChanged }: Props) {
-  const { showError } = useToast();
+  const { showError, showInfo } = useToast();
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [selected, setSelected] = useState<string>('');
   const [amount, setAmount] = useState<number | null>(null);
@@ -87,6 +88,18 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
       setSelected(''); setAmount(null); setNote('');
       onChanged();
     } catch (err) {
+      // k941: без сети — локальная позиция + очередь.
+      if (isNetworkError(err) && selected) {
+        await createLocalManualItem({ tripId, item: {
+          dayId: dayId ?? null, ingredientId: selected,
+          ingredientName: options.find((o) => o.value === selected)?.label ?? selected,
+          unit: productUnit, amount, note: note.trim() || undefined,
+        } });
+        showInfo('Нет сети: позиция добавлена локально и уйдёт при синхронизации');
+        setSelected(''); setAmount(null); setNote('');
+        onChanged();
+        return;
+      }
       showError(errorDetail(err) ?? 'Не удалось добавить позицию');
     } finally {
       setBusy(false);
@@ -105,6 +118,12 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
       await deleteManualItem(tripId, itemId);
       onChanged();
     } catch (err) {
+      if (isNetworkError(err)) {
+        await deleteLocalManualItem(tripId, itemId);
+        showInfo('Нет сети: позиция удалена локально и уйдёт при синхронизации');
+        onChanged();
+        return;
+      }
       showError(errorDetail(err) ?? 'Не удалось удалить позицию');
     }
   };
