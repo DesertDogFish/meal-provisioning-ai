@@ -124,7 +124,7 @@ test('E2E-05 сводка поездки: закупки/стоимость/ка
   // этап ② «Проверка»: закупка «На поход» с позициями; переключатель проекций
   // присутствует (навигация этапов на десктопе — через ?stage=, .stage-bar только на мобильном).
   await page.goto('/trips/trip1?stage=shopping');
-  await expect(page.getByText('Предварительная закупка', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Закупка: исключить лишнее', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/позиций: \d+/).first()).toBeVisible();
   await expect(page.getByText('На поход', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('По дням', { exact: true }).first()).toBeVisible();
@@ -175,8 +175,8 @@ test('E2E-09 поход с сидами: открывается, имена бл
   await page.goto('/trips/trip1?stage=menu');
   await expect(page.getByText('Поход на Карельский перешеек').first()).toBeVisible();
 
-  // День по умолчанию свёрнут — раскрываем первый (5 приёмов пищи)
-  await page.getByText('5 приёмов пищи').first().click();
+  // День по умолчанию свёрнут — раскрываем первый кликом по шапке
+  await page.locator('[data-testid^="day-header-"]').first().click();
 
   // U7: в меню видны НАЗВАНИЯ блюд, а не пустые строки
   await expect(page.getByText('Овсяная каша').first()).toBeVisible({ timeout: 10_000 });
@@ -184,7 +184,7 @@ test('E2E-09 поход с сидами: открывается, имена бл
   await expect(page.locator('[aria-label="Состав приёма: Рис с рыбой"]')).toHaveCount(1);
 
   // Добавление приёма: модалка не должна ломаться (U6), комбобокс блюда внутри оверлея
-  await page.locator('button[title="Добавить приём пищи"]').first().click();
+  await page.locator('button[aria-label^="Добавить блюдо в день"]').first().click();
   const overlay = page.locator('.modal-overlay');
   await expect(overlay.getByRole('heading', { name: 'Добавить приём пищи' })).toBeVisible();
   await overlay.getByRole('combobox', { name: 'Поиск блюда' }).fill('Рис с рыбой');
@@ -211,7 +211,7 @@ test('E2E-10 модалка на десктопе: по центру, ≤560px �
   // Карточка открывает поход на ТЕКУЩЕМ этапе (готов у сид-похода), а тесту нужен
   // аккордеон дней — переходим на этап меню явно (как в navigation N-2).
   await page.goto('/trips/trip1?stage=menu');
-  await page.getByText('5 приёмов пищи').first().click();
+  await page.locator('[data-testid^="day-header-"]').first().click();
   await page.locator('[aria-label="Состав приёма: Рис с рыбой"]').first().click();
 
   const overlay = page.locator('.modal-overlay');

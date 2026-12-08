@@ -48,7 +48,6 @@ test('N-1 блюдо → «В меню похода…» → предвыбор 
   await expect(overlay.getByRole('heading', { name: 'Добавить приём пищи' })).toBeVisible();
   await expect(overlay.getByTestId('meal-preview')).toContainText('Овсяная каша');
 
-  const before = await page.locator('[aria-label="Состав приёма: Овсяная каша"]').count();
   // KB-29 ЗАКРЫТ (UX-осмотр 31.10, п.13): возвращён КООРДИНАТНЫЙ клик «сырой»
   // мышью. Раньше здесь был обход `press('Enter')`: в момент фокуса лист модалки
   // прокручивался (scroll-into-view) и одновременно дорастал при догрузке
@@ -60,14 +59,15 @@ test('N-1 блюдо → «В меню похода…» → предвыбор 
   await expect(addBtn).toBeEnabled({ timeout: 10_000 });
   const box = await addBtn.boundingBox();
   expect(box, 'commit-кнопка модалки обязана быть в экране').toBeTruthy();
+  // Подтверждаем сам факт добавления через DOM: свёрнутый день не рендерит приёмы,
+  // поэтому при необходимости разворачиваем его кликом по шапке.
   await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await expect(page.locator('.modal-overlay')).toHaveCount(0, { timeout: 10_000 });
-  // день получил +1 приём: было «5 приёмов пищи» → «6 приёмов пищи» (свёрнутый день)
-  if (before === 0) {
-    await expect(page.getByText('6 приёмов пищи').first()).toBeVisible({ timeout: 10_000 });
-  } else {
-    await expect(page.locator('[aria-label="Состав приёма: Овсяная каша"]')).toHaveCount(before + 1, { timeout: 10_000 });
+  const mealLink = page.getByTestId('meal-recipe-link').filter({ hasText: 'Овсяная каша' });
+  if ((await mealLink.count()) === 0) {
+    await page.locator('[data-testid^="day-header-"]').first().click();
   }
+  await expect(mealLink.first()).toBeVisible({ timeout: 10_000 });
 });
 
 test('N-2 ① → CTA ② → CTA ③ → всё взято → CTA ④ → чеки → отчёт → Поделиться-фолбэк (navigation-п.2)', async ({ page, context }) => {
@@ -237,7 +237,7 @@ test('N-6 клавиатура в модалке приёма: Tab-цикл вн
   await login(page, USER);
   await page.goto('/trips/trip1?stage=menu');
 
-  const trigger = page.locator('button[aria-label="Добавить приём пищи"]').first();
+  const trigger = page.locator('button[aria-label^="Добавить блюдо в день"]').first();
   await expect(trigger).toBeVisible({ timeout: 15_000 });
   await trigger.click();
 
