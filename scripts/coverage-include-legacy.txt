@@ -179,3 +179,6 @@ src/components/MealCompositionModalView.tsx
 src/components/useMealCompositionModal.tsx
 src/pages/RecipesPageView.tsx
 src/pages/useRecipesPage.tsx
+# k786: тестовые файлы (не измеряются покрытием; в legacy — по тому же правилу, что выше)
+src/components/CatalogImportTab.test.tsx
+src/components/EmisSettingsTab.test.tsx

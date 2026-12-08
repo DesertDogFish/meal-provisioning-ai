@@ -206,3 +206,109 @@ Closed:
 `.gitignore` (`*.log`, `backend/target/`, `test-results/`) уже содержали нужное; править было
 нечего, а чужой незакоммиченный `scripts/check-csp.mjs` не трогал. Единственное изменение —
 этот отчёт в файле задачи.
+## [BOARD] Отчёт (k786)
+
+Поток: `dev-backend` (саб-агент, без доступа к канбану). Дата: 08.12.2026, HEAD `62910b8d`.
+Объём: покрытие UI-файлов до per-file 80% + свежий e2e. Продовый код не менял.
+
+### 1. Покрытие 4 UI-файлов
+
+Стартовый прогон `npm run test:coverage` — красный по **3** файлам (а не 4): `SyncLogsTab.tsx`
+к этому моменту уже 81.81% строк (порог проходит, его не трогал). Остальные:
+
+| Файл | Было (lines) | Стало (stmts / branches / funcs / lines) |
+|---|---:|---|
+| `src/components/CatalogImportTab.tsx` | 73.33% | **100 / 96.29 / 100 / 100** |
+| `src/components/EmisSettingsTab.tsx` | 68.75% | **100 / 100 / 100 / 100** |
+| `src/components/NumberField.tsx` | 74.19% | **100 / 95.12 / 100 / 100** |
+| `src/components/SyncLogsTab.tsx` | 81.81% (уже ≥80) | без изменений: 79.59 / 79.04 / 70.37 / 81.81 |
+
+Что добавлено (только тесты, `R2`: слой = слой изменения):
+- **`CatalogImportTab.test.tsx` (новый, 15 тестов)** — у вкладки не было ни одного компонентного
+  теста: обе формы `suggestedIngredients` (Map backend / legacy-массив), загрузка/пустое
+  состояние/не-массив в ответе, ошибка загрузки + «Повторить», одобрение (payload, дефолты
+  имени/типа, отбрасывание пар без `mappedIngredientId`, ошибка с `detail`), отклонение
+  (свой диалог, `window.prompt`, отмена, ошибка без `detail`), бейджи статусов и причина.
+- **`EmisSettingsTab.test.tsx` (новый, 16 тестов)** — все ветки статуса провайдера
+  (CONNECTED / ERROR / неизвестный / нет интеграции), даты подключения и синка, блокировки
+  (syncing / hasRunningSync / loading / uploading), ручная загрузка (ref.click, change,
+  чип файла с размером, «Убрать», подсказка о формате и пределе), ссылка на «Продукты»,
+  границы `formatFileSize`.
+- **`NumberField.test.tsx` (+10 тестов, было 13 → стало 23)** — `adaptiveStep` на границах,
+  кнопки −/+ и шаг в `title`, `stepRef` + `minStep`, ArrowUp/ArrowDown с `preventDefault`,
+  `noSteppers`, откат нечислового ввода без коммита, запятая как разделитель, синхронизация
+  черновика при смене `value`, `inputType="text"` + `autoFocus`, Enter снимает фокус.
+
+Итог прогона `npm run test:coverage`: **EXIT=0**, `Tests 1584 passed (1584)` в **191** файле;
+глобально statements **93.04%**, branches **85.41%**, functions **92.18%**, lines **95.56%**
+(было 189 файлов / 1543 теста — добавлено 2 файла и 41 тест).
+
+### 2. `check:coverage-include` — красный, но не из-за этой работы
+`npm run check:coverage-include` → **EXIT=1**: в `coverage.include`/legacy-списке нет **52**
+файлов, и все 52 **есть в HEAD** (28 исходников + 24 теста): модули, разложенные в
+`mock*`/`datepicker/*`/`resolution*`/`apiError`/`csv`/`productImport` и их тесты, плюс
+`ResolutionCard`, `SyncSection`, `ProductImportTab`, `AppMenuButton`, `HeaderIconButton`,
+`mealCompositionOffline` и др. Это долг предыдущих коммитов (a7ae602f, 76803296 и редизайн),
+не мой и не от моих файлов.
+Своё закрыл: два новых теста (`CatalogImportTab.test.tsx`, `EmisSettingsTab.test.tsx`)
+внесены в `scripts/coverage-include-legacy.txt` — тестовые файлы в этом списке лежат по
+той же схеме, что и остальные (они не измеряются покрытием). Остальные 52 **не регистрировал**
+в legacy: это новые файлы, а политика проекта — не «узаконивать» новое код через legacy, а
+добавлять в `coverage.include` с тестами до 80%. Это решение владельцев потоков, которые их
+добавили (редизайн k743 / декомпозиция); иначе гейт станет зелёным ценой скрытого долга.
+
+### 3. Свежий e2e (mock-режим, стенд поднялся)
+Дата: **08.12.2026 ~06:38–06:40 MSK**; HEAD: **`62910b8d`** (поверх — незакоммиченные CSS
+дизайн-потока, к датам отношения не имеют). Playwright **1.65.2**, chromium-1255,
+`webServer: npm run dev` (vite, mock-режим, `apiMode=mock` ставится в `addInitScript`).
+
+```
+npx playwright test e2e/main-flow.spec.ts e2e/navigation.spec.ts --project=chromium
+→ 15 passed, 4 failed (2.3m)
+```
+
+Падения: `E2E-04` (создание похода), `E2E-04b` (даты с клавиатуры), `E2E-05` (сводка
+поездки), `N-5` (создание похода → этап ①). Изолированный перепрогон подтвердил
+детерминизм: `--grep E2E-04` → **2 failed**.
+
+Причина (одна на все четыре): после `fill('#start-date', '2026-07-01')` поле остаётся
+**пустым** (`toHaveValue('01.07.2026')` падает, в логе `locator resolved to <input value="" ...
+class="dp-text-input">`), `#end-date` так и остаётся `disabled` (`value=""` + класс `disabled`).
+Это следствие ленивого datepicker-чанка (k763, коммит `785d8fd7`): **фокус** в поле
+переключает его с `NativeInput` на `DatePickerLibrary`, узел пересоздаётся, и `fill`
+применяется к уже отцепленному DOM-узлу. Поведение для живого пользователя спорно, но спеки
+гарантированно ломаются: они ждут стабильный узел между фокусом и вводом.
+Не правил: `DatePicker`/`datepicker/*` — зона активного редизайна (k743), правка спек под
+их in-flight изменение даст конфликт. Рекомендация владельцу: либо в спеке после `click()`
+дождаться `#start-date.date-picker-input` (узла библиотеки) и только потом `fill`, либо в
+продукте не подменять узел, пока он в фокусе/с непустым черновиком. Остальные e2e-сценарии
+(api-*, offline, mobile, smoke) не гонял — вне объёма задачи.
+
+### 4. Проверки (что реально прогнано)
+
+| Команда | Результат |
+|---|---|
+| `npm run lint` | **EXIT=0**, 0 errors, **489 warnings** (ratchet `--max-warnings 489` — ровно в потолок) |
+| `npx eslint <мои 3 теста> --max-warnings 0` | **EXIT=0**, 0 warnings |
+| `npm run typecheck` | **EXIT=0** (0 ошибок) |
+| `npm run test:coverage` | **EXIT=0**, 191 файл / 1584 теста passed; гейт per-file lines 80 пройден |
+| `npm run check:coverage-include` | **EXIT=1**, 52 чужих файла (см. п.2) |
+| `npx playwright test e2e/main-flow.spec.ts e2e/navigation.spec.ts --project=chromium` | 15 passed / 4 failed (2.3m) |
+
+### Что не проверено / осталось
+- `npm run build` / bundle-size gate не запускал (правок в прод-коде и `vite.config` нет;
+  вес не менялся).
+- 4 падения e2e не устранены: причина найдена и воспроизводится, но фикс — в зоне
+  datepicker-редизайна (см. п.3).
+- `check:coverage-include` остаётся красным из-за 52 файлов предыдущих коммитов — нужна
+  задача владельцам редизайна/декомпозиции (либо тесты до 80% + `coverage.include`, либо
+  осознанное решение занести в legacy).
+
+### Изменённые файлы
+- `src/components/CatalogImportTab.test.tsx` (**новый**, 15 тестов)
+- `src/components/EmisSettingsTab.test.tsx` (**новый**, 16 тестов)
+- `src/components/NumberField.test.tsx` (+10 тестов). **Внимание:** этот файл попал в чужой
+  коммит `62910b8d` («feat(design): слой токенов…, k743») — дизайн-поток закоммитил рабочее
+  дерево целиком; мой файл там оказался не по моей инициативе (сам я коммитов не делал).
+- `scripts/coverage-include-legacy.txt` (+2 строки: мои новые тест-файлы)
+- `tasks/audit-2026-12-quality-tests.md` (этот отчёт)

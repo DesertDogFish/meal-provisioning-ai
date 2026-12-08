@@ -282,6 +282,7 @@ describe('NumberField — шаг, степперы и клавиши (k786)', ()
 
   it('inputType="text" даёт textbox (кнопка «Готово» на Android) + autoFocus', () => {
     render(
+      // eslint-disable-next-line jsx-a11y-x/no-autofocus -- k786: проверяем сам пропс autoFocus
       <NumberField value={null} onCommit={() => {}} ariaLabel="Сумма" inputType="text" autoFocus />
     );
     const input = screen.getByRole('textbox', { name: 'Сумма' });
