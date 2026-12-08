@@ -9,20 +9,20 @@
   align-items: center;
   gap: 8px;
   padding: 2px 8px 2px 12px;
-  border-radius: 12px;
-  background: var(--elev);
-  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
   cursor: text;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .rss-field:hover {
-  border-color: color-mix(in srgb, var(--w1) 45%, var(--border));
+  border-color: var(--line-strong);
 }
 
 .rss-field:focus-within {
-  border-color: var(--w1);
-  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.18);
+  border-color: var(--line-strong);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber-500) 18%, transparent);
 }
 
 .rss-icon {

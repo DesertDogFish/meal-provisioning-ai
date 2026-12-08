@@ -24,6 +24,21 @@
   --control-radius: 12px;
   --control-border-width: 1px;
 
+  /* Сегменты/табы: контейнер radius 12/padding 4, кнопка 36/radius 9 */
+  --seg-radius: 12px;
+  --seg-btn-radius: 9px;
+  --seg-btn-height: 36px;
+  --seg-padding: 4px;
+
+  /* Дропдауны: кнопка 44/radius 12, меню radius 12 */
+  --dd-trigger-radius: 12px;
+  --dd-menu-radius: 12px;
+
+  /* Таблицы: заголовки 12px uppercase, ячейки 14px */
+  --table-head-size: 12px;
+  --table-head-tracking: .07em;
+  --table-cell-size: 14px;
+
   /* Панели, бейджи, подписи секций */
   --panel-radius: 16px;
   --badge-height: 24px;

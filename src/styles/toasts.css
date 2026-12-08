@@ -17,11 +17,12 @@
   --toast-accent: var(--text-2);   /* иконка типа */
   --toast-icon-bg: var(--bg-3);    /* кружок под иконкой 22 px */
 
-  background: linear-gradient(var(--toast-tint), var(--toast-tint)), var(--toast-bg);
+  background: linear-gradient(var(--toast-tint), var(--toast-tint)), var(--bg-1);
   color: var(--toast-fg);
-  border: 1px solid color-mix(in srgb, var(--toast-accent) 32%, var(--line));
+  border: 1px solid var(--line);
   border-radius: var(--toast-radius);
-  padding: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  font-size: 14px;
   box-shadow: var(--shadow-1);
 }
 
@@ -29,12 +30,14 @@
   --toast-tint: var(--success-soft);
   --toast-accent: var(--success);
   --toast-icon-bg: var(--success-soft);
+  border-color: var(--success);
 }
 
 .toast--error {
   --toast-tint: var(--danger-soft);
   --toast-accent: var(--danger);
   --toast-icon-bg: var(--danger-soft);
+  border-color: var(--danger);
 }
 
 .toast--info {

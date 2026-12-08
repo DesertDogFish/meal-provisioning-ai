@@ -135,29 +135,30 @@
 .seg {
   display: inline-flex;
   gap: var(--sp-1);
-  padding: var(--sp-1);
-  background: color-mix(in srgb, var(--bg-0) 70%, transparent);
+  padding: var(--seg-padding);
+  background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--r-pill);
+  border-radius: var(--seg-radius);
 }
 .seg-btn {
   border: 0;
   background: transparent;
   color: var(--text-2);
-  font: 700 12px Manrope;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-pill);
+  font: 600 13px/1 var(--font-body);
+  padding: 0 var(--sp-3);
+  border-radius: var(--seg-btn-radius);
   cursor: pointer;
-  transition: all var(--t-base) var(--ease);
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease),
+              box-shadow var(--t-fast) var(--ease);
 }
 .seg-btn:hover {
   color: var(--text-1);
   background: var(--bg-2);
 }
 .seg-btn.active {
-  background: var(--grad-brand);
-  color: var(--on-fire);
-  box-shadow: var(--shadow-glow);
+  background: var(--bg-1);
+  color: var(--text-1);
+  box-shadow: var(--shadow-1);
 }
 
 /* UX-список владельца п.11: переключатель «На поход / По дням» — служебный, а не главный
@@ -168,7 +169,7 @@
    (44px). Теперь таб всегда не ниже 44px и по центру: разнобой высот в шапке не
    ощущается. Телефон поднимает таб до --touch-target своим правилом (mobile-shell.css). */
 .seg-btn {
-  min-height: 44px;
+  min-height: var(--seg-btn-height);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -191,6 +192,33 @@
    готовности убраны из десктоп-.seg (класс .seg-badge удалён) — готовность
    этапов изображается ровно один раз: кликабельные чипы readiness-цепочки
    (TripSummaryPanel, testid stage-chip-*), они же переключают этап. */
+
+/* k743: .subtabs — тот же язык, что .seg (web-app .subtabs). */
+.subtabs {
+  display: inline-flex;
+  gap: var(--seg-padding);
+  padding: var(--seg-padding);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--seg-radius);
+  margin: var(--sp-4) 0;
+}
+.subtabs button {
+  height: var(--seg-btn-height);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--seg-btn-radius);
+  background: transparent;
+  color: var(--text-2);
+  font: 600 13px/1 var(--font-body);
+  cursor: pointer;
+}
+.subtabs button:hover { color: var(--text-1); }
+.subtabs button[aria-selected="true"] {
+  background: var(--bg-1);
+  color: var(--text-1);
+  box-shadow: var(--shadow-1);
+}
 
 /* navigation-п.2: CTA «Далее» в конце этапа — заметный, но не перекрывает
    контент; подсказка на незаполненном этапе — тот же слот (без скачков вёрстки). */

@@ -81,3 +81,59 @@ Closed:
 - Визуальная сверка скриншотами не делалась (в этом потоке запрещены); проверены сборка,
   наличие токенов в итоговом CSS и отсутствие регрессий тестов.
 - `provisions/**` — только чтение, не менялся.
+
+## [BOARD] Отчёт (k743, срез 2) — 08.12.2026
+
+### Что сделано (визуальный слой, JSX/логика не менялись)
+- **Сегменты/табы** (`styles/components-a.css`): `.seg` — bg-2, border line, radius 12,
+  padding 4; `.seg-btn` — 36px, radius 9, `600 13px`, неактивная text-2, активная bg-1 +
+  shadow-1 (вместо брендового градиента/свечения). Добавлен `.subtabs` — тот же язык
+  (класс пока не используется в JSX).
+- **Дропдауны** (`components/CustomSelect.css`, `components/RecipeSearchSelect.css`):
+  триггер 44px, radius 12, bg-2, border line; меню radius 12, bg-1, border line-strong,
+  z-index не менялся (инлайн 110 > `--z-modal` 90); опция radius 8. Убраны старые
+  teal-rgba фокус-тени → `color-mix(amber 18%)`; focus border line-strong.
+- **Таблицы** (`styles/tables-mobile.css`): на десктопе (≥768px) — заголовки 12px/700
+  uppercase text-3, ячейки 14px, бордеры line, hover bg-2. Мобильная карточная раскладка
+  (`table-cards`) не затронута.
+- **Мобильный шит** (`styles/modals-popups.css`): на ≤520px `.modal-sheet` — radius 18
+  (`--sheet-radius`). Нижняя привязка/ручка — в `.sheet-*` (`trip-mobile-a.css`, срез 3),
+  позиционирование не менял.
+- **Тосты** (`styles/toasts.css`): радиус 16 (из среза 1), база bg-1 + border line,
+  padding 12/16, success/error — сплошная рамка успеха/ошибки (kit.css `.toast-*`).
+
+### Значения до/после (примеры)
+| Примитив | До | После |
+|---|---|---|
+| `.seg` | bg `color-mix(bg-0 70%)`, radius pill, padding 8 | **bg-2, radius 12, padding 4** |
+| `.seg-btn` | min-height 44, radius pill, `700 12px`, active=градиент+glow | **36px, radius 9, `600 13px`, active=bg-1+shadow-1** |
+| `.cselect-trigger` | min-height 40, radius 8, bg elev, border border | **44px, radius 12, bg-2, border line** |
+| `.cselect-list` | radius 8 | **12** |
+| `.cselect-option` | radius 6, padding 9/12 | **radius 8, padding 9/10** |
+| таблицы (десктоп) | без базового вида | **th 12/700 uppercase text-3, td 14, hover bg-2** |
+| `.modal-sheet` ≤520px | radius 16 | **18** |
+| `.toast` | padding 16, border 32% accent, фон bg-2 | **padding 12/16, border line, фон bg-1; success/error — сплошная рамка** |
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| `npm run lint` | **0 errors, 490 warnings** — ratchet 489 превышен на 1 **чужим** warning'ом |
+| `npm run typecheck` | **чисто** |
+| `npm test` | **191 файл / 1584 теста passed** (в HEAD добавились 2 чужих теста) |
+| `npm run build` | **успешно** |
+
+Пояснение по lint: +1 warning `jsx-a11y-x/no-autofocus` в `src/components/NumberField.test.tsx:285`
+пришёл в коммите `62910b8d` из параллельного потока (в том же коммите +117 строк теста).
+Мои изменения — только CSS: распределение правил осталось прежним, кроме этого чужого
+`autoFocus`; `npx eslint` по затронутым мной файлам чист. Ratchet не поднимал и чужой файл
+не правил.
+
+### Что осталось / не проверено
+- Настоящий мобильный bottom-sheet (`.sheet-overlay/.sheet-*`, ручка, нижняя привязка,
+  отступы `.sheet-b` 14/16/gap 12) живёт в `trip-mobile-a.css` — это срез 3 (k739/k741),
+  файл не трогал.
+- Таблицы на экранах используют Tailwind/inline-стили (базового `.tbl` в приложении нет);
+  добавлен только общий десктопный слой, точечные экранные таблицы — срез 3.
+- Визуальная сверка скриншотами не делалась (в потоке запрещены); проверены сборка и
+  наличие токенов/правил в итоговом CSS.
+- `provisions/**` — только чтение.

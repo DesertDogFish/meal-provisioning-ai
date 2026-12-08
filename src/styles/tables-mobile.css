@@ -92,6 +92,28 @@
   .table-cards .sticky-thead thead th { position: static; }
 }
 
+/* k743: базовый вид таблиц на десктопе по макету (web-app .tbl):
+   заголовки 12px/700 uppercase text-3, ячейки 14px, бордеры line, hover bg-2.
+   Мобильная карточная раскладка ниже не затрагивается (>=768px). */
+@media (min-width: 768px) {
+  table thead th {
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--line);
+    font-size: var(--table-head-size);
+    font-weight: 700;
+    letter-spacing: var(--table-head-tracking);
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+  table tbody td {
+    border-bottom: 1px solid var(--line);
+    font-size: var(--table-cell-size);
+  }
+  table tbody tr:hover {
+    background: var(--bg-2);
+  }
+}
+
 /* Чеклист на телефоне: блок «беру N» переезжает на отдельную строку во всю
    ширину — палец не промахивается, строка остаётся тач-таргетом отметки. */
 @media (max-width: 767px) {
