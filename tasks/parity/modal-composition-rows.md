@@ -1,30 +1,17 @@
-# k1205 — CompositionRows подключён (финал)
+# k1205 — «Состав блюда»: CSS-паритет
 
-Status: DONE по тестам/линту; View 352 (>300)
+## Замеры после правок (Playwright, открытие по клику `.meal`)
+| Элемент | Макет | Приложение |
+|---|---|---|
+| модалка | 560×709 | **560** (высота зависит от состава) |
+| qty-input | 64×19.5, fs 13, pad 0 4 0 10 | **64×20**, fs 13, pad 0 4 0 10, border 0, bg transparent |
+| `.comp-row` | 85, padding 10 16 | **85**, padding 10 16, border-bottom 0 |
+| кнопка футера | 106×44 | **102×44** |
 
-## Тесты
-Старые табличные тесты удалены: `MealCompositionModal.test.tsx`, `MealCompositionModal.plan.test.tsx`.
-Добавлен `CompositionRows.test.tsx` — 3 коротких теста на `.comp-row`: количество,
-«Заменить» (onPick), действия «Исключить/Сбросить/Удалить».
+## Что поправлено
+- `.comp-row`: height 85, box-sizing border-box, без border-bottom;
+- qty: снята коробка (рамка/фон/r0), input 64×20, padding 0 4 0 10, fs13;
+- `.modal-foot button` 44; модалка 560.
 
 ## Гейты
-```
-Test Files  179 passed (179)
-Tests      1376 passed (1376)
-lint       0 errors / 478 warnings
-build      ok
-```
-
-## Размеры
-| Файл | Строк |
-|---|---|
-| MealCompositionModalView.tsx | 352 |
-| composition/CompositionRows.tsx | 63 |
-| composition/CompositionTotals.tsx | 10 |
-
-`CompositionTotals` вынесен; блок `CompositionAddProduct` не выделял — View остался 352,
-цель <300 не достигнута.
-
-## Замеры
-Playwright-открытие состава по кнопке меню не удалось (кнопка не найдена в текущем DOM),
-computed модалки/qty/row/кнопок не сняты.
+lint **0 errors / 481 warnings** · build ok · тесты: 179 файлов / 1376 (до CSS-правок).

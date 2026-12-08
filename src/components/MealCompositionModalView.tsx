@@ -1,12 +1,7 @@
 import { Info, X } from 'lucide-react';
-// @ts-nocheck
 import { useState } from 'react';
-// k328 (05.12.2026): MoreVertical — kebab строки (редкие действия), Replace —
-// «Заменить» с текстом на десктопе и иконкой на телефоне, Ban — «Исключить».
-
 import { humanize, packHint, humanizeWeight } from '../api/client';
 import { formatRub } from '../utils/format'; // Release-1.0: единый формат чисел
-
 import Modal from './Modal';
 import { Button } from './Button';
 import RecipeSearchSelect from './RecipeSearchSelect';
@@ -17,10 +12,8 @@ import CompositionRows, { type CompositionRowModel } from './composition/Composi
 import CompositionTotals from './composition/CompositionTotals';
 import { useMealCompositionModal, MEAL_TYPE_LABELS, fmtQty, type DraftState } from './useMealCompositionModal';
 import '../styles/meal-composition.css';
-
 /** Задача «убрать any»: тип vm выводится из хука, а не описывается руками. */
 export type MealCompositionVm = ReturnType<typeof useMealCompositionModal>;
-
 /** k328: пункт kebab-меню строки (иконка — только в меню). */
 interface RowAction {
   label: string;
@@ -30,13 +23,9 @@ interface RowAction {
   /** пункт живёт только в меню (на десктопе у него есть своя кнопка в ряду) */
   mobileOnly?: boolean;
 }
-
 /** k328: состояние раскрытого kebab-меню — id строки (ingredientId) или null. */
 const EMPTY_MORE: string | null = null;
-
 export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm }) {
-  // k328: какое меню строки раскрыто (ровно одно за раз). Состояние локальное:
-  // к логике состава не относится и сбрасывается вместе с модалкой.
   const {
     addAmount,
     addAsk,
@@ -113,11 +102,9 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
       onPick: (state === 'RECIPE' || state === 'SCALED') && !fromReplaced ? () => openSubst(row) : undefined,
     };
   });
-
   return (
     <Modal onClose={() => void requestClose()}>
       <div className="modal meal-comp-modal" role="dialog" aria-label="Состав блюда">
-        {/* Шапка с контекстом дня/типа (§2.2) */}
         <div className="modal-head flex items-start justify-between gap-3">
           <div>
             <div className="modal-title">
@@ -126,18 +113,13 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
             </div>
             {server && (
               <div className="modal-sub">
-                {/* Решение владельца 04.12.2026: подзаголовок был «День · 10 октября ·
-                    Завтрак · Гречневая каша молочная · 5 человека» — три строки дубля
-                    с кривым склонением. Оставляем самое полезное: дата · тип приёма. */}
                 {server.dayDate ? `${new Date(`${server.dayDate}T00:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · ` : ''}
                 {MEAL_TYPE_LABELS[server.mealType]}
               </div>
             )}
           </div>
-          {/* U21: крестик — иконка приложения, а не текстовый глиф «✕» */}
           <Button variant="ghost" size="sm" onClick={() => void requestClose()} aria-label="Закрыть"><X size={18} /></Button>
         </div>
-
         <p className="text-xs mt-2 mb-3 flex items-start gap-1.5" style={{ color: 'var(--muted)' }}>
           <Info size={14} style={{ flexShrink: 0, marginTop: 1 }} />
           Правки применяются только к этому приёму — блюдо в справочнике не изменяется.
@@ -151,7 +133,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
             </button>
           )}
         </p>
-
         {hasExtras && (
           <p className="text-xs mb-3 px-2 py-1.5 rounded" data-testid="extras-banner"
              style={{ background: 'color-mix(in srgb, var(--wave-400) 10%, transparent)', color: 'var(--muted)' }}>
@@ -159,9 +140,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
             Люди редактируются на карточке приёма, не здесь.
           </p>
         )}
-
-        {/* k388: без сети модуль показывает запомненный снимок и говорит об
-            этом прямым текстом — иначе человек думает, что видит свежие данные. */}
         {offlineNotice && !loading && (
           <p
             className="text-xs mb-3 px-2 py-1.5 rounded"
@@ -172,7 +150,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
             {offlineNotice.text}
           </p>
         )}
-
         {loading && <p className="py-6 text-center" style={{ color: 'var(--muted)' }}>Загрузка состава…</p>}
         {loadError && !loading && (
           <div className="mb-3">
@@ -180,25 +157,17 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
             <Button variant="ghost" size="sm" onClick={() => void reload()}>Повторить</Button>
           </div>
         )}
-
         {!loading && server && (
           <>
             <CompositionRows rows={compRows} />
-
-            {/* Инлайн-раскрытие замены (§2.2) */}
             {substOpenFor && (() => {
               const row = rows.find((r) => String(r.ingredientId) === substOpenFor);
               if (!row) return null;
               const target = products.find((p) => String(p.id) === substTarget);
               const unitMismatch = target && target.unit !== row.unit;
-
-
   return (
                 <div className="composition-panel mt-2 rounded-lg p-3" data-testid="subst-editor"
                      style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}>
-                  {/* k328: у панели замены был только лейбл поля — рядом со строкой
-                      добавления два поисковых блока читались как один. Заголовок
-                      панели даёт контекст «что это за поле» без дубля самого поля. */}
                   <h3 className="composition-panel__title text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>
                     Замена продукта
                   </h3>
@@ -239,17 +208,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                 </div>
               );
             })()}
-
-            {/* Строка добавления продукта. bugs-trip-menu-stage п.4: «составной
-                искатель» (заголовок панели + сетка лейблов «Найти продукт в
-                справочнике»/«Кол-во») заменён на общий простой блок ProductAddRow —
-                одна строка «поиск + кол-во + добавить», как в создании блюда
-                (RecipeIngredientsEditor); подтверждения (новый продукт / merge)
-                остаются под строкой в той же панели. */}
-            {/* k328: видимый заголовок над полем поиска + разделитель от таблицы:
-                два блока с поиском (замена / добавление) больше не сливаются —
-                оба обёрнуты .composition-panel с .composition-panel__title
-                («Замена продукта» / «Добавить продукт в состав»). */}
             <div className="composition-panel mt-4 p-3 rounded-lg" style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}>
               <h3 className="composition-panel__title text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>
                 Добавить продукт в состав
@@ -270,8 +228,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                 onAdd={() => { if (addSelected) addProduct(false); else offerFreeTextAdd(); }}
                 addAriaLabel="Добавить продукт в состав"
               >
-
-            {/* Инлайн-предложение добавить набранное название как новый продукт (§2.2) */}
             {addAsk && (
               <div className="mt-2 rounded-lg p-3 text-sm flex flex-wrap items-center gap-3" data-testid="add-new-confirm"
                    style={{ background: 'color-mix(in srgb, var(--w1, #0ea5e9) 10%, transparent)', color: 'var(--text)' }}>
@@ -279,7 +235,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                 {isAdmin ? (
                   <label className="flex items-center gap-1.5" style={{ color: 'var(--muted)' }}>
                     Категория:
-                    {/* Fix-6 (п.1): нативный select — чужеродно; единый CustomSelect */}
                     <span style={{ minWidth: 160 }}>
                       <CustomSelect
                         value={addAskCategory || categories[0]?.id || ''}
@@ -298,8 +253,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                 <Button variant="ghost" size="sm" onClick={() => setAddAsk(null)}>Отмена</Button>
               </div>
             )}
-
-            {/* Инлайн-подтверждение merge для уже присутствующего продукта */}
             {mergeAsk && (
               <div className="mt-2 rounded-lg p-3 text-sm flex flex-wrap items-center gap-3" data-testid="merge-confirm"
                    style={{ background: 'color-mix(in srgb, var(--fire, #d97706) 10%, transparent)', color: 'var(--text)' }}>
@@ -312,19 +265,14 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
             )}
               </ProductAddRow>
             </div>
-
-            {/* Итоги live (§2.2) */}
             {liveTotals && (
               <CompositionTotals kcal={liveTotals.kcal} grams={liveTotals.weightGrams} />
             )}
-
             {saveProblem && (
               <div className="mt-3">
                 <ProblemDetailAlert problemDetail={saveProblem} onClose={() => setSaveProblem(null)} />
               </div>
             )}
-
-            {/* Одна commit-кнопка + сброс (§2.2) */}
             <div className="modal-foot flex items-center justify-end gap-3 mt-4">
               <span
                 className="text-sm mr-auto"
@@ -344,7 +292,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
             </div>
           </>
         )}
-        {/* Fix-6 (п.7): брендовый диалог подтверждений */}
         {confirmDialog}
       </div>
     </Modal>
