@@ -263,8 +263,8 @@ export function ProductTable({ products, filters, onEdit, onDelete, onResetFilte
   return (
     /* Подзадача 8 (plans/done/2026-10-29-ui-nowrap-and-mobile.md): на телефоне каталог
        продуктов — карточки «подпись: значение» вместо горизонтального скролла. */
-    <div className="rounded-xl overflow-hidden mob-scroll table-cards" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-      <table className="w-full text-sm">
+    <div className="product-panel rounded-xl overflow-hidden mob-scroll table-cards" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+      <table className="product-table w-full text-sm">
         <thead>
           <tr style={{ background: 'var(--elev)' }}>
             <th

@@ -129,6 +129,86 @@
 .set-row .seg { height: 40px; align-items: stretch; padding: 4px; }
 .set-row .seg button { height: auto; min-height: 0; align-self: stretch; }
 .set-row .btn.btn-sm { height: 40px; min-height: 40px; }
+/* --- k739, проход 2: поход, продукты, блюда (десктоп ≥1024) --- */
+@media (min-width: 1024px) {
+  /* Полоса этапов на десктопе — сегменты 36px, radius 12 (трип-макет). */
+  .stage-bar {
+    position: static;
+    display: flex;
+    width: fit-content;
+    gap: 4px;
+    margin: 16px 0;
+    padding: 4px;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .stage-bar__btn {
+    flex-direction: row;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 9px;
+    font: 600 13px/1 var(--font-body);
+    color: var(--text-2);
+  }
+  .stage-bar__btn.active { background: var(--accent-quiet); color: var(--accent); }
+  .stage-bar__btn.done { color: var(--success); }
+  .stage-bar__badge { display: none; }
+
+  /* Шапка похода — панель 16, без стеклянного градиента. */
+  .trip-header-glass {
+    border-radius: 16px;
+    background: var(--bg-1);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .trip-header-glass__art { opacity: .18; }
+  .trip-header-glass__in { padding: 20px 24px; }
+
+  /* Панели этапов: 16px, line, bg-1 (правки поверх inline --surface). */
+  .stage-page .rounded-xl {
+    border-radius: 16px !important;
+    border-color: var(--line) !important;
+    background: var(--bg-1) !important;
+  }
+  .section-label { margin: 20px 0 8px; }
+
+  /* Продукты: панель, шапка 12/700 uppercase text-3, строки 61px. */
+  .product-panel {
+    background: var(--bg-1) !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 16px !important;
+  }
+  .product-table thead tr { background: var(--bg-2) !important; }
+  .product-table th {
+    padding: 11px 16px !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--text-3) !important;
+  }
+  .product-table tbody tr[data-testid="product-row"] td { padding: 14px 16px !important; white-space: nowrap; }
+  .product-table .icon-action { width: 32px; height: 32px; min-height: 32px; padding: 0; }
+  .product-table td[data-label="Цена"] { text-align: right; font-weight: 600; }
+  .product-table td[data-label="Синхронизация"] { text-align: right; color: var(--text-3); }
+  .product-table td[data-label="Синхронизация"] a { text-decoration: none; }
+
+  /* Блюда: карточка-строка 12, 14/16, hover accent. */
+  .recipe-card {
+    border-radius: 12px !important;
+    background: var(--bg-1) !important;
+    border-color: var(--line) !important;
+    padding: 14px 16px !important;
+  }
+  .recipe-card:hover { border-color: var(--accent) !important; }
+  .recipe-card h3 { font-family: var(--font-display); font-size: 15px; font-weight: 600; }
+}
+
 @media (max-width: 900px) {
   .set-grid { grid-template-columns: 1fr; }
   .set-nav { flex-direction: row; overflow: auto; }

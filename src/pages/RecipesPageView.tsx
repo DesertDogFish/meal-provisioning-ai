@@ -214,7 +214,7 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
               <div
                 key={recipe.id}
                 onClick={() => setSelectedRecipe(recipe.id)}
-                className="rounded-xl p-4 lift cursor-pointer flex flex-col"
+                className="recipe-card rounded-xl p-4 lift cursor-pointer flex flex-col"
                 style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
               >
                 <h3 className="font-bold mb-2" style={{ color: 'var(--text)' }}>{recipe.name}</h3>
