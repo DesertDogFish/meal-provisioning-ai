@@ -11,7 +11,7 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "typecheck:no-any": "node scripts/check-no-any.mjs",
-    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives",
+    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 804",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "check:coverage-include": "node scripts/check-coverage-include.mjs",
