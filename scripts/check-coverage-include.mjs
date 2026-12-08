@@ -27,7 +27,10 @@ function walk(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...walk(full));
-    else if (EXTS.has(path.extname(e.name))) out.push(full.replace(/\\/g, '/'));
+    // Тестовые файлы не измеряются покрытием: они не исходники.
+    else if (EXTS.has(path.extname(e.name)) && !/\.(test|spec)\.[jt]sx?$/.test(e.name)) {
+      out.push(full.replace(/\\/g, '/'));
+    }
   }
   return out;
 }

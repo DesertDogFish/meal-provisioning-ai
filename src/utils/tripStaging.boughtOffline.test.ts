@@ -43,6 +43,15 @@ describe('B1 k1007 — офлайн «взято»', () => {
     }));
   });
 
+  it('снятие последней галочки офлайн тоже уходит в очередь (items: [])', async () => {
+    syncBought.mockResolvedValue({ ok: false, sent: 0, rejected: [] });
+    setBought('t1', new Set());
+    await flushBoughtPuts('t1');
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: 'checklist', entityId: 't1', action: 'update', payload: { items: [] },
+    }));
+  });
+
   it('при успешной отправке очередь-подстраховка снимается', async () => {
     syncBought.mockResolvedValue({ ok: true, sent: 1, rejected: [] });
     pendingFor.mockResolvedValue([{ id: 'q1' }]);

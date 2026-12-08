@@ -123,7 +123,8 @@ const boughtPutLatestSeq = new Map<string, number>();
 let boughtPutSeqCounter = 0;
 async function queueBoughtFallback(tripId: string, keys: string[]): Promise<void> {
   const { items } = buildBoughtItems(keys);
-  if (items.length === 0) return;
+  // Пустой набор — тоже значимая замена (сняли последнюю галочку): очередь
+  // должна дослать PUT с items: [], иначе после сети сервер останется с отметкой.
   const pending = await syncQueue.pendingFor('checklist', tripId);
   for (const item of pending) await syncQueue.remove(item.id);
   await syncQueue.enqueue({
@@ -135,6 +136,19 @@ async function clearBoughtFallback(tripId: string): Promise<void> {
   for (const item of pending) await syncQueue.remove(item.id);
 }
 
+const REMOVED_KEY = (tripId: string) => `trip-bought-removed-${tripId}`;
+function loadRemoved(tripId: string): Set<string> {
+  try { const raw = localStorage.getItem(REMOVED_KEY(tripId)); return new Set(raw ? JSON.parse(raw) as string[] : []); } catch { return new Set(); }
+}
+function saveRemoved(tripId: string, keys: Set<string>): void {
+  try {
+    if (keys.size === 0) localStorage.removeItem(REMOVED_KEY(tripId));
+    else localStorage.setItem(REMOVED_KEY(tripId), JSON.stringify([...keys]));
+  } catch { /* приватный режим — tombstone потеряется, но очередь останется */ }
+}
+function clearRemoved(tripId: string): void {
+  try { localStorage.removeItem(REMOVED_KEY(tripId)); } catch { /* no-op */ }
+}
 function enqueueBoughtPut(tripId: string, keys: string[]): Promise<boolean> {
   const seq = ++boughtPutSeqCounter;
   boughtPutLatestSeq.set(tripId, seq);
@@ -150,12 +164,17 @@ function enqueueBoughtPut(tripId: string, keys: string[]): Promise<boolean> {
         // B1 k1007: сбой PUT (офлайн) — сохраняем набор в persistent-очередь,
         // иначе после перезагрузки/потери кэша правка исчезала.
         await queueBoughtFallback(tripId, keys).catch(() => {});
-        if (res.sent === 0 && loadBought(tripId).size === 0 && boughtPutLatestSeq.get(tripId) === seq) {
+        // dirty снимаем только если ВСЕ ключи неотправляемы (битые): иначе
+        // пустой набор после снятия последней галочки считался бы доставленным
+        // (B1) и повтор не произошёл бы.
+        if (res.sent === 0 && res.rejected.length > 0 && loadBought(tripId).size === 0
+            && boughtPutLatestSeq.get(tripId) === seq) {
           clearBoughtDirty(tripId);
         }
         return false;
       }
       await clearBoughtFallback(tripId).catch(() => {});
+      clearRemoved(tripId);
       if (boughtPutLatestSeq.get(tripId) === seq) clearBoughtDirty(tripId);
       return true;
     });
@@ -218,6 +237,11 @@ export function loadBought(tripId: string): Set<string> {
   return new Set(loadBoughtCached(tripId));
 }
 export function setBought(tripId: string, next: Set<string>) {
+  const prev = loadBought(tripId);
+  const removed = loadRemoved(tripId);
+  for (const key of prev) if (!next.has(key)) removed.add(key);
+  for (const key of next) removed.delete(key);
+  saveRemoved(tripId, removed);
   setBoughtCached(tripId, next);
   boughtMutationSeq.set(tripId, boughtSeq(tripId) + 1);
   markBoughtDirty(tripId);
@@ -258,8 +282,15 @@ async function runBoughtRefresh(
       writeBoughtIfChanged(tripId, server);
       return server;
     }
+    // B1: локальный набор авторитетен, пока не дослан (включая пустой набор:
+    // снятие последней галочки). Слияние с сервером возвращало удалённые
+    // отметки и затирало офлайн-выбор; чужие правки придут следующим GET
+    // после успешного PUT.
+    const local = loadBought(tripId);
+    const removed = loadRemoved(tripId);
     const merged = new Set<string>(serverKeys);
-    for (const key of loadBought(tripId)) merged.add(key);
+    for (const key of removed) merged.delete(key);
+    for (const key of local) merged.add(key);
     writeBoughtIfChanged(tripId, merged);
     await enqueueBoughtPut(tripId, [...merged]);
     return loadBought(tripId);
