@@ -35,7 +35,7 @@ const TRIP_ID = process.env.TRIP_ID || '';
  * доезжает не мгновенно после 'online', а с задержкой (автосинк/резюм страницы) —
  * на живой проверке это занимало до ~2 минут. Меньший таймаут даёт ложный FAIL.
  */
-const SYNC_TIMEOUT_MS = Number(process.env.SYNC_TIMEOUT_MS || 120_000);
+// SYNC_TIMEOUT_MS больше не используется: сверка идёт по факту ответа PUT.
 
 const results = [];
 let failed = false;
@@ -249,6 +249,23 @@ async function apiGet(path) {
   return res.ok ? res.json() : null;
 }
 
+/** sub из JWT access-токена — для сверки «чей это PUT» с created_by на сервере. */
+function tokenSub(jwt) {
+  try {
+    const part = String(jwt).split('.')[1] || '';
+    const json = Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+    return JSON.parse(json).sub ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** GET /checklist-bought отдаёт массив пар, а не конверт {items} — нормализуем. */
+function serverItems(server) {
+  if (Array.isArray(server)) return server;
+  return (server && server.items) || [];
+}
+
 async function apiPut(path, body) {
   if (!token) return false;
   const res = await fetch(API_BASE + path, {
@@ -311,13 +328,10 @@ async function main() {
   step('токен из Dexie', true);
 
   tripId = await resolveTripId();
-  await page.goto(`${BASE_URL}/trips/${tripId}?stage=store`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('label.check-hit', { timeout: 20_000 });
-  step('магазин открыт', true, `/trips/${tripId}?stage=store`);
-
+  // Подготовка ДО открытия магазина (k1102): сброс сервера и чистка локальных
+  // хвостов раньше, чем страница прочитает состояние — иначе приложение успевает
+  // дослать старый набор и затирает нашу правку уже после клика.
   await resetBought();
-  // Чистим хвосты прошлых прогонов: старый dirty-флаг заставляет приложение
-  // при загрузке дослать «пустой» набор и затереть нашу офлайн-правку.
   const cleared = await page.evaluate(() => new Promise((res) => {
     const open = indexedDB.open('ProvisionDB');
     open.onsuccess = () => {
@@ -330,9 +344,10 @@ async function main() {
     open.onerror = () => res(false);
   }));
   step('хвосты прошлых прогонов очищены', cleared, 'syncQueue + dirtyFlags');
-  await page.reload({ waitUntil: 'domcontentloaded' });
+
+  await page.goto(`${BASE_URL}/trips/${tripId}?stage=store`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('label.check-hit', { timeout: 20_000 });
-  await page.waitForTimeout(1200);
+  step('магазин открыт', true, `/trips/${tripId}?stage=store`);
 
   // Обычно берём первую НЕотмеченную строку. Если все уже отмечены (повторные
   // прогоны), снимаем отметку у первой — это такая же offline-мутация, и сверка
@@ -348,6 +363,21 @@ async function main() {
 
   const session = await page.context().newCDPSession(page);
   await session.send('Network.enable');
+  // k1102: сверяем не по таймеру, а по факту ответа PUT.
+  const putResponses = [];
+  const methodById = new Map();
+  session.on('Network.requestWillBeSent', (e) => {
+    methodById.set(e.requestId, e.request.method);
+    if (e.request.url.includes('/checklist-bought') && e.request.method === 'PUT') {
+      putResponses.push({ phase: 'put-sent', body: e.request.postData });
+    }
+  });
+  session.on('Network.responseReceived', (e) => {
+    if (!e.response.url.includes('/checklist-bought')) return;
+    // OPTIONS-предполёт тоже отвечает 200 — считаем только ответ на сам PUT.
+    if (methodById.get(e.requestId) !== 'PUT') return;
+    putResponses.push({ phase: 'put-response', status: e.response.status, url: e.response.url });
+  });
   await session.send('Network.emulateNetworkConditions', {
     offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
   });
@@ -407,16 +437,38 @@ async function main() {
 
   // Ждём, пока серверный набор сойдётся с UI (а не «одна позиция пришла»):
   // так проверка работает и для отметки, и для снятия отметки.
-  let ticks = 0;
   const expectIds = new Set(uiBeforeDetach.filter(x => x.checked).map(x => String(x.id)));
-  const server = await waitFor(async () => {
+  // k1102: ждём именно успешный ответ PUT на checklist-bought (событие CDP), а не
+  // «очередь пуста + таймер»: так FAIL означает, что запрос реально не дошёл.
+  let ticks = 0;
+  const putOk = await waitFor(async () => {
     ticks++;
     if (ticks % 6 === 0) await forceSync();
-    return apiGet(`/trips/${tripId}/checklist-bought`);
-  }, s => !!s && setsEqual(new Set((s.items || []).map(x => String(x.ingredientId))), expectIds),
-    SYNC_TIMEOUT_MS, 700);
+    return putResponses.find(r => r.phase === 'put-response' && r.status >= 200 && r.status < 300) || null;
+  }, (v) => !!v, 45_000, 500);
+  if (!putOk) await forceSync();
+  // k1102: GET сразу после 2xx может обогнать коммит/видимость — повторяем до 5 с.
+  const sub = tokenSub(token);
+  const deadline = Date.now() + 5_000;
+  let server = null;
+  let attempts = 0;
+  while (Date.now() < deadline) {
+    attempts++;
+    server = await apiGet(`/trips/${tripId}/checklist-bought`);
+    const ids = new Set(serverItems(server).map(x => String(x.ingredientId)));
+    if (setsEqual(ids, expectIds)) break;
+    await new Promise(r => setTimeout(r, 300));
+  }
+  step('GET видит сохранённый набор', setsEqual(
+    new Set(serverItems(server).map(x => String(x.ingredientId))), expectIds),
+    `попыток=${attempts}, sub=${sub ?? 'n/a'}`);
+  const sentBody = (putResponses.find(r => r.phase === 'put-sent') || {}).body;
+  console.log('      PUT events:', JSON.stringify(putResponses));
+  step('PUT /checklist-bought получил 2xx', !!putOk,
+    putOk ? `status=${putOk.status}, body=${sentBody ?? 'n/a'}`
+      : `ответа PUT нет; события: ${JSON.stringify(putResponses.slice(-4))}`);
 
-  const serverIds = new Set(((server && server.items) || []).map(x => String(x.ingredientId)));
+  const serverIds = new Set(serverItems(server).map(x => String(x.ingredientId)));
   const missingInUi = [...serverIds].filter(id => !expectIds.has(id));
   const missingOnServer = [...expectIds].filter(id => !serverIds.has(id));
   step('сервер == UI после офлайн-правки',
@@ -424,7 +476,7 @@ async function main() {
     `сервер=${serverIds.size}, UI=${expectIds.size}` +
     (missingInUi.length ? `, нет в UI: ${missingInUi.slice(0, 3).join(',')}` : '') +
     (missingOnServer.length ? `, нет на сервере: ${missingOnServer.slice(0, 3).join(',')}` : '') +
-    ` (правили ${targetId})`);
+    ` (правили ${targetId}, sub=${sub ?? 'n/a'}, GET=${JSON.stringify(server)})`);
 
   await browser?.close().catch(() => {});
   const passed = results.filter(r => r.ok).length;
