@@ -36,6 +36,8 @@ import TripSummaryPanel from '../components/TripSummaryPanel';
 import TripDaysList from '../components/TripDaysList';
 import TripMenuWeb from '../components/TripMenuWeb';
 import TripMenuMobile from '../components/TripMenuMobile';
+import TripSostavMobile from '../components/mobile/TripSostavMobile';
+import TripShopMobile from '../components/mobile/TripShopMobile';
 import type { Trip } from '../types';
 
 
@@ -232,7 +234,7 @@ export default function TripDetailPage() {
       {/* Этап ②: закупка — три вида одного списка (подзадача 3) */}
       {/* trip-web.html, этап «Состав»: СОСТАВ ЗАКУПКИ + поиск, подсказка,
           категории со счётчиком и строки-чекбоксы с полем количества. */}
-      {stage === 'shopping' && (
+      {stage === 'shopping' && !isMobile && (
         <div data-testid="trip-sostav">
           <div className="toolbar" style={{ margin: '0 0 12px' }}>
             <div className="search-wrap">
@@ -289,6 +291,20 @@ export default function TripDetailPage() {
           </div>
         </div>
       )}
+      {stage === 'shopping' && isMobile && (
+        <TripSostavMobile
+          trip={trip}
+          stage={stage}
+          onStage={setActiveTab}
+          onBack={() => navigate('/trips')}
+          checklist={view.checklist}
+          query={sostavQuery}
+          onQuery={setSostavQuery}
+          excluded={d.shoppingExcluded}
+          manualItems={d.manualItems}
+          onToggle={d.toggleShoppingExcluded}
+        />
+      )}
 
       {/* Этап ④: чеки и итог — данные и view-модели из общего пайплайна
           страницы (cleanup-п.5): переход на этап НЕ делает сетевых запросов,
@@ -303,7 +319,7 @@ export default function TripDetailPage() {
 
       {/* Этап ③: магазин — чеклист «что беру» (U38: ЦЕЛЫЕ упаковки, группы по
           категориям; подзадача 5: мобильный сценарий «одной рукой») */}
-      {stage === 'store' && (
+      {stage === 'store' && !isMobile && (
         <TripShopTab
           groups={view.checklist}
           bought={d.checklistBought}
@@ -311,6 +327,18 @@ export default function TripDetailPage() {
           manualIngredientIds={new Set(d.manualItems.map(mi => String(mi.ingredientId)))}
           onToggleRow={d.toggleBought}
           onCommitActualQty={d.commitActualQty}
+          onSetAll={(on) => d.setAllBought(on, view.checklistRowIds)}
+        />
+      )}
+      {stage === 'store' && isMobile && (
+        <TripShopMobile
+          trip={trip}
+          stage={stage}
+          onStage={setActiveTab}
+          onBack={() => navigate('/trips')}
+          groups={view.checklist}
+          bought={d.checklistBought}
+          onToggleRow={d.toggleBought}
           onSetAll={(on) => d.setAllBought(on, view.checklistRowIds)}
         />
       )}

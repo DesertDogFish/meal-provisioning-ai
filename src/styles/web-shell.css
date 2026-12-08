@@ -917,3 +917,34 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .m-trip .m-topbar { min-height: 113px; box-sizing: border-box; padding-top: calc(8px + max(48px, env(safe-area-inset-top, 0px))); padding-bottom: 10px; }
 .m-trip .day-label { height: 18px; min-height: 18px; padding: 0; margin: 16px 0 8px; line-height: 18px; align-items: center; white-space: nowrap; }
 .m-trip .day-label > span { overflow: hidden; text-overflow: ellipsis; }
+
+.m-sostav .m-searchbar { padding: 12px; }
+.m-sostav .m-searchbar .search-wrap { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+.m-sostav .m-searchbar .search { flex: 1; height: 42px; border: 0; background: transparent; color: var(--text-1); font: 400 14px/1 var(--font-body); outline: none; }
+.m-sostav .m-sostav-title { margin: 0; padding: 10px 16px 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.m-sostav .m-sostav-list { background: var(--bg-1); border-top: 1px solid var(--line); }
+.m-sostav .grp-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; padding: 10px 16px 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); background: var(--bg-2); border-top: 1px solid var(--line); }
+.m-sostav .prow { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; align-items: center; gap: 8px; min-height: 57px; height: 57px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.m-sostav .prow .chk-hit { width: 44px; height: 44px; display: grid; place-items: center; }
+.m-sostav .prow .chk { width: 22px; height: 22px; }
+.m-sostav .prow-body { min-width: 0; }
+.m-sostav .prow-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-sostav .prow-meta { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-sostav .num { display: inline-flex; align-items: center; height: 44px; gap: 4px; }
+.m-sostav .num input { width: 52px; height: 44px; border: 0; background: transparent; color: var(--text-1); text-align: right; font: 600 14px/1 var(--font-body); }
+.m-sostav .m-topbar { min-height: 100px; }
+.m-sostav .m-topbar { min-height: 100px; height: 100px; padding-top: 48px; padding-bottom: 8px; box-sizing: border-box; }
+
+.m-shop .m-topbar { min-height: 100px; height: 100px; padding-top: 48px; padding-bottom: 8px; box-sizing: border-box; }
+.m-shop .m-searchbar { padding: 12px; }
+.m-shop .m-searchbar .search-wrap { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+.m-shop .m-searchbar .search { flex: 1; height: 42px; border: 0; background: transparent; color: var(--text-1); font: 400 14px/1 var(--font-body); outline: none; }
+.m-shop .m-tools { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; }
+.m-shop .m-tools .btn { height: 32px; min-height: 32px; padding: 0 10px; font-size: 12px; }
+.m-shop .list-counter { margin-left: auto; font-size: 12px; color: var(--text-3); }
+.m-shop .m-shop-list { background: var(--bg-1); border-top: 1px solid var(--line); }
+.m-shop .grp-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; padding: 10px 16px 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); background: var(--bg-2); border-top: 1px solid var(--line); }
+.m-shop .row-item { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; align-items: center; gap: 8px; min-height: 57px; height: 57px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.m-shop .row-item .cb { width: 32px; height: 32px; justify-self: center; }
+.m-shop .row-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-shop .amt-btn { height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text-2); font: 600 13px/1 var(--font-body); }
