@@ -325,6 +325,19 @@ async function main() {
     return true;
   }).catch(() => false);
   await kickSync();
+  // Детерминированный триггер: приложение выставляет window.__provisionForceSync.
+  // Без него приходилось ждать автосинк (до 5 минут) — см. k1055.
+  const forceSync = () => page.evaluate(() => {
+    // 1) хук k1055 (новые сборки); 2) кнопка «Синхронизировать» в меню — она есть
+    // и в старых бандлах, поэтому клик по ней работает без пересборки APK.
+    if (typeof window.__provisionForceSync === 'function') {
+      return window.__provisionForceSync().then(() => true).catch(() => false);
+    }
+    const btn = document.querySelector('[data-testid="sync-now"]');
+    if (btn) { btn.click(); return true; }
+    return false;
+  }).catch(() => false);
+  await forceSync();
   step('событие online отправлено', true);
 
   // 0 должен подтвердиться дважды подряд: очередь на миг пустеет между
@@ -351,9 +364,10 @@ async function main() {
   const expectIds = new Set(uiBeforeDetach.filter(x => x.checked).map(x => String(x.id)));
   const server = await waitFor(async () => {
     ticks++;
+    if (ticks % 6 === 0) await forceSync();
     return apiGet(`/trips/${tripId}/checklist-bought`);
   }, s => !!s && setsEqual(new Set((s.items || []).map(x => String(x.ingredientId))), expectIds),
-    SYNC_TIMEOUT_MS, 1000);
+    SYNC_TIMEOUT_MS, 700);
 
   const serverIds = new Set(((server && server.items) || []).map(x => String(x.ingredientId)));
   const missingInUi = [...serverIds].filter(id => !expectIds.has(id));

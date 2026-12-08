@@ -353,3 +353,21 @@ export class SyncManager {
 }
 
 export const syncManager = new SyncManager();
+
+/**
+ * k1055: детерминированный флаш очереди извне (живой e2e-смок, консоль разработчика).
+ *
+ * Зачем: возврат сети через CDP/WebView не всегда доходит до подписчика
+ * networkMonitor, и проверке приходилось ждать автосинк (до 5 минут), хотя очередь
+ * уже числилась пустой. Явный вызов forceSync() делает поведение предсказуемым и
+ * не меняет штатный путь (кнопка «Синхронизировать» и таймер работают как раньше).
+ */
+declare global {
+  interface Window { __provisionForceSync?: () => Promise<unknown> }
+}
+if (typeof window !== 'undefined') {
+  window.__provisionForceSync = () => syncManager.forceSync();
+  // Дублируем online-флаш на уровне модуля: если startAutoSync ещё не вызван
+  // (например, экран без меню), сеть всё равно должна разбудить очередь.
+  window.addEventListener('online', () => { void syncManager.forceSync(); });
+}
