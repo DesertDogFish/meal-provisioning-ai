@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PackagePlus, Trash2, X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 
 import { addManualItem, deleteManualItem, type TripManualItem } from '../api/tripManualItems';
 import { formatQty } from '../utils/format';
@@ -12,7 +12,7 @@ import { Button } from './Button';
 import AddProductPicker from './AddProductPicker';
 // Fix-6 (п.13) → bugs-recipes-catalog п.5 (R8): создание продукта из свободного
 // ввода — общий компонент (тот же сценарий в редакторе блюда)
-import FreeProductCreate, { useProductCategories, normalizeProductName } from './FreeProductCreate';
+import { useProductCategories, normalizeProductName } from './FreeProductCreate';
 import { useToast } from './ToastProvider';
 import { useConfirm } from './ConfirmDialog'; // Fix-6 (п.7)
 
