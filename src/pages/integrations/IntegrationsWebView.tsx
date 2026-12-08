@@ -25,11 +25,12 @@ export default function IntegrationsWebView({ vm }: { vm: Vm }) {
         </div>
       )}
 
-      <IntegrationsTabs tab={vm.tab} onTab={vm.setTab} />
+      <IntegrationsTabs tab={vm.tab} onTab={(id) => vm.setTab(id as typeof vm.tab)} />
 
       {vm.tab === 'settings' && (
         <IntegrationsSettingsPanels
           rosstatIntegration={vm.rosstatIntegration}
+          connected={vm.rosstatIntegration?.status === 'CONNECTED'}
           loading={vm.loading}
           syncing={vm.syncing}
           uploading={vm.uploading}

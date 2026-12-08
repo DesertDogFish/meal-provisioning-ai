@@ -1,4 +1,13 @@
-import type { SyncLogEntry } from '../../api/integrations';
+export interface SyncLogEntry {
+  id: number;
+  status: string;
+  createdCount: number;
+  updatedCount: number;
+  errorCount: number;
+  startedAt?: string | null;
+  createdAt?: string | null;
+  provider?: string | null;
+}
 
 /** k1191: журнал синков по integrations-web.html — panel + rowitem + badge ok/warn. */
 export default function SyncLogPanel({ logs, onGoToSettings }: { logs: SyncLogEntry[]; onGoToSettings: () => void }) {

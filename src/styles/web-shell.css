@@ -783,3 +783,8 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 [data-testid="trip-itog"] .stage-ready-veil { display: none; background: none; }
 [data-testid="trip-itog"] .subtabs button { font-size: 15px; }
 [data-testid="trip-itog"] .subtabs button { font-size: 14px; }
+
+.settings-page .set-nav { width: 206px; }
+.settings-page .set-nav button { width: 100%; font-weight: 600; }
+.settings-page .set-row .btn-sm { height: 40px; min-height: 40px; }
+.settings-page .set-row button { height: 40px; }

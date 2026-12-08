@@ -3,14 +3,23 @@ import { useSearchParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
 import { connectRosstat, disconnectRosstat, syncRosstatPrices } from '../../api/integrations';
-import type { SyncLogEntry, SyncRunResult } from '../../api/integrations';
-import { formatFileSize, type IntegrationInfo } from '../../components/EmisSettingsTab';
+import type { SyncRunResult } from '../../api/integrations';
+import { formatFileSize } from '../../utils/fileSize';
+import type { IntegrationInfo } from './types';
 import { useToast } from '../../components/ToastProvider';
 import { errorDetail, errorStatus } from '../../utils/apiError';
 import { pluralize } from '../../utils/pluralize';
 
 export type IntegrationsTab = 'settings' | 'logs' | 'import';
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+interface SyncLogEntry {
+  id: number;
+  status: string;
+  createdCount: number;
+  updatedCount: number;
+  errorCount: number;
+}
 
 export function parseTab(raw: string | null): IntegrationsTab {
   return raw === 'logs' || raw === 'import' ? raw : 'settings';

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 
-import type { IntegrationInfo } from '../../components/EmisSettingsTab';
+import type { IntegrationInfo } from './types';
 
 export interface IntegrationsSettingsPanelsProps {
   rosstatIntegration?: IntegrationInfo;
+  connected: boolean;
   loading: boolean;
   syncing: boolean;
   uploading: boolean;
@@ -25,7 +26,7 @@ const INTERVALS = ['выключен', 'каждую минуту', 'кажды�
 export default function IntegrationsSettingsPanels(props: IntegrationsSettingsPanelsProps) {
   const [interval] = useState('каждые 60 мин');
   const [ddOpen, setDdOpen] = useState(false);
-  const connected = props.rosstatIntegration?.connected ?? false;
+  const connected = props.connected;
 
   return (
     <>

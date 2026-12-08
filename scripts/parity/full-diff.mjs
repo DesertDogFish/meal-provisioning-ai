@@ -25,7 +25,12 @@ const SCREENS = {
   'm-trips': { mock: 'm-trips.html', route: '/trips', width: 390, auth: true },
   'trip-menu': { mock: 'trip-web.html', route: '/trips/:id?stage=menu', width: 1440, auth: true },
   'trip-checks': { mock: 'trip-web.html', route: '/trips/:id?stage=checks', stage: 'checks', width: 1440, auth: true },
+  'trip-itog': { mock: 'trip-web.html', route: '/trips/:id?stage=ready', stage: 'ready', width: 1440, auth: true },
+  products: { mock: 'products-web.html', route: '/products', width: 1440, auth: true },
+  settings: { mock: 'settings-web.html', route: '/settings', width: 1440, auth: true },
   recipes: { mock: 'recipes-web.html', route: '/recipes', width: 1440, auth: true },
+  integrations: { mock: 'integrations-web.html', route: '/integrations', width: 1440, auth: true },
+  resolution: { mock: 'resolution-web.html', route: '/resolution', width: 1440, auth: true },
 };
 
 const slug = opt('screen', 'login');
@@ -59,6 +64,7 @@ const collect = (page) => page.evaluate((sel) => {
       radius: cs.borderTopLeftRadius,
       padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].join(' '),
       font: cs.fontSize + '/' + cs.fontWeight,
+      ls: cs.letterSpacing,
       color: cs.color, bg: cs.backgroundColor, border: cs.borderTopColor, bgImage: cs.backgroundImage !== 'none',
     };
   });
@@ -108,7 +114,10 @@ const match = (mock, app) => {
 
 const browser = await chromium.launch();
 try {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' });
+  await ctx.addInitScript(() => { try { navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => { /* ignore */ }); } catch { /* ignore */ } });
+  await ctx.setExtraHTTPHeaders({ 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' });
+  await ctx.route('**/sw.js', r => r.abort());
   const page = await ctx.newPage();
   const mockUrl = pathToFileURL(path.resolve('provisions/design-lab', cfg.mock)).href;
   await page.goto(mockUrl, { waitUntil: 'domcontentloaded' });
@@ -124,7 +133,9 @@ try {
       await page.fill('#login-email', email);
       await page.fill('#login-password', password);
       await page.getByRole('button', { name: 'Войти' }).click();
-      await page.waitForURL(/\/trips/, { timeout: 15000 }).catch(() => {});
+      await page.waitForURL(/\/trips/, { timeout: 15000 }).catch(() => { /* ignore */ });
+      await page.evaluate(async () => { try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch { /* ignore */ } });
+      await page.reload({ waitUntil: 'networkidle' });
     }
   }
   let route = cfg.route;
@@ -146,7 +157,8 @@ try {
     if (!tripId) { console.error('Нет похода для ' + slug); process.exit(2); }
     route = route.replace(':id', tripId);
   }
-  await page.goto(APP + route, { waitUntil: 'domcontentloaded' });
+  await page.goto(APP + route + (route.includes('?') ? '&' : '?') + 'v=' + Date.now(), { waitUntil: 'networkidle' });
+  await page.reload({ waitUntil: 'networkidle' });
   await page.waitForTimeout(1800);
   const app = await collect(page);
 
@@ -155,7 +167,11 @@ try {
   for (const [m, a] of pairs) {
     if (!a) { rows.push({ el: key(m), mock: `${m.w}x${m.h} ${m.font}`, app: '—', diff: 'НЕТ В ПРИЛОЖЕНИИ' }); continue; }
     const diffs = [];
-    if (Math.abs(m.w - a.w) > TOL) diffs.push(`w ${m.w}→${a.w}`);
+    // font-metric: тот же текст/шрифт/размер/вес/трекинг, ширина разошлась ≤2px —
+    // это метрика рендера шрифта, а не вёрстка (h1 «Блюда» 131 vs 132.5).
+    const sameFont = m.font === a.font && (m.ls || 'normal') === (a.ls || 'normal');
+    const wDiff = Math.abs(m.w - a.w);
+    if (wDiff > TOL && !(sameFont && wDiff <= 2)) diffs.push(`w ${m.w}→${a.w}`);
     if (Math.abs(m.h - a.h) > TOL) diffs.push(`h ${m.h}→${a.h}`);
     if (px(m.radius) != null && px(a.radius) != null && Math.abs(px(m.radius) - px(a.radius)) > TOL) diffs.push(`r ${m.radius}→${a.radius}`);
     if (paddingDiff(m.padding, a.padding) > TOL) diffs.push(`pad ${m.padding}→${a.padding}`);

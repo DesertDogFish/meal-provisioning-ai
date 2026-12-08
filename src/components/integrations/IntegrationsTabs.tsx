@@ -4,7 +4,6 @@ export const INTEGRATIONS_TABS: IntegrationsTabDef[] = [
   { id: 'settings', label: 'Настройка' },
   { id: 'logs', label: 'Журнал синков' },
   { id: 'import', label: 'Импорт каталога' },
-  { id: 'products', label: 'Импорт продуктов' },
 ];
 
 /** k1191: вкладки раздела — .subtabs из integrations-web.html (36px, r12). */
