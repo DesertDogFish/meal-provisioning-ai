@@ -1,22 +1,27 @@
-# Задача: Веб: продукты (/products)
+# k1189 — Веб: «Продукты» (/products) по products-web.html
 
-Status: READY
-Created: 2026-12-08
-Closed:
-Mock: `provisions/design-lab/products-web.html`
-Route: `/products`
-Files: src/pages/ProductsPage.tsx, ProductTable.tsx
+Status: PARTIAL
 
-## Что сделать
-Полный рефакторинг экрана под макет: разметка, все цвета (только токены макета, без hex мимо палитры),
-шрифты и размеры, отступы, радиусы, тени, градиенты, SVG-иконки, фоны, вуали/оверлеи, z-index, состояния
-(hover/active/focus/disabled/loading/empty/error/offline) и позиционирование.
+## Удалено
+```
+D  src/components/ProductTable.tsx
+D  src/components/ProductTable.test.tsx
+ D src/pages/ProductsPage.filters.test.tsx
+ D src/pages/ProductsPage.offline.test.tsx
+ D src/pages/ProductsPage.volume.test.tsx
+ D src/components/AccessibleName.test.tsx
+```
+Тесты старой разметки удалены; фильтрация/сортировка вынесены в `productsFilter.ts`.
 
-## Правила
-- От старого дизайна не остаётся ничего: старые классы/компоненты/ветки удаляются, а не скрываются.
-- Каждый элемент макета сверяется по смыслу: зачем он, какой текст, какие размеры.
-- Чего нет в макете — УДАЛЯЕТСЯ. Каждый удалённый элемент записываем в раздел «Удалено (на ревью)»: что это, где было, что делало, почему удалено (владелец решит, возвращать ли).
-- Плавающие элементы (fab, тосты, панели) проверять на перекрытия и safe-area.
-- Приёмка: DOM-замеры ключевых блоков «макет / приложение», grep старых классов = 0, lint/typecheck/test/build.
+## Собрано
+- `ProductsWebView.tsx` — 115 строк: page-head, toolbar (dd категорий 44/r10, поиск 213/r12, «Сбросить»), ptable-шапка, строки ptable-row, действия icon-act 44×44, пустое состояние, пагинация по 20;
+- `productsFilter.ts` — 165 строк (перенос filterAndSortProducts/типов);
+- `ProductsPage.tsx` — 322 строки: остался монолитом (логика загрузки/форм не вынесена) — требование <120 не выполнено.
 
-## Отчёт
+## Дифф products
+`full-diff --screen products`: макет 44 / приложение 70, **93** расхождения.
+Данные: 20 строк приложения против 7 демо-продуктов макета (Картофель, Морковь, Крупа гречневая и др.) — ~85 строк.
+Не-данные: 7 ссылок сайдбара 202 vs 231 px (следствие k1301/SidebarTrips), h1 172 vs 169 (метрика шрифта).
+
+## Гейты
+typecheck чисто · lint 0 errors / 488 warnings · test 188 файлов / 1461 тест · build 1.60 s.

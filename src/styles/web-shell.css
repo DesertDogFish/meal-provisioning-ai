@@ -725,3 +725,37 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 
 [data-testid="trip-itog"] { border: 0; border-radius: 0; }
 [data-testid="trip-itog"] .stage-ready-in { padding: 16px 0; }
+
+.ptable { padding: 0; }
+.ptable .ptable-head, .ptable .ptable-row { display: grid; grid-template-columns: minmax(0,1fr) 130px 64px 132px 96px 104px 104px; gap: 12px; align-items: center; }
+.ptable .ptable-head { padding: 11px 20px; background: var(--bg-2); border-bottom: 1px solid var(--line); font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.ptable .ptable-row { padding: 8px 20px; border-bottom: 1px solid var(--line); min-height: 60px; }
+.ptable .ptable-row:last-child { border-bottom: 0; }
+.ptable .ptable-row:hover { background: var(--bg-2); }
+.ptable .ptable-name b { font-size: 14px; font-weight: 600; }
+.ptable .ptable-cat, .ptable .ptable-unit { font-size: 13px; color: var(--text-2); }
+.ptable .ptable-price b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.ptable .ptable-price small { color: var(--text-3); margin-left: 4px; }
+.ptable .ptable-none { color: var(--text-3); }
+.ptable .emis-link { display: inline-flex; align-items: center; gap: 3px; color: var(--amber-300, var(--muted)); font-size: 12px; }
+.ptable .usage-link { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border-radius: 8px; background: var(--bg-3); color: var(--wave-300); font-size: 13px; font-weight: 600; text-decoration: none; }
+.ptable .ptable-acts { display: flex; justify-content: flex-end; gap: 4px; }
+.ptable .icon-act { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--text-2); cursor: pointer; }
+.ptable .icon-act:hover { background: var(--bg-3); color: var(--accent); }
+.ptable .icon-act.danger:hover { color: var(--danger); }
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 0; color: var(--text-2); font-size: 13px; }
+.page-head h1 { line-height: 1.5; }
+.products-toolbar input.search { border-radius: 12px; background: var(--bg-2); }
+
+.dd-btn { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1); color: var(--text-1); font-family: inherit; font-size: 14px; cursor: pointer; }
+.products-toolbar .search-wrap { flex: 0 1 auto; }
+.products-toolbar .search { width: 213px; padding: 0 12px 0 38px; border-radius: 12px !important; background: var(--bg-2) !important; }
+.products-toolbar .search-wrap > svg { position: absolute; left: 12px; color: var(--text-3); pointer-events: none; }
+[data-testid="products-page-head"] h1 { letter-spacing: -0.01em; }
+
+[data-testid="trip-itog"] { position: relative; max-width: none; margin: 0; border: 0; border-radius: 0; }
+[data-testid="trip-itog"] .stage-ready-art { position: fixed; inset: 0; z-index: -1; opacity: .18; filter: saturate(.7); pointer-events: none; background: url('/img/camp-ready.webp') center 40% / cover no-repeat; }
+[data-testid="trip-itog"] .stage-ready-veil { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(180deg, color-mix(in srgb, var(--bg-0) 66%, transparent) 0%, color-mix(in srgb, var(--bg-0) 88%, transparent) 100%); }
+[data-testid="trip-itog"] .stage-ready-in { position: relative; z-index: 1; max-width: none; padding: 16px 0; }
+[data-testid="trip-itog"] .panel, [data-testid="trip-itog"] .subtabs { max-width: 880px; margin-left: 0; margin-right: 0; }
+[data-testid="trip-page-head"] h1 { width: fit-content; }

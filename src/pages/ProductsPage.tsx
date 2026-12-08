@@ -3,7 +3,8 @@ import { Plus, Search, X } from 'lucide-react';
 
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7)
-import { ProductTable, type ProductRow } from '../components/ProductTable';
+import ProductsWebView from '../components/products/ProductsWebView';
+import type { ProductRow } from '../components/products/productsFilter';
 import { ProductFormModal } from '../components/ProductFormModal';
 import PageHero from '../components/PageHero';
 import { useIsMobile } from '../components/FilterSheet'; // BUG-002: hero-шапка страницы
@@ -279,15 +280,11 @@ export default function ProductsPage() {
     return (
       <div className="space-y-6">
         {isMobile ? (
-          <PageHero
-            title="Продукты"
-            subtitle={<span style={{ color: 'var(--fire)' }}>{error}</span>}
-            right={<Button variant="ghost" onClick={loadData}>Повторить</Button>}
-          />
+          <PageHero title="Продукты" subtitle={<span style={{ color: 'var(--fire)' }}>{error}</span>} />
         ) : (
           <div className="page-head">
             <div><h1>Продукты</h1><div className="head-sub" style={{ color: 'var(--fire)' }}>{error}</div></div>
-            <div className="head-actions flex"><Button variant="ghost" onClick={loadData}>Повторить</Button></div>
+            <div className="head-actions"><Button variant="ghost" onClick={loadData}>Повторить</Button></div>
           </div>
         )}
       </div>
@@ -296,131 +293,19 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header — BUG-002 (tasks/bugs-page-headers.md): PageHero с арт-слоем;
-          Fix-7 (п.5): кнопка создания справа, иконочная; aria-label сохранён (E2E-03/04/05) */}
-      {isMobile ? (
-        <div className="m-trips-head" data-testid="m-products-head">
-          <div className="m-topbar">
-            <h1>Продукты</h1>
-            <button type="button" className="icon-btn primary" aria-label="Добавить продукт" onClick={() => { setEditingProduct(null); setShowModal(true); }}><Plus size={18} aria-hidden /></button>
-          </div>
-          <div className="m-subtitle">{products.length} {productsWord(products.length)} · {categories.length} {categoriesWord(categories.length)}</div>
-        </div>
-      ) : (
-        <div className="page-head" data-testid="products-page-head">
-          <div>
-            <h1>Продукты</h1>
-            <div className="head-sub">{products.length} {productsWord(products.length)} · {categories.length} {categoriesWord(categories.length)}</div>
-          </div>
-          <div className="head-actions flex">
-            <Button variant="primary" onClick={() => { setEditingProduct(null); setShowModal(true); }}
-                    aria-label="Добавить продукт" title="Добавить продукт">Новый продукт</Button>
-          </div>
-        </div>
-      )}
-
-      {/* Toolbar */}
-      <div className="filters-row flex gap-3 items-center flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--muted)' }} />
-          <input
-            type="text"
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Название или штрихкод"
-            className="input-search w-full pl-10 pr-4 py-2.5 rounded-lg outline-none"
-            style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)' }}
-          />
-        </div>
-        
-        {/* Plan plans/2026-10-30-mobile-workflow-ux.md (подзадача 10): на мобильном
-            селекты фильтров уезжают в bottom-sheet («Фильтры · N»), на десктопе —
-            прежний инлайн рядом с поиском. */}
-        <FilterSheet
-          count={(selectedCategories.length ? 1 : 0) + (selectedUnit ? 1 : 0) + (priceStatus ? 1 : 0) + (bindingStatus ? 1 : 0)}
-          testId="products-filters"
-        >
-        {/* bugs-products-catalog п.4: фильтр по категориям — state и ветка
-            фильтрации существовали, но UI-контрола не было (массив всегда пустой). */}
-        <div style={{ width: 180 }}>
-          <CustomMultiSelect
-            className="w-full"
-            values={selectedCategories}
-            onChange={setSelectedCategories}
-            options={categoryOptions}
-            emptyLabel="Категория: все"
-            ariaLabel="Фильтр по категориям"
-          />
-        </div>
-
-        {/* Fix-5: нативные селекты фильтров — в единый CustomSelect.
-            Fix-7 (п.4): ФИКСИРОВАННАЯ ширина обёртки + w-full на селекте —
-            выбор короткого значения («кг», «все») больше не сужает контрол
-            и не «дёргает» верстку строки фильтров. */}
-        <div style={{ width: 150 }}>
-          <CustomSelect
-            className="w-full"
-            value={selectedUnit}
-            onChange={setSelectedUnit}
-            options={[
-              { value: '', label: 'Единица: все' },
-              { value: 'KG', label: 'кг' },
-              { value: 'L', label: 'л' },
-              { value: 'PCS', label: 'шт' },
-              { value: 'PACK', label: 'уп' },
-            ]}
-            ariaLabel="Фильтр по единице измерения"
-          />
-        </div>
-
-        <div style={{ width: 150 }}>
-          <CustomSelect
-            className="w-full"
-            value={priceStatus}
-            onChange={setPriceStatus}
-            options={[
-              { value: '', label: 'Цена: любая' },
-              { value: 'HAS_PRICE', label: 'есть цена' },
-              { value: 'NO_PRICE', label: 'нет цены' },
-            ]}
-            ariaLabel="Фильтр по наличию цены"
-          />
-        </div>
-
-        <div style={{ width: 180 }}>
-          <CustomSelect
-            className="w-full"
-            value={bindingStatus}
-            onChange={setBindingStatus}
-            options={[
-              { value: '', label: 'Интеграция: все' },
-              { value: 'BOUND', label: 'привязаны к ЕМИСС' },
-              { value: 'UNBOUND', label: 'не привязаны' },
-            ]}
-            ariaLabel="Фильтр по привязке к интеграции"
-          />
-        </div>
-
-        {(query || selectedCategories.length > 0 || selectedUnit || priceStatus || bindingStatus) && (
-          <Button variant="ghost" onClick={resetFilters} aria-label="Сбросить фильтры">
-                      <X size={16} />
-                      Сбросить
-                    </Button>
-        )}
-
-        </FilterSheet>
-      </div>
-
-      {/* Table */}
-      <ProductTable
+      <ProductsWebView
         products={products}
-        filters={{ query, categories: selectedCategories, unit: selectedUnit, priceStatus, bindingStatus, usageStatus }}
+        categories={categories}
+        selectedCategories={selectedCategories}
+        query={query}
+        onQuery={setQuery}
+        onCategories={setSelectedCategories}
+        onReset={resetFilters}
+        onCreate={() => { setEditingProduct(null); setShowModal(true); }}
         onEdit={openEditModal}
         onDelete={handleDelete}
-        onResetFilters={resetFilters}
       />
 
-      {/* Modal */}
       {showModal && (
         <ProductFormModal
           product={editingProduct}
@@ -431,7 +316,6 @@ export default function ProductsPage() {
         />
       )}
 
-      {/* Fix-6 (п.7): брендовый диалог подтверждений */}
       {confirmDialog}
     </div>
   );

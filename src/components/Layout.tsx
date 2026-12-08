@@ -7,6 +7,8 @@ import { onOpenAppDrawer } from '../ui/drawerBus'; // подзадача 9: фо
 import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
 import AppDock from './AppDock';
+import SidebarTrips from './shell/SidebarTrips';
+import '../styles/sidebar-shell.css'; // k1301: сайдбар по trips-web/trip-web
 import { lockBodyScroll, unlockBodyScroll } from './Modal';
 import { useToast } from './ToastProvider';
 import { useAuth } from './AuthProvider'; // cleanup-п.7: профиль — из общего контекста
@@ -193,6 +195,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <div key={group.title} className="side-group">
               <div className="side-sec">{group.title}</div>
               {group.items.map(item => (
+                <>
                 <NavLink
                   end={item.to === '/trips'}
                   key={item.to}
@@ -206,6 +209,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                     <small>{item.desc}</small>
                   </span>
                 </NavLink>
+                {item.label === 'Походы' && (
+                  <SidebarTrips onNavigate={() => setSidebarOpen(false)} />
+                )}
+                </>
               ))}
             </div>
           ))}
