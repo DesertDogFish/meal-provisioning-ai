@@ -28,6 +28,8 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    /** k939: дедупликация mutation по Idempotency-Key — после аутентификации. */
+    private final com.provision.security.IdempotencyFilter idempotencyFilter;
 
     /**
      * Разрешённые origins для прямых запросов с фронтенда (например, vite dev-сервер
@@ -98,7 +100,9 @@ public class SecurityConfig {
                             .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                             .anyRequest().authenticated();
                 })
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                // k939: ключ идемпотентности обрабатывается ПОСЛЕ JWT — иначе не знаем user_id.
+                .addFilterAfter(idempotencyFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }
