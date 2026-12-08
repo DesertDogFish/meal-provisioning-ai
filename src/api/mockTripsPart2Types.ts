@@ -28,6 +28,10 @@ export interface ShoppingRowResponse {
   buyAmount: number;
   leftoverAmount: number;
   substitutedFrom: string | null;
+  /** k862: средняя по 3 последним ценам (только для оценённых позиций). */
+  avgUnitPrice: number | null;
+  /** k862: позиция оценена по средней, точной цены нет. */
+  estimated: boolean;
 }
 
 /** Ответ GET /trips/:id/summary/shopping целиком. */
@@ -40,6 +44,10 @@ export interface ShoppingSummaryResponse {
   hasMissingPrices: boolean;
   missingIngredients: string[];
   excludedIngredientIds: string[];
+  /** k862: в итоге есть оценка (≈) — часть цен не введена. */
+  estimated: boolean;
+  /** План + оценки по средней, целые рубли. */
+  estimatedTotal: number;
 }
 
 /** Пара исключения закупки (GET/PUT вызовы читают эту форму). */

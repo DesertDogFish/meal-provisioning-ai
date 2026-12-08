@@ -96,3 +96,41 @@ Closed:
 - `backend/src/test/java/com/provision/integration/ShoppingEstimateIntegrationTest.java` (новый)
 - `backend/README.md`, `ARCHITECTURE.md` (описание полей)
 - `tasks/money-price-estimates.md` (этот отчёт)
+
+## [BOARD] Отчёт (k862) — 08.12.2026
+
+### Сделано
+- `src/api/mockTripsPart2.ts`: `GET /trips/:id/summary/shopping` теперь отдаёт
+  `estimated`, `estimatedTotal` и у позиций `avgUnitPrice`/`estimated` — семантика
+  backend k706:
+  - средняя берётся по **3 последним** ценам (`effectiveFrom` desc), округление 2 знака;
+  - только для позиций **без плановой цены и без override**; override делает позицию
+    точной;
+  - `estimated = true`, если есть хотя бы одна такая непосчитанная позиция;
+  - `estimatedTotal = round(totalPlannedCost + Σ(totalAmount × avgUnitPrice))`,
+    точные `plannedCost`/`actualCost` не меняются.
+- `mockTripsPart2Types.ts`: поля добавлены в `ShoppingRowResponse`/`ShoppingSummaryResponse`.
+- UI k706 не менялся: в mock теперь видно «≈» и подпись «примерно, часть цен не введена».
+
+### Числа (mock trip1)
+- План: **2 343 ₽**; Соль — без плановой цены, средняя **30 ₽/кг**, оценка **1.35 ₽**;
+  `estimatedTotal = 2 344 ₽`, `estimated=true`.
+- После PUT override Соль=25: `estimated=false`, `estimatedTotal = totalPlannedCost`.
+
+### Тесты
+- `src/api/shoppingEstimate.test.ts` (3): форма ответа; «есть непосчитанная цена →
+  estimated=true, estimatedTotal>плана, avgUnitPrice=30»; «override → estimated=false».
+- `e2e/estimate.spec.ts` (1): в mock на странице похода виден `.hint` и «≈ 2 344 ₽».
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| lint | **0 errors, 489 warnings** |
+| typecheck | **чисто** |
+| test | **195 файлов / 1608 тестов** (+3) |
+| build | **успешно** |
+| e2e estimate | **1 passed** |
+
+### Файлы
+`src/api/mockTripsPart2.ts`, `src/api/mockTripsPart2Types.ts`,
+`src/api/shoppingEstimate.test.ts`, `e2e/estimate.spec.ts`.

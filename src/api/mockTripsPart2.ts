@@ -1,5 +1,5 @@
 import { MAX_CHECKLIST_BOUGHT_ITEMS } from './mockTripsShared';
-import { nextSubstitutionSeq, nextRemovedSeq, products, recipes, priceOverrides, shoppingExcluded, checklistBought, substitutions, removedItems, allTripEdits, applyTripEditsToRows, loadClientStage, UNIT_LABELS, editRecipeKey, editIngredientKey, findOwnTrip } from './mockState';
+import { nextSubstitutionSeq, nextRemovedSeq, products, recipes, prices, priceOverrides, shoppingExcluded, checklistBought, substitutions, removedItems, allTripEdits, applyTripEditsToRows, loadClientStage, UNIT_LABELS, editRecipeKey, editIngredientKey, findOwnTrip } from './mockState';
 import { ingredientEditsFor } from './mockTripProgress'; // cleanup-п.8
 import type { MockSubstitution, MockChecklistBoughtItem } from './mockState';
 import { mockError } from './mockCatalog';
@@ -141,7 +141,7 @@ export function handleTripsPart2(_srv: unknown, method: string, path: string, bo
       if (s.toIngredientId != null) substitutedIds.add(String(s.toIngredientId));
     }
 
-    const items = inScope.map(row => {
+    const baseItems = inScope.map(row => {
       const product = products.find(p => p.id === row.catalogId);
       const packSize = product?.packSize ?? null;
       const roundToPacks = !!product?.roundToPacks && !!packSize;
@@ -167,11 +167,37 @@ export function handleTripsPart2(_srv: unknown, method: string, path: string, bo
       };
     });
 
+    // k862: семантика backend — позиция без каталоговой цены и без override
+    // оценивается по средней из 3 последних цен; точные поля не меняем.
+    const avgPriceOf = (ingredientId: string): number | null => {
+      const series = prices
+        .filter(p => String(p.ingredientId) === String(ingredientId))
+        .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))
+        .slice(0, 3);
+      if (series.length === 0) return null;
+      const sum = series.reduce((acc, p) => acc + p.pricePerUnit, 0);
+      return Math.round((sum / series.length) * 100) / 100;
+    };
+    const items = baseItems.map(item => {
+      const avgUnitPrice = (!item.hasPlannedPrice && !item.overridden)
+        ? avgPriceOf(item.ingredientId)
+        : null;
+      const estimated = avgUnitPrice != null;
+      return {
+        ...item,
+        avgUnitPrice,
+        estimated,
+        ...(estimated ? { estimatedCost: Math.round(item.totalAmount * (avgUnitPrice as number) * 100) / 100 } : {}),
+      };
+    });
+
     // Фаза 14: итоги — целые рубли; позиции и цены за единицу остаются точными.
     // Дельта считается от ТОЧНЫХ сумм (округление только для отображения итогов),
     // иначе округление вносило бы артефакт ~±0.02 п.п. в процент.
     const totalPlannedCostExact = items.reduce((sum, i) => sum + (i.plannedCost || 0), 0);
     const totalActualCostExact = items.reduce((sum, i) => sum + (i.actualCost || 0), 0);
+    const totalEstimatedExact = items.reduce((sum, i) => sum + ((i as { estimatedCost?: number }).estimatedCost || 0), 0);
+    const estimatedTotal = Math.round(totalPlannedCostExact + totalEstimatedExact);
     const totalPlannedCost = Math.round(totalPlannedCostExact);
     const totalActualCost = Math.round(totalActualCostExact);
     const deltaPercent = totalPlannedCostExact > 0 ? ((totalActualCostExact - totalPlannedCostExact) / totalPlannedCostExact) * 100 : null;
@@ -184,6 +210,9 @@ export function handleTripsPart2(_srv: unknown, method: string, path: string, bo
       overriddenCount: items.filter(i => i.overridden).length,
       hasMissingPrices: items.some(i => !i.hasPlannedPrice),
       missingIngredients: items.filter(i => !i.hasPlannedPrice).map(i => i.ingredientName),
+      // k862: «≈» — есть цены, которые не введены (override делает позицию точной).
+      estimated: items.some(i => !i.hasPlannedPrice && !i.overridden),
+      estimatedTotal,
       // Фаза 13 (п.6): позиции, снятые soft-disable (UI показывает их серыми)
       excludedIngredientIds: [...excludedSet],
     };
