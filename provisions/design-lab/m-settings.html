@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Настройки</title>
+<link rel="stylesheet" href="proj-tokens.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="showcase.css"><link rel="stylesheet" href="proj-fonts.css"><link rel="stylesheet" href="kit.css"><link rel="stylesheet" href="mobile-app.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="phone">
+  <div class="topbar"><a class="icon-btn" href="m-more.html" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><h1>Настройки</h1></div>
+  <div class="view">
+    <div class="card-label">Профиль</div>
+    <div class="card">
+      <div class="row"><div class="row-name">Имя<div class="row-meta">видно в походах</div></div><span class="row-val" id="nm">Иван Петров</span></div>
+      <div class="row"><div class="row-name">Пароль<div class="row-meta">письмо со ссылкой</div></div><button class="btn btn-soft btn-sm" id="s-pass">Изменить</button></div>
+    </div>
+    <div class="card-label">Внешний вид</div>
+    <div class="card">
+      <div class="row" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row-name">Тема</div>
+        <div class="seg" id="theme"><button data-v="dark" aria-selected="true">Тёмная</button><button data-v="light" aria-selected="false">Светлая</button><button data-v="auto" aria-selected="false">Системная</button></div></div>
+      <div class="row" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row-name">Шрифт при готовке</div>
+        <div class="seg" id="font"><button data-v="s" aria-selected="false">Мельче</button><button data-v="m" aria-selected="true">Обычный</button><button data-v="l" aria-selected="false">Крупнее</button></div></div>
+    </div>
+    <div class="card-label">Единицы</div>
+    <div class="card">
+      <div class="row" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row-name">Единица по умолчанию</div>
+        <div class="seg" id="unit"><button data-v="кг" aria-selected="true">кг</button><button data-v="л" aria-selected="false">л</button><button data-v="шт" aria-selected="false">шт</button><button data-v="уп" aria-selected="false">уп</button></div></div>
+      <div class="row" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row-name">Цены, пока нет чеков</div>
+        <div class="seg" id="prices"><button data-v="auto" aria-selected="true">Примерно (≈)</button><button data-v="none" aria-selected="false">Не показывать</button></div></div>
+    </div>
+    <div class="card-label">Офлайн и данные</div>
+    <div class="card">
+      <div class="row"><div class="row-name">Очередь синхронизации<div class="row-meta">всё отправлено</div></div><span class="badge ok">ок</span></div>
+      <div class="row"><div class="row-name">Синхронизация<div class="row-meta">отправить локальные изменения</div></div><button class="btn btn-soft btn-sm" id="s-sync">Синхронизировать</button></div>
+      <div class="row"><div class="row-name">Кэш каталога<div class="row-meta">418 блюд · 180 продуктов · ≈24 МБ</div></div><button class="btn btn-ghost btn-sm" id="s-clear">Очистить</button></div>
+      <a class="row" href="m-login.html"><div class="row-name" style="color:var(--danger)">Выйти</div><span class="row-val">›</span></a>
+    </div>
+  </div>
+</div>
+<script>
+function toast(x){var d=document.createElement("div");d.textContent=x;d.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:100px;padding:10px 16px;border-radius:10px;background:var(--bg-1);border:1px solid var(--line-strong);font-size:14px;z-index:300";document.body.appendChild(d);setTimeout(function(){d.remove();},2400);}
+document.addEventListener("click",function(e){
+ if(e.target.closest("#s-pass")){ toast("Письмо для смены пароля отправлено"); return; }
+ if(e.target.closest("#s-sync")){ toast("Синхронизация запущена"); return; }
+ if(e.target.closest("#s-clear")){ if(confirm("Очистить кэш каталога? На сервере данные останутся.")) toast("Кэш очищен"); return; }
+ var b=e.target.closest("[data-v]"); if(!b)return;
+ var seg=b.parentElement, v=b.getAttribute("data-v");
+ Array.prototype.forEach.call(seg.children,function(x){x.setAttribute("aria-selected",String(x===b));});
+ if(seg.id==="theme"){ try{ localStorage.setItem("pv-theme",v); }catch(e){} var applied=(v==="auto")?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark"):v; document.documentElement.setAttribute("data-theme",applied); }
+});
+/* восстановление выбранной темы */
+try{
+ var _t=localStorage.getItem("pv-theme");
+ if(_t){ var _b=document.querySelector('#theme [data-v="'+_t+'"]');
+  if(_b){ Array.prototype.forEach.call(document.querySelectorAll("#theme button"),function(x){ x.setAttribute("aria-selected",String(x===_b)); }); }
+ }
+}catch(e){}
+</script>
+<script src="app.js"></script>
+</body>
+</html>

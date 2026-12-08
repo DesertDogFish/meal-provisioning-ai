@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Вход</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="mobile-app.css">
+<link rel="stylesheet" href="web-app.css">
+<link rel="stylesheet" href="atmosphere.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="phone" style="padding-bottom:24px;position:relative;overflow:hidden;min-height:100vh">
+  <div class="login-art" aria-hidden="true" style="background-image:url('assets/sea-login.webp')"></div>
+  <div class="login-art-veil" aria-hidden="true"></div>
+  <div class="login-content" style="padding:calc(12px + max(48px, env(safe-area-inset-top,0px))) 20px 0">
+    <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;margin-bottom:26px">
+      <span style="width:34px;height:34px;border-radius:10px;background:var(--grad-brand)"></span>
+      <div><div style="font-family:var(--font-display);font-size:18px;font-weight:700">Провиант</div><div class="row-meta">Питание для походов и яхт</div></div>
+    </div>
+    <div class="seg" id="tabs" style="margin-bottom:18px"><button data-m="login" aria-selected="true">Войти</button><button data-m="reg" aria-selected="false">Регистрация</button></div>
+
+    <div id="reg-fields" hidden>
+      <div class="field" style="margin-bottom:10px"><label for="n1">Имя</label><input id="n1" placeholder="Иван" autocomplete="given-name"></div>
+      <div class="field" style="margin-bottom:10px"><label for="n2">Фамилия</label><input id="n2" placeholder="Петров" autocomplete="family-name"></div>
+    </div>
+
+    <div class="field" style="margin-bottom:10px"><label for="e">Email</label><input id="e" type="email" placeholder="ivan@example.com" autocomplete="username" inputmode="email"></div>
+    <div class="field" style="margin-bottom:8px"><label for="p">Пароль</label>
+      <div class="pass-wrap"><input id="p" type="password" placeholder="••••••••" autocomplete="current-password">
+      <button type="button" class="pass-eye" id="eye" aria-label="Показать пароль">Показать</button></div></div>
+
+    <div class="badge warn" id="err" hidden style="margin-bottom:12px;display:block">Заполните все поля</div>
+    <button class="btn btn-primary" id="go" style="width:100%;min-height:48px">Войти</button>
+    <div class="row-meta" id="hint" style="text-align:center;margin-top:14px;line-height:1.5">Демо: ivan@example.com · пароль proviant123</div>
+    <div class="row-meta" id="sess" style="text-align:center;margin-top:8px" hidden></div>
+  </div>
+</div>
+<script>
+var DEMO = [
+  { email:"ivan@example.com", password:"proviant123", firstName:"Иван", lastName:"Петров", role:"admin" },
+  { email:"anna@example.com", password:"proviant123", firstName:"Анна", lastName:"Смирнова", role:"member" }
+];
+function $(i){return document.getElementById(i);}
+function users(){ var raw=null; try{ raw=JSON.parse(localStorage.getItem("pv-users")||"null"); }catch(e){} return Array.isArray(raw)&&raw.length?raw:DEMO; }
+function save(list){ try{ localStorage.setItem("pv-users",JSON.stringify(list)); }catch(e){} }
+function session(){ try{ return JSON.parse(localStorage.getItem("pv-user")||"null"); }catch(e){ return null; } }
+function err(m){ var e=$("err"); e.hidden=false; e.textContent=m; }
+function showSession(){
+  var u=session(); if(!u){ $("sess").hidden=true; return; }
+  $("sess").hidden=false;
+  $("sess").innerHTML="Вы вошли как <b style='color:var(--text-1)'>"+u.firstName+" "+u.lastName+"</b> · <a href='m-trips.html' style='color:var(--accent)'>продолжить</a> · <a href='#' id='out' style='color:var(--text-2)'>выйти</a>";
+}
+var M="login";
+$("tabs").addEventListener("click",function(e){
+  var b=e.target.closest("[data-m]"); if(!b) return;
+  M=b.getAttribute("data-m");
+  Array.prototype.forEach.call(this.children,function(x){ x.setAttribute("aria-selected",String(x===b)); });
+  $("reg-fields").hidden = M!=="reg";
+  $("go").textContent = M==="login" ? "Войти" : "Зарегистрироваться";
+  $("hint").textContent = M==="login" ? "Демо: ivan@example.com · пароль proviant123" : "Пароль от 8 символов. Аккаунт сохранится в этом браузере.";
+  $("err").hidden=true;
+});
+$("eye").addEventListener("click",function(){
+  var i=$("p"), show=i.type==="password";
+  i.type=show?"text":"password";
+  this.textContent=show?"Скрыть":"Показать";
+});
+$("go").addEventListener("click",function(){
+  var email=($("e").value||"").trim().toLowerCase(), pass=($("p").value||"").trim();
+  if(!email||!pass){ err("Введите email и пароль"); return; }
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ err("Похоже, email с опечаткой"); return; }
+  if(M==="login"){
+    var u=users().filter(function(x){ return x.email.toLowerCase()===email && x.password===pass; })[0];
+    if(!u){ err("Неверный email или пароль"); return; }
+    try{ localStorage.setItem("pv-user",JSON.stringify({email:u.email,firstName:u.firstName,lastName:u.lastName,role:u.role})); }catch(e){}
+    window.location.href="m-trips.html"; return;
+  }
+  var first=($("n1").value||"").trim(), last=($("n2").value||"").trim();
+  if(!first||!last){ err("Укажите имя и фамилию"); return; }
+  if(pass.length<8){ err("Пароль короче 8 символов"); return; }
+  var list=users();
+  if(list.some(function(x){ return x.email.toLowerCase()===email; })){ err("Такой email уже зарегистрирован"); return; }
+  var created={email:email,password:pass,firstName:first,lastName:last,role:"member"};
+  list.push(created); save(list);
+  try{ localStorage.setItem("pv-user",JSON.stringify({email:created.email,firstName:created.firstName,lastName:created.lastName,role:created.role})); }catch(e){}
+  window.location.href="m-trips.html";
+});
+$("sess").addEventListener("click",function(ev){
+  if(ev.target && ev.target.id==="out"){ ev.preventDefault(); try{ localStorage.removeItem("pv-user"); }catch(e){} showSession(); }
+});
+showSession();
+</script>
+</body>
+</html>

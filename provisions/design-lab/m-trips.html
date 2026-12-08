@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Походы</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="mobile-app.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="phone">
+  <div class="topbar"><h1>Походы</h1><button class="icon-btn primary" id="new" aria-label="Новый поход"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <div class="searchbar"><div class="search-wrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input class="inp" id="q" placeholder="Найти поход…"></div></div>
+  <div style="padding:4px 12px 10px"><div class="seg" id="filter"><button data-f="all" aria-selected="true">Все</button><button data-f="active" aria-selected="false">В работе</button><button data-f="ready" aria-selected="false">Готовые</button><button data-f="past" aria-selected="false">Прошедшие</button></div></div>
+  <div class="view" id="list"></div>
+<div class="dock">
+  <a class="dock-item" href="m-trips.html"><b data-cur="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Походы</b></a>
+  <a class="dock-item" href="m-recipes.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Блюда</b></a>
+  <a class="dock-item" href="m-products.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M3 4h2l2.6 11h11L21 7H6"/></svg>Продукты</b></a>
+  <a class="dock-item" href="m-more.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>Ещё</b></a>
+</div>
+</div>
+<div class="overlay" id="ov"><div class="sheet">
+  <div class="sheet-h"><div><div class="sheet-title">Новый поход</div><div class="sheet-sub">Дальше соберём меню и закупку</div></div><button class="icon-btn" data-close>✕</button></div>
+  <div class="sheet-b">
+    <div class="field"><label for="f-name">Название</label><input id="f-name" placeholder="Например, Ладога 2026"></div>
+    <div class="field"><label>Даты</label>
+      <button class="btn btn-soft" id="open-cal" style="justify-content:space-between;display:flex"><span id="dates-label">1 мая — 4 мая</span><span>▾</span></button>
+      <div class="row-meta" id="dates-dur">4 дня</div>
+    </div>
+    <div class="field"><label for="f-people">Человек</label>
+      <div class="stepper"><button type="button" data-pp="-1" aria-label="Меньше">−</button><input id="f-people" type="number" min="1" max="30" value="4"><button type="button" data-pp="1" aria-label="Больше">+</button></div>
+    </div>
+  </div>
+  <div class="sheet-f"><button class="btn btn-soft" data-close style="flex:1">Отмена</button><button class="btn btn-primary" id="create" style="flex:1">Создать</button></div>
+</div></div>
+<div class="overlay" id="ov-cal"><div class="sheet">
+  <div class="sheet-h"><div><div class="sheet-title">Даты похода</div><div class="sheet-sub" id="cal-sub">выберите начало и конец</div></div><button class="icon-btn" data-cclose>✕</button></div>
+  <div class="sheet-b" style="padding:12px 16px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+      <button class="icon-btn" data-mv="-1" aria-label="Предыдущий месяц"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <b id="cal-title" style="font-family:var(--font-display);font-size:15px">Май 2026</b>
+      <button class="icon-btn" data-mv="1" aria-label="Следующий месяц"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+    <div class="seg" id="cal-year" style="margin-bottom:8px"></div>
+    <div id="cal-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px"></div>
+    <div class="seg" id="cal-pre" style="margin-top:8px"><button data-pre="2">Выходные</button><button data-pre="3">3 дня</button><button data-pre="7">Неделя</button></div>
+  </div>
+  <div class="sheet-f"><button class="btn btn-soft" data-cclose style="flex:1">Отмена</button><button class="btn btn-primary" id="cal-ok" style="flex:1">Готово</button></div>
+</div></div>
+<script>
+var TRIPS=[
+ {n:"Ладога 2027",d:"1–4 мая · 4 чел",endISO:"2027-05-04",days:4,meals:9,prog:18,sum:1701,menuApproved:true,shoppingApproved:false},
+ {n:"Карелия, август",d:"12–15 авг · 6 чел",endISO:"2027-08-15",days:4,meals:0,prog:0,sum:0,menuApproved:false,shoppingApproved:false},
+ {n:"Валдай на выходные",d:"3–4 июн · 3 чел",endISO:"2027-06-04",days:2,meals:6,prog:100,sum:4200,menuApproved:true,shoppingApproved:true}
+];
+var F="all";
+function tripStatus(t){
+ var today=new Date(); today.setHours(0,0,0,0);
+ if(t.endISO && new Date(t.endISO) < today) return "past";
+ if(t.menuApproved && t.shoppingApproved) return "ready";
+ if(!t.menuApproved && !t.shoppingApproved) return "draft";
+ return "active";
+}
+function statusBadge(s){
+ if(s==="ready") return "<span class='badge ok'>Готов к походу</span>";
+ if(s==="draft") return "<span class='badge'>Запланирован</span>";
+ if(s==="past") return "<span class='badge'>Завершён</span>";
+ return "<span class='badge live'>В работе</span>";
+}
+function $(i){return document.getElementById(i);}
+function render(){
+ var q=($("q").value||"").toLowerCase();
+ var list=TRIPS.filter(function(t){
+  if(q&&t.n.toLowerCase().indexOf(q)<0)return false;
+  var _s=tripStatus(t);
+  if(F!=="all"){ if(F==="active"){ if(_s!=="active"&&_s!=="draft") return false; } else if(_s!==F) return false; }
+  return true;
+ });
+ $("list").innerHTML=list.length?list.map(function(t,i){
+  var stKey=tripStatus(t);
+  return "<a class='card' href='trip2.html'><div class='card-h'><div><div class='card-title'>"+t.n+"</div><div class='card-sub'>"+t.d+"</div></div>"+statusBadge(stKey)+"</div>"+
+   "<div class='row' style='flex-direction:column;align-items:stretch;gap:8px'><div style='display:flex;justify-content:space-between;gap:10px'><span class='row-meta'>"+t.days+" дней · "+t.meals+" блюд</span><span class='row-val'>"+(t.sum?(t.prog===100?"":"≈ ")+t.sum+" ₽":"—")+"</span></div>"+
+   (t.meals?"<div class='bar' style='height:6px;border-radius:99px;background:var(--bg-3);overflow:hidden'><span style='display:block;height:100%;width:"+t.prog+"%;background:var(--accent)'></span></div><div class='row-meta'>куплено "+Math.round(t.prog)+"%</div>":"<div class='row-meta'>меню не собрано</div>")+"</div></a>";
+ }).join(""):"<div class='empty'>Походов нет. Создайте первый — кнопка «＋».</div>";
+}
+var CAL={y:2026,m:4,start:1,end:4,pick:false};
+var YEARS=[2025,2026,2027];
+var MONTHS=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+var MONTHS_NOM=["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+function fmt(d){return d+" "+MONTHS[CAL.m];}
+function renderCal(){
+ var first=new Date(CAL.y,CAL.m,1), shift=(first.getDay()+6)%7, days=new Date(CAL.y,CAL.m+1,0).getDate();
+ var cells=[];
+ for(var i=0;i<shift;i++) cells.push("<span></span>");
+ for(var d=1;d<=days;d++){
+  var sel=(d>=CAL.start&&d<=CAL.end);
+  cells.push("<button data-day='"+d+"' style='min-height:40px;border:1px solid "+(sel?"var(--accent)":"var(--line)")+";border-radius:8px;background:"+(sel?"var(--accent-quiet)":"transparent")+";color:"+(sel?"var(--accent)":"var(--text-1)")+";font-family:inherit;font-size:14px;cursor:pointer'>"+d+"</button>");
+ }
+ $("cal-grid").innerHTML=cells.join("");
+ $("cal-title").textContent=MONTHS_NOM[CAL.m]+" "+CAL.y;
+ $("cal-year").innerHTML=YEARS.map(function(y){return "<button data-year='"+y+"' aria-selected='"+String(CAL.y===y)+"'>"+y+"</button>";}).join("");
+ $("cal-sub").textContent=fmt(CAL.start)+" — "+fmt(CAL.end)+" · "+(CAL.end-CAL.start+1)+" дн.";
+}
+function syncDates(){
+ $("dates-label").textContent=fmt(CAL.start)+" — "+fmt(CAL.end);
+ $("dates-dur").textContent=(CAL.end-CAL.start+1)+" дня";
+}
+$("open-cal").addEventListener("click",function(){ renderCal(); $("ov-cal").classList.add("is-open"); });
+$("cal-grid").addEventListener("click",function(e){
+ var b=e.target.closest("[data-day]"); if(!b)return;
+ var d=Number(b.getAttribute("data-day"));
+ if(!CAL.pick){ CAL.start=d; CAL.end=d; CAL.pick=true; }
+ else { if(d>=CAL.start){ CAL.end=d; } else { CAL.end=CAL.start; CAL.start=d; } CAL.pick=false; }
+ renderCal();
+});
+$("ov-cal").addEventListener("click",function(e){
+ var mv=e.target.closest("[data-mv]");
+ if(mv){ var d=Number(mv.getAttribute("data-mv")); CAL.m+=d; if(CAL.m<0){CAL.m=11;CAL.y--;} if(CAL.m>11){CAL.m=0;CAL.y++;} renderCal(); return; }
+ var yr=e.target.closest("[data-year]");
+ if(yr){ CAL.y=Number(yr.getAttribute("data-year")); renderCal(); return; }
+});
+$("ov").addEventListener("click",function(e){
+ var pp=e.target.closest("[data-pp]"); if(!pp)return;
+ var inp=$("f-people"); var v=Number(inp.value)||1;
+ inp.value=Math.max(1,Math.min(30,v+Number(pp.getAttribute("data-pp"))));
+});
+$("cal-pre").addEventListener("click",function(e){
+ var b=e.target.closest("[data-pre]"); if(!b)return;
+ CAL.end=CAL.start+Number(b.getAttribute("data-pre"))-1;
+ renderCal();
+});
+$("cal-ok").addEventListener("click",function(){ syncDates(); $("ov-cal").classList.remove("is-open"); });
+document.addEventListener("click",function(e){ if(e.target.closest("[data-cclose]")){ $("ov-cal").classList.remove("is-open"); } });
+$("q").addEventListener("input",render);
+$("filter").addEventListener("click",function(e){
+ var b=e.target.closest("[data-f]"); if(!b)return;
+ F=b.getAttribute("data-f");
+ Array.prototype.forEach.call(this.children,function(x){x.setAttribute("aria-selected",String(x===b));});
+ render();
+});
+$("new").addEventListener("click",function(){$("ov").classList.add("is-open");});
+document.addEventListener("click",function(e){ if(e.target.closest("[data-close]")){$("ov").classList.remove("is-open");return;} });
+$("create").addEventListener("click",function(){
+ var n=($("f-name").value||"").trim(); if(!n)return;
+ var dd=CAL.end-CAL.start+1;
+ TRIPS.unshift({n:n,d:fmt(CAL.start)+" — "+fmt(CAL.end)+" · "+$("f-people").value+" чел",st:"Черновик",days:dd,meals:0,prog:0,sum:0});
+ $("ov").classList.remove("is-open"); $("f-name").value=""; render();
+});
+render();
+</script>
+<script src="app.js"></script>
+</body>
+</html>

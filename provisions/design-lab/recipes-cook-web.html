@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Готовка</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="web-app.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div style="max-width:820px;margin:0 auto;padding:22px 20px 60px">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <a class="btn btn-ghost btn-sm" href="recipes-web.html" style="min-height:44px">← К каталогу</a>
+    <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px;color:var(--text-2)">Шрифт</span><div class="seg" id="font"><button data-f="s" aria-selected="false" aria-label="Мельче">А−</button><button data-f="m" aria-selected="true" aria-label="Обычный">А</button><button data-f="l" aria-selected="false" aria-label="Крупнее">А+</button></div></div>
+    <div class="seg" id="portions"><button data-p="-1">Меньше порций</button><span style="display:grid;place-items:center;padding:0 12px;font-size:14px" id="port">4</span><button data-p="1">Больше порций</button></div>
+  </div>
+  <h1 style="margin-top:22px">Суп борщ походный</h1>
+  <div class="head-sub">СУПЫ · 40 мин · на <span id="port2">4</span> человека</div>
+  <div class="kpis">
+    <div class="kpi"><span>Продуктов</span><b>4</b></div>
+    <div class="kpi"><span>Ккал на приём</span><b>812</b></div>
+    <div class="kpi"><span>Вес</span><b>1 250 г</b></div>
+  </div>
+  <div class="panel" style="margin-top:18px">
+    <div class="panel-head"><div class="panel-title">Состав</div><div class="panel-sub">порции: <span id="port3">4</span></div></div>
+    <div id="ings"></div>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <div class="panel-head"><div class="panel-title">Как готовить</div></div>
+    <div id="steps"></div>
+  </div>
+</div>
+<script>
+var P=4, BASE=[["Свёкла",350],["Капуста",200],["Картофель",300],["Тушёнка",400]];
+var STEPS=["Подготовить продукты и налить воду.","Обжарить лук и морковь.","Заложить овощи, варить 15 минут.","Добавить тушёнку и специи, варить ещё 10 минут.","Дать настояться под крышкой 5 минут."];
+function $(id){return document.getElementById(id);}
+function render(){
+ var k=P/4;
+ $("port").textContent=P; $("port2").textContent=P; $("port3").textContent=P;
+ $("ings").innerHTML=BASE.map(function(x){return "<div class='kv'><span>"+x[0]+"</span><b>"+Math.round(x[1]*k)+" г</b></div>";}).join("");
+ $("steps").innerHTML=STEPS.map(function(s,i){return "<div class='rowitem' style='grid-template-columns:30px 1fr;padding:12px 16px'><span class='badge'>"+(i+1)+"</span><span style='font-size:15px;line-height:1.5'>"+s+"</span></div>";}).join("");
+}
+$("portions").addEventListener("click",function(ev){var b=ev.target.closest("[data-p]");if(!b)return;P=Math.max(1,Math.min(20,P+Number(b.getAttribute("data-p"))));render();});
+$("font").addEventListener("click",function(ev){
+ var b=ev.target.closest("[data-f]");if(!b)return;
+ Array.prototype.forEach.call(this.children,function(x){x.setAttribute("aria-selected",String(x===b));});
+ var size=b.getAttribute("data-f")==="l"?"17px":b.getAttribute("data-f")==="s"?"13px":"15px";
+ $("steps").style.fontSize=size;
+});
+render();
+</script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -7,13 +7,15 @@
 <link rel="stylesheet" href="proj-tokens.css">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="atmosphere.css">
 <link rel="stylesheet" href="kit.css">
 <style>
 .phone{position:relative;overflow-x:hidden}
 .phone--trip{background:linear-gradient(180deg,rgba(43,74,111,.75) 0px,rgba(51,70,94,.35) 110px,rgba(29,51,38,.12) 210px,transparent 320px),var(--bg-0)}
 body.no-scroll{overflow:hidden!important;height:100%}
 .view{padding-bottom:200px}
-.topbar{position:sticky;top:0;z-index:30;border-bottom:1px solid var(--line);padding-top:calc(26px + env(safe-area-inset-top,0px));overflow:hidden;background:#2B4A6F}
+.topbar{position:sticky;top:0;z-index:30;border-bottom:1px solid var(--line);padding-top:calc(8px + max(48px, env(safe-area-inset-top,0px)));overflow:hidden;background:#2B4A6F}
 .topbar .art{position:absolute;inset:0;width:100%;height:100%;display:block}
 .art-fade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,20,27,.10) 0%,rgba(11,20,27,.35) 62%,rgba(11,20,27,.78) 100%)}
 .topbar-row{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:6px 8px;gap:8px}
@@ -40,7 +42,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .meal-type{flex:0 0 64px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--text-3);padding-top:2px}
 .meal-body{flex:1;min-width:0}
 .meal-name{font-size:14px;font-weight:600;line-height:1.3}
-.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;background:var(--accent2-quiet);color:var(--accent2);margin-left:6px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 7px;border-radius:8px;background:var(--accent2-quiet);color:var(--accent2);margin-left:6px}
 .amt-btn{display:inline-flex;align-items:center;justify-content:center;min-width:56px;min-height:32px;padding:0 8px;border:1px dashed transparent;border-radius:8px;background:transparent;color:var(--text-2);font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap}
 .amt-btn:hover{border-color:var(--line-strong);color:var(--text-1);background:var(--bg-2)}
 .row-item .qty-inline .qty-input{height:32px;font-size:13px}
@@ -72,7 +74,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .manual-screen-name{flex:1;min-width:0;font-size:14px;font-weight:600}
 .manual-screen-meta{font-size:12px;color:var(--text-2);margin-top:2px}
 .manual-screen-val{font-size:13px;color:var(--text-2);white-space:nowrap}
-.grp-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px 6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);background:var(--bg-2);border-top:1px solid var(--line)}
+.grp-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);background:var(--bg-2);border-top:1px solid var(--line)}
 .grp-h:first-child{border-top:0}
 .meal-del{width:44px;height:44px;min-width:44px;margin:0 -12px 0 0;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--text-3);cursor:pointer;opacity:.55}
 .meal-del:hover,.meal-del:focus-visible{opacity:1;color:var(--danger);background:var(--danger-soft)}
@@ -81,8 +83,8 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .add-row{display:flex;align-items:center;justify-content:center;gap:7px;width:calc(100% - 24px);margin:8px 12px 12px;min-height:46px;border:1px dashed var(--line-strong);border-radius:12px;background:transparent;color:var(--text-2);font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}
 .add-row:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-quiet)}
 .manual-block{border-top:1px solid var(--line);background:color-mix(in srgb, var(--accent2) 7%, transparent);padding:10px 16px 0}
-.manual-h{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);margin-bottom:6px}
-.manual-cnt{padding:1px 6px;border-radius:999px;background:var(--bg-3);color:var(--text-2);font-size:11px}
+.manual-h{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);margin-bottom:6px}
+.manual-cnt{padding:1px 6px;border-radius:999px;background:var(--bg-3);color:var(--text-2);font-size:12px}
 .manual-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;margin:0;border-top:1px solid var(--line)}
 .manual-row:first-of-type{border-top:0}
 .manual-block .manual-row:last-child{padding-bottom:10px}
@@ -115,7 +117,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .cat-left{display:flex;align-items:center;gap:6px;min-width:0}
 .cat-trigger{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--line-strong);background:transparent;color:var(--text-1);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
 .cat-trigger:hover{border-color:var(--accent);color:var(--accent)}
-.cat-cnt{padding:1px 6px;border-radius:999px;background:var(--bg-2);color:var(--text-2);font-size:11px;font-weight:700}
+.cat-cnt{padding:1px 6px;border-radius:999px;background:var(--bg-2);color:var(--text-2);font-size:12px;font-weight:700}
 .list-counter{font-size:12px;color:var(--text-3)}
 .fav-toggle{width:36px;height:36px;min-width:36px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--line-strong);background:transparent;color:var(--text-3);cursor:pointer}
 .fav-toggle:hover{border-color:var(--accent);color:var(--accent)}
@@ -203,7 +205,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .qty-inline>span{font-size:12px;color:var(--text-3);padding-right:8px}
 .qty-none{color:var(--text-3);font-size:13px}
 .comp-acts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
-.badge-s{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid var(--line);background:var(--bg-2);color:var(--text-2);white-space:nowrap}
+.badge-s{display:inline-block;font-size:12px;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid var(--line);background:var(--bg-2);color:var(--text-2);white-space:nowrap}
 .badge-s.scaled{color:var(--accent);border-color:var(--accent)}
 .badge-s.excluded{color:var(--danger);border-color:var(--danger)}
 .badge-s.sub{color:var(--accent2);border-color:var(--accent2)}
@@ -215,15 +217,18 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .save-state.dirty{color:var(--warning)}
 .dirty-dot{color:var(--warning);font-size:12px;vertical-align:2px}
 .rec-section{padding:0 16px 12px}
-.rec-h{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);margin:14px 0 8px}
+.rec-h{font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);margin:14px 0 8px}
 .rec-ing{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
 .rec-ing:first-of-type{border-top:0}
 .rec-amt{color:var(--text-2);white-space:nowrap;font-variant-numeric:tabular-nums}
 .rec-step{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.45}
 .rec-step:first-of-type{border-top:0}
-.rec-num{flex:0 0 20px;height:20px;border-radius:50%;background:var(--accent-quiet);color:var(--accent);font-size:11px;font-weight:700;display:grid;place-items:center;margin-top:1px}
+.rec-num{flex:0 0 20px;height:20px;border-radius:50%;background:var(--accent-quiet);color:var(--accent);font-size:12px;font-weight:700;display:grid;place-items:center;margin-top:1px}
 .tripblock .day{background:transparent;border-bottom:1px solid var(--line)}
 </style>
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
 </head>
 <body>
 <div id="toasts" style="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:999;display:flex;flex-direction:column;gap:8px;width:340px"></div>
@@ -245,7 +250,9 @@ body.no-scroll{overflow:hidden!important;height:100%}
     </div>
   </div>
   <div class="menu" id="kebab">
-    <button data-act="report">Отчёт по походу</button>
+    <button data-act="edit">Редактировать поход</button>
+  <button data-act="del-trip">Удалить поход</button>
+  <button data-act="report">Отчёт по походу</button>
     <button data-act="share">Поделиться итогом</button>
     <button data-act="print">Печать / PDF</button>
     <button data-act="manual">Добавленные позиции</button>
@@ -253,13 +260,14 @@ body.no-scroll{overflow:hidden!important;height:100%}
   </div>
   <div class="view" id="v-menu"></div>
   <div class="view" id="v-sostav" hidden>
+    <div class="toolrow"><button class="btn btn-primary btn-sm" data-act="add-product">Добавить продукт</button><span style="flex:1"></span></div>
     <div class="searchbar"><div class="search-wrap"><input class="inp" id="q-sostav" placeholder="Найти блюдо в походе…"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div></div>
     <div id="sostav-list"></div>
   </div>
   <div class="view" id="v-shop" hidden>
     <div class="searchbar"><div class="search-wrap"><input class="inp" id="q-shop" placeholder="Найти продукт…"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div></div>
     <div class="page-hint" id="hint-shop">Чек-лист для закупки. Отмечайте, что взяли — отмеченное меркнет. Количество можно поправить, нажав на него.</div>
-    <div class="tools"><span class="list-counter" id="shop-progress"></span><span style="flex:1"></span><button class="btn btn-soft btn-sm" id="btn-checkall">Отметить всё купленным</button></div>
+    <div class="tools"><button class="btn btn-ghost btn-sm" id="btn-onlyleft">Осталось</button><button class="btn btn-soft btn-sm" id="btn-checkall">Отметить всё купленным</button><button class="btn btn-primary btn-sm" data-act="add-product">Добавить продукт</button><span style="flex:1"></span><span class="list-counter" id="shop-progress"></span></div>
     <div id="shop-list"></div>
   </div>
   <div class="view" id="v-checks" hidden>
@@ -290,15 +298,17 @@ body.no-scroll{overflow:hidden!important;height:100%}
     <div id="manual-list"></div>
     <div class="tools"><button class="btn btn-soft btn-sm" id="manual-add">+ Добавить продукт</button></div>
   </div>
-  <div class="view" id="v-ready" hidden>
-    <div id="ready-body"></div>
+  <div class="view" id="v-ready" hidden style="position:relative">
+    <div class="stage-ready-art" aria-hidden="true" style="background-image:url('assets/camp-ready.webp')"></div>
+    <div class="stage-ready-veil" aria-hidden="true"></div>
+    <div class="stage-ready-in" id="ready-body"></div>
   </div>
   <div class="dock" id="dock">
     <b data-stage="menu" data-cur="1"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Меню</b>
     <b data-stage="sostav"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>Состав</b>
     <b data-stage="shop"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M3 4h2l2.6 11h11L21 7H6"/></svg>Магазин</b>
     <b data-stage="checks"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3h14v18l-7-4-7 4z"/><path d="M9 8h6M9 12h6"/></svg>Чеки</b>
-    <b data-stage="ready"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 21V4M4 4h13l-2 4 2 4H4"/></svg>Готов</b>
+    <b data-stage="ready"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 21V4M4 4h13l-2 4 2 4H4"/></svg>Итог</b>
   </div>
 </div>
 <div class="pop" id="pop-people" style="position:absolute;z-index:110;right:12px;background:var(--bg-1);border:1px solid var(--line-strong);border-radius:14px;box-shadow:var(--shadow-1);padding:12px;min-width:236px;display:none">
@@ -338,10 +348,20 @@ body.no-scroll{overflow:hidden!important;height:100%}
   </div>
   <div class="modal-foot" style="gap:8px"><button class="btn btn-soft" data-close style="flex:1">Отмена</button><button class="btn btn-primary" id="m-add" disabled style="flex:1">Добавить</button></div>
 </div></div>
+<div class="overlay" id="ov-conflict"><div class="modal" role="dialog" aria-modal="true" style="max-width:380px">
+  <div class="modal-head"><div><div class="modal-title">Поход изменился</div><div class="modal-sub">Кто-то уже сохранил правки</div></div></div>
+  <div class="modal-body"><div style="font-size:14px;color:var(--text-2);line-height:1.55">Ваши изменения не применены, чтобы не затереть чужие.</div>
+    <div class="kv"><span>Ваша версия</span><b id="cf-mine">—</b></div>
+    <div class="kv"><span>На сервере</span><b id="cf-theirs">—</b></div></div>
+  <div class="modal-foot" style="flex-direction:column;gap:8px"><button class="btn btn-primary" id="cf-reload" style="width:100%">Загрузить свежую</button><button class="btn btn-soft" id="cf-overwrite" style="width:100%">Сохранить поверх</button><button class="btn btn-ghost" data-close style="width:100%">Позже</button></div>
+</div></div>
+
 <div class="overlay" id="ov-prod"><div class="modal" role="dialog" aria-modal="true">
   <div class="modal-head" style="align-items:flex-start"><div><div class="modal-title" id="p-title">Добавить продукт</div><div class="m-sub" id="p-sub"></div></div>
   <button class="btn btn-icon btn-sm btn-ghost" data-close>✕</button></div>
   <div class="modal-body" style="gap:8px;padding-bottom:0">
+    <div class="field" style="gap:6px"><label style="font-size:12px;font-weight:600;color:var(--text-2)">Куда добавить</label>
+      <div class="seg" id="p-scope" style="display:grid;grid-template-columns:1fr 1fr"><button data-scope="trip" aria-selected="true">На весь поход</button><button data-scope="day" aria-selected="false">В день</button></div></div>
     <div class="search-wrap"><input class="inp" id="p-rec" placeholder="Найти продукт…" autocomplete="off"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div>
     <div class="cat-row"><div class="cat-left"><button class="cat-trigger" id="p-cat-btn"><span id="p-cat-name">Все категории</span><span class="cat-cnt" id="p-cat-cnt">0</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
       <button class="fav-toggle" id="p-fav" aria-pressed="false" aria-label="Только любимые"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/></svg></button></div>
@@ -462,17 +482,17 @@ var PAGE=60;
 var ORDER=["menu","sostav","shop","checks","ready"];
 var TITLES={menu:"Меню",sostav:"Состав",shop:"Магазин",checks:"Чеки",ready:"Готов"};
 var SHOP=[
- {n:"Овсяные хлопья Геркулес",c:"Крупы",u:"кг",a:1.8,base:1.8,off:false,bought:false,src:"recipes"},
- {n:"Крупа гречневая",c:"Крупы",u:"кг",a:0.9,base:0.9,off:false,bought:false,src:"recipes"},
- {n:"Рис шлифованный",c:"Крупы",u:"кг",a:0.8,base:0.8,off:false,bought:false,src:"recipes"},
- {n:"Тушёнка говяжья",c:"Мясо",u:"кг",a:1.2,base:1.2,off:false,bought:false,src:"recipes"},
- {n:"Молоко сухое",c:"Молочное",u:"кг",a:0.6,base:0.6,off:false,bought:false,src:"recipes"},
- {n:"Сахар-песок",c:"Бакалея",u:"кг",a:0.5,base:0.5,off:false,bought:false,src:"recipes"},
- {n:"Соль",c:"Бакалея",u:"кг",a:0.2,base:0.2,off:false,bought:false,src:"manual"},
- {n:"Вода питьевая",c:"Напитки",u:"л",a:12,base:12,off:false,bought:false,src:"recipes"},
- {n:"Батон нарезной",c:"Хлеб",u:"шт",a:1,base:1,off:false,bought:false,src:"manual"},
- {n:"Газ в баллоне",c:"Хозтовары",u:"шт",a:1,base:1,off:false,bought:false,src:"manual"},
- {n:"Салфетки",c:"Хозтовары",u:"уп",a:2,base:2,off:false,bought:false,src:"manual"}
+ {n:"Овсяные хлопья Геркулес",c:"Крупы",u:"кг",a:1.8,base:1.8,off:false,bought:false,src:"recipes",est:179},
+ {n:"Крупа гречневая",c:"Крупы",u:"кг",a:0.9,base:0.9,off:false,bought:false,src:"recipes",est:92},
+ {n:"Рис шлифованный",c:"Крупы",u:"кг",a:0.8,base:0.8,off:false,bought:false,src:"recipes",est:88},
+ {n:"Тушёнка говяжья",c:"Мясо",u:"кг",a:1.2,base:1.2,off:false,bought:false,src:"recipes",est:180},
+ {n:"Молоко сухое",c:"Молочное",u:"кг",a:0.6,base:0.6,off:false,bought:false,src:"recipes",est:410},
+ {n:"Сахар-песок",c:"Бакалея",u:"кг",a:0.5,base:0.5,off:false,bought:false,src:"recipes",est:70},
+ {n:"Соль",c:"Бакалея",u:"кг",a:0.2,base:0.2,off:false,bought:false,src:"manual",est:22},
+ {n:"Вода питьевая",c:"Напитки",u:"л",a:12,base:12,off:false,bought:false,src:"recipes",est:35},
+ {n:"Батон нарезной",c:"Хлеб",u:"шт",a:1,base:1,off:false,bought:false,src:"manual",est:40},
+ {n:"Газ в баллоне",c:"Хозтовары",u:"шт",a:1,base:1,off:false,bought:false,src:"manual",est:520},
+ {n:"Салфетки",c:"Хозтовары",u:"уп",a:2,base:2,off:false,bought:false,src:"manual",est:65}
 ];
 function groupBy(list,key){
  var path=key.split(".");
@@ -484,7 +504,7 @@ function groupBy(list,key){
   return {cat:k,items:items};
  });
 }
-var S={stage:"menu",okMenu:false,okShop:false,people:[4,4,3,4],pending:null,popDay:0,draft:4,mode:"trip",alpha:false,qtyEdit:null,grand:0,priceMode:"items",
+var S={stage:"menu",okMenu:false,okShop:false,people:[4,4,3,4],pending:null,popDay:0,draft:4,mode:"trip",alpha:false,qtyEdit:null,grand:0,priceMode:"items",onlyLeft:false,rt:"summary",
  manual:[{n:"Соль",amt:0.2,u:"кг",day:"День 1",di:0},{n:"Газ в баллоне",amt:1,u:"шт",day:"День 1",di:0},{n:"Батон нарезной",amt:1,u:"шт",day:"День 2",di:1},{n:"Салфетки",amt:2,u:"уп",day:"Весь поход",di:"trip"}]};
 var M={day:0,type:"Завтрак",cat:"",pick:null,people:4,shown:PAGE};
 var MP={day:0,cat:"",shown:PAGE,idx:-1,amt:1};
@@ -497,14 +517,16 @@ function inShopList(){ return SHOP.filter(function(s){return !s.off;}); }
 function list_all(){ return inShopList(); }
 function totalsNow(){
  var list=inShopList();
- var sum=0, priced=0;
- list.forEach(function(s){ if(s.price>0){ sum+=s.price; priced++; } });
- if(S.priceMode==="grand"&&S.grand>0) return {total:S.grand, priced:list.length, unpriced:0, source:"grand"};
- return {total:sum, priced:priced, unpriced:list.length-priced, source:"items"};
+ var sum=0, priced=0, est=0;
+ list.forEach(function(s){ if(s.price>0){sum+=s.price;priced++;} est+=(s.est||0); });
+ if(S.priceMode==="grand"&&S.grand>0) return {total:S.grand, priced:list.length, unpriced:0, source:"grand", approx:false};
+ if(priced>0) return {total:sum, priced:priced, unpriced:list.length-priced, source:"items", approx:false};
+ return {total:est, priced:0, unpriced:list.length, source:"estimate", approx:true, est:est};
 }
 function $(id){return document.getElementById(id);}
-function money(v){return v.toLocaleString("ru-RU")+" ₽";}
+function money(v,approx){return (approx?"≈ ":"")+v.toLocaleString("ru-RU")+" ₽";}
 function toast(kind,text){ if(window.PVL&&PVL.pushToast){PVL.pushToast(kind,text);return;} var h=$("toasts"); var d=document.createElement("div"); d.className="toast toast-"+kind; d.textContent=text; h.appendChild(d); setTimeout(function(){d.remove();},3500); }
+function pluralRu(n,a,b,c){ var m=Math.abs(n)%100, d=m%10; if(m>10&&m<20) return c; if(d>1&&d<5) return b; if(d===1) return a; return c; }
 function catLabel(c){ return c?c.charAt(0)+c.slice(1).toLowerCase():"Все категории"; }
 function syncScrollLock(){ var any=Array.prototype.some.call(document.querySelectorAll(".overlay"),function(o){return o.classList.contains("is-open");}); document.body.classList.toggle("no-scroll",any); }
 
@@ -518,11 +540,12 @@ function renderMenu(){
     "<svg width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M18 6L6 18M6 6l12 12'/></svg></button>"+
     "</div>";
   }).join("");
-  return "<section class='dayblock'><div class='day'><div class='day-meta'><span class='day-num'>"+(di+1)+"</span><div><div class='day-name'>"+d.label+"</div><div class='day-date'>"+d.date+"</div></div></div>"+
+  return "<section class='dayblock'><div class='card-label day-label'>День "+(di+1)+" · "+d.date+"<span class='day-label-cnt'>"+d.meals.length+" "+pluralRu(d.meals.length,"блюдо","блюда","блюд")+"</span></div><div class='day'><div class='day-meta'>"
    "<div class='day-tools'><button class='chip-btn' data-people='"+di+"'><svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/></svg>"+S.people[di]+" чел</button>"+
    "<button class='icon-btn' data-addday='"+di+"' aria-label='Добавить'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg></button></div></div>"+
    meals+manualFor(di)+
-   "<button class='add-row' data-addmeal='"+di+"'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg>Добавить блюдо</button></section>";
+   "<div class='day-add' style='display:flex;gap:8px'><button class='add-row' data-addmeal='"+di+"'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg>Добавить блюдо</button>"+
+   "<button class='add-row' data-addprodd='"+di+"'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg>Добавить продукт</button></div></section>";
  }).join("")+manualTrip();
 }
 function manualFor(di){
@@ -574,12 +597,14 @@ function renderSostav(){
 function renderShop(){
  var q=($("q-shop").value||"").toLowerCase();
  var list=SHOP.map(function(s,i){return {s:s,i:i};}).filter(function(x){return !x.s.off;});
+ if(S.onlyLeft) list=list.filter(function(x){return !x.s.bought;});
  if(q)list=list.filter(function(x){return x.s.n.toLowerCase().indexOf(q)>=0;});
  if(S.alpha)list.sort(function(a,b){return a.s.n.localeCompare(b.s.n,"ru");});
  var inShop=SHOP.filter(function(s){return !s.off;});
  var bought=inShop.filter(function(s){return s.bought;}).length;
  var allBought=inShop.length>0&&bought===inShop.length;
  $("btn-checkall").textContent=allBought?"Снять все отметки":"Отметить всё купленным";
+ var ob=$("btn-onlyleft"); if(ob){ ob.textContent="Осталось "+inShop.filter(function(s){return !s.bought;}).length; ob.className="btn btn-sm "+(S.onlyLeft?"btn-primary":"btn-ghost"); }
  $("shop-progress").textContent=bought+" из "+inShop.length+" куплено";
  $("shop-list").innerHTML=list.length?groupBy(list,"s.c").map(function(g){
   if(!g.items.length) return "";
@@ -637,11 +662,24 @@ function updateChecks(){
  var useGrand=t.source==="grand";
  var sum=t.total,filled=t.priced;
  var total=t.total;
- $("checks-total").textContent=(useGrand||filled)?money(total):"нет данных";
- $("checks-left").textContent=useGrand?"Введена общая сумма чека":(locked?"Чеки закрыты до конца закупки":(ins.length&&filled===ins.length?"Все стоимости введены":"Осталось ввести: "+(ins.length-filled)+" из "+ins.length));
- var ft=$("final-total"); if(ft) ft.textContent=(useGrand||filled)?money(total):"нет данных";
+ $("checks-total").textContent=(t.approx||useGrand||filled)?money(total,t.approx):"нет данных";
+ $("checks-left").textContent=t.approx?"Цены пока примерные — введите суммы чеков":(useGrand?"Введена общая сумма чека":(locked?"Чеки закрыты до конца закупки":(ins.length&&filled===ins.length?"Все стоимости введены":"Осталось ввести: "+(ins.length-filled)+" из "+ins.length)));
+ var ft=$("final-total"); if(ft) ft.textContent=(t.approx||useGrand||filled)?money(total,t.approx):"нет данных";
 
  S.fact=total>0?total:null;
+}
+/* Конфликт версий: два участника правят один поход. */
+var VER_KEY="pv-trip-ladoga-version";
+var PENDING_SAVE=null;
+function currentVersion(){ return Number(localStorage.getItem(VER_KEY)||1); }
+function bumpVersion(){ try{ localStorage.setItem(VER_KEY, String(currentVersion()+1)); }catch(e){} }
+function conflictNow(){ return S.version!==currentVersion(); }
+S.version=currentVersion();
+function showConflict(retry){
+ PENDING_SAVE=retry||null;
+ $("cf-mine").textContent="№"+S.version;
+ $("cf-theirs").textContent="№"+currentVersion();
+ $("ov-conflict").classList.add("is-open");
 }
 function renderReady(){
  var days=DAYS.length;
@@ -651,13 +689,13 @@ function renderReady(){
  var bought=inShop.filter(function(s){return s.bought;}).length;
  var t=totalsNow();
  var fact=t.total;
- var factTxt=fact>0?money(fact):"нет данных";
- var perHead=fact>0?money(Math.round(fact/people)):"—";
+ var factTxt=fact>0?money(fact,t.approx):"нет данных";
+ var perHead=fact>0?money(Math.round(fact/people),t.approx):"—";
  var unpriced=inShop.filter(function(x){return !(x.price>0);}).length;
  var summary="<div class='ready-block'><div class='ready-kv' style='border-top:0'><span>Даты</span><b>"+DAYS[0].date+" — "+DAYS[DAYS.length-1].date+"</b></div>"+
   "<div class='ready-kv'><span>Участники</span><b>"+people+" чел</b></div>"+
   "<div class='ready-kv'><span>Дней · блюд</span><b>"+days+" · "+meals+"</b></div>"+
-  "<div class='ready-kv'><span>Закупка (факт)</span><b>"+factTxt+"</b></div>"+
+  "<div class='ready-kv'><span>"+(t.approx?"Закупка (примерно)":"Закупка (факт)")+"</span><b>"+factTxt+"</b></div>"+
   "<div class='ready-kv'><span>На человека</span><b>"+perHead+"</b></div>"+
   "<div class='ready-kv'><span>Куплено позиций</span><b>"+bought+" из "+inShop.length+"</b></div>"+
   (unpriced&&t.source!=="grand"?"<div class='ready-kv'><span>Без цены</span><b>"+unpriced+"</b></div>":"")+
@@ -676,7 +714,15 @@ function renderReady(){
   }).join("")+
   (t.source==="grand"?"<div class='ready-row' style='background:var(--bg-2)'><b>Сумма чека целиком</b><b>"+money(t.total)+"</b></div>":"")+
   "</div>";
- $("ready-body").innerHTML=summary+actions+menu+shop;
+ var names=["Вы","Аня","Марк","Ира"].slice(0,Math.max(1,people));
+ var share=fact?Math.round(fact/people):0;
+ var shares="<div class='ready-block'><div class='ready-h'><span>Кто сколько должен</span><span class='ready-sub'>поровну"+(t.approx?" · примерно":"")+"</span></div>"+
+  "<div class='ready-kv' style='border-top:0'><span>Итого на всех</span><b>"+(fact?money(fact,t.approx):"нет данных")+"</b></div>"+
+  "<div class='ready-kv'><span>С каждого</span><b>"+(share?money(share,t.approx):"—")+"</b></div>"+
+  names.map(function(nm){ return "<div class='ready-row'><span>"+nm+"</span><span class='ready-sub'>"+(share?money(share,t.approx):"—")+"</span></div>"; }).join("")+"</div>";
+ var tabs="<div class='seg' id='rtabs' style='margin-bottom:12px'><button data-r2='summary' aria-selected='"+(S.rt==="summary")+"'>Итог</button><button data-r2='menu' aria-selected='"+(S.rt==="menu")+"'>Меню</button><button data-r2='shop' aria-selected='"+(S.rt==="shop")+"'>Закупка</button><button data-r2='shares' aria-selected='"+(S.rt==="shares")+"'>Кто сколько</button></div>";
+ var body = S.rt==="menu"?menu : S.rt==="shop"?shop : S.rt==="shares"?shares : summary+actions;
+ $("ready-body").innerHTML=tabs+body;
 }
 function renderManualScreen(){
  var q=($("q-manual").value||"").toLowerCase();
@@ -861,6 +907,12 @@ function openProd(day){
  $("p-rec").value=""; $("p-fav").setAttribute("aria-pressed","false");
  var lbl=(day==="trip")?"Весь поход":DAYS[day].label;
  $("p-sub").textContent=lbl+" · на "+S.people[day==="trip"?0:day]+" человек";
+ var sc=$("p-scope");
+ if(sc){ Array.prototype.forEach.call(sc.children,function(b){
+   var v=b.getAttribute("data-scope"), isDay=(v==="day");
+   b.textContent = isDay ? ("В день "+(day==="trip"?(MP.dayIdx||0)+1:Number(day)+1)) : "На весь поход";
+   b.setAttribute("aria-selected", String(isDay ? day!=="trip" : day==="trip"));
+ }); }
  $("p-amt").value=""; $("p-hint").textContent="";
  renderPickP(); $("ov-prod").classList.add("is-open"); syncScrollLock();
  setTimeout(function(){ $("p-rec").focus(); },80);
@@ -906,8 +958,21 @@ document.addEventListener("click",function(ev){
  if($("btn-more").contains(t)){ $("kebab").classList.toggle("open"); return; }
  if(!t.closest("#kebab")&&!$("btn-more").contains(t)) $("kebab").classList.remove("open");
 
+ if(t.closest("#cf-reload")){ $("ov-conflict").classList.remove("is-open"); window.location.reload(); return; }
+ if(t.closest("#cf-overwrite")){ S.version=currentVersion(); $("ov-conflict").classList.remove("is-open"); var again=PENDING_SAVE; PENDING_SAVE=null; if(again) again(); return; }
  var ppl=t.closest("[data-people]");
  if(ppl){ S.popDay=Number(ppl.getAttribute("data-people")); S.draft=S.people[S.popDay]; $("pp-day").textContent=DAYS[S.popDay].label; $("pp-val").textContent=S.draft; placePop(ppl,"pop-people"); return; }
+ var sc2=t.closest("[data-scope]");
+ if(sc2){
+  var scope2=$("p-scope"); if(!scope2) return;
+  Array.prototype.forEach.call(scope2.children,function(b){ b.setAttribute("aria-selected",String(b===sc2)); });
+  var toDay=sc2.getAttribute("data-scope")==="day";
+  MP.day = toDay ? (MP.dayIdx||0) : "trip";
+  $("p-sub").textContent=(toDay?("В день "+((MP.dayIdx||0)+1)):"На весь поход")+" · на "+S.people[toDay?(MP.dayIdx||0):0]+" человек";
+  return;
+ }
+ var apd2=t.closest("[data-addprodd]");
+ if(apd2){ openProd(Number(apd2.getAttribute("data-addprodd"))); return; }
  var addd=t.closest("[data-addday]");
  if(addd){ S.popDay=Number(addd.getAttribute("data-addday")); placePop(addd,"pop-add"); return; }
  if(!t.closest("#pop-people")){ $("pop-people").classList.remove("open"); $("pop-people").style.display="none"; }
@@ -932,11 +997,13 @@ document.addEventListener("click",function(ev){
   if(a==="add-meal") openMeal(S.popDay);
   else if(a==="add-product") openProd(S.popDay);
   else if(a==="add-product-trip") openProd("trip");
-  else if(a==="report") toast("success","Отчёт по походу");
+  else if(a==="edit") toast("success","Открывается редактирование похода");
+  else if(a==="del-trip") toast("success","Удалить поход — с подтверждением");
+  else if(a==="report") window.location.href="print-web.html";
   else if(a==="share") toast("success","Итог скопирован");
-  else if(a==="print") toast("success","Печать / PDF");
+  else if(a==="print") window.location.href="print-web.html";
   else if(a==="manual"){ showManual(); }
-  else if(a==="trips") toast("success","К списку походов");
+  else if(a==="trips") window.location.href="m-trips.html";
   return;
  }
  if(t.closest("[data-close]")||t.classList.contains("overlay")){
@@ -947,7 +1014,10 @@ document.addEventListener("click",function(ev){
 <script>
 $("pp-min").addEventListener("click",function(){ S.draft=Math.max(1,S.draft-1); $("pp-val").textContent=S.draft; });
 $("pp-plus").addEventListener("click",function(){ S.draft=Math.min(20,S.draft+1); $("pp-val").textContent=S.draft; });
-$("pp-save").addEventListener("click",function(){ S.people[S.popDay]=S.draft; $("pop-people").classList.remove("open"); $("pop-people").style.display="none"; renderMenu(); toast("success",DAYS[S.popDay].label+": "+S.draft+" чел"); });
+$("pp-save").addEventListener("click",function(){
+ if(conflictNow()){ showConflict(null); return; }
+ bumpVersion(); S.version=currentVersion();
+ S.people[S.popDay]=S.draft; $("pop-people").classList.remove("open"); $("pop-people").style.display="none"; renderMenu(); toast("success",DAYS[S.popDay].label+": "+S.draft+" чел"); });
 $("pp-cancel").addEventListener("click",function(){ $("pop-people").classList.remove("open"); $("pop-people").style.display="none"; });
 
 $("comp-body").addEventListener("input",function(ev){
@@ -963,7 +1033,9 @@ $("comp-body").addEventListener("click",function(ev){
  var sb=t.closest("[data-csubst]"); if(sb){ openPicker("subst",Number(sb.getAttribute("data-csubst"))); return; }
 });
 $("comp-reset").addEventListener("click",function(){ CR.rows=compData(CR.dish); CR.dirty=false; renderComp(); toast("success","Изменения сброшены"); });
-$("comp-save").addEventListener("click",function(){ CR.dirty=false; $("ov-comp").classList.remove("is-open"); syncScrollLock(); toast("success","Состав сохранён"); });
+$("comp-save").addEventListener("click",function(){
+ if(conflictNow()){ showConflict(null); return; }
+ bumpVersion(); S.version=currentVersion(); CR.dirty=false; $("ov-comp").classList.remove("is-open"); syncScrollLock(); toast("success","Состав сохранён"); });
 
 $("pk-q").addEventListener("input",pkRender);
 $("pk-list").addEventListener("click",function(ev){ var b=ev.target.closest("[data-pk]"); if(!b)return; pkPick(Number(b.getAttribute("data-pk"))); });
@@ -1042,6 +1114,7 @@ $("sostav-list").addEventListener("input",function(ev){
  if(isNaN(v)||v<0)return;
  SHOP[i].amt=v; renderSostav(); renderShop(); renderChecks();
 });
+$("btn-onlyleft").addEventListener("click",function(){ S.onlyLeft=!S.onlyLeft; renderShop(); });
 $("btn-checkall").addEventListener("click",function(){
  var inShop=SHOP.filter(function(s){return !s.off;});
  var anyLeft=inShop.some(function(s){return !s.bought;});
@@ -1156,10 +1229,14 @@ document.addEventListener("click",function(ev){
  if(t.closest("#btn-share")){ toast("success","Текст итога скопирован — вставьте в мессенджер"); }
  if(t.closest("#btn-print")){ toast("success","Открывается PDF-отчёт похода (текущая страница печати)"); }
 });
-$("btn-back").addEventListener("click",function(){toast("success","К списку походов");});
+$("btn-back").addEventListener("click",function(){window.location.href="m-trips.html";});
 
 $("dock").addEventListener("click",function(ev){ var b=ev.target.closest("[data-stage]"); if(!b)return; var cur=ORDER.indexOf(S.stage), tgt=ORDER.indexOf(b.getAttribute("data-stage")); if(tgt>cur)tryAdvance(); else setStage(b.getAttribute("data-stage")); });
 $("cf-ok").addEventListener("click",function(){ if(S.stage==="menu"){S.okMenu=true;toast("success","Меню утверждено");} if(S.stage==="sostav"){S.okShop=true;toast("success","Состав утверждён");} $("ov-confirm").classList.remove("is-open"); syncScrollLock(); if(S.pending)setStage(S.pending); });
+$("ready-body").addEventListener("click",function(ev){
+ var b=ev.target.closest("[data-r2]"); if(!b)return;
+ S.rt=b.getAttribute("data-r2"); renderReady();
+});
 $("q-manual").addEventListener("input",renderManualScreen);
 $("manual-add").addEventListener("click",function(){ openProd("trip"); });
 $("v-manual").addEventListener("click",function(ev){
@@ -1167,5 +1244,6 @@ $("v-manual").addEventListener("click",function(ev){
 });
 </script>
 </script>
+<script src="app.js"></script>
 </body>
 </html>

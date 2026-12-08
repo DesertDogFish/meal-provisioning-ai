@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Блюда</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="mobile-app.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="phone">
+  <div class="topbar"><a class="icon-btn" href="m-trips.html" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><h1>Блюда</h1><button class="icon-btn primary" id="new" aria-label="Новое блюдо"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <div class="searchbar"><div class="search-wrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input class="inp" id="q" placeholder="Найти блюдо…"></div></div>
+  <div style="padding:6px 12px 10px"><div class="seg" id="cats"></div></div>
+  <div class="view" id="list" style="padding-top:0"></div>
+  <div class="dock">
+    <a href="m-trips.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Походы</b></a>
+    <a href="m-recipes.html"><b data-cur="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Блюда</b></a>
+    <a href="m-products.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M3 4h2l2.6 11h11L21 7H6"/></svg>Продукты</b></a>
+    <a href="m-more.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>Ещё</b></a>
+  </div>
+</div>
+
+<div class="overlay" id="ov-sheet"><div class="sheet">
+  <div class="sheet-h"><div><div class="sheet-title" id="sh-title">Блюдо</div><div class="sheet-sub" id="sh-sub"></div></div><button class="icon-btn" data-close>✕</button></div>
+  <div class="sheet-b" id="sh-body" style="padding:0"></div>
+  <div class="sheet-f"><button class="btn btn-soft" data-close style="flex:1">Закрыть</button><button class="btn btn-ghost" id="sh-cook" style="flex:1">Готовить</button><button class="btn btn-primary" id="sh-add" style="flex:1">В поход</button></div>
+</div></div>
+
+<div class="overlay" id="ov-add"><div class="sheet">
+  <div class="sheet-h"><div><div class="sheet-title">Добавить в поход</div><div class="sheet-sub" id="ad-sub"></div></div><button class="icon-btn" data-close>✕</button></div>
+  <div class="sheet-b">
+    <div class="field"><label>День</label><div class="seg" id="ad-day"></div></div>
+    <div class="field"><label>Приём</label><div class="seg" id="ad-meal"></div></div>
+  </div>
+  <div class="sheet-f"><button class="btn btn-soft" data-close style="flex:1">Отмена</button><button class="btn btn-primary" id="ad-ok" style="flex:1">Добавить</button></div>
+</div></div>
+
+<div class="overlay" id="ov-edit"><div class="sheet">
+  <div class="sheet-h"><div><div class="sheet-title">Новое блюдо</div><div class="sheet-sub">Название и категория</div></div><button class="icon-btn" data-close>✕</button></div>
+  <div class="sheet-b">
+    <div class="field"><label for="e-name">Название</label><input id="e-name" placeholder="Например, Плов походный"></div>
+    <div class="field"><label>Категория</label><div class="seg" id="e-cat"></div></div>
+    <div class="field"><label for="e-time">Время, мин</label><input id="e-time" type="number" min="0" value="20"></div>
+  </div>
+  <div class="sheet-f"><button class="btn btn-soft" data-close style="flex:1">Отмена</button><button class="btn btn-primary" id="e-save" style="flex:1">Сохранить</button></div>
+</div></div>
+
+<script>
+var CATS=["КАШИ","СУПЫ","ВТОРОЕ","ВЫПЕЧКА","ПЕРЕКУСЫ"];
+var LIST=[
+ {n:"Овсянка с сухофруктами",c:"КАШИ",t:10,ings:[["Овсяные хлопья",320],["Молоко сухое",120],["Сахар",60],["Курага",100]]},
+ {n:"Манная каша с джемом",c:"КАШИ",t:12,ings:[["Манка",250],["Молоко сухое",100],["Джем",80]]},
+ {n:"Суп борщ походный",c:"СУПЫ",t:40,ings:[["Свёкла",350],["Капуста",200],["Картофель",300],["Тушёнка",400]]},
+ {n:"Суп гороховый с копчёностями",c:"СУПЫ",t:45,ings:[["Горох",250],["Копчёности",300]]},
+ {n:"Гречка с тушёнкой",c:"ВТОРОЕ",t:25,ings:[["Гречка",300],["Тушёнка",400],["Лук",80]]},
+ {n:"Рис с курицей",c:"ВТОРОЕ",t:30,ings:[["Рис",300],["Курица",500],["Морковь",100]]},
+ {n:"Макароны с тушёнкой",c:"ВТОРОЕ",t:20,ings:[["Макароны",350],["Тушёнка",400]]},
+ {n:"Гренки с яйцом и сыром",c:"ВЫПЕЧКА",t:10,ings:[["Хлеб",300],["Яйца",4],["Сыр",150]]},
+ {n:"Орехи и сухофрукты",c:"ПЕРЕКУСЫ",t:0,ings:[["Орехи",200],["Сухофрукты",200]]}
+];
+var DAYS=["День 1 · 1 мая","День 2 · 2 мая","День 3 · 3 мая","День 4 · 4 мая"];
+var MEALS=["Завтрак","Обед","Ужин","Перекус"];
+var C="", CUR=null, ADD={d:DAYS[0],m:"Завтрак"}, ECAT="ВТОРОЕ";
+function $(i){return document.getElementById(i);}
+function toast(x){var d=document.createElement("div");d.textContent=x;d.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:100px;padding:10px 16px;border-radius:10px;background:var(--bg-1);border:1px solid var(--line-strong);font-size:14px;z-index:300";document.body.appendChild(d);setTimeout(function(){d.remove();},2400);}
+function renderCats(){ $("cats").innerHTML="<button data-c='' aria-selected='"+(C==="")+"'>Все</button>"+CATS.map(function(c){return "<button data-c='"+c+"' aria-selected='"+(C===c)+"'>"+c.toLowerCase()+"</button>";}).join(""); }
+function render(){
+ var q=($("q").value||"").toLowerCase();
+ var list=LIST.filter(function(r){ if(C&&r.c!==C)return false; if(q&&r.n.toLowerCase().indexOf(q)<0)return false; return true; });
+ $("list").innerHTML=list.length?"<div class='card'>"+list.map(function(r,i){
+  return "<button class='row' data-open='"+r.n+"' style='width:100%;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;font-family:inherit;color:inherit;cursor:pointer'><div class='row-name'>"+r.n+"<div class='row-meta'>"+r.c.toLowerCase()+(r.t?" · "+r.t+" мин":" · без готовки")+" · "+r.ings.length+" продуктов</div></div><span class='row-val'>›</span></button>";
+ }).join("")+"</div>":"<div class='empty'>Ничего не найдено. Создайте блюдо кнопкой «＋».</div>";
+}
+$("q").addEventListener("input",render);
+$("cats").addEventListener("click",function(e){var b=e.target.closest("[data-c]");if(!b)return;C=b.getAttribute("data-c");renderCats();render();});
+function openSheet(name){
+ var r=LIST.filter(function(x){return x.n===name;})[0]; if(!r)return; CUR=r;
+ $("sh-title").textContent=r.n;
+ $("sh-sub").textContent=r.c.toLowerCase()+" · "+(r.t?r.t+" мин":"без готовки");
+ $("sh-body").innerHTML="<div style='padding:14px 16px'><div class='grp' style='border:0;background:transparent;padding:0 0 8px'>Состав</div>"+
+  r.ings.map(function(x){return "<div style='display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)'><span>"+x[0]+"</span><b>"+x[1]+" г</b></div>";}).join("")+
+  "<div class='grp' style='border:0;background:transparent;padding:14px 0 8px'>Как готовить</div>"+
+  ["Подготовить продукты.","Вскипятить воду.","Заложить и варить до готовности.","Дать настояться."].map(function(s,i){
+   return "<div style='display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)'><span class='badge'>"+(i+1)+"</span><span style='font-size:14px;line-height:1.5'>"+s+"</span></div>";}).join("")+"</div>";
+ $("ov-sheet").classList.add("is-open");
+}
+function openAdd(){
+ $("ad-sub").textContent=CUR.n;
+ $("ad-day").innerHTML=DAYS.map(function(d){return "<button data-d='"+d+"' aria-selected='"+(ADD.d===d)+"'>"+d.split(" · ")[0]+"</button>";}).join("");
+ $("ad-meal").innerHTML=MEALS.map(function(m){return "<button data-mm='"+m+"' aria-selected='"+(ADD.m===m)+"'>"+m+"</button>";}).join("");
+ $("ov-add").classList.add("is-open");
+}
+document.addEventListener("click",function(e){
+ var t=e.target; if(!t.closest)return;
+ if(t.closest("[data-close]")){ t.closest(".overlay").classList.remove("is-open"); return; }
+ if(t.classList&&t.classList.contains("overlay")){ t.classList.remove("is-open"); return; }
+ var o=t.closest("[data-open]"); if(o){ openSheet(o.getAttribute("data-open")); return; }
+ if(t.closest("#sh-cook")){ window.location.href="m-cook.html"; return; }
+ if(t.closest("#sh-add")){ $("ov-sheet").classList.remove("is-open"); openAdd(); return; }
+ var d=t.closest("[data-d]"); if(d){ ADD.d=d.getAttribute("data-d"); openAdd(); return; }
+ var mm=t.closest("[data-mm]"); if(mm){ ADD.m=mm.getAttribute("data-mm"); openAdd(); return; }
+ if(t.closest("#ad-ok")){ $("ov-add").classList.remove("is-open"); toast(CUR.n+" → "+ADD.d.split(" · ")[0]+", "+ADD.m); return; }
+ if(t.closest("#new")){ openEditor(); return; }
+ var ec=t.closest("[data-ec]"); if(ec){ ECAT=ec.getAttribute("data-ec"); openEditor(true); return; }
+ if(t.closest("#e-save")){
+  var nm=($("e-name").value||"").trim(); if(!nm){ toast("Укажите название"); return; }
+  LIST.unshift({n:nm,c:ECAT,t:Number($("e-time").value)||0,ings:[]});
+  $("ov-edit").classList.remove("is-open"); render(); toast("Блюдо создано"); return;
+ }
+});
+function openEditor(keep){
+ if(!keep){ $("e-name").value=""; ECAT="ВТОРОЕ"; }
+ $("e-cat").innerHTML=CATS.map(function(c){return "<button data-ec='"+c+"' aria-selected='"+(ECAT===c)+"'>"+c.toLowerCase()+"</button>";}).join("");
+ $("ov-edit").classList.add("is-open");
+}
+renderCats();render();
+</script>
+<script src="app.js"></script>
+</body>
+</html>

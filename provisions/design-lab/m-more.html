@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ещё</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="mobile-app.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="phone">
+  <div class="topbar"><h1>Ещё</h1></div>
+  <div class="view">
+    <div class="card-label">Сервис</div>
+    <div class="card">
+      <a class="row" href="m-integrations.html" data-admin><div class="row-name">Интеграции<div class="row-meta">импорт каталога, журнал синков</div></div><span class="row-val">›</span></a>
+      <a class="row" href="m-resolution.html" data-admin><div class="row-name">Разбор названий<div class="row-meta">2 ждут решения</div></div><span class="row-val">›</span></a>
+      <a class="row" href="print-web.html"><div class="row-name">Печать похода<div class="row-meta">меню, закупка, деньги</div></div><span class="row-val">›</span></a>
+    </div>
+    <div class="card-label">Аккаунт</div>
+    <div class="card">
+      <a class="row" href="m-settings.html"><div class="row-name">Настройки<div class="row-meta">профиль, тема, единицы, офлайн</div></div><span class="row-val">›</span></a>
+      <div class="row"><div class="row-name">Синхронизация<div class="row-meta">всё отправлено · офлайн-очередь пуста</div></div><span class="badge ok">ок</span></div>
+      <a class="row" href="m-login.html"><div class="row-name">Выйти</div><span class="row-val">›</span></a>
+    </div>
+  </div>
+<div class="dock">
+  <a href="m-trips.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Походы</b></a>
+  <a href="m-recipes.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Блюда</b></a>
+  <a href="m-products.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M3 4h2l2.6 11h11L21 7H6"/></svg>Продукты</b></a>
+  <a href="m-more.html"><b data-cur="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>Ещё</b></a>
+</div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

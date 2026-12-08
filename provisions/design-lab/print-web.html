@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Печать похода</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="web-app.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body style="background:#fff;color:#10202b">
+<div style="max-width:820px;margin:0 auto;padding:32px 28px;font-family:Manrope,system-ui,sans-serif">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:2px solid #10202b;padding-bottom:12px">
+    <div><div style="font-family:Unbounded,sans-serif;font-size:24px;font-weight:700">Ладога 2026</div>
+      <div style="font-size:13px;color:#456">1 мая — 4 мая · людей: 4 · дней: 4 · приёмов пищи (с людьми): 9</div></div>
+    <span style="display:flex;gap:8px"><a href="trip-web.html" style="padding:10px 16px;border:1px solid #10202b;background:#fff;color:#10202b;border-radius:8px;text-decoration:none;font-size:14px">← К походу</a><button onclick="window.print()" style="padding:10px 16px;border:1px solid #10202b;background:#fff;border-radius:8px;font:inherit;cursor:pointer">Печать</button>
+  </div>
+  <h2 style="font-family:Unbounded,sans-serif;font-size:16px;margin:22px 0 8px">Меню по дням</h2>
+  <div id="menu"></div>
+  <h2 style="font-family:Unbounded,sans-serif;font-size:16px;margin:22px 0 8px">Закупка: продукты и деньги</h2>
+  <table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>
+    <th style="text-align:left;border-bottom:1px solid #bbb;padding:6px 4px">Продукт</th>
+    <th style="text-align:right;border-bottom:1px solid #bbb;padding:6px 4px">Нужно</th>
+    <th style="text-align:right;border-bottom:1px solid #bbb;padding:6px 4px">Взяли</th>
+    <th style="text-align:right;border-bottom:1px solid #bbb;padding:6px 4px">Цена</th></tr></thead>
+    <tbody id="shop"></tbody></table>
+  <h2 style="font-family:Unbounded,sans-serif;font-size:16px;margin:22px 0 8px">Деньги: итоги</h2>
+  <table style="width:100%;border-collapse:collapse;font-size:13px"><tbody id="money"></tbody></table>
+</div>
+<script>
+var DAYS=[["День 1 · 1 мая",[["Завтрак","Овсянка с сухофруктами"],["Обед","Гречка с тушёнкой"],["Ужин","Суп борщ походный"]]],
+["День 2 · 2 мая",[["Завтрак","Сырники замороженные"],["Обед","Рис с курицей"],["Ужин","Макароны с тушёнкой"],["Перекус","Орехи и сухофрукты"]]],
+["День 3 · 3 мая",[["Завтрак","Овсянка с сухофруктами"],["Обед","Суп борщ походный"]]],
+["День 4 · 4 мая",[]]];
+var SHOP=[["Овсяные хлопья",1.8,"1,8 кг",322],["Крупа гречневая",0.9,"0,9 кг",83],["Тушёнка говяжья",1.2,"1,2 кг",216],["Молоко сухое",0.6,"0,6 кг",246]];
+document.getElementById("menu").innerHTML=DAYS.map(function(d){
+ return "<div style='margin-bottom:10px'><div style='font-weight:700;font-size:13px;background:#eef2f6;padding:6px 8px'>"+d[0]+"</div>"+
+  (d[1].length?d[1].map(function(m){return "<div style='display:grid;grid-template-columns:90px 1fr;padding:5px 8px;border-bottom:1px solid #e3e8ee;font-size:13px'><span style='color:#567'>"+m[0]+"</span><span>"+m[1]+"</span></div>";}).join(""):"<div style='padding:6px 8px;font-size:13px;color:#5A6B7A'>Нет приёмов пищи.</div>")+"</div>";
+}).join("");
+document.getElementById("shop").innerHTML=SHOP.map(function(s){
+ return "<tr><td style='padding:6px 4px;border-bottom:1px solid #e3e8ee'>"+s[0]+"</td><td style='text-align:right;padding:6px 4px;border-bottom:1px solid #e3e8ee'>"+s[1]+" кг</td><td style='text-align:right;padding:6px 4px;border-bottom:1px solid #e3e8ee'>"+s[2]+"</td><td style='text-align:right;padding:6px 4px;border-bottom:1px solid #e3e8ee'>"+s[3]+" ₽</td></tr>";
+}).join("");
+var total=SHOP.reduce(function(a,s){return a+s[3];},0);
+document.getElementById("money").innerHTML=
+ "<tr><td style='padding:6px 4px'>Итого (план)</td><td style='text-align:right;padding:6px 4px;font-weight:700'>"+total+" ₽</td></tr>"+
+ "<tr><td style='padding:6px 4px'>На одного человека (4)</td><td style='text-align:right;padding:6px 4px'>"+Math.round(total/4)+" ₽</td></tr>"+
+ "<tr><td style='padding:6px 4px'>На один приём пищи (9)</td><td style='text-align:right;padding:6px 4px'>"+Math.round(total/9)+" ₽</td></tr>";
+</script>
+<script src="app.js"></script>
+</body>
+</html>

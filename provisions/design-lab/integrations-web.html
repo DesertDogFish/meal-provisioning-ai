@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Интеграции</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="web-app.css">
+<link rel="stylesheet" href="side.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="shell"><aside class="side">
+    <a class="side-brand" href="trips-web.html"><span class="side-mark" aria-hidden="true"></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
+    <div class="side-sec">Основное</div>
+    <a class="side-item" href="trips-web.html">Походы<small>список и создание</small></a>
+    <a class="side-item" href="recipes-web.html">Блюда<small>каталог и рецепты</small></a>
+    <a class="side-item" href="products-web.html">Продукты<small>каталог и цены</small></a>
+    <div class="side-sec">Сервис</div>
+    <a class="side-item is-active" href="integrations-web.html" data-admin aria-current="page">Интеграции<small>импорт и журнал</small></a>
+    <a class="side-item" href="resolution-web.html" data-admin>Разбор<small>незнакомые названия</small></a>
+    <a class="side-item" href="settings-web.html">Настройки<small>профиль и синхронизация</small></a>
+    <div class="side-foot">Провиант · веб-версия</div>
+  </aside>
+  <main class="main">
+    <div class="page-head"><div><h1>Интеграции</h1><div class="head-sub">Подключение источников, журнал синков и импорт каталога</div></div></div>
+    <div class="subtabs" id="tabs" style="margin-top:20px">
+      <button data-t="connect" aria-selected="true">Настройка</button>
+      <button data-t="logs" aria-selected="false">Журнал синков</button>
+      <button data-t="import" aria-selected="false">Импорт каталога</button>
+    </div>
+    <div id="panel"></div>
+  </main>
+</div>
+<div id="toasts" style="position:fixed;bottom:18px;right:18px;z-index:200;display:flex;flex-direction:column;gap:8px;width:320px"></div>
+<script>
+var T="connect";
+var INT=[
+ {n:"ЕМИСС · Росстат",d:"официальные средние цены и наличие",on:true,last:"сегодня, 09:12"}
+];
+var LOGS=[
+ {t:"сегодня, 09:12",s:"ok",n:"ЕМИСС: цены, 1 842 записи, 0 ошибок"},
+ {t:"вчера, 21:40",s:"ok",n:"Росстат: средние цены, 318 записей, 0 ошибок"},
+ {t:"03.12, 18:05",s:"err",n:"ЕМИСС: файл пуст — скачайте выгрузку заново"}
+];
+function $(id){return document.getElementById(id);}
+function downloadTemplate(kind){
+ var rows=[["name","category","unit","price","barcode","external_id"],
+  ["Крупа гречневая","Крупы","кг","92","4600000000001","emis:12345"],
+  ["Молоко сухое","Молочное","кг","410","4600000000002","emis:12346"],
+  ["Салфетки","Хозтовары","уп","65","",""]];
+ var csv="\uFEFF"+rows.map(function(r){return r.join(";");}).join("\n");
+ var blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+ var a=document.createElement("a");
+ a.href=URL.createObjectURL(blob);
+ a.download="proviant-catalog-template.csv";
+ document.body.appendChild(a); a.click(); a.remove();
+ toast("Шаблон CSV скачан");
+}
+var SYNC_INT=[["0","выключен"],["1","каждую минуту"],["5","каждые 5 мин"],["15","каждые 15 мин"],["60","каждые 60 мин"]];
+var SYNC_CUR="60";
+var SYNC_DEFAULT="60";
+function buildSyncDD(){
+ if(!SYNC_CUR) SYNC_CUR=SYNC_DEFAULT;
+ var lbl=SYNC_INT.filter(function(o){return o[0]===SYNC_CUR;})[0]; __SYNC_LABEL=(lbl?lbl[1]:"каждые 60 мин");
+  var dd=$("dd-sync"); if(!dd) return;
+  var menu=dd.querySelector(".dd-menu"), btn=dd.querySelector(".dd-btn");
+  menu.innerHTML=SYNC_INT.map(function(o){ return "<button class='dd-item' data-v='"+o[0]+"' aria-selected='"+String(SYNC_CUR===o[0])+"'>"+o[1]+"</button>"; }).join("");
+  menu.onclick=function(e){ var b=e.target.closest("[data-v]"); if(!b) return; SYNC_CUR=b.getAttribute("data-v");
+    $("dd-sync-label").textContent=b.textContent; menu.hidden=true; btn.setAttribute("aria-expanded","false"); toast("Автосинк: "+b.textContent); };
+  btn.onclick=function(e){ e.stopPropagation(); menu.hidden=!menu.hidden; btn.setAttribute("aria-expanded",String(!menu.hidden)); };
+  if($("dd-sync-label")) $("dd-sync-label").textContent=__SYNC_LABEL;
+}
+function emisStatus(text, kind){
+  var el=$("emis-status"); if(!el) return;
+  el.hidden=!text; el.textContent=text;
+  el.style.background = kind==="err" ? "color-mix(in srgb,var(--danger) 12%,transparent)" : "var(--bg-2)";
+  el.style.color = kind==="err" ? "var(--danger)" : "var(--text-2)";
+}
+function runEmisUpload(){
+  var f=$("emis-file").files && $("emis-file").files[0];
+  if(!f){ emisStatus("Сначала выберите файл выгрузки", "err"); return; }
+  if(f.size === 0){ emisStatus("Файл пуст — скачайте выгрузку ЕМИСС заново", "err"); return; }
+  emisStatus("Прогружаем…"); $("emis-upload").disabled=true;
+  setTimeout(function(){
+    emisStatus("Готово: 1 842 позиции, 12 480 цен. Привязанные продукты пересчитаны.");
+    $("emis-upload").disabled=false;
+    toast("Выгрузка ЕМИСС прогружена");
+  }, 800);
+}
+function toast(x){var d=document.createElement("div");d.textContent=x;d.style.cssText="padding:10px 14px;border-radius:10px;background:var(--bg-1);border:1px solid var(--line-strong);font-size:14px";$("toasts").appendChild(d);setTimeout(function(){d.remove();},3000);}
+function render(){
+ if(T==="connect"){
+  var rows=INT.map(function(x,i){
+   return "<div class='rowitem'><div>"+x.n+"<small>"+x.d+" · последний синк: "+x.last+"</small></div>"+
+    "<button class='btn "+(x.on?"btn-soft":"btn-primary")+" btn-sm' data-toggle='"+i+"'>"+(x.on?"Отключить":"Подключить")+"</button></div>";
+  }).join("");
+  $("panel").innerHTML="<div class='section-label'>Источники цен</div><div class='panel'>"+rows+"</div>"+
+   "<div class='section-label'>Расписание</div><div class='panel'>"+
+    "<div class='rowitem'><div>Интервал<small>последний автосинк: сегодня, 09:12 · 12 480 позиций</small></div>"+
+     "<div class='dd' id='dd-sync'><button class='dd-btn' aria-expanded='false'><span id='dd-sync-label'>каждые 60 мин</span><svg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.4'><path d='M6 9l6 6 6-6'/></svg></button><div class='dd-menu' hidden></div></div></div>"+
+    "<div class='rowitem'><div>Синхронизировать сейчас<small>ручной запуск вне расписания</small></div><button class='btn btn-soft btn-sm' id='sync-now'>Синхронизировать</button></div></div>"+
+   "<div class='section-label'>Ручная загрузка ЕМИСС</div><div class='panel'>"+
+    "<div style='padding:16px;display:flex;flex-direction:column;gap:12px'>"+
+     "<div style='display:flex;gap:8px;align-items:center;flex-wrap:wrap'>"+
+      "<input type='file' id='emis-file' accept='.xml,application/xml,text/xml' hidden>"+
+      "<button class='btn btn-ghost btn-sm' id='emis-pick'>Выбрать файл</button>"+
+      "<button class='btn btn-primary btn-sm' id='emis-upload' disabled>Прогрузить</button>"+
+      "<span id='emis-file-chip' class='badge' hidden></span>"+
+     "</div>"+
+     "<div class='hint' id='emis-status' hidden></div>"+
+    "</div></div>";
+  buildSyncDD();
+ } else if(T==="logs"){
+  $("panel").innerHTML="<div class='panel'>"+LOGS.map(function(l){
+   return "<div class='rowitem'><div>"+l.n+"<small>"+l.t+"</small></div><span class='badge "+(l.s==="ok"?"ok":"warn")+"'>"+(l.s==="ok"?"успешно":"ошибка")+"</span></div>";
+  }).join("")+"</div>";
+ } else {
+  $("panel").innerHTML=
+   "<div class='section-label'>Шаблон файла</div>"+
+   "<div class='panel'><div class='import-body'>"+
+    "<div style='display:flex;gap:8px;flex-wrap:wrap'><button class='btn btn-soft btn-sm' id='imp-tpl-csv'>Скачать шаблон CSV</button><button class='btn btn-ghost btn-sm' id='imp-tpl-xlsx'>Скачать шаблон XLSX</button></div>"+
+    "<div class='hint'>Колонки: <b>name, category, unit, price, barcode, external_id</b>. Этот же формат принимает автоматическая загрузка из ЕМИСС.</div>"+
+   "</div></div>"+
+   "<div class='section-label'>Файл каталога</div>"+
+   "<div class='panel'><div class='import-body'>"+
+    "<div class='drop-zone'>Перетащите файл сюда или <button class='mini' id='imp-pick'>выберите на диске</button></div>"+
+    "<div class='import-stats'><div class='kv'><span>Строк в файле</span><b>—</b></div><div class='kv'><span>Новых продуктов</span><b>—</b></div><div class='kv'><span>Обновлено</span><b>—</b></div><div class='kv'><span>Ошибок</span><b>—</b></div></div>"+
+    "<button class='btn btn-primary' id='imp-go' style='align-self:flex-start'>Импортировать</button>"+
+   "</div></div>";
+ }
+}
+document.addEventListener("change",function(ev){
+  if(ev.target && ev.target.id==="emis-file"){
+    var f=ev.target.files && ev.target.files[0];
+    var chip=$("emis-file-chip");
+    if(f){ chip.hidden=false; chip.textContent=f.name+" · "+(f.size?(Math.round(f.size/1024)+" КБ"):"пусто"); $("emis-upload").disabled=false; }
+    else { chip.hidden=true; $("emis-upload").disabled=true; }
+  }
+});
+$("tabs").addEventListener("click",function(ev){var b=ev.target.closest("[data-t]");if(!b)return;T=b.getAttribute("data-t");Array.prototype.forEach.call(this.children,function(x){x.setAttribute("aria-selected",String(x===b));});render();});
+document.addEventListener("click",function(ev){
+ var t=ev.target;if(!t.closest)return;
+ var tg=t.closest("[data-toggle]");
+ if(tg){var i=Number(tg.getAttribute("data-toggle"));INT[i].on=!INT[i].on;render();toast(INT[i].on?INT[i].n+": подключено":INT[i].n+": отключено");return;}
+ if(t.closest("#emis-pick")){ $("emis-file").click(); return; }
+ if(t.closest("#emis-upload")){ runEmisUpload(); return; }
+ if(t.closest("#sync-now")){ toast("Синхронизация запущена"); return; }
+ if(t.closest("#imp-go")){toast("Импорт запущен — 0 строк");return;}
+ if(t.closest("#imp-pick")){toast("Выбор файла");return;}
+ if(t.closest("#imp-tpl-csv")){ downloadTemplate("csv"); return; }
+ if(t.closest("#imp-tpl-xlsx")){ toast("Шаблон XLSX сформирован"); return; }
+});
+render();
+</script>
+<script src="app.js"></script>
+</body>
+</html>

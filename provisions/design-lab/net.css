@@ -1,0 +1,26 @@
+/* Сетевой статус: один компонент на все экраны. В покое не существует. */
+.net{position:fixed;left:288px;bottom:22px;display:none;align-items:center;gap:10px;height:38px;padding:0 12px 0 10px;border-radius:999px;border:1px solid var(--line-strong);background:var(--glass);backdrop-filter:blur(14px);box-shadow:var(--shadow-1);z-index:86;font-size:13px;color:var(--text-1);max-width:calc(100vw - 320px)}
+.net.is-on{display:inline-flex}
+.net-dot{width:8px;height:8px;border-radius:50%;background:var(--text-2);flex:0 0 8px}
+.net[data-state="offline"] .net-dot{background:var(--warning)}
+.net[data-state="error"] .net-dot{background:var(--danger)}
+.net[data-state="online"] .net-dot{background:var(--success)}
+.net[data-state="sync"] .net-dot{background:var(--accent);animation:net-pulse 1.1s ease-in-out infinite}
+@keyframes net-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.net-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.net-retry{height:28px;min-height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:999px;background:transparent;color:var(--accent);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.net-retry:hover{background:var(--accent-quiet)}
+.net-retry[hidden]{display:none}
+@media (max-width:640px){
+  .net{left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));height:34px;padding:0 10px 0 9px;font-size:12px;gap:8px;max-width:calc(100vw - 40px)}
+  .net-dot{width:7px;height:7px;flex:0 0 7px}
+  .net-retry{height:26px;min-height:26px;padding:0 9px}
+}
+@media (prefers-reduced-motion:reduce){.net[data-state="sync"] .net-dot{animation:none}}
+/* Вуаль: мягкая градиентная пелена поверх фона, склеивает блоки. Не ловит клики. */
+.app-veil{position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+   radial-gradient(120% 80% at 50% -10%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 60%),
+   radial-gradient(90% 70% at 100% 100%, color-mix(in srgb, var(--wave-400, #57c7b8) 8%, transparent) 0%, transparent 55%),
+   linear-gradient(180deg, color-mix(in srgb, var(--bg-0) 0%, transparent) 0%, color-mix(in srgb, var(--bg-0) 55%, transparent) 100%)}
+@media (prefers-reduced-transparency:reduce){.app-veil{background:none}}

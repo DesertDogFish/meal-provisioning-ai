@@ -1,0 +1,14 @@
+/* Загрузочный экран страницы: парус из префлоадера + «дышащая» подпись. */
+.page-loader{position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:color-mix(in srgb,var(--bg-0) 92%,transparent);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .28s var(--ease,ease)}
+.page-loader.is-on{opacity:1;pointer-events:auto}
+.page-loader.is-done{opacity:0;pointer-events:none}
+.page-loader__mark{width:96px;height:96px;filter:drop-shadow(var(--shadow-glow))}
+.page-loader__text{margin:0;font:600 13px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);animation:loader-breathe 1.8s var(--ease,ease) infinite}
+.page-loader__bar{width:120px;height:3px;border-radius:999px;background:var(--bg-3);overflow:hidden}
+.page-loader__bar span{display:block;height:100%;width:38%;border-radius:999px;background:var(--grad-brand);animation:loader-slide 1.3s var(--ease,ease) infinite}
+@keyframes loader-breathe{0%,100%{opacity:.45}50%{opacity:1}}
+@keyframes loader-slide{0%{transform:translateX(-100%)}100%{transform:translateX(330%)}}
+@media (prefers-reduced-motion:reduce){
+  .page-loader__text{animation:none;opacity:.8}
+  .page-loader__bar span{animation:none;width:100%}
+}

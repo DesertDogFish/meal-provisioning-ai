@@ -1,0 +1,88 @@
+/* Мобильная оболочка: один файл на все экраны, стиль как в утверждённом trip2. */
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg-0);color:var(--text-1);font-family:var(--font-body)}
+a{color:inherit;text-decoration:none}
+.phone{width:390px;max-width:100%;margin:0 auto;min-height:100vh;position:relative;overflow-x:hidden;background:var(--bg-0);padding-bottom:96px}
+.topbar{position:sticky;top:0;z-index:30;background:var(--bg-1);border-bottom:1px solid var(--line);padding:calc(8px + max(48px, env(safe-area-inset-top,0px))) 10px 10px;display:flex;align-items:center;gap:10px;min-height:100px}
+.topbar h1{font-family:var(--font-display);font-size:17px;font-weight:600;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icon-btn{width:44px;height:44px;min-width:44px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--text-2);cursor:pointer}
+.icon-btn:hover{color:var(--accent);background:var(--bg-2)}
+.view{padding:12px 12px 24px}
+.searchbar{padding:10px 12px 6px}
+.seg--scroll{display:flex;overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}
+.seg--scroll::-webkit-scrollbar{display:none}
+.seg--scroll button{flex:0 0 auto;white-space:nowrap}
+.res-tag{font-size:11.5px;color:var(--text-3)}
+.day-label{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:16px 0 8px;padding:0 16px}
+.day-label-cnt{text-transform:none;letter-spacing:0;font-weight:600;color:var(--text-2)}
+.search-wrap{position:relative;display:flex;align-items:center}
+.search-wrap{position:relative}
+.search-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--text-3);cursor:pointer}
+.search-clear:hover{background:var(--bg-3);color:var(--text-1)}
+.search-wrap:has(.search-clear) input{padding-right:44px}
+.scroll-top{position:fixed;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px));width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--line-strong);border-radius:12px;background:var(--glass);color:var(--text-1);backdrop-filter:blur(12px);cursor:pointer;z-index:80;opacity:0;pointer-events:none;transition:opacity .2s}
+.scroll-top.is-on{opacity:1;pointer-events:auto}
+.scroll-top:hover{color:var(--accent)}
+.search-wrap svg{position:absolute;left:14px;color:var(--text-3);pointer-events:none}
+.inp{width:100%;min-height:44px;padding:0 14px 0 40px;border:1px solid var(--line);border-radius:12px;background:var(--bg-1);color:var(--text-1);font-family:inherit;font-size:15px;outline:none}
+.inp:focus{border-color:var(--accent)}
+.inp-plain{padding-left:14px}
+.seg{display:flex;gap:4px;padding:4px;background:var(--bg-1);border:1px solid var(--line);border-radius:12px}
+.seg button{flex:1 1 0;min-width:0;min-height:44px;padding:0 8px;border:0;border-radius:9px;background:transparent;color:var(--text-2);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.seg button[aria-selected="true"]{background:var(--accent-quiet);color:var(--accent)}
+.card{display:block;background:var(--bg-1);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:12px;padding:0}
+.card > .card-h:first-child,.card > .grp:first-child{border-radius:15px 15px 0 0}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:var(--bg-2);border-bottom:1px solid var(--line)}
+.card-title{font-family:var(--font-display);font-size:15px;font-weight:600}
+.card-sub{font-size:12px;color:var(--text-2);margin-top:2px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row-name{flex:1;min-width:0;font-size:15px;font-weight:600}
+.row-meta{font-size:12px;color:var(--text-2);margin-top:2px}
+.row-val{font-size:14px;color:var(--text-2);white-space:nowrap}
+.card-label{margin:20px 4px 8px;font-size:13px;font-weight:600;color:var(--text-2)}
+.card-label:first-child{margin-top:4px}
+.grp{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--bg-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
+.grp:first-child{border-top:0}
+.grp-cnt{padding:1px 7px;border-radius:999px;background:var(--bg-3);color:var(--text-2);font-size:12px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--bg-2);color:var(--text-2);white-space:nowrap}
+.badge.ok{color:var(--success);border-color:var(--success)}
+.badge.live{color:var(--accent);border-color:var(--accent)}
+.badge.warn{color:var(--warning);border-color:var(--warning)}
+.empty{padding:26px 16px;text-align:center;color:var(--text-2);font-size:14px;line-height:1.5}
+.btn{min-height:44px}
+.dock{position:fixed;left:0;right:0;bottom:0;max-width:390px;margin:0 auto;display:flex;align-items:flex-end;gap:2px;padding:6px 6px max(14px, env(safe-area-inset-bottom));background:var(--glass);backdrop-filter:blur(16px);border-top:1px solid var(--line);z-index:40}
+.dock a{flex:1;display:flex;min-width:0;min-height:44px}
+.dock b{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:48px;border:0;background:transparent;color:var(--text-2);font-size:12px;font-weight:600;cursor:pointer;border-radius:10px;padding:0;font-family:inherit}
+.dock b svg{width:22px;height:22px;opacity:.85}
+.dock b[data-cur="1"]{color:var(--accent);background:var(--accent-quiet)}
+.dock b[data-cur="1"] svg{opacity:1}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);display:none;align-items:flex-end;z-index:90}
+.overlay.is-open{display:flex}
+.overlay.is-open .sheet{transform:none}
+.sheet{width:100%;max-width:390px;margin:0 auto;background:var(--bg-1);border-radius:18px 18px 0 0;max-height:88vh;display:flex;flex-direction:column;overflow:hidden}
+.sheet-h{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.sheet-title{font-family:var(--font-display);font-size:16px;font-weight:600}
+.sheet-sub{font-size:12px;color:var(--text-2);margin-top:2px}
+.sheet-b{padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:12px;flex:1 1 auto;min-height:0}
+.sheet-f{display:flex;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:13px;font-weight:600;color:var(--text-2)}
+.field input,.field select{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg-2);color:var(--text-1);font-family:inherit;font-size:15px;outline:none;width:100%}
+[hidden]{display:none!important}
+/* листы: прижаты к низу, без внутреннего отступа, безопасная зона снизу */
+.sheet{width:100%;max-width:390px;margin:0 auto;padding:0;background:var(--bg-1);border-radius:18px 18px 0 0;max-height:88vh;display:flex;flex-direction:column;overflow:hidden}
+.sheet-f{padding:10px 16px max(18px, env(safe-area-inset-bottom))}
+/* поля: подписи 12px, без нативных стрелок числовых полей */
+.field label{font-size:12px}
+.field input[type="number"]{-moz-appearance:textfield;appearance:textfield}
+.field input[type="number"]::-webkit-outer-spin-button,
+.field input[type="number"]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.stepper{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 6px 0 14px;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg-2)}
+.stepper input{flex:1;min-width:0;border:0;background:transparent;color:var(--text-1);font-family:inherit;font-size:15px;outline:none;height:42px;padding:0}
+.stepper button{width:40px;height:40px;border:0;border-radius:9px;background:var(--bg-3);color:var(--text-1);font-size:18px;font-weight:600;cursor:pointer;font-family:inherit}
+.stepper button:active{background:var(--accent-quiet);color:var(--accent)}
+/* основная иконка-кнопка в шапке */
+.icon-btn.primary{background:var(--accent);color:var(--on-fire);border-radius:12px}
+.icon-btn.primary:hover{background:var(--accent);filter:brightness(1.06)}
+.icon-btn svg{width:20px;height:20px}

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Разбор названий</title>
+<link rel="stylesheet" href="proj-tokens.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="showcase.css"><link rel="stylesheet" href="proj-fonts.css"><link rel="stylesheet" href="kit.css"><link rel="stylesheet" href="mobile-app.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="phone">
+  <div class="topbar"><a class="icon-btn" href="m-more.html" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><h1>Разбор</h1><button class="icon-btn" id="refresh" aria-label="Проверить снова"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></button></div>
+  <div style="padding:12px"><div class="seg" id="tabs"><button data-r="wait" aria-selected="true">Требуют решения</button><button data-r="done" aria-selected="false">Решённые</button></div></div>
+  <div class="view" id="panel" style="padding-top:0"></div>
+<div class="dock">
+  <a href="m-trips.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Походы</b></a>
+  <a href="m-recipes.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Блюда</b></a>
+  <a href="m-products.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M3 4h2l2.6 11h11L21 7H6"/></svg>Продукты</b></a>
+  <a href="m-more.html"><b data-cur="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>Ещё</b></a>
+</div>
+</div>
+<div class="overlay" id="ov-link"><div class="sheet">
+  <div class="sheet-h"><div><div class="sheet-title">Связать название</div><div class="sheet-sub" id="lk-sub"></div></div><button class="icon-btn" data-close>✕</button></div>
+  <div class="sheet-b">
+    <div class="field"><label for="lk-q">Продукт</label><input id="lk-q" class="inp inp-plain" placeholder="Найти в справочнике"></div>
+    <div id="lk-list"></div>
+  </div>
+  <div class="sheet-f"><button class="btn btn-soft" data-close style="flex:1">Отмена</button><button class="btn btn-primary" id="lk-create" style="flex:1">Создать продукт</button></div>
+</div></div>
+<script>
+var CUR="wait", TARGET=null;
+var TABS={wait:{label:"Требуют решения",hint:"Названия, которые ещё не сведены к продукту — их граммы не входят в покупку."},taste:{label:"По вкусу",hint:"Продукт нужен, но количество неизвестно: в покупке он есть, граммов нет."},later:{label:"Отложенные",hint:"Скрыты до ручного возврата — вернёмся, когда будет время."},all:{label:"Все",hint:"Всё, что нашёл разбор, включая связанное автоматически."}};
+var DATA={
+ wait:[{n:"масло топлёное",hint:"похоже на «Масло сливочное»"},{n:"крупа пшеничная",hint:"нет однозначного совпадения"},{n:"соль по вкусу",hint:"без количества — можно создать как 0"}],
+ done:[{n:"тушёнка",hint:"связано с «Тушёнка говяжья»",when:"сегодня, 09:02"},{n:"сахар-песок",hint:"связано с «Сахар-песок»",when:"вчера, 18:12"}]
+};
+var PRODS=["Масло сливочное","Масло топлёное","Соль","Перец чёрный","Сахар-песок","Тушёнка говяжья","Крупа пшеничная"];
+function $(i){return document.getElementById(i);}
+function toast(x){var d=document.createElement("div");d.textContent=x;d.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:100px;padding:10px 16px;border-radius:10px;background:var(--bg-1);border:1px solid var(--line-strong);font-size:14px;z-index:300";document.body.appendChild(d);setTimeout(function(){d.remove();},2400);}
+function render(){
+ var list=DATA[CUR]||[];
+ Array.prototype.forEach.call(document.querySelectorAll("#tabs [data-r]"),function(b){
+  var k=b.getAttribute("data-r");
+  b.textContent=(k==="wait"?"Требуют решения":"Решённые")+" · "+(DATA[k]?DATA[k].length:0);
+  b.setAttribute("aria-selected",String(k===CUR));
+ });
+ $("panel").innerHTML=list.length?"<div class='card'>"+list.map(function(r,i){
+  var acts = CUR==="wait"
+   ? "<button class='btn btn-soft btn-sm' data-create='"+i+"'>Создать продукт</button><button class='btn btn-primary btn-sm' data-link='"+i+"'>Связать</button>"
+   : "<span class='res-result'>"+r.hint+(r.when?"<span class='res-when'>"+r.when+"</span>":"")+"</span>";
+  return "<div class='row' style='flex-direction:column;align-items:stretch;gap:8px'><div class='row-name'>"+r.n+(CUR==="wait"?"<div class='row-meta'>"+r.hint+"</div>":"")+"</div><div style='display:flex;gap:8px;flex-wrap:wrap'>"+acts+"</div></div>";
+ }).join("")+"</div>":"<div class='empty'>"+(CUR==="wait"?"Новых названий нет — всё разобрано.":"Пока ничего не разобрано.")+"</div>";
+}
+$("tabs").addEventListener("click",function(e){var b=e.target.closest("[data-r]");if(!b)return;CUR=b.getAttribute("data-r");Array.prototype.forEach.call(this.children,function(x){x.setAttribute("aria-selected",String(x===b));});render();});
+function openLink(name){
+ TARGET=name; $("lk-sub").textContent=name; $("lk-q").value="";
+ var list=PRODS.filter(function(p){return p.toLowerCase().indexOf(name.split(" ")[0].toLowerCase())>-1 || true;}).slice(0,4);
+ $("lk-list").innerHTML=list.map(function(p){return "<div class='row'><div class='row-name'>"+p+"</div><button class='btn btn-ghost btn-sm' data-pick='"+p+"'>Выбрать</button></div>";}).join("");
+ $("ov-link").classList.add("is-open");
+}
+document.addEventListener("click",function(e){
+ var t=e.target; if(!t.closest)return;
+ if(t.closest("[data-close]")){ t.closest(".overlay").classList.remove("is-open"); return; }
+ if(t.classList&&t.classList.contains("overlay")){ t.classList.remove("is-open"); return; }
+ if(t.closest("#refresh")){ toast("Проверяем названия заново…"); return; }
+ var lk=t.closest("[data-link]"); if(lk){ openLink(DATA[CUR][Number(lk.getAttribute("data-link"))].n); return; }
+ var lt=t.closest("[data-later]"); if(lt){ return; }
+ var bk=t.closest("[data-back]"); if(bk){ return; }
+ var cr=t.closest("[data-create]"); if(cr){ var el=DATA.wait.splice(Number(cr.getAttribute("data-create")),1)[0]; if(el){ el.hint="создан продукт «"+el.n+"»"; el.when="только что"; DATA.done.unshift(el); } render(); toast("Продукт создан и связан"); return; }
+ var ok=t.closest("[data-ok]"); if(ok){ return; }
+ var pk=t.closest("[data-pick]"); if(pk){ $("ov-link").classList.remove("is-open"); var idx=-1; DATA.wait.forEach(function(r,k){ if(r.n===TARGET) idx=k; }); if(idx>-1){ var el=DATA.wait.splice(idx,1)[0]; el.hint="связано с «"+pk.getAttribute("data-pick")+"»"; el.when="только что"; DATA.done.unshift(el); } render(); toast(TARGET+" → "+pk.getAttribute("data-pick")); return; }
+ if(t.closest("#lk-create")){ $("ov-link").classList.remove("is-open"); toast("Продукт создан из «"+TARGET+"»"); return; }
+});
+render();
+</script>
+<script src="app.js"></script>
+</body>
+</html>

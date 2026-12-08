@@ -1,0 +1,20 @@
+/* Каноническая левая панель: одинаковая на всех экранах. */
+.side{width:260px;flex:0 0 260px;display:flex;flex-direction:column;gap:6px;padding:18px 14px;background:var(--bg-1);border-right:1px solid var(--line)}
+.side-brand{display:flex;align-items:center;gap:10px;padding:6px 8px 14px;text-decoration:none;color:var(--text-1)}
+.side-brand b{display:block;font-family:var(--font-display);font-size:16px;font-weight:700;letter-spacing:-.01em}
+.side-brand small{display:block;font-size:11.5px;color:var(--text-3);margin-top:2px}
+.side-mark{width:28px;height:28px;border-radius:9px;background:var(--grad-brand);box-shadow:var(--shadow-glow);flex:0 0 28px}
+.side{overflow-y:auto;overscroll-behavior:contain}
+.side-sec{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);padding:10px 8px 4px}
+.side .side-item{padding:8px 10px}
+.side .side-item small{font-size:11.5px}
+.side-sub{display:flex;flex-direction:column;gap:4px;margin:2px 0 4px 10px;padding-left:10px;border-left:1px solid var(--line)}
+.side-foot{margin-top:auto;padding:10px 8px 4px;font-size:12px;color:var(--text-3);border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--bg-1)}
+
+/* пункты панели: одинаковые на всех экранах */
+.side-item{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;padding:10px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--text-1);font-family:inherit;font-size:14px;font-weight:600;line-height:1.25;cursor:pointer;text-decoration:none}
+.side-item:hover{background:var(--bg-2)}
+.side-item.is-active{background:var(--accent-quiet);border-color:var(--accent);color:var(--accent)}
+.side-item small{display:block;font-size:12px;line-height:1.35;color:var(--text-2);font-weight:400}
+.side-item.is-active small{color:var(--accent)}
+.side-item:focus-visible{outline:2px solid var(--amber-500);outline-offset:2px}

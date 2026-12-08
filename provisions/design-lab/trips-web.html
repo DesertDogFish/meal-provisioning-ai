@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Походы · веб</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="web-app.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg-0);color:var(--text-1);font-family:var(--font-body)}
+.shell{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:100vh}
+.side{border-right:1px solid var(--line);background:var(--bg-1);padding:18px 14px;display:flex;flex-direction:column;gap:14px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;align-items:center;gap:9px;font-family:var(--font-display);font-size:17px;font-weight:700;padding:2px 4px 6px}
+.brand-dot{width:26px;height:26px;border-radius:8px;background:var(--grad-brand)}
+.side-sec{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);padding:8px 6px 2px}
+.side-item{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;padding:10px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--text-1);font-family:inherit;font-size:14px;cursor:pointer}
+.side-item:hover{background:var(--bg-2)}
+.side-item.is-active{background:var(--accent-quiet);border-color:var(--accent);color:var(--accent)}
+.side-item small{font-size:12px;color:var(--text-2);font-weight:400}
+.side-item.is-active small{color:var(--accent)}
+.main{flex:1;min-width:0;padding:26px 40px 48px}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+h1{margin:0;font-family:var(--font-display);font-size:26px;font-weight:700}
+.head-sub{margin-top:4px;font-size:14px;color:var(--text-2)}
+.head-actions{display:flex;gap:8px;flex-wrap:wrap}
+.head-actions .btn{min-height:44px}
+.toolbar{display:flex;align-items:center;gap:10px;margin:18px 0 14px;flex-wrap:wrap}
+.search{flex:1;min-width:220px;height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-1);color:var(--text-1);font-family:inherit;font-size:14px;outline:none}
+.search:focus{border-color:var(--accent)}
+.seg{display:inline-flex;gap:2px;padding:4px;background:var(--bg-1);border:1px solid var(--line);border-radius:12px}
+.seg button{min-height:36px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-2);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.seg button[aria-selected="true"]{background:var(--accent-quiet);color:var(--accent)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.trip-card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;background:var(--bg-1);overflow:hidden;cursor:pointer;transition:border-color .15s}
+.trip-card:hover{border-color:var(--accent)}
+.trip-card-top{padding:14px 16px;border-bottom:1px solid var(--line)}
+.trip-name{font-family:var(--font-display);font-size:17px;font-weight:600;margin:0 0 4px}
+.trip-meta{font-size:13px;color:var(--text-2)}
+.trip-body{padding:12px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.trip-stats{display:flex;gap:16px;flex-wrap:wrap}
+.trip-stat{font-size:13px;color:var(--text-2)}
+.trip-stat b{display:block;font-size:15px;color:var(--text-1);font-weight:700;margin-top:2px}
+.bar{height:6px;border-radius:99px;background:var(--bg-3);overflow:hidden}
+.bar span{display:block;height:100%;background:var(--accent)}
+.trip-foot{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--line);background:var(--bg-2)}
+.badge.ok{color:var(--success);border-color:var(--success)}
+.badge.draft{color:var(--text-2)}
+.badge.live{color:var(--accent);border-color:var(--accent)}
+.modal-sub{font-size:13px;color:var(--text-2);margin-top:3px}
+.field label{font-size:13px;font-weight:600;color:var(--text-2)}
+.field input,.field select{height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-2);color:var(--text-1);font-family:inherit;font-size:14px;outline:none;width:100%}
+.field input:focus,.field select:focus{border-color:var(--accent)}
+.dp-field{position:relative;display:flex;align-items:center}
+.dp-input{height:44px;width:100%;padding:0 44px 0 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-2);color:var(--text-1);font-family:inherit;font-size:14px;outline:none}
+.dp-input:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-quiet)}
+.dp-icon{position:absolute;right:4px;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--text-3);cursor:pointer}
+.dp-icon:hover{color:var(--accent);background:var(--accent-quiet)}
+.cal{position:absolute;z-index:var(--z-pop,40);width:304px;background:var(--bg-1);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-1);padding:12px;font-size:14px}
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.cal-month{font-family:var(--font-display);font-size:15px;font-weight:600}
+.cal-nav{display:flex;gap:2px}
+.cal-nav button{width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--text-1);cursor:pointer;font-size:16px}
+.cal-nav button:hover{background:var(--bg-2);color:var(--accent)}
+.cal-week{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:4px}
+.cal-week span{text-align:center;font-size:12px;color:var(--text-3);font-weight:600;padding:4px 0}
+.cal-days{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cal-day{height:36px;border:0;border-radius:8px;background:transparent;color:var(--text-1);font-family:inherit;font-size:14px;cursor:pointer}
+.cal-day:hover{background:var(--bg-2)}
+.cal-day.out{color:var(--text-3);opacity:.5}
+.cal-day.edge{background:var(--accent-quiet);color:var(--accent);font-weight:700}
+.cal-day.between{background:color-mix(in srgb, var(--accent) 14%, transparent);border-radius:0}
+.cal-day.today{box-shadow:inset 0 0 0 1px var(--line-strong)}
+.cal-presets{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.cal-presets button{min-height:32px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--text-2);font-family:inherit;font-size:13px;cursor:pointer}
+.cal-presets button:hover{border-color:var(--accent);color:var(--accent)}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hintline{font-size:13px;color:var(--text-2);line-height:1.45}
+@media (max-width:1000px){.shell{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;align-items:center;overflow:auto;border-right:0;border-bottom:1px solid var(--line)}.side-sec{display:none}}
+</style>
+<link rel="stylesheet" href="side.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <a class="side-brand" href="trips-web.html"><span class="side-mark" aria-hidden="true"></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
+    <div class="side-sec">Основное</div>
+    <a class="side-item is-active" href="trips-web.html" aria-current="page">Походы<small>список и создание</small></a>
+    <a class="side-item" href="recipes-web.html">Блюда<small>каталог и рецепты</small></a>
+    <a class="side-item" href="products-web.html">Продукты<small>каталог и цены</small></a>
+    <div class="side-sec">Сервис</div>
+    <a class="side-item" href="integrations-web.html" data-admin>Интеграции<small>импорт и журнал</small></a>
+    <a class="side-item" href="resolution-web.html" data-admin>Разбор<small>незнакомые названия</small></a>
+    <a class="side-item" href="settings-web.html">Настройки<small>профиль и синхронизация</small></a>
+    <a class="side-item" href="settings-web.html?sec=offline">Синхронизация<small>всё отправлено</small></a>
+    <div class="side-foot">Провиант · веб-версия</div>
+  </aside>
+  <main class="main">
+    <div class="page-head">
+      <div><h1>Походы</h1><div class="head-sub">3 похода · 1 активный, 1 готов, 1 черновик</div></div>
+      <div class="head-actions"><button class="btn btn-primary" id="btn-new">Новый поход</button></div>
+    </div>
+    <div class="toolbar">
+      <input class="search" id="q" placeholder="Найти поход по названию…">
+      <div class="seg" id="filter"><button data-f="all" aria-selected="true">Все</button><button data-f="active" aria-selected="false">В работе</button><button data-f="ready" aria-selected="false">Готовые</button><button data-f="past" aria-selected="false">Прошедшие</button></div>
+    </div>
+    <div class="section-label">Мои походы</div>
+    <div class="cards" id="cards"></div>
+  </main>
+</div>
+<div class="overlay" id="ov-new">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head"><div><div class="modal-title">Новый поход</div><div class="modal-sub">Дальше соберём меню по дням и закупку</div></div><button class="btn btn-icon btn-sm btn-ghost" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="field"><label for="f-name">Название</label><input id="f-name" placeholder="Например, Ладога 2026"></div>
+      <div class="field-row">
+        <div class="field"><label for="f-start">Начало</label>
+          <div class="dp-field" data-dp="start">
+            <input id="f-start" class="dp-input" type="text" inputmode="numeric" placeholder="ДД.ММ.ГГГГ" autocomplete="off" value="01.05.2026">
+            <button type="button" class="dp-icon" data-dp-open="start" aria-label="Открыть календарь"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg></button>
+          </div>
+        </div>
+        <div class="field"><label for="f-end">Конец</label>
+          <div class="dp-field" data-dp="end">
+            <input id="f-end" class="dp-input" type="text" inputmode="numeric" placeholder="ДД.ММ.ГГГГ" autocomplete="off" value="04.05.2026">
+            <button type="button" class="dp-icon" data-dp-open="end" aria-label="Открыть календарь"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div id="cal-pop" class="cal" hidden></div>
+      <div class="field-row">
+        <div class="field"><label for="f-people">Человек</label><input id="f-people" type="number" min="1" max="30" value="4"></div>
+      </div>
+      <div class="hintline">Меню можно собрать вручную или начать с шаблона — блюда потом меняются в любой момент.</div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-soft" data-close>Отмена</button><button class="btn btn-primary" id="f-create">Создать поход</button></div>
+  </div>
+</div>
+<div id="toasts" style="position:fixed;bottom:18px;right:18px;z-index:200;display:flex;flex-direction:column;gap:8px;width:320px"></div>
+<script>
+/* Статус не хранится: он выводится из menuApproved/shoppingApproved и даты окончания —
+   ровно те поля, что отдаёт TripResponse. */
+var TRIPS=[
+ {id:"ladoga",name:"Ладога 2027",start:"1 мая",end:"4 мая",endISO:"2027-05-04",days:4,people:4,meals:9,products:11,bought:2,menuApproved:true,shoppingApproved:false,total:8450},
+ {id:"karelia",name:"Карелия, август",start:"12 авг",end:"15 авг",endISO:"2027-08-15",days:4,people:6,meals:0,products:0,bought:0,menuApproved:false,shoppingApproved:false,total:0},
+ {id:"valdai",name:"Валдай на выходные",start:"3 июн",end:"4 июн",endISO:"2027-06-04",days:2,people:3,meals:6,products:8,bought:8,menuApproved:true,shoppingApproved:true,total:4200}
+];
+function tripStatus(t){
+ var today=new Date(); today.setHours(0,0,0,0);
+ if(t.endISO && new Date(t.endISO) < today) return "past";
+ if(t.menuApproved && t.shoppingApproved) return "ready";
+ if(!t.menuApproved && !t.shoppingApproved) return "draft";
+ return "active";
+}
+
+var CAL={open:null,view:new Date(2026,4,1),start:new Date(2026,4,1),end:new Date(2026,4,4)};
+var MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
+function pad(n){return String(n).padStart(2,"0");}
+function fmtRu(d){ return pad(d.getDate())+"."+pad(d.getMonth()+1)+"."+d.getFullYear(); }
+function parseRu(s){ var m=String(s).match(/^(\d{2})\.(\d{2})\.(\d{4})$/); if(!m)return null; var d=new Date(Number(m[3]),Number(m[2])-1,Number(m[1])); return isNaN(d.getTime())?null:d; }
+function sameDay(a,b){ return a&&b&&a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate(); }
+function renderCal(){
+ if(!CAL.open)return;
+ var pop=$("cal-pop"), v=CAL.view, y=v.getFullYear(), m=v.getMonth();
+ var first=new Date(y,m,1), startIdx=(first.getDay()+6)%7;
+ var daysIn=new Date(y,m+1,0).getDate(), prevDays=new Date(y,m,0).getDate();
+ var cells=[];
+ for(var i=startIdx-1;i>=0;i--) cells.push({d:new Date(y,m-1,prevDays-i),out:true});
+ for(var d=1;d<=daysIn;d++) cells.push({d:new Date(y,m,d),out:false});
+ while(cells.length%7!==0) cells.push({d:new Date(y,m+1,cells.length-startIdx-daysIn+1),out:true});
+ var today=new Date();
+ var html="<div class='cal-head'><div class='cal-month'>"+MONTHS[m]+" "+y+"</div><div class='cal-nav'>"+
+  "<button data-cal-nav='-1' aria-label='Предыдущий месяц'>‹</button><button data-cal-nav='1' aria-label='Следующий месяц'>›</button></div></div>"+
+  "<div class='cal-week'><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div><div class='cal-days'>";
+ cells.forEach(function(c){
+  var cls="cal-day"+(c.out?" out":"");
+  if(sameDay(c.d,CAL.start)||sameDay(c.d,CAL.end)) cls+=" edge";
+  else if(CAL.start&&CAL.end&&c.d>CAL.start&&c.d<CAL.end) cls+=" between";
+  if(sameDay(c.d,today)) cls+=" today";
+  html+="<button class='"+cls+"' data-cal-day='"+c.d.toISOString()+"'>"+c.d.getDate()+"</button>";
+ });
+ html+="</div><div class='cal-presets'><button data-preset='weekend'>Выходные</button><button data-preset='3'>3 дня</button><button data-preset='7'>Неделя</button><button data-preset='clear'>Очистить</button></div>";
+ pop.innerHTML=html;
+ pop.hidden=false;
+ var f=$("cal-pop").closest(".dp-field"); if(f) return;
+}
+function placeCal(anchor){
+ var pop=$("cal-pop");
+ var r=anchor.getBoundingClientRect();
+ pop.style.left=Math.max(12,Math.min(r.left, window.innerWidth-320))+"px";
+ pop.style.top=(r.bottom+window.scrollY+6)+"px";
+ pop.style.position="absolute";
+}
+function syncInputs(){
+ $("f-start").value=fmtRu(CAL.start);
+ $("f-end").value=fmtRu(CAL.end);
+}
+function openCal(which,anchor){
+ CAL.open=which;
+ CAL.view=new Date(CAL.start);
+ placeCal(anchor);
+ renderCal();
+}
+document.addEventListener("click",function(ev){
+ var t=ev.target; if(!t.closest)return;
+ var openBtn=t.closest("[data-dp-open]");
+ if(openBtn){ ev.stopPropagation(); openCal(openBtn.getAttribute("data-dp-open"), openBtn.closest(".dp-field")); return; }
+ var pop=$("cal-pop");
+ if(pop&&!pop.hidden&&!t.closest("#cal-pop")&&!t.closest(".dp-field")){ pop.hidden=true; CAL.open=null; }
+ var nav=t.closest("[data-cal-nav]");
+ if(nav){ var dir=Number(nav.getAttribute("data-cal-nav")); CAL.view=new Date(CAL.view.getFullYear(),CAL.view.getMonth()+dir,1); renderCal(); return; }
+ var day=t.closest("[data-cal-day]");
+ if(day){
+  var d=new Date(day.getAttribute("data-cal-day"));
+  if(CAL.open==="start"){ var dur=(CAL.start&&CAL.end)?Math.round((CAL.end-CAL.start)/86400000):0; CAL.start=d; if(CAL.end&&CAL.end<d) CAL.end=new Date(d.getTime()+dur*86400000); }
+  else { if(d<CAL.start){ CAL.start=d; CAL.end=d; } else CAL.end=d; }
+  syncInputs(); renderCal(); return;
+ }
+ var pr=t.closest("[data-preset]");
+ if(pr){
+  var p=pr.getAttribute("data-preset");
+  var base=CAL.start||new Date();
+  if(p==="clear"){ CAL.start=null; CAL.end=null; }
+  else if(p==="3"){ CAL.end=new Date(base.getTime()+2*86400000); }
+  else if(p==="7"){ CAL.end=new Date(base.getTime()+6*86400000); }
+  else if(p==="weekend"){ var dd=new Date(base); var add=(6-dd.getDay()+7)%7; dd=new Date(dd.getTime()+add*86400000); CAL.start=dd; CAL.end=new Date(dd.getTime()+86400000); }
+  syncInputs(); renderCal(); return;
+ }
+});
+document.addEventListener("keydown",function(ev){
+ if(ev.key==="Escape"){ var pop=$("cal-pop"); if(pop&&!pop.hidden){ pop.hidden=true; CAL.open=null; } }
+});
+$("f-start").addEventListener("change",function(){ var d=parseRu(this.value); if(d){ CAL.start=d; if(CAL.end&&CAL.end<d)CAL.end=d; syncInputs(); } });
+$("f-end").addEventListener("change",function(){ var d=parseRu(this.value); if(d){ if(CAL.start&&d<CAL.start){ toast("Дата окончания раньше начала — поправьте"); return; } CAL.end=d; syncInputs(); } });
+
+var F="all", Q="";
+function $(id){return document.getElementById(id);}
+function money(v){ return Math.round(v).toLocaleString("ru-RU")+" ₽"; }
+function plural(n,a,b,c){ var m=Math.abs(n)%100, d=m%10; if(m>10&&m<20) return c; if(d>1&&d<5) return b; if(d===1) return a; return c; }
+function statusBadge(s){
+ if(s==="ready") return "<span class='badge ok' title='Меню и закупка утверждены'>Готов к походу</span>";
+ if(s==="draft") return "<span class='badge' title='Даты есть, но меню и закупка ещё не утверждены'>Запланирован</span>";
+ if(s==="past") return "<span class='badge' title='Даты похода уже прошли'>Завершён</span>";
+ return "<span class='badge live' title='Поход идёт сейчас'>Идёт сейчас</span>";
+}
+function toast(text){
+ var d=document.createElement("div");
+ d.textContent=text;
+ d.style.cssText="padding:10px 14px;border-radius:10px;background:var(--bg-1);border:1px solid var(--line-strong);font-size:14px";
+ $("toasts").appendChild(d); setTimeout(function(){d.remove();},3000);
+}
+function render(){
+ var counts={all:TRIPS.length,active:0,ready:0,past:0};
+ TRIPS.forEach(function(t){ var s=tripStatus(t); if(s==="draft") counts.active=(counts.active||0)+1; else counts[s]=(counts[s]||0)+1; });
+ var sub=document.querySelector(".head-sub");
+ if(sub) sub.textContent=TRIPS.length+" "+plural(TRIPS.length,"поход","похода","походов")+" · в работе "+counts.active+" · готовых "+counts.ready+" · прошедших "+counts.past;
+ var list=TRIPS.filter(function(t){
+  if(Q&&t.name.toLowerCase().indexOf(Q)<0)return false;
+  if(F==="all") return true;
+  var s=tripStatus(t);
+  return F==="active" ? (s==="active"||s==="draft") : s===F;
+ });
+ if(!list.length){ $("cards").innerHTML="<div class='empty'>Походов не найдено. Создайте новый — кнопка справа сверху.</div>"; return; }
+ $("cards").innerHTML=list.map(function(t){
+  var pct=t.products?Math.round(t.bought/t.products*100):0;
+  return "<article class='trip-card' data-open='"+t.id+"'>"+
+   "<div class='trip-card-top'><h2 class='trip-name'>"+t.name+"</h2><div class='trip-meta'>"+t.start+" — "+t.end+" · "+t.people+" чел</div></div>"+
+   "<div class='trip-body'><div class='trip-stats'>"+
+     "<div class='trip-stat'>Дней<b>"+t.days+"</b></div>"+
+     "<div class='trip-stat'>Блюд<b>"+t.meals+"</b></div>"+
+     "<div class='trip-stat'>Продуктов<b>"+t.products+"</b></div>"+
+     "<div class='trip-stat'>Закупка<b>"+(t.total?money(t.total):"—")+"</b></div>"+
+   "</div>"+
+   (t.products?"<div class='bar'><span style='width:"+pct+"%'></span></div><div class='trip-meta'>Куплено "+t.bought+" из "+t.products+"</div>":"<div class='trip-meta'>Меню пока не собрано</div>")+
+   "</div>"+
+   "<div class='trip-foot'>"+statusBadge(tripStatus(t))+"<span class='trip-meta' style='font-size:13px'>Открыть →</span></div>"+
+  "</article>";
+ }).join("");
+}
+$("filter").addEventListener("click",function(ev){
+ var b=ev.target.closest("[data-f]"); if(!b)return;
+ F=b.getAttribute("data-f");
+ Array.prototype.forEach.call(this.children,function(x){ x.setAttribute("aria-selected",String(x===b)); });
+ render();
+});
+$("q").addEventListener("input",function(){ Q=this.value.toLowerCase().trim(); render(); });
+document.addEventListener("click",function(ev){
+ var t=ev.target; if(!t.closest)return;
+ if(t.closest("#btn-new")){ $("ov-new").classList.add("is-open"); document.body.dataset.scroll="1"; setTimeout(function(){$("f-name").focus();},60); return; }
+ if(t.closest("[data-close]")){ $("ov-new").classList.remove("is-open"); return; }
+ if(t.classList&&t.classList.contains("overlay")){ $("ov-new").classList.remove("is-open"); return; }
+ var open=t.closest("[data-open]");
+ if(open){ window.location.href="trip-web.html"; return; }
+ if(t.closest("#f-create")){
+  var name=($("f-name").value||"").trim();
+  if(!name){ toast("Укажите название похода"); return; }
+  var people=Number($("f-people").value)||1;
+  var d1=CAL.start, d2=CAL.end;
+  if(!d1||!d2){ toast("Укажите даты похода"); return; }
+  var days=Math.max(1,Math.round((d2-d1)/86400000)+1);
+  var fmt=function(d){ return d.toLocaleDateString("ru-RU",{day:"numeric",month:"short"}); };
+  TRIPS.unshift({id:"new-"+Date.now(),name:name,start:fmt(d1),end:fmt(d2),endISO:d2.toISOString().slice(0,10),days:days,people:people,meals:0,products:0,bought:0,menuApproved:false,shoppingApproved:false,total:0});
+  $("ov-new").classList.remove("is-open");
+  $("f-name").value="";
+  render();
+  toast("Поход «"+name+"» создан");
+  return;
+ }
+});
+render();
+</script>
+<script src="app.js"></script>
+</body>
+</html>

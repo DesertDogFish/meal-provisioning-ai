@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Продукты</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="web-app.css">
+<link rel="stylesheet" href="side.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <a class="side-brand" href="trips-web.html"><span class="side-mark" aria-hidden="true"></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
+    <div class="side-sec">Основное</div>
+    <a class="side-item" href="trips-web.html">Походы<small>список и создание</small></a>
+    <a class="side-item" href="recipes-web.html">Блюда<small>каталог и рецепты</small></a>
+    <a class="side-item is-active" href="products-web.html" aria-current="page">Продукты<small>каталог и цены</small></a>
+    <div class="side-sec">Сервис</div>
+    <a class="side-item" href="integrations-web.html" data-admin>Интеграции<small>импорт и журнал</small></a>
+    <a class="side-item" href="resolution-web.html" data-admin>Разбор<small>незнакомые названия</small></a>
+    <a class="side-item" href="settings-web.html">Настройки<small>профиль и синхронизация</small></a>
+    <div class="side-foot">Провиант · веб-версия</div>
+  </aside>
+  <main class="main">
+    <div class="page-head">
+      <div><h1>Продукты</h1><div class="head-sub" id="p-sub">—</div></div>
+      <div class="head-actions"><button class="btn btn-primary" id="p-new" aria-label="Добавить продукт">Добавить продукт</button></div>
+    </div>
+
+    <div class="toolbar">
+      <div class="dd" id="dd-cat"><button class="dd-btn" aria-expanded="false"><span id="dd-cat-label">Категория: все</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button><div class="dd-menu" hidden></div></div>
+      <button class="btn btn-ghost btn-sm" id="p-reset" style="min-height:44px" hidden>Сбросить</button>
+      <div class="search-wrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input class="search" id="p-q" placeholder="Название или штрихкод"></div>
+    </div>
+
+    <div class="section-label">Каталог продуктов</div>
+    <div class="panel ptable">
+      <div class="ptable-head"><span>Продукт</span><span>Категория</span><span>Ед.</span><span class="ptable-hnum">Цена</span><span class="ptable-hnum">Синхр.</span><span class="ptable-hnum">В рецептах</span><span></span></div>
+      <div id="p-rows"></div>
+    </div>
+  </main>
+</div>
+
+<div class="overlay" id="ov-form">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head"><div><div class="modal-title" id="f-title">Новый продукт</div><div class="modal-sub">Название, категория, привязка к источнику</div></div><button class="btn btn-icon btn-sm btn-ghost" data-close aria-label="Закрыть">✕</button></div>
+    <div class="modal-body">
+      <div class="field"><label for="f-name">Название</label><input id="f-name" placeholder="Например, Крупа гречневая"></div>
+      <div class="field-row">
+        <div class="field"><label>Категория</label><div class="dd" id="dd-fcat"><button class="dd-btn" aria-expanded="false"><span id="dd-fcat-label">Крупы</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button><div class="dd-menu" hidden></div></div></div>
+        <div class="field"><label>Единица</label><div class="dd" id="dd-funit"><button class="dd-btn" aria-expanded="false"><span id="dd-funit-label">кг</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button><div class="dd-menu" hidden></div></div></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="f-price">Цена за единицу, ₽</label><input id="f-price" type="number" min="0" placeholder="необязательно"></div>
+        <div class="field"><label for="f-date">Цена на дату</label><input id="f-date" placeholder="ДД.ММ.ГГГГ" value="07.12.2026"></div>
+      </div>
+      <div class="hint" style="margin:0">Цена хранится с датой: новая цена создаёт запись на сегодня, старые остаются в истории.</div>
+      <div class="field"><label for="f-barcode">Штрихкод</label><input id="f-barcode" placeholder="4600000000000"></div>
+      <div class="field"><label for="f-ext">Код ЕМИСС</label><input id="f-ext" placeholder="emis:12345"></div>
+      <div class="kv"><span>Привязка к источнику цены</span><b id="f-link">не привязан</b></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-soft" data-close>Отмена</button><button class="btn btn-primary" id="f-save">Сохранить</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="ov-del"><div class="modal" role="dialog" aria-modal="true">
+  <div class="modal-head"><div class="modal-title">Удалить продукт?</div></div>
+  <div class="modal-body"><div style="font-size:14px;color:var(--text-2)"><b id="d-name" style="color:var(--text-1)"></b> будет удалён из каталога. В походах он останется строкой состава.</div></div>
+  <div class="modal-foot"><button class="btn btn-soft" data-close>Оставить</button><button class="btn btn-primary" id="d-ok" style="background:var(--danger);border-color:var(--danger)">Удалить</button></div>
+</div></div>
+
+<div id="toasts" style="position:fixed;bottom:18px;right:18px;z-index:200;display:flex;flex-direction:column;gap:8px;width:320px"></div>
+<script>
+var CATS=["Овощи","Фрукты","Мясо","Молочное","Крупы","Бакалея","Напитки","Хлеб","Хозтовары","Заморозка","Консервы","Специи"];
+var UNITS=["кг","л","шт","уп"];
+var PROD=[
+ {n:"Картофель",c:"Овощи",u:"кг",price:45,ext:"emis:1001",bc:"",use:7},
+ {n:"Морковь",c:"Овощи",u:"кг",price:38,ext:"emis:1002",bc:"",use:5},
+ {n:"Крупа гречневая",c:"Крупы",u:"кг",price:92,ext:"emis:2001",bc:"4600000000017",use:4},
+ {n:"Рис",c:"Крупы",u:"кг",price:88,ext:"",bc:"",use:6},
+ {n:"Молоко сухое",c:"Молочное",u:"кг",price:410,ext:"emis:3001",bc:"",use:9},
+ {n:"Сливки сухие",c:"Молочное",u:"кг",price:520,ext:"emis:3001",bc:"",use:2},
+ {n:"Тушёнка говяжья",c:"Мясо",u:"уп",price:180,ext:"emis:4001",bc:"4600000000024",use:8},
+ {n:"Сахар-песок",c:"Бакалея",u:"кг",price:70,ext:"",bc:"",use:3},
+ {n:"Вода питьевая",c:"Напитки",u:"л",price:0,ext:"",bc:"",use:2},
+ {n:"Батон нарезной",c:"Хлеб",u:"шт",price:40,ext:"emis:5001",bc:"",use:1},
+ {n:"Салфетки",c:"Хозтовары",u:"уп",price:65,ext:"",bc:"",use:0}
+];
+var F={q:"",cat:""};
+function plural(n,a,b,c){ var m=Math.abs(n)%100, d=m%10; if(m>10&&m<20) return c; if(d>1&&d<5) return b; if(d===1) return a; return c; }
+var FORM={cat:"Крупы",unit:"кг"};
+var DEL=null;
+function $(i){return document.getElementById(i);}
+function toast(x){var d=document.createElement("div");d.textContent=x;d.style.cssText="padding:10px 14px;border-radius:10px;background:var(--bg-1);border:1px solid var(--line-strong);font-size:14px";$("toasts").appendChild(d);setTimeout(function(){d.remove();},2600);}
+function closeDD(){ Array.prototype.forEach.call(document.querySelectorAll(".dd-menu"),function(m){m.hidden=true;}); Array.prototype.forEach.call(document.querySelectorAll(".dd-btn"),function(b){b.setAttribute("aria-expanded","false");}); }
+function buildDD(id,items,cur,onPick){
+ var dd=$(id), btn=dd.querySelector(".dd-btn"), menu=dd.querySelector(".dd-menu");
+ menu.innerHTML=items.map(function(it){ return "<button class='dd-item' data-v='"+it.v+"' aria-selected='"+String(cur===it.v)+"'><span>"+it.t+"</span>"+(it.c!=null?"<span class='dd-count'>"+it.c+"</span>":"")+"</button>"; }).join("");
+ menu.onclick=function(e){ var b=e.target.closest("[data-v]"); if(!b)return; onPick(b.getAttribute("data-v")); closeDD(); };
+ btn.onclick=function(e){ e.stopPropagation(); var open=!menu.hidden; closeDD(); if(!open){ menu.hidden=false; btn.setAttribute("aria-expanded","true"); } };
+}
+function sharedCount(p){
+  if(!p.ext) return 0;
+  return PROD.filter(function(x){ return x.ext===p.ext; }).length;
+}
+function filtered(){
+ return PROD.filter(function(p){
+  if(F.cat&&p.c!==F.cat)return false;
+  if(F.q&&p.n.toLowerCase().indexOf(F.q)<0&&(p.bc||"").indexOf(F.q)<0)return false;
+  return true;
+ });
+}
+function render(){
+ var list=filtered();
+ var bound=PROD.filter(function(p){return p.ext;}).length;
+ $("p-sub").textContent=PROD.length+" "+plural(PROD.length,"продукт","продукта","продуктов")+" · "+CATS.length+" "+plural(CATS.length,"категория","категории","категорий");
+ $("p-reset").hidden=!(F.q||F.cat);
+ var counts={}; PROD.forEach(function(p){counts[p.c]=(counts[p.c]||0)+1;});
+ buildDD("dd-cat",[{v:"",t:"Категория: все",c:PROD.length}].concat(CATS.map(function(c){return {v:c,t:c,c:counts[c]||0};})),F.cat,function(v){F.cat=v;$("dd-cat-label").textContent=v?("Категория: "+v.toLowerCase()):"Категория: все";render();});
+ $("p-rows").innerHTML=list.length?list.map(function(p){
+  var i=PROD.indexOf(p);
+  return "<div class='ptable-row'>"
+   +"<div class='ptable-name'><b>"+p.n+"</b></div>"
+   +"<div class='ptable-cat'>"+p.c.toLowerCase()+"</div>"
+   +"<div class='ptable-unit'>"+p.u+"</div>"
+   +"<div class='ptable-price'>"+(p.price>0?"<b>"+p.price+" ₽</b>"+(p.date?"<small>· "+p.date.slice(0,5)+"</small>":""):"<span class='ptable-none'>—</span>")+"</div>"
+   +"<div class='ptable-sync'>"+(p.ext?"<span class='emis-link' title='Позицию ЕМИСС используют "+sharedCount(p)+" продуктов: цена синхронизации приходит одна на всех'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><circle cx='18' cy='5' r='3'/><circle cx='6' cy='12' r='3'/><circle cx='18' cy='19' r='3'/><path d='M8.6 13.5l6.8 4M15.4 6.5l-6.8 4'/></svg><span>"+sharedCount(p)+"</span></span>":"<span class='ptable-none'>—</span>")+"</div>"
+   +"<div class='ptable-use'>"+(p.use>0?"<a class='usage-link' href='recipes-web.html' title='Используется в "+p.use+" блюдах'>"+p.use+"</a>":"<span class='ptable-none'>—</span>")+"</div>"
+   +"<div class='ptable-acts'>"
+    +"<button class='icon-act' data-edit='"+i+"' aria-label='Изменить "+p.n+"' title='Изменить'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M12 20h9'/><path d='M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'/></svg></button>"
+    +"<button class='icon-act danger' data-del='"+i+"' aria-label='Удалить "+p.n+"' title='Удалить'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14'/></svg></button>"
+   +"</div></div>";
+ }).join(""):"<div class='empty'>Ничего не найдено. Сбросьте фильтры.</div>";
+}
+$("p-q").addEventListener("input",function(){F.q=this.value.toLowerCase().trim();render();});
+ $("p-reset").addEventListener("click",function(){F={q:"",cat:""};$("p-q").value="";$("dd-cat-label").textContent="Категория: все";render();});
+function openForm(idx){
+ $("f-title").textContent=idx!=null?"Изменить продукт":"Новый продукт";
+ if(idx!=null){var p=PROD[idx];$("f-name").value=p.n;FORM.cat=p.c;FORM.unit=p.u;$("f-price").value=p.price||"";$("f-barcode").value=p.bc||"";$("f-ext").value=(p.ext||"").replace("emis:","");$("f-date").value=p.date||"07.12.2026";$("f-save").setAttribute("data-idx",idx);$("f-link").textContent=p.ext?"привязан ("+p.ext+")":"не привязан";}
+ else {$("f-name").value="";$("f-price").value="";$("f-barcode").value="";$("f-ext").value="";$("f-date").value="07.12.2026";$("f-save").removeAttribute("data-idx");$("f-link").textContent="не привязан";FORM.cat="Крупы";FORM.unit="кг";}
+ $("dd-fcat-label").textContent=FORM.cat; $("dd-funit-label").textContent=FORM.unit;
+ buildDD("dd-fcat",CATS.map(function(c){return {v:c,t:c};}),FORM.cat,function(v){FORM.cat=v;$("dd-fcat-label").textContent=v;});
+ buildDD("dd-funit",UNITS.map(function(u){return {v:u,t:u};}),FORM.unit,function(v){FORM.unit=v;$("dd-funit-label").textContent=v;});
+ $("ov-form").classList.add("is-open");
+}
+document.addEventListener("click",function(e){
+ var t=e.target; if(!t.closest)return;
+ if(!t.closest(".dd")) closeDD();
+ if(t.closest("[data-close]")){ t.closest(".overlay").classList.remove("is-open"); return; }
+ if(t.classList&&t.classList.contains("overlay")){ t.classList.remove("is-open"); return; }
+ if(t.closest("#p-new")){ openForm(null); return; }
+ var ed=t.closest("[data-edit]"); if(ed){ openForm(Number(ed.getAttribute("data-edit"))); return; }
+ var dl=t.closest("[data-del]"); if(dl){ DEL=Number(dl.getAttribute("data-del")); $("d-name").textContent=PROD[DEL].n; $("ov-del").classList.add("is-open"); return; }
+ if(t.closest("#d-ok")&&DEL!=null){ PROD.splice(DEL,1); DEL=null; $("ov-del").classList.remove("is-open"); render(); toast("Продукт удалён"); return; }
+ if(t.closest("#f-save")){
+  var name=($("f-name").value||"").trim(); if(!name){ toast("Укажите название"); return; }
+  var extRaw=($("f-ext").value||"").trim();
+  var rec={n:name,c:FORM.cat,u:FORM.unit,price:Number($("f-price").value)||0,bc:($("f-barcode").value||"").trim(),date:($("f-date").value||"").trim(),ext:extRaw?("emis:"+extRaw.replace(/^emis:/i,"")):""};
+  var idx=t.closest("#f-save").getAttribute("data-idx");
+  if(idx!=null)PROD[Number(idx)]=rec; else PROD.unshift(rec);
+  $("ov-form").classList.remove("is-open"); render(); toast("Сохранено");
+ }
+});
+$("f-ext").addEventListener("input",function(){ $("f-link").textContent=this.value.trim()?"будет привязан":"не привязан"; });
+render();
+</script>
+<script src="app.js"></script>
+</body>
+</html>

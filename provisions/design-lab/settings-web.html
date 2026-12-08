@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Настройки</title>
+<link rel="stylesheet" href="proj-tokens.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="showcase.css"><link rel="stylesheet" href="proj-fonts.css"><link rel="stylesheet" href="kit.css"><link rel="stylesheet" href="web-app.css">
+<style>
+.set-grid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+.set-nav{display:flex;flex-direction:column;gap:2px}
+.set-nav button{display:block;width:100%;text-align:left;padding:10px 12px;border:0;border-radius:10px;background:transparent;color:var(--text-1);font-family:inherit;font-size:14px;cursor:pointer;min-height:44px}
+.set-nav button:hover{background:var(--bg-2)}
+.set-nav button[aria-selected="true"]{background:var(--accent-quiet);color:var(--accent);font-weight:600}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#panel > .set-row:first-child{padding-top:20px}
+#panel > .set-row:last-child{padding-bottom:20px}
+.set-row:last-child{border-bottom:0}
+.set-label{font-size:14px;font-weight:600}
+.set-row .btn.btn-sm{height:40px;min-height:40px}
+.set-row .search{height:40px}
+.set-row .seg{height:40px}
+.set-row .seg button{height:38px}
+.set-hint{font-size:12px;color:var(--text-2);margin-top:2px}
+@media (max-width:900px){.set-grid{grid-template-columns:1fr}.set-nav{flex-direction:row;overflow:auto}}
+</style>
+<link rel="stylesheet" href="side.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <a class="side-brand" href="trips-web.html"><span class="side-mark" aria-hidden="true"></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
+    <div class="side-sec">Основное</div>
+    <a class="side-item" href="trips-web.html">Походы<small>список и создание</small></a>
+    <a class="side-item" href="recipes-web.html">Блюда<small>каталог и рецепты</small></a>
+    <a class="side-item" href="products-web.html">Продукты<small>каталог и цены</small></a>
+    <div class="side-sec">Сервис</div>
+    <a class="side-item" href="integrations-web.html" data-admin>Интеграции<small>импорт и журнал</small></a>
+    <a class="side-item" href="resolution-web.html" data-admin>Разбор<small>незнакомые названия</small></a>
+    <a class="side-item is-active" href="settings-web.html" aria-current="page">Настройки<small>профиль и синхронизация</small></a>
+    <div class="side-foot">Провиант · веб-версия</div>
+  </aside>
+  <main class="main">
+    <div class="page-head"><div><h1>Настройки</h1><div class="head-sub">Профиль, внешний вид, единицы, офлайн и данные</div></div></div>
+    <div class="toolbar"></div>
+    <div class="set-grid"><div class="set-nav" id="nav"></div><div class="panel" id="panel"></div></div>
+  </main>
+</div>
+<div id="toasts" style="position:fixed;bottom:18px;right:18px;z-index:200;display:flex;flex-direction:column;gap:8px;width:320px"></div>
+<script>
+var SECT=[["profile","Профиль"],["look","Внешний вид"],["units","Единицы"],["offline","Офлайн и данные"]];
+var CUR="profile";
+try{ var _sec=(location.search.match(/[?&]sec=([a-z]+)/)||[])[1]; if(_sec && SECT.some(function(x){return x[0]===_sec;})) CUR=_sec; }catch(e){}
+var S={name:"Иван Петров",theme:"dark",font:"m",unit:"кг",prices:"auto",role:"admin"};
+try{ var _t=localStorage.getItem("pv-theme"); if(_t){ S.theme=_t; } }catch(e){}
+try { var _u=JSON.parse(localStorage.getItem("pv-user")||"null"); if(_u){ S.name=((_u.firstName||"")+" "+(_u.lastName||"")).trim()||_u.email; S.role=_u.role; S.email=_u.email; } } catch(e){}
+function $(i){return document.getElementById(i);}
+function toast(x){var d=document.createElement("div");d.textContent=x;d.style.cssText="padding:10px 14px;border-radius:10px;background:var(--bg-1);border:1px solid var(--line-strong);font-size:14px";$("toasts").appendChild(d);setTimeout(function(){d.remove();},2600);}
+function seg(id,opts,cur){ return "<div class='seg' id='"+id+"'>"+opts.map(function(o){return "<button data-v='"+o[0]+"' aria-selected='"+String(cur===o[0])+"'>"+o[1]+"</button>";}).join("")+"</div>"; }
+function renderNav(){ $("nav").innerHTML=SECT.map(function(s){return "<button data-sec='"+s[0]+"' aria-selected='"+String(CUR===s[0])+"'>"+s[1]+"</button>";}).join(""); }
+function renderPanel(){
+ if(CUR==="profile"){
+  $("panel").innerHTML="<div class='panel-head'><div><div class='panel-title'>"+S.name+"</div><div class='panel-sub'>"+(S.role==="admin"?"администратор":"участник")+(S.email?" · "+S.email:"")+"</div></div></div>"+
+   "<div class='set-row'><div><div class='set-label'>Имя</div><div class='set-hint'>Видно в походах и в тексте для мессенджера</div></div><input class='search' id='s-name' value='"+S.name+"' style='max-width:280px'></div>"+
+   "<div class='set-row'><div><div class='set-label'>Пароль</div><div class='set-hint'>Письмо со ссылкой для смены</div></div><button class='btn btn-soft btn-sm' id='s-pass'>Изменить</button></div>"+
+   "<div class='set-row'><div><div class='set-label'>Выйти из аккаунта</div><div class='set-hint'>Данные походов останутся на сервере</div></div><a class='btn btn-ghost btn-sm' href='login-web.html'>Выйти</a></div>";
+ } else if(CUR==="look"){
+  $("panel").innerHTML=""+
+   "<div class='set-row'><div><div class='set-label'>Тема</div><div class='set-hint'>Тёмная по умолчанию — как в приложении</div></div>"+seg("s-theme",[["dark","Тёмная"],["light","Светлая"],["auto","Системная"]],S.theme)+"</div>"+
+   "<div class='set-row'><div><div class='set-label'>Шрифт при готовке</div><div class='set-hint'>Размер текста на экране рецепта</div></div>"+seg("s-font",[["s","Мельче"],["m","Обычный"],["l","Крупнее"]],S.font)+"</div>";
+ } else if(CUR==="units"){
+  $("panel").innerHTML=""+
+   "<div class='set-row'><div><div class='set-label'>Единица по умолчанию</div><div class='set-hint'>Для новых продуктов в каталоге</div></div>"+seg("s-unit",[["кг","кг"],["л","л"],["шт","шт"],["уп","уп"]],S.unit)+"</div>"+
+   "<div class='set-row'><div><div class='set-label'>Цены в закупке</div><div class='set-hint'>Что показывать, пока чеки не введены</div></div>"+seg("s-prices",[["auto","Примерно (≈)"],["none","Не показывать"]],S.prices)+"</div>";
+ } else {
+  $("panel").innerHTML=""+
+   "<div class='set-row'><div><div class='set-label'>Очередь синхронизации</div><div class='set-hint'>Всё отправлено · последняя синхронизация 09:12</div></div><span class='badge ok'>ок</span></div>"+
+   "<div class='set-row'><div><div class='set-label'>Синхронизировать сейчас</div><div class='set-hint'>Отправить локальные изменения на сервер</div></div><button class='btn btn-soft btn-sm' id='s-sync'>Синхронизировать</button></div>"+
+   "<div class='set-row'><div><div class='set-label'>Кэш каталога</div><div class='set-hint'>418 блюд · 180 продуктов · ≈24 МБ</div></div><button class='btn btn-ghost btn-sm' id='s-clear'>Очистить</button></div>";
+ }
+}
+$("nav").addEventListener("click",function(e){var b=e.target.closest("[data-sec]");if(!b)return;CUR=b.getAttribute("data-sec");renderNav();renderPanel();});
+$("panel").addEventListener("click",function(e){
+ var b=e.target.closest("[data-v]");
+ if(b){ var segEl=b.parentElement, v=b.getAttribute("data-v");
+  Array.prototype.forEach.call(segEl.children,function(x){x.setAttribute("aria-selected",String(x===b));});
+  if(segEl.id==="s-theme"){ S.theme=v; try{ localStorage.setItem("pv-theme",v); }catch(e){} var applied=(v==="auto")?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark"):v; document.documentElement.setAttribute("data-theme",applied); toast("Тема: "+b.textContent); }
+  if(segEl.id==="s-font"){ S.font=v; toast("Шрифт готовки: "+b.textContent); }
+  if(segEl.id==="s-unit"){ S.unit=v; toast("Единица по умолчанию: "+v); }
+  if(segEl.id==="s-prices"){ S.prices=v; toast("Цены: "+b.textContent); }
+  return;
+ }
+ if(e.target.closest("#s-sync")){ toast("Синхронизация запущена"); return; }
+ if(e.target.closest("#s-clear")){ if(confirm("Очистить кэш каталога? На сервере данные останутся.")) toast("Кэш очищен"); return; }
+ if(e.target.closest("#s-pass")){ toast("Письмо для смены пароля отправлено"); return; }
+});
+renderNav(); renderPanel();
+</script>
+<script src="app.js"></script>
+</body>
+</html>

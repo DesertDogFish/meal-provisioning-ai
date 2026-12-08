@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Готовка</title>
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="mobile-app.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="phone" style="padding-bottom:24px">
+  <div class="topbar"><a class="icon-btn" href="m-recipes.html" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><h1>Суп борщ походный</h1><button class="icon-btn" id="font" aria-label="Размер шрифта">А</button></div>
+  <div class="view">
+    <div class="card"><div class="row"><div class="row-name">СУПЫ · 40 мин<div class="row-meta">порции</div></div>
+      <div class="stepper" id="port" style="width:150px"><button data-p="-1" aria-label="Меньше порций">−</button><input id="pp" value="4" readonly style="text-align:center"><button data-p="1" aria-label="Больше порций">+</button></div></div>
+      <div class="row"><div class="row-name">Состав<div class="row-meta">пересчитан на порции</div></div></div>
+      <div id="ings"></div>
+    </div>
+    <div class="card"><div class="card-h"><div class="card-title">Как готовить</div></div><div id="steps"></div></div>
+  </div>
+</div>
+<script>
+var P=4,BASE=[["Свёкла",350],["Капуста",200],["Картофель",300],["Тушёнка",400]];
+var STEPS=["Подготовить продукты и налить воду.","Обжарить лук и морковь.","Заложить овощи, варить 15 минут.","Добавить тушёнку и специи, варить 10 минут.","Дать настояться под крышкой."];
+var BIG=false;
+function $(i){return document.getElementById(i);}
+function render(){
+ var k=P/4; $("pp").value=P;
+ $("ings").innerHTML=BASE.map(function(x){return "<div class='row'><div class='row-name'>"+x[0]+"</div><span class='row-val'>"+Math.round(x[1]*k)+" г</span></div>";}).join("");
+ $("steps").innerHTML=STEPS.map(function(s,i){return "<div class='row'><span class='badge'>"+(i+1)+"</span><div class='row-name' style='font-size:"+(BIG?"17px":"15px")+";line-height:1.5'>"+s+"</div></div>";}).join("");
+}
+$("port").addEventListener("click",function(e){var b=e.target.closest("[data-p]");if(!b)return;P=Math.max(1,Math.min(20,P+Number(b.getAttribute("data-p"))));render();});
+$("font").addEventListener("click",function(){BIG=!BIG;render();});
+render();
+</script>
+<script src="app.js"></script>
+</body>
+</html>
