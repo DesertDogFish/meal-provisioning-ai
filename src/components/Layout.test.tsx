@@ -131,10 +131,11 @@ describe('Layout — мобильный drawer (подзадача 9)', () => {
     expect(baseElement.querySelector('header.app-topbar')).toBeNull();
   });
 
-  it('бейдж режима API перенесён в боковое меню', () => {
+  it('бейджа режима API и блока синка в сайдбаре нет (k1132)', () => {
     const { baseElement } = renderLayout();
     const aside = baseElement.querySelector('aside.app-drawer') as HTMLElement;
-    expect(aside.querySelector('.api-badge')).toBeTruthy();
+    expect(aside.querySelector('.api-badge')).toBeNull();
+    expect(aside.textContent).not.toContain('Синхронизировать');
   });
 });
 

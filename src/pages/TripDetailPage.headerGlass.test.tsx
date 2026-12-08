@@ -69,28 +69,21 @@ beforeEach(() => {
   });
 });
 
-describe('TripDetailPage — glass-шапка «стекло поверх арта» (design-п.5)', () => {
-  it('обёртка trip-header-glass содержит TripActions и сводку; .seg-дубля нет (redesign п.6)', async () => {
+describe('TripDetailPage — шапка trip-web.html (k1123)', () => {
+  it('page-head с названием, подписью и действиями; glass/KPI удалены', async () => {
     renderPage();
-    // k1035: на десктопе название живёт в page-head (trip-web.html), не в карточке
     const head = await screen.findByTestId('trip-page-head');
     expect(within(head).getByText('У моря')).toBeTruthy();
-    const glass = await screen.findByTestId('trip-header-glass');
-    // redesign п.6: десктопный переключатель этапов УДАЛЁН (дубль навигации)
-    expect(within(glass).queryByTestId('desktop-stage-seg')).toBeNull();
-    expect(screen.queryByTestId('desktop-stage-seg')).toBeNull();
-    // мобильная sticky-полоса — тоже внутри (на mobile обёртка = display:contents)
-    expect(within(glass).getByTestId('trip-strip')).toBeTruthy();
+    expect(head.textContent).toMatch(/чел/);
+    expect(within(head).getByRole('button', { name: 'PDF' })).toBeTruthy();
+    expect(screen.queryByTestId('trip-header-glass')).toBeNull();
+    expect(screen.queryByTestId('trip-summary')).toBeNull();
   });
 
-  it('арт-слой обложки — декоративный (aria-hidden) и ссылается на обложку похода', async () => {
+  it('арт/вуаль на странице похода больше не рендерятся', async () => {
     renderPage();
-    const glass = await screen.findByTestId('trip-header-glass');
-    const art = glass.querySelector('.trip-header-glass__art');
-    expect(art).toBeTruthy();
-    expect(art!.getAttribute('aria-hidden')).toBe('true');
-    // после 2-й волны отзывов (03.11.2026) под стеклом — растровый арт
-    // camp-ready.webp: SVG-заглушки под blur не читались («шапка пропала»)
-    expect((art as HTMLElement).style.backgroundImage).toContain('camp-ready');
+    await screen.findByTestId('trip-page-head');
+    expect(document.querySelector('.trip-header-glass__art')).toBeNull();
+    expect(document.querySelector('.stage-ready__art')).toBeNull();
   });
 });

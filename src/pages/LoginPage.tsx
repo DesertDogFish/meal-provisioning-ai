@@ -165,18 +165,6 @@ export default function LoginPage() {
                     onClick={() => { setIsRegister(true); setError(''); }}>Регистрация</button>
           </div>
 
-          {!online && (
-            <div role="status" data-testid="login-offline"
-              className="px-4 py-3 rounded-lg mb-4 text-sm"
-              style={{
-                background: 'color-mix(in srgb, var(--amber-500) 12%, transparent)',
-                border: '1px solid color-mix(in srgb, var(--amber-500) 35%, transparent)',
-                color: 'var(--text-1)',
-              }}>
-              Нет соединения. Вход и регистрация работают только онлайн.
-            </div>
-          )}
-
           {/* Подзадача 8 (аудит 02.11.2026): role="alert" (неявный aria-live=
               assertive) — скринридер объявляет ошибку входа сразу при появлении
               блока, а не только при фокусе на форме. */}

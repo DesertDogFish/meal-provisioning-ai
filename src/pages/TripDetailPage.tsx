@@ -32,20 +32,19 @@ import TripActions from '../components/TripActions';
 // отката фото-обложек SVG-заглушки под blur не читались — владелец: «пропала»)
 import headerArt from '../assets/atmosphere/camp-ready.webp';
 import TripSummaryPanel from '../components/TripSummaryPanel';
-import TripSyncBadge from '../components/TripSyncBadge';
 import TripDaysList from '../components/TripDaysList';
-import TripShoppingTab from '../components/TripShoppingTab';
-import TripDayShoppingTab from '../components/TripDayShoppingTab';
+
 import StageTabBar, { type StageId } from '../components/StageTabBar';
 import TripReportView from '../components/TripReportView'; // redesign п.5: отчёт этапом ⑤
 import { StageNextCta } from '../components/StageNextCta';
 import { RecipeViewSheet } from '../components/RecipeViewSheet';
 import { useIsMobile } from '../components/FilterSheet';
 import { ConflictDialog } from '../components/ConflictDialog'; // BL-41: 409 «данные изменились»
+import { KebabMenu } from '../components/KebabMenu';
 import { globalCatalogRecipeId } from '../utils/recipeRef'; // navigation-п.2: CTA «Далее»
 import { Button } from '../components/Button';
 import { manualForDay, manualForTrip } from '../utils/manualItems'; // U40
-import type { ShoppingView } from '../types/tripDetail'; // TabType убран вместе с seg-дублем (redesign п.6)
+import { formatAmount } from '../utils/calculations';
 
 import { useTripDetail } from './useTripDetail';
 
@@ -54,8 +53,8 @@ export default function TripDetailPage() {
   const d = useTripDetail();
   const isMobile = useIsMobile();
   const { trip, loading, error, activeTab, setActiveTab, view } = d;
-  // Подзадача 3: вид списка закупки — локальное состояние этапа ②
-  const [shopView, setShopView] = useState<ShoppingView>('total');
+  // k1132: поиск по составу закупки (этап «Состав»)
+  const [sostavQuery, setSostavQuery] = useState('');
 
   if (loading) {
     return (
@@ -99,12 +98,6 @@ export default function TripDetailPage() {
   };
 
 
-  // bugs-trip-shopping-stage п.5: вид «На человека» вырезан (владелец: больше не нужен)
-  const shopViews: { id: ShoppingView; label: string }[] = [
-    { id: 'total', label: 'На поход' },
-    { id: 'days', label: 'По дням' },
-  ];
-
   return (
     <div className="space-y-4 md:space-y-6 stage-page">
       {/* design-п.5 «стекло поверх арта» (tasks/design-atmosphere-art.md):
@@ -112,29 +105,55 @@ export default function TripDetailPage() {
           (redesign п.6: десктопные сегменты из карточки удалены). На mobile
           обёртка уходит в display:contents (CSS), чтобы sticky .trip-strip
           не терял липкость. */}
-      {/* k1035: десктопная шапка похода — page-head из trip-web.html (h1 26 + sub,
-          PDF-действие 44); ряд «назад/kebab» на десктопе скрыт в web-shell.css. */}
+      {/* trip-web.html: шапка h1 + «даты · люди · дни · блюда», справа
+          «Поделиться итогом» / PDF / kebab. Только десктоп; мобайл — прежний. */}
       {!isMobile && (
-        <div className="page-head" data-testid="trip-page-head">
-          <div>
-            <h1>{trip.name}</h1>
-            <div className="head-sub">
-              {trip.defaultPeople} чел · {(trip.days?.length ?? 0)} дн ·{' '}
-              {(trip.days ?? []).reduce((a, dd) => a + (dd.meals?.length ?? 0), 0)} блюд
+        <>
+          <div className="page-head trip-page-head" data-testid="trip-page-head">
+            <div>
+              <h1>{trip.name}</h1>
+              <div className="head-sub">
+                {new Date(trip.startDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
+                {' — '}
+                {new Date(trip.endDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
+                {' · '}{view.realPeople} чел · {(trip.days?.length ?? 0)} дн ·{' '}
+                {(trip.days ?? []).reduce((a, dd) => a + (dd.meals?.length ?? 0), 0)} блюд
+              </div>
+            </div>
+            <div className="head-actions flex">
+              <Button variant="soft" onClick={() => {
+                const text = `${trip.name}
+${trip.startDate} — ${trip.endDate}
+${view.tripSummary.totalCost} ₽`;
+                void navigator.clipboard?.writeText(text).catch(() => {});
+              }}>Поделиться итогом</Button>
+              <Button variant="ghost" onClick={() => window.open(`/trips/${trip.id}/print`, '_blank')}>PDF</Button>
+              <KebabMenu
+                label="Действия с походом"
+                testId="trip-page-kebab"
+                items={[
+                  { id: 'trips', label: 'К списку походов', testId: 'trip-page-kebab-trips', onSelect: () => navigate('/trips') },
+                  { id: 'report', label: 'Отчёт по походу', testId: 'trip-page-kebab-report', onSelect: () => setActiveTab('ready') },
+                ]}
+              />
             </div>
           </div>
-          <div className="head-actions flex">
-            <Button variant="ghost" onClick={() => navigate('/trips')}>К походам</Button>
-            <Button variant="soft" onClick={() => window.open(`/trips/${trip.id}/print`, '_blank')}>PDF</Button>
-          </div>
-        </div>
+          <nav className="seg trip-stages" role="tablist" aria-label="Этапы похода">
+            {([['menu', 'Меню'], ['shopping', 'Состав'], ['store', 'Магазин'], ['checks', 'Чеки'], ['ready', 'Итог']] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={stage === id}
+                      className={stage === id ? 'active' : ''}
+                      data-testid={`trip-stage-${id}`}
+                      onClick={() => setActiveTab(id)}>{label}</button>
+            ))}
+          </nav>
+        </>
       )}
+      {isMobile && (<>
       <div className="trip-header-glass" data-testid="trip-header-glass">
       <div className="trip-header-glass__art" aria-hidden style={{ backgroundImage: `url(${headerArt})` }} />
       <div className="trip-header-glass__in space-y-4 md:space-y-6">
       {/* Header — подзадача 26: TripActions (+ kebab с отчётом, подзадача 7) */}
       {isMobile && <TripActions trip={trip} />}
-      <TripSyncBadge />
 
       {/* Мобильная sticky-полоса похода (подзадача 1); на десктопе — прежние KPI */}
       <TripSummaryPanel
@@ -155,10 +174,9 @@ export default function TripDetailPage() {
       />
       </div>
       </div>
-      {/* redesign п.6: десктопный .seg-дубль этапов удалён — этапы переключаются
-          чипами сводки (desktop) и нижним таб-баром (mobile); ⑤ доступен обоими */}
       {/* Единственная мобильная навигация этапов — нижний таб-бар (5 этапов) */}
       <StageTabBar stage={stage} onStage={setActiveTab} done={done} />
+      </>)}
 
       {/* Этап ①: меню по дням */}
       {stage === 'menu' && (
@@ -185,43 +203,43 @@ export default function TripDetailPage() {
       )}
 
       {/* Этап ②: закупка — три вида одного списка (подзадача 3) */}
+      {/* trip-web.html, этап «Состав»: СОСТАВ ЗАКУПКИ + поиск, подсказка,
+          категории со счётчиком и строки-чекбоксы с полем количества. */}
       {stage === 'shopping' && (
-        <div className="space-y-3">
-          <div className="seg seg--subtle seg-scroll max-w-full overflow-x-auto" role="tablist" aria-label="Вид списка закупки">
-            {shopViews.map(v => (
-              <button
-                key={v.id}
-                role="tab"
-                aria-selected={shopView === v.id}
-                onClick={() => setShopView(v.id)}
-                className={`seg-btn whitespace-nowrap ${shopView === v.id ? 'active' : ''}`}
-                data-testid={`shopping-view-${v.id}`}
-              >
-                {v.label}
-              </button>
-            ))}
+        <div className="trip-sostav" data-testid="trip-sostav">
+          <div className="sostav-head">
+            <h2>Состав закупки</h2>
+            <input className="search" value={sostavQuery} onChange={(e) => setSostavQuery(e.target.value)}
+                   placeholder="Найти продукт…" aria-label="Найти продукт" />
           </div>
-          {shopView === 'total' && (
-            <TripShoppingTab
-              estimated={view.shoppingEstimate.estimated}
-              rows={view.sortedShopping}
-              sortSpec={d.sortSpec}
-              onSortField={d.handleSortField}
-              excluded={d.shoppingExcluded}
-              onToggleExcluded={d.toggleShoppingExcluded}
-              onGoToMenu={() => setActiveTab('menu')}
-            />
-          )}
-          {shopView === 'days' && (
-            <TripDayShoppingTab
-              dayShopping={view.dayShopping}
-              manualItems={d.manualItems}
-              priceOf={view.manualPriceOf}
-              excluded={d.shoppingExcluded}
-              onToggleExcluded={d.toggleShoppingExcluded}
-              onGoToMenu={() => setActiveTab('menu')}
-            />
-          )}
+          <p className="sostav-hint">Отметьте, что уже есть дома — исключённое не пойдёт в магазин и в чеки.</p>
+          {view.checklist.map(group => {
+            const rows = group.rows.filter(r => !sostavQuery.trim() || r.name.toLowerCase().includes(sostavQuery.trim().toLowerCase()));
+            if (rows.length === 0) return null;
+            return (
+              <section key={group.category} className="sostav-group">
+                <div className="grp"><span>{group.category}</span><span className="grp-cnt">{rows.length}</span></div>
+                {rows.map(row => {
+                  const excluded = d.shoppingExcluded.has(row.ingredientId);
+                  const manual = d.manualItems.some(mi => String(mi.ingredientId) === String(row.ingredientId));
+                  return (
+                    <div key={`${row.ingredientId}@${row.needed}`} className={`sostav-row${excluded ? ' is-off' : ''}`}>
+                      <label className="sostav-check">
+                        <input type="checkbox" checked={excluded} onChange={() => d.toggleShoppingExcluded(row.ingredientId)}
+                               aria-label={`${row.name}: есть дома`} />
+                      </label>
+                      <div className="sostav-main">
+                        <span className="sostav-name">{row.name}</span>
+                        <span className="sostav-sub">{row.category} · {manual ? 'добавлено вручную' : 'из рецептов'}</span>
+                      </div>
+                      <input className="sostav-qty" readOnly value={formatAmount(row.needed, row.unit)} aria-label={`Количество: ${row.name}`} />
+                    </div>
+                  );
+                })}
+              </section>
+            );
+          })}
+          {view.checklist.length === 0 && <div className="sostav-empty">Состав пуст — сначала соберите меню.</div>}
         </div>
       )}
 
@@ -261,7 +279,7 @@ export default function TripDetailPage() {
 
       {/* redesign п.5: этап ⑤ «Поход готов» — отчёт ВНУТРИ воркфлоу (R8: TripReportView);
           оформление утверждено 03.11.2026: арт camp-ready.webp под вуалью .66→.88 + blur 3px */}
-      {stage === 'ready' && (
+      {stage === 'ready' && (isMobile ? (
         <div className="stage-ready" data-testid="stage-ready-wrap">
           <div className="stage-ready__art" aria-hidden style={{ backgroundImage: `url(${headerArt})` }} />
           <div className="stage-ready__veil" aria-hidden />
@@ -269,18 +287,22 @@ export default function TripDetailPage() {
             <TripReportView trip={trip} view={view} />
           </div>
         </div>
-      )}
+      ) : (
+        <div className="panel trip-ready-panel" data-testid="stage-ready-wrap">
+          <TripReportView trip={trip} view={view} />
+        </div>
+      ))}
 
       {/* navigation-п.2: явный CTA «Далее» в конце каждого этапа — следующий шаг
           одним кликом; на незаполненном этапе — подсказка, чего не хватает */}
-      <div className="stage-next-wrap">
+      {isMobile && <div className="stage-next-wrap">
         {/* redesign п.4: CTA ① до утверждения — кнопка «Утвердить меню» (мутация);
             B3: на этапе ③ — «Подтвердить закупку» отдельно от меню */}
         <StageNextCta tripId={String(trip.id)} stage={stage} done={done} onStage={setActiveTab}
                       onApproveMenu={d.approveMenu}
                       onApproveShopping={d.approveShopping}
                       shoppingApproved={trip.shoppingApproved === true} />
-      </div>
+      </div>}
 
       {/* Модалка A — «Добавить приём пищи» (FORM-spec §2.1): одна commit-кнопка,
           контекст дня, превью блюда; состав здесь НЕ редактируется.

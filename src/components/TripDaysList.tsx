@@ -20,6 +20,7 @@ import type { MenuDay } from '../types';
 import type { Trip } from '../types/tripDetail';
 
 import { Button } from './Button';
+import { useIsMobile } from './FilterSheet';
 import InfoTip from './InfoTip';
 import KebabMenu from './KebabMenu';
 import TripMealCard from './TripMealCard';
@@ -63,6 +64,87 @@ export function TripDaysList(props: TripDaysListProps) {
     onAddDayProduct, onAddMeal, onOpenComposition, onDeleteMeal, onDeleteManual, onViewRecipe,
     onAddTripProduct,
   } = props;
+  const isMobile = useIsMobile();
+
+  /* trip-web.html: десктопный день — подпись «ДЕНЬ 1 · 1 МАЯ, ПТ» + «N блюда»,
+     панель со строками, футер со степпером людей и двумя btn-sm. */
+  if (!isMobile) {
+    return (
+      <div className="trip-days">
+        {menuByDays.map((day, idx) => {
+          const tripDay = trip.days?.[idx];
+          if (!tripDay) return null;
+          const dayNum = idx + 1;
+          const caption = new Date(day.dayDate)
+            .toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'short' })
+            .toUpperCase();
+          const step = (delta: number) => {
+            const n = Math.min(PEOPLE_MAX, Math.max(PEOPLE_MIN, day.effectivePeople + delta));
+            onDayPeopleChange(String(n));
+            window.setTimeout(() => onSaveDayPeople(tripDay.id), 0);
+          };
+          return (
+            <section className="trip-day-desktop" key={tripDay.id} data-testid={`trip-day-${tripDay.id}`}>
+              <div className="day-cap">
+                <span>День {dayNum} · {caption}</span>
+                <span className="day-cap__count">{day.meals.length} {day.meals.length === 1 ? 'блюдо' : 'блюда'}</span>
+              </div>
+              <div className="panel day-panel">
+                {day.meals.length === 0 && (
+                  <div className="day-empty">Нет блюд — добавьте первое</div>
+                )}
+                {day.meals.map((meal, mealIdx) => (
+                  <TripMealCard
+                    key={mealIdx}
+                    meal={meal}
+                    tripMeal={tripDay.meals?.[mealIdx] ?? null}
+                    onOpenComposition={(mealId) => onOpenComposition(tripDay.id, mealId)}
+                    onViewRecipe={onViewRecipe}
+                    onDelete={(mealId, mealName) => void onDeleteMeal(tripDay.id, mealId, mealName, tripDay.dayDate)}
+                  />
+                ))}
+                {manualForDay(manualItems, tripDay.id).length > 0 && (
+                  <div className="day-manual">
+                    {manualForDay(manualItems, tripDay.id).map(mi => (
+                      <div className="day-manual__row" key={mi.id}>
+                        <span className="meal-type">Продукт</span>
+                        <span>{mi.ingredientName}: {formatAmount(mi.amount, mi.unit)}</span>
+                        <button type="button" className="meal-del" aria-label={`Удалить позицию: ${mi.ingredientName}`}
+                                onClick={() => void onDeleteManual(mi.id, mi.ingredientName)}>×</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="day-foot">
+                  <div className="day-stepper" role="group" aria-label={`Люди на день ${dayNum}`}>
+                    <button type="button" aria-label="Меньше людей" onClick={() => step(-1)}>−</button>
+                    <span>{day.effectivePeople} чел</span>
+                    <button type="button" aria-label="Больше людей" onClick={() => step(1)}>+</button>
+                  </div>
+                  <div className="day-foot__actions">
+                    <Button variant="soft" size="sm" onClick={() => onAddMeal({ dayId: tripDay.id, dayDate: tripDay.dayDate, dayIndex: dayNum })}>Добавить блюдо</Button>
+                    <Button variant="ghost" size="sm" onClick={() => onAddDayProduct(tripDay.id, caption)}>Добавить продукт</Button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          );
+        })}
+        <div className="trip-day-desktop">
+          <div className="day-cap"><span>Весь поход</span></div>
+          <div className="panel day-panel">
+            <div className="day-foot">
+              <span className="day-cap__count">Продукты и товары на весь поход</span>
+              <div className="day-foot__actions">
+                <Button variant="ghost" size="sm" onClick={onAddTripProduct}>Добавить продукт</Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       {menuByDays.map((day, idx) => {

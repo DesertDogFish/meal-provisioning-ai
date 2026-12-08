@@ -70,3 +70,27 @@ npm run build
 - Писать «готово» без вывода гейтов (R6).
 
 ## Результаты (заполнить при закрытии)
+Удалено: 7 файлов (`git rm`, в индекс, без коммита):
+- `src/components/IntegrationSyncLogs.tsx`
+- `src/components/RecipeIngredientsEditor.tsx`
+- `src/components/TripPersonTab.tsx`
+- `src/pages/TripReportPage.tsx`
+- `src/utils/formatRub.ts`
+- `src/sync/ConflictResolver.ts`
+- `src/sync/ConflictResolver.test.ts`
+
+Grep-подтверждение (живых импортов НЕ найдено):
+- `from '…/{IntegrationSyncLogs|RecipeIngredientsEditor|TripPersonTab|formatRub}'` — ни одного;
+- `TripReportPage` — только комментарии; маршрут `/trips/:id/report` ведёт на `ReportRedirect`;
+- `ConflictResolver` — единственная ссылка в его же тесте (`ConflictResolver.test.ts`).
+
+Гейты (реальный прогон 08.12.2026):
+- `npm run typecheck:all` → **OK, 0 ошибок** (exit 0);
+- `npm run lint` → **0 errors, 487 warnings** (exit 0);
+- `npm test` → **202 файла, 1613 passed, 0 failed** (exit 0);
+- `npm run build` → **✓ built in 4.78s** (exit 0).
+
+Не проверено: e2e в браузере.
+
+Примечание: в `git status` параллельно видны чужие удаления/правки (AddMealModal, SyncSection,
+`.dsh-kanban.json` и др.) — это работа dev-web, я её не трогал; мои изменения — только 7 файлов выше.

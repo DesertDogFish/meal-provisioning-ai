@@ -10,7 +10,7 @@
  * RED: до фикса `recipe` игнорируется — блюдо не предвыбрано.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 
@@ -85,10 +85,10 @@ describe('Deep-link «В меню похода…» переносит блюд�
     renderPage('/trips/77?stage=menu&addMeal=d1&recipe=r1');
 
     // модалка добавления приёма открылась (по ?addMeal)
-    expect(await screen.findByRole('dialog', { name: 'Добавить приём пищи' })).toBeTruthy();
-    // блюдо предвыбрано — слот превью (рендерится только при selected) показывает «Уха»
-    const preview = await screen.findByTestId('meal-preview');
-    expect(preview.textContent).toContain('Уха');
+    expect(await screen.findByRole('dialog', { name: 'Добавить блюдо' })).toBeTruthy();
+    // блюдо предвыбрано — строка списка с «Уха» помечена aria-selected
+    const option = await screen.findByRole('option', { name: /Уха/ });
+    expect(option.getAttribute('aria-selected')).toBe('true');
     // тип приёма — из mealType блюда (LUNCH → «Обед»)
     const lunch = screen.getByRole('button', { name: 'Обед' });
     expect(lunch.getAttribute('aria-pressed')).toBe('true');
@@ -103,11 +103,12 @@ describe('Deep-link «В меню похода…» переносит блюд�
   it('блюдо удалено из каталога → модалка пустая + тост-пояснение', async () => {
     renderPage('/trips/77?stage=menu&addMeal=d1&recipe=r-gone');
 
-    expect(await screen.findByRole('dialog', { name: 'Добавить приём пищи' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Добавить блюдо' })).toBeTruthy();
     // тост-пояснение (модалка открывается пустой, поиск доступен)
     expect(await screen.findByText(/не найдено/i)).toBeTruthy();
-    // блюдо НЕ предвыбрано: слот превью пуст (подсказка), «Добавить» задизейблена
-    await waitFor(() => expect(screen.getByTestId('meal-preview-hint')).toBeTruthy());
-    expect(screen.queryByTestId('meal-preview')).toBeNull();
+    // блюдо НЕ предвыбрано: ни одна строка не selected, «Добавить» задизейблена
+    const list = screen.getByRole('listbox', { name: 'Блюда каталога' });
+    expect(within(list).queryByRole('option', { selected: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Добавить' }).hasAttribute('disabled')).toBe(true);
   });
 });

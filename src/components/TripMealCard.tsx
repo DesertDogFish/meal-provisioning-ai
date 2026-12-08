@@ -10,6 +10,7 @@ import { servingsWord } from '../utils/text';
 import type { MealType, MenuDay } from '../types';
 import type { TripMeal } from '../types/tripDetail';
 import { mealTypeLabels } from '../utils/text'; // cleanup-п.9
+import { useIsMobile } from './FilterSheet';
 
 // cleanup-п.9: лейблы — из utils/text (единый источник)
 
@@ -38,6 +39,46 @@ export interface TripMealCardProps {
 }
 
 export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onViewRecipe }: TripMealCardProps) {
+  const isMobile = useIsMobile();
+  const edited = Boolean((meal as { edited?: boolean }).edited);
+
+  /* trip-web.html: строка приёма — тип 12 uppercase слева, блюдо, «×» справа. */
+  if (!isMobile) {
+    return (
+      <div className="meal meal-row meal-row--web">
+        <span className="meal-type">{mealTypeLabels[meal.mealType]}</span>
+        <div className="meal-body">
+          {(!onViewRecipe && !tripMeal) ? (
+            <span className="meal-name">{meal.recipeName}</span>
+          ) : (
+          <button
+            type="button"
+            className="meal-name"
+            data-testid="meal-recipe-link"
+            aria-label={`Рецепт: ${meal.recipeName}`}
+            title={tripMeal ? 'Открыть рецепт' : undefined}
+            onClick={() => (onViewRecipe && meal.recipeId ? onViewRecipe(String(meal.recipeId)) : tripMeal && onOpenComposition(tripMeal.id))}
+          >{meal.recipeName}</button>
+          )}
+          <span className="meal-servings">× {meal.servings} {servingsWord(meal.servings)}</span>
+          {edited && <span className="badge meal-edited">изменено</span>}
+          {tripMeal && (
+            <button type="button" className="meal-compose" aria-label={`Состав приёма: ${meal.recipeName}`}
+                    title="Состав приёма" onClick={() => onOpenComposition(tripMeal.id)}>
+              <ListChecks size={15} aria-hidden />
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          className="meal-del"
+          aria-label={`Удалить приём пищи: ${meal.recipeName ?? ''}`}
+          onClick={() => tripMeal && onDelete(tripMeal.id, meal.recipeName ?? 'приём')}
+        >×</button>
+      </div>
+    );
+  }
+
   return (
     <div className="meal meal-row">
       <span className={`meal-type ${mealTypeColors[meal.mealType]}`}>

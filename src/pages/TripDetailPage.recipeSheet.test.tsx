@@ -84,8 +84,7 @@ beforeEach(() => {
 });
 
 async function openSheet() {
-  // аккордеон дня закрыт по умолчанию — раскрываем кликом по заголовку дня
-  fireEvent.click(await screen.findByText(/10 июля/));
+  // k1132: дни на десктопе раскрыты всегда — строки меню видны сразу
   fireEvent.click(await screen.findByTestId('meal-recipe-link'));
   return screen.findByRole('dialog', { name: 'Блюдо: Уха' });
 }

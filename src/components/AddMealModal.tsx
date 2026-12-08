@@ -1,15 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Minus, Plus, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 
-import { api, getRecipes, humanize } from '../api/client';
-import { productsWord } from '../utils/text'; // Release-1.0: «4 продукта», не «4 продуктов»
+
+import { api, getRecipes } from '../api/client';
 import type { MealType } from '../types';
 import type { Recipe } from '../types';
 import { errorDetail } from '../utils/apiError';
 import { createLocalMeal, isNetworkError } from '../offline/tripLocalActions';
 import { readLocalRecipes } from '../offline/localCatalog';
 
-import RecipeSearchSelect from './RecipeSearchSelect';
 import { Button } from './Button';
 import Modal from './Modal';
 import { useToast } from './ToastProvider';
@@ -52,9 +51,6 @@ const MEAL_TYPES: Array<{ value: MealType; label: string }> = [
   { value: 'SNACK', label: 'Перекус' },
 ];
 
-const PEOPLE_MIN = 1;
-const PEOPLE_MAX = 20;
-
 /** Число с плавающей точкой из ввода пользователя («0,18» → 0.18). */
 export function parseAmount(value: string): number | null {
   const n = Number(String(value).replace(',', '.'));
@@ -75,13 +71,27 @@ export default function AddMealModal({
   const [categoryFilter, setCategoryFilter] = useState<Set<string>>(new Set());
   const [results, setResults] = useState<Recipe[] | null>(null);
   const [searching, setSearching] = useState(false);
-  const [openB, setOpenB] = useState(false);
   const [catalog, setCatalog] = useState<Recipe[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [catOpen, setCatOpen] = useState(false);
+  const catRef = useRef<HTMLDivElement>(null);
 
-  // Fix-7 (п.7): люди приёма = люди дня (override дня ?? defaultPeople похода).
-  // Отдельный выбор убран: контрол ниже показывает значение дня и задизейблен.
-  const effectivePeople = dayPeople ?? defaultPeople;
+  useEffect(() => {
+    if (!catOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (catRef.current && !catRef.current.contains(e.target as Node)) setCatOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCatOpen(false); };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [catOpen]);
+
+  // люди приёма = люди дня; в модалке k1139 не показываются
+  void (dayPeople ?? defaultPeople);
 
   // Каталог блюд для превью/подсказок (один запрос на открытие модалки)
   useEffect(() => {
@@ -162,8 +172,6 @@ export default function AddMealModal({
   // «съезжала» на ~30–50px, и координатный клик по «Добавить» приходился мимо
   // кнопки (pointerdown и pointerup на разных элементах → click не синтезируется).
   // Резервируем высоту слота на время догрузки: после — её держит сама карточка.
-  const previewReserved = Boolean(selected) || (Boolean(initialRecipeId) && catalog.length === 0);
-
   const submit = async () => {
     if (!selected || submitting) return;
     setSubmitting(true);
@@ -174,7 +182,7 @@ export default function AddMealModal({
         mealType,
         recipeId: selected.id,
       });
-      onAdded(meal, { openComposition: openB });
+      onAdded(meal, { openComposition: false });
     } catch (err) {
       // k941: без сети — сразу локально (временный id) и в очередь синка.
       if (isNetworkError(err) && selected) {
@@ -190,240 +198,107 @@ export default function AddMealModal({
     }
   };
 
+
+  const dayLabel = `День ${day.dayIndex ?? 1} · ${new Date(day.dayDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'short' })}`;
+
   return (
     <Modal onClose={onClose}>
-      <div
-        className="modal-sheet rounded-2xl shadow-xl w-full max-w-lg p-6 my-8"
-        style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-        role="dialog"
-        aria-label="Добавить приём пищи"
-      >
-        {/* Шапка + контекст дня (§2.1, проблема №6 макета); U21: крестик закрытия */}
-        <div className="modal-head flex items-start justify-between gap-3">
-          {/* Решение владельца 04.12.2026: название похода и полная дата в заголовке —
-              шум, человек уже в походе и уже выбрал день. Остаётся номер дня. */}
-          <h2 className="text-xl font-bold" style={{ color: 'var(--text)' }}>
-            {day.dayIndex != null ? `Добавить приём пищи · День ${day.dayIndex}` : 'Добавить приём пищи'}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Закрыть"
-            className="p-2 rounded-lg transition-colors shrink-0"
-            style={{ color: 'var(--muted)' }}
-          >
-            <X size={18} />
-          </button>
+      <div className="modal add-meal-modal" role="dialog" aria-label="Добавить блюдо">
+        <div className="modal-head">
+          <div>
+            <div className="modal-title">Добавить блюдо</div>
+            <div className="modal-sub">{dayLabel}</div>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Закрыть" className="add-meal-close">×</button>
         </div>
 
-        {/* C1 (#1): порядок как просил владелец — СНАЧАЛА поиск блюда,
-            затем мультивыбор категорий (вместо слайдера «Тип приёма»),
-            и только ВНИЗУ под всем — тип приёма. */}
-        {/* Блюдо: комбобокс с поиском */}
-        <label className="block text-sm font-medium mb-1" style={{ color: 'var(--muted)' }}>Блюдо</label>
-        <RecipeSearchSelect
-              inlineList
-          value={recipeId}
-          onChange={(v) => setRecipeId(v)}
-          options={pool.map((r) => {
-            const n = r.ingredients?.length ?? 0;
-            return {
-              value: r.id,
-              label: r.name,
-              hint: `${MEAL_TYPES.find(t => t.value === r.mealType)?.label ?? ''}${r.cookMinutes ? ` • готовка ${r.cookMinutes} мин` : ''}${n > 0 ? ` • ${n} ${productsWord(n)}` : ''}${(r.ingredients ?? []).some((ri) => ri.ingredient?.name) ? ` • ${(r.ingredients ?? []).map((ri) => ri.ingredient?.name).filter(Boolean).slice(0, 3).join(', ')}` : ''}`,
-            };
-          })}
-          searchPlaceholder="Блюдо или продукт…"
-          placeholder="Начните вводить название блюда…"
-          emptyText={searching ? 'Ищем…' : 'Блюдо не найдено'}
-          ariaLabel="Поиск блюда"
-          autoFocus
-          onQueryChange={setQuery}
-        />
-
-        {/* C1 (#1): категория поиска — мультивыбор pill-кнопками (как фильтры
-            каталога). Пустой набор = не фильтруем. Блюда без категории при
-            активном фильтре скрыты (иначе фильтр «врёт» пользователю). */}
-        {categories.length > 0 && (
-          <div className="mt-3" data-testid="add-meal-categories">
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="text-sm font-medium" style={{ color: 'var(--muted)' }}>Категория</span>
-              {categoryFilter.size > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setCategoryFilter(new Set())}
-                  className="text-xs px-2 py-1 rounded-md shrink-0"
-                  style={{ color: 'var(--text-2)', background: 'var(--elev)' }}
-                  data-testid="add-meal-categories-reset"
-                >
-                  Сбросить
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {categories.map((c) => {
-                const active = categoryFilter.has(c);
-                return (
+        <div className="modal-body add-meal-body">
+          <label className="field-label" htmlFor="add-meal-search">Блюдо</label>
+          <input
+            id="add-meal-search"
+            className="search add-meal-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Найти блюдо в каталоге…"
+            aria-label="Найти блюдо"
+            autoFocus
+          />
+          <div className="add-meal-dd" ref={catRef}>
+            <button
+              type="button"
+              className="add-meal-cat"
+              aria-haspopup="listbox"
+              aria-expanded={catOpen}
+              aria-label="Все категории"
+              onClick={() => setCatOpen((v) => !v)}
+            >
+              <span>{[...categoryFilter][0] ?? 'Все категории'}</span>
+              <ChevronDown size={14} aria-hidden className={catOpen ? 'is-open' : undefined} />
+            </button>
+            {catOpen && (
+              <div className="add-meal-cat-menu" role="listbox" aria-label="Категории блюд">
+                {['', ...categories].map((c) => (
                   <button
-                    key={c}
+                    key={c || 'all'}
                     type="button"
-                    aria-pressed={active}
-                    onClick={() => toggleCategory(c)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${active ? 'active' : ''}`}
-                    data-testid={`add-meal-category-${c}`}
-                    style={{
-                      background: active ? 'var(--wave-400)' : 'var(--elev)',
-                      color: active ? 'var(--on-fire)' : 'var(--text-2)',
-                      border: '1px solid var(--border)',
-                    }}
-                  >
-                    {c}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Превью-карточка выбранного блюда (проблема №7 макета).
-            Fix-8 (п.4): место под превью зарезервировано ВСЕГДА (фиксированная
-            высота, длинный состав скроллится внутри) — выбор блюда не меняет
-            размер модалки: экран не «едет» ни при клике по поиску, ни при выборе. */}
-        <div
-          className={`mt-3 rounded-lg overflow-y-auto${previewReserved ? ' meal-preview-slot--reserved' : ''}`}
-          style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}
-          data-testid="meal-preview-slot"
-        >
-          {selected ? (
-          <div
-            className="p-3 h-32 overflow-y-auto"
-            data-testid="meal-preview"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{selected.name}</span>
-              <span className="text-xs uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
-                {selected.category ? `${selected.category} · ` : ''}
-                {selected.cookMinutes != null ? `готовка ${selected.cookMinutes} мин` : ''}
-              </span>
-            </div>
-            <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-              {selected.caloriesPerServing != null
-                ? <>
-                    {Math.round(selected.caloriesPerServing)} ккал/порция
-                    {' · '}на {effectivePeople} чел: {Math.round(selected.caloriesPerServing * effectivePeople)} ккал
-                  </>
-                : 'ккал не указаны'}
-            </p>
-            {(selected.ingredients ?? []).length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mt-2">
-                {selected.ingredients.slice(0, 4).map((ri, i) => (
-                  <span key={i} className="text-xs px-2 py-0.5 rounded" style={{ background: 'var(--surface)', color: 'var(--muted)', border: '1px solid var(--border)' }}>
-                    {ri.ingredient?.name ?? 'продукт'}
-                    {ri.ingredient ? ` · ${humanize(ri.amount, ri.ingredient.unit)}` : ''}
-                  </span>
+                    role="option"
+                    aria-selected={([...categoryFilter][0] ?? '') === c}
+                    className={`add-meal-cat-option${([...categoryFilter][0] ?? '') === c ? ' is-active' : ''}`}
+                    onClick={() => { setCategoryFilter(c ? new Set([c]) : new Set()); setCatOpen(false); }}
+                  >{c || 'Все категории'}</button>
                 ))}
-                {selected.ingredients.length > 4 && (
-                  <span className="text-xs" style={{ color: 'var(--muted)' }}>
-                    {/* Release-1.0: плюрализация — «+3 продукта», а не голое «+3» */}
-                    +{selected.ingredients.length - 4} {productsWord(selected.ingredients.length - 4)}
-                  </span>
-                )}
               </div>
             )}
           </div>
-          ) : (
-            /* Plan plans/2026-10-30-mobile-workflow-ux.md (подзадача 8): до выбора
-               блюда — компактная подсказка в ОДНУ строку (превью-заглушка на пол-
-               модалки съедала первый экран на телефоне); фиксированная высота
-               слота остаётся у превью выбранного блюда (Fix-8 п.4: экран не «едет»). */
-            <p className="preview-hint" data-testid="meal-preview-hint">
-              Калорийность и состав появятся после выбора блюда.
-            </p>
-          )}
-        </div>
 
-        {/* Fix-7 (п.7): выбор людей для приёма УБРАН — контрол оставлен для
-            наглядности, но задизейблен и показывает значение ДНЯ (люди дня
-            меняются в настройках дня). Подпись — просто «Количество человек». */}
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <label className="text-sm font-medium" style={{ color: 'var(--muted)' }}>
-            Количество человек
-          </label>
-          <div className="flex items-center gap-2" data-testid="people-stepper" title="Приём пищи наследует количество людей дня — изменить можно в настройках дня">
-            <Button
-              variant="ghost" size="sm"
-              aria-label="Меньше людей"
-              disabled
-            >
-              <Minus size={14} />
-            </Button>
-            <input
-              type="number"
-              min={PEOPLE_MIN}
-              max={PEOPLE_MAX}
-              aria-label="Количество человек"
-              value={effectivePeople}
-              disabled
-              readOnly
-              className="w-16 px-2 py-1.5 rounded-lg text-center outline-none"
-              style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--muted)', opacity: 0.7 }}
-            />
-            <Button
-              variant="ghost" size="sm"
-              aria-label="Больше людей"
-              disabled
-            >
-              <Plus size={14} />
-            </Button>
-          </div>
-        </div>
-
-        {/* C1 (#1): «тип приёма» переехал сюда — вниз под поиск и категории.
-            Слайдер сохранён как сегментный контрол (он задаёт mealType при
-            сохранении), но больше не занимает первый экран. */}
-        <div className="mt-4">
-          <label className="block text-sm font-medium mb-1" style={{ color: 'var(--muted)' }}>Тип приёма</label>
-          <div className="seg" role="group" aria-label="Тип приёма">
-            {MEAL_TYPES.map((t) => {
-              const active = mealType === t.value;
+          <div className="add-meal-list" role="listbox" aria-label="Блюда каталога">
+            {pool.length === 0 && <div className="add-meal-empty">{searching ? 'Ищем…' : 'Блюдо не найдено'}</div>}
+            {pool.map((r) => {
+              const active = r.id === recipeId;
+              const hint = `${(r.category ?? '').toLowerCase()}${r.cookMinutes != null ? ` · ${r.cookMinutes} мин` : ''}`;
               return (
                 <button
-                  key={t.value}
+                  key={r.id}
                   type="button"
-                  aria-pressed={active}
-                  onClick={() => setMealType(t.value)}
-                  className={`seg-btn flex-1 ${active ? 'active' : ''}`}
+                  role="option"
+                  aria-selected={active}
+                  className={`add-meal-row${active ? ' is-active' : ''}`}
+                  data-testid={`add-meal-option-${r.id}`}
+                  onClick={() => setRecipeId(r.id)}
                 >
-                  {t.label}
+                  <span className="add-meal-radio" aria-hidden />
+                  <span className="add-meal-info">
+                    <span className="add-meal-name">{r.name}</span>
+                    <span className="add-meal-hint">{hint}</span>
+                  </span>
                 </button>
               );
             })}
           </div>
+
+          <div className="add-meal-type">
+            <span className="field-label">В какой приём</span>
+            <div className="seg" role="group" aria-label="В какой приём">
+              {MEAL_TYPES.map((t) => (
+                <button
+                  key={t.value}
+                  type="button"
+                  aria-pressed={mealType === t.value}
+                  onClick={() => setMealType(t.value)}
+                  className={`seg-btn${mealType === t.value ? ' active' : ''}`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        {/* Одна commit-кнопка + шорткат → Модалка B.
-            UX-осмотр 31.10 (п.7): шорткат стоял отдельным рядом ПОД футером и на
-            мобильном зарезался правым краем модалки. Теперь он — часть футера
-            (слева), ряд переносится (flex-wrap), край модалки ничего не режет. */}
-        <div className="modal-foot flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mt-6">
-          <label className="flex items-center gap-1 text-sm cursor-pointer" style={{ color: 'var(--muted)' }}>
-            <span className="check-hit">
-              <input
-                type="checkbox"
-                checked={openB}
-                onChange={(e) => setOpenB(e.target.checked)}
-                aria-label="Добавить и настроить состав"
-                style={{ accentColor: 'var(--w2)' }}
-              />
-            </span>
-            Добавить и настроить состав
-          </label>
-          <span className="flex items-center gap-3">
-            <Button variant="ghost" onClick={onClose} aria-label="Отмена">Отмена</Button>
-            <Button variant="primary" onClick={submit} disabled={!selected || submitting} aria-label="Добавить">
-              {submitting ? 'Добавляем…' : 'Добавить'}
-            </Button>
-          </span>
+        <div className="modal-foot">
+          <Button variant="soft" onClick={onClose} aria-label="Отмена">Отмена</Button>
+          <Button variant="primary" onClick={submit} disabled={!selected || submitting} aria-label="Добавить">
+            {submitting ? 'Добавляем…' : 'Добавить'}
+          </Button>
         </div>
       </div>
     </Modal>

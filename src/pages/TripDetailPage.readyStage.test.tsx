@@ -75,30 +75,29 @@ describe('TripDetailPage — этап ⑤ «Поход готов» (redesign п
     expect(reportView.textContent).not.toContain('Итог: поровну');
   });
 
-  it('stage-bar содержит 5 этапов, ⑤ активен на ?stage=ready', async () => {
+  it('trip-stages содержит ровно 5 этапов с макетными названиями', async () => {
     renderPage();
     await screen.findByTestId('trip-report-view');
-    const bar = screen.getByRole('navigation', { name: /Этапы похода/ });
-    expect(bar.querySelectorAll('[role="tab"], .stage-bar__btn, button')).toHaveLength(5);
-    expect(screen.getByTestId('stage-bar-ready').getAttribute('aria-current')).toBe('page');
+    const bar = screen.getByRole('tablist', { name: /Этапы похода/ });
+    const labels = Array.from(bar.querySelectorAll('button')).map(b => b.textContent);
+    expect(labels).toEqual(['Меню', 'Состав', 'Магазин', 'Чеки', 'Итог']);
+    expect(screen.getByTestId('trip-stage-ready').getAttribute('aria-selected')).toBe('true');
   });
 });
 
-describe('TripDetailPage — redesign п.6: дубли навигации удалены', () => {
-  it('нет десктопного .seg-дубля этапов; в шапке — kebab макета trip2 (07.12.2026)', async () => {
+describe('TripDetailPage — k1132: навигация по макету', () => {
+  it('десктоп: page-head, PDF, 5 табов; без glass и чипов', async () => {
     renderPage('/trips/77?stage=menu');
-    await screen.findByTestId('stage-bar-menu');
-    expect(screen.queryByTestId('desktop-stage-seg')).toBeNull();
-    // k1035: на десктопе действия — в page-head (PDF из trip-web.html);
-    // kebab «назад/отчёт» остаётся мобильной шапкой (TripActions).
+    await screen.findByTestId('trip-stage-menu');
     expect(screen.getByTestId('trip-page-head')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'PDF' })).toBeTruthy();
-    expect(screen.queryByTestId('trip-kebab')).toBeNull();
+    expect(document.querySelectorAll('[data-testid^="stage-chip"]')).toHaveLength(0);
+    expect(screen.queryByTestId('trip-header-glass')).toBeNull();
   });
 
-  it('этапы на десктопе переключаются чипами сводки (stage-chip-* кликабельны)', async () => {
+  it('таб «Магазин» — кнопка', async () => {
     renderPage('/trips/77?stage=menu');
-    await screen.findByTestId('stage-bar-menu');
-    expect(screen.getByTestId('stage-chip-store').tagName).toBe('BUTTON');
+    const store = await screen.findByTestId('trip-stage-store');
+    expect(store.tagName).toBe('BUTTON');
   });
 });

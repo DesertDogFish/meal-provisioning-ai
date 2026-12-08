@@ -230,11 +230,11 @@ vi.mock('../sync/NetworkMonitor', () => ({
 }));
 
 describe('LoginPage — офлайн (п.3)', () => {
-  it('без сети: баннер + отправка формы блокируется, api не вызывается', async () => {
+  it('без сети: плашки нет, отправка формы блокируется, api не вызывается', async () => {
     netState.online = false;
     try {
       renderPage();
-      expect(screen.getByTestId('login-offline')).toBeTruthy();
+      expect(screen.queryByTestId('login-offline')).toBeNull();
       fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@provision.app' } });
       fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'secret123' } });
       fireEvent.click(screen.getByRole('button', { name: 'Войти' }));

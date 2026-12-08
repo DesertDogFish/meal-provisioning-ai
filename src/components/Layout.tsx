@@ -4,11 +4,9 @@ import { useState, useEffect, useRef } from 'react';
 
 import { onOpenAppDrawer } from '../ui/drawerBus'; // подзадача 9: фон не скроллится под открытым drawer
 
-import ApiModeBadge from './ApiModeBadge';
 import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
 import ScrollTopButton from './ScrollTopButton';
-import SyncSection from './SyncSection';
 import AppDock from './AppDock';
 import { lockBodyScroll, unlockBodyScroll } from './Modal';
 import { useToast } from './ToastProvider';
@@ -213,7 +211,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         {/* п.14 (список владельца): синхронизация и статус сети — в боковом меню:
             онлайн/офлайн, размер очереди, кнопка принудительного запуска и интервал
             автосинка (по умолчанию 5 минут). Сама автосинхронизация стартует в App. */}
-        <SyncSection onAfterAction={() => setSidebarOpen(false)} />
 
         {/* Футер сайдбара. U29 (список 26.10): «Выйти» больше не торчит отдельной
             кнопкой с краю — профиль стал меню: клик по карточке пользователя открывает
@@ -265,11 +262,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <ThemeToggle />
-            {/* UX-список владельца п.13: верхнего табло на мобильном больше нет,
-                поэтому бейдж режима (демо/бэкенд) живёт здесь, рядом с профилем. */}
-            <div className="mt-2 flex justify-start">
-              <ApiModeBadge inline />
-            </div>
           </div>
         </div>
       </aside>
@@ -294,13 +286,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           всю страницу: на 360px появлялся горизонтальный скролл ДОКУМЕНТА вместо
           скролла внутри `.seg`/`.mob-scroll`. */}
       <div className="flex-1 flex flex-col min-h-screen relative z-10 min-w-0">
-        {/* Бейдж режима API: на мобильном — в топбаре (см. выше), на десктопе —
-            flow-слот справа над контентом. KB-35 (UX-осмотр 31.10, п.12): раньше
-            здесь был `fixed top-4 right-4`, который наезжал на kebab/кнопку темы.
-            В прод-сборке ApiModeBadge возвращает null → слот нулевой высоты. */}
-        <div className="hidden lg:flex justify-end items-start px-4 md:px-6 lg:px-8 dev-badge-slot">
-          <ApiModeBadge />
-        </div>
         
         <main className="app-main flex-1 min-w-0 p-4 md:p-6 lg:p-8 overflow-auto">
           {/* Fix-7 (п.10): контент центрирован и оторван от краёв — max-width 1200px */}

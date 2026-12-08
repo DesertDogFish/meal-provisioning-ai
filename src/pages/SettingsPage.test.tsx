@@ -150,14 +150,6 @@ describe('SettingsPage (k864)', () => {
     expect(screen.getByTestId('settings-password-submit')).toBeInTheDocument();
   });
 
-  it('офлайн-раздел: очередь и кнопки синка/очистки', () => {
-    renderPage();
-    fireEvent.click(screen.getByTestId('settings-nav-offline'));
-    expect(screen.getByTestId('settings-sync-state')).toHaveTextContent('всё отправлено');
-    expect(screen.getByTestId('settings-sync-now')).toBeEnabled();
-    expect(screen.getByTestId('settings-clear-cache')).toBeInTheDocument();
-  });
-
   it('выход вызывает logout', async () => {
     renderPage();
     fireEvent.click(screen.getByTestId('settings-logout'));

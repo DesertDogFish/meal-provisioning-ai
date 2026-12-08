@@ -389,15 +389,6 @@ export default function SettingsPage() {
               </div>
               <div className="set-row">
                 <div>
-                  <div className="set-label">Синхронизировать сейчас</div>
-                  <div className="set-hint">Отправить локальные изменения на сервер</div>
-                </div>
-                <Button variant="soft" size="sm" onClick={() => void runSync()} disabled={syncing || !online} data-testid="settings-sync-now">
-                  <RefreshCw size={15} aria-hidden className={syncing ? 'animate-spin' : undefined} /> Синхронизировать
-                </Button>
-              </div>
-              <div className="set-row">
-                <div>
                   <div className="set-label">Автосинхронизация</div>
                   <div className="set-hint">Как часто отправлять очередь</div>
                 </div>

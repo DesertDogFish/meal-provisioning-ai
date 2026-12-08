@@ -109,9 +109,7 @@ describe('Мутации без full-page мигания (transparency-п.5)', (
    *  подписи: форма слова теперь зависит от числа приёмов («1 приём пищи»,
    *  «2 приёма пищи», «5 приёмов пищи»), текстовый локатор был бы хрупким. */
   const expandFirstDay = async () => {
-    const headers = await screen.findAllByTestId(/^day-header-/);
-    // шапка дня — div с onClick (аккордеон), не button
-    fireEvent.click(headers[0]);
+    // k1132: на десктопе дни раскрыты всегда, строки меню видны сразу
     await screen.findByLabelText('Состав приёма: Уха');
   };
 
