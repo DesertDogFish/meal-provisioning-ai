@@ -104,3 +104,87 @@ Behaviour-preserving декомпозиция трёх файлов: код пе
   `RecipeEditorModal`, `MealCompositionModalView`) — в рамках переноса макетов: разбить на компоненты
   по новым макетам, затем наполнять UI. Отдельная декомпозиция до редизайна = двойная работа.
 - Карточка: k757 (декомпозиция), связана с k739 (веб-экраны) и k743 (компоненты).
+
+## [BOARD] Отчёт девелопера (backend)
+
+Поток: `dev-backend` (саб-агент, без доступа к канбану). Задача: k757, backend-часть декомпозиции
+oversized-файлов. Правила соблюдены: поведение и публичный API не менялись (чистый move),
+коммитов/пушей нет, `provisions/**` и канбан не тронуты, текст других разделов этого файла
+не правился.
+
+### Строки до/после (backend)
+
+| Файл | Было | Стало | Новые файлы |
+|---|---:|---:|---|
+| `service/IntegrationService.java` | 382 | **174** | `IntegrationSyncLauncher` 289 |
+| `service/ProductService.java` | 435 | **310** | `ProductResponseMapper` 148, `ProductUsageChecker` 61 |
+| `service/importcsv/RecipeCsvImportService.java` | 335 | **99** | `RecipeCsvRowMapper` 259 |
+| `integration/RosstatEmisProvider.java` | 369 | **278** | `EmisPortalDownload` 148 |
+| `service/PriceSyncService.java` | 337 | **299** | `EmisSnapshotLoader` 58, `SyncRunMetrics` 37 |
+
+Все файлы ≤ 500 (R8 hard limit). `ProductService` 310 — на 10 строк выше цели 300: остальное —
+чтение/фильтры страницы, запись и soft-delete; дробить дальше без потери связности не стал.
+
+### Что именно вынесено
+- `IntegrationService`: запуск синка, приём файла выгрузки, guard до чтения тела и граница
+  `@Async` (`executePriceSync`/`executeUploadSync`) → `IntegrationSyncLauncher` (свой
+  self-`ObjectProvider`, чтобы прокси Spring работал). В сервисе остались карточка интеграции
+  (connect/disconnect/список) и журнал; публичные `syncPrices`/`uploadSnapshot`/
+  `assertUploadCanStart` остались делегатами, старый 6-аргументный конструктор для unit-тестов
+  сохранён (собирает launcher на месте).
+- `ProductService`: сборка `ProductResponse` (пакетная и точечная) и `countByEmisCodes`/
+  `emisSharedWithOthers` → `ProductResponseMapper`; проверки «продукт занят» (рецепты + ручные
+  позиции похода, `usedIn` для 409) → `ProductUsageChecker`. Логика/сообщения/порядок проверок
+  не менялись.
+- `RecipeCsvImportService`: строка CSV → `RecipeRequest` (парсинг состава через
+  `IngredientPhraseParser`/`IngredientMatcher`, единицы, тип приёма, порог 0.75) →
+  `RecipeCsvRowMapper`; в сервисе остались `importRows`, records и построчная отчётность.
+- `RosstatEmisProvider`: скачивание с портала (страница → CSRF-токен → POST-форма → потоковый
+  разбор, диагностика 3xx/HTML) → `EmisPortalDownload`; в провайдере остались конфиг,
+  `testConnection`, разбор загруженного файла и `parseSdmx`. `ANTIBOT_403` стал package-private
+  (общий текст для обоих классов), публичный API провайдера не менялся.
+- `PriceSyncService`: получение слепка (портал/файл) → `EmisSnapshotLoader`, метрики запуска →
+  `SyncRunMetrics`; оркестрация, `statusOf`, `finalizeSyncLog` (REQUIRES_NEW) остались в сервисе.
+
+### Проверки (команды и числа)
+Все прогоны — из `backend/`, после `set -a; . ../.env; set +a`, через `cmd.exe /c "mvn ..."`.
+Docker/PostgreSQL доступны — интеграционные тесты шли на Testcontainers.
+
+| Шаг | Тесты |
+|---|---|
+| `mvn -B -o -q compile` (после каждого файла) | OK |
+| IntegrationService | `IntegrationUploadTest` 6/6, `AsyncConfigTest` 2/2, `PriceSyncPayloadTest` 3/3 = **11/11** |
+| ProductService | `ProductServiceTest` 2/2, `ProductPageQueryCountTest` 2/2, `ProductEmisBindingIntegrationTest` 4/4, `ConflictIntegrationTest` 3/3, `EmisSharedCountIntegrationTest` 5/5 = **16/16** |
+| RecipeCsvImportService | `RecipeCsvImportTest` 7/7, `RecipeImportPipelineTest` 6/6 = **13/13** |
+| RosstatEmisProvider | `RosstatEmisProviderTest` 20/20, `RosstatEmisProviderTransportTest` 8/8, `RosstatEmisProviderParsingTest` 9/9 = **37/37** |
+| PriceSyncService | `PriceSyncPayloadTest` 3/3, `SyncLogServiceTest` 4/4, `IntegrationUploadTest` 6/6 = **13/13** |
+| Полный backend-набор `mvn -B -o test -DforkCount=0` | **557 run, 0 failures, 0 errors, 1 skipped**, BUILD SUCCESS |
+
+Примечание: `ProductServiceTest` — единственный тест, который пришлось поправить по DI:
+вместо удалённых репозиториев он теперь собирает `ProductResponseMapper`/`ProductUsageChecker`
+на тех же моках. Проверяемое поведение (allowlist сортировки, зажим size) не менялось.
+
+### Документация
+Обновлены только комментарии-ссылки на переехавшие методы: `AsyncConfig` (javadoc пула),
+`PriceSyncService` (`executePriceSync`), `SyncLogService` (`startSyncLog`/`dispatch`) —
+теперь ссылаются на `IntegrationSyncLauncher`. Новых MD не создавал.
+
+### Что не проверено / осталось
+- Новых тестов не добавлял: декомпозиция — чистый move, поведение покрыто существующими тестами
+  (R2: слой теста = слой изменения; новых веток логики не появилось).
+- `DevTripsInitializer` 325, `JsonLdRecipeImporter` 349, `SummaryService` 366, `TripService` 376,
+  `LoginAttemptService` 321, `SyncLogService` 317, `AuthService` 303, `EmisUnit` 302,
+  `RecipeService` 301 — не трогал (вне объёма этого прохода, все < 500).
+- Фронтовая часть k757 — не мой объём (в дереве параллельно идут правки `src/api/mock*`,
+  `src/sync/*` другого потока; их не касался).
+- p95/бенчмарки не снимались: правки не про производительность.
+
+### Изменённые файлы (backend)
+`service/IntegrationService.java`, `service/IntegrationSyncLauncher.java` (новый),
+`service/ProductService.java`, `service/ProductResponseMapper.java` (новый),
+`service/ProductUsageChecker.java` (новый), `service/importcsv/RecipeCsvImportService.java`,
+`service/importcsv/RecipeCsvRowMapper.java` (новый), `integration/RosstatEmisProvider.java`,
+`integration/EmisPortalDownload.java` (новый), `service/PriceSyncService.java`,
+`service/EmisSnapshotLoader.java` (новый), `service/SyncRunMetrics.java` (новый),
+`test/.../service/ProductServiceTest.java` (DI), `config/AsyncConfig.java`,
+`service/SyncLogService.java` (комментарии).

@@ -79,7 +79,7 @@ public class SyncLogService {
     // FIX (аудит 29.10.2026, подзадача 13, plans/done/2026-10-29-full-audit.md):
     // были удалены мёртвые startSync/completeSync/failSync — дубли жизненного цикла синка:
     //   • старт (проверка «уже бежит» + запись RUNNING) — единственная точка входа:
-    //     IntegrationService.startSyncLog (в потоке запроса, 409 при конкурентном запуске);
+    //     IntegrationSyncLauncher.startSyncLog (в потоке запроса, 409 при конкурентном запуске);
     //   • финализация (SUCCESS/PARTIAL/FAILED из счётчиков + last_sync_at) — единственная
     //     точка: PriceSyncService.finalizeSyncLog (REQUIRES_NEW в фоне).
     // Локальный completeSync не знал про PARTIAL (контракт V25) и расходился с finalizeSyncLog.
@@ -100,7 +100,7 @@ public class SyncLogService {
 
     /**
      * Пометить запуск FAILED без изменения {@code last_sync_at} (синк не выполнялся).
-     * Аудит 29.10.2026, подзадача 15: вызывается из IntegrationService.dispatch, когда
+     * Аудит 29.10.2026, подзадача 15: вызывается из IntegrationSyncLauncher.dispatch, когда
      * пул отклонил фоновую задачу (очередь полна) — журнал не должен оставаться в RUNNING.
      */
     @Transactional

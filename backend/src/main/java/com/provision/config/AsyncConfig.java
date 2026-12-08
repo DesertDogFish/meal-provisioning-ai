@@ -17,7 +17,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 /**
  * FIX (P1, аудит Phase 11): пул потоков для фоновых задач (синхронизация цен).
  * Долгие внешние HTTP-вызовы к провайдерам больше не выполняются в потоке Tomcat
- * внутри БД-транзакции. Фактический путь запуска: {@code IntegrationService#executePriceSync}
+ * внутри БД-транзакции. Фактический путь запуска: {@code IntegrationSyncLauncher#executePriceSync}
  * ({@code @Async}-граница) → {@code PriceSyncService#runPriceSync} (одна выгрузка ЕМИСС →
  * локальная копия → цены привязанных продуктов). Прежняя ссылка на
  * {@code IntegrationService#launchPriceSync} вела на несуществующий метод (KB-3 плана

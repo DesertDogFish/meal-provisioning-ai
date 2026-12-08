@@ -2,7 +2,6 @@ package com.provision.service;
 
 import com.provision.entity.SyncLog;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
 import com.provision.integration.EmisDataSource;
 import com.provision.integration.EmisSnapshot;
 import com.provision.repository.IntegrationRepository;
@@ -16,14 +15,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.io.BufferedInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +58,7 @@ import java.util.Set;
 @Slf4j
 public class PriceSyncService {
 
-    private final Map<String, EmisDataSource> sources;
+    private final EmisSnapshotLoader snapshotLoader;
     private final EmisMirrorService mirrorService;
     private final EmisCatalogService catalogService;
     private final EmisPriceApplier priceApplier;
@@ -75,7 +71,7 @@ public class PriceSyncService {
      * emis.sync.duration{provider}, emis.sync.items{provider,outcome}. Может быть null
      * в unit-тестах — запись метрик тогда просто пропускается.
      */
-    private final MeterRegistry meterRegistry;
+    private final SyncRunMetrics runMetrics;
     // Self-injection через ObjectProvider: вызов @Transactional(REQUIRES_NEW)-методов должен
     // идти через прокси Spring. ObjectProvider (а не прямой self-инжект) разрывает цикл
     // создания бина и позволяет unit-тестам конструировать сервис с null-провайдером.
@@ -103,10 +99,7 @@ public class PriceSyncService {
                             @Value("${integration.rosstat.period-years:2}") int periodYears,
                             ObjectProvider<PriceSyncService> selfProvider,
                             MeterRegistry meterRegistry) {
-        this.sources = new HashMap<>();
-        for (EmisDataSource source : sourceList) {
-            this.sources.put(source.code(), source);
-        }
+        this.snapshotLoader = new EmisSnapshotLoader(sourceList);
         this.mirrorService = mirrorService;
         this.catalogService = catalogService;
         this.priceApplier = priceApplier;
@@ -114,14 +107,13 @@ public class PriceSyncService {
         this.integrationRepository = integrationRepository;
         this.periodYears = periodYears;
         this.selfProvider = selfProvider;
-        this.meterRegistry = meterRegistry;
-        log.debug("PriceSyncService ready, источники ЕМИСС: {}, окно хранения: {} год(а)",
-                this.sources.keySet(), periodYears);
+        this.runMetrics = new SyncRunMetrics(meterRegistry);
+        log.debug("PriceSyncService ready, окно хранения: {} год(а)", periodYears);
     }
 
     /**
      * Оркестрация фонового синка. Вызывается из {@code @Async}-потока
-     * ({@link IntegrationService#executePriceSync}); сам НЕ транзакционный и не асинхронный.
+     * ({@link IntegrationSyncLauncher#executePriceSync}); сам НЕ транзакционный и не асинхронный.
      *
      * @param providerCode код провайдера (= {@code integrations.provider}, например ROSSTAT)
      * @param syncLogId    id записи журнала в статусе RUNNING (создана в потоке запроса)
@@ -174,7 +166,7 @@ public class PriceSyncService {
         SyncLog syncLog = syncLogRepository.findById(syncLogId).orElse(null);
         if (syncLog == null) {
             log.error("Price sync aborted: SyncLog {} not found (provider={})", syncLogId, providerCode);
-            recordRun(providerCode, "ABORTED", Duration.ZERO, 0, 0, 0);
+            runMetrics.record(providerCode, "ABORTED", Duration.ZERO, 0, 0, 0);
             return;
         }
         log.info("Price sync started: provider={}, syncLogId={}, triggeredBy={}",
@@ -191,32 +183,17 @@ public class PriceSyncService {
         Map<String, Object> mirrorDetails = null;
 
         try {
-            EmisDataSource source = sources.get(providerCode);
-            if (source == null) {
-                throw new IllegalStateException("Нет источника данных ЕМИСС с кодом " + providerCode
-                        + " (доступны: " + sources.keySet() + ")");
-            }
-
             // 1) Слепок: либо внешний HTTP (ВНЕ транзакции БД), либо разбор файла админа.
             boolean fromFile = payloadFile != null;
             requestCount = fromFile ? 0 : 1;
-            EmisSnapshot snapshot;
-            if (fromFile) {
-                // AU-05: читаем потоком с диска, в heap файл не копируется.
-                long size = Files.size(payloadFile);
-                try (InputStream in = new BufferedInputStream(Files.newInputStream(payloadFile))) {
-                    snapshot = source.parseSnapshot(in, size, fileName);
-                }
-            } else {
-                snapshot = source.downloadSnapshot();
-            }
+            EmisSnapshot snapshot = snapshotLoader.load(providerCode, payloadFile, fileName);
 
             // 2) Локальная копия: справочник + цены за окно «два последних года».
             EmisMirrorService.MirrorOutcome mirror =
                     mirrorService.store(snapshot, catalogService.regionCode(), periodYears);
             mirrorDetails = SyncDetailsBuilder.mirror(mirror,
                     fromFile ? "файл " + (fileName == null || fileName.isBlank() ? "без имени" : fileName)
-                             : "портал " + source.code());
+                             : "портал " + providerCode);
 
             // 3) Применение цен к привязанным продуктам.
             List<EmisPriceApplier.LinkedProduct> linked = priceApplier.loadLinkedProducts();
@@ -255,7 +232,7 @@ public class PriceSyncService {
 
             self().finalizeSyncLog(syncLogId, created, updated, errors,
                     SyncDetailsBuilder.details(requestCount, items, errorEntries, null, mirrorDetails));
-            recordRun(providerCode, statusOf(created, updated, errors),
+            runMetrics.record(providerCode, statusOf(created, updated, errors),
                     Duration.ofNanos(System.nanoTime() - startedAtNanos), created, updated, errors);
             log.info("Price sync finished: provider={}, syncLogId={}, created={}, updated={}, errors={}",
                     providerCode, syncLogId, created, updated, errors);
@@ -267,7 +244,7 @@ public class PriceSyncService {
             errorEntries.add(0, SyncDetailsBuilder.error("—", message));
             self().finalizeSyncLog(syncLogId, created, updated, errors + 1,
                     SyncDetailsBuilder.details(requestCount, items, errorEntries, message, mirrorDetails));
-            recordRun(providerCode, statusOf(created, updated, errors + 1),
+            runMetrics.record(providerCode, statusOf(created, updated, errors + 1),
                     Duration.ofNanos(System.nanoTime() - startedAtNanos), created, updated, errors + 1);
             log.error("Price sync failed for provider {} (syncLogId={}): {}",
                     providerCode, syncLogId, message, e);
@@ -283,21 +260,6 @@ public class PriceSyncService {
         return errors == 0 ? "SUCCESS" : (created + updated == 0 ? "FAILED" : "PARTIAL");
     }
 
-    /** Метрики одного запуска (подзадача 18): runs{status}, duration, items{outcome}. */
-    private void recordRun(String providerCode, String status, Duration duration,
-                           int created, int updated, int errors) {
-        if (meterRegistry == null) {
-            return; // unit-тесты без реестра
-        }
-        meterRegistry.counter("emis.sync.runs", "provider", providerCode, "status", status).increment();
-        Timer.builder("emis.sync.duration")
-                .tag("provider", providerCode)
-                .register(meterRegistry)
-                .record(duration);
-        meterRegistry.counter("emis.sync.items", "provider", providerCode, "outcome", "created").increment(created);
-        meterRegistry.counter("emis.sync.items", "provider", providerCode, "outcome", "updated").increment(updated);
-        meterRegistry.counter("emis.sync.items", "provider", providerCode, "outcome", "error").increment(errors);
-    }
 
     /**
      * Финализация лога и {@code last_sync_at} в отдельной короткой транзакции (фон без TX).

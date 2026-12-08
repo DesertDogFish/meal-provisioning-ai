@@ -40,9 +40,16 @@ class ProductServiceTest {
     private final TripManualItemRepository manualItemRepository = mock(TripManualItemRepository.class);
     private final EmisCatalogService emisCatalogService = mock(EmisCatalogService.class);
 
+    // R8 (декомпозиция 08.12.2026): маппинг и usage-check — отдельные бины; в unit-тесте
+    // собираем их на тех же моках репозиториев, чтобы проверять прежнее поведение сервиса.
+    private final ProductResponseMapper productMapper = new ProductResponseMapper(
+            priceRepository, recipeIngredientRepository, ingredientRepository, emisCatalogService);
+    private final ProductUsageChecker usageChecker = new ProductUsageChecker(
+            recipeIngredientRepository, recipeRepository, manualItemRepository);
+
     private final ProductService service = new ProductService(
             ingredientRepository, categoryRepository, priceRepository,
-            recipeIngredientRepository, recipeRepository, manualItemRepository, emisCatalogService);
+            recipeIngredientRepository, productMapper, usageChecker, emisCatalogService);
 
     private void stubEmptyPage() {
         Page<Ingredient> empty = new PageImpl<>(List.of(), PageRequest.of(0, 20), 0);
