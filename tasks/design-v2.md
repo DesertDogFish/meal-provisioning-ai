@@ -187,3 +187,56 @@ Closed:
 - Визуальная сверка скриншотами не делалась (в потоке запрещены); проверены сборка,
   мобильные e2e и отсутствие регрессий unit-тестов.
 - `nowrap-mobile.css` без правок — обоснование выше.
+
+## [BOARD] Отчёт (k739) — 08.12.2026, первый проход
+
+### Сделано
+- **Каркас** (`src/styles/web-shell.css`, новый): десктоп ≥1024 — панель 260px,
+  padding 18/14, bg-1, line справа, без blur; бренд-блок 6/8/14, знак 28px radius 9,
+  заголовок 16/700, подпись 11.5; пункты меню — 10px, radius 10, 14px/600,
+  активный `accent-quiet` + border accent; футер sticky с line. `main` — max-width
+  1220, padding 26/40/48, по центру; `page-hero h1` 26/700 display, sub 13px.
+- **Вход** (`LoginPage.tsx` + CSS): `.login-content` 420px, панель 22px/radius 16/shadow-1,
+  знак 44×44 radius 12 `--grad-brand`, заголовок 22/700, подпись 14. Фон-арт не трогал.
+- **Походы** (`web-shell.css`, десктоп ≥1024): `.trip-card` radius 14, padding 14/16,
+  bg-1, без glass-градиента, hover border accent; `.seg` на десктопе — bg-1.
+  На /trips в текущем JSX `.seg` нет (замер: элемент отсутствует), правило готово для
+  экранов с фильтрами-сегментами.
+- **Настройки**: экран в приложении ещё не реализован (`tasks/settings-screen.md` — READY),
+  поэтому в `web-shell.css` добавлены примитивы `.set-grid/.set-nav/.set-row/.set-label/
+  `.set-hint` + `.set-row .seg{height:40px}` ровно из `settings-web.html`; в DOM пока не
+  используются, JSX не выдумывал.
+- Изменены только классы/инлайн-стили (Layout, LoginPage): структура JSX и layout не
+  перестраивались; мобильные правила не тронуты (десктоп ограничен @media ≥1024).
+
+### Замеры в браузере (Playwright, 1440×900, mock; temp-спек удалён)
+| Что | Замер |
+|---|---|
+| `.login-content` / `.login-panel` ширина | **420 / 420** |
+| `.login-panel` padding / radius | **22px / 16px** |
+| `.login-mark` | **44px, radius 12** |
+| `#app-nav` ширина / padding / bg | **260px / 18px 14px / bg-1** |
+| `.app-main` max-width / padding | **1220px / 26px 40px 48px** |
+| пункт меню padding / radius | **10px / 10px** |
+| активный пункт | **bg accent-quiet 16%, color amber-500** |
+| `.trip-card` radius / padding | **14px / 14px 16px** |
+| `.seg` на /trips | отсутствует в DOM (правило bg-1 задано) |
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| `npm run lint` | **0 errors, 489 warnings** |
+| `npm run typecheck` | **чисто** |
+| `npm test` | **192 файла / 1593 теста passed** |
+| `npm run build` | **успешно** |
+
+### Файлы
+`src/styles/web-shell.css` (новый), `src/index.css`, `src/components/Layout.tsx`,
+`src/pages/LoginPage.tsx`, `tasks/design-v2.md`.
+
+### Осталось на следующие проходы
+- «Настройки» — после реализации экрана (settings-screen.md) применить готовые `.set-*`;
+  сейчас проверять нечего.
+- Фильтры `.seg` на /trips отсутствуют в разметке — если по макету они нужны,
+  это отдельная правка JSX/структуры (в этом проходе запрещена).
+- Визуальная сверка скриншотами не выполнялась (в потоке запрещены); значения сняты DOM-замером.

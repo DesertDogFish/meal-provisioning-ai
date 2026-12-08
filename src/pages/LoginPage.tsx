@@ -49,15 +49,15 @@ export default function LoginPage() {
         <div className="login-art-veil" aria-hidden />
         <div className="login-content w-full max-w-md">
           <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center rounded-[var(--r-lg)] mb-4" style={{
+            <div className="login-mark inline-flex items-center justify-center rounded-[var(--r-lg)] mb-4" style={{
               width: 88, height: 88, background: 'var(--bg-1)',
               border: '1px solid var(--line-strong)', boxShadow: 'var(--shadow-glow)'
             }}>
-              <BrandMark size={64} />
+              <BrandMark size={28} />
             </div>
-            <h1 className="text-3xl font-bold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-1)' }}>Провиант</h1>
+            <h1 className="login-title text-3xl font-bold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-1)' }}>Провиант</h1>
           </div>
-          <div className="rounded-2xl p-8 text-center" style={{ background: 'var(--bg-1)', border: '1px solid var(--line)' }}>
+          <div className="login-panel rounded-2xl p-8 text-center" style={{ background: 'var(--bg-1)', border: '1px solid var(--line)' }}>
             <p className="text-lg font-semibold mb-6" style={{ color: 'var(--text-1)' }} data-testid="login-greeting">
               Здравствуйте, {hi}
             </p>
@@ -144,20 +144,20 @@ export default function LoginPage() {
           {/* Fix-7 (п.11): «оранжевое лого на оранжевом фоне» — подложка знака стала
               ТЁМНОЙ (ink) с обводкой; брендовый градиент остался свечением вокруг.
               Сам знак крупнее (64px в плашке 88px) — заметная точка входа. */}
-          <div className="inline-flex items-center justify-center rounded-[var(--r-lg)] mb-4" style={{
+          <div className="login-mark inline-flex items-center justify-center rounded-[var(--r-lg)] mb-4" style={{
             width: 88,
             height: 88,
             background: 'var(--bg-1)',
             border: '1px solid var(--line-strong)',
             boxShadow: 'var(--shadow-glow)'
           }}>
-            <BrandMark size={64} />
+            <BrandMark size={28} />
           </div>
-          <h1 className="text-3xl font-bold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-1)' }}>Провиант</h1>
-          <p style={{ color: 'var(--text-2)' }}>Планировщик питания для походов и яхт</p>
+          <h1 className="login-title text-3xl font-bold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-1)' }}>Провиант</h1>
+          <p className="login-subtitle" style={{ color: 'var(--text-2)' }}>Планировщик питания для походов и яхт</p>
         </div>
 
-        <div className="rounded-2xl p-8" style={{ background: 'var(--bg-1)', border: '1px solid var(--line)' }}>
+        <div className="login-panel rounded-2xl p-8" style={{ background: 'var(--bg-1)', border: '1px solid var(--line)' }}>
           {/* Заголовок «Вход в систему» убран (просьба владельца 07.11.2026). */}
 
           {!online && (

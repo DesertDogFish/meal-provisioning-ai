@@ -181,11 +181,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           const end = e.changedTouches[0]?.clientX ?? start;
           if (start - end > 40) setSidebarOpen(false); // «лёгкий» свайп влево
         }}
-        className={`app-drawer fixed inset-y-0 left-0 w-64 flex flex-col transform transition-transform lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen lg:inset-auto ${sidebarOpen ? 'app-drawer--open translate-x-0' : '-translate-x-full'}`} style={{ background: 'color-mix(in srgb, var(--bg-1) 72%, transparent)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)', borderRight: '1px solid var(--line)', zIndex: 'var(--z-nav)' }}>
-        <div className="flex items-center gap-3 px-6 py-5" style={{ borderBottom: '1px solid var(--line)' }}>
+        className={`app-drawer fixed inset-y-0 left-0 w-64 flex flex-col transform transition-transform lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen lg:inset-auto ${sidebarOpen ? 'app-drawer--open translate-x-0' : '-translate-x-full'}`} style={{ background: 'var(--bg-1)', borderRight: '1px solid var(--line)', zIndex: 'var(--z-nav)' }}>
+        <div className="side-brand flex items-center gap-3 px-6 py-5">
           {/* DESIGN_MIGRATION 4.1: знак только из design-pack assets/ (mark.svg / mark-light.svg),
               инлайн-перерисовка и самопальная тень убраны — тень --shadow-glow из токена */}
-          <div id="pv-mark" className="w-10 h-10 rounded-[var(--r-sm)] flex items-center justify-center p-1.5" style={{ boxShadow: 'var(--shadow-glow)' }}>
+          <div id="pv-mark" className="side-mark w-10 h-10 rounded-[var(--r-sm)] flex items-center justify-center p-1.5" style={{ boxShadow: 'var(--shadow-glow)' }}>
             <BrandMark size={32} />
           </div>
           <div className="flex-1 min-w-0">
@@ -200,18 +200,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               key={item.to}
               to={item.to}
               onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-4 py-3 rounded-[12px] transition-colors ${
-                  isActive ? 'text-white' : ''
-                }`
-              }
-              style={({ isActive }) => ({
-                background: isActive ? 'color-mix(in srgb, var(--amber-500) 12%, transparent)' : 'transparent',
-                boxShadow: isActive ? 'inset 2px 0 0 var(--amber-500)' : 'none',
-                color: isActive ? 'var(--amber-200)' : 'var(--text-2)',
-                fontWeight: 600,
-                fontSize: '13px'
-              })}
+              className={({ isActive }) => `side-item ${isActive ? 'is-active' : ''}`}
             >
               {item.icon}
               <span>{item.label}</span>
@@ -227,7 +216,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         {/* Футер сайдбара. U29 (список 26.10): «Выйти» больше не торчит отдельной
             кнопкой с краю — профиль стал меню: клик по карточке пользователя открывает
             поповер с выходом (danger-акцент), тогл темы остался в строке. */}
-        <div className="mt-auto p-4" style={{ borderTop: '1px solid var(--line)' }}>
+        <div className="side-foot mt-auto p-4">
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0" ref={profileRef}>
               {profileOpen && (
