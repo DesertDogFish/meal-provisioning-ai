@@ -73,4 +73,7 @@
 [data-testid="recipes-page-head"] h1 { letter-spacing: normal; }
 
 .recipes-toolbar .search-wrap input.search { border-radius: 12px !important; background: var(--bg-2) !important; }
-[data-testid="recipes-page-head"] h1 { letter-spacing: normal !important; }
+[data-testid="recipes-page-head"] h1 { letter-spacing: -0.01em !important; }
+
+.recipes-toolbar { --r-input: 12px; }
+[data-testid="recipes-page-head"] h1 { letter-spacing: -0.01em !important; }

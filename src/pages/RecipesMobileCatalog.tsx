@@ -298,7 +298,3 @@ export default function RecipesMobileCatalog({ vm }: { vm: RecipesPageVm }) {
         </div>
       )}
       {/* Подзадача 10: «В меню похода…» — выбор похода и дня в bottom-sheet;
-          день открывает страницу похода на этапе ① с открытой модалкой приёма */}
-    </>
-  );
-}

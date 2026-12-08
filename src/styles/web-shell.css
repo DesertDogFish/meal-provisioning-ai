@@ -650,7 +650,7 @@
 .toolbar .search { width: auto; flex: 1; padding: 0 14px; border-radius: 10px; background: var(--bg-1); }
 @media (max-width: 767px) { .inp { width: 364px; max-width: 100%; } .app-dock__item, .app-dock__item.is-active { color: var(--text-1) !important; background: transparent !important; border-color: transparent !important; } }
 .app-dock__item, .app-dock__item.is-active { border-color: var(--text-1) !important; }
-.toolbar input.search { border-radius: 10px !important; background: var(--bg-1) !important; }
+[data-testid="page-head"] ~ .toolbar input.search { border-radius: 10px !important; background: var(--bg-1) !important; }
 input.search { border-radius: 10px !important; background: var(--bg-1) !important; }
 .toolbar { --r-input: 10px; }
 
