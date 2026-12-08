@@ -5,6 +5,7 @@ import { Lock, LogOut, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '../components/AuthProvider';
 import { Button } from '../components/Button';
 import { PageHero } from '../components/PageHero';
+import { useIsMobile } from '../components/FilterSheet';
 import Modal from '../components/Modal';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
@@ -195,10 +196,17 @@ export default function SettingsPage() {
   };
 
   const sectionTitle = useMemo(() => SECTIONS.find((s) => s.id === section)?.label ?? '', [section]);
+  const isMobile = useIsMobile();
 
   return (
     <div className="settings-page">
-      <PageHero title="Настройки" subtitle="Профиль, внешний вид, единицы, офлайн и данные" testId="settings-hero" />
+      {isMobile ? (
+        <div className="m-trips-head" data-testid="m-settings-head">
+          <div className="m-topbar"><h1>Настройки</h1></div>
+        </div>
+      ) : (
+        <PageHero title="Настройки" subtitle="Профиль, внешний вид, единицы, офлайн и данные" testId="settings-hero" />
+      )}
 
       {profileError && (
         <p className="hint" role="status" data-testid="settings-profile-error">
@@ -207,7 +215,7 @@ export default function SettingsPage() {
       )}
 
       <div className="set-grid">
-        <div className="set-nav" role="tablist" aria-label="Разделы настроек">
+        <div className={`set-nav ${isMobile ? 'hidden' : ''}`} role="tablist" aria-label="Разделы настроек">
           {SECTIONS.map((s) => (
             <button
               key={s.id}
@@ -223,7 +231,7 @@ export default function SettingsPage() {
         </div>
 
         <section className="panel settings-panel" aria-labelledby="settings-panel-title">
-          <div className="panel-head">
+          <div className={isMobile ? 'hidden' : 'panel-head'}>
             <div>
               <div className="panel-title" id="settings-panel-title">{sectionTitle}</div>
               <div className="panel-sub">
@@ -232,7 +240,8 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          {section === 'profile' && (
+          {isMobile && <div className="card-label">Профиль</div>}
+          {(isMobile || section === 'profile') && (
             <>
               <div className="set-row">
                 <div>
@@ -280,7 +289,8 @@ export default function SettingsPage() {
             </>
           )}
 
-          {section === 'look' && (
+          {isMobile && <div className="card-label">Внешний вид</div>}
+          {(isMobile || section === 'look') && (
             <>
               <div className="set-row">
                 <div>
@@ -325,7 +335,8 @@ export default function SettingsPage() {
             </>
           )}
 
-          {section === 'units' && (
+          {isMobile && <div className="card-label">Единицы</div>}
+          {(isMobile || section === 'units') && (
             <>
               <div className="set-row">
                 <div>
@@ -360,7 +371,8 @@ export default function SettingsPage() {
             </>
           )}
 
-          {section === 'offline' && (
+          {isMobile && <div className="card-label">Офлайн и данные</div>}
+          {(isMobile || section === 'offline') && (
             <>
               <div className="set-row">
                 <div>

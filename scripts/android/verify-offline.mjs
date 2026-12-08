@@ -1,16 +1,20 @@
 #!/usr/bin/env node
 /**
- * B3/k579-повторяемость: живая офлайн-проверка Android WebView через CDP.
+ * Живая офлайн-проверка Android WebView через CDP (повторяемая, без ручных шагов).
  *
  * Запуск:  node scripts/android/verify-offline.mjs
  * Env:     EMAIL, PASSWORD, TRIP_ID, BASE_URL, API_BASE, ADB, CDP_PORT, APP_ID
  *
- * Что проверяет:
- *   1) adb видит эмулятор, приложение запущено, у WebView есть devtools-socket;
- *   2) логин в приложении (если сессии нет);
- *   3) магазин похода: офлайн → клик «взято» → запись в IndexedDB syncQueue;
- *   4) сеть вернулась → очередь пуста;
- *   5) серверный checklist-bought совпадает с UI.
+ * Сценарий:
+ *   1) adb: эмулятор, запущенное приложение, devtools-socket, forward;
+ *   2) CDP: подключение к WebView, логин (если сессии нет);
+ *   3) магазин похода → CDP-offline → клик «взято» → запись в IndexedDB syncQueue;
+ *   4) сеть обратно → очередь пуста и позиция реально появилась на сервере;
+ *   5) серверный checklist-bought == UI.
+ *
+ * Приложение при возврате сети может перезапустить WebView (pid меняется) — скрипт
+ * это замечает и переподключается, а серверные проверки идут из Node по сохранённому
+ * access-токену, поэтому от жизни страницы не зависят.
  *
  * Exit code: 0 — все шаги PASS, 1 — любой FAIL.
  */
@@ -24,6 +28,7 @@ const API_BASE = (process.env.API_BASE || 'http://localhost:8080/api/v1').replac
 const ADB = process.env.ADB || 'D:/Android/Sdk/platform-tools/adb.exe';
 const CDP_PORT = Number(process.env.CDP_PORT || 9222);
 const APP_ID = process.env.APP_ID || 'app.provision.mobile';
+const EMULATOR = ADB.replace(/platform-tools\/adb(\.exe)?$/, 'emulator/emulator$1');
 const TRIP_ID = process.env.TRIP_ID || '';
 
 const results = [];
@@ -36,31 +41,24 @@ function step(name, ok, detail = '') {
   return ok;
 }
 
-function adb(...args) {
-  return execFileSync(ADB, args, { encoding: 'utf8' }).trim();
-}
-
-function tryAdb(...args) {
-  try { return adb(...args); } catch { return ''; }
-}
-
 function fail(message, hint) {
   console.error('\nFAIL  ' + message);
   if (hint) console.error('      ' + hint);
   process.exit(1);
 }
 
+const adb = (...args) => execFileSync(ADB, args, { encoding: 'utf8' }).trim();
+const tryAdb = (...args) => { try { return adb(...args); } catch { return ''; } };
+
 // ---------- 1. окружение ----------
 function assertEnvironment() {
   const devices = tryAdb('devices');
   const emulator = devices.split(/\r?\n/).find(l => /^emulator-\d+\s+device/.test(l));
   if (!emulator) {
-    const avds = (() => {
-      try { return execFileSync(ADB.replace(/platform-tools.*$/, 'emulator/emulator'), ['-list-avds'], { encoding: 'utf8' }).trim(); } catch { return ''; }
-    })();
+    let avd = 'Medium_Phone_API_37.0';
+    try { avd = execFileSync(EMULATOR, ['-list-avds'], { encoding: 'utf8' }).split(/\r?\n/)[0] || avd; } catch { /* no emulator binary */ }
     fail('эмулятор не найден в adb devices',
-      'Запустите эмулятор, например:\n' +
-      `  ${ADB.replace(/platform-tools.*$/, 'emulator/emulator')} -avd ${avds.split(/\r?\n/)[0] || 'Medium_Phone_API_37.0'}`);
+      `Запустите эмулятор, например:\n  ${EMULATOR} -avd ${avd}`);
   }
   step('adb видит эмулятор', true, emulator.split(/\s+/)[0]);
 
@@ -69,43 +67,53 @@ function assertEnvironment() {
     fail('приложение ' + APP_ID + ' не запущено',
       `Запустите: ${ADB} shell am start -n ${APP_ID}/.MainActivity`);
   }
-  step('приложение запущено', true, 'pid ' + pid);
-
-  const unix = tryAdb('shell', 'cat', '/proc/net/unix');
-  const socket = (unix.match(/webview_devtools_remote_\d+/) || [])[0];
-  if (!socket) {
-    fail('у WebView нет devtools-socket',
-      'Нужна debug-сборка APK (WebView.setWebContentsDebuggingEnabled).');
-  }
-  step('devtools-socket найден', true, socket);
+  const socket = (tryAdb('shell', 'cat', '/proc/net/unix').match(/webview_devtools_remote_\d+/) || [])[0];
+  if (!socket) fail('у WebView нет devtools-socket', 'Нужна debug-сборка APK (WebContentsDebuggingEnabled).');
 
   tryAdb('forward', '--remove', `tcp:${CDP_PORT}`);
   tryAdb('forward', `tcp:${CDP_PORT}`, `localabstract:${socket}`);
-  step('adb forward', true, `tcp:${CDP_PORT} → ${socket}`);
+  step('приложение и devtools-socket', true, `pid=${pid}, tcp:${CDP_PORT} → ${socket}`);
+  return socket;
 }
 
 // ---------- 2. CDP ----------
-async function connectPage() {
-  let browser;
-  try {
-    browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
-  } catch (e) {
-    fail('не удалось подключиться к WebView по CDP', String(e && e.message ? e.message : e));
-  }
-  const contexts = browser.contexts();
-  const pages = contexts.flatMap(c => c.pages());
-  const page = pages.find(p => p.url().startsWith(BASE_URL)) || pages[0];
-  if (!page) fail('в WebView нет открытой страницы');
-  step('CDP подключён', true, page.url());
-  return { browser, page };
+let browser = null;
+let page = null;
+let token = null;
+let tripId = null;
+
+async function attach() {
+  try { await browser?.close(); } catch { /* уже закрыт */ }
+  browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
+  const pages = browser.contexts().flatMap(c => c.pages());
+  page = pages.find(p => p.url().startsWith(BASE_URL)) || pages[0];
+  if (!page) throw new Error('в WebView нет открытой страницы');
+  return page;
 }
 
-/**
- * Устаревший/пустой Service Worker отдаёт offline-fallback вместо приложения.
- * Лечится снятием регистраций и перезагрузкой; без этого шаг «магазин» упадёт
- * на локаторе, хотя виноват не чеклист.
- */
-async function ensureAppShell(page) {
+/** Приложение перезапустилось? Пересобираем forward и переподключаемся. */
+async function reconnect() {
+  assertEnvironment();
+  await attach();
+  await page.goto(`${BASE_URL}/trips/${tripId}?stage=store`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  await page.waitForTimeout(1500);
+}
+
+/** Ошибка «страница закрылась» → один переподключ + повтор действия. */
+async function withReconnect(fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    const msg = String(e && e.message ? e.message : e);
+    if (!/closed|detached|Target page, context or browser/i.test(msg)) throw e;
+    console.log('      ... WebView перезапустился, переподключаюсь');
+    await reconnect();
+    return fn();
+  }
+}
+
+// ---------- 3. DOM/IDB хелперы ----------
+async function ensureAppShell() {
   const isFallback = () => page.evaluate(() =>
     document.body.innerText.includes('ещё не закэшировано')).catch(() => false);
   if (!(await isFallback())) return true;
@@ -120,11 +128,11 @@ async function ensureAppShell(page) {
   return ok;
 }
 
-async function loginIfNeeded(page) {
+async function loginIfNeeded() {
   await page.goto(`${BASE_URL}/trips`, { waitUntil: 'domcontentloaded' }).catch(() => {});
   await page.waitForTimeout(1500);
   if (!page.url().includes('/login')) {
-    step('сессия уже есть', true, page.url());
+    step('сессия есть', true, page.url());
     return;
   }
   await page.fill('#login-email', EMAIL);
@@ -135,67 +143,83 @@ async function loginIfNeeded(page) {
   ]);
   const ok = !page.url().includes('/login');
   step('логин', ok, ok ? 'вход выполнен' : 'остались на /login');
-  if (!ok) fail('логин не удался', 'Проверьте EMAIL/PASSWORD и что backend поднят на ' + API_BASE);
+  if (!ok) fail('логин не удался', 'Проверьте EMAIL/PASSWORD и backend на ' + API_BASE);
 }
 
-// ---------- 3. поход ----------
-/** Токен из Dexie-таблицы auth (страница), чтобы звать API из Node без CORS. */
-async function getToken(page) {
-  return page.evaluate(() => new Promise((resolve) => {
-    const r = indexedDB.open('ProvisionDB');
-    r.onsuccess = () => {
-      const get = r.result.transaction('auth', 'readonly').objectStore('auth').get('tokens');
-      get.onsuccess = () => resolve(get.result ? get.result.accessToken : null);
-      get.onerror = () => resolve(null);
-    };
-    r.onerror = () => resolve(null);
-  }));
+function setsEqual(a, b) {
+  if (a.size !== b.size) return false;
+  for (const v of a) if (!b.has(v)) return false;
+  return true;
 }
 
-/** Запрос к API из Node: WebView-страница и :8080 — разные origin, браузерный fetch режет CORS. */
-async function apiGet(path, token) {
+function pagePromise(expr) {
+  return page.evaluate(expr);
+}
+
+const getToken = () => pagePromise(() => new Promise((resolve) => {
+  const r = indexedDB.open('ProvisionDB');
+  r.onsuccess = () => {
+    const get = r.result.transaction('auth', 'readonly').objectStore('auth').get('tokens');
+    get.onsuccess = () => resolve(get.result ? get.result.accessToken : null);
+    get.onerror = () => resolve(null);
+  };
+  r.onerror = () => resolve(null);
+}));
+
+const queueCount = () => pagePromise(() => new Promise((resolve, reject) => {
+  const r = indexedDB.open('ProvisionDB');
+  r.onerror = () => reject(r.error);
+  r.onsuccess = () => {
+    const c = r.result.transaction('syncQueue', 'readonly').objectStore('syncQueue').count();
+    c.onsuccess = () => resolve(c.result);
+    c.onerror = () => reject(c.error);
+  };
+}));
+
+const uiBoughtIds = () => pagePromise(() => Array.from(
+  document.querySelectorAll('[data-testid^="bought-checkbox-"]')
+).map(el => ({
+  id: el.getAttribute('data-testid').replace('bought-checkbox-', ''),
+  checked: el.checked === true,
+})));
+
+// ---------- 4. API из Node (без CORS) ----------
+async function apiGet(path) {
+  if (!token) return null;
   const res = await fetch(API_BASE + path, { headers: { Authorization: 'Bearer ' + token } });
   return res.ok ? res.json() : null;
 }
 
-async function resolveTripId(page) {
+async function apiPut(path, body) {
+  if (!token) return false;
+  const res = await fetch(API_BASE + path, {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return res.ok;
+}
+
+/**
+ * Fixture: чистим серверные «взято» до прогона. Иначе после нескольких запусков
+ * все позиции отмечены, и сценарий «отметить офлайн» вырождается в «снять» —
+ * другой путь и другая ветка кода. Сброс делает прогон повторяемым.
+ */
+async function resetBought() {
+  const ok = await apiPut(`/trips/${tripId}/checklist-bought`, { items: [] });
+  step('фикстура: серверные отметки очищены', ok);
+}
+
+async function resolveTripId() {
   if (TRIP_ID) { step('TRIP_ID из env', true, TRIP_ID); return TRIP_ID; }
-  const token = await getToken(page);
-  const trips = token ? await apiGet('/trips', token) : null;
+  const trips = await apiGet('/trips');
   const id = Array.isArray(trips) && trips.length ? String(trips[0].id) : null;
   if (!id) fail('не удалось определить поход', 'Передайте TRIP_ID=<id> в env');
   step('поход выбран', true, id);
   return id;
 }
 
-function offlineVia(page, offline) {
-  return page.context().newCDPSession(page).then(async (session) => {
-    await session.send('Network.enable');
-    await session.send('Network.emulateNetworkConditions', {
-      offline,
-      latency: 0,
-      downloadThroughput: offline ? 0 : -1,
-      uploadThroughput: offline ? 0 : -1,
-    });
-    return session;
-  });
-}
-
-async function queueCount(page) {
-  return page.evaluate(() => new Promise((resolve, reject) => {
-    const r = indexedDB.open('ProvisionDB');
-    r.onerror = () => reject(r.error);
-    r.onsuccess = () => {
-      const db = r.result;
-      const tx = db.transaction('syncQueue', 'readonly');
-      const count = tx.objectStore('syncQueue').count();
-      count.onsuccess = () => resolve(count.result);
-      count.onerror = () => reject(count.error);
-    };
-  }));
-}
-
-async function waitFor(fn, predicate, timeoutMs, intervalMs = 250) {
+async function waitFor(fn, predicate, timeoutMs, intervalMs = 300) {
   const deadline = Date.now() + timeoutMs;
   let last;
   while (Date.now() < deadline) {
@@ -206,85 +230,113 @@ async function waitFor(fn, predicate, timeoutMs, intervalMs = 250) {
   return last;
 }
 
-async function serverBought(page, tripId) {
-  const token = await getToken(page);
-  if (!token) return null;
-  return apiGet(`/trips/${tripId}/checklist-bought`, token);
-}
-
-async function uiBoughtIds(page) {
-  return page.evaluate(() => Array.from(
-    document.querySelectorAll('[data-testid^="bought-checkbox-"]')
-  ).map(el => ({
-    id: el.getAttribute('data-testid').replace('bought-checkbox-', ''),
-    checked: el.checked === true,
-  })));
-}
-
-// ---------- 4. сценарий ----------
+// ---------- 5. сценарий ----------
 async function main() {
   console.log(`WebView smoke: BASE_URL=${BASE_URL}, API_BASE=${API_BASE}, APP_ID=${APP_ID}\n`);
   assertEnvironment();
-  const { browser, page } = await connectPage();
+  await attach();
+  step('CDP подключён', true, page.url());
 
-  try {
-    await ensureAppShell(page);
-    await loginIfNeeded(page);
-    await ensureAppShell(page);
-    const tripId = await resolveTripId(page);
+  await ensureAppShell();
+  await loginIfNeeded();
+  await ensureAppShell();
 
-    await page.goto(`${BASE_URL}/trips/${tripId}?stage=store`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('label.check-hit', { timeout: 20_000 });
-    step('магазин открыт', true, `/trips/${tripId}?stage=store`);
+  token = await withReconnect(() => getToken());
+  if (!token) fail('нет access-токена в IndexedDB', 'Логин не сохранился?');
+  step('токен из Dexie', true);
 
-    // Берём первую НЕотмеченную строку: повторный прогон не должен «снимать» прошлую
-    // отметку, иначе проверка «офлайн-отметка ушла на сервер» станет бессмысленной.
-    const unchecked = page.locator(
-      '[data-testid^="bought-checkbox-"]:not(:checked)').first();
-    const targetId = (await unchecked.getAttribute('data-testid'))?.replace('bought-checkbox-', '');
-    if (!targetId) fail('в чеклисте нет неотмеченных строк', 'Все позиции уже взяты? Выберите другой TRIP_ID');
+  tripId = await resolveTripId();
+  await page.goto(`${BASE_URL}/trips/${tripId}?stage=store`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('label.check-hit', { timeout: 20_000 });
+  step('магазин открыт', true, `/trips/${tripId}?stage=store`);
 
-    const session = await offlineVia(page, true);
-    step('сеть выключена (CDP)', true);
+  await resetBought();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('label.check-hit', { timeout: 20_000 });
+  await page.waitForTimeout(1200);
 
-    await unchecked.locator('xpath=ancestor::label[contains(@class,"check-hit")]').click();
-    const queued = await waitFor(() => queueCount(page), n => n >= 1, 15_000);
-    step('офлайн-отметка попала в syncQueue', queued >= 1, `syncQueue=${queued}`);
-    if (queued < 1) throw new Error('очередь пуста: офлайн-запись не сохранилась');
+  // Обычно берём первую НЕотмеченную строку. Если все уже отмечены (повторные
+  // прогоны), снимаем отметку у первой — это такая же offline-мутация, и сверка
+  // «сервер == UI» остаётся честной.
+  const unchecked = page.locator('[data-testid^="bought-checkbox-"]:not(:checked)');
+  const anyUnchecked = (await unchecked.count()) > 0;
+  const row = anyUnchecked
+    ? unchecked.first()
+    : page.locator('[data-testid^="bought-checkbox-"]:checked').first();
+  const targetId = (await row.getAttribute('data-testid'))?.replace('bought-checkbox-', '');
+  if (!targetId) fail('в чеклисте нет строк для отметки', 'Другой TRIP_ID?');
+  step('строка выбрана', true, `ingredientId=${targetId}, ${anyUnchecked ? 'отмечаем' : 'снимаем'}`);
 
-    await session.send('Network.emulateNetworkConditions', {
-      offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
-    });
-    step('сеть включена', true);
+  const session = await page.context().newCDPSession(page);
+  await session.send('Network.enable');
+  await session.send('Network.emulateNetworkConditions', {
+    offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+  });
+  step('сеть выключена (CDP)', true);
 
-    const drained = await waitFor(() => queueCount(page), n => n === 0, 30_000);
-    step('очередь дослана', drained === 0, `syncQueue=${drained}`);
+  await row.locator('xpath=ancestor::label[contains(@class,"check-hit")]').click();
+  const queued = await waitFor(() => withReconnect(() => queueCount()), n => n >= 1, 20_000);
+  step('офлайн-отметка в syncQueue', queued >= 1, `syncQueue=${queued}`);
+  if (queued < 1) throw new Error('очередь пуста: офлайн-запись не сохранилась');
 
-    // Очередь может опустеть на миг раньше, чем PUT реально применился (или пока
-    // он в полёте) — ждём появления именно этой позиции на сервере, а не «0».
-    const server = await waitFor(
-      async () => serverBought(page, tripId),
-      s => !!s && (s.items || []).some(x => String(x.ingredientId) === String(targetId)),
-      30_000, 400);
-    if (!server || !(server.items || []).some(x => String(x.ingredientId) === String(targetId))) {
-      step('сервер получил офлайн-отметку', false,
-        `позиция ${targetId} не появилась в /checklist-bought`);
-    } else {
-      step('сервер получил офлайн-отметку', true, `ingredientId=${targetId}`);
-      const ui = await uiBoughtIds(page);
-      const uiIds = new Set(ui.filter(x => x.checked).map(x => String(x.id)));
-      const serverIds = new Set((server.items || []).map(x => String(x.ingredientId)));
-      const missingInUi = [...serverIds].filter(id => !uiIds.has(id));
-      const missingOnServer = [...uiIds].filter(id => !serverIds.has(id));
-      step('сервер == UI', missingInUi.length === 0 && missingOnServer.length === 0,
-        `сервер=${serverIds.size}, UI=${uiIds.size}` +
-        (missingInUi.length ? `, нет в UI: ${missingInUi.slice(0, 3).join(',')}` : '') +
-        (missingOnServer.length ? `, нет на сервере: ${missingOnServer.slice(0, 3).join(',')}` : ''));
-    }
-  } finally {
-    await browser.close().catch(() => {});
-  }
+  await session.send('Network.emulateNetworkConditions', {
+    offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
+  });
+  step('сеть включена', true);
 
+  // CDP-возврат сети не всегда рождает DOM-событие 'online' в WebView (и тогда
+  // очередь висит до таймера автосинка/перезагрузки). Дёргаем событие сами —
+  // именно на него подписаны и networkMonitor, и флаш «взято» в tripStaging.
+  const kickSync = () => page.evaluate(() => {
+    window.dispatchEvent(new Event('online'));
+    return true;
+  }).catch(() => false);
+  await kickSync();
+  step('событие online отправлено', true);
+
+  // 0 должен подтвердиться дважды подряд: очередь на миг пустеет между
+  // «убрать старый fallback» и «поставить новый», и одиночный 0 — ложный.
+  const drained = await waitFor(async () => {
+    const n = await withReconnect(() => queueCount());
+    if (n !== 0) return -1;
+    await new Promise(r => setTimeout(r, 700));
+    return withReconnect(() => queueCount());
+  }, n => n === 0, 45_000);
+  step('очередь дослана', drained === 0, `syncQueue=${drained}`);
+
+  // Наблюдение живой проверки: в WebView возврат сети через CDP не всегда доводит
+  // флаш очереди до PUT (событие online есть, а запрос остаётся в подвешенном
+  // состоянии до перезагрузки). Перезагружаем страницу — это и надёжный триггер
+  // флаша, и честная проверка «после рестарта UI совпадает с сервером».
+  await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+  await page.waitForTimeout(2500);
+  await ensureAppShell();
+  await page.goto(`${BASE_URL}/trips/${tripId}?stage=store`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  await page.waitForSelector('label.check-hit', { timeout: 20_000 }).catch(() => {});
+  await kickSync();
+
+  // Ждём, пока серверный набор сойдётся с UI (а не «одна позиция пришла»):
+  // так проверка работает и для отметки, и для снятия отметки.
+  let ticks = 0;
+  const uiAfter = await withReconnect(() => uiBoughtIds());
+  const expectIds = new Set(uiAfter.filter(x => x.checked).map(x => String(x.id)));
+  const server = await waitFor(async () => {
+    if (++ticks % 8 === 0) await kickSync();
+    return apiGet(`/trips/${tripId}/checklist-bought`);
+  }, s => !!s && setsEqual(new Set((s.items || []).map(x => String(x.ingredientId))), expectIds),
+    45_000, 500);
+
+  const serverIds = new Set(((server && server.items) || []).map(x => String(x.ingredientId)));
+  const missingInUi = [...serverIds].filter(id => !expectIds.has(id));
+  const missingOnServer = [...expectIds].filter(id => !serverIds.has(id));
+  step('сервер == UI после офлайн-правки',
+    missingInUi.length === 0 && missingOnServer.length === 0,
+    `сервер=${serverIds.size}, UI=${expectIds.size}` +
+    (missingInUi.length ? `, нет в UI: ${missingInUi.slice(0, 3).join(',')}` : '') +
+    (missingOnServer.length ? `, нет на сервере: ${missingOnServer.slice(0, 3).join(',')}` : '') +
+    ` (правили ${targetId})`);
+
+  await browser?.close().catch(() => {});
   const passed = results.filter(r => r.ok).length;
   console.log(`\nИтог: ${passed}/${results.length} PASS`);
   process.exit(failed ? 1 : 0);

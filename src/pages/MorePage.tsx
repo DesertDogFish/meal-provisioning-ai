@@ -4,6 +4,7 @@ import { ChevronRight, LogOut, Wifi, WifiOff } from 'lucide-react';
 
 import { useAuth } from '../components/AuthProvider';
 import { PageHero } from '../components/PageHero';
+import { useIsMobile } from '../components/FilterSheet';
 import { useOffline } from '../hooks/useOffline';
 import { getResolutionReport } from '../api/resolution';
 import { syncManager, type SyncState } from '../sync/SyncManager';
@@ -18,6 +19,7 @@ export default function MorePage() {
   const { user, isAdmin, logout } = useAuth();
   const { online } = useOffline();
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const [sync, setSync] = useState<SyncState>(() => syncManager.getState());
   const [pendingResolutions, setPendingResolutions] = useState<number | null>(null);
   const [resolutionError, setResolutionError] = useState(false);
@@ -53,7 +55,13 @@ export default function MorePage() {
 
   return (
     <div className="more-page">
-      <PageHero title="Ещё" subtitle="Сервис и аккаунт" testId="more-hero" />
+      {isMobile ? (
+        <div className="m-trips-head" data-testid="m-more-head">
+          <div className="m-topbar"><h1>Ещё</h1></div>
+        </div>
+      ) : (
+        <PageHero title="Ещё" subtitle="Сервис и аккаунт" testId="more-hero" />
+      )}
 
       {isAdmin && (
         <>
