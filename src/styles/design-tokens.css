@@ -54,8 +54,9 @@
   --toast-radius: 16px;
 
   /* Роли, на которые ссылаются макеты (web-app/mobile-app) — алиасы палитры пакета */
-  --accent: var(--amber-500);
-  --accent-quiet: color-mix(in srgb, var(--amber-500) 16%, transparent);
+  --accent: var(--amber-300);
+  --accent-strong: var(--amber-500);
+  --accent-quiet: color-mix(in srgb, var(--amber-500) 15%, transparent);
   --warning: var(--amber-300);
   --warning-soft: color-mix(in srgb, var(--amber-500) 14%, transparent);
   --glass: color-mix(in srgb, var(--bg-1) 72%, transparent);
