@@ -39,6 +39,7 @@ import TripMenuMobile from '../components/TripMenuMobile';
 import TripSostavMobile from '../components/mobile/TripSostavMobile';
 import TripShopMobile from '../components/mobile/TripShopMobile';
 import TripChecksMobile from '../components/mobile/TripChecksMobile';
+import TripItogMobile from '../components/mobile/TripItogMobile';
 import type { Trip } from '../types';
 
 
@@ -357,7 +358,17 @@ export default function TripDetailPage() {
 
       {/* redesign п.5: этап ⑤ «Поход готов» — отчёт ВНУТРИ воркфлоу (R8: TripReportView);
           оформление утверждено 03.11.2026: арт camp-ready.webp под вуалью .66→.88 + blur 3px */}
-      {stage === 'ready' && (
+      {stage === 'ready' && isMobile && (
+        <TripItogMobile
+          trip={trip}
+          view={view}
+          stage={stage}
+          onStage={setActiveTab}
+          onBack={() => navigate('/trips')}
+        />
+      )}
+
+      {stage === 'ready' && !isMobile && (
         <TripItogWeb
           trip={trip}
           view={view}

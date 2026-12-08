@@ -5,6 +5,8 @@ import { ChevronLeft, Minus, Plus, Sun } from 'lucide-react';
 import { getRecipe } from '../api/client';
 import { Button } from '../components/Button';
 import PageLoader from '../components/PageLoader';
+import { useIsMobile } from '../components/FilterSheet';
+import RecipeCookMobile from '../components/mobile/RecipeCookMobile';
 import { useToast } from '../components/ToastProvider';
 import type { Recipe } from '../types';
 
@@ -48,6 +50,7 @@ export default function RecipeCookPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { showError } = useToast();
+  const isMobile = useIsMobile();
 
   /** `?servings=N` — порций для масштабирования состава (необязательно). */
   const initialServings = Number(searchParams.get('servings')) || null;
@@ -135,6 +138,20 @@ export default function RecipeCookPage() {
   }
 
   const hasText = steps.length > 0;
+
+  if (isMobile) {
+    return (
+      <RecipeCookMobile
+        recipe={recipe}
+        steps={steps}
+        people={people}
+        scale={scale}
+        fontScale={fontScale}
+        onServings={(d) => setServings((p) => Math.max(1, (p ?? recipe.baseServings) + d))}
+        onBack={() => navigate(-1)}
+      />
+    );
+  }
 
   return (
     <div className="max-w-2xl mx-auto p-4 md:p-6 pb-24" data-testid="cook-page">
