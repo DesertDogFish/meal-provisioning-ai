@@ -16,6 +16,7 @@ html {
 
 @import "./styles/fonts.css";
 @import "./styles/tokens-compat.css";
+@import "./styles/design-tokens.css";
 @import "./styles/brand-mark.css";
 @import "./styles/buttons.css";
 @import "./styles/surfaces.css";

@@ -6,10 +6,10 @@
   text-align: center;
   /* Fix-7 (п.23): иконка не липнет к тексту — единый зазор (на текстовых
      кнопках без иконки не влияет: gap применяется между элементами) */
-  gap: 6px;
-  padding: var(--sp-3) var(--sp-4);
-  border-radius: var(--r-pill);
-  font: 700 15px/1 var(--font-body);
+  gap: 8px;
+  padding: 0 var(--btn-padding-x);
+  border-radius: var(--btn-radius);
+  font: var(--btn-font-weight) var(--btn-font-size)/1 var(--font-body);
   border: 1px solid transparent;
   cursor: pointer;
   transition: filter var(--t-fast) var(--ease),
@@ -43,7 +43,12 @@
 .danger { background: var(--danger-soft); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 .danger:hover { background: color-mix(in srgb, var(--danger) 22%, transparent); }
 
-.sm { padding: var(--sp-2) var(--sp-3); font-size: 14px; }
+.sm {
+  height: var(--btn-height-sm);
+  padding: 0 var(--btn-padding-x-sm);
+  border-radius: var(--btn-radius-sm);
+  font-size: var(--btn-font-size-sm);
+}
 
 /* k583 (05.12.2026): текстовые кнопки на десктопе были 41 px по высоте — на
    тач-экране это промах. 44 — минимальная цель для пальца (WCAG 2.5.5). */
@@ -57,27 +62,25 @@
    mobile-shell.css на телефоне поднимает размер до 44px, не трогая десктоп. */
 .icon-btn {
   padding: 0;
-  width: var(--h-control, 36px);
-  height: var(--h-control, 36px);
+  width: var(--btn-height);
+  height: var(--btn-height);
   flex: none;
 }
 .icon-btn.sm {
-  width: calc(var(--h-control, 36px) - 6px);
-  height: calc(var(--h-control, 36px) - 6px);
+  width: var(--btn-height-sm);
+  height: var(--btn-height-sm);
 }
 /* k583 (05.12.2026): кнопки «Создать …» на десктопе были 36×36 — на тач-экране
    (планшет, тач-ноутбук) это промах. Поднимаем до 44 и на десктопе; визуально
    значок остаётся тем же. */
 @media (min-width: 768px) {
-  .icon-btn,
-  .icon-btn.sm {
+  .icon-btn {
     width: var(--touch-target, 44px);
     height: var(--touch-target, 44px);
   }
 }
 @media (max-width: 767px) {
-  .icon-btn,
-  .icon-btn.sm {
+  .icon-btn {
     width: var(--touch-target, 44px);
     height: var(--touch-target, 44px);
   }
@@ -99,9 +102,9 @@
 }
 
 .ibtn {
-  width: 42px;
-  height: 42px;
-  border-radius: var(--r-md);
+  width: var(--btn-height);
+  height: var(--btn-height);
+  border-radius: var(--btn-radius);
   display: grid;
   place-items: center;
   background: var(--bg-2);

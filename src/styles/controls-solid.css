@@ -5,8 +5,8 @@
    - бейджи приёмов пищи — 4 различимых цвета (завтрак/обед/ужин/перекус).
    ============================================================ */
 :root {
-  --r-input: 8px;      /* «более квадратные» инпуты — запрос пользователя */
-  --h-control: 36px;   /* Fix-7 (п.15): единая высота контролов — компактнее (было 40px) */
+  --r-input: var(--control-radius); /* k743: 12px по макету (было 8px) */
+  --h-control: var(--control-height); /* k743: 44px по макету (было 36px) */
 }
 
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]):not(.compact-input),
@@ -24,11 +24,42 @@ input.compact-input {
   border-radius: 0 !important;
 }
 
+/* k743: поля/селекты — высота 44px по макету. Компактные контролы
+   (AmountInput/NumberField) не трогаем: они живут в плотных таблицах. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]):not([type="file"]):not(.compact-input):not(.nf-input),
+select:not(.compact-input),
+textarea {
+  min-height: var(--control-height);
+}
+input:not([type="checkbox"]):not([type="radio"]):not(.compact-input):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--line-strong);
+  background-color: var(--bg-1);
+}
+
 /* поисковый комбобокс, кастомный селект и NumberField — тот же радиус */
 .rss-field,
 .cselect-trigger,
 .nf-input {
   border-radius: var(--r-input);
+}
+
+/* k743: бейджи — 24px, pill, 12px/700 (web-app .badge). Геометрия общая,
+   цвета — у вариантов ниже. */
+.badge-meal-breakfast,
+.badge-meal-lunch,
+.badge-meal-dinner,
+.badge-meal-snack {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--badge-height);
+  padding: 0 var(--badge-padding-x);
+  border-radius: var(--badge-radius);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 /* Бейджи приёмов: янтарь / волна / сумерки / коралл — различимы в обе темы */

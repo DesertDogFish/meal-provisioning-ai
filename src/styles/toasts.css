@@ -20,7 +20,7 @@
   background: linear-gradient(var(--toast-tint), var(--toast-tint)), var(--toast-bg);
   color: var(--toast-fg);
   border: 1px solid color-mix(in srgb, var(--toast-accent) 32%, var(--line));
-  border-radius: var(--r-md);
+  border-radius: var(--toast-radius);
   padding: var(--sp-4);
   box-shadow: var(--shadow-1);
 }

@@ -15,9 +15,10 @@
   justify-content: center;
   text-align: center;
   gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-5);
-  border-radius: var(--r-pill);
-  font: 700 15px/1 var(--font-body);
+  height: var(--btn-height);
+  padding: 0 var(--btn-padding-x);
+  border-radius: var(--btn-radius);
+  font: var(--btn-font-weight) var(--btn-font-size)/1 var(--font-body);
   border: 1px solid transparent;
   cursor: pointer;
   transition: transform var(--t-fast) var(--ease), filter var(--t-fast) var(--ease),
@@ -51,7 +52,12 @@
 .btn.danger:hover { background: color-mix(in srgb, var(--danger) 22%, transparent); }
 
 .btn-sm,
-.btn.sm { padding: var(--sp-2) var(--sp-4); font-size: 14px; }
+.btn.sm {
+  height: var(--btn-height-sm);
+  padding: 0 var(--btn-padding-x-sm);
+  border-radius: var(--btn-radius-sm);
+  font-size: var(--btn-font-size-sm);
+}
 
 /* Аватар-чип в сайдбаре: не кнопка — отдельный класс (DESIGN_MIGRATION 7.1). */
 .avatar-chip {

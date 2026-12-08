@@ -1,0 +1,47 @@
+/**
+ * k743 (design-v2): слой дизайн-токенов приложения — роли компонентов из
+ * макетов `provisions/design-lab/web-app.css` и `mobile-app.css`.
+ *
+ * Базовые цвета/шрифты/тени/ритм НЕ дублируются: канонический источник —
+ * `provisions/design-pack/tokens.css`, он сверен с `design-lab/proj-tokens.css`
+ * (08.12.2026 — содержимое идентично). Здесь только то, чего в пакете нет:
+ * размеры/радиусы примитивов из макетов, чтобы CSS не хардкодил числа.
+ */
+:root {
+  /* Кнопки: web-app .btn 44px/radius 12, .btn-sm 32px/radius 10 */
+  --btn-height: 44px;
+  --btn-height-sm: 32px;
+  --btn-radius: 12px;
+  --btn-radius-sm: 10px;
+  --btn-padding-x: 16px;
+  --btn-padding-x-sm: 12px;
+  --btn-font-size: 14px;
+  --btn-font-size-sm: 13px;
+  --btn-font-weight: 600;
+
+  /* Поля и селекты: web-app .inp 44px/radius 12, border 1px */
+  --control-height: 44px;
+  --control-radius: 12px;
+  --control-border-width: 1px;
+
+  /* Панели, бейджи, подписи секций */
+  --panel-radius: 16px;
+  --badge-height: 24px;
+  --badge-radius: var(--r-pill);
+  --badge-padding-x: 9px;
+  --section-label-size: 11.5px;
+  --section-label-tracking: .07em;
+
+  /* Оверлеи: модалка 560/radius 16, шит radius 18, тост radius 16 */
+  --modal-width: 560px;
+  --modal-radius: 16px;
+  --sheet-radius: 18px;
+  --toast-radius: 16px;
+
+  /* Роли, на которые ссылаются макеты (web-app/mobile-app) — алиасы палитры пакета */
+  --accent: var(--amber-500);
+  --accent-quiet: color-mix(in srgb, var(--amber-500) 16%, transparent);
+  --warning: var(--amber-300);
+  --warning-soft: color-mix(in srgb, var(--amber-500) 14%, transparent);
+  --glass: color-mix(in srgb, var(--bg-1) 72%, transparent);
+}

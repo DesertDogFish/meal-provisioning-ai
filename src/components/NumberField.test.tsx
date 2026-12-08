@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-import { NumberField } from './NumberField';
+import { NumberField, adaptiveStep } from './NumberField';
 
 describe('NumberField Component', () => {
   it('renders input with placeholder', () => {
@@ -186,3 +186,118 @@ describe('NumberField — компактный размер sm (Fix-10, п.3)', 
     expect(container.querySelector('.nf')?.className).not.toContain('nf-sm');
   });
 });
+// k786: покрытие до per-file 80% — шаг/кнопки/клавиши/черновик (было 74.19% строк).
+describe('NumberField — шаг, степперы и клавиши (k786)', () => {
+  it('adaptiveStep: порядок данных − 1 (null, сотни, доли, ноль)', () => {
+    expect(adaptiveStep(null)).toBe(1);
+    expect(adaptiveStep(undefined)).toBe(1);
+    expect(adaptiveStep(100)).toBe(10);
+    expect(adaptiveStep(0.5)).toBe(0.01);
+    expect(adaptiveStep(0.005)).toBe(0.0001);
+    expect(adaptiveStep(0)).toBe(0);
+    expect(adaptiveStep(-50)).toBe(0);
+  });
+
+  it('кнопки −/+ двигают значение на шаг, шаг печатается в title', () => {
+    const onCommit = vi.fn();
+    render(<NumberField value={100} onCommit={onCommit} ariaLabel="Кол-во" />);
+    expect(screen.getByLabelText('Увеличить').getAttribute('title')).toBe('+10');
+    expect(screen.getByLabelText('Уменьшить').getAttribute('title')).toBe('−10');
+
+    fireEvent.click(screen.getByLabelText('Увеличить'));
+    expect(onCommit).toHaveBeenCalledWith(110);
+
+    fireEvent.click(screen.getByLabelText('Уменьшить'));
+    expect(onCommit).toHaveBeenLastCalledWith(90);
+  });
+
+  it('шаг считается от stepRef при пустом value, minStep поднимает нижнюю границу', () => {
+    const onCommit = vi.fn();
+    render(
+      <NumberField value={null} onCommit={onCommit} stepRef={0.5} minStep={0.1} ariaLabel="Граммы" />
+    );
+    // adaptiveStep(0.5) = 0.01, но minStep=0.1 выше → шаг 0.1
+    expect(screen.getByLabelText('Увеличить').getAttribute('title')).toBe('+0.1');
+    fireEvent.click(screen.getByLabelText('Увеличить'));
+    // база при null — stepRef (0.5)
+    expect(onCommit).toHaveBeenCalledWith(0.6);
+  });
+
+  it('ArrowUp/ArrowDown двигают значение и подавляют прокрутку страницы', () => {
+    const onCommit = vi.fn();
+    render(<NumberField value={20} onCommit={onCommit} ariaLabel="Кол-во" />);
+    const input = screen.getByRole('spinbutton', { name: 'Кол-во' });
+
+    // adaptiveStep(20) = 1 (порядок данных − 1)
+    const up = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+    input.dispatchEvent(up);
+    expect(up.defaultPrevented).toBe(true);
+    expect(onCommit).toHaveBeenCalledWith(21);
+
+    const down = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+    input.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(onCommit).toHaveBeenLastCalledWith(19);
+  });
+
+  it('noSteppers прячет кнопки −/+ (ввод суммы чека прямо в строке)', () => {
+    render(<NumberField value={null} onCommit={() => {}} noSteppers testId="nf-nostep" />);
+    expect(screen.queryByLabelText('Увеличить')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Уменьшить')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nf-nostep')).toBeInTheDocument();
+  });
+
+  it('нечисловой ввод откатывает черновик к value и НЕ коммитит', () => {
+    const onCommit = vi.fn();
+    // type=number сам отбрасывает мусор в happy-dom, поэтому берём text-режим
+    render(<NumberField value={42} onCommit={onCommit} ariaLabel="Кол-во" inputType="text" />);
+    const input = screen.getByRole('textbox', { name: 'Кол-во' }) as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: 'abc' } });
+    expect(input.value).toBe('abc');
+    fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(input.value).toBe('42');
+  });
+
+  it('запятая как десятичный разделитель', () => {
+    const onCommit = vi.fn();
+    render(<NumberField value={null} onCommit={onCommit} ariaLabel="Кол-во" />);
+    const input = screen.getByRole('spinbutton', { name: 'Кол-во' });
+    fireEvent.change(input, { target: { value: '12,5' } });
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledWith(12.5);
+  });
+
+  it('смена value извне обновляет черновик', () => {
+    const { rerender } = render(<NumberField value={1} onCommit={() => {}} ariaLabel="Кол-во" />);
+    const input = screen.getByRole('spinbutton', { name: 'Кол-во' }) as HTMLInputElement;
+    expect(input.value).toBe('1');
+
+    rerender(<NumberField value={null} onCommit={() => {}} ariaLabel="Кол-во" />);
+    expect(input.value).toBe('');
+    rerender(<NumberField value={7} onCommit={() => {}} ariaLabel="Кол-во" />);
+    expect(input.value).toBe('7');
+  });
+
+  it('inputType="text" даёт textbox (кнопка «Готово» на Android) + autoFocus', () => {
+    render(
+      <NumberField value={null} onCommit={() => {}} ariaLabel="Сумма" inputType="text" autoFocus />
+    );
+    const input = screen.getByRole('textbox', { name: 'Сумма' });
+    expect(input).toHaveAttribute('inputmode', 'decimal');
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('Enter уводит фокус из поля (клавиатура закрывается)', () => {
+    const onCommit = vi.fn();
+    render(<NumberField value={null} onCommit={onCommit} ariaLabel="Сумма" />);
+    const input = screen.getByRole('spinbutton', { name: 'Сумма' });
+    input.focus();
+    fireEvent.change(input, { target: { value: '5' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCommit).toHaveBeenCalledWith(5);
+    expect(document.activeElement).not.toBe(input);
+  });
+});
+
