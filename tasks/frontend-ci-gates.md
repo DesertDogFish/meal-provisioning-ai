@@ -3,7 +3,7 @@
 Status: READY
 Created: 2026-12-08
 Closed:
-Источник: `tasks/audit-round-2.md` (первый проход 08.12.2026), карточка k969.
+Источник: `tasks/audit-round-2.md` (первый проход 08.12.2026), карточка k1017.
 Связанные: `tasks/done/2026-12/frontend-lint-debt.md`, `datepicker-lazy.md` (закрыта).
 
 ## Цель
