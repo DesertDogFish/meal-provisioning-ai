@@ -157,7 +157,7 @@ describe('RecipesPage — bugs-recipes-catalog пп.1–2', () => {
     const h1 = screen.getByRole('heading', { level: 1 });
     expect(h1.textContent?.trim()).toBe('Блюда');
     // подпись живёт в шапке рядом с заголовком (после переноса кнопки меню — sibling, не внутри блока h1)
-    const hero = screen.getByTestId('page-hero');
+    const hero = screen.getByTestId('recipes-page-head');
     expect(hero.textContent).toContain('1 блюдо');
     expect(hero.textContent).toContain('1 категория');
   });
@@ -315,12 +315,10 @@ describe('RecipesPage — ?ingredient= (navigation-п.6)', () => {
 
 // BUG-002 (tasks/bugs-page-headers.md п.2): шапка страницы — hero-блок с арт-слоем.
 describe('RecipesPage — BUG-002: hero-шапка', () => {
-  it('шапка — page-hero: арт-слой aria-hidden, h1 внутри блока', async () => {
+  it('шапка — page-head: h1 внутри блока (k1039)', async () => {
     renderPage();
-    const hero = await screen.findByTestId('page-hero');
-    const art = hero.querySelector('.page-hero__art');
-    expect(art).toBeTruthy();
-    expect(art?.getAttribute('aria-hidden')).toBe('true');
+    const hero = await screen.findByTestId('recipes-page-head');
+    expect(hero.querySelector('.page-hero__art')).toBeNull();
     expect(hero).toContainElement(screen.getByRole('heading', { level: 1 }));
   });
 });

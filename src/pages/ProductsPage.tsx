@@ -266,7 +266,9 @@ export default function ProductsPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <PageHero title="Продукты" />
+        {isMobile ? <PageHero title="Продукты" /> : (
+          <div className="page-head"><div><h1>Продукты</h1><div className="head-sub">Загрузка каталога…</div></div></div>
+        )}
         {/* Fix-10 (п.4): брендовый лоаджер вместо «Загрузка…» */}
         <PageLoader />
       </div>
@@ -276,11 +278,18 @@ export default function ProductsPage() {
   if (error) {
     return (
       <div className="space-y-6">
-        <PageHero
-          title="Продукты"
-          subtitle={<span style={{ color: 'var(--fire)' }}>{error}</span>}
-          right={<Button variant="ghost" onClick={loadData}>Повторить</Button>}
-        />
+        {isMobile ? (
+          <PageHero
+            title="Продукты"
+            subtitle={<span style={{ color: 'var(--fire)' }}>{error}</span>}
+            right={<Button variant="ghost" onClick={loadData}>Повторить</Button>}
+          />
+        ) : (
+          <div className="page-head">
+            <div><h1>Продукты</h1><div className="head-sub" style={{ color: 'var(--fire)' }}>{error}</div></div>
+            <div className="head-actions flex"><Button variant="ghost" onClick={loadData}>Повторить</Button></div>
+          </div>
+        )}
       </div>
     );
   }
@@ -298,14 +307,16 @@ export default function ProductsPage() {
           <div className="m-subtitle">{products.length} {productsWord(products.length)} · {categories.length} {categoriesWord(categories.length)}</div>
         </div>
       ) : (
-        <PageHero
-          title="Продукты"
-          subtitle={<>{products.length} {productsWord(products.length)} · {categories.length} {categoriesWord(categories.length)}</>}
-          right={(
+        <div className="page-head" data-testid="products-page-head">
+          <div>
+            <h1>Продукты</h1>
+            <div className="head-sub">{products.length} {productsWord(products.length)} · {categories.length} {categoriesWord(categories.length)}</div>
+          </div>
+          <div className="head-actions flex">
             <Button variant="primary" onClick={() => { setEditingProduct(null); setShowModal(true); }}
                     aria-label="Добавить продукт" title="Добавить продукт">Новый продукт</Button>
-          )}
-        />
+          </div>
+        </div>
       )}
 
       {/* Toolbar */}

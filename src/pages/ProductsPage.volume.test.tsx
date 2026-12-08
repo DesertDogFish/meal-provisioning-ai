@@ -65,7 +65,7 @@ describe('ProductsPage — объём и маппинг', () => {
     // Счётчик в подзаголовке шапки: «500 продуктов · N категорий».
     // Проверяем именно шапку, а не любое совпадение «500» на странице.
     await waitFor(() => {
-      const hero = document.querySelector('.page-hero');
+      const hero = document.querySelector('[data-testid="products-page-head"]');
       expect(hero?.textContent ?? '').toMatch(/500\s+продукт/);
     });
     expect(screen.getByText('Продукт 1')).toBeTruthy();

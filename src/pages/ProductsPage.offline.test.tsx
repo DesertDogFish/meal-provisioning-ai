@@ -87,7 +87,7 @@ describe('ProductsPage — офлайн на локальном каталоге
     expect(showErrorSpy).not.toHaveBeenCalled();
     // Заголовок живёт в обычной (не ошибочной) ветке, со счётчиком продуктов.
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Продукты');
-    expect(screen.getByTestId('page-hero').textContent).toContain('2');
+    expect(screen.getByTestId('products-page-head').textContent).toContain('2');
   });
 
   it('категории офлайн — из уникальных category локальных строк', async () => {
@@ -104,7 +104,7 @@ describe('ProductsPage — офлайн на локальном каталоге
     getByRole('combobox', { name: 'Фильтр по категориям' });
     // 3 продукта и 2 уникальные категории в подзаголовке hero.
     await waitFor(() => {
-      expect(screen.getByTestId('page-hero').textContent).toMatch(/3[^0-9]*·[^0-9]*2/);
+      expect(screen.getByTestId('products-page-head').textContent).toMatch(/3[^0-9]*·[^0-9]*2/);
     });
   });
 

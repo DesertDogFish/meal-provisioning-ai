@@ -75,7 +75,9 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
   if (loading) {
     return (
       <div className="space-y-6">
-        <PageHero title="Блюда" />
+        {isMobile ? <PageHero title="Блюда" /> : (
+          <div className="page-head"><div><h1>Блюда</h1><div className="head-sub">Загрузка каталога…</div></div></div>
+        )}
         {/* Fix-10 (п.4): брендовый лоаджер вместо «Загрузка…» */}
         <PageLoader />
       </div>
@@ -85,11 +87,18 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
   if (error) {
     return (
       <div className="space-y-6">
-        <PageHero
-          title="Блюда"
-          subtitle={<span style={{ color: 'var(--fire)' }}>{error}</span>}
-          right={<Button variant="ghost" onClick={loadRecipes}>Повторить</Button>}
-        />
+        {isMobile ? (
+          <PageHero
+            title="Блюда"
+            subtitle={<span style={{ color: 'var(--fire)' }}>{error}</span>}
+            right={<Button variant="ghost" onClick={loadRecipes}>Повторить</Button>}
+          />
+        ) : (
+          <div className="page-head">
+            <div><h1>Блюда</h1><div className="head-sub" style={{ color: 'var(--fire)' }}>{error}</div></div>
+            <div className="head-actions flex"><Button variant="ghost" onClick={loadRecipes}>Повторить</Button></div>
+          </div>
+        )}
       </div>
     );
   }
@@ -114,11 +123,13 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
           <div className="m-subtitle">{recipes.length} {dishesWord(recipes.length)} · {categories.length} {categoriesWord(categories.length)}</div>
         </div>
       ) : (
-        <PageHero
-          title="Блюда"
-          subtitle={<>{recipes.length} {dishesWord(recipes.length)} · {categories.length} {categoriesWord(categories.length)}</>}
-          right={isAdmin ? (
-            <div className="flex items-center gap-2">
+        <div className="page-head" data-testid="recipes-page-head">
+          <div>
+            <h1>Блюда</h1>
+            <div className="head-sub">{recipes.length} {dishesWord(recipes.length)} · {categories.length} {categoriesWord(categories.length)}</div>
+          </div>
+          {isAdmin && (
+            <div className="head-actions flex">
               <Button variant="soft" iconOnly onClick={() => setImportOpen(true)}
                       aria-label="Импорт по ссылке" title="Импорт по ссылке"
                       icon={<Link2 size={18} />} data-testid="recipe-import-open" />
@@ -126,8 +137,8 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
                       aria-label="Создать блюдо" title="Создать блюдо"
                       icon={<Plus size={18} />} />
             </div>
-          ) : undefined}
-        />
+          )}
+        </div>
       )}
 
       {isMobile && categories.length > 0 && (

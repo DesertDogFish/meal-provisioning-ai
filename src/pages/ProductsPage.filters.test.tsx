@@ -103,12 +103,10 @@ describe('ProductsPage — фильтр по категориям (bugs-products
 
 // BUG-002 (tasks/bugs-page-headers.md п.2): шапка страницы — hero-блок с арт-слоем.
 describe('ProductsPage — BUG-002: hero-шапка', () => {
-  it('шапка — page-hero: арт-слой aria-hidden, h1 «Продукты» внутри блока', async () => {
+  it('шапка — page-head: h1 «Продукты» внутри блока (k1039)', async () => {
     renderPage();
-    const hero = await screen.findByTestId('page-hero');
-    const art = hero.querySelector('.page-hero__art');
-    expect(art).toBeTruthy();
-    expect(art?.getAttribute('aria-hidden')).toBe('true');
+    const hero = await screen.findByTestId('products-page-head');
+    expect(hero.querySelector('.page-hero__art')).toBeNull();
     expect(hero).toContainElement(screen.getByRole('heading', { level: 1 }));
   });
 });

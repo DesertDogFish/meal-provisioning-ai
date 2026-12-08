@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, LogOut, Wifi, WifiOff } from 'lucide-react';
 
 import { useAuth } from '../components/AuthProvider';
-import { PageHero } from '../components/PageHero';
 import { useIsMobile } from '../components/FilterSheet';
 import { useOffline } from '../hooks/useOffline';
 import { getResolutionReport } from '../api/resolution';
@@ -60,7 +59,12 @@ export default function MorePage() {
           <div className="m-topbar"><h1>Ещё</h1></div>
         </div>
       ) : (
-        <PageHero title="Ещё" subtitle="Сервис и аккаунт" testId="more-hero" />
+        <div className="page-head" data-testid="more-page-head">
+          <div>
+            <h1>Ещё</h1>
+            <div className="head-sub">Сервис и аккаунт</div>
+          </div>
+        </div>
       )}
 
       {isAdmin && (
