@@ -457,18 +457,14 @@ export default function TripsPage() {
             const daysCount = trip.days?.length || 0;
             return (
               <div key={trip.id} className="trip-card glass lift"
-                   style={{
-                     /* Fix-6 (п.6): «на походах должна быть красивая графика, а её нет» —
-                        обложки были, но задавлены градиентом 82–88%. Осветляем подложку
-                        (35%→70%): рисунок (море/горы/лес/кемпинг) теперь виден фоном,
-                        текст остаётся читаемым. Подзадача 4 (30.10.2026): на мобильном
-                        градиент гасится (.trip-card background-image:none), а обложка
-                        лежит слоем .trip-card__cover с opacity .45 — рисунок виден. */
+                   style={isMobile ? {
+                     /* Fix-6 (п.6): на телефоне обложка лежит фоном карточки +
+                        слоем .trip-card__cover; на десктопе арт не нужен (trips-web). */
                      backgroundImage: `linear-gradient(105deg, color-mix(in srgb, var(--bg-0) 70%, transparent) 0%, color-mix(in srgb, var(--bg-0) 35%, transparent) 55%, color-mix(in srgb, var(--bg-0) 55%, transparent) 100%), url(${getTripCover(trip.name)})`,
                      backgroundSize: 'cover',
                      backgroundPosition: 'center',
-                   }}>
-                <div className="trip-card__cover" style={{ backgroundImage: `url(${getTripCover(trip.name)})` }} aria-hidden />
+                   } : undefined}>
+                {isMobile && <div className="trip-card__cover" style={{ backgroundImage: `url(${getTripCover(trip.name)})` }} aria-hidden />}
                 <div className="trip-card__kebab">
                   <KebabMenu
                     label={`Действия с походом: ${trip.name}`}
@@ -520,16 +516,20 @@ export default function TripsPage() {
                     </div>
                     <span className={`m-badge ${p?.ready ? 'ok' : ''}`}>{p?.ready ? 'Готов к походу' : 'Запланирован'}</span>
                   </div>
-                  <div className="trip-card__meta">
-                    <span>{daysCount} {pluralize(daysCount, ['день', 'дня', 'дней'])} · {p?.meals ?? 0} {mealsWord(p?.meals ?? 0)}</span>
-                    <b>{p ? formatRub(p.totalCost) : '—'}</b>
-                  </div>
-                  <div className="trip-card__stats">
-                    <div className="trip-stat">Дней<b>{daysCount}</b></div>
-                    <div className="trip-stat">Блюд<b>{p?.meals ?? 0}</b></div>
-                    <div className="trip-stat">Продуктов<b>{p?.checklistTotal ?? 0}</b></div>
-                    <div className="trip-stat">Закупка<b>{p ? formatRub(p.totalCost) : '—'}</b></div>
-                  </div>
+                  {isMobile && (
+                    <div className="trip-card__meta">
+                      <span>{daysCount} {pluralize(daysCount, ['день', 'дня', 'дней'])} · {p?.meals ?? 0} {mealsWord(p?.meals ?? 0)}</span>
+                      <b>{p ? formatRub(p.totalCost) : '—'}</b>
+                    </div>
+                  )}
+                  {!isMobile && (
+                    <div className="trip-card__stats">
+                      <div className="trip-stat">Дней<b>{daysCount}</b></div>
+                      <div className="trip-stat">Блюд<b>{p?.meals ?? 0}</b></div>
+                      <div className="trip-stat">Продуктов<b>{p?.checklistTotal ?? 0}</b></div>
+                      <div className="trip-stat">Закупка<b>{p ? formatRub(p.totalCost) : '—'}</b></div>
+                    </div>
+                  )}
                   {trip.notes && <p className="trip-card__notes">{trip.notes}</p>}
                   {p && (
                     <div className="m-progress" data-testid={`trip-progress-${trip.id}`}>
@@ -544,7 +544,7 @@ export default function TripsPage() {
                       </span>
                     </div>
                   )}
-                  <div className="trip-card__open">Открыть <span aria-hidden>→</span></div>
+                  {!isMobile && <div className="trip-card__open">Открыть <span aria-hidden>→</span></div>}
                 </button>
               </div>
             );

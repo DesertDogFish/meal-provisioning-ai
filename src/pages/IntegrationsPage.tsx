@@ -30,6 +30,7 @@ import SyncLogsTab from '../components/SyncLogsTab';
 import CatalogImportTab from '../components/CatalogImportTab';
 import ProductImportTab from '../components/ProductImportTab';
 import PageHero from '../components/PageHero';
+import { useIsMobile } from '../components/FilterSheet';
 
 /** Запуск синхронизации в короткой форме SyncLogDto (GET /admin/integrations/sync-logs)
  * — нужен только для поллинга watchedLogId; полный журнал — в SyncLogsTab. */
@@ -68,6 +69,7 @@ const TABS: Array<{ id: IntegrationsTab; label: string }> = [
 
 export default function IntegrationsPage() {
   const { showError, showSuccess } = useToast();
+  const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTabState] = useState<IntegrationsTab>(() => parseTab(searchParams.get('tab')));
 
@@ -318,11 +320,20 @@ export default function IntegrationsPage() {
       {/* Просьба владельца 07.11.2026: на странице не было кнопки меню — заголовок
           переведён на общий PageHero (как «Походы»/«Блюда»/«Продукты»), он же даёт
           гамбургер, липкую шапку и полноширинную плашку на телефоне. */}
-      <PageHero
-        title="Интеграции"
-        subtitle="Локальная копия ЕМИСС Росстата — источник плановых цен"
-        testId="integrations-hero"
-      />
+      {isMobile ? (
+        <PageHero
+          title="Интеграции"
+          subtitle="Локальная копия ЕМИСС Росстата — источник плановых цен"
+          testId="integrations-hero"
+        />
+      ) : (
+        <div className="page-head" data-testid="integrations-page-head">
+          <div>
+            <h1>Интеграции</h1>
+            <div className="head-sub">Подключение источников, журнал синков и импорт каталога</div>
+          </div>
+        </div>
+      )}
 
       {/* Табы раздела (cleanup-п.2/3): настройка, журнал, импорт каталога */}
       <div className="seg seg-scroll max-w-full overflow-x-auto" role="tablist" aria-label="Разделы интеграций">

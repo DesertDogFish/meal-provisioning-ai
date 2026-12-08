@@ -11,6 +11,7 @@ import {
 import { api } from '../api/client';
 import { Button } from '../components/Button';
 import PageHero from '../components/PageHero';
+import { useIsMobile } from '../components/FilterSheet';
 import PageLoader from '../components/PageLoader';
 import ProductFormModal from '../components/ProductFormModal';
 import { ResolutionCard } from '../components/ResolutionCard';
@@ -54,6 +55,7 @@ const TASTE_KEY = 'provision.resolution.taste';
 
 export default function ResolutionPage() {
   const { showError, showSuccess, showInfo } = useToast();
+  const isMobile = useIsMobile();
   const [report, setReport] = useState<ResolutionReport | null>(null);
   const [products, setProducts] = useState<SimpleProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -234,25 +236,37 @@ export default function ResolutionPage() {
 
   return (
     <div className="resolution-page" data-testid="resolution-page">
-      <PageHero
-        title="Разобрать"
-        subtitle={
-          counts.active > 0
-            ? `${counts.active} ${plural(counts.active, 'название ждёт', 'названия ждут', 'названий ждут')} решения`
-            : 'Незнакомые названия ингредиентов из рецептов'
-        }
-        right={
-          <Button
-            variant="soft"
-            onClick={runAgain}
-            disabled={busy}
-            data-testid="resolution-run"
-            className="min-h-[44px]"
-          >
-            {busy ? 'Идёт разбор…' : 'Проверить снова'}
-          </Button>
-        }
-      />
+      {isMobile ? (
+        <PageHero
+          title="Разобрать"
+          subtitle={
+            counts.active > 0
+              ? `${counts.active} ${plural(counts.active, 'название ждёт', 'названия ждут', 'названий ждут')} решения`
+              : 'Незнакомые названия ингредиентов из рецептов'
+          }
+          right={
+            <Button variant="soft" onClick={runAgain} disabled={busy} data-testid="resolution-run" className="min-h-[44px]">
+              {busy ? 'Идёт разбор…' : 'Проверить снова'}
+            </Button>
+          }
+        />
+      ) : (
+        <div className="page-head" data-testid="resolution-page-head">
+          <div>
+            <h1>Разбор</h1>
+            <div className="head-sub">
+              {counts.active > 0
+                ? `${counts.active} ${plural(counts.active, 'название ждёт', 'названия ждут', 'названий ждут')} решения`
+                : 'Всё разобрано — незнакомых названий нет'}
+            </div>
+          </div>
+          <div className="head-actions flex">
+            <Button variant="ghost" onClick={runAgain} disabled={busy} data-testid="resolution-run" className="min-h-[44px]">
+              {busy ? 'Идёт разбор…' : 'Проверить снова'}
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="resolution-body">
         {s ? (

@@ -4,7 +4,6 @@ import { Lock, LogOut, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 
 import { useAuth } from '../components/AuthProvider';
 import { Button } from '../components/Button';
-import { PageHero } from '../components/PageHero';
 import { useIsMobile } from '../components/FilterSheet';
 import Modal from '../components/Modal';
 import { useConfirm } from '../components/ConfirmDialog';
@@ -205,7 +204,12 @@ export default function SettingsPage() {
           <div className="m-topbar"><h1>Настройки</h1></div>
         </div>
       ) : (
-        <PageHero title="Настройки" subtitle="Профиль, внешний вид, единицы, офлайн и данные" testId="settings-hero" />
+        <div className="page-head" data-testid="settings-page-head">
+          <div>
+            <h1>Настройки</h1>
+            <div className="head-sub">Профиль, внешний вид, единицы, офлайн и данные</div>
+          </div>
+        </div>
       )}
 
       {profileError && (

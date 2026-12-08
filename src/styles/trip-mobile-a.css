@@ -145,9 +145,6 @@
   background: color-mix(in srgb, var(--success) 26%, transparent);
   color: var(--success);
 }
-@media (min-width: 768px) {
-  .stage-bar { display: none; }
-}
 /* контент страницы похода не прячется под таб-бар */
 @media (max-width: 767px) {
   .stage-page { padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
