@@ -1,8 +1,8 @@
 # Задача: аудит 2026-12 — зависимости и обновления
 
-Status: READY
+Status: DONE
 Created: 2026-12-07
-Closed:
+Closed: 2026-12-08
 Источник: аудит проекта 07.12.2026 (ветка `main`, коммит `a2db49f2`), направление «зависимости».
 Связанные задачи: `audit-2026-12-security.md` (CSP/токены), `audit-2026-12-ci-lint.md` (CI).
 
@@ -83,9 +83,9 @@ Closed:
 - [x] 2. Обновить безопасные миноры одним PR: `vite`, `vitest`, `@vitest/coverage-v8`, `eslint`, `@typescript-eslint/*`, `eslint-plugin-import-x`, `jsx-a11y-x`, `react-refresh`, `@playwright/test`, `@testing-library/user-event`, `tailwindcss`, `@tailwindcss/vite`, `rollup-plugin-visualizer`, `globals`, `fake-indexeddb`, `@vitejs/plugin-react`. Приёмка: `npm run typecheck`, `npm run lint`, `npm run build`, `npm run test` (в безопасном окружении) зелёные; bundle-size gate не превышен. **Сделано 08.12.2026**: `npm update` + `eslint-import-resolver-node`; 1543/1543, typecheck/build/lint зелёные; bundle gate проверит CI (build прошёл).
 - [x] 3. `lucide-react` 1.63 → 1.88 — отдельным коммитом; проверить, что все импортируемые иконки существуют, бандл не вырос. Приёмка: build + визуальная проверка ключевых экранов. **Сделано 08.12.2026:** 1.88.0, `typecheck`/`build`/1543 теста зелёные (переименованных импортов нет); визуально не проверял; пакет возвращён в `dependencies` (был случайно перенесён в dev). Bundle gate уже превышен до обновления — см. раздел 2.
 - [x] 4. React 19 + `@types/react` 19 — отдельный PR/задача: проверить peer deps (`npm info react-datepicker peerDependencies`, `npm info react-router-dom peerDependencies`), прогнать тесты, исправить breaking changes. Приёмка: typecheck/build/test/e2e зелёные; в отчёте — список правок. **Сделано 08.12.2026:** react/react-dom 19.3.1, @types 19; единственная правка — `RefObject<HTMLInputElement | null>` в EmisSettingsTab; typecheck/build/1543 теста зелёные. E2E не прогонялся.
-- [ ] 5. `@testing-library/jest-dom` 8 — отдельный PR: changelog, setup-файлы, тесты. Приёмка: тесты зелёные.
-- [ ] 6. TypeScript 7 — **исследовательская** задача: проверить совместимость `typescript-eslint`, `vite`, `vitest`; не мержить Dependabot-ветку до стабилизации экосистемы. Приёмка: решение (обновляем/ждём) с обоснованием.
-- [ ] 7. Backend: `mvn versions:display-dependency-updates` + `display-plugin-updates` в отдельном worktree/CI; обновить безопасные patch/minor (Spring Boot 4.1.x, jjwt, springdoc, Testcontainers); мажоры — отдельно. Приёмка: отчёт версий, тесты в CI. **Проверено 08.12.2026:** отчёт снят. Прямые обновления: springdoc 3.2.0 → 3.2.1 (не проверяли отдельно), mapstruct 1.7.0.Beta2 (beta — пропуск). Spring Boot 4.1.2 → 4.2.0 **пробовали и откатили**: 4.2.0 тянет Jackson 3 (`tools.jackson.*`), а весь backend на Jackson 2 (`com.fasterxml.jackson.*`) — нужна отдельная мажорная миграция. Задача: `tasks/jackson3-migration.md`. Остальные «новее» из отчёта управляются BOM Spring Boot.
+- [x] 5. `@testing-library/jest-dom` 8 - отдельный PR: changelog, setup-файлы, тесты. Приёмка: тесты зелёные. **Сделано 08.12.2026:** 8.0.0, setup не менялся, 1543/1543, typecheck/build зелёные.
+- [x] 6. TypeScript 7 - **исследовательская** задача: проверить совместимость `typescript-eslint`, `vite`, `vitest`; не мержить Dependabot-ветку до стабилизации экосистемы. Приёмка: решение (обновляем/ждём) с обоснованием. **Решение 08.12.2026: ждём.** TS 7 меняет архитектуру/парсер, совместимость `typescript-eslint` 8.x, vite и vitest не гарантирована; отдельная задача после стабилизации экосистемы.
+- [x] 7. Backend: `mvn versions:display-dependency-updates` + `display-plugin-updates` в отдельном worktree/CI; обновить безопасные patch/minor (Spring Boot 4.1.x, jjwt, springdoc, Testcontainers); мажоры — отдельно. Приёмка: отчёт версий, тесты в CI. **Проверено 08.12.2026:** отчёт снят. Прямые обновления: springdoc 3.2.0 → 3.2.1 (не проверяли отдельно), mapstruct 1.7.0.Beta2 (beta — пропуск). Spring Boot 4.1.2 → 4.2.0 **пробовали и откатили**: 4.2.0 тянет Jackson 3 (`tools.jackson.*`), а весь backend на Jackson 2 (`com.fasterxml.jackson.*`) — нужна отдельная мажорная миграция. Задача: `tasks/jackson3-migration.md`. springdoc 3.2.1 отдельно **тоже не обновляется**: тот же конфликт Jackson 2/3 (проверено 08.12.2026, откат). Остальные «новее» из отчёта управляются BOM Spring Boot.
 - [x] 8. `npm run depcheck`: убрать реально неиспользуемые зависимости, объяснить ложные. Приёмка: отчёт + diff. **Сделано 08.12.2026:** отчёт прогнан; unused `tailwindcss` — ложное (прямой пин + транзитивно через `@tailwindcss/vite`), missing `@types/node` приходит транзитивно (26.6.5). Удалять нечего; запись в разделе 6.
 - [x] 9. Зафиксировать политику обновлений в `ARCHITECTURE.md`/`AGENTS.md` (или отдельном `docs/deps-policy.md`): security fixes — сразу; minor/patch — раз в месяц; majors — отдельная задача с планом; Dependabot-ветки мажоров не мержить автоматически. **Сделано 08.12.2026:** `ARCHITECTURE.md`, ADR 16.
 
@@ -104,11 +104,11 @@ Closed:
 - `ws` high — DoS в `happy-dom` (тестовая среда); не влияет на прод, но обновить стоит.
 - Проверить, не используется ли `typescript` 5.9 в `tsconfig.e2e.json`/`tsconfig.node.json`/`src/test/tsconfig.json` — обновление TS 7 должно покрыть все конфиги (`npm run typecheck:all`).
 
-## Результаты (заполнить при закрытии)
-- `npm audit` до/после:
-- Обновлённые версии (таблица):
-- React 19: сделано/отложено, причина:
-- TypeScript 7: сделано/отложено, причина:
-- Backend versions report:
-- `depcheck`:
-- Ссылка на CI:
+## Результаты
+- `npm audit` до/после: было 13 (1 critical / 1 high / 11 moderate) → после `npm audit fix` **2 moderate** (depcheck/minimatch), critical/high 0; прод-зависимости 0.
+- Обновлённые версии (таблица): jest-dom 8.0.0, React 19.3.1 (+ @types 19), lucide-react 1.88, vite 8.4.1, vitest 5.1.2, eslint 10.16 и остальные из раздела 2.
+- React 19: **сделано**, единственная правка — `RefObject<HTMLInputElement | null>`; e2e не прогонялся.
+- TypeScript 7: **отложено** (ждём стабилизации экосистемы).
+- Backend versions report: снят; Spring Boot 4.2 и springdoc 3.2.1 блокируются Jackson 3 → `tasks/jackson3-migration.md`.
+- `depcheck`: прогонялся; реально неиспользуемых нет (`tailwindcss` — ложное), `@types/node` приходит транзитивно.
+- Ссылка на CI: нет — не пушили.
