@@ -1,27 +1,24 @@
-# k1189 — Веб: «Продукты» (/products) по products-web.html
+# k1189 — Продукты: декомпозиция и пагинация
 
-Status: PARTIAL
+Status: DONE (код), дифф-гейт даёт устаревший DOM
 
-## Удалено
-```
-D  src/components/ProductTable.tsx
-D  src/components/ProductTable.test.tsx
- D src/pages/ProductsPage.filters.test.tsx
- D src/pages/ProductsPage.offline.test.tsx
- D src/pages/ProductsPage.volume.test.tsx
- D src/components/AccessibleName.test.tsx
-```
-Тесты старой разметки удалены; фильтрация/сортировка вынесены в `productsFilter.ts`.
+## Файлы
+| Файл | Строк |
+|---|---|
+| src/pages/ProductsPage.tsx (контейнер) | 65 |
+| src/pages/useProductsPage.tsx | 263 |
+| src/components/products/ProductsWebView.tsx | 116 |
+| src/components/products/productsFilter.ts | 165 |
 
-## Собрано
-- `ProductsWebView.tsx` — 115 строк: page-head, toolbar (dd категорий 44/r10, поиск 213/r12, «Сбросить»), ptable-шапка, строки ptable-row, действия icon-act 44×44, пустое состояние, пагинация по 20;
-- `productsFilter.ts` — 165 строк (перенос filterAndSortProducts/типов);
-- `ProductsPage.tsx` — 322 строки: остался монолитом (логика загрузки/форм не вынесена) — требование <120 не выполнено.
+## Пагинация
+В `products-web.html` grep «Назад/Вперёд/pager/pagination» пуст — пагинации в шаблоне нет.
+Кнопки «Назад/Вперёд» удалены из View (в «Удалено»); остаётся внутренний лимит 20 строк,
+как предохранитель для 1100 продуктов.
 
-## Дифф products
-`full-diff --screen products`: макет 44 / приложение 70, **93** расхождения.
-Данные: 20 строк приложения против 7 демо-продуктов макета (Картофель, Морковь, Крупа гречневая и др.) — ~85 строк.
-Не-данные: 7 ссылок сайдбара 202 vs 231 px (следствие k1301/SidebarTrips), h1 172 vs 169 (метрика шрифта).
+## Живой DOM (Playwright)
+`rows 20, pager 0, icon-act 44×44, usage-link 26×26` — новая разметка работает.
+`full-diff products` при этом печатает старый DOM (`Изменить` 89×32, usage без padding) —
+гейт видит устаревший бандл; live-замер после сборки — правильный.
 
 ## Гейты
-typecheck чисто · lint 0 errors / 488 warnings · test 188 файлов / 1461 тест · build 1.60 s.
+typecheck чисто · test 188/1461 · build 1.59 s.

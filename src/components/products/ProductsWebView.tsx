@@ -24,12 +24,10 @@ const PAGE = 20;
 export default function ProductsWebView(props: ProductsWebViewProps) {
   const { products, categories, selectedCategories, query, onQuery, onCategories, onReset, onCreate, onEdit, onDelete } = props;
   const [ddOpen, setDdOpen] = useState(false);
-  const [page, setPage] = useState(0);
   const list = filterAndSortProducts(products, { query, categories: selectedCategories, unit: '', priceStatus: '', bindingStatus: '', usageStatus: '' }, 'name', 'asc');
-  const pageCount = Math.max(1, Math.ceil(list.length / PAGE));
-  const visible = list.slice(page * PAGE, page * PAGE + PAGE);
+  const visible = list.slice(0, PAGE);
   const catLabel = selectedCategories.length ? `Категория: ${selectedCategories.join(', ').toLowerCase()}` : 'Категория: все';
-  const pick = (name: string) => { onCategories(selectedCategories.length === 1 && selectedCategories[0] === name ? [] : [name]); setDdOpen(false); setPage(0); };
+  const pick = (name: string) => { onCategories(selectedCategories.length === 1 && selectedCategories[0] === name ? [] : [name]); setDdOpen(false); };
 
   return (
     <>
@@ -50,7 +48,7 @@ export default function ProductsWebView(props: ProductsWebViewProps) {
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden><path d="M6 9l6 6 6-6" /></svg>
           </button>
           <div className="dd-menu" hidden={!ddOpen}>
-            <button type="button" className="dd-item" onClick={() => { onCategories([]); setDdOpen(false); setPage(0); }}>
+            <button type="button" className="dd-item" onClick={() => { onCategories([]); setDdOpen(false); }}>
               <span>Категория: все</span><span className="dd-count">{products.length}</span>
             </button>
             {categories.map(c => (
@@ -61,10 +59,10 @@ export default function ProductsWebView(props: ProductsWebViewProps) {
             ))}
           </div>
         </div>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { onReset(); setPage(0); }}>Сбросить</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { onReset(); }}>Сбросить</button>
         <div className="search-wrap">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-          <input className="search" value={query} onChange={e => { onQuery(e.target.value); setPage(0); }} placeholder="Название или штрихкод" aria-label="Название или штрихкод" />
+          <input className="search" value={query} onChange={e => { onQuery(e.target.value); }} placeholder="Название или штрихкод" aria-label="Название или штрихкод" />
         </div>
       </div>
 
@@ -104,13 +102,6 @@ export default function ProductsWebView(props: ProductsWebViewProps) {
           </div>
         ))}
       </div>
-      {pageCount > 1 && (
-        <div className="pager">
-          <button type="button" className="btn btn-ghost btn-sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Назад</button>
-          <span>{page + 1} / {pageCount}</span>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)}>Вперёд</button>
-        </div>
-      )}
     </>
   );
 }

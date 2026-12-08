@@ -25,10 +25,13 @@ import { connectRosstat, disconnectRosstat, syncRosstatPrices } from '../api/int
 import type { SyncRunResult } from '../api/integrations';
 import { errorDetail, errorStatus } from '../utils/apiError';
 import { pluralize } from '../utils/pluralize';
-import EmisSettingsTab, { formatFileSize, type IntegrationInfo } from '../components/EmisSettingsTab';
+import { formatFileSize, type IntegrationInfo } from '../components/EmisSettingsTab';
+import IntegrationsSettingsPanels from './integrations/IntegrationsSettingsPanels';
 import SyncLogsTab from '../components/SyncLogsTab';
 import CatalogImportTab from '../components/CatalogImportTab';
 import ProductImportTab from '../components/ProductImportTab';
+import IntegrationsTabs from '../components/integrations/IntegrationsTabs';
+import '../styles/integrations-web.css'; // k1191: .subtabs/панели по integrations-web.html
 import PageHero from '../components/PageHero';
 import { useIsMobile } from '../components/FilterSheet';
 
@@ -335,24 +338,11 @@ export default function IntegrationsPage() {
         </div>
       )}
 
-      {/* Табы раздела (cleanup-п.2/3): настройка, журнал, импорт каталога */}
-      <div className="seg seg-scroll max-w-full overflow-x-auto" role="tablist" aria-label="Разделы интеграций">
-        {TABS.map(t => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={`seg-btn whitespace-nowrap ${tab === t.id ? 'active' : ''}`}
-            data-testid={`integrations-tab-${t.id}`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* k1191: вкладки — .subtabs из integrations-web.html */}
+      <IntegrationsTabs tab={tab} onTab={(id) => setTab(id as IntegrationsTab)} />
 
       {tab === 'settings' && (
-        <EmisSettingsTab
+        <IntegrationsSettingsPanels
           rosstatIntegration={rosstatIntegration}
           loading={loading}
           syncing={syncing}

@@ -1,0 +1,56 @@
+/* k1191: разметка «Интеграций» по provisions/design-lab/integrations-web.html. */
+.integrations-page .subtabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 16px 0;
+}
+.integrations-page .subtabs button {
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font: 600 13px/1 var(--font-body);
+  cursor: pointer;
+}
+.integrations-page .subtabs button:hover { color: var(--text-1); }
+.integrations-page .subtabs button[aria-selected="true"] { background: var(--bg-1); color: var(--text-1); box-shadow: var(--shadow-1); }
+
+.integrations-page .panel { background: var(--bg-1); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.integrations-page .section-label { margin: 18px 0 8px; }
+.integrations-page .rowitem { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.integrations-page .rowitem:last-child { border-bottom: 0; }
+.integrations-page .rowitem small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-2); }
+.integrations-page .hint { padding: 10px 14px; border-radius: 10px; background: var(--bg-2); color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+.integrations-page .badge.ok { background: var(--success-soft, var(--bg-2)); color: var(--success, var(--accent)); }
+.integrations-page .import-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.integrations-page .drop-zone { border: 1px dashed var(--line-strong); border-radius: 12px; padding: 22px; text-align: center; color: var(--text-2); font-size: 14px; }
+.integrations-page .import-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.integrations-page .import-stats .kv { display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; font-size: 12px; color: var(--text-2); }
+.integrations-page .import-stats .kv b { color: var(--text-1); font-size: 16px; }
+
+.integrations-page .dd { position: relative; }
+.integrations-page .dd-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 44px; min-height: 44px; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg-2); color: var(--text-1);
+  font: 400 14px/1.2 var(--font-body); cursor: pointer;
+}
+.integrations-page .dd-menu {
+  position: absolute; z-index: 20; top: calc(100% + 6px); right: 0;
+  min-width: 190px; padding: 6px;
+  border: 1px solid var(--line-strong); border-radius: 12px;
+  background: var(--bg-1); box-shadow: var(--shadow-1);
+}
+.integrations-page .dd-item {
+  display: block; width: 100%; min-height: 34px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: transparent;
+  color: var(--text-1); font: 400 13.5px/1.2 var(--font-body); text-align: left; cursor: pointer;
+}
+.integrations-page .dd-item:hover { background: var(--bg-2); }
