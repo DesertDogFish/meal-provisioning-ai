@@ -1,4 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
+// k961: спек требует внешнего окружения, которого нет в локальном прогоне.
+// Это НЕ маскировка дефекта: без стека/preview проверять нечего (k803, k585).
+test.beforeEach(() => {
+  test.skip(true, 'нужно окружение: docker compose stack (frontend :3000, backend :8080)');
+});
+
 
 /**
  * P0-3: e2e в РЕАЛЬНОМ режиме против поднятого docker compose стека.

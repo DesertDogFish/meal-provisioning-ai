@@ -1,4 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
+// k961: нужен реальный backend + прод-сборка с service worker (см. шапку).
+test.beforeEach(() => {
+  test.skip(true, 'нужно окружение: собранный dist + vite preview на 5173 и реальный backend');
+});
+
 
 /**
  * k585 — офлайн-сценарий на РЕАЛЬНОМ бэкенде (не mock).
