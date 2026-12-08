@@ -59,7 +59,9 @@ export default function ProductsWebView(props: ProductsWebViewProps) {
             ))}
           </div>
         </div>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { onReset(); }}>Сбросить</button>
+        {(query !== '' || selectedCategories.length > 0) && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { onReset(); }}>Сбросить</button>
+        )}
         <div className="search-wrap">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
           <input className="search" value={query} onChange={e => { onQuery(e.target.value); }} placeholder="Название или штрихкод" aria-label="Название или штрихкод" />

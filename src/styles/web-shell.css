@@ -738,7 +738,8 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .ptable .ptable-price small { color: var(--text-3); margin-left: 4px; }
 .ptable .ptable-none { color: var(--text-3); }
 .ptable .emis-link { display: inline-flex; align-items: center; gap: 3px; color: var(--amber-300, var(--muted)); font-size: 12px; }
-.ptable .usage-link { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border-radius: 8px; background: var(--bg-3); color: var(--wave-300); font-size: 13px; font-weight: 600; text-decoration: none; }
+.ptable .usage-link { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 8px; background: transparent; color: var(--text-3); font-size: 13px; font-weight: 600; text-decoration: none; }
+.ptable .usage-link:hover { color: var(--accent); }
 .ptable .ptable-acts { display: flex; justify-content: flex-end; gap: 4px; }
 .ptable .icon-act { width: 44px; height: 44px; display: grid; place-items: center; padding: 1px 6px; border: 0; border-radius: 10px; background: transparent; color: var(--text-2); font: 400 15px/1 var(--font-body); cursor: pointer; }
 .ptable .icon-act:hover { background: var(--bg-3); color: var(--accent); }

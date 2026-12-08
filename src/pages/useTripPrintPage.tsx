@@ -1,12 +1,8 @@
 /* eslint-disable no-restricted-syntax -- печатный документ: фиксированные цвета для PDF */
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Printer, ArrowLeft } from 'lucide-react';
 
-import { formatAmount } from '../utils/calculations';
-import { formatRub } from '../utils/format' // cleanup-п.9: shim formatRub удалён;
 // UX-осмотр 31.10 (п.1): форма слова «N приёмов» — единый источник (utils/text)
-import { mealsWord, mealsCountLabel } from '../utils/text';
 import { loadBought, loadActualQty, refreshBoughtFromServer, forgetTripBoughtSyncState, BOUGHT_SYNC_SOFT_TIMEOUT_MS, type ChecklistActual } from '../utils/tripStaging';
 import { type TripManualItem } from '../api/tripManualItems';
 import { manualForDay, manualForTrip } from '../utils/manualItems';

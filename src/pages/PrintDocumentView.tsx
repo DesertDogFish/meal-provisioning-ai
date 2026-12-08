@@ -11,7 +11,7 @@ import type { useTripPrintPage } from './useTripPrintPage';
 type Vm = ReturnType<typeof useTripPrintPage>;
 
 export default function PrintDocumentView({ vm }: { vm: Vm }) {
-  const { menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual, id, navigate, included, anyFact, allFact, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE } = vm;
+  const { menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual, id, included, anyFact, allFact, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE } = vm;
   const trip = vm.trip!;
   return (
     <div style={{ background: '#fff', minHeight: '100vh' }}>
@@ -22,8 +22,8 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
             <div style={{ fontSize: 13, color: '#456' }}>{fmtDate(trip.startDate)} — {fmtDate(trip.endDate)} · людей: {realPeopleLabel} · дней: {trip.days?.length ?? 0} · приёмов пищи (с людьми): {kpi.personMeals}</div>
           </div>
           <span style={{ display: 'flex', gap: 8 }}>
-            <a href={`/trips/${id}`} style={{ padding: '10px 16px', border: '1px solid #10202b', background: '#fff', color: '#10202b', borderRadius: 8, textDecoration: 'none', fontSize: 14 }}>← К походу</a>
-            <button type="button" onClick={() => window.print()} style={{ padding: '10px 16px', border: '1px solid #10202b', background: '#fff', borderRadius: 8, font: 'inherit', cursor: 'pointer' }}>Печать</button>
+            <a href={`/trips/${id}`} style={{ padding: '10px 16px', border: '1px solid #10202b', background: '#fff', color: '#10202b', borderRadius: 8, textDecoration: 'none', fontSize: 14, minWidth: 107, height: 45, display: 'inline-flex', alignItems: 'center', boxSizing: 'border-box' }}>← К походу</a>
+            <button type="button" onClick={() => window.print()} style={{ padding: '10px 16px', border: '1px solid #10202b', background: '#fff', borderRadius: 8, font: 'inherit', fontSize: 15, color: '#10202b', height: 45, boxSizing: 'border-box', cursor: 'pointer' }}>Печать</button>
           </span>
         </div>
       </div>
@@ -124,9 +124,9 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
           </p>
           {checklist.map(group => (
             <div key={group.category} style={{ breakInside: 'avoid', marginBottom: 10 }}>
-              <h3 style={{ fontSize: 13, fontWeight: 800, margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: '.04em', color: '#435663' }}>
+              <div style={{ fontSize: 13, fontWeight: 800, margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: '.04em', color: '#435663' }}>
                 {group.category}
-              </h3>
+              </div>
               <table style={{ tableLayout: 'fixed' }}>
                 {printCols}
                 <thead>
@@ -222,7 +222,7 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
             </tbody>
           </table>
 
-          <h3 style={{ fontSize: 13, fontWeight: 800, margin: '0 0 4px', color: '#435663' }}>По дням (если состав группы менялся)</h3>
+          <div style={{ fontSize: 13, fontWeight: 800, margin: '0 0 4px', color: '#435663' }}>По дням (если состав группы менялся)</div>
           <table>
             <thead>
               <tr>
