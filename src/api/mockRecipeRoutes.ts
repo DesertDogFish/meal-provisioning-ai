@@ -4,6 +4,7 @@
  */
 import type { Recipe } from '../types';
 import { calculateRecipeKcal } from '../utils/calc';
+import { mockRecipeCategories } from '../data/mockRecipeCategories';
 
 import { products, recipes, trips, normalize, UNIT_LABELS } from './mockState';
 import type {
@@ -15,7 +16,6 @@ import type {
   RecipesPageResponse,
 } from './mockCatalogTypes';
 import { isGlobalRecipe, mockError } from './mockCatalogHelpers';
-import { mockRecipeCategories } from '../data/mockRecipeCategories';
 
   // Рецепты
 

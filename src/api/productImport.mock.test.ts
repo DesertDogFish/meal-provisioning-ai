@@ -1,5 +1,6 @@
 /// <reference types="vitest/globals" />
 import { describe, it, expect } from 'vitest';
+
 import { mockServer } from './mockServer';
 
 describe('k708 — mock импорта товаров', () => {

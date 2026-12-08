@@ -335,3 +335,41 @@
   .print-doc table { font-size: 12px; }
   .print-doc th, .print-doc td { padding: 6px 8px; overflow-wrap: anywhere; }
 }
+/* --- k1016: структурный мобильный экран «Походы» (m-trips.html) --- */
+@media (max-width: 767px) {
+  .m-trips-head { margin: -8px -12px 4px; padding: 8px 12px 10px; background: var(--bg-1); border-bottom: 1px solid var(--line); }
+  .m-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+  .m-topbar h1 { margin: 0; font-family: var(--font-display); font-size: 22px; line-height: 1.15; font-weight: 700; color: var(--text-1); }
+  .m-topbar .icon-btn { width: 44px; height: 44px; min-height: 44px; border-radius: 12px; display: grid; place-items: center; border: 0; background: var(--accent); color: var(--accent-on, #1b1204); }
+  .m-search { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 0 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); color: var(--text-3); }
+  .m-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text-1); font: 400 16px/1.2 var(--font-body); }
+  .m-seg { display: flex; gap: 4px; margin-top: 10px; padding: 4px; border-radius: 12px; background: var(--bg-2); overflow-x: auto; }
+  .m-seg button { flex: 1 0 auto; min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font: 600 13px/1 var(--font-body); }
+  .m-seg button.active { background: var(--bg-1); color: var(--text-1); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .m-badge { flex: 0 0 auto; padding: 4px 8px; border-radius: 999px; background: var(--bg-3); color: var(--text-2); font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .m-badge.ok { background: var(--success-soft, var(--accent-quiet)); color: var(--success); }
+  .trip-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .trip-card__title { margin: 0; padding: 0; font-family: var(--font-display); font-size: 16px; line-height: 1.2; font-weight: 700; color: var(--text-1); }
+  .trip-card__sub { margin-top: 2px; font-size: 12px; color: var(--text-2); }
+  .trip-card__meta { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--text-2); }
+  .trip-card__meta b { font-size: 15px; color: var(--amber-300); }
+  .trip-card__notes { margin: 6px 0 0; font-size: 12px; color: var(--text-3); }
+  .m-progress { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .m-progress__bar { flex: 1; height: 6px; border-radius: 99px; background: var(--bg-3); overflow: hidden; }
+  .m-progress__bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+  .m-progress__label { font-size: 11px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+}
+/* --- k1016: мобильная страница похода — структура trip2.html, без hero-карточки --- */
+@media (max-width: 767px) {
+  .trip-header-glass, .trip-header-glass__in { display: contents !important; }
+  .trip-header-glass__art { display: none !important; }
+  .trip-head-row { padding: 8px 12px; min-height: 60px; }
+  .trip-header-glass { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+  .stage-page { gap: 10px; }
+}
+@media (max-width: 767px) {
+  .m-topbar { min-height: 100px; padding-top: 48px; box-sizing: border-box; align-items: flex-start; }
+  .m-topbar h1 { font-size: 17px; }
+  .trip-card__title { font-size: 15px; }
+  .m-badge { font-size: 12px; }
+}

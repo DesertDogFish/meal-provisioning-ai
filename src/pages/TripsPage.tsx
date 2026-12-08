@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Mountain, Calendar, Users, Trash2, Edit2, Check, FileDown } from 'lucide-react';
+import { Plus, Search, Mountain, Calendar, Users, Trash2, Edit2, Check, FileDown } from 'lucide-react';
 
 import { useToast } from '../components/ToastProvider';
 import { TripForm, type TripFormData } from '../components/TripForm';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7): красивые подтверждения
 import { KebabMenu } from '../components/KebabMenu';
 import PageHero from '../components/PageHero'; // BUG-002: hero-шапка страницы
+import { useIsMobile } from '../components/FilterSheet';
 import { api } from '../api/client';
 import { loadBought, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from '../utils/tripStaging';
 import { tripReadiness, earliestOpenStage, workflowProgress, workflowProgressFill } from '../utils/readiness';
@@ -138,6 +139,9 @@ export default function TripsPage() {
   const navigate = useNavigate();
   const { showError, showSuccess } = useToast();
   const { confirm, dialog: confirmDialog } = useConfirm();
+  const isMobile = useIsMobile();
+  const [mQuery, setMQuery] = useState('');
+  const [mFilter, setMFilter] = useState<'all' | 'active' | 'ready' | 'past'>('all');
   const [showCreate, setShowCreate] = useState(false);
   // U36 (список 26.10): карандаш открывает редактирование похода (имя/описание/даты/люди)
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
@@ -344,15 +348,35 @@ export default function TripsPage() {
     <div className="space-y-6">
       {/* Header — BUG-002 (tasks/bugs-page-headers.md): PageHero с арт-слоем;
           Fix-7 (п.5): иконочная кнопка создания справа; bugs-trip-list п.1: FAB удалён */}
-      <PageHero
-        title="Походы"
-        subtitle={<>Планирование питания: <span className="keep-pair">меню, закупка, чеки</span></>}
-        right={(
-          <Button variant="primary" iconOnly onClick={() => setShowCreate(true)}
-                  className="touch-hit"
-                  aria-label="Создать поход" title="Создать поход" icon={<Plus size={18} />} />
-        )}
-      />
+      {isMobile ? (
+        <div className="m-trips-head" data-testid="m-trips-head">
+          <div className="m-topbar">
+            <h1>Походы</h1>
+            <button type="button" className="icon-btn primary" onClick={() => setShowCreate(true)} aria-label="Новый поход">
+              <Plus size={18} aria-hidden />
+            </button>
+          </div>
+          <div className="m-search">
+            <Search size={16} aria-hidden />
+            <input value={mQuery} onChange={(e) => setMQuery(e.target.value)} placeholder="Найти поход…" aria-label="Найти поход" />
+          </div>
+          <div className="m-seg" role="tablist" aria-label="Фильтр походов">
+            {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={mFilter === id} className={mFilter === id ? 'active' : ''} onClick={() => setMFilter(id)}>{label}</button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <PageHero
+          title="Походы"
+          subtitle={<>Планирование питания: <span className="keep-pair">меню, закупка, чеки</span></>}
+          right={(
+            <Button variant="primary" iconOnly onClick={() => setShowCreate(true)}
+                    className="touch-hit"
+                    aria-label="Создать поход" title="Создать поход" icon={<Plus size={18} />} />
+          )}
+        />
+      )}
 
       {/* Create modal */}
       {showCreate && (
@@ -390,7 +414,14 @@ export default function TripsPage() {
         </div>
       ) : (
         <div className="space-y-3 trips-list">
-          {myTrips.map(trip => {
+          {myTrips.filter((trip) => {
+            if (mQuery.trim() && !trip.name.toLowerCase().includes(mQuery.trim().toLowerCase())) return false;
+            const pr = progress[trip.id];
+            if (mFilter === 'ready') return Boolean(pr?.ready);
+            if (mFilter === 'past') return new Date(trip.endDate).getTime() < Date.now();
+            if (mFilter === 'active') return new Date(trip.endDate).getTime() >= Date.now() && !pr?.ready;
+            return true;
+          }).map(trip => {
             const p = progress[trip.id];
             const stageLabel = p ? stageOf(p) : null;
             const daysCount = trip.days?.length || 0;
@@ -449,50 +480,33 @@ export default function TripsPage() {
                   aria-label={`Открыть поход: ${trip.name}${p ? ` — этап ${stageLabel?.num} ${stageLabel?.label}` : ''}`}
                   onClick={() => navigate(`/trips/${trip.id}${p ? `?stage=${p.stage}` : ''}`)}
                 >
-                  <h3 className="font-bold text-lg pr-8" style={{ color: 'var(--text)' }}>{trip.name}</h3>
-                  <div className="flex flex-wrap items-center gap-4 mt-2 text-sm" style={{ color: 'var(--muted)' }}>
-                    <span className="flex items-center gap-1 keep-pair">
-                      <Calendar size={14} />
-                      {new Date(trip.startDate).toLocaleDateString('ru-RU')} — {new Date(trip.endDate).toLocaleDateString('ru-RU')}
-                    </span>
-                    <span className="flex items-center gap-1 keep-pair">
-                      <Users size={14} />
-                      {trip.defaultPeople} чел.
-                    </span>
-                    {/* подзадача 4: число ОБЯЗАНО рендериться (баг «дня» без числа
-                        был виден и на десктопе) */}
-                    <span className="flex items-center gap-1 keep-pair">
-                      <Mountain size={14} />
-                      {daysCount} {pluralize(daysCount, ['день', 'дня', 'дней'])}
-                    </span>
+                  <div className="trip-card__head">
+                    <div className="min-w-0">
+                      <h3 className="trip-card__title">{trip.name}</h3>
+                      <div className="trip-card__sub">
+                        {new Date(trip.startDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} — {new Date(trip.endDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
+                        {' · '}{trip.defaultPeople} чел.
+                      </div>
+                    </div>
+                    <span className={`m-badge ${p?.ready ? 'ok' : ''}`}>{p?.ready ? 'Готов к походу' : 'Запланирован'}</span>
                   </div>
-                  {trip.notes && <p className="text-sm mt-1" style={{ color: 'var(--muted)' }}>{trip.notes}</p>}
+                  <div className="trip-card__meta">
+                    <span>{daysCount} {pluralize(daysCount, ['день', 'дня', 'дней'])} · {p?.meals ?? 0} {mealsWord(p?.meals ?? 0)}</span>
+                    <b>{p ? formatRub(p.totalCost) : '—'}</b>
+                  </div>
+                  {trip.notes && <p className="trip-card__notes">{trip.notes}</p>}
                   {p && (
-                    <>
-                      <div className="trip-card__progress" data-testid={`trip-progress-${trip.id}`}>
-                        <span className="keep-pair" style={{ color: p.ready ? 'var(--success)' : 'var(--w1)' }}>
-                          {p.ready ? <Check size={14} aria-hidden /> : <span aria-hidden>{stageLabel?.num}</span>}
-                          {p.ready ? 'Готов' : stageLabel?.label}
-                        </span>
-                        {/* redesign п.4: полоса = 5 равных сегментов воркфлоу
-                            (① мин(meals,10)/10 → ⑤ готов); честный ноль у пустого похода */}
-                        <span className="trip-card__bar" aria-hidden>
-                          <span style={{ width: `${Math.min(100, Math.round(p.fill * 100))}%` }} />
-                        </span>
-                        <span className="keep-num" style={{ color: 'var(--text-2)' }}>
-                          {p.stage === 'store' ? `${p.bought}/${p.checklistTotal}`
-                            : p.stage === 'checks' ? `${p.facts}/${p.total}`
-                            : p.stage === 'shopping' ? `${p.checklistTotal} поз.`
-                            : `${p.meals} ${mealsWord(p.meals)}`}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mt-2">
-                        <b className="keep-num text-lg" style={{ color: 'var(--amber-300)' }}>{formatRub(p.totalCost)}</b>
-                        <span className="keep-num text-sm" style={{ color: 'var(--muted)' }}>
-                          {formatRub(p.costPerPerson)}/чел · {p.meals} {mealsWord(p.meals)}
-                        </span>
-                      </div>
-                    </>
+                    <div className="m-progress" data-testid={`trip-progress-${trip.id}`}>
+                      <span className="m-progress__bar trip-card__bar" aria-hidden>
+                        <span style={{ width: `${Math.min(100, Math.round(p.fill * 100))}%` }} />
+                      </span>
+                      <span className="m-progress__label">
+                        {p.ready ? 'Готов' : stageLabel?.label} · {p.stage === 'store' ? `${p.bought}/${p.checklistTotal}`
+                          : p.stage === 'checks' ? `${p.facts}/${p.total}`
+                          : p.stage === 'shopping' ? `${p.checklistTotal} поз.`
+                          : `${p.meals} ${mealsWord(p.meals)}`} · куплено {Math.min(100, Math.round(p.fill * 100))}%
+                      </span>
+                    </div>
                   )}
                 </button>
               </div>
