@@ -1,8 +1,8 @@
 # Задача: CSP `connect-src` из окружения (без поломки APK)
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-08
-Closed:
+Closed: 2026-12-08
 Источник: `tasks/done/2026-12/audit-2026-12-security.md`, подзадача 5 (решение «не делаем в аудите»).
 Связанные: мобильный репозиторий `../meal-provisioning-mobile` (не менять без владельца).
 
@@ -95,3 +95,11 @@ self-hosted/docker, сохранив Render/Vercel и мобильное при�
   `Dockerfile.frontend`, `docker-compose.yml`, `ARCHITECTURE.md`, `tasks/csp-connect-src-env.md`.
 
 ## Результаты (заполнить при закрытии)
+## Результаты
+
+- Единый источник `CSP_CONNECT_SRC`; дефолт — прежний Render-origin, прод не меняется.
+- `connect-src` в 3 блоках nginx подставляется `envsubst` на сборке образа; meta в `index.html` — Vite-плагином.
+- `check:csp` рендерит и сверяет nginx/meta/vercel, запрещает захардкоженный Render в nginx/index.
+- Проверено: `check:csp` OK (default и custom), lint 0/489, typecheck, build; docker build + healthy,
+  header и meta совпадают, при custom-профиле onrender в образе 0 вхождений.
+- Не проверено: живой /api через nginx (backend не поднимался), APK/pull-web (репозиторий владельца), e2e.
