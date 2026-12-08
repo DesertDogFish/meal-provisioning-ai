@@ -1,5 +1,7 @@
 # Skill: Kanban — разбор заблокированных задач (triage)
 
+LEGACY: относится к старой доске **Hermes**. Текущая доска проекта — DSH UI (см. `skills/kanban-workflow.md`); этот скилл нужен только если работаешь с Hermes-доской.
+
 Автоматический разбор задач в статусе `blocked` на доске Hermes Kanban.
 Реализация: `scripts/kanban_blocked_triage.py`, тесты: `scripts/test_kanban_blocked_triage.py`.
 

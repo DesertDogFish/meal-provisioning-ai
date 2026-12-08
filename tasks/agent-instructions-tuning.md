@@ -83,3 +83,4 @@ Closed:
 - **KANBAN.json устарел:** tracked-снапшот от 05.12 (21 карточка, без schemaVersion/колонок) рядом с актуальным .dsh-kanban.json (137 карточек, schema 6). Решить: удалить или явно задокументировать как архив.
 - Env-сверка 08.12.2026: все 26  из application*.yml упомянуты в compose/.env.example/README. Добавлены JWT_ISSUER/AUDIENCE, ACTUATOR_EXPOSE/HEALTH_DETAILS, ROSSTAT_BASE_URL/USER_AGENT.
 - Полный проход по README/ARCHITECTURE (08.12.2026) через авто-сверки: ссылки на файлы (0 отсутствующих, кроме явно мобильного pull-web.ps1), версии стека (Java 21/Boot 4.2.0/Jackson 3/PostgreSQL 15/React 19/Tailwind 4), порты (совпадают с compose/config), env (26/26), npm-скрипты (10/10), MD whitelist и внутренние ссылки (0/0).
+- Чистка доков 08.12.2026: docs/agent-kanban-workflow.md сжат до справочника со ссылкой на канон; skills/kanban-triage.md помечен LEGACY (Hermes); удалён устаревший tracked-снапшот KANBAN.json (05.12, 21 карточка, ссылок в коде нет).
