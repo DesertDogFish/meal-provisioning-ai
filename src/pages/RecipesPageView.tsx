@@ -12,7 +12,6 @@ import Modal from '../components/Modal';
 import PageHero from '../components/PageHero'; // BUG-002: hero-шапка страницы
 import { useIsMobile } from '../components/FilterSheet';
 import RecipeEditorModal from '../components/RecipeEditorModal';
-import RecipeUrlImportModal from '../components/RecipeUrlImportModal';
 import { RecipeThumbnail } from '../components/RecipeThumbnail';
 import FilterSheet from '../components/FilterSheet';
 import BottomSheet from '../components/BottomSheet';
@@ -20,6 +19,9 @@ import { Button } from '../components/Button';
 import PageLoader from '../components/PageLoader';
 
 import { useRecipesPage } from './useRecipesPage';
+import RecipesWebView from './RecipesWebView';
+import RecipeToMenuSheet from '../components/recipes/RecipeToMenuSheet';
+import RecipeDetailsModal from '../components/recipes/RecipeDetailsModal';
 
 /**
  * Задача «убрать any»: тип vm ВЫВОДИТСЯ из хука (ReturnType<typeof useRecipesPage>).
@@ -71,7 +73,6 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
     isAdmin,
   } = vm;
   const isMobile = useIsMobile();
-  const [importOpen, setImportOpen] = useState(false);
   if (loading) {
     return (
       <div className="space-y-6">
@@ -104,6 +105,37 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
   }
 
 
+  if (!isMobile) {
+    return (
+      <div className="space-y-6">
+        <RecipesWebView
+          recipes={filtered}
+          categories={categories}
+          query={search}
+          category={filterCategory}
+          onQuery={setSearch}
+          onCategory={setFilterCategory}
+          onReset={resetFilters}
+          onOpen={(id) => { const r = recipes.find((x) => String(x.id) === id); if (r) setSelectedRecipe(r); }}
+          onCreate={openCreate}
+        />
+        {selected && (
+          <RecipeDetailsModal recipe={selected} isAdmin={isAdmin}
+            onClose={() => setSelectedRecipe(null)} onEdit={openEdit} onDelete={handleDelete} />
+        )}
+        {menuSheet && (
+          <RecipeToMenuSheet recipe={menuSheet} trips={menuTrips} trip={menuTrip}
+            onPickTrip={setMenuTrip} onClose={() => { setMenuSheet(null); setMenuTrip(null); }} />
+        )}
+        {editorOpen && (
+          <RecipeEditorModal recipe={editingRecipe} categories={categories} isAdmin={isAdmin}
+            onClose={() => setEditorOpen(false)} onSaved={() => { loadRecipes(); }} />
+        )}
+        {confirmDialog}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Fix-7 (п.5) + BUG-001/BUG-002 (tasks/bugs-page-headers.md): шапка — PageHero:
@@ -115,7 +147,6 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
             <h1>Блюда</h1>
             {isAdmin ? (
               <div className="flex gap-1">
-                <button type="button" className="m-icon-btn" aria-label="Импорт по ссылке" onClick={() => setImportOpen(true)}><Link2 size={18} aria-hidden /></button>
                 <button type="button" className="icon-btn primary" aria-label="Создать блюдо" onClick={openCreate}><Plus size={18} aria-hidden /></button>
               </div>
             ) : null}
@@ -130,9 +161,6 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
           </div>
           {isAdmin && (
             <div className="head-actions flex">
-              <Button variant="soft" iconOnly onClick={() => setImportOpen(true)}
-                      aria-label="Импорт по ссылке" title="Импорт по ссылке"
-                      icon={<Link2 size={18} />} data-testid="recipe-import-open" />
               <Button variant="primary" iconOnly onClick={openCreate}
                       aria-label="Создать блюдо" title="Создать блюдо"
                       icon={<Plus size={18} />} />
@@ -358,15 +386,7 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
             ))}
           </div>
 
-          {visibleCount < filtered.length && (
-            <button
-              onClick={() => setVisibleCount(prev => prev + 24)}
-              className="w-full py-3 rounded-full font-semibold"
-              style={{ border: '1px solid var(--border)', color: 'var(--text)' }}
-            >
-              Показать ещё {Math.min(24, filtered.length - visibleCount)}
-            </button>
-          )}
+
         </>
       ) : (
         <div className="text-center py-12">
@@ -477,12 +497,6 @@ export default function RecipesPageView({ vm }: { vm: RecipesPageVm }) {
               ))}
             </div>
           </div>
-        </Modal>
-      )}
-
-      {importOpen && (
-        <Modal onClose={() => setImportOpen(false)}>
-          <RecipeUrlImportModal onClose={() => setImportOpen(false)} />
         </Modal>
       )}
 

@@ -656,7 +656,7 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 
 /* k1181: чеки по trip-web.html */
 [data-testid="trip-checks"] .toolbar { display: flex; align-items: center; gap: 10px; }
-[data-testid="trip-checks"] .search-wrap { position: relative; display: flex; align-items: center; flex: 1; }
+[data-testid="trip-checks"] .search-wrap { position: relative; display: flex; align-items: center; flex: 0 0 320px; max-width: 320px; }
 [data-testid="trip-checks"] .search-wrap svg { position: absolute; left: 14px; color: var(--text-3); pointer-events: none; }
 [data-testid="trip-checks"] .search { width: 100%; height: 44px; padding: 0 14px 0 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1); color: var(--text-1); font: 400 14px/1.2 var(--font-body); outline: none; }
 [data-testid="trip-checks"] .section-label { padding: 0 0 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
@@ -685,7 +685,7 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .side-item { height: 53px; min-height: 53px; padding: 8px 10px; box-sizing: border-box; }
 [data-testid="trip-checks"] .section-label { padding: 0; height: 17px; line-height: 17px; }
 [data-testid="trip-checks"] .prow { font-size: 15px; }
-[data-testid="trip-checks"] .prow--plain { min-height: 55px; padding: 6px 16px; }
+[data-testid="trip-checks"] .prow--plain { min-height: 55px; padding: 6px 16px; border-bottom-color: var(--line); }
 [data-testid="trip-checks"] .prow-name { font-size: 14px; }
 [data-testid="trip-checks"] .num { height: 40px; border-radius: 10px; }
 [data-testid="trip-checks"] .num input { width: 66px; height: 36px; border-radius: 0; font-size: 14px; }

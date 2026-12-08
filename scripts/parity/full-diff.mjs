@@ -52,6 +52,7 @@ const collect = (page) => page.evaluate((sel) => {
       tag: el.tagName.toLowerCase(),
       text: norm(el.textContent).slice(0, 60),
       aria: el.getAttribute('aria-label') || '',
+      ph: el.getAttribute('placeholder') || '',
       placeholder: el.getAttribute('placeholder') || '',
       type: el.getAttribute('type') || '',
       w: Math.round(r.width), h: Math.round(r.height),
@@ -84,13 +85,20 @@ const fontDiff = (a, b) => {
   return Math.abs((px(as) ?? 0) - (px(bs) ?? 0)) + (aw === bw ? 0 : 999);
 };
 
-const key = (e) => e.tag + '|' + (e.aria || e.text || '#');
+const key = (e) => e.tag + '|' + (e.aria || e.ph || e.text || '#');
 const match = (mock, app) => {
   const used = new Set();
   const pairs = [];
   for (const m of mock) {
+    // 1) точный ключ (tag + aria/placeholder/текст)
     let hit = app.find((a, i) => !used.has(i) && key(a) === key(m));
-    if (!hit) hit = app.find((a, i) => !used.has(i) && a.tag === m.tag && (a.aria || a.text) && (m.aria || m.text) && a.text.startsWith(m.text.slice(0, 12)));
+    // 2) тот же aria или тот же placeholder
+    if (!hit) hit = app.find((a, i) => !used.has(i) && a.tag === m.tag
+      && ((m.aria && a.aria === m.aria) || (m.ph && a.ph === m.ph)));
+    // 3) префикс текста — минимум 8 символов, иначе односимвольные кнопки склеиваются
+    if (!hit) hit = app.find((a, i) => !used.has(i) && a.tag === m.tag
+      && (a.text.length >= 8 || m.text.length >= 8)
+      && a.text.startsWith(m.text.slice(0, Math.min(m.text.length, 12))));
     if (hit) { used.add(app.indexOf(hit)); pairs.push([m, hit]); }
     else pairs.push([m, null]);
   }

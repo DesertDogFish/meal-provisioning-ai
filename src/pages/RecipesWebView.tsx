@@ -93,7 +93,7 @@ export default function RecipesWebView({
 
       <div className="section-label">Каталог блюд</div>
 
-      <div className="panel">
+      <div className="panel recipes-panel">
         {recipes.length === 0 ? (
           <div className="empty">Ничего не найдено. Создайте блюдо кнопкой справа сверху.</div>
         ) : (

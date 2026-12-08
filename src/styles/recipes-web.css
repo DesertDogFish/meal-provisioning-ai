@@ -54,3 +54,12 @@
 .rowitem b { display: block; font-size: 14px; font-weight: 600; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowitem small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-2); }
 .rowitem > svg { color: var(--text-3); justify-self: end; }
+
+.recipes-panel .rowitem { font-size: 14px; padding: 12px 20px; }
+.recipes-panel .rowitem small { font-size: 12px; }
+.toolbar .search-wrap { flex: 1; }
+.toolbar .search-wrap .search { width: 100%; flex: 1; border-radius: 10px; background: var(--bg-1); }
+.toolbar .dd-btn { height: 44px; border-radius: 10px; background: var(--bg-1); }
+.toolbar .btn-sm { min-height: 44px; height: 44px; }
+.page-head h1 { line-height: 1.5; }
+.head-actions .btn { min-height: 44px; }
