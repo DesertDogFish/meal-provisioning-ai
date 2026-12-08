@@ -9,6 +9,9 @@ const showSuccess = vi.fn();
 const showError = vi.fn();
 const showInfo = vi.fn();
 const forceSync = vi.fn(async () => ({ sent: 0, failed: 0, total: 0 }));
+const refresh = vi.fn(async () => {});
+const updateProfile = vi.fn();
+const changePassword = vi.fn();
 
 vi.mock('../components/AuthProvider', () => ({
   useAuth: () => ({
@@ -16,6 +19,7 @@ vi.mock('../components/AuthProvider', () => ({
     loading: false,
     profileError: false,
     logout,
+    refresh,
   }),
 }));
 
@@ -43,6 +47,11 @@ vi.mock('../sync/syncSettings', () => ({
 
 vi.mock('../db/indexedDb', () => ({ db: { products: { clear: vi.fn() }, recipes: { clear: vi.fn() } } }));
 
+vi.mock('../api/userProfile', () => ({
+  updateProfile: (...args: unknown[]) => updateProfile(...args),
+  changePassword: (...args: unknown[]) => changePassword(...args),
+}));
+
 import SettingsPage from './SettingsPage';
 
 function renderPage() {
@@ -65,12 +74,35 @@ describe('SettingsPage (k864)', () => {
     expect(screen.getByTestId('settings-logout')).toBeInTheDocument();
   });
 
-  it('имя сохраняется локально и показывает success', () => {
+  it('имя сохраняется через PATCH /users/me (первое слово — имя)', async () => {
+    updateProfile.mockResolvedValueOnce({ ...USER, firstName: 'Пётр', lastName: 'Иванов' });
     renderPage();
     fireEvent.change(screen.getByTestId('settings-name'), { target: { value: 'Пётр Иванов' } });
     fireEvent.click(screen.getByTestId('settings-save-name'));
-    expect(localStorage.getItem('pv-settings-name')).toBe('Пётр Иванов');
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledWith({ firstName: 'Пётр', lastName: 'Иванов' }));
+    expect(refresh).toHaveBeenCalled();
     expect(showSuccess).toHaveBeenCalled();
+  });
+
+  it('во время сохранения имени кнопка показывает loading и блокируется', async () => {
+    let resolve: (v: unknown) => void = () => {};
+    updateProfile.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+    renderPage();
+    fireEvent.change(screen.getByTestId('settings-name'), { target: { value: 'Пётр Иванов' } });
+    fireEvent.click(screen.getByTestId('settings-save-name'));
+    expect(screen.getByTestId('settings-save-name')).toHaveTextContent('Сохраняем…');
+    expect(screen.getByTestId('settings-save-name')).toBeDisabled();
+    resolve({ ...USER });
+    await waitFor(() => expect(screen.getByTestId('settings-save-name')).toBeEnabled());
+  });
+
+  it('400 при имени показывает ошибку сервера и не врёт об успехе', async () => {
+    updateProfile.mockRejectedValueOnce(Object.assign(new Error('bad'), { status: 400, detail: 'Имя: допустимы буквы, пробел, дефис и апостроф' }));
+    renderPage();
+    fireEvent.change(screen.getByTestId('settings-name'), { target: { value: 'Иван 2' } });
+    fireEvent.click(screen.getByTestId('settings-save-name'));
+    expect(await screen.findByTestId('settings-name-error')).toHaveTextContent('допустимы буквы');
+    expect(showSuccess).not.toHaveBeenCalled();
   });
 
   it('тема переключается, применяется и персистится в pv-theme', async () => {
@@ -98,10 +130,24 @@ describe('SettingsPage (k864)', () => {
     fireEvent.click(screen.getByTestId('settings-password-submit'));
     expect(screen.getByTestId('settings-password-error')).toHaveTextContent('не совпадают');
 
+    changePassword.mockResolvedValueOnce(undefined);
     fireEvent.change(screen.getByTestId('settings-password-repeat'), { target: { value: 'newpass123' } });
     fireEvent.click(screen.getByTestId('settings-password-submit'));
-    await waitFor(() => expect(screen.queryByTestId('settings-password-error')).toBeNull());
-    expect(showInfo).toHaveBeenCalled();
+    await waitFor(() => expect(changePassword).toHaveBeenCalledWith('oldpass1', 'newpass123'));
+    await waitFor(() => expect(screen.queryByTestId('settings-password-submit')).toBeNull());
+    expect(showSuccess).toHaveBeenCalledWith('Пароль изменён');
+  });
+
+  it('401 при пароле показывает «неверный текущий» и не закрывает форму', async () => {
+    changePassword.mockRejectedValueOnce(Object.assign(new Error('unauthorized'), { status: 401 }));
+    renderPage();
+    fireEvent.click(screen.getByTestId('settings-change-password'));
+    fireEvent.change(screen.getByTestId('settings-password-current'), { target: { value: 'wrongpass' } });
+    fireEvent.change(screen.getByTestId('settings-password-next'), { target: { value: 'newpass123' } });
+    fireEvent.change(screen.getByTestId('settings-password-repeat'), { target: { value: 'newpass123' } });
+    fireEvent.click(screen.getByTestId('settings-password-submit'));
+    expect(await screen.findByTestId('settings-password-error')).toHaveTextContent('Неверный текущий пароль');
+    expect(screen.getByTestId('settings-password-submit')).toBeInTheDocument();
   });
 
   it('офлайн-раздел: очередь и кнопки синка/очистки', () => {

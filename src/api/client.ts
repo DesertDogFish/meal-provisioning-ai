@@ -191,6 +191,10 @@ export class ApiClient {
     return this.request<T>('PUT', path, body, options);
   }
 
+  async patch<T>(path: string, body?: unknown, options?: { failMode?: string; headers?: Record<string, string> }): Promise<T> {
+    return this.request<T>('PATCH', path, body, options);
+  }
+
   async del<T>(path: string, options?: { failMode?: string; headers?: Record<string, string> }): Promise<T> {
     return this.request<T>('DELETE', path, undefined, options);
   }

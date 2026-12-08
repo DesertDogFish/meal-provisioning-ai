@@ -22,6 +22,7 @@ import { currentPriceOfImpl, handleCategoriesImpl, handleProductsImpl, handleRec
 import type { CatalogRequestData, CatalogRouteResult } from './mockCatalog';
 import { handleTripsImpl } from './mockTrips';
 import { handleAuthImpl } from './mockAuth';
+import { handleUserProfile } from './mockUserProfile';
 
 /** «Момент старта приложения» mock-сессии — паритет с MetaController.startedAt. */
 const MOCK_STARTED_AT = new Date().toISOString();
@@ -51,6 +52,9 @@ export const mockServer = {
     const pathWithoutQuery = path.split('?')[0];
     
     // Маршрутизация
+    if (pathWithoutQuery.startsWith('/users/me')) {
+      return handleUserProfile(method, pathWithoutQuery, body) as T;
+    }
     if (pathWithoutQuery.startsWith('/auth/')) {
       return this.handleAuth(method, path, body) as T;
     }

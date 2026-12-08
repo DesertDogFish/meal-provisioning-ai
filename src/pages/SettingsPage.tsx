@@ -9,11 +9,13 @@ import Modal from '../components/Modal';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
 import { useOffline } from '../hooks/useOffline';
+import { changePassword, updateProfile } from '../api/userProfile';
+import { errorDetail } from '../utils/apiError';
 import { db } from '../db/indexedDb';
 import { syncManager, type SyncState } from '../sync/SyncManager';
 import { getSyncSettings, setSyncSettings, subscribeSyncSettings, SYNC_INTERVALS_MIN, type SyncSettings } from '../sync/syncSettings';
 import { PASSWORD_MIN_LENGTH, passwordTooShort } from '../utils/validationMessages';
-import { getCookFont, getDefaultUnit, getPricesMode, getStoredName, setCookFont, setDefaultUnit, setPricesMode, setStoredName, type CookFont, type PricesMode } from '../utils/preferences';
+import { getCookFont, getDefaultUnit, getPricesMode, setCookFont, setDefaultUnit, setPricesMode, type CookFont, type PricesMode } from '../utils/preferences';
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../theme';
 import type { UnitOfMeasure } from '../types';
 
@@ -52,14 +54,16 @@ function defaultSection(raw: string | null): Section {
 }
 
 export default function SettingsPage() {
-  const { user, loading, profileError, logout } = useAuth();
-  const { showSuccess, showError, showInfo } = useToast();
+  const { user, loading, profileError, logout, refresh } = useAuth();
+  const { showSuccess, showError } = useToast();
   const { online } = useOffline();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [section, setSection] = useState<Section>(() => defaultSection(params.get('sec')));
 
-  const [name, setName] = useState(() => getStoredName() ?? `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim());
+  const [name, setName] = useState(() => `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim());
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState('');
   const [theme, setTheme] = useState<ThemeChoice>(() => getThemeChoice());
   const [unit, setUnit] = useState<UnitOfMeasure>(() => getDefaultUnit());
   const [font, setFont] = useState<CookFont>(() => getCookFont());
@@ -68,6 +72,7 @@ export default function SettingsPage() {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ current: '', next: '', repeat: '' });
   const [passwordError, setPasswordError] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
 
   const [sync, setSync] = useState<SyncState>(() => syncManager.getState());
   const [syncSettings, setSyncSettingsState] = useState<SyncSettings>(() => getSyncSettings());
@@ -81,7 +86,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (!user) return;
-    if (!getStoredName()) setName(`${user.firstName ?? ''} ${user.lastName ?? ''}`.trim());
+    setName(`${user.firstName ?? ''} ${user.lastName ?? ''}`.trim());
   }, [user]);
 
   useEffect(() => {
@@ -101,7 +106,7 @@ export default function SettingsPage() {
     return () => mq.removeEventListener?.('change', apply);
   }, [theme]);
 
-  const displayName = getStoredName() ?? `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim();
+  const displayName = `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim();
 
   const selectSection = (id: Section) => {
     setSection(id);
@@ -110,12 +115,23 @@ export default function SettingsPage() {
     setParams(next, { replace: true });
   };
 
-  const saveName = () => {
+  const saveName = async () => {
     const trimmed = name.trim();
-    if (!trimmed) { showError('Имя не может быть пустым'); return; }
-    setStoredName(trimmed);
-    setName(trimmed);
-    showSuccess('Имя сохранено на этом устройстве');
+    const parts = trimmed.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) { setNameError('Имя не может быть пустым'); return; }
+    if (!online) { setNameError('Нет сети: профиль можно только читать из кэша'); return; }
+    setNameError('');
+    setSavingName(true);
+    try {
+      // Первое слово — имя, остальное — фамилия (контракт PATCH /users/me).
+      await updateProfile({ firstName: parts[0], lastName: parts.slice(1).join(' ') || undefined });
+      await refresh();
+      showSuccess('Имя сохранено');
+    } catch (err) {
+      setNameError(errorDetail(err) ?? 'Не удалось сохранить имя');
+    } finally {
+      setSavingName(false);
+    }
   };
 
   const applyThemeChoice = (choice: ThemeChoice) => {
@@ -124,16 +140,26 @@ export default function SettingsPage() {
     showSuccess(`Тема: ${THEMES.find((t) => t.id === choice)?.label ?? choice}`);
   };
 
-  const savePassword = (e: FormEvent) => {
+  const savePassword = async (e: FormEvent) => {
     e.preventDefault();
+    if (!passwordForm.current) { setPasswordError('Введите текущий пароль'); return; }
     if (passwordForm.next.length < PASSWORD_MIN_LENGTH) { setPasswordError(passwordTooShort()); return; }
     if (passwordForm.next !== passwordForm.repeat) { setPasswordError('Пароли не совпадают'); return; }
-    if (!passwordForm.current) { setPasswordError('Введите текущий пароль'); return; }
+    if (!online) { setPasswordError('Нет сети: смена пароля недоступна офлайн'); return; }
     setPasswordError('');
-    setPasswordOpen(false);
-    setPasswordForm({ current: '', next: '', repeat: '' });
-    // Эндпоинта смены пароля в контракте auth нет — честно сообщаем, а не врём об успехе.
-    showInfo('Смена пароля пока недоступна: сервер не поддерживает этот запрос');
+    setSavingPassword(true);
+    try {
+      await changePassword(passwordForm.current, passwordForm.next);
+      setPasswordForm({ current: '', next: '', repeat: '' });
+      setPasswordOpen(false);
+      showSuccess('Пароль изменён');
+    } catch (err) {
+      const status = (err as { status?: number; error?: { status?: number } })?.status
+        ?? (err as { error?: { status?: number } })?.error?.status;
+      setPasswordError(status === 401 ? 'Неверный текущий пароль' : (errorDetail(err) ?? 'Не удалось изменить пароль'));
+    } finally {
+      setSavingPassword(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -222,8 +248,9 @@ export default function SettingsPage() {
                     data-testid="settings-name"
                     placeholder="Иван Петров"
                   />
-                  <Button variant="soft" size="sm" onClick={saveName} data-testid="settings-save-name">Сохранить</Button>
+                  <Button variant="soft" size="sm" onClick={() => void saveName()} disabled={savingName} data-testid="settings-save-name">{savingName ? 'Сохраняем…' : 'Сохранить'}</Button>
                 </div>
+                {nameError && <p className="settings-modal__error" role="alert" data-testid="settings-name-error">{nameError}</p>}
               </div>
               <div className="set-row">
                 <div>
@@ -405,10 +432,9 @@ export default function SettingsPage() {
               <input type="password" aria-label="Повторите новый пароль" autoComplete="new-password" value={passwordForm.repeat} onChange={(e) => setPasswordForm((p) => ({ ...p, repeat: e.target.value }))} data-testid="settings-password-repeat" />
             </label>
             {passwordError && <p className="settings-modal__error" role="alert" data-testid="settings-password-error">{passwordError}</p>}
-            <p className="set-hint">Смена пароля на сервере пока не подключена — форма проверит правила, запрос не отправляется.</p>
             <div className="settings-modal__actions">
               <Button variant="ghost" type="button" onClick={() => setPasswordOpen(false)}>Отмена</Button>
-              <Button variant="primary" type="submit" data-testid="settings-password-submit">Сохранить</Button>
+              <Button variant="primary" type="submit" disabled={savingPassword} data-testid="settings-password-submit">{savingPassword ? 'Сохраняем…' : 'Сохранить'}</Button>
             </div>
           </form>
         </Modal>
