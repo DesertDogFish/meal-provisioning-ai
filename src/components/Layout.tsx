@@ -141,22 +141,26 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   // Fix-5 (п.1): согласованный нейминг разделов — короткие существительные во
   // множественном числе («Походы / Блюда / Продукты»), у каждого своя осмысленная
   // иконка (раньше: «Каталог блюд» с корабликом и три раздела с гамбургером).
-  const navItems = [
-    { to: '/trips', label: 'Походы', icon: <Mountain size={20} /> },
-    { to: '/recipes', label: 'Блюда', icon: <UtensilsCrossed size={20} /> },
-    { to: '/settings', label: 'Настройки', icon: <Settings size={20} /> },
-    // U35 (список 26.10): «Ошибки (демо)» скрыты из навигации (роут редиректит)
-    ...(isAdmin ? [
-      { to: '/products', label: 'Продукты', icon: <Package size={20} /> },
-      // cleanup-п.3 (31.10.2026): «Журнал синков» — таб раздела «Интеграции»
-      // (/integrations?tab=logs), отдельный пункт сайдбара убран (дубль витрины).
-      { to: '/integrations', label: 'Интеграции', icon: <RefreshCw size={20} /> },
-      { to: '/resolution', label: 'Разобрать', icon: <ListChecks size={20} /> },
-      // «Разобрать» (/resolution) вернулся в навигацию 05.12.2026: экран переделан
-      // под настоящую задачу — рецепты пришли с названиями, которых нет в
-      // справочнике, и человек сводит их к продуктам (одна карточка = одно название;
-      // похожие — только по кнопке; «по вкусу» и «Отложенные» — отдельные вкладки).
-    ] : []),
+  // k1160: сайдбар — две группы как в trips-web.html, у пункта подпись-описание.
+  const navGroups = [
+    {
+      title: 'Основное',
+      items: [
+        { to: '/trips', label: 'Походы', desc: 'список и создание', icon: <Mountain size={20} /> },
+        { to: '/recipes', label: 'Блюда', desc: 'каталог и рецепты', icon: <UtensilsCrossed size={20} /> },
+        ...(isAdmin ? [{ to: '/products', label: 'Продукты', desc: 'каталог и цены', icon: <Package size={20} /> }] : []),
+      ],
+    },
+    {
+      title: 'Сервис',
+      items: [
+        ...(isAdmin ? [
+          { to: '/integrations', label: 'Интеграции', desc: 'импорт и журнал', icon: <RefreshCw size={20} /> },
+          { to: '/resolution', label: 'Разбор', desc: 'незнакомые названия', icon: <ListChecks size={20} /> },
+        ] : []),
+        { to: '/settings', label: 'Настройки', desc: 'профиль и синхронизация', icon: <Settings size={20} /> },
+      ],
+    },
   ];
 
   return (
@@ -195,16 +199,24 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </div>
         
         <nav className="flex-1 overflow-y-auto px-4 py-6 space-y-1">
-          {navItems.map(item => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) => `side-item ${isActive ? 'is-active' : ''}`}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </NavLink>
+          {navGroups.map(group => (
+            <div key={group.title} className="side-group">
+              <div className="side-sec">{group.title}</div>
+              {group.items.map(item => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => setSidebarOpen(false)}
+                  className={({ isActive }) => `side-item ${isActive ? 'is-active' : ''}`}
+                >
+                  {item.icon}
+                  <span className="side-item__text">
+                    <span>{item.label}</span>
+                    <small>{item.desc}</small>
+                  </span>
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
 

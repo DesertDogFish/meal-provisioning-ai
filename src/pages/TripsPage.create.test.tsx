@@ -157,14 +157,11 @@ describe('TripsPage — «Создать поход» в шапке и «Отч�
     expect(btn.closest('div.flex')).toBeTruthy();
   });
 
-  it('п.2: в kebab карточки есть пункт «Отчёт» — клик ведёт на /trips/:id/report', async () => {
+  it('k1160: kebab из карточки убран — никаких абсолютных элементов', async () => {
     renderList();
     await screen.findByTestId('trip-progress-t1');
-    fireEvent.click(screen.getByTestId('trip-card-kebab-t1'));
-    const report = await screen.findByTestId('trip-report-t1');
-    expect(report.textContent).toContain('Отчёт');
-    fireEvent.click(report);
-    await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/trips/t1/report'));
+    expect(screen.queryByTestId('trip-card-kebab-t1')).toBeNull();
+    expect(screen.queryByTestId('trip-report-t1')).toBeNull();
   });
 });
 

@@ -339,40 +339,22 @@ describe('TripDaysList', () => {
     return props;
   }
 
-  it('шапка дня: номер, «День N», дата; чип «N чел» начинает редактирование людей', () => {
+  it('шапка дня: «День N», дата, справа счётчик блюд', () => {
     const p = setup();
     expect(screen.getByText('День 1')).toBeTruthy();
     expect(screen.getByText('День 2')).toBeTruthy();
-    // чип людей: день 1 — override 3, день 2 — дефолт похода 2
-    expect(screen.getByLabelText('Люди на день 1').textContent).toContain('3 чел');
-    expect(screen.getByLabelText('Люди на день 2').textContent).toContain('2 чел');
-    fireEvent.click(screen.getByLabelText('Люди на день 1'));
-    expect(p.onStartEditDay).toHaveBeenCalledWith('d1', '3');
-    // тап по шапке (не по чипу) сворачивает/разворачивает день
+    // дата — как в макете: «ср, 1 июля» (weekday, day, month)
+    expect(screen.getAllByText(/июля/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('day-count-d1').textContent).toContain('1');
+    // тап по шапке сворачивает/разворачивает день
     fireEvent.click(screen.getByTestId('day-header-d1'));
     expect(p.onToggleDay).toHaveBeenCalledWith('d1');
   });
 
-  it('«+» в шапке дня: меню «Добавить блюдо / Добавить продукт или товар / Продукт на весь поход»', () => {
-    const p = setup();
-    const openMenu = () => fireEvent.click(screen.getByLabelText('Добавить в день 1'));
-    openMenu();
-    fireEvent.click(screen.getByTestId('day-add-d1-meal'));
-    expect(p.onAddMeal).toHaveBeenCalledWith({ dayId: 'd1', dayDate: '2026-07-01', dayIndex: 1 });
-    openMenu();
-    fireEvent.click(screen.getByTestId('day-add-d1-product'));
-    expect(p.onAddDayProduct).toHaveBeenCalledWith('d1', expect.stringMatching(/1 июля/));
-    openMenu();
-    fireEvent.click(screen.getByTestId('day-add-d1-trip-product'));
-    expect(p.onAddTripProduct).toHaveBeenCalledTimes(1);
-  });
-
-  // UX-осмотр 31.10 (п.6): у кнопок дня должно быть доступное имя; макет trip2:
-  // чип «N чел» и «+» с меню вместо трёх иконок
-  it('a11y: probe кнопок без accessible name = 0, чип и «+» дня названы', () => {
+  // k1157: у кнопок дня должно быть доступное имя; счётчик блюд — текст, не кнопка
+  it('a11y: probe кнопок без accessible name = 0', () => {
     setup({ expandedDays: new Set(['d1']) });
-    expect(screen.getAllByLabelText('Люди на день 1').length).toBeGreaterThan(0);
-    expect(screen.getAllByLabelText(/^Добавить в день/).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(/^Добавить блюдо в день/).length).toBeGreaterThan(0);
     expect(namelessButtons(document)).toEqual([]);
   });
 
@@ -410,29 +392,17 @@ describe('TripDaysList', () => {
     expect(p.onDeleteManual).toHaveBeenCalledWith('mm2', 'Антисептик');
   });
 
-  it('поповер людей дня: − / + / Сохранить / Отмена; сохранение меняет только этот день', () => {
-    const p = setup({ editingDay: 'd1', dayPeopleOverride: '4' });
-    // редактор ровно у одного дня: у дня 2 его нет (приёмка подзадачи 2)
-    expect(screen.queryByTestId('day-people-pop-d2')).toBeNull();
-    expect(screen.getByTestId('day-people-pop-d1').textContent).toContain('Человек');
-    fireEvent.click(screen.getByLabelText('Меньше людей'));
-    expect(p.onDayPeopleChange).toHaveBeenCalledWith('3');
-    fireEvent.click(screen.getByLabelText('Больше людей'));
-    expect(p.onDayPeopleChange).toHaveBeenCalledWith('5');
-    fireEvent.click(screen.getByLabelText('Сохранить количество людей'));
-    expect(p.onSaveDayPeople).toHaveBeenCalledTimes(1);
-    expect(p.onSaveDayPeople).toHaveBeenCalledWith('d1');
-    fireEvent.click(screen.getByLabelText('Отмена'));
-    expect(p.onCancelEditDay).toHaveBeenCalledTimes(1);
+  it('футер дня: степпер «− N чел +» меняет людей дня', () => {
+    const p = setup();
+    expect(screen.getByRole('group', { name: 'Люди на день 1' }).textContent).toContain('3 чел');
+    fireEvent.click(screen.getAllByLabelText('Больше людей')[0]);
+    expect(p.onDayPeopleChange).toHaveBeenCalledWith('4');
   });
 
-  it('поповер людей дня: без override стартует с эффективного числа, границы 1…20', () => {
-    const p = setup({ editingDay: 'd2', dayPeopleOverride: '' }); // день 2: дефолт похода 2
-    expect(screen.getByTestId('day-people-pop-d2').textContent).toContain('2');
-    fireEvent.click(screen.getByLabelText('Меньше людей'));
-    expect(p.onDayPeopleChange).toHaveBeenCalledWith('1'); // кламп снизу
-    fireEvent.click(screen.getByLabelText('Больше людей'));
-    expect(p.onDayPeopleChange).toHaveBeenCalledWith('3');
+  it('футер дня: границы степпера 1…20', () => {
+    const p = setup();
+    fireEvent.click(screen.getAllByLabelText('Меньше людей')[1]); // день 2: 2 чел
+    expect(p.onDayPeopleChange).toHaveBeenCalledWith('1');
   });
 
   it('пустой день: ТОЛЬКО кнопка «Добавить блюдо», текста-заглушки нет (подзадача 3)', () => {

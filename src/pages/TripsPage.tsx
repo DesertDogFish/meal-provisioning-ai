@@ -1,11 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Mountain, Trash2, Edit2, FileDown } from 'lucide-react';
+import { Plus, Search, Mountain } from 'lucide-react';
 
 import { useToast } from '../components/ToastProvider';
 import { TripForm, type TripFormData } from '../components/TripForm';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7): красивые подтверждения
-import { KebabMenu } from '../components/KebabMenu';
 import PageHero from '../components/PageHero'; // BUG-002: hero-шапка страницы
 import { useIsMobile } from '../components/FilterSheet';
 import { api } from '../api/client';
@@ -13,10 +12,9 @@ import { loadBought, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from
 import { tripReadiness, earliestOpenStage, workflowProgress, workflowProgressFill } from '../utils/readiness';
 import type { Trip, TripDay } from '../types/tripDetail'; // cleanup-п.9: общий тип (включая progress, п.8)
 import { STAGES, type StageId } from '../components/StageTabBar';
-import { getTripCover } from '../utils/getTripCover';
 import { pluralize } from '../utils/pluralize'; // ревизия скриншотов 29.10: «4 дней» → «4 дня»
 // UX-осмотр 31.10 (п.1): счётчики «N приёмов пищи»/«N дней» — единый источник формы слова
-import { mealsWord, mealsCountLabel, daysCountLabel } from '../utils/text';
+import { mealsCountLabel, daysCountLabel } from '../utils/text';
 import { formatRub } from '../utils/format';
 import { Button } from '../components/Button';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: без своего /auth/me
@@ -296,7 +294,7 @@ export default function TripsPage() {
     }
   };
 
-  const handleDelete = async (trip: Trip) => {
+  const _handleDelete = async (trip: Trip) => {
     // Fix-6 (п.7): важное удаление — красивое предупреждение с последствиями
     const daysCount = trip.days?.length ?? 0;
     const mealsCount = (trip.days ?? []).reduce((acc: number, d: TripDay) => acc + (d.meals?.length ?? 0), 0);
@@ -382,8 +380,9 @@ export default function TripsPage() {
               <h1>Походы</h1>
               <div className="head-sub">
                 {myTrips.length} {pluralize(myTrips.length, ['поход', 'похода', 'походов'])}
-                {' · '}готовых {myTrips.filter(t => progress[t.id]?.ready).length}
                 {' · '}активных {myTrips.filter(t => !progress[t.id]?.ready && new Date(t.endDate).getTime() >= Date.now()).length}
+                {' · '}готовых {myTrips.filter(t => progress[t.id]?.ready).length}
+                {' · '}прошедших {myTrips.filter(t => new Date(t.endDate).getTime() < Date.now()).length}
               </div>
             </div>
             <div className="head-actions flex">
@@ -453,100 +452,50 @@ export default function TripsPage() {
             return true;
           }).map(trip => {
             const p = progress[trip.id];
-            const stageLabel = p ? stageOf(p) : null;
+            const _stageLabel = p ? stageOf(p) : null;
             const daysCount = trip.days?.length || 0;
             return (
-              <div key={trip.id} className="trip-card glass lift"
-                   style={isMobile ? {
-                     /* Fix-6 (п.6): на телефоне обложка лежит фоном карточки +
-                        слоем .trip-card__cover; на десктопе арт не нужен (trips-web). */
-                     backgroundImage: `linear-gradient(105deg, color-mix(in srgb, var(--bg-0) 70%, transparent) 0%, color-mix(in srgb, var(--bg-0) 35%, transparent) 55%, color-mix(in srgb, var(--bg-0) 55%, transparent) 100%), url(${getTripCover(trip.name)})`,
-                     backgroundSize: 'cover',
-                     backgroundPosition: 'center',
-                   } : undefined}>
-                {isMobile && <div className="trip-card__cover" style={{ backgroundImage: `url(${getTripCover(trip.name)})` }} aria-hidden />}
-                <div className="trip-card__kebab">
-                  <KebabMenu
-                    label={`Действия с походом: ${trip.name}`}
-                    testId={`trip-card-kebab-${trip.id}`}
-                    items={[
-                      {
-                        id: 'report',
-                        label: 'Отчёт',
-                        icon: <FileDown size={16} aria-hidden />,
-                        testId: `trip-report-${trip.id}`,
-                        // bugs-trip-list п.2: финальный отчёт из kebab карточки.
-                        // Связь: после внедрения этапа ⑤ (tasks/trip-workflow-redesign.md)
-                        // пункт должен вести на ?stage=ready — согласовать при реализации.
-                        onSelect: () => navigate(`/trips/${trip.id}/report`),
-                      },
-                      {
-                        id: 'edit',
-                        label: 'Редактировать',
-                        icon: <Edit2 size={16} aria-hidden />,
-                        testId: `trip-edit-${trip.id}`,
-                        onSelect: () => setEditingTrip(trip),
-                      },
-                      {
-                        id: 'delete',
-                        label: 'Удалить',
-                        icon: <Trash2 size={16} aria-hidden />,
-                        danger: true,
-                        testId: `trip-delete-${trip.id}`,
-                        onSelect: () => { void handleDelete(trip); },
-                      },
-                    ]}
-                  />
+              <article key={trip.id} className="trip-card" data-testid={`trip-card-${trip.id}`}>
+                <div className="trip-card__top">
+                  <div className="min-w-0">
+                    <h2 className="trip-card__title">{trip.name}</h2>
+                    <div className="trip-card__sub">
+                      {new Date(trip.startDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} — {new Date(trip.endDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
+                      {' · '}{trip.defaultPeople} чел
+                    </div>
+                  </div>
                 </div>
-                {/* Подзадача 4: ВСЯ карточка — тап: открывает поход на текущем этапе */}
                 <button
                   type="button"
-                  className="block w-full text-left"
-                  data-testid={`trip-card-${trip.id}`}
-                  aria-label={`Открыть поход: ${trip.name}${p ? ` — этап ${stageLabel?.num} ${stageLabel?.label}` : ''}`}
+                  className="trip-card__open-btn"
+                  data-testid={`trip-open-${trip.id}`}
+                  aria-label={`Открыть поход: ${trip.name}`}
                   onClick={() => navigate(`/trips/${trip.id}${p ? `?stage=${p.stage}` : ''}`)}
                 >
-                  <div className="trip-card__head">
-                    <div className="min-w-0">
-                      <h3 className="trip-card__title">{trip.name}</h3>
-                      <div className="trip-card__sub">
-                        {new Date(trip.startDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} — {new Date(trip.endDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
-                        {' · '}{trip.defaultPeople} чел.
-                      </div>
-                    </div>
-                    <span className={`m-badge ${p?.ready ? 'ok' : ''}`}>{p?.ready ? 'Готов к походу' : 'Запланирован'}</span>
-                  </div>
-                  {isMobile && (
-                    <div className="trip-card__meta">
-                      <span>{daysCount} {pluralize(daysCount, ['день', 'дня', 'дней'])} · {p?.meals ?? 0} {mealsWord(p?.meals ?? 0)}</span>
-                      <b>{p ? formatRub(p.totalCost) : '—'}</b>
-                    </div>
-                  )}
-                  {!isMobile && (
+                  <div className="trip-card__body" data-testid={`trip-progress-${trip.id}`}>
                     <div className="trip-card__stats">
                       <div className="trip-stat">Дней<b>{daysCount}</b></div>
                       <div className="trip-stat">Блюд<b>{p?.meals ?? 0}</b></div>
                       <div className="trip-stat">Продуктов<b>{p?.checklistTotal ?? 0}</b></div>
                       <div className="trip-stat">Закупка<b>{p ? formatRub(p.totalCost) : '—'}</b></div>
                     </div>
-                  )}
-                  {trip.notes && <p className="trip-card__notes">{trip.notes}</p>}
-                  {p && (
-                    <div className="m-progress" data-testid={`trip-progress-${trip.id}`}>
-                      <span className="m-progress__bar trip-card__bar" aria-hidden>
-                        <span style={{ width: `${Math.min(100, Math.round(p.fill * 100))}%` }} />
-                      </span>
-                      <span className="m-progress__label">
-                        {p.ready ? 'Готов' : stageLabel?.label} · {p.stage === 'store' ? `${p.bought}/${p.checklistTotal}`
-                          : p.stage === 'checks' ? `${p.facts}/${p.total}`
-                          : p.stage === 'shopping' ? `${p.checklistTotal} поз.`
-                          : `${p.meals} ${mealsWord(p.meals)}`} · куплено {Math.min(100, Math.round(p.fill * 100))}%
-                      </span>
+                    <span className="bar trip-card__bar" style={{ display: 'block', height: 6, minHeight: 6, maxHeight: 6, flex: '0 0 6px', borderRadius: 99, background: 'var(--bg-3)', overflow: 'hidden' }}>
+                      <span style={{ display: 'block', height: '100%', width: `${Math.min(100, Math.round((p?.fill ?? 0) * 100))}%`, background: 'var(--accent)' }} />
+                    </span>
+                    <div className="trip-card__meta">
+                      {p && p.checklistTotal > 0
+                        ? `Куплено ${p.bought} из ${p.checklistTotal}`
+                        : 'Меню пока не собрано'}
                     </div>
-                  )}
-                  {!isMobile && <div className="trip-card__open">Открыть <span aria-hidden>→</span></div>}
+                  </div>
+                  <div className="trip-card__foot">
+                    <span className={`trip-card__badge${p?.ready ? ' ok' : ''}`}>
+                      {p?.ready ? 'Готов к походу' : new Date(trip.startDate).getTime() <= Date.now() && new Date(trip.endDate).getTime() >= Date.now() ? 'Идёт сейчас' : 'Запланирован'}
+                    </span>
+                    <span className="trip-card__open">Открыть <span aria-hidden>→</span></span>
+                  </div>
                 </button>
-              </div>
+              </article>
             );
           })}
         </div>

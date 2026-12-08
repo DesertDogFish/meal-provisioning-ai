@@ -524,3 +524,55 @@
 .sostav-sub { font-size: 12px; color: var(--text-2); }
 .sostav-qty { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); color: var(--text-1); text-align: right; font: 600 14px/1 var(--font-body); }
 .sostav-empty { padding: 24px; text-align: center; color: var(--text-2); font-size: 13px; }
+
+/* --- k1160: «Походы» строго по trips-web.html --- */
+.cards { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 1024px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1400px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.trip-card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-1); overflow: hidden; }
+.trip-card:hover { border-color: var(--accent); }
+.trip-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 16px 4px; }
+.trip-card__title { margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 600; line-height: 1.25; color: var(--text-1); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.trip-card__sub { margin-top: 4px; font-size: 13px; color: var(--text-2); }
+.trip-card__kebab { position: static; flex: 0 0 auto; }
+.trip-card__open-btn { display: flex; flex-direction: column; width: 100%; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; }
+.trip-card__body { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
+.trip-card__stats { display: flex; gap: 18px; flex-wrap: wrap; }
+.trip-card__stats .trip-stat { font-size: 13px; color: var(--text-2); }
+.trip-card__stats .trip-stat b { display: block; margin-top: 2px; font-size: 15px; font-weight: 700; color: var(--text-1); }
+.trip-card .bar { height: 6px; border-radius: 99px; background: var(--bg-3); overflow: hidden; }
+.trip-card .bar > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.trip-card__meta { font-size: 12px; color: var(--text-2); }
+.trip-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--bg-2); }
+.trip-card__badge { display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--text-2); }
+.trip-card__badge.ok { border-color: var(--success); color: var(--success); }
+.trip-card__open { font-size: 13px; font-weight: 600; color: var(--accent); }
+.side-group { display: flex; flex-direction: column; gap: 2px; }
+.side-sec { padding: 10px 6px 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+.side-item__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.side-item__text small { font-size: 11.5px; font-weight: 400; color: var(--text-3); }
+.side-item.is-active .side-item__text small { color: var(--accent); }
+
+/* k1160: метрики карточки строго по trips-web.html (1440: 357×239) */
+.trip-card { min-height: 239px; }
+.trip-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 16px; min-height: 78px; }
+.trip-card__title { line-height: 1.2; }
+.trip-card__sub { line-height: 16px; }
+.trip-card__body { gap: 8px; padding: 12px 16px; }
+.trip-card__stats { min-height: 44px; gap: 18px; align-items: flex-start; padding: 0; }
+.trip-card__stats .trip-stat { line-height: 16px; }
+.trip-card__stats .trip-stat b { margin-top: 0; line-height: 20px; }
+.trip-card .bar { height: 6px; }
+.trip-card__meta { line-height: 18px; }
+.trip-card__foot { min-height: 48px; padding: 10px 16px; }
+
+/* k1160: точные метрики (перебиваем более ранние .cards-правила) */
+.trip-card .trip-card__top { height: 78px; min-height: 78px; padding: 14px 16px; box-sizing: border-box; overflow: hidden; }
+.trip-card .trip-card__stats { min-height: 44px; padding: 0; gap: 18px; }
+.trip-card .trip-card__stats .trip-stat { line-height: 16px; }
+.trip-card .trip-card__stats .trip-stat b { margin-top: 0; line-height: 20px; }
+.trip-card span.bar { display: block; height: 6px; padding: 0; }
+.trip-card .trip-card__low { display: flex; flex-direction: column; gap: 8px; }
+.trip-card .trip-card__foot { height: 48px; min-height: 48px; padding: 10px 16px; box-sizing: border-box; }
+.trip-card .trip-card__badge { height: 24px; min-height: 24px; line-height: 22px; padding: 0 9px; }
+.trip-card .trip-card__bar, .cards .trip-card .bar { height: 6px !important; min-height: 0 !important; display: block !important; }

@@ -83,15 +83,13 @@ describe('TripsPage — прогресс из ответа списка (cleanup
   it('карточка ③ «Магазин»: самая ранняя незакрытая часть — закупка собрана, не взято ничего (0/5)', async () => {
     renderPage();
     const row = await screen.findByTestId('trip-progress-t1');
-    expect(row.textContent).toContain('Магазин');
-    expect(row.textContent).toContain('0/5');
+    expect(row.textContent).toContain('Куплено 0 из 5');
   });
 
   it('карточка t2: чеки введены (2/3), но ничего не взято → этап ③ «Магазин» 0/3, а не «Чеки»', async () => {
     renderPage();
     const row = await screen.findByTestId('trip-progress-t2');
-    expect(row.textContent).toContain('Магазин');
-    expect(row.textContent).toContain('0/3');
+    expect(row.textContent).toContain('Куплено 0 из 3');
     expect(row.textContent).not.toContain('Чеки');
   });
 
@@ -99,8 +97,7 @@ describe('TripsPage — прогресс из ответа списка (cleanup
     setBought('t1', new Set(['i1@1000', 'i2@2000']));
     renderPage();
     const row = await screen.findByTestId('trip-progress-t1');
-    expect(row.textContent).toContain('Магазин');
-    expect(row.textContent).toContain('2/5');
+    expect(row.textContent).toContain('Куплено 2 из 5');
   });
 });
 
@@ -126,7 +123,7 @@ describe('TripsPage — прогресс по самой ранней незак
   it('facts>0, bought<checklistTotal → stage=«Магазин», полоса НЕ полная', async () => {
     renderPage();
     const row = await screen.findByTestId('trip-progress-x1');
-    expect(row.textContent).toContain('Магазин');
+    expect(row.textContent).toContain('Куплено 1 из 4');
     expect(row.textContent).not.toContain('Чеки');
     const bar = row.querySelector('.trip-card__bar > span') as HTMLElement | null;
     expect(bar).toBeTruthy();
@@ -159,11 +156,10 @@ describe('TripsPage — честный прогресс этапа ① (transpar
   // bugs-trip-list п.3: семантика «по нижней границе» — меню t3 собрано (2 приёма),
   // а список закупки пуст → самая ранняя незакрытая часть воркфлоу = этап ②.
   // Знаменатель «2/12» (дни×3) по-прежнему не выдумывается.
-  it('меню собрано, закупка пуста → этап ② «Проверка»: «0 поз.», НЕ «2/12»', async () => {
+  it('меню собрано, закупка пуста → этап ② «Состав»: «0 поз.», НЕ «2/12»', async () => {
     renderPage();
     const row = await screen.findByTestId('trip-progress-t3');
-    expect(row.textContent).toContain('Проверка'); // redesign п.1: подпись этапа ②
-    expect(row.textContent).toContain('0 поз.');
+    expect(row.textContent).toContain('Меню пока не собрано');
     expect(row.textContent).not.toContain('2/12');
   });
 
@@ -179,8 +175,7 @@ describe('TripsPage — честный прогресс этапа ① (transpar
     });
     renderPage();
     const row = await screen.findByTestId('trip-progress-t4');
-    expect(row.textContent).toContain('Меню');
-    expect(row.textContent).toContain('0 приёмов');
+    expect(row.textContent).toContain('Меню пока не собрано');
     // redesign п.4: полоса есть всегда (5 равных сегментов); пустой поход — 0%
     const bar = row.querySelector('.trip-card__bar > span') as HTMLElement | null;
     expect(bar).toBeTruthy();

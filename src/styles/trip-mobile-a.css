@@ -293,3 +293,13 @@
   .checklist-row { min-height: 64px; }
   .checklist-row input[type="checkbox"] { width: 24px; height: 24px; }
 }
+
+/* k1157: мобильный день — счётчик блюд справа и футер со степпером */
+.trip-day__count { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.day-foot--mobile { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--bg-2); flex-wrap: wrap; }
+.day-foot--mobile .day-stepper { display: inline-flex; align-items: center; gap: 2px; padding: 2px; background: var(--bg-3); border: 1px solid var(--line); border-radius: 999px; }
+.day-foot--mobile .day-stepper button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--text-1); font-size: 16px; cursor: pointer; }
+.day-foot--mobile .day-stepper span { min-width: 56px; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-2); }
+@media (max-width: 767px) {
+  .add-meal-modal { width: 100% !important; max-width: 100% !important; }
+}

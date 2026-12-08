@@ -9,9 +9,7 @@
  * Компонент презентационный: состояние (раскрытие, редактирование) и все
  * мутации приходят пропсами из страницы/хука `useTripDetail`.
  */
-import {
-  Plus, Users, ChevronDown, ChevronRight, PackagePlus, X,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight, PackagePlus, X } from 'lucide-react';
 
 import { formatAmount } from '../utils/calculations';
 import { manualForDay, manualForTrip } from '../utils/manualItems';
@@ -22,7 +20,6 @@ import type { Trip } from '../types/tripDetail';
 import { Button } from './Button';
 import { useIsMobile } from './FilterSheet';
 import InfoTip from './InfoTip';
-import KebabMenu from './KebabMenu';
 import TripMealCard from './TripMealCard';
 import type { AddMealDayContext } from './AddMealModal';
 
@@ -59,8 +56,8 @@ const PEOPLE_MAX = 20;
 
 export function TripDaysList(props: TripDaysListProps) {
   const {
-    menuByDays, trip, manualItems, expandedDays, editingDay, dayPeopleOverride,
-    onToggleDay, onStartEditDay, onDayPeopleChange, onSaveDayPeople, onCancelEditDay,
+    menuByDays, trip, manualItems, expandedDays, dayPeopleOverride,
+    onToggleDay, onDayPeopleChange, onSaveDayPeople,
     onAddDayProduct, onAddMeal, onOpenComposition, onDeleteMeal, onDeleteManual, onViewRecipe,
     onAddTripProduct,
   } = props;
@@ -155,10 +152,6 @@ export function TripDaysList(props: TripDaysListProps) {
         const addMealCtx = (): AddMealDayContext => ({ dayId: tripDay.id, dayDate: tripDay.dayDate, dayIndex: dayNum });
         // черновик поповера: состояние страницы; пока пусто — эффективное число дня
         const draftPeople = dayPeopleOverride !== '' ? dayPeopleOverride : String(day.effectivePeople);
-        const stepPeople = (delta: number) => {
-          const n = Math.min(PEOPLE_MAX, Math.max(PEOPLE_MIN, (parseInt(draftPeople, 10) || PEOPLE_MIN) + delta));
-          onDayPeopleChange(String(n));
-        };
 
         return (
           <div key={tripDay.id} className="dayblock rounded-xl overflow-hidden" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
@@ -172,7 +165,6 @@ export function TripDaysList(props: TripDaysListProps) {
                 {isExpanded
                   ? <ChevronDown size={18} aria-hidden style={{ color: 'var(--muted)' }} />
                   : <ChevronRight size={18} aria-hidden style={{ color: 'var(--muted)' }} />}
-                <span className="day-num trip-day__num" aria-hidden="true">{dayNum}</span>
                 <div className="min-w-0">
                   <p className="day-name trip-day__name">День {dayNum}</p>
                   <p className="day-date trip-day__date">
@@ -180,60 +172,13 @@ export function TripDaysList(props: TripDaysListProps) {
                   </p>
                 </div>
               </div>
-              <div className="trip-day__tools">
-                {/* ux-rules 1.3: одно значение «N чел» — на кнопке дня (override-бейдж
-                    и подзаголовок «N приёмов • N чел.» больше не дублируют его) */}
-                <button
-                  type="button"
-                  className="trip-day__people touch-hit"
-                  title="Изменить количество людей"
-                  aria-label={`Люди на день ${dayNum}`}
-                  onClick={(e) => { e.stopPropagation(); onStartEditDay(tripDay.id, String(day.effectivePeople)); }}
-                >
-                  <Users size={13} aria-hidden />
-                  {day.effectivePeople} чел
-                </button>
-                {/* «+» с меню (макет #pop-add): блюдо / продукт к дню / продукт на весь поход.
-                    Клик по «+» не сворачивает день (KebabMenu гасит propagation). */}
-                <KebabMenu
-                  icon={<Plus size={16} />}
-                  label={`Добавить в день ${dayNum}`}
-                  testId={`day-add-${tripDay.id}`}
-                  items={[
-                    { id: 'meal', label: 'Добавить блюдо', testId: `day-add-${tripDay.id}-meal`, onSelect: () => onAddMeal(addMealCtx()) },
-                    { id: 'product', label: 'Добавить продукт или товар', testId: `day-add-${tripDay.id}-product`, onSelect: () => onAddDayProduct(tripDay.id, new Date(tripDay.dayDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })) },
-                    { id: 'trip-product', label: 'Продукт на весь поход', testId: `day-add-${tripDay.id}-trip-product`, onSelect: onAddTripProduct },
-                  ]}
-                />
-              </div>
+              <span className="trip-day__count" data-testid={`day-count-${tripDay.id}`}>
+                {day.meals.length} {day.meals.length === 1 ? 'блюдо' : 'блюда'}
+              </span>
             </div>
 
             {/* Поповер «люди на день» (макет #pop-people): − / + / Сохранить / Отмена.
                 Открывается только у редактируемого дня — правка дня d1 не трогает d2. */}
-            {editingDay === tripDay.id && (
-              <div
-                className="trip-day__pop"
-                data-testid={`day-people-pop-${tripDay.id}`}
-                role="group"
-                aria-label={`Люди на день ${dayNum}`}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <p className="trip-day__pop-title">День {dayNum}</p>
-                <div className="trip-day__pop-row">
-                  <span className="trip-day__pop-label">Человек</span>
-                  <div className="trip-day__stepper">
-                    <button type="button" className="trip-day__step" aria-label="Меньше людей" onClick={() => stepPeople(-1)}>−</button>
-                    <span className="trip-day__step-val" aria-live="polite">{draftPeople}</span>
-                    <button type="button" className="trip-day__step" aria-label="Больше людей" onClick={() => stepPeople(1)}>+</button>
-                  </div>
-                </div>
-                <div className="trip-day__pop-foot">
-                  <Button variant="ghost" size="sm" onClick={onCancelEditDay} aria-label="Отмена">Отмена</Button>
-                  <Button variant="primary" size="sm" onClick={() => onSaveDayPeople(tripDay.id)} aria-label="Сохранить количество людей">Сохранить</Button>
-                </div>
-              </div>
-            )}
-
             {/* Приёмы пищи (макет .meal) и ручные позиции дня — только в раскрытом дне */}
             {isExpanded && (
               <div style={{ borderTop: '1px solid var(--border)' }}>
@@ -276,15 +221,16 @@ export function TripDaysList(props: TripDaysListProps) {
             {/* ux-rules 2.5: базовая точка входа дня — большая кнопка «Добавить блюдо»
                 (макет .add-row); в пустом дне она единственный контент — текста-заглушки
                 «Блюд пока нет» нет (ux-rules 2.4, подзадача 3) */}
-            <button
-              type="button"
-              className="add-row"
-              aria-label={`Добавить блюдо в день ${dayNum}`}
-              onClick={() => onAddMeal(addMealCtx())}
-            >
-              <Plus size={16} aria-hidden />
-              Добавить блюдо
-            </button>
+            <div className="day-foot day-foot--mobile">
+              <div className="day-stepper" role="group" aria-label={`Люди на день ${dayNum}`}>
+                <button type="button" aria-label="Меньше людей"
+                        onClick={() => { const n = Math.max(PEOPLE_MIN, day.effectivePeople - 1); onDayPeopleChange(String(n)); window.setTimeout(() => onSaveDayPeople(tripDay.id), 0); }}>−</button>
+                <span>{day.effectivePeople} чел</span>
+                <button type="button" aria-label="Больше людей"
+                        onClick={() => { const n = Math.min(PEOPLE_MAX, day.effectivePeople + 1); onDayPeopleChange(String(n)); window.setTimeout(() => onSaveDayPeople(tripDay.id), 0); }}>+</button>
+              </div>
+              <Button variant="soft" size="sm" aria-label={`Добавить блюдо в день ${dayNum}`} onClick={() => onAddMeal(addMealCtx())}>Добавить блюдо</Button>
+            </div>
           </div>
         );
       })}

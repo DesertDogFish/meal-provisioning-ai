@@ -29,11 +29,11 @@ export interface StageMeta {
 
 export const STAGES: StageMeta[] = [
   { id: 'menu', num: 1, label: 'Меню', icon: <BookOpen size={18} aria-hidden /> },
-  { id: 'shopping', num: 2, label: 'Проверка', icon: <ShoppingCart size={18} aria-hidden /> }, // redesign п.1
+  { id: 'shopping', num: 2, label: 'Состав', icon: <ShoppingCart size={18} aria-hidden /> },
   { id: 'store', num: 3, label: 'Магазин', icon: <ClipboardCheck size={18} aria-hidden /> },
   { id: 'checks', num: 4, label: 'Чеки', icon: <Receipt size={18} aria-hidden /> },
   // redesign п.5: ⑤ «Поход готов» — отчёт стал этапом воркфлоу (?stage=ready)
-  { id: 'ready', num: 5, label: 'Поход готов', icon: <Flag size={18} aria-hidden /> },
+  { id: 'ready', num: 5, label: 'Итог', icon: <Flag size={18} aria-hidden /> },
 ];
 
 /** Старые id вкладок и значения ?stage= до введения этапов → этап. */
@@ -66,6 +66,7 @@ export interface StageTabBarProps {
 }
 
 export function StageTabBar({ stage, onStage, done, testId }: StageTabBarProps) {
+  void done; // k1157: статусы-галочки у табов убраны — готовность живёт в сводке
   return (
     <>
       {/* Нижний таб-бар (мобильный) — ЕДИНСТВЕННЫЙ переключатель этапов на mobile */}
@@ -74,19 +75,14 @@ export function StageTabBar({ stage, onStage, done, testId }: StageTabBarProps) 
           <button
             key={s.id}
             type="button"
-            className={`stage-bar__btn ${stage === s.id ? 'active' : ''} ${done[s.id] ? 'done' : ''}`}
+            className={`stage-bar__btn ${stage === s.id ? 'active' : ''}`}
             aria-current={stage === s.id ? 'page' : undefined}
-            aria-label={`Этап ${s.num}: ${s.label}${done[s.id] ? ' — готово' : ''}`}
+            aria-label={`Этап ${s.num}: ${s.label}`}
             data-testid={`stage-bar-${s.id}`}
             onClick={() => onStage(s.id)}
           >
             {s.icon}
-            <span>{s.id === 'checks' ? 'Чеки · итог' : s.id === 'ready' ? 'Готов' : s.label}</span>
-            {done[s.id] ? (
-              <span className="stage-bar__badge ok" aria-hidden>✓</span>
-            ) : (
-              <span className="stage-bar__badge" aria-hidden>{s.num}</span>
-            )}
+            <span>{s.label}</span>
           </button>
         ))}
       </nav>

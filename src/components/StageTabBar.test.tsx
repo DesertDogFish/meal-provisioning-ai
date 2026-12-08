@@ -43,10 +43,10 @@ describe('StageTabBar — 4 этапа воркфлоу (подзадача 2, 3
     expect(onStage).toHaveBeenCalledWith('shopping');
   });
 
-  it('готовый этап — галочка в бейдже таб-бара, не номер', () => {
+  it('k1157: у табов нет галочек-статусов и номеров', () => {
     render(<StageTabBar stage="checks" onStage={() => {}} done={{ ...done(true), checks: false }} />);
-    expect(screen.getByTestId('stage-bar-menu').textContent).toContain('✓');
-    expect(screen.getByTestId('stage-bar-checks').textContent).toContain('4');
+    expect(screen.getByTestId('stage-bar-menu').textContent).not.toContain('✓');
+    expect(screen.getByTestId('stage-bar-checks').textContent).not.toContain('4');
     expect(screen.getByTestId('stage-bar-checks').getAttribute('aria-label')).toContain('Этап 4');
   });
 
@@ -63,21 +63,22 @@ describe('StageTabBar — 4 этапа воркфлоу (подзадача 2, 3
 
 // trip-workflow-redesign п.1: этап ② переименован «Закупка» → «Проверка»
 // (id/URL `shopping` НЕ меняются — только пользовательская подпись).
-describe('StageTabBar — redesign п.1: этап ② «Проверка»', () => {
-  it('STAGES: id shopping подписан «Проверка»; в таб-баре нет слова «Закупка»', () => {
-    expect(STAGES.find(s => s.id === 'shopping')?.label).toBe('Проверка');
+describe('StageTabBar — k1157: этап ② «Состав»', () => {
+  it('STAGES: id shopping подписан «Состав»; «Проверка»/«Закупка» ушли', () => {
+    expect(STAGES.find(s => s.id === 'shopping')?.label).toBe('Состав');
     render(<StageTabBar stage="shopping" onStage={() => {}} done={done(false)} />);
     expect(screen.queryByText('Закупка')).toBeNull();
-    expect(screen.getByText('Проверка')).toBeTruthy();
+    expect(screen.queryByText('Проверка')).toBeNull();
+    expect(screen.getByText('Состав')).toBeTruthy();
   });
 });
 
 // trip-workflow-redesign п.5: пятый этап воркфлоу — ⑤ «Поход готов» (ready).
 describe('StageTabBar — redesign п.5: пятый этап', () => {
-  it('stage-bar содержит 5 этапов, ⑤ подписан «Поход готов»', () => {
+  it('stage-bar содержит 5 этапов, ⑤ подписан «Итог»', () => {
     expect(STAGES).toHaveLength(5);
     render(<StageTabBar stage="ready" onStage={() => {}} done={{ menu: true, shopping: true, store: true, checks: true, ready: true }} />);
-    expect(screen.getByTestId('stage-bar-ready').getAttribute('aria-label')).toContain('Поход готов');
+    expect(screen.getByTestId('stage-bar-ready').getAttribute('aria-label')).toContain('Итог');
     expect(screen.getByTestId('stage-bar-ready').getAttribute('aria-current')).toBe('page');
   });
 

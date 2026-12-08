@@ -71,8 +71,7 @@ describe('TripsPage — гидрация отметок «взято» с сер
 
     const row = await screen.findByTestId('trip-progress-t1');
     // до гидрации — этап ② «Закупка» без отметок
-    await waitFor(() => expect(row.textContent).toContain('Магазин'));
-    expect(row.textContent).toContain('2/5');
+    await waitFor(() => expect(row.textContent).toContain('Куплено 2 из 5'));
     // Задача offline-storage-unify: «взято» теперь в Dexie, не в localStorage.
     // Запись в базу асинхронна (кэш обновляется синхронно), поэтому ждём.
     await waitFor(async () => {
@@ -94,7 +93,6 @@ describe('TripsPage — гидрация отметок «взято» с сер
     // bugs-trip-list п.3: этап — по самой ранней незакрытой части: закупка собрана
     // (5 поз.), ничего не взято → ③ «Магазин» 0/5 (раньше показывалось «Закупка 5 поз.»)
     const row = await screen.findByTestId('trip-progress-t1');
-    await waitFor(() => expect(row.textContent).toContain('Магазин'));
-    expect(row.textContent).toContain('0/5');
+    await waitFor(() => expect(row.textContent).toContain('Куплено 0 из 5'));
   });
 });
