@@ -16,10 +16,11 @@ export interface TripItogMobileProps {
   stage: string;
   onStage: (s: 'menu' | 'shopping' | 'store' | 'checks' | 'ready') => void;
   onBack: () => void;
+  boughtCount?: number;
 }
 
 /** k1231: мобильный «Итог» похода по trip2.html. */
-export default function TripItogMobile({ trip, view, stage, onStage, onBack }: TripItogMobileProps) {
+export default function TripItogMobile({ trip, view, stage, onStage, onBack, boughtCount }: TripItogMobileProps) {
   const [sub, setSub] = useState<Sub>('summary');
   const people = Math.max(1, Math.round(view.realPeople));
   const peopleWord = pluralize(people, ['человек', 'человека', 'человек']);
@@ -33,7 +34,7 @@ export default function TripItogMobile({ trip, view, stage, onStage, onBack }: T
     ['Дней · блюд', `${days} · ${meals} ${pluralize(meals, ['блюдо', 'блюда', 'блюд'])}`],
     ['Закупка (факт)', facts ? money(facts) : 'нет данных'],
     ['На человека', facts ? money(Math.round(facts / people)) : '—'],
-    ['Куплено позиций', `0 из ${view.visibleShopping.length}`],
+    ['Куплено позиций', `${boughtCount ?? 0} из ${view.visibleShopping.length}`],
   ];
 
   return (

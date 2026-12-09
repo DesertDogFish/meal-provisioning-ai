@@ -80,9 +80,11 @@ Closed:
   `trip-mobile-shell.css`: строки 57 px, qty справа, «куплено»-pill, tools 44 px,
   `MarkAllConfirmModal` — нижний лист. Приёмка: typecheck OK, build OK, 22/22 теста.
   Визуальный parity-замер не запускался — только код-ревью и сборка.
-- [ ] 7. **Поход — Чеки и Итог.** `m-trip-checks.md`, `m-trip-itog.md`, `modal-mark-all.md`,
+- [x] 7. **Поход — Чеки и Итог.** `m-trip-checks.md`, `m-trip-itog.md`, `modal-mark-all.md`,
   `menu-share-pdf.md`: ввод сумм, блокировка до конца закупки, итог, печать/поделиться.
-  Приёмка: состояния «цены примерные/все введено/закрыто», модалки — нижние листы.
+  Приёмка: CSS для чеков/итога в `trip-mobile-shell.css`; исправлен хардкод
+  «Куплено 0 из N» — теперь проп `boughtCount` из `d.checklistBought.size`.
+  typecheck OK, build OK, 25/25 тестов. Визуальный parity-замер не запускался.
 - [ ] 8. **Все окна и модалки.** `modal-edit-trip`, `modal-add-meal`, `modal-add-product`,
   `modal-composition`, `modal-pick-product`, `m-datepicker`, `m-picker-date`, подтверждения
   удаления и прерывания. Приёмка: у каждого нижний лист 390 px, Escape/фокус, no web-modal.

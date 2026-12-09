@@ -669,3 +669,187 @@ body:has([data-testid="m-trips-head"]) .trip-modal .modal-foot {
     overflow: auto;
   }
 }
+
+/* ============================================================
+   Шаг 7 tasks/mobile-trip-parity.md: мобильные «Чеки» и «Итог»
+   по provisions/design-lab/trip2.html. Скоуп — только страница
+   похода (data-trip-shell="mobile") на ≤767px; десктоп, док
+   (bottom dock) и safe-area-inset-left/right не трогаем. Новых
+   hex и анимаций не вводим — только токены.
+   ============================================================ */
+@media (max-width: 767px) {
+  /* --- Чеки: строка 57px, как в магазине/составе --- */
+  body:has([data-trip-shell="mobile"]) .m-checks .row-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 57px;
+    min-height: 57px;
+    padding: 0 16px;
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+    background: transparent;
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .row-item:first-of-type {
+    border-top: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .row-item .row-body {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .row-item .money-wrap {
+    margin-left: auto;
+    flex: 0 0 auto;
+  }
+
+  /* Поле суммы: 44px, вписано направо, рамка --line, радиус 10,
+     прозрачный фон, фокус-кольцо --accent. */
+  body:has([data-trip-shell="mobile"]) .m-checks .inp.money {
+    box-sizing: border-box;
+    width: 104px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-1);
+    text-align: right;
+    font: 600 14px/1 var(--font-body);
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .inp.money:focus {
+    border-color: var(--accent);
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent-quiet);
+  }
+
+  /* Заголовок группы и пилюля со счётчиком — тот же, что в магазине. */
+  body:has([data-trip-shell="mobile"]) .m-checks .grp-h {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 40px;
+    padding: 10px 16px 6px;
+    box-sizing: border-box;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text-3);
+    background: var(--bg-2);
+    border-top: 1px solid var(--line);
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .grp-h:first-child {
+    border-top: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .grp-h .grp-cnt {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-3);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  /* Блокировка до конца закупки — приглушённая заметка (mock .hint). */
+  body:has([data-trip-shell="mobile"]) .m-checks .hint {
+    margin: 0;
+    padding: 0 16px 6px;
+    background: transparent;
+    color: var(--text-3);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  /* Итоговая строка: 13/600 с линией сверху. */
+  body:has([data-trip-shell="mobile"]) .m-checks .m-checks-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+
+  /* --- Итог: сегмент 44px, строки 13px, карточки/рамки как в макете --- */
+  body:has([data-trip-shell="mobile"]) .m-itog .subtabs {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    margin: 10px 12px;
+    overflow-x: auto;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  body:has([data-trip-shell="mobile"]) .m-itog .subtabs button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-2);
+    font: 600 13px/1 var(--font-body);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body:has([data-trip-shell="mobile"]) .m-itog .subtabs button[aria-selected="true"] {
+    background: var(--accent-quiet);
+    color: var(--accent);
+  }
+
+  body:has([data-trip-shell="mobile"]) .m-itog .card-label {
+    padding: 10px 14px 6px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+  body:has([data-trip-shell="mobile"]) .m-itog .m-card {
+    margin: 0 12px 12px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--bg-1);
+  }
+  body:has([data-trip-shell="mobile"]) .m-itog .m-card-sub {
+    padding: 12px 14px 8px;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  body:has([data-trip-shell="mobile"]) .m-itog .ready-kv {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 40px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  body:has([data-trip-shell="mobile"]) .m-itog .ready-kv:first-child {
+    border-top: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .m-itog .ready-kv b {
+    color: var(--text-1);
+    font-weight: 700;
+  }
+  body:has([data-trip-shell="mobile"]) .m-itog .m-hint {
+    margin: 0 12px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--text-3);
+  }
+}
