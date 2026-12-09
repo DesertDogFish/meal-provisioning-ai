@@ -853,3 +853,118 @@ body:has([data-testid="m-trips-head"]) .trip-modal .modal-foot {
     color: var(--text-3);
   }
 }
+
+/* ============================================================
+   Шаг 8 tasks/mobile-trip-parity.md: все окна/листы похода — нижние
+   листы 390px по provisions/design-lab/trip2.html, не центрированные
+   веб-диалоги. Скоуп — страница похода (data-trip-shell="mobile") и
+   список походов (data-testid="m-trips-head"): портал <Modal> висит
+   в body, но атрибут-якорь остаётся в DOM, пока открыто окно.
+   Десктоп, другие страницы, safe-area-inset-left/right и анимации
+   не трогаем. Ручка ::before уже есть у трёх .modal из m-sheet.css
+   и у двух из web-shell.css — это тот же самый псевдоэлемент, а не
+   второй: правило ниже лишь перекрывает их той же геометрией.
+   ============================================================ */
+@media (max-width: 767px) {
+  /* Оверлей: прижат к низу, без полей, та же вуаль 72% и то же размытие. */
+  body:has([data-trip-shell="mobile"]) .modal-overlay.overlay,
+  body:has([data-testid="m-trips-head"]) .modal-overlay.overlay {
+    align-items: flex-end;
+    padding: 0;
+    background: color-mix(in srgb, var(--bg-0) 72%, transparent);
+  }
+
+  /* Все потребители <Modal>: .modal (TripForm, AddMeal, Composition,
+     Pick/Add Product, ManualItems, MarkAll) и .modal-sheet (Confirm,
+     Conflict, RecipeView). Снимаем центрирование, padding листа и
+     колею скроллбара из .modal-wrap > *; внутренний скролл живёт
+     в .modal-body, сам лист тоже остаётся прокручиваемым. */
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal,
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal-sheet,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 390px;
+    margin: 0 auto;
+    padding: 0;
+    border-radius: 18px 18px 0 0;
+    max-height: 86vh;
+    overflow: auto;
+    scrollbar-gutter: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Ручка 36×4, как в m-sheet.css / макете; центрируется по оси листа. */
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal::before,
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal-sheet::before,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal::before,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal-sheet::before {
+    content: '';
+    display: block;
+    align-self: center;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 4px;
+    margin: 8px 0 2px;
+    border-radius: 999px;
+    background: var(--line-strong);
+  }
+
+  /* modals-popups.css давал шапке/подвалу sticky и отрицательные поля
+     под p-6 листа — здесь они уходят вместе с padding самой карточки. */
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal > .modal-head,
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal-sheet > .modal-head,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal > .modal-head,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal-sheet > .modal-head {
+    position: static;
+    margin: 0;
+    padding: 12px 16px;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal > .modal-head .modal-title,
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal-sheet > .modal-head .modal-title,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal > .modal-head .modal-title,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal-sheet > .modal-head .modal-title {
+    font-size: 17px;
+    font-weight: 700;
+  }
+
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal > .modal-body,
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal-sheet > .modal-body,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal > .modal-body,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal-sheet > .modal-body {
+    padding: 12px 16px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal > .modal-foot,
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal-sheet > .modal-foot,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal > .modal-foot,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal-sheet > .modal-foot {
+    position: static;
+    margin: 0;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    gap: 8px;
+  }
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal > .modal-foot .btn,
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal > .modal-foot button,
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal-sheet > .modal-foot .btn,
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal-sheet > .modal-foot button,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal > .modal-foot .btn,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal > .modal-foot button,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal-sheet > .modal-foot .btn,
+  body:has([data-testid="m-trips-head"]) .modal-wrap > .modal-sheet > .modal-foot button {
+    flex: 1;
+    min-height: 44px;
+  }
+}

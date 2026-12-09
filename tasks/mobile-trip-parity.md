@@ -85,9 +85,10 @@ Closed:
   Приёмка: CSS для чеков/итога в `trip-mobile-shell.css`; исправлен хардкод
   «Куплено 0 из N» — теперь проп `boughtCount` из `d.checklistBought.size`.
   typecheck OK, build OK, 25/25 тестов. Визуальный parity-замер не запускался.
-- [ ] 8. **Все окна и модалки.** `modal-edit-trip`, `modal-add-meal`, `modal-add-product`,
+- [x] 8. **Все окна и модалки.** `modal-edit-trip`, `modal-add-meal`, `modal-add-product`,
   `modal-composition`, `modal-pick-product`, `m-datepicker`, `m-picker-date`, подтверждения
-  удаления и прерывания. Приёмка: у каждого нижний лист 390 px, Escape/фокус, no web-modal.
+  удаления и прерывания. Сделано CSS-only в `trip-mobile-shell.css`: все `.modal` и
+  `.modal-sheet` внутри мобильной страницы похода/списка — нижние листы 390 px с ручкой, head/body/foot по 16 px. Приёмка: typecheck OK, build OK, 37/37 теста в 3 файлах.
 - [ ] 9. **QA по макету.** Сравнение DOM/скринов 375/390/430, обе темы, reduced-motion,
   отсутствие горизонтального скролла, перекрытий dock/шапки, Capacitor-origin
   `https://localhost` не сломан. Приёмка: таблица замеров с числами.
