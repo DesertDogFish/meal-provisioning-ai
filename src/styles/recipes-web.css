@@ -64,16 +64,12 @@
 .page-head h1 { line-height: 1.5; }
 .head-actions .btn { min-height: 44px; }
 
-[data-testid="page-head"] h1 { letter-spacing: .07em; }
 .toolbar .search-wrap { flex: 0 1 auto; }
 .toolbar .search { width: 213px; border-radius: 12px; background: var(--bg-2); }
 .toolbar .dd-btn { border-radius: 10px; background: var(--bg-1); border-color: var(--line); padding: 0 14px; }
 
 .recipes-toolbar input.search { border-radius: 12px !important; background: var(--bg-2) !important; }
-[data-testid="recipes-page-head"] h1 { letter-spacing: normal; }
 
 .recipes-toolbar .search-wrap input.search { border-radius: 12px !important; background: var(--bg-2) !important; }
-[data-testid="recipes-page-head"] h1 { letter-spacing: -0.01em !important; }
 
 .recipes-toolbar { --r-input: 12px; }
-[data-testid="recipes-page-head"] h1 { letter-spacing: -0.01em !important; }

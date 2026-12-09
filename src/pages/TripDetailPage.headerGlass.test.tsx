@@ -86,4 +86,24 @@ describe('TripDetailPage — шапка trip-web.html (k1123)', () => {
     expect(document.querySelector('.trip-header-glass__art')).toBeNull();
     expect(document.querySelector('.stage-ready__art')).toBeNull();
   });
+
+  it('k1551: дробное realPeople в подписи шапки округляется до целого', async () => {
+    // два дня с override'ами 5 и 4 → среднее 4.5; в подписи не должно быть «4.5».
+    getMock.mockImplementation(async (path: string) => {
+      if (path === '/trips/77') {
+        return {
+          ...TRIP,
+          days: [
+            { id: 'd1', tripId: '77', dayDate: '2026-07-10', peopleOverride: 5, meals: [] },
+            { id: 'd2', tripId: '77', dayDate: '2026-07-11', peopleOverride: 4, meals: [] },
+          ],
+        };
+      }
+      return [];
+    });
+    renderPage();
+    const head = await screen.findByTestId('trip-page-head');
+    expect(head.textContent).toMatch(/5 человек/);
+    expect(head.textContent).not.toMatch(/4[.,]5/);
+  });
 });

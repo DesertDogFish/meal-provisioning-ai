@@ -1,24 +1,63 @@
 #!/usr/bin/env node
 /**
- * Полный поэлементный дифф макета и приложения (k1282).
+ * Гейт паритета макета и приложения (k1282 → k1317 «v2»).
  *
- *   node scripts/parity/full-diff.mjs --screen <slug> [--view web|mobile] [--width 1440]
+ *   node scripts/parity/full-diff.mjs [--screen <slug>] [--mode map|text]
+ *        [--width 1440] [--json] [--list-screens] [--max-diff N]
+ *        [--overlap-area N] [--api URL] [--no-proxy-api]
  *
- * Собирает ВСЕ видимые элементы заданных типов с computed-стилями, сопоставляет
- * пo (tag,text/aria) и печатает таблицу расхождений + сводку.
- * Exit 1, если есть расхождения сверх допуска (1px для размеров/отступов/шрифта,
- * цвета — точное совпадение с нормализацией rgba/transparent).
+ * Режимы:
+ *   map  — по селекторной карте `selector-map.json` (по умолчанию, если для экрана
+ *          карта есть): элементы ищутся по селекторам, отсутствующий элемент карты —
+ *          ПРОВАЛ, шум данных — только из `noise.json`, наложения — по группам.
+ *   text — прежняя эвристика по тексту (регресс-страховка для экранов без карты).
+ *
+ * Вид (web/mobile) не флагом: экран задаёт ширину в карте, `--width` переопределяет,
+ * метка `view` выводится из ширины (`<= 640` — mobile).
+ *
+ * Exit: 0 — чисто, 1 — расхождения/пропуски, 2 — нет данных (вход/поход/бэкенд),
+ *       3 — макет или стадия не собраны.
  */
 import { chromium } from '@playwright/test';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import fs from 'node:fs';
 import path from 'node:path';
 
-const args = process.argv.slice(2);
-const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
-const APP = 'http://localhost:5173';
-const API = (process.env.API_BASE || 'http://localhost:8080/api/v1').replace(/\/$/, '');
+import { TOL, compareRecords, isNoise } from './lib/parity.mjs';
+import { legacyCollect, rolesCollector, uncoveredCollector } from './lib/collectors.mjs';
+import { legacyMatch, legacyRows } from './lib/legacy.mjs';
+import {
+  API, APP, applyMockStage, firstTripId, makeSession, openContext, sessionPage, waitForStable,
+} from './lib/session.mjs';
+import { buildJsonReport, printReport, printSummary } from './lib/report.mjs';
 
-const SCREENS = {
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, '../..');
+const MAP_FILE = path.join(HERE, 'selector-map.json');
+const NOISE_FILE = path.join(HERE, 'noise.json');
+
+/* --------------------------------------------------------------------- CLI */
+
+const args = process.argv.slice(2);
+const opt = (name, def) => {
+  const i = args.indexOf('--' + name);
+  return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : def;
+};
+const flag = (name) => args.includes('--' + name);
+if (flag('help') || args.includes('-h')) {
+  console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('*/')[0]);
+  process.exit(0);
+}
+
+const readJson = (file, fallback) => {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+};
+const MAP = readJson(MAP_FILE, null);
+if (!MAP) { console.error('Нет или битый файл карты: ' + path.relative(REPO, MAP_FILE)); process.exit(2); }
+const NOISE = readJson(NOISE_FILE, { screens: {} });
+
+/** Экраны прежней эвристики (режим `text` и экраны без карты). */
+const LEGACY_SCREENS = {
   login: { mock: 'login-web.html', route: '/login', width: 1440, auth: false },
   'm-login': { mock: 'm-login.html', route: '/login', width: 390, auth: false },
   trips: { mock: 'trips-web.html', route: '/trips', width: 1440, auth: true },
@@ -33,215 +72,185 @@ const SCREENS = {
   settings: { mock: 'settings-web.html', route: '/settings', width: 1440, auth: true },
   print: { mock: 'print-web.html', route: '/trips/:id/print', width: 1440, auth: true },
   recipes: { mock: 'recipes-web.html', route: '/recipes', width: 1440, auth: true },
+  'recipe-cook': { mock: 'recipes-cook-web.html', route: '/recipes/184/cook', noId: true, width: 1440, auth: true },
   integrations: { mock: 'integrations-web.html', route: '/integrations', width: 1440, auth: true },
   resolution: { mock: 'resolution-web.html', route: '/resolution', width: 1440, auth: true },
 };
 
-const slug = opt('screen', 'login');
-const cfg = SCREENS[slug];
-if (!cfg) { console.error('Неизвестный экран: ' + slug + '. Доступны: ' + Object.keys(SCREENS).join(', ')); process.exit(2); }
-const view = opt('view', cfg.width <= 640 ? 'mobile' : 'web');
-const width = Number(opt('width', cfg.width));
-const TOL = 1;
+const mapScreens = MAP.screens || {};
+const allScreens = [...new Set([...Object.keys(LEGACY_SCREENS), ...Object.keys(mapScreens)])].sort();
+const rolesFor = (screen) => (MAP.map || []).filter((r) => r.screen === screen);
 
-const SELECTOR = 'button, a, input, select, textarea, h1, h2, h3, h4, .section-label, .meal, .prow, .trip-card, .modal, .overlay, .ready-kv, .stage-ready .kv, .stage-ready .rowitem';
-
-const collect = (page) => page.evaluate((sel) => {
-  const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const vis = (el) => {
-    const r = el.getBoundingClientRect();
-    const cs = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
-  };
-  // k1342: ширина текста по canvas — чтобы отличить «блок тянется родителем» от вёрстки.
-  const measure = (text, cs) => {
-    if (!text) return null;
-    try {
-      const cv = document.createElement('canvas').getContext('2d');
-      cv.font = (cs.fontStyle || 'normal') + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-      return +cv.measureText(text).width.toFixed(2);
-    } catch { return null; }
-  };
-  return [...document.querySelectorAll(sel)].filter(vis).map((el, idx) => {
-    const r = el.getBoundingClientRect();
-    const cs = getComputedStyle(el);
-    return {
-      idx,
-      tag: el.tagName.toLowerCase(),
-      text: norm(el.textContent).slice(0, 60),
-      aria: el.getAttribute('aria-label') || '',
-      ph: el.getAttribute('placeholder') || '',
-      tid: el.getAttribute('data-testid') || '',
-      title: el.getAttribute('title') || '',
-      placeholder: el.getAttribute('placeholder') || '',
-      type: el.getAttribute('type') || '',
-      w: Math.round(r.width), h: Math.round(r.height),
-      radius: cs.borderTopLeftRadius,
-      padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].join(' '),
-      font: cs.fontSize + '/' + cs.fontWeight,
-      ls: cs.letterSpacing,
-      tw: measure(norm(el.textContent), cs),
-      color: cs.color, bg: cs.backgroundColor, border: cs.borderTopColor, bgImage: cs.backgroundImage !== 'none',
-    };
-  });
-}, SELECTOR);
-
-const normColor = (c) => {
-  if (!c) return '';
-  const s = String(c).replace(/\s+/g, '');
-  if (s === 'transparent' || s === 'rgba(0,0,0,0)') return 'transparent';
-  return s;
-};
-const same = (a, b) => normColor(a) === normColor(b);
-const px = (v) => {
-  const n = parseFloat(String(v).replace(',', '.'));
-  return Number.isFinite(n) ? n : null;
-};
-const paddingDiff = (a, b) => {
-  const A = String(a).split(' ').map(px), B = String(b).split(' ').map(px);
-  if (A.length !== B.length || A.some((x) => x == null) || B.some((x) => x == null)) return 0;
-  return Math.max(...A.map((v, i) => Math.abs(v - B[i])));
-};
-const fontDiff = (a, b) => {
-  const [as, aw] = String(a).split('/'), [bs, bw] = String(b).split('/');
-  return Math.abs((px(as) ?? 0) - (px(bs) ?? 0)) + (aw === bw ? 0 : 999);
-};
-
-const key = (e) => (e.tid ? 'tid|' + e.tid : e.tag + '|' + (e.aria || e.ph || e.text || '#'));
-const match = (mock, app) => {
-  const used = new Set();
-  const pairs = [];
-  for (const m of mock) {
-    // 1) точный ключ (tag + aria/placeholder/текст)
-    let hit = app.find((a, i) => !used.has(i) && key(a) === key(m));
-    // 2) тот же aria или тот же placeholder
-    if (!hit) hit = app.find((a, i) => !used.has(i) && a.tag === m.tag
-      && ((m.aria && a.aria === m.aria) || (m.ph && a.ph === m.ph)));
-    // 2b) тот же data-testid (самый надёжный признак одного и того же элемента)
-    if (!hit) hit = app.find((a, i) => !used.has(i) && m.tid && a.tid === m.tid);
-    // 2c) тот же title (иконки-кнопки без текста)
-    if (!hit) hit = app.find((a, i) => !used.has(i) && m.title && a.title === m.title);
-    // 3) префикс текста — минимум 8 символов, иначе односимвольные кнопки склеиваются
-    if (!hit) hit = app.find((a, i) => !used.has(i) && a.tag === m.tag
-      && (a.text.length >= 8 || m.text.length >= 8)
-      && a.text.startsWith(m.text.slice(0, Math.min(m.text.length, 12))));
-    if (hit) { used.add(app.indexOf(hit)); pairs.push([m, hit]); }
-    else pairs.push([m, null]);
+if (flag('list-screens')) {
+  for (const name of allScreens) {
+    const cfg = mapScreens[name] || LEGACY_SCREENS[name] || {};
+    const roles = rolesFor(name).length;
+    const mockExists = cfg.mock ? fs.existsSync(path.join(REPO, 'provisions/design-lab', cfg.mock)) : false;
+    const mode = roles ? 'map' : 'text';
+    console.log(`${name.padEnd(16)} mode=${mode.padEnd(4)} roles=${String(roles).padStart(2)} `
+      + `width=${cfg.width || '?'} mock=${cfg.mock || '—'}${mockExists ? '' : ' (НЕТ ФАЙЛА)'}`);
   }
-  const unmatchedApp = app.filter((_, i) => !used.has(i));
-  return { pairs, unmatchedApp };
+  process.exit(0);
+}
+
+const screenSlug = opt('screen', null);
+const modeOpt = opt('mode', null);
+const maxDiff = Number(opt('max-diff', '0'));
+const overlapArea = opt('overlap-area', null);
+const asJson = flag('json');
+const apiRewriteWanted = !flag('no-proxy-api');
+
+if (screenSlug && !LEGACY_SCREENS[screenSlug] && !mapScreens[screenSlug]) {
+  console.error(`Неизвестный экран: ${screenSlug}. Доступны: ${allScreens.join(', ')}`);
+  process.exit(2);
+}
+
+const viewOf = (width) => (width <= 640 ? 'mobile' : 'web');
+
+/* ------------------------------------------------------------------ сеть */
+
+const httpOk = async (url, ms = 2000) => {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(ms) });
+    return res.ok;
+  } catch { return false; }
 };
+
+/* ---------------------------------------------------------------- прогон */
+
+async function runScreen(browser, slug, opts) {
+  const cfgMap = mapScreens[slug];
+  const cfg = { ...(LEGACY_SCREENS[slug] || {}), ...(cfgMap || {}) };
+  const roles = rolesFor(slug);
+  const mode = modeOpt || (roles.length && cfgMap ? 'map' : 'text');
+  const width = Number(opts.width || cfg.width || 1440);
+  const view = viewOf(width);
+  if (!cfg.mock) return { slug, status: 'no-data', exit: 2, mode, width, view, message: 'экран не описан (нет mock)' };
+  const mockPath = path.join(REPO, 'provisions/design-lab', cfg.mock);
+  if (!fs.existsSync(mockPath)) return { slug, status: 'no-mock', exit: 3, mode, width, view, message: `нет макета ${cfg.mock}` };
+  if (mode === 'map' && !roles.length) return { slug, status: 'no-map', exit: 2, mode, width, view, message: 'нет карты для экрана (используйте --mode text)' };
+
+  const rewriteApi = opts.rewriteApi;
+  const ctx = await openContext(browser, width, rewriteApi);
+  const mockPage = await ctx.newPage();
+  try {
+    await mockPage.goto(pathToFileURL(mockPath).href, { waitUntil: 'load' });
+    await mockPage.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
+    const stage = cfg.stage || null;
+    const stageRes = await applyMockStage(mockPage, stage);
+    if (!stageRes.ok) {
+      return { slug, status: 'no-mock', exit: 3, mode, width, view, message: stageRes.detail };
+    }
+    await mockPage.waitForTimeout(stage ? 250 : 500);
+
+    const mockEntries = mode === 'map'
+      ? await mockPage.evaluate(rolesCollector, { roles, side: 'mock' })
+      : await legacyCollect(mockPage);
+
+    // приложение: авторизованные экраны — общая сессия, анонимные — своя вкладка
+    let page;
+    if (cfg.auth) {
+      page = await sessionPage(browser, opts.session, width, rewriteApi);
+      if (page.error !== undefined) {
+        const detail = page.error ? ` (${page.error})` : '';
+        return { slug, status: 'no-data', exit: 2, mode, width, view, message: `вход не удался${detail}` };
+      }
+    } else {
+      page = await ctx.newPage();
+    }
+
+    let route = cfg.route;
+    if (route.includes(':id')) {
+      if (page.url().indexOf('/trips') < 0) await page.goto(APP + '/trips', { waitUntil: 'domcontentloaded' }).catch(() => {});
+      await page.waitForSelector('a[href*="/trips/"]', { timeout: 10000 }).catch(() => {});
+      await page.waitForTimeout(800);
+      const trip = await firstTripId(page);
+      if (!trip.id) return { slug, status: 'no-data', exit: 2, mode, width, view, message: 'нет похода (ни в DOM /trips, ни в API)' };
+      route = route.replace(':id', trip.id);
+    }
+    await page.goto(APP + route + (route.includes('?') ? '&' : '?') + 'v=' + Date.now(), { waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
+    await waitForStable(page);
+    await page.waitForTimeout(cfg.auth ? 600 : 300);
+
+    if (process.env.DEBUG_PARITY) {
+      const dbg = await page.evaluate(() => ({ href: location.href, htmlLen: document.body.innerHTML.length }));
+      console.error('[debug]', JSON.stringify(dbg));
+    }
+
+    const noiseCfg = (NOISE.screens || {})[slug] || {};
+    if (mode === 'map') {
+      const appEntries = await page.evaluate(rolesCollector, { roles, side: 'app' });
+      const minArea = opts.overlapArea != null ? Number(opts.overlapArea)
+        : Number(cfg.overlapMinArea != null ? cfg.overlapMinArea : 1);
+      const res = compareRecords(roles, mockEntries, appEntries, { tol: TOL, minOverlapArea: minArea });
+      const mapSelectors = roles.map((r) => r.app).filter(Boolean);
+      const rawUncovered = await page.evaluate(uncoveredCollector, { mapSelectors, noiseSelectors: noiseCfg.selectors || [] });
+      const uncovered = rawUncovered.filter((r) => !isNoise(r, noiseCfg.patterns || []));
+      const failed = res.missing > 0 || res.diffCount > opts.maxDiff || res.overlaps.some((o) => o.side === 'app');
+      return {
+        slug, status: failed ? 'diffs' : 'clean', exit: failed ? 1 : 0, mode, width, view,
+        mockCount: mockEntries.length, appCount: appEntries.length, roles: roles.length,
+        matched: roles.length - res.missing, rows: res.rows, overlaps: res.overlaps,
+        uncovered, missing: res.missing, diffCount: res.diffCount,
+      };
+    }
+
+    const appLegacy = await legacyCollect(page);
+    const { pairs, unmatchedApp } = legacyMatch(mockEntries, appLegacy);
+    const rows = legacyRows(pairs, unmatchedApp);
+    const failed = rows.length > opts.maxDiff;
+    return {
+      slug, status: failed ? 'diffs' : 'clean', exit: failed ? 1 : 0, mode, width, view,
+      mockCount: mockEntries.length, appCount: appLegacy.length,
+      matched: pairs.filter(([, a]) => a).length, legacyRows: rows,
+    };
+  } finally {
+    await ctx.close();
+  }
+}
+
+/* -------------------------------------------------------------------- main */
+
+const targets = screenSlug ? [screenSlug]
+  : modeOpt === 'text'
+    ? allScreens.filter((s) => LEGACY_SCREENS[s])
+    : allScreens.filter((s) => mapScreens[s] && rolesFor(s).length);
 
 const browser = await chromium.launch();
+const session = makeSession();
+const results = [];
 try {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' });
-  await ctx.addInitScript(() => { try { navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => { /* ignore */ }); } catch { /* ignore */ } });
-  await ctx.setExtraHTTPHeaders({ 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' });
-  await ctx.route('**/sw.js', r => r.abort());
-  const page = await ctx.newPage();
-  const mockUrl = pathToFileURL(path.resolve('provisions/design-lab', cfg.mock)).href;
-  await page.goto(mockUrl, { waitUntil: 'domcontentloaded' });
-  if (cfg.stage) {
-    await page.evaluate((st) => { const b = document.querySelector('#stages [data-st="' + st + '"]') || document.querySelector('#dock [data-stage="' + st + '"]'); if (b) b.click(); }, cfg.stage);
-    await page.waitForTimeout(250);
-    // trip2.html: переход вперёд открывает #ov-confirm («Утвердить меню/состав?»)
-    await page.evaluate(() => { const dlg = document.querySelector('#ov-confirm'); if (dlg && dlg.classList.contains('is-open')) { const ok = dlg.querySelector('#cf-ok'); if (ok) ok.click(); } });
-    await page.waitForTimeout(350);
-    const expected = { sostav: 'СОСТАВ', ready: 'Итог' }[cfg.stage];
-    if (expected) {
-      const has = await page.evaluate((t) => document.body.textContent.includes(t), expected);
-      if (!has) { console.error('stage "' + cfg.stage + '": нет «' + expected + '» после переключения — сравнивать нельзя'); process.exit(3); }
-    }
+  const proxyOk = await httpOk(APP + '/api/v1/meta');
+  const directOk = await httpOk(API + '/meta');
+  const rewriteApi = apiRewriteWanted && !proxyOk && directOk;
+  const needAuth = targets.some((s) => (mapScreens[s] || LEGACY_SCREENS[s] || {}).auth);
+  if (needAuth && !rewriteApi && !proxyOk && !directOk) {
+    console.error('Нет доступа к API: /api/v1 через ' + APP + ' не отвечает, ' + API + '/meta тоже — '
+      + 'авторизованные экраны не измерить (exit 2). Поднимите бэкенд :8080 или прокси :3000.');
+    process.exit(2);
   }
-  await page.waitForTimeout(600);
-  const mock = await collect(page);
-
-  await page.goto(APP + '/login', { waitUntil: 'domcontentloaded' });
-  if (cfg.auth) {
-    const email = process.env.REVIEW_EMAIL || 'review@provision.app';
-    const password = process.env.REVIEW_PASSWORD || 'review12345';
-    if (cfg.route !== '/login') {
-      await page.fill('#login-email', email);
-      await page.fill('#login-password', password);
-      await page.getByRole('button', { name: 'Войти' }).click();
-      await page.waitForURL(/\/trips/, { timeout: 15000 }).catch(() => { /* ignore */ });
-      await page.evaluate(async () => { try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch { /* ignore */ } });
-      await page.reload({ waitUntil: 'networkidle' });
-    }
+  if (!asJson) {
+    console.log(`стенд: приложение ${APP}; API ${rewriteApi ? 'напрямую ' + API + ' (dev-прокси не отвечает)' : API}`);
   }
-  let route = cfg.route;
-  if (route.includes(':id')) {
-    const tripId = await page.evaluate(async (api) => {
-      const token = await new Promise((res) => {
-        const r = indexedDB.open('ProvisionDB');
-        r.onsuccess = () => {
-          const g = r.result.transaction('auth', 'readonly').objectStore('auth').get('tokens');
-          g.onsuccess = () => res(g.result ? g.result.accessToken : null);
-        };
-        r.onerror = () => res(null);
-      });
-      if (!token) return null;
-      const res = await fetch(api + '/trips', { headers: { Authorization: 'Bearer ' + token } });
-      const list = res.ok ? await res.json() : [];
-      return Array.isArray(list) && list.length ? String(list[0].id) : null;
-    }, API);
-    if (!tripId) { console.error('Нет похода для ' + slug); process.exit(2); }
-    route = route.replace(':id', tripId);
+  for (const slug of targets) {
+    const r = await runScreen(browser, slug, { maxDiff, rewriteApi, overlapArea, session, width: opt('width', null) });
+    results.push(r);
+    if (!asJson) printReport(r);
   }
-  await page.goto(APP + route + (route.includes('?') ? '&' : '?') + 'v=' + Date.now(), { waitUntil: 'networkidle' });
-  await page.reload({ waitUntil: 'networkidle' });
-  await page.waitForTimeout(1800);
-  const app = await collect(page);
-  if (process.env.DEBUG_PARITY) {
-    const dbg = await page.evaluate(() => ({
-      href: location.href,
-      htmlLen: document.body.innerHTML.length,
-      rows: document.querySelectorAll('.ptable-row').length,
-      pages: 1,
-      buttons: [...document.querySelectorAll('button')].slice(0, 5).map(b => b.textContent.trim().slice(0, 24)),
-      pager: !!document.querySelector('[data-testid="products-pager"]'),
-    }));
-    console.error('[debug] contexts:', browser.contexts().length, 'pages:', browser.contexts().reduce((n, c) => n + c.pages().length, 0));
-    console.error('[debug] app:', JSON.stringify(dbg));
-  }
-
-  const { pairs, unmatchedApp } = match(mock, app);
-  const rows = [];
-  for (const [m, a] of pairs) {
-    if (!a) { rows.push({ el: key(m), mock: `${m.w}x${m.h} ${m.font}`, app: '—', diff: 'НЕТ В ПРИЛОЖЕНИИ' }); continue; }
-    const diffs = [];
-    // font-metric: тот же текст/шрифт/размер/вес/трекинг, ширина разошлась ≤2px —
-    // это метрика рендера шрифта, а не вёрстка (h1 «Блюда» 131 vs 132.5).
-    const sameFont = m.font === a.font && (m.ls || 'normal') === (a.ls || 'normal');
-    const wDiff = Math.abs(m.w - a.w);
-    // text-block: одинаковый текст и canvas-метрика (±0.5px), а блок шире — ширину тянет
-    // соседний текст (head-sub), это данные, а не вёрстка.
-    const sameText = m.tw != null && a.tw != null && Math.abs(m.tw - a.tw) <= 0.5;
-    if (wDiff > TOL && !(sameFont && wDiff <= 2) && !(sameFont && sameText)) diffs.push(`w ${m.w}→${a.w}`);
-    if (Math.abs(m.h - a.h) > TOL) diffs.push(`h ${m.h}→${a.h}`);
-    if (px(m.radius) != null && px(a.radius) != null && Math.abs(px(m.radius) - px(a.radius)) > TOL) diffs.push(`r ${m.radius}→${a.radius}`);
-    if (paddingDiff(m.padding, a.padding) > TOL) diffs.push(`pad ${m.padding}→${a.padding}`);
-    if (fontDiff(m.font, a.font) > TOL) diffs.push(`font ${m.font}→${a.font}`);
-    if (!same(m.color, a.color)) diffs.push(`color ${m.color}→${a.color}`);
-    // Градиент (background-image) в computed даёт rgba(0,0,0,0) — сравниваем только заливки.
-    if (!m.bgImage && !a.bgImage && !same(m.bg, a.bg)) diffs.push(`bg ${m.bg}→${a.bg}`);
-    if (!same(m.border, a.border)) diffs.push(`border ${m.border}→${a.border}`);
-    if ((m.placeholder || a.placeholder) && m.placeholder !== a.placeholder) diffs.push(`placeholder «${m.placeholder}»→«${a.placeholder}»`);
-    if (['input','select','textarea'].includes(m.tag) && (m.type || a.type) && m.type !== a.type) diffs.push(`type ${m.type}→${a.type}`);
-    if (diffs.length) rows.push({ el: key(m), mock: `${m.w}x${m.h} ${m.font} pad ${m.padding}`, app: `${a.w}x${a.h} ${a.font} pad ${a.padding}`, diff: diffs.join('; ') });
-  }
-  for (const a of unmatchedApp) rows.push({ el: key(a), mock: '—', app: `${a.w}x${a.h}`, diff: 'ЛИШНЕЕ В ПРИЛОЖЕНИИ' });
-
-  console.log(`\n=== ${slug} (${view}, ${width}px) ===`);
-  console.log(`элементов: макет ${mock.length}, приложение ${app.length}, сопоставлено ${pairs.filter(([, a]) => a).length}`);
-  if (rows.length) {
-    console.log('элемент | шаблон | приложение | diff');
-    for (const r of rows.slice(0, 120)) console.log(`${r.el} | ${r.mock} | ${r.app} | ${r.diff}`);
-    if (rows.length > 120) console.log(`… ещё ${rows.length - 120}`);
-  }
-  console.log(`\nрасхождений: ${rows.length}`);
-  await ctx.close();
-  process.exit(rows.length ? 1 : 0);
 } finally {
+  if (session.ctx) await session.ctx.close().catch(() => {});
   await browser.close();
 }
+
+const exit = results.some((r) => r.exit === 3) ? 3
+  : results.some((r) => r.exit === 2) ? 2
+    : results.some((r) => r.exit === 1) ? 1 : 0;
+
+if (asJson) {
+  console.log(buildJsonReport(results, { app: APP, api: API, exit, mode: opt('mode', 'auto') }));
+} else if (targets.length > 1) {
+  printSummary(results, exit);
+}
+process.exit(exit);

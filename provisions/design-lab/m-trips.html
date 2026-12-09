@@ -87,7 +87,7 @@ function render(){
  $("list").innerHTML=list.length?list.map(function(t,i){
   var stKey=tripStatus(t);
   return "<a class='card' href='trip2.html'><div class='card-h'><div><div class='card-title'>"+t.n+"</div><div class='card-sub'>"+t.d+"</div></div>"+statusBadge(stKey)+"</div>"+
-   "<div class='row' style='flex-direction:column;align-items:stretch;gap:8px'><div style='display:flex;justify-content:space-between;gap:10px'><span class='row-meta'>"+t.days+" дней · "+t.meals+" блюд</span><span class='row-val'>"+(t.sum?(t.prog===100?"":"≈ ")+t.sum+" ₽":"—")+"</span></div>"+
+   "<div class='row' style='flex-direction:column;align-items:stretch;gap:8px'><div style='display:flex;justify-content:space-between;gap:10px'><span class='row-meta'>"+t.days+" "+(t.days%10===1&&t.days%100!==11?"день":t.days%10>=2&&t.days%10<=4&&(t.days%100<10||t.days%100>=20)?"дня":"дней")+" · "+t.meals+" блюд</span><span class='row-val'>"+(t.sum?(t.prog===100?"":"≈ ")+t.sum+" ₽":"—")+"</span></div>"+
    (t.meals?"<div class='bar' style='height:6px;border-radius:99px;background:var(--bg-3);overflow:hidden'><span style='display:block;height:100%;width:"+t.prog+"%;background:var(--accent)'></span></div><div class='row-meta'>куплено "+Math.round(t.prog)+"%</div>":"<div class='row-meta'>меню не собрано</div>")+"</div></a>";
  }).join(""):"<div class='empty'>Походов нет. Создайте первый — кнопка «＋».</div>";
 }

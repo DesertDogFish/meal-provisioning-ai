@@ -1,0 +1,50 @@
+{
+  "$comment": "k1317: явный список шума данных гейта паритета. selectors — селекторы/контейнеры, которые не считаются «непокрытым картой» (сайдбар — k1301, служебные обвесы строк). Демо-данные отсекаются структурой: строки/карточки ловятся своими контейнерами, а не перечислением названий. patterns — регулярки по тексту/классу/тест-иду записи; держим пустыми, пока хватает структуры. Всё, чего нет ни в карте, ни здесь, печатается блоком «непокрытое картой», но НЕ роняет гейт.",
+  "version": 2,
+  "screens": {
+    "login": { "selectors": [], "patterns": [] },
+    "m-login": { "selectors": [], "patterns": [] },
+    "trips": {
+      "selectors": [
+        ".app-drawer", ".side-brand", ".side-item", ".side-sub", ".side-sec", ".side-group", ".side-foot",
+        "[data-testid=side-trips]", ".cards .trip-card", ".head-actions"
+      ],
+      "patterns": []
+    },
+    "m-trips": {
+      "selectors": [
+        ".app-drawer", ".side-brand", ".side-item", ".side-sub", ".side-sec", ".side-group", ".side-foot",
+        ".view .card", ".topbar", ".searchbar"
+      ],
+      "patterns": []
+    },
+    "trip-menu": {
+      "selectors": [
+        ".app-drawer", ".side-brand", ".side-item", ".side-sub", ".side-sec", ".side-group", ".side-foot",
+        ".days", ".day", ".day-ctrl", ".day-foot-acts"
+      ],
+      "patterns": []
+    },
+    "trip-checks": {
+      "selectors": [
+        ".app-drawer", ".side-brand", ".side-item", ".side-sub", ".side-sec", ".side-group", ".side-foot",
+        ".checks-list", ".prow", ".grp", ".checks-grand"
+      ],
+      "patterns": []
+    },
+    "products": {
+      "selectors": [
+        ".app-drawer", ".side-brand", ".side-item", ".side-sub", ".side-sec", ".side-group", ".side-foot",
+        ".ptable", ".ptable-row", ".ptable-acts", "[data-testid=products-pager]", "[data-testid=products-toolbar]"
+      ],
+      "patterns": []
+    },
+    "settings": {
+      "selectors": [
+        ".app-drawer", ".side-brand", ".side-item", ".side-sub", ".side-sec", ".side-group", ".side-foot",
+        ".settings-inline", ".set-grid", ".settings-panel"
+      ],
+      "patterns": []
+    }
+  }
+}

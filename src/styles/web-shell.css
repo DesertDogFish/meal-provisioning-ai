@@ -428,7 +428,7 @@
 @media (min-width: 1024px) {
   /* Шапка страницы: h1 26 + sub 14, действия 44 (trips-web .page-head). */
   .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-  .page-head h1 { margin: 0; font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.15; }
+  .page-head h1 { margin: 0; font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; }
   .head-sub { margin-top: 4px; font-size: 13px; color: var(--text-2); }
   .head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
@@ -483,11 +483,13 @@
 .trip-stages button[aria-selected="true"] { background: var(--bg-1); color: var(--text-1); box-shadow: var(--shadow-1); }
 /* k1175: меню похода 1:1 с trip-web.html */
 .days { display: flex; flex-direction: column; }
-.day { display: flex; flex-direction: column; }
-.day-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 4px 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
-.day-label-right { font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-2); }
+/* k1551: .day pad-top 24 и шапка дня без внутренних отступов — как trip-web.html
+   (.day{padding-top:24px}, .day-label{padding:0 16px;margin:0 0 10px}). */
+.day { display: flex; flex-direction: column; padding: 24px 0 0; }
+.day-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 16px; margin: 0 0 10px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+.day-label-right { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-2); }
 .day-panel { padding: 0; border-radius: 16px; overflow: hidden; }
-.day-panel .meal { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto 44px; gap: 12px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); cursor: pointer; }
+.day-panel .meal { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto 44px; gap: 12px; align-items: center; min-height: 56px; padding: 6px 16px; border-top: 1px solid var(--line); cursor: pointer; }
 .day-panel .meal:first-of-type { border-top: 0; }
 .day-panel .meal:hover { background: var(--bg-2); }
 .day-panel .meal-type { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); background: none; padding: 0; border: 0; }
@@ -496,8 +498,11 @@
 .day-panel .meal-del { width: 44px; height: 44px; min-width: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--text-3); cursor: pointer; opacity: .5; }
 .day-panel .meal-del:hover { opacity: 1; color: var(--danger); background: var(--danger-soft); }
 .day-panel .empty { color: var(--text-3); font-size: 13px; }
-.day-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+/* k1551: подвал дня 57 (trip-web.html: .day-panel .day-foot pad 10/16/14, степпер 32). */
+.day-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.day-panel .day-foot { padding: 10px 16px 14px; }
 .day-ctrl { display: flex; align-items: center; gap: 4px; padding: 2px; background: var(--bg-3); border: 1px solid var(--line); border-radius: 999px; }
+.day-panel .day-ctrl { height: 32px; }
 .day-ctrl button { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--text-1); font-size: 16px; font-weight: 600; font-family: inherit; cursor: pointer; }
 .day-ctrl button:hover { background: var(--bg-1); color: var(--accent); }
 .day-ctrl span { min-width: 52px; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
@@ -660,9 +665,11 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 [data-testid="trip-checks"] .search-wrap svg { position: absolute; left: 14px; color: var(--text-3); pointer-events: none; }
 [data-testid="trip-checks"] .search { width: 100%; height: 44px; padding: 0 14px 0 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1); color: var(--text-1); font: 400 14px/1.2 var(--font-body); outline: none; }
 [data-testid="trip-checks"] .section-label { padding: 0 0 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
-[data-testid="trip-checks"] .panel { background: var(--bg-1); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-[data-testid="trip-checks"] .panel-head { padding: 12px 16px; border-bottom: 1px solid var(--line); }
-[data-testid="trip-checks"] .panel-sub { font-size: 12px; color: var(--text-2); line-height: 1.45; }
+[data-testid="trip-checks"] .panel { background: var(--bg-1); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+/* k1551: шапка панели 45 и фон --bg-2 — как trip-web.html (.panel-head 12/16 + .panel-sub
+   margin-top 2px/line-height 1.5; скругление верхних углов 15 от web-app.css). */
+[data-testid="trip-checks"] .panel-head { padding: 12px 16px; background: var(--bg-2); border-bottom: 1px solid var(--line); border-radius: 15px 15px 0 0; }
+[data-testid="trip-checks"] .panel-sub { font-size: 12px; color: var(--text-2); line-height: 1.5; margin-top: 2px; }
 [data-testid="trip-checks"] .hint { padding: 10px 16px; background: var(--bg-2); border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--text-2); line-height: 1.45; }
 [data-testid="trip-checks"] .grp { display: flex; align-items: center; justify-content: space-between; padding: 9px 16px; background: var(--bg-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
 [data-testid="trip-checks"] .grp-cnt { padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-2); font-size: 12px; }
@@ -690,7 +697,9 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 [data-testid="trip-checks"] .num { height: 40px; border-radius: 10px; }
 [data-testid="trip-checks"] .num input { width: 66px; height: 36px; border-radius: 0; font-size: 14px; }
 [data-testid="trip-checks"] .num input { height: 36px !important; min-height: 0 !important; border-radius: 0 !important; }
-[data-testid="trip-checks"] .num { --r-input: 0px; } [data-testid="trip-checks"] .prow { border-color: color-mix(in srgb, var(--wave-400) 14%, transparent); }
+[data-testid="trip-checks"] .num { --r-input: 0px; }
+/* k1551: оттенок строк = --line как в trip-web.html (было color-mix от --wave-400). */
+[data-testid="trip-checks"] .prow { border-color: var(--line); }
 
 [data-testid="trip-itog"] .subtabs { display: flex; gap: 2px; padding: 4px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px; width: fit-content; margin: 0 0 16px; flex-wrap: wrap; }
 [data-testid="trip-itog"] .subtabs button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font: 600 14px/1 var(--font-body); cursor: pointer; }

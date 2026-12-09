@@ -80,7 +80,10 @@
 .row-val { font-size: 14px; color: var(--text-2); white-space: nowrap; }
 
 .side-item { min-height: 53px; }
-.page-head h1 { line-height: 1.5; letter-spacing: .05em; }
+/* k1551: интерлиньяж веб-шапки (макет web-app.css: .page-head h1 line-height 1.5);
+   letter-spacing сюда НЕ пишем — он приходит из веб-стилей (.page-head h1,
+   web-shell.css) и для мобильной шапки не нужен. */
+.page-head h1 { line-height: 1.5; }
 @media (max-width: 767px) {
   .topbar .icon-btn { width: 36px; height: 36px; min-width: 36px; border-radius: 11px; padding: 0; display: grid; place-items: center; border: 1px solid var(--accent); background: var(--accent-quiet); color: var(--accent); }
   .seg button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; font-size: 14px; }
@@ -88,14 +91,13 @@
 }
 @media (max-width: 767px) { .seg { width: 100%; } }
 
-[data-testid="page-head"] h1 { letter-spacing: .07em; }
+/* k1551: оболочка телефона — как kit.css макета (ширина 390, рамки 1px по бокам,
+   без отрицательных полей: они выносили .topbar за вьюпорт 390 → 422). */
+.phone { margin: 0 auto; background: var(--bg-0); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 @media (max-width: 767px) {
-  .phone { margin: -16px; background: var(--bg-0); }
   .topbar .icon-btn { padding: 1px 6px; }
+  .topbar h1 { width: 322px; flex: 0 0 322px; }
 }
-
-[data-testid="page-head"] h1 { width: 309px; }
-@media (max-width: 767px) { .topbar h1 { width: 322px; flex: 0 0 322px; } }
 
 .side-brand { display: flex; align-items: center; gap: 9px; padding: 2px 4px 6px; text-decoration: none; color: var(--text-1); }
 .side-brand b { display: block; font-family: var(--font-display); font-size: 15px; font-weight: 700; }

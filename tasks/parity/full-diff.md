@@ -172,3 +172,31 @@ Dev-сервер :5173 поднимал сам и погасил после пр
 2. Для trip-menu/m-trips ограничить выборку областью макета (панель/карточки), чтобы
    убрать шум демо-данных, и только потом включать в обязательный гейт.
 3. Добавить `--max-diff N` для поэтапного включения экранов.
+
+## 09.12.2026 — гейт v2 (k1317): селекторная карта вместо эвристики по тексту
+
+Что изменилось (подробности и числа — `tasks/parity/gate-v2.md`):
+- режим `--mode map` (по умолчанию, если для экрана есть карта): пары
+  `{screen, role, mock, app}` из `scripts/parity/selector-map.json` (8 экранов, 151 роль),
+  отсутствующий элемент карты — FAIL (exit 1), а не строка в таблице;
+- `--mode text` — прежняя эвристика целиком (регресс-страховка для экранов без карты);
+- шум данных — только явный `scripts/parity/noise.json`, остальное печатается блоком
+  «непокрытое картой» (не FAIL);
+- проверяются фоны/вуали (`bgImage`, `opacity`), `max-width` и ширина контентной колонки,
+  наложения bounding-box внутри `overlapGroup`, формат чисел/дат по обеим сторонам;
+- `--json`, `--list-screens`, `--max-diff N`, exit-коды 0/1/2/3; один вход на весь прогон
+  (бэкенд ограничивает попытки логина → 429), `/api` через dev-прокси при отказе
+  автоматически уходит напрямую на :8080;
+- самотесты чистых функций: `node --test "scripts/parity/lib/*.test.mjs"` (20/20).
+
+Структура (R8: `full-diff.mjs` — 256 строк, только CLI/`runScreen`/main):
+
+| Файл | Что внутри |
+|---|---|
+| `scripts/parity/full-diff.mjs` | CLI, `runScreen`, main, exit-коды |
+| `scripts/parity/lib/parity.mjs` | чистые функции: цвета/градиенты, box/font/pad, форматы, наложения, `compareRecords` (281) |
+| `scripts/parity/lib/collectors.mjs` | браузерные сборщики: `rolesCollector`, `uncoveredCollector`, `legacyCollect` |
+| `scripts/parity/lib/legacy.mjs` | прежний текст-матчер (`legacyMatch`/`legacyRows`) |
+| `scripts/parity/lib/session.mjs` | контекст, вход, id похода, стадии макета, ожидание устойчивого DOM |
+| `scripts/parity/lib/report.mjs` | таблица экрана, итог, `--json` |
+| `scripts/parity/noise.json` | шум данных — только структурой (контейнеры строк/карточек), без названий демо-походов |

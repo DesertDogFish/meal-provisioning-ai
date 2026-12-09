@@ -39,6 +39,9 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
   const navigate = useNavigate();
   const setActiveTab = d.setActiveTab;
   const [sostavQuery, setSostavQuery] = useState('');
+  // k1551: realPeople — среднее по дням с переопределениями (может быть дробным,
+  // напр. 40/7); в подписи шапки печатаем целое, иначе «5.714285714285714 человек».
+  const people = Math.round(view.realPeople);
   return (
     <div className="space-y-4 md:space-y-6 stage-page">
       {/* design-п.5 «стекло поверх арта» (tasks/design-atmosphere-art.md):
@@ -55,7 +58,7 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
               <h1>{trip.name}</h1>
               <div className="head-sub">
                 {formatDateRange(trip.startDate, trip.endDate)}
-                {' · '}{view.realPeople} {pluralize(view.realPeople, ['человек', 'человека', 'человек'])} · {(trip.days?.length ?? 0)} {pluralize(trip.days?.length ?? 0, ['день', 'дня', 'дней'])} ·{' '}
+                {' · '}{people} {pluralize(people, ['человек', 'человека', 'человек'])} · {(trip.days?.length ?? 0)} {pluralize(trip.days?.length ?? 0, ['день', 'дня', 'дней'])} ·{' '}
                 {(trip.days ?? []).reduce((a, dd) => a + (dd.meals?.length ?? 0), 0)} {pluralize((trip.days ?? []).reduce((a, dd) => a + (dd.meals?.length ?? 0), 0), ['блюдо', 'блюда', 'блюд'])}
               </div>
             </div>
