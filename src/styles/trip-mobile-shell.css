@@ -347,3 +347,149 @@ body:has([data-testid="m-trips-head"]) .trip-modal .modal-foot {
     background: var(--accent-quiet);
   }
 }
+
+/* ============================================================
+   Шаг 5 tasks/mobile-trip-parity.md: мобильный «Состав» по trip2.html.
+   Строка 57px: нативный чекбокс .cb 24×24 слева, имя + короткая мета,
+   количество прижато к ПРАВОМУ краю той же строки (без вертикального
+   стека). Кнопка .amt-btn раскрывает инпут .qty-input и кнопку единицы,
+   коммит на blur. Только ≤767px и только страница похода; десктоп,
+   safe-area-inset-left/right и новые анимации не трогаем.
+   ============================================================ */
+@media (max-width: 767px) {
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 57px;
+    min-height: 57px;
+    padding: 0 16px;
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row:first-of-type {
+    border-top: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row:hover {
+    background: var(--bg-2);
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row.off {
+    background: color-mix(in srgb, var(--danger) 7%, transparent);
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row.off .prow-name {
+    text-decoration: line-through;
+    color: var(--text-3);
+  }
+
+  /* Чекбокс ровно как в магазине: нативный input .cb 24×24, акцент --accent. */
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .cb {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    margin: 0;
+    flex: 0 0 auto;
+    accent-color: var(--accent);
+  }
+
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .prow-body {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .prow-name {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--text-1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .prow-meta {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.25;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Количество — на одной линии с именем, справа; вне редактирования его
+     показывает текстовая кнопка, капсула с инпутом скрыта до клика. */
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .num {
+    margin-left: auto;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    height: 40px;
+    min-height: 40px;
+    max-width: 58%;
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .num .amt-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 56px;
+    min-height: 32px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px dashed transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font: 600 13px/1 var(--font-body);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .num .amt-btn:hover {
+    border-color: var(--line-strong);
+    color: var(--text-1);
+    background: var(--bg-2);
+  }
+
+  /* Инпут доступен для ввода только пока editing=true (readOnly снят);
+     в остальное время капсула скрыта, и видна текстовая кнопка .amt-btn. */
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .num .qty-input {
+    width: 62px;
+    height: 34px;
+    padding: 0 10px;
+    border: 0;
+    background: transparent;
+    color: var(--text-1);
+    text-align: right;
+    font: 600 14px/1 var(--font-body);
+    outline: none;
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .num .qty-inline {
+    display: inline-flex;
+    align-items: stretch;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--bg-2);
+    overflow: hidden;
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .num .qty-inline.qty-inline--hidden {
+    display: none;
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .num .qty-unit-btn {
+    min-width: 44px;
+    min-height: 40px;
+    padding: 0 8px;
+    border: 0;
+    border-left: 1px solid var(--line-strong);
+    background: var(--bg-3);
+    color: var(--text-1);
+    font: 700 12.5px/1 var(--font-body);
+    cursor: pointer;
+  }
+  body:has([data-trip-shell="mobile"]) .m-sostav .sostav-row .num .qty-unit-btn:hover {
+    color: var(--accent);
+  }
+}

@@ -1,4 +1,6 @@
-import { formatAmount } from '../../utils/calculations';
+import { useState } from 'react';
+
+import { unitShortLabel } from '../../utils/format';
 
 export interface SostavRowModel {
   ingredientId: string;
@@ -11,23 +13,54 @@ export interface SostavRowModel {
   onToggle: () => void;
 }
 
-/** k1225: строка мобильного «Состава» (trip2 .prow 57, 44/1fr/auto). */
+const UNIT_SWITCH: Record<string, string> = {
+  кг: 'г', г: 'кг', л: 'мл', мл: 'л', шт: 'уп', уп: 'шт',
+};
+
+/** k1225: строка мобильного «Состава» (trip2 .sostav-row 57, cb 24 / 1fr / qty). */
 export default function TripSostavRow({ row, qtyText, onToggle }: { row: SostavRowModel; qtyText: string; onToggle: () => void }) {
-  const amount = formatAmount(row.needed, row.unit);
-  const unit = amount.replace(/^[\d\s,.]+/, '');
+  // TODO: связать с объёмом закупки — отдельная задача
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(qtyText.replace('.', ','));
+  const [display, setDisplay] = useState(qtyText.replace('.', ','));
+  const [unit, setUnit] = useState(unitShortLabel(row.unit));
+
+  const commit = () => {
+    setDisplay(draft.trim() || display);
+    setEditing(false);
+  };
+
   return (
-    <div className={'prow' + (row.excluded ? ' off' : '')} data-testid="sostav-row">
-      <label className="chk-hit">
-        <input className="chk" type="checkbox" checked={row.excluded} onChange={onToggle}
-               aria-label={`Исключить: ${row.name}`} />
-      </label>
+    <div className={'prow sostav-row' + (row.excluded ? ' off' : '')} data-testid="sostav-row">
+      <input className="cb" type="checkbox" checked={row.excluded} onChange={onToggle}
+             aria-label={`Исключить: ${row.name}`} />
       <div className="prow-body">
         <div className="prow-name">{row.name}</div>
         <div className="prow-meta">{row.category.toLowerCase()} · {row.manual ? 'добавлено вручную' : 'из рецептов'}</div>
       </div>
       <span className="num">
-        <input value={qtyText} readOnly aria-label={`Количество: ${row.name}`} />
-        <span className="unit">{unit}</span>
+        <span className={'qty-inline' + (editing ? '' : ' qty-inline--hidden')}>
+          <input className="qty-input" value={editing ? draft : display} readOnly={!editing}
+                 inputMode="decimal" aria-label={`Количество: ${row.name}`}
+                 onChange={(e) => setDraft(e.target.value)} onBlur={commit} />
+          {editing && (
+            <button type="button" className="qty-unit-btn" aria-label="Единица измерения"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setDisplay(draft.trim() || display);
+                      setUnit(prev => UNIT_SWITCH[prev] ?? prev);
+                      setEditing(false);
+                    }}>
+              {unit}
+            </button>
+          )}
+        </span>
+        {!editing && (
+          <button type="button" className="amt-btn" aria-label={`Изменить количество: ${row.name}`}
+                  onClick={() => { setDraft(display); setEditing(true); }}>
+            {display} {unit}
+          </button>
+        )}
       </span>
     </div>
   );
