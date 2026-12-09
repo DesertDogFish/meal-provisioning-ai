@@ -15,7 +15,6 @@ import TripChecksMobile from '../../components/mobile/TripChecksMobile';
 import TripItogMobile from '../../components/mobile/TripItogMobile';
 import StageTabBar, { type StageId } from '../../components/StageTabBar';
 import TripItogWeb from '../../components/TripItogWeb';
-import { StageNextCta } from '../../components/StageNextCta';
 import { KebabMenu } from '../../components/KebabMenu';
 import ManualItemsListModal from '../../components/ManualItemsListModal';
 import { Button } from '../../components/Button';
@@ -334,16 +333,8 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
         />
       )}
-      {/* navigation-п.2: явный CTA «Далее» в конце каждого этапа — следующий шаг
-          одним кликом; на незаполненном этапе — подсказка, чего не хватает */}
-      {isMobile && <div className="stage-next-wrap">
-        {/* redesign п.4: CTA ① до утверждения — кнопка «Утвердить меню» (мутация);
-            B3: на этапе ③ — «Подтвердить закупку» отдельно от меню */}
-      <StageNextCta tripId={String(trip.id)} stage={stage} done={done} onStage={setActiveTab}
-                      onApproveMenu={d.approveMenu}
-                      onApproveShopping={d.approveShopping}
-                      shoppingApproved={trip.shoppingApproved === true} />
-      </div>}
+      {/* Pixel-parity: в мобильном макете trip2.html нет CTA «Утвердить меню»/
+          «Подтвердить закупку» — кнопка удалена; навигация только через stage-bar. */}
       {manualListOpen && (
         <ManualItemsListModal
           items={d.manualItems}
