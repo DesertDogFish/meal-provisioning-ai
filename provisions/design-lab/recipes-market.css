@@ -11,6 +11,10 @@ body[data-rm-view="mobile"] .rm-page{max-width:none;margin-top:8px}
 body[data-rm-view="mobile"] .rm-head{display:none}
 .rm-sub{font-size:12.5px;color:var(--text-3);margin-top:4px}
 .rm-headlink{font-size:13px;color:var(--text-2);text-decoration:none;border-bottom:1px solid var(--line-strong);padding-bottom:2px}
+.rm-head-side{display:flex;align-items:center;gap:10px}
+.rm-head-side .btn-primary{margin-left:10px}
+.rm-list-link{font-size:11px;color:var(--text-3);text-decoration:none;border-bottom:1px solid var(--line-strong);padding-bottom:2px}
+.rm-list-link:hover{color:var(--text-1)}
 .rm-headlink:hover{color:var(--text-1)}
 
 /* Переключатель концепций — инструмент ревью, в продукт не идёт. */
@@ -37,7 +41,7 @@ body[data-rm-view="mobile"] .rm-tiles{grid-template-columns:repeat(2,minmax(0,1f
 .rm-cat{display:flex;flex-direction:column;gap:10px;min-height:150px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--bg-1);color:var(--text-1);font-family:inherit;text-align:left;cursor:pointer}
 .rm-cat:hover{border-color:var(--line-strong);background:var(--bg-2)}
 .rm-cat:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
-.rm-cat-art{flex:1;min-height:74px;display:grid;place-items:center;border-radius:12px;background:var(--cat-soft);color:var(--cat)}
+.rm-cat-art{flex:1;min-height:74px;display:grid;place-items:center;border-radius:12px;background:color-mix(in srgb,var(--cat) 13%,var(--bg-1));color:var(--cat)}
 .rm-cat-art svg{width:62px;height:52px;opacity:.9}
 .rm-cat-name{font-size:14.5px;font-weight:600;line-height:1.3}
 .rm-cat-meta{font-size:12px;color:var(--text-3);margin-top:2px}
@@ -70,7 +74,7 @@ body[data-rm-view="mobile"] .rm-rail::-webkit-scrollbar{display:none}
 body[data-rm-view="mobile"] .rm-grid{grid-template-columns:1fr;gap:10px}
 .rm-dish{position:relative;display:flex;gap:12px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--bg-1)}
 .rm-dish.is-selected{border-color:color-mix(in srgb,var(--accent) 38%,var(--line));background:var(--accent-quiet)}
-.rm-dish-art{flex:0 0 74px;width:74px;height:74px;border-radius:12px;display:grid;place-items:center;background:var(--cat-soft);color:var(--cat)}
+.rm-dish-art{flex:0 0 74px;width:74px;height:74px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--cat) 13%,var(--bg-1));color:var(--cat)}
 .rm-dish-art svg{width:52px;height:46px}
 .rm-dish[data-cat="kashi"]{--cat:var(--warning);--cat-soft:var(--warning-soft)}
 .rm-dish[data-cat="soups"]{--cat:var(--success);--cat-soft:var(--success-soft)}
@@ -86,11 +90,29 @@ body[data-rm-view="mobile"] .rm-grid{grid-template-columns:1fr;gap:10px}
 .rm-dish-act{min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-2);color:var(--text-2);font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .rm-dish-act:hover{border-color:var(--line-strong);color:var(--text-1)}
 .rm-dish-act.is-picked{background:var(--accent-quiet);border-color:transparent;color:var(--accent)}
+.rm-dish-icon{flex:0 0 34px;width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;background:var(--bg-2);color:var(--text-3);cursor:pointer}
+.rm-dish-icon:hover{color:var(--text-1);background:var(--bg-3)}
+.rm-dish-icon.is-danger{position:absolute;right:8px;bottom:12px;z-index:1;width:34px;height:34px;flex:0 0 34px;border:0;background:transparent;color:var(--text-3)}
+body[data-rm-concept="tiles"] .rm-dish-icon.is-danger{bottom:16px}
+body[data-rm-concept="list"] .rm-dish-icon.is-danger{bottom:10px}
+.rm-dish-icon.is-danger:hover{color:var(--danger);background:var(--danger-soft)}
+body[data-rm-view] .rm-dish{padding-right:50px}
+body[data-rm-view="mobile"] .rm-dish-icon.is-danger{width:36px;height:36px;flex-basis:36px}
+.rm-danger{min-height:40px;padding:0 14px;border:1px solid var(--danger-soft);border-radius:10px;background:var(--danger-soft);color:var(--danger);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+body[data-rm-view="mobile"] .rm-dish-icon{flex-basis:44px;width:44px;height:44px}
 /* В режиме плиток карточки блюд крупные — под будущие фотографии. Рейка остаётся плотной. */
 body[data-rm-concept="tiles"] .rm-dish{min-height:190px;padding:16px;gap:16px}
 body[data-rm-concept="tiles"] .rm-dish-art{flex:0 0 150px;width:150px;height:150px}
 body[data-rm-concept="tiles"] .rm-dish-art svg{width:104px;height:88px}
 body[data-rm-concept="tiles"] .rm-dish-name{font-size:16px}
+
+/* Список — то же содержимое, но плотными строками внутри маркет-страницы. */
+body[data-rm-concept="list"] .rm-grid{grid-template-columns:1fr;gap:8px}
+body[data-rm-concept="list"] .rm-dish{min-height:0;padding:10px 12px;gap:10px}
+body[data-rm-concept="list"] .rm-dish-art{flex:0 0 48px;width:48px;height:48px}
+body[data-rm-concept="list"] .rm-dish-art svg{width:36px;height:30px}
+body[data-rm-concept="list"] .rm-dish-name{font-size:14px}
+body[data-rm-concept="list"] .rm-dish-acts{margin-top:6px}
 body[data-rm-concept="tiles"] .rm-dish-meta{font-size:13px}
 body[data-rm-concept="tiles"] .rm-dish-acts{margin-top:auto}
 body[data-rm-view="mobile"][data-rm-concept="tiles"] .rm-dish{flex-direction:column;min-height:0}

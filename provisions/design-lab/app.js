@@ -1,6 +1,7 @@
 /* Общие поведения всех макетов: очистка поиска, кнопка «наверх», сетевой статус, загрузка. */
 (function () {
   var isPrint = /print-web\.html$/.test(location.pathname);
+  if (document.querySelector('.phone')) document.body.classList.add('has-phone');
 
   /* ---------- очистка поиска ---------- */
   function ensureClear(input) {

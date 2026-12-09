@@ -3,7 +3,7 @@
 body{margin:0;background:var(--bg-0);color:var(--text-1);font-family:var(--font-body)}
 a{color:inherit;text-decoration:none}
 .phone{width:390px;max-width:100%;margin:0 auto;min-height:100vh;position:relative;overflow-x:hidden;background:var(--bg-0);padding-bottom:96px}
-.topbar{position:sticky;top:0;z-index:30;background:var(--bg-1);border-bottom:1px solid var(--line);padding:calc(8px + max(48px, env(safe-area-inset-top,0px))) 10px 10px;display:flex;align-items:center;gap:10px;min-height:100px}
+.topbar{position:sticky;top:0;z-index:30;background:var(--bg-1);border-bottom:1px solid var(--line);padding:28px 10px 8px;display:flex;align-items:center;gap:10px;min-height:64px}
 .topbar h1{font-family:var(--font-display);font-size:17px;font-weight:600;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .icon-btn{width:44px;height:44px;min-width:44px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--text-2);cursor:pointer}
 .icon-btn:hover{color:var(--accent);background:var(--bg-2)}
@@ -119,3 +119,18 @@ button.ing-row:hover{background:var(--bg-3)}
 .ing-row button{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--text-3);cursor:pointer}
 .ing-row button:hover{background:var(--danger-soft);color:var(--danger)}
 .ing-empty{font-size:13px;color:var(--text-3);line-height:1.5}
+
+/* Общая мобильная оболочка макетов: шапка и док — стекло, арт остаётся позади контента.
+   overflow:visible убирает скролл-контейнер .phone и возвращает работу sticky-шапки. */
+body.has-phone::after{z-index:-1}
+body.has-phone .phone{overflow:visible}
+body.has-phone .topbar{background:color-mix(in srgb,var(--bg-1) 34%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+body.has-phone .dock{background:color-mix(in srgb,var(--bg-1) 28%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+/* Та же общая картинка с костром (showcase.css body::after), а не отдельный слой.
+   У шапки и дока — ярче, к центру — мягкий спад почти до нуля. */
+body.has-phone::after{
+  z-index:20;
+  opacity:.55;
+  -webkit-mask-image:linear-gradient(180deg,black 0 60px,rgba(0,0,0,.18) 170px calc(100% - 160px),black calc(100% - 60px) 100%);
+  mask-image:linear-gradient(180deg,black 0 60px,rgba(0,0,0,.18) 170px calc(100% - 160px),black calc(100% - 60px) 100%);
+}

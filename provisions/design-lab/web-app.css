@@ -7,8 +7,8 @@ button{font-family:inherit}
 img,svg{display:block}
 
 /* оболочка */
-.shell{display:flex;min-height:100vh;align-items:flex-start}
-.main{flex:1;min-width:0;max-width:1220px;padding:26px 40px 48px}
+.shell{display:flex;min-height:100vh;align-items:flex-start;width:100%;max-width:1480px;margin:0 auto}
+.main{flex:1;min-width:0;width:100%;max-width:1220px;margin:0 auto;padding:26px 40px 48px}
 .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap}
 .page-head h1{margin:0;font-family:var(--font-display);font-size:26px;font-weight:700;letter-spacing:-.01em}
 .head-sub{font-size:13px;color:var(--text-2);margin-top:6px}
