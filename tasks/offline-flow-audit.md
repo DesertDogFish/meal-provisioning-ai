@@ -6,7 +6,8 @@ Closed:
 Источник: просьба владельца 09.12.2026 — «проведи аудит оффлайн флоу, найди тонкие места».
 Связано: [offline-trip-edits.md](offline-trip-edits.md) (открыт, см. заметку k1017),
 [offline-free-product-drafts.md](offline-free-product-drafts.md), [mock-isolation.md](mock-isolation.md),
-решение по автосолву — [offline-sync-autosolve.md](offline-sync-autosolve.md).
+решение по автосолву — [offline-sync-autosolve.md](offline-sync-autosolve.md),
+экран очереди/журнала — [offline-sync-ui.md](offline-sync-ui.md).
 
 ## Цель
 

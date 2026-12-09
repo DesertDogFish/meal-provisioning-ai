@@ -4,6 +4,7 @@ Status: READY
 Created: 2026-12-09
 Closed:
 Связано: [offline-flow-audit.md](offline-flow-audit.md) — находки 4–7 и правило автосолва;
+[offline-sync-ui.md](offline-sync-ui.md) — экран «Синхронизация» (очередь, журнал, застрявшие);
 [offline-trip-edits.md](offline-trip-edits.md) — подзадача 5 (конфликты двух устройств, не дублировать);
 [offline-free-product-drafts.md](offline-free-product-drafts.md) — создание продуктов офлайн.
 
@@ -108,7 +109,9 @@ interface SyncJournalRow {
 ```
 
 Пишется на каждое авто-решение (merge/drop/stuck), хранится 50 последних. UI —
-этап 2; сама запись нужна сразу, иначе авто-перезапись снова «тихая».
+этап 2; сама запись нужна сразу, иначе авто-перезапись снова «тихая». Экран, который
+это показывает (`/sync`), описан отдельно — [offline-sync-ui.md](offline-sync-ui.md);
+здесь только данные, которые ему нужны.
 
 ## Чистое ядро слияния (`src/sync/mergePolicy.ts`, без Dexie/HTTP)
 
