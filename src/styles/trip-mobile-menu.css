@@ -11,7 +11,8 @@
     justify-content: space-between;
     align-items: baseline;
     gap: 10px;
-    margin: 16px 12px 8px !important;
+    /* mobile-app.css:44 — .card-label:first-child margin-top:4px */
+    margin: 4px 12px 8px !important;
     padding: 0 !important;
     height: auto !important;
     line-height: normal !important;
@@ -254,5 +255,37 @@
   }
   body:has([data-trip-shell="mobile"]) .trip-head-kebab .kebab-trigger {
     border-radius: 10px !important;
+  }
+  /* Расстояния в шапке: mock .topbar-row gap 10px (Tailwind gap-1 давал 4). */
+  body:has([data-trip-shell="mobile"]) .trip-head-row > div.flex {
+    gap: 10px !important;
+  }
+  /* mock .topbar не имеет нижнего отступа; мобильный шелл добавлял 16px. */
+  body:has([data-trip-shell="mobile"]) .trip-head-row {
+    margin-bottom: 0 !important;
+  }
+}
+
+/* ============================================================
+   Оболочка и арт: sticky-шапка и та же графика, что в макете.
+   mobile-app.css:123–136 — overflow:visible у контейнера, арт с маской
+   поверх страницы, стекло 34% + blur 14 в шапке.
+   ============================================================ */
+@media (max-width: 767px) {
+  /* main с overflow:auto превращался в скролл-контейнер, и sticky шапка
+     не прилипала к окну — снимаем только на мобильной странице похода. */
+  body:has([data-trip-shell="mobile"]) main.app-main {
+    overflow: visible !important;
+  }
+  /* В макете нет полосы KPI под заголовком и отдельного арт-слоя в шапке. */
+  body:has([data-trip-shell="mobile"]) .trip-strip,
+  body:has([data-trip-shell="mobile"]) .trip-header-glass__art {
+    display: none !important;
+  }
+  /* Общий арт костра: opacity .55 и градиентная маска как в макете. */
+  body:has([data-trip-shell="mobile"]) .app-veil::before {
+    opacity: .55 !important;
+    -webkit-mask-image: linear-gradient(180deg, black 0 60px, rgba(0, 0, 0, .18) 170px calc(100% - 160px), black calc(100% - 60px) 100%) !important;
+    mask-image: linear-gradient(180deg, black 0 60px, rgba(0, 0, 0, .18) 170px calc(100% - 160px), black calc(100% - 60px) 100%) !important;
   }
 }

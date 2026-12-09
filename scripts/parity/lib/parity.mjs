@@ -8,7 +8,7 @@
  */
 
 export const DEFAULT_PROPS = ['box', 'font', 'pad', 'radius', 'color', 'bg', 'border'];
-export const ALL_PROPS = [...DEFAULT_PROPS, 'width', 'height', 'placeholder', 'bgImage', 'opacity', 'maxWidth'];
+export const ALL_PROPS = [...DEFAULT_PROPS, 'width', 'height', 'placeholder', 'bgImage', 'opacity', 'maxWidth', 'margin', 'gap'];
 export const TOL = 1;
 
 /* ------------------------------------------------------------------ значения */
@@ -100,6 +100,12 @@ export function compareEntry(mock, app, props = DEFAULT_PROPS, tol = TOL) {
   }
   if (wants.has('pad') && padMax(mock.pad, app.pad) > tol) {
     diffs.push(`pad [${[].concat(mock.pad).join(',')}]→[${[].concat(app.pad).join(',')}]`);
+  }
+  if (wants.has('margin') && padMax(mock.margin, app.margin) > tol) {
+    diffs.push(`margin [${[].concat(mock.margin).join(',')}]→[${[].concat(app.margin).join(',')}]`);
+  }
+  if (wants.has('gap') && padMax(mock.gap, app.gap) > tol) {
+    diffs.push(`gap [${[].concat(mock.gap).join(',')}]→[${[].concat(app.gap).join(',')}]`);
   }
   if (wants.has('radius')) {
     const r = Math.abs((pxNum(mock.radius) ?? 0) - (pxNum(app.radius) ?? 0));

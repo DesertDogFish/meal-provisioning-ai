@@ -283,12 +283,13 @@ export function useTripDetail() {
     if (!trip) return;
     // Fix-6 (п.7): приём пищи — ядро плана; удаление пересчитывает всё
     const ok = await confirm({
-      title: `Удалить «${mealName}»?`,
-      confirmLabel: 'Удалить приём',
+      title: 'Убрать позицию?',
+      confirmLabel: 'Убрать блюдо',
+      cancelLabel: 'Оставить',
+      tone: 'danger',
       message: (
         <>
-          {new Date(dayDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}:
-          приём пищи уйдёт из меню, его продукты — из закупки и чеклиста, суммы пересчитаются.
+          <b>{mealName}</b> будет убрано из списка приёмов. Само блюдо останется в справочнике — вернуть можно через «Добавить блюдо».
         </>
       ),
     });

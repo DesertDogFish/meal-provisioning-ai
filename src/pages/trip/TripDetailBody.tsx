@@ -13,6 +13,7 @@ import TripSostavMobile from '../../components/mobile/TripSostavMobile';
 import TripShopMobile from '../../components/mobile/TripShopMobile';
 import TripChecksMobile from '../../components/mobile/TripChecksMobile';
 import TripItogMobile from '../../components/mobile/TripItogMobile';
+import ScrollTopButton from '../../components/mobile/ScrollTopButton';
 import StageTabBar, { type StageId } from '../../components/StageTabBar';
 import TripItogWeb from '../../components/TripItogWeb';
 import { KebabMenu } from '../../components/KebabMenu';
@@ -122,6 +123,9 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
       </div>
       {/* Единственная мобильная навигация этапов — нижний таб-бар (5 этапов) */}
       <StageTabBar stage={stage} onStage={setActiveTab} done={done} />
+      {/* Кнопка «наверх» по мобильному макету (app.js/mobile-app.css): только
+          на мобильной странице похода, desktop-ветка не затронута. */}
+      <ScrollTopButton />
       </>)}
       {/* Этап ①: меню по дням */}
       {stage === 'menu' && !isMobile && (

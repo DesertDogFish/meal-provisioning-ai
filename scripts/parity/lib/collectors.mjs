@@ -37,6 +37,8 @@ const recordFn = String.raw`
       fontSize: cs.fontSize, fontWeight: cs.fontWeight, ls: cs.letterSpacing, fontFamily: cs.fontFamily,
       textW: measure(text, cs),
       pad: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map((v) => parseFloat(v) || 0),
+      margin: [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft].map((v) => parseFloat(v) || 0),
+      gap: [cs.rowGap, cs.columnGap].map((v) => parseFloat(v) || 0),
       radius: parseFloat(cs.borderTopLeftRadius) || 0,
       color: cs.color, bg: cs.backgroundColor, border: cs.borderTopColor,
       bgImage: cs.backgroundImage, opacity: cs.opacity, maxWidth: cs.maxWidth,

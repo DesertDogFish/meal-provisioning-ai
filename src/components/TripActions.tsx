@@ -11,7 +11,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 
 import type { Trip } from '../types/tripDetail';
 
@@ -50,7 +50,8 @@ export function TripActions({ trip }: TripActionsProps) {
           title="Назад к походам"
           onClick={() => navigate('/trips')}
         >
-          <ArrowLeft size={20} aria-hidden />
+          {/* trip2.html:274 — шеврон, не стрелка с хвостом */}
+          <ChevronLeft size={20} strokeWidth={2} aria-hidden />
         </button>
         {/* Шаг 2 mobile-trip-parity: видимый заголовок похода в мобильной шапке
             (макет trip2). На десктопе шапку ведёт page-head; TripActions
@@ -63,6 +64,13 @@ export function TripActions({ trip }: TripActionsProps) {
           <KebabMenu
             label="Действия с походом"
             testId="trip-kebab"
+            icon={
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                <circle cx="12" cy="5" r="1.8" />
+                <circle cx="12" cy="12" r="1.8" />
+                <circle cx="12" cy="19" r="1.8" />
+              </svg>
+            }
             items={[
               { id: 'trips', label: 'К списку походов', testId: 'trip-kebab-trips', onSelect: () => navigate('/trips') },
               { id: 'report', label: 'Отчёт по походу', testId: 'trip-kebab-report', onSelect: () => window.open(`/trips/${trip.id}/print`, '_blank') },
