@@ -3,7 +3,29 @@
 .side-brand{display:flex;align-items:center;gap:10px;padding:6px 8px 14px;text-decoration:none;color:var(--text-1)}
 .side-brand b{display:block;font-family:var(--font-display);font-size:16px;font-weight:700;letter-spacing:-.01em}
 .side-brand small{display:block;font-size:11.5px;color:var(--text-3);margin-top:2px}
-.side-mark{width:28px;height:28px;border-radius:9px;background:var(--grad-brand);box-shadow:var(--shadow-glow);flex:0 0 28px}
+/* Знак бренда из design-pack: mark.svg (тёмная тема) / mark-light.svg (светлая).
+   Маленькая точка у нижнего края показывает статус синхронизации. */
+.side-mark{position:relative;width:30px;height:30px;border-radius:10px;background:var(--bg-2);border:1px solid var(--line);flex:0 0 30px}
+.side-logo{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:contain;animation:side-logo-breathe 4.5s ease-in-out infinite}
+.side-logo--light{display:none}
+html[data-theme="light"] .side-logo--dark{display:none}
+html[data-theme="light"] .side-logo--light{display:block}
+.side-status{position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;background:var(--success);color:var(--success);box-shadow:0 0 0 2px var(--bg-1)}
+.side-status::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid currentColor;opacity:0}
+html[data-sync-status="offline"] .side-status{background:var(--text-3);color:var(--text-3)}
+html[data-sync-status="pending"] .side-status{background:var(--warning);color:var(--warning)}
+html[data-sync-status="syncing"] .side-status{background:var(--accent);color:var(--accent);animation:side-status-pulse 1.2s ease-in-out infinite}
+html[data-sync-status="error"] .side-status{background:var(--danger);color:var(--danger)}
+html[data-sync-status="error"] .side-status::after,
+html[data-sync-status="auth"] .side-status::after{animation:side-status-ring 2s ease-out infinite}
+html[data-sync-status="auth"] .side-status{background:var(--warning);color:var(--warning)}
+html[data-sync-status="offline"] .side-logo{filter:saturate(.45);animation-play-state:paused}
+html[data-sync-status="error"] .side-logo{filter:saturate(.8);animation-play-state:paused}
+html[data-sync-status="syncing"] .side-logo{animation-duration:1.6s}
+@keyframes side-logo-breathe{0%,100%{transform:scale(1);opacity:.96}50%{transform:scale(1.05);opacity:1}}
+@keyframes side-status-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes side-status-ring{0%{transform:scale(.6);opacity:.55}100%{transform:scale(1.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){.side-logo,.side-status,.side-status::after{animation:none}}
 .side{overflow-y:auto;overscroll-behavior:contain}
 .side-sec{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);padding:10px 8px 4px}
 .side .side-item{padding:8px 10px}

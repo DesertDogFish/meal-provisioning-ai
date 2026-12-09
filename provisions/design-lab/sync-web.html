@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Синхронизация</title>
+<link rel="stylesheet" href="proj-tokens.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="showcase.css"><link rel="stylesheet" href="proj-fonts.css"><link rel="stylesheet" href="kit.css"><link rel="stylesheet" href="web-app.css">
+<link rel="stylesheet" href="side.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+<link rel="stylesheet" href="sync.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <a class="side-brand" href="trips-web.html"><span class="side-mark" aria-hidden="true"><img class="side-logo side-logo--dark" src="assets/mark.svg" alt="" draggable="false"><img class="side-logo side-logo--light" src="assets/mark-light.svg" alt="" draggable="false"><i class="side-status"></i></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
+    <div class="side-sec">Основное</div>
+    <a class="side-item" href="trips-web.html">Походы<small>список и создание</small></a>
+    <a class="side-item" href="recipes-web.html">Блюда<small>каталог и рецепты</small></a>
+    <a class="side-item" href="products-web.html">Продукты<small>каталог и цены</small></a>
+    <div class="side-sec">Сервис</div>
+    <a class="side-item" href="integrations-web.html" data-admin>Интеграции<small>импорт и журнал</small></a>
+    <a class="side-item" href="resolution-web.html" data-admin>Разбор<small>незнакомые названия</small></a>
+    <a class="side-item" href="settings-web.html">Настройки<small>профиль и синхронизация</small></a>
+    <div class="side-foot">Провиант · веб-версия</div>
+  </aside>
+
+  <main class="main">
+    <div class="page-head">
+      <div>
+        <h1>Синхронизация</h1>
+        <div class="head-sub">Очередь и журнал</div>
+      </div>
+      <a class="sync-headlink" href="settings-web.html?sec=offline">Настройки</a>
+    </div>
+
+    <div class="sync-page" id="syncRoot" data-view="desktop">
+      <div class="sync-hero" id="syncHero" data-tone="danger"></div>
+
+      <div id="syncLists"></div>
+
+      <section class="sync-sec" id="syncJournalWrap">
+        <div class="sync-sec-head">
+          <span class="sync-sec-title">Журнал</span>
+          <span class="sync-sec-count" id="journalCount">4</span>
+          <button class="sync-sec-act" id="journalToggle" aria-expanded="false" aria-controls="syncJournal">Показать</button>
+        </div>
+        <div class="sync-journal" id="syncJournal"></div>
+      </section>
+
+      <details class="sync-help">
+        <summary>
+          Что происходит само
+          <svg class="sync-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <ul>
+          <li>Правки уходят автоматически — раз в 15 минут и сразу, когда появляется сеть.</li>
+          <li>Если на другом устройстве изменили другое место похода, сохраним оба изменения. Если то же самое — останется ваша офлайн-правка.</li>
+          <li>Если правку нельзя отправить (нет прав или данные не подходят), она появится выше — с причиной и двумя действиями.</li>
+        </ul>
+        <p class="sync-backline"><a href="settings-web.html?sec=offline">Настройки синхронизации</a> · <a href="m-sync.html">мобильная версия экрана</a></p>
+      </details>
+    </div>
+  </main>
+</div>
+
+<div class="sync-devbar" role="group" aria-label="Состояния макета">
+  <button class="sync-dev-toggle" id="devToggle" aria-expanded="false" aria-controls="devbarStates">Состояния макета</button>
+  <div class="sync-devbar-body" id="devbarStates" hidden>
+    <button class="sync-dev" data-screen-state="default" aria-pressed="true">По умолчанию</button>
+    <button class="sync-dev" data-screen-state="empty" aria-pressed="false">Всё отправлено</button>
+    <button class="sync-dev" data-screen-state="offline" aria-pressed="false">Офлайн</button>
+    <button class="sync-dev" data-screen-state="syncing" aria-pressed="false">Идёт синк</button>
+    <button class="sync-dev" data-screen-state="auth" aria-pressed="false">Нужен вход</button>
+    <button class="sync-dev" data-screen-state="stuck" aria-pressed="false">Застряло</button>
+    <button class="sync-dev" id="devTheme">Тема: тёмная</button>
+  </div>
+</div>
+
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

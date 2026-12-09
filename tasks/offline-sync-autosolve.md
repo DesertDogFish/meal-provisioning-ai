@@ -310,6 +310,9 @@ remap temp→server (см. ниже). Удаление: wins; 404 = уже уд�
 
 ## Заметки
 
+- [BOARD] Как кодить: этапы 0–2 развернуты в [offline-replay-impl.md](offline-replay-impl.md),
+  этап 3 (бэкенд: версии/If-Match/ops) — в [offline-replay-backend.md](offline-replay-backend.md);
+  экран — в [sync-screen-implementation.md](sync-screen-implementation.md).
 - [BOARD] Нужна карточка «Автосолв офлайн→онлайн» (Todo → In Progress → Review);
   файл карточки — `tasks/offline-sync-autosolve.md`. Этап 0 можно делать сразу,
   этапы 1–2 — после него; этап 3 — отдельная карточка с миграцией.

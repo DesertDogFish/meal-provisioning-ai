@@ -57,6 +57,22 @@
   }, { passive: true });
 
   /* ---------- сетевой статус ---------- */
+  var STATUS_TITLE = {
+    online: 'Синхронизация: всё отправлено',
+    pending: 'Синхронизация: правки ждут отправки',
+    syncing: 'Синхронизация: идёт отправка',
+    offline: 'Синхронизация: нет связи',
+    error: 'Синхронизация: есть проблемы',
+    auth: 'Синхронизация: нужен вход'
+  };
+  function syncStatus(s) {
+    if (!s || s === 'idle') document.documentElement.removeAttribute('data-sync-status');
+    else document.documentElement.setAttribute('data-sync-status', s);
+    var mark = document.querySelector('.side-mark');
+    if (mark) mark.title = STATUS_TITLE[s || 'online'] || '';
+  }
+  window.pvSyncStatus = syncStatus;
+
   var NET = { el: null, timer: null };
   var TEXT = {
     offline: 'Нет связи · изменения сохранятся',
@@ -85,7 +101,8 @@
     var text = el.querySelector('.net-text');
     var retry = el.querySelector('.net-retry');
     clearTimeout(NET.timer);
-    if (!state || state === 'idle') { el.removeAttribute('data-state'); el.classList.remove('is-on'); return; }
+    if (!state || state === 'idle') { el.removeAttribute('data-state'); el.classList.remove('is-on'); syncStatus('online'); return; }
+    syncStatus(state);
     el.setAttribute('data-state', state);
     text.textContent = TEXT[state] || '';
     retry.hidden = state !== 'error';
@@ -98,6 +115,7 @@
   var forced = (location.search.match(/[?&]net=([a-z]+)/) || [])[1];
   if (forced) netSet(forced);
   else if (navigator.onLine === false) netSet('offline');
+  else if (!document.documentElement.hasAttribute('data-sync-status')) syncStatus('online');
 
   /* ---------- вуаль поверх фона ---------- */
   if (!isPrint) {

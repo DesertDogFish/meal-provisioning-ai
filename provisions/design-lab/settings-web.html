@@ -31,7 +31,7 @@
 <body>
 <div class="shell">
   <aside class="side">
-    <a class="side-brand" href="trips-web.html"><span class="side-mark" aria-hidden="true"></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
+    <a class="side-brand" href="trips-web.html"><span class="side-mark" aria-hidden="true"><img class="side-logo side-logo--dark" src="assets/mark.svg" alt="" draggable="false"><img class="side-logo side-logo--light" src="assets/mark-light.svg" alt="" draggable="false"><i class="side-status"></i></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
     <div class="side-sec">Основное</div>
     <a class="side-item" href="trips-web.html">Походы<small>список и создание</small></a>
     <a class="side-item" href="recipes-web.html">Блюда<small>каталог и рецепты</small></a>
@@ -40,6 +40,7 @@
     <a class="side-item" href="integrations-web.html" data-admin>Интеграции<small>импорт и журнал</small></a>
     <a class="side-item" href="resolution-web.html" data-admin>Разбор<small>незнакомые названия</small></a>
     <a class="side-item is-active" href="settings-web.html" aria-current="page">Настройки<small>профиль и синхронизация</small></a>
+    <a class="side-item" href="sync-web.html">Синхронизация<small>3 ждут · 1 застряла</small></a>
     <div class="side-foot">Провиант · веб-версия</div>
   </aside>
   <main class="main">
@@ -77,7 +78,7 @@ function renderPanel(){
    "<div class='set-row'><div><div class='set-label'>Цены в закупке</div><div class='set-hint'>Что показывать, пока чеки не введены</div></div>"+seg("s-prices",[["auto","Примерно (≈)"],["none","Не показывать"]],S.prices)+"</div>";
  } else {
   $("panel").innerHTML=""+
-   "<div class='set-row'><div><div class='set-label'>Очередь синхронизации</div><div class='set-hint'>Всё отправлено · последняя синхронизация 09:12</div></div><span class='badge ok'>ок</span></div>"+
+   "<div class='set-row'><a href='sync-web.html' style='display:flex;align-items:center;justify-content:space-between;gap:16px;flex:1;color:inherit;text-decoration:none'><div><div class='set-label'>Очередь синхронизации</div><div class='set-hint'>3 ждут · 1 застряла · последняя попытка 12:40</div></div><span class='badge warn'>3 ждут</span></a></div>"+
    "<div class='set-row'><div><div class='set-label'>Синхронизировать сейчас</div><div class='set-hint'>Отправить локальные изменения на сервер</div></div><button class='btn btn-soft btn-sm' id='s-sync'>Синхронизировать</button></div>"+
    "<div class='set-row'><div><div class='set-label'>Кэш каталога</div><div class='set-hint'>418 блюд · 180 продуктов · ≈24 МБ</div></div><button class='btn btn-ghost btn-sm' id='s-clear'>Очистить</button></div>";
  }

@@ -1,0 +1,147 @@
+/* Синхронизация — макет экрана (tasks/offline-sync-ui.md).
+   Стиль как в макетах похода: приглушённые карточки, тонкие линии,
+   верхние серые подписи; акцент — только на главном действии и на том,
+   что реально требует внимания. Только токены, без hex. */
+
+.sync-page{max-width:720px;min-width:0;margin-top:12px}
+.sync-page[data-view="mobile"]{max-width:none;margin-top:8px}
+
+/* ---------- Статус ---------- */
+.sync-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:22px 18px 18px;background:var(--bg-1);border:1px solid var(--line);border-radius:16px}
+.sync-hero-ic{flex:0 0 40px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--bg-2);border:1px solid var(--line);color:var(--text-2)}
+.sync-hero-ic svg{width:20px;height:20px}
+.sync-hero[data-tone="accent"] .sync-hero-ic svg{animation:sync-spin 1.2s linear infinite}
+.sync-hero-title{font-family:var(--font-display);font-size:19px;font-weight:600;line-height:1.3;letter-spacing:-.01em;margin:12px 0 0}
+.sync-hero-sub{font-size:13px;color:var(--text-2);margin:6px 0 0;line-height:1.5;max-width:38ch}
+.sync-hero-count{font-size:12px;color:var(--text-3);margin-top:8px;font-variant-numeric:tabular-nums}
+.sync-hero-act{width:100%;max-width:300px;display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:16px}
+.sync-main-btn{display:inline-flex;align-items:center;justify-content:center;width:100%;height:44px;border:1px solid color-mix(in srgb,var(--accent) 26%,transparent);border-radius:12px;background:var(--accent-quiet);color:var(--accent);font-family:inherit;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}
+.sync-main-btn:hover{background:color-mix(in srgb,var(--accent) 20%,transparent)}
+.sync-hint{font-size:12px;color:var(--text-3);text-align:center;line-height:1.5}
+.sync-textbtn{align-self:center;min-height:40px;padding:0 10px;border:0;background:transparent;color:var(--text-2);font-family:inherit;font-size:13.5px;font-weight:600;cursor:pointer;border-radius:8px}
+.sync-textbtn:hover{color:var(--accent);background:var(--bg-2)}
+
+/* ---------- Секции и строки ---------- */
+.sync-headlink{align-self:center;padding:8px 4px;color:var(--text-2);font-size:13.5px;text-decoration:none;border-radius:8px}
+.sync-headlink:hover{color:var(--text-1)}
+.sync-sec{margin-top:22px}
+.sync-sec-head{display:flex;align-items:center;gap:6px;min-height:20px;padding:0 4px;margin-bottom:8px}
+.sync-sec-title{font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3)}
+.sync-sec-count{margin-right:auto;padding:1px 7px;border-radius:var(--r-pill);background:var(--bg-2);color:var(--text-3);font-size:11.5px;font-variant-numeric:tabular-nums}
+.sync-sec-act{min-height:28px;margin:-4px -6px -4px 0;padding:0 6px;border:0;border-radius:8px;background:transparent;color:var(--text-2);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.sync-sec-act:hover{color:var(--accent);background:var(--bg-2)}
+.sync-list{background:var(--bg-1);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+
+.sync-row{background:var(--bg-1)}
+.sync-row + .sync-row{border-top:1px solid var(--line)}
+.sync-row[data-current="1"]{box-shadow:inset 2px 0 0 var(--accent)}
+.sync-row-head{display:flex;align-items:center;gap:11px;width:100%;min-height:52px;padding:8px 14px;border:0;background:transparent;color:var(--text-1);font-family:inherit;text-align:left;cursor:pointer}
+.sync-row-head:hover{background:var(--bg-2)}
+.sync-row-head:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-3px;border-radius:14px}
+.sync-row-ic{flex:0 0 28px;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--bg-2);border:1px solid var(--line);color:var(--text-3)}
+.sync-row-ic svg{width:15px;height:15px}
+.sync-row[data-kind="stuck"] .sync-row-ic{background:var(--warning-soft);border-color:transparent;color:var(--warning)}
+.sync-row-main{flex:1;min-width:0}
+.sync-row-title{display:block;font-size:14.5px;font-weight:600;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sync-row-right{flex:0 0 auto;font-size:12.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.sync-row-right.is-live{display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-weight:600}
+.sync-row-right .dot{width:6px;height:6px;border-radius:50%;background:currentColor;animation:sync-pulse 1.2s ease-in-out infinite}
+.sync-caret{flex:0 0 14px;width:14px;height:14px;color:var(--text-3);transition:transform var(--t-fast) var(--ease)}
+.sync-row.is-open .sync-caret{transform:rotate(180deg)}
+.sync-row-body{padding:0 14px 14px 46px}
+.sync-row-body[hidden]{display:none}
+
+/* ---------- Подробности строки ---------- */
+.sync-diff{list-style:none;margin:0;padding:2px 0 0;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.4}
+.sync-diff li{display:flex;align-items:baseline;gap:12px}
+.sync-diff .n{color:var(--text-3);min-width:0}
+.sync-diff .v{margin-left:auto;text-align:right;color:var(--text-1);font-variant-numeric:tabular-nums}
+.sync-diff .v[data-k="add"]{color:var(--text-2)}
+.sync-diff .v[data-k="del"]{color:var(--text-3);text-decoration:line-through}
+.sync-err{margin:10px 0 0;font-size:12px;color:var(--text-2);line-height:1.5}
+.sync-actions{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.sync-tbtn{min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-2);color:var(--text-1);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.sync-tbtn:hover{background:var(--bg-3)}
+.sync-tbtn.is-danger{border-color:transparent;background:transparent;color:var(--text-3)}
+.sync-tbtn.is-danger:hover{color:var(--danger);background:var(--danger-soft)}
+.sync-link{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 8px;color:var(--text-2);font-size:13px;font-weight:600;text-decoration:none;border-radius:8px}
+.sync-link:hover{color:var(--accent);background:var(--bg-2)}
+
+/* ---------- Журнал ---------- */
+.sync-journal{background:var(--bg-1);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.sync-journal[hidden]{display:none}
+.sync-jrow{display:flex;align-items:baseline;gap:10px;padding:10px 14px;font-size:13px;line-height:1.4}
+.sync-jrow + .sync-jrow{border-top:1px solid var(--line)}
+.sync-jdot{flex:0 0 6px;width:6px;height:6px;border-radius:50%;background:var(--text-3);align-self:center}
+.sync-jrow[data-out="merged"] .sync-jdot,
+.sync-jrow[data-out="sent"] .sync-jdot{background:var(--success);opacity:.55}
+.sync-jrow[data-out="stuck"] .sync-jdot{background:var(--warning)}
+.sync-jtext{flex:1;min-width:0;color:var(--text-1)}
+.sync-jdetail{display:block;font-size:11.5px;color:var(--text-3);margin-top:2px}
+.sync-jtime{flex:0 0 auto;font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.sync-journal-empty{padding:14px;font-size:12.5px;color:var(--text-3);line-height:1.5}
+
+/* ---------- Помощь ---------- */
+.sync-help{margin-top:22px;background:var(--bg-1);border:1px solid var(--line);border-radius:16px}
+.sync-help summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;cursor:pointer;list-style:none;font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3)}
+.sync-help summary::-webkit-details-marker{display:none}
+.sync-help summary:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-3px;border-radius:14px}
+.sync-help summary .sync-caret{margin-left:auto}
+.sync-help[open] summary .sync-caret{transform:rotate(180deg)}
+.sync-help ul{margin:0;padding:0 16px 14px 32px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--text-2);line-height:1.55}
+.sync-help li::marker{color:var(--text-3)}
+.sync-help a{color:var(--text-2);text-decoration:none;border-bottom:1px solid var(--line-strong)}
+.sync-help a:hover{color:var(--accent)}
+.sync-backline{margin:0 16px 14px 32px;font-size:11.5px;color:var(--text-3)}
+.sync-backline a{color:var(--text-2);text-decoration:none;border-bottom:1px solid var(--line-strong)}
+.sync-backline a:hover{color:var(--text-1)}
+
+/* ---------- Мобильная раскладка ---------- */
+.sync-page[data-view="mobile"] .sync-hero{padding:20px 16px 16px}
+.sync-page[data-view="mobile"] .sync-hero-sub{max-width:32ch}
+.sync-page[data-view="mobile"] .sync-row-body{padding:0 14px 14px}
+.sync-page[data-view="mobile"] .sync-actions{flex-wrap:wrap}
+.sync-page[data-view="mobile"] .sync-link{flex:1 1 100%;min-height:40px;justify-content:center;border:1px solid var(--line);border-radius:10px}
+.sync-page[data-view="mobile"] .sync-jtime{flex-basis:40px;text-align:right}
+.sync-page[data-view="mobile"] .sync-sec{margin-top:20px}
+.sync-page[data-view="mobile"] .sync-sec-act{min-height:44px}
+
+/* ---------- Подтверждение снятия ---------- */
+.sync-overlay{position:fixed;inset:0;z-index:220;display:none;place-items:center;padding:20px;background:color-mix(in srgb,var(--bg-0) 70%,transparent);backdrop-filter:blur(6px)}
+.sync-overlay.is-open{display:grid}
+.sync-modal{width:min(300px,100%);background:var(--bg-1);border:1px solid var(--line-strong);border-radius:16px;box-shadow:var(--shadow-1);overflow:hidden;text-align:center}
+.sync-modal-head{padding:18px 18px 4px}
+.sync-modal-title{font-family:var(--font-display);font-size:16px;font-weight:600;margin:0}
+.sync-modal-body{padding:2px 18px 16px;font-size:12.5px;color:var(--text-2);line-height:1.5}
+.sync-modal-foot{display:flex;border-top:1px solid var(--line)}
+.sync-mbtn{flex:1;min-height:44px;padding:0 10px;border:0;background:transparent;color:var(--text-2);font-family:inherit;font-size:15px;font-weight:500;cursor:pointer}
+.sync-mbtn:hover{background:var(--bg-2)}
+.sync-mbtn + .sync-mbtn{border-left:1px solid var(--line)}
+.sync-mbtn.is-danger{color:var(--danger)}
+.sync-mbtn:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-3px}
+
+/* ---------- Тосты и панель макета ---------- */
+.sync-toasts{position:fixed;right:18px;bottom:70px;z-index:240;display:flex;flex-direction:column;gap:8px;width:min(320px,calc(100vw - 36px));pointer-events:none}
+.sync-toast{padding:10px 14px;border-radius:10px;background:var(--toast-bg);color:var(--toast-text);border:1px solid var(--toast-border);box-shadow:var(--toast-shadow);font-size:12.5px;line-height:1.45}
+.sync-devbar{position:fixed;right:14px;bottom:14px;z-index:250;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:min(460px,calc(100vw - 28px))}
+.sync-dev-toggle{height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--glass);backdrop-filter:blur(14px);color:var(--text-3);font-family:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.sync-dev-toggle:hover{color:var(--text-1)}
+.sync-dev-toggle[aria-expanded="true"]{background:var(--accent-quiet);color:var(--accent);border-color:var(--accent)}
+.sync-devbar-body{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:6px;background:var(--glass);border:1px solid var(--line-strong);border-radius:14px;box-shadow:var(--shadow-1);backdrop-filter:blur(14px)}
+.sync-devbar-body[hidden]{display:none}
+.sync-dev{height:28px;padding:0 9px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text-3);font-family:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.sync-dev:hover{background:var(--bg-2);color:var(--text-1)}
+.sync-dev[aria-pressed="true"]{background:var(--accent-quiet);color:var(--accent)}
+.sync-dev:focus-visible,.sync-sec-act:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+
+/* Макет: в светлой теме вуаль приложения снижает контраст — отключаем только здесь. */
+html[data-theme="light"] .app-veil{display:none}
+
+/* ---------- Анимации ---------- */
+@keyframes sync-pulse{0%,100%{opacity:1}50%{opacity:.3}}
+@keyframes sync-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+  .sync-hero[data-tone="accent"] .sync-hero-ic svg,
+  .sync-row-right .dot{animation:none}
+  .sync-caret{transition:none}
+}
