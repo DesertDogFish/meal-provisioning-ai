@@ -15,13 +15,17 @@ import { ChevronLeft } from 'lucide-react';
 
 import type { Trip } from '../types/tripDetail';
 
+import { api } from '../api/client';
+
 import { KebabMenu } from './KebabMenu';
 
 export interface TripActionsProps {
   trip: Trip;
+  /** «Добавленные позиции» из меню макета — список живёт в TripDetailBody. */
+  onOpenManual?: () => void;
 }
 
-export function TripActions({ trip }: TripActionsProps) {
+export function TripActions({ trip, onOpenManual }: TripActionsProps) {
   const navigate = useNavigate();
   // Владелец 07.11.2026: полоса похода липла на «расчётные» 96px (инсет + 60px),
   // а фактическая высота шапки — 72px: между ними оставалась щель 24px, в которой
@@ -72,8 +76,18 @@ export function TripActions({ trip }: TripActionsProps) {
               </svg>
             }
             items={[
-              { id: 'trips', label: 'К списку походов', testId: 'trip-kebab-trips', onSelect: () => navigate('/trips') },
+              { id: 'edit', label: 'Редактировать поход', testId: 'trip-kebab-edit', onSelect: () => navigate(`/trips?edit=${trip.id}`) },
+              { id: 'delete', label: 'Удалить поход', danger: true, testId: 'trip-kebab-delete', onSelect: () => {
+                if (window.confirm('Удалить поход?')) void api.del(`/trips/${trip.id}`).then(() => navigate('/trips'));
+              } },
               { id: 'report', label: 'Отчёт по походу', testId: 'trip-kebab-report', onSelect: () => window.open(`/trips/${trip.id}/print`, '_blank') },
+              { id: 'share', label: 'Поделиться итогом', testId: 'trip-kebab-share', onSelect: () => {
+                const shared = navigator.share?.({ title: trip.name, url: window.location.href });
+                if (shared && typeof shared.catch === 'function') void shared.catch(() => {});
+              } },
+              { id: 'print', label: 'Печать / PDF', testId: 'trip-kebab-print', onSelect: () => window.open(`/trips/${trip.id}/print`, '_blank') },
+              { id: 'manual', label: 'Добавленные позиции', testId: 'trip-kebab-manual', onSelect: () => onOpenManual?.() },
+              { id: 'trips', label: 'К списку походов', testId: 'trip-kebab-trips', onSelect: () => navigate('/trips') },
             ]}
           />
         </div>

@@ -101,7 +101,7 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
       <div className="trip-header-glass__art" aria-hidden style={{ backgroundImage: `url(${headerArt})` }} />
       <div className="trip-header-glass__in space-y-4 md:space-y-6">
       {/* Header — подзадача 26: TripActions (+ kebab с отчётом, подзадача 7) */}
-      {isMobile && <TripActions trip={trip as unknown as Trip} />}
+      {isMobile && <TripActions trip={trip as unknown as Trip} onOpenManual={() => setManualListOpen(true)} />}
       {/* Мобильная sticky-полоса похода (подзадача 1); на десктопе — прежние KPI */}
       <TripSummaryPanel
         trip={trip as unknown as Trip}

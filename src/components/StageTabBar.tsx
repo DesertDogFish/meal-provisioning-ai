@@ -1,4 +1,4 @@
-import { BookOpen, ShoppingCart, ClipboardCheck, Receipt, Flag } from 'lucide-react'; // Flag — redesign п.5 (⑤)
+// Pixel-parity: иконки дока — точные SVG из trip2.html:313–318 (не lucide-аналоги).
 
 /**
  * Plan plans/2026-10-30-mobile-workflow-ux.md (подзадача 2): продуктовый
@@ -27,13 +27,19 @@ export interface StageMeta {
   icon: React.ReactNode;
 }
 
+const dockIcon = (paths: React.ReactNode) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+    {paths}
+  </svg>
+);
+
 export const STAGES: StageMeta[] = [
-  { id: 'menu', num: 1, label: 'Меню', icon: <BookOpen size={18} aria-hidden /> },
-  { id: 'shopping', num: 2, label: 'Состав', icon: <ShoppingCart size={18} aria-hidden /> },
-  { id: 'store', num: 3, label: 'Магазин', icon: <ClipboardCheck size={18} aria-hidden /> },
-  { id: 'checks', num: 4, label: 'Чеки', icon: <Receipt size={18} aria-hidden /> },
+  { id: 'menu', num: 1, label: 'Меню', icon: dockIcon(<><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></>) },
+  { id: 'shopping', num: 2, label: 'Состав', icon: dockIcon(<><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></>) },
+  { id: 'store', num: 3, label: 'Магазин', icon: dockIcon(<><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M3 4h2l2.6 11h11L21 7H6"/></>) },
+  { id: 'checks', num: 4, label: 'Чеки', icon: dockIcon(<><path d="M5 3h14v18l-7-4-7 4z"/><path d="M9 8h6M9 12h6"/></>) },
   // redesign п.5: ⑤ «Поход готов» — отчёт стал этапом воркфлоу (?stage=ready)
-  { id: 'ready', num: 5, label: 'Итог', icon: <Flag size={18} aria-hidden /> },
+  { id: 'ready', num: 5, label: 'Итог', icon: dockIcon(<><path d="M4 21V4M4 4h13l-2 4 2 4H4"/></>) },
 ];
 
 /** Старые id вкладок и значения ?stage= до введения этапов → этап. */
