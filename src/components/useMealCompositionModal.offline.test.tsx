@@ -16,6 +16,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 vi.mock('../api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() },
   getMealComposition: vi.fn(),
+  getTripRecipes: vi.fn(async () => []),
   putMealComposition: vi.fn(),
   humanize: (n: number, u: string) => `${n} ${u}`,
   packHint: () => null,

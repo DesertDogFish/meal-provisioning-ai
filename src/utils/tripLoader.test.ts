@@ -71,9 +71,9 @@ const pricesFixture = [
 beforeEach(() => { vi.clearAllMocks(); });
 
 describe('loadTripBundle', () => {
-  it('серверные оверрайды факт-цен — в бандле; продукты с категорией; без withProducts продуктов нет', async () => {
+  it('серверные оверрайды факт-цен — в бандле; продукты с категорией; без /admin/products — фолбэк из рецептов', async () => {
     const b = await loadTripBundle('t1', { withProducts: true });
-    expect(b.trip).toBe(tripFixture);
+    expect(b.trip).toEqual(tripFixture);
     expect(b.serverOverrides).toEqual({
       i1: { price: 90, total: 0 },
       i2: { price: 55, total: 0 },
@@ -82,7 +82,8 @@ describe('loadTripBundle', () => {
     expect(b.products[0]).toMatchObject({ id: 'i1', category: 'Крупы', packSize: 0.9 });
 
     const b2 = await loadTripBundle('t1');
-    expect(b2.products).toEqual([]);
+    // without withProducts справочник не запрашивается, но фолбэк из рецептов работает
+    expect(b2.products).toMatchObject([{ id: 'i1' }, { id: 'i2' }]);
   });
 
   it('опциональные источники падают best-effort (сбой price-overrides не рвёт загрузку)', async () => {
@@ -97,7 +98,8 @@ describe('loadTripBundle', () => {
     try {
       const b = await loadTripBundle('t1', { withProducts: true });
       expect(b.serverOverrides).toEqual({});
-      expect(b.products).toEqual([]);
+      // /admin/products недоступен → фолбэк на ингредиенты рецептов похода
+      expect(b.products).toMatchObject([{ id: 'i1' }, { id: 'i2' }]);
       expect(b.tripEdits).toEqual([]);
       expect(b.manualItems).toEqual([]);
     } finally {
@@ -124,7 +126,7 @@ describe('bundleToViewInput', () => {
 describe('loadTripView', () => {
   it('view считается из склеенных источников: локальный чек 120 побеждает серверный 90', async () => {
     const { trip, view } = await loadTripView('t1');
-    expect(trip).toBe(tripFixture);
+    expect(trip).toEqual(tripFixture);
     // Гречка: локальный черновик 120 ₽/кг × 1 кг; Тушёнка исключена (сервер)
     expect(view.shoppingTotalFinal).toBe(120);
     const buckwheat = view.visibleShopping.find(r => r.ingredientName === 'Гречка')!;

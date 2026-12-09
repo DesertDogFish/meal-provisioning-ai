@@ -104,7 +104,7 @@ describe('loadTripBundle: ограничение ожидания (k332)', () =>
 
   it('отказ сети, кэш есть → бандл из кэша с fromCache: true', async () => {
     const good = await loadTripBundle('1', { withProducts: true });
-    expect(good.trip).toBe(tripFixture);
+    expect(good.trip).toEqual(tripFixture);
     expect(good.fromCache).toBeUndefined();
     expect(readCachedTripDetail('1')).not.toBeNull();
 
