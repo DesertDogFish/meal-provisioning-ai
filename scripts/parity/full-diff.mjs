@@ -99,6 +99,7 @@ const maxDiff = Number(opt('max-diff', '0'));
 const overlapArea = opt('overlap-area', null);
 const asJson = flag('json');
 const apiRewriteWanted = !flag('no-proxy-api');
+const themeOpt = opt('theme', null); // light|dark: проверить паритет в обеих темах
 
 if (screenSlug && !LEGACY_SCREENS[screenSlug] && !mapScreens[screenSlug]) {
   console.error(`Неизвестный экран: ${screenSlug}. Доступны: ${allScreens.join(', ')}`);
@@ -106,6 +107,11 @@ if (screenSlug && !LEGACY_SCREENS[screenSlug] && !mapScreens[screenSlug]) {
 }
 
 const viewOf = (width) => (width <= 640 ? 'mobile' : 'web');
+
+// Мобильный WebView показывает оверлейные скроллбары; классический скроллбар
+// десктопного headless забирает 10px и создаёт ложные diff'ы ширины на обеих
+// сторонах. Прячем его и в макете, и в приложении — условия сравнения равны.
+const HIDE_SCROLLBAR = 'html{scrollbar-width:none} ::-webkit-scrollbar{display:none;width:0;height:0}';
 
 /* ------------------------------------------------------------------ сеть */
 
@@ -135,6 +141,10 @@ async function runScreen(browser, slug, opts) {
   const mockPage = await ctx.newPage();
   try {
     await mockPage.goto(pathToFileURL(mockPath).href, { waitUntil: 'load' });
+    await mockPage.addStyleTag({ content: HIDE_SCROLLBAR });
+    if (themeOpt === 'light' || themeOpt === 'dark') {
+      await mockPage.evaluate((t) => document.documentElement.setAttribute('data-theme', t), themeOpt);
+    }
     await mockPage.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
     const stage = cfg.stage || null;
     const stageRes = await applyMockStage(mockPage, stage);
@@ -170,6 +180,10 @@ async function runScreen(browser, slug, opts) {
     }
     await page.goto(APP + route + (route.includes('?') ? '&' : '?') + 'v=' + Date.now(), { waitUntil: 'networkidle' });
     await page.reload({ waitUntil: 'networkidle' });
+    await page.addStyleTag({ content: HIDE_SCROLLBAR });
+    if (themeOpt === 'light' || themeOpt === 'dark') {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), themeOpt);
+    }
     await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
     await waitForStable(page);
     await page.waitForTimeout(cfg.auth ? 600 : 300);

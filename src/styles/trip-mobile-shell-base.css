@@ -126,3 +126,19 @@
   }
 }
 
+/* Pixel-parity: макет limiting phone до 390px и центрирует его. На 430px
+   контент похода тоже должен оставаться 390px, иначе все замеры ширины
+   расходятся с макетом. Десктоп и другие экраны не задеты. */
+@media (max-width: 767px) {
+  body:has([data-trip-shell="mobile"]) .trip-header-glass.trip-header-glass {
+    max-width: 390px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  body:has([data-trip-shell="mobile"]) .m-trip {
+    max-width: 390px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
