@@ -87,8 +87,9 @@ describe('TripActions — макет trip2 (решение владельца 07
     expect(screen.queryByText(/ккал/i)).toBeNull();
     expect(screen.queryByText(/2026/)).toBeNull();
     expect(screen.queryByText(/чел/)).toBeNull();
-    // k1100: заголовок на десктопе ведёт page-head; в мобильной шапке h1 нет.
-    expect(screen.queryByRole('heading', { name: 'Тестовый поход' })).toBeNull();
+    // mobile-trip-parity шаг 2: в мобильной шапке теперь есть название похода
+    // (макет trip2.html); десктопный page-head остаётся прежним.
+    expect(screen.getByRole('heading', { name: 'Тестовый поход' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'К списку походов' })).toBeNull();
   });
 
