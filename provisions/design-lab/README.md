@@ -22,6 +22,7 @@ npx --yes http-server design-lab -p 5180 -a 0.0.0.0
 | `trips-web.html` | веб: список походов и создание (вход в веб-часть) |
 | `trip-web.html` | веб: страница похода — меню, магазин, чеки, итог |
 | `recipes-web.html`, `recipes-cook-web.html` | веб: блюда и готовка рецепта |
+| `recipes-market-web.html`, `m-recipes-market.html` | макет: блюда по категориям (плитки+корзина или рейка, засылка в поход) |
 | `products-web.html` | веб: продукты |
 | `settings-web.html` | веб: настройки |
 | `sync-web.html` | веб: синхронизация — очередь, журнал, застрявшие (макет) |

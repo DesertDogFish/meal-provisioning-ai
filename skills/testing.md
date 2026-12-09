@@ -3,13 +3,15 @@
 Здесь только команды прогонов; когда и какие тесты писать — `skills/test-task.md`.
 
 ## Ограничения среды агента (проверяй, а не предполагай)
-- `docker info` отвечает → полный `mvn test` и e2e можно гонять локально (проверено 08.12.2026: 629 тестов).
-- Docker недоступен (обычно Linux-песочница 2 vCPU / ~1 ГБ) → полный `mvn test` может упасть OOM (137);
-  backend-тесты гоняй per-class рецептом ниже.
-- Без Docker/памяти НЕ запускать: `UserPricesIntegrationTest`, `EconomicConsistency*Test`,
-  `DockerStackSmokeTest`. В отчёте: «не запускались из-за лимита памяти/нет Docker», это НЕ «упали».
+- `docker info` отвечает → полный `mvn test` и e2e можно гонять. PostgreSQL для тестов поднимает
+  Testcontainers (`postgres:15-alpine`, один контейнер на JVM, БД на класс) — локальный PG не нужен.
+- Docker недоступен → полный `mvn test` может упасть OOM (137); backend-тесты гоняй per-class ниже.
+  Отдельно установленного PostgreSQL в окружении НЕТ: `LocalPgFallback` требует `initdb`/`pg_ctl`
+  и здесь не работает — на него не рассчитывать.
+- Без Docker НЕ запускать классы с `@ContainerSuite`/Testcontainers и тяжёлые:
+  `UserPricesIntegrationTest`, `EconomicConsistency*Test`, `DockerStackSmokeTest`.
+  В отчёте: «не запускались: нет Docker и локального PostgreSQL / лимит памяти» — это НЕ «упали».
 - Playwright/e2e: браузеры ставятся `npx playwright install chromium`; стенды и порты — `docs/e2e.md`.
-- Интеграционные тесты без Docker идут через LocalPgFallback: PostgreSQL на порту **5433**.
 
 ## Backend: прогон одного класса (копировать как есть)
 ```bash
@@ -27,14 +29,11 @@ mvn -B -o test -DforkCount=0 -Dtest='ИмяКласса' -DfailIfNoSpecifiedTest
 - Несколько классов: `-Dtest='A,B,C'` (в песочнице суммарно ≤ 3 Spring-классов за прогон).
 - PowerShell: `$env:MAVEN_OPTS = '-Xmx400m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=64m -XX:EnableDynamicAgentLoading -Xshare:off -Dfile.encoding=UTF-8'`.
 
-## Между прогонами: чистка тестовых БД (иначе stale-состояние)
-```bash
-psql -h localhost -p 5433 -U test -d postgres -tAc "SELECT datname FROM pg_database WHERE datname LIKE 'provision%'" \
-| while read db; do psql -h localhost -p 5433 -U test -d postgres -c "DROP DATABASE \"$db\" WITH (FORCE)"; done
-```
-Дропать ВСЕ `provision%` (имена разные: `provision_test_*`, `provision_upgrade_test`,
-`provision_meta_test`). `FlywayUpgradeIntegrationTest` переиспользует свою БД — после
-смены файлов миграций без дропа будет «checksum mismatch».
+## Между прогонами
+- С Docker чистить БД вручную не нужно: `SharedPostgres` держит один контейнер на JVM и
+  останавливает его shutdown-хуком; базы создаются заново, Flyway-чексуммы не залипают.
+- Если прогон в IDE завис — `docker ps` и остановить только тестовый контейнер вручную.
+- `LocalPgFallback` (без Docker) здесь не использовать: локального PostgreSQL нет.
 
 ## Ловушка: stale-ресурсы в target/classes
 После ПЕРЕИМЕНОВАНИЯ/УДАЛЕНИЯ файлов миграций `mvn test` НЕ убирает старые копии из

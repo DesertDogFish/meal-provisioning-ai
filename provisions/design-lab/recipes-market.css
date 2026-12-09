@@ -1,0 +1,149 @@
+/* Каталог блюд как витрина — макет (tasks/recipe-categories-marketplace.md).
+   Пастельный язык макетов похода: карточки с тонкой линией, серые подписи, акцент только
+   на главном действии. Только токены, без hex. */
+
+*{box-sizing:border-box}
+.rm-page{max-width:900px;min-width:0;margin-top:20px}
+body[data-rm-view="mobile"] .rm-page{max-width:none;margin-top:8px}
+
+.rm-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:6px}
+.rm-title{font-family:var(--font-display);font-size:26px;font-weight:700;letter-spacing:-.01em;margin:0}
+body[data-rm-view="mobile"] .rm-head{display:none}
+.rm-sub{font-size:12.5px;color:var(--text-3);margin-top:4px}
+.rm-headlink{font-size:13px;color:var(--text-2);text-decoration:none;border-bottom:1px solid var(--line-strong);padding-bottom:2px}
+.rm-headlink:hover{color:var(--text-1)}
+
+/* Переключатель концепций — инструмент ревью, в продукт не идёт. */
+.rm-switch{display:flex;align-items:center;gap:2px;margin:0;padding:0;background:transparent;border:0}
+.rm-switch button{min-height:26px;padding:0 5px;border:0;border-radius:6px;background:transparent;color:var(--text-3);font-family:inherit;font-size:11px;font-weight:500;cursor:pointer}
+.rm-switch button:hover{color:var(--text-1);background:var(--bg-2)}
+.rm-switch button[aria-pressed="true"]{color:var(--text-2);text-decoration:underline;text-underline-offset:3px}
+.rm-top-switch{display:flex;align-items:center;gap:2px;flex:0 0 auto;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--bg-2)}
+.rm-top-switch button,.rm-top-switch a{width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:var(--text-3);cursor:pointer}
+.rm-top-switch svg{width:16px;height:16px}
+.rm-top-switch .is-on{background:var(--accent-quiet);color:var(--accent)}
+
+.rm-search{display:flex;align-items:center;gap:10px;min-height:44px;margin:14px 0 20px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg-1);color:var(--text-3)}
+.rm-search svg{width:18px;height:18px;flex:0 0 18px}
+.rm-search span{font-size:13.5px}
+
+.rm-label{margin:0 4px 10px;font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3)}
+.rm-back{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 8px;margin:0 0 10px -8px;border:0;background:transparent;color:var(--text-2);font-family:inherit;font-size:13px;cursor:pointer;border-radius:8px}
+.rm-back:hover{background:var(--bg-2);color:var(--text-1)}
+
+/* ---------- Плитки категорий ---------- */
+.rm-tiles{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+body[data-rm-view="mobile"] .rm-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.rm-cat{display:flex;flex-direction:column;gap:10px;min-height:150px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--bg-1);color:var(--text-1);font-family:inherit;text-align:left;cursor:pointer}
+.rm-cat:hover{border-color:var(--line-strong);background:var(--bg-2)}
+.rm-cat:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.rm-cat-art{flex:1;min-height:74px;display:grid;place-items:center;border-radius:12px;background:var(--cat-soft);color:var(--cat)}
+.rm-cat-art svg{width:62px;height:52px;opacity:.9}
+.rm-cat-name{font-size:14.5px;font-weight:600;line-height:1.3}
+.rm-cat-meta{font-size:12px;color:var(--text-3);margin-top:2px}
+.rm-cat[data-cat="kashi"]{--cat:var(--warning);--cat-soft:var(--warning-soft)}
+.rm-cat[data-cat="soups"]{--cat:var(--success);--cat-soft:var(--success-soft)}
+.rm-cat[data-cat="main"]{--cat:var(--accent);--cat-soft:var(--accent-quiet)}
+.rm-cat[data-cat="baking"]{--cat:var(--warning);--cat-soft:var(--warning-soft)}
+.rm-cat[data-cat="snacks"]{--cat:var(--success);--cat-soft:var(--success-soft)}
+.rm-cat[data-cat="drinks"]{--cat:var(--success);--cat-soft:var(--success-soft)}
+.rm-cat[data-cat="sandwiches"]{--cat:var(--warning);--cat-soft:var(--warning-soft)}
+
+/* ---------- Рейка категорий ---------- */
+.rm-layout{display:grid;grid-template-columns:160px minmax(0,1fr);gap:16px;align-items:start}
+body[data-rm-view="mobile"] .rm-layout{display:block}
+.rm-rail{display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid var(--line);border-radius:16px;background:var(--bg-1)}
+body[data-rm-view="mobile"] .rm-rail{flex-direction:row;overflow-x:auto;scrollbar-width:none;margin-bottom:14px;padding:5px}
+body[data-rm-view="mobile"] .rm-rail::-webkit-scrollbar{display:none}
+.rm-rail-item{display:flex;align-items:center;gap:9px;min-height:52px;flex:0 0 auto;padding:7px 9px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--text-2);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.rm-rail-item svg{width:26px;height:24px;flex:0 0 26px;color:var(--cat)}
+.rm-rail-item[aria-pressed="true"]{background:var(--accent-quiet);border-color:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--text-1)}
+.rm-rail-item[data-cat="kashi"],.rm-rail-item[data-cat="baking"]{--cat:var(--warning)}
+.rm-rail-item[data-cat="soups"],.rm-rail-item[data-cat="snacks"]{--cat:var(--success)}
+.rm-rail-item[data-cat="main"]{--cat:var(--accent)}
+.rm-rail-item[data-cat="drinks"]{--cat:var(--success)}
+.rm-rail-item[data-cat="sandwiches"]{--cat:var(--warning)}
+.rm-rail-item[data-cat="all"]{--cat:var(--text-3)}
+
+/* ---------- Карточки блюд ---------- */
+.rm-grid{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+body[data-rm-view="mobile"] .rm-grid{grid-template-columns:1fr;gap:10px}
+.rm-dish{position:relative;display:flex;gap:12px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--bg-1)}
+.rm-dish.is-selected{border-color:color-mix(in srgb,var(--accent) 38%,var(--line));background:var(--accent-quiet)}
+.rm-dish-art{flex:0 0 74px;width:74px;height:74px;border-radius:12px;display:grid;place-items:center;background:var(--cat-soft);color:var(--cat)}
+.rm-dish-art svg{width:52px;height:46px}
+.rm-dish[data-cat="kashi"]{--cat:var(--warning);--cat-soft:var(--warning-soft)}
+.rm-dish[data-cat="soups"]{--cat:var(--success);--cat-soft:var(--success-soft)}
+.rm-dish[data-cat="main"]{--cat:var(--accent);--cat-soft:var(--accent-quiet)}
+.rm-dish[data-cat="baking"]{--cat:var(--warning);--cat-soft:var(--warning-soft)}
+.rm-dish[data-cat="snacks"]{--cat:var(--success);--cat-soft:var(--success-soft)}
+.rm-dish[data-cat="drinks"]{--cat:var(--success);--cat-soft:var(--success-soft)}
+.rm-dish[data-cat="sandwiches"]{--cat:var(--warning);--cat-soft:var(--warning-soft)}
+.rm-dish-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.rm-dish-name{font-size:14px;font-weight:600;line-height:1.35}
+.rm-dish-meta{font-size:12px;color:var(--text-3)}
+.rm-dish-acts{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start;margin-top:auto}
+.rm-dish-act{min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-2);color:var(--text-2);font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.rm-dish-act:hover{border-color:var(--line-strong);color:var(--text-1)}
+.rm-dish-act.is-picked{background:var(--accent-quiet);border-color:transparent;color:var(--accent)}
+/* В режиме плиток карточки блюд крупные — под будущие фотографии. Рейка остаётся плотной. */
+body[data-rm-concept="tiles"] .rm-dish{min-height:190px;padding:16px;gap:16px}
+body[data-rm-concept="tiles"] .rm-dish-art{flex:0 0 150px;width:150px;height:150px}
+body[data-rm-concept="tiles"] .rm-dish-art svg{width:104px;height:88px}
+body[data-rm-concept="tiles"] .rm-dish-name{font-size:16px}
+body[data-rm-concept="tiles"] .rm-dish-meta{font-size:13px}
+body[data-rm-concept="tiles"] .rm-dish-acts{margin-top:auto}
+body[data-rm-view="mobile"][data-rm-concept="tiles"] .rm-dish{flex-direction:column;min-height:0}
+body[data-rm-view="mobile"][data-rm-concept="tiles"] .rm-dish-art{flex:0 0 auto;width:100%;height:150px}
+body[data-rm-view="mobile"][data-rm-concept="tiles"] .rm-dish-acts{gap:8px}
+body[data-rm-view="mobile"][data-rm-concept="tiles"] .rm-dish-act{flex:1 1 0;justify-content:center}
+body[data-rm-view="mobile"] .rm-dish-act{min-height:44px;padding:0 14px}
+
+/* ---------- Корзина ---------- */
+.rm-basket{position:fixed;z-index:120;display:none;align-items:center;gap:12px;right:28px;bottom:26px;width:min(380px,calc(100vw - 40px));padding:10px 12px;border:1px solid var(--line-strong);border-radius:14px;background:var(--bg-1);box-shadow:var(--shadow-1)}
+.rm-basket.is-on{display:flex}
+body[data-rm-view="mobile"] .rm-basket{left:50%;right:auto;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(366px,calc(100vw - 24px))}
+.rm-basket-count{flex:1;font-size:13px;color:var(--text-2)}
+.rm-basket-count b{color:var(--text-1);font-variant-numeric:tabular-nums}
+.rm-basket-clear{min-height:36px;padding:0 8px;border:0;background:transparent;color:var(--text-3);font-family:inherit;font-size:12.5px;cursor:pointer}
+.rm-basket-clear:hover{color:var(--text-1)}
+.rm-basket-go{min-height:40px;padding:0 14px;border:1px solid color-mix(in srgb,var(--accent) 26%,transparent);border-radius:11px;background:var(--accent-quiet);color:var(--accent);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.rm-basket-go:hover{background:color-mix(in srgb,var(--accent) 20%,transparent)}
+body[data-rm-view="mobile"] .rm-basket-go{min-height:44px}
+
+/* ---------- Лист «Куда положить» ---------- */
+.rm-overlay{position:fixed;inset:0;z-index:220;display:none;place-items:center;padding:20px;background:color-mix(in srgb,var(--bg-0) 70%,transparent);backdrop-filter:blur(6px)}
+.rm-overlay.is-open{display:grid}
+.rm-sheet{width:min(420px,100%);max-height:82vh;overflow:auto;background:var(--bg-1);border:1px solid var(--line-strong);border-radius:16px;box-shadow:var(--shadow-1)}
+.rm-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.rm-sheet-title{font-family:var(--font-display);font-size:16px;font-weight:600;margin:0}
+.rm-sheet-sub{font-size:12px;color:var(--text-3);margin-top:3px}
+.rm-x{width:36px;height:36px;border:0;border-radius:9px;background:transparent;color:var(--text-3);font-size:20px;cursor:pointer}
+.rm-x:hover{background:var(--bg-2);color:var(--text-1)}
+.rm-steps{display:flex;gap:6px;padding:12px 16px 0}
+.rm-step{flex:1;height:4px;border-radius:999px;background:var(--bg-3)}
+.rm-step.is-on{background:var(--accent)}
+.rm-options{padding:12px 16px;display:flex;flex-direction:column;gap:6px}
+.rm-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--bg-1);color:var(--text-1);font-family:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+.rm-opt:hover{background:var(--bg-2)}
+.rm-opt[aria-pressed="true"]{background:var(--accent-quiet);border-color:color-mix(in srgb,var(--accent) 26%,transparent);color:var(--accent)}
+.rm-opt small{display:block;font-size:11.5px;color:var(--text-3);margin-top:2px}
+.rm-sheet-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+.rm-ghost{min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text-2);font-family:inherit;font-size:13px;cursor:pointer}
+.rm-primary{min-height:40px;padding:0 14px;border:1px solid color-mix(in srgb,var(--accent) 26%,transparent);border-radius:10px;background:var(--accent-quiet);color:var(--accent);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.rm-primary:disabled{opacity:.4;cursor:not-allowed}
+.rm-empty{padding:18px 16px;text-align:center;font-size:13px;color:var(--text-3);line-height:1.5}
+
+/* ---------- Тосты и панель макета ---------- */
+.rm-toasts{position:fixed;right:18px;bottom:70px;z-index:240;width:min(320px,calc(100vw - 36px));pointer-events:none}
+.rm-toast{padding:10px 14px;margin-top:8px;border-radius:10px;background:var(--toast-bg);color:var(--toast-text);border:1px solid var(--toast-border);box-shadow:var(--toast-shadow);font-size:12.5px}
+.rm-devbar{position:fixed;right:14px;bottom:14px;z-index:250;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:min(440px,calc(100vw - 28px))}
+.rm-dev-toggle{min-height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--glass);backdrop-filter:blur(14px);color:var(--text-3);font-family:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.rm-devbar-body{display:flex;flex-wrap:wrap;gap:4px;padding:6px;background:var(--glass);border:1px solid var(--line-strong);border-radius:14px;box-shadow:var(--shadow-1);backdrop-filter:blur(14px)}
+.rm-devbar-body[hidden]{display:none}
+.rm-dev{min-height:28px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:var(--text-3);font-family:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.rm-dev:hover{background:var(--bg-2);color:var(--text-1)}
+.rm-dev[aria-pressed="true"]{background:var(--accent-quiet);color:var(--accent)}
+.rm-dev:focus-visible,.rm-cat:focus-visible,.rm-dish-act:focus-visible,.rm-opt:focus-visible,.rm-primary:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+
+@media (prefers-reduced-motion:reduce){.rm-overlay,.rm-sheet{transition:none}}
