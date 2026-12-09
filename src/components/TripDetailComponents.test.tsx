@@ -3,7 +3,7 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { deriveTripView, type TripViewInput } from '../utils/tripDerived';
+import { deriveTripView, type TripView, type TripViewInput } from '../utils/tripDerived';
 import { namelessButtons } from '../test/a11y';
 import { tripReadiness } from '../utils/readiness';
 import type { MealType, UnitOfMeasure } from '../types';
@@ -15,6 +15,7 @@ import TripSummaryPanel from './TripSummaryPanel';
 import TripMealCard from './TripMealCard';
 import TripDaysList from './TripDaysList';
 import ExclusionCheckbox from './ExclusionCheckbox';
+import TripItogMobile from './mobile/TripItogMobile';
 
 /**
  * Подзадача 26 аудита (2026-10-29): компоненты, вынесенные из TripDetailPage.
@@ -424,6 +425,21 @@ describe('TripDaysList', () => {
     expect(screen.getAllByLabelText(/^Добавить блюдо в день/)).toHaveLength(2);
     fireEvent.click(screen.getByLabelText('Добавить блюдо в день 2'));
     expect(p.onAddMeal).toHaveBeenCalledWith({ dayId: 'd2', dayDate: '2026-07-02', dayIndex: 2 });
+  });
+});
+
+describe('TripItogMobile — счётчик «Куплено позиций» (ревью mobile-trip-parity)', () => {
+  it('числитель = boughtInList, знаменатель = includedShoppingFinal (не сырой Set и не visibleShopping)', () => {
+    const base = deriveTripView(viewInput({ shoppingExcluded: new Set(['i2']) }));
+    const view = {
+      ...base,
+      boughtInList: 1,
+      visibleShopping: [...base.visibleShopping, { ...base.visibleShopping[0], ingredientId: 'ghost' }],
+    } as TripView;
+    render(<TripItogMobile trip={trip} view={view} stage="ready" onStage={() => {}} onBack={() => {}} />);
+    const row = screen.getByText('Куплено позиций').closest('.ready-kv');
+    expect(row?.textContent).toContain(`1 из ${base.includedShoppingFinal.length}`);
+    expect(row?.textContent).not.toContain(`1 из ${base.visibleShopping.length}`);
   });
 });
 

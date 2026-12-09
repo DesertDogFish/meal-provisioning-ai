@@ -1,0 +1,83 @@
+/* ============================================================
+   Шаг 3 tasks/mobile-trip-parity.md: экран «Походы» и модалка
+   создания/правки похода по provisions/design-lab/m-trips.html.
+   Скоуп — только мобильный экран списка: data-testid="m-trips-head"
+   висит на .topbar и остаётся в DOM, пока открыта модалка (портал в body).
+   Десктоп не затронут; safe-area-inset-left/right не используем.
+   ============================================================ */
+
+/* Шапка — та же оболочка, что у страницы похода (шаг 2): фиксированные
+   28px сверху без env(safe-area-inset-top), стекло --bg-1 34% + blur 14,
+   горизонтальные 10px, min-height 64 и нижняя линия. Перебивает 56px
+   из m-trips.css (.topbar) и 113px из web-shell.css (.m-trip .m-topbar). */
+body:has([data-testid="m-trips-head"]) .topbar {
+  padding: 28px 10px 8px;
+  min-height: 64px;
+  background: color-mix(in srgb, var(--bg-1) 34%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
+}
+
+/* Заголовок больше не зафиксирован в 322px (иначе 44px-кнопка вылезает
+   за 390): он занимает всё свободное место и прижимает «+» к краю. */
+body:has([data-testid="m-trips-head"]) .topbar h1 {
+  width: auto;
+  flex: 1 1 auto;
+}
+
+/* «+» — прозрачная тач-кнопка 44×44, как остальные иконки шапки:
+   без рамки и заливки, --text-2, hover --accent. */
+body:has([data-testid="m-trips-head"]) .topbar .icon-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  flex: none;
+  margin-left: auto;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+}
+body:has([data-testid="m-trips-head"]) .topbar .icon-btn:hover {
+  background: transparent;
+  color: var(--accent);
+}
+
+/* Поиск — стеклянный и липнет под шапкой: 28 + 44 + 8 + 1px линия = 81px. */
+body:has([data-testid="m-trips-head"]) .searchbar {
+  position: sticky;
+  top: 81px;
+  z-index: 20;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+/* Инлайн-стиль в TripsPage задаёт background: var(--bg-1) — только
+   !important снимает заливку, поле становится прозрачным как в макете. */
+body:has([data-testid="m-trips-head"]) .searchbar .inp {
+  background: transparent !important;
+}
+
+/* Модалка создания/правки похода — нижний лист на 390px. Оверлей
+   порталится в body, поэтому тот же :has удерживает скоуп на экране
+   походов и не трогает модалки других страниц. */
+body:has([data-testid="m-trips-head"]) .modal-overlay {
+  align-items: flex-end;
+  padding: 0;
+}
+body:has([data-testid="m-trips-head"]) .trip-modal {
+  width: 100%;
+  max-width: 390px;
+  margin: 0 auto;
+  border-radius: 18px 18px 0 0;
+  max-height: 86vh;
+  overflow: auto;
+}
+body:has([data-testid="m-trips-head"]) .trip-modal .modal-foot {
+  padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+}
+

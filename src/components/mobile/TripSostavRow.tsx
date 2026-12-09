@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { unitShortLabel } from '../../utils/format';
 
@@ -13,8 +13,9 @@ export interface SostavRowModel {
   onToggle: () => void;
 }
 
+// trip2.html:1136 — переключаем только вес/объём; штуки и упаковки остаются как есть.
 const UNIT_SWITCH: Record<string, string> = {
-  кг: 'г', г: 'кг', л: 'мл', мл: 'л', шт: 'уп', уп: 'шт',
+  кг: 'г', г: 'кг', л: 'мл', мл: 'л',
 };
 
 /** k1225: строка мобильного «Состава» (trip2 .sostav-row 57, cb 24 / 1fr / qty). */
@@ -24,6 +25,14 @@ export default function TripSostavRow({ row, qtyText, onToggle }: { row: SostavR
   const [draft, setDraft] = useState(qtyText.replace('.', ','));
   const [display, setDisplay] = useState(qtyText.replace('.', ','));
   const [unit, setUnit] = useState(unitShortLabel(row.unit));
+
+  // Пересчёт чеклиста (люди/исключения/async) меняет qtyText — синхронизируем черновик.
+  useEffect(() => {
+    const next = qtyText.replace('.', ',');
+    setDraft(next);
+    setDisplay(next);
+  }, [qtyText]);
+  useEffect(() => { setUnit(unitShortLabel(row.unit)); }, [row.unit]);
 
   const commit = () => {
     setDisplay(draft.trim() || display);

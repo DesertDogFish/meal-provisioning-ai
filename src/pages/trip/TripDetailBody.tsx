@@ -325,7 +325,6 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           stage={stage}
           onStage={setActiveTab}
           onBack={() => navigate('/trips')}
-          boughtCount={d.checklistBought.size}
         />
       )}
       {stage === 'ready' && !isMobile && (

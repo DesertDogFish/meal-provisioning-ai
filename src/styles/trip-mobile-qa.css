@@ -1,0 +1,24 @@
+/* ============================================================
+   Шаг 9 tasks/mobile-trip-parity.md: замеры 375/390/430 показали два
+   отклонения от trip2.html: шапка начиналась на 12px ниже (padding-top
+   у .app-main) и kebab был 32×32 с рамкой generic .btn. Только мобильная
+   страница похода; горизонтальный скролл и док не трогаем.
+   ============================================================ */
+@media (max-width: 767px) {
+  /* fix7.css: main { padding-top: calc(12px + …) !important } — перебиваем
+     тем же рангом только здесь; инсет даёт собственная шапка (28px). */
+  body:has([data-trip-shell="mobile"]) main.app-main {
+    padding-top: 0 !important;
+  }
+  body:has([data-trip-shell="mobile"]) .trip-head-kebab .kebab-trigger {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-2);
+  }
+}

@@ -1,0 +1,128 @@
+/* ============================================================
+   Шаг 2 tasks/mobile-trip-parity.md: мобильная оболочка экрана похода.
+   Источник — provisions/design-lab/trip2.html (коммит ef2b28a6):
+   стеклянная шапка поверх общего арта, строка заголовка с фиксированным
+   верхним отступом, прозрачные тач-кнопки 44×44, стеклянный док и липкий
+   поиск этапов. Только ≤767px; десктопные правила не переопределяем.
+   ============================================================ */
+@media (max-width: 767px) {
+  /* web-shell.css включал обёртку display:contents !important и снимал фон,
+     atmosphere.css скрывал арт. Возвращаем коробку и арт ТОЛЬКО внутри
+     мобильного шелла похода — тем же рангом, без правки глобальных файлов.
+     Обёртка сама липнет: иначе вложенная строка z-45 и поиск top:81px
+     уезжают при прокрутке. */
+  [data-trip-shell="mobile"].trip-header-glass {
+    position: sticky;
+    top: 0;
+    z-index: 45;
+    display: block !important;
+    overflow: hidden;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line) !important;
+    border-radius: 0;
+    box-shadow: none !important;
+    background: color-mix(in srgb, var(--bg-1) 34%, transparent) !important;
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+
+  /* Общий арт лагеря остаётся, но читается subtly — под стеклом шапки. */
+  [data-trip-shell="mobile"] .trip-header-glass__art {
+    display: block !important;
+    opacity: .2;
+    border-radius: 0;
+  }
+  :root[data-theme="light"] [data-trip-shell="mobile"] .trip-header-glass__art {
+    opacity: .2;
+  }
+
+  /* Отступ сверху фиксированный 28px: перебивает инсет из mobile-shell.css.
+     Фон прозрачный — стекло рисует сама обёртка, в том числе при скролле. */
+  [data-trip-shell="mobile"] .trip-head-row {
+    position: sticky;
+    top: 0;
+    z-index: 45;
+    padding: 28px 10px 8px;
+    min-height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 0;
+    background: transparent !important;
+  }
+
+  [data-trip-shell="mobile"] .trip-head-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  [data-trip-shell="mobile"] .trip-head-row .ibtn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+  }
+  [data-trip-shell="mobile"] .trip-head-row .ibtn:hover {
+    color: var(--accent);
+    background: var(--bg-2);
+  }
+
+  [data-trip-shell="mobile"] .trip-head-row .trip-head-kebab {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  /* Высоту шапки пишет ResizeObserver в TripActions; липкость полосы
+     оставляем ровно на ней, другие sticky-правила не трогаем. */
+  [data-trip-shell="mobile"] .trip-strip.trip-strip {
+    top: var(--trip-head-h, 72px);
+  }
+
+  /* Док — брат обёртки шапки, поэтому скоуп через :has на странице похода.
+     Размеры и z-index остаются из trip-mobile-a.css. */
+  body:has([data-trip-shell="mobile"]) .stage-bar {
+    background: color-mix(in srgb, var(--bg-1) 28%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--line);
+  }
+
+  /* Поиск этапов: в макете .searchbar, в проде — .m-searchbar. Оба скоупа
+     только на странице похода; глобальный .searchbar из m-trips.css не тронут. */
+  body:has([data-trip-shell="mobile"]) .searchbar,
+  body:has([data-trip-shell="mobile"]) .m-searchbar {
+    position: sticky;
+    top: 81px;
+    z-index: 20;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+  body:has([data-trip-shell="mobile"]) .searchbar input,
+  body:has([data-trip-shell="mobile"]) .m-searchbar input {
+    background: transparent;
+  }
+}
+
+/* Анимаций не добавляем; если глобальные стили задали переход кнопке,
+   при сниженном движении убираем и его. */
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  [data-trip-shell="mobile"] .trip-head-row .ibtn {
+    transition: none;
+  }
+}
+

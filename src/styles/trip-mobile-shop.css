@@ -1,0 +1,176 @@
+/* ============================================================
+   Шаг 6 tasks/mobile-trip-parity.md: мобильный «Магазин» по trip2.html.
+   Скоуп — только экран похода (`.m-shop` внутри body:has mobile-shell),
+   модалка подтверждения порталится в body и ловится своим data-testid.
+   Десктоп, safe-area-inset-left/right и новые анимации не трогаем.
+   ============================================================ */
+@media (max-width: 767px) {
+  /* Строка покупки: 57px, нативный чекбокс слева, имя и количество на одной
+     линии. Количество прижато к правому краю и выглядит как текст, а не
+     как капсула (замена правил grid/32px из web-shell.css). */
+  body:has([data-trip-shell="mobile"]) .m-shop .row-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 57px;
+    min-height: 57px;
+    padding: 0 16px;
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+    background: transparent;
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .row-item:first-of-type {
+    border-top: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .row-item:hover {
+    background: var(--bg-2);
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .row-item .cb {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    margin: 0;
+    flex: 0 0 auto;
+    accent-color: var(--accent);
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .row-item .row-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--text-1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .row-item .amt-btn {
+    margin-left: auto;
+    flex: 0 0 auto;
+    min-width: 56px;
+    min-height: 32px;
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font: 600 13px/1 var(--font-body);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .row-item .amt-btn:hover,
+  body:has([data-trip-shell="mobile"]) .m-shop .row-item .amt-btn:focus-visible {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  /* Куплено: приглушённый зелёный фон, зачёркнутое имя и мини-бейдж
+     «куплено» — как в trip2.html (.row-item.bought .row-name::after). */
+  body:has([data-trip-shell="mobile"]) .m-shop .row-item.bought {
+    background: color-mix(in srgb, var(--success) 8%, transparent);
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .row-item.bought .row-name {
+    color: var(--text-2);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, var(--success) 60%, transparent);
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .row-item.bought .row-name::after {
+    content: "куплено";
+    display: inline-block;
+    margin-left: 8px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--success-soft);
+    color: var(--success);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    text-decoration: none;
+    vertical-align: middle;
+  }
+
+  /* Панель инструментов: две кнопки 44px и счётчик справа. Кнопки .btn-sm
+     из buttons.css ниже ростом — перебиваем высоту и шрифт только здесь.
+     Кнопки «Добавить продукт» в tools нет — её не добавляем. */
+  body:has([data-trip-shell="mobile"]) .m-shop .m-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .m-tools .btn {
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font: 600 13px/1 var(--font-body);
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .m-tools .btn-ghost {
+    background: transparent;
+    border-color: var(--line-strong);
+    color: var(--text-1);
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .m-tools .btn-soft {
+    background: var(--bg-2);
+    border-color: var(--line);
+    color: var(--text-1);
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .m-tools .list-counter {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+
+  /* Заголовок группы и пилюля со счётчиком — как .grp-h / .manual-cnt в макете. */
+  body:has([data-trip-shell="mobile"]) .m-shop .grp-h {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 16px 6px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text-3);
+    background: var(--bg-2);
+    border-top: 1px solid var(--line);
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .grp-h:first-child {
+    border-top: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .m-shop .grp-h .grp-cnt {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-3);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  /* Подтверждение «Отметить всё» — нижний лист, а не веб-диалог.
+     Оверлей и карточка рендерятся порталом в body, поэтому скоуп держится
+     на data-testid экрана; .trip-modal здесь НЕ используется. */
+  body:has([data-testid="m-trip-shop"]) .modal-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+  body:has([data-testid="m-trip-shop"]) .modal-overlay .modal {
+    width: 100%;
+    max-width: 390px;
+    margin: 0 auto;
+    border-radius: 18px 18px 0 0;
+    max-height: 86vh;
+    overflow: auto;
+  }
+}
+

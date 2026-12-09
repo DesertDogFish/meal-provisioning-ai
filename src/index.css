@@ -56,4 +56,11 @@ body {
 @import "./styles/meal-comp-card.css";
 @import "./styles/modal-card.css";
 @import "./styles/stage-parity.css";
-@import "./styles/trip-mobile-shell.css";
+@import "./styles/trip-mobile-shell-base.css";
+@import "./styles/trip-mobile-trips.css";
+@import "./styles/trip-mobile-menu.css";
+@import "./styles/trip-mobile-sostav.css";
+@import "./styles/trip-mobile-shop.css";
+@import "./styles/trip-mobile-checks-itog.css";
+@import "./styles/trip-mobile-sheets.css";
+@import "./styles/trip-mobile-qa.css";
