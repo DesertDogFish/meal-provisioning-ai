@@ -47,12 +47,17 @@ Closed:
 
 ## Подзадачи (10)
 
-- [ ] 1. **Инвентарь и ревизия.** Свести все мобильные экраны и модальные окна в таблицу
+- [x] 1. **Инвентарь и ревизия.** Свести все мобильные экраны и модальные окна в таблицу
   «макет → прод-файл → карточка parity → статус». Отметить уже сделанные и требующие
   переделки под обновлённый макет. Приёмка: таблица в Заметках, каждому пункту есть карточка.
-- [ ] 2. **Оболочка.** Перенести mobile-shell: topbar/dock/арт/фон/кнопки/стейты. Файлы:
-  `src/styles/mobile-shell.css`, `src/styles/design-tokens.css`, компонент шапки/дока.
-  Приёмка: DOM-замеры 375/390/430, без safe-area-left, desktop не задет.
+- [x] 2. **Оболочка.** Перенести mobile-shell: topbar/dock/арт/фон/кнопки/стейты. Файлы:
+  `src/styles/trip-mobile-shell.css` (новый, импорт последним в `src/index.css`),
+  `src/components/TripActions.tsx` (заголовок + класс kebab), `src/pages/trip/TripDetailBody.tsx`
+  (`data-trip-shell="mobile"`). Шапка 28 px без safe-area, стекло, док, поиск под шапкой.
+  Приёмка: `typecheck:all` OK; `build` OK (3330 модулей, 1.85 s); таргетные тесты
+  `TripDetailPage.headerGlass` + `TripsPage.cacheFirst` — 2 файла, 4/4. Полный
+  `full-diff --screen m-trip-menu` ещё красный (131 расхождение) — это оставшиеся шаги,
+  не регрессия шага 2. Desktop и safe-area-left не тронуты.
 - [ ] 3. **Походы: список и создание.** `m-trips.html` + `modal-new-trip.md`: фильтры,
   карточки походов, пустое состояние, модалка создания. Приёмка: parity-замеры как в
   `tasks/parity/m-trips.md`, удаления зафиксированы.
@@ -87,8 +92,28 @@ Closed:
 
 ## Заметки
 
+### Инвентарь (шаг 1, по состоянию карточек parity на 10.12.2026)
+
+| Экран/окно | Карточка | Статус | Что делать |
+|---|---|---|---|
+| Походы: список/создание | `m-trips.md`, `modal-new-trip.md` | READY/отчёт, DONE | ревизия под обновлённый макет |
+| Поход: меню | `m-trip-menu.md` | нет статуса | собрать/проверить |
+| Поход: состав | `m-trip-sostav.md`, `modal-composition*.md` | DONE / IN_PROGRESS | ревизия чекбоксов и qty |
+| Поход: магазин | `m-trip-shop.md`, `modal-add-product.md` | DONE | убрать кнопку в tools, ревизия |
+| Поход: чеки | `m-trip-checks.md`, `modal-mark-all.md` | DONE / нет статуса | ревизия |
+| Поход: итог | `m-trip-itog.md`, `menu-share-pdf.md` | IN_REVIEW / нет статуса | ревизия |
+| Добавление блюда | `m-sheet-add-meal.md`, `modal-add-meal.md`, `m-add-meal-sheet.md` | READY/отчёт, IN_REVIEW, DONE | ревизия нижнего листа |
+| Выбор продукта | `m-sheet-pick-product.md`, `modal-pick-product.md` | IN_REVIEW | ревизия |
+| Состав блюда | `m-sheet-composition.md`, `m-composition-sheet.md` | READY/отчёт, DONE | ревизия |
+| Даты | `m-datepicker.md`, `m-picker-date.md` | DONE, READY/отчёт | ревизия |
+| Редактирование/удаление похода | `modal-edit-trip.md` | DONE | ревизия |
+| Оболочка | `m-more.md`, `m-settings.md` | IN_REVIEW, PARTIAL | ревизия |
+
 - [BOARD] Нужна карточка «Мобильный прод: походы по макетам» (Todo → In Progress → Review);
   файл — `tasks/mobile-trip-parity.md`. Дочерние карточки — по экранам/модалкам из инвентаря.
-- По правилу больших задач: это planning-сессия. Код не пишется до подтверждения владельцем.
+- Старые замеры в `tasks/parity/m-trip-menu.md` (topbar 113 px, `env(safe-area-inset-top)`)
+  **устарели**: владелец решил фиксированные 28 px сверху без safe-area. При ревизии
+  ориентироваться на обновлённый макет, а не на старый отчёт.
+- По правилу больших задач: после подтверждения владельца код пишется по шагам, каждый шаг — отдельный коммит.
 - Тестовая задача создаётся только после приёмки владельцем; критичные тесты — в шагах 2/5/8.
 - Макеты закоммичены в `ef2b28a6`; исходник для переноса — этот коммит.

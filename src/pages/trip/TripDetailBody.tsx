@@ -97,7 +97,7 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
         </>
       )}
       {isMobile && (<>
-      <div className="trip-header-glass" data-testid="trip-header-glass">
+      <div className="trip-header-glass" data-testid="trip-header-glass" data-trip-shell="mobile">
       <div className="trip-header-glass__art" aria-hidden style={{ backgroundImage: `url(${headerArt})` }} />
       <div className="trip-header-glass__in space-y-4 md:space-y-6">
       {/* Header — подзадача 26: TripActions (+ kebab с отчётом, подзадача 7) */}

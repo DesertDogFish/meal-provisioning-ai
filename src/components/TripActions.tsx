@@ -52,11 +52,14 @@ export function TripActions({ trip }: TripActionsProps) {
         >
           <ArrowLeft size={20} aria-hidden />
         </button>
-        {/* k1100: заголовок на десктопе ведёт page-head — h1 здесь недостижим. */}
+        {/* Шаг 2 mobile-trip-parity: видимый заголовок похода в мобильной шапке
+            (макет trip2). На десктопе шапку ведёт page-head; TripActions
+            рендерится только в мобильной ветке страницы. */}
+        <h1 className="trip-head-title">{trip.name}</h1>
         {/* Макет trip2: kebab действий справа. Пункты, существующие в приложении:
             список походов и отчёт (печать/PDF). «Поделиться итогом» и «Добавленные
             позиции» из макета — вне подзадач 1–3 (нет экрана/контракта), отложены. */}
-        <div className="lg:hidden ml-auto shrink-0">
+        <div className="lg:hidden ml-auto shrink-0 trip-head-kebab">
           <KebabMenu
             label="Действия с походом"
             testId="trip-kebab"
