@@ -30,6 +30,8 @@ export interface AmountInputProps {
   placeholder?: string;
   /** компактный размер (строки таблиц) */
   size?: 'sm' | 'md';
+  /** Показывать единицу статично, без переключателя «г ↔ кг» (как .qty-unit в макете). */
+  lockUnit?: boolean;
 }
 
 /** 'KG' | 'L' — весовые/объёмные единицы с граммовым режимом. */
@@ -53,7 +55,7 @@ function toText(n: number): string {
 type Mode = 'small' | 'base';
 
 export function AmountInput({
-  value, unit, onChange, disabled, ariaLabel, testId, placeholder, size = 'md',
+  value, unit, onChange, disabled, ariaLabel, testId, placeholder, size = 'md', lockUnit = false,
 }: AmountInputProps) {
   const weight = isWeightUnit(unit);
   const smallLabel = unit === 'L' ? 'мл' : unit === 'KG' ? 'г' : '';
@@ -169,11 +171,13 @@ export function AmountInput({
         />
         <UnitChip
           unit={weight ? (mode === 'small' ? smallLabel : baseLabel) : baseLabel}
-          options={weight ? [smallLabel, baseLabel] : [baseLabel]}
+          options={lockUnit
+            ? [weight ? (mode === 'small' ? smallLabel : baseLabel) : baseLabel]
+            : (weight ? [smallLabel, baseLabel] : [baseLabel])}
           onChange={(u) => switchMode(u === smallLabel ? 'small' : 'base')}
           disabled={disabled}
           testId={testId ? `${testId}-unit` : undefined}
-          ariaLabel={`Единица количества «${ariaLabel ?? ''}»: ${weight ? (mode === 'small' ? smallLabel : baseLabel) : baseLabel}. Изменить`}
+          ariaLabel={`Единица количества «${ariaLabel ?? ''}»: ${weight ? (mode === 'small' ? smallLabel : baseLabel) : baseLabel}`}
         />
       </span>
       {hint && (

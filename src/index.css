@@ -12,6 +12,9 @@
    sticky-шапки продолжают работать (то же ограничение записано в drawer.css). */
 html {
   overflow-x: clip;
+  /* Этапы разной высоты: без стабильной колеи появление скроллбара
+     сдвигало навигацию и контент на ширину полосы. */
+  scrollbar-gutter: stable;
 }
 
 @import "./styles/fonts.css";
@@ -27,6 +30,7 @@ body {
 @import "./styles/brand-mark.css";
 @import "./styles/buttons.css";
 @import "./styles/surfaces.css";
+@import "./styles/net.css";
 @import "./styles/toasts.css";
 @import "./styles/components-a.css";
 @import "./styles/components-b.css";
@@ -48,3 +52,7 @@ body {
 @import "./styles/mobile-sticky.css";
 @import "./styles/resolution.css";
 @import "./styles/web-shell.css";
+/* k1561: базовая карточка `.modal` — последней, чтобы перекрывать старые правила */
+@import "./styles/meal-comp-card.css";
+@import "./styles/modal-card.css";
+@import "./styles/stage-parity.css";

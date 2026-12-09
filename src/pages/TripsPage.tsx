@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 
 import { useToast } from '../components/ToastProvider';
@@ -207,6 +207,20 @@ export default function TripsPage() {
     return () => { aliveRef.current = false; };
   }, [loadData]);
 
+
+  // Deep-link из kebab похода: /trips?edit=<id> открывает форму редактирования
+  // (в макете #menu пункт «Редактировать поход» открывает её сразу).
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const id = searchParams.get('edit');
+    if (!id) return;
+    const target = trips.find((tr) => String(tr.id) === String(id));
+    if (!target) return;
+    setEditingTrip(target);
+    const next = new URLSearchParams(searchParams);
+    next.delete('edit');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, trips, setSearchParams]);
 
   // FIX: TripResponse бэкенда (/api/v1/trips) уже отфильтрован по текущему
   // пользователю и НЕ содержит поля userId — из-за строгого сравнения

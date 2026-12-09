@@ -16,7 +16,9 @@
   --surface-2: var(--bg-3);
   --border: var(--line);         /* @deprecated — использовать --line */
   --text: var(--text-1);         /* @deprecated — использовать --text-1 */
-  --muted: var(--text-2);
+  /* Как в макете: служебный/подписной текст — --text-3. Раньше алиас указывал
+     на --text-2 и все подписи выходили светлее макета. */
+  --muted: var(--text-3);
   --w1: var(--wave-400);
   --w2: var(--wave-300);
   --fire: var(--amber-500);      /* @deprecated — использовать --amber-500 */

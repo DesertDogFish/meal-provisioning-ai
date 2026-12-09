@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 
+import { unitShortLabel } from '../utils/format';
 import { formatAmount } from '../utils/calculations';
 import { checklistRowKey, type ChecklistGroup } from '../utils/checklist';
 import type { ChecklistActual } from '../utils/tripStaging';
@@ -112,7 +113,7 @@ export function TripShopTab({
                                if (e.key === 'Enter') commit(String(row.ingredientId), q.unit);
                                if (e.key === 'Escape') setEditing(null);
                              }} />
-                      <span className="unit">{q.unit}</span>
+                      <span className="unit">{unitShortLabel(q.unit)}</span>
                     </span>
                   ) : (
                     <button type="button" className="mini"

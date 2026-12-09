@@ -1,10 +1,11 @@
-import { ChevronLeft, MoreVertical, Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, MoreVertical, Plus, Trash2, X } from 'lucide-react';
 
 import type { MenuDay } from '../types';
 import type { Trip } from '../types/tripDetail';
 import type { TripManualItem } from '../api/tripManualItems';
 import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
+import { formatAmount } from '../utils/calculations';
 
 const STAGES = [['menu', 'Меню'], ['shopping', 'Состав'], ['store', 'Магазин'], ['checks', 'Чеки'], ['ready', 'Итог']] as const;
 
@@ -21,11 +22,12 @@ export interface TripMenuMobileProps {
   onAddDayProduct: (dayId: string, label: string) => void;
   onOpenComposition: (dayId: string, mealId: string) => void;
   onDeleteMeal: (dayId: string, mealId: string, name: string, date: string) => void;
+  onDeleteManual: (id: string, name: string) => void;
 }
 
 /** k1223: мобильное «Меню» похода по trip2.html. */
 export default function TripMenuMobile(props: TripMenuMobileProps) {
-  const { trip, menuByDays, manualItems, stage, onStage, onBack, onDayPeopleChange, onSaveDayPeople, onAddMeal, onAddDayProduct, onOpenComposition, onDeleteMeal } = props;
+  const { trip, menuByDays, manualItems, stage, onStage, onBack, onDayPeopleChange, onSaveDayPeople, onAddMeal, onAddDayProduct, onOpenComposition, onDeleteMeal, onDeleteManual } = props;
   return (
     <div className="m-trip" data-testid="m-trip-menu">
       <div className="m-topbar">
@@ -70,32 +72,41 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
                       <div className="meal-body"><div className="meal-name">{meal.recipeName}</div></div>
                       <button type="button" className="meal-del" aria-label={`Убрать ${meal.recipeName}`}
                         onClick={(e) => { e.stopPropagation(); if (tm) onDeleteMeal(String(tripDay.id), String(tm.id), meal.recipeName, tripDay.dayDate); }}>
-                        <Trash2 size={16} aria-hidden />
+                        <X size={16} aria-hidden />
                       </button>
                     </div>
                   );
                 })}
-                {manual.map(mi => (
-                  <div className="meal meal--row" key={mi.id}>
-                    <span className="meal-type">Продукт</span>
-                    <span className="meal-name">{mi.ingredientName}</span>
-                    <span />
+                {manual.length > 0 && (
+                  <div className="manual-block">
+                    <div className="manual-h">Добавлено к дню <span className="manual-cnt">{manual.length}</span></div>
+                    {manual.map(mi => (
+                      <div className="manual-row" key={mi.id}>
+                        <span className="manual-name">{mi.ingredientName}</span>
+                        <span className="manual-right">
+                          <span className="row-amt">{formatAmount(mi.amount, mi.unit)}</span>
+                          <button type="button" className="manual-del" aria-label={`Удалить позицию: ${mi.ingredientName}`}
+                            onClick={(e) => { e.stopPropagation(); onDeleteManual(String(mi.id), mi.ingredientName); }}>
+                            <X size={16} aria-hidden />
+                          </button>
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                ))}
-                {day.meals.length === 0 && manual.length === 0 && <div className="empty">Блюд нет — добавьте первое</div>}
-                <button type="button" className="add-row" onClick={() => onAddMeal({ dayId: String(tripDay.id), dayDate: tripDay.dayDate, dayIndex: n })}>
-                  <Plus size={16} aria-hidden /> Добавить блюдо
-                </button>
+                )}
+                {day.meals.length === 0 && manual.length === 0 && (
+                  <div className="day-empty">Блюд нет — добавьте первое</div>
+                )}
+                <div className="day-add">
+                  <button type="button" className="add-row" onClick={() => onAddMeal({ dayId: String(tripDay.id), dayDate: tripDay.dayDate, dayIndex: n })}>
+                    <Plus size={16} aria-hidden /> Добавить блюдо
+                  </button>
+                  <button type="button" className="add-row" onClick={() => onAddDayProduct(String(tripDay.id), caption)}>
+                    <Plus size={16} aria-hidden /> Добавить продукт
+                  </button>
+                </div>
               </div>
 
-              <div className="m-day-foot">
-                <div className="day-ctrl">
-                  <button type="button" aria-label="Меньше людей" onClick={() => step(-1)}>−</button>
-                  <span>{day.effectivePeople} чел</span>
-                  <button type="button" aria-label="Больше людей" onClick={() => step(1)}>+</button>
-                </div>
-                <button type="button" className="add-product" onClick={() => onAddDayProduct(String(tripDay.id), caption)}>Добавить продукт</button>
-              </div>
             </div>
           );
         })}

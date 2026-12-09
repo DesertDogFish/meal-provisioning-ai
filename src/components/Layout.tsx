@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { ChevronUp, ListChecks, LogOut, Mountain, Package, RefreshCw, Settings, UtensilsCrossed } from 'lucide-react';
+import { ChevronUp, LogOut } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 
 import { onOpenAppDrawer } from '../ui/drawerBus'; // подзадача 9: фон не скроллится под открытым drawer
@@ -139,28 +139,27 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Fix-5 (п.1): согласованный нейминг разделов — короткие существительные во
-  // множественном числе («Походы / Блюда / Продукты»), у каждого своя осмысленная
-  // иконка (раньше: «Каталог блюд» с корабликом и три раздела с гамбургером).
   // k1160: сайдбар — две группы как в trips-web.html, у пункта подпись-описание.
+  // k1562: иконки из пунктов убраны — в макете навигация текстовая (label + small),
+  // иконки делали меню визуально «тяжелее» макета.
   const navGroups = [
     {
       title: 'Основное',
       items: [
-        { to: '/trips', label: 'Походы', desc: 'список и создание', icon: <Mountain size={20} /> },
-        { to: '/recipes', label: 'Блюда', desc: 'каталог и рецепты', icon: <UtensilsCrossed size={20} /> },
-        ...(isAdmin ? [{ to: '/products', label: 'Продукты', desc: 'каталог и цены', icon: <Package size={20} /> }] : []),
+        { to: '/trips', label: 'Походы', desc: 'список и создание' },
+        { to: '/recipes', label: 'Блюда', desc: 'каталог и рецепты' },
+        ...(isAdmin ? [{ to: '/products', label: 'Продукты', desc: 'каталог и цены' }] : []),
       ],
     },
     {
       title: 'Сервис',
       items: [
         ...(isAdmin ? [
-          { to: '/integrations', label: 'Интеграции', desc: 'импорт и журнал', icon: <RefreshCw size={20} /> },
-          { to: '/resolution', label: 'Разбор', desc: 'незнакомые названия', icon: <ListChecks size={20} /> },
+          { to: '/integrations', label: 'Интеграции', desc: 'импорт и журнал' },
+          { to: '/resolution', label: 'Разбор', desc: 'незнакомые названия' },
         ] : []),
-        { to: '/settings', label: 'Настройки', desc: 'профиль и синхронизация', icon: <Settings size={20} /> },
-        ...(location.pathname === '/trips' ? [{ to: '/settings?sec=offline', label: 'Синхронизация', desc: 'всё отправлено', icon: <RefreshCw size={20} /> }] : []),
+        { to: '/settings', label: 'Настройки', desc: 'профиль и синхронизация' },
+        ...(location.pathname === '/trips' ? [{ to: '/settings?sec=offline', label: 'Синхронизация', desc: 'всё отправлено' }] : []),
       ],
     },
   ];
@@ -203,13 +202,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                   onClick={() => setSidebarOpen(false)}
                   className={({ isActive }) => `side-item ${isActive ? 'is-active' : ''}`}
                 >
-                  {item.icon}
                   <span className="side-item__text">
                     <span>{item.label}</span>
                     <small>{item.desc}</small>
                   </span>
                 </NavLink>
-                {item.label === 'Походы' && (
+                {/* k1562: походы в подменю — только когда мы ВНУТРИ похода,
+                    как в макете trip-web.html (.side-sub появляется на странице
+                    похода, в списке походов его нет). */}
+                {item.label === 'Походы' && location.pathname.startsWith('/trips/') && (
                   <SidebarTrips onNavigate={() => setSidebarOpen(false)} />
                 )}
                 </>

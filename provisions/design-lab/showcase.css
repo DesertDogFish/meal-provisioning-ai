@@ -200,3 +200,24 @@ html[data-theme="light"][data-skin="cocoa"]{
   --card-hull:#DDD2C2; --card-deep:#E7DFD3; --card-forest:#D9DBC6;
   --glass:rgba(255,253,250,.84);
 }
+
+
+/* Единый фон-арт приложения (перенос из прода: .app-veil::before).
+   Слой лежит над оболочкой, но под оверлеями/модалками — как в приложении. */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: url("assets/camp-ready.webp") center 40% / cover no-repeat;
+  opacity: .18;
+  filter: saturate(.7);
+}
+
+/* Логин: своя морская картинка, общий арт с костром на нём не показываем. */
+body:has(.login-art)::after,
+body:has(.login-shell)::after,
+body:has([data-auth])::after {
+  display: none;
+}

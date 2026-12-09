@@ -34,7 +34,14 @@
 .btn:hover { filter: brightness(1.05); }
 .btn:active { filter: brightness(0.97); }
 .btn:focus-visible { outline: 2px solid var(--amber-500); outline-offset: 0; }
-.btn:disabled { opacity: .45; pointer-events: none; }
+.btn:disabled {
+  opacity: .45;
+  pointer-events: none;
+  /* Как в макете (web-app.css): недоступная кнопка обесцвечивается и гаснет. */
+  filter: saturate(.3) brightness(.85);
+}
+
+.primary:disabled { box-shadow: none; }
 
 .primary { background: var(--grad-brand); color: var(--on-fire); box-shadow: var(--shadow-glow); }
 .primary:hover { filter: brightness(1.07); }

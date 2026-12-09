@@ -23,10 +23,14 @@ export interface AddProductPickerProps {
   busy?: boolean;
   onQueryChange?: (q: string) => void;
   children?: React.ReactNode;
+  /** false — подвал рисует родитель (foot должен быть прямым ребёнком .modal, как в макете). */
+  ownFooter?: boolean;
+  /** Подсказка рядом с «Количество» (в макете — «· в закупке уже 1 кг»). */
+  amountHint?: string;
 }
 
 /** k1207: поиск + список продуктов + количество num 44 (trip-web #ov-prod). */
-export default function AddProductPicker({ options, selected, onSelect, amount, onAmount, unit, onAdd, onCancel, busy, onQueryChange, children }: AddProductPickerProps) {
+export default function AddProductPicker({ options, selected, onSelect, amount, onAmount, unit, onAdd, onCancel, busy, onQueryChange, children, ownFooter = true, amountHint }: AddProductPickerProps) {
   const [query, setQuery] = useState('');
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -53,21 +57,29 @@ export default function AddProductPicker({ options, selected, onSelect, amount, 
           </button>
         ))}
       </div>
+      {/* В макете блок количества появляется ТОЛЬКО после выбора продукта. */}
+      {selected && (
       <div className="m-sec">
-        <div className="m-sec-label">Количество</div>
+        <div className="m-sec-label">
+          Количество
+          {amountHint ? <span className="m-sec-hint">{amountHint}</span> : null}
+        </div>
         <span className="num">
           <input inputMode="decimal" value={amount ?? ''} aria-label="Количество"
             onChange={e => onAmount(e.target.value === '' ? null : Number(e.target.value))} />
           <button type="button" tabIndex={-1}>{humanizeUnit(unit)}</button>
         </span>
       </div>
+      )}
       {children}
-      <div className="modal-foot">
-        {onCancel && <button type="button" className="btn btn-soft" onClick={onCancel}>Отмена</button>}
-        <button type="button" className="btn btn-primary" onClick={onAdd} disabled={!canAdd || busy}>
-          {busy ? 'Добавляем…' : 'Добавить'}
-        </button>
-      </div>
+      {ownFooter && (
+        <div className="modal-foot">
+          {onCancel && <button type="button" className="btn btn-soft" onClick={onCancel}>Отмена</button>}
+          <button type="button" className="btn btn-primary" onClick={onAdd} disabled={!canAdd || busy}>
+            {busy ? 'Добавляем…' : 'Добавить'}
+          </button>
+        </div>
+      )}
     </>
   );
 }

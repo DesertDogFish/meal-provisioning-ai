@@ -8,5 +8,7 @@ public record TripMealResponse(
     Long recipeId,
     String recipeName,
     Integer peopleOverride,
-    Integer sortOrder
+    Integer sortOrder,
+    /** Состав приёма отличается от рецепта (плашка «изменено» на карточке). */
+    Boolean edited
 ) {}

@@ -7,22 +7,44 @@
 }
 
 body {
-  /* п.1 DESIGN_MIGRATION: фон следует теме через --grad-dusk (в нём --bg-0 + подсветки) */
-  background-image: var(--grad-dusk);
+  /* k1553: плоский фон; вуаль из макета — отдельным слоем ниже. */
+  background-color: var(--bg-0);
   color: var(--text-1);
   font-family: var(--font-body);
 }
 
-/* Эффект «зерна плёнки» из брендбука */
-body::before {
-  content: "";
+/* Вуаль из макета (design-lab/net.css, .app-veil): янтарь 10% сверху по центру
+   и бирюза 8% справа снизу — мягкая пелена поверх страницы, клики не ловит.
+   Два отличия от макета, оба вынужденные:
+   - слой лежит НАД контентом (z-index 1), но под модалками и навигацией: при
+     отрицательном z-index его закрашивает фон body и он не виден вообще;
+   - нижнее затемнение градиента (в макете 55%) убрано — фиксированный слой
+     гасил бы нижнюю треть экрана на длинных списках. */
+.app-veil {
   position: fixed;
   inset: 0;
-  z-index: 0;
+  /* k1561: выше навигации (.app-drawer — sticky z-index 60), иначе вуаль ложится
+     только на контент, а боковое меню остаётся «чистым» — в макете пелена
+     накрывает и его. Модалки (120) и тосты (200) остаются над вуалью. */
+  z-index: 70;
   pointer-events: none;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.7'/%3E%3C/svg%3E");
+  background:
+    radial-gradient(120% 80% at 50% -10%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 60%),
+    radial-gradient(90% 70% at 100% 100%, color-mix(in srgb, var(--wave-400, #57c7b8) 8%, transparent) 0%, transparent 55%);
 }
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-veil {
+    background: none;
+  }
+}
+
+@media print {
+  .app-veil {
+    display: none;
+  }
+}
+
 
 h1, h2, h3, .logo-word, .font-display {
   font-family: var(--font-display);

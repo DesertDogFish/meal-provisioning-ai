@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { MoreVertical } from 'lucide-react';
 
 /**
  * Plan plans/2026-10-30-mobile-workflow-ux.md (подзадачи 4/5): kebab-меню
@@ -87,7 +86,7 @@ export function KebabMenu({ label, items, testId, icon }: KebabMenuProps) {
           setOpen((v) => !v);
         }}
       >
-        {icon ?? <MoreVertical size={18} />}
+        {icon ?? '⋮'}
       </button>
       </span>
       {open && pos && (

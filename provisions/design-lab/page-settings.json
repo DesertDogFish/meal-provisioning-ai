@@ -1,35 +1,5 @@
 {
   "screens": {
-    "index.html": {
-      "original": {
-        "kind": "web",
-        "size": "1280x800"
-      }
-    },
-    "trip.html": {
-      "original": {
-        "kind": "app",
-        "size": "390x844"
-      }
-    },
-    "mobile.html": {
-      "original": {
-        "kind": "app",
-        "size": "390x844"
-      }
-    },
-    "web.html": {
-      "original": {
-        "kind": "app",
-        "size": "390x844"
-      }
-    },
-    "single.html": {
-      "original": {
-        "kind": "app",
-        "size": "390x844"
-      }
-    },
     "trip2.html": {
       "original": {
         "kind": "app",
@@ -94,6 +64,12 @@
         "size": "1280x800"
       }
     },
+    "settings-web.html": {
+      "original": {
+        "kind": "web",
+        "size": "1280x800"
+      }
+    },
     "m-login.html": {
       "original": {
         "kind": "web",
@@ -125,12 +101,6 @@
       }
     },
     "m-cook.html": {
-      "original": {
-        "kind": "web",
-        "size": "1280x800"
-      }
-    },
-    "settings-web.html": {
       "original": {
         "kind": "web",
         "size": "1280x800"

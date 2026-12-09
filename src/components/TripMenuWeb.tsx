@@ -4,6 +4,7 @@ import { formatAmount } from '../utils/calculations';
 import { pluralize } from '../utils/pluralize';
 
 import { Button } from './Button';
+import { X } from 'lucide-react';
 import { TripMealCard } from './TripMealCard';
 
 /** k1175-rewrite: веб-меню собрано из trip-web.html (renderMenu) как есть. */
@@ -17,11 +18,12 @@ export interface TripMenuWebProps {
   onAddDayProduct: (dayId: string, label: string) => void;
   onOpenComposition: (dayId: string, mealId: string) => void;
   onDeleteMeal: (dayId: string, mealId: string, name: string, date: string) => void;
+  onDeleteManual: (id: string, name: string) => void;
 }
 
 export function TripMenuWeb({
   menuByDays, trip, manualItems, onDayPeopleChange, onSaveDayPeople,
-  onAddMeal, onAddDayProduct, onOpenComposition, onDeleteMeal,
+  onAddMeal, onAddDayProduct, onOpenComposition, onDeleteMeal, onDeleteManual,
 }: TripMenuWebProps) {
   return (
     <div className="days">
@@ -54,7 +56,14 @@ export function TripMenuWeb({
                   <div className="meal-type">Продукт</div>
                   <div className="meal-name">{mi.ingredientName} — {formatAmount(mi.amount, mi.unit)}</div>
                   <span />
-                  <span />
+                  <button
+                    type="button"
+                    className="meal-del"
+                    onClick={(e) => { e.stopPropagation(); onDeleteManual(mi.id, mi.ingredientName); }}
+                    aria-label={`Удалить позицию: ${mi.ingredientName}`}
+                  >
+                    <X size={14} />
+                  </button>
                 </div>
               ))}
               {day.meals.length === 0 && manual.length === 0 && (

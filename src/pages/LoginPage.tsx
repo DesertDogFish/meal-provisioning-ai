@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { PASSWORD_MIN_LENGTH, passwordTooShort } from '../utils/validationMessages';
 import { useAuth } from '../components/AuthProvider';
 import seaLogin from '../assets/atmosphere/sea-login.webp';
+import BrandMark from '../components/BrandMark';
 import { useOffline } from '../hooks/useOffline';
 import { errorDetail } from '../utils/apiError';
 import { saveTokens } from '../db/authStorage';
@@ -80,7 +81,7 @@ export default function LoginPage() {
 
   const brand = (
     <div className="auth-brand">
-      <span className="auth-mark" aria-hidden="true" />
+      <span className="auth-mark" aria-hidden="true"><BrandMark size={26} /></span>
       <div>
         <div className="auth-title">Провиант</div>
         <div className="auth-sub auth-sub--web">Планировщик питания для походов и яхт</div>
@@ -159,11 +160,15 @@ export default function LoginPage() {
                 {loading ? 'Проверяем…' : isRegister ? 'Зарегистрироваться' : 'Войти'}
               </button>
 
-              <div className="auth-hint">
-                {isRegister
-                  ? 'Пароль от 8 символов. Аккаунт сохранится в этом браузере.'
-                  : 'Демо: ivan@example.com · пароль proviant123'}
-              </div>
+              {/* Демо-креды с формы убраны: логин/пароль не должны висеть на
+                  экране входа ни в mock, ни в real-режиме. Подсказка осталась
+                  только там, где она по делу — требование к паролю при регистрации.
+                  Сами демо-аккаунты живут в src/api/mockState.ts и в доках. */}
+              {isRegister && (
+                <div className="auth-hint">
+                  Пароль от 8 символов. Аккаунт сохранится в этом браузере.
+                </div>
+              )}
             </form>
           </div>
         )}

@@ -14,6 +14,7 @@ import { api } from '../api/client';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7)
 import { checklistRowKey, ingredientKeyOf } from '../utils/checklist';
+import { sortMeals } from '../utils/mealOrder';
 import { loadActualPrices, saveActualPrice, loadExcluded, setExcluded as persistExcluded, loadBought, setBought as persistBought, loadActualQty, setActualQty, onTripStageChange, refreshBoughtFromServer, forgetTripBoughtSyncState, refreshActualQtyFromServer, forgetTripActualQtySyncState, type ChecklistActual, type ActualPriceDraft } from '../utils/tripStaging'; // U32 + Fix-2(п.6) + Fix-5(п.21) + Fix-8(п.6)
 import { unitFromTotal } from '../utils/checkInput'; // cleanup-п.5: чек-мутация переехала со вкладки на страницу
 import type { CheckRow } from '../components/ChecksModel';
@@ -268,7 +269,7 @@ export function useTripDetail() {
     if (meal.id.startsWith('local-meal-')) {
       const local = meal as unknown as import('../types').TripMeal;
       setTrip((prev) => prev ? { ...prev, days: prev.days?.map((d) => String(d.id) === String(dayId)
-        ? { ...d, meals: [...(d.meals ?? []), local] } : d) } : prev);
+        ? { ...d, meals: sortMeals([...(d.meals ?? []), local]) } : d) } : prev);
       return;
     }
     void (async () => {
@@ -377,6 +378,7 @@ export function useTripDetail() {
   const commitCheckTotal = async (row: CheckRow, total: number | null) => {
     if (total == null || Number.isNaN(total)) {
       saveActualPrice(tripKey, row.ingredientId, null);
+      setDraftOverrides(loadActualPrices(tripKey));
       setClearedPrices((prev) => {
         const next = new Set(prev);
         next.add(String(row.ingredientId));
@@ -392,6 +394,8 @@ export function useTripDetail() {
       const unit = unitFromTotal(total, row.totalAmount);
       if (unit == null) return; // нулевое количество — вводить некуда
       saveActualPrice(tripKey, row.ingredientId, { price: unit, total });
+      // Пересобираем вью: без этого подтверждённая цена не меняла ни поле, ни итог.
+      setDraftOverrides(loadActualPrices(tripKey));
     }
     // Владелец 07.11.2026: цена в «Чеках» = товар куплен -> отметка «Взято» в
     // чеклисте магазина. Пустая цена = «как будто её никогда не было»: снимаем

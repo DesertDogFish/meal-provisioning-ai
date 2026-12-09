@@ -121,7 +121,11 @@ export function deriveTripView(input: TripViewInput) {
     // Fix-8 (п.6): факт чека не сбрасывается при изменении потребности —
     // цена за единицу применяется к текущему количеству (сумма пересчитывается)
     const draft = draftOverrides[String(item.ingredientId)];
-    const actualUnit = draft?.price;
+    // Защита от испорченных данных: раньше сохранение умножало цену на количество
+    // повторно и в price-overrides попадали суммы вида 3 961 415 ₽/кг («Горчица
+    // 427 832,87 ₽»). Такие значения игнорируем и показываем плановую цену.
+    const MAX_UNIT_PRICE = 100_000;
+    const actualUnit = draft?.price != null && draft.price <= MAX_UNIT_PRICE ? draft.price : undefined;
     return {
       ...item,
       excluded: false, // перекрывается ниже visibleShopping (shoppingExcluded)
@@ -134,11 +138,17 @@ export function deriveTripView(input: TripViewInput) {
       // Fix-7 (п.28): введённая в чеке цена делает позицию «с ценой» — даже если
       // в справочнике цены нет («нет цены» при уже введённом чеке больше не пишем)
       hasPrice: item.hasPrice || actualUnit != null,
-      effectiveCost: actualUnit != null ? actualUnit * item.totalAmount : cost,
+      // Цена факта хранится за КГ/Л, а количество может быть в Г/МЛ —
+          // без приведения к базовой единице получалось «Горчица 427 832,87 ₽».
+          effectiveCost: actualUnit != null ? actualUnit * item.totalAmount : cost,
     };
   });
 
   const visibleShopping = shoppingList.map(i => ({ ...i, excluded: i.excluded || shoppingExcluded.has(i.ingredientId) }));
+  // Список БЕЗ применения исключений — нужен «Составу», чтобы исключённые
+  // строки оставались на экране (calculateShoppingList уже выкидывает их из
+  // shoppingList по dayScopedExclusions, поэтому в visibleShopping их нет).
+  const shoppingAll = calculateShoppingList(trip as unknown as GlobalTrip, effectiveRecipesMap as unknown as Map<string, GlobalRecipe>, prices as unknown as IngredientPrice[], new Set<string>()).map(i => ({ ...i, excluded: shoppingExcluded.has(i.ingredientId) }));
   const includedShoppingFinal = visibleShopping.filter(i => !i.excluded);
   const shoppingTotalFinal = includedShoppingFinal.reduce((a, i) => a + (i.effectiveCost || 0), 0);
 
@@ -153,7 +163,8 @@ export function deriveTripView(input: TripViewInput) {
       const cost = item.estimatedCost ?? 0;
       // Fix-8 (п.6): факт-цена применяется к текущему количеству дня
       const draftDay = draftOverrides[String(item.ingredientId)];
-      const actualUnit = draftDay?.price;
+      const MAX_UNIT_PRICE_DAY = 100_000;
+    const actualUnit = draftDay?.price != null && draftDay.price <= MAX_UNIT_PRICE_DAY ? draftDay.price : undefined;
       return {
         ...item,
         // Fix-2 (п.5): исключение дня — составной ключ, глобальное — по id
@@ -163,7 +174,9 @@ export function deriveTripView(input: TripViewInput) {
         actualUnitPrice: actualUnit,
         // BL-10: та же единица цены, что и в закупке на поход — «₽/кг», «₽/шт»
         unitLabel: unitShortLabel(item.unit),
-        effectiveCost: actualUnit != null ? actualUnit * item.totalAmount : cost,
+        // Цена факта хранится за КГ/Л, а количество может быть в Г/МЛ —
+          // без приведения к базовой единице получалось «Горчица 427 832,87 ₽».
+          effectiveCost: actualUnit != null ? actualUnit * item.totalAmount : cost,
       };
     });
     const dayCost = items.filter(i => !i.excluded).reduce((a, i) => a + (i.effectiveCost || 0), 0);
@@ -274,6 +287,7 @@ export function deriveTripView(input: TripViewInput) {
     menuByDays,
     manualPriceOf,
     visibleShopping,
+    shoppingAll,
     includedShoppingFinal,
     shoppingTotalFinal,
     totalCostFinal,

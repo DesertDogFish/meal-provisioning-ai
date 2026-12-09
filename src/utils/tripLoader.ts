@@ -25,6 +25,7 @@ import { cacheTripDetail, readCachedTripDetail } from '../offline/tripDetailCach
 import { loadActualPrices, loadExcluded, loadBought, refreshBoughtFromServer, withSoftTimeout, BOUGHT_SYNC_SOFT_TIMEOUT_MS, type ActualPriceDraft } from './tripStaging';
 import { categoryName } from './format';
 import { deriveTripView, type TripView, type TripViewInput } from './tripDerived';
+import { sortTripMeals } from './mealOrder';
 
 export interface TripBundle {
   trip: Trip;
@@ -65,7 +66,9 @@ export const TRIP_LOAD_TIMEOUT_MS = 8000;
 /** Все запросы данных похода — одним пакетом (best effort для опциональных). */
 export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {}): Promise<TripBundle> {
   const mainReq = api.get<Trip>(`/trips/${tripId}`);
-  const trip = await withSoftTimeout(mainReq, TRIP_LOAD_TIMEOUT_MS);
+  const rawTrip = await withSoftTimeout(mainReq, TRIP_LOAD_TIMEOUT_MS);
+  // Приёмы в одном порядке везде: завтрак → перекус → обед → ужин.
+  const trip = rawTrip ? sortTripMeals(rawTrip) : rawTrip;
   if (!trip) {
     // Сервер не ответил (ошибка/таймаут): последний успешный бандл из кэша.
     const cached = readCachedTripDetail(String(tripId));
@@ -109,7 +112,40 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
   const prodList: Ingredient[] = Array.isArray(productsData)
     ? productsData
     : (productsData?.content ?? []);
-  const products = prodList.map((p) => ({ ...p, category: categoryName(p) }));
+  let products = prodList.map((p) => ({ ...p, category: categoryName(p) }));
+
+  // /admin/products доступен только админу: у владельца похода он пуст, и
+  // чеклист «Магазин» строился из нуля продуктов — «В закупке нет позиций».
+  // Фолбэк — ингредиенты блюд самого похода (trip-scoped снепшоты с фасовкой).
+  if (products.length === 0) {
+    const byId = new Map<string, Ingredient>();
+    for (const r of [...recipes, ...tripRecipes]) {
+      for (const ing of r.ingredients ?? []) {
+        // Бэкенд отдаёт состав плоско: unit/categoryName/packSize прямо в элементе.
+        const flat = ing as unknown as {
+          ingredientId?: string | number; ingredientName?: string; unit?: string;
+          categoryName?: string; packSize?: number | null; roundToPacks?: boolean | null;
+          pieceWeightG?: number | null; kcalPer100g?: number | null;
+        };
+        const raw = ing.ingredient ?? null;
+        const id = String(flat.ingredientId ?? raw?.id ?? '');
+        const name = String(flat.ingredientName ?? raw?.name ?? '');
+        if (!id || !name || byId.has(id)) continue;
+        byId.set(id, {
+          id,
+          name,
+          unit: (flat.unit ?? raw?.unit ?? 'PCS') as Ingredient['unit'],
+          category: (flat.categoryName ?? categoryName((raw ?? {}) as Ingredient)) as Ingredient['category'],
+          packSize: flat.packSize ?? raw?.packSize ?? null,
+          roundToPacks: flat.roundToPacks ?? raw?.roundToPacks ?? null,
+          pieceWeightG: flat.pieceWeightG ?? raw?.pieceWeightG ?? null,
+          kcalPer100g: flat.kcalPer100g ?? raw?.kcalPer100g ?? null,
+          enabled: true,
+        } as unknown as Ingredient);
+      }
+    }
+    products = [...byId.values()];
+  }
   const serverOverrides: Record<string, ActualPriceDraft> = Object.fromEntries(
     (serverOvs || []).map(o => [String(o.ingredientId), { price: o.actualPrice, total: 0 } as ActualPriceDraft]),
   );

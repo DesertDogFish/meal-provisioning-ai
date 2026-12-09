@@ -11,6 +11,7 @@ import Modal from './Modal';
 import { Button } from './Button';
 import AddProductPicker from './AddProductPicker';
 import '../styles/m-sheet.css';
+import '../styles/manual-items.css';
 // Fix-6 (п.13) → bugs-recipes-catalog п.5 (R8): создание продукта из свободного
 // ввода — общий компонент (тот же сценарий в редакторе блюда)
 import { useProductCategories, normalizeProductName } from './FreeProductCreate';
@@ -54,9 +55,12 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
   const { showError, showInfo } = useToast();
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [selected, setSelected] = useState<string>('');
-  const [amount, setAmount] = useState<number | null>(null);
+  // По умолчанию 1: пустое поле количества выглядело сломанным.
+  const [amount, setAmount] = useState<number | null>(1);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  // Как в макете #ov-prod: «Куда добавить» — на весь поход или в день.
+  const [scope, setScope] = useState<'trip' | 'day'>(dayId == null ? 'trip' : 'day');
 
   // Fix-6 (п.13) → bugs-recipes-catalog п.5 (R8): free-text «создать продукт»
   // вынесен в общий FreeProductCreate (его же использует редактор блюда);
@@ -67,7 +71,7 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
 
   const allOptions = [...extraOptions, ...products
     .filter(p => p.enabled !== false)
-    .map(p => ({ value: String(p.id), label: p.name, imageUrl: p.imageUrl, hint: p.category || undefined } as { value: string; label: string; imageUrl?: string | null; hint?: string; unit?: UnitOfMeasure }))];
+    .map(p => ({ value: String(p.id), label: p.name, imageUrl: p.imageUrl, hint: [p.category, ({ KG: 'кг', L: 'л', PCS: 'шт', PACK: 'уп' } as Record<string, string>)[p.unit] ?? p.unit].filter(Boolean).join(' · ') || undefined } as { value: string; label: string; imageUrl?: string | null; hint?: string; unit?: UnitOfMeasure }))];
   const options = allOptions;
   // единица выбранного продукта (созданные на лету помнят свою unit)
   const productUnit: UnitOfMeasure =
@@ -79,6 +83,15 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
   const q = normalizeProductName(addQuery);
   const freeQuery = !selected && q.length >= 2 && !options.some(o => normalizeProductName(o.label).includes(q));
 
+  // Подсказка «уже в закупке» — по макету показывается над количеством.
+  const existingQtyHint = (() => {
+    if (!selected) return undefined;
+    const found = items.find((mi) => String(mi.ingredientId) === selected
+      && (scope === 'trip' ? mi.dayId == null : String(mi.dayId) === String(dayId)));
+    if (!found) return undefined;
+    return `· в закупке уже ${formatQty(found.amount, found.unit)}`;
+  })();
+
   const handleAdd = async () => {
     if (!selected || !(amount != null && amount > 0)) {
       showError('Выберите продукт и укажите количество больше нуля');
@@ -86,16 +99,16 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
     }
     setBusy(true);
     try {
-      await addManualItem(tripId, { dayId, ingredientId: selected, amount, note: note.trim() || undefined });
+      await addManualItem(tripId, { dayId: scope === 'day' ? dayId : null, ingredientId: selected, amount, note: undefined });
       setSelected(''); setAmount(null); setNote('');
       onChanged();
     } catch (err) {
       // k941: без сети — локальная позиция + очередь.
       if (isNetworkError(err) && selected) {
         await createLocalManualItem({ tripId, item: {
-          dayId: dayId ?? null, ingredientId: selected,
+          dayId: scope === 'day' ? (dayId ?? null) : null, ingredientId: selected,
           ingredientName: options.find((o) => o.value === selected)?.label ?? selected,
-          unit: productUnit, amount, note: note.trim() || undefined,
+          unit: productUnit, amount, note: undefined,
         } });
         showInfo('Нет сети: позиция добавлена локально и уйдёт при синхронизации');
         setSelected(''); setAmount(null); setNote('');
@@ -139,85 +152,62 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
     <Modal onClose={onClose}>
       <div
         className="modal trip-add-modal"
-        style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
         role="dialog"
         aria-label={title}
       >
         <div className="modal-head flex items-start justify-between gap-3 mb-1">
           <div>
             <div className="modal-title">Добавить продукт</div>
-            <div className="modal-sub">{dayId == null ? 'На весь поход' : dayLabel || 'В день'}</div>
+            <div className="modal-sub">{scope === 'day' ? (dayLabel || 'В день') : 'На весь поход'}</div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Закрыть"
-            className="p-2 rounded-lg transition-colors shrink-0" style={{ color: 'var(--muted)' }}>
-            <X size={18} />
-          </button>
+          <button type="button" className="btn btn-icon btn-sm btn-ghost" onClick={onClose} aria-label="Закрыть">✕</button>
         </div>
-        <p className="text-xs mb-4" style={{ color: 'var(--muted)' }}>
-          Всё, что не входит в блюда: аптечка, антисептик, топливо… Количество — абсолют
-          {dayId == null ? ' на весь поход' : ' на день'}; позиции попадут в закупку и чеклист.
-        </p>
 
-        {/* Уже добавленные позиции */}
-        {items.length > 0 && (
-          <ul className="mb-4 space-y-1" aria-label="Добавленные позиции">
-            {items.map(mi => (
-              <li key={mi.id} className="flex items-center gap-2 text-sm px-3 py-2 rounded-lg"
-                  style={{ background: 'var(--elev)', color: 'var(--text)' }}>
-                <span className="flex-1">
-                  {mi.ingredientName} · {formatQty(mi.amount, mi.unit)}
-                  {mi.note && <span style={{ color: 'var(--muted)' }}> — {mi.note}</span>}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Удалить позицию: ${mi.ingredientName}`}
-                  onClick={() => void handleDelete(mi.id, mi.ingredientName)}
-                  className="icon-action p-1 rounded touch-hit"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {items.length === 0 && (
-          <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>Пока ничего не добавлено.</p>
-        )}
-
-        {/* Форма добавления. bugs-trip-menu-stage п.4: «составной искатель»
-            (label «Продукт из справочника» + поиск + сетка «Количество/Примечание»)
-            заменён на общий простой блок ProductAddRow — одна строка
-            «поиск + кол-во + добавить» без многоуровневых лейблов; free-text
-            «создать продукт» (Fix-6 п.13) остаётся доступным из того же поиска. */}
         <div className="space-y-3">
+          {dayId != null && (
+            <div className="m-sec">
+              <div className="m-sec-label">Куда добавить</div>
+              <div className="seg" role="tablist" aria-label="Куда добавить">
+                <button type="button" role="tab" aria-selected={scope === 'trip'}
+                  className={`seg-btn${scope === 'trip' ? ' active' : ''}`}
+                  onClick={() => setScope('trip')}>На весь поход</button>
+                <button type="button" role="tab" aria-selected={scope === 'day'}
+                  className={`seg-btn${scope === 'day' ? ' active' : ''}`}
+                  onClick={() => setScope('day')}>В день</button>
+              </div>
+            </div>
+          )}
           <AddProductPicker
             onCancel={onClose}
             options={options.map(o => ({ value: o.value, label: o.label, hint: o.hint, unit: o.unit }))}
             selected={selected}
-            onSelect={(v) => { setSelected(v); setAddQuery(''); }}
+            onSelect={(v) => {
+              setSelected(v);
+              setAddQuery('');
+              // Количество по умолчанию — 1, иначе поле выглядит пустым/битым.
+              setAmount((prev) => (prev == null || prev === 0 ? 1 : prev));
+            }}
             amount={amount}
             onAmount={setAmount}
             unit={productUnit}
             onAdd={() => void handleAdd()}
             busy={busy}
             onQueryChange={setAddQuery}
-          />
-          {/* Примечание — компактная строка без лейбла (aria-label + placeholder):
-              функциональность сохранена, «лесенки» из подписей нет */}
-          <input
-            type="text"
-            value={note}
-            onChange={e => setNote(e.target.value)}
-            aria-label="Примечание к позиции"
-            placeholder="Примечание (необязательно), например: 1 на группу"
-            className="w-full px-3 outline-none text-sm"
-            style={{ background: 'var(--elev)', border: '1px solid var(--border)', color: 'var(--text)', height: 'var(--h-control, 40px)' }}
-          />
+            ownFooter={false}
+            amountHint={existingQtyHint}
+          >
+          </AddProductPicker>
         </div>
 
-        <div className="modal-foot flex justify-end mt-5">
-          <Button variant="ghost" onClick={onClose}>Готово</Button>
+        {/* Подвал — прямой ребёнок .modal, как .modal-foot в макете. */}
+        <div className="modal-foot">
+          <Button variant="soft" onClick={onClose}>Отмена</Button>
+          <Button variant="primary" onClick={() => void handleAdd()}
+            disabled={!selected || !(amount != null && amount > 0) || busy}>
+            {busy ? 'Добавляем…' : 'Добавить'}
+          </Button>
         </div>
+
         {/* Fix-6 (п.7): брендовый диалог подтверждений */}
         {confirmDialog}
       </div>

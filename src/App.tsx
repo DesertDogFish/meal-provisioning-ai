@@ -9,6 +9,7 @@ import ReportRedirect from './components/ReportRedirect'; // redesign п.5
 import PageLoader from './components/PageLoader';
 import { AuthProvider, useAuth } from './components/AuthProvider'; // cleanup-п.7: один /auth/me на сессию
 import NetworkStatus from './components/NetworkStatus';
+import AppVeil from './components/AppVeil';
 import OfflineReadinessBanner from './components/OfflineReadinessBanner';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -114,6 +115,7 @@ function App() {
           <BrowserRouter>
             <AuthProvider>
             <CatalogSync />
+            <AppVeil />
             <NetworkStatus />
             <OfflineReadinessBanner />
             <Suspense fallback={<PageLoader />}>

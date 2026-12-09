@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { ProblemDetail } from '../types/errors';
 import {
-  api, getMealComposition, putMealComposition, humanize,
+  api, getMealComposition, getTripRecipes, putMealComposition, humanize,
 } from '../api/client';
 import { categoryName } from '../utils/format'; // Release-1.0: единый формат чисел
 import type { CompositionItem, CompositionPutRequest, CompositionResponse } from '../api/client';
@@ -100,6 +100,8 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
   const [extraRows, setExtraRows] = useState<Array<{ ingredientId: string; name: string; unit: UnitOfMeasure; amount: number; categoryId?: string }>>([]);
   const [substitutes, setSubstitutes] = useState<SubstDraft[]>([]);
+  /** Замены, которые надо убрать из сохранённого состава (после сохранения они приходят с сервера). */
+  const [removedSubs, setRemovedSubs] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveProblem, setSaveProblem] = useState<ProblemDetail | null>(null);
   /** k388: сохранено в очередь (дослать при появлении сети) — «Сохранено офлайн». */
@@ -186,16 +188,50 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   }, [tripId]);
   useEffect(() => {
     let cancelled = false;
-    // Задача «убрать any»: форма ответа описана (Spring Page или массив мока).
+    // Продукты для замены/добавки берём из САМОГО ПОХОДА: это снепшоты
+    // ингредиентов блюд похода (trip-scoped), а не админский каталог.
+    // Каталог /admin/products есть только у админа: у владельца похода он
+    // отдавал 401, и список продуктов в модалках был пустой.
+    getTripRecipes(String(tripId))
+      .then((recipes) => {
+        if (cancelled) return;
+        const byId = new Map<string, Ingredient>();
+        for (const r of recipes) {
+          for (const ing of r.ingredients ?? []) {
+            const raw = ing.ingredient ?? null;
+            const id = String(ing.ingredientId ?? raw?.id ?? '');
+            const name = String(ing.ingredientName ?? raw?.name ?? '');
+            if (!id || !name) continue;
+            if (byId.has(id)) continue;
+            byId.set(id, {
+              id,
+              name,
+              unit: (raw?.unit ?? 'PCS') as UnitOfMeasure,
+              category: categoryName((raw ?? {}) as Ingredient) as Ingredient['category'],
+              packSize: raw?.packSize ?? null,
+              pieceWeightG: raw?.pieceWeightG ?? null,
+            } as unknown as Ingredient);
+          }
+        }
+        setProducts([...byId.values()]);
+      })
+      .catch(() => {});
+    // Каталог — обогащение (категории/фасовка) и только если доступен.
     api.get<Ingredient[] | { content?: Ingredient[] }>('/admin/products', { params: { size: '1000' } })
       .then((res) => {
         if (cancelled) return;
         const list = Array.isArray(res) ? res : (res?.content ?? []);
-        setProducts(
-          list
-            .filter((p: Ingredient) => p.enabled !== false)
-            .map((p: Ingredient) => ({ ...p, category: categoryName(p) as Ingredient['category'] }))
-        );
+        if (!list.length) return;
+        setProducts((prev) => {
+          const byId = new Map(prev.map((p) => [String(p.id), p]));
+          for (const p of list) {
+            if (p.enabled === false) continue;
+            const id = String(p.id);
+            const old = byId.get(id);
+            byId.set(id, { ...(old ?? {}), ...p, category: categoryName(p) as Ingredient['category'] } as Ingredient);
+          }
+          return [...byId.values()];
+        });
       })
       .catch(() => {});
     api.get<ProductCategoryRow[] | { content?: ProductCategoryRow[] }>('/product-categories')
@@ -206,10 +242,19 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, []);
+  }, [tripId]);
   const rows = useMemo(() => {
+    // Заменённую исходную позицию не рисуем отдельной строкой: в макете замена
+    // живёт одной строкой (имя меняется), а не двумя с двумя «Отменить замену».
+    const replacedSources = new Set<string>([
+      ...(server?.substitutions ?? [])
+        .filter((s) => !removedSubs.includes(String(s.fromIngredientId)))
+        .map((s) => String(s.fromIngredientId)),
+      ...substitutes.map((s) => String(s.fromIngredientId)),
+    ]);
     const base: Array<CompositionItem & { draft?: RowDraft }> = (server?.items ?? [])
       .filter((it) => drafts[String(it.ingredientId)]?.state !== 'REMOVED')
+      .filter((it) => !replacedSources.has(String(it.ingredientId)))
       .map((it) => ({
         ...it,
         draft: drafts[String(it.ingredientId)],
@@ -227,11 +272,15 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       });
     }
     return base;
-  }, [server, drafts, extraRows]);
+  }, [server, drafts, extraRows, substitutes, removedSubs]);
   const effOf = useCallback((row: CompositionItem & { draft?: RowDraft }): number => {
     const d = row.draft;
     if (!d) return row.effectiveAmount;
     if (d.state === 'EXCLUDED' || d.state === 'REMOVED') return 0;
+    // «Сбросить» возвращает RECIPE: показываем исходное количество из рецепта,
+    // иначе в поле остаётся серверное (изменённое) значение, хотя сохранится
+    // уже правильное.
+    if (d.state === 'RECIPE') return row.derivedAmount ?? row.effectiveAmount;
     if (d.state === 'SCALED') return d.amount ?? row.effectiveAmount;
     if (d.state === 'EXTRA') return d.extraAmount ?? row.effectiveAmount;
     return row.effectiveAmount;
@@ -239,16 +288,20 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   const badgeOf = (row: CompositionItem & { draft?: RowDraft }): { text: string; tone: string } => {
     const d = row.draft;
     const state: DraftState = d?.state ?? row.state;
-    if (state === 'EXCLUDED') return { text: 'исключён', tone: 'var(--muted)' };
+    if (state === 'EXCLUDED') return { text: 'исключено', tone: 'var(--danger)' };
     if (state === 'EXTRA') return { text: 'добавлено · фикс. кол-во', tone: 'var(--w1, var(--wave-300))' };
     if (state === 'SCALED') {
       const derived = row.derivedAmount ?? 0;
       const eff = effOf(row);
       const ratio = derived > 0 ? Math.round((eff / derived) * 100) / 100 : (d?.amount != null ? 1 : row.ratio ?? 1);
-      return { text: `×${ratio} изм.`, tone: 'var(--fire, #d97706)' };
+      void ratio;
+      // В макете у изменённой строки один бейдж — «изменено», без множителя.
+      return { text: 'изменено', tone: 'var(--fire, #d97706)' };
     }
-    if (row.substitutedFrom) return { text: `заменён → ${row.substitutedFrom}`, tone: 'var(--w1, var(--wave-300))' };
-    return { text: 'из рецепта', tone: 'var(--muted)' };
+    // Как в макете: у строки-замены один бейдж «замена» (направление в макете
+    // не печатается, а «заменён → X» читалось наоборот).
+    if (row.substitutedFrom) return { text: 'замена', tone: 'var(--w1, var(--wave-300))' };
+    return { text: 'из рецепта', tone: 'var(--text-3)' };
   };
   const isDirty = Object.keys(drafts).length > 0 || extraRows.length > 0 || substitutes.length > 0;
   const resetDrafts = () => {
@@ -295,10 +348,14 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   const toggleExclude = (row: CompositionItem) => {
     const ingId = String(row.ingredientId);
     const cur = drafts[ingId]?.state ?? row.state;
-    if (cur === 'EXCLUDED') setDraft(ingId, null);
+    // Возврат в рецепт — ЯВНЫЙ state RECIPE: просто удалить черновик нельзя,
+    // у сохранённой строки row.state остаётся EXCLUDED, и в PUT снова уезжает
+    // исключение (после сохранения «Вернуть» ничего не менял).
+    if (cur === 'EXCLUDED') setDraft(ingId, { state: 'RECIPE' });
     else setDraft(ingId, { state: 'EXCLUDED' });
   };
-  const resetRow = (row: CompositionItem) => setDraft(String(row.ingredientId), null);
+  const resetRow = (row: CompositionItem) =>
+    setDraft(String(row.ingredientId), row.state === 'RECIPE' ? null : { state: 'RECIPE' });
   const removeExtra = (row: CompositionItem) => {
     const ingId = String(row.ingredientId);
     const isDraftRow = extraRows.some((e) => e.ingredientId === ingId);
@@ -388,6 +445,14 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   };
   const cancelSubst = (fromId: string) => {
     setSubstitutes((prev) => prev.filter((s) => s.fromIngredientId !== fromId));
+    // Замена могла уже сохраниться: помечаем её на удаление, иначе после
+    // сохранения «Отменить замену» ничего не делала (в buildPutBody она
+    // продолжала приезжать с сервера).
+    setRemovedSubs((prev) => (prev.includes(fromId) ? prev : [...prev, fromId]));
+    // Возвращаем исходную позицию в рецепт и убираем приехавшую вместо неё.
+    setDraft(fromId, { state: 'RECIPE' });
+    const saved = (server?.substitutions ?? []).find((s) => String(s.fromIngredientId) === fromId);
+    if (saved) setDraft(String(saved.toIngredientId), { state: 'REMOVED' });
   };
   const buildPutBody = (idMap: Map<string, string>): CompositionPutRequest => {
     const items: CompositionPutRequest['items'] = [];
@@ -410,6 +475,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       else items.push({ ingredientId: ingId, state: 'RECIPE' });
     }
     const subs = [...(server?.substitutions ?? [])
+      .filter((s) => !removedSubs.includes(String(s.fromIngredientId)))
       .filter((s) => !substitutes.some((d) => d.fromIngredientId === String(s.fromIngredientId)))
       .map((s) => ({ fromIngredientId: String(s.fromIngredientId), toIngredientId: String(s.toIngredientId), ratio: s.ratio })),
       ...substitutes];

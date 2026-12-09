@@ -17,6 +17,7 @@ import StageTabBar, { type StageId } from '../../components/StageTabBar';
 import TripItogWeb from '../../components/TripItogWeb';
 import { StageNextCta } from '../../components/StageNextCta';
 import { KebabMenu } from '../../components/KebabMenu';
+import ManualItemsListModal from '../../components/ManualItemsListModal';
 import { Button } from '../../components/Button';
 import { formatAmount } from '../../utils/calculations';
 import { formatDateRange } from '../../utils/format';
@@ -37,8 +38,18 @@ export interface TripDetailBodyProps {
 /** k1303: все рендер-ветки этапов похода (desktop/mobile). */
 export default function TripDetailBody({ d, trip, view, stage, done, isMobile, shareTripSummary }: TripDetailBodyProps) {
   const navigate = useNavigate();
+  const [manualListOpen, setManualListOpen] = useState(false);
   const setActiveTab = d.setActiveTab;
   const [sostavQuery, setSostavQuery] = useState('');
+  // Исключённые строки держим в ИХ категориях (а не свалкой внизу).
+  const shoppingAllRows = ((view as unknown as { shoppingAll?: typeof view.visibleShopping }).shoppingAll ?? view.visibleShopping ?? []);
+  const excludedRows = shoppingAllRows.filter(i => i.excluded);
+  const catOf = (id: string | number) => view.productInfo.get(String(id))?.category || 'Прочее';
+  const excludedByCat = new Map<string, typeof excludedRows>();
+  for (const it of excludedRows) {
+    const c = catOf(it.ingredientId);
+    excludedByCat.set(c, [...(excludedByCat.get(c) ?? []), it]);
+  }
   // k1551: realPeople — среднее по дням с переопределениями (может быть дробным,
   // напр. 40/7); в подписи шапки печатаем целое, иначе «5.714285714285714 человек».
   const people = Math.round(view.realPeople);
@@ -69,10 +80,9 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
                 label="Ещё"
                 testId="trip-page-kebab"
                 items={[
-                  { id: 'edit', label: 'Редактировать поход', testId: 'trip-page-kebab-edit', onSelect: () => navigate('/trips') },
-                  { id: 'share', label: 'Поделиться', testId: 'trip-page-kebab-share', onSelect: () => { void shareTripSummary(); } },
-                  { id: 'pdf', label: 'Скачать PDF', testId: 'trip-page-kebab-pdf', onSelect: () => window.open(`/trips/${trip.id}/print`, '_blank') },
-                  { id: 'delete', label: 'Удалить', danger: true, testId: 'trip-page-kebab-delete', onSelect: () => { if (window.confirm('Удалить поход?')) void api.del(`/trips/${trip.id}`).then(() => navigate('/trips')); } },
+                  { id: 'edit', label: 'Редактировать поход', testId: 'trip-page-kebab-edit', onSelect: () => navigate(`/trips?edit=${trip.id}`) },
+                  { id: 'manual', label: 'Добавленные позиции', testId: 'trip-page-kebab-manual', onSelect: () => setManualListOpen(true) },
+                  { id: 'delete', label: 'Удалить поход', danger: true, testId: 'trip-page-kebab-delete', onSelect: () => { if (window.confirm('Удалить поход?')) void api.del(`/trips/${trip.id}`).then(() => navigate('/trips')); } },
                 ]}
               />
             </div>
@@ -126,6 +136,7 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onAddDayProduct={(dayId, dayLabel) => d.setManualCtx({ dayId, dayLabel })}
           onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
           onDeleteMeal={(dayId, mealId, mealName, dayDate) => void d.handleDeleteMeal(dayId, mealId, mealName, dayDate)}
+          onDeleteManual={(id, name) => void d.handleDeleteManual(id, name)}
         />
       )}
       {stage === 'menu' && isMobile && (
@@ -142,6 +153,7 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onAddDayProduct={(dayId, dayLabel) => d.setManualCtx({ dayId, dayLabel })}
           onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
           onDeleteMeal={(dayId, mealId, mealName, dayDate) => void d.handleDeleteMeal(dayId, mealId, mealName, dayDate)}
+          onDeleteManual={(id, name) => void d.handleDeleteManual(id, name)}
         />
       )}
       {/* Этап ②: закупка — три вида одного списка (подзадача 3) */}
@@ -163,10 +175,12 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
             </div>
             {view.checklist.map(group => {
               const rows = group.rows.filter(r => !sostavQuery.trim() || r.name.toLowerCase().includes(sostavQuery.trim().toLowerCase()));
-              if (rows.length === 0) return null;
+              const exRows = excludedByCat.get(group.category) ?? [];
+              // Вся группа исключена → обычных строк нет, но исключённые показываем.
+              if (rows.length === 0 && exRows.length === 0) return null;
               return (
                 <div key={group.category}>
-                  <div className="grp"><span>{group.category}</span><span className="grp-cnt">{rows.length}</span></div>
+                  <div className="grp"><span>{group.category}</span><span className="grp-cnt">{rows.length + exRows.length}</span></div>
                   {rows.map(row => {
                     const excluded = d.shoppingExcluded.has(row.ingredientId);
                     const manual = d.manualItems.some(mi => String(mi.ingredientId) === String(row.ingredientId));
@@ -188,16 +202,54 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
                             {row.category.toLowerCase()} · {manual ? 'добавлено вручную' : 'из рецептов'}
                           </div>
                         </div>
-                        <span className="num">
-                          <input value={qty.replace(/\s*\S+$/, '')} readOnly aria-label={`Количество: ${row.name}`} />
-                          <span className="unit">{unit}</span>
-                        </span>
+                        <span className="mini">{formatAmount(row.needed, row.unit)}</span>
                       </div>
                     );
                   })}
+                  {(excludedByCat.get(group.category) ?? []).map(i => (
+                    <div key={`ex-${i.ingredientId}`} className="prow off">
+                      <label className="chk-hit">
+                        <input className="chk" type="checkbox" checked
+                               onChange={() => d.toggleShoppingExcluded(String(i.ingredientId))}
+                               aria-label={`Вернуть в закупку: ${i.ingredientName}`} />
+                      </label>
+                      <div>
+                        <div className="prow-name">
+                          {i.ingredientName}
+                          <span className="prow-excl">исключено из закупки</span>
+                        </div>
+                        <div className="prow-meta">{String(catOf(i.ingredientId)).toLowerCase()} · из рецептов</div>
+                      </div>
+                      <span className="mini">{formatAmount(i.totalAmount, i.unit)}</span>
+                    </div>
+                  ))}
                 </div>
               );
             })}
+            {[...excludedByCat.entries()]
+              .filter(([cat]) => !view.checklist.some(g => g.category === cat))
+              .map(([cat, items]) => (
+                <div key={`ex-cat-${cat}`}>
+                  <div className="grp"><span>{cat}</span><span className="grp-cnt">{items.length}</span></div>
+                  {items.map(i2 => (
+                    <div key={`ex-${i2.ingredientId}`} className="prow off">
+                      <label className="chk-hit">
+                        <input className="chk" type="checkbox" checked
+                               onChange={() => d.toggleShoppingExcluded(String(i2.ingredientId))}
+                               aria-label={`Вернуть в закупку: ${i2.ingredientName}`} />
+                      </label>
+                      <div>
+                        <div className="prow-name">
+                          {i2.ingredientName}
+                          <span className="prow-excl">исключено из закупки</span>
+                        </div>
+                        <div className="prow-meta">{cat.toLowerCase()} · из рецептов</div>
+                      </div>
+                      <span className="mini">{formatAmount(i2.totalAmount, i2.unit)}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
             {view.checklist.length === 0 && (
               <div className="empty" style={{ padding: 18 }}>Состав пуст — сначала соберите меню</div>
             )}
@@ -287,11 +339,18 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
       {isMobile && <div className="stage-next-wrap">
         {/* redesign п.4: CTA ① до утверждения — кнопка «Утвердить меню» (мутация);
             B3: на этапе ③ — «Подтвердить закупку» отдельно от меню */}
-        <StageNextCta tripId={String(trip.id)} stage={stage} done={done} onStage={setActiveTab}
+      <StageNextCta tripId={String(trip.id)} stage={stage} done={done} onStage={setActiveTab}
                       onApproveMenu={d.approveMenu}
                       onApproveShopping={d.approveShopping}
                       shoppingApproved={trip.shoppingApproved === true} />
       </div>}
+      {manualListOpen && (
+        <ManualItemsListModal
+          items={d.manualItems}
+          onClose={() => setManualListOpen(false)}
+          onAddProduct={() => { setManualListOpen(false); d.setManualCtx({ dayId: null }); }}
+        />
+      )}
     </div>
   );
 }

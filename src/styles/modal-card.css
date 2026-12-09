@@ -1,0 +1,99 @@
+/* ============================================================
+   k1561: базовая карточка `.modal` — возвращена по макету.
+   Импортируется последним (index.css), чтобы перекрывать старые правила.
+
+   Почему понадобилось: пять потребителей <Modal> рендерят `.modal`
+   (TripForm, AddMealModal, ManualItemsModal, MarkAllConfirmModal,
+   MealCompositionModalView), а карточка была описана только у `.modal-sheet`.
+   В итоге модалки выходили прозрачными, без радиуса и рамки, а липкие
+   шапка/подвал из modals-popups.css (с отрицательными полями под p-6 листа)
+   торчали шире самой карточки — замер «Новый поход»: карточка 560, подвал 598.
+
+   Значения — из макета: design-lab/kit.css (карточка, отступы) и
+   design-lab/web-app.css (поля, подвал). `.modal-sheet` не затрагивается:
+   у него своя геометрия, Tailwind-p-6 и другой набор потребителей.
+   ============================================================ */
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+}
+
+/* «Новый поход» в макете уже: kit.css даёт карточке max-width 440.
+   Остальные `.modal`-модалки остаются на 560 — у них свои правила ширины. */
+.overlay .trip-modal {
+  width: min(440px, 100%);
+  max-width: 440px;
+}
+
+/* Модалка .modal-overlay живёт на --z-modal (сейчас 120), а bottom-sheet единиц —
+   на 90: открытый поверх модалки шит оказывался ПОД ней и был недоступен.
+   Поднимаем шит выше модалки, но ниже тостов (200). */
+.sheet-overlay {
+  z-index: 130;
+}
+.modal > .modal-head {
+  position: static;
+  margin: 0;
+  padding: 16px 20px;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modal > .modal-body {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.modal > .modal-foot {
+  position: static;
+  margin: 0;
+  padding: 14px 20px;
+  background: var(--bg-2);
+  border-top: 1px solid var(--line);
+}
+
+/* Как в макете: кнопки подвала делят ширину, но не растягиваются бесконечно. */
+.modal > .modal-foot .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 200px;
+}
+
+/* Поля в карточке — по макету: подпись 13/600, инпут на bg-2 с радиусом 10 и
+   рамкой line. fix7.css задаёт модальным инпутам радиус 12, bg-1, line-strong
+   и padding-top 5 — внутри `.modal` эти значения перекрываем. */
+.modal-overlay.overlay .modal .field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.modal-overlay.overlay .modal .field input:not([type="checkbox"]):not([type="radio"]),
+.modal-overlay.overlay .modal .field select {
+  border-radius: 10px;
+  border-color: var(--line);
+  background: var(--bg-2);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Полоса справа в подвале модалки: `.modal-wrap > *` резервировал колею
+   скроллбара (scrollbar-gutter: stable), и фон подвала не доходил до края. */
+.modal {
+  scrollbar-gutter: auto !important;
+}

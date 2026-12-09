@@ -60,3 +60,6 @@ __pycache__/
 
 # снапшоты макетов не храним в git
 provisions/*.zip
+
+# k1561: локальная копия макетов для сравнения рядом с приложением (dev-only, не в git)
+public/mock-compare/

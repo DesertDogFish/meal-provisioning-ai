@@ -1,0 +1,425 @@
+/* === Паритет этапов с макетом (design-lab) === */
+
+/* --- Этап «Состав»: замеры против #st-sostav --- */
+
+/* Поиск в макете — 320px справа, а не на всю ширину. */
+[data-testid="trip-sostav"] .toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 12px;
+}
+
+[data-testid="trip-sostav"] .search {
+  width: 320px;
+  padding: 0 14px 0 40px;
+}
+
+/* Панель: радиус 14, шапка на bg-2 с верхними углами 15. */
+[data-testid="trip-sostav"] .panel {
+  border-radius: 14px;
+}
+
+[data-testid="trip-sostav"] .panel-head {
+  min-height: 45px;
+  background: var(--bg-2);
+  border-radius: 15px 15px 0 0;
+}
+
+/* Исключение: в макете строка НЕ бледнеет целиком — подсветка danger 7%,
+   имя зачёркнуто и уходит в text-3. */
+/* Замер макета: фон danger 7 % И общая прозрачность 0.5 (я раньше ошибочно
+   ставил opacity:1 — при сравнении это дало более «яркую» строку, чем в макете). */
+[data-testid="trip-sostav"] .prow.off {
+  opacity: .5;
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+}
+
+[data-testid="trip-sostav"] .prow-excl {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+
+[data-testid="trip-sostav"] .prow.off .prow-name {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+
+/* Количество в строке — как .mini: 36px, радиус 10. */
+[data-testid="trip-sostav"] .num {
+  height: 36px;
+  border-radius: 10px;
+}
+
+/* Перебиваем `.toolbar .search-wrap .search` (flex:1) из recipes-web.css. */
+[data-testid="trip-sostav"] .toolbar .search-wrap {
+  flex: none;
+  width: 320px;
+}
+
+[data-testid="trip-sostav"] .toolbar .search-wrap .search {
+  width: 320px;
+  flex: none;
+}
+
+/* --- Этап «Чеки»: замеры против #st-checks --- */
+
+/* Поиск — справа, 320px (в макете @1063..1383). */
+[data-testid="trip-checks"] .toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 12px;
+}
+
+[data-testid="trip-checks"] .toolbar .search-wrap {
+  flex: none;
+  width: 320px;
+}
+
+[data-testid="trip-checks"] .toolbar .search-wrap .search {
+  width: 320px;
+  flex: none;
+}
+
+/* В макете у полей нет цветного свечения — только смена рамки. */
+[data-testid="trip-checks"] .search:focus,
+[data-testid="trip-checks"] .num input:focus {
+  box-shadow: none !important;
+  outline: none;
+}
+
+[data-testid="trip-checks"] .search:focus {
+  border-color: var(--accent);
+}
+
+/* Ячейка суммы: 96x40, поле 66 с padding 0 8, ₽ 28 с padding 0 10 (замер макета). */
+[data-testid="trip-checks"] .prow .num,
+[data-testid="trip-checks"] .checks-grand .num {
+  height: 40px;
+  min-width: 96px;
+  border-radius: 10px;
+}
+
+[data-testid="trip-checks"] .num input {
+  width: 66px !important;
+  height: 40px !important;
+  padding: 0 8px !important;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-testid="trip-checks"] .num .unit {
+  width: 28px;
+  padding: 0 10px;
+  text-align: center;
+}
+
+/* «Примерно» + жёлтая рамка у цен, которые не вводили руками. */
+[data-testid="trip-checks"] .num-approx {
+  margin-right: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+[data-testid="trip-checks"] .num.num--approx {
+  border-color: var(--amber-500);
+}
+
+[data-testid="trip-checks"] .num.num--approx .unit {
+  color: var(--text-2);
+}
+
+/* «примерно» и поле — одна ячейка сетки строки (иначе подпись съедала колонку
+   и поле уезжало вправо). */
+[data-testid="trip-checks"] .num-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: end;
+}
+
+/* Количество в строке «Состава» — макетный .mini: 120×36, bg-2, r10, 12.5px. */
+[data-testid="trip-sostav"] .prow .mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  justify-self: end;
+}
+
+/* --- Этап «Магазин»: замеры против #st-shop --- */
+[data-testid="trip-shop"] .toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 12px;
+}
+
+[data-testid="trip-shop"] .toolbar .search-wrap {
+  flex: none;
+  width: 320px;
+}
+
+[data-testid="trip-shop"] .toolbar .search-wrap .search {
+  width: 320px;
+  flex: none;
+}
+
+[data-testid="trip-shop"] .section-label {
+  padding: 0;
+}
+
+[data-testid="trip-shop"] .panel-head {
+  min-height: 45px;
+  background: var(--bg-2);
+  border-radius: 15px 15px 0 0;
+}
+
+[data-testid="trip-shop"] .prow {
+  padding: 6px 16px 6px 6px;
+  min-height: 58px;
+}
+
+[data-testid="trip-shop"] .chk {
+  width: 20px;
+  height: 20px;
+}
+
+[data-testid="trip-shop"] .prow-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+[data-testid="trip-shop"] .prow-meta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* Количество — макетный .mini (120×36), как в «Составе». */
+[data-testid="trip-shop"] .mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Куплено: строка меркнет с зелёным оттенком, имя зачёркнуто. */
+[data-testid="trip-shop"] .prow.is-bought {
+  opacity: 1;
+  background: color-mix(in srgb, var(--success) 8%, transparent);
+}
+
+[data-testid="trip-shop"] .prow.is-bought .prow-name {
+  color: var(--text-2);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--success) 60%, transparent);
+}
+
+[data-testid="trip-shop"] .prow-bought {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  color: var(--success);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+
+/* Фокус — как в макете: смена рамки на --line-strong и фон bg-1.
+   Никакого оранжевого свечения (box-shadow 0 0 0 Npx accent-quiet). */
+.search:focus,
+.search:focus-visible,
+.inp:focus,
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--line-strong) !important;
+  background-color: var(--bg-1) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+/* Отступ под лупу: текст не должен наезжать на иконку (padding-left 40). */
+[data-testid="trip-shop"] .search,
+[data-testid="trip-sostav"] .search,
+[data-testid="trip-checks"] .search {
+  padding: 0 14px 0 40px !important;
+}
+
+[data-testid="trip-shop"] .search-wrap svg,
+[data-testid="trip-sostav"] .search-wrap svg,
+[data-testid="trip-checks"] .search-wrap svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+/* Мобильный поход (макет trip2.html): этапы — только нижний таб-бар.
+   Верхний сегментированный .stages дублировал навигацию и сдвигал контент. */
+@media (max-width: 767px) {
+  /* Макет trip2.html: сверху одна панель (назад + ⋮), этапы — только нижний
+     таб-бар. Верхний сегмент .m-stages и второй заголовочный .m-topbar — дубли. */
+  .m-trip .m-stages {
+    display: none !important;
+  }
+
+  .m-topbar {
+    display: none !important;
+  }
+}
+
+/* --- Мобильный день (trip2.html) --- */
+.m-day .manual-block {
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent2, var(--wave-400)) 7%, transparent);
+  padding: 10px 16px 0;
+}
+
+.m-day .manual-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.m-day .manual-cnt {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.m-day .manual-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 3px 0;
+  border-top: 1px solid var(--line);
+}
+
+.m-day .manual-row:first-of-type { border-top: 0; }
+.m-day .manual-block .manual-row:last-child { padding-bottom: 10px; }
+
+.m-day .manual-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.m-day .manual-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.m-day .row-amt { font-size: 13px; color: var(--text-2); white-space: nowrap; }
+
+.m-day .manual-del {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  margin: 0 -10px 0 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-3);
+}
+
+.m-day .day-empty {
+  padding: 18px 16px;
+  border-bottom: 1px dashed var(--line);
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.m-day .day-add { display: flex; gap: 8px; padding: 8px 12px 12px; }
+.m-day .day-add .add-row { flex: 1 1 0; min-width: 0; width: auto; margin: 0; }
+
+/* Фон-арт как на экране «Итог» — на всех страницах приложения.
+   Та же обработка: fixed, cover, opacity .18, saturate(.7); контент сверху. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: url('/img/camp-ready.webp') center 40% / cover no-repeat;
+  opacity: .18;
+  filter: saturate(.7);
+}
+
+/* Содержимое приложения — над арт-слоем, вуаль (.app-veil, z 70) остаётся сверху. */
+#root,
+.app-frame,
+.app-main,
+.auth-page {
+  position: relative;
+  z-index: 1;
+}
+
+/* На мобиле арт не должен «просвечивать» под нижним доком. */
+@media (max-width: 767px) {
+  body::before { opacity: .14; }
+}
+
+/* Арт поверх плотных фонов оболочки (они перекрывали body::before), но под
+   градиентами вуали: слой живёт внутри .app-veil (z 70), opacity .18. */
+.app-veil::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url('/img/camp-ready.webp') center 40% / cover no-repeat;
+  opacity: .18;
+  filter: saturate(.7);
+}
+
+/* Логин: там своя картинка (море), фоновый арт с костром не нужен. */
+body:has(.auth-page) .app-veil::before,
+body:has(.auth-page)::before {
+  display: none !important;
+}

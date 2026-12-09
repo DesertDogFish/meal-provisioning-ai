@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { formatDateInput, parseDateInput } from '../utils/dateInput';
@@ -21,11 +22,27 @@ export default function DateField({ id, label, value, onChange, ariaLabel }: Dat
   const [text, setText] = useState(() => formatDateInput(value));
   const [cursor, setCursor] = useState(() => isoToDate(value));
   const root = useRef<HTMLDivElement>(null);
+  const calRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  /** Календарь рендерим в портал: внутри модалки он обрезался её overflow. */
+  useEffect(() => {
+    if (!open || !root.current) return;
+    const r = root.current.getBoundingClientRect();
+    const width = 300;
+    const left = Math.max(12, Math.min(r.left, window.innerWidth - width - 12));
+    const top = r.bottom + 6 + 250 > window.innerHeight ? Math.max(12, r.top - 256) : r.bottom + 6;
+    setPos({ top, left });
+  }, [open]);
 
   useEffect(() => { setText(formatDateInput(value)); if (value) setCursor(isoToDate(value)); }, [value]);
   useEffect(() => {
     if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (root.current?.contains(t) || calRef.current?.contains(t)) return;
+      setOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
@@ -55,12 +72,15 @@ export default function DateField({ id, label, value, onChange, ariaLabel }: Dat
           <CalendarDays size={16} />
         </button>
       </div>
-      {open && (
-        <div className="cal" role="dialog" aria-label="Календарь">
+      {open && pos && createPortal(
+        <div className="cal" role="dialog" aria-label="Календарь" ref={calRef}
+          style={{ position: 'fixed', top: pos.top, left: pos.left, zIndex: 320 }}>
           <div className="cal-head">
-            <button type="button" className="cal-nav" aria-label="Предыдущий месяц" onClick={() => setCursor(new Date(y, m - 1, 1))}><ChevronLeft size={16} /></button>
-            <b>{MONTHS[m]} {y}</b>
-            <button type="button" className="cal-nav" aria-label="Следующий месяц" onClick={() => setCursor(new Date(y, m + 1, 1))}><ChevronRight size={16} /></button>
+            <div className="cal-month">{MONTHS[m]} {y}</div>
+            <div className="cal-nav-group">
+              <button type="button" className="cal-nav" aria-label="Предыдущий месяц" onClick={() => setCursor(new Date(y, m - 1, 1))}><ChevronLeft size={16} /></button>
+              <button type="button" className="cal-nav" aria-label="Следующий месяц" onClick={() => setCursor(new Date(y, m + 1, 1))}><ChevronRight size={16} /></button>
+            </div>
           </div>
           <div className="cal-grid">
             {['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map(d => <span key={d} className="cal-dow">{d}</span>)}
@@ -69,7 +89,8 @@ export default function DateField({ id, label, value, onChange, ariaLabel }: Dat
                 onClick={() => { onChange(toIso(y, m, d)); setOpen(false); }}>{d}</button>
             ))}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -31,7 +31,14 @@
 .btn:hover { filter: brightness(1.05); }
 .btn:active { filter: brightness(0.97); }
 .btn:focus-visible { outline: 2px solid var(--amber-500); outline-offset: 0; }
-.btn:disabled { opacity: .45; pointer-events: none; }
+.btn:disabled {
+  opacity: .45;
+  pointer-events: none;
+  /* Как в макете (web-app.css): недоступная кнопка обесцвечивается и гаснет. */
+  filter: saturate(.3) brightness(.85);
+}
+
+.btn-primary:disabled { box-shadow: none; }
 
 .btn-primary,
 .btn.primary { background: var(--grad-brand); color: var(--on-fire); box-shadow: var(--shadow-glow); }
@@ -89,3 +96,7 @@
 :root[data-theme="light"] .theme-toggle .theme-icon-dark { display: none; }
 :root[data-theme="light"] .theme-toggle .theme-icon-light { display: inline; }
 
+
+/* Макет web-app.css: .btn-icon 44x44, .btn-icon.btn-sm 32x32 (radius 10). */
+.btn-icon { width: 44px; min-width: 44px; height: 44px; padding: 0; }
+.btn-icon.btn-sm { width: 32px; min-width: 32px; height: 32px; padding: 0; border-radius: 10px; }

@@ -1,0 +1,75 @@
+.add-product-modal {
+  width: min(560px, 100%);
+}
+
+/* Секции как в макете #ov-prod: подпись + контрол, между секциями 14px. */
+.add-product-modal .ap-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px;
+}
+
+.add-product-modal .m-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.add-product-modal .m-sec-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--text-3);
+  text-transform: none;
+}
+
+.add-product-modal .m-sec-hint {
+  font-weight: 400;
+  color: var(--text-3);
+  margin-left: 6px;
+}
+
+/* Пустой список — в такой же рамке, как список с продуктами. */
+.add-product-modal .pick-empty {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-2);
+}
+
+.add-product-modal .ap-amount {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.add-product-modal .ap-amount .num {
+  display: inline-flex;
+  align-items: stretch;
+  height: 36px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+}
+
+.add-product-modal .ap-amount .num input {
+  width: 84px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 13px;
+  text-align: right;
+  padding: 0 8px 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.add-product-modal .ap-amount .num button {
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  padding: 0 10px;
+}

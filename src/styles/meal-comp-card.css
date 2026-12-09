@@ -1,0 +1,415 @@
+/* ============================================================
+   k1563: модалка «Состав блюда» — приведена к макету #ov-comp (trip-web.html).
+   Импортируется последней: старые правила жили в meal-composition.css
+   (табличная сетка 4 колонки, 64–85px строки) и web-shell.css — перекрываем.
+
+   Макет: карточка 620, строки состава — ДВУХстрочные (имя + бейдж, ниже
+   количество + действия), разделитель — линия сверху строки; итоги — блок
+   на bg-2 с двумя строками («На приём» / «На человека»); подвал — состояние
+   слева, кнопки справа.
+   ============================================================ */
+
+/* Специфичность важна: .meal-comp-modal объявлен ещё и в meal-composition.css,
+   который подключается из компонента и инжектится в dev ПОСЛЕ index.css. */
+.modal-overlay .meal-comp-modal {
+  width: 620px;
+  max-width: calc(100vw - 32px);
+}
+
+.meal-comp-modal .modal-head {
+  padding: 16px 20px 10px;
+}
+
+.meal-comp-modal .modal-title {
+  font: 700 17px/1.2 var(--font-display);
+}
+
+.meal-comp-modal .modal-sub {
+  font-size: 12.5px;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+
+/* Пояснения и панели внутри карточки — с боковыми отступами 20, как шапка. */
+.meal-comp-modal > p,
+.meal-comp-modal > div > p {
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+/* Кнопка «Добавить продукт в состав» под строками — как .comp-foot-add в макете. */
+.meal-comp-modal .comp-foot-add {
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.meal-comp-modal .comp-foot-add .btn {
+  min-height: 32px;
+}
+
+.meal-comp-modal .composition-panel {
+  margin: 12px 20px;
+}
+
+/* Строка состава — две линии как .comp-row в макете: имя+бейдж, ниже
+   количество+действия. Старые правила (grid 4 колонки, фикс. высота 85px,
+   абсолютные позиции) перекрываем с !important — иначе строки наезжают. */
+.meal-comp-modal .comp-row {
+  display: block !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 10px 16px !important;
+  border-top: 1px solid var(--line);
+  border-bottom: 0 !important;
+}
+
+.meal-comp-modal .comp-row:first-child {
+  border-top: 0;
+}
+
+.meal-comp-modal .comp-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.meal-comp-modal .comp-line--bottom {
+  margin-top: 8px;
+}
+
+.meal-comp-modal .comp-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.meal-comp-modal .comp-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--r-pill, 999px);
+  background: var(--bg-3);
+}
+
+.meal-comp-modal .comp-qty,
+.meal-comp-modal .comp-acts {
+  position: static !important;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: auto !important;
+}
+
+.meal-comp-modal .comp-acts {
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+/* Подсказка про фасовку в макете не показывается — убираем из строки. */
+.meal-comp-modal .comp-hint {
+  display: none;
+}
+
+/* Количество — как .qty-inline в макете (web-app.css:156–158): капсула 36px
+   на bg-2, число 64px справа, единица с разделителем. */
+.meal-comp-modal .comp-qty > span,
+.meal-comp-modal .comp-qty > span[class*="inline-flex"] {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+  min-height: 0 !important;
+  gap: 0 !important;
+}
+
+.meal-comp-modal .comp-qty > span > span {
+  display: inline-flex;
+  align-items: stretch;
+  height: 36px;
+  overflow: hidden;
+  /* inline-стиль AmountInput задаёт radius 12 и фон elev — перекрываем !important */
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  background: var(--bg-2) !important;
+}
+
+.meal-comp-modal .comp-qty input {
+  width: 64px !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 0 4px 0 10px !important;
+  border: 0 !important;
+  background: transparent !important;
+  font-size: 13px !important;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-comp-modal .comp-qty .unit-chip {
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-left: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--text-3) !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+}
+
+/* Стрелку переключателя единиц оставляем: без неё чип не читается как кнопка. */
+.meal-comp-modal .comp-qty .unit-chip svg {
+  width: 10px;
+  height: 10px;
+  opacity: .6;
+}
+
+/* Кнопки строки — как в макете: только текст, высота 40, отступы 16, без иконок
+   (иконки делали строку визуально шумной и «кривой»). */
+.meal-comp-modal .comp-acts .btn {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+  border-radius: 12px;
+}
+
+.meal-comp-modal .comp-acts .btn svg {
+  display: none;
+}
+
+/* Итоги — блок на bg-2 с линией сверху (макет .comp-totals). */
+.meal-comp-modal .comp-totals {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.meal-comp-modal .tot-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.meal-comp-modal .tot-line b {
+  color: var(--text-1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-comp-modal .modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 20px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.meal-comp-modal .save-state {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* --- Быстрые правки по репорту владельца (сессия вёрстки) --- */
+
+/* 1. Эквивалент «= 72 г» из AmountInput в строке состава не показываем:
+   он вылезал за капсулу и выглядел как «кривое поле с граммами». */
+.meal-comp-modal .comp-qty [data-testid$="-hint"] {
+  display: none !important;
+}
+
+/* 2. Число в капсуле не обрезается: 0,072 кг раньше не влезал в 64px. */
+.meal-comp-modal .comp-qty input {
+  width: 76px !important;
+}
+
+/* 3. Бейдж по умолчанию — пилюля на bg-3, как в макете (.comp-badge). */
+
+/* 4. Панель добавления — не карточка: одна строка с полем и кнопкой, без заголовка. */
+.meal-comp-modal .composition-panel {
+  margin: 0 !important;
+  padding: 0 16px 12px !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+.meal-comp-modal .composition-panel__title {
+  display: none !important;
+}
+
+.meal-comp-modal .product-add {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+}
+/* --- Правки по репорту (2) --- */
+
+/* Число внутри капсулы — по центру по вертикали (раньше текст сидел выше). */
+.meal-comp-modal .comp-qty input {
+  height: 36px !important;
+  line-height: 34px !important;
+  padding: 0 8px 0 10px !important;
+}
+
+/* Модалка получает фокус при открытии (tabindex=-1) и рисовала белое кольцо. */
+.modal:focus,
+.modal:focus-visible,
+.modal-wrap:focus,
+.modal-wrap:focus-visible {
+  outline: none !important;
+}
+
+/* Никаких полос/бликов у кнопок в подвале: только градиент и тень. */
+.meal-comp-modal .modal-foot .btn::before,
+.meal-comp-modal .modal-foot .btn::after {
+  content: none !important;
+  display: none !important;
+}
+/* --- Типографика по макету --- */
+.meal-comp-modal .modal-title {
+  font-family: var(--font-display) !important;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.meal-comp-modal [data-testid="composition-save-state"] {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.meal-comp-modal .comp-acts button {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.meal-comp-modal .modal-foot button {
+  font-size: 14px;
+  font-weight: 600;
+}
+/* Перебиваем легаси-правила web-shell.css той же специфичностью: у них
+   `.comp-row .comp-qty input` с !important, из-за них поле было 20px и текст
+   сидел вверху капсулы. */
+.meal-comp-modal .comp-row .comp-qty input {
+  width: 84px !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  line-height: 34px !important;
+  padding: 0 8px 0 10px !important;
+  font-size: 13px !important;
+  border: 0 !important;
+  background: transparent !important;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* --- Календарь по макету (#cal-pop) --- */
+
+/* Модалку не обрезаем: иначе календарь упирается в подвал и режется. */
+.trip-modal {
+  overflow: visible;
+}
+
+.cal {
+  width: 300px;
+  height: auto;
+  padding: 12px;
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-1);
+  z-index: 60;
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.cal-month {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.cal-nav-group {
+  display: flex;
+  gap: 2px;
+}
+
+.cal-nav {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.cal-nav:hover {
+  background: var(--bg-2);
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.cal-dow {
+  padding: 4px 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.cal-day {
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cal-day:hover {
+  background: var(--bg-2);
+}
+
+.cal-day.is-selected {
+  background: var(--accent);
+  color: var(--on-fire);
+  font-weight: 700;
+}
+/* Итоги: расстояние между строками как в макете (плотно), перебиваем
+   поздние правила meal-composition.css той же темы. */
+.modal-overlay.overlay .meal-comp-modal .comp-totals {
+  padding: 10px 16px;
+  gap: 2px;
+}
+
+.modal-overlay.overlay .meal-comp-modal .tot-line {
+  padding: 0;
+  margin: 0;
+  line-height: 1.5;
+  min-height: 0;
+}

@@ -24,6 +24,7 @@ public class TripService {
     private final TripRepository tripRepository;
     private final TripDayRepository tripDayRepository;
     private final TripMealRepository tripMealRepository;
+    private final TripIngredientSubstitutionRepository substitutionRepository;
     private final UserRepository userRepository;
     private final RecipeRepository recipeRepository;
     private final TripCatalogSnapshotService snapshotService;
@@ -364,13 +365,18 @@ public class TripService {
     }
 
     private TripMealResponse toMealResponse(TripMeal meal) {
+        Long tripId = meal.getTripDay().getTrip().getId();
+        // Плашка «изменено»: у приёма есть правки состава (замены/исключения/добавки).
+        boolean edited = !substitutionRepository
+                .findByTripIdAndRecipeId(tripId, meal.getRecipe().getId()).isEmpty();
         return new TripMealResponse(
                 meal.getId(),
                 meal.getMealType(),
                 meal.getRecipe().getId(),
                 meal.getRecipe().getName(),
                 meal.getPeopleOverride(),
-                meal.getSortOrder()
+                meal.getSortOrder(),
+                edited
         );
     }
 }

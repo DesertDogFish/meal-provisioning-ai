@@ -1,0 +1,308 @@
+.trip-add-modal .trip-add-note {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: 14px;
+  outline: none;
+}
+
+.trip-add-modal .trip-add-note::placeholder {
+  color: var(--text-3);
+}
+
+.trip-add-modal .trip-add-note:focus {
+  border-color: var(--line-strong);
+}
+
+/* Список продуктов не должен обрезать последнюю строку. */
+.trip-add-modal .picklist {
+  max-height: 260px;
+  overflow: auto;
+}
+
+/* Заголовок — как в остальных модалках (17/700 display). */
+.trip-add-modal .modal-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* Список прокручивается, но не режет строку пополам: 4 строки по 61px. */
+.trip-add-modal .picklist {
+  max-height: 244px;
+}
+
+/* Подпись секции — как в макете: 12/600, цвет text-2. */
+.trip-add-modal .m-sec-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  /* В макете подписи обычным регистром, не капсом. */
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Сегмент «Куда добавить» — как .seg в #ov-prod. */
+.trip-add-modal .seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.trip-add-modal .seg-btn {
+  height: 36px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.trip-add-modal .seg-btn.active {
+  background: var(--bg-1);
+  color: var(--text-1);
+}
+
+/* Строки списка — ровно как .pickrow в макете: 11/14, разделитель сверху,
+   радио слева, имя 14/600, подпись 12 text-3. */
+.trip-add-modal .picklist {
+  max-height: 260px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-y: auto;
+}
+
+.trip-add-modal .picklist-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trip-add-modal .picklist-item:first-child {
+  border-top: 0;
+}
+
+.trip-add-modal .picklist-item:hover {
+  background: var(--bg-2);
+}
+
+.trip-add-modal .picklist-item.is-selected {
+  background: var(--accent-quiet);
+}
+
+.trip-add-modal .picklist-item::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+.trip-add-modal .picklist-item.is-selected::before {
+  border-color: var(--accent);
+  background: radial-gradient(circle at center, var(--accent) 0 5px, transparent 5px);
+}
+
+.trip-add-modal .picklist-item b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.trip-add-modal .picklist-item small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* Галочку макет не рисует — состояние показывает радио. */
+.trip-add-modal .picklist-check {
+  display: none;
+}
+
+/* Текст строки — слева от радио, а не прижат вправо (web-shell ставит space-between). */
+.trip-add-modal .picklist-item > span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+/* Число в поле количества — по правому краю, как в .num макета. */
+.trip-add-modal .num input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* === Паритет с #ov-prod по замерам === */
+.modal.trip-add-modal > .modal-head {
+  background: transparent;
+}
+
+.modal.trip-add-modal .modal-title {
+  line-height: 26px;
+}
+
+.modal.trip-add-modal .modal-sub {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* Тело модалки: padding 16/20 и gap 14, как .modal-body в макете. */
+.modal.trip-add-modal > .space-y-3 {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px;
+}
+
+.modal.trip-add-modal .search {
+  border-radius: 10px;
+}
+
+.modal.trip-add-modal .picklist {
+  background: transparent;
+}
+
+.modal.trip-add-modal .num {
+  border-radius: 10px;
+}
+
+.modal.trip-add-modal .seg-btn {
+  padding: 0 12px;
+}
+
+.modal.trip-add-modal > .modal-foot {
+  margin: 0;
+  width: 100%;
+  padding: 14px 20px;
+  background: var(--bg-2);
+}
+
+.modal.trip-add-modal > .modal-foot .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 200px;
+}
+
+/* Подвал и кнопки — ровно по замерам #ov-prod: 14/20, bg-2, кнопки по 200. */
+.modal.trip-add-modal > .modal-foot {
+  margin: 0 !important;
+  width: 100% !important;
+  padding: 14px 20px !important;
+  background: var(--bg-2) !important;
+  display: flex !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+}
+
+.modal.trip-add-modal > .modal-foot .btn {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  max-width: 200px !important;
+}
+
+.modal.trip-add-modal .search {
+  border-radius: 10px !important;
+}
+
+.modal.trip-add-modal .search-wrap .search {
+  border-radius: 10px !important;
+}
+
+/* Подпись строки — 4px от имени, как в .pickrow макета (высота строки 65). */
+.trip-add-modal .picklist-item small {
+  margin-top: 4px;
+}
+
+/* Перебиваем скопированные с мобильного скина радиусы 12px. */
+.modal.trip-add-modal input.search[type="text"],
+.modal.trip-add-modal input.search:not([type]) {
+  border-radius: 10px !important;
+}
+
+/* Модалка в макете использует радиус 10 для полей (--r-input по умолчанию 12). */
+.modal.trip-add-modal {
+  --r-input: 10px;
+}
+
+/* Кнопки подвала тянутся, как в макете (по 200px, flex 1). */
+.modal.trip-add-modal > .modal-foot > button {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  max-width: 200px !important;
+}
+
+.modal.trip-add-modal .num input {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* «Добавленные позиции» (#ov-manual): строки .rowitem и пустое состояние. */
+.trip-manual-modal .tm-body {
+  padding: 0;
+  max-height: 56vh;
+  overflow: auto;
+}
+
+.trip-manual-modal .rowitem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.trip-manual-modal .rowitem:last-child {
+  border-bottom: 0;
+}
+
+.trip-manual-modal .rowitem b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.trip-manual-modal .rowitem .panel-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.trip-manual-modal .rowitem .badge {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.trip-manual-modal .tm-empty {
+  padding: 18px 20px;
+  color: var(--text-3);
+  font-size: 13px;
+}

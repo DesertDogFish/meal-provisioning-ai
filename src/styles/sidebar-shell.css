@@ -1,6 +1,16 @@
 /* k1301: сайдбар оболочки по provisions/design-lab/trips-web.html / trip-web.html.
    .side 231, .side-brand 63, .side-item 53; без абсолютов и наложений. */
-.app-drawer { width: 231px; }
+.app-drawer { width: 260px; }
+
+/* Знак в шапке сайдбара — как .side-mark в макете: оранжевый тайл + логотип. */
+.app-drawer .side-brand .side-mark {
+  background: var(--grad-brand);
+  border-radius: 9px;
+  box-shadow: var(--shadow-glow);
+  display: grid;
+  place-items: center;
+}
+.app-drawer .side-brand .side-mark svg { display: block; width: 22px; height: 22px; }
 
 .app-drawer > .side-brand {
   display: flex;
@@ -40,7 +50,17 @@
 .app-drawer .side-item__text small { font-size: 11px; font-weight: 400; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-drawer .side-item.is-active .side-item__text small { color: var(--accent); }
 
-.app-drawer .side-sub { display: flex; flex-direction: column; gap: 2px; padding-left: 12px; }
+/* k1562: подменю походов — как .side-sub в side.css макета: тонкая линия слева
+   вдоль названий (margin-left 10, padding-left 10, border-left 1px var(--line)).
+   Без неё вложенные походы сливались с обычными пунктами меню. */
+.app-drawer .side-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
 .app-drawer .side-sub .side-item { height: 53px; min-height: 53px; }
 
 .app-drawer .side-sec {
