@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Edit2, Share2, Trash2 } from 'lucide-react';
 
-import { humanizeUnit, productsWord } from '../../utils/text';
+import { categoriesWord, humanizeUnit, productsWord } from '../../utils/text';
 
 import { filterAndSortProducts, type ProductRow } from './productsFilter';
 
@@ -34,7 +34,7 @@ export default function ProductsWebView(props: ProductsWebViewProps) {
       <div className="page-head" data-testid="products-page-head">
         <div>
           <h1>Продукты</h1>
-          <div className="head-sub">{products.length} {productsWord(products.length)} · {categories.length} категорий</div>
+          <div className="head-sub">{products.length} {productsWord(products.length)} · {categories.length} {categoriesWord(categories.length)}</div>
         </div>
         <div className="head-actions">
           <button type="button" className="btn btn-primary" onClick={onCreate} aria-label="Новый продукт">Новый продукт</button>

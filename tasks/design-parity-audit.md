@@ -71,3 +71,9 @@ Closed:
 - CSS hex-цвета мимо токенов: controls-solid 7, mobile-revision 4, resolution 3, web-shell 3.
 - TSX inline hex: TripPrintPage 38, MealCompositionModalView 8, Layout 2, ListSearch 2.
 - a11y warnings 82; 4 UI-файла coverage < 80.
+
+## Исправлено по гейту k1317 (09.12.2026)
+- products: «23 категорий» → через categoriesWord («23 категории»); поиск 220→213 (min-width:0 снял глобальный min-width 220). Гейт: 19/19, 0 расхождений, exit 0.
+- settings: навигация — карточка (pad 6, r14, bg-1, line, колонка 220 вместо хардкода 206); panel-head/title/sub вернули стили макета; поле имени 280×40 (было 380×44, SettingsPage.css max-width 380→280); нижний отступ последней строки 20. Гейт: 18/18, 0 расхождений, exit 0.
+- Проверки: typecheck:all OK; vitest 180 файлов / 1387 тестов passed. lint: 4 errors — все в незакоммиченных scripts/parity/* (не эти правки).
+- [BOARD] Правки UI по products/settings; карточку не двигал.
