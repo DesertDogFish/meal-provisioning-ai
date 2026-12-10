@@ -40,7 +40,7 @@
   "cards": [
     {
       "id": "k1714",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "Откат поля и «Итого по чекам» при 409 EXCLUDED_FROM_SHOPPING (по ревью k1658)",
       "note": "Задача: tasks/checks-excluded-positions.md (дополнение)\n\nНайдено ревью k1658: сервер отклоняет чек на исключённую позицию 409, данные не пишутся, тост с текстом есть, отметка «куплено» снимается, НО видимое значение не откатывается: сценарий «позицию исключили, пока страница открыта» → ввод 123 + Enter → в поле остаётся 123 на 390 и 1440, а на веб-«Чеках» ещё и «Итого по чекам 123 ₽» (план ≈ 168 ₽). После reload всё правильно. Причина: enteredTotals/defaultValue в TripChecksWeb.tsx и uncontrolled input в TripCheckRow.tsx:30 не сбрасываются при 409; useTripDetail.tsx:729-745 откатывает только saveActualPrice/clearedPrices.\n\nКритерий: после 409 поле ввода пустое (или прежнее значение), «Итого по чекам» = плану, без reload; тест проверяет DOM, а не состояние хука (существующий useTripDetail.excludedCheck.test.tsx этого не ловит); проверить 390 и 1440.",
       "label": "bug",
@@ -48,9 +48,17 @@
       "dueDate": null,
       "createdAt": "2026-12-10T21:58:33.522Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cmclvki62r",
+          "content": "ЗАКРЫТО (коммит b6548f7f): commitCheckTotal возвращает Promise<boolean>, TripChecksWeb при false сбрасывает enteredTotals (итог из серверных строк) и возвращает DOM-значение к actualCost, TripChecksMobile пересоздаёт строку. Тесты DOM red→green в обоих, 209 файлов/1618 тестов, typecheck 0, гейт m-trip-checks 0/0/0, интерактив 1440/390 совпадает с планом, полигон «эталон: ДА».",
+          "source": "agent",
+          "createdAt": "2026-12-10T22:15:41.660Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-10T22:15:41.660Z"
     },
     {
       "id": "k1713",
@@ -196,7 +204,7 @@
     },
     {
       "id": "k1658",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "чеки на исключённых позициях молча игнорируются (P0)",
       "note": "Задача: tasks/checks-excluded-positions.md\nСтатус файла: IN_PROGRESS\nТема: чеки на исключённых позициях молча игнорируются (P0)\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -204,9 +212,17 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cmjkrp3k5l",
+          "content": "ЗАКРЫТО: ревью PASS по пунктам 1,2,3,5,6 и частично 4 (исправлено отдельной карточкой k1714, коммит b6548f7f). Живой 409 на полигоне: PUT price-overrides исключённой → 409 EXCLUDED_FROM_SHOPPING с именем позиции, DELETE → 204. UI: 7 строк ввода из 18 при 11 исключённых, счётчики по неисключённым, подсказки про исключённые и сохранённые суммы. Итоги/факты не растут от мёртвого чека. Тесты: бэкенд 25/25 + интеграционный 4/4, фронт 41/41. Гейты m-trip-checks, trip-checks, m-trip-itog — 0/0/0. Файл задачи перенесён в tasks/done/2026-12/.",
+          "source": "agent",
+          "createdAt": "2026-12-10T22:15:41.660Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-10T22:15:41.660Z"
     },
     {
       "id": "k1710",
