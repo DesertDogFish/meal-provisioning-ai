@@ -1,0 +1,92 @@
+// Закрытие итерации: одной командой пишет метрику и мини-ретро, и НЕ ДАЁТ забыть.
+//
+//   node scripts/iteration-close.mjs --card k1651 --t-code 22 --t-review 14 \
+//     --retro "шаг 5 сдан; study 4 мин, потому что карта файлов была в брифе"
+//
+// Что делает:
+//   1) дописывает строку в tasks/metrics-log.md (через scripts/metric.mjs);
+//   2) дописывает запись в tasks/retro-log.md;
+//   3) каждые 5 итераций (по числу записей метрик) требует --big-retro и пишет
+//      сводку в tasks/improvement-cycle.md;
+//   4) ПРОВЕРЯЕТ, что оба файла свежее последнего коммита кода: если нет — exit 1
+//      с перечнем того, что забыто.
+//
+// Зачем: двадцать итераций подряд я забывал вести журналы, и «улучшение процессов»
+// превращалось в пересказ по памяти. Проверка свежести делает память ненужной.
+
+import fs from 'node:fs';
+import { execSync } from 'node:child_process';
+
+const args = process.argv.slice(2);
+const get = (k, def = '') => {
+  const i = args.indexOf('--' + k);
+  return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : def;
+};
+const flag = (k) => args.includes('--' + k);
+
+const FILES = {
+  metrics: 'tasks/metrics-log.md',
+  retro: 'tasks/retro-log.md',
+  cycle: 'tasks/improvement-cycle.md',
+};
+const card = get('card');
+const retro = get('retro');
+const bigRetro = get('big-retro');
+if (!card || !retro) {
+  console.error('нужны --card <id> и --retro "<что узнали>"');
+  process.exit(2);
+}
+
+const run = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
+const dry = flag('dry-run');
+const countMetrics = () => fs.readFileSync(FILES.metrics, 'utf8').split('\n').filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|\s*k\d+/.test(l)).length;
+const countRetro = () => (fs.readFileSync(FILES.retro, 'utf8').match(/^## Итерация \d+/gm) || []).length;
+// номара не должны повторяться: берём максимум из обоих журналов
+const iteration = Math.max(countMetrics(), countRetro()) + 1;
+
+// 1) метрика
+const metricArgs = ['card', 't-code', 't-review', 'rounds', 'gates', 'flakes', 'files', 'tree', 'outcome', 'note']
+  .filter((k) => get(k))
+  .map((k) => `--${k} "${get(k)}"`)
+  .join(' ');
+if (dry) console.log(`[dry-run] node scripts/metric.mjs ${metricArgs}`);
+else run(`node scripts/metric.mjs ${metricArgs}`);
+
+// 2) мини-ретро
+const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.trim()}\n`;
+if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
+else fs.appendFileSync(FILES.retro, retroBlock);
+
+// 3) каждые 5 итераций — большое ретро
+const needBig = iteration % 5 === 0;
+if (needBig) {
+  if (!bigRetro) {
+    console.error(`итерация ${iteration} кратна 5 → нужно большое ретро: --big-retro "<рекурсивный разбор процессов>"`);
+    process.exit(1);
+  }
+  const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;
+  if (dry) console.log(`[dry-run] дописал бы в ${FILES.cycle}:\n${block}`);
+  else fs.appendFileSync(FILES.cycle, block);
+}
+
+
+// 4) проверка свежести: журналы должны быть новее последнего коммита кода
+function lastCodeCommit() {
+  try {
+    return Number(run('git log -1 --format=%ct -- src backend scripts').trim()) * 1000;
+  } catch {
+    return 0;
+  }
+}
+const commitMs = lastCodeCommit();
+const stale = [];
+for (const [name, file] of Object.entries(FILES)) {
+  if (name === 'cycle' && !needBig) continue;
+  const mtime = fs.statSync(file).mtimeMs;
+  if (commitMs && mtime < commitMs) stale.push(`${file} (старше последнего коммита кода)`);
+}
+if (stale.length) {
+  console.error('ЗАБЫТО:\n  ' + stale.join('\n  '));
+  process.exit(1);
+}
+console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода`);
