@@ -959,21 +959,10 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .m-shop .row-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-shop .amt-btn { height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text-2); font: 600 13px/1 var(--font-body); }
 
-.m-checks .m-topbar { min-height: 100px; height: 100px; padding-top: 48px; padding-bottom: 8px; box-sizing: border-box; }
-.m-checks .m-searchbar { padding: 12px; }
-.m-checks .m-searchbar .search-wrap { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
-.m-checks .m-searchbar .search { flex: 1; height: 42px; border: 0; background: transparent; color: var(--text-1); font: 400 14px/1 var(--font-body); outline: none; }
-.m-checks .m-checks-title { margin: 0; padding: 10px 16px 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
-.m-checks .m-checks-list { background: var(--bg-1); border-top: 1px solid var(--line); }
-.m-checks .m-checks-sub { padding: 10px 16px; font-size: 12px; color: var(--text-3); }
-.m-checks .grp-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; padding: 10px 16px 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); background: var(--bg-2); border-top: 1px solid var(--line); }
-.m-checks .row-item { display: grid; grid-template-columns: minmax(0,1fr) 104px; align-items: center; gap: 8px; min-height: 57px; height: 57px; padding: 0 12px; border-bottom: 1px solid var(--line); }
-.m-checks .row-body { min-width: 0; }
-.m-checks .row-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-checks .row-meta { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-checks .money-wrap { display: flex; justify-content: flex-end; }
-.m-checks .inp.money { width: 104px; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); color: var(--text-1); text-align: right; font: 600 14px/1 var(--font-body); }
-.m-checks .m-checks-total { display: flex; justify-content: space-between; align-items: center; height: 44px; margin: 14px 12px 24px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
+/* Мёртвый блок .m-checks* удалён (10.12.2026): мобильные «Чеки» переехали на
+   макетную разметку trip2.html (#v-checks) и живут в src/styles/trip-mobile-checks.css;
+   селекторов .m-topbar/.m-searchbar/.m-checks-list/.m-checks-sub/.money-wrap в проде больше нет. */
+
 
 .m-recipes { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
 .m-recipes .m-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; min-height: 100px; height: 100px; box-sizing: border-box; padding: calc(8px + max(48px, env(safe-area-inset-top, 0px))) 12px 10px; background: var(--bg-1); border-bottom: 1px solid var(--line); }
@@ -1045,25 +1034,6 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .m-products .new-product { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 44px; border: 1px solid var(--line-strong); border-radius: 10px; background: transparent; color: var(--text-1); font: 600 14px/1 var(--font-body); }
 .m-products .m-products-cats .cselect { display: block; width: 100%; }
 
-.m-integrations { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
-.m-integrations .m-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; min-height: 100px; height: 100px; box-sizing: border-box; padding: calc(8px + max(48px, env(safe-area-inset-top, 0px))) 12px 10px; background: var(--bg-1); border-bottom: 1px solid var(--line); }
-.m-integrations .m-topbar h1 { flex: 1; margin: 0; font-size: 17px; font-weight: 700; }
-.m-integrations .m-topbar .ico { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); color: var(--text-1); }
-.m-integrations .seg.m-stages { margin: 12px; display: flex; gap: 4px; padding: 4px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px; }
-.m-integrations .seg.m-stages button { flex: 1 1 0; min-width: 0; height: 44px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font: 600 13px/1 var(--font-body); }
-.m-integrations .seg.m-stages button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); }
-.m-integrations .section-label { margin: 14px 12px 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
-.m-integrations .panel { margin: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-1); overflow: hidden; }
-.m-integrations .rowitem { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 57px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 14px; }
-.m-integrations .rowitem:last-child { border-bottom: 0; }
-.m-integrations .rowitem small { display: block; font-size: 12px; color: var(--text-3); margin-top: 2px; }
-.m-integrations .btn-sm { height: 32px; min-height: 32px; padding: 0 10px; font-size: 12px; }
-.m-integrations .dd-btn { height: 32px; min-width: 150px; }
-.m-integrations .import-body { padding: 10px 12px; }
-.m-integrations .m-int-logs, .m-integrations .m-int-import { padding: 0 12px; }
-.m-integrations .rowitem { height: 57px; min-height: 57px; box-sizing: border-box; overflow: hidden; }
-.m-integrations .rowitem > div { min-width: 0; }
-.m-integrations .rowitem small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 1023px) {
   .settings-page .m-topbar { display: flex; align-items: center; gap: 8px; min-height: 100px; height: 100px; box-sizing: border-box; padding: calc(8px + max(48px, env(safe-area-inset-top, 0px))) 12px 10px; }

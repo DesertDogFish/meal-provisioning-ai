@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 
 import { useAuth } from './AuthProvider';
 
@@ -53,6 +53,12 @@ const DockIcon = ({ children }: { children: React.ReactNode }) => (
  */
 export default function AppDock() {
   const { isAdmin } = useAuth();
+  const { pathname } = useLocation();
+  // k1239: подстраницы раздела «Ещё» (макеты m-integrations/m-resolution/m-settings
+  // держат вкладку «Ещё» активной — `data-cur="1"`), поэтому и в доке она активна.
+  const moreSection = pathname === '/more' || pathname.startsWith('/integrations')
+    || pathname.startsWith('/resolution') || pathname.startsWith('/settings')
+    || pathname.startsWith('/sync');
   const items = [
     { to: '/trips', label: 'Походы', icon: DOCK_ICONS.trips },
     { to: '/recipes', label: 'Блюда', icon: DOCK_ICONS.recipes },
@@ -66,7 +72,9 @@ export default function AppDock() {
         <NavLink
           key={item.to}
           to={item.to}
-          className={({ isActive }) => `app-dock__item ${isActive ? 'is-active' : ''}`}
+          className={({ isActive }) =>
+            `app-dock__item ${isActive || (item.to === '/more' && moreSection) ? 'is-active' : ''}`
+          }
           data-testid={`app-dock-${item.to.replace('/', '')}`}
         >
           <DockIcon>{item.icon}</DockIcon>

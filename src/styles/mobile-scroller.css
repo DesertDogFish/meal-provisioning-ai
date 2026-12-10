@@ -1,0 +1,32 @@
+/* ============================================================
+   Мобильный шелл: скроллер — ДОКУМЕНТ, а не `.app-main`.
+
+   Зачем (P1 ревью 10.12.2026): `position: sticky; top: 0` у `.topbar`
+   считается от ближайшего скролл-порта. У `.app-main` он появлялся двумя
+   путями:
+     1) Tailwind `overflow-auto` в `Layout.tsx` (утилита в слое — снимается
+        нелейерным правилом ниже);
+     2) `web-shell.css:907` — `overflow-x: hidden` на ≤1023px: при
+        `overflow-y: visible` ось Y ВЫЧИСЛЯЕТСЯ как `auto`, и main снова
+        становится скролл-контейнером (та же ловушка — `drawer.css:40–43`).
+   На странице похода роль скролл-порта играл ещё и `.m-trip`
+   (`web-shell.css:885,908` — `overflow-x: hidden`).
+
+   Замеры ДО правки: `/sync` scrollTo(0,353) → topbarTop −353;
+   `/more` −12 при 12; `/settings` −501 при 501.
+
+   Решение — один блок вместо восьми копий `body:has(...) … overflow: visible`
+   в page-CSS (`trip-mobile-shop`, `resolution-mobile`, `m-products`,
+   `trip-mobile-menu`). `html { overflow-x: clip }` (index.css:13) по-прежнему
+   гасит горизонтальный скролл и НЕ создаёт скролл-контейнер, поэтому sticky
+   честно цепляется к окну.
+   ============================================================ */
+@media (max-width: 1023px) {
+  .app-main,
+  /* цепочка страницы похода: .m-trip держал overflow-x: hidden из web-shell.css */
+  .app-main .m-trip,
+  .app-main .stage-page,
+  .app-main .view {
+    overflow: visible !important;
+  }
+}

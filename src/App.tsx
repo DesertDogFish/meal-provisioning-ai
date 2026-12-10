@@ -40,6 +40,8 @@ const DesignSystemPage = lazy(() => import('./pages/DesignSystemPage'));
 const ResolutionPage = lazy(() => import('./pages/ResolutionPage'));
 // k864: экран «Настройки» — профиль, тема, единицы, офлайн.
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+// k1614: мобильная «Синхронизация» — очередь офлайн-правок (m-sync.html).
+const SyncPage = lazy(() => import('./pages/SyncPage'));
 // k870: мобильный экран «Ещё» — сервис и аккаунт.
 const MorePage = lazy(() => import('./pages/MorePage'));
 
@@ -204,6 +206,11 @@ function App() {
           <Route path="/settings" element={
             <ProtectedRoute>
               <Layout><SettingsPage /></Layout>
+            </ProtectedRoute>
+          } />
+          <Route path="/sync" element={
+            <ProtectedRoute>
+              <Layout><SyncPage /></Layout>
             </ProtectedRoute>
           } />
           <Route path="/more" element={

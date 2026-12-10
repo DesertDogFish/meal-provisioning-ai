@@ -68,7 +68,8 @@ body {
 @import "./styles/trip-mobile-menu.css";
 @import "./styles/trip-mobile-sostav.css";
 @import "./styles/trip-mobile-shop.css";
-@import "./styles/trip-mobile-checks-itog.css";
+@import "./styles/trip-mobile-itog.css";
+@import "./styles/trip-mobile-checks.css";
 @import "./styles/trip-mobile-sheets.css";
 @import "./styles/trip-mobile-modals.css";
 @import "./styles/trip-mobile-modals-more.css";
@@ -77,3 +78,7 @@ body {
 /* Мобильная кнопка «наверх» страницы похода — последним, чтобы перекрыть
    старые правила .scroll-top-btn из fix7/mobile-shell/mobile-sticky. */
 @import "./styles/trip-scroll-top.css";
+/* P1 (10.12.2026): скроллер мобильного шелла — документ. Системное снятие
+   overflow с .app-main (.m-trip/.stage-page/.view) вместо копий по экранам;
+   импорт ПОСЛЕДНИМ — правило должно бить web-shell.css:907. */
+@import "./styles/mobile-scroller.css";

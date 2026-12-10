@@ -1,0 +1,389 @@
+/**
+ * k1614: мобильные «Настройки» — 1:1 provisions/design-lab/m-settings.html.
+ *
+ * Значения сняты с макета (mobile-app.css + kit.css, 390×844, тёмная тема) одним
+ * проходом (`tmp/settings-mock.json`) и сверяются гейтом
+ * scripts/parity/full-diff.mjs --screen settings-m:
+ *   .phone       390, bg −bg-0, padding-bottom 96
+ *   .topbar      sticky 0/z30, padding 28/10/8, gap 10, min-height 64,
+ *                стекло 34 % + blur 14, border-bottom −line
+ *   .topbar h1   17/600 −font-display
+ *   .icon-btn    44×44, r10, прозрачный, −text-2, svg 20
+ *   .view        padding 12/12/24
+ *   .card-label  margin 20/4/8 (первый — 4), 13/600, −text-2
+ *   .card        r16, bg −bg-1, border −line, margin-bottom 12, padding 0
+ *   .row         padding 12/14, gap 12, разделитель −line сверху (у первого нет)
+ *   .row-name    15/600; .row-meta 12/−text-2, margin-top 2; .row-val 14/−text-2
+ *   .seg         100 %, gap 4, padding 4, bg −bg-1, border −line, r12;
+ *                кнопки 44, r9, 14/600, активная −accent-quiet/−accent
+ *   .btn-sm      44 (mobile-app `.btn{min-height:44px}` после kit), padding 0 12,
+ *                r12, 13; .btn r18
+ *   .badge       12/700, padding 3/9, r999, −bg-2/−line; .warn — −warning
+ *
+ * Только мобильный вид и только скоуп `.settings-m`: десктопные «Настройки»
+ * (`.settings-page` / `.panel` / `.set-row`) не затрагиваются.
+ */
+@media (max-width: 767px) {
+  .settings-m {
+    display: block;
+    min-height: 100vh;
+    background: var(--bg-0);
+    /* В макете `.phone` держит 96px под доком. */
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* --- шапка ------------------------------------------------------------ */
+  .settings-m .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 64px;
+    padding: 28px 10px 8px;
+    background: color-mix(in srgb, var(--bg-1) 34%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .settings-m .topbar h1 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .settings-m .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    /* В макете у .icon-btn padding не сброшен — остаётся UA 1px 6px. */
+    padding: 1px 6px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+
+  .settings-m .icon-btn:hover { color: var(--accent); background: var(--bg-2); }
+  .settings-m .icon-btn svg { width: 20px; height: 20px; }
+
+  /* --- список ----------------------------------------------------------- */
+  .settings-m .view { padding: 12px 12px 24px; }
+
+  .settings-m .card-label {
+    margin: 20px 4px 8px;
+    padding: 0;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.5;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--text-2);
+  }
+
+  .settings-m .view > .card-label:first-child { margin-top: 4px; }
+
+  .settings-m .card {
+    display: block;
+    margin: 0 0 12px;
+    padding: 0;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .settings-m .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin: 0;
+    padding: 12px 14px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--text-1);
+    font-family: var(--font-body);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .settings-m .row:first-child { border-top: 0; }
+
+  /* Колонки-«стеки» макета: инлайновый flex-direction:column; gap 8
+     (m-settings.html:24,26,31,33). */
+  .settings-m .row--stack {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .settings-m .row-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-1);
+  }
+
+  /* Опасная строка «Выйти» — в макете инлайн `color: var(--danger)` (:41). */
+  .settings-m .row-name--danger { color: var(--danger); }
+
+  .settings-m .row-meta {
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: inherit;
+    line-height: 1.5;
+    color: var(--text-2);
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .settings-m .row-val {
+    flex: 0 0 auto;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  /* --- сегменты ---------------------------------------------------------
+     Глобальные `.seg` (components-a.css) — inline-flex, pill, 36px кнопки,
+     `.seg { width: 364px }` из web-shell.css. Для колонки макета нужен 100 %. */
+  .settings-m .seg,
+  .settings-m #theme,
+  .settings-m #font,
+  .settings-m #unit,
+  .settings-m #prices {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 4px;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+
+  .settings-m .seg button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-2);
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .settings-m .seg button[aria-selected="true"] {
+    background: var(--accent-quiet);
+    color: var(--accent);
+  }
+
+  /* --- кнопки -----------------------------------------------------------
+     kit.css: .btn r18, .btn-sm 32/0 12/r12/13; mobile-app.css `.btn{min-height:44px}`
+     идёт после kit и перебивает `.btn-sm{min-height:32px}` → все .btn 44 (см. замер). */
+  .settings-m .btn { border-radius: 18px; }
+  .settings-m .btn-sm {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font-size: 13px;
+  }
+  .settings-m .btn:disabled { filter: none; }
+
+  /* --- бейдж очереди ---------------------------------------------------- */
+  .settings-m .badge {
+    display: inline-block;
+    min-width: 24px;
+    height: 24px;
+    padding: 3px 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--bg-2);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+
+  .settings-m .badge.warn {
+    color: var(--warning);
+    border-color: var(--warning);
+  }
+
+  /* === Лист «Смена пароля» (k1614, шаг 3) ================================
+     Лист рендерится в портал (body), поэтому классы скоупятся `.pwd-sheet`.
+     Разметка/размеры — штатный mobile-app sheet (как у `ResolutionLinkSheet`):
+       .overlay  fixed inset 0, rgba(0,0,0,.55), blur 6, низ, z 90
+       .sheet    390, r18 сверху, max-height 88vh, column, верхняя линия −line
+       .sheet-h  pad 14/16, gap 10, border-bottom −line; title 16/600 −font-display
+       .sheet-b  pad 14/16, gap 12, скролл
+       .sheet-f  pad 10/16/max(18, safe-area), gap 8, border-top −line
+       .field    column, gap 6; label 12/600 −text-2; input 44/r12/−line-strong
+     В `m-settings.html` разметки листа нет (только кнопка «Изменить» и тост),
+     поэтому тексты полей — из веб-формы настроек, стиль — из мобильного sheet. */
+  .pwd-sheet .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: none;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.55);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  .pwd-sheet .overlay.is-open { display: flex; }
+
+  .pwd-sheet .sheet {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 390px;
+    max-height: 88vh;
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 18px 18px 0 0;
+    background: var(--bg-1);
+    box-shadow: var(--shadow-1);
+    overflow: hidden;
+    animation: none;
+  }
+
+  .pwd-sheet .sheet:focus { outline: none; }
+
+  .pwd-sheet .sheet-h {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .pwd-sheet .sheet-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-1);
+  }
+
+  .pwd-sheet .sheet-sub {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+
+  .pwd-sheet .sheet > form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .pwd-sheet .sheet-b {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding: 14px 16px;
+    overflow: auto;
+  }
+
+  .pwd-sheet .sheet-f {
+    display: flex;
+    gap: 8px;
+    padding: 10px 16px max(18px, env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+  }
+
+  .pwd-sheet .sheet-f .btn { flex: 1 1 0; min-width: 0; border-radius: 18px; }
+  .pwd-sheet .sheet-f .btn:disabled { filter: none; }
+
+  .pwd-sheet .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .pwd-sheet .field label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+
+  .pwd-sheet .field input {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--bg-2);
+    color: var(--text-1);
+    font-family: var(--font-body);
+    font-size: 15px;
+    outline: none;
+  }
+
+  .pwd-sheet .field input:focus { border-color: var(--accent); }
+
+  .pwd-sheet .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    padding: 1px 6px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+
+  .pwd-sheet .icon-btn:hover { color: var(--accent); background: var(--bg-2); }
+
+  .pwd-sheet__error {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--danger);
+  }
+}

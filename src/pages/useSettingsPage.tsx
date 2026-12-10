@@ -140,7 +140,9 @@ export function useSettingsPage() {
   const savePassword = async (e: FormEvent) => {
     e.preventDefault();
     if (!passwordForm.current) { setPasswordError('Введите текущий пароль'); return; }
+    if (!passwordForm.next) { setPasswordError('Введите новый пароль'); return; }
     if (passwordForm.next.length < PASSWORD_MIN_LENGTH) { setPasswordError(passwordTooShort()); return; }
+    if (!passwordForm.repeat) { setPasswordError('Повторите новый пароль'); return; }
     if (passwordForm.next !== passwordForm.repeat) { setPasswordError('Пароли не совпадают'); return; }
     if (!online) { setPasswordError('Нет сети: смена пароля недоступна офлайн'); return; }
     setPasswordError('');
@@ -194,9 +196,12 @@ export function useSettingsPage() {
   const sectionTitle = useMemo(() => SECTIONS.find((s) => s.id === section)?.label ?? '', [section]);
   const isMobile = useIsMobile();
 
+  /** Открыть форму пароля с чистым текстом ошибки (модалка/лист). */
+  const openPassword = () => { setPasswordError(''); setPasswordOpen(true); };
+
   return {
     SECTIONS, section, sectionTitle, selectSection, isMobile, profileError, loading, displayName, user,
-    name, setName, saveName, nameError, passwordOpen, setPasswordOpen, savePassword,
+    name, setName, saveName, nameError, passwordOpen, setPasswordOpen, openPassword, savePassword,
     passwordForm, setPasswordForm, passwordError, savingPassword, handleLogout,
     theme, applyThemeChoice, THEMES, font, setFont, unit, setUnit, prices, setPrices,
     online, sync, syncSettings, setSyncSettings: setSyncSettingsState, SYNC_INTERVALS_MIN,

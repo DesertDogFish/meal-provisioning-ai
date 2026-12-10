@@ -1,33 +1,24 @@
-import { ChevronLeft } from 'lucide-react';
-import { Lock, ShieldCheck, Trash2 } from 'lucide-react';
+import { Lock, Trash2 } from 'lucide-react';
 
 import { Button } from '../components/Button';
 import CustomSelect from '../components/CustomSelect';
-import Modal from '../components/Modal';
 
+import SettingsPasswordModal from './settings/SettingsPasswordModal';
 import type { useSettingsPage } from './useSettingsPage';
 
 type Vm = ReturnType<typeof useSettingsPage>;
 
+/** Десктопные «Настройки» — `provisions/design-lab/settings-web.html`. */
 export default function SettingsWebView({ vm }: { vm: Vm }) {
-  const { SECTIONS, section, sectionTitle, selectSection, isMobile, profileError, loading, displayName, user, name, setName, saveName, nameError, passwordOpen, setPasswordOpen, savePassword, passwordForm, setPasswordForm, passwordError, savingPassword, handleLogout, theme, applyThemeChoice, THEMES, font, setFont, unit, setUnit, prices, setPrices, online, sync, syncSettings, setSyncSettings, SYNC_INTERVALS_MIN, clearCache, dialog, FONTS, UNITS, PASSWORD_MIN_LENGTH, showSuccess, setCookFont, runSync, setDefaultUnit, setPricesMode } = vm;
+  const { SECTIONS, section, sectionTitle, selectSection, profileError, loading, displayName, user, name, setName, saveName, nameError, openPassword, handleLogout, theme, applyThemeChoice, THEMES, font, setFont, unit, setUnit, prices, setPrices, online, sync, syncSettings, setSyncSettings, SYNC_INTERVALS_MIN, clearCache, dialog, FONTS, UNITS, PASSWORD_MIN_LENGTH, showSuccess, setCookFont, runSync, setDefaultUnit, setPricesMode } = vm;
   return (
     <div className="settings-page">
-      {isMobile ? (
-        <div className="m-trips-head" data-testid="m-settings-head">
-          <div className="m-topbar">
-            <button type="button" className="ico" aria-label="Назад" onClick={() => window.history.back()}><ChevronLeft size={20} /></button>
-            <h1>Настройки</h1>
-          </div>
+      <div className="page-head" data-testid="settings-page-head">
+        <div>
+          <h1>Настройки</h1>
+          <div className="head-sub">Профиль, внешний вид, единицы, офлайн и данные</div>
         </div>
-      ) : (
-        <div className="page-head" data-testid="settings-page-head">
-          <div>
-            <h1>Настройки</h1>
-            <div className="head-sub">Профиль, внешний вид, единицы, офлайн и данные</div>
-          </div>
-        </div>
-      )}
+      </div>
 
       {profileError && (
         <p className="hint" role="status" data-testid="settings-profile-error">
@@ -36,7 +27,7 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
       )}
 
       <div className="set-grid">
-        {!isMobile && <div className="set-nav" role="tablist" aria-label="Разделы настроек">
+        <div className="set-nav" role="tablist" aria-label="Разделы настроек">
           {SECTIONS.map((s) => (
             <button
               key={s.id}
@@ -49,10 +40,10 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
               {s.label}
             </button>
           ))}
-        </div>}
+        </div>
 
         <section className="panel settings-panel" aria-labelledby="settings-panel-title">
-          <div className={isMobile ? 'hidden' : 'panel-head'}>
+          <div className="panel-head">
             <div>
               <div className="panel-title" id="settings-panel-title">{sectionTitle}</div>
               <div className="panel-sub">
@@ -61,8 +52,7 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
             </div>
           </div>
 
-          {isMobile && <div className="card-label">Профиль</div>}
-          {(isMobile || section === 'profile') && (
+          {section === 'profile' && (
             <>
               <div className="set-row">
                 <div>
@@ -95,7 +85,7 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
                   <div className="set-label">Пароль</div>
                   <div className="set-hint">Не короче {PASSWORD_MIN_LENGTH} символов</div>
                 </div>
-                <Button variant="soft" size="sm" onClick={() => setPasswordOpen(true)} data-testid="settings-change-password">Изменить</Button>
+                <Button variant="soft" size="sm" onClick={() => openPassword()} data-testid="settings-change-password">Изменить</Button>
               </div>
               <div className="set-row">
                 <div>
@@ -107,8 +97,7 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
             </>
           )}
 
-          {isMobile && <div className="card-label">Внешний вид</div>}
-          {(isMobile || section === 'look') && (
+          {section === 'look' && (
             <>
               <div className="set-row">
                 <div>
@@ -153,8 +142,7 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
             </>
           )}
 
-          {isMobile && <div className="card-label">Единицы</div>}
-          {(isMobile || section === 'units') && (
+          {section === 'units' && (
             <>
               <div className="set-row">
                 <div>
@@ -189,8 +177,7 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
             </>
           )}
 
-          {isMobile && <div className="card-label">Офлайн и данные</div>}
-          {(isMobile || section === 'offline') && (
+          {section === 'offline' && (
             <>
               <div className="set-row">
                 <div>
@@ -236,30 +223,7 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
 
       {dialog}
 
-      {passwordOpen && (
-        <Modal onClose={() => setPasswordOpen(false)}>
-          <form className="settings-modal" onSubmit={savePassword} aria-label="Смена пароля">
-            <h2 className="settings-modal__title"><ShieldCheck size={18} aria-hidden /> Смена пароля</h2>
-            <label className="settings-field">
-              <span>Текущий пароль</span>
-              <input type="password" aria-label="Текущий пароль" autoComplete="current-password" value={passwordForm.current} onChange={(e) => setPasswordForm((p) => ({ ...p, current: e.target.value }))} data-testid="settings-password-current" />
-            </label>
-            <label className="settings-field">
-              <span>Новый пароль</span>
-              <input type="password" aria-label="Новый пароль" autoComplete="new-password" value={passwordForm.next} onChange={(e) => setPasswordForm((p) => ({ ...p, next: e.target.value }))} data-testid="settings-password-next" />
-            </label>
-            <label className="settings-field">
-              <span>Повторите новый пароль</span>
-              <input type="password" aria-label="Повторите новый пароль" autoComplete="new-password" value={passwordForm.repeat} onChange={(e) => setPasswordForm((p) => ({ ...p, repeat: e.target.value }))} data-testid="settings-password-repeat" />
-            </label>
-            {passwordError && <p className="settings-modal__error" role="alert" data-testid="settings-password-error">{passwordError}</p>}
-            <div className="settings-modal__actions">
-              <Button variant="ghost" type="button" onClick={() => setPasswordOpen(false)}>Отмена</Button>
-              <Button variant="primary" type="submit" disabled={savingPassword} data-testid="settings-password-submit">{savingPassword ? 'Сохраняем…' : 'Сохранить'}</Button>
-            </div>
-          </form>
-        </Modal>
-      )}
+      <SettingsPasswordModal vm={vm} />
     </div>
   );
 }

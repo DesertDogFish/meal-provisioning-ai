@@ -1,0 +1,500 @@
+/**
+ * k1614: мобильная «Синхронизация» — 1:1 provisions/design-lab/m-sync.html.
+ *
+ * Значения сняты с макета (sync.css + mobile-app.css, 390×844, тёмная тема) одним
+ * проходом (`tmp/sync-mock.txt`) и сверяются гейтом
+ * scripts/parity/full-diff.mjs --screen settings-m-sync:
+ *   .phone        390, bg −bg-0, padding-bottom 96
+ *   .topbar       sticky 0/z30, padding 28/10/8, gap 10, min-height 64,
+ *                 стекло 34 % + blur 14, border-bottom −line
+ *   .topbar h1    17/600 −font-display, по центру между двумя .icon-btn
+ *   .icon-btn     44×44, r10, прозрачный, −text-2, svg 20 / 1.8
+ *   .view         padding 12/12/24; .sync-page margin-top 8
+ *   .sync-hero    r16, bg −bg-1, border −line, padding 20/16/16
+ *   .sync-hero-ic 40, круг, bg −bg-2, border −line
+ *   .sync-hero-title 19/600 −font-display, lh 1.3
+ *   .sync-hero-sub   13/−text-2, max-width 32ch
+ *   .sync-hero-count 12/−text-3
+ *   .sync-main-btn   300×44, r12, −accent-quiet/−accent
+ *   .sync-textbtn    40, 13.5/600
+ *   .sync-sec        margin-top 20; head 20 + padding 0 4, gap 6, mb 8
+ *   .sync-sec-title  11.5/700, ls .07em, uppercase, −text-3
+ *   .sync-row-head   52, padding 8/14, gap 11; title 14.5/600; right 12.5
+ *   .sync-row-ic     28, r8, bg −bg-2; stuck — −warning-soft/−warning
+ *   .sync-diff       12.5/17.5, gap 7
+ *   .sync-tbtn       34, r10, bg −bg-2, 13/600
+ *   .sync-jrow       10/14, 13; time 12/−text-3
+ *   .sync-help       r16, summary 44, 11.5/700 uppercase
+ *
+ * Только мобильный вид, скоуп `.sync-m`; десктопный sync-web не перенесён
+ * (`SyncPage` уводит на `/settings?sec=offline`).
+ */
+@media (max-width: 767px) {
+  .sync-m {
+    display: block;
+    min-height: 100vh;
+    background: var(--bg-0);
+    /* В макете `.phone` держит 96px под доком. */
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* --- шапка ------------------------------------------------------------ */
+  .sync-m .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 64px;
+    padding: 28px 10px 8px;
+    background: color-mix(in srgb, var(--bg-1) 34%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .sync-m .topbar h1 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sync-m .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    /* В макете у .icon-btn padding не сброшен — остаётся UA 1px 6px. */
+    padding: 1px 6px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+    text-decoration: none;
+  }
+
+  .sync-m .icon-btn:hover { color: var(--accent); background: var(--bg-2); }
+  .sync-m .icon-btn svg { width: 20px; height: 20px; }
+
+  /* --- страница --------------------------------------------------------- */
+  .sync-m .view { padding: 12px 12px 24px; }
+  .sync-m .sync-page { max-width: none; margin-top: 8px; }
+
+  /* --- статус ----------------------------------------------------------- */
+  .sync-m .sync-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 20px 16px 16px;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+
+  .sync-m .sync-hero-ic {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    color: var(--text-2);
+  }
+
+  .sync-m .sync-hero-ic svg { width: 20px; height: 20px; }
+  .sync-m .sync-hero[data-tone="accent"] .sync-hero-ic svg { animation: sync-spin 1.2s linear infinite; }
+
+  .sync-m .sync-hero-title {
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -.01em;
+    margin: 12px 0 0;
+  }
+
+  .sync-m .sync-hero-sub {
+    font-size: 13px;
+    color: var(--text-2);
+    margin: 6px 0 0;
+    line-height: 1.5;
+    max-width: 32ch;
+  }
+
+  .sync-m .sync-hero-count {
+    font-size: 12px;
+    color: var(--text-3);
+    margin-top: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sync-m .sync-hero-act {
+    width: 100%;
+    max-width: 300px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .sync-m .sync-main-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 44px;
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+    border-radius: 12px;
+    background: var(--accent-quiet);
+    color: var(--accent);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .sync-m .sync-main-btn:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+
+  .sync-m .sync-hint {
+    font-size: 12px;
+    color: var(--text-3);
+    text-align: center;
+    line-height: 1.5;
+  }
+
+  .sync-m .sync-textbtn {
+    align-self: center;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 8px;
+  }
+
+  .sync-m .sync-textbtn:hover { color: var(--accent); background: var(--bg-2); }
+
+  /* --- секции и строки -------------------------------------------------- */
+  .sync-m .sync-sec { margin-top: 20px; }
+
+  .sync-m .sync-sec-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 20px;
+    padding: 0 4px;
+    margin-bottom: 8px;
+  }
+
+  .sync-m .sync-sec-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+
+  .sync-m .sync-sec-count {
+    margin-right: auto;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--bg-2);
+    color: var(--text-3);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sync-m .sync-sec-act {
+    min-height: 44px;
+    margin: -4px -6px -4px 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .sync-m .sync-sec-act:hover { color: var(--accent); background: var(--bg-2); }
+
+  .sync-m .sync-list {
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .sync-m .sync-row { background: var(--bg-1); }
+  .sync-m .sync-row + .sync-row { border-top: 1px solid var(--line); }
+
+  .sync-m .sync-row-head {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 14px;
+    border: 0;
+    background: transparent;
+    color: var(--text-1);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .sync-m .sync-row-head:hover { background: var(--bg-2); }
+  .sync-m .sync-row-head:focus-visible { outline: 2px solid var(--amber-500); outline-offset: -3px; border-radius: 14px; }
+
+  .sync-m .sync-row-ic {
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    color: var(--text-3);
+  }
+
+  .sync-m .sync-row-ic svg { width: 15px; height: 15px; }
+
+  .sync-m .sync-row[data-kind="stuck"] .sync-row-ic {
+    background: var(--warning-soft);
+    border-color: transparent;
+    color: var(--warning);
+  }
+
+  .sync-m .sync-row-main { flex: 1; min-width: 0; }
+
+  .sync-m .sync-row-title {
+    display: block;
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sync-m .sync-row-right {
+    flex: 0 0 auto;
+    font-size: 12.5px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sync-m .sync-caret {
+    flex: 0 0 14px;
+    width: 14px;
+    height: 14px;
+    color: var(--text-3);
+    transition: transform var(--t-fast) var(--ease);
+  }
+
+  .sync-m .sync-row.is-open .sync-caret { transform: rotate(180deg); }
+
+  .sync-m .sync-row-body { padding: 0 14px 14px; }
+  .sync-m .sync-row-body[hidden] { display: none; }
+
+  /* --- подробности строки ----------------------------------------------- */
+  .sync-m .sync-diff {
+    list-style: none;
+    margin: 0;
+    padding: 2px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .sync-m .sync-diff li { display: flex; align-items: baseline; gap: 12px; }
+  .sync-m .sync-diff .n { color: var(--text-3); min-width: 0; }
+  .sync-m .sync-diff .v {
+    margin-left: auto;
+    text-align: right;
+    color: var(--text-1);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sync-m .sync-err {
+    margin: 10px 0 0;
+    font-size: 12px;
+    color: var(--text-2);
+    line-height: 1.5;
+  }
+
+  .sync-m .sync-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+
+  .sync-m .sync-tbtn {
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg-2);
+    color: var(--text-1);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .sync-m .sync-tbtn:hover { background: var(--bg-3); }
+
+  .sync-m .sync-tbtn.is-danger {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-3);
+  }
+
+  .sync-m .sync-tbtn.is-danger:hover { color: var(--danger); background: var(--danger-soft); }
+
+  .sync-m .sync-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex: 1 1 100%;
+    min-height: 40px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .sync-m .sync-link:hover { color: var(--accent); background: var(--bg-2); }
+
+  /* --- журнал ----------------------------------------------------------- */
+  .sync-m .sync-journal {
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .sync-m .sync-journal[hidden] { display: none; }
+
+  .sync-m .sync-jrow {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 10px 14px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .sync-m .sync-jrow + .sync-jrow { border-top: 1px solid var(--line); }
+
+  .sync-m .sync-jdot {
+    flex: 0 0 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-3);
+    align-self: center;
+  }
+
+  .sync-m .sync-jrow[data-out="merged"] .sync-jdot,
+  .sync-m .sync-jrow[data-out="sent"] .sync-jdot { background: var(--success); opacity: .55; }
+  .sync-m .sync-jrow[data-out="stuck"] .sync-jdot { background: var(--warning); }
+
+  .sync-m .sync-jtext { flex: 1; min-width: 0; color: var(--text-1); }
+  .sync-m .sync-jdetail { display: block; font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+  .sync-m .sync-jtime { flex: 0 0 40px; text-align: right; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+  .sync-m .sync-journal-empty { padding: 14px; font-size: 12.5px; color: var(--text-3); line-height: 1.5; }
+
+  /* --- помощь ----------------------------------------------------------- */
+  .sync-m .sync-help {
+    margin-top: 22px;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+
+  .sync-m .sync-help summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 14px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+
+  .sync-m .sync-help summary::-webkit-details-marker { display: none; }
+  .sync-m .sync-help summary:focus-visible { outline: 2px solid var(--amber-500); outline-offset: -3px; border-radius: 14px; }
+  .sync-m .sync-help summary .sync-caret { margin-left: auto; }
+  .sync-m .sync-help[open] summary .sync-caret { transform: rotate(180deg); }
+
+  .sync-m .sync-help ul {
+    margin: 0;
+    padding: 0 16px 14px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    list-style: disc;
+    font-size: 12.5px;
+    color: var(--text-2);
+    line-height: 1.55;
+  }
+
+  .sync-m .sync-help li::marker { color: var(--text-3); }
+  .sync-m .sync-help a { color: var(--text-2); text-decoration: none; border-bottom: 1px solid var(--line-strong); }
+  .sync-m .sync-help a:hover { color: var(--accent); }
+
+  .sync-m .sync-backline {
+    margin: 0 16px 14px 32px;
+    font-size: 11.5px;
+    color: var(--text-3);
+  }
+
+  .sync-m .sync-backline a { color: var(--text-2); text-decoration: none; border-bottom: 1px solid var(--line-strong); }
+  .sync-m .sync-backline a:hover { color: var(--text-1); }
+}
+
+@keyframes sync-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@keyframes sync-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-m .sync-hero[data-tone="accent"] .sync-hero-ic svg { animation: none; }
+  .sync-m .sync-caret { transition: none; }
+}
