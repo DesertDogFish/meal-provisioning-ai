@@ -31,8 +31,19 @@ public final class ChecklistBoughtDtos {
      */
     public record Item(
             @NotNull Long ingredientId,
-            @NotNull @PositiveOrZero Long neededStamp
-    ) {}
+            @NotNull @PositiveOrZero Long neededStamp,
+            /**
+             * Версия набора (trip.version). Полная замена чеклиста инкрементит её,
+             * поэтому клиент шлёт значение в If-Match при PUT (step 5).
+             * Старый клиент игнорирует новое поле — JSON-контракт расширен, не изменён.
+             */
+            Long version
+    ) {
+        /** Обратная совместимость: старый конструктор из двух полей. */
+        public Item(Long ingredientId, Long neededStamp) {
+            this(ingredientId, neededStamp, null);
+        }
+    }
 
     /**
      * Тело PUT: полный желаемый набор отметок.

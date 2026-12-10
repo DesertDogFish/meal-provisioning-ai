@@ -50,10 +50,10 @@ public class TripChecklistBoughtService {
 
     @Transactional(readOnly = true)
     public List<ChecklistBoughtDtos.Item> list(Long tripId, Long userId) {
-        getOwnedTrip(tripId, userId);
+        Trip trip = getOwnedTrip(tripId, userId);
         List<TripChecklistBought> rows = boughtRepository.findByTripId(tripId);
         log.debug("Checklist bought list: tripId={}, userId={}, rows={}", tripId, userId, rows.size());
-        return toItems(rows);
+        return toItems(rows, trip.getVersion());
     }
 
     /**
@@ -68,7 +68,17 @@ public class TripChecklistBoughtService {
     @Transactional
     public List<ChecklistBoughtDtos.Item> replaceAll(
             Long tripId, ChecklistBoughtDtos.ItemsBody body, Long userId) {
+        return replaceAll(tripId, body, userId, null);
+    }
+
+    /** Step 5: замена набора с проверкой If-Match до удаления старых строк. */
+    @Transactional
+    public List<ChecklistBoughtDtos.Item> replaceAll(
+            Long tripId, ChecklistBoughtDtos.ItemsBody body, Long userId, Long expectedVersion) {
         Trip trip = getOwnedTrip(tripId, userId);
+        if (expectedVersion != null) {
+            com.provision.util.IfMatchVersion.verify(expectedVersion, trip.getVersion());
+        }
 
         // Дедупликация с сохранением порядка прихода.
         Set<ChecklistBoughtDtos.Item> desired = new LinkedHashSet<>();
@@ -116,15 +126,21 @@ public class TripChecklistBoughtService {
         }
         boughtRepository.saveAll(fresh);
 
+        // Step 2/5: версия набора = trip.version. Инкрементимmanaged-сущность:
+        // Hibernate запишет UPDATE ... WHERE version = old, поэтому физическая гонка
+        // по-прежнему ловится как OptimisticLockingFailureException → 409.
+        trip.setVersion(trip.getVersion() == null ? 1L : trip.getVersion() + 1);
+
         List<TripChecklistBought> saved = boughtRepository.findByTripId(tripId);
         log.info("Checklist bought replaced: tripId={}, userId={}, itemsAccepted={}, itemsSaved={}",
                 tripId, userId, body.items().size(), saved.size());
-        return toItems(saved);
+        return toItems(saved, trip.getVersion());
     }
 
-    private List<ChecklistBoughtDtos.Item> toItems(List<TripChecklistBought> rows) {
+    private List<ChecklistBoughtDtos.Item> toItems(List<TripChecklistBought> rows, Long version) {
         return rows.stream()
-                .map(b -> new ChecklistBoughtDtos.Item(b.getIngredient().getId(), b.getNeededStamp()))
+                .map(b -> new ChecklistBoughtDtos.Item(
+                        b.getIngredient().getId(), b.getNeededStamp(), version))
                 .toList();
     }
 }

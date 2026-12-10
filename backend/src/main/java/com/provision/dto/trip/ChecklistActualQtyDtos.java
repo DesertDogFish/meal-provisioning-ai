@@ -33,8 +33,15 @@ public final class ChecklistActualQtyDtos {
     public record Item(
             @NotNull Long ingredientId,
             @NotNull @Positive BigDecimal amount,
-            @NotBlank @Size(max = 16) String unit
-    ) {}
+            @NotBlank @Size(max = 16) String unit,
+            /** Версия набора (trip.version) для If-Match при PUT (step 5). */
+            Long version
+    ) {
+        /** Обратная совместимость: старый конструктор из трёх полей. */
+        public Item(Long ingredientId, BigDecimal amount, String unit) {
+            this(ingredientId, amount, unit, null);
+        }
+    }
 
     /** Тело PUT: полный желаемый набор фактов. Пустой список — очистка. */
     public record ItemsBody(

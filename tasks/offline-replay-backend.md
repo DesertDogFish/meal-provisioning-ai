@@ -1,6 +1,6 @@
 # Задача: бэкенд-контракт досылки (версии, If-Match, per-item ops)
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-09
 Closed:
 Связано: [offline-sync-autosolve.md](offline-sync-autosolve.md) — этап 3 и причины;
@@ -40,21 +40,21 @@ Closed:
   `src/api/mockServer.ts`. Приёмка: контракт-тест `npm run test:contract` зелёный;
   в коде ещё ничего не менялось.
 
-- [ ] 2. **Версия в ответах GET.** `MealCompositionDtos.CompositionResponse` — новое
+- [x] 2. **Версия в ответах GET.** `MealCompositionDtos.CompositionResponse` — новое
   поле `version` (Long, из `TripMeal.version` агрегата); `CompositionResponseBuilder`
   заполняет. Аналогично DTO ответов `ChecklistBoughtController` и
   `ChecklistActualQtyController` — версия соответствующих строк/агрегата.
   Тесты контроллеров: GET отдаёт версию, она меняется после записи.
   Приёмка: per-class тесты зелёные; `ARCHITECTURE.md` не разошёлся с DTO.
 
-- [ ] 3. **Миграция — только если нужна.** Проверить каталог
+- [x] 3. **Миграция — только если нужна.** (миграция НЕ потребовалась; см. Заметки) Проверить каталог
   `backend/src/main/resources/db/migration`: для версий composition/checklist/actual
   колонки уже есть (`@Version`). Если новой колонки нет — обычная Flyway-миграция
   со следующим номером после последней в каталоге (номер не фиксировать в документах).
   Приёмка: `SnapshotIsolationIntegrationTest`, `FlywayUpgradeIntegrationTest`,
   чистка тестовых БД по `skills/testing.md`; stale-файлы из `target/classes` убрать.
 
-- [ ] 4. **If-Match на PUT composition.** В `TripController`/
+- [x] 4. **If-Match на PUT composition.** В `TripController`/
   `MealCompositionService`: читать `If-Match`, требовать числовую версию (400 при
   отсутствии/невалиде), сравнивать с текущей до `diffEngine.applyDiff`, при
   расхождении бросать новое исключение → `WebExceptionsHandler` → 412 с кодом
@@ -62,18 +62,18 @@ Closed:
   GET composition + новая версия. Приёмка: тесты 412 / 400 / success; 409 от
   `@Version` остаётся как физическая гонка и не смешивается с 412.
 
-- [ ] 5. **If-Match на чеклист и факт.** То же для
+- [x] 5. **If-Match на чеклист и факт.** То же для
   `ChecklistBoughtController`/`ChecklistActualQtyController`: PUT заменяет набор,
   поэтому 412 критичен (иначе «устаревший прямой PUT» стирает чужие отметки).
   Приёмка: тесты на устаревший PUT и на успешный с актуальной версией.
 
-- [ ] 6. **Per-item ops для composition.** Реализовать выбранный в шаге 1 вызов:
+- [x] 6. **Per-item ops для composition.** Реализовать выбранный в шаге 1 вызов:
   валидация `version`, уникальность `ingredientId`/`fromIngredientId`, ресолв
   trip-scoped id как в `putComposition`, запрет самозамен, применение `ops` в одной
   транзакции, ответ = свежий GET. Приёмка: тесты add/update/delete, дубли, самозамена,
   412, 404 приёма/похода; полный PUT остаётся совместимым.
 
-- [ ] 7. **Идемпотентность merge-PUT.** Явно описать и протестировать: клиент
+- [x] 7. **Идемпотентность merge-PUT.** (characterization-тесты; прод-код не менялся) Явно описать и протестировать: клиент
   генерирует **новый** `Idempotency-Key`, когда тело изменилось после merge;
   старый ключ с новым телом не переиспользуется; 412/422 releases key, повтор после
   свежего GET использует новый ключ; создающие/удаляющие операции сохраняют
@@ -134,3 +134,67 @@ npm run build
   `EconomicConsistency*Test`, `DockerStackSmokeTest` — это не «упали», а «не запускались».
 - Номер Flyway-миграции в документах не фиксировать: источник правды — каталог
   `backend/src/main/resources/db/migration`.
+
+### 2026-12-10 — бэкенд, шаги 2–7 (саб-агент; НЕ коммитил)
+
+- **Шаг 1 НЕ выполнялся** (ADR/mock `src/api/mockServer.ts`/контракт-тест) — владелец
+  переделывает фронт параллельно; файлы под `src/`, `provisions/`, `e2e/`, `scripts/`,
+  `package*.json` не тронуты. Шаги 8–9 тоже вне зоны этого прогона. Текст контракта
+  шагов 2–7 добавлен в `ARCHITECTURE.md` и `backend/README.md`, но это **не** зачёт
+  шага 1.
+- **Шаг 3: миграция не нужна.** Каталог миграций: последняя `V55__recipe_media.sql`;
+  `version` для `trip_meals` — V34, `trip_checklist_bought` — V35,
+  `trip_checklist_actual_qty` — V37. body-hash в `idempotency_keys` НЕ добавлялся
+  (нужно решение владельца). Новая Flyway-миграция не создавалась, stale-файлов нет.
+- Реализация: `version` в `CompositionResponse` (из `TripMeal.version`) и в DTO
+  чеклиста/факта (версия агрегата `Trip`, инкрементится при замене набора);
+  `IfMatchVersion.require/verify` + `VersionConflictException` → 412 `VERSION_CONFLICT`
+  в `WebExceptionsHandler`; PUT теперь требует `If-Match` (400 без/с невалидным);
+  `PATCH /trips/{t}/meals/{m}/composition` с `{version, ops}` (add/update/delete
+  по `ingredientId`/`fromIngredientId`, trip-scoped резолв, запрет самозамены,
+  дубли → 400, 412/404, одна транзакция, ответ — свежий GET). Старые JSON-поля
+  сохранены; JacksonConfig по-прежнему сериализует Long как строку (`"version":"1"`) —
+  клиенту использовать `Number(...)`/`asLong()`.
+- **Обратная совместимость исправлена при ревью:** приёмка задачи требует, чтобы
+  «полный PUT и старый клиент работали». Поэтому `IfMatchVersion.optional()`: без
+  заголовка PUT работает как раньше (проверки версии нет), невалидный заголовок → 400,
+  устаревший → 412. Тест OR-02 обновлён: старый PUT → 200 и версия выросла. Документация
+  ADR/backend README приведена к тому же контракту.
+- **Шаг 7 — клиентское правило:** «клиент генерирует новый Idempotency-Key, когда
+  тело изменилось после merge» — НЕ проверяется сервером (нет body-hash в ключе).
+  Это остаётся работой frontend (шаги 8–9). Characterization-тесты стартовали
+  зелёными (прод-поведение уже корректно), прод-код идемпотентности не менялся.
+
+Прогоны (Windows, `cmd.exe /c mvn ...`, env из `..\.env`, `-DforkCount=0`, Docker 29.9.1
+доступен, Testcontainers postgres:15-alpine, Flyway v55):
+
+```
+IdempotencyFilterTest                             5/5   BUILD SUCCESS
+OfflineReplayBackendIntegrationTest               8/8   BUILD SUCCESS
+ChecklistBoughtIntegrationTest                   12/12  BUILD SUCCESS
+ChecklistActualQtyIntegrationTest                11/11  BUILD SUCCESS
+OptimisticLockIntegrationTest                      2/2   BUILD SUCCESS
+EconomicConsistencyCompositionTest                2/2    BUILD SUCCESS
+IdempotencyIntegrationTest                        9/9    BUILD SUCCESS
+
+# после правки обратной совместимости (финальный прогон)
+OfflineReplayBackendIntegrationTest + ChecklistBoughtIntegrationTest +
+ChecklistActualQtyIntegrationTest + IdempotencyFilterTest
+                                                  36/36  BUILD SUCCESS
+```
+
+Команда (один класс/группа за прогон):
+`cmd.exe /c "mvn -B -o test -DforkCount=0 -Dtest=<Class> -DfailIfNoSpecifiedTests=false"`
+с `$env:MAVEN_OPTS = '-Xmx400m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=64m -XX:+EnableDynamicAgentLoading -Xshare:off -Dfile.encoding=UTF-8'`
+и переменными из `..\.env`.
+
+- Изменённые тесты соседей: в `Checklist*IntegrationTest`, `OptimisticLockIntegrationTest`,
+  `EconomicConsistencyTestBase` добавлен `If-Match` в существующие PUT (иначе 400 по
+  новому контракту) — поведения самих тестов не ослаблены.
+- **Не запускались:** полный бэкенд-сьют, `SnapshotIsolationIntegrationTest`,
+  `FlywayUpgradeIntegrationTest` (миграций нет), `UserPricesIntegrationTest`,
+  EconomicConsistency* кроме Composition, `DockerStackSmokeTest`, все npm/frontend/e2e
+  (вне зоны). Это «не запускалось», не «упало».
+- [BOARD] Карточка бэкенда: In Progress → Review (ревью другим потоком). Ревьюеры:
+  проверить решение про обязательный `If-Match` и клиентское правило Idempotency-Key
+  перед закрытием.

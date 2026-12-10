@@ -101,9 +101,17 @@ class ChecklistActualQtyIntegrationTest {
         return new ChecklistActualQtyDtos.Item(ingredientId, new BigDecimal(amount), unit);
     }
 
+    /** Версия набора для If-Match (шаг 4/5 задачи offline-replay-backend). */
+    private long currentVersion() {
+        Long v = jdbc.queryForObject("SELECT coalesce(version, 0) FROM trips WHERE id = ?",
+                Long.class, tripId);
+        return v == null ? 0L : v;
+    }
+
     private JsonNode putItems(List<ChecklistActualQtyDtos.Item> items) throws Exception {
         MvcResult r = mockMvc.perform(put("/api/v1/trips/" + tripId + "/checklist-actual-qty")
                         .header("Authorization", auth(userToken))
+                        .header("If-Match", String.valueOf(currentVersion()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ChecklistActualQtyDtos.ItemsBody(items))))
                 .andExpect(status().isOk())
@@ -161,6 +169,7 @@ class ChecklistActualQtyIntegrationTest {
 
         mockMvc.perform(put("/api/v1/trips/" + tripId + "/checklist-actual-qty")
                         .header("Authorization", auth(otherToken))
+                        .header("If-Match", String.valueOf(currentVersion()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new ChecklistActualQtyDtos.ItemsBody(List.of(item(ingredientB, "1", "кг"))))))
@@ -214,6 +223,7 @@ class ChecklistActualQtyIntegrationTest {
 
         mockMvc.perform(put("/api/v1/trips/" + tripId + "/checklist-actual-qty")
                         .header("Authorization", auth(userToken))
+                        .header("If-Match", String.valueOf(currentVersion()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ChecklistActualQtyDtos.ItemsBody(List.of(
                                 item(ingredientA, "300", "г"),

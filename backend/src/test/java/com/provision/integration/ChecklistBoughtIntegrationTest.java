@@ -96,9 +96,17 @@ class ChecklistBoughtIntegrationTest {
         return objectMapper.readTree(r.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("id").asLong();
     }
 
+    /** Версия набора для If-Match (шаг 4/5 задачи offline-replay-backend). */
+    private long currentVersion() {
+        Long v = jdbc.queryForObject("SELECT coalesce(version, 0) FROM trips WHERE id = ?",
+                Long.class, tripId);
+        return v == null ? 0L : v;
+    }
+
     private JsonNode putItems(List<ChecklistBoughtDtos.Item> items) throws Exception {
         MvcResult r = mockMvc.perform(put("/api/v1/trips/" + tripId + "/checklist-bought")
                         .header("Authorization", auth(userToken))
+                        .header("If-Match", String.valueOf(currentVersion()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ChecklistBoughtDtos.ItemsBody(items))))
                 .andExpect(status().isOk())
@@ -165,6 +173,7 @@ class ChecklistBoughtIntegrationTest {
                 .andExpect(status().isNotFound());
         mockMvc.perform(put("/api/v1/trips/" + tripId + "/checklist-bought")
                         .header("Authorization", auth(otherToken))
+                        .header("If-Match", String.valueOf(currentVersion()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"items\":[{\"ingredientId\":" + ingredientA + ",\"neededStamp\":5000}]}"))
                 .andExpect(status().isNotFound());
@@ -233,6 +242,7 @@ class ChecklistBoughtIntegrationTest {
         long ghostId = 9_999_999L;
         mockMvc.perform(put("/api/v1/trips/" + tripId + "/checklist-bought")
                         .header("Authorization", auth(userToken))
+                        .header("If-Match", String.valueOf(currentVersion()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ChecklistBoughtDtos.ItemsBody(
                                 List.of(new ChecklistBoughtDtos.Item(ghostId, 5000L))))))
@@ -318,6 +328,7 @@ class ChecklistBoughtIntegrationTest {
         // несинхронизированным.
         mockMvc.perform(put(path)
                         .header("Authorization", auth(userToken))
+                        .header("If-Match", String.valueOf(currentVersion()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"items\":[{\"ingredientId\":" + ingredientA + ",\"neededStamp\":0}]}"))
                 .andExpect(status().isOk());
@@ -334,6 +345,7 @@ class ChecklistBoughtIntegrationTest {
         // Отрицательный штамп — по-прежнему 400 (@PositiveOrZero, не отменяет нижнюю границу).
         mockMvc.perform(put(path)
                         .header("Authorization", auth(userToken))
+                        .header("If-Match", String.valueOf(currentVersion()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"items\":[{\"ingredientId\":" + ingredientA + ",\"neededStamp\":-1}]}"))
                 .andExpect(status().isBadRequest());
@@ -353,6 +365,7 @@ class ChecklistBoughtIntegrationTest {
         tooMany.append("]}");
         mockMvc.perform(put(path)
                         .header("Authorization", auth(userToken))
+                        .header("If-Match", String.valueOf(currentVersion()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(tooMany.toString()))
                 .andExpect(status().isBadRequest());

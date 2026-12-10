@@ -50,10 +50,10 @@ public class TripChecklistActualQtyService {
 
     @Transactional(readOnly = true)
     public List<ChecklistActualQtyDtos.Item> list(Long tripId, Long userId) {
-        getOwnedTrip(tripId, userId);
+        Trip trip = getOwnedTrip(tripId, userId);
         List<TripChecklistActualQty> rows = actualQtyRepository.findByTripId(tripId);
         log.debug("Checklist actual qty list: tripId={}, userId={}, rows={}", tripId, userId, rows.size());
-        return toItems(rows);
+        return toItems(rows, trip.getVersion());
     }
 
     /**
@@ -65,7 +65,17 @@ public class TripChecklistActualQtyService {
     @Transactional
     public List<ChecklistActualQtyDtos.Item> replaceAll(
             Long tripId, ChecklistActualQtyDtos.ItemsBody body, Long userId) {
+        return replaceAll(tripId, body, userId, null);
+    }
+
+    /** Step 5: замена набора с проверкой If-Match до удаления старых строк. */
+    @Transactional
+    public List<ChecklistActualQtyDtos.Item> replaceAll(
+            Long tripId, ChecklistActualQtyDtos.ItemsBody body, Long userId, Long expectedVersion) {
         Trip trip = getOwnedTrip(tripId, userId);
+        if (expectedVersion != null) {
+            com.provision.util.IfMatchVersion.verify(expectedVersion, trip.getVersion());
+        }
 
         // Дедупликация по ingredientId: последнее значение выигрывает (клиентская
         // карта по ingredientId в принципе не может прислать дубль, но защищаемся).
@@ -107,16 +117,20 @@ public class TripChecklistActualQtyService {
         }
         actualQtyRepository.saveAll(fresh);
 
+        // Step 2/5: версия набора = trip.version (физическая гонка ловится
+        // UPDATE ... WHERE version = old → 409, как и раньше).
+        trip.setVersion(trip.getVersion() == null ? 1L : trip.getVersion() + 1);
+
         List<TripChecklistActualQty> saved = actualQtyRepository.findByTripId(tripId);
         log.info("Checklist actual qty replaced: tripId={}, userId={}, itemsAccepted={}, itemsSaved={}",
                 tripId, userId, body.items().size(), saved.size());
-        return toItems(saved);
+        return toItems(saved, trip.getVersion());
     }
 
-    private List<ChecklistActualQtyDtos.Item> toItems(List<TripChecklistActualQty> rows) {
+    private List<ChecklistActualQtyDtos.Item> toItems(List<TripChecklistActualQty> rows, Long version) {
         return rows.stream()
                 .map(q -> new ChecklistActualQtyDtos.Item(
-                        q.getIngredient().getId(), q.getAmount(), q.getUnit()))
+                        q.getIngredient().getId(), q.getAmount(), q.getUnit(), version))
                 .toList();
     }
 }

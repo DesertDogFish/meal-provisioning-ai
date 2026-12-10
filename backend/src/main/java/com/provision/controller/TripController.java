@@ -141,14 +141,36 @@ public class TripController {
         return mealCompositionService.getComposition(tripId, mealId, user.getId());
     }
 
-    /** PUT того же пути — атомарный batch-диф-коммит; ответ = новый GET composition. */
+    /**
+     * PUT того же пути — атомарный batch-диф-коммит; ответ = новый GET composition.
+     * Step 4: требуется {@code If-Match} с версией из последнего GET; устаревшая
+     * версия → 412 VERSION_CONFLICT, отсутствие/невалид → 400.
+     */
     @PutMapping("/{tripId}/meals/{mealId}/composition")
     public MealCompositionDtos.CompositionResponse putMealComposition(
             @PathVariable Long tripId,
             @PathVariable Long mealId,
+            @RequestHeader(value = "If-Match", required = false) String ifMatch,
             @Valid @RequestBody MealCompositionDtos.CompositionPutRequest request,
             @AuthenticationPrincipal User user
     ) {
-        return mealCompositionService.putComposition(tripId, mealId, request, user.getId());
+        // Обратная совместимость: без If-Match старый клиент работает как раньше;
+        // с заголовком — строгая проверка версии (400 невалид / 412 устаревшая).
+        Long expectedVersion = com.provision.util.IfMatchVersion.optional(ifMatch);
+        return mealCompositionService.putComposition(tripId, mealId, request, user.getId(), expectedVersion);
+    }
+
+    /**
+     * Step 6: PATCH того же пути — частичные правки по ключам. Версия берётся из
+     * тела запроса ({@code version} из последнего GET); несовпадение → 412.
+     */
+    @PatchMapping("/{tripId}/meals/{mealId}/composition")
+    public MealCompositionDtos.CompositionResponse patchMealComposition(
+            @PathVariable Long tripId,
+            @PathVariable Long mealId,
+            @Valid @RequestBody MealCompositionDtos.CompositionPatchRequest request,
+            @AuthenticationPrincipal User user
+    ) {
+        return mealCompositionService.patchComposition(tripId, mealId, request, user.getId());
     }
 }

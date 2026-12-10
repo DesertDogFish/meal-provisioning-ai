@@ -51,6 +51,21 @@ public class WebExceptionsHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
     }
 
+    /**
+     * Step 4/5/6: логический конфликт версии (устаревший If-Match) — 412 с кодом
+     * VERSION_CONFLICT и подсказкой перечитать и повторить. Не смешивается с 409
+     * CONCURRENT_MODIFICATION, который выдаётся физической гонкой UPDATE/@Version.
+     */
+    @ExceptionHandler(VersionConflictException.class)
+    public ResponseEntity<ErrorResponse> handleVersionConflict(
+            VersionConflictException ex,
+            HttpServletRequest request
+    ) {
+        ErrorResponseFactory.resolveTraceId(request);
+        log.warn("Version conflict on {}: {}", request.getRequestURI(), ex.getMessage());
+        return build(HttpStatus.PRECONDITION_FAILED, "Precondition Failed", ex.getMessage(), request);
+    }
+
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadableBody(
             org.springframework.http.converter.HttpMessageNotReadableException ex,

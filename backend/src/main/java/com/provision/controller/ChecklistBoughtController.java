@@ -28,12 +28,15 @@ public class ChecklistBoughtController {
         return boughtService.list(tripId, user.getId());
     }
 
+    /** PUT полного набора с If-Match (step 5): 412 при устаревшей версии. */
     @PutMapping
     public List<ChecklistBoughtDtos.Item> replaceAll(
             @PathVariable Long tripId,
+            @RequestHeader(value = "If-Match", required = false) String ifMatch,
             @Valid @RequestBody ChecklistBoughtDtos.ItemsBody body,
             @AuthenticationPrincipal User user
     ) {
-        return boughtService.replaceAll(tripId, body, user.getId());
+        Long expectedVersion = com.provision.util.IfMatchVersion.optional(ifMatch);
+        return boughtService.replaceAll(tripId, body, user.getId(), expectedVersion);
     }
 }

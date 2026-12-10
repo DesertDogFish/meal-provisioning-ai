@@ -161,6 +161,11 @@ class OptimisticLockIntegrationTest {
         return v == null ? -1 : v;
     }
 
+    /** If-Match для HTTP-PUT (шаг 4 задачи offline-replay-backend). */
+    private String ifMatch() {
+        return String.valueOf(mealVersion());
+    }
+
     private int substitutionCount() {
         Integer n = jdbc.queryForObject(
                 "SELECT count(*) FROM trip_ingredient_substitutions WHERE trip_id = ?", Integer.class, tripId);
@@ -181,6 +186,7 @@ class OptimisticLockIntegrationTest {
         long before = mealVersion();
         mockMvc.perform(put("/api/v1/trips/" + tripId + "/meals/" + mealId + "/composition")
                         .header("Authorization", auth(userToken))
+                        .header("If-Match", ifMatch())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(scaledRequest())))
                 .andExpect(status().isOk());
@@ -225,6 +231,7 @@ class OptimisticLockIntegrationTest {
         // B: конкурентный batch-PUT в ОТДЕЛЬНОЙ транзакции (MockMvc → своя tx).
         mockMvc.perform(put("/api/v1/trips/" + tripId + "/meals/" + mealId + "/composition")
                         .header("Authorization", auth(userToken))
+                        .header("If-Match", ifMatch())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(scaledRequest())))
                 .andExpect(status().isOk());

@@ -284,8 +284,11 @@ public abstract class EconomicConsistencyTestBase {
     protected void putComposition(Long mealId, List<Map<String, Object>> items,
                                 List<Map<String, Object>> substitutions) throws Exception {
         Map<String, Object> req = Map.of("items", items, "substitutions", substitutions);
+        Long version = jdbc.queryForObject("SELECT coalesce(version, 0) FROM trip_meals WHERE id = ?",
+                Long.class, mealId);
         mockMvc.perform(put("/api/v1/trips/" + tripId + "/meals/" + mealId + "/composition")
                         .header("Authorization", "Bearer " + admin)
+                        .header("If-Match", String.valueOf(version == null ? 0L : version))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isOk());

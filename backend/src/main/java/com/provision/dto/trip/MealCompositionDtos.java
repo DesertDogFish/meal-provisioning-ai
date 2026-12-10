@@ -4,6 +4,8 @@ import com.provision.entity.MealType;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -35,7 +37,9 @@ public final class MealCompositionDtos {
             String recipeName,
             List<Item> items,
             List<Substitution> substitutions,
-            Totals totals
+            Totals totals,
+            /** Версия агрегата TripMeal — клиент шлёт её в If-Match при PUT (step 4). */
+            Long version
     ) {
         /**
          * Строка состава. state: RECIPE | SCALED | EXTRA | EXCLUDED.
@@ -71,6 +75,32 @@ public final class MealCompositionDtos {
 
         /** kcal — ккал на приём; weightGrams — вес позиций кг/L→г, PCS/PACK через piece_weight_g; ₽ scale 2. */
         public record Totals(BigDecimal kcal, BigDecimal weightGrams, BigDecimal plannedCost) {}
+    }
+
+    /**
+     * Step 6: тело PATCH composition — частичные правки по ключам вместо полного
+     * снапшота. {@code version} — версия из последнего GET (If-Match дублируется
+     * в теле, чтобы клиенту не нужно было дублировать значение в заголовке).
+     */
+    public record CompositionPatchRequest(
+            @NotNull Long version,
+            @NotNull @Size(min = 1, max = 500) List<@Valid Op> ops
+    ) {
+        /**
+         * Одна операция. Ключ строки — {@code ingredientId} (позиция/EXTRA/SCALE/
+         * EXCLUDE) либо {@code fromIngredientId} (замена). Для add/update замены
+         * дополнительно требуется {@code toIngredientId}; self-substitution запрещена.
+         */
+        public record Op(
+                @NotNull @Pattern(regexp = "add|update|delete") String op,
+                Long ingredientId,
+                Long fromIngredientId,
+                Long toIngredientId,
+                /** RECIPE | SCALED | EXTRA | EXCLUDED — только для операций над позицией. */
+                String state,
+                BigDecimal amount,
+                BigDecimal ratio
+        ) {}
     }
 
     /** Тело PUT composition: полный желаемый диф-состав (сервер сам удалит лишние правки). */

@@ -189,7 +189,8 @@ public class CompositionResponseBuilder {
                 orderedItems, subDtos,
                 new Totals(kcal.setScale(1, RoundingMode.HALF_UP),
                         weightGrams.setScale(1, RoundingMode.HALF_UP),
-                        plannedCost.setScale(2, RoundingMode.HALF_UP)));
+                        plannedCost.setScale(2, RoundingMode.HALF_UP)),
+                ctx.meal().getVersion() == null ? 0L : ctx.meal().getVersion());
     }
 
     private Item toItem(Ingredient ing, BigDecimal basePerServing, BigDecimal derived,
