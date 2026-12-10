@@ -21,6 +21,8 @@ export default [
   {
     ignores: [
       'dist',
+      'tmp',
+      'public/mock-compare',
       'provisions',
       'playwright-report',
       'coverage',
@@ -66,7 +68,7 @@ export default [
         'warn',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
       ],
-      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/no-explicit-any': 'error',
       'no-undef': 'off',
       'no-console': ['warn', { allow: ['warn', 'error'] }],
       '@typescript-eslint/ban-ts-comment': ['error', { 'ts-ignore': true, 'ts-expect-error': true, 'ts-nocheck': false }],
@@ -78,7 +80,9 @@ export default [
         'warn',
         { groups: ['builtin', 'external', 'internal', 'parent', 'sibling', 'index'], 'newlines-between': 'always' },
       ],
-      'import-x/no-cycle': 'warn',
+      'import-x/no-cycle': ['error', { maxDepth: Infinity, ignoreExternal: true }],
+      'max-lines': ['error', { max: 500, skipBlankLines: true, skipComments: true }],
+      'max-params': ['error', 5],
     },
   },
   {

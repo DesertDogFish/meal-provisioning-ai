@@ -59,7 +59,6 @@ function extractArray(html, name) {
       if (depth === 0) {
         const src = html.slice(i, j + 1);
         try {
-          // eslint-disable-next-line no-new-func
           return new Function(`return (${src});`)();
         } catch (e) {
           console.error(`не удалось разобрать ${name}:`, e.message);
@@ -155,8 +154,6 @@ function table(head, rows) {
   console.log(widths.map((w) => '─'.repeat(w)).join('  '));
   for (const r of rows) console.log(line(r));
 }
-
-const pad = (s, w) => String(s).padEnd(w);
 
 /* ------------------------------------------------------------- этапы */
 

@@ -41,7 +41,6 @@ function extractArray(html, name) {
       depth -= 1;
       if (depth === 0) {
         try {
-          // eslint-disable-next-line no-new-func
           return new Function(`return (${html.slice(i, j + 1)});`)();
         } catch (e) {
           console.error(`не удалось разобрать ${name}:`, e.message);

@@ -56,7 +56,7 @@ function readAll() {
 
 function firstEditAfter(sinceIso) {
   const since = new Date(sinceIso).getTime();
-  let status = '';
+  let status;
   try {
     status = execSync('git status --porcelain=v1', { encoding: 'utf8' });
   } catch {

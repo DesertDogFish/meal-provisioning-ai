@@ -1,0 +1,9 @@
+#
+#Thu Dec 10 21:22:27 MSK 2026
+classes\ that\ are\ annotated\ with\ @Entity\ should\ reside\ in\ a\ package\ '..entity..',\ because\ JPA\ entities\ live\ in\ ..entity..\ only=87ef86e6-0590-406a-8342-c2a522fcf597
+classes\ that\ are\ assignable\ to\ org.springframework.data.repository.Repository\ and\ are\ interfaces\ should\ reside\ in\ a\ package\ '..repository..',\ because\ Spring\ Data\ repositories\ live\ in\ ..repository..\ only=4ca18084-f49c-44bf-a9bd-6d41301d1cb7
+methods\ that\ are\ public\ and\ are\ declared\ in\ classes\ that\ reside\ in\ a\ package\ '..service..'\ should\ have\ at\ most\ 5\ parameters,\ because\ public\ service\ methods\ take\ <\=5\ params;\ otherwise\ use\ a\ request\ record=9ce298b7-98c0-46ab-ab58-d4f6cf04d0aa
+no\ classes\ that\ reside\ in\ a\ package\ '..controller..'\ should\ depend\ on\ classes\ that\ have\ fully\ qualified\ name\ 'jakarta.persistence.EntityManager',\ because\ controllers\ use\ services,\ not\ EntityManager=5d2fc43e-61f0-4465-be40-66257a3977f9
+no\ classes\ that\ reside\ in\ a\ package\ '..controller..'\ should\ depend\ on\ classes\ that\ have\ fully\ qualified\ name\ 'org.springframework.jdbc.core.JdbcTemplate',\ because\ controllers\ use\ services,\ not\ JdbcTemplate=3b43e03c-3b74-4cb6-abbf-ed8fc09db7fb
+no\ fields\ should\ be\ annotated\ with\ @Autowired,\ because\ constructor\ injection\ only\ (coding-rules\:\ SOLID\ \u0438\ \u0447\u0438\u0441\u0442\u043E\u0442\u0430\ \u043A\u043E\u0434\u0430)=cc8e35cc-a35f-4911-a092-9542c843d12d
+slices\ matching\ 'com.provision.service.(*)..'\ should\ be\ free\ of\ cycles,\ because\ service\ subpackages\ must\ stay\ acyclic=7b30dd9c-92f3-44ca-adec-b7ac27f933b0
