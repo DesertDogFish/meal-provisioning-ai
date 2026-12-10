@@ -159,14 +159,14 @@ function clearRemoved(tripId: string): void {
 function enqueueBoughtPut(tripId: string, keys: string[], detail?: string): Promise<boolean> {
   const seq = ++boughtPutSeqCounter;
   boughtPutLatestSeq.set(tripId, seq);
+  stageSyncTrips.add(tripId);
+  bindStageLifecycleFlush();
   const scope = checklistScope(tripId);
-  const prev = boughtPutQueue.get(tripId) ?? Promise.resolve(true);
-  const task = prev
-    .catch(() => null)
-    // offline-replay-impl (4б): новый Idempotency-Key на КАЖДУЮ попытку —
-    // тело зависит от текущего сервера, кэш ответа по старому ключу нельзя
-    // переиспользовать.
-    .then(() => syncServerBought(tripId, keys, { idempotencyKey: crypto.randomUUID() }))
+  const prev = boughtPutQueue.get(tripId);
+  // offline-replay-impl (4б): новый Idempotency-Key на КАЖДУЮ попытку —
+  // тело зависит от текущего сервера, кэш ответа по старому ключу нельзя
+  // переиспользовать.
+  const attempt = () => syncServerBought(tripId, keys, { idempotencyKey: crypto.randomUUID() })
     .catch(() => null)
     .then(async res => {
       if (!res) return false;
@@ -213,6 +213,10 @@ function enqueueBoughtPut(tripId: string, keys: string[], detail?: string): Prom
       await clearBaseIfDrained(scope).catch(() => false);
       return true;
     });
+  // k1648: первая попытка стартует СИНХРОННО в том же тике, что и клик:
+  // убийство WebView в окне 0–10 мс оставляло отметку только в DOM. Порядок
+  // правок по походу сохранён — при непустой очереди ждём предыдущую.
+  const task = prev ? prev.catch(() => null).then(attempt) : attempt();
   boughtPutQueue.set(tripId, task);
   void task.then(() => {
     if (boughtPutQueue.get(tripId) === task) boughtPutQueue.delete(tripId);
@@ -285,7 +289,7 @@ export function setBought(tripId: string, next: Set<string>) {
   setBoughtCached(tripId, next);
   boughtMutationSeq.set(tripId, boughtSeq(tripId) + 1);
   markBoughtDirty(tripId);
-  bindOnlineFlush();
+  bindStageLifecycleFlush();
   notify(tripId, 'bought');
   void enqueueBoughtPut(tripId, [...next]);
 }
@@ -372,7 +376,7 @@ function enqueueActualQtyPut(tripId: string, map: Record<string, ChecklistActual
   const seq = ++actualQtySeqCounter;
   actualQtyLatestSeq.set(tripId, seq);
   stageSyncTrips.add(tripId);
-  bindOnlineFlush();
+  bindStageLifecycleFlush();
   const scope = checklistActualScope(tripId);
   const prev = actualQtyPutQueue.get(tripId) ?? Promise.resolve(true);
   const task = prev
@@ -444,7 +448,7 @@ export async function refreshActualQtyFromServer(
 ): Promise<Record<string, ChecklistActual>> {
   const timeoutMs = opts.timeoutMs && opts.timeoutMs > 0 ? opts.timeoutMs : BOUGHT_SYNC_SOFT_TIMEOUT_MS;
   stageSyncTrips.add(tripId);
-  bindOnlineFlush();
+  bindStageLifecycleFlush();
   const server = await withSoftTimeout(getServerActualQty(tripId), timeoutMs);
   if (server === null) return loadActualQty(tripId); // недоступен — кэш не трогаем
   const scope = checklistActualScope(tripId);
@@ -492,13 +496,18 @@ export async function flushActualQtyPuts(tripId: string): Promise<void> {
     await pending.catch(() => false);
   }
 }
-let onlineFlushBound = false;
-function bindOnlineFlush() {
-  if (onlineFlushBound || typeof window === 'undefined') return;
-  onlineFlushBound = true;
-  window.addEventListener('online', () => {
-    void flushPendingStageWrites();
-  });
+let stageLifecycleFlushBound = false;
+/**
+ * k1648: досылка на online/pagehide/hidden. Флаш стартует в том же тике, что и
+ * событие, но асинхронен (IndexedDB/PUT) — это последний шанс, а не гарантия.
+ */
+function bindStageLifecycleFlush() {
+  if (stageLifecycleFlushBound || typeof window === 'undefined') return;
+  stageLifecycleFlushBound = true;
+  const flush = () => { void flushPendingStageWrites(); };
+  for (const event of ['online', 'pagehide']) window.addEventListener(event, flush);
+  const onHidden = () => { if (document.visibilityState === 'hidden') flush(); };
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', onHidden);
 }
 export async function flushPendingStageWrites(): Promise<void> {
   for (const tripId of [...stageSyncTrips]) {
@@ -525,7 +534,7 @@ export function setActualQty(tripId: string, ingredientId: string, value: Checkl
   replaceActualQtyCached(tripId, cur);
   notify(tripId, 'qty');
   markActualQtyDirty(tripId);
-  bindOnlineFlush();
+  bindStageLifecycleFlush();
   void enqueueActualQtyPut(tripId, cur);
 }
 export function onTripStageChange(tripId: string, handler: () => void): () => void {

@@ -894,16 +894,24 @@
     },
     {
       "id": "k1650",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "Реплей 4б: отметки «куплено» и фактическое количество через слияние (tripStaging)",
       "note": "Задача: tasks/offline-replay-impl.md (шаг 4б)\n\nКонтекст: шаги 1-4а закрыты (коммит b8dc8426). В composition-ветке реплей уже работает; для отметок и факта — прямое PUT.\n\nЧто сделать в src/offline/tripStaging.ts: при dirty используем mergeBought/mergeActual (база из syncBase), в чистой ветке rememberBase; queueBoughtFallback и enqueueActualQtyPut идут через тот же replay-поток, идемпотентность через новый Idempotency-Key; исходы и журнал — как в композиции (sent/merged/dropped/stuck с человеческими текстами).\n\nКритерий: 409 VERSION_CONFLICT на отметках → до 3 попыток → журнал; сервер удалил позицию → dropped; чужая отметка не откатывается; двойной реплей не даёт двойных PUT; тесты + гейт m-trip-checks 0/0/0; интерактив offline→online на отметке (обязателен, не «не применимо»).",
       "label": "New Feature",
       "priority": "high",
       "createdAt": "2026-12-10T20:20:11.946Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cmdbqb8lg3",
+          "source": "agent",
+          "createdAt": "2026-12-10T21:14:51.506Z",
+          "author": "lead",
+          "content": "ЗАКРЫТО (коммит 0be60451): шаг 4б сдан целиком. Сделано: checklistMerge.ts (нормализация ключей, mergeBought/mergeActual с деталями, единицы через checkUnits), replayChecklist.ts (GET→merge→PUT, новый Idempotency-Key на попытку, до 3 перечитываний на 409/412, исходы sent/merged/dropped/stuck и журнал как у состава), tripStaging.ts (3-way в dirty-ветке, rememberBase/clearBaseIfDrained, исходы прямого PUT), SyncManager (ветка checklist через реплей), checklist.ts/checklistActual.ts, syncBase.ts. По ходу исправлен дубль: прямой флаш и реплей очереди слали набор дважды (второй PUT 409) — флаш уступает очереди. Проверено: test 208 файлов/1614, typecheck:all 0, eslint 0, build успешно, гейты m-trip-checks и m-trip-sostav по фикстуре 50 — 0/0/0, интерактив offline→online: ровно 1 PUT 200, журнал merged «моё 1, с сервера 1», офлайн-попытка stuck «ждёт сеть», модалки нет, полигон «эталон: ДА»."
+        }
+      ],
       "images": [],
-      "completedAt": null,
+      "completedAt": "2026-12-10T21:14:51.506Z",
       "dueDate": null
     },
     {
