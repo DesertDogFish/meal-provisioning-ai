@@ -20,6 +20,7 @@ import { isCompositionTripMark } from './syncCompositionMark';
 import { notifySyncDropped } from './syncNotice';
 import { replayComposition } from './replay';
 import { replayBought } from './replayChecklist';
+import { replayMealUpdate } from './replayMeal';
 import { clearBaseIfDrained, checklistScope, compositionScope } from './syncBase';
 import {
   appendJournal,
@@ -333,6 +334,26 @@ export class SyncManager {
               await syncQueue.remove(item.id);
               sent++;
               await clearBaseIfDrained(scope);
+            }
+            continue;
+          }
+          /*
+           * offline-replay-impl (шаг 7): правка приёма уходит не патчем как есть,
+           * а полным `TripMealRequest`, собранным из серверных полей и патча
+           * (сервер ждёт тип и блюдо обязательными). Приём удалён на сервере —
+           * элемент снимается с журналом, а не застревает в 404.
+           */
+          if (item.entityType === 'meal' && item.action === 'update') {
+            const outcome = await replayMealUpdate(item);
+            if (outcome.status === 'dropped') {
+              await syncQueue.remove(item.id);
+              dropped++;
+              notifySyncDropped(outcome.message);
+            } else if (outcome.status === 'stuck') {
+              await syncQueue.incrementRetry(item.id, outcome.message, outcome.needsAuth);
+            } else {
+              await syncQueue.remove(item.id);
+              sent++;
             }
             continue;
           }

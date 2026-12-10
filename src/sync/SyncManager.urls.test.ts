@@ -44,6 +44,12 @@ import { syncQueue } from './SyncQueue';
 /** Тела запросов, которые ждёт бэкенд (@Valid PartnerRequest/IngredientRequest...). */
 const BODY = { name: 'Гречка', unit: 'KG', baseServings: 2, mealType: 'BREAKFAST' };
 
+/**
+ * Id позиции закупки для `shopping/delete`: это данные payload (адресуется
+ * конкретный ингредиент), а не сегмент entityId, поэтому у него своё имя.
+ */
+const SHOPPING_INGREDIENT_ID = '42';
+
 function ok() {
   vi.mocked(api.post).mockResolvedValue({} as never);
   vi.mocked(api.put).mockResolvedValue({} as never);
@@ -82,8 +88,8 @@ describe('SyncManager — URL и метод на каждый entityType (све
     // но SyncQueue.entityType 'product' — это каталог ингредиентов/номенклатуры,
     // который читается из /admin/ingredients и раньше слался на /products/{id} → 404.
     { entityType: 'product', action: 'create', method: 'post', path: '/admin/ingredients', controller: 'IngredientController @PostMapping' },
-    { entityType: 'product', action: 'update', method: 'put', path: '/admin/ingredients/42', controller: 'IngredientController @PutMapping("/{id}")' },
-    { entityType: 'product', action: 'delete', method: 'del', path: '/admin/ingredients/42', controller: 'IngredientController @DeleteMapping("/{id}")' },
+    { entityType: 'product', action: 'update', method: 'put', path: `/admin/ingredients/${SHOPPING_INGREDIENT_ID}`, controller: 'IngredientController @PutMapping("/{id}")' },
+    { entityType: 'product', action: 'delete', method: 'del', path: `/admin/ingredients/${SHOPPING_INGREDIENT_ID}`, controller: 'IngredientController @DeleteMapping("/{id}")' },
 
     // --- recipe → RecipeController (/admin/recipes, а НЕ /recipes) ---
     { entityType: 'recipe', action: 'create', method: 'post', path: '/admin/recipes', controller: 'RecipeController @PostMapping("/admin/recipes")' },
@@ -97,7 +103,9 @@ describe('SyncManager — URL и метод на каждый entityType (све
 
     // --- meal → вложен в поход ---
     { entityType: 'meal', action: 'create', method: 'post', path: '/trips/7/recipes', controller: 'TripController @PostMapping (строка меню через копию блюда)' },
-    { entityType: 'meal', action: 'update', method: 'put', path: '/trips/7', controller: 'TripController @PutMapping("/{id}")' },
+    // k1651 (шаг 7): правка приёма адресуется строкой меню и уходит полным
+    // TripMealRequest, собранным из серверных полей + патча (реплей).
+    { entityType: 'meal', action: 'update', method: 'put', path: '/trips/7/days/d1/meals/m1', controller: 'TripController @PutMapping("/{tripId}/days/{dayId}/meals/{mealId}")' },
     { entityType: 'meal', action: 'delete', method: 'del', path: '/trips/7', controller: 'TripController @DeleteMapping("/{id}")' },
 
     // --- shopping → вложен в поход (ShoppingExclusionController) ---
@@ -112,10 +120,19 @@ describe('SyncManager — URL и метод на каждый entityType (све
   ];
 
   it.each(CASES)('$entityType/$action → $method $path ($controller)', async ({ entityType, action, method, path }) => {
-    const entityId = entityType === 'product' ? '42' : entityType === 'recipe' ? 'r1' : '7';
+    const isMealUpdate = entityType === 'meal' && action === 'update';
+    const entityId = isMealUpdate ? '7/d1/m1' : entityType === 'product' ? '42' : entityType === 'recipe' ? 'r1' : '7';
     // shopping/delete адресует конкретную позицию — её id в payload
-    const payload = entityType === 'shopping' && action === 'delete' ? { ingredientId: '42' } : BODY;
+    const payload = entityType === 'shopping' && action === 'delete' ? { ingredientId: SHOPPING_INGREDIENT_ID } : BODY;
     await syncQueue.enqueue({ entityType, entityId, action, payload });
+    if (isMealUpdate) {
+      // Реплей правки приёма сначала читает поход: тело PUT собирается из
+      // серверных полей (тип, блюдо, люди, порядок) + патча.
+      vi.mocked(api.get).mockResolvedValue({
+        id: '7',
+        days: [{ id: 'd1', meals: [{ id: 'm1', mealType: 'LUNCH', recipeId: 'r1', sortOrder: 0 }] }],
+      } as never);
+    }
     const result = await manager.forceSync();
 
     const call = (api[method] as unknown as { mock: { calls: unknown[][] } }).mock.calls;

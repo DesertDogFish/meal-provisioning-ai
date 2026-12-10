@@ -78,6 +78,14 @@ export class SyncQueue {
   }
 
   /**
+   * k1651 (шаг 7): адрес элемента после перепривязки временного id к серверному.
+   * Без этого `update` уходил на `local-meal-…` → 404 → silent drop.
+   */
+  async updateEntityId(id: string, entityId: string): Promise<void> {
+    await db.syncQueue.update(id, { entityId });
+  }
+
+  /**
    * Отметить неудачу: счётчик попыток, текст причины и (для 401/403) признак
    * «ждёт входа». Элемент ПРИ ЭТОМ НЕ УДАЛЯЕТСЯ — офлайн-правка не теряется.
    */

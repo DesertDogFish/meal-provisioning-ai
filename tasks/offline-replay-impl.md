@@ -81,13 +81,15 @@ Closed:
   `setActualQty` при первой офлайн-правке, а `queueBoughtFallback` доставляет её
   через реплей `checklist`-элемента).
 
-- [ ] 7. **Приём и попутные баги.** `prepareReplay` для `meal/update`: GET
+- [x] 7. **Приём и попутные баги.** `prepareReplay` для `meal/update`: GET
   `/trips/{t}`, собрать `TripMealRequest` из серверных полей + патча (`mealType`,
   `recipeId`, `sortOrder`); нет приёма → `dropped`. В `src/offline/tripLocalActions.ts`:
   `remapTripLocalId` правит `entityId` и `syncBase.scope`; `updateLocalMeal` для
   temp-id вливает патч в pending `create`, не создаёт `update`; `deleteLocalMeal`/
   `deleteLocalManualItem` снимают и `create`, и возможный `update`, и базу.
   Приёмка: тесты на remap, temp create+update, delete temp.
+  **Готово 11.12.2026** (сессия coder-replay7; см. Заметки: 6 тестов реплея приёма,
+  10 в `tripLocalActions`, интерактив офлайн→онлайн зелёный).
 
 - [x] 8. **Счётчики и выход.** В `SyncManager.refreshPending()` исключить
   `isCompositionTripMark` (одна правка состава = «1 ждёт», не 2). В
@@ -421,3 +423,53 @@ npm run check:coverage-include   # новые файлы в src/sync
     прогона в `tmp/` (не в git) поднимался прокси :3000 → :8080.
 - `node scripts/polygon.mjs --reset` → **«эталон: ДА»** (чеки 0, куплено 0, исключено 0,
   meals=1 checklist=4 facts=0, cost 266.12).
+
+### 11.12.2026 — шаг 7 «Приём и попутные баги» готов (сессия coder-replay7)
+
+- Прогресс: **шаг 7** сделан целиком; следующий по плану — **шаг 9** «Политика
+  ретраев» (шаг 8 уже готов). Шаги 1–6 и 8 не переделывались.
+- Файлы: `src/sync/replayMeal.ts` (новый: GET похода → сборка тела → PUT с новым
+  ключом идемпотентности), `src/sync/SyncManager.ts` (ветка `meal/update` в цикле),
+  `src/sync/SyncQueue.ts` (`updateEntityId`), `src/offline/tripLocalActions.ts`
+  (remap/temp/delete), тесты `src/sync/SyncManager.meal.test.ts` (6),
+  `src/offline/tripLocalActions.test.ts` (+3 → 10), `src/sync/SyncManager.urls.test.ts`
+  (обновлён адрес `meal/update`).
+- **Почему тело собирается, а не шлётся патчем:** `TripMealRequest` требует
+  `mealType` и `recipeId` (`@NotNull`). Патч `{mealType}` дал бы 400, а тело из одного
+  патча затёрло бы `peopleOverride`/`sortOrder`/блюдо. `prepareMealBody` =
+  `mergeMealPatch(server, patch, server)` (патч уже дифф, база не нужна) +
+  `peopleOverride` с сервера.
+- **Исходы:** нет похода (GET 404) или приёма на сервере → `dropped` с журналом;
+  конфликт версии (409 `CONCURRENT_MODIFICATION` / 412) → до 3 перечитываний;
+  409 без конфликта → `dropped`; сеть/5xx/401/403 → `stuck`, элемент остаётся с
+  причиной. После успеха: поля патча реально изменились → `merged` («слито: моё —
+  mealType; остальное с сервера»), иначе `sent`.
+- **Попутные баги:** `remapTripLocalId` правит сегменты `entityId` очереди
+  (`SyncQueue.updateEntityId`) и переносит `syncBase`
+  (`remapScope(composition:<t>/<temp>, composition:<t>/<real>)`); `updateLocalMeal`
+  для temp-id вливает патч в pending `create` (update не создаётся; если create уже
+  ушёл, update на temp-id бессмыслен и не ставится); `deleteLocalMeal` снимает
+  create+update+composition-правки temp-приёма и чистит базу (`clearBaseIfDrained`),
+  `deleteLocalManualItem` снимает create+update позиции.
+- Тесты приведены к стандарту проекта: фикстуры-фабрики (`makeRecipe`/`makeMeal`/
+  `makeManualItem`/`useCachedTrip`) и именованные константы id/полей вместо голых
+  значений.
+- Прогоны: `npm run test` — **210 файлов / 1634 теста, 0 падений** (12.5 с);
+  `npm run typecheck:all` — 0 ошибок; `npx eslint` по изменённым файлам — 0.
+- Гейт паритета (фикстура 50): `node scripts/parity/full-diff.mjs --screen
+  m-trip-sostav` → **0 пропусков / 0 расхождений / 0 наложений**.
+- **Интерактив** (Playwright, реальный бэкенд :8080, полигон 37, dev :5173 + прокси
+  :3000→:8080): офлайн создан приём (temp-id `local-meal-…`), офлайн сменён тип на
+  DINNER, онлайн досылка. Офлайн-POST упал `net::ERR_INTERNET_DISCONNECTED`; после
+  правки в очереди **1 элемент — create с `mealType: DINNER`, 0 update**; онлайн
+  **ровно 1 POST 201** (тот же temp `mealId` в теле, DINNER); на сервере было
+  1 приём → стало 2 (в дне 1 → 2), ужин ровно один; журнал: 1 запись `sent`,
+  **0 `stuck`**; ошибок страницы 0. Скрипт — `tmp/k1651-step7-offline-meal.cjs`
+  (tmp/ в .gitignore; UI правки типа приёма в этом срезе нет, поэтому
+  `updateLocalMeal` вызван как реальный модуль приложения в браузере).
+- `node scripts/polygon.mjs --reset` → **«эталон: ДА»** (чеки 0, куплено 0,
+  исключено 0, meals=1 checklist=4 facts=0, cost 266.12); добавленный приём удалён
+  скриптом и сбросом.
+- `SyncManager.urls.test.ts` обновлён по факту: `meal/update` с composite-адресом
+  идёт на `PUT /trips/{t}/days/{d}/meals/{m}` (прежняя строка проверяла старый
+  маршрут `/trips/{id}`).
