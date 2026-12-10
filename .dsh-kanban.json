@@ -39,17 +39,52 @@
   ],
   "cards": [
     {
+      "id": "k1651",
+      "columnId": "c1",
+      "title": "Реплей: шаги 5-10 (UI слияния, приём/remap, счётчики, политика ретраев)",
+      "note": "Задача: tasks/offline-replay-impl.md (шаги 5-10)\n\nОсталось по плану после 4б: (5) UI для исходов слияния (журнал на экране синхронизации, тексты человеческие); (6) приём/remap scope (remapScope в местах, где локальный id становится серверным); (7) счётчики SyncState на экране (stuckCount/authWaiting/currentItemId/runTotal/runDone/nextRunAt); (8) политика ретраев и backoff (replayBackoff уже есть — расширить на все ветки); (9) смысловые кейсы (исключённые позиции, замены, единицы); (10) аудит офлайн-потока по tasks/offline-flow-audit.md.\n\nКритерий: экран синхронизации показывает решения без модалок; в WebView после перезагрузки ничего не теряется; гейты m-экранов 0/0/0; интерактив offline→online по каждому сценарию.",
+      "label": "New Feature",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-10T20:20:11.946Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k1650",
+      "columnId": "c1",
+      "title": "Реплей 4б: отметки «куплено» и фактическое количество через слияние (tripStaging)",
+      "note": "Задача: tasks/offline-replay-impl.md (шаг 4б)\n\nКонтекст: шаги 1-4а закрыты (коммит b8dc8426). В composition-ветке реплей уже работает; для отметок и факта — прямое PUT.\n\nЧто сделать в src/offline/tripStaging.ts: при dirty используем mergeBought/mergeActual (база из syncBase), в чистой ветке rememberBase; queueBoughtFallback и enqueueActualQtyPut идут через тот же replay-поток, идемпотентность через новый Idempotency-Key; исходы и журнал — как в композиции (sent/merged/dropped/stuck с человеческими текстами).\n\nКритерий: 409 VERSION_CONFLICT на отметках → до 3 попыток → журнал; сервер удалил позицию → dropped; чужая отметка не откатывается; двойной реплей не даёт двойных PUT; тесты + гейт m-trip-checks 0/0/0; интерактив offline→online на отметке (обязателен, не «не применимо»).",
+      "label": "New Feature",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-10T20:20:11.946Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
       "id": "k1649",
-      "columnId": "c2",
+      "columnId": "c4",
       "priority": "high",
       "label": "New Feature",
       "title": "Реплей офлайн-правок: этапы 0–2 из offline-replay-impl.md (правка побеждает по своим ключам)",
       "note": "Задача: tasks/offline-replay-impl.md\n\nЦель: офлайн-правка побеждает по тем ключам, которые человек реально менял, и не откатывает чужие изменения в других ключах. Конфликт не становится диалогом — решение пишется в Журнал синхронизации.\n\nКарта файлов: src/offline/tripEditsOffline.ts (хранение правок), src/offline/tripEditStaging.ts (стейджинг), src/sync/SyncManager.ts (очередь, isConcurrentModification, refreshPending), src/sync/syncNotice.ts (уведомления), src/utils/checkUnits.ts (единицы), src/utils/checklist.ts (ingredientKeyOf), экран синхронизации — src/pages/*Sync* + tasks/offline-sync-ui.md.\n\nОграничения: полигон 37 только; походы 1/2 — чтение; бэкенд node scripts/backend.mjs; гейты node scripts/parity/full-diff.mjs --trip 50 для экранов с данными; не коммитить.",
       "createdAt": "2026-12-10T19:55:02.699Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cm1796934011946r",
+          "text": "ЗАКРЫТ СРЕЗ (коммит b8dc8426): шаги 1-4а. Сделано: (1) mergePolicy — ядро decide() по канону, mergeComposition/mergeBought/mergeActual/mergeMealPatch, таблица same() по типам строк, 18 тестов; (2) Dexie v5 щадящая (v1-v4 не переопределены) + syncBase (scope-адреса, rememberBase только при отсутствии строки, clearBaseIfDrained по своему scope, remapScope с earliest capturedAt), 11 тестов включая миграцию настоящей базы v4; (3) syncJournal — исходы sent/merged/dropped/stuck, лимит 50 удаляется при записи, строгий порядок, событие provision-sync-journal-changed, человеческие тексты, countStuckJournal по последнему решению на объект, SyncState-поля для экрана, 14 тестов; (4а) replay.ts — база→GET→слияние→PUT с новым Idempotency-Key, исходы sent/merged(+детали)/dropped(404, 409 EXCLUDED)/stuck(сеть,5xx,401/403), конфликт версии до 3 попыток, compositionDesired вынесен из UI ради разрыва цикла импортов, SyncManager-ветка composition через реплей + clearBaseIfDrained, 8 тестов (двойной реплей = 1 PUT, чужие ключи живы, 3 попытки → stuck). Проверено: 51/51 новых, npm test 206/1604, typecheck:all 0, eslint 0, build успешно, гейты m-trip-sostav/m-trip-checks по фикстуре 50 — 0/0/0, полигон «эталон: ДА». НЕ ВЫПОЛНЕНО: интерактив offline→online (у субагента нет браузера) — сценарий записан в задаче и в HANDOVER; шаг 4б (отметки/факт) и шаги 5-10 вынесены отдельными карточками.",
+          "createdAt": "2026-12-10T20:20:11.946Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-10T20:20:11.946Z"
     },
     {
       "id": "k1648",
