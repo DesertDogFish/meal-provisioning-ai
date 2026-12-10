@@ -47,6 +47,8 @@ const opt = (name, def) => {
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : def;
 };
 const flag = (name) => args.includes('--' + name);
+/** Переменные окружения, заданные СНАРУЖИ (до того как ниже мы их выставим сами). */
+const TRIP_ENV_GIVEN = Boolean(process.env.PARITY_TRIP_ID || process.env.PARITY_TRIP_NAME);
 const PIN_TRIP = opt('trip', process.env.PARITY_TRIP_ID || '');
 const PIN_NAME = opt('trip-name', process.env.PARITY_TRIP_NAME || 'AGENT TEST');
 if (PIN_NAME && !PIN_TRIP) process.env.PARITY_TRIP_NAME = PIN_NAME;
@@ -62,6 +64,23 @@ const readJson = (file, fallback) => {
 const MAP = readJson(MAP_FILE, null);
 if (!MAP) { console.error('Нет или битый файл карты: ' + path.relative(REPO, MAP_FILE)); process.exit(2); }
 const NOISE = readJson(NOISE_FILE, { screens: {} });
+
+/**
+ * k1688: фикстура «как в макете». `scripts/fixture-from-mock.mjs` пишет в карту
+ * `fixtureTrip = { name, id }`; экраны с `:id` (m-trip-menu, m-trip-sostav, …) по
+ * умолчанию идут по этой фикстуре, чтобы сравнивались одинаковые данные (§12
+ * skills/design-parity.md), а не первый поход списка/полигон. `--trip` и `--trip-name`
+ * (или переменные PARITY_TRIP_ID / PARITY_TRIP_NAME) перебивают прибивку.
+ * Прибитая фикстура удалена → гейт честно падает «нет похода», а не берёт другой поход.
+ */
+const FIXTURE = MAP.fixtureTrip && typeof MAP.fixtureTrip === 'object' ? MAP.fixtureTrip : null;
+const tripArgGiven = args.includes('--trip') || args.includes('--trip-name');
+if (FIXTURE?.name && !PIN_TRIP && !tripArgGiven && !TRIP_ENV_GIVEN) {
+  process.env.PARITY_TRIP_NAME = FIXTURE.name;
+  if (FIXTURE.id) process.env.PARITY_TRIP_ID = String(FIXTURE.id);
+  process.env.PARITY_TRIP_STRICT = '1';
+  console.log(`поход: фикстура «${FIXTURE.name}» (id ${FIXTURE.id || '?'}) — ${path.relative(REPO, MAP_FILE)} → fixtureTrip`);
+}
 
 /** Экраны прежней эвристики (режим `text` и экраны без карты). */
 const LEGACY_SCREENS = {
@@ -155,6 +174,11 @@ async function seedManualItem(page, tripId) {
       } catch { return null; }
     };
     const tripData = await get('/api/v1/trips/' + trip);
+    // k1688: у фикстуры «как в макете» ручные позиции уже в данных (их создаёт
+    // fixture-from-mock.mjs) — сид не нужен и не должен их трогать.
+    if (String(tripData?.name || '').startsWith('MOCK PARITY')) {
+      return { skipped: 'фикстура: ручные позиции уже в данных' };
+    }
     // Пишем только в полигон (AGENTS.md: походы владельца — только чтение).
     if (!String(tripData?.name || '').startsWith('AGENT TEST')) {
       return { error: 'поход не полигон («AGENT TEST …») — сид не создаю' };
@@ -330,14 +354,22 @@ async function runScreen(browser, slug, opts) {
       await page.waitForSelector('a[href*="/trips/"]', { timeout: 10000 }).catch(() => {});
       await page.waitForTimeout(800);
       const trip = await firstTripId(page);
-      if (!trip.id) return { slug, status: 'no-data', exit: 2, mode, width, view, message: 'нет похода (ни в DOM /trips, ни в API)' };
+      if (!trip.id) {
+        return {
+          slug, status: 'no-data', exit: 2, mode, width, view,
+          message: trip.via === 'name-miss'
+            ? 'нет фикстуры «MOCK PARITY …» — создайте: node scripts/fixture-from-mock.mjs'
+            : 'нет похода (ни в DOM /trips, ни в API)',
+        };
+      }
       route = route.replace(':id', trip.id);
       // k1687: данные готовим ДО перехода на экран — приложение читает
       // manual-items при загрузке, после загрузки POST был бы не виден.
       if (cfg.seedManualItems) {
         const seeded = await seedManualItem(page, trip.id);
         if (seeded.id) { seededItemId = seeded.id; seededTripId = trip.id; }
-        else console.error(`[seed] ${slug}: ручная позиция не создана — ${seeded.error}`);
+        else if (!seeded.skipped) console.error(`[seed] ${slug}: ручная позиция не создана — ${seeded.error}`);
+        else if (process.env.PARITY_VERBOSE === '1') console.log(`[seed] ${slug}: ${seeded.skipped}`);
       }
     }
     await page.goto(APP + route + (route.includes('?') ? '&' : '?') + 'v=' + Date.now(), { waitUntil: 'networkidle' });

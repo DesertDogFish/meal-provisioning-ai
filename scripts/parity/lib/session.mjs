@@ -176,6 +176,9 @@ export async function firstTripId(page) {
       }, wanted)
       .catch(() => null);
     if (byName) return { id: byName, via: 'name' };
+    // k1688: прибитая фикстура «как в макете» удалена/переименована — не подставляем
+    // другой поход молча (сравнили бы макет с чужими данными), а честно говорим «нет».
+    if (process.env.PARITY_TRIP_STRICT === '1') return { id: null, via: 'name-miss' };
   }
   const pinned = process.env.PARITY_TRIP_ID;
   if (pinned && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(pinned)) return { id: pinned, via: 'pinned' };

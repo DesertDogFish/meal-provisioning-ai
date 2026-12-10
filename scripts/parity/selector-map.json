@@ -6098,5 +6098,11 @@
       ],
       "optional": true
     }
-  ]
+  ],
+  "fixtureTrip": {
+    "name": "MOCK PARITY — Ладога 2026",
+    "id": "50",
+    "mock": "trip2.html",
+    "updated": "2026-12-10"
+  }
 }
