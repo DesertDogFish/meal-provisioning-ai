@@ -29,6 +29,17 @@ mvn -B -o test -DforkCount=0 -Dtest='ИмяКласса' -DfailIfNoSpecifiedTest
 - Несколько классов: `-Dtest='A,B,C'` (в песочнице суммарно ≤ 3 Spring-классов за прогон).
 - PowerShell: `$env:MAVEN_OPTS = '-Xmx400m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=64m -XX:EnableDynamicAgentLoading -Xshare:off -Dfile.encoding=UTF-8'`.
 
+## Backend: архитектурные правила (ArchUnit)
+```bash
+# из backend/, тем же окружением, что выше
+cmd.exe /c "mvn -B -o test -DforkCount=0 -Dtest=ArchitectureBoundariesTest -DfailIfNoSpecifiedTests=false"
+```
+- 12 правил, ~2 с, без Spring и Docker: 6 жёстких (слои, `@Transactional`, entity в контроллере)
+  должны давать **0 нарушений**; 6 «замороженных» (`FreezingArchRule`) падают только на новом коде.
+- Baseline — `backend/src/test/resources/archunit_store` (коммитится). Только уменьшается;
+  `-Darchunit.freeze.refreeze=true` — осознанный refreeze с ревью, а не способ протащить нарушение.
+- Правила и политика — ADR 18 в `ARCHITECTURE.md`; что писать в коде — `skills/coding-rules.md`.
+
 ## Между прогонами
 - С Docker чистить БД вручную не нужно: `SharedPostgres` держит один контейнер на JVM и
   останавливает его shutdown-хуком; базы создаются заново, Flyway-чексуммы не залипают.
@@ -52,7 +63,7 @@ LINE-доля в `target/site/jacoco/jacoco.csv` ($8=missed, $9=covered). Пор
 
 ## Frontend
 ```bash
-npm run lint                   # 0 errors; ratchet: warnings ≤ 489
+npm run lint                   # 0 errors; any / max-lines 500 / max-params 5 / import-x/no-cycle = error
 npm run typecheck:all          # app + e2e + node конфиги
 npm run typecheck:no-any       # явный any вне allowlist (CI-шаг)
 npm run test                   # vitest, весь сьют
@@ -62,11 +73,15 @@ npm run check:csp              # если трогал CSP/nginx/index.html/verc
 npm run check:coverage-include # если добавлял файлы в src/utils|api|components
 npm run test:contract          # если трогал API/mock (файлы *contract*)
 ```
+- Старый линт-долг заморожен в `eslint-suppressions.json` (70 файлов, 369 нарушений): новые
+  `any`/длинные файлы/лишние параметры/циклы валят `npm run lint`. Файл только уменьшается —
+  после исправления `npx eslint . --prune-suppressions`.
 
 ## Гейты перед завершением работы (что прогнать — по факту правок)
 | Тронул | Прогнать |
 |---|---|
 | backend java | per-class тесты затронутых классов + 1 интеграционный сосед |
+| новый класс / сервис / entity / repository | `ArchitectureBoundariesTest` (12/12, baseline не растёт) |
 | миграции | `SnapshotIsolationIntegrationTest`, `FlywayUpgradeIntegrationTest` + чистка БД/stale |
 | src/ фронтенд | lint + typecheck:all + vitest (затронутые файлы) + build |
 | API-контракт | contract-тесты (mock ↔ real) |
