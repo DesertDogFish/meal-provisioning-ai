@@ -1,0 +1,84 @@
+/// <reference types="vitest/globals" />
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+
+import { deriveTripView, type TripViewInput } from '../../utils/tripDerived';
+import { checklistRowKey } from '../../utils/checklist';
+import type { Trip, Recipe, Price } from '../../types/tripDetail';
+
+import TripChecksMobile from './TripChecksMobile';
+
+/**
+ * k1714 (11.12.2026): «после 409 EXCLUDED_FROM_SHOPPING видимое значение чека
+ * не откатывается». Поле строки uncontrolled: после отказа сервера оно обязано
+ * вернуться к серверному значению, а не показывать отклонённый ввод.
+ */
+
+const trip: Trip = {
+  id: 't1', userId: 'u1', name: 'Тестовый поход',
+  startDate: '2026-07-01', endDate: '2026-07-01', defaultPeople: 2,
+  days: [
+    { id: 'd1', tripId: 't1', dayDate: '2026-07-01', meals: [
+      { id: 'm1', tripDayId: 'd1', mealType: 'BREAKFAST', recipeId: 'r1', sortOrder: 1 },
+      { id: 'm2', tripDayId: 'd1', mealType: 'DINNER', recipeId: 'r2', sortOrder: 2 },
+    ] },
+  ],
+};
+
+const recipes: Recipe[] = [
+  { id: 'r1', name: 'Каша', mealType: 'BREAKFAST', baseServings: 2, ingredients: [
+    { ingredientId: 'i1', amount: 1, ingredient: { id: 'i1', name: 'Гречка', unit: 'KG' } },
+  ] },
+  { id: 'r2', name: 'Рагу', mealType: 'DINNER', baseServings: 2, ingredients: [
+    { ingredientId: 'i2', amount: 2, ingredient: { id: 'i2', name: 'Тушёнка', unit: 'PCS' } },
+    { ingredientId: 'i3', amount: 1, ingredient: { id: 'i3', name: 'Соль', unit: 'KG' } },
+  ] },
+];
+
+const prices: Price[] = [
+  { id: 'p1', ingredientId: 'i1', pricePerUnit: 100, currency: 'RUB', effectiveFrom: '2026-06-01' },
+  { id: 'p2', ingredientId: 'i2', pricePerUnit: 50, currency: 'RUB', effectiveFrom: '2026-06-01' },
+  { id: 'p3', ingredientId: 'i3', pricePerUnit: 30, currency: 'RUB', effectiveFrom: '2026-06-01' },
+];
+
+function viewInput(over: Partial<TripViewInput> = {}): TripViewInput {
+  return {
+    trip, recipes, tripRecipes: [],
+    recipesMap: new Map(recipes.map(r => [r.id, r])),
+    tripEdits: [], prices, manualItems: [], products: [],
+    draftOverrides: {}, shoppingExcluded: new Set<string>(),
+    checklistBought: new Set<string>(),
+    sortSpec: { field: 'ingredientName', dir: 'asc' },
+    ...over,
+  };
+}
+
+afterEach(cleanup);
+
+describe('TripChecksMobile — k1714: откат поля после 409', () => {
+  it('отклонённый сервером ввод не остаётся в поле и не попадает в «Итого по чекам»', async () => {
+    const view = deriveTripView(viewInput());
+    // закупка закрыта: все строки отмечены «куплено», поля ввода активны
+    const bought = new Set(view.visibleShopping.map(i =>
+      checklistRowKey({ ingredientId: String(i.ingredientId), needed: i.totalAmount })));
+    const onCommitActualTotal = vi.fn(async () => false);
+    render(
+      <TripChecksMobile view={view} boughtSet={bought}
+                         onCommitActualTotal={onCommitActualTotal} onStage={vi.fn()} />,
+    );
+
+    const input = screen.getByLabelText('Сумма: Гречка') as HTMLInputElement;
+    const serverValue = input.value; // прежнее серверное значение
+    fireEvent.input(input, { target: { value: '123' } });
+    // живой черновик виден до сохранения
+    expect(screen.getByTestId('checks-total').textContent).toMatch(/123/);
+
+    fireEvent.blur(input);
+    expect(onCommitActualTotal).toHaveBeenCalledWith(expect.objectContaining({ ingredientId: 'i1' }), 123);
+
+    // после 409 поле пересоздано с серверным значением, итог снова план
+    await waitFor(() =>
+      expect((screen.getByLabelText('Сумма: Гречка') as HTMLInputElement).value).toBe(serverValue));
+    expect(screen.getByTestId('checks-total').textContent).not.toMatch(/123/);
+  });
+});

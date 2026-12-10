@@ -15,11 +15,18 @@ import { buildCheckRows, groupCheckRows } from './ChecksModel';
 const grandToText = (v: number | null | undefined): string =>
   v != null && Number.isFinite(v) && v > 0 ? String(Math.round(v * 100) / 100).replace('.', ',') : '';
 
+/** Сумма строки чека в текст поля (без порога: 0 и сохранённое значение тоже видны). */
+const totalToText = (v: number | null | undefined): string =>
+  v != null ? String(Math.round(v * 100) / 100).replace('.', ',') : '';
+
+/** k1714: сервер отклонил сохранение чека (409) — поле и итог надо откатить. */
+type CommitResult = Promise<boolean | void> | boolean | void;
+
 /** k1181: чеки собраны из trip-web.html (renderChecks). */
 export interface TripChecksWebProps {
   view: TripView;
   boughtSet: ReadonlySet<string>;
-  onCommitActualTotal: (row: CheckRow, total: number | null) => Promise<void> | void;
+  onCommitActualTotal: (row: CheckRow, total: number | null) => CommitResult;
   /** k1679: сохранённая «общая сумма чека» (null — считаем по позициям). */
   grandTotal?: number | null;
   /** k1679: сохранить/снять общую сумму (null → DELETE на сервере). */
@@ -44,6 +51,9 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal
   const [enteredTotals, setEnteredTotals] = useState<Record<string, number>>({});
   // P2-3: Enter и следующий за ним blur — одно действие, а не два запроса.
   const sendGuard = useRef(createRepeatGuard()).current;
+  // k1714: поле чека uncontrolled (ввод свободный, без гонки с числом на каждый
+  // символ), поэтому после 409 его DOM-значение надо вернуть руками.
+  const rowInputs = useRef(new Map<string, HTMLInputElement>());
 
   // k1644 (ревью п.4): исключённые из закупки позиции в чеках не участвуют —
   // их не вводят, они не считаются в «вписано»/замке/итоге. Это поведение
@@ -83,7 +93,7 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal
   // общая сумма чека покрывает все позиции.
   const filled = useGrand ? all.length : totals.priced;
 
-  const commit = (row: CheckRow, raw: string) => {
+  const commit = async (row: CheckRow, raw: string) => {
     if (useGrand) return; // режим общей суммы: позиции readOnly (как в макете)
     const n = Number(raw.replace(',', '.'));
     const value = Number.isFinite(n) && n > 0 ? n : null;
@@ -97,7 +107,20 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal
       else delete next[String(row.ingredientId)];
       return next;
     });
-    void onCommitActualTotal(row, value);
+    // k1714: false = сервер отклонил чек (409 EXCLUDED_FROM_SHOPPING) и уже
+    // откатил свои данные. Локальную сумму убираем, итог пересчитывается из
+    // серверных строк, а поле возвращаем к серверному значению — иначе оно
+    // врало бы о сохранении до перезагрузки.
+    const kept = await onCommitActualTotal(row, value);
+    if (kept === false) {
+      setEnteredTotals((prev) => {
+        const next = { ...prev };
+        delete next[String(row.ingredientId)];
+        return next;
+      });
+      const el = rowInputs.current.get(String(row.ingredientId));
+      if (el) el.value = totalToText(row.actualCost);
+    }
   };
 
   /**
@@ -158,11 +181,16 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal
                   {r.enteredUnitPrice == null && <span className="num-approx">примерно</span>}
                   <span className={'num' + (r.enteredUnitPrice == null ? ' num--approx' : '')}>
                     <input inputMode="decimal" placeholder="0"
-                           defaultValue={(() => { const v = enteredTotals[String(r.ingredientId)] ?? r.actualCost; return v != null ? String(Math.round(v * 100) / 100).replace('.', ',') : ''; })()}
+                           ref={(el) => {
+                             const key = String(r.ingredientId);
+                             if (el) rowInputs.current.set(key, el);
+                             else rowInputs.current.delete(key);
+                           }}
+                           defaultValue={totalToText(enteredTotals[String(r.ingredientId)] ?? r.actualCost)}
                            readOnly={useGrand}
                            aria-label={`Сумма: ${r.ingredientName}`}
-                           onBlur={(e) => commit(r, e.target.value)}
-                           onKeyDown={(e) => { if (e.key === 'Enter') commit(r, (e.target as HTMLInputElement).value); }} />
+                           onBlur={(e) => void commit(r, e.target.value)}
+                           onKeyDown={(e) => { if (e.key === 'Enter') void commit(r, (e.target as HTMLInputElement).value); }} />
                     <span className="unit">₽</span>
                   </span>
                 </span>

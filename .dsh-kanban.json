@@ -39,6 +39,42 @@
   ],
   "cards": [
     {
+      "id": "k1714",
+      "columnId": "c2",
+      "title": "Откат поля и «Итого по чекам» при 409 EXCLUDED_FROM_SHOPPING (по ревью k1658)",
+      "note": "Задача: tasks/checks-excluded-positions.md (дополнение)\n\nНайдено ревью k1658: сервер отклоняет чек на исключённую позицию 409, данные не пишутся, тост с текстом есть, отметка «куплено» снимается, НО видимое значение не откатывается: сценарий «позицию исключили, пока страница открыта» → ввод 123 + Enter → в поле остаётся 123 на 390 и 1440, а на веб-«Чеках» ещё и «Итого по чекам 123 ₽» (план ≈ 168 ₽). После reload всё правильно. Причина: enteredTotals/defaultValue в TripChecksWeb.tsx и uncontrolled input в TripCheckRow.tsx:30 не сбрасываются при 409; useTripDetail.tsx:729-745 откатывает только saveActualPrice/clearedPrices.\n\nКритерий: после 409 поле ввода пустое (или прежнее значение), «Итого по чекам» = плану, без reload; тест проверяет DOM, а не состояние хука (существующий useTripDetail.excludedCheck.test.tsx этого не ловит); проверить 390 и 1440.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-10T21:58:33.522Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k1713",
+      "columnId": "c4",
+      "title": "Переиспользуемые пробы для ревью в scripts/review/ (harness, reload-persist, stage-transition)",
+      "note": "Задача: tasks/review-probes.md",
+      "label": null,
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-10T21:43:21.742Z",
+      "createdBy": "lead",
+      "comments": [
+        {
+          "id": "cmv3ey2fju",
+          "content": "ЗАКРЫТО (коммит b567b853): harness.mjs, reload-persist.mjs, stage-transition.mjs, README. Автор: 8/8 и 13/13 на 390 (mock и real), 13/13 на 1440. Оркестратор повторил stage-transition 390 → 13/13 PASS. Полигон «эталон: ДА».",
+          "source": "agent",
+          "createdAt": "2026-12-10T21:43:21.742Z",
+          "author": "lead"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-10T21:43:21.742Z"
+    },
+    {
       "id": "k1648",
       "columnId": "c4",
       "priority": "high",

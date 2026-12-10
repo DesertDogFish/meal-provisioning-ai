@@ -657,8 +657,13 @@ export function useTripDetail() {
    * единицу (Fix-3 п.5). Мутация живёт на странице: локальный стейдж (событие
    * перерисует ② без дублей) + серверный PUT price-overrides (best effort).
    * Fix-8 (п.6): факт не сбрасывается при изменении потребности — neededAt не пишем.
+   *
+   * k1714: возвращает false, когда сервер отклонил чек (409) и локальная запись
+   * откачена, — экран «Чеки» по этому сигналу сбрасывает поле и итог. true
+   * (или undefined у старых вызовов) = значение осталось: сохранено, в очереди
+   * офлайн или сохранять нечего.
    */
-  const commitCheckTotal = async (row: CheckRow, total: number | null) => {
+  const commitCheckTotal = async (row: CheckRow, total: number | null): Promise<boolean> => {
     if (total == null || Number.isNaN(total)) {
       saveActualPrice(tripKey, row.ingredientId, null);
       setDraftOverrides(loadActualPrices(tripKey));
@@ -675,7 +680,7 @@ export function useTripDetail() {
         return next;
       });
       const unit = unitFromTotal(total, row.totalAmount);
-      if (unit == null) return; // нулевое количество — вводить некуда
+      if (unit == null) return true; // нулевое количество — вводить некуда
       saveActualPrice(tripKey, row.ingredientId, { price: unit, total });
       // Пересобираем вью: без этого подтверждённая цена не меняла ни поле, ни итог.
       setDraftOverrides(loadActualPrices(tripKey));
@@ -705,7 +710,7 @@ export function useTripDetail() {
     );
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       await queuePrice();
-      return;
+      return true;
     }
     try {
       if (unit == null) {
@@ -713,12 +718,13 @@ export function useTripDetail() {
         // УДАЛЕНИЕМ оверрайда. PUT с `actualPrice:null` бэкенд отклоняет
         // (409/400), строка остаётся и после reload чек возвращался. DELETE 204.
         await deletePriceOverride(tripKey, row.ingredientId);
-        return;
+        return true;
       }
       await api.put(`/trips/${tripKey}/price-overrides/${row.ingredientId}`, {
         actualPrice: unit,
         comment: 'чек',
       });
+      return true;
     } catch (err) {
       // P0 10.12.2026: сервер может отклонить чек — позиция исключена из закупки
       // (409 EXCLUDED_FROM_SHOPPING), и он всё равно не считался бы. Показываем
@@ -741,11 +747,12 @@ export function useTripDetail() {
           setChecklistBought(next);
         }
         showError(e?.error?.detail || e?.detail || 'Чек не сохранён: позиция исключена из закупки');
-        return;
+        return false;
       }
       /* сеть/нет роута — локальный стейдж сохранён, правка уходит в очередь и
          отправится при связи (а не потеряется, как раньше) */
       await queuePrice();
+      return true;
     }
   };
 

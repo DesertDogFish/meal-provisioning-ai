@@ -1,5 +1,5 @@
 /// <reference types="vitest/globals" />
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 import { deriveTripView, type TripViewInput } from '../utils/tripDerived';
@@ -117,6 +117,28 @@ describe('TripChecksWeb — исключённые позиции (k1644 п.4)',
     fireEvent.blur(input);
     expect(onCommitActualTotal).toHaveBeenCalledTimes(2);
     expect(onCommitActualTotal).toHaveBeenLastCalledWith(expect.objectContaining({ ingredientId: 'i1' }), null);
+  });
+
+  it('k1714: 409 от сервера — поле чека и «Итого по чекам» откатываются к серверным данным', async () => {
+    const view = deriveTripView(viewInput());
+    // Сервер отклонил сохранение (409 EXCLUDED_FROM_SHOPPING) и уже откатил
+    // свои данные: компонент обязан вернуть и поле, и итог, а не показывать 123.
+    const onCommitActualTotal = vi.fn(async () => false);
+    render(<TripChecksWeb view={view} boughtSet={new Set()} onCommitActualTotal={onCommitActualTotal} />);
+    const input = screen.getByLabelText('Сумма: Гречка') as HTMLInputElement;
+    const serverValue = input.value; // прежнее (серверное) значение поля
+
+    fireEvent.change(input, { target: { value: '123' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    // оптимистично введённое видно сразу (это и было багом после 409)
+    expect(input.value).toBe('123');
+    expect(document.querySelector('.checks-sum')?.textContent).toMatch(/123/);
+
+    await waitFor(() => expect(input.value).toBe(serverValue));
+    // итог пересчитан из серверных данных: снова план (100+100+30), а не 123
+    expect(screen.getByText('План закупки')).toBeTruthy();
+    expect(document.querySelector('.checks-sum')?.textContent).toMatch(/230/);
+    expect(document.querySelector('.checks-sum')?.textContent).not.toMatch(/123/);
   });
 });
 

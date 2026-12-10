@@ -14,7 +14,11 @@ import TripCheckRow from './TripCheckRow';
 export interface TripChecksMobileProps {
   view: TripView;
   boughtSet: ReadonlySet<string>;
-  onCommitActualTotal: (row: CheckRow, total: number | null) => Promise<void> | void;
+  /**
+   * k1714: возвращает false, если сервер отклонил чек (409) и локальная запись
+   * откачена — тогда строка чека возвращается к серверному значению.
+   */
+  onCommitActualTotal: (row: CheckRow, total: number | null) => Promise<boolean | void> | boolean | void;
   /** k1679: сохранённая «общая сумма чека» (null — считаем по позициям). */
   grandTotal?: number | null;
   /** k1679: сохранить/снять общую сумму (null → DELETE на сервере). */
@@ -57,6 +61,9 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
   }, [grandTotal]);
   // Живые значения полей (обновляют итог/подсказки до сохранения на сервере).
   const [drafts, setDrafts] = useState<Record<string, number | null>>({});
+  // k1714: поле строки uncontrolled; после 409 его надо пересоздать, чтобы оно
+  // показало серверное значение, а не отклонённый ввод.
+  const [resetTokens, setResetTokens] = useState<Record<string, number>>({});
   // P2-3: Enter и следующий blur — одно действие (один PUT/DELETE), не два.
   const sendGuard = useRef(createRepeatGuard()).current;
   const { confirm, dialog } = useConfirm();
@@ -123,7 +130,7 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
     setDrafts(prev => ({ ...prev, [keyOf(row)]: Number.isFinite(n) && n > 0 ? roundMoney(n) : null }));
   };
   /** Сохранение суммы по позиции (blur / Enter) — как commitCheckTotal в проде. */
-  const onCommit = (row: CheckRow, raw: string) => {
+  const onCommit = async (row: CheckRow, raw: string) => {
     if (useGrand) return;
     const n = Number(raw.replace(',', '.'));
     const val = Number.isFinite(n) && n > 0 ? n : null;
@@ -134,7 +141,11 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
       delete next[keyOf(row)];
       return next;
     });
-    void onCommitActualTotal(row, val);
+    // k1714: 409 (позиция исключена) → серверное значение возвращается и в поле.
+    const kept = await onCommitActualTotal(row, val);
+    if (kept === false) {
+      setResetTokens(prev => ({ ...prev, [keyOf(row)]: (prev[keyOf(row)] ?? 0) + 1 }));
+    }
   };
 
   /** mock: клик в поле позиции в режиме общей суммы → диалог «Вернуться к позициям?» */
@@ -248,7 +259,8 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
             <div key={g.category}>
               <div className="grp-h"><span>{g.category}</span><span className="manual-cnt">{g.items.length}</span></div>
               {g.items.map(r => (
-                <TripCheckRow key={r.ingredientId} row={r} locked={locked} grandMode={useGrand}
+                <TripCheckRow key={`${r.ingredientId}-${resetTokens[r.ingredientId] ?? 0}`}
+                              row={r} locked={locked} grandMode={useGrand}
                               value={totalText(valueOf(r))}
                               onDraft={onDraft} onCommit={onCommit} onFocusRow={(row) => void onRowFocus(row)} />
               ))}

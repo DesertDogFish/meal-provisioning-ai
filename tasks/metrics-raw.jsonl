@@ -116,3 +116,11 @@
 {"kind":"stage","ts":"2026-12-10T21:41:35.332Z","agent":"coder-review-probes","name":"tests","sec":180,"note":""}
 {"kind":"stage","ts":"2026-12-10T21:41:35.372Z","agent":"coder-review-probes","name":"interactive","sec":600,"note":""}
 {"kind":"stage","ts":"2026-12-10T21:41:35.407Z","agent":"coder-review-probes","name":"report","sec":120,"note":""}
+{"kind":"stage","ts":"2026-12-10T22:05:05.183Z","agent":"coder-rollback","name":"bootstrap","sec":60,"note":"backend status, playwright/chromium, dev server"}
+{"kind":"stage","ts":"2026-12-10T22:05:05.225Z","agent":"coder-rollback","name":"study","sec":180,"note":"task file, skills, TripChecksWeb/useTripDetail/ChecksModel"}
+{"kind":"stage","ts":"2026-12-10T22:05:05.262Z","agent":"coder-rollback","name":"data","sec":110,"note":"repro 409 on polygon 37 (proxy :3000→:8080)"}
+{"kind":"stage","ts":"2026-12-10T22:13:29.441Z","agent":"coder-rollback","name":"implement","sec":190,"note":"commitCheckTotal → boolean; TripChecksWeb/TripChecksMobile rollback"}
+{"kind":"stage","ts":"2026-12-10T22:13:29.479Z","agent":"coder-rollback","name":"tests","sec":170,"note":"red→green DOM tests, full vitest 1618, typecheck:all, eslint"}
+{"kind":"stage","ts":"2026-12-10T22:13:29.511Z","agent":"coder-rollback","name":"gates","sec":60,"note":"full-diff m-trip-checks 0/0/0"}
+{"kind":"stage","ts":"2026-12-10T22:13:29.549Z","agent":"coder-rollback","name":"interactive","sec":160,"note":"1440/390 repro + rollback check, save/delete regression, polygon reset"}
+{"kind":"stage","ts":"2026-12-10T22:14:32.497Z","agent":"coder-rollback","name":"report","sec":120,"note":"tasks/checks-excluded-positions.md: раздел «Откат при 409»"}
