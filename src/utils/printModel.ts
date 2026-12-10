@@ -55,6 +55,8 @@ export interface PrintModel {
   checklist: TripView['checklist'];
   days: PrintDayRow[];
   kpi: PrintKpi;
+  /** k1679: задана общая сумма чека — дневного факта нет, KPI-факт = общая сумма. */
+  hasGrandTotal: boolean;
 }
 
 /** Минимальная форма похода, нужная маппингу (люди по дням). */
@@ -81,8 +83,12 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
   // По дням: план — dayPlanFacts; факт дня — по ВВЕДЁННЫМ чекам позиций этого
   // дня (та же база, что у KPI). Пока чеков нет вовсе — плановая оценка (колонка
   // «Факт» тогда не печатается). Иначе «Итого» (100 ₽) спорило с суммой дней (393 ₽).
+  // k1679: если задана ОБЩАЯ сумма чека, по дням факта нет (она не раскладывается
+  // на позиции) — дневные строки печатают только план, а KPI-факт берётся из
+  // moneyTotals (общая сумма). Иначе — как раньше: факт дня по введённым чекам.
   const facts = dayPlanFacts(view);
   const anyFact = view.moneyTotals.priced > 0;
+  const hasGrandTotal = view.checksGrandTotal != null;
   const enteredByDay = new Map(view.dayShopping.map(day => [
     day.dayDate,
     day.items
@@ -96,7 +102,7 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
       ?? (trip.days ?? []).find(d => d.dayDate === f.dayDate)?.peopleOverride
       ?? trip.defaultPeople,
     planned: f.plannedCost,
-    actual: anyFact ? (enteredByDay.get(f.dayDate) ?? 0) : f.actualCost,
+    actual: hasGrandTotal || !anyFact ? f.actualCost : (enteredByDay.get(f.dayDate) ?? 0),
   }));
 
   // KPI: план — из строк чека (инвариант checkTotals); факт — из ЕДИНОЙ суммы
@@ -118,5 +124,5 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
     approx: view.moneyTotals.approx,
   };
 
-  return { menu: view.menuByDays, shopping, checklist: view.checklist, days, kpi };
+  return { menu: view.menuByDays, shopping, checklist: view.checklist, days, kpi, hasGrandTotal };
 }

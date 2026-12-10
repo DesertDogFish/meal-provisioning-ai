@@ -275,8 +275,7 @@
   /* main с overflow:auto превращался в скролл-контейнер, и sticky шапка
      не прилипала к окну. Теперь это снято системно для всех мобильных
      экранов — mobile-scroller.css (P1, 10.12.2026). */
-  /* В макете нет полосы KPI под заголовком и отдельного арт-слоя в шапке. */
-  body:has([data-trip-shell="mobile"]) .trip-strip,
+  /* В макете нет отдельного арт-слоя в шапке (полоса KPI удалена — k1677). */
   body:has([data-trip-shell="mobile"]) .trip-header-glass__art {
     display: none !important;
   }

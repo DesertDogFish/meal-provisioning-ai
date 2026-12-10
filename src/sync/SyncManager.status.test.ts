@@ -226,3 +226,69 @@ describe('SyncManager — статусы ответа и «пустая очер
     });
   });
 });
+
+/**
+ * k1651 (P1): 409 бывает двух видов. Конкурентная правка — элемент ждёт и
+ * поднимает диалог «данные изменились»; НЕприменимая правка (например, чек по
+ * исключённой позиции) повтору не подлежит — снимаем с очереди и объясняем.
+ */
+describe('SyncManager — 409: версия vs неприменимая правка (k1651)', () => {
+  let manager: SyncManager;
+
+  beforeEach(async () => {
+    await db.syncQueue.clear();
+    vi.clearAllMocks();
+    net.online = true;
+    vi.mocked(api.put).mockResolvedValue({} as never);
+    manager = new SyncManager();
+  });
+
+  async function enqueueGrand() {
+    await syncQueue.enqueue({
+      entityType: 'checksGrand', entityId: '37', action: 'update', payload: { amount: 5000 },
+    });
+  }
+
+  it('409 EXCLUDED_FROM_SHOPPING — запись снимается с очереди, причина уходит тостом', async () => {
+    const { subscribeSyncDropped } = await import('./syncNotice');
+    const messages: string[] = [];
+    const unsub = subscribeSyncDropped((m) => messages.push(m));
+    vi.mocked(api.put).mockRejectedValue(
+      httpError(409, 'EXCLUDED_FROM_SHOPPING: позиция «Арахис» исключена из закупки'),
+    );
+    await enqueueGrand();
+
+    const result = await manager.forceSync();
+    unsub();
+
+    expect(await syncQueue.getAll()).toHaveLength(0);
+    expect(result.dropped).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(messages.join(' ')).toContain('исключена из закупки');
+  });
+
+  it('409 CONCURRENT_MODIFICATION — запись остаётся ждать, тоста о снятии нет', async () => {
+    const { subscribeSyncDropped } = await import('./syncNotice');
+    const messages: string[] = [];
+    const unsub = subscribeSyncDropped((m) => messages.push(m));
+    vi.mocked(api.put).mockRejectedValue(
+      httpError(409, 'CONCURRENT_MODIFICATION: Данные изменились, пока вы их редактировали'),
+    );
+    await enqueueGrand();
+
+    await manager.forceSync();
+    unsub();
+
+    const left = await syncQueue.getAll();
+    expect(left).toHaveLength(1);
+    expect(left[0].lastError).toContain('409');
+    expect(messages).toHaveLength(0);
+  });
+
+  it('счётчик «ожидает» не считает checklist («взято» пишется своим каналом)', async () => {
+    await syncQueue.enqueue({ entityType: 'checklist', entityId: '37', action: 'update', payload: { items: [] } });
+    await enqueueProduct('7');
+    expect(await manager.refreshPending()).toBe(1);
+    expect(manager.getState().pending).toBe(1);
+  });
+});

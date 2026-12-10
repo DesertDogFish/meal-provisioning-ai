@@ -9,7 +9,7 @@
  * k757: карта маршрутов вынесена в `syncRoutes.ts`, пометка состава — в
  * `syncCompositionMark.ts`; публичный API модуля сохранён реэкспортом.
  */
-import { notifyConcurrentModification } from '../api/conflictSignal';
+import { isConcurrentModification, notifyConcurrentModification } from '../api/conflictSignal';
 import { errorStatus } from '../utils/apiError';
 
 import { networkMonitor } from './NetworkMonitor';
@@ -18,6 +18,7 @@ import { getSyncSettings, subscribeSyncSettings } from './syncSettings';
 import { compositionSyncRoute } from './compositionOffline';
 import { resolveSyncRoute } from './syncRoutes';
 import { isCompositionTripMark } from './syncCompositionMark';
+import { notifySyncDropped } from './syncNotice';
 
 export { COMPOSITION_OFFLINE_MEAL, compositionOfflineEntityId } from './syncCompositionMark';
 export { isSyncableEntityType, resolveSyncRoute, syncPathFor } from './syncRoutes';
@@ -138,8 +139,13 @@ export class SyncManager {
   async refreshPending(): Promise<number> {
     try {
       const items = await syncQueue.getAll();
-      this.patch({ pending: items.length });
-      return items.length;
+      // k1651 (P2): «взято» (checklist) имеет СВОЙ канал записи (прямой PUT +
+      // досылка по online + dirty-флаг), его копия в общей очереди — страховка.
+      // В счётчике «изменений» его не считаем, иначе одно действие показывалось
+      // как два («4 изменения» при 3 правках после reload).
+      const userEdits = items.filter((i) => i.entityType !== 'checklist');
+      this.patch({ pending: userEdits.length });
+      return userEdits.length;
     } catch {
       return this.state.pending;
     }
@@ -211,13 +217,15 @@ export class SyncManager {
             pendingMarks.set(item.entityId.split('/')[0] ?? '', item.id);
             continue;
           }
-          if (item.entityType === 'composition') {
-            // PUT composition — полный ЖЕЛАЕМЫЙ состав, а не инкремент: если в
-            // очереди есть БОЛЕЕ ПОЗДНЯЯ правка того же приёма, этот снимок
-            // только откатил бы её — выкидываем.
+          if (item.entityType === 'composition' || item.entityType === 'shopping'
+            || item.entityType === 'checksGrand') {
+            // PUT composition / shopping-exclusions / checks-grand — полное
+            // ЖЕЛАЕМОЕ состояние, а не инкремент: если в очереди есть БОЛЕЕ
+            // ПОЗДНЯЯ правка той же сущности, этот снимок только откатил бы её —
+            // выкидываем (offline-trip-edits: исключения и общая сумма чека).
             const index = items.indexOf(item);
             const newer = index >= 0 && items.some((o, idx) => idx > index
-              && o.entityType === 'composition' && o.entityId === item.entityId);
+              && o.entityType === item.entityType && o.entityId === item.entityId);
             if (newer) {
               await syncQueue.remove(item.id);
               continue;
@@ -271,7 +279,24 @@ export class SyncManager {
             const tripId = item.entityId.split('/')[0] ?? '';
             failedComposition.set(tripId, (failedComposition.get(tripId) ?? 0) + 1);
           }
-          if (status === 409) notifyConcurrentModification();
+          // 409 бывает двух видов: конфликт версии (нужна перезагрузка/повтор) и
+          // «правка не применима» (например, EXCLUDED_FROM_SHOPPING). Второй
+          // повторять бессмысленно — снимаем задачу и объясняем причину.
+          if (status === 409 && isConcurrentModification(err)) notifyConcurrentModification();
+          if (status === 409 && !isConcurrentModification(err)) {
+            const detail = String(
+              (err as { detail?: unknown; error?: { detail?: unknown } })?.detail
+              ?? (err as { error?: { detail?: unknown } })?.error?.detail
+              ?? '',
+            );
+            const message = /EXCLUDED_FROM_SHOPPING/i.test(detail)
+              ? 'Позиция исключена из закупки — правка снята с очереди'
+              : 'Сервер отклонил правку (409) — она снята с очереди, локальные данные сохранены';
+            await syncQueue.remove(item.id);
+            dropped++;
+            notifySyncDropped(message);
+            continue;
+          }
           if (isGoneError(status, item.action)) {
             // 404 на delete — объект уже удалён, цель достигнута: задача уходит,
             // но это не «снято с учёта» (снимать нечего) и не успешная отправка.

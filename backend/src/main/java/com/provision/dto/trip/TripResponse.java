@@ -21,6 +21,11 @@ public record TripResponse(
      * Контракт mock↔real: поле присутствует во всех ответах TripResponse.
      */
     Boolean shoppingApproved,
+    /**
+     * k1679: «общая сумма чека» (₽) — главнее построчных чеков; null = считаем
+     * по позициям. Поле присутствует во всех ответах TripResponse.
+     */
+    java.math.BigDecimal checksGrandTotal,
     LocalDateTime createdAt,
     List<TripDayResponse> days,
     /**

@@ -26,6 +26,11 @@ export interface ReadinessFacts {
    * (backend TripResponse.menuApproved / mock-паритет). done.menu = это поле.
    */
   menuApproved?: boolean;
+  /**
+   * k1679: сохранённая «общая сумма чека» (₽). Если задана, этап ④ «Чеки»
+   * закрыт целиком (это полноценный факт, а не детализация по позициям).
+   */
+  checksGrandTotal?: number | null;
 }
 
 export type StepState = 'done' | 'partial' | 'none';
@@ -55,8 +60,13 @@ export function tripReadiness(f: ReadinessFacts): TripReadiness {
     : f.boughtCount > 0 ? 'partial'
     : 'none';
   const checksTotal = f.checksTotal ?? f.checklistTotal;
+  // k1679: сохранённая «общая сумма чека» — полноценный факт: этап ④ закрыт,
+  // даже если построчных чеков нет (иначе зелёный этап не загорался после
+  // ввода общей суммы — жалоба владельца 10.12.2026).
+  const grandChecks = f.checksGrandTotal != null && f.checksGrandTotal > 0;
   const checks: StepState =
-    f.factCount === 0 ? 'none'
+    grandChecks ? 'done'
+    : f.factCount === 0 ? 'none'
     : checksTotal > 0 && f.factCount >= checksTotal ? 'done'
     : 'partial';
   return {
@@ -123,7 +133,8 @@ export function workflowProgress(r: TripReadiness, f: ReadinessFacts): ProgressS
     { id: 'menu', fill: r.menu === 'done' ? 1 : r.menu === 'partial' ? 0.5 : 0 },
     { id: 'shopping', fill: f.checklistTotal > 0 ? 1 : 0 },
     { id: 'store', fill: f.checklistTotal === 0 ? 0 : Math.min(1, f.boughtCount / f.checklistTotal) },
-    { id: 'checks', fill: checksTotal === 0 ? 0 : Math.min(1, f.factCount / checksTotal) },
+    // k1679: общая сумма чека = все чеки введены (иначе полоса не доходила до 100 %).
+    { id: 'checks', fill: r.checks === 'done' ? 1 : checksTotal === 0 ? 0 : Math.min(1, f.factCount / checksTotal) },
     { id: 'ready', fill: r.ready ? 1 : 0 },
   ];
 }

@@ -42,10 +42,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
      верхние углы острые. Флаг вешаем на <html>: CSS ниже живёт в mobile-shell.css. */
   useEffect(() => {
     const root = document.documentElement;
-    // Верхний фейд должен начинаться ПОД текущим липким стеком (шапка + полоса +
+    // Верхний фейд должен начинаться ПОД текущим липким стеком (шапка +
     // липкий поиск), иначе он прячется за непрозрачной плашкой. Считаем нижнюю
     // кромку самого нижнего «залипшего» элемента и пишем в --sticky-fade-top.
-    const STICKY_SELECTOR = '.page-hero, .trip-head-row, .trip-strip, .checklist-sticky, .sticky, .filters-row';
+    // (Полоса .trip-strip удалена вместе с TripSummaryPanel — k1677.)
+    const STICKY_SELECTOR = '.page-hero, .trip-head-row, .checklist-sticky, .sticky, .filters-row';
     let lastEdge = -1;
     const updateStickyEdge = () => {
       let bottom = 0;

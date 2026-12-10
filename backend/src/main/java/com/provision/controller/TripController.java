@@ -19,6 +19,7 @@ public class TripController {
     private final TripService tripService;
     private final com.provision.service.RecipeService recipeService;
     private final com.provision.service.MealCompositionService mealCompositionService;
+    private final com.provision.service.TripAmountOverrideService tripAmountOverrideService;
 
     /**
      * Список походов. {@code withProgress=false} — не считать прогресс карточек
@@ -77,6 +78,51 @@ public class TripController {
     @PostMapping("/{id}/shopping-approval")
     public TripResponse toggleShoppingApproval(@PathVariable Long id, @AuthenticationPrincipal User user) {
         return tripService.toggleShoppingApproval(id, user.getId());
+    }
+
+    /**
+     * k1681: «правка количества» в ② — оверрайд рассчитанного количества продукта
+     * в закупке. GET — все правки похода, PUT/DELETE — одна позиция (owner-only).
+     */
+    @GetMapping("/{id}/amount-overrides")
+    public List<TripAmountOverrideResponse> getAmountOverrides(
+            @PathVariable Long id, @AuthenticationPrincipal User user) {
+        return tripAmountOverrideService.getOverrides(id, user.getId());
+    }
+
+    @PutMapping("/{id}/amount-overrides/{ingredientId}")
+    public TripAmountOverrideResponse setAmountOverride(
+            @PathVariable Long id,
+            @PathVariable Long ingredientId,
+            @Valid @RequestBody TripAmountOverrideRequest request,
+            @AuthenticationPrincipal User user) {
+        return tripAmountOverrideService.setOverride(id, ingredientId, request, user.getId());
+    }
+
+    @DeleteMapping("/{id}/amount-overrides/{ingredientId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clearAmountOverride(
+            @PathVariable Long id,
+            @PathVariable Long ingredientId,
+            @AuthenticationPrincipal User user) {
+        tripAmountOverrideService.deleteOverride(id, ingredientId, user.getId());
+    }
+
+    /** k1679: «общая сумма чека» (₽) — главнее построчных чеков; 204 без тела. */
+    @PutMapping("/{id}/checks-grand")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setChecksGrandTotal(
+            @PathVariable Long id,
+            @Valid @RequestBody ChecksGrandTotalRequest request,
+            @AuthenticationPrincipal User user) {
+        tripService.setChecksGrandTotal(id, request.amount(), user.getId());
+    }
+
+    /** k1679: снять общую сумму чека — снова считаем по позициям; 204. */
+    @DeleteMapping("/{id}/checks-grand")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clearChecksGrandTotal(@PathVariable Long id, @AuthenticationPrincipal User user) {
+        tripService.clearChecksGrandTotal(id, user.getId());
     }
 
     @DeleteMapping("/{id}")

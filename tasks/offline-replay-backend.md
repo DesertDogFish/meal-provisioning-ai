@@ -1,6 +1,14 @@
 # Задача: бэкенд-контракт досылки (версии, If-Match, per-item ops)
 
-Status: IN_PROGRESS
+> **Бэкенд-часть реализована** (коммит `2db2785c` «backend: If-Match, 412 and per-item composition ops (offline replay steps 2-7)»):
+> `If-Match` + `VersionConflictException` → 412 на `PUT composition`, `ChecklistBoughtController`,
+> `ChecklistActualQtyController`; per-item операции состава (`PATCH /trips/{id}/meals/{mealId}/composition`).
+> Остаток — клиент: `offline-replay-impl.md` (GET→merge→PUT до этапа 3, затем переход на per-item ops).
+> Локально dev-бэкенд на :8080 был на старом билде (GET без `version`, PUT с неверным If-Match → 400) —
+> для живой проверки нужен перезапуск с текущим кодом.
+
+
+Status: DONE (бэкенд-часть; остаток — клиентский реплей в offline-replay-impl.md)
 Created: 2026-12-09
 Closed:
 Связано: [offline-sync-autosolve.md](offline-sync-autosolve.md) — этап 3 и причины;

@@ -20,3 +20,16 @@ export async function updatePriceOverride(tripId: string | number, ingredientId:
 export async function deletePriceOverride(tripId: string | number, ingredientId: string | number): Promise<void> {
   await api.del(`/trips/${tripId}/price-overrides/${ingredientId}`);
 }
+
+/**
+ * k1679: «общая сумма чека» — сохранённый факт похода (главнее построчных
+ * чеков). PUT отдаёт 204; null не отправляем — для очистки есть DELETE.
+ */
+export async function setChecksGrandTotal(tripId: string | number, amount: number): Promise<void> {
+  await api.put(`/trips/${tripId}/checks-grand`, { amount });
+}
+
+/** k1679: снять общую сумму чека — расчёт снова по позициям (DELETE 204). */
+export async function deleteChecksGrandTotal(tripId: string | number): Promise<void> {
+  await api.del(`/trips/${tripId}/checks-grand`);
+}

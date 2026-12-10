@@ -88,11 +88,8 @@
     flex-shrink: 0;
   }
 
-  /* Высоту шапки пишет ResizeObserver в TripActions; липкость полосы
-     оставляем ровно на ней, другие sticky-правила не трогаем. */
-  [data-trip-shell="mobile"] .trip-strip.trip-strip {
-    top: var(--trip-head-h, 72px);
-  }
+  /* Высоту шапки пишет ResizeObserver в TripActions; другие sticky-правила
+     не трогаем. (Полоса .trip-strip удалена — k1677.) */
 
   /* Док — брат обёртки шапки, поэтому скоуп через :has на странице похода.
      Размеры и z-index остаются из trip-mobile-a.css. */

@@ -114,15 +114,21 @@ export function buildTripProgress(trip: Trip): MockTripProgress | null {
     });
     const meals = (trip.days ?? []).reduce((a: number, d) => a + (d.meals?.length ?? 0), 0);
     const checklistTotal = view.checklistRowIds.length;
-    const facts = view.factCount;
+    // k1679: сохранённая общая сумма чека главнее построчных — как backend
+    // TripProgressService: факт = все чеки, сумма = общая сумма.
+    const grand = (trip as { checksGrandTotal?: number | null }).checksGrandTotal ?? null;
+    const hasGrand = grand != null && Number.isFinite(grand) && grand > 0;
+    const facts = hasGrand ? checklistTotal : view.factCount;
     return {
       stage: facts > 0 ? 'checks' : checklistTotal > 0 ? 'shopping' : 'menu',
       meals,
       checklistTotal,
       facts,
       factsTotal: view.factsTotal,
-      totalCost: view.tripSummary.totalCost,
-      costPerPerson: view.tripSummary.costPerDefaultPerson,
+      totalCost: hasGrand ? grand : view.tripSummary.totalCost,
+      costPerPerson: hasGrand
+        ? grand / Math.max(1, view.realPeople)
+        : view.tripSummary.costPerDefaultPerson,
     };
   } catch (e) {
     // best effort: карточка без строки этапа лучше, чем упавший список (паритет backend)

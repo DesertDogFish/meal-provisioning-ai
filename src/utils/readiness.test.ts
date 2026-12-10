@@ -165,3 +165,37 @@ describe('workflowProgress — готовый поход = 100 %, а не 82 % (
     expect(workflowProgressFill(workflowProgress(tripReadiness(f), f))).toBe(0);
   });
 });
+
+/**
+ * k1679 (10.12.2026): «в мобильном Итоге этап Чеки не зелёный» — общая сумма
+ * чека не видна готовности. Теперь сохранённая общая сумма = этап ④ закрыт
+ * (полноценный факт, а не детализация по позициям).
+ */
+describe('k1679: общая сумма чека закрывает этап ④', () => {
+  it('grand задан, построчных чеков нет → checks done, ready (если закупка закрыта)', () => {
+    const r = tripReadiness({
+      mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 0, checksTotal: 2,
+      menuApproved: true, checksGrandTotal: 5000,
+    });
+    expect(r.checks).toBe('done');
+    expect(r.ready).toBe(true);
+  });
+
+  it('grand нет и фактов нет → checks none (прежнее поведение)', () => {
+    const r = tripReadiness({
+      mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 0, checksTotal: 2, menuApproved: true,
+    });
+    expect(r.checks).toBe('none');
+  });
+
+  it('grand в полосе прогресса: сегмент ④ = 1, полоса 100 % у закрытого похода', () => {
+    const f = {
+      mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 0, checksTotal: 2,
+      menuApproved: true, checksGrandTotal: 5000,
+    };
+    const r = tripReadiness(f);
+    const segs = workflowProgress(r, f);
+    expect(segs.find(s => s.id === 'checks')?.fill).toBe(1);
+    expect(workflowProgressFill(segs)).toBe(1);
+  });
+});

@@ -159,3 +159,43 @@ describe('money — формат макета', () => {
     expect(money(1234, true)).toBe('≈ 1\u00A0234\u00A0₽');
   });
 });
+
+/**
+ * k1679 (10.12.2026): «ввёл общую сумму чека — в „Итоге“ план, словно не вводил».
+ * Общая сумма — сохранённый факт похода и ГЛАВНЕЕ построчных чеков: они остаются
+ * детализацией и НЕ прибавляются к ней.
+ */
+describe('k1679: общая сумма чека главнее построчных', () => {
+  it('grand 5000 → moneyTotals.total 5000, approx=false, все позиции «с фактом»', () => {
+    const withGrand: Trip = { ...trip, checksGrandTotal: 5000 };
+    const view = deriveTripView(viewInput({ trip: withGrand }));
+    expect(view.moneyTotals).toEqual({
+      total: 5000,
+      approx: false,
+      priced: view.includedShoppingFinal.length,
+      unpriced: 0,
+    });
+  });
+
+  it('perHead = 5000 / людей, а не план на человека', () => {
+    const withGrand: Trip = { ...trip, checksGrandTotal: 5000 };
+    const view = deriveTripView(viewInput({ trip: withGrand }));
+    const model = buildItogModel(withGrand, view);
+    expect(model.total).toBe(5000);
+    expect(model.perHead).toBe(Math.round(5000 / model.people));
+    expect(model.approx).toBe(false);
+  });
+
+  it('построчные чеки НЕ прибавляются к общей сумме (она главнее)', () => {
+    const withGrand: Trip = { ...trip, checksGrandTotal: 5000 };
+    // введён чек по позиции i1 на 350 ₽ — сумма всё равно 5000, не 5350
+    const view = deriveTripView(viewInput({
+      trip: withGrand,
+      draftOverrides: { i1: { price: 350, total: 350 } },
+    }));
+    expect(view.moneyTotals.total).toBe(5000);
+    expect(itogTotals(view, 5000).total).toBe(5000);
+    // и в обратную сторону: без grand сумма считается по позициям
+    expect(itogTotalsFromItems(view.includedShoppingFinal, null).total).toBe(350);
+  });
+});

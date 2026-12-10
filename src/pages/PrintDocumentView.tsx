@@ -12,7 +12,7 @@ import type { useTripPrintPage } from './useTripPrintPage';
 type Vm = ReturnType<typeof useTripPrintPage>;
 
 export default function PrintDocumentView({ vm }: { vm: Vm }) {
-  const { menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual, id, included, anyFact, allFact, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE } = vm;
+  const { menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual, id, included, anyFact, allFact, anyFactKpi, anyFactDays, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE } = vm;
   const trip = vm.trip!;
   // k1644 (ревью, п.5): «≈» ставит общая `money(v, approx)` — тот же формат,
   // что на «Итоге»/«Чеках»; своей approxMoney больше нет.
@@ -213,13 +213,13 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
                   <td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{formatRub(kpi.totalPlanned)}</span></td>
                 </tr>
               )}
-              {anyFact && (
+              {anyFactKpi && (
                 <tr>
                   <td>Факт (по введённым чекам)</td>
                   <td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{formatRub(kpi.totalActual)}</span></td>
                 </tr>
               )}
-              {anyFact && !allFact && (
+              {anyFactKpi && !allFact && (
                 <tr>
                   <td>Расхождение</td>
                   <td style={{ textAlign: 'right', fontWeight: 700, color: kpi.totalActual > kpi.totalPlanned ? '#C24E12' : '#0F7A6E' }}>
@@ -227,7 +227,7 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
                   </td>
                 </tr>
               )}
-              {!anyFact && !allFact && (
+              {!anyFactKpi && !allFact && (
                 <tr><td>Итого (план)</td><td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{money(kpi.totalPlanned, kpi.approx)}</span></td></tr>
               )}
               <tr><td>На одного человека (<span className="keep-num">{realPeopleLabel}</span> чел.)</td><td style={{ textAlign: 'right', fontWeight: 800 }}><span className="keep-num">{money(kpi.perPerson, kpi.approx)}</span></td></tr>
@@ -247,7 +247,7 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
                 <th>День</th>
                 <th style={{ textAlign: 'right' }}>Людей</th>
                 {!allFact && <th style={{ textAlign: 'right' }}>План ₽</th>}
-                {anyFact && <th style={{ textAlign: 'right' }}>Факт ₽</th>}
+                {anyFactDays && <th style={{ textAlign: 'right' }}>Факт ₽</th>}
                 <th style={{ textAlign: 'right' }}>На человека в день</th>
               </tr>
             </thead>
@@ -257,8 +257,8 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
                   <td><span className="keep-pair"><span>{fmtDate(d.dayDate, { weekday: 'short', day: 'numeric', month: 'short' })}</span></span></td>
                   <td style={{ textAlign: 'right' }}><span className="keep-num">{d.people}</span></td>
                   {!allFact && <td style={{ textAlign: 'right' }}><span className="keep-num">{formatRub(d.planned)}</span></td>}
-                  {anyFact && <td style={{ textAlign: 'right' }}><span className="keep-num">{formatRub(d.actual)}</span></td>}
-                  <td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{formatRub((anyFact ? d.actual : d.planned) / Math.max(1, d.people))}</span></td>
+                  {anyFactDays && <td style={{ textAlign: 'right' }}><span className="keep-num">{formatRub(d.actual)}</span></td>}
+                  <td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{formatRub((anyFactDays ? d.actual : d.planned) / Math.max(1, d.people))}</span></td>
                 </tr>
               ))}
               <tr style={{ borderTop: '2px solid #d8dee3' }}>

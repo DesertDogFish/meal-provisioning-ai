@@ -18,9 +18,11 @@ import { api, getRecipes, getTripRecipes } from '../api/client';
 import { getManualItems, type TripManualItem } from '../api/tripManualItems';
 import { getTripEdits, type TripIngredientEdit } from '../api/tripEdits';
 import { getServerExclusions } from '../api/shoppingExclusions';
+import { getAmountOverrides } from '../api/amountOverrides';
 import type { Trip, Recipe, Price } from '../types/tripDetail';
 import type { Ingredient } from '../types';
 import { cacheTripDetail, readCachedTripDetail } from '../offline/tripDetailCache';
+import { hydrateAmountOverrides, hydrateChecksGrand } from '../offline/tripEditStaging';
 
 import { loadActualPrices, loadExcluded, loadBought, refreshBoughtFromServer, withSoftTimeout, BOUGHT_SYNC_SOFT_TIMEOUT_MS, type ActualPriceDraft } from './tripStaging';
 import { categoryName } from './format';
@@ -42,6 +44,8 @@ export interface TripBundle {
   products: Ingredient[];
   /** серверные факт-цены (чек, введённый в другой сессии) — фолбэк стейджа */
   serverOverrides: Record<string, ActualPriceDraft>;
+  /** k1681: серверные правки количества («нужно») — оверрайды закупки */
+  amountOverrides?: Record<string, number>;
   /** k332: бандл поднят из локального кэша (сервер не ответил) — UI не показывает
    * ошибку. undefined — данные свежие с сервера. */
   fromCache?: boolean;
@@ -82,7 +86,7 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
   }
   // k332: опциональные запросы — тоже по таймауту (withSoftTimeout гасит и
   // ошибку, и повисание → пусто/дефолт, как раньше делал .catch).
-  const [recipes, prices, tripRecipes, tripEdits, manualItems, productsData, serverOvs, shoppingSummary] = await Promise.all([
+  const [recipes, prices, tripRecipes, tripEdits, manualItems, productsData, serverOvs, shoppingSummary, amountOvs] = await Promise.all([
     withSoftTimeout(getRecipes(), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? [] as Recipe[]),
     // V20: цены КОНКРЕТНОГО похода (trip-scoped копии продуктов)
     withSoftTimeout(api.get<Price[]>(`/trips/${tripId}/prices`), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? [] as Price[]),
@@ -107,6 +111,8 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
       api.get<{ estimated?: boolean; estimatedTotal?: number }>(`/trips/${tripId}/summary/shopping`),
       TRIP_LOAD_TIMEOUT_MS,
     ).then(v => v ?? null),
+    // k1681: правки количества — best effort, без них экран работает по расчёту.
+    withSoftTimeout(getAmountOverrides(String(tripId)), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? []),
   ]);
 
   const prodList: Ingredient[] = Array.isArray(productsData)
@@ -149,11 +155,16 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
   const serverOverrides: Record<string, ActualPriceDraft> = Object.fromEntries(
     (serverOvs || []).map(o => [String(o.ingredientId), { price: o.actualPrice, total: 0 } as ActualPriceDraft]),
   );
+  const amountOverrides: Record<string, number> = Object.fromEntries(
+    (amountOvs || [])
+      .filter(o => o && o.ingredientId != null && Number.isFinite(Number(o.amount)))
+      .map(o => [String(o.ingredientId), Number(o.amount)]),
+  );
 
   const shoppingEstimate = shoppingSummary && shoppingSummary.estimated === true
     ? { estimated: true, estimatedTotal: Number(shoppingSummary.estimatedTotal ?? 0) }
     : undefined;
-  const bundle: TripBundle = { trip, recipes, tripRecipes, prices, tripEdits, manualItems, products, serverOverrides, shoppingEstimate };
+  const bundle: TripBundle = { trip, recipes, tripRecipes, prices, tripEdits, manualItems, products, serverOverrides, amountOverrides, shoppingEstimate };
   // k332: последний успешный бандл — фолбэк для офлайна (никогда не бросает).
   cacheTripDetail(String(tripId), bundle);
   return bundle;
@@ -190,6 +201,10 @@ export async function bundleToViewInput(
   }
   // Факт-цены: локальные черновики поверх серверных оверрайдов (единый источник ②/④/отчёт).
   const draftOverrides = { ...b.serverOverrides, ...loadActualPrices(key) };
+  // k1681/offline-trip-edits: правки количества и общая сумма чека — серверные
+  // значения + ещё не досланные локальные (очередь), одна точка правды для ②③④⑤.
+  const amounts = await hydrateAmountOverrides(key, b.amountOverrides ?? {});
+  const grand = await hydrateChecksGrand(key, b.trip.checksGrandTotal ?? null);
   return {
     trip: b.trip,
     recipes: b.recipes,
@@ -204,6 +219,8 @@ export async function bundleToViewInput(
     checklistBought: loadBought(key),
     sortSpec: { field: 'ingredientName', dir: 'asc' },
     shoppingEstimate: b.shoppingEstimate,
+    amountOverrides: amounts.values,
+    checksGrandTotal: grand.pending ? grand.value : undefined,
   };
 }
 

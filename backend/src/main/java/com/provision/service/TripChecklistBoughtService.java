@@ -126,15 +126,24 @@ public class TripChecklistBoughtService {
         }
         boughtRepository.saveAll(fresh);
 
-        // Step 2/5: версия набора = trip.version. Инкрементимmanaged-сущность:
-        // Hibernate запишет UPDATE ... WHERE version = old, поэтому физическая гонка
-        // по-прежнему ловится как OptimisticLockingFailureException → 409.
-        trip.setVersion(trip.getVersion() == null ? 1L : trip.getVersion() + 1);
+        // k1651 (P1): версию набора поднимаем МАССОВЫМ UPDATE только колонки
+        // version — не трогаем остальные поля похода. Раньше инкремент шёл через
+        // managed-сущность: Hibernate писал всю строку, затирая параллельно
+        // сохранённую сумму чека (и давая 409 на другом канале).
+        Long currentVersion = trip.getVersion() == null ? 0L : trip.getVersion();
+        int bumped = expectedVersion != null
+                ? tripRepository.bumpVersionExpected(tripId, currentVersion)
+                : tripRepository.bumpVersion(tripId);
+        if (bumped == 0) {
+            throw new com.provision.exception.ConflictException(
+                    "CONCURRENT_MODIFICATION: данные похода изменились, повторите правку");
+        }
+        Long newVersion = currentVersion + 1;
 
         List<TripChecklistBought> saved = boughtRepository.findByTripId(tripId);
         log.info("Checklist bought replaced: tripId={}, userId={}, itemsAccepted={}, itemsSaved={}",
                 tripId, userId, body.items().size(), saved.size());
-        return toItems(saved, trip.getVersion());
+        return toItems(saved, newVersion);
     }
 
     private List<ChecklistBoughtDtos.Item> toItems(List<TripChecklistBought> rows, Long version) {

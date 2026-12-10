@@ -18,6 +18,7 @@
  * этап живёт в URL (?stage=);
  * на мобильном навигация — нижний таб-бар + степпер (`StageTabBar`).
  */
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import PageLoader from '../components/PageLoader';
@@ -28,20 +29,21 @@ import type { StageId } from '../components/StageTabBar';
 import { useIsMobile } from '../components/FilterSheet';
 import { Button } from '../components/Button';
 import { useToast } from '../components/ToastProvider';
-import { itogTotals, money } from '../utils/itogModel';
+import { money } from '../utils/itogModel';
+import { subscribeSyncDropped } from '../sync/syncNotice';
 
 import { useTripDetail } from './useTripDetail';
 import TripDetailBody from './trip/TripDetailBody';
 import TripDetailModals from './trip/TripDetailModals';
 
 export default function TripDetailPage() {
-  const { showSuccess, showInfo } = useToast();
+  const { showSuccess, showInfo, showError } = useToast();
   // trip-web.html:434 — копируем текст итога и показываем тост.
-  // Сумма — та же, что на экране «Итог» (`itogTotals`: введённые чеки, иначе
-  // примерная оценка); формат — общая `money()` из `utils/itogModel`, без
-  // локальной копии формулы «≈ + formatRub» (ревью P2-4).
+  // Сумма — та же, что на экране «Итог»: `view.moneyTotals` уже учитывает
+  // офлайн-правки (включая ещё не отправленную общую сумму чека). Раньше здесь
+  // брался серверный `trip.checksGrandTotal`, и офлайн-сумма в шаринг не попадала.
   const shareTripSummary = async () => {
-    const totals = view ? itogTotals(view) : null;
+    const totals = view ? view.moneyTotals : null;
     const sumText = totals ? money(totals.total, totals.approx) : '—';
     const text = `${trip?.name ?? ''}\n${trip?.startDate ?? ''} — ${trip?.endDate ?? ''}\n${sumText}`;
     try {
@@ -61,6 +63,10 @@ export default function TripDetailPage() {
   const d = useTripDetail();
   const isMobile = useIsMobile();
   const { trip, loading, error, activeTab, setActiveTab, view } = d;
+
+  // k1651: правка снята с очереди сервером (например, позиция исключена из
+  // закупки) — объясняем причину тостом, а не оставляем «вечную ошибку».
+  useEffect(() => subscribeSyncDropped((message) => showError(message)), [showError]);
   // k1132: поиск по составу закупки (этап «Состав»)
 
   if (loading) {

@@ -73,7 +73,10 @@ export interface SyncQueueItem {
    * action при этом — `update`: перед этим бэкенд применяет ещё не досланные
    * правки других приёмов того же похода.
    */
-  entityType: 'product' | 'recipe' | 'trip' | 'meal' | 'shopping' | 'checklist' | 'composition' | 'manual';
+  entityType: 'product' | 'recipe' | 'trip' | 'meal' | 'shopping' | 'checklist' | 'composition' | 'manual'
+    // offline-trip-edits (k1681/k1679/k1644): правки экранов похода идут той же
+    // очередью — количества, чеки по позициям, общая сумма чека.
+    | 'amountOverride' | 'priceOverride' | 'checksGrand';
   entityId: string;
   action: 'create' | 'update' | 'delete';
   payload: Record<string, unknown>;

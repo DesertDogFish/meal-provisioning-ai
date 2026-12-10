@@ -102,7 +102,16 @@ export interface MoneyItem {
  * фолбэчатся в план и выдать план за факт нельзя (ревью 10.12.2026: на
  * состоянии «1 чек из 7» «Итог» показывал 664 ₽ вместо 350 ₽).
  */
-export function checkMoneyTotals(rows: readonly MoneyRow[], drafts?: Readonly<Record<string, number | null>>): ItogTotals {
+export function checkMoneyTotals(
+  rows: readonly MoneyRow[],
+  drafts?: Readonly<Record<string, number | null>>,
+  grandTotal?: number | null,
+): ItogTotals {
+  // k1679: «общая сумма чека» ГЛАВНЕЕ построчных — если она задана, итог = она,
+  // а чеки по позициям остаются детализацией (НЕ прибавляются к ней).
+  if (grandTotal != null && Number.isFinite(grandTotal) && grandTotal > 0) {
+    return { total: roundMoney(grandTotal) ?? grandTotal, approx: false, priced: rows.length, unpriced: 0 };
+  }
   let entered = 0;
   let priced = 0;
   let plan = 0;
@@ -126,13 +135,13 @@ export function checkMoneyTotals(rows: readonly MoneyRow[], drafts?: Readonly<Re
  * `itogTotals`, но без зависимости от целой view-модели: её зовёт `deriveTripView`
  * и кладёт результат в `view.moneyTotals` для полосы сводки и печати.
  */
-export function itogTotalsFromItems(items: readonly MoneyItem[]): ItogTotals {
+export function itogTotalsFromItems(items: readonly MoneyItem[], grandTotal?: number | null): ItogTotals {
   return checkMoneyTotals(items.map(i => ({
     ingredientId: i.ingredientId,
     totalAmount: i.totalAmount,
     enteredUnitPrice: i.actualUnitPrice ?? null,
     plannedCost: i.estimatedCost ?? 0,
-  })));
+  })), undefined, grandTotal);
 }
 
 /** Минимум от view, нужный сумме (структурно подходит `TripView`). */
@@ -145,8 +154,8 @@ export interface ItogTotalsSource {
  * (`enteredCheckTotal`), план выдаётся за факт только когда чеков нет вовсе
  * (тогда `approx = true`). Реализация — общая `checkMoneyTotals`.
  */
-export function itogTotals(view: ItogTotalsSource): ItogTotals {
-  return itogTotalsFromItems(view.includedShoppingFinal);
+export function itogTotals(view: ItogTotalsSource, grandTotal?: number | null): ItogTotals {
+  return itogTotalsFromItems(view.includedShoppingFinal, grandTotal);
 }
 
 /** Модель экрана: данные из общего view, подписи — из макета. */
@@ -154,7 +163,7 @@ export function buildItogModel(trip: Trip, view: TripView): ItogModel {
   const people = Math.max(1, Math.round(view.realPeople));
   const days = trip.days?.length ?? 0;
   const meals = view.menuByDays.reduce((a, d) => a + d.meals.length, 0);
-  const totals = itogTotals(view);
+  const totals = itogTotals(view, trip.checksGrandTotal ?? null);
   return {
     people,
     days,

@@ -40,6 +40,8 @@ export type TripsPart1Result =
   | Trip
   | MockManualItem[]
   | MockManualItem
+  | Array<{ ingredientId: string; amount: number }>
+  | { ingredientId: string; amount: number }
   | CompositionSubstitutionDto
   | { tripId: string; mealCount: number; kcalTotal: number; weightGrams: number; plannedCost: number }
   | null
@@ -91,6 +93,8 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
     day.peopleOverride = raw == null || String(raw) === '' ? undefined : Number(raw);
     // B2: пересчёт порций по дню снимает утверждение меню (как в бэкенде).
     trip.menuApproved = false;
+    // k1681: изменение состава/меню снимает и утверждение закупки
+    trip.shoppingApproved = false;
     return day;
   }
 
@@ -130,6 +134,8 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
       day.meals.push(meal);
       // B2: мутация состава меню снимает утверждение меню.
       trip.menuApproved = false;
+    // k1681: изменение состава/меню снимает и утверждение закупки
+    trip.shoppingApproved = false;
       return meal; // mock трактует отсутствие status как успешный ответ (200)
     }
     if (method === 'GET') {
@@ -154,6 +160,8 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
     if (body?.mealType != null) meal.mealType = body.mealType;
     // B2: мутация приёма снимает утверждение меню.
     trip.menuApproved = false;
+    // k1681: изменение состава/меню снимает и утверждение закупки
+    trip.shoppingApproved = false;
     return meal;
   }
 
@@ -207,6 +215,8 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
     day.meals!.splice(idx, 1);
     // B2: мутация состава меню снимает утверждение меню.
     trip.menuApproved = false;
+    // k1681: изменение состава/меню снимает и утверждение закупки
+    trip.shoppingApproved = false;
     return null;
   }
   
@@ -230,9 +240,18 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
     const datesChanged =
       (body?.startDate != null && body.startDate !== trip.startDate) ||
       (body?.endDate != null && body.endDate !== trip.endDate);
+    // k1681 (мок-паритет): смена дат или числа людей по умолчанию меняет состав
+    // меню/закупки — как в TripService.updateTrip, снимаем оба утверждения.
+    // Переименование и заметки флаги НЕ снимают.
+    const peopleChanged = body?.defaultPeople != null
+      && (Number(body.defaultPeople) || trip.defaultPeople) !== trip.defaultPeople;
     if (body?.name != null) trip.name = String(body.name);
     if (body?.notes !== undefined) trip.notes = body.notes == null ? undefined : String(body.notes);
     if (body?.defaultPeople != null) trip.defaultPeople = Number(body.defaultPeople) || trip.defaultPeople;
+    if (datesChanged || peopleChanged) {
+      trip.menuApproved = false;
+      trip.shoppingApproved = false;
+    }
     if (datesChanged) {
       trip.startDate = String(body.startDate ?? trip.startDate);
       trip.endDate = String(body.endDate ?? trip.endDate);
@@ -316,6 +335,8 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
     list.push(created);
     // B2: добавление продукта к дню/походу снимает утверждение меню.
     trip.menuApproved = false;
+    // k1681: изменение состава/меню снимает и утверждение закупки
+    trip.shoppingApproved = false;
     return created;
   }
 
@@ -330,9 +351,70 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
       throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Manual item ${parts[3]} not found` });
     }
     list.splice(idx, 1);
-    // B2: удаление продукта из дня/похода снимает утверждение меню.
+    // B2: удаление продукта из дня/похода снимает утверждение меню;
+    // k1681: и утверждение закупки (состав закупки изменился).
     const trip = findOwnTrip(tripId);
-    if (trip) trip.menuApproved = false;
+    if (trip) {
+      trip.menuApproved = false;
+      trip.shoppingApproved = false;
+    }
+    return null;
+  }
+
+  // k1681: «правка количества» в ② — паритет с GET/PUT/DELETE
+  // /api/v1/trips/{id}/amount-overrides[/{ingredientId}]. Храним на объекте
+  // похода (как бэкенд в trip_amount_overrides): сброс — DELETE строки.
+  if (parts.length === 3 && parts[2] === 'amount-overrides' && method === 'GET') {
+    const trip = findOwnTrip(parts[1]);
+    if (!trip) {
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${parts[1]} not found` });
+    }
+    const map = (trip as { amountOverrides?: Record<string, number> }).amountOverrides ?? {};
+    return Object.entries(map).map(([ingredientId, amount]) => ({ ingredientId, amount }));
+  }
+  if (parts.length === 4 && parts[2] === 'amount-overrides' && (method === 'PUT' || method === 'DELETE')) {
+    const trip = findOwnTrip(parts[1]);
+    if (!trip) {
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${parts[1]} not found` });
+    }
+    const target = trip as { amountOverrides?: Record<string, number> };
+    const ingredientId = String(parts[3]);
+    if (method === 'DELETE') {
+      const existed = target.amountOverrides?.[ingredientId] != null;
+      if (target.amountOverrides) delete target.amountOverrides[ingredientId];
+      // k1681: возврат к расчётному количеству меняет закупку — снимаем утверждение.
+      if (existed && trip) trip.shoppingApproved = false;
+      return null;
+    }
+    const amount = Number((body as { amount?: unknown } | null)?.amount);
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw mockError({ status: 400, title: 'Bad Request', message: 'Bad Request', detail: 'amount must be >= 0' });
+    }
+    const changed = target.amountOverrides?.[ingredientId] !== amount;
+    target.amountOverrides = { ...(target.amountOverrides ?? {}), [ingredientId]: amount };
+    // k1681: правка количества меняет закупку — утверждение снимается.
+    if (changed && trip) trip.shoppingApproved = false;
+    return { ingredientId, amount };
+  }
+
+  // k1679: «общая сумма чека» — паритет с PUT/DELETE /api/v1/trips/{id}/checks-grand.
+  // Храним на объекте похода (как бэкенд в trips.checks_grand_total): GET похода
+  // отдаёт поле, ui считает moneyTotals/readiness от него. PUT — 204 (null),
+  // DELETE — 204 (null), не-владелец — 404.
+  if (parts.length === 3 && parts[2] === 'checks-grand' && (method === 'PUT' || method === 'DELETE')) {
+    const trip = findOwnTrip(parts[1]);
+    if (!trip) {
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${parts[1]} not found` });
+    }
+    if (method === 'DELETE') {
+      (trip as { checksGrandTotal?: number | null }).checksGrandTotal = null;
+      return null;
+    }
+    const amount = Number((body as { amount?: unknown } | null)?.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw mockError({ status: 400, title: 'Bad Request', message: 'Bad Request', detail: 'amount must be > 0' });
+    }
+    (trip as { checksGrandTotal?: number | null }).checksGrandTotal = amount;
     return null;
   }
 

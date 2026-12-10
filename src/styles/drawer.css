@@ -34,7 +34,7 @@
     padding-top: calc(var(--sp-3) + var(--pv-inset-top, env(safe-area-inset-top, 0px)));
     padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
     /* Скролл-контейнер на телефоне — документ, а не main: иначе sticky
-       (trip-strip, .checklist-sticky) липнет к непроворачиваемому боксу main
+       (.checklist-sticky, шапка) липнет к непроворачиваемому боксу main
        и уезжает за экран. overflow-x: clip не создаёт scroll-контейнер,
        но страхует от горизонтального скролла документа. */
     /* ВАЖНО: overflow-x: clip при overflow-y: visible вычисляется как auto —

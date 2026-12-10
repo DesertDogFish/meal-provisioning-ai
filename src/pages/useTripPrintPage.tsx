@@ -72,6 +72,8 @@ export function useTripPrintPage() {
   const [actualQty, setActualQty] = useState<Record<string, ChecklistActual>>({});
   const [manualByDay, setManualByDay] = useState<Record<string, TripManualItem[]>>({});
   const [tripManual, setTripManual] = useState<TripManualItem[]>([]);
+  // k1679: общая сумма чека — KPI-факт печатается, дневного факта нет.
+  const [hasGrandTotal, setHasGrandTotal] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,6 +111,7 @@ export function useTripPrintPage() {
         setChecklist(model.checklist);
         setDays(model.days);
         setKpi(model.kpi);
+        setHasGrandTotal(model.hasGrandTotal);
         setBoughtCount(bought.size);
         setBoughtKeys(bought);
         setActualQty(actualQtyData);
@@ -137,6 +140,10 @@ export function useTripPrintPage() {
   // allFact — все позиции с чеком: плановые колонки не показываем вовсе.
   const anyFact = included.some(r => r.hasFact);
   const allFact = included.length > 0 && included.every(r => r.hasFact);
+  // k1679: с общей суммой чека построчного факта нет — дневные колонки «Факт»
+  // не печатаем, но KPI-факт (общая сумма) показываем.
+  const anyFactKpi = anyFact || hasGrandTotal;
+  const anyFactDays = anyFact && !hasGrandTotal;
   const realPeopleLabel = Number.isInteger(kpi.realPeople) ? String(kpi.realPeople) : kpi.realPeople.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
   // Fix-7 (п.27): ОДИНАКОВЫЕ ширины колонок во всех категорийных таблицах
   // закупки (Фрукты/Супы/… не «пляшут» друг относительно друга)
@@ -152,6 +159,6 @@ export function useTripPrintPage() {
 
   return {
     loading, error, trip, menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual,
-    id, navigate, included, anyFact, allFact, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE,
+    id, navigate, included, anyFact, allFact, anyFactKpi, anyFactDays, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE,
   };
 }

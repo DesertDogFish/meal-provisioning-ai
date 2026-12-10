@@ -3,6 +3,7 @@ package com.provision.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
@@ -57,6 +58,15 @@ public class Trip {
      */
     @Column(name = "shopping_approved_at")
     private LocalDateTime shoppingApprovedAt;
+
+    /**
+     * k1679 (10.12.2026): «общая сумма чека» (₽) — сохранённый факт похода.
+     * Если задана, она ГЛАВНЕЕ построчных price-overrides (те остаются
+     * детализацией и не суммируются с ней); null = режима общей суммы нет.
+     * PUT/DELETE /api/v1/trips/{id}/checks-grand, owner-only.
+     */
+    @Column(name = "checks_grand_total", precision = 14, scale = 2)
+    private BigDecimal checksGrandTotal;
 
     @OneToMany(mappedBy = "trip", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("dayDate ASC")

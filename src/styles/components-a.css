@@ -204,9 +204,9 @@
 }
 
 /* transparency-п.2 (решение владельца 31.10 — «кликабельные чипы»): статусы
-   готовности убраны из десктоп-.seg (класс .seg-badge удалён) — готовность
-   этапов изображается ровно один раз: кликабельные чипы readiness-цепочки
-   (TripSummaryPanel, testid stage-chip-*), они же переключают этап. */
+   готовности убраны из десктоп-.seg (класс .seg-badge удалён).
+   k1677 (10.12.2026): KPI-панель с чипами удалена — её статусы дублировали
+   этап ⑤ «Итог»; здесь остаётся только объяснение, почему .seg-badge нет. */
 
 /* k743: .subtabs — тот же язык, что .seg (web-app .subtabs). */
 .subtabs {
@@ -352,3 +352,35 @@ input[type=number]::-webkit-outer-spin-button {
   align-items: center;
   justify-content: center;
 }
+
+/* offline-trip-edits: баннер состояния офлайн-правок похода (TripSyncBanner).
+   Показывается только когда есть что сообщить: нет сети / идёт отправка /
+   остались неотправленные. Тона — мягкие, без блокирующих модалок. */
+.trip-sync-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text-1);
+}
+.trip-sync-banner__text { flex: 1 1 auto; min-width: 0; }
+.trip-sync-banner__retry {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+.trip-sync-banner__retry:hover:not(:disabled) { background: var(--bg-3); }
+.trip-sync-banner__retry:disabled { color: var(--text-3); cursor: default; }
+.trip-sync-banner--offline { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 10%, var(--bg-2)); }
+.trip-sync-banner--error { border-color: var(--danger, #c24e12); background: color-mix(in srgb, var(--danger, #c24e12) 8%, var(--bg-2)); }

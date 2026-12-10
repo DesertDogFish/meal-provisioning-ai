@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { TripView } from '../../utils/tripDerived';
 import { checklistRowKey } from '../../utils/checklist';
@@ -15,9 +15,17 @@ export interface TripChecksMobileProps {
   view: TripView;
   boughtSet: ReadonlySet<string>;
   onCommitActualTotal: (row: CheckRow, total: number | null) => Promise<void> | void;
+  /** k1679: сохранённая «общая сумма чека» (null — считаем по позициям). */
+  grandTotal?: number | null;
+  /** k1679: сохранить/снять общую сумму (null → DELETE на сервере). */
+  onCommitGrand?: (amount: number | null) => Promise<void> | void;
   /** «К магазину» из замка закупки (mock #lock-to-shop → setStage("shop")) */
   onStage: (s: 'store') => void;
 }
+
+/** Сумма в текст поля: «5 000» без float-хвостов, запятая как в макете. */
+const grandToText = (v: number | null | undefined): string =>
+  v != null && Number.isFinite(v) && v > 0 ? String(Math.round(v * 100) / 100).replace('.', ',') : '';
 
 /** Сумма строки для поля чека (без ₽): «350» / «1 234,5». */
 const totalText = (v: number | null) => (v == null ? '' : String(v).replace('.', ','));
@@ -33,13 +41,20 @@ const totalText = (v: number | null) => (v == null ? '' : String(v).replace('.',
  * режим «общая сумма чека» с подтверждениями, тексты подсказок и итог (≈ пока
  * цены примерные, «нет данных» когда считать нечего).
  */
-export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal, onStage }: TripChecksMobileProps) {
+export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal, grandTotal, onCommitGrand, onStage }: TripChecksMobileProps) {
   const [query, setQuery] = useState('');
-  // Режим «общая сумма чека» — как S.grand/S.priceMode в макете. В проде это
-  // состояние экрана (серверного поля нет; как в TripChecksWeb), на этап ⑤ не уходит.
-  const [grand, setGrand] = useState('');
-  const [priceMode, setPriceMode] = useState<'items' | 'grand'>('items');
+  // Режим «общая сумма чека» — как S.grand/S.priceMode в макете. k1679: сумма
+  // теперь СОХРАНЯЕТСЯ в походе (checksGrandTotal), поле инициализируется ею.
+  const [grand, setGrand] = useState(() => grandToText(grandTotal));
+  const [priceMode, setPriceMode] = useState<'items' | 'grand'>(
+    grandToText(grandTotal) ? 'grand' : 'items',
+  );
   const [grandHidden, setGrandHidden] = useState(false);
+  // Серверное значение изменилось (reload/очистка) — поле догоняет.
+  useEffect(() => {
+    setGrand(grandToText(grandTotal));
+    setPriceMode(grandToText(grandTotal) ? 'grand' : 'items');
+  }, [grandTotal]);
   // Живые значения полей (обновляют итог/подсказки до сохранения на сервере).
   const [drafts, setDrafts] = useState<Record<string, number | null>>({});
   // P2-3: Enter и следующий blur — одно действие (один PUT/DELETE), не два.
@@ -72,14 +87,14 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
     if (d !== undefined) return d;
     return enteredCheckTotal(r.enteredUnitPrice, r.totalAmount);
   };
-  const pricedCount = all.filter(r => (valueOf(r) ?? 0) > 0).length;
-  // Сумма и признак «примерно» — ЕДИНАЯ функция `checkMoneyTotals` (она же на
-  // «Итоге» и веб-«Чеках»): введённые чеки → точная сумма, иначе план + «≈».
-  const totals = checkMoneyTotals(all, drafts);
-
   const grandNum = Number(grand.replace(',', '.'));
   const grandValue = Number.isFinite(grandNum) && grandNum > 0 ? grandNum : 0;
   const useGrand = priceMode === 'grand' && grandValue > 0;
+  // Сумма и признак «примерно» — ЕДИНАЯ функция `checkMoneyTotals` (она же на
+  // «Итоге» и веб-«Чеках»): введённые чеки → точная сумма, иначе план + «≈».
+  // k1679: сохранённая общая сумма главнее построчных (они не прибавляются).
+  const totals = checkMoneyTotals(all, drafts, useGrand ? grandValue : null);
+  const pricedCount = all.filter(r => (valueOf(r) ?? 0) > 0).length;
   const approx = !useGrand && pricedCount === 0 && all.length > 0;
   const total = useGrand ? grandValue : totals.total;
   const totalLabel = approx || useGrand || pricedCount > 0 ? money(total, approx) : 'нет данных';
@@ -136,15 +151,21 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
     setPriceMode('items');
     setGrand('');
     setDrafts(prev => { const next = { ...prev }; delete next[keyOf(row)]; return next; });
+    // k1679: вернулись к позициям — общая сумма снимается и на сервере.
+    void onCommitGrand?.(null);
   };
 
   /** mock: change на #checks-grand — пусто → по позициям, иначе grand (с подтверждением). */
   const onGrandChange = async (raw: string) => {
     const v = Number(raw.replace(',', '.'));
     const val = Number.isFinite(v) && v > 0 ? v : 0;
+    // Enter → blur присылают одно значение: второй запрос не нужен
+    if (sendGuard.isRepeat('__grand__', String(val))) return;
     if (!val) {
       setGrand('');
       setPriceMode('items');
+      // k1679: пусто = снять общую сумму (DELETE), снова считаем по позициям.
+      void onCommitGrand?.(null);
       return;
     }
     if (pricedCount > 0 && priceMode !== 'grand') {
@@ -162,13 +183,13 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
     }
     setPriceMode('grand');
     setGrand(String(val));
+    // k1679: сохраняем общую сумму в походе (главнее построчных чеков).
+    void onCommitGrand?.(val);
   };
 
-  /** mock: крестик #total-entry-close — свернуть блок общей суммы. */
+  /** mock: крестик #total-entry-close — свернуть блок общей суммы (значение остаётся). */
   const closeTotalEntry = () => {
     setGrandHidden(true);
-    setGrand('');
-    if (priceMode === 'grand') setPriceMode('items');
   };
 
   return (

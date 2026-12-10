@@ -31,8 +31,11 @@ export interface TripSostavMobileProps {
   excluded: Set<string>;
   manualItems: TripManualItem[];
   onToggle: (id: string) => void;
-  /** фактический вес/объём (сохраняется как в «Магазине») */
+  /** k1681: правка количества в ② — оверрайд «нужно» (PUT/DELETE + очередь). */
   onQtyCommit?: (ingredientId: string, value: { amount: number; unit: string }) => void;
+  /** k1681: id позиций с ручным количеством (показываем «Сбросить к расчёту»). */
+  overridden?: ReadonlySet<string>;
+  onQtyReset?: (ingredientId: string) => void;
 }
 
 /**
@@ -41,7 +44,7 @@ export interface TripSostavMobileProps {
  * («N из M в закупке») → группы .grp-h + строки .sostav-row.
  */
 export default function TripSostavMobile(props: TripSostavMobileProps) {
-  const { checklist, allRows, query, onQuery, excluded, manualItems, onToggle, onQtyCommit } = props;
+  const { checklist, allRows, query, onQuery, excluded, manualItems, onToggle, onQtyCommit, overridden, onQtyReset } = props;
   const q = query.trim().toLowerCase();
 
   // Источник строк: полный список (с исключёнными) либо чеклист как фолбэк.
@@ -103,11 +106,11 @@ export default function TripSostavMobile(props: TripSostavMobileProps) {
                 manual: manualItems.some(mi => String(mi.ingredientId) === String(row.ingredientId)),
                 onToggle: () => onToggle(row.ingredientId),
               }}
-              qtyText={row.actual
-                ? formatNum(row.actual.amount, Number.isInteger(row.actual.amount) ? 0 : 2)
-                : formatNum(row.needed, Number.isInteger(row.needed) ? 0 : 2)}
+              qtyText={formatNum(row.needed, Number.isInteger(row.needed) ? 0 : 2)}
               onToggle={() => onToggle(row.ingredientId)}
               onQtyCommit={onQtyCommit}
+              overridden={overridden?.has(row.ingredientId)}
+              onReset={() => onQtyReset?.(row.ingredientId)}
             />
           ))}
         </div>

@@ -48,6 +48,23 @@ export function defaultUnit(baseUnit: string | null | undefined): string {
 }
 
 /**
+ * k1651 (P1): пересчёт «как ввёл» → учётная единица продукта для оверрайда ②.
+ * Обёртка над convertToBase с понятным контрактом: null — единицы несовместимы
+ * (например, «3 шт» для продукта в кг без веса штуки), сохранять как есть нельзя.
+ */
+export function toProductUnit(
+  amount: number,
+  unit: string,
+  productUnit: string | null | undefined,
+  pieceWeightG?: number | null,
+): number | null {
+  const base = convertToBase({ amount, unit }, productUnit, pieceWeightG);
+  if (base == null) return null;
+  // 200 г → 0,2 кг: без float-хвостов (0.30000000000000004) и не теряем 0,001.
+  return Math.round(base * 1000) / 1000;
+}
+
+/**
  * Приведение фактического количества к базовой единице продукта (кг/л/шт/уп)
  * для сравнения с расчётным «нужно». null = несопоставимо (например, «3 шт»
  * для продукта в кг без известного веса штуки).

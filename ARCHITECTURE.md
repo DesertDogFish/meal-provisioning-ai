@@ -386,18 +386,22 @@ UI: лист блюда (`RecipeViewSheet`) показывает текстов�
 | Флаг «взято не дослано» | `localStorage`: `trip-checklist-bought-dirty-<tripId>` | `markBoughtDirty` | `readBoughtDirtyFlag` | — |
 | Факт. количество чеклиста | `localStorage`: `trip-checklist-actualqty-<tripId>` | `setActualQty` | `loadActualQty` | `enqueueActualQtyPut` → `flushActualQtyPuts` (**рабочий**) |
 | Флаг «факт не дослан» | `localStorage`: `trip-checklist-actualqty-dirty-<tripId>` | `markActualQtyDirty` | `readActualQtyDirtyFlag` | — |
-| Факт. цены | `localStorage`: `trip-actual-prices-<tripId>` | `saveActualPrice` | `loadActualPrices` — 5 файлов | PUT через `api` (без очереди) |
-| Исключённые из закупки | `localStorage`: `trip-shopping-excluded-<tripId>` | `setExcluded` | `loadExcluded` — 3 файла | PUT через `api` (без очереди) |
+| Факт. цены | `localStorage`: `trip-actual-prices-<tripId>` | `saveActualPrice` | `loadActualPrices` — 5 файлов | `SyncQueue` (`priceOverride`), k1681 |
+| Исключённые из закупки | `localStorage`: `trip-shopping-excluded-<tripId>` | `setExcluded` | `loadExcluded` — 3 файла | `SyncQueue` (`shopping`), k1681 |
+| Количество в закупке (оверрайд «нужно») | сервер `trip_amount_overrides` (V57) + `localStorage`: `trip-amount-overrides-<tripId>` (только неподтверждённое) | `saveAmountOverrideLocal` + `enqueueTripEdit` | `hydrateAmountOverrides` → `deriveTripView.amountOverrides` | `SyncQueue` (`amountOverride`), k1681 |
+| Общая сумма чека | сервер `trips.checks_grand_total` (V56) + `localStorage`: `trip-checks-grand-<tripId>` (только неподтверждённое) | `saveChecksGrandLocal` + `enqueueTripEdit` | `hydrateChecksGrand` → `deriveTripView.checksGrandTotal` | `SyncQueue` (`checksGrand`), k1679/k1681 |
 | Замены в блюде | `localStorage`: `trip-substitutions-<tripId>` | `saveRecipeSubstitutions` | `loadSubstitutions` (0 внешних потребителей) | PUT через `api` (без очереди) |
 | Каталог: продукты | Dexie `products` | `SyncManager`/импорт | страницы каталога | `SyncQueue` (**не наполняется**) |
 | Каталог: рецепты | Dexie `recipes` | `SyncManager`/импорт | страницы каталога | `SyncQueue` (**не наполняется**) |
 | Походы | Dexie `trips` | `SyncManager`/импорт | страницы походов | `SyncQueue` (**не наполняется**) |
-| Очередь синка | Dexie `syncQueue` | — (**пусто**) | `SyncManager` | — |
+| Очередь синка | Dexie `syncQueue` | `enqueueTripEdit`, `tripLocalActions`, `tripStaging` | `SyncManager` | — |
 | Токены | Dexie `auth` | `saveTokens` | `getTokens` | — |
 
-**Вывод.** Работает сейчас только левая половина (localStorage + ручной PUT).
-Dexie-таблицы каталога заполняются, но очередь пуста — механизм не задействован.
-Отсюда задача `offline-first-mobile` (наполнить очередь) и эта (свести владельцев).
+**Вывод (обновлено k1681).** Экранные правки похода идут ОДНИМ путём: локально
+сразу + `SyncQueue` (Dexie) + досылка при связи (`SyncManager`, баннер `TripSyncBanner`).
+`tripStaging`-механизмы остались для «взято»/фактического количества (их прямые
+PUT с досылкой по `online` — рабочий легаси, не дубль очереди), а каталог по-прежнему
+не ставит в очередь — это вне экранов похода.
 
 ### Правила переходного периода
 
@@ -690,6 +694,17 @@ POST /api/v1/trips/{id}/menu-approval       toggle утверждения мен
                                           200 + полный TripResponse; 404 чужой поход)
 GET/POST/DELETE /api/v1/trips/{id}/substitutions[/{id}]   замены from→to (ratio)
 PUT/DELETE /api/v1/trips/{id}/price-overrides/{ingId}     факт-цены (чеки), за единицу
+GET /api/v1/trips/{id}/amount-overrides                    k1681: правки количества (2)
+PUT/DELETE /api/v1/trips/{id}/amount-overrides/{ingId}     одна позиция (owner-only; PUT {amount}
+                                          upsert, DELETE — «сбросить к расчёту»; 404 чужой)
+                                          Хранение trips.trip_amount_overrides (V57); клиент
+                                          применяет их в deriveTripView до чеклиста/чеков/итога
+PUT/DELETE /api/v1/trips/{id}/checks-grand                k1679: «общая сумма чека» — один
+                                          факт на поход (204; 404 чужой; сумма>0, снятие — DELETE).
+                                          ГЛАВНЕЕ price-overrides: они остаются детализацией
+                                          и не суммируются с ней (TripResponse.checksGrandTotal,
+                                          trips.checks_grand_total V56; прогресс карточки
+                                          считает её фактом; «Итог»/печать/«Поделиться» — из moneyTotals)
 GET/PUT /api/v1/trips/{id}/checklist-bought               отметки «взято» (см. ниже)
 GET/PUT /api/v1/trips/{id}/checklist-actual-qty           фактическое количество чеклиста
                                           («сколько реально берём/взяли»; см. ниже)
@@ -799,6 +814,12 @@ PUT /api/v1/trips/{tripId}/checklist-actual-qty body {items:[{ingredientId, amou
   позиции без плановой цены И без чека. Ввод чека суммой: «Факт ₽» = сумма за купленное
   количество, цена за единицу = `фактСумма / количество` (`utils/checkInput.ts`), хранение —
   в контракте price-overrides (за единицу).
+- k1679 (10.12.2026): «общая сумма чека» (`trip.checksGrandTotal`, PUT/DELETE checks-grand) —
+  сохранённый факт похода и ГЛАВНЕЕ построчных чеков: `deriveTripView.moneyTotals` берёт её
+  в `checkMoneyTotals` третьим аргументом, поэтому «Итог», sticky-полоса, «Кто сколько»,
+  печать и «Поделиться» показывают её, а оверрайды по позициям остаются детализацией и не
+  прибавляются; `readiness.checks` = done, если сумма задана ИЛИ введены все построчные чеки.
+  В печати при общей сумме дневной факт не раскладывается (колонки «Факт» по дням не печатаются).
 - Префил «Взяли» ожидаемым количеством (`checkUnits.neededAsActual`) — уровень отображения,
   НЕ хранится: фактом становится только реальный ввод.
 - Печатный отчёт `/trips/{id}/print` (`TripPrintPage`, без Layout): тот же клиентский конвейер
@@ -806,7 +827,8 @@ PUT /api/v1/trips/{tripId}/checklist-actual-qty body {items:[{ingredientId, amou
   факт; если чеки есть у всех позиций — плановые колонки не выводятся; PDF — диалогом печати
   браузера.
 - Готовность похода (`utils/readiness.ts`): «меню → закупка (отметки “взято”) → чеки»;
-  гейт ввода чека — boughtCount > 0.
+  гейт ввода чека — boughtCount > 0. k1679: сохранённая общая сумма чека закрывает этап ④
+  (сегмент полосы = 1) даже без построчных чеков.
 
 ## Key Components
 
@@ -855,8 +877,10 @@ PUT /api/v1/trips/{tripId}/checklist-actual-qty body {items:[{ingredientId, amou
   `utils/focusTrap.ts` (Tab-цикл внутри, фокус при открытии и возврат триггеру, программные
   переводы — `preventScroll: true`); те же правила в `BottomSheet` (свой портал).
 - `TripDetailPage` (6 вкладок): тонкий layout — состояние в хуке `pages/useTripDetail.tsx`,
-  производные в `utils/tripDerived.ts`, презентация в `TripActions/TripSummaryPanel/
-  TripDaysList/TripMealCard/TripShoppingTab/TripDayShoppingTab/TripPersonTab/ExclusionCheckbox`;
+  производные в `utils/tripDerived.ts`, презентация в `TripActions`/`StageTabBar`/
+  `TripDaysList`/`TripMealCard`/`TripShoppingTab`/`TripDayShoppingTab`/`TripPersonTab`/`ExclusionCheckbox`
+  (KPI-панель `TripSummaryPanel` и скрытая полоса `.trip-strip` удалены 10.12.2026, k1677 —
+  недостижимый дубль этапа ⑤ «Итог»);
   `PriceOverridesTab` — чеки план/факт (инлайн-ввод сумм в таблице закупки по категориям,
   без модалки). `RecipeEditorModal` — админ-редактор блюда; `ProductsPage` — CRUD + цена
   срезом + `EmisLinkPicker`; `IntegrationsPage` — подключение, синк, ручная загрузка файла.

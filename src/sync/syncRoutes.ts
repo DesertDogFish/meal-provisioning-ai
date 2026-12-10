@@ -63,6 +63,22 @@ const SYNC_ROUTES: Record<string, Partial<Record<SyncAction, RouteBuilder>>> = {
     // id уже закодирован по сегментам (resolveSyncRoute): «{tripId}/{mealId}».
     update: (id) => ({ method: 'put', path: `/trips/${id}/composition` }),
   },
+  // k1681: правка количества в ② — оверрайд «нужно» (entityId «{tripId}/{ingredientId}»,
+  // конкретный адрес собирает resolveSyncRoute ниже). Снятие — DELETE строки.
+  amountOverride: {
+    update: () => ({ method: 'put', path: '' }),
+    delete: () => ({ method: 'del', path: '' }),
+  },
+  // k1644/offline-trip-edits: чек по позиции — тоже через очередь (PUT/DELETE).
+  priceOverride: {
+    update: () => ({ method: 'put', path: '' }),
+    delete: () => ({ method: 'del', path: '' }),
+  },
+  // k1679/offline-trip-edits: общая сумма чека — один факт на поход.
+  checksGrand: {
+    update: () => ({ method: 'put', path: '' }),
+    delete: () => ({ method: 'del', path: '' }),
+  },
 };
 
 /** Типы, которые сервер умеет принимать через очередь синка. */
@@ -122,6 +138,20 @@ export function resolveSyncRoute(item: {
     const [tripId = '', ...rest] = item.entityId.split('/');
     const route = build(`${enc(tripId)}/${enc(rest.join('/'))}`);
     return route == null ? null : { ...route, path: `/trips/${enc(tripId)}/meals/${enc(rest.join('/'))}/composition` };
+  }
+  // offline-trip-edits: правки «позиция в походе» адресуются парой
+  // «{tripId}/{ingredientId}» — слэш разделяет адрес, а не данные.
+  if (item.entityType === 'priceOverride' || item.entityType === 'amountOverride') {
+    const [tripId = '', ingredientId = ''] = item.entityId.split('/');
+    if (!tripId || !ingredientId) return null;
+    const base = item.entityType === 'priceOverride' ? 'price-overrides' : 'amount-overrides';
+    const path = `/trips/${enc(tripId)}/${base}/${enc(ingredientId)}`;
+    return item.action === 'delete' ? { method: 'del', path } : { method: 'put', path };
+  }
+  // k1679: общая сумма чека — один адрес на поход; update=PUT, delete=DELETE.
+  if (item.entityType === 'checksGrand') {
+    const path = `/trips/${enc(item.entityId)}/checks-grand`;
+    return item.action === 'delete' ? { method: 'del', path } : { method: 'put', path };
   }
   return build(enc(item.entityId));
 }

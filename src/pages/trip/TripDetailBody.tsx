@@ -6,7 +6,6 @@ import headerArt from '../../assets/atmosphere/camp-ready.webp';
 import TripShopTab from '../../components/TripShopTab';
 import TripChecksWeb from '../../components/TripChecksWeb';
 import TripActions from '../../components/TripActions';
-import TripSummaryPanel from '../../components/TripSummaryPanel';
 import TripMenuWeb from '../../components/TripMenuWeb';
 import TripMenuMobile from '../../components/TripMenuMobile';
 import TripSostavMobile from '../../components/mobile/TripSostavMobile';
@@ -17,6 +16,7 @@ import ScrollTopButton from '../../components/mobile/ScrollTopButton';
 import StageTabBar, { type StageId } from '../../components/StageTabBar';
 import TripItogWeb from '../../components/TripItogWeb';
 import { KebabMenu } from '../../components/KebabMenu';
+import TripSyncBanner from '../../components/TripSyncBanner';
 import ManualItemsListModal from '../../components/ManualItemsListModal';
 import { Button } from '../../components/Button';
 import { formatAmount } from '../../utils/calculations';
@@ -55,11 +55,13 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
   const people = Math.round(view.realPeople);
   return (
     <div className="space-y-4 md:space-y-6 stage-page">
+      {/* offline-trip-edits: состояние локальных правок (сеть/счётчик/повтор) */}
+      <TripSyncBanner />
       {/* design-п.5 «стекло поверх арта» (tasks/design-atmosphere-art.md):
           TripActions + сводка — ОДНА glass-карточка с арт-слоем обложки похода
           (redesign п.6: десктопные сегменты из карточки удалены). На mobile
-          обёртка уходит в display:contents (CSS), чтобы sticky .trip-strip
-          не терял липкость. */}
+          обёртка уходит в display:contents (CSS), чтобы sticky-шапка
+          (`.trip-header-glass`) не теряла липкость внутри обёртки. */}
       {/* trip-web.html: шапка h1 + «даты · люди · дни · блюда», справа
           «Поделиться итогом» / PDF / kebab. Только десктоп; мобайл — прежний. */}
       {!isMobile && (
@@ -90,6 +92,7 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           <nav className="stages" role="tablist" aria-label="Этапы похода">
             {([['menu', 'Меню'], ['shopping', 'Состав'], ['store', 'Магазин'], ['checks', 'Чеки'], ['ready', 'Итог']] as const).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={stage === id}
+                      className={done[id] ? 'is-done' : undefined}
                       data-testid={`trip-stage-${id}`}
                       onClick={() => setActiveTab(id)}>{label}</button>
             ))}
@@ -102,23 +105,6 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
       <div className="trip-header-glass__in space-y-4 md:space-y-6">
       {/* Header — подзадача 26: TripActions (+ kebab с отчётом, подзадача 7) */}
       {isMobile && <TripActions trip={trip as unknown as Trip} onOpenManual={() => setManualListOpen(true)} />}
-      {/* Мобильная sticky-полоса похода (подзадача 1); на десктопе — прежние KPI */}
-      <TripSummaryPanel
-        trip={trip as unknown as Trip}
-        tripSummary={view.tripSummary}
-        realPeople={view.realPeople}
-        readiness={view.readiness}
-        boughtInList={view.boughtInList}
-        checklistTotal={view.checklistRowIds.length}
-        factCount={view.factCount}
-        factsTotal={view.factsTotal}
-        stage={stage}
-        done={done}
-        estimated={view.shoppingEstimate.estimated}
-        estimatedTotal={view.shoppingEstimate.estimatedTotal}
-        onStage={(s) => { setActiveTab(s); }}
-        onOpenReport={() => setActiveTab('ready')} // redesign п.5/п.6: отчёт — этап ⑤
-      />
       </div>
       </div>
       {/* Единственная мобильная навигация этапов — нижний таб-бар (5 этапов) */}
@@ -280,7 +266,9 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           excluded={d.shoppingExcluded}
           manualItems={d.manualItems}
           onToggle={d.toggleShoppingExcluded}
-          onQtyCommit={d.commitActualQty}
+          onQtyCommit={d.commitAmountOverride}
+          overridden={new Set(Object.keys(view.amountOverrides))}
+          onQtyReset={(ingredientId) => d.commitAmountOverride(ingredientId, null)}
         />
       )}
       {/* Этап ④: чеки и итог — данные и view-модели из общего пайплайна
@@ -291,6 +279,8 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           view={view}
           boughtSet={d.checklistBought}
           onCommitActualTotal={d.commitCheckTotal}
+          grandTotal={view.checksGrandTotal}
+          onCommitGrand={d.commitChecksGrand}
         />
       )}
       {stage === 'checks' && isMobile && (
@@ -298,6 +288,8 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           view={view}
           boughtSet={d.checklistBought}
           onCommitActualTotal={d.commitCheckTotal}
+          grandTotal={view.checksGrandTotal}
+          onCommitGrand={d.commitChecksGrand}
           onStage={(s) => setActiveTab(s)}
         />
       )}

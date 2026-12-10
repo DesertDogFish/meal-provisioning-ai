@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { unitOptions, defaultUnit, convertToBase, isActualLessThanNeeded, neededAsActual } from './checkUnits';
+import { unitOptions, defaultUnit, convertToBase, isActualLessThanNeeded, neededAsActual, toProductUnit } from './checkUnits';
 
 describe('checkUnits (Fix-6, п.8) — свободные единицы факта', () => {
   // BL-10: «плотность ≈ 1» — весовым продуктам доступен объём и наоборот,
@@ -93,5 +93,34 @@ describe('neededAsActual (Fix-7 п.22) — префил «Взяли» ожид�
   it('префил сопоставим с «нужно» — не подсвечивается как «взяли меньше»', () => {
     const prefill = neededAsActual(0.072, 'KG');
     expect(isActualLessThanNeeded(prefill, 0.072, 'KG')).toBe(false);
+  });
+});
+
+/**
+ * k1651 (P1, ревью офлайн-экранов): в ② единицу можно переключить (кг↔г), но
+ * сервер и view работают в учётной единице продукта. Иначе «200 г» уходило как
+ * 200 кг и «Итог» раздувался до сотен тысяч рублей.
+ */
+describe('toProductUnit — единицы ② в учётную единицу продукта', () => {
+  it('200 г → 0,2 кг', () => {
+    expect(toProductUnit(200, 'г', 'KG')).toBe(0.2);
+  });
+
+  it('0,08 кг → 0,08 кг; 0,5 кг → 0,5 л (плотность ≈1)', () => {
+    expect(toProductUnit(0.08, 'кг', 'KG')).toBe(0.08);
+    expect(toProductUnit(0.5, 'кг', 'L')).toBe(0.5);
+  });
+
+  it('объём: 250 мл → 0,25 л', () => {
+    expect(toProductUnit(250, 'мл', 'L')).toBe(0.25);
+  });
+
+  it('несовместимые единицы → null (не сохраняем мусор)', () => {
+    expect(toProductUnit(3, 'шт', 'KG')).toBeNull();
+  });
+
+  it('округляет до 0,001 без float-хвостов', () => {
+    expect(toProductUnit(1, 'г', 'KG')).toBe(0.001);
+    expect(toProductUnit(300, 'г', 'KG')).toBe(0.3);
   });
 });

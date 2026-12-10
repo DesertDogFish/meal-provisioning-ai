@@ -155,6 +155,13 @@ public class TripProgressService {
         for (TripDay d : trip.getDays() != null ? trip.getDays() : java.util.Collections.<TripDay>emptySet()) {
             meals += d.getMeals() != null ? d.getMeals().size() : 0;
         }
+        // k1679: «общая сумма чека» главнее построчных — на карточке списка
+        // показываем её как факт (иначе список врал бы «план», пока «Итог» = 5000).
+        BigDecimal grand = trip.getChecksGrandTotal();
+        if (grand != null && grand.signum() > 0) {
+            totalCost = grand;
+            facts = checklistTotal; // общая сумма = все чеки закрыты
+        }
         BigDecimal realPeople = realPeople(trip);
         BigDecimal costPerPerson = realPeople.signum() > 0
                 ? totalCost.divide(realPeople, 2, RoundingMode.HALF_UP)

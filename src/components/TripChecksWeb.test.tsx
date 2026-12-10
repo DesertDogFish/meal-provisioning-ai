@@ -8,6 +8,13 @@ import type { Trip, Recipe, Price } from '../types/tripDetail';
 import { TripChecksWeb } from './TripChecksWeb';
 
 /**
+ * k1679 (10.12.2026): «ввёл общую сумму чека — в „Итоге“ план, словно не вводил».
+ * Поле общей суммы теперь инициализируется сохранённым значением похода,
+ * сохраняется на сервер (PUT) и очищается через DELETE; позиции в этом режиме
+ * readOnly (как в макете).
+ */
+
+/**
  * k1644 (ревью 10.12.2026, п.4): исключённые из закупки позиции не рисуются в
  * веб-«Чеках» как вводимые и не считаются в «вписано» — как на мобильных и в
  * макете (`renderChecks` → `inShop()`). Было: «вписано 6 из 18» при 11 исключённых.
@@ -110,5 +117,43 @@ describe('TripChecksWeb — исключённые позиции (k1644 п.4)',
     fireEvent.blur(input);
     expect(onCommitActualTotal).toHaveBeenCalledTimes(2);
     expect(onCommitActualTotal).toHaveBeenLastCalledWith(expect.objectContaining({ ingredientId: 'i1' }), null);
+  });
+});
+
+describe('TripChecksWeb — k1679: сохранённая общая сумма чека', () => {
+  it('поле инициализируется сохранённым значением, позиции readOnly, итог = общая сумма', () => {
+    const withGrand = { ...trip, checksGrandTotal: 5000 };
+    const view = deriveTripView(viewInput({ trip: withGrand }));
+    expect(view.moneyTotals.total).toBe(5000);
+    render(
+      <TripChecksWeb view={view} boughtSet={new Set()} onCommitActualTotal={vi.fn()}
+                     grandTotal={5000} onCommitGrand={vi.fn()} />,
+    );
+    const grand = screen.getByLabelText('Общая сумма чека') as HTMLInputElement;
+    expect(grand.value).toBe('5000');
+    // позиции в режиме общей суммы — только для чтения (как в макете)
+    expect((screen.getByLabelText('Сумма: Гречка') as HTMLInputElement).readOnly).toBe(true);
+    // режим объяснён подписью, а не молчит
+    expect(screen.getByTestId('checks-grand-hint').textContent).toContain('общая сумма чека');
+    // итог — общая сумма, а не план по позициям
+    expect(document.querySelector('.checks-sum')?.textContent).toMatch(/5\s*000/);
+  });
+
+  it('ввод новой общей суммы → onCommitGrand(значение); очистка → onCommitGrand(null)', () => {
+    const view = deriveTripView(viewInput());
+    const onCommitGrand = vi.fn();
+    render(
+      <TripChecksWeb view={view} boughtSet={new Set()} onCommitActualTotal={vi.fn()}
+                     grandTotal={null} onCommitGrand={onCommitGrand} />,
+    );
+    const grand = screen.getByLabelText('Общая сумма чека') as HTMLInputElement;
+
+    fireEvent.change(grand, { target: { value: '7000' } });
+    fireEvent.blur(grand);
+    expect(onCommitGrand).toHaveBeenCalledWith(7000);
+
+    fireEvent.change(grand, { target: { value: '' } });
+    fireEvent.blur(grand);
+    expect(onCommitGrand).toHaveBeenLastCalledWith(null);
   });
 });

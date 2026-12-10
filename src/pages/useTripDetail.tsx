@@ -16,7 +16,8 @@ import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7)
 import { checklistRowKey, ingredientKeyOf } from '../utils/checklist';
 import { sortMeals } from '../utils/mealOrder';
 import { loadActualPrices, saveActualPrice, loadExcluded, setExcluded as persistExcluded, loadBought, setBought as persistBought, loadActualQty, setActualQty, onTripStageChange, refreshBoughtFromServer, forgetTripBoughtSyncState, refreshActualQtyFromServer, forgetTripActualQtySyncState, type ChecklistActual, type ActualPriceDraft } from '../utils/tripStaging'; // U32 + Fix-2(п.6) + Fix-5(п.21) + Fix-8(п.6)
-import { unitFromTotal } from '../utils/checkInput'; // cleanup-п.5: чек-мутация переехала со вкладки на страницу
+import { unitFromTotal } from '../utils/checkInput';
+import { toProductUnit } from '../utils/checkUnits'; // k1651: единицы ② → учётная единица
 import type { CheckRow } from '../components/ChecksModel';
 import { type TripIngredientEdit } from '../api/tripEdits'; // U30
 import { getManualItems, deleteManualItem, type TripManualItem } from '../api/tripManualItems'; // U40
@@ -24,7 +25,11 @@ import { deletePriceOverride } from '../api/tripDetail'; // k1644 п.3: очис
 import { deleteLocalMeal } from '../offline/tripLocalActions';
 import { readCachedTripDetail } from '../offline/tripDetailCache';
 import { nextDir, type SortDir } from '../utils/rowSort'; // U26–U28
-import { getServerExclusions, syncServerExclusions } from '../api/shoppingExclusions'; // Fix-3 / R2
+import { getServerExclusions, parseExclusionKey } from '../api/shoppingExclusions'; // Fix-3 / R2
+import { enqueueTripEdit, flushTripEdits } from '../offline/tripEditsOffline';
+import {
+  hydrateAmountOverrides, hydrateChecksGrand, saveAmountOverrideLocal, saveChecksGrandLocal,
+} from '../offline/tripEditStaging';
 import { deriveTripView } from '../utils/tripDerived';
 import { loadTripBundle } from '../utils/tripLoader'; // cleanup-п.6: единый загрузчик
 import { hydrateChecklist } from '../repositories/ChecklistStore'; // k201: «взято»/факт из Dexie
@@ -218,6 +223,10 @@ export function useTripDetail() {
   const [serverOverrides, setServerOverrides] = useState<Record<string, ActualPriceDraft>>({});
   /** k706: серверная оценка итога (если часть цен не введена). */
   const [shoppingEstimate, setShoppingEstimate] = useState<{ estimated: boolean; estimatedTotal: number } | undefined>();
+  /** k1681: правки количества (сервер + ещё не досланные локальные). */
+  const [amountOverrides, setAmountOverrides] = useState<Record<string, number>>({});
+  /** k1679/offline: локальная (ещё не подтверждённая) общая сумма чека. */
+  const [grandLocal, setGrandLocal] = useState<{ pending: boolean; value: number | null }>({ pending: false, value: null });
   const [shoppingExcluded, setShoppingExcluded] = useState<Set<string>>(new Set());
   const [checklistBought, setChecklistBought] = useState<Set<string>>(new Set());
   // Владелец 07.11.2026: очищенная цена должна исчезнуть и с серверной части —
@@ -337,6 +346,13 @@ export function useTripDetail() {
       setProducts(b.products);
       setServerOverrides(b.serverOverrides);
       setShoppingEstimate(b.shoppingEstimate);
+      // k1681/offline-trip-edits: правки количества и общая сумма чека — с
+      // учётом ещё не досланных локальных изменений (очередь).
+      const amounts = await hydrateAmountOverrides(String(id), b.amountOverrides ?? {});
+      const grand = await hydrateChecksGrand(String(id), b.trip.checksGrandTotal ?? null);
+      if (!stillCurrent()) return;
+      setAmountOverrides(amounts.values);
+      setGrandLocal(grand);
     } catch (err) {
       if (!stillCurrent()) return;
       const e = err as { status?: number; error?: { status?: number }; detail?: string };
@@ -424,6 +440,12 @@ export function useTripDetail() {
 
   const handleUpdateDayPeople = async (dayId: string) => {
     if (!trip) return;
+    // offline-trip-edits: смена состава дня пока идёт только на сервер — офлайн
+    // честно говорим, что нужна сеть (локальной очереди для неё нет).
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showInfo('Нет сети: изменить число участников дня можно после подключения');
+      return;
+    }
     const val = dayPeopleOverride ? parseInt(dayPeopleOverride) : null;
     try {
       await api.put(`/trips/${trip.id}/days/${dayId}`, {
@@ -450,8 +472,53 @@ export function useTripDetail() {
     // U32: пишем в общий стейдж — событие обновит и эту страницу, и этап ④ «Чеки и итог»
     persistExcluded(tripKey, next);
     setShoppingExcluded(next);
-    // Fix-3 / R2: глобальные ключи синхронизируем с сервером (best effort)
-    void syncServerExclusions(tripKey, next);
+    // offline-trip-edits: исключение локально применено, дальше — очередь
+    // (PUT всего набора идемпотентен). Не ушло — останется и уйдёт при связи.
+    void (async () => {
+      await enqueueTripEdit('shopping', tripKey, 'update', {
+        items: [...next].map(parseExclusionKey),
+      });
+      if (await flushTripEdits()) await loadData(true);
+    })();
+  };
+
+  /**
+   * k1681: «правка количества» в ② — оверрайд «нужно». Локально применяется
+   * сразу (через view), затем уходит PUT/DELETE; офлайн — очередь.
+   * `null` = «Сбросить к расчёту» (DELETE строки оверрайда).
+   */
+  const commitAmountOverride = (ingredientId: string, value: { amount: number; unit: string } | null) => {
+    const key = String(ingredientId);
+    let amount: number | null = null;
+    if (value != null && Number.isFinite(value.amount) && value.amount >= 0) {
+      // k1651 (P1): в ② единицу можно переключить (кг↔г), но сервер и view
+      // работают в УЧЁТНОЙ единице продукта. «200 г» → 0,2 кг: иначе в закупку
+      // уходило 200 кг и «Итог» раздувался до сотен тысяч рублей.
+      const productUnit = view?.shoppingAll.find(i => String(i.ingredientId) === key)?.unit
+        ?? view?.includedShoppingFinal.find(i => String(i.ingredientId) === key)?.unit;
+      const converted = productUnit ? toProductUnit(value.amount, value.unit, productUnit) : value.amount;
+      if (converted == null) {
+        showError(`Не удалось пересчитать количество: «${value.unit}» несовместимы с учётной единицей продукта`);
+        return;
+      }
+      amount = converted;
+    }
+    saveAmountOverrideLocal(tripKey, key, amount);
+    setAmountOverrides((prev) => {
+      const next = { ...prev };
+      if (amount == null) delete next[key];
+      else next[key] = amount;
+      return next;
+    });
+    void (async () => {
+      await enqueueTripEdit(
+        'amountOverride',
+        `${tripKey}/${key}`,
+        amount == null ? 'delete' : 'update',
+        amount == null ? {} : { amount },
+      );
+      if (await flushTripEdits()) await loadData(true);
+    })();
   };
 
   /** U40: перечитать ручные позиции после добавления/удаления. */
@@ -477,6 +544,31 @@ export function useTripDetail() {
     } catch (err) {
       const e = err as { status?: number; error?: { status?: number }; detail?: string };
       showError(e?.detail || 'Не удалось удалить позицию');
+    }
+  };
+
+  /**
+   * k1679 (10.12.2026): «общая сумма чека» — сохранённый факт похода, а не
+   * локальный стейт экрана. Главнее построчных чеков: после сохранения
+   * `view.moneyTotals` и `readiness.checks` считаются от неё. `null` = снять
+   * (DELETE /checks-grand) — расчёт снова по позициям.
+   */
+  const commitChecksGrand = async (amount: number | null) => {
+    if (!id) return;
+    const value = amount != null && Number.isFinite(amount) && amount > 0 ? amount : null;
+    // offline-trip-edits: локально применяем сразу (view читает этот стейт),
+    // затем PUT/DELETE; офлайн — очередь, при reload значение не потеряется.
+    saveChecksGrandLocal(tripKey, value);
+    setGrandLocal({ pending: true, value });
+    await enqueueTripEdit(
+      'checksGrand',
+      tripKey,
+      value == null ? 'delete' : 'update',
+      value == null ? {} : { amount: value },
+    );
+    if (await flushTripEdits()) {
+      // Успех: очередь пуста, сервер — источник истины (гидрация снимет pending).
+      await loadData(true);
     }
   };
 
@@ -522,8 +614,20 @@ export function useTripDetail() {
       setChecklistBought(next);
     }
     setDraftOverrides(loadActualPrices(tripKey));
+    const unit = total == null || Number.isNaN(total) ? null : unitFromTotal(total, row.totalAmount);
+    // offline-trip-edits: чек — тоже очередь. Онлайн отправляем сразу (нужен
+    // статус 409 для отката), офлайн/сетевой сбой — в общую очередь.
+    const queuePrice = () => enqueueTripEdit(
+      'priceOverride',
+      `${tripKey}/${row.ingredientId}`,
+      unit == null ? 'delete' : 'update',
+      unit == null ? {} : { actualPrice: unit, comment: 'чек' },
+    );
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      await queuePrice();
+      return;
+    }
     try {
-      const unit = total == null || Number.isNaN(total) ? null : unitFromTotal(total, row.totalAmount);
       if (unit == null) {
         // k1644 (ревью п.3): пустой чек (и позиция без количества) снимаются
         // УДАЛЕНИЕМ оверрайда. PUT с `actualPrice:null` бэкенд отклоняет
@@ -559,7 +663,9 @@ export function useTripDetail() {
         showError(e?.error?.detail || e?.detail || 'Чек не сохранён: позиция исключена из закупки');
         return;
       }
-      /* нет роута/прав/офлайн — локальный стейдж уже сохранён */
+      /* сеть/нет роута — локальный стейдж сохранён, правка уходит в очередь и
+         отправится при связи (а не потеряется, как раньше) */
+      await queuePrice();
     }
   };
 
@@ -577,9 +683,13 @@ export function useTripDetail() {
     setDraftOverrides(loadActualPrices(tripKey));
     // k1644 (ревью п.3): снятие цены = удаление оверрайда (DELETE 204), а не
     // PUT {actualPrice:null} — иначе бэкенд отвечал 409/400 и чек возвращался
-    // после reload.
-    void deletePriceOverride(tripKey, ingredientId)
-      .catch(() => { /* нет роута/прав — локальный стейдж уже сохранён */ });
+    // после reload. offline-trip-edits: офлайн — очередь, не теряем правку.
+    void (async () => {
+      await enqueueTripEdit('priceOverride', `${tripKey}/${ingredientId}`, 'delete', {});
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        if (await flushTripEdits()) await loadData(true);
+      }
+    })();
   };
   const toggleBought = (key: string) => {
     const next = new Set(checklistBought);
@@ -608,6 +718,11 @@ export function useTripDetail() {
   const [approvingMenu, setApprovingMenu] = useState(false);
   const approveMenu = async () => {
     if (!trip || approvingMenu) return;
+    // offline-trip-edits: утверждение меню — серверная операция, без сети её нет.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showInfo('Нет сети: утвердить меню можно после подключения');
+      return;
+    }
     setApprovingMenu(true);
     try {
       const resp = await api.post<Trip>(`/trips/${trip.id}/menu-approval`, {});
@@ -631,6 +746,11 @@ export function useTripDetail() {
   const [approvingShopping, setApprovingShopping] = useState(false);
   const approveShopping = async () => {
     if (!trip || approvingShopping) return;
+    // offline-trip-edits: подтверждение закупки — серверная операция.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showInfo('Нет сети: подтвердить закупку можно после подключения');
+      return;
+    }
     setApprovingShopping(true);
     try {
       const resp = await api.post<Trip>(`/trips/${trip.id}/shopping-approval`, {});
@@ -669,8 +789,43 @@ export function useTripDetail() {
         trip, recipes, tripRecipes, recipesMap, tripEdits, prices, manualItems,
         products, draftOverrides: effectiveOverrides, shoppingExcluded, checklistBought, sortSpec,
         shoppingEstimate,
+        amountOverrides,
+        checksGrandTotal: grandLocal.pending ? grandLocal.value : undefined,
       })
     : null;
+
+  /**
+   * k1681 (решение владельца): отметки «куплено» НЕ теряются при изменении
+   * меню/дней/количества — пересчитывается только нехватка. Ключ отметки
+   * содержит «нужно» (id@штамп), поэтому при смене количества тот же продукт
+   * получает новый ключ: переносим отметку по ingredientId. Сервер хранит пару
+   * (id, штамп) — после переноса досылаем актуальный набор.
+   */
+  useEffect(() => {
+    if (!view) return;
+    const currentKeyById = new Map<string, string>();
+    for (const key of view.checklistRowIds) {
+      const id = ingredientKeyOf(key);
+      if (id && !currentKeyById.has(id)) currentKeyById.set(id, key);
+    }
+    const next = new Set<string>();
+    let changed = false;
+    for (const key of checklistBought) {
+      const id = ingredientKeyOf(key);
+      const current = currentKeyById.get(id);
+      if (current == null) {
+        next.add(key); // позиции больше нет в закупке — отметку не трогаем
+        continue;
+      }
+      next.add(current);
+      if (current !== key) changed = true;
+    }
+    if (changed) {
+      persistBought(tripKey, next);
+      setChecklistBought(next);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- набор ключей, не массив
+  }, [view?.checklistRowIds.join('|')]);
 
   const setAllBought = (on: boolean, allKeys: string[]) => {
     // k201: «взять всё» — КУПЛЕНО только то, что есть в этом походе. Раньше набор
@@ -743,10 +898,11 @@ export function useTripDetail() {
     // k201: активные ключи строк чеклиста (для «взять всё» и свежести экрана)
     checklistRowIds: view?.checklistRowIds ?? [], reloading,
     view, confirmDialog,
-    loadData, reloadInBackground: () => loadData(true), commitCheckTotal,
+    loadData, reloadInBackground: () => loadData(true), commitCheckTotal, commitChecksGrand,
     toggleDay, handleMealAdded, handleDeleteMeal, handleUpdateDayPeople,
     handleSortField, toggleShoppingExcluded, refreshManual, handleDeleteManual,
     toggleBought, commitActualQty, setAllBought, approveMenu,
+    commitAmountOverride,
     approveShopping,
     reloadAfterConflict,
   };

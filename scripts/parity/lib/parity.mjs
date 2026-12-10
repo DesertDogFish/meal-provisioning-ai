@@ -200,7 +200,15 @@ export function checkFormats(text, classes = [], label = '') {
       const lemma = NOUN_LEMMA.get(word);
       if (!lemma) continue;
       const forms = NOUNS[lemma];
-      const need = forms[pluralForm(n)];
+      // После «из» — РОДИТЕЛЬНЫЙ падеж: «из 4 позиций», «из 19 позиций»,
+      // «из 1 позиции» (genitive singular), а НЕ счётная форма «4 позиции».
+      // Без этого правила гейт требовал грамматически неверное «из 4 позиции»
+      // (k1679: ловил корректное «вписано 0 из 4 позиций» как расхождение).
+      const before = s.slice(Math.max(0, m.index - 12), m.index).toLowerCase();
+      const genitive = /(?:из|\bот)\s+$/.test(before);
+      const need = genitive
+        ? ((n % 10 === 1 && n % 100 !== 11) ? forms[1] : forms[2])
+        : forms[pluralForm(n)];
       if (need !== word) push('count', `«${m[1].trim()} ${m[2]}» → «${m[1].trim()} ${need}»`);
     }
   }

@@ -1,7 +1,7 @@
 /**
  * Подзадача 26 аудита (2026-10-29): типы страницы похода, вынесенные из
  * `TripDetailPage.tsx` (R8/R9) — их используют страница, хук `useTripDetail`
- * и компоненты `TripActions`/`TripSummaryPanel`/`TripDaysList`/`TripMealCard`/
+ * и компоненты `TripActions`/`TripDaysList`/`TripMealCard`/
  * `TripShoppingTab`/`TripDayShoppingTab`.
  *
  * Формы сущностей — СТРУКТУРНЫЕ (страница исторически читает их через
@@ -27,6 +27,12 @@ export interface Trip {
    * (контракт backend TripResponse.shoppingApproved, хранение trips.shopping_approved_at).
    */
   shoppingApproved?: boolean;
+  /**
+   * k1679: «общая сумма чека» (₽) — сохранённый факт похода (backend
+   * TripResponse.checksGrandTotal, trips.checks_grand_total). Если задана —
+   * главнее построчных price-overrides, они остаются детализацией.
+   */
+  checksGrandTotal?: number | null;
   days?: TripDay[];
   /** cleanup-п.8 (вариант A): прогресс карточки — только в ответе списка
    * GET /trips (backend TripProgressService / mock mockTripProgress);

@@ -119,6 +119,7 @@ public class TripService {
             throw new IllegalArgumentException("endDate must not be before startDate");
         }
 
+        boolean peopleChanged = !java.util.Objects.equals(trip.getDefaultPeople(), request.defaultPeople());
         trip.setName(request.name());
         trip.setDefaultPeople(request.defaultPeople());
         trip.setNotes(request.notes());
@@ -152,8 +153,14 @@ public class TripService {
             trip.setEndDate(newEnd);
         }
 
+        // k1681: смена дат/числа людей пересчитывает закупку — оба утверждения
+        // перестают быть верными. Смена только названия/заметок их не снимает.
+        if (datesChanged || peopleChanged) {
+            trip.setMenuApprovedAt(null);
+            trip.setShoppingApprovedAt(null);
+        }
         trip = tripRepository.save(trip);
-        log.info("Updated trip: {} (datesChanged={})", trip.getName(), datesChanged);
+        log.info("Updated trip: {} (datesChanged={}, peopleChanged={})", trip.getName(), datesChanged, peopleChanged);
         return toResponse(trip);
     }
 
@@ -193,6 +200,33 @@ public class TripService {
         return toResponse(trip);
     }
 
+    /**
+     * k1679 (10.12.2026): «общая сумма чека» (₽) — сохранённый факт похода.
+     * Главнее построчных price-overrides: в расчётах она заменяет сумму по
+     * позициям, а сами оверрайды остаются детализацией (не суммируются).
+     * Очистка — {@link #clearChecksGrandTotal} (DELETE, не null-PUT).
+     */
+    @Transactional
+    public void setChecksGrandTotal(Long tripId, java.math.BigDecimal amount, Long userId) {
+        // Владение — отдельным чтением; сама запись — массовым UPDATE без бампа
+        // @Version похода (k1651: иначе офлайн-очередь конфликтует с каналом
+        // «взято», который пишет версию похода вне очереди).
+        tripRepository.findByIdWithDaysAndMeals(tripId, userId)
+                .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
+        tripRepository.updateChecksGrandTotal(tripId, amount);
+        log.info("Checks grand total set for trip {}: {}", tripId, amount);
+    }
+
+    /** k1679: снять общую сумму — расчёт снова идёт по позициям (DELETE 204). */
+    @Transactional
+    public void clearChecksGrandTotal(Long tripId, Long userId) {
+        tripRepository.findByIdWithDaysAndMeals(tripId, userId)
+                .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
+        // Симметрично setChecksGrandTotal: без бампа версии похода (k1651).
+        tripRepository.clearChecksGrandTotal(tripId);
+        log.info("Checks grand total cleared for trip {}", tripId);
+    }
+
     @Transactional
     public void deleteTrip(Long tripId, Long userId) {
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
@@ -217,6 +251,7 @@ public class TripService {
         // B2 (#8): смена числа людей по дню пересчитывает порции и закупку —
         // утверждение меню снимается так же, как при правке состава/продуктов.
         trip.setMenuApprovedAt(null);
+        trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
         tripRepository.save(trip);
 
         return toDayResponse(day);
@@ -255,6 +290,7 @@ public class TripService {
         meal = tripMealRepository.save(meal);
         // B2: любая мутация состава меню снимает утверждение меню.
         trip.setMenuApprovedAt(null);
+        trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
         tripRepository.save(trip);
         log.info("Added meal to trip: {}", trip.getName());
         return toMealResponse(meal);
@@ -291,6 +327,7 @@ public class TripService {
         meal = tripMealRepository.save(meal);
         // B2: мутация состава меню снимает утверждение меню.
         trip.setMenuApprovedAt(null);
+        trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
         tripRepository.save(trip);
         return toMealResponse(meal);
     }
@@ -307,6 +344,7 @@ public class TripService {
         day.getMeals().remove(meal);
         // B2: мутация состава меню снимает утверждение меню.
         trip.setMenuApprovedAt(null);
+        trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
         tripRepository.save(trip);
         log.info("Deleted meal {} from day {} of trip {}", mealId, dayId, tripId);
     }
@@ -345,6 +383,8 @@ public class TripService {
                 trip.getMenuApprovedAt() != null,
                 // B3 (#9): закупка подтверждается отдельно от меню
                 trip.getShoppingApprovedAt() != null,
+                // k1679: общая сумма чека (главнее построчных), null = по позициям
+                trip.getChecksGrandTotal(),
                 trip.getCreatedAt(),
                 days,
                 progress

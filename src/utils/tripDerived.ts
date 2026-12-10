@@ -61,6 +61,17 @@ export interface TripViewInput {
   sortSpec: { field: ShoppingSortField; dir: SortDir };
   /** k706: серверная оценка, если часть цен не введена (estimatedTotal). */
   shoppingEstimate?: { estimated: boolean; estimatedTotal: number };
+  /**
+   * k1681: ручные правки количества («нужно») — `{ingredientId: amount}` в
+   * единицах продукта. Применяются ПОВЕРХ derived-расчёта до чеклиста/чеков/итога,
+   * поэтому ②③④⑤ видят одно и то же число (одна точка правды).
+   */
+  amountOverrides?: Record<string, number>;
+  /**
+   * k1679/offline-trip-edits: ещё не отправленная (или офлайн) общая сумма чека.
+   * `undefined` — брать из похода, `null` — сумма снята локально.
+   */
+  checksGrandTotal?: number | null;
 }
 
 /**
@@ -87,8 +98,21 @@ export function deriveTripView(input: TripViewInput) {
   const {
     trip, recipes, tripRecipes, recipesMap, tripEdits, prices, manualItems,
     products, draftOverrides, shoppingExcluded, checklistBought, sortSpec,
-    shoppingEstimate,
+    shoppingEstimate, amountOverrides, checksGrandTotal: checksGrandOverride,
   } = input;
+
+  /**
+   * k1681: оверрайд количества. Меняем ТОЛЬКО количество и пересчитываем
+   * плановую стоимость по прежней цене за единицу — цена не «плывёт».
+   */
+  const applyAmountOverride = <T extends { ingredientId: string | number; totalAmount: number; estimatedCost?: number | null }>(
+    item: T,
+  ): T => {
+    const raw = amountOverrides?.[String(item.ingredientId)];
+    if (raw == null || !Number.isFinite(raw) || raw < 0) return item;
+    const unitCost = item.totalAmount > 0 ? (item.estimatedCost ?? 0) / item.totalAmount : 0;
+    return { ...item, totalAmount: raw, estimatedCost: unitCost * raw };
+  };
 
   // Фаза 13 (п.6): фактические цены и исключения применяются поверх базового
   // расчёта — все вкладки и KPI-карточки считают из одного источника.
@@ -118,8 +142,12 @@ export function deriveTripView(input: TripViewInput) {
     manualItems,
     manualPriceOf,
   );
+  // k1681: ручные количества применяются ДО чеклиста/чеков/итога — иначе ②
+  // показывал бы правку, а ③④⑤ считали бы derived (расхождение экранов).
+  const baseAmountById = new Map(baseShoppingList.map(i => [String(i.ingredientId), i.totalAmount]));
+  const amountAppliedList = baseShoppingList.map(applyAmountOverride);
 
-  const shoppingList = baseShoppingList.map((item, idx) => {
+  const shoppingList = amountAppliedList.map((item, idx) => {
     void idx;
     const cost = item.estimatedCost ?? 0;
     // Fix-8 (п.6): факт чека не сбрасывается при изменении потребности —
@@ -152,14 +180,20 @@ export function deriveTripView(input: TripViewInput) {
   // Список БЕЗ применения исключений — нужен «Составу», чтобы исключённые
   // строки оставались на экране (calculateShoppingList уже выкидывает их из
   // shoppingList по dayScopedExclusions, поэтому в visibleShopping их нет).
-  const shoppingAll = calculateShoppingList(trip as unknown as GlobalTrip, effectiveRecipesMap as unknown as Map<string, GlobalRecipe>, prices as unknown as IngredientPrice[], new Set<string>()).map(i => ({ ...i, excluded: shoppingExcluded.has(i.ingredientId) }));
+  const shoppingAll = calculateShoppingList(trip as unknown as GlobalTrip, effectiveRecipesMap as unknown as Map<string, GlobalRecipe>, prices as unknown as IngredientPrice[], new Set<string>())
+    .map(i => applyAmountOverride({ ...i, excluded: shoppingExcluded.has(i.ingredientId) }));
   const includedShoppingFinal = visibleShopping.filter(i => !i.excluded);
   const shoppingTotalFinal = includedShoppingFinal.reduce((a, i) => a + (i.effectiveCost || 0), 0);
   // k1644 (ревью, блокер 1): ЕДИНАЯ сумма денег похода — считается здесь одной
   // функцией (`checkMoneyTotals` через `itogTotalsFromItems`) и раздаётся в
   // sticky-полосу, «Итог», «Чеки» и печать. Серверный `estimatedTotal` в UI
   // больше не показывается, чтобы не было двух «≈» с разными числами.
-  const moneyTotals = itogTotalsFromItems(includedShoppingFinal);
+  // k1679: сохранённая «общая сумма чека» главнее построчных чеков —
+  // передаём её в расчёт, сами оверрайды остаются детализацией.
+  const checksGrandTotal = checksGrandOverride !== undefined
+    ? (checksGrandOverride != null && checksGrandOverride > 0 ? Number(checksGrandOverride) : null)
+    : (trip.checksGrandTotal != null && trip.checksGrandTotal > 0 ? Number(trip.checksGrandTotal) : null);
+  const moneyTotals = itogTotalsFromItems(includedShoppingFinal, checksGrandTotal);
 
   // U40: позиции дня (dayId) добавляются к закупке этого дня; U27: алфавитная сортировка
   const dayIdByDate = new Map((trip.days ?? []).map(d => [d.dayDate, d.id]));
@@ -169,13 +203,22 @@ export function deriveTripView(input: TripViewInput) {
   }));
   const dayShopping = baseDayShopping.map(day => {
     const items = day.items.map(item => {
-      const cost = item.estimatedCost ?? 0;
+      // k1681: день масштабируется тем же отношением «ручное / расчётное»,
+      // что и закупка на поход, иначе печать/дни спорили бы с ②③④.
+      const key = String(item.ingredientId);
+      const ov = amountOverrides?.[key];
+      const baseAmt = baseAmountById.get(key) ?? item.totalAmount;
+      const ratio = ov != null && Number.isFinite(ov) && ov >= 0 && baseAmt > 0 ? ov / baseAmt : 1;
+      const amount = item.totalAmount * ratio;
+      const cost = (item.estimatedCost ?? 0) * ratio;
       // Fix-8 (п.6): факт-цена применяется к текущему количеству дня
-      const draftDay = draftOverrides[String(item.ingredientId)];
+      const draftDay = draftOverrides[key];
       const MAX_UNIT_PRICE_DAY = 100_000;
     const actualUnit = draftDay?.price != null && draftDay.price <= MAX_UNIT_PRICE_DAY ? draftDay.price : undefined;
       return {
         ...item,
+        totalAmount: amount,
+        estimatedCost: cost,
         // Fix-2 (п.5): исключение дня — составной ключ, глобальное — по id
         excluded: isRowExcluded(shoppingExcluded, day.dayDate, item.ingredientId),
         // UX-осмотр 31.10 (п.10): факт-цена дня видна view-модели («честный
@@ -185,7 +228,7 @@ export function deriveTripView(input: TripViewInput) {
         unitLabel: unitShortLabel(item.unit),
         // Цена факта хранится за КГ/Л, а количество может быть в Г/МЛ —
           // без приведения к базовой единице получалось «Горчица 427 832,87 ₽».
-          effectiveCost: actualUnit != null ? actualUnit * item.totalAmount : cost,
+          effectiveCost: actualUnit != null ? actualUnit * amount : cost,
       };
     });
     const dayCost = items.filter(i => !i.excluded).reduce((a, i) => a + (i.effectiveCost || 0), 0);
@@ -289,6 +332,7 @@ export function deriveTripView(input: TripViewInput) {
     factCount,
     checksTotal: factsTotal,
     menuApproved: trip.menuApproved === true, // redesign п.4
+    checksGrandTotal, // k1679: общая сумма чека закрывает этап ④
   });
 
   return {
@@ -305,6 +349,10 @@ export function deriveTripView(input: TripViewInput) {
     tripSummary,
     /** k1644: одна сумма/признак «≈» для всей страницы похода. */
     moneyTotals,
+    /** k1679: сохранённая общая сумма чека (null — считаем по позициям). */
+    checksGrandTotal,
+    /** k1681: применённые правки количества (для «Сбросить к расчёту» в ②). */
+    amountOverrides: amountOverrides ?? {},
     /**
      * k706: серверная оценка (аддитивный контракт бэкенда). В интерфейсе НЕ
      * показывается — деньги рисуются из `moneyTotals`; поле остаётся для

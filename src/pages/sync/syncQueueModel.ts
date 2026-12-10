@@ -73,6 +73,9 @@ const ENTITY_LABEL: Record<SyncQueueItem['entityType'], string> = {
   checklist: 'Чек-лист',
   composition: 'Состав приёма',
   manual: 'Ручная позиция',
+  amountOverride: 'Количество',
+  priceOverride: 'Чек по позиции',
+  checksGrand: 'Сумма чека',
 };
 
 const ACTION_LABEL: Record<SyncQueueItem['action'], string> = {
@@ -90,6 +93,9 @@ const ICON_BY_TYPE: Record<SyncQueueItem['entityType'], QueueIcon> = {
   checklist: 'list',
   composition: 'utensils',
   manual: 'list',
+  amountOverride: 'list',
+  priceOverride: 'list',
+  checksGrand: 'list',
 };
 
 /** Время постановки в очередь: `timestamp` — мкс (Date.now() * 1000 + seq). */
