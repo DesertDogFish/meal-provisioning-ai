@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { api } from '../../api/client';
 import {
-  applyResolution, getResolutionReport, readDeferred, runResolution, writeDeferred,
+  applyResolution, getAllProducts, getProductCategories, getResolutionReport, readDeferred, runResolution,
+  writeDeferred, type ResolutionProduct,
 } from '../../api/resolution';
 import { useToast } from '../../components/ToastProvider';
 import type { ResolutionItem, ResolutionReport } from '../../types/resolution';
@@ -10,7 +10,6 @@ import { countResolution, itemsForTab, type ResolutionTab } from '../../utils/re
 
 const TASTE_KEY = 'pv-resolution-taste';
 const DEFERRED_KEY = 'pv-resolution-deferred';
-interface SimpleProduct { id: string | number; name: string; unit: string }
 
 function readKeySet(key: string): Set<string> {
   try {
@@ -33,9 +32,12 @@ function writeKeySet(key: string, values: Set<string>): void {
 export function useResolutionPage() {
   const { showError, showSuccess, showInfo } = useToast();
   const [report, setReport] = useState<ResolutionReport | null>(null);
-  const [products, setProducts] = useState<SimpleProduct[]>([]);
+  const [products, setProducts] = useState<ResolutionProduct[]>([]);
+  const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  /** k1614 P1: отчёт не загрузился — экран показывает ошибку с повтором, а не «всё разобрано». */
+  const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<ResolutionTab>('active');
   const [deferred, setDeferred] = useState<Set<string>>(() => new Set());
   const [toTaste, setToTaste] = useState<Set<string>>(() => new Set());
@@ -44,15 +46,23 @@ export function useResolutionPage() {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const [r, p] = await Promise.all([
+      // k1614: отчёт обязателен, справочник и категории — нет: без них «Разбор»
+      // работает, а лист/форма покажут пустой список (сбой одного запроса не
+      // должен превращать живой экран в «всё разобрано»).
+      const [rep, prods, cats] = await Promise.allSettled([
         getResolutionReport(),
-        api.get<{ content?: SimpleProduct[] } | SimpleProduct[]>('/admin/products', { params: { size: '1000' } }),
+        getAllProducts(),
+        getProductCategories(),
       ]);
-      setReport(r);
-      const list = Array.isArray(p) ? p : (p.content ?? []);
-      setProducts(list.map((x) => ({ id: x.id, name: x.name, unit: x.unit })));
+      if (rep.status === 'rejected') throw rep.reason;
+      setReport(rep.value);
+      setProducts(prods.status === 'fulfilled' ? prods.value : []);
+      setCategories(cats.status === 'fulfilled' ? cats.value : []);
+      setError(null);
     } catch (err: unknown) {
-      showError(err instanceof Error ? err.message : 'Не удалось загрузить разбор');
+      const message = err instanceof Error && err.message ? err.message : 'Не удалось загрузить разбор';
+      setError(message);
+      showError(message);
     } finally { setLoading(false); }
   }, [showError]);
 
@@ -86,25 +96,36 @@ export function useResolutionPage() {
   const counts = useMemo(() => countResolution(view), [view]);
   const items = useMemo(() => itemsForTab(view, tab), [view, tab]);
 
-  const runAgain = async () => {
+  /**
+   * Повторный разбор. `toastText` — текст тоста макета: мобильный экран шлёт
+   * «Проверяем названия заново…» (m-resolution.html:67), веб — прежнюю сводку.
+   */
+  const runAgain = async (toastText?: string) => {
     setBusy(true);
     try {
       const r = await runResolution(true);
       setReport(r);
-      showSuccess(`Разбор выполнен: решено ${r.summary.resolved} из ${r.summary.total}`);
+      setError(null);
+      showSuccess(toastText ?? `Разбор выполнен: решено ${r.summary.resolved} из ${r.summary.total}`);
     } catch (err: unknown) {
       showError(err instanceof Error ? err.message : 'Разбор не удался');
     } finally { setBusy(false); }
   };
 
-  const handlePick = async (item: ResolutionItem, ingredientId: string | number) => {
+  /**
+   * Связать название с продуктом. `productName` — для тоста макета «X → Y»
+   * (m-resolution.html:73); без него — прежний текст веба.
+   */
+  const handlePick = async (item: ResolutionItem, ingredientId: string | number, productName?: string) => {
     setBusy(true);
     try {
       await applyResolution(item.displayName, item.nameNorm, ingredientId);
       setReport(await getResolutionReport());
       if (deferred.has(item.nameNorm)) { const next = new Set(deferred); next.delete(item.nameNorm); persistDeferred(next); }
       if (toTaste.has(item.nameNorm)) { const next = new Set(toTaste); next.delete(item.nameNorm); persistTaste(next); }
-      showSuccess(`«${item.displayName}» связано — граммы попадут в расчёт покупки`);
+      showSuccess(productName
+        ? `${item.displayName} → ${productName}`
+        : `«${item.displayName}» связано — граммы попадут в расчёт покупки`);
     } catch (err: unknown) {
       showError(err instanceof Error ? err.message : 'Не удалось применить');
     } finally { setBusy(false); }
@@ -124,23 +145,32 @@ export function useResolutionPage() {
     persistDeferred(next);
   };
 
+  /**
+   * После сохранения формы: обновить отчёт и связать созданный продукт.
+   * P0: ищем в ПОЛНОМ справочнике (`getAllProducts`, пагинация), а не в первых
+   * 200 — иначе созданный продукт «терялся» и связывание не срабатывало.
+   */
   const handleCreated = async (it: ResolutionItem) => {
     setCreateFor(null);
     try {
-      setReport(await getResolutionReport());
-      const fresh = await api.get<{ content?: SimpleProduct[] } | SimpleProduct[]>('/admin/products', { params: { size: '1000' } });
-      const list = Array.isArray(fresh) ? fresh : (fresh.content ?? []);
-      const created = list.find((p) => p.name === it.displayName);
-      if (created) await handlePick(it, created.id);
-      else showInfo('Продукт создан — свяжите его кнопкой «Выбрать продукт»');
+      const [fresh, rep] = await Promise.all([getAllProducts(), getResolutionReport()]);
+      setProducts(fresh);
+      setReport(rep);
+      const created = fresh.find((p) => p.name === it.displayName);
+      if (created) await handlePick(it, created.id, created.name);
+      else showInfo('Продукт создан — свяжите его кнопкой «Связать»');
     } catch (err: unknown) {
       showError(err instanceof Error ? err.message : 'Продукт создан, но связать не удалось');
     }
   };
 
   return {
-    loading, busy, tab, setTab, counts, items, products, createFor, setCreateFor,
+    loading, busy, error, tab, setTab, counts, items, products, categories, createFor, setCreateFor,
+    /** k1614: все строки отчёта — мобильный экран фильтрует табы сам (2 таба макета). */
+    allItems: view?.items ?? [],
     runAgain, handlePick, handleToggleTaste, handleToggleDefer, handleCreated,
+    /** Повтор загрузки для состояния ошибки. */
+    reload: load,
     deferredCount: counts.deferred,
   };
 }

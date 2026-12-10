@@ -108,7 +108,8 @@ export function CustomMultiSelect({
             minWidth: pos.minWidth,
             maxWidth: pos.maxWidth,
             maxHeight: pos.maxHeight,
-            zIndex: 110, // выше --z-modal (90): дропдаун в модалке не обрезается
+            // k1614: выше модалки/шита (.modal-overlay и .overlay = 120, sheet = 130).
+            zIndex: 140,
           }}
         >
           {options.map(opt => {

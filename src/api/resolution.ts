@@ -65,6 +65,68 @@ export async function applyResolution(
  */
 const DEFERRED_KEY = 'provision.resolution.deferred';
 
+/** Строка справочника для листа «Связать» — только то, что лист показывает. */
+export interface ResolutionProduct {
+  id: string | number;
+  name: string;
+  unit: string;
+  /** Категория продукта — по ней добираются «похожие» кандидаты (молочные к молочным). */
+  categoryId?: string | null;
+}
+
+/** Бэкенд режет `size` до 200 (`ProductService.getProducts`: min(size, 200)). */
+const PRODUCT_PAGE_SIZE = 200;
+/** Предохранитель: 25 страниц × 200 = 5000 позиций, дальше справочник не растёт. */
+const PRODUCT_MAX_PAGES = 25;
+
+/**
+ * P0 (k1614): ПОЛНЫЙ справочник продуктов для листа «Связать».
+ *
+ * Почему не `?size=1000`: сервер молча отдаёт первые 200 при `totalElements 443`,
+ * и ~55 % каталога нельзя было связать («тушенка» не находилась). Поэтому
+ * постранично, пока не заберём всё:
+ *   • стоп по `content.length < size` и по `totalElements` (Spring Page);
+ *   • стоп, если страница не добавила ни одного нового id (мок/сервер без
+ *     пагинации не должны крутить бесконечный цикл);
+ *   • дубли по id отбрасываются.
+ */
+export async function getAllProducts(): Promise<ResolutionProduct[]> {
+  const byId = new Map<string, ResolutionProduct>();
+  for (let page = 0; page < PRODUCT_MAX_PAGES; page += 1) {
+    const res = await api.get<
+      { content?: Array<ResolutionProduct & { category?: { id?: string | number } | null }>; totalElements?: number }
+      | Array<ResolutionProduct & { category?: { id?: string | number } | null }>
+    >('/admin/products', { params: { size: String(PRODUCT_PAGE_SIZE), page: String(page) } });
+    const list = Array.isArray(res) ? res : (res.content ?? []);
+    if (list.length === 0) break;
+    const before = byId.size;
+    for (const p of list) {
+      const id = String(p.id);
+      if (!byId.has(id)) {
+        byId.set(id, {
+          id: p.id,
+          name: p.name ?? '',
+          unit: p.unit ?? '',
+          categoryId: p.category?.id != null ? String(p.category.id) : null,
+        });
+      }
+    }
+    if (byId.size === before) break;
+    if (list.length < PRODUCT_PAGE_SIZE) break;
+    if (!Array.isArray(res) && res.totalElements != null && byId.size >= res.totalElements) break;
+  }
+  return [...byId.values()];
+}
+
+/** Справочник категорий продукта — для формы «Создать продукт» из листа. */
+export async function getProductCategories(): Promise<Array<{ id: string; name: string }>> {
+  const res = await api.get<Array<{ id: string | number; name: string }> | { content?: Array<{ id: string | number; name: string }> }>(
+    '/product-categories',
+  );
+  const list = Array.isArray(res) ? res : (res?.content ?? []);
+  return list.map((c) => ({ id: String(c.id), name: String(c.name ?? '') }));
+}
+
 /** Ключи отложенных названий (nameNorm). Битые данные не ломают экран. */
 export function readDeferred(): Set<string> {
   try {

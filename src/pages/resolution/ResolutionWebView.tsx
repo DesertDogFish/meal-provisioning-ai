@@ -47,6 +47,7 @@ export default function ResolutionWebView({ vm }: { vm: Vm }) {
 
       {vm.createFor ? (
         <ProductFormModal open initialProduct={{ name: vm.createFor.displayName }}
+          categories={vm.categories}
           onClose={() => vm.setCreateFor(null)} onSaved={() => { void vm.handleCreated(vm.createFor!); }} />
       ) : null}
     </div>

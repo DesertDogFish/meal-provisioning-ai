@@ -1,0 +1,399 @@
+/**
+ * k1614: мобильный «Разбор названий» — 1:1 `provisions/design-lab/m-resolution.html`.
+ *
+ * Значения сняты из макета (`mobile-app.css` + `kit.css` + m-resolution.html, 390×844,
+ * тёмная тема) и сверяются гейтом `scripts/parity/full-diff.mjs --screen resolution-m`:
+ *   .phone         390, bg −bg-0, padding-bottom 96, базовый текст 15/1.5 (showcase.css body)
+ *   .topbar        sticky 0/z30, padding 28/10/8, gap 10, min-height 64, стекло 34 % + blur 14
+ *                  (`body.has-phone .topbar`, mobile-app.css:127), border-bottom −line
+ *   .topbar h1     17/600, −font-display, ellipsis
+ *   .icon-btn      44×44, r10, прозрачный, −text-2, svg 20 (mobile-app.css:8)
+ *   #tabs          обёртка padding 12; сам .seg: 366×52, gap 4, padding 4, bg −bg-1,
+ *                  border −line, r12; кнопки 44, r9, 14/600, активная −accent-quiet/−accent
+ *   #panel (.view) padding 0/12/24 (в макете inline `padding-top:0`)
+ *   .card          r16, bg −bg-1, border −line, margin-bottom 12, overflow hidden
+ *   .row           padding 12/14, gap 12, разделитель −line сверху (у первого нет)
+ *   .row--stack    column/stretch/gap 8 (inline в макете, строка 53)
+ *   .row-acts      flex gap 8 wrap (inline в макете, строка 53)
+ *   .row-name      15/600; .row-meta 12/−text-2, margin-top 2
+ *   .res-result    в мобильном макете своих правил НЕТ (`.res-*` живут в web-app.css,
+ *                  который m-resolution.html не подключает) → наследует 15/1.5/−text-1
+ *   .empty         26/16, центр, 14/−text-2
+ *   .btn-sm        44, padding 0 12, r12, 13; .btn — r18 (--r-md макета)
+ *
+ * Только мобильный вид: всё под @media (max-width: 767px) и скоупом `.res-m`,
+ * десктопная страница (`.resolution-page`) не затрагивается.
+ */
+@media (max-width: 767px) {
+  .res-m {
+    display: block;
+    min-height: 100vh;
+    background: var(--bg-0);
+    /* showcase.css: body 15/1.5 — от этого зависит высота строк и `.res-result`. */
+    font-size: 15px;
+    line-height: 1.5;
+    /* В макете .phone держит 96px под доком. */
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* --- шапка ------------------------------------------------------------ */
+  .res-m .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 64px;
+    padding: 28px 10px 8px;
+    background: color-mix(in srgb, var(--bg-1) 34%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .res-m .topbar h1 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .res-m .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    /* В макете у .icon-btn padding не сброшен — остаётся UA 1px 6px. */
+    padding: 1px 6px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+
+  .res-m .icon-btn:hover { color: var(--accent); background: var(--bg-2); }
+  .res-m .icon-btn svg { width: 20px; height: 20px; }
+
+  /* --- вкладки ---------------------------------------------------------- */
+  .res-m .res-tabs-wrap { padding: 12px; }
+
+  /* Глобальное правило мобильного `.seg { width: 364px }` (web-shell.css) даёт 364
+     вместо 366 (макет: 390 − 2×12) — задаём ширину от обёртки. */
+  .res-m #tabs {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .res-m .seg {
+    gap: 4px;
+    padding: 4px;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+
+  .res-m .seg button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-2);
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .res-m .seg button[aria-selected="true"] {
+    background: var(--accent-quiet);
+    color: var(--accent);
+  }
+
+  /* --- панель ----------------------------------------------------------- */
+  .res-m .view { padding: 0 12px 24px; }
+
+  .res-m .card {
+    display: block;
+    margin: 0 0 12px;
+    padding: 0;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .res-m .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .res-m .row:first-child { border-top: 0; }
+
+  /* Инлайновые стили макета (m-resolution.html:53) — классами. */
+  .res-m .row--stack {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .res-m .row-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-1);
+  }
+
+  .res-m .row-meta {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-2);
+  }
+
+  .res-m .row-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* `.res-result` и `.res-when` в мобильном макете не стилизованы (см. шапку файла):
+     подпись результата наследует базовый текст `.res-m` — своих правил не добавляем. */
+
+  .res-m .empty {
+    padding: 26px 16px;
+    text-align: center;
+    color: var(--text-2);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* k1614 P1: состояние ошибки (в макете его нет) — сообщение + «Повторить». */
+  .res-m .empty--error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  /* k1614 P1: sticky-шапка липнет к СТРАНИЦЕ. Раньше здесь была локальная
+     копия освобождения `.app-main`; теперь это делает шелл системно
+     (mobile-scroller.css) — для всех мобильных экранов сразу. */
+
+  /* --- кнопки -----------------------------------------------------------
+     kit.css: .btn r18 (--r-md), .btn-sm 32/0 12/r12/13 (--r-sm = 12).
+     В приложении .btn r12 и .btn-sm r10 — поднимаем до макета.
+     Высота: mobile-app.css:53 `.btn{min-height:44px}` идёт ПОСЛЕ kit.css и
+     перебивает `.btn-sm{min-height:32px}` → в макете все кнопки 44. */
+  .res-m .btn { border-radius: 18px; }
+  .res-m .btn-sm {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font-size: 13px;
+  }
+  /* kit.css гасит недоступную кнопку только прозрачностью, без фильтра. */
+  .res-m .btn:disabled { filter: none; }
+
+  /* === Лист «Связать название» (m-resolution.html:24-31, `#ov-link`) =========
+     Лист рендерится в портал (body), поэтому классы макета скоупятся обёрткой
+     `.res-link`, а не `.res-m`. Значения — mobile-app.css:
+       .overlay   fixed inset 0, rgba(0,0,0,.55), blur 6, align-items flex-end, z 90
+       .sheet     390, r18 сверху, max-height 88vh, column, без рамки и паддинга
+       .sheet-h   pad 14/16, gap 10, border-bottom −line
+       .sheet-b   pad 14/16, gap 12, скролл
+       .sheet-f   pad 10/16/max(18, safe-area), gap 8, border-top −line
+       .field     column, gap 6; label 12/600 −text-2
+       .inp       44, padding 0 14 (inp-plain), r12, border −line, bg −bg-1, 15
+       .row       12/14, gap 12, border-top −line (у первого нет) — как в карточке
+     Верхние правила приложения (`.overlay`/`.sheet` из web-shell/trip-mobile-a)
+     перебиваются специфичностью `.res-link …`. */
+  .res-link .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: none;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.55);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  .res-link .overlay.is-open { display: flex; }
+
+  .res-link .sheet {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 390px;
+    /* k1614 (ревью): геометрия листа ФИКСИРОВАНА как в макете (390×530, низ экрана).
+       Иначе высота едет от длины названий кандидатов, а с ней и `y` — это был тот же
+       класс шума, что ловил гейт. Длинный список (поиск) скроллится внутри `.sheet-b`. */
+    height: min(530px, 88vh);
+    max-height: 88vh;
+    margin: 0 auto;
+    padding: 0;
+    /* kit.css `.sheet{position:fixed;…;border-top:1px solid var(--line);box-shadow:…}` —
+       верхняя линия и тень листа есть в макете (гейт сверяет цвет рамки). */
+    border: 0;
+    border-top: 1px solid var(--line);
+    box-shadow: var(--shadow-1);
+    border-radius: 18px 18px 0 0;
+    background: var(--bg-1);
+    overflow: hidden;
+    animation: none;
+  }
+
+  .res-link .sheet:focus { outline: none; }
+
+  .res-link .sheet-h {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .res-link .sheet-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-1);
+  }
+
+  .res-link .sheet-sub {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+
+  .res-link .sheet-b {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding: 14px 16px;
+    overflow: auto;
+  }
+
+  .res-link .sheet-f {
+    display: flex;
+    gap: 8px;
+    padding: 10px 16px max(18px, env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+  }
+
+  /* В макете у кнопок подвала инлайновый `flex:1` (m-resolution.html:30). */
+  .res-link .sheet-f .btn { flex: 1 1 0; min-width: 0; }
+
+  .res-link .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .res-link .field label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+
+  .res-link .inp {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-1);
+    color: var(--text-1);
+    font-family: var(--font-body);
+    font-size: 15px;
+    outline: none;
+  }
+
+  .res-link .inp:focus { border-color: var(--accent); }
+
+  /* В макете рамку поля задаёт `.field input` (mobile-app.css:71) — --line-strong,
+     он же перебивает `.inp` (--line). Держим тот же токен. */
+  .res-link .field input { border-color: var(--line-strong); }
+
+  .res-link .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .res-link .row:first-child { border-top: 0; }
+
+  .res-link .row-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-1);
+  }
+
+  .res-link .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    padding: 1px 6px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+
+  .res-link .icon-btn:hover { color: var(--accent); background: var(--bg-2); }
+
+  .res-link .btn { border-radius: 18px; }
+  .res-link .btn-sm {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font-size: 13px;
+  }
+  .res-link .btn:disabled { filter: none; }
+
+  .res-link .empty {
+    padding: 26px 16px;
+    text-align: center;
+    color: var(--text-2);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+}

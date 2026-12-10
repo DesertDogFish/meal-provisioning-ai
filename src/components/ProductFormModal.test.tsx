@@ -79,6 +79,26 @@ describe('ProductFormModal — render/open/close', () => {
     renderModal({ product: { id: 'p1', name: 'Гречка', categoryId: 1, unit: 'KG' } });
     expect(screen.getByText('Редактировать продукт')).toBeTruthy();
   });
+
+  // k1614: мобильный «Разбор» предзаполняет имя через `initialProduct` без id —
+  // это СОЗДАНИЕ (handleSave идёт в POST), значит и заголовок «Новый продукт».
+  it('initialProduct without id is create mode', () => {
+    renderModal({ initialProduct: { name: 'Молоко ультрапастеризованное 2,5% 1 л' } });
+    expect(screen.getByText('Новый продукт')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Например: Гречка ядрица')).toHaveValue('Молоко ультрапастеризованное 2,5% 1 л');
+  });
+
+  // k1614 P0: раньше `handleSave` смотрел на `editing` (а он не null при
+  // initialProduct) и делал `PUT /admin/products/undefined`. Проверяем контракт:
+  // без id — POST, без PUT.
+  it('initialProduct without id saves via POST, not PUT', async () => {
+    renderModal({ initialProduct: { name: 'Молоко ультрапастеризованное 2,5% 1 л' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Категория' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Крупы' }));
+    fireEvent.click(screen.getByRole('button', { name: /Сохранить/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/products', expect.any(Object)));
+    expect(api.put).not.toHaveBeenCalled();
+  });
 });
 
 describe('ProductFormModal — validation', () => {

@@ -1,17 +1,20 @@
-import { useNavigate } from 'react-router-dom';
+import PageLoader from '../components/PageLoader';
 
 import ResolutionWebView from './resolution/ResolutionWebView';
-import ResolutionMobileView from '../components/mobile/ResolutionMobileView';
+import ResolutionMobile from './mobile/ResolutionMobile';
 import { useResolutionPage } from './resolution/useResolutionPage';
 import { useIsMobile } from '../components/FilterSheet';
 
-/** k1193/k1241: контейнер «Разбора» — логика в useResolutionPage, разметка в View. */
+/**
+ * k1193/k1614: контейнер «Разбора» — логика в useResolutionPage, разметка в View.
+ *
+ * k1614 P1: пока идёт загрузка — брендовый `.page-loader` (как в макете
+ * `m-resolution.html`, `app.js` показывает `.page-loader`), а не `null`
+ * (пустой экран ~2 с). Ошибка загрузки — своё состояние в мобильном View.
+ */
 export default function ResolutionPage() {
   const vm = useResolutionPage();
   const isMobile = useIsMobile();
-  const navigate = useNavigate();
-  if (vm.loading) return null;
-  return isMobile
-    ? <ResolutionMobileView vm={vm} onBack={() => navigate('/more')} />
-    : <ResolutionWebView vm={vm} />;
+  if (vm.loading) return <PageLoader />;
+  return isMobile ? <ResolutionMobile vm={vm} /> : <ResolutionWebView vm={vm} />;
 }

@@ -190,7 +190,9 @@ export function CustomSelect({ value, onChange, options, placeholder, id, name, 
             minWidth: pos.minWidth,
             maxWidth: pos.maxWidth,
             maxHeight: pos.maxHeight,
-            zIndex: 110, // выше --z-modal (90): дропдаун в модалке не обрезается
+            // k1614: выше модалки/шита (.modal-overlay и .overlay = 120, sheet = 130),
+            // иначе список уходит ПОД модалку и по нему не кликнуть мышью.
+            zIndex: 140,
           }}
         >
           {options.map((opt, idx) => (

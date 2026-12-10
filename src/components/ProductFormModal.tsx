@@ -41,7 +41,7 @@ export interface ProductFormModalProps {
   /** Алиас для product (совместимость с хостом). */
   editingProduct?: ProductFormModalProduct | null;
   initialProduct?: ProductFormModalProduct | null;
-  categories?: ProductCategory[];
+  categories?: Array<Pick<ProductCategory, 'id' | 'name'>>;
   priceByIngredient?: Record<string, number>;
   prices?: Record<string, number>;
   /** Если false — ничего не рендерим (контролируемое открытие). */
@@ -176,9 +176,11 @@ export default function ProductFormModal(props: ProductFormModalProps) {
     setDuplicateWarning(null);
   }, [editing?.id]);
 
-  // первичная цена при редактировании — не подставляем, как в оригинале
+  // первичная цена при редактировании — не подставляем, как в оригинале.
+  // k1614 P0: условие по id, а не по «есть initialProduct»: для предзаполнения
+  // НОВОГО продукта (мобильный «Разбор») `editing` тоже не null.
   useEffect(() => {
-    if (editing) {
+    if (editing?.id != null) {
       setFormPrice('');
       setFormPriceDate(new Date().toISOString().slice(0, 10));
     }
@@ -271,7 +273,9 @@ export default function ProductFormModal(props: ProductFormModalProps) {
       };
 
       let savedId: string | number | undefined = editing?.id;
-      if (editing) {
+      // k1614 P0: PUT только когда есть id (иначе было `PUT /admin/products/undefined`
+      // для `initialProduct` без id — «Создать продукт» из мобильного «Разбора»).
+      if (editing?.id != null) {
         await api.put(`/admin/products/${editing.id}`, body);
         showSuccess('Продукт обновлён');
       } else {
@@ -331,7 +335,10 @@ export default function ProductFormModal(props: ProductFormModalProps) {
       <div className="modal-sheet rounded-2xl shadow-xl w-full max-w-md p-6" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
         <div className="flex items-start justify-between gap-3 mb-4">
           <h2 className="text-xl font-bold" style={{ color: 'var(--text)' }}>
-            {editing ? 'Редактировать продукт' : 'Новый продукт'}
+            {/* k1614: режим определяется наличием id — как в `handleSave` (id → PUT,
+                иначе POST). `initialProduct` без id — это предзаполнение НОВОГО
+                продукта (мобильный «Разбор»), заголовок «Редактировать» там врал. */}
+            {editing?.id != null ? 'Редактировать продукт' : 'Новый продукт'}
           </h2>
           <button
             type="button"
@@ -537,7 +544,9 @@ export default function ProductFormModal(props: ProductFormModalProps) {
 
           <div>
             <label className="block text-sm font-medium mb-1" style={{ color: 'var(--muted)' }}>
-              {editing
+              {/* k1614 P0: «сейчас цена» — только у существующего продукта (id),
+                  иначе у предзаполненного НОВОГО было «(сейчас не задана)». */}
+              {editing?.id != null
                 ? `Цена, ₽ за ${formUnit === 'KG' ? 'кг' : formUnit === 'L' ? 'л' : formUnit === 'PCS' ? 'шт' : 'уп'}${priceMap[String(editing.id)] != null ? ` (сейчас ${priceMap[String(editing.id)]})` : ' (сейчас не задана)'}`
                 : `Цена при создании, ₽ за ${formUnit === 'KG' ? 'кг' : formUnit === 'L' ? 'л' : formUnit === 'PCS' ? 'шт' : 'уп'} (опционально)`}
             </label>
