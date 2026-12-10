@@ -1,0 +1,317 @@
+/* ============================================================
+   Мобильные «Чеки» — 1:1 provisions/design-lab/trip2.html (#v-checks).
+   Скоуп: только мобильный шелл похода (data-trip-shell="mobile") ≤767px,
+   десктоп и соседние этапы не задеваются. Все числа — замеры макета
+   (playwright, 390×1000, dark) от 10.12.2026, подписаны в комментариях.
+   Скроллер — страница: цепочку .app-main/.m-trip/.view освобождает
+   `overflow: visible` из trip-mobile-shop.css (иначе sticky уезжает на 81px).
+   ============================================================ */
+@media (max-width: 767px) {
+  /* .m-shop: рамка 1px даёт тот же внутренний 388 → .view 364, как в макете. */
+  body:has([data-trip-shell="mobile"]) .m-checks {
+    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    /* Зазор шапка→поиск: макет 12px (.view padding-top 12). В проде отступ дают
+       шелл-правила: .trip-header-glass margin-bottom 16 + space-y на .m-checks.
+       Возвращаем макетные 12 в скоупе «Чеков» (k1673 — системно для checks/shop/sostav). */
+    margin-top: 12px;
+  }
+  /* Margin'ы соседей схлопываются (max), поэтому одних 12px у .m-checks мало:
+     нижний отступ шапки тоже 12 — только на экране чеков. */
+  body:has([data-trip-shell="mobile"]) .stage-page:has(.m-checks) > .trip-header-glass {
+    margin-bottom: 12px;
+  }
+  /* макет: .view{padding-bottom:200px} + mobile-app .view{padding:0 12px 200px} */
+  body:has([data-trip-shell="mobile"]) .m-checks .view { padding: 0 12px 200px; }
+
+  /* .searchbar — замер 364×64, pad 10/16, sticky top 81, glass + blur 14 */
+  body:has([data-trip-shell="mobile"]) .m-checks .searchbar {
+    position: sticky;
+    top: 81px;
+    z-index: 20;
+    padding: 10px 16px;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  /* .search-wrap > svg — absolute left 14, по центру по вертикали */
+  body:has([data-trip-shell="mobile"]) .m-checks .search-wrap > svg {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-3);
+    pointer-events: none;
+  }
+  /* .inp в поиске — замер 332×44, r12, border 1px --line, фон прозрачный,
+     font 15/400, padding 0 12 0 40 (иконка слева) */
+  body:has([data-trip-shell="mobile"]) .m-checks .search-wrap .inp {
+    box-sizing: border-box;
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 12px 0 40px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    /* !important: глобальное правило `input` из mobile-shell.css задаёт свой фон
+       и не снимается по специфичности — в макете .searchbar .inp прозрачный. */
+    background: transparent !important;
+    color: var(--text-1);
+    font-family: inherit;
+    /* !important: `input` в mobile-shell.css ставит 16px (защита от зума на iOS),
+       а макет рисует .inp 15px/400 — иначе ширина поля и текста «плывёт». */
+    font-size: 15px !important;
+    font-weight: 400;
+    outline: none;
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .search-wrap .inp::placeholder { color: var(--text-3); }
+
+  /* .note-box (замок закупки) — замер 332×118.6: pad 12/14, margin 12/16,
+     gap 10, r12, border 1px (mock --warning = #FF9E2C = --amber-500),
+     bg warning 15%, font 12.5/1.45 */
+  body:has([data-trip-shell="mobile"]) .m-checks .note-box {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin: 12px 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--amber-500);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--amber-500) 15%, transparent);
+    font-size: 12.5px;
+    font-weight: 400;
+    line-height: 1.45;
+    color: var(--text-1);
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .note-box > svg {
+    flex: 0 0 auto;
+    margin-top: 1px;
+    color: var(--amber-500);
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .note-box b {
+    display: block;
+    margin-bottom: 2px;
+    font-weight: 700;
+  }
+  /* Кнопка «К магазину» — замер 97.7×44: pad 0 12, r12, 13/600, bg-2, border --line.
+     В макете это .btn.btn-soft.btn-sm, но mobile-app.css(.btn{min-height:44px})
+     перебивает .btn-sm(32) — поэтому в проде высота задаётся явно. */
+  body:has([data-trip-shell="mobile"]) .m-checks .note-box .btn {
+    flex: 0 0 auto;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-2);
+    color: var(--text-1);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+
+  /* .total-entry — замер 332×68.8: pad 10/12, margin 0 16 12, gap 10, r12,
+     bg-2, border 1px --line; .lbl 12/600 --text-2 lh 1.3 */
+  body:has([data-trip-shell="mobile"]) .m-checks .total-entry {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 16px 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-2);
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .total-entry .lbl {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text-2);
+  }
+  /* в макете у подписи inline padding:0 — .hint не добавляет своих отступов */
+  body:has([data-trip-shell="mobile"]) .m-checks .total-entry .hint {
+    padding: 0;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text-3);
+  }
+  /* обёртка поля + крестика — это последний span внутри .total-entry
+     (mock: span display:flex; align-items:center; gap:6px) */
+  body:has([data-trip-shell="mobile"]) .m-checks .total-entry > span:last-child {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  /* #checks-grand — замер 120×44, pad 0 14 0 40, r12, bg-1, border 1px --line,
+     font 15/400, текст справа */
+  body:has([data-trip-shell="mobile"]) .m-checks .total-entry .inp {
+    box-sizing: border-box;
+    width: 120px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 14px 0 40px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-1);
+    color: var(--text-1);
+    text-align: right;
+    font-family: inherit;
+    /* !important: `input` в mobile-shell.css задаёт 16px; макетное поле — 15px/400,
+       без перебивки ширина поля 120px и текст «плывут» относительно макета. */
+    font-size: 15px !important;
+    font-weight: 400;
+    outline: none;
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .total-entry .inp::placeholder { color: var(--text-3); }
+
+  /* .icon-mini (крестик «свернуть») — замер 32×32, r8, без рамки, grid-центр */
+  body:has([data-trip-shell="mobile"]) .m-checks .icon-mini {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-3);
+    cursor: pointer;
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .icon-mini:hover {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  /* .hint#checks-left — замер 364×24: pad 0 16 6, font 12/1.5, --text-3 */
+  body:has([data-trip-shell="mobile"]) .m-checks .hint {
+    padding: 0 16px 6px;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--text-3);
+  }
+
+  /* .grp-h — замер 364×36: pad 10/16/6, bg-2, 12/700 uppercase, --text-3;
+     пилюля .manual-cnt 1/6, r999, bg-3, --text-2 */
+  body:has([data-trip-shell="mobile"]) .m-checks .grp-h {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 36px;
+    padding: 10px 16px 6px;
+    box-sizing: border-box;
+    background: var(--bg-2);
+    border-top: 0;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    line-height: 18px;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .grp-h .manual-cnt {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-3);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 18px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  /* .row-item — замер 364×69: flex, gap 10, pad 12/16, border-top 1px --line */
+  body:has([data-trip-shell="mobile"]) .m-checks .row-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: auto;
+    min-height: 0;
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+    background: transparent;
+  }
+  /* .row-name — 14/600, flex:1; .row-amt — 13/400 --text-2 */
+  body:has([data-trip-shell="mobile"]) .m-checks .row-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-1);
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .row-amt {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-2);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* .inp.money (поле суммы по позиции) — замер 104×44: pad 0 14 0 40,
+     r12, bg-1, border 1px --line, font 15/400, текст справа.
+     Состояния (mock updateChecks): замок — disabled + opacity .5,
+     режим общей суммы — readOnly + opacity .55. */
+  body:has([data-trip-shell="mobile"]) .m-checks .inp.money {
+    box-sizing: border-box;
+    width: 104px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 14px 0 40px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-1);
+    color: var(--text-1);
+    text-align: right;
+    font-family: inherit;
+    /* !important: `input` в mobile-shell.css ставит 16px; макетное поле 15px/400,
+       иначе 104px поле и текст сумм измеряются не как в макете. */
+    font-size: 15px !important;
+    font-weight: 400;
+    outline: none;
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .inp.money::placeholder { color: var(--text-3); }
+  body:has([data-trip-shell="mobile"]) .m-checks .inp.money:focus { border-color: var(--amber-500); }
+  /* Состояния из updateChecks() макета: замок — disabled + opacity .5,
+     режим общей суммы — readOnly + opacity .55 (без inline-стилей и data-атрибутов). */
+  body:has([data-trip-shell="mobile"]) .m-checks .inp.money:disabled { opacity: .5; }
+  body:has([data-trip-shell="mobile"]) .m-checks .inp.money[readonly] { opacity: .55; cursor: pointer; }
+
+  /* .empty — макет: pad 26/20, центр, 13/1.5, --text-2 */
+  body:has([data-trip-shell="mobile"]) .m-checks .empty {
+    padding: 26px 20px;
+    text-align: center;
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  /* .sum — замер 332×47: margin 14/16/12/16 (mock inline margin-top:14),
+     pad 12/14, bg-2, border 1px --line, r14, 14/700 */
+  body:has([data-trip-shell="mobile"]) .m-checks .sum {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 14px 16px 12px;
+    padding: 12px 14px;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 21px;
+    color: var(--text-1);
+  }
+  body:has([data-trip-shell="mobile"]) .m-checks .sum > span { font-weight: 700; }
+}

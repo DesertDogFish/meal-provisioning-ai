@@ -1,75 +1,226 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, MoreVertical, Search } from 'lucide-react';
 
 import type { TripView } from '../../utils/tripDerived';
 import { checklistRowKey } from '../../utils/checklist';
-import { buildCheckRows, groupCheckRows, enteredFactsTotal, type CheckRow } from '../ChecksModel';
-import { formatRub } from '../../utils/format';
+import { enteredCheckTotal, roundMoney } from '../../utils/checkInput';
+import { buildCheckRows, groupCheckRows, type CheckRow } from '../ChecksModel';
+import { useConfirm } from '../ConfirmDialog';
+
+import { checkMoneyTotals, money, APPROX_HINT_SHORT } from './itogModel';
 import TripCheckRow from './TripCheckRow';
 
-const STAGES = [['menu', 'Меню'], ['shopping', 'Состав'], ['store', 'Магазин'], ['checks', 'Чеки'], ['ready', 'Итог']] as const;
-
 export interface TripChecksMobileProps {
-  tripName: string;
-  stage: string;
-  onStage: (s: 'menu' | 'shopping' | 'store' | 'checks' | 'ready') => void;
-  onBack: () => void;
   view: TripView;
   boughtSet: ReadonlySet<string>;
   onCommitActualTotal: (row: CheckRow, total: number | null) => Promise<void> | void;
+  /** «К магазину» из замка закупки (mock #lock-to-shop → setStage("shop")) */
+  onStage: (s: 'store') => void;
 }
 
-/** k1229: мобильные «Чеки» по trip2.html. */
-export default function TripChecksMobile(props: TripChecksMobileProps) {
-  const { tripName, stage, onStage, onBack, view, boughtSet, onCommitActualTotal } = props;
+/** Сумма строки для поля чека (без ₽): «350» / «1 234,5». */
+const totalText = (v: number | null) => (v == null ? '' : String(v).replace('.', ','));
+
+/**
+ * Мобильные «Чеки» — 1:1 provisions/design-lab/trip2.html (#v-checks):
+ * .searchbar → .note-box (замок закупки) → .total-entry (сумма чека целиком)
+ * → .hint → #checks-list (.grp-h + .row-item) → .sum «Итого по чекам».
+ * Шапка и этапы — общие (.trip-header-glass/.stage-bar), здесь их нет (как в макете).
+ *
+ * Логика макета перенесена из renderChecks()/updateChecks() (trip2.html:639–686)
+ * и обработчиков `<script>` (trip2.html:1189–1233): блокировка до конца закупки,
+ * режим «общая сумма чека» с подтверждениями, тексты подсказок и итог (≈ пока
+ * цены примерные, «нет данных» когда считать нечего).
+ */
+export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal, onStage }: TripChecksMobileProps) {
   const [query, setQuery] = useState('');
-  const all = useMemo(() => buildCheckRows(view), [view]);
+  // Режим «общая сумма чека» — как S.grand/S.priceMode в макете. В проде это
+  // состояние экрана (серверного поля нет; как в TripChecksWeb), на этап ⑤ не уходит.
+  const [grand, setGrand] = useState('');
+  const [priceMode, setPriceMode] = useState<'items' | 'grand'>('items');
+  const [grandHidden, setGrandHidden] = useState(false);
+  // Живые значения полей (обновляют итог/подсказки до сохранения на сервере).
+  const [drafts, setDrafts] = useState<Record<string, number | null>>({});
+  const { confirm, dialog } = useConfirm();
+
+  // Макет: renderChecks() берёт `!x.s.off` — исключённые из закупки позиции в
+  // «Чеках» не показываются вовсе (в проде это view.visibleShopping с флагом
+  // excluded; без фильтра список шире «Магазина» и чеки никогда не закрываются).
+  const all = useMemo(() => buildCheckRows(view).filter(r => !r.excluded), [view]);
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? all.filter(r => r.ingredientName.toLowerCase().includes(q)) : all;
   }, [all, query]);
   const groups = useMemo(() => groupCheckRows(rows, view), [rows, view]);
-  const entered = useMemo(() => enteredFactsTotal(rows), [rows]);
+
+  const keyOf = (r: CheckRow) => String(r.ingredientId);
   const isBought = (r: CheckRow) => boughtSet.has(checklistRowKey({ ingredientId: r.ingredientId, needed: r.totalAmount }));
   const boughtCount = all.filter(isBought).length;
   const locked = all.length > 0 && boughtCount < all.length;
-  const filled = rows.filter(r => r.enteredUnitPrice != null).length;
-  const commit = (row: CheckRow, raw: string) => {
-    const n = Number(raw.replace(',', '.'));
-    void onCommitActualTotal(row, Number.isFinite(n) && n > 0 ? n : null);
+
+  // Сумма по строке: введённая (draft → сервер) либо из view после сохранения.
+  const valueOf = (r: CheckRow): number | null => {
+    const d = drafts[keyOf(r)];
+    if (d !== undefined) return d;
+    return enteredCheckTotal(r.enteredUnitPrice, r.totalAmount);
   };
+  const pricedCount = all.filter(r => (valueOf(r) ?? 0) > 0).length;
+  // Сумма и признак «примерно» — ЕДИНАЯ функция `checkMoneyTotals` (она же на
+  // «Итоге» и веб-«Чеках»): введённые чеки → точная сумма, иначе план + «≈».
+  const totals = checkMoneyTotals(all, drafts);
+
+  const grandNum = Number(grand.replace(',', '.'));
+  const grandValue = Number.isFinite(grandNum) && grandNum > 0 ? grandNum : 0;
+  const useGrand = priceMode === 'grand' && grandValue > 0;
+  const approx = !useGrand && pricedCount === 0 && all.length > 0;
+  const total = useGrand ? grandValue : totals.total;
+  const totalLabel = approx || useGrand || pricedCount > 0 ? money(total, approx) : 'нет данных';
+
+  const allPriced = all.length > 0 && pricedCount === all.length;
+  const showTotalEntry = !locked && !(allPriced && !useGrand) && !grandHidden;
+
+  const filledFiltered = rows.filter(r => (valueOf(r) ?? 0) > 0).length;
+  const hintText = approx
+    ? APPROX_HINT_SHORT
+    : useGrand
+      ? 'Введена общая сумма чека'
+      : locked
+        ? 'Чеки закрыты до конца закупки'
+        : rows.length > 0 && filledFiltered === rows.length
+          ? 'Все стоимости введены'
+          : `Осталось ввести: ${rows.length - filledFiltered} из ${rows.length}`;
+  const lockText = boughtCount === 0
+    ? ' — в магазине ещё ничего не отмечено. Отметьте покупки, и сюда можно будет вписать суммы.'
+    : ` — отмечено ${boughtCount} из ${all.length}, осталось ${all.length - boughtCount}. Закройте закупку, чтобы вписать суммы.`;
+
+  /** Ввод по позиции (mock: input по [data-money]) — итог и подсказка живые. */
+  const onDraft = (row: CheckRow, raw: string) => {
+    if (useGrand) return;
+    const n = Number(raw.replace(',', '.'));
+    setDrafts(prev => ({ ...prev, [keyOf(row)]: Number.isFinite(n) && n > 0 ? roundMoney(n) : null }));
+  };
+  /** Сохранение суммы по позиции (blur / Enter) — как commitCheckTotal в проде. */
+  const onCommit = (row: CheckRow, raw: string) => {
+    if (useGrand) return;
+    const n = Number(raw.replace(',', '.'));
+    const val = Number.isFinite(n) && n > 0 ? n : null;
+    setDrafts(prev => {
+      const next = { ...prev };
+      delete next[keyOf(row)];
+      return next;
+    });
+    void onCommitActualTotal(row, val);
+  };
+
+  /** mock: клик в поле позиции в режиме общей суммы → диалог «Вернуться к позициям?» */
+  const onRowFocus = async (row: CheckRow) => {
+    if (!useGrand) return;
+    const ok = await confirm({
+      title: 'Вернуться к ценам по позициям?',
+      message: `Сейчас сумма считается по общему чеку (${money(grandValue)}). Если начнёте вводить цены по позициям, общая сумма перестанет учитываться.`,
+      confirmLabel: 'Вернуться к позициям',
+      cancelLabel: 'Оставить общую сумму',
+      tone: 'warning',
+    });
+    if (!ok) return;
+    setPriceMode('items');
+    setGrand('');
+    setDrafts(prev => { const next = { ...prev }; delete next[keyOf(row)]; return next; });
+  };
+
+  /** mock: change на #checks-grand — пусто → по позициям, иначе grand (с подтверждением). */
+  const onGrandChange = async (raw: string) => {
+    const v = Number(raw.replace(',', '.'));
+    const val = Number.isFinite(v) && v > 0 ? v : 0;
+    if (!val) {
+      setGrand('');
+      setPriceMode('items');
+      return;
+    }
+    if (pricedCount > 0 && priceMode !== 'grand') {
+      const ok = await confirm({
+        title: 'Заменить построчные цены общей суммой?',
+        message: `Уже введено цен по позициям: ${pricedCount}. Общая сумма станет главной, а построчные цены учитываться не будут — сами значения не стираются, их можно вернуть.`,
+        confirmLabel: 'Использовать общую сумму',
+        cancelLabel: 'Оставить по позициям',
+        tone: 'warning',
+      });
+      if (!ok) {
+        setGrand('');
+        return;
+      }
+    }
+    setPriceMode('grand');
+    setGrand(String(val));
+  };
+
+  /** mock: крестик #total-entry-close — свернуть блок общей суммы. */
+  const closeTotalEntry = () => {
+    setGrandHidden(true);
+    setGrand('');
+    if (priceMode === 'grand') setPriceMode('items');
+  };
+
   return (
     <div className="m-trip m-checks" data-testid="m-trip-checks">
-      <div className="m-topbar">
-        <button type="button" className="ico" aria-label="Назад" onClick={onBack}><ChevronLeft size={20} /></button>
-        <h1>{tripName}</h1>
-        <button type="button" className="ico" aria-label="Ещё"><MoreVertical size={18} /></button>
-      </div>
-      <div className="seg m-stages" role="tablist" aria-label="Этапы похода">
-        {STAGES.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={stage === id} onClick={() => onStage(id)}>{label}</button>
-        ))}
-      </div>
-      <div className="m-searchbar">
-        <div className="search-wrap">
-          <Search size={16} aria-hidden />
-          <input className="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                 placeholder="Найти позицию чека…" aria-label="Найти позицию чека" />
-        </div>
-      </div>
-      <div className="section-label m-checks-title">ЧЕКИ</div>
-      <div className="m-checks-list">
-        <div className="m-checks-sub">вписано {filled} из {rows.length} позиций</div>
-        {locked && <div className="hint">Суммы можно вписать после закупки — отмечено {boughtCount} из {all.length}.</div>}
-        {groups.map(g => (
-          <div key={g.category}>
-            <div className="grp-h"><span>{g.category}</span><span className="grp-cnt">{g.items.length}</span></div>
-            {g.items.map(r => <TripCheckRow key={r.ingredientId} row={r} bought={isBought(r)} onCommit={commit} />)}
+      <div className="view">
+        <div className="searchbar">
+          <div className="search-wrap">
+            {/* SVG дословно из trip2.html:281 */}
+            <input className="inp" value={query} onChange={(e) => setQuery(e.target.value)}
+                   placeholder="Найти позицию чека…" aria-label="Найти позицию чека" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+              <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
+            </svg>
           </div>
-        ))}
-        {rows.length === 0 && <div className="empty" style={{ padding: 18 }}>Нет позиций для чека</div>}
-        <div className="m-checks-total"><span>Итого по чекам</span><b>{entered ? formatRub(entered) : 'нет данных'}</b></div>
+        </div>
+
+        {locked && (
+          <div className="note-box" data-testid="checks-lock">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+              <rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" />
+            </svg>
+            <span><b>Чеки пока закрыты</b><span>{lockText}</span></span>
+            <button type="button" className="btn btn-soft btn-sm" onClick={() => onStage('store')}>К магазину</button>
+          </div>
+        )}
+
+        {showTotalEntry && (
+          <div className="total-entry" data-testid="checks-total-entry">
+            <span className="lbl">Сумма чека целиком<br /><span className="hint">если не хотите вводить по позициям</span></span>
+            <span>
+              <input className="inp" inputMode="decimal" placeholder="₽" value={grand} disabled={locked}
+                     aria-label="Сумма чека целиком"
+                     onChange={(e) => setGrand(e.target.value)}
+                     onBlur={(e) => void onGrandChange(e.target.value)} />
+              <button type="button" className="icon-mini" aria-label="Свернуть ввод общей суммы" title="Свернуть"
+                      onClick={closeTotalEntry}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </span>
+          </div>
+        )}
+
+        <div className="hint" id="checks-left">{hintText}</div>
+
+        <div id="checks-list">
+          {groups.map(g => (
+            <div key={g.category}>
+              <div className="grp-h"><span>{g.category}</span><span className="manual-cnt">{g.items.length}</span></div>
+              {g.items.map(r => (
+                <TripCheckRow key={r.ingredientId} row={r} locked={locked} grandMode={useGrand}
+                              value={totalText(valueOf(r))}
+                              onDraft={onDraft} onCommit={onCommit} onFocusRow={(row) => void onRowFocus(row)} />
+              ))}
+            </div>
+          ))}
+          {rows.length === 0 && <div className="empty">Нет позиций для чека</div>}
+        </div>
+
+        <div className="sum"><span>Итого по чекам</span><span data-testid="checks-total">{totalLabel}</span></div>
       </div>
+      {dialog}
     </div>
   );
 }

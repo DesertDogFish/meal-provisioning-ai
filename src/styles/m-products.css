@@ -235,13 +235,8 @@
    radius 12, появляется после 420px прокрутки. */
 @media (max-width: 767px) {
   /* sticky-шапка как в макете: она не липнет, если предок — скролл-контейнер.
-     `.m-trip` держит overflow-x: hidden (из-за него overflow-y становится auto),
-     а `.app-main` — overflow-auto; документ при этом скроллится сам, так что
-     шапка уезжала вверх вместе со страницей. */
-  body:has(.m-products) .app-main,
-  body:has(.m-products) .m-products {
-    overflow: visible;
-  }
+     Раньше здесь освобождались `.app-main`/`.m-products`; теперь это делает
+     шелл системно (mobile-scroller.css) для всех мобильных экранов. */
 
   body:has(.m-products) .scroll-top-btn {
     position: fixed;

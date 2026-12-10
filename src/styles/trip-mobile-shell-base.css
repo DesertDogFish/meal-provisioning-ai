@@ -153,3 +153,12 @@
   }
 }
 
+/* k1238: пройденные этапы закрашиваются зелёным (макет: dock b[data-done="1"]).
+   Селектор по специфичности выше, чем .stage-bar .stage-bar__btn в menu-стилях. */
+@media (max-width: 767px) {
+  /* важнее .stage-bar .stage-bar__btn { color: var(--text-2) !important } */
+  body:has([data-trip-shell="mobile"]) .stage-bar .stage-bar__btn.done,
+  body:has([data-trip-shell="mobile"]) .stage-bar .stage-bar__btn.done svg {
+    color: var(--success) !important;
+  }
+}

@@ -1,0 +1,142 @@
+/// <reference types="vitest/globals" />
+import { describe, it, expect } from 'vitest';
+
+import { deriveTripView, type TripViewInput } from '../../utils/tripDerived';
+import { formatRub } from '../../utils/format';
+import type { Trip, Recipe, Price } from '../../types/tripDetail';
+
+import { buildItogModel, itogShopRows, itogTotals, money } from './itogModel';
+
+/**
+ * БЛОКЕР ревью 10.12.2026: «Итог» выдавал план за факт на ЧАСТИЧНОМ состоянии
+ * (1 чек из 7): сумма бралась из `shoppingTotalFinal`, где `effectiveCost`
+ * фолбэчится в плановую цену. Здесь три состояния суммы + инвариант с «Чеками».
+ */
+
+const trip: Trip = {
+  id: 't1', userId: 'u1', name: 'Тестовый поход',
+  startDate: '2026-07-01', endDate: '2026-07-01', defaultPeople: 2,
+  days: [
+    { id: 'd1', tripId: 't1', dayDate: '2026-07-01', meals: [
+      { id: 'm1', tripDayId: 'd1', mealType: 'BREAKFAST', recipeId: 'r1', sortOrder: 1 },
+      { id: 'm2', tripDayId: 'd1', mealType: 'DINNER', recipeId: 'r2', sortOrder: 2 },
+    ] },
+  ],
+};
+
+const recipes: Recipe[] = [
+  { id: 'r1', name: 'Каша', mealType: 'BREAKFAST', baseServings: 2, ingredients: [
+    { ingredientId: 'i1', amount: 1, ingredient: { id: 'i1', name: 'Гречка', unit: 'KG' } },
+  ] },
+  { id: 'r2', name: 'Рагу', mealType: 'DINNER', baseServings: 2, ingredients: [
+    { ingredientId: 'i2', amount: 2, ingredient: { id: 'i2', name: 'Тушёнка', unit: 'PCS' } },
+  ] },
+];
+
+const prices: Price[] = [
+  { id: 'p1', ingredientId: 'i1', pricePerUnit: 100, currency: 'RUB', effectiveFrom: '2026-06-01' },
+  { id: 'p2', ingredientId: 'i2', pricePerUnit: 50, currency: 'RUB', effectiveFrom: '2026-06-01' },
+];
+
+function viewInput(over: Partial<TripViewInput> = {}): TripViewInput {
+  return {
+    trip, recipes, tripRecipes: [],
+    recipesMap: new Map(recipes.map(r => [r.id, r])),
+    tripEdits: [], prices, manualItems: [], products: [],
+    draftOverrides: {}, shoppingExcluded: new Set<string>(),
+    checklistBought: new Set<string>(),
+    sortSpec: { field: 'ingredientName', dir: 'asc' },
+    ...over,
+  };
+}
+
+/** План по справочнику: 1 кг × 100 ₽ + 2 шт × 50 ₽ = 200 ₽. */
+const PLAN = 200;
+
+describe('itogTotals — три состояния суммы (mock totalsNow, trip2.html:525)', () => {
+  it('чеков нет → примерная оценка (≈ план), approx=true, все позиции «без цены»', () => {
+    const view = deriveTripView(viewInput());
+    const t = itogTotals(view);
+    expect(t).toEqual({ total: PLAN, approx: true, priced: 0, unpriced: 2 });
+  });
+
+  it('частично (1 чек из 2) → сумма = ТОЛЬКО введённый чек, план не подмешивается', () => {
+    const view = deriveTripView(viewInput({
+      // 350 ₽ за позицию «Гречка» (1 кг) — как в ревью «1 чек из 7, 350 ₽»
+      draftOverrides: { i1: { price: 350, total: 350 } },
+    }));
+    const t = itogTotals(view);
+    expect(t.total).toBe(350);
+    expect(t.approx).toBe(false);
+    expect(t.priced).toBe(1);
+    expect(t.unpriced).toBe(1);
+    // план (200 ₽) в сумму не попал — именно этой ошибкой «Итог» показывал 664 ₽ вместо 350 ₽
+    expect(t.total).not.toBe(PLAN);
+  });
+
+  it('все чеки введены → сумма введённых чеков, approx=false, «без цены» нет', () => {
+    const view = deriveTripView(viewInput({
+      draftOverrides: {
+        i1: { price: 350, total: 350 },
+        i2: { price: 25, total: 50 }, // 25 ₽/шт × 2 шт = 50 ₽
+      },
+    }));
+    const t = itogTotals(view);
+    expect(t).toEqual({ total: 400, approx: false, priced: 2, unpriced: 0 });
+  });
+});
+
+describe('buildItogModel — подписи и производные числа', () => {
+  it('«на человека» = round(сумма / люди), счётчик купленного — из includedShoppingFinal', () => {
+    const view = deriveTripView(viewInput({ draftOverrides: { i1: { price: 350, total: 350 } } }));
+    const model = buildItogModel(trip, view);
+    expect(model.people).toBe(2);
+    expect(model.total).toBe(350);
+    expect(model.perHead).toBe(175);
+    expect(model.totalCount).toBe(2);
+    expect(model.days).toBe(1);
+    expect(model.meals).toBe(2);
+    expect(model.dates).toBe('1 июля, ср — 1 июля, ср');
+  });
+
+  it('пустая закупка: сумма 0, approx=true (значения «нет данных»/«—» рисует секция)', () => {
+    const emptyTrip: Trip = { ...trip, days: [] };
+    const view = deriveTripView(viewInput({
+      trip: emptyTrip, recipes: [], recipesMap: new Map(), prices: [],
+    }));
+    const model = buildItogModel(emptyTrip, view);
+    expect(model.total).toBe(0);
+    expect(model.totalCount).toBe(0);
+    expect(model.perHead).toBe(0);
+    expect(model.approx).toBe(true);
+  });
+});
+
+describe('itogShopRows — цена строки только из введённого чека', () => {
+  it('позиция без чека не показывает плановую цену (price = 0)', () => {
+    const view = deriveTripView(viewInput({ draftOverrides: { i1: { price: 350, total: 350 } } }));
+    const rows = itogShopRows(view, new Set());
+    const byName = Object.fromEntries(rows.map(r => [r.name, r.price]));
+    expect(byName['Гречка']).toBe(350);
+    expect(byName['Тушёнка']).toBe(0);
+  });
+
+  it('отметка «куплено» ищется общим ключом checklistRowKey', () => {
+    // ключ берём из view, а не собираем руками (грабли k1239: голый id не находится)
+    const base = deriveTripView(viewInput());
+    const key = base.checklistRowIds[0];
+    expect(key).toBeTruthy();
+    const view = deriveTripView(viewInput({ checklistBought: new Set([key]) }));
+    const rows = itogShopRows(view, new Set([key]));
+    expect(rows.filter(r => r.bought)).toHaveLength(1);
+    expect(itogShopRows(view, new Set()).filter(r => r.bought)).toHaveLength(0);
+  });
+});
+
+describe('money — формат макета', () => {
+  it('«1 234 ₽» и «≈ 1 234 ₽» (formatRub, неразрывный пробел перед ₽)', () => {
+    expect(money(1234)).toBe(formatRub(1234));
+    expect(money(1234)).toBe('1\u00A0234\u00A0₽');
+    expect(money(1234, true)).toBe('≈ 1\u00A0234\u00A0₽');
+  });
+});

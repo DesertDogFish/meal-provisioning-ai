@@ -1,0 +1,170 @@
+/**
+ * Модель мобильного «Итога» — 1:1 logic of renderReady() в provisions/design-lab/trip2.html:700–742.
+ *
+ * Считать здесь и только здесь: экран рисует то, что посчитано в deriveTripView
+ * (та же сумма, что на «Чеках» и в закупке) + макетные подписи/форматы.
+ */
+import type { Trip } from '../../types/tripDetail';
+import type { TripView } from '../../utils/tripDerived';
+import { formatAmount } from '../../utils/calculations';
+import { enteredCheckTotal, roundMoney } from '../../utils/checkInput';
+import { formatRub } from '../../utils/format';
+import { checklistRowKey } from '../../utils/checklist';
+
+export type ItogTab = 'summary' | 'menu' | 'shop' | 'shares';
+
+/** mock money(): «≈ 1 701 ₽» когда сумма примерная, иначе «1 701 ₽». */
+export const money = (v: number, approx = false): string => (approx ? '≈ ' : '') + formatRub(v);
+
+/**
+ * Подпись-пояснение к приблизительной сумме — макет trip-web.html:773.
+ * Одна строка текста, не модалка (решение владельца 07.12.2026, п.3 задачи).
+ */
+export const APPROX_HINT = 'Цены пока примерные — введите суммы чеков, и цифра станет точной.';
+
+/** Короткая подпись мобильных чеков — макет trip2.html:682 (место в одну строку). */
+export const APPROX_HINT_SHORT = 'Цены пока примерные — введите суммы чеков';
+
+/** «1 мая, пт» — формат дат макета (DAYS[].date). */
+export function dayLabel(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const day = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  const weekday = d.toLocaleDateString('ru-RU', { weekday: 'short' });
+  return `${day}, ${weekday}`;
+}
+
+export interface ItogModel {
+  /** участники похода (реальные люди, целое) */
+  people: number;
+  days: number;
+  meals: number;
+  /** «1 мая, пт — 4 мая, пн» */
+  dates: string;
+  /** итог закупки (mock totalsNow(): факт по введённым чекам → иначе примерная оценка) */
+  total: number;
+  /** ни одного введённого чека → «Закупка (примерно)» и префикс «≈» */
+  approx: boolean;
+  /** позиции без введённого чека (mock unpriced) */
+  unpriced: number;
+  bought: number;
+  totalCount: number;
+  /** сумма на человека (округление как в макете: Math.round(total/people)) */
+  perHead: number;
+}
+
+/** Итоги закупки — ровно как `totalsNow()` макета (trip2.html:525–532). */
+export interface ItogTotals {
+  /** факт по введённым чекам, а если чеков нет — плановая оценка */
+  total: number;
+  /** true, когда ни одного введённого чека нет (сумма — план) */
+  approx: boolean;
+  /** сколько позиций с введённым чеком */
+  priced: number;
+  /** сколько позиций без чека */
+  unpriced: number;
+}
+
+/** Минимум, который нужен расчёту суммы: строка чека (`CheckRow` подходит как есть). */
+export interface MoneyRow {
+  ingredientId: string | number;
+  totalAmount: number;
+  /** введённая в чеке цена за единицу; null — чека нет */
+  enteredUnitPrice?: number | null;
+  /** плановая стоимость позиции (оценка, когда чеков нет) */
+  plannedCost?: number;
+}
+
+/**
+ * ЕДИНСТВЕННОЕ место расчёта суммы закупки и признака «примерно» — п.1 задачи
+ * (k1644): «источник правды — одна функция расчёта, не каждый экран».
+ *
+ * Семантика (макет `totals()`/`totalsNow()`):
+ * - есть хотя бы один введённый чек → сумма = Σ введённых, `approx = false`;
+ * - чеков нет → сумма = Σ плановых оценок, `approx = true` (UI рисует «≈»);
+ * - `drafts` — живые значения полей до сохранения на сервере (экран «Чеки»),
+ *   ключ — ingredientId, значение — сумма строки.
+ *
+ * Считается ТОЛЬКО по введённым чекам: `effectiveCost`/`shoppingTotalFinal`
+ * фолбэчатся в план и выдать план за факт нельзя (ревью 10.12.2026: на
+ * состоянии «1 чек из 7» «Итог» показывал 664 ₽ вместо 350 ₽).
+ */
+export function checkMoneyTotals(rows: readonly MoneyRow[], drafts?: Readonly<Record<string, number | null>>): ItogTotals {
+  let entered = 0;
+  let priced = 0;
+  let plan = 0;
+  for (const r of rows) {
+    const draft = drafts?.[String(r.ingredientId)];
+    const check = draft !== undefined ? draft : enteredCheckTotal(r.enteredUnitPrice ?? null, r.totalAmount);
+    if (check != null && check > 0) {
+      entered += check;
+      priced += 1;
+    }
+    plan += r.plannedCost ?? 0;
+  }
+  if (priced > 0) {
+    return { total: roundMoney(entered) ?? entered, approx: false, priced, unpriced: rows.length - priced };
+  }
+  return { total: roundMoney(plan) ?? plan, approx: true, priced: 0, unpriced: rows.length };
+}
+
+/**
+ * Инвариант экрана «Итог» = «Чеки»: сумма считается по ВВЕДЁННЫМ чекам
+ * (`enteredCheckTotal`), план выдаётся за факт только когда чеков нет вовсе
+ * (тогда `approx = true`). Реализация — общая `checkMoneyTotals`.
+ */
+export function itogTotals(view: TripView): ItogTotals {
+  return checkMoneyTotals(view.includedShoppingFinal.map(i => ({
+    ingredientId: i.ingredientId,
+    totalAmount: i.totalAmount,
+    enteredUnitPrice: i.actualUnitPrice ?? null,
+    plannedCost: i.estimatedCost ?? 0,
+  })));
+}
+
+/** Модель экрана: данные из общего view, подписи — из макета. */
+export function buildItogModel(trip: Trip, view: TripView): ItogModel {
+  const people = Math.max(1, Math.round(view.realPeople));
+  const days = trip.days?.length ?? 0;
+  const meals = view.menuByDays.reduce((a, d) => a + d.meals.length, 0);
+  const totals = itogTotals(view);
+  return {
+    people,
+    days,
+    meals,
+    dates: `${dayLabel(trip.startDate)} — ${dayLabel(trip.endDate)}`,
+    total: totals.total,
+    approx: totals.approx,
+    unpriced: totals.unpriced,
+    bought: view.boughtInList,
+    totalCount: view.includedShoppingFinal.length,
+    perHead: Math.round(totals.total / people),
+  };
+}
+
+/** Строка вкладки «Закупка» (mock renderReady → shop). */
+export interface ItogShopRow {
+  id: string;
+  name: string;
+  /** «1,8 кг» — количество с единицей (formatAmount, не String(number)) */
+  amount: string;
+  /** введённый чек по позиции (0 — чека нет: в строке «куплено/не куплено», не план) */
+  price: number;
+  bought: boolean;
+}
+
+/**
+ * Строки «Закупки» из неисключённых позиций. Ключ отметки — общая утилита
+ * `checklistRowKey`, иначе галочка «Магазина» не находится (грабли k1239).
+ * Цена строки — ТОЛЬКО введённый чек (mock: `s.price > 0 ? money(s.price) : …`),
+ * плановая стоимость не подставляется.
+ */
+export function itogShopRows(view: TripView, boughtSet: ReadonlySet<string>): ItogShopRow[] {
+  return view.includedShoppingFinal.map(i => ({
+    id: String(i.ingredientId),
+    name: i.ingredientName,
+    amount: formatAmount(i.totalAmount, i.unit),
+    price: enteredCheckTotal(i.actualUnitPrice ?? null, i.totalAmount) ?? 0,
+    bought: boughtSet.has(checklistRowKey({ ingredientId: i.ingredientId, needed: i.totalAmount })),
+  }));
+}

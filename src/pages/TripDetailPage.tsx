@@ -28,6 +28,8 @@ import type { StageId } from '../components/StageTabBar';
 import { useIsMobile } from '../components/FilterSheet';
 import { Button } from '../components/Button';
 import { useToast } from '../components/ToastProvider';
+import { itogTotals } from '../components/mobile/itogModel';
+import { formatRub } from '../utils/format';
 
 import { useTripDetail } from './useTripDetail';
 import TripDetailBody from './trip/TripDetailBody';
@@ -35,9 +37,14 @@ import TripDetailModals from './trip/TripDetailModals';
 
 export default function TripDetailPage() {
   const { showSuccess, showInfo } = useToast();
-  // trip-web.html:434 — копируем текст итога и показываем тост
+  // trip-web.html:434 — копируем текст итога и показываем тост.
+  // Сумма — та же, что на экране «Итог» (`itogTotals`: введённые чеки, иначе
+  // примерная оценка) и в формате проекта: «1 234 ₽» / «≈ 1 234 ₽», без
+  // сырых float-хвостов вида «663.82098 ₽».
   const shareTripSummary = async () => {
-    const text = `${trip?.name ?? ''}\n${trip?.startDate ?? ''} — ${trip?.endDate ?? ''}\n${view?.tripSummary.totalCost ?? 0} ₽`;
+    const totals = view ? itogTotals(view) : null;
+    const money = totals ? (totals.approx ? '≈ ' : '') + formatRub(totals.total) : '—';
+    const text = `${trip?.name ?? ''}\n${trip?.startDate ?? ''} — ${trip?.endDate ?? ''}\n${money}`;
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);

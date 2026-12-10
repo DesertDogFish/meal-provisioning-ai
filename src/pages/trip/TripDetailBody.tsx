@@ -266,11 +266,21 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onStage={setActiveTab}
           onBack={() => navigate('/trips')}
           checklist={view.checklist}
+          allRows={shoppingAllRows.map(i => ({
+            ingredientId: String(i.ingredientId),
+            name: i.ingredientName,
+            unit: i.unit,
+            needed: i.totalAmount,
+            category: String(catOf(i.ingredientId)),
+            excluded: Boolean(i.excluded),
+            actual: d.actualQty?.[String(i.ingredientId)] ?? null,
+          }))}
           query={sostavQuery}
           onQuery={setSostavQuery}
           excluded={d.shoppingExcluded}
           manualItems={d.manualItems}
           onToggle={d.toggleShoppingExcluded}
+          onQtyCommit={d.commitActualQty}
         />
       )}
       {/* Этап ④: чеки и итог — данные и view-модели из общего пайплайна
@@ -285,13 +295,10 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
       )}
       {stage === 'checks' && isMobile && (
         <TripChecksMobile
-          tripName={trip.name}
-          stage={stage}
-          onStage={setActiveTab}
-          onBack={() => navigate('/trips')}
           view={view}
           boughtSet={d.checklistBought}
           onCommitActualTotal={d.commitCheckTotal}
+          onStage={(s) => setActiveTab(s)}
         />
       )}
       {/* Этап ③: магазин — чеклист «что беру» (U38: ЦЕЛЫЕ упаковки, группы по
@@ -309,10 +316,6 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
       )}
       {stage === 'store' && isMobile && (
         <TripShopMobile
-          trip={trip as unknown as Trip}
-          stage={stage}
-          onStage={setActiveTab}
-          onBack={() => navigate('/trips')}
           groups={view.checklist}
           bought={d.checklistBought}
           onToggleRow={d.toggleBought}
@@ -321,13 +324,15 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
       )}
       {/* redesign п.5: этап ⑤ «Поход готов» — отчёт ВНУТРИ воркфлоу (R8: TripReportView);
           оформление утверждено 03.11.2026: арт camp-ready.webp под вуалью .66→.88 + blur 3px */}
+      {/* Этап ⑤ «Итог» — 1:1 trip2.html #v-ready: шапка/этапы уже нарисованы шеллом,
+          компонент рисует только .view (табы summary/menu/shop/shares + кнопки макета). */}
       {stage === 'ready' && isMobile && (
         <TripItogMobile
           trip={trip as unknown as Trip}
           view={view}
-          stage={stage}
-          onStage={setActiveTab}
-          onBack={() => navigate('/trips')}
+          boughtSet={d.checklistBought}
+          onShare={() => shareTripSummary()}
+          onPrint={() => window.open(`/trips/${trip.id}/print`, '_blank')}
         />
       )}
       {stage === 'ready' && !isMobile && (

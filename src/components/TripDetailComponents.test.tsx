@@ -436,10 +436,22 @@ describe('TripItogMobile — счётчик «Куплено позиций» (�
       boughtInList: 1,
       visibleShopping: [...base.visibleShopping, { ...base.visibleShopping[0], ingredientId: 'ghost' }],
     } as TripView;
-    render(<TripItogMobile trip={trip} view={view} stage="ready" onStage={() => {}} onBack={() => {}} />);
+    render(<TripItogMobile trip={trip} view={view} boughtSet={new Set()} onShare={() => {}} onPrint={() => {}} />);
     const row = screen.getByText('Куплено позиций').closest('.ready-kv');
     expect(row?.textContent).toContain(`1 из ${base.includedShoppingFinal.length}`);
     expect(row?.textContent).not.toContain(`1 из ${base.visibleShopping.length}`);
+  });
+
+  // Ревью 10.12.2026, п.8: пустое состояние экрана не проверялось ничем
+  it('пустой «Итог» (0 из 0): «нет данных»/«—» вместо сумм, строки «Без цены» нет', () => {
+    const emptyTrip: Trip = { ...trip, days: [] };
+    const view = deriveTripView(viewInput({ trip: emptyTrip, recipes: [], recipesMap: new Map(), prices: [] }));
+    render(<TripItogMobile trip={emptyTrip} view={view} boughtSet={new Set()} onShare={() => {}} onPrint={() => {}} />);
+
+    expect(screen.getByText('Куплено позиций').closest('.ready-kv')?.textContent).toContain('0 из 0');
+    expect(screen.getByText('Закупка (примерно)').closest('.ready-kv')?.textContent).toContain('нет данных');
+    expect(screen.getByText('На человека').closest('.ready-kv')?.textContent).toContain('—');
+    expect(screen.queryByText('Без цены')).toBeNull();
   });
 });
 

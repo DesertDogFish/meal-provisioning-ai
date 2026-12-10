@@ -1,12 +1,22 @@
-import { ChevronLeft, MoreVertical, Search } from 'lucide-react';
-
 import type { Trip } from '../../types/tripDetail';
 import type { ChecklistGroup } from '../../utils/checklist';
 import type { TripManualItem } from '../../api/tripManualItems';
 
+import { formatNum } from '../../utils/format';
+
 import TripSostavRow from './TripSostavRow';
 
-const STAGES = [['menu', 'Меню'], ['shopping', 'Состав'], ['store', 'Магазин'], ['checks', 'Чеки'], ['ready', 'Итог']] as const;
+/** Строка «Состава» после сборки: включает и исключённые позиции (как в макете). */
+export interface SostavRowSource {
+  ingredientId: string;
+  name: string;
+  unit: string;
+  needed: number;
+  category: string;
+  excluded: boolean;
+  /** фактический вес/объём, если его вводили (иначе считается по рецепту) */
+  actual?: { amount: number; unit: string } | null;
+}
 
 export interface TripSostavMobileProps {
   trip: Trip;
@@ -14,56 +24,94 @@ export interface TripSostavMobileProps {
   onStage: (s: 'menu' | 'shopping' | 'store' | 'checks' | 'ready') => void;
   onBack: () => void;
   checklist: ChecklistGroup[];
+  /** Все позиции, включая исключённые: макет показывает их зачёркнутыми. */
+  allRows?: SostavRowSource[];
   query: string;
   onQuery: (v: string) => void;
   excluded: Set<string>;
   manualItems: TripManualItem[];
   onToggle: (id: string) => void;
+  /** фактический вес/объём (сохраняется как в «Магазине») */
+  onQtyCommit?: (ingredientId: string, value: { amount: number; unit: string }) => void;
 }
 
-/** k1225: мобильный «Состав» по trip2.html. */
+/**
+ * k1237: мобильный «Состав» — 1:1 trip2.html (#v-sostav):
+ * поиск .searchbar/.inp → подсказка .sostav-hint → счётчик .toolrow/.list-counter
+ * («N из M в закупке») → группы .grp-h + строки .sostav-row.
+ */
 export default function TripSostavMobile(props: TripSostavMobileProps) {
-  const { trip, stage, onStage, onBack, checklist, query, onQuery, excluded, manualItems, onToggle } = props;
+  const { checklist, allRows, query, onQuery, excluded, manualItems, onToggle, onQtyCommit } = props;
   const q = query.trim().toLowerCase();
+
+  // Источник строк: полный список (с исключёнными) либо чеклист как фолбэк.
+  const source: SostavRowSource[] = allRows ?? checklist.flatMap(g => g.rows.map(r => ({
+    ingredientId: String(r.ingredientId),
+    name: r.name,
+    unit: r.unit,
+    needed: r.needed,
+    category: g.category,
+    excluded: excluded.has(r.ingredientId),
+  })));
+
+  const filtered = source.filter(r => !q || r.name.toLowerCase().includes(q));
+  const total = filtered.length;
+  const kept = filtered.filter(r => !r.excluded).length;
+
+  const groups = new Map<string, SostavRowSource[]>();
+  for (const row of filtered) {
+    const cat = row.category || 'Прочее';
+    groups.set(cat, [...(groups.get(cat) ?? []), row]);
+  }
+
   return (
     <div className="m-trip m-sostav" data-testid="m-trip-sostav">
-      <div className="m-topbar">
-        <button type="button" className="ico" aria-label="Назад" onClick={onBack}><ChevronLeft size={20} /></button>
-        <h1>{trip.name}</h1>
-        <button type="button" className="ico" aria-label="Ещё"><MoreVertical size={18} /></button>
-      </div>
-      <div className="seg m-stages" role="tablist" aria-label="Этапы похода">
-        {STAGES.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={stage === id} onClick={() => onStage(id)}>{label}</button>
-        ))}
-      </div>
-      <div className="m-searchbar">
+
+      <div className="view">
+      <div className="searchbar">
         <div className="search-wrap">
-          <Search size={16} aria-hidden />
-          <input className="search" value={query} onChange={(e) => onQuery(e.target.value)}
+          <input className="inp" value={query} onChange={(e) => onQuery(e.target.value)}
                  placeholder="Найти блюдо в походе…" aria-label="Найти блюдо в походе" />
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
+          </svg>
         </div>
       </div>
-      <div className="section-label m-sostav-title">СОСТАВ ЗАКУПКИ</div>
-      <div className="m-sostav-list">
-        {checklist.map(group => {
-          const rows = group.rows.filter(r => !q || r.name.toLowerCase().includes(q));
-          if (rows.length === 0) return null;
-          return (
-            <div key={group.category}>
-              <div className="grp-h"><span>{group.category}</span><span className="grp-cnt">{rows.length}</span></div>
-              {rows.map(r => (
-                <TripSostavRow key={String(r.ingredientId)} row={{
-                  ingredientId: String(r.ingredientId), name: r.name, category: r.category,
-                  needed: r.needed, unit: r.unit, excluded: excluded.has(r.ingredientId),
-                  manual: manualItems.some(mi => String(mi.ingredientId) === String(r.ingredientId)),
-                  onToggle: () => onToggle(r.ingredientId),
-                }} qtyText={String(r.needed)} onToggle={() => onToggle(r.ingredientId)} />
-              ))}
-            </div>
-          );
-        })}
-        {checklist.length === 0 && <div className="empty" style={{ padding: 18 }}>Состав пуст — сначала соберите меню</div>}
+
+      <div className="sostav-hint">
+        Список продуктов из рецептов и добавленных позиций. Отметьте, что уже есть дома — исключённое не пойдёт в магазин и в чеки.
+      </div>
+      <div className="toolrow sostav-days">
+        <span className="list-counter" data-testid="sostav-counter">{kept} из {total} в закупке</span>
+      </div>
+
+      {groups.size === 0 && <div className="empty">Ничего не найдено</div>}
+
+      {[...groups.entries()].map(([category, rows]) => (
+        <div key={category}>
+          <div className="grp-h"><span>{category}</span><span className="manual-cnt">{rows.length}</span></div>
+          {rows.map(row => (
+            <TripSostavRow
+              key={row.ingredientId}
+              row={{
+                ingredientId: row.ingredientId,
+                name: row.name,
+                category: row.category,
+                needed: row.needed,
+                unit: row.unit,
+                excluded: row.excluded,
+                manual: manualItems.some(mi => String(mi.ingredientId) === String(row.ingredientId)),
+                onToggle: () => onToggle(row.ingredientId),
+              }}
+              qtyText={row.actual
+                ? formatNum(row.actual.amount, Number.isInteger(row.actual.amount) ? 0 : 2)
+                : formatNum(row.needed, Number.isInteger(row.needed) ? 0 : 2)}
+              onToggle={() => onToggle(row.ingredientId)}
+              onQtyCommit={onQtyCommit}
+            />
+          ))}
+        </div>
+      ))}
       </div>
     </div>
   );

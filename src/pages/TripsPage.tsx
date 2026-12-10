@@ -448,7 +448,7 @@ export default function TripsPage() {
           </div>
           <div style={{ padding: '4px 12px 10px' }}>
             <div className="seg" role="tablist" aria-label="Фильтр походов">
-              {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
+              {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошлые']] as const).map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={mFilter === id} onClick={() => setMFilter(id)}>{label}</button>
               ))}
             </div>
@@ -475,7 +475,7 @@ export default function TripsPage() {
             <input className="search" style={{ borderRadius: 10, background: 'var(--bg-1)' }} value={mQuery} aria-label="Найти поход по названию" placeholder="Найти поход по названию…" onChange={(e) => setMQuery(e.target.value)}
                    />
             <div className="seg" role="tablist" aria-label="Фильтр походов">
-              {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
+              {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошлые']] as const).map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={mFilter === id}
                         onClick={() => setMFilter(id)}>{label}</button>
               ))}

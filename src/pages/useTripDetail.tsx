@@ -46,9 +46,21 @@ export function useTripDetail() {
   // подзадача 10 (30.10.2026): deep-link «В меню похода…» из каталога блюд —
   // ?addMeal=<dayId> открывает модалку приёма на выбранном дне этапа ①
   const addMealHandled = useRef(false);
-  const [activeTab, setActiveTabState] = useState<TabType>(() => parseStage(searchParams.get('stage')));
-  const setActiveTab = (t: TabType) => {
+  // k1238: при открытии похода возвращаемся на последнюю рабочую стадию,
+  // если в URL стадия не задана явно (макет: MANUAL_PREV / последняя рабочая).
+  const LAST_STAGE_KEY = 'trip:lastStage';
+  const lastStageOf = (q: string | null): TabType => {
+    if (q) return parseStage(q);
+    try {
+      const saved = localStorage.getItem(LAST_STAGE_KEY);
+      if (saved) return parseStage(saved);
+    } catch { /* приватный режим — молча на «Меню» */ }
+    return 'menu';
+  };
+  const [activeTab, setActiveTabState] = useState<TabType>(() => lastStageOf(searchParams.get('stage')));
+  const applyStage = (t: TabType) => {
     setActiveTabState(t);
+    try { localStorage.setItem(LAST_STAGE_KEY, t); } catch { /* no-op */ }
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -58,6 +70,48 @@ export function useTripDetail() {
       { replace: true },
     );
   };
+  /**
+   * k1238: переход с ① на ② — как tryAdvance в макете trip2.html: пока меню
+   * не утверждено, сначала спрашиваем «Утвердить меню?» и только после
+   * подтверждения ставим отметку и переключаем этап.
+   */
+  const setActiveTab = (t: TabType) => {
+    // ② → ③: как tryAdvance в макете — «Утвердить состав?»
+    if (t === 'store' && activeTab === 'shopping' && trip && !trip.shoppingApproved) {
+      void (async () => {
+        const ok = await confirm({
+          title: 'Утвердить состав?',
+          message: 'Проверьте, что лишнее исключено.',
+          confirmLabel: 'Утвердить',
+          tone: 'warning',
+        });
+        if (!ok) return;
+        await approveShopping();
+        applyStage(t);
+      })();
+      return;
+    }
+    if (t === 'shopping' && activeTab === 'menu' && trip && !trip.menuApproved) {
+      void (async () => {
+        const ok = await confirm({
+          title: 'Утвердить меню?',
+          message: 'Меню собрано. После утверждения можно править, но отметка сбросится.',
+          confirmLabel: 'Утвердить',
+          tone: 'warning',
+        });
+        if (!ok) return;
+        await approveMenu();
+        applyStage(t);
+      })();
+      return;
+    }
+    applyStage(t);
+  };
+
+  // k1238: последняя рабочая стадия запоминается (в т.ч. когда пришли по ссылке)
+  useEffect(() => {
+    try { localStorage.setItem(LAST_STAGE_KEY, activeTab); } catch { /* no-op */ }
+  }, [activeTab]);
 
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
   const [editingDay, setEditingDay] = useState<string | null>(null);

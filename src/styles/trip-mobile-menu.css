@@ -59,7 +59,7 @@
     border-radius: 0 !important;
     background: transparent !important;
     cursor: pointer;
-    align-items: flex-start !important;
+    align-items: center !important;
     min-height: 0 !important;
     height: auto !important;
     box-sizing: border-box;
@@ -79,7 +79,7 @@
     text-transform: uppercase !important;
     letter-spacing: .03em !important;
     color: var(--text-3) !important;
-    padding-top: 2px !important;
+    padding-top: 0 !important;
   }
   body:has([data-trip-shell="mobile"]) .m-trip-menu .meal-body {
     flex: 1 !important;
@@ -273,10 +273,8 @@
    ============================================================ */
 @media (max-width: 767px) {
   /* main с overflow:auto превращался в скролл-контейнер, и sticky шапка
-     не прилипала к окну — снимаем только на мобильной странице похода. */
-  body:has([data-trip-shell="mobile"]) main.app-main {
-    overflow: visible !important;
-  }
+     не прилипала к окну. Теперь это снято системно для всех мобильных
+     экранов — mobile-scroller.css (P1, 10.12.2026). */
   /* В макете нет полосы KPI под заголовком и отдельного арт-слоя в шапке. */
   body:has([data-trip-shell="mobile"]) .trip-strip,
   body:has([data-trip-shell="mobile"]) .trip-header-glass__art {

@@ -72,7 +72,7 @@ export interface StageTabBarProps {
 }
 
 export function StageTabBar({ stage, onStage, done, testId }: StageTabBarProps) {
-  void done; // k1157: статусы-галочки у табов убраны — готовность живёт в сводке
+  // k1238: пройденные этапы закрашиваются (макет: dock b[data-done="1"]).
   return (
     <>
       {/* Нижний таб-бар (мобильный) — ЕДИНСТВЕННЫЙ переключатель этапов на mobile */}
@@ -81,7 +81,7 @@ export function StageTabBar({ stage, onStage, done, testId }: StageTabBarProps) 
           <button
             key={s.id}
             type="button"
-            className={`stage-bar__btn ${stage === s.id ? 'active' : ''}`}
+            className={`stage-bar__btn ${stage === s.id ? 'active' : ''} ${done[s.id] ? 'done' : ''}`}
             aria-current={stage === s.id ? 'page' : undefined}
             aria-label={`Этап ${s.num}: ${s.label}`}
             data-testid={`stage-bar-${s.id}`}
