@@ -1,7 +1,7 @@
 package com.provision.controller;
 
+import com.provision.dto.emis.EmisPriceDto;
 import com.provision.dto.emis.EmisProductDto;
-import com.provision.entity.EmisPrice;
 import com.provision.service.EmisCatalogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -53,7 +53,7 @@ public class EmisController {
      * BL-11: ряд цен позиции ЕМИСС по месяцам (для графика в карточке продукта).
      */
     @GetMapping("/products/{code}/prices")
-    public List<EmisPrice> prices(@PathVariable String code) {
+    public List<EmisPriceDto> prices(@PathVariable String code) {
         return catalogService.prices(code);
     }
 }

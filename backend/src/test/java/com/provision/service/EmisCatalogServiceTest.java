@@ -1,5 +1,6 @@
 package com.provision.service;
 
+import com.provision.dto.emis.EmisPriceDto;
 import com.provision.dto.emis.EmisProductDto;
 import com.provision.entity.EmisPrice;
 import com.provision.entity.EmisProduct;
@@ -338,13 +339,18 @@ class EmisCatalogServiceTest {
         when(priceRepository.findByRegionCodeAndEmisCodeOrderByPeriodYearAscPeriodMonthAsc(eq(REGION), eq("2307")))
                 .thenReturn(ordered);
 
-        List<EmisPrice> result = service.prices("  2307  ");
+        List<EmisPriceDto> result = service.prices("  2307  ");
 
-        assertThat(result).containsExactly(dec, jan, feb);
-        assertThat(result).extracting(EmisPrice::getPeriodYear, EmisPrice::getPeriodMonth)
+        assertThat(result).extracting(EmisPriceDto::periodYear, EmisPriceDto::periodMonth)
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(2025, 12),
                         org.assertj.core.groups.Tuple.tuple(2026, 1),
                         org.assertj.core.groups.Tuple.tuple(2026, 2));
+        assertThat(result).extracting(EmisPriceDto::price)
+                .containsExactly(new BigDecimal("95.00"), new BigDecimal("100.00"),
+                        new BigDecimal("110.00"));
+        assertThat(result).extracting(EmisPriceDto::effectiveFrom)
+                .containsExactly(LocalDate.of(2025, 12, 1), LocalDate.of(2026, 1, 1),
+                        LocalDate.of(2026, 2, 1));
     }
 }

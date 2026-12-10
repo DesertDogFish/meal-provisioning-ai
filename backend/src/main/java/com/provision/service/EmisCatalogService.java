@@ -1,5 +1,6 @@
 package com.provision.service;
 
+import com.provision.dto.emis.EmisPriceDto;
 import com.provision.dto.emis.EmisProductDto;
 import com.provision.entity.EmisPrice;
 import com.provision.entity.EmisProduct;
@@ -119,9 +120,13 @@ public class EmisCatalogService {
 
     /** BL-11: ряд цен позиции ЕМИСС по месяцам (для графика в UI продукта). */
     @Transactional(readOnly = true)
-    public List<EmisPrice> prices(String code) {
+    public List<EmisPriceDto> prices(String code) {
         if (code == null || code.isBlank()) return List.of();
-        return priceRepository.findByRegionCodeAndEmisCodeOrderByPeriodYearAscPeriodMonthAsc(regionCode, code.trim());
+        return priceRepository.findByRegionCodeAndEmisCodeOrderByPeriodYearAscPeriodMonthAsc(regionCode, code.trim())
+                .stream()
+                .map(p -> EmisPriceDto.from(p.getId(), p.getEmisCode(), p.getRegionCode(),
+                        p.getPeriodYear(), p.getPeriodMonth(), p.getPrice(), p.getLoadedAt()))
+                .toList();
     }
 
     /** Есть ли позиция с таким кодом в локальном справочнике (валидация привязки). */

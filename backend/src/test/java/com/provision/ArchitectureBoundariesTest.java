@@ -19,13 +19,8 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 /**
  * Исполняемые границы бэкенда — ADR 18 в ARCHITECTURE.md.
  *
- * <p>Baseline (10.12.2026, зафиксирован RED-прогоном) — узкий и только по именам классов:
- * <ul>
- *   <li>{@code MediaController} — 3 зависимости от {@code MediaAssetRepository} (правило 1);</li>
- *   <li>{@code EmisController.prices} — возвращает {@code List<EmisPrice>} (правило 4).</li>
- * </ul>
- * Остальные 4 правила зелёные без исключений. Исключения удаляются вместе с исправлением кода,
- * не расширяются. {@code allowEmptyShould} НЕ используется.
+ * <p>Шесть правил, ноль baseline-исключений (10.12.2026 / шаг 4 задачи
+ * {@code tasks/architecture-boundaries.md}). {@code allowEmptyShould} НЕ используется.</p>
  */
 class ArchitectureBoundariesTest {
 
@@ -38,13 +33,10 @@ class ArchitectureBoundariesTest {
 
     @Test
     void controllerMustNotDependOnRepository() {
-        // Baseline: MediaController читает MediaAssetRepository напрямую (3 зависимости).
         ArchRule rule = noClasses()
                 .that().resideInAPackage("..controller..")
-                .and().doNotHaveFullyQualifiedName("com.provision.controller.MediaController")
                 .should().dependOnClassesThat().resideInAPackage("..repository..")
-                .because("controller -> service -> repository, never controller -> repository (ADR 18); "
-                        + "baseline: MediaController, remove with the refactor");
+                .because("controller -> service -> repository, never controller -> repository (ADR 18)");
         rule.check(classes);
     }
 
@@ -68,13 +60,11 @@ class ArchitectureBoundariesTest {
 
     @Test
     void entityMustNotBeReturnedFromController() {
-        // Baseline: EmisController.prices возвращает List<EmisPrice> (сущность в generic-возврате).
         ArchRule rule = methods()
                 .that().areDeclaredInClassesThat().resideInAPackage("..controller..")
                 .and().arePublic()
-                .should(notReturnEntityExceptBaseline())
-                .because("controllers return DTOs, never JPA entities (ADR 18); "
-                        + "baseline: EmisController.prices, remove with the refactor");
+                .should(notReturnEntity())
+                .because("controllers return DTOs, never JPA entities (ADR 18)");
         rule.check(classes);
     }
 
@@ -95,15 +85,10 @@ class ArchitectureBoundariesTest {
     }
 
     /** Проверяет и raw, и параметризованные типы возврата (например, List&lt;EmisPrice&gt;). */
-    private static ArchCondition<JavaMethod> notReturnEntityExceptBaseline() {
-        return new ArchCondition<>("not return a JPA entity (raw or generic), except the narrow baseline") {
+    private static ArchCondition<JavaMethod> notReturnEntity() {
+        return new ArchCondition<>("not return a JPA entity (raw or generic)") {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                // Единственное baseline-исключение: EmisController.prices -> List<EmisPrice>.
-                if (method.getOwner().getName().equals("com.provision.controller.EmisController")
-                        && method.getName().equals("prices")) {
-                    return;
-                }
                 for (JavaClass type : method.getReturnType().getAllInvolvedRawTypes()) {
                     if (type.getPackageName().contains(".entity")) {
                         events.add(SimpleConditionEvent.violated(method,

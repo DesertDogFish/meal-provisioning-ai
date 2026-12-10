@@ -1081,10 +1081,13 @@ frontend (nginx: SPA + прокси `/api`). Прод-сценарий: `SPRING_
     только в service; entity не возвращается из controller; service не зависит от controller;
     `integration` не импортирует controller. Источник правды — тест
     `backend/src/test/java/com/provision/ArchitectureBoundariesTest.java` (ArchUnit 1.5.1,
-    версия — в `backend/pom.xml`, задача `tasks/architecture-boundaries.md`). Baseline узкий:
-    `MediaController` → `MediaAssetRepository` (3 зависимости) и `EmisController.prices` →
-    `List<EmisPrice>`; каждое исключение удаляется вместе с исправлением кода, новые не
-    добавляются. Границы фронта (eslint-plugin-boundaries) — отдельный шаг в рамке переделки
+    версия — в `backend/pom.xml`, задача `tasks/architecture-boundaries.md`). **Backend-baseline
+    = 0 (10.12.2026, шаг 4):** оба прежних исключения (`MediaController` → `MediaAssetRepository`
+    и `EmisController.prices` → `List<EmisPrice>`) удалены вместе с кодом — чтение медиа вынесено
+    в `MediaAssetService` (возвращает mime/sha256/bytes, контроллер собирает
+    `ResponseEntity<byte[]>`), цены ЕМИСС отдаются `EmisPriceDto` с прежним JSON-полем
+    `effectiveFrom`. Новые исключения не добавляются; `allowEmptyShould` не используется.
+    Границы фронта (eslint-plugin-boundaries) — отдельный шаг в рамке переделки
     фронта владельцем; в CI это пока не подключено.
 
 ## Известные ограничения

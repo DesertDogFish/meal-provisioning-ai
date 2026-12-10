@@ -1,5 +1,6 @@
 package com.provision.controller;
 
+import com.provision.dto.emis.EmisPriceDto;
 import com.provision.dto.emis.EmisProductDto;
 import com.provision.security.JwtAuthenticationFilter;
 import com.provision.service.EmisCatalogService;
@@ -160,5 +161,27 @@ class EmisControllerTest {
         mockMvc.perform(get("/api/v1/admin/emis/products/2307/prices"))
                 .andExpect(status().isOk());
         verify(catalogService).prices("2307");
+    }
+
+    @Test
+    @DisplayName("BL-11: форма ответа цен — те же поля, что и у сущности EmisPrice (включая effectiveFrom)")
+    void pricesResponseShape() throws Exception {
+        when(catalogService.prices("2307")).thenReturn(List.of(
+                new EmisPriceDto(11L, "2307", "643004.АГ", 2026, 2,
+                        new BigDecimal("110.00"),
+                        java.time.LocalDateTime.of(2026, 10, 29, 0, 0),
+                        LocalDate.of(2026, 2, 1))));
+
+        mockMvc.perform(get("/api/v1/admin/emis/products/2307/prices"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(11))
+                .andExpect(jsonPath("$[0].emisCode").value("2307"))
+                .andExpect(jsonPath("$[0].regionCode").value("643004.АГ"))
+                .andExpect(jsonPath("$[0].periodYear").value(2026))
+                .andExpect(jsonPath("$[0].periodMonth").value(2))
+                .andExpect(jsonPath("$[0].price").value(110.00))
+                .andExpect(jsonPath("$[0].loadedAt").value("2026-10-29T00:00:00"))
+                .andExpect(jsonPath("$[0].effectiveFrom").value("2026-02-01"));
     }
 }

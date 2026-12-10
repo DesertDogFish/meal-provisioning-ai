@@ -1,8 +1,6 @@
 package com.provision.controller;
 
-import com.provision.entity.MediaAsset;
-import com.provision.exception.NotFoundException;
-import com.provision.repository.MediaAssetRepository;
+import com.provision.service.MediaAssetService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -14,22 +12,24 @@ import java.util.concurrent.TimeUnit;
 /**
  * Публичная отдача байтов картинки блюда (шаг 6, ADR 17): читать может каждый,
  * писать — только админ через {@code POST/PUT /api/v1/admin/recipes}.
+ *
+ * <p>Данные берутся из {@link MediaAssetService}; JPA-сущность {@code MediaAsset}
+ * в web-слой не попадает (ADR 18).</p>
  */
 @RestController
 @RequestMapping("/api/v1/media")
 @RequiredArgsConstructor
 public class MediaController {
 
-    private final MediaAssetRepository mediaAssetRepository;
+    private final MediaAssetService mediaAssetService;
 
     @GetMapping("/{id}")
     public ResponseEntity<byte[]> get(@PathVariable Long id) {
-        MediaAsset asset = mediaAssetRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Media asset not found with id: " + id));
+        MediaAssetService.Image image = mediaAssetService.find(id);
         return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(asset.getMime()))
+                .contentType(MediaType.parseMediaType(image.mime()))
                 .cacheControl(CacheControl.maxAge(365, TimeUnit.DAYS).cachePublic().immutable())
-                .eTag("\"" + asset.getSha256() + "\"")
-                .body(asset.getBytes());
+                .eTag("\"" + image.sha256() + "\"")
+                .body(image.bytes());
     }
 }

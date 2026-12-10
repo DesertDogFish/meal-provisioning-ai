@@ -36,7 +36,7 @@ Frontend:
 - [x] 1. Зафиксировать правила в `ARCHITECTURE.md` (ADR) или `docs/architecture-rules.md`.
 - [x] 2. Backend: ArchUnit-тест с правилами и baseline-исключениями на текущие нарушения.
 - [ ] 3. Frontend: eslint-plugin-boundaries с картой слоёв и теми же правилами, baseline.
-- [ ] 4. Сокращать baseline-исключения отдельными PR до нуля.
+- [x] 4. Сокращать baseline-исключения отдельными PR до нуля (backend: 2 → 0, 10.12.2026).
 - [ ] 5. Подключить в CI (frontend job и backend job).
 - [x] 6. Сослаться из `AGENTS.md`/`skills/coding-rules.md`, чтобы правило было одно.
 
@@ -61,6 +61,23 @@ Frontend:
   @Transactional, integration → controller, ацикличность слоёв) проходят без исключений.
 - Проверено: `mvn test` по этому классу; полный `mvn test`, frontend и e2e НЕ запускались.
 - Шаг 5 (CI) не тронут: `.github/` вне зоны этой правки, тест в CI пока не подключён.
-  Шаги 3/4 (frontend eslint-boundaries и сокращение baseline) — за владельцем/отдельной задачей.
+  Шаг 3 (frontend eslint-boundaries) — за владельцем в рамке переделки фронта.
+- 10.12.2026 (шаг 4, backend, подзадача саб-агента): оба backend-исключения устранены.
+  `MediaController` теперь зависит только от нового `MediaAssetService` (он владеет
+  `MediaAssetRepository` и возвращает record `mime/sha256/bytes`), HTTP-контракт
+  `GET /api/v1/media/{id}` сохранён побайтно (404 с тем же текстом, MIME, Cache-Control 365 d
+  public immutable, ETag `"sha256"`, тело — байты). `EmisController.prices` и
+  `EmisCatalogService.prices` возвращают `EmisPriceDto` — те же 8 полей JSON, включая
+  вычисляемое `effectiveFrom`; путь `/api/v1/admin/emis/products/{code}/prices` не менялся.
+  Из `ArchitectureBoundariesTest` удалены оба исключения (правила не тронуты,
+  `allowEmptyShould` не применён). ADR 18 в `ARCHITECTURE.md` обновлён: backend-baseline = 0;
+  `backend/README.md` дополнен описанием DTO-ответа цен.
+- GREEN-прогоны (env из `..\.env`, `cmd.exe /c "mvn -B -o test -DforkCount=0 ..."`):
+  `ArchitectureBoundariesTest,EmisControllerTest,EmisCatalogServiceTest`
+  — **Tests run: 32, Failures: 0, Errors: 0** (из них ArchUnit 6/6, EmisController 7/7,
+  EmisCatalogService 19/19); `RecipeImageIntegrationTest` (Testcontainers, PostgreSQL)
+  — **Tests run: 5, Failures: 0, Errors: 0**. Итого 37/37. Полный `mvn test`, frontend и e2e
+  НЕ запускались. RED-прогон специально не воспроизводился: оба исключения сняты одновременно
+  с исправлением кода (предыдущий RED зафиксирован в заметках выше).
 
 ## Результаты (заполнить при закрытии)
