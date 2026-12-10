@@ -2,10 +2,11 @@ import { useState } from 'react';
 
 import type { Trip } from '../types/tripDetail';
 import type { TripView } from '../utils/tripDerived';
-import { formatRub } from '../utils/format';
 import { formatAmount } from '../utils/calculations';
 import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
+
+import { itogTotals, money, APPROX_HINT } from './mobile/itogModel';
 
 type Tab = 'summary' | 'menu' | 'shop' | 'shares';
 
@@ -15,18 +16,29 @@ export interface TripItogWebProps {
   onOpenComposition: (dayId: string, mealId: string) => void;
 }
 
-/** k1183: вкладка «Итог» по trip-web.html (renderReady). */
+/**
+ * k1183: вкладка «Итог» по trip-web.html (renderReady).
+ *
+ * k1644: сумма и признак «≈» — из ЕДИНОЙ функции `itogTotals` (та же, что у
+ * мобильного «Итога» и экрана «Чеки»): пока ни один чек не введён, сумма —
+ * примерная оценка и все деньги идут с префиксом «≈» (макет trip-web.html:807).
+ */
 export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps) {
   const [tab, setTab] = useState<Tab>('summary');
   const people = Math.max(1, Math.round(view.realPeople));
   const peopleWord = pluralize(people, ['человек', 'человека', 'человек']);
-  const facts = view.shoppingTotalFinal;
-  const bought = view.visibleShopping.filter(i => (view as unknown as { checklistBought?: Set<string> }).checklistBought?.has?.(String(i.ingredientId))).length;
+  const totals = itogTotals(view);
+  const fact = totals.total;
+  const approx = totals.approx;
+  // «куплено» — общий счётчик чеклиста (`boughtInList`: ключи checklistRowKey,
+  // голый id не находится — грабли k1239)
+  const bought = view.boughtInList;
   const days = trip.days?.length ?? 0;
   const meals = view.menuByDays.reduce((a, d) => a + d.meals.length, 0);
   const shortDate = (v: string) => new Date(v).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
   const dates = `${shortDate(trip.startDate)} — ${shortDate(trip.endDate)}`;
-  const money = (v: number) => formatRub(v);
+  /** деньги макета: «1 234 ₽» / «≈ 1 234 ₽» (trip-web.html:807). */
+  const m = (v: number) => money(v, approx);
 
   return (
     <section className="stage-ready" data-testid="trip-itog" style={{ position: 'relative' }}>
@@ -46,10 +58,17 @@ export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps)
               <div className="panel-head"><div className="panel-sub">{dates} · {people} {peopleWord}</div></div>
               <div className="kv"><span>Участники</span><b>{people} {peopleWord}</b></div>
               <div className="kv"><span>Дней · блюд</span><b>{days} · {meals} {pluralize(meals, ['блюдо', 'блюда', 'блюд'])}</b></div>
-              <div className="kv"><span>Закупка (факт)</span><b>{facts ? money(facts) : 'нет данных'}</b></div>
-              <div className="kv"><span>На человека</span><b>{facts ? money(Math.round(facts / people)) : '—'}</b></div>
+              {/* trip-web.html:809 — «Закупка (примерно)» / «Закупка (факт)» */}
+              <div className="kv"><span>{approx ? 'Закупка (примерно)' : 'Закупка (факт)'}</span><b>{fact ? m(fact) : 'нет данных'}</b></div>
+              <div className="kv"><span>На человека</span><b>{fact ? m(Math.round(fact / people)) : '—'}</b></div>
               <div className="kv"><span>Куплено позиций</span><b>{bought} из {view.visibleShopping.length}</b></div>
+              {/* trip-web.html:811 — сколько позиций осталось без цены (только когда сумма уже точная) */}
+              {totals.unpriced > 0 && !approx && (
+                <div className="kv"><span>Без цены</span><b>{totals.unpriced}</b></div>
+              )}
             </div>
+            {/* k1644 п.3: подпись-пояснение рядом с приблизительной суммой (не модалка) */}
+            {approx && <p className="hint" data-testid="itog-approx-hint">{APPROX_HINT}</p>}
           </>
         )}
 
@@ -81,13 +100,14 @@ export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps)
           <>
             <div className="section-label">Закупка</div>
             <div className="panel">
-              <div className="panel-head"><div className="panel-sub">{bought} из {view.visibleShopping.length} куплено · {facts ? money(facts) : 'суммы нет'}</div></div>
+              {/* trip-web.html:793 — сумма в шапке тоже с «≈», пока она примерная */}
+              <div className="panel-head"><div className="panel-sub">{bought} из {view.visibleShopping.length} куплено · {fact ? m(fact) : 'суммы нет'}</div></div>
               {view.visibleShopping.map((i) => {
                 const price = i.effectiveCost ?? 0;
                 return (
                   <div className="rowitem" key={String(i.ingredientId)}>
                     <div><b>{i.ingredientName}</b><div className="panel-sub">{formatAmount(i.totalAmount, i.unit)}</div></div>
-                    <span className="panel-sub">{price > 0 ? money(price) : 'не куплено'}</span>
+                    <span className="panel-sub">{price > 0 ? m(price) : 'не куплено'}</span>
                   </div>
                 );
               })}
@@ -99,11 +119,12 @@ export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps)
           <>
             <div className="section-label">Кто сколько должен</div>
             <div className="panel">
-              <div className="panel-head"><div className="panel-sub">поровну</div></div>
-              <div className="kv"><span>Итого на всех</span><b>{facts ? money(facts) : 'нет данных'}</b></div>
-              <div className="kv"><span>С каждого</span><b>{facts ? money(Math.round(facts / people)) : '—'}</b></div>
+              {/* trip-web.html:799 — «поровну · примерно» */}
+              <div className="panel-head"><div className="panel-sub">поровну{approx ? ' · примерно' : ''}</div></div>
+              <div className="kv"><span>Итого на всех</span><b>{fact ? m(fact) : 'нет данных'}</b></div>
+              <div className="kv"><span>С каждого</span><b>{fact ? m(Math.round(fact / people)) : '—'}</b></div>
               {Array.from({ length: people }, (_, i) => (
-                <div className="rowitem" key={i}><div>{i === 0 ? 'Вы' : `Участник ${i + 1}`}</div><span className="panel-sub">{facts ? money(Math.round(facts / people)) : '—'}</span></div>
+                <div className="rowitem" key={i}><div>{i === 0 ? 'Вы' : `Участник ${i + 1}`}</div><span className="panel-sub">{fact ? m(Math.round(fact / people)) : '—'}</span></div>
               ))}
             </div>
           </>

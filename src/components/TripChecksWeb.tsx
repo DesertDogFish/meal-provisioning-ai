@@ -7,6 +7,7 @@ import { checklistRowKey } from '../utils/checklist';
 import type { TripView } from '../utils/tripDerived';
 import type { CheckRow } from './ChecksModel';
 import { buildCheckRows, groupCheckRows } from './ChecksModel';
+import { APPROX_HINT, checkMoneyTotals } from './mobile/itogModel';
 
 /** k1181: чеки собраны из trip-web.html (renderChecks). */
 export interface TripChecksWebProps {
@@ -15,7 +16,8 @@ export interface TripChecksWebProps {
   onCommitActualTotal: (row: CheckRow, total: number | null) => Promise<void> | void;
 }
 
-const money = (v: number): string => formatRub(v);
+/** «≈ 1 701 ₽» / «350 ₽» — деньги макета (mock money(v, approx)). */
+const money = (v: number, approx = false): string => (approx ? '≈ ' : '') + formatRub(v);
 
 export function TripChecksWeb({ view, boughtSet, onCommitActualTotal }: TripChecksWebProps) {
   const [query, setQuery] = useState('');
@@ -32,12 +34,11 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal }: TripChec
     return q ? all.filter(r => r.ingredientName.toLowerCase().includes(q)) : all;
   }, [all, query]);
   const groups = useMemo(() => groupCheckRows(rows, view), [rows, view]);
-  // Итог — по уже посчитанным стоимостям строк (план или факт), без повторной
-  // конвертации «цена за единицу × количество»: именно она давала 127 283 ₽ за 108 г.
-  const enteredTotal = useMemo(
-    () => rows.reduce((a, r) => (r.excluded ? a : a + (enteredTotals[String(r.ingredientId)] ?? r.actualCost ?? 0)), 0),
-    [rows, enteredTotals],
-  );
+  // Итог — ОДНА формула на «② Состав», «④ Чеки» и «⑤ Итог» (`checkMoneyTotals`):
+  // сумма введённых чеков, а пока их нет — плановая оценка с признаком «≈».
+  // Считается по ВСЕМ неисключённым позициям (не по отфильтрованным поиском).
+  const included = useMemo(() => all.filter(r => !r.excluded), [all]);
+  const totals = useMemo(() => checkMoneyTotals(included, enteredTotals), [included, enteredTotals]);
 
   const isBought = (r: CheckRow) => boughtSet.has(checklistRowKey({ ingredientId: r.ingredientId, needed: r.totalAmount }));
   const boughtCount = all.filter(isBought).length;
@@ -58,8 +59,10 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal }: TripChec
 
   const grandNum = Number(grand.replace(',', '.'));
   const grandTotal = Number.isFinite(grandNum) && grandNum > 0 ? grandNum : 0;
-  const total: number = priceMode === 'grand' && grandTotal > 0 ? grandTotal : enteredTotal;
-  const pricedCount = priceMode === 'grand' && grandTotal > 0 ? rows.length : filled;
+  const useGrand = priceMode === 'grand' && grandTotal > 0;
+  // Макет trip-web.html:740 — общая сумма чека делает итог точным.
+  const approx = !useGrand && totals.approx;
+  const total: number = useGrand ? grandTotal : totals.total;
 
   return (
     <div data-testid="trip-checks">
@@ -73,7 +76,7 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal }: TripChec
       <div className="section-label">Чеки</div>
       <div className="panel">
         <div className="panel-head">
-          <div className="panel-sub">вписано {pricedCount} из {rows.length} позиций</div>
+          <div className="panel-sub">вписано {filled} из {rows.length} позиций</div>
         </div>
         {locked && (
           <div className="hint" id="checks-lock">
@@ -118,12 +121,11 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal }: TripChec
           </span>
         </div>
         <div className="totalbar">
-          <span>Итого по чекам</span>
-          <b className="checks-sum">{total > 0 ? money(total) : 'нет данных'}</b>
+          {/* trip-web.html:772 — пока чеков нет, это ПЛАН, а не «итого по чекам» */}
+          <span>{approx ? 'План закупки' : 'Итого по чекам'}</span>
+          <b className="checks-sum">{total > 0 ? money(total, approx) : 'нет данных'}</b>
         </div>
-        {(priceMode !== 'grand' && filled < rows.length) && (
-          <div className="hint">Цены пока примерные — введите суммы чеков, и цифра станет точной.</div>
-        )}
+        {approx && <div className="hint">{APPROX_HINT}</div>}
       </div>
     </div>
   );

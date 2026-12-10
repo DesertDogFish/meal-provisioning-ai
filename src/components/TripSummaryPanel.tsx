@@ -76,9 +76,14 @@ export function TripSummaryPanel({
   }, []);
   const days = trip.days?.length || 0;
   const meals = trip.days?.reduce((a, d) => a + (d.meals?.length || 0), 0) || 0;
-  // k706: при неполных ценах показываем серверную оценку с «≈», точные суммы не трогаем.
+  // k706/k1644: при неполных ценах показываем серверную оценку с «≈», точные суммы не трогаем.
   const costValue = estimated ? estimatedTotal ?? tripSummary.totalCost : tripSummary.totalCost;
   const costLabel = estimated ? `≈ ${formatRub(costValue)}` : formatRub(costValue);
+  // k1644 п.2: «на человека» — та же приблизительная сумма, значит тоже с «≈».
+  const perHeadBase = estimated && estimatedTotal != null
+    ? estimatedTotal / Math.max(1, realPeople)
+    : tripSummary.costPerDefaultPerson;
+  const perHeadLabel = estimated ? `≈ ${formatRub(perHeadBase)}` : formatRub(perHeadBase);
 
   /**
    * transparency-п.1: ОДИН словарь этапов во всём UI — каждый чип соответствует
@@ -170,7 +175,7 @@ export function TripSummaryPanel({
             <InfoTip text={`Общая стоимость ÷ людей в походе (${Math.round(realPeople * 10) / 10} чел. — среднее по дням с учётом переопределений). Столько платит каждый при равном делении.`} />
           </span>
         </span>
-        <span className="stat-value keep-num text-lg font-bold">{formatRub(tripSummary.costPerDefaultPerson)}</span>
+        <span className="stat-value keep-num text-lg font-bold">{perHeadLabel}</span>
       </div>
     </div>
   );
@@ -195,7 +200,7 @@ export function TripSummaryPanel({
           <span className="trip-strip__sep" aria-hidden>·</span>
           <span className="trip-strip__sum keep-num">{costLabel}</span>
           <span className="trip-strip__sep" aria-hidden>·</span>
-          <span className="keep-num">{formatRub(tripSummary.costPerDefaultPerson)}/чел</span>
+          <span className="keep-num">{perHeadLabel}/чел</span>
         </span>
         <span className="mini-steps" aria-hidden>
           {STAGES.map((s) => (
