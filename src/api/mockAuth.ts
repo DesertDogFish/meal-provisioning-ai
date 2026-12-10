@@ -75,9 +75,16 @@ export function handleAuthImpl(method: string, path: string, body?: any): any {
   if (path === '/auth/me' && method === 'GET') {
     // E2E: токен несёт id пользователя ('mock-access-token-<id>') — по нему
     // возвращаем конкретного юзера, чтобы TripsPage фильтровал myTrips корректно.
+    //
+    // k1646: неизвестный/протухший токен → 401, как реальный бэкенд. Раньше отдавали
+    // `users[0]` (admin): после `__pvMockReset()` саморегистрация в демо молча
+    // превращалась в админа. «Первого пользователя» больше нет.
     const token = localStorage.getItem('accessToken') || '';
     const m = token.match(/mock-access-token-(\d+)$/);
-    const user = (m && users.find(u => u.id === m[1])) || users[0];
+    const user = m ? users.find(u => u.id === m[1]) : undefined;
+    if (!user) {
+      throw { status: 401, title: 'Unauthorized', message: 'Unauthorized', detail: 'Invalid or expired access token' };
+    }
     return {
       id: user.id,
       email: user.email,

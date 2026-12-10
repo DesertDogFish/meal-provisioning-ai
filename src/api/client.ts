@@ -119,8 +119,10 @@ export class ApiClient {
       await ensureMockHydrated();
       // BL-41: mock тоже умеет отдавать 409 CONCURRENT_MODIFICATION (инъекция
       // конфликта для e2e/контракта) — сигнал поднимается одинаково в обоих режимах.
+      // k1646: мутирующий запрос дожидается записи в IndexedDB (`handleRequestAsync`),
+      // иначе убийство WebView теряло последние клики.
       try {
-        return mockServer.handleRequest<T>(method, fullPath, body);
+        return await mockServer.handleRequestAsync<T>(method, fullPath, body);
       } catch (err) {
         if (isConcurrentModification(err)) notifyConcurrentModification();
         throw err;
@@ -181,7 +183,9 @@ export class ApiClient {
         });
       }
       const { mockServer } = await import('./mockServer');
-      return mockServer.handleRequest<T>('POST', path, {
+      // k1646: загрузка шаблона/импорта — мутация (стагинг), поэтому тоже дожидаемся
+      // записи мока в IndexedDB, а не только ответа.
+      return mockServer.handleRequestAsync<T>('POST', path, {
         __file: { name: file.name, size: file.size, text: await file.text() },
       });
     }

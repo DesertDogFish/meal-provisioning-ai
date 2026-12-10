@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { Ingredient, Recipe, Trip } from '../types';
 
 import {
+  MOCK_SEED_VERSION,
   MOCK_STATE_SCHEMA_VERSION,
   applyMockStateDocument,
   captureMockState,
@@ -203,5 +204,64 @@ describe('SNAP-02: миграция формата документа', () => {
     expect(applyMockStateDocument('не документ').applied).toBe(false);
     expect(applyMockStateDocument({ schemaVersion: 2, data: 'строка' }).applied).toBe(false);
     expect(products.length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * k1646: демо-каталог обновился (новый сид, k1688) — установка с сохранённым
+ * документом обязана увидеть его, не потеряв пользовательские данные.
+ */
+describe('SNAP-03: версия демо-сида в документе (k1646)', () => {
+  it('снимок помечен текущей версией сида', () => {
+    const document = captureMockState();
+    expect(document.seedVersion).toBe(MOCK_SEED_VERSION);
+  });
+
+  it('старый seedVersion → каталог из нового сида, правки и ручные позиции целы', () => {
+    const seedId = products[0].id;
+    const seedName = products[0].name;
+    const seedProducts = products.length;
+
+    // пользовательские данные, которые обновление каталога трогать не должно
+    products.push({
+      id: 'ing-manual-seed-bump', name: 'Аптечка', unit: 'PCS', category: 'Прочее',
+      createdAt: '2026-12-10', updatedAt: '2026-12-10',
+    } as Ingredient);
+    checklistBought['trip1'] = [{ ingredientId: 'ing1', neededStamp: 1000 }];
+    patchTrip('trip1', { checksGrandTotal: 4200 });
+
+    const document = captureMockState();
+    // «документ из прошлого релиза»: каталог старый (в сиде появились новые позиции,
+    // у существующей изменилось имя), seedVersion ещё не было
+    document.seedVersion = 0;
+    document.data.products = document.data.products.map(p =>
+      (p as Ingredient).id === seedId ? { ...(p as Ingredient), name: 'УСТАРЕВШЕЕ ИМЯ' } : p,
+    );
+    expect(document.data.products.length).toBe(seedProducts + 1);
+
+    resetMockStateToSeed();
+    const result = applyMockStateDocument(document);
+
+    expect(result.applied).toBe(true);
+    expect(result.refreshedFromSeed).toBe(true);
+    expect(result.savedSeedVersion).toBe(0);
+    // каталог — из текущего сида: имя вернулось сидовое, faux-правка не сохранилась
+    expect(products.find(p => p.id === seedId)?.name).toBe(seedName);
+    expect(products.length).toBe(seedProducts + 1);
+    // созданная вручную позиция и отметки/чеки пережили обновление каталога
+    expect(products.some(p => p.id === 'ing-manual-seed-bump')).toBe(true);
+    expect(checklistBought['trip1']).toEqual([{ ingredientId: 'ing1', neededStamp: 1000 }]);
+    expect(byId('trip1').checksGrandTotal).toBe(4200);
+  });
+
+  it('документ с текущим seedVersion каталог не пересобирает', () => {
+    patchProductName(0, 'Имя, которое должно остаться');
+    const document = captureMockState();
+
+    resetMockStateToSeed();
+    const result = applyMockStateDocument(document);
+
+    expect(result.refreshedFromSeed).toBe(false);
+    expect(products[0].name).toBe('Имя, которое должно остаться');
   });
 });

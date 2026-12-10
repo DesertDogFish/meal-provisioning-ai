@@ -27,7 +27,13 @@ import { handleProductImport } from './mockProductImport';
 import { handleRecipeDraftImport } from './mockRecipeImport';
 // k1645: персистентность mock-состояния (IndexedDB). Импорт статический, но сам
 // модуль живёт в mock-чанке: прод-сборка без VITE_ENABLE_MOCK его не тянет.
-import { scheduleMockPersist } from './mockPersistence';
+import { flushMockPersist, scheduleMockPersist } from './mockPersistence';
+
+/** Метод меняет состояние? GET (и HEAD) — нет: ленивые снепшоты детерминированы. */
+const isMutatingMethod = (method: string): boolean => {
+  const m = String(method).toUpperCase();
+  return m !== 'GET' && m !== 'HEAD';
+};
 
 /** «Момент старта приложения» mock-сессии — паритет с MetaController.startedAt. */
 const MOCK_STARTED_AT = new Date().toISOString();
@@ -57,12 +63,32 @@ export const mockServer = {
    * Так персист не расползается по 20 модулям маршрутов: новый роут получает
    * сохранение бесплатно. GET не сохраняем — он ничего не меняет (ленивые снепшоты
    * каталога восстанавливаются детерминированно).
+   *
+   * k1646: сам `handleRequest` лишь ПЛАНИРУЕТ запись (синхронный контракт нужен
+   * тестам и паритетным пробам); приложение ходит через `handleRequestAsync`,
+   * который дожидается записи.
    */
   handleRequest<T>(method: string, path: string, body?: unknown): T {
     try {
       return this.routeRequest<T>(method, path, body);
     } finally {
-      if (String(method).toUpperCase() !== 'GET') scheduleMockPersist();
+      if (isMutatingMethod(method)) scheduleMockPersist();
+    }
+  },
+  /**
+   * k1646: мутирующий mock-запрос, который ЖДЁТ записи в IndexedDB.
+   *
+   * Мок — база Android-приложения: WebView могут убить свайпом из списка задач, и
+   * `pagehide`-флаш не срабатывает. Поэтому «ответ пришёл» обязан означать «правка
+   * уже в документе». Синхронный `handleRequest` остаётся для тестов/читающих путей;
+   * `ApiClient` в mock-ветке ходит только сюда. Коалесирование не страдает:
+   * `flushMockPersist` ждёт тот же цепочно-коалесцированный `writing`.
+   */
+  async handleRequestAsync<T>(method: string, path: string, body?: unknown): Promise<T> {
+    try {
+      return this.handleRequest<T>(method, path, body);
+    } finally {
+      if (isMutatingMethod(method)) await flushMockPersist();
     }
   },
   /** Маршрутизация мока (без персиста — см. `handleRequest`). */

@@ -40,7 +40,7 @@
   "cards": [
     {
       "id": "k1647",
-      "columnId": "c3",
+      "columnId": "c4",
       "priority": "high",
       "label": "New Feature",
       "title": "Переход по стадиям вместо утверждений — срез 2: автоподтверждение при переходе",
@@ -53,21 +53,34 @@
           "text": "ГОТОВО (срез 2, ждёт ревью). Сделано: useTripDetail.tsx — из setActiveTab удалены диалоги «Утвердить меню?»/«Утвердить состав?», стадия меняется сразу, флаги ставятся в фоне через POST /menu-approval и /shopping-approval: вперёд → автоматически (①→② меню, ②→③ закупка, ①→④ и ①→③ цепочкой меню→закупка чтобы не ловить 409), назад → не трогаются и запросов нет, после сброса правкой следующий переход ставит снова, POST вызывается только при снятом флаге (toggle), ручные approveMenu/approveShopping удалены; readiness.ts — menuApproved убран из ReadinessFacts, menu=done при наличии приёмов, инвариант ready→fill===1 сохранён; tripDerived.ts и TripsPage.tsx обновлены; текст «После утверждения можно править, но отметка сбросится» удалён; мок уже вёл себя так же (проверено, код не менялся), добавлен регрессионный тест «сброс → повторное подтверждение». Доказательства: новый useTripDetail.transition.test.tsx ДО правки 5/5 failed, после 5/5 passed; затронутый набор 79/79; npm test 201 файл / 1541 тест; typecheck:all 0; lint 0 errors 206 warnings (лимит 489); build success; preflight чисто; гейты m-trip-menu / m-trip-sostav / trip-menu — 0/0/0 все три; интерактив Playwright 390 и 1440 — 14/14 (①→②→③→④ без alertdialog, GET /trips/37 отдаёт флаги true, назад не снимает, правка состава через UI снимает оба, повторный переход ставит снова); полигон «эталон: ДА», состав приёма 97 возвращён к рецепту (plannedCost 266.12). Этапы: bootstrap 1, study 7, data 0.7, implement 8, tests 3, gates 4, interactive 12, report 3 мин. ОТКРЫТО: бэкенд не тронут; deep-link ?stage= флаги не ставит (сознательно — ссылка не должна менять данные); вопрос владельцу про *ApprovedAt как аудит — зафиксирован в задаче.",
           "createdAt": "2026-12-10T18:59:36.657Z",
           "author": "lead"
+        },
+        {
+          "id": "cm1796931166523r",
+          "text": "ЗАКРЫТО (коммит acb079f6). РЕВЬЮ: PASS 7/7 независимо проверено — диалогов нет (переход ①→② за 18 мс на 390 и 32 мс на 1440, MutationObserver не поймал alertdialog/dialog), флаги ставятся (menuApproved/shoppingApproved true, все POST 200, 409 ноль), назад 0 POST и флаги не снимаются, сброс правкой состава через UI и повторное подтверждение работают на обеих ширинах, прыжки ①→③ и ①→④ идут строго menu-approval→shopping-approval, инвариант готовности проверен перебором 3192 комбинаций (ready в 255, нарушений ready→fill===1 — 0; menu=done ⇔ meals>0 — 0 нарушений), гейты m-trip-menu/m-trip-sostav/trip-menu/m-trip-checks 0/0/0, тесты 201 файл/1541, typecheck:all 0, мок 6/6, ручной POST /menu-approval toggle 200/200, confirm/useConfirm остались только для разрушающих действий (удаление приёма, позиции, похода) и на переходах не вызываются. P2 ЗАКРЫТ: invalidateApprovals() снимает локальные флаги после успешного сохранения (состав, день, приём, исключение, количество, ручная позиция), approvalsStale на ошибке фоновой перечитки и при правках, кэш-перечитка не перебивает локальные флаги, postApproval не пропускает POST при stale и повторяет при ответе false; тест «сбой перечитки → переход подтверждает». После P2: test 1542, typecheck:all 0, lint 0 errors, гейт m-trip-menu 0/0/0, интерактив правка→сразу переход 2/2 (menuApproved true), полигон «эталон: ДА». P3-док поправлен: мобильный веб (390) идёт тем же кодом, диалогов нет ни на одной ширине, нативное подтверждение — в ../meal-provisioning-mobile. Этапы: bootstrap 1, study 7, data 0.7, implement 8+10, tests 3+4, gates 4+2, interactive 12+15, report 3+2 мин.",
+          "createdAt": "2026-12-10T19:32:46.522Z",
+          "author": "lead"
         }
       ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-10T19:32:46.522Z"
     },
     {
       "id": "k1646",
-      "columnId": "c1",
+      "columnId": "c3",
       "priority": "high",
       "label": "bug",
       "title": "Персистентность мока: усилить запись и каталог (по ревью k1645)",
       "note": "Задача: (нет файла, создать)\n\nИз ревью k1645 (функционал PASS, рекомендации):\n1. `await flushMockPersist()` после не-GET мутации в mock-ветке `ApiClient` — сейчас при убийстве WebView-процесса (свайп из списка задач Android) последние клики могут не дойти: в гонке из 10 кликов к моменту reload в индексе было 1–2, спас только pagehide-флаш.\n2. `seedVersion` в документе состояния: v2 хранит каталог/рецепты целиком, миграции «сид обновился» нет — установка с сохранённым документом не увидит новый демо-каталог (k1688) до ручного `__pvMockReset()`.\n3. `mockAuth /auth/me` при неизвестном токене отдаёт `users[0]` = admin: после reset саморегистрация в демо становится админом без предупреждения — тихая эскалация роли, исправить (неизвестный токен → 401).\n4. Доки: `mockPersistence` импортируется статически в `mockServer.ts:30` (а не только dynamic) — поправить формулировку; в `tasks/mock-persistence.md` «452 продукта» против 18 в сиде — уточнить, что каталог берётся из демо-сида.\n5. Гейт паритета: 2 провала из 7 («приложение 0», экран «Повторить») — детерминизм отдельной карточкой (уже есть k1638? проверить).",
       "createdAt": "2026-12-10T18:40:32.960Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cm1796931803778",
+          "text": "ГОТОВО (ждёт узкое ревью). Сделано: (1) запись дожимается — mockServer.handleRequestAsync() = handleRequest + await flushMockPersist() для не-GET, mock-ветки ApiClient (request, postFile) ходят только через него, синхронный handleRequest оставлен для 20+ контракт-/unit-проб и getBlob, коалесирование не пострадало; (2) seedVersion в документе — MOCK_SEED_VERSION в mockStateSnapshot.ts, при row.seedVersion < версии каталог (products/categories/recipes/prices) пересобирается из сида через mergeCatalogWithSeed (сид выигрывает по своим id, строки вне сида — ручные продукты, trip-scoped снепшоты — сохраняются), походы/отметки/чеки/правки/пользователи из документа, документы до k1646 = версия 0 → один обновляющий проход; (3) /auth/me при неизвестном/битом/отсутствующем токене → 401 Unauthorized («Invalid or expired access token»), users[0]=admin больше нет; (4) доки: статический импорт mockPersistence, каталог мока = демо-сид (18 продуктов / 65 рецептов / 18 цен), «452 продукта» — реальный бэкенд. Проверки: npm test 1553/1553 (202 файла, +11 новых), typecheck:all PASS, eslint 0 проблем по 9 файлам, build PASS и в dist 0 упоминаний mockServer/mockPersistence/ProvisionMockDB/MOCK_SEED_VERSION, e2e mock-persistence 6/6 (3 новых), preflight чисто, m-trip-checks --trip 50 — 19/19 0/0/0, m-trip-menu — 21/21 0/0/0, полигон «эталон: ДА». Интерактив: 10 быстрых отметок → reload → 10/10 в индексе (bought:10); документ seedVersion:0 с устаревшим именем → reload → имя сидовое, ручная позиция ing-manual-e2e цела, отметки целы, документ перезаписан (seedVersion ≥ 1); mock-access-token-999 → /auth/me 401. Этапы: study 3.5, implement 2.9, tests 1.8, gates 1.6, interactive 1.3, data 0.7, report 1, bootstrap 1 — всего 9.9 мин.",
+          "createdAt": "2026-12-10T19:43:23.777Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
       "completedAt": null
     },

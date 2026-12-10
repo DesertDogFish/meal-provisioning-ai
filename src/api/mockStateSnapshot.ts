@@ -56,6 +56,20 @@ import {
 /** Текущая версия формата документа. Поднимать при изменении набора/формы полей. */
 export const MOCK_STATE_SCHEMA_VERSION = 2;
 
+/**
+ * k1646: версия ДЕМО-СИДА (каталог: продукты, категории, рецепты, цены).
+ *
+ * Зачем отдельно от схемы: сохранённый документ несёт каталог целиком, поэтому
+ * установка с документом не увидела бы новый демо-каталог (появился в k1688) до
+ * `__pvMockReset()`, то есть до потери правок. `seedVersion` в документе решает это
+ * односторонне: старее текущей → каталог пересобирается из сида, а пользовательские
+ * данные (походы, отметки, чеки, правки, созданные вручную позиции) остаются.
+ *
+ * **Поднимать при любом изменении демо-каталога** (`src/data/mockIngredients.ts`,
+ * `mockRecipes*.ts`, `mockProductCategories.ts`, `mockPrices.ts`).
+ */
+export const MOCK_SEED_VERSION = 1;
+
 /** Полное состояние мока в персистентном виде (ключи — по владельцам в `mockState`). */
 export interface MockStateData {
   products: unknown[];
@@ -78,6 +92,8 @@ export interface MockStateData {
 
 export interface MockStateDocument {
   schemaVersion: number;
+  /** k1646: версия демо-сида, из которого собран каталог в этом документе (0 — до k1646). */
+  seedVersion: number;
   savedAt: string;
   data: MockStateData;
 }
@@ -88,6 +104,10 @@ export interface MockApplyResult {
   applied: boolean;
   /** Версия сохранённого документа, если она старее текущей (значит была миграция). */
   migratedFrom?: number;
+  /** k1646: каталог пересобран из сида (документ был из более старого демо-сида). */
+  refreshedFromSeed?: boolean;
+  /** Версия демо-сида сохранённого документа (0 — поля не было). */
+  savedSeedVersion?: number;
   reason?: MockApplyReason;
   /** Какие секции реально восстановлены — для лога (R10: видно, что применилось). */
   sections: string[];
@@ -159,6 +179,7 @@ function seedStateData(): MockStateData {
 export function captureMockState(): MockStateDocument {
   return {
     schemaVersion: MOCK_STATE_SCHEMA_VERSION,
+    seedVersion: MOCK_SEED_VERSION,
     savedAt: new Date().toISOString(),
     data: deepCopy<MockStateData>({
       products,
@@ -264,14 +285,58 @@ function migrateMockStateData(raw: Rec, fromVersion: number): MockStateData | nu
   return normalizeMockStateData(raw);
 }
 
-/** Применение документа к живому состоянию мока (in place). */
-function applyMockStateData(data: MockStateData): string[] {
+/** id строки состояния как строка (`ing1`, `rec1::ttrip1`); null — не строка. */
+function rowId(row: unknown): string | null {
+  if (!isRec(row) || row.id == null) return null;
+  return String(row.id);
+}
+
+/**
+ * k1646: каталог из НОВОГО демо-сида + сохранённые строки, которых в сиде нет.
+ *
+ * Сид выигрывает по своим id (обновление демо-каталога), но созданные пользователем
+ * продукты/рецепты и trip-scoped снепшоты (`<id>::t<trip>`) в сиде отсутствуют —
+ * их нельзя терять: походы ссылаются на снепшоты, а ручные позиции — на свои продукты.
+ * Экспортируется для теста «каталог обновился, правки целы».
+ */
+export function mergeCatalogWithSeed(saved: unknown[], seed: unknown[]): unknown[] {
+  const seedIds = new Set<string>();
+  for (const row of seed) {
+    const id = rowId(row);
+    if (id !== null) seedIds.add(id);
+  }
+  const extraIds = new Set<string>();
+  const extra: unknown[] = [];
+  for (const row of saved) {
+    const id = rowId(row);
+    if (id !== null && seedIds.has(id)) continue; // обновляем из сида
+    if (id !== null) {
+      if (extraIds.has(id)) continue; // дубль в сохранённом — второй раз не нужен
+      extraIds.add(id);
+    }
+    extra.push(row);
+  }
+  return [...deepCopy(seed), ...deepCopy(extra)];
+}
+
+/**
+ * Применение документа к живому состоянию мока (in place).
+ *
+ * `refreshCatalogFromSeed` (k1646): каталог берётся из ТЕКУЩЕГО демо-сида, к нему
+ * добавляются сохранённые строки, которых в сиде нет. Походы, пользователи и все
+ * пользовательские правки при этом приходят из документа — сид их не трогает.
+ */
+function applyMockStateData(data: MockStateData, refreshCatalogFromSeed = false): string[] {
   const sections: string[] = [];
-  if (replaceArray(products, data.products)) sections.push('products');
-  if (replaceArray(categories, data.categories)) sections.push('categories');
-  if (replaceArray(recipes, data.recipes)) sections.push('recipes');
+  const seed = refreshCatalogFromSeed ? seedStateData() : null;
+  const catalog = (saved: unknown[], seedRows: unknown[]): unknown[] =>
+    seed ? mergeCatalogWithSeed(saved, seedRows) : saved;
+
+  if (replaceArray(products, catalog(data.products, seed?.products ?? []))) sections.push('products');
+  if (replaceArray(categories, catalog(data.categories, seed?.categories ?? []))) sections.push('categories');
+  if (replaceArray(recipes, catalog(data.recipes, seed?.recipes ?? []))) sections.push('recipes');
   if (replaceArray(trips, data.trips)) sections.push('trips');
-  if (replaceArray(prices, data.prices)) sections.push('prices');
+  if (replaceArray(prices, catalog(data.prices, seed?.prices ?? []))) sections.push('prices');
   if (replaceArray(users, data.users)) sections.push('users');
   if (replaceRecord(priceOverrides, data.priceOverrides)) sections.push('priceOverrides');
   if (replaceRecord(shoppingExcluded, data.shoppingExcluded)) sections.push('shoppingExcluded');
@@ -306,6 +371,9 @@ function applyMockStateData(data: MockStateData): string[] {
  * Терпимость к данным: битый/слишком новый документ НЕ применяется (мок остаётся
  * на сиде) — терять демо-данные из-за одного испорченного документа хуже, чем
  * один раз показать сид.
+ *
+ * k1646: если документ собран из более старого демо-сида (`seedVersion`), каталог
+ * пересобирается из текущего сида; пользовательские данные остаются из документа.
  */
 export function applyMockStateDocument(doc: unknown): MockApplyResult {
   const outer = isRec(doc);
@@ -317,10 +385,16 @@ export function applyMockStateDocument(doc: unknown): MockApplyResult {
   if (!isRec(rawData)) return { applied: false, reason: 'invalid', sections: [] };
   const data = migrateMockStateData(rawData as Rec, from);
   if (!data) return { applied: false, reason: 'invalid', sections: [] };
-  const sections = applyMockStateData(data);
+
+  // Документы до k1646 поля не имели → 0 → один обновляющий проход каталога.
+  const savedSeedVersion = num((doc as Rec).seedVersion, 0);
+  const refreshedFromSeed = savedSeedVersion < MOCK_SEED_VERSION;
+  const sections = applyMockStateData(data, refreshedFromSeed);
   return {
     applied: true,
     migratedFrom: from < MOCK_STATE_SCHEMA_VERSION ? from : undefined,
+    refreshedFromSeed,
+    savedSeedVersion,
     sections,
   };
 }

@@ -13,18 +13,23 @@
  *   2. ФОРМАТ документа (`MOCK_STATE_SCHEMA_VERSION`): состав/форма полей состояния.
  *      Миграция v1 → v2 живёт в `mockStateSnapshot.ts` и применяется при гидратации.
  *
- * Изоляция: модуль импортируется ТОЛЬКО динамически из mock-веток (`client.ts`) и
- * из точки старта под тем же условием, что и чанк `mockServer`; прод-сборка без
- * `VITE_ENABLE_MOCK=true` его не тянет.
+ * Изоляция: `mockServer.ts` импортирует модуль СТАТИЧЕСКИ (как и остальные `mock*`),
+ * но живёт он в mock-чанке: прод-сборка без `VITE_ENABLE_MOCK=true` не тянет ни
+ * `mockServer`, ни этот модуль. `client.ts`/`main.tsx` дополнительно импортируют его
+ * динамически (гидратация до первого запроса/рендера).
  *
  * Запись: без debounce — «отметил куплено → сразу reload» не должен терять клик.
  * Коалесцирование: одновременно идёт не больше одной записи, «грязный» флаг
  * досохраняется следующей итерацией.
+ * k1646: мутирующий mock-запрос ЖДЁТ записи (`handleRequestAsync` → `flushMockPersist`),
+ * а не только флаш на `pagehide`: при убийстве WebView-процесса (свайп из списка
+ * задач Android) последние клики терялись. Цена — одна запись в IndexedDB на мутацию.
  */
 
 import Dexie, { type Table } from 'dexie';
 
 import {
+  MOCK_SEED_VERSION,
   MOCK_STATE_SCHEMA_VERSION,
   applyMockStateDocument,
   captureMockState,
@@ -40,6 +45,8 @@ export interface MockStateRow {
   key: string;
   /** Версия ФОРМАТА документа (не версия схемы IndexedDB). */
   schemaVersion: number;
+  /** k1646: версия ДЕМО-СИДА, из которого в документе собран каталог (0/нет — до k1646). */
+  seedVersion: number;
   savedAt: string;
   data: MockStateData;
 }
@@ -138,7 +145,11 @@ async function runHydration(): Promise<MockHydrationStatus> {
       lastStatus = 'seed';
       return 'seed';
     }
-    const result = applyMockStateDocument({ schemaVersion: row.schemaVersion, data: row.data });
+    const result = applyMockStateDocument({
+      schemaVersion: row.schemaVersion,
+      seedVersion: row.seedVersion ?? 0,
+      data: row.data,
+    });
     if (!result.applied) {
       lastStatus = 'error';
       warn(`документ состояния не применён (${result.reason}), остаюсь на демо-сиде`);
@@ -147,10 +158,12 @@ async function runHydration(): Promise<MockHydrationStatus> {
     lastStatus = 'restored';
     log(
       `состояние восстановлено: секции ${result.sections.length}` +
-        (result.migratedFrom != null ? `, миграция формата v${result.migratedFrom} → v${MOCK_STATE_SCHEMA_VERSION}` : ''),
+        (result.migratedFrom != null ? `, миграция формата v${result.migratedFrom} → v${MOCK_STATE_SCHEMA_VERSION}` : '') +
+        (result.refreshedFromSeed ? `, каталог обновлён из сида v${result.savedSeedVersion} → v${MOCK_SEED_VERSION}` : ''),
       { savedAt: row.savedAt, products: row.data?.products?.length, trips: row.data?.trips?.length },
     );
-    if (result.migratedFrom != null) scheduleMockPersist(); // переписать в новом формате
+    // Переписать в новом формате/с новым seedVersion — следующий reload уже без работы.
+    if (result.migratedFrom != null || result.refreshedFromSeed) scheduleMockPersist();
     return 'restored';
   } catch (error) {
     // Битый/слишком новый документ не должен ломать приложение: демо-сид + лог.
@@ -195,6 +208,7 @@ async function drainWrites(): Promise<void> {
       await database.state.put({
         key: MOCK_STATE_ROW_KEY,
         schemaVersion: doc.schemaVersion,
+        seedVersion: doc.seedVersion,
         savedAt: doc.savedAt,
         data: doc.data,
       });

@@ -22,6 +22,11 @@
 | `src/api/mockSync.ts` | `integrationState`, `integrationSyncLogs`, `syncRunning` |
 | `src/db/*` | **не** мок-состояние: офлайн-кэш приложения (Dexie `ProvisionDB`), другая ответственность |
 
+**Каталог мока — демо-сид, а не прод-каталог.** Демо-сид — 18 продуктов (`src/data/mockIngredients.ts`),
+65 рецептов (`mockRecipesPart1/2`) и 18 цен; «452 продукта / 328 рецептов» из описаний задачи —
+это **реальный** каталог бэкенда (PostgreSQL), а не то, что видит mock-режим. Формулировки
+«экраны показывают 452 продукта» относятся к `real`-режиму.
+
 Режим: `modeResolver.ts` (`localStorage.apiMode` → `VITE_API_MODE` → пинг `/meta`), mock доступен
 только в dev или с `VITE_ENABLE_MOCK=true`; в прод-сборке ветка dynamic import мёртвая.
 
@@ -39,8 +44,11 @@
    **до `createRoot().render()`**, чтобы не было кадра с демо-состоянием.
 4. **Сброс:** `window.__pvMockReset()` — чистит IndexedDB-документ, возвращает демо-сид
    и перезагружает страницу. Документация — `ARCHITECTURE.md` (§Режимы работы) и `README.md`.
-5. **Изоляция:** импорт персиста — только dynamic import внутри mock-веток; прод-сборка
-   без `VITE_ENABLE_MOCK` чанк не эмитит (та же мёртвая ветка, что у `mockServer`).
+5. **Изоляция:** `mockServer.ts` импортирует `mockPersistence` **статически** (это не
+   нарушает изоляцию: оба модуля — один mock-чанк, а `client.ts`/`main.tsx` дополнительно
+   импортируют персист динамически под статической проверкой `import.meta.env.PROD`).
+   Прод-сборка без `VITE_ENABLE_MOCK=true` не тянет ни `mockServer`, ни персист — чанк не
+   эмитится (проверка: 0 упоминаний в `dist`).
 
 ## Подзадачи
 

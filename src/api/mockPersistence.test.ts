@@ -19,7 +19,7 @@ import {
   mockStateDb,
   resetMockState,
 } from './mockPersistence';
-import { MOCK_STATE_SCHEMA_VERSION, resetMockStateToSeed } from './mockStateSnapshot';
+import { MOCK_SEED_VERSION, MOCK_STATE_SCHEMA_VERSION, resetMockStateToSeed } from './mockStateSnapshot';
 import { mockServer } from './mockServer';
 import { checklistBought, prices, products, recipes, trips } from './mockState';
 
@@ -174,5 +174,75 @@ describe('PERSIST-04: без IndexedDB мок работает как раньш
     expect(await hydrateMockState()).toBe('unavailable');
     expect(() => mockServer.handleRequest('PUT', `/trips/${TRIP}/checks-grand`, { amount: 42 })).not.toThrow();
     await expect(flushMockPersist()).resolves.toBeUndefined();
+  });
+});
+
+/**
+ * k1646: мок — база Android-приложения. WebView убивают свайпом из списка задач,
+ * поэтому «ответ на мутацию пришёл» обязан означать «правка уже в документе».
+ */
+describe('PERSIST-05: мутация дожидается записи (k1646)', () => {
+  it('после await handleRequestAsync правка уже в IndexedDB (без pagehide/flush)', async () => {
+    await hydrateMockState();
+
+    // ждать flush не нужно: async-точка входа сама дожидается записи
+    await mockServer.handleRequestAsync('PUT', `/trips/${TRIP}/checklist-bought`, {
+      items: [{ ingredientId: 'ing1', neededStamp: 0 }],
+    });
+    await mockServer.handleRequestAsync('PUT', `/trips/${TRIP}/checks-grand`, { amount: 1234 });
+
+    const row = await mockStateDb()?.state.get(MOCK_STATE_ROW_KEY);
+    expect(row?.data.checklistBought?.[TRIP]).toEqual([{ ingredientId: 'ing1', neededStamp: 0 }]);
+    const trip = (row?.data.trips as Array<{ id: string; checksGrandTotal?: number }> | undefined)?.find(t => t.id === TRIP);
+    expect(trip?.checksGrandTotal).toBe(1234);
+    // k1646: документ помечен версией демо-сида
+    expect(row?.seedVersion).toBe(MOCK_SEED_VERSION);
+  });
+
+  it('10 мутаций подряд — каждая уже в документе сразу после ответа', async () => {
+    await hydrateMockState();
+    const ids = products.slice(0, 10).map(p => p.id);
+
+    // UI «Отметить всё»/клик по чекбоксу шлёт PUT полной заменой набора — как здесь.
+    for (let i = 0; i < ids.length; i += 1) {
+      const items = ids.slice(0, i + 1).map(id => ({ ingredientId: id, neededStamp: 0 }));
+      await mockServer.handleRequestAsync('PUT', `/trips/${TRIP}/checklist-bought`, { items });
+
+      // без flushMockPersist: если бы запись не дожидалась, здесь было бы меньше i+1
+      const row = await mockStateDb()?.state.get(MOCK_STATE_ROW_KEY);
+      expect((row?.data.checklistBought?.[TRIP] as unknown[] | undefined)?.length ?? 0).toBe(i + 1);
+    }
+  });
+});
+
+/** k1646: установка с сохранённым документом видит новый демо-каталог. */
+describe('PERSIST-06: обновление каталога из нового сида (k1646)', () => {
+  it('документ без seedVersion: каталог из сида, отметки целы, документ перезаписан', async () => {
+    const seedProducts = products.length;
+    await mockStateDb()!.state.put({
+      key: MOCK_STATE_ROW_KEY,
+      schemaVersion: MOCK_STATE_SCHEMA_VERSION,
+      savedAt: '2026-01-01T00:00:00.000Z',
+      data: {
+        // «старый» каталог: одна позиция с устаревшим именем + ручная позиция
+        products: [
+          { id: products[0].id, name: 'УСТАРЕВШЕЕ ИМЯ', unit: products[0].unit },
+          { id: 'ing-manual-old', name: 'Аптечка', unit: 'PCS', category: 'Прочее' },
+        ],
+        checklistBought: { [TRIP]: [{ ingredientId: 'ing1', neededStamp: 0 }] },
+      },
+    } as never);
+
+    expect(await hydrateMockState()).toBe('restored');
+    // каталог собран из текущего сида + ручная позиция сохранена
+    expect(products.length).toBe(seedProducts + 1);
+    expect(products.find(p => p.id === products[0].id)?.name).not.toBe('УСТАРЕВШЕЕ ИМЯ');
+    expect(products.some(p => p.id === 'ing-manual-old')).toBe(true);
+    expect(checklistBought[TRIP]).toEqual([{ ingredientId: 'ing1', neededStamp: 0 }]);
+
+    // переписали в текущей версии — следующий reload без обновления каталога
+    await flushMockPersist();
+    const row = await mockStateDb()?.state.get(MOCK_STATE_ROW_KEY);
+    expect(row?.seedVersion).toBe(MOCK_SEED_VERSION);
   });
 });
