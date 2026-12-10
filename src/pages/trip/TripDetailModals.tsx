@@ -48,7 +48,7 @@ export default function TripDetailModals({ d, trip, view }: TripDetailModalsProp
           mealId={d.compositionMeal.mealId}
           isAdmin={d.isEditorAdmin === true}
           onClose={() => d.setCompositionMeal(null)}
-          onSaved={() => { d.reloadInBackground(); }}
+          onSaved={() => { d.reloadAfterMenuEdit(); }}
           onEditCatalogRecipe={(recipeId) => {
             // Fix-2 (п.7) + navigation-п.5: резолв снепшота в глобальный каталог —
             // общая утилита recipeRef (иначе /recipes?edit= не находит блюдо).

@@ -264,4 +264,22 @@ describe('mock PUT /trips/:id — утверждения (k1681)', () => {
     expect(updated.menuApproved).toBe(false);
     expect(updated.shoppingApproved).toBe(false);
   });
+
+  // k1647 (срез 2): переход = подтверждение, ставит флаг автоматически. После
+  // сброса правкой следующий переход обязан снова его выставить — мок ведёт
+  // себя как backend (POST — toggle, сброс k1681).
+  it('после сброса повторное подтверждение снова ставит оба флага', () => {
+    interface Flags { menuApproved?: boolean; shoppingApproved?: boolean }
+    const trip = tripWithApprovals();
+    req('PUT', `/trips/${trip.id}`, {
+      startDate: trip.startDate, endDate: trip.endDate, defaultPeople: trip.defaultPeople + 1,
+    });
+    expect(req<Flags>('GET', `/trips/${trip.id}`).menuApproved).toBe(false);
+
+    expect(req<Flags>('POST', `/trips/${trip.id}/menu-approval`).menuApproved).toBe(true);
+    expect(req<Flags>('POST', `/trips/${trip.id}/shopping-approval`).shoppingApproved).toBe(true);
+    const after = req<Flags>('GET', `/trips/${trip.id}`);
+    expect(after.menuApproved).toBe(true);
+    expect(after.shoppingApproved).toBe(true);
+  });
 });

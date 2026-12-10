@@ -339,7 +339,8 @@ export function deriveTripView(input: TripViewInput) {
     boughtCount: boughtInList,
     factCount,
     checksTotal: factsTotal,
-    menuApproved: trip.menuApproved === true, // redesign п.4
+    // k1647: menuApproved сюда больше не передаётся — переход сам ставит флаг,
+    // готовность этапа ① не зависит от ручного утверждения (utils/readiness).
     checksGrandTotal, // k1679: общая сумма чека закрывает этап ④
   });
 

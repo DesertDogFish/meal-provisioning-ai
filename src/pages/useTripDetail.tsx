@@ -44,7 +44,7 @@ import type { Trip, Recipe, Price, TabType, ShoppingSortField } from '../types/t
 import type { Ingredient } from '../types';
 
 export function useTripDetail() {
-  const { showError, showSuccess, showInfo } = useToast();
+  const { showError, showInfo } = useToast();
   const { confirm, dialog: confirmDialog } = useConfirm(); // Fix-6 (п.7)
   const { id } = useParams<{ id: string }>();
   // Plan plans/2026-10-30-mobile-workflow-ux.md (подзадача 2): этап живёт в
@@ -84,43 +84,8 @@ export function useTripDetail() {
       { replace: true },
     );
   };
-  /**
-   * k1238: переход с ① на ② — как tryAdvance в макете trip2.html: пока меню
-   * не утверждено, сначала спрашиваем «Утвердить меню?» и только после
-   * подтверждения ставим отметку и переключаем этап.
-   */
-  const setActiveTab = (t: TabType) => {
-    // ② → ③: как tryAdvance в макете — «Утвердить состав?»
-    if (t === 'store' && activeTab === 'shopping' && trip && !trip.shoppingApproved) {
-      void (async () => {
-        const ok = await confirm({
-          title: 'Утвердить состав?',
-          message: 'Проверьте, что лишнее исключено.',
-          confirmLabel: 'Утвердить',
-          tone: 'warning',
-        });
-        if (!ok) return;
-        await approveShopping();
-        applyStage(t);
-      })();
-      return;
-    }
-    if (t === 'shopping' && activeTab === 'menu' && trip && !trip.menuApproved) {
-      void (async () => {
-        const ok = await confirm({
-          title: 'Утвердить меню?',
-          message: 'Меню собрано. После утверждения можно править, но отметка сбросится.',
-          confirmLabel: 'Утвердить',
-          tone: 'warning',
-        });
-        if (!ok) return;
-        await approveMenu();
-        applyStage(t);
-      })();
-      return;
-    }
-    applyStage(t);
-  };
+  // Переход между стадиями — ниже, после объявления `trip`: ему нужны флаги
+  // подтверждения из данных похода.
 
   // Смена похода без размонтирования (внутри /trips/:id): разрешаем стадию для
   // нового `:id` (URL → его сохранённая стадия) и переносим в state. Объявлен
@@ -170,6 +135,91 @@ export function useTripDetail() {
   const [editingDay, setEditingDay] = useState<string | null>(null);
   const [dayPeopleOverride, setDayPeopleOverride] = useState('');
   const [trip, setTrip] = useState<Trip | null>(null);
+  // k1647 / срез 2 (решение владельца 10.12.2026): «кнопки нам нахер не нужны,
+  // мы делаем переход в следующую стадию и подтверждаем переход, а в вебе даже
+  // не подтверждаем — это автоматом происходит».
+  //
+  // Переход ВПЕРЁД сам выставляет `menuApproved`/`shoppingApproved` (поля
+  // остаются в данных — решение владельца), переход НАЗАД их не снимает.
+  // Правка меню/закупки сбрасывает флаг на сервере (k1681), поэтому следующий
+  // переход вперёд выставляет его снова.
+  //
+  // POST-эндпоинты — toggle: вызываем их ТОЛЬКО когда флаг снят, иначе «лишний»
+  // approve снял бы подтверждение. Диалогов подтверждения нет — переход и есть
+  // подтверждение.
+  const STAGE_ORDER: Record<TabType, number> = { menu: 0, shopping: 1, store: 2, checks: 3, ready: 4 };
+  const tripRef = useRef<Trip | null>(null);
+  tripRef.current = trip;
+  // Прыжок ①→③ требует двух POST подряд: закупку бэкенд не подтвердит до меню
+  // (409), поэтому запросы идут цепочкой, а не параллельно.
+  const approvals = useRef<Promise<void>>(Promise.resolve());
+  // P2 (ревью k1647): локальные флаги могут разойтись с сервером — перечитка
+  // после правки не удалась (502 прокси) или флаг сняла другая вкладка. Пока
+  // состояние stale, «локально true» НЕ основание пропускать POST.
+  const approvalsStale = useRef(false);
+  /**
+   * Успешная правка меню/закупки снимает подтверждение на сервере (k1681) —
+   * сбрасываем и локальные флаги, чтобы следующий переход вперёд гарантированно
+   * отправил POST, даже если фоновая перечитка не удалась.
+   */
+  const invalidateApprovals = () => {
+    approvalsStale.current = true;
+    setTrip((prev) => (prev ? { ...prev, menuApproved: false, shoppingApproved: false } : prev));
+  };
+
+  const postApproval = async (kind: 'menu' | 'shopping') => {
+    const current = tripRef.current;
+    if (!current) return;
+    const flagOf = (t: Trip | null) => (kind === 'menu' ? t?.menuApproved === true : t?.shoppingApproved === true);
+    // Локально подтверждено и состояние не вызывает сомнений — POST не нужен.
+    if (flagOf(current) && !approvalsStale.current) return;
+    // Без сети переход не блокируем: флаг выставится при следующем переходе вперёд.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const post = () => api.post<Trip>(`/trips/${current.id}/${kind}-approval`, {});
+    try {
+      let resp = await post();
+      let approved = kind === 'menu' ? resp?.menuApproved === true : resp?.shoppingApproved === true;
+      // POST — toggle. Если локальный флаг разошёлся с сервером, первый вызов
+      // мог СНЯТЬ подтверждение — повторный ставит его. Гарантия: заканчиваем
+      // со флагом true или не трогаем поход вовсе.
+      if (!approved) {
+        resp = await post();
+        approved = kind === 'menu' ? resp?.menuApproved === true : resp?.shoppingApproved === true;
+      }
+      approvalsStale.current = false;
+      if (!approved) return;
+      setTrip((prev) => {
+        if (!prev || String(prev.id) !== String(current.id)) return prev; // поход уже сменился
+        return kind === 'menu' ? { ...prev, menuApproved: true } : { ...prev, shoppingApproved: true };
+      });
+    } catch (err) {
+      const e = err as { detail?: string; error?: { detail?: string } };
+      console.error('Failed to auto-approve stage transition:', err);
+      showError(e?.error?.detail || e?.detail || 'Не удалось отметить переход — повторится при следующем переходе вперёд');
+    }
+  };
+
+  /** Переход вперёд = подтверждение пройденной части; назад флаги не трогаем. */
+  const confirmTransition = (target: TabType) => {
+    if (!tripRef.current || STAGE_ORDER[target] <= STAGE_ORDER[activeTab]) return;
+    const needsMenu = STAGE_ORDER[target] >= STAGE_ORDER.shopping;
+    const needsShopping = STAGE_ORDER[target] >= STAGE_ORDER.store;
+    approvals.current = approvals.current
+      .then(async () => {
+        if (needsMenu) await postApproval('menu');
+        if (needsShopping) await postApproval('shopping');
+      })
+      .catch(() => undefined);
+  };
+
+  /**
+   * Переключение стадии: сама стадия меняется сразу (сеть не задерживает
+   * переход), подтверждение ставится в фоне.
+   */
+  const setActiveTab = (t: TabType) => {
+    applyStage(t);
+    confirmTransition(t);
+  };
   // Стадия похода запоминается per-trip, но только когда она РАЗРЕШЕНА для
   // текущего `:id` и поход реально загружен: иначе ключ нового похода получал
   // стадию предыдущего, а несуществующий поход создавал мусорный ключ.
@@ -337,7 +387,18 @@ export function useTripDetail() {
       // ошибку/тост не показываем: страница читаемая, только данные прошлой сессии.
       if (b.fromCache) console.warn('[trip] данные похода из локального кэша (нет сети)');
       if (!stillCurrent()) return;
-      setTrip(b.trip);
+      // P2: кэш (k332) может содержать СТАРОЕ подтверждение, а правка его уже
+      // сняла. Флаги из кэша не перебивают локальные, и состояние остаётся
+      // stale — следующий переход вперёд всё равно отправит POST.
+      if (b.fromCache) {
+        setTrip((prev) => (prev
+          ? { ...b.trip, menuApproved: prev.menuApproved, shoppingApproved: prev.shoppingApproved }
+          : b.trip));
+      } else {
+        setTrip(b.trip);
+        // Сервер отдал актуальный поход — расхождение флагов снято.
+        approvalsStale.current = false;
+      }
       setRecipes(b.recipes);
       setTripRecipes(b.tripRecipes);
       setPrices(b.prices);
@@ -355,6 +416,9 @@ export function useTripDetail() {
       setGrandLocal(grand);
     } catch (err) {
       if (!stillCurrent()) return;
+      // Перечитка не удалась — состояние флагов больше не гарантировано:
+      // следующий переход вперёд обязан перепроверить/выставить подтверждение.
+      approvalsStale.current = true;
       const e = err as { status?: number; error?: { status?: number }; detail?: string };
       console.error('Failed to load trip:', err);
       // ЗАДАЧА 3: тост; устаревшие данные не сбрасываем намеренно —
@@ -367,7 +431,10 @@ export function useTripDetail() {
       const status = Number(e?.status ?? e?.error?.status);
       const notFound = status === 404;
       const message = notFound ? 'Поход не найден или недоступен' : 'Не удалось загрузить данные';
-      setError(message);
+      // Фоновая перечитка (после правки) не должна гасить уже показанный экран:
+      // данные на экране остаются, пользователь видит только тост. Иначе при
+      // упавшем GET (P2) пропадали кнопки стадий и переход был невозможен.
+      if (!background) setError(message);
       showError(notFound ? message : (e?.detail || 'Не удалось загрузить данные похода'));
     } finally {
       if (stillCurrent()) {
@@ -400,6 +467,8 @@ export function useTripDetail() {
     }
     void (async () => {
       // transparency-п.5: после мутации — фоновая перечитка (контент не гаснет)
+      // k1681: добавленный приём снимает подтверждение на сервере — локально тоже.
+      invalidateApprovals();
       await loadData(true);
       if (opts.openComposition) setCompositionMeal({ dayId, mealId: meal.id });
     })();
@@ -422,6 +491,7 @@ export function useTripDetail() {
     if (!ok) return;
     try {
       await api.del(`/trips/${trip.id}/days/${dayId}/meals/${mealId}`);
+      invalidateApprovals(); // k1681: удаление приёма снимает подтверждение
       await loadData(true); // transparency-п.5: фоновая перечитка
     } catch (err) {
       const e = err as { status?: number; error?: { status?: number }; detail?: string };
@@ -453,6 +523,7 @@ export function useTripDetail() {
       });
       setEditingDay(null);
       setDayPeopleOverride('');
+      invalidateApprovals(); // k1681/B2: пересчёт порций дня снимает подтверждение
       await loadData(true); // transparency-п.5: фоновая перечитка
     } catch (err) {
       const e = err as { status?: number; error?: { status?: number }; detail?: string };
@@ -478,7 +549,10 @@ export function useTripDetail() {
       await enqueueTripEdit('shopping', tripKey, 'update', {
         items: [...next].map(parseExclusionKey),
       });
-      if (await flushTripEdits()) await loadData(true);
+      if (await flushTripEdits()) {
+        invalidateApprovals(); // k1681: исключение меняет закупку
+        await loadData(true);
+      }
     })();
   };
 
@@ -517,13 +591,19 @@ export function useTripDetail() {
         amount == null ? 'delete' : 'update',
         amount == null ? {} : { amount },
       );
-      if (await flushTripEdits()) await loadData(true);
+      if (await flushTripEdits()) {
+        invalidateApprovals(); // k1681: правка количества меняет закупку
+        await loadData(true);
+      }
     })();
   };
 
   /** U40: перечитать ручные позиции после добавления/удаления. */
   const refreshManual = async () => {
-    try { setManualItems(await getManualItems(String(id))); } catch {
+    try {
+      setManualItems(await getManualItems(String(id)));
+      invalidateApprovals(); // k1681: ручная позиция входит в закупку
+    } catch {
       // k941: офлайн — показываем локально применённые позиции из кэша.
       const cached = readCachedTripDetail(String(id));
       if (cached) setManualItems(cached.bundle.manualItems ?? []);
@@ -709,63 +789,6 @@ export function useTripDetail() {
     setActualQtyState(loadActualQty(tripKey));
   };
 
-  /**
-   * trip-workflow-redesign п.4: toggle утверждения меню ① —
-   * POST /trips/{id}/menu-approval (owner-only, 409 — общий конфликт-флоу).
-   * TripResponse из ответа сразу обновляет trip.menuApproved (чипы/CTA/reactivity),
-   * без полной перечитки: мутация точечная.
-   */
-  const [approvingMenu, setApprovingMenu] = useState(false);
-  const approveMenu = async () => {
-    if (!trip || approvingMenu) return;
-    // offline-trip-edits: утверждение меню — серверная операция, без сети её нет.
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      showInfo('Нет сети: утвердить меню можно после подключения');
-      return;
-    }
-    setApprovingMenu(true);
-    try {
-      const resp = await api.post<Trip>(`/trips/${trip.id}/menu-approval`, {});
-      const approved = resp?.menuApproved === true;
-      setTrip({ ...trip, menuApproved: approved });
-      showSuccess(approved ? 'Меню утверждено' : 'Утверждение меню снято');
-    } catch (err) {
-      const e = err as { status?: number; error?: { status?: number }; detail?: string };
-      console.error('Failed to toggle menu approval:', err);
-      showError(e?.detail || 'Не удалось изменить утверждение меню');
-    } finally {
-      setApprovingMenu(false);
-    }
-  };
-
-  /**
-   * B3 (#9): toggle подтверждения закупки этапа ③ — зеркало approveMenu.
-   * POST /trips/{id}/shopping-approval (owner-only). До утверждения меню сервер
-   * отвечает 409 — показываем его detail, чтобы пользователь понял порядок этапов.
-   */
-  const [approvingShopping, setApprovingShopping] = useState(false);
-  const approveShopping = async () => {
-    if (!trip || approvingShopping) return;
-    // offline-trip-edits: подтверждение закупки — серверная операция.
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      showInfo('Нет сети: подтвердить закупку можно после подключения');
-      return;
-    }
-    setApprovingShopping(true);
-    try {
-      const resp = await api.post<Trip>(`/trips/${trip.id}/shopping-approval`, {});
-      const approved = resp?.shoppingApproved === true;
-      setTrip({ ...trip, shoppingApproved: approved });
-      showSuccess(approved ? 'Закупка подтверждена' : 'Подтверждение закупки снято');
-    } catch (err) {
-      const e = err as { status?: number; error?: { status?: number }; detail?: string };
-      console.error('Failed to toggle shopping approval:', err);
-      showError(e?.detail || 'Не удалось изменить подтверждение закупки');
-    } finally {
-      setApprovingShopping(false);
-    }
-  };
-
   /** U26: клик по заголовку таблицы — то же поле меняет направление, другое — asc. */
   const handleSortField = (field: ShoppingSortField) => {
     setSortSpec(prev => prev.field === field
@@ -898,12 +921,18 @@ export function useTripDetail() {
     // k201: активные ключи строк чеклиста (для «взять всё» и свежести экрана)
     checklistRowIds: view?.checklistRowIds ?? [], reloading,
     view, confirmDialog,
-    loadData, reloadInBackground: () => loadData(true), commitCheckTotal, commitChecksGrand,
+    loadData, reloadInBackground: () => loadData(true),
+    /**
+     * P2 (ревью k1647): состав/меню сохранены — подтверждение на сервере снято
+     * (k1681). Локальные флаги сбрасываем ДО перечитки: если GET упадёт, следующий
+     * переход вперёд всё равно отправит POST и не оставит «Чеки» запертыми.
+     */
+    reloadAfterMenuEdit: () => { invalidateApprovals(); void loadData(true); },
+    commitCheckTotal, commitChecksGrand,
     toggleDay, handleMealAdded, handleDeleteMeal, handleUpdateDayPeople,
     handleSortField, toggleShoppingExcluded, refreshManual, handleDeleteManual,
-    toggleBought, commitActualQty, setAllBought, approveMenu,
+    toggleBought, commitActualQty, setAllBought,
     commitAmountOverride,
-    approveShopping,
     reloadAfterConflict,
   };
 }

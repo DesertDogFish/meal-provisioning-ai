@@ -22,10 +22,12 @@ export interface ReadinessFacts {
    */
   checksTotal?: number;
   /**
-   * trip-workflow-redesign п.4: меню этапа ① утверждено владельцем
-   * (backend TripResponse.menuApproved / mock-паритет). done.menu = это поле.
+   * trip-workflow-redesign п.4 / k1647: меню этапа ① — НЕ ручное утверждение.
+   * С среза 2 подтверждение ставится самим переходом вперёд
+   * (`useTripDetail.setActiveTab` → POST /menu-approval), поэтому готовность
+   * этапа считается по факту сборки меню (есть приёмы), а не по флагу.
    */
-  menuApproved?: boolean;
+  // menuApproved удалён: ручного утверждения в модели больше нет.
   /**
    * k1679: сохранённая «общая сумма чека» (₽). Если задана, этап ④ «Чеки»
    * закрыт целиком (это полноценный факт, а не детализация по позициям).
@@ -51,9 +53,10 @@ export interface TripReadiness {
 }
 
 export function tripReadiness(f: ReadinessFacts): TripReadiness {
-  // redesign п.4: ① готов ТОЛЬКО после утверждения меню; блюда без утверждения —
-  // «partial» (этап ① открыт, CTA зовёт утвердить).
-  const menu: StepState = f.menuApproved ? 'done' : f.mealsCount > 0 ? 'partial' : 'none';
+  // k1647: ① считается пройденным по факту сборки меню, а не по ручному
+  // утверждению: переход вперёд сам ставит флаг (срез 2), поэтому независимой
+  // «отметки утверждения» в готовности нет. Открытая проблема меню = оно пусто.
+  const menu: StepState = f.mealsCount > 0 ? 'done' : 'none';
   const store: StepState =
     f.checklistTotal === 0 ? 'none'
     : f.boughtCount >= f.checklistTotal ? 'done'
@@ -104,8 +107,8 @@ export function earliestOpenStage(r: TripReadiness, f: Pick<ReadinessFacts, 'che
 /**
  * trip-workflow-redesign п.4: прогресс-бар воркфлоу = 5 РАВНЫХ сегментов
  * (① Меню → ② Проверка → ③ Магазин → ④ Чеки → ⑤ Готов), заполненность каждого 0..1:
- * ① menu done → 1, блюда без утверждения → 0.5, пусто → 0 (та же готовность,
- *    что в tripReadiness — выдуманного знаменателя «10 блюд» больше нет);
+ * ① menu done → 1, пусто → 0 (та же готовность, что в tripReadiness —
+ *    выдуманного знаменателя «10 блюд» и ручного утверждения больше нет);
  * ② позиции есть/нет; ③ bought/total; ④ facts/total; ⑤ готов/нет.
  * Инвариант: готовый поход (readiness.ready) = полоса ровно 100 %.
  * Единый источник для карточки списка и страницы похода (R8).
@@ -129,8 +132,8 @@ export function workflowProgress(r: TripReadiness, f: ReadinessFacts): ProgressS
     ];
   }
   return [
-    // ① — по готовности меню из tripReadiness (утверждено/частично/пусто).
-    { id: 'menu', fill: r.menu === 'done' ? 1 : r.menu === 'partial' ? 0.5 : 0 },
+    // ① — по готовности меню из tripReadiness (собрано/пусто).
+    { id: 'menu', fill: r.menu === 'done' ? 1 : 0 },
     { id: 'shopping', fill: f.checklistTotal > 0 ? 1 : 0 },
     { id: 'store', fill: f.checklistTotal === 0 ? 0 : Math.min(1, f.boughtCount / f.checklistTotal) },
     // k1679: общая сумма чека = все чеки введены (иначе полоса не доходила до 100 %).

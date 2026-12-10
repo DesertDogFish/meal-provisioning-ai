@@ -39,6 +39,26 @@
   ],
   "cards": [
     {
+      "id": "k1647",
+      "columnId": "c3",
+      "priority": "high",
+      "label": "New Feature",
+      "title": "Переход по стадиям вместо утверждений — срез 2: автоподтверждение при переходе",
+      "note": "Задача: tasks/stage-transition-model.md\n\nРешение владельца: подтверждение = сам переход на следующую стадию; отдельных кнопок «Утвердить меню/закупку» нет; в вебе подтверждение автоматическое.\n\nСрез 1 сделан (StageNextCta удалён). Срез 2: (1) useTripDetail.setActiveTab — убрать диалоги «Утвердить меню?» / «Утвердить состав?»; (2) флаги menuApproved/shoppingApproved ВЫСТАВЛЯТЬ АВТОМАТИЧЕСКИ при переходе вперёд (решение владельца: оставить в данных, выставлять автоматически); (3) readiness/menu:done перестаёт зависеть от ручного утверждения — этап пройден по переходу + отсутствию открытых проблем; (4) поправить тексты подсказок вроде «После утверждения можно править, но отметка сбросится»; (5) тесты: переход вперёд ставит флаг, переход назад не снимает, правка меню после перехода снимает (стык с k1681).\n\nКарта файлов (H11 — не искать заново): src/hooks/useTripDetail.ts (setActiveTab, диалоги), src/pages/TripDetailPage.tsx (done.menu / done.shopping), src/utils/readiness.ts (tripReadiness, earliestOpenStage), src/utils/tripStage.ts (персист стадии), src/api/trips.ts (menu-approval/shopping-approval), mock: src/api/mockTripsPart*.ts.",
+      "createdAt": "2026-12-10T18:42:10.604Z",
+      "createdBy": "lead",
+      "comments": [
+        {
+          "id": "cm1796929176658",
+          "text": "ГОТОВО (срез 2, ждёт ревью). Сделано: useTripDetail.tsx — из setActiveTab удалены диалоги «Утвердить меню?»/«Утвердить состав?», стадия меняется сразу, флаги ставятся в фоне через POST /menu-approval и /shopping-approval: вперёд → автоматически (①→② меню, ②→③ закупка, ①→④ и ①→③ цепочкой меню→закупка чтобы не ловить 409), назад → не трогаются и запросов нет, после сброса правкой следующий переход ставит снова, POST вызывается только при снятом флаге (toggle), ручные approveMenu/approveShopping удалены; readiness.ts — menuApproved убран из ReadinessFacts, menu=done при наличии приёмов, инвариант ready→fill===1 сохранён; tripDerived.ts и TripsPage.tsx обновлены; текст «После утверждения можно править, но отметка сбросится» удалён; мок уже вёл себя так же (проверено, код не менялся), добавлен регрессионный тест «сброс → повторное подтверждение». Доказательства: новый useTripDetail.transition.test.tsx ДО правки 5/5 failed, после 5/5 passed; затронутый набор 79/79; npm test 201 файл / 1541 тест; typecheck:all 0; lint 0 errors 206 warnings (лимит 489); build success; preflight чисто; гейты m-trip-menu / m-trip-sostav / trip-menu — 0/0/0 все три; интерактив Playwright 390 и 1440 — 14/14 (①→②→③→④ без alertdialog, GET /trips/37 отдаёт флаги true, назад не снимает, правка состава через UI снимает оба, повторный переход ставит снова); полигон «эталон: ДА», состав приёма 97 возвращён к рецепту (plannedCost 266.12). Этапы: bootstrap 1, study 7, data 0.7, implement 8, tests 3, gates 4, interactive 12, report 3 мин. ОТКРЫТО: бэкенд не тронут; deep-link ?stage= флаги не ставит (сознательно — ссылка не должна менять данные); вопрос владельцу про *ApprovedAt как аудит — зафиксирован в задаче.",
+          "createdAt": "2026-12-10T18:59:36.657Z",
+          "author": "lead"
+        }
+      ],
+      "images": [],
+      "completedAt": null
+    },
+    {
       "id": "k1646",
       "columnId": "c1",
       "priority": "high",

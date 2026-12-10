@@ -80,7 +80,7 @@ function buildProgressMap(tripsData: Trip[]): Record<string, TripProgress> {
     const meals = p.meals ?? (trip.days?.reduce((a: number, d: TripDay) => a + (d.meals?.length || 0), 0) || 0);
     const rfacts = {
       mealsCount: meals, checklistTotal, boughtCount: bought, factCount: facts, checksTotal: factsTotal,
-      menuApproved: trip.menuApproved === true, // redesign п.4
+      // k1647: ручного утверждения в готовности нет — переход ставит флаг сам.
     };
     const readiness = tripReadiness(rfacts);
     // bugs-trip-list п.3: этап — по самой ранней незакрытой части воркфлоу

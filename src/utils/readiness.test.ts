@@ -9,8 +9,7 @@ describe('tripReadiness (Fix-3, п.2) — сквозной статус похо
   });
 
   it('меню собрано, закупка не подтверждена — store none, чек заблокирован', () => {
-    // redesign п.4: menu done = утверждение меню (фикстура обновлена 03.11.2026)
-    const r = tripReadiness({ mealsCount: 5, checklistTotal: 12, boughtCount: 0, factCount: 0, menuApproved: true });
+    const r = tripReadiness({ mealsCount: 5, checklistTotal: 12, boughtCount: 0, factCount: 0 });
     expect(r.menu).toBe('done');
     expect(r.store).toBe('none');
     expect(r.canEnterCheck).toBe(false);
@@ -24,7 +23,7 @@ describe('tripReadiness (Fix-3, п.2) — сквозной статус похо
   });
 
   it('всё куплено + все цены введены — ready', () => {
-    const r = tripReadiness({ mealsCount: 5, checklistTotal: 12, boughtCount: 12, factCount: 12, menuApproved: true });
+    const r = tripReadiness({ mealsCount: 5, checklistTotal: 12, boughtCount: 12, factCount: 12 });
     expect(r).toMatchObject({ store: 'done', checks: 'done', ready: true });
   });
 
@@ -38,7 +37,7 @@ describe('tripReadiness (Fix-3, п.2) — сквозной статус похо
 describe('tripReadiness — checksTotal (Fix-4, п.11)', () => {
   it('«введено X из Y»: done только когда оплачены ВСЕ позиции закупки', () => {
     // 12 позиций чеклиста, но в закупке (с ценами) — 10; введено 10 → done
-    const r = tripReadiness({ mealsCount: 5, checklistTotal: 12, boughtCount: 12, factCount: 10, checksTotal: 10, menuApproved: true });
+    const r = tripReadiness({ mealsCount: 5, checklistTotal: 12, boughtCount: 12, factCount: 10, checksTotal: 10 });
     expect(r.checks).toBe('done');
     expect(r.ready).toBe(true);
   });
@@ -64,55 +63,55 @@ describe('earliestOpenStage (bugs-trip-list п.3) — этап по самой �
   });
 
   it('меню собрано, чеклист пуст → «shopping» (этап ②)', () => {
-    expect(earliestOpenStage(r({ mealsCount: 2, checklistTotal: 0, boughtCount: 0, factCount: 0, menuApproved: true }), { checklistTotal: 0 }))
+    expect(earliestOpenStage(r({ mealsCount: 2, checklistTotal: 0, boughtCount: 0, factCount: 0 }), { checklistTotal: 0 }))
       .toBe('shopping');
   });
 
   it('закупка не закрыта (ничего не взято / частично) → «store», даже при введённых чеках', () => {
-    expect(earliestOpenStage(r({ mealsCount: 2, checklistTotal: 4, boughtCount: 0, factCount: 4, checksTotal: 4, menuApproved: true }), { checklistTotal: 4 }))
+    expect(earliestOpenStage(r({ mealsCount: 2, checklistTotal: 4, boughtCount: 0, factCount: 4, checksTotal: 4 }), { checklistTotal: 4 }))
       .toBe('store');
-    expect(earliestOpenStage(r({ mealsCount: 2, checklistTotal: 4, boughtCount: 1, factCount: 4, checksTotal: 4, menuApproved: true }), { checklistTotal: 4 }))
+    expect(earliestOpenStage(r({ mealsCount: 2, checklistTotal: 4, boughtCount: 1, factCount: 4, checksTotal: 4 }), { checklistTotal: 4 }))
       .toBe('store');
   });
 
   it('всё взято, чеки не до конца → «checks»', () => {
-    expect(earliestOpenStage(r({ mealsCount: 2, checklistTotal: 4, boughtCount: 4, factCount: 2, menuApproved: true }), { checklistTotal: 4 }))
+    expect(earliestOpenStage(r({ mealsCount: 2, checklistTotal: 4, boughtCount: 4, factCount: 2 }), { checklistTotal: 4 }))
       .toBe('checks');
   });
 
   it('поход готов → «ready» (redesign п.5: финальный этап ⑤)', () => {
-    expect(earliestOpenStage(r({ mealsCount: 2, checklistTotal: 4, boughtCount: 4, factCount: 4, menuApproved: true }), { checklistTotal: 4 }))
+    expect(earliestOpenStage(r({ mealsCount: 2, checklistTotal: 4, boughtCount: 4, factCount: 4 }), { checklistTotal: 4 }))
       .toBe('ready');
   });
 });
 
-// trip-workflow-redesign п.4: done.menu = утверждение меню; прогресс — 5 сегментов.
-describe('readiness — redesign п.4: утверждение меню и сегменты прогресса', () => {
-  it('меню не утверждено → menu НЕ done, даже если блюда есть', () => {
-    const r = tripReadiness({ mealsCount: 3, checklistTotal: 0, boughtCount: 0, factCount: 0, menuApproved: false });
-    expect(r.menu).not.toBe('done');
-    expect(r.menu).toBe('partial');
-    expect(r.ready).toBe(false);
+// k1647 (срез 2): ручного утверждения больше нет — переход вперёд ставит флаг
+// сам, поэтому готовность ① считается по факту сборки меню, а не по отметке.
+describe('readiness — k1647: меню без ручного утверждения и сегменты прогресса', () => {
+  it('блюда есть — menu done без всякого утверждения; открыт этап ②', () => {
+    const r = tripReadiness({ mealsCount: 3, checklistTotal: 0, boughtCount: 0, factCount: 0 });
+    expect(r.menu).toBe('done');
+    expect(r.ready).toBe(false); // закупка/чеки ещё не закрыты
   });
 
-  it('утверждено + блюда есть → menu done; ready требует утверждения', () => {
+  it('меню собрано, закупка и чеки закрыты → menu done и ready', () => {
     const r = tripReadiness({
-      mealsCount: 3, checklistTotal: 2, boughtCount: 2, factCount: 2, menuApproved: true,
+      mealsCount: 3, checklistTotal: 2, boughtCount: 2, factCount: 2,
     });
     expect(r.menu).toBe('done');
     expect(r.ready).toBe(true);
   });
 
-  it('меню утверждено, чеклист пуст → сегмент ① полный, полоса = 20% (1 из 5)', () => {
-    const f = { mealsCount: 10, checklistTotal: 0, boughtCount: 0, factCount: 0, menuApproved: true };
+  it('меню собрано, чеклист пуст → сегмент ① полный, полоса = 20% (1 из 5)', () => {
+    const f = { mealsCount: 10, checklistTotal: 0, boughtCount: 0, factCount: 0 };
     const segs = workflowProgress(tripReadiness(f), f);
     expect(segs).toHaveLength(5);
     expect(segs[0].fill).toBe(1);
     expect(workflowProgressFill(segs)).toBeCloseTo(0.2, 5);
   });
 
-  it('меню утверждено → сегмент ① = 1 (а не 1/10 за «мало блюд»); ② = позиции есть/нет', () => {
-    const f = { mealsCount: 1, checklistTotal: 4, boughtCount: 0, factCount: 0, menuApproved: true };
+  it('меню собрано → сегмент ① = 1 (а не 1/10 за «мало блюд»); ② = позиции есть/нет', () => {
+    const f = { mealsCount: 1, checklistTotal: 4, boughtCount: 0, factCount: 0 };
     const segs = workflowProgress(tripReadiness(f), f);
     expect(segs[0].fill).toBe(1);
     expect(segs[1].fill).toBe(1);
@@ -125,7 +124,7 @@ describe('readiness — redesign п.4: утверждение меню и сег
 describe('workflowProgress — готовый поход = 100 %, а не 82 % (10.12.2026)', () => {
   it('1 блюдо, 2 продукта, всё куплено, чеки введены → fill = 1 (ровно 100 %)', () => {
     const f = {
-      mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 2, checksTotal: 2, menuApproved: true,
+      mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 2, checksTotal: 2,
     };
     const r = tripReadiness(f);
     expect(r.ready).toBe(true);
@@ -136,7 +135,7 @@ describe('workflowProgress — готовый поход = 100 %, а не 82 % (
 
   it('«Parity Trip» (id 32): stage=checks, meals 1, checklist 2, facts 2/2 → 100 %, не 0.82', () => {
     const f = {
-      mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 2, checksTotal: 2, menuApproved: true,
+      mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 2, checksTotal: 2,
     };
     expect(workflowProgressFill(workflowProgress(tripReadiness(f), f))).not.toBeCloseTo(0.82, 5);
     expect(workflowProgressFill(workflowProgress(tripReadiness(f), f))).toBe(1);
@@ -144,7 +143,7 @@ describe('workflowProgress — готовый поход = 100 %, а не 82 % (
 
   it('меню утверждено, но куплено 0 из 2 → не 100 % (полоса 40 %)', () => {
     const f = {
-      mealsCount: 1, checklistTotal: 2, boughtCount: 0, factCount: 0, checksTotal: 2, menuApproved: true,
+      mealsCount: 1, checklistTotal: 2, boughtCount: 0, factCount: 0, checksTotal: 2,
     };
     const r = tripReadiness(f);
     const fill = workflowProgressFill(workflowProgress(r, f));
@@ -153,11 +152,11 @@ describe('workflowProgress — готовый поход = 100 %, а не 82 % (
     expect(fill).toBeCloseTo(0.4, 5); // ① 1 + ② 1 из 5 сегментов
   });
 
-  it('меню собрано, но не утверждено → сегмент ① = 0.5; полоса 30 %', () => {
-    const f = { mealsCount: 3, checklistTotal: 2, boughtCount: 0, factCount: 0, menuApproved: false };
+  it('меню собрано (без отметки) → сегмент ① = 1; полоса 40 %', () => {
+    const f = { mealsCount: 3, checklistTotal: 2, boughtCount: 0, factCount: 0 };
     const segs = workflowProgress(tripReadiness(f), f);
-    expect(segs[0].fill).toBe(0.5);
-    expect(workflowProgressFill(segs)).toBeCloseTo(0.3, 5);
+    expect(segs[0].fill).toBe(1);
+    expect(workflowProgressFill(segs)).toBeCloseTo(0.4, 5); // ① 1 + ② 1 из 5
   });
 
   it('пустой поход → полоса 0', () => {
@@ -175,7 +174,7 @@ describe('k1679: общая сумма чека закрывает этап ④'
   it('grand задан, построчных чеков нет → checks done, ready (если закупка закрыта)', () => {
     const r = tripReadiness({
       mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 0, checksTotal: 2,
-      menuApproved: true, checksGrandTotal: 5000,
+      checksGrandTotal: 5000,
     });
     expect(r.checks).toBe('done');
     expect(r.ready).toBe(true);
@@ -183,7 +182,7 @@ describe('k1679: общая сумма чека закрывает этап ④'
 
   it('grand нет и фактов нет → checks none (прежнее поведение)', () => {
     const r = tripReadiness({
-      mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 0, checksTotal: 2, menuApproved: true,
+      mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 0, checksTotal: 2,
     });
     expect(r.checks).toBe('none');
   });
@@ -191,7 +190,7 @@ describe('k1679: общая сумма чека закрывает этап ④'
   it('grand в полосе прогресса: сегмент ④ = 1, полоса 100 % у закрытого похода', () => {
     const f = {
       mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 0, checksTotal: 2,
-      menuApproved: true, checksGrandTotal: 5000,
+      checksGrandTotal: 5000,
     };
     const r = tripReadiness(f);
     const segs = workflowProgress(r, f);
