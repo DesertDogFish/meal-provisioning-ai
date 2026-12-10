@@ -23,7 +23,8 @@ if (!card) {
 }
 
 const row = {
-  date: new Date().toISOString().slice(0, 10),
+  // локальная дата: UTC-срез сдвигал ночные итерации на предыдущий день
+  date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
   card,
   t_code: get('t-code') || '~',
   t_review: get('t-review') || '~',
