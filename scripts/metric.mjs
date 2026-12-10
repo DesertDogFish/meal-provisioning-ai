@@ -33,7 +33,16 @@ const row = {
   files: get('files') || '~',
   tree: get('tree') || '~',
   outcome: get('outcome') || '~',
-  note: (get('note') || '').replace(/\|/g, '/'),
+  // модель и тип задачи пишутся в заметку, а не отдельной колонкой: таблица остаётся однородной,
+  // но вклад модели в скорость видно и его можно отфильтровать (важно после смены модели 11.12)
+  note: [
+    get('note'),
+    get('model') ? `[модель: ${get('model')}]` : '',
+    get('kind') ? `[тип: ${get('kind')}]` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\|/g, '/'),
 };
 
 const header = `# Метрики итераций (append-only)

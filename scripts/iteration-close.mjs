@@ -57,8 +57,15 @@ const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.tri
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
 else fs.appendFileSync(FILES.retro, retroBlock);
 
-// 3) каждые 5 итераций — большое ретро
+// 3) каждые 5 итераций — большое ретро + обязательная ревизия гипотез
 const needBig = iteration % 5 === 0;
+const hypothesis = get('hypothesis');
+const observation = get('observation');
+if (hypothesis && observation) {
+  const block = `\n- Наблюдение по ${hypothesis} (итерация ${iteration}): ${observation.trim()}\n`;
+  if (dry) console.log(`[dry-run] дописал бы в ${FILES.cycle}:${block}`);
+  else fs.appendFileSync(FILES.cycle, block);
+}
 if (needBig) {
   if (!bigRetro) {
     console.error(`итерация ${iteration} кратна 5 → нужно большое ретро: --big-retro "<рекурсивный разбор процессов>"`);
@@ -68,6 +75,7 @@ if (needBig) {
   if (dry) console.log(`[dry-run] дописал бы в ${FILES.cycle}:\n${block}`);
   else fs.appendFileSync(FILES.cycle, block);
 }
+
 
 
 // 4) проверка свежести: журналы должны быть новее последнего коммита кода
