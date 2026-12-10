@@ -151,6 +151,14 @@
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- tasks/architecture-boundaries.md: ArchUnit-тест границ слоёв (ADR 18 в ARCHITECTURE.md).
+             Версия 1.5.1 зафиксирована задачей; не менять без её правки. -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>1.5.1</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

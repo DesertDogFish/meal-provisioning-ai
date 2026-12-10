@@ -1,6 +1,6 @@
 # Задача: архитектурные границы как исполняемые правила
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-08
 Closed:
 Источник: `tasks/audit-round-2.md` (08.12.2026).
@@ -33,15 +33,34 @@ Frontend:
 - db/repositories: НЕ pages/components.
 
 ## Подзадачи
-- [ ] 1. Зафиксировать правила в `ARCHITECTURE.md` (ADR) или `docs/architecture-rules.md`.
-- [ ] 2. Backend: ArchUnit-тест с правилами и baseline-исключениями на текущие нарушения.
+- [x] 1. Зафиксировать правила в `ARCHITECTURE.md` (ADR) или `docs/architecture-rules.md`.
+- [x] 2. Backend: ArchUnit-тест с правилами и baseline-исключениями на текущие нарушения.
 - [ ] 3. Frontend: eslint-plugin-boundaries с картой слоёв и теми же правилами, baseline.
 - [ ] 4. Сокращать baseline-исключения отдельными PR до нуля.
 - [ ] 5. Подключить в CI (frontend job и backend job).
-- [ ] 6. Сослаться из `AGENTS.md`/`skills/coding-rules.md`, чтобы правило было одно.
+- [x] 6. Сослаться из `AGENTS.md`/`skills/coding-rules.md`, чтобы правило было одно.
 
 ## Заметки
 - Агент соблюдает то, что падает на CI, и хуже — то, что «написано в документе».
 - Не добавлять новых зависимостей без записи в этой задаче (см. `skills/research-tools.md`).
+- 10.12.2026 (подзадачи 1/2/6): ADR 18 записан в `ARCHITECTURE.md`. Добавлена только
+  одна зависимость — `com.tngtech.archunit:archunit-junit5:1.5.1` (scope test, версия
+  зафиксирована этой задачей; в офлайн-кэше она resolve-ится). Тест
+  `backend/src/test/java/com/provision/ArchitectureBoundariesTest.java` — 6 ArchRule
+  на `JavaClasses` из `new ClassFileImporter().importPackages("com.provision")`.
+- RED-прогон до baseline: 6 тестов, 2 провала: правило 1 — 3 нарушения
+  (`MediaController` → `MediaAssetRepository`), правило 4 — 123 нарушения при формулировке
+  «controller не зависит от entity» (в основном `@AuthenticationPrincipal User` в параметрах,
+  неreturns). Поэтому правило 4 сужено до **типа возврата** (raw + generic), где реальное
+  нарушение одно: `EmisController.prices → List<EmisPrice>`.
+- GREEN-прогон с узким baseline: **Tests run: 6, Failures: 0, Errors: 0, BUILD SUCCESS**
+  (`cmd.exe /c "mvn -B -o test -DforkCount=0 -Dtest=ArchitectureBoundariesTest
+  -DfailIfNoSpecifiedTests=false"`, env из `..\.env` подгружен). Исключений ровно 2:
+  `MediaController` (правило 1) и `EmisController.prices` (правило 4) — оба по имени,
+  `allowEmptyShould` не использован. Остальные 4 правила (service → controller,
+  @Transactional, integration → controller, ацикличность слоёв) проходят без исключений.
+- Проверено: `mvn test` по этому классу; полный `mvn test`, frontend и e2e НЕ запускались.
+- Шаг 5 (CI) не тронут: `.github/` вне зоны этой правки, тест в CI пока не подключён.
+  Шаги 3/4 (frontend eslint-boundaries и сокращение baseline) — за владельцем/отдельной задачей.
 
 ## Результаты (заполнить при закрытии)

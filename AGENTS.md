@@ -2,7 +2,8 @@
 
 Проект: планировщик питания для походов (React+TS / Spring Boot / PostgreSQL).
 Запуск и стек — `README.md`; контракты и формулы — `ARCHITECTURE.md`; дизайн —
-`provisions/design-pack/`.
+`provisions/design-pack/`. Границы слоёв бэкенда — ADR 18 в `ARCHITECTURE.md` и тест
+`backend/src/test/java/com/provision/ArchitectureBoundariesTest.java` (одна точка правды).
 
 ## Золотые правила (нарушил = работа переделывается)
 

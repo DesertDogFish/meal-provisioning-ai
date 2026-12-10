@@ -1067,6 +1067,16 @@ frontend (nginx: SPA + прокси `/api`). Прод-сценарий: `SPRING_
     Альтернатива «хранить внешнюю ссылку» отвергнута: источник может исчезнуть или подменить
     картинку. Остаточный риск DNS-rebinding между проверкой IP и соединением признаём и не
     усложняем ручной контур; редиректы не выполняются вовсе.
+18. **Границы слоёв бэкенда — исполняемые правила ArchUnit (10.12.2026).** Шесть правил:
+    controller не зависит от repository; controller → service → repository; `@Transactional`
+    только в service; entity не возвращается из controller; service не зависит от controller;
+    `integration` не импортирует controller. Источник правды — тест
+    `backend/src/test/java/com/provision/ArchitectureBoundariesTest.java` (ArchUnit 1.5.1,
+    версия — в `backend/pom.xml`, задача `tasks/architecture-boundaries.md`). Baseline узкий:
+    `MediaController` → `MediaAssetRepository` (3 зависимости) и `EmisController.prices` →
+    `List<EmisPrice>`; каждое исключение удаляется вместе с исправлением кода, новые не
+    добавляются. Границы фронта (eslint-plugin-boundaries) — отдельный шаг в рамке переделки
+    фронта владельцем; в CI это пока не подключено.
 
 ## Известные ограничения
 
