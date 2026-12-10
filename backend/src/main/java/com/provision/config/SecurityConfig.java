@@ -92,6 +92,10 @@ public class SecurityConfig {
                                 "/swagger-ui/**", "/swagger-ui.html").hasRole("ADMIN");
                     }
                     auth
+                            // ADR 17: байты картинки блюда видны всем (в т.ч. без токена);
+                            // запись идёт только через /api/v1/admin/** под ролью ADMIN.
+                            .requestMatchers(org.springframework.http.HttpMethod.GET,
+                                    "/api/v1/media/**").permitAll()
                             // P0-3: GET /api/v1/prices** — чтение цен для ВСЕХ аутентифицированных
                             // (страницы походов обычного USER). Эндпоинт лежит вне /api/v1/admin/**,
                             // поэтому его открывает любое из правил ниже + anyRequest().authenticated();

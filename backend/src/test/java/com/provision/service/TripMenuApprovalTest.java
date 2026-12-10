@@ -4,6 +4,7 @@ import com.provision.dto.trip.TripResponse;
 import com.provision.entity.Trip;
 import com.provision.exception.NotFoundException;
 import com.provision.repository.RecipeRepository;
+import com.provision.repository.TripIngredientSubstitutionRepository;
 import com.provision.repository.TripDayRepository;
 import com.provision.repository.TripMealRepository;
 import com.provision.repository.TripRepository;
@@ -31,6 +32,7 @@ class TripMenuApprovalTest {
             tripRepository,
             mock(TripDayRepository.class),
             mock(TripMealRepository.class),
+            mock(TripIngredientSubstitutionRepository.class),
             mock(UserRepository.class),
             mock(RecipeRepository.class),
             mock(TripCatalogSnapshotService.class),

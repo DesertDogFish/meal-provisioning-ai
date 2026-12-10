@@ -5,6 +5,7 @@ import com.provision.dto.trip.TripDayUpdateRequest;
 import com.provision.entity.Trip;
 import com.provision.entity.TripDay;
 import com.provision.repository.RecipeRepository;
+import com.provision.repository.TripIngredientSubstitutionRepository;
 import com.provision.repository.TripDayRepository;
 import com.provision.repository.TripMealRepository;
 import com.provision.repository.TripRepository;
@@ -37,6 +38,7 @@ class TripMenuApprovalResetTest {
             tripRepository,
             tripDayRepository,
             mock(TripMealRepository.class),
+            mock(TripIngredientSubstitutionRepository.class),
             mock(UserRepository.class),
             mock(RecipeRepository.class),
             mock(TripCatalogSnapshotService.class),

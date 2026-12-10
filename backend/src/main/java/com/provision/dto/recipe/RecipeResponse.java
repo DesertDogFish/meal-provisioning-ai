@@ -34,8 +34,12 @@ public record RecipeResponse(
     String sourceName,
     List<RecipeIngredientResponse> ingredients,
     LocalDateTime createdAt,
-    /** k694: картинка блюда (ссылка от источника, может быть null). */
-    String imageUrl
+    /** k694: ссылка-источник; заполняется ТОЛЬКО для ADMIN, остальным null. */
+    String imageUrl,
+    /** ADR 17: id строки media_assets с байтами картинки (null — без картинки). */
+    Long imageAssetId,
+    /** ADR 17: картинка загружена и доступна по /api/v1/media/{imageAssetId}. */
+    Boolean imageReady
 ) {
     public record RecipeIngredientResponse(
         Long ingredientId,

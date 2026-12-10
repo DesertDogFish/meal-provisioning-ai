@@ -1,6 +1,6 @@
 # Задача: картинка блюда в БД через ручной URL (только админ)
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-09
 Closed:
 Связано: [recipe-image-sources.md](recipe-image-sources.md) — исследование и задел на
@@ -32,38 +32,38 @@ Closed:
 
 ## Порядок работ (10 шагов)
 
-- [ ] 1. **ADR до кода.** В `ARCHITECTURE.md` и `backend/README.md` зафиксировать: байты в
+- [x] 1. **ADR до кода.** В `ARCHITECTURE.md` и `backend/README.md` зафиксировать: байты в
   `media_assets`, `image_url` остаётся как «источник» для сравнения, `imageId` категорий не
   используется; схема `media_assets(id, sha256 UNIQUE, mime, bytes BYTEA, width, height,
   source_url, created_at)`; картинка необязательна; чтение — всем, запись — админ.
   Приёмка: документы обновлены, код не тронут.
 
-- [ ] 2. **Миграция.** Новая Flyway-миграция со следующим номером после последней в
+- [x] 2. **Миграция.** Новая Flyway-миграция со следующим номером после последней в
   `backend/src/main/resources/db/migration` (номер в док не фиксировать): `media_assets`,
   `recipes.image_asset_id BIGINT REFERENCES media_assets(id) ON DELETE SET NULL`, индекс.
   Приёмка: `SnapshotIsolationIntegrationTest`, `FlywayUpgradeIntegrationTest`, чистка
   тестовых БД и stale `target/classes` по `skills/testing.md`.
 
-- [ ] 3. **Сущности и DTO.** `MediaAsset` entity; `Recipe.imageAsset` (`@ManyToOne`, LAZY);
+- [x] 3. **Сущности и DTO.** `MediaAsset` entity; `Recipe.imageAsset` (`@ManyToOne`, LAZY);
   `RecipeRequest` — поле `imageUrl` (admin-only), `RecipeResponse` — `imageAssetId`/
   `imageReady`; уже существующий `imageUrl` в ответе оставить только для админа (иначе
   не-админ видит поле, которого у него нет). `src/types/index.ts` и мок обновить.
   Приёмка: контракт-тест mock↔real.
 
-- [ ] 4. **Загрузчик URL (ядро).** `RecipeImageIngestService`: только `http/https`; отклонить
+- [x] 4. **Загрузчик URL (ядро).** `RecipeImageIngestService`: только `http/https`; отклонить
   loopback/private/link-local/metadata IP и редирект туда же; connect/read timeout 5 c;
   `Content-Length` и потоковый лимит 5 МБ; MIME только `image/jpeg|png|webp|gif`, **SVG
   запрещён**; проверить сигнатуру байтов и декодирование ImageIO, получить width/height;
   sha256 → дедупликация. Тест: каждый запрет отдельным кейсом.
   Приёмка: `RecipeImageIngestServiceTest` зелёный, без реальной сети (mock HTTP-клиент).
 
-- [ ] 5. **Сравнение URL и запись.** `RecipeImageService.applyImageUrl(recipe, newUrl, admin)`:
+- [x] 5. **Сравнение URL и запись.** `RecipeImageService.applyImageUrl(recipe, newUrl, admin)`:
   пустой → очистить `imageAsset` и `imageUrl`; равен старому (после trim) → **no-op**,
   скачивания нет; отличается → ingest → новая строка `media_assets` → обновить блюдо; старый
   ассет удалить только если на него нет ссылок (иначе оставить). Приёмка: unit-тесты на
   «тот же URL — 0 вызовов сети», «новый URL — замена», «пустой — очистка».
 
-- [ ] 6. **Права и эндпоинты.** В admin create/update запретить не-админу передавать
+- [x] 6. **Права и эндпоинты.** В admin create/update запретить не-админу передавать
   `imageUrl` (403), обычному рецепту не возвращать поле ввода в UI. Публичный
   `GET /api/v1/media/{id}` — байты с `Content-Type`, `Cache-Control`, `ETag` по sha256;
   404 если нет. Приёмка: `@WebMvcTest`/интеграция на 200/403/404 и заголовки.
@@ -102,3 +102,60 @@ Closed:
   `media_assets` с атрибуцией остаются будущими; здесь минимальный ручной контур.
 - Вопрос на уточнение: видимость самой картинки не-админам. По умолчанию — видна всем,
   ограничен только ввод URL.
+
+### Выполнено в бэкенде (10.12.2026, шаги 1–6)
+
+- ADR 17 в `ARCHITECTURE.md` + контракт/миграция в `backend/README.md` **до кода**.
+- Миграция `V55__recipe_media.sql`: `media_assets` (sha256 UNIQUE, bytes BYTEA, mime,
+  width/height, source_url, created_at), `recipes.image_asset_id` FK `ON DELETE SET NULL`,
+  частичный индекс. `RecipeCategory.imageId` не менялся.
+- Код: `MediaAsset`, `MediaAssetRepository`, `Recipe.imageAsset`, `RecipeResponse.imageAssetId/
+  imageReady`, `RecipeImageIngestService` + `JdkImageTransport`, `RecipeImageService`,
+  `MediaController`, `isAdmin` из контроллера в `RecipeService`; `SecurityConfig` — GET media
+  публично. `src/`, `provisions/`, `e2e/`, `scripts/`, package*.json, корневой README НЕ трогались.
+- RED→GREEN: RED — testCompile, 19 ошибок «cannot find symbol» (BUILD FAILURE, 5.4 c) до
+  реализации; после реализации зелёные прогоны ниже.
+
+Прогоны (`backend/`, `cmd.exe /c mvn -B -o test -DforkCount=0 -Dtest=<Класс>
+-DfailIfNoSpecifiedTests=false`, `MAVEN_OPTS` и ENV по `skills/testing.md` / `.env`):
+
+| Класс | Результат |
+|---|---|
+| `RecipeImageIngestServiceTest` | 15/15 (FAIL 0, ERROR 0), 1.25 c, BUILD SUCCESS |
+| `RecipeImageServiceTest` | 6/6 (FAIL 0, ERROR 0), BUILD SUCCESS |
+| `RecipeImageIntegrationTest` (@ContainerSuite, Docker) | 5/5 (FAIL 0, ERROR 0), 18.6 c, BUILD SUCCESS |
+| `SnapshotIsolationIntegrationTest` (гейт миграции) | 3/3, BUILD SUCCESS |
+| `FlywayUpgradeIntegrationTest` (гейт миграции) | 4/4, BUILD SUCCESS |
+| `RecipeInstructionsIntegrationTest` (сосед) | 5/5, BUILD SUCCESS |
+| `RecipesPaginationIntegrationTest` (сосед) | 8/8, BUILD SUCCESS |
+| `RecipeImageServiceTest` (после правки ревью) | **8/8**, BUILD SUCCESS, 12.6 c |
+| `RecipeImageIntegrationTest` + `RecipeInstructionsIntegrationTest` + `RecipesPaginationIntegrationTest` (после правки ревью) | **18/18**, BUILD SUCCESS, 37.9 c |
+
+- Правка по ревью: `applyImageUrl` различает **отсутствующее поле** (`null` — картинку
+  не трогаем, иначе обычный PUT блюда сбрасывал imageAsset) и **пустую строку**
+  (админ явно снимает картинку); не-админ не может снять картинку пустой строкой.
+  Добавлены два теста на эти случаи — было 6, стало 8.
+
+- Тесты ингеста без сети: транспорт подменён моком (`ImageTransport`); каждый запрет —
+  отдельный кейс (ftp, loopback/IPv6, localhost, private 10/8, metadata 169.254, редирект,
+  Content-Length и поток >5 МБ, SVG MIME/байты, битые байты), плюс sha256-дедупликация.
+- Интеграция: 200 + `Content-Type`/`Cache-Control`/`ETag` у публичного `/media/{id}`, 403 для
+  не-админа с `imageUrl`, 404 на отсутствующий ассет, no-op при том же URL и очистка при пустом.
+- **Не запускалось:** полный `mvn test` (по рецепту per-class, без полного сюита), npm/frontend,
+  contract mock↔real. Это не «упало», а «не прогонялось».
+
+Ограничения/честные оговорки:
+
+- В песочнице нет DNS для `cdn.example.com`, поэтому unit-тест ингеста использует публичный
+  IP-литерал (сеть всё равно мок); в проде hostname резолвится обычным образом.
+- ImageIO JDK не декодирует WebP: для `image/webp` размеры читаются из RIFF/VP8-заголовка,
+  сигнатура проверяется; остальные форматы проходят полное ImageIO-декодирование.
+- Остаточный риск DNS-rebinding между проверкой IP и соединением зафиксирован в ADR 17;
+  редиректы не выполняются вовсе (`Redirect.NEVER` + явный отказ на 3xx).
+- Перед компиляцией тестов обнаружена **предыдущая** несовместимость на HEAD: 3 unit-класса
+  `Trip*Approval*Test` вызывали 7-аргументный `TripService`, а конструктор уже 8-аргументный.
+  Добавлен недостающий mock `TripIngredientSubstitutionRepository` (только тесты, без прода).
+- Шаг 3 отмечен как выполненный только в части бэкенда (entity/DTO/contract-флаг);
+  `src/types/index.ts` и mock намеренно НЕ трогались — это frontend-часть шага 3 владельца.
+- Шаги **7–10 остаются открытыми и относятся к frontend-переделке владельца**:
+  `src/`, mock, типы, категории, contract/e2e/более широкое покрытие этим саб-агентом не трогались.

@@ -37,11 +37,18 @@ public class RecipeService {
     private final TripMealRepository tripMealRepository;
     /** k698: категория блюда — сущность; строка {@code category} остаётся зеркалом. */
     private final RecipeCategoryService recipeCategoryService;
+    /** ADR 17: ручной URL картинки → байты в media_assets. */
+    private final RecipeImageService recipeImageService;
 
     @Transactional(readOnly = true)
     public List<RecipeResponse> getAllRecipes() {
+        return getAllRecipes(true);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RecipeResponse> getAllRecipes(boolean isAdmin) {
         return recipeRepository.findAllWithIngredients().stream()
-                .map(this::toResponse)
+                .map(r -> toResponse(r, isAdmin))
                 .toList();
     }
 
@@ -53,6 +60,18 @@ public class RecipeService {
             Integer cookMinutes,
             String search
     ) {
+        return getRecipesWithFilters(mealType, category, categoryId, cookMinutes, search, true);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RecipeResponse> getRecipesWithFilters(
+            MealType mealType,
+            String category,
+            Long categoryId,
+            Integer cookMinutes,
+            String search,
+            boolean isAdmin
+    ) {
         category = resolveCategoryFilter(category, categoryId);
         // FIX (интеграционные тесты CAT-01/02): при всех фильтрах == null JPQL-запрос
         // findWithFilters содержит LOWER(CONCAT('%', :search, '%')) с не типизированным
@@ -61,12 +80,12 @@ public class RecipeService {
         if (mealType == null && category == null && cookMinutes == null
                 && (search == null || search.isBlank())) {
             return recipeRepository.findAllWithIngredients().stream()
-                    .map(this::toResponse)
+                    .map(r -> toResponse(r, isAdmin))
                     .toList();
         }
         return recipeRepository.findWithFilters(mealType, category, cookMinutes,
                 com.provision.util.SearchEscape.like(search)).stream()
-                .map(this::toResponse)
+                .map(r -> toResponse(r, isAdmin))
                 .toList();
     }
 
@@ -88,6 +107,20 @@ public class RecipeService {
             String search,
             int page,
             int size
+    ) {
+        return getRecipesPage(mealType, category, categoryId, cookMinutes, search, page, size, true);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RecipeResponse> getRecipesPage(
+            MealType mealType,
+            String category,
+            Long categoryId,
+            Integer cookMinutes,
+            String search,
+            int page,
+            int size,
+            boolean isAdmin
     ) {
         category = resolveCategoryFilter(category, categoryId);
         int safePage = Math.max(0, page);
@@ -112,7 +145,7 @@ public class RecipeService {
         for (Long id : ids) {
             Recipe recipe = byId.get(id);
             if (recipe != null) { // null — рецепт удалён между двумя запросами
-                content.add(toResponse(recipe));
+                content.add(toResponse(recipe, isAdmin));
             }
         }
         return PageResponse.of(content, safePage, safeSize, idPage.getTotalElements());
@@ -120,11 +153,16 @@ public class RecipeService {
 
     @Transactional(readOnly = true)
     public RecipeResponse getRecipe(Long id) {
+        return getRecipe(id, true);
+    }
+
+    @Transactional(readOnly = true)
+    public RecipeResponse getRecipe(Long id, boolean isAdmin) {
         Recipe recipe = recipeRepository.findByIdWithIngredients(id);
         if (recipe == null) {
             throw new NotFoundException("Recipe not found with id: " + id);
         }
-        return toResponse(recipe);
+        return toResponse(recipe, isAdmin);
     }
 
     /**
@@ -139,8 +177,12 @@ public class RecipeService {
         return recipeCategoryService.get(categoryId).name();
     }
 
-    @Transactional
     public RecipeResponse createRecipe(RecipeRequest request) {
+        return createRecipe(request, true);
+    }
+
+    @Transactional
+    public RecipeResponse createRecipe(RecipeRequest request, boolean admin) {
         RecipeCategory category = recipeCategoryService.resolve(
                 request.category(), request.categoryId());
         Recipe recipe = Recipe.builder()
@@ -155,10 +197,12 @@ public class RecipeService {
                 // V41 (recipe-instructions-ui п.4): текст рецепта сохраняется как есть
                 .description(request.description())
                 .instructions(request.instructions())
-                .imageUrl(request.imageUrl())
                 .source(RecipeSource.MANUAL)
                 .ingredients(new ArrayList<>())
                 .build();
+        // ADR 17: URL сравнивается/скачивается централизованно; прямой set imageUrl здесь
+        // обходил бы проверки и оставлял recipes.image_asset_id пустым.
+        recipeImageService.applyImageUrl(recipe, request.imageUrl(), admin);
 
         for (RecipeRequest.RecipeIngredientItem item : request.ingredients()) {
             Ingredient ingredient = ingredientRepository.findById(item.ingredientId())
@@ -175,11 +219,15 @@ public class RecipeService {
 
         recipe = recipeRepository.save(recipe);
         log.info("Created recipe: {}", recipe.getName());
-        return toResponse(recipe);
+        return toResponse(recipe, admin);
+    }
+
+    public RecipeResponse updateRecipe(Long id, RecipeRequest request) {
+        return updateRecipe(id, request, true);
     }
 
     @Transactional
-    public RecipeResponse updateRecipe(Long id, RecipeRequest request) {
+    public RecipeResponse updateRecipe(Long id, RecipeRequest request, boolean admin) {
         Recipe recipe = recipeRepository.findByIdWithIngredients(id);
         if (recipe == null) {
             throw new NotFoundException("Recipe not found with id: " + id);
@@ -201,7 +249,7 @@ public class RecipeService {
         // строка, правка здесь физически не может изменить глобальный каталог.
         recipe.setDescription(request.description());
         recipe.setInstructions(request.instructions());
-        recipe.setImageUrl(request.imageUrl());
+        recipeImageService.applyImageUrl(recipe, request.imageUrl(), admin);
 
         // Fix-4 (список 26.10): раньше clear() + повторный add тех же ингредиентов
         // давал 500 «An unexpected error occurred» на ЛЮБОМ блюде с существующим
@@ -236,7 +284,7 @@ public class RecipeService {
 
         recipe = recipeRepository.save(recipe);
         log.info("Updated recipe: {}", recipe.getName());
-        return toResponse(recipe);
+        return toResponse(recipe, admin);
     }
 
     @Transactional
@@ -273,11 +321,12 @@ public class RecipeService {
             return java.util.List.of();
         }
         return recipeRepository.findAllWithIngredientsByIds(copyIds).stream()
-                .map(this::toResponse)
+                // trip-scoped копии отдаются пользователю — source URL тут не нужен
+                .map(r -> toResponse(r, false))
                 .toList();
     }
 
-    private RecipeResponse toResponse(Recipe recipe) {
+    private RecipeResponse toResponse(Recipe recipe, boolean isAdmin) {
         List<RecipeResponse.RecipeIngredientResponse> ingredients = recipe.getIngredients().stream()
                 .map(ri -> {
                     String unitLabel = com.provision.dto.product.ProductResponse.UNIT_LABELS
@@ -328,7 +377,10 @@ public class RecipeService {
                 recipe.getSourceName(),
                 ingredients,
                 recipe.getCreatedAt(),
-                recipe.getImageUrl()
+                // ADR 17: ссылку-источник видит только админ
+                isAdmin ? recipe.getImageUrl() : null,
+                recipe.getImageAsset() == null ? null : recipe.getImageAsset().getId(),
+                recipe.getImageAsset() != null
         );
     }
 }

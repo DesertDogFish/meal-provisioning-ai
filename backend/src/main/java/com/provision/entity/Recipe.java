@@ -70,9 +70,14 @@ public class Recipe {
     @Column(name = "source_name", length = 255)
     private String sourceName;
 
-    /** k694: картинка блюда (ссылка от источника; файловое хранилище — отдельная задача). */
+    /** k694: источник картинки от источника; сравнивается с новым URL, чтобы не качать повторно. */
     @Column(name = "image_url", length = 2048)
     private String imageUrl;
+
+    /** ADR 17: байты картинки лежат в media_assets; рендер — по imageAsset.id. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "image_asset_id")
+    private MediaAsset imageAsset;
 
     // V41: короткое описание/заметка к блюду; показывается в карточке.
     @Column(name = "description", columnDefinition = "TEXT")

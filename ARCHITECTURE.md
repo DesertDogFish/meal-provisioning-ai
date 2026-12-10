@@ -659,8 +659,19 @@ GET/PUT /api/v1/trips/{id}/checklist-bought               отметки «вз�
 GET/PUT /api/v1/trips/{id}/checklist-actual-qty           фактическое количество чеклиста
                                           («сколько реально берём/взяли»; см. ниже)
 POST/PUT/DELETE /api/v1/admin/recipes[/{id}]              ADMIN CRUD блюд с составом
+                                           (ADMIN может передать imageUrl; не-ADMIN — 403)
 GET  /api/v1/recipe-categories            справочник категорий блюд (k698)
+GET  /api/v1/media/{id}                   публичные байты картинки блюда (без токена)
 ```
+
+**Картинка блюда по ручному URL (10.12.2026, ADR 17).** Байты хранятся в `media_assets`;
+`recipes.image_url` сохраняется только как «источник для сравнения» (совпавший после trim
+URL = no-op, сети нет), «готовность» картинки — `RecipeResponse.imageReady` и
+`imageAssetId`. Поле `imageUrl` в ответе заполняется только для ADMIN (иначе не-админ
+видит поле ввода, которого у него нет); всем остальным отдаётся `null`. Чтение
+`GET /api/v1/media/{id}` публично (байты + `Content-Type`/`Cache-Control`/`ETag` по sha256),
+запись — только через админские `POST/PUT /api/v1/admin/recipes`. `RecipeCategory.imageId`
+остаётся неиспользуемым: у категорий пока локальные SVG-заглушки.
 
 **Категории блюд (k698, V51).** `recipes.category_id → recipe_categories(id)` — источник истины;
 колонка `recipes.category` осталась легаси-зеркалом имени для старого API, офлайн-синка и
@@ -912,6 +923,10 @@ PostgreSQL + Flyway. Источник правды по версиям и сос
   конкурентная запись получает 409 вместо молчаливой перезаписи.
 - **Refresh-токены:** `revoked_at`, `replaced_by_id` (FK на себя, ON DELETE SET NULL) —
   mark-based ротация и reuse-detection.
+- **Картинки блюд:** `media_assets(id, sha256 UNIQUE, mime, bytes BYTEA, width, height,
+  source_url, created_at)` — дедупликация по sha256, байты внутри БД; `recipes.image_asset_id`
+  FK `ON DELETE SET NULL` + индекс. `recipes.image_url` — только источник для сравнения,
+  не адрес для рендера; `recipe_categories.image_id` не заполняется.
 - **Журнал синков:** partial unique индекс `sync_logs(provider) WHERE status='RUNNING'` —
   один идущий синк на провайдера (409 `SYNC_ALREADY_RUNNING`).
 - **Ручные позиции:** `trip_manual_items` (day_id ON DELETE CASCADE, ingredient RESTRICT,
@@ -1018,6 +1033,14 @@ frontend (nginx: SPA + прокси `/api`). Прод-сценарий: `SPRING_
     отдельная задача с планом и полным прогоном; Dependabot-ветки мажоров автоматически не
     мержить; `package-lock.json` менять только вместе с прогоном build/tests; backend-версии
     проверять `versions:display-dependency-updates` в отдельном worktree/CI. Node baseline — 22.
+17. **Картинка блюда — байты в `media_assets`, URL только как источник (10.12.2026).**
+    Админ задаёт URL вручную; сервер скачивает один раз, проверяет (scheme/IP/редирект/таймаут/
+    ≤5 МБ/MIME/сигнатура/ImageIO) и кладёт байты в БД с дедупликацией по sha256. `image_url`
+    остаётся для сравнения: тот же URL после trim → no-op без сети; пустой → картинка снимается.
+    `imageId` категорий не трогаем (SVG-заглушки). Чтение публично, запись admin-only.
+    Альтернатива «хранить внешнюю ссылку» отвергнута: источник может исчезнуть или подменить
+    картинку. Остаточный риск DNS-rebinding между проверкой IP и соединением признаём и не
+    усложняем ручной контур; редиректы не выполняются вовсе.
 
 ## Известные ограничения
 

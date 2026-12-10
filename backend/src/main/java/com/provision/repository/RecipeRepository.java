@@ -44,6 +44,13 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
            "LEFT JOIN FETCH i.category WHERE r.tripId IS NULL ORDER BY r.name")
     List<Recipe> findAllWithIngredients();
     
+    /**
+     * ADR 17: число ВСЕХ строк, ссылающихся на ассет (включая trip-снепшоты и
+     * soft-deleted — @SQLRestriction здесь НЕ действует). Ассет удаляется только при 0.
+     */
+    @Query(value = "SELECT count(*) FROM recipes WHERE image_asset_id = :assetId", nativeQuery = true)
+    long countReferencesToImageAsset(@Param("assetId") Long assetId);
+
     // NOTE: мёртвый searchByNameOrIngredient удалён (аудит 29.10.2026): вызовов не было,
     // поиск живёт в findWithFilters. LIKE-параметры экранируются вызывающим кодом
     // (RecipeService -> SearchEscape.like) и матчатся с ESCAPE '\' (подзадача 20/30).
