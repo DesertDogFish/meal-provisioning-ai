@@ -125,6 +125,9 @@ export default defineConfig({
         'src/components/ChecksMobile.tsx',
         'src/components/WhoOwesBlock.tsx',
         'src/utils/tripLoader.ts',
+        // 10.12.2026: стадия похода — per-trip ключ, приоритет URL, миграция
+        // старого общего ключа (было: «Чеки» одного похода открывались в другом).
+        'src/utils/tripStage.ts',
         'src/utils/printModel.ts',
         'src/api/mockTripProgress.ts',
         // plan plans/2026-10-31-ux-audit-navigation.md (R5): CTA «Далее» (п.2)

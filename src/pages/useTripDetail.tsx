@@ -20,6 +20,7 @@ import { unitFromTotal } from '../utils/checkInput'; // cleanup-п.5: чек-м�
 import type { CheckRow } from '../components/ChecksModel';
 import { type TripIngredientEdit } from '../api/tripEdits'; // U30
 import { getManualItems, deleteManualItem, type TripManualItem } from '../api/tripManualItems'; // U40
+import { deletePriceOverride } from '../api/tripDetail'; // k1644 п.3: очистка чека — DELETE, не PUT null
 import { deleteLocalMeal } from '../offline/tripLocalActions';
 import { readCachedTripDetail } from '../offline/tripDetailCache';
 import { nextDir, type SortDir } from '../utils/rowSort'; // U26–U28
@@ -28,6 +29,8 @@ import { deriveTripView } from '../utils/tripDerived';
 import { loadTripBundle } from '../utils/tripLoader'; // cleanup-п.6: единый загрузчик
 import { hydrateChecklist } from '../repositories/ChecklistStore'; // k201: «взято»/факт из Dexie
 import { parseStage } from '../components/StageTabBar';
+// Стадия этапа: per-trip ключ, приоритет URL, одноразовая миграция старого ключа.
+import { dropLegacyStage, resolveStage, writeSavedStage } from '../utils/tripStage';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: роль — из контекста
 import type { AddMealDayContext } from '../components/AddMealModal';
 import type { MealType } from '../types';
@@ -46,21 +49,27 @@ export function useTripDetail() {
   // подзадача 10 (30.10.2026): deep-link «В меню похода…» из каталога блюд —
   // ?addMeal=<dayId> открывает модалку приёма на выбранном дне этапа ①
   const addMealHandled = useRef(false);
-  // k1238: при открытии похода возвращаемся на последнюю рабочую стадию,
-  // если в URL стадия не задана явно (макет: MANUAL_PREV / последняя рабочая).
-  const LAST_STAGE_KEY = 'trip:lastStage';
-  const lastStageOf = (q: string | null): TabType => {
-    if (q) return parseStage(q);
-    try {
-      const saved = localStorage.getItem(LAST_STAGE_KEY);
-      if (saved) return parseStage(saved);
-    } catch { /* приватный режим — молча на «Меню» */ }
-    return 'menu';
-  };
-  const [activeTab, setActiveTabState] = useState<TabType>(() => lastStageOf(searchParams.get('stage')));
+  // Стадия этапа: URL `?stage=` приоритетнее сохранённой; сохранённая — per-trip
+  // (`trip:<id>:lastStage`), иначе открытие другого похода показывало чужую
+  // стадию (владелец 10.12.2026: «дошёл до чеков, вышел — всё скинулось»).
+  // Старое общее значение применяется один раз и удаляется (utils/tripStage).
+  //
+  // Стадия хранится ВМЕСТЕ с походом, которому принадлежит: при смене `:id`
+  // (переход между походами без размонтирования) стадия прежнего похода не
+  // должна записаться в ключ нового (ревью 10.12.2026: `trip:1:lastStage='store'`
+  // затирался на `checks` при переходе на поход 2 и обратно).
+  const [stageState, setStageState] = useState<{ tripId?: string; stage: TabType }>(
+    () => ({ tripId: id, stage: resolveStage(id, searchParams.get('stage')) }),
+  );
+  // Пока принадлежность не сошлась с текущим `:id`, стадию разрешаем заново
+  // (URL → сохранённая этого похода → «Меню»): чужую стадию не отрисовываем
+  // и не сохраняем. Эффект ниже переносит это в state.
+  const activeTab: TabType = stageState.tripId === id
+    ? stageState.stage
+    : resolveStage(id, searchParams.get('stage'));
   const applyStage = (t: TabType) => {
-    setActiveTabState(t);
-    try { localStorage.setItem(LAST_STAGE_KEY, t); } catch { /* no-op */ }
+    setStageState({ tripId: id, stage: t });
+    writeSavedStage(id, t);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -108,15 +117,62 @@ export function useTripDetail() {
     applyStage(t);
   };
 
-  // k1238: последняя рабочая стадия запоминается (в т.ч. когда пришли по ссылке)
+  // Смена похода без размонтирования (внутри /trips/:id): разрешаем стадию для
+  // нового `:id` (URL → его сохранённая стадия) и переносим в state. Объявлен
+  // ДО эффекта записи: на этом рендере stageState ещё принадлежит прошлому
+  // походу, и запись блокируется проверкой `stageState.tripId === id`.
   useEffect(() => {
-    try { localStorage.setItem(LAST_STAGE_KEY, activeTab); } catch { /* no-op */ }
-  }, [activeTab]);
+    if (stageState.tripId === id) return;
+    const resolved = resolveStage(id, searchParams.get('stage'));
+    setStageState({ tripId: id, stage: resolved });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  // Миграция: общий ключ `trip:lastStage` применяется только при первом
+  // открытии любого похода (его прочитал resolveStage выше) и удаляется —
+  // иначе стадия продолжала бы «перетекать» между походами.
+  useEffect(() => {
+    dropLegacyStage();
+  }, []);
+
+  // URL всегда главнее и самодостаточен:
+  // - `?stage=` пришёл извне (ссылка, «назад/вперёд» — popstate) → принимаем
+  //   стадию из URL, а не откатываем адрес к своей;
+  // - старый алиас (`?stage=checklist`) → канонизируем в этап;
+  // - стадии в URL нет → дописываем `?stage=<текущая>` (replace, без записи в
+  //   историю): адрес похода можно сохранить/переслать.
+  useEffect(() => {
+    const raw = searchParams.get('stage');
+    if (raw) {
+      const fromUrl = parseStage(raw);
+      if (fromUrl !== activeTab) {
+        setStageState({ tripId: id, stage: fromUrl });
+        return; // канонизацию URL сделает следующий проход, когда state догонит
+      }
+      if (raw === fromUrl) return; // уже канонический адрес
+    }
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('stage', activeTab);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [id, activeTab, searchParams, setSearchParams]);
 
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
   const [editingDay, setEditingDay] = useState<string | null>(null);
   const [dayPeopleOverride, setDayPeopleOverride] = useState('');
   const [trip, setTrip] = useState<Trip | null>(null);
+  // Стадия похода запоминается per-trip, но только когда она РАЗРЕШЕНА для
+  // текущего `:id` и поход реально загружен: иначе ключ нового похода получал
+  // стадию предыдущего, а несуществующий поход создавал мусорный ключ.
+  useEffect(() => {
+    if (!id || stageState.tripId !== id) return;
+    if (!trip || String(trip.id) !== String(id)) return;
+    writeSavedStage(id, activeTab);
+  }, [id, trip, activeTab, stageState.tripId]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   // navigation-п.5: read-only просмотр блюда из меню (sheet на данных снепшота)
   const [viewRecipeId, setViewRecipeId] = useState<string | null>(null);
@@ -458,6 +514,7 @@ export function useTripDetail() {
     const boughtKey = checklistRowKey({ ingredientId: String(row.ingredientId), needed: row.totalAmount });
     const hasTotal = total != null && !Number.isNaN(total) && total > 0;
     const wantsBought = hasTotal;
+    const boughtWasAdded = wantsBought && !checklistBought.has(boughtKey);
     if (checklistBought.has(boughtKey) !== wantsBought) {
       const next = new Set(checklistBought);
       if (wantsBought) next.add(boughtKey); else next.delete(boughtKey);
@@ -467,11 +524,43 @@ export function useTripDetail() {
     setDraftOverrides(loadActualPrices(tripKey));
     try {
       const unit = total == null || Number.isNaN(total) ? null : unitFromTotal(total, row.totalAmount);
+      if (unit == null) {
+        // k1644 (ревью п.3): пустой чек (и позиция без количества) снимаются
+        // УДАЛЕНИЕМ оверрайда. PUT с `actualPrice:null` бэкенд отклоняет
+        // (409/400), строка остаётся и после reload чек возвращался. DELETE 204.
+        await deletePriceOverride(tripKey, row.ingredientId);
+        return;
+      }
       await api.put(`/trips/${tripKey}/price-overrides/${row.ingredientId}`, {
         actualPrice: unit,
-        comment: unit == null ? undefined : 'чек',
+        comment: 'чек',
       });
-    } catch { /* нет роута/прав — локальный стейдж уже сохранён */ }
+    } catch (err) {
+      // P0 10.12.2026: сервер может отклонить чек — позиция исключена из закупки
+      // (409 EXCLUDED_FROM_SHOPPING), и он всё равно не считался бы. Показываем
+      // причину и откатываем локальную запись: иначе поле врало бы о сохранении
+      // (а «куплено» висело бы без чека).
+      const e = err as { status?: number; error?: { status?: number; detail?: string }; detail?: string };
+      const status = Number(e?.status ?? e?.error?.status);
+      if (status === 409) {
+        saveActualPrice(tripKey, row.ingredientId, null);
+        setDraftOverrides(loadActualPrices(tripKey));
+        setClearedPrices((prev) => {
+          const next = new Set(prev);
+          next.add(String(row.ingredientId));
+          return next;
+        });
+        if (boughtWasAdded) {
+          const next = new Set(checklistBought);
+          next.delete(boughtKey);
+          persistBought(tripKey, next);
+          setChecklistBought(next);
+        }
+        showError(e?.error?.detail || e?.detail || 'Чек не сохранён: позиция исключена из закупки');
+        return;
+      }
+      /* нет роута/прав/офлайн — локальный стейдж уже сохранён */
+    }
   };
 
   /**
@@ -486,7 +575,10 @@ export function useTripDetail() {
       return next;
     });
     setDraftOverrides(loadActualPrices(tripKey));
-    void api.put(`/trips/${tripKey}/price-overrides/${ingredientId}`, { actualPrice: null })
+    // k1644 (ревью п.3): снятие цены = удаление оверрайда (DELETE 204), а не
+    // PUT {actualPrice:null} — иначе бэкенд отвечал 409/400 и чек возвращался
+    // после reload.
+    void deletePriceOverride(tripKey, ingredientId)
       .catch(() => { /* нет роута/прав — локальный стейдж уже сохранён */ });
   };
   const toggleBought = (key: string) => {

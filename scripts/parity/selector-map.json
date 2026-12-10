@@ -2,6 +2,33 @@
   "$comment": "k1317: селекторная карта гейта паритета. mock — селектор в provisions/design-lab/<mock>, app — в приложении на :5173. props перечисляет, что сверять (box/font/pad/radius/color/bg/border/placeholder/bgImage/opacity/maxWidth); format — классы формата текста (date/range/count/money/percent/number); overlapGroup — группа для проверки наложений.",
   "version": 2,
   "screens": {
+    "integrations-m": {
+      "mock": "m-integrations.html",
+      "route": "/integrations",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "integrations-m-import": {
+      "mock": "m-integrations.html",
+      "route": "/integrations?tab=import",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "clicks": [
+        "#tabs button[data-t=\"import\"]"
+      ]
+    },
+    "integrations-m-logs": {
+      "mock": "m-integrations.html",
+      "route": "/integrations?tab=logs",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "clicks": [
+        "#tabs button[data-t=\"logs\"]"
+      ]
+    },
     "login": {
       "mock": "login-web.html",
       "route": "/login",
@@ -16,138 +43,9 @@
       "auth": false,
       "overlapMinArea": 4
     },
-    "trips": {
-      "mock": "trips-web.html",
-      "route": "/trips",
-      "width": 1440,
-      "auth": true,
-      "overlapMinArea": 4
-    },
-    "m-trips": {
-      "mock": "m-trips.html",
-      "route": "/trips",
-      "width": 390,
-      "auth": true,
-      "overlapMinArea": 4
-    },
-    "m-trip-menu": {
-      "mock": "trip2.html",
-      "route": "/trips/:id?stage=menu",
-      "width": 390,
-      "auth": true,
-      "overlapMinArea": 4
-    },
-    "trip-menu": {
-      "mock": "trip-web.html",
-      "route": "/trips/:id?stage=menu",
-      "width": 1440,
-      "auth": true,
-      "overlapMinArea": 4
-    },
-    "trip-checks": {
-      "mock": "trip-web.html",
-      "route": "/trips/:id?stage=checks",
-      "stage": "checks",
-      "width": 1440,
-      "auth": true,
-      "overlapMinArea": 4
-    },
-    "products": {
-      "mock": "products-web.html",
-      "route": "/products",
-      "width": 1440,
-      "auth": true,
-      "overlapMinArea": 4
-    },
-    "settings": {
-      "mock": "settings-web.html",
-      "route": "/settings",
-      "width": 1440,
-      "auth": true,
-      "overlapMinArea": 4
-    },
-    "settings-m": {
-      "mock": "m-settings.html",
-      "route": "/settings",
-      "width": 390,
-      "auth": true,
-      "overlapMinArea": 4
-    },
-    "settings-m-sync": {
-      "mock": "m-sync.html",
-      "route": "/sync",
-      "width": 390,
-      "auth": true,
-      "overlapMinArea": 4,
-      "clicks": [
-        "[data-screen-state=\"empty\"]",
-        "#journalToggle",
-        ".sync-help summary"
-      ],
-      "appClicks": [
-        ".sync-m #journalToggle",
-        ".sync-m .sync-help summary"
-      ]
-    },
-    "settings-m-password": {
-      "mock": "m-products.html",
-      "route": "/settings",
-      "width": 390,
-      "auth": true,
-      "overlapMinArea": 4,
-      "clicks": [
-        "#new"
-      ],
-      "appClicks": [
-        "[data-testid=settings-change-password]"
-      ]
-    },
     "m-more": {
       "mock": "m-more.html",
       "route": "/more",
-      "width": 390,
-      "auth": true,
-      "overlapMinArea": 4
-    },
-    "integrations-m": {
-      "mock": "m-integrations.html",
-      "route": "/integrations",
-      "width": 390,
-      "auth": true,
-      "overlapMinArea": 4
-    },
-    "integrations-m-logs": {
-      "mock": "m-integrations.html",
-      "route": "/integrations?tab=logs",
-      "width": 390,
-      "auth": true,
-      "overlapMinArea": 4,
-      "clicks": [
-        "#tabs button[data-t=\"logs\"]"
-      ]
-    },
-    "integrations-m-import": {
-      "mock": "m-integrations.html",
-      "route": "/integrations?tab=import",
-      "width": 390,
-      "auth": true,
-      "overlapMinArea": 4,
-      "clicks": [
-        "#tabs button[data-t=\"import\"]"
-      ]
-    },
-    "m-trip-sostav": {
-      "mock": "trip2.html",
-      "route": "/trips/:id?stage=shopping",
-      "stage": "sostav",
-      "width": 390,
-      "auth": true,
-      "overlapMinArea": 4
-    },
-    "m-trip-shop": {
-      "mock": "trip2.html",
-      "route": "/trips/:id?stage=store",
-      "stage": "shop",
       "width": 390,
       "auth": true,
       "overlapMinArea": 4
@@ -165,6 +63,43 @@
       "route": "/trips/:id?stage=ready",
       "stage": "ready",
       "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "m-trip-menu": {
+      "mock": "trip2.html",
+      "route": "/trips/:id?stage=menu",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "m-trip-shop": {
+      "mock": "trip2.html",
+      "route": "/trips/:id?stage=store",
+      "stage": "shop",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "m-trip-sostav": {
+      "mock": "trip2.html",
+      "route": "/trips/:id?stage=shopping",
+      "stage": "sostav",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "m-trips": {
+      "mock": "m-trips.html",
+      "route": "/trips",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "products": {
+      "mock": "products-web.html",
+      "route": "/products",
+      "width": 1440,
       "auth": true,
       "overlapMinArea": 4
     },
@@ -200,6 +135,79 @@
         ".res-m #panel > .card > .row:first-child .btn-primary"
       ],
       "waitApp": ".res-m #panel > .card > .row"
+    },
+    "settings": {
+      "mock": "settings-web.html",
+      "route": "/settings",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "settings-m": {
+      "mock": "m-settings.html",
+      "route": "/settings",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "settings-m-password": {
+      "mock": "m-products.html",
+      "route": "/settings",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "clicks": [
+        "#new"
+      ],
+      "appClicks": [
+        "[data-testid=settings-change-password]"
+      ]
+    },
+    "settings-m-sync": {
+      "mock": "m-sync.html",
+      "route": "/sync",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "clicks": [
+        "[data-screen-state=\"empty\"]",
+        "#journalToggle",
+        ".sync-help summary"
+      ],
+      "appClicks": [
+        ".sync-m #journalToggle",
+        ".sync-m .sync-help summary"
+      ]
+    },
+    "trip-checks": {
+      "mock": "trip-web.html",
+      "route": "/trips/:id?stage=checks",
+      "stage": "checks",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "trip-itog": {
+      "mock": "trip-web.html",
+      "route": "/trips/:id?stage=ready",
+      "stage": "ready",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "trip-menu": {
+      "mock": "trip-web.html",
+      "route": "/trips/:id?stage=menu",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "trips": {
+      "mock": "trips-web.html",
+      "route": "/trips",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4
     }
   },
   "map": [

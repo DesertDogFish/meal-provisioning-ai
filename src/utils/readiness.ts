@@ -94,8 +94,10 @@ export function earliestOpenStage(r: TripReadiness, f: Pick<ReadinessFacts, 'che
 /**
  * trip-workflow-redesign п.4: прогресс-бар воркфлоу = 5 РАВНЫХ сегментов
  * (① Меню → ② Проверка → ③ Магазин → ④ Чеки → ⑤ Готов), заполненность каждого 0..1:
- * ① min(meals,10)/10 (1 блюдо = 1/50 длины, 10+ блюд = 1/5);
+ * ① menu done → 1, блюда без утверждения → 0.5, пусто → 0 (та же готовность,
+ *    что в tripReadiness — выдуманного знаменателя «10 блюд» больше нет);
  * ② позиции есть/нет; ③ bought/total; ④ facts/total; ⑤ готов/нет.
+ * Инвариант: готовый поход (readiness.ready) = полоса ровно 100 %.
  * Единый источник для карточки списка и страницы похода (R8).
  */
 export interface ProgressSegment {
@@ -105,8 +107,20 @@ export interface ProgressSegment {
 
 export function workflowProgress(r: TripReadiness, f: ReadinessFacts): ProgressSegment[] {
   const checksTotal = f.checksTotal ?? f.checklistTotal;
+  // Инвариант «готов = 100 %» — явной проверкой, а не побочным эффектом формул:
+  // иначе будущая правка любого сегмента оставит готовый поход на 82 %.
+  if (r.ready) {
+    return [
+      { id: 'menu', fill: 1 },
+      { id: 'shopping', fill: 1 },
+      { id: 'store', fill: 1 },
+      { id: 'checks', fill: 1 },
+      { id: 'ready', fill: 1 },
+    ];
+  }
   return [
-    { id: 'menu', fill: Math.min(f.mealsCount, 10) / 10 },
+    // ① — по готовности меню из tripReadiness (утверждено/частично/пусто).
+    { id: 'menu', fill: r.menu === 'done' ? 1 : r.menu === 'partial' ? 0.5 : 0 },
     { id: 'shopping', fill: f.checklistTotal > 0 ? 1 : 0 },
     { id: 'store', fill: f.checklistTotal === 0 ? 0 : Math.min(1, f.boughtCount / f.checklistTotal) },
     { id: 'checks', fill: checksTotal === 0 ? 0 : Math.min(1, f.factCount / checksTotal) },

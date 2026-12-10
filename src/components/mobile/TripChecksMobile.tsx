@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import type { TripView } from '../../utils/tripDerived';
 import { checklistRowKey } from '../../utils/checklist';
 import { enteredCheckTotal, roundMoney } from '../../utils/checkInput';
+import { createRepeatGuard } from '../../utils/repeatGuard';
 import { buildCheckRows, groupCheckRows, type CheckRow } from '../ChecksModel';
 import { useConfirm } from '../ConfirmDialog';
+import { checkMoneyTotals, money, APPROX_HINT_SHORT } from '../../utils/itogModel';
+import { pluralize } from '../../utils/pluralize';
 
-import { checkMoneyTotals, money, APPROX_HINT_SHORT } from './itogModel';
 import TripCheckRow from './TripCheckRow';
 
 export interface TripChecksMobileProps {
@@ -40,12 +42,19 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
   const [grandHidden, setGrandHidden] = useState(false);
   // Живые значения полей (обновляют итог/подсказки до сохранения на сервере).
   const [drafts, setDrafts] = useState<Record<string, number | null>>({});
+  // P2-3: Enter и следующий blur — одно действие (один PUT/DELETE), не два.
+  const sendGuard = useRef(createRepeatGuard()).current;
   const { confirm, dialog } = useConfirm();
 
   // Макет: renderChecks() берёт `!x.s.off` — исключённые из закупки позиции в
   // «Чеках» не показываются вовсе (в проде это view.visibleShopping с флагом
   // excluded; без фильтра список шире «Магазина» и чеки никогда не закрываются).
-  const all = useMemo(() => buildCheckRows(view).filter(r => !r.excluded), [view]);
+  const checkRows = useMemo(() => buildCheckRows(view), [view]);
+  const all = useMemo(() => checkRows.filter(r => !r.excluded), [checkRows]);
+  // P0 10.12.2026: исключённые позиции скрыты из ввода (как в макете), но их
+  // сохранённые суммы (введены до исключения) не учитываются — говорим прямо.
+  const excludedRows = useMemo(() => checkRows.filter(r => r.excluded), [checkRows]);
+  const excludedWithSavedSum = excludedRows.filter(r => r.enteredUnitPrice != null).length;
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? all.filter(r => r.ingredientName.toLowerCase().includes(q)) : all;
@@ -103,6 +112,8 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
     if (useGrand) return;
     const n = Number(raw.replace(',', '.'));
     const val = Number.isFinite(n) && n > 0 ? n : null;
+    // P2-3: повтор того же значения (Enter → blur) не шлём второй раз
+    if (sendGuard.isRepeat(keyOf(row), val == null ? 'null' : String(val))) return;
     setDrafts(prev => {
       const next = { ...prev };
       delete next[keyOf(row)];
@@ -203,6 +214,13 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
         )}
 
         <div className="hint" id="checks-left">{hintText}</div>
+
+        {excludedRows.length > 0 && (
+          <div className="hint" data-testid="checks-excluded-hint">
+            Исключено из закупки: {excludedRows.length} {pluralize(excludedRows.length, ['позиция', 'позиции', 'позиций'])} — в чеках не учитываются.
+            {excludedWithSavedSum > 0 && ` По ${excludedWithSavedSum} из них суммы сохранены — они тоже не учитываются.`}
+          </div>
+        )}
 
         <div id="checks-list">
           {groups.map(g => (

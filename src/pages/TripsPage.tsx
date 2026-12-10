@@ -58,6 +58,16 @@ async function hydrateBoughtBounded(tripIds: string[]): Promise<void> {
   await Promise.all(Array.from({ length: workers }, () => worker()));
 }
 
+/**
+ * Владелец 10.12.2026: полоса карточки — ПРО ВОРКФЛОУ (5 этапов), поэтому
+ * подпись «куплено N %» врала (полоса — не доля закупки). Подпись мобильной
+ * карточки: текущий этап + «куплено B из T» (факты из того же progress-объекта,
+ * как на десктопной карточке). Числа берутся из STAGES — один источник с баром.
+ */
+const STAGE_META: Record<string, { num: number; label: string }> = Object.fromEntries(
+  STAGES.map((s) => [s.id, { num: s.num, label: s.label }]),
+);
+
 function buildProgressMap(tripsData: Trip[]): Record<string, TripProgress> {
   const next: Record<string, TripProgress> = {};
   for (const trip of tripsData) {
@@ -375,10 +385,12 @@ export default function TripsPage() {
             const label = state === 'ready' ? 'Готов к походу' : state === 'past' ? 'Завершён' : state === 'live' ? 'Идёт сейчас' : 'Запланирован';
             const badge = `badge ${state === 'ready' ? 'ok' : state === 'live' ? 'live' : ''}`;
             const dates = formatDateRange(trip.startDate, trip.endDate);
+            // подпись полосы: этап воркфлоу, а не «процент закупки» (см. STAGE_META)
+            const stMeta = STAGE_META[p?.stage ?? 'menu'] ?? { num: 1, label: 'Меню' };
             if (isMobile) {
               return (
                 <a key={trip.id} className="card" href={`/trips/${trip.id}`} data-testid={`trip-card-${trip.id}`}
-                   onClick={(e) => { e.preventDefault(); navigate(`/trips/${trip.id}${p ? `?stage=${p.stage}` : ''}`); }}>
+                   onClick={(e) => { e.preventDefault(); navigate(`/trips/${trip.id}`); }}>
                   <div className="card-h">
                     <div><div className="card-title">{trip.name}</div><div className="card-sub">{dates} · {trip.defaultPeople} чел</div></div>
                     <span className={badge}>{label}</span>
@@ -391,7 +403,9 @@ export default function TripsPage() {
                     {p && p.checklistTotal > 0 ? (
                       <>
                         <span className="bar"><span style={{ width: `${Math.min(100, Math.round((p.fill ?? 0) * 100))}%` }} /></span>
-                        <div className="row-meta">куплено {Math.min(100, Math.round((p.fill ?? 0) * 100))}%</div>
+                        <div className="row-meta" data-testid={`trip-stage-${trip.id}`}>
+                          Этап {stMeta.num} из 5 · {stMeta.label} · куплено {p.bought} из {p.checklistTotal}
+                        </div>
                       </>
                     ) : <div className="row-meta">меню не собрано</div>}
                   </div>
@@ -400,8 +414,8 @@ export default function TripsPage() {
             }
             return (
               <article key={trip.id} className="trip-card" role="button" tabIndex={0} data-testid={`trip-card-${trip.id}`}
-                       onClick={() => navigate(`/trips/${trip.id}${p ? `?stage=${p.stage}` : ''}`)}
-                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') navigate(`/trips/${trip.id}${p ? `?stage=${p.stage}` : ''}`); }}>
+                       onClick={() => navigate(`/trips/${trip.id}`)}
+                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') navigate(`/trips/${trip.id}`); }}>
                 <div className="trip-card-top">
                   <h2 className="trip-name">{trip.name}</h2>
                   <div className="trip-meta">{dates} · {trip.defaultPeople} чел</div>

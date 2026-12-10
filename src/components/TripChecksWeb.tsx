@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 
 import { formatAmount } from '../utils/calculations';
-import { formatRub } from '../utils/format';
 import { checklistRowKey } from '../utils/checklist';
+import { pluralize } from '../utils/pluralize';
+import { createRepeatGuard } from '../utils/repeatGuard';
 import type { TripView } from '../utils/tripDerived';
+import { APPROX_HINT, checkMoneyTotals, money } from '../utils/itogModel';
+
 import type { CheckRow } from './ChecksModel';
 import { buildCheckRows, groupCheckRows } from './ChecksModel';
-import { APPROX_HINT, checkMoneyTotals } from './mobile/itogModel';
 
 /** k1181: чеки собраны из trip-web.html (renderChecks). */
 export interface TripChecksWebProps {
@@ -15,9 +17,6 @@ export interface TripChecksWebProps {
   boughtSet: ReadonlySet<string>;
   onCommitActualTotal: (row: CheckRow, total: number | null) => Promise<void> | void;
 }
-
-/** «≈ 1 701 ₽» / «350 ₽» — деньги макета (mock money(v, approx)). */
-const money = (v: number, approx = false): string => (approx ? '≈ ' : '') + formatRub(v);
 
 export function TripChecksWeb({ view, boughtSet, onCommitActualTotal }: TripChecksWebProps) {
   const [query, setQuery] = useState('');
@@ -27,8 +26,22 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal }: TripChec
   // Локально введённые суммы: экран не ждёт пересборки view, иначе после
   // подтверждения поле и итог показывали старое значение.
   const [enteredTotals, setEnteredTotals] = useState<Record<string, number>>({});
+  // P2-3: Enter и следующий за ним blur — одно действие, а не два запроса.
+  const sendGuard = useRef(createRepeatGuard()).current;
 
-  const all = useMemo(() => buildCheckRows(view), [view]);
+  // k1644 (ревью п.4): исключённые из закупки позиции в чеках не участвуют —
+  // их не вводят, они не считаются в «вписано»/замке/итоге. Это поведение
+  // мобильных чеков И макета (`renderChecks` → `inShop()`), раньше веб рисовал
+  // их как вводимые и писал «вписано 6 из 18» по походу 2 (11 исключённых).
+  const checkRows = useMemo(() => buildCheckRows(view), [view]);
+  const all = useMemo(() => checkRows.filter(r => !r.excluded), [checkRows]);
+  const excludedCount = checkRows.length - all.length;
+  // P0 10.12.2026: у исключённых позиций мог остаться чек, введённый ДО исключения
+  // (исторические данные). Он не учитывается — говорим об этом прямо, а не молчим.
+  const excludedWithSavedSum = useMemo(
+    () => checkRows.filter(r => r.excluded && r.enteredUnitPrice != null).length,
+    [checkRows],
+  );
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? all.filter(r => r.ingredientName.toLowerCase().includes(q)) : all;
@@ -37,24 +50,28 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal }: TripChec
   // Итог — ОДНА формула на «② Состав», «④ Чеки» и «⑤ Итог» (`checkMoneyTotals`):
   // сумма введённых чеков, а пока их нет — плановая оценка с признаком «≈».
   // Считается по ВСЕМ неисключённым позициям (не по отфильтрованным поиском).
-  const included = useMemo(() => all.filter(r => !r.excluded), [all]);
-  const totals = useMemo(() => checkMoneyTotals(included, enteredTotals), [included, enteredTotals]);
+  const totals = useMemo(() => checkMoneyTotals(all, enteredTotals), [all, enteredTotals]);
 
   const isBought = (r: CheckRow) => boughtSet.has(checklistRowKey({ ingredientId: r.ingredientId, needed: r.totalAmount }));
   const boughtCount = all.filter(isBought).length;
   const locked = all.length > 0 && boughtCount < all.length;
-  const filled = rows.filter(r => r.enteredUnitPrice != null).length;
+  // «вписано» — по всем неисключённым позициям, живо (локальный ввод), без поиска
+  const filled = totals.priced;
 
   const commit = (row: CheckRow, raw: string) => {
     const n = Number(raw.replace(',', '.'));
+    const value = Number.isFinite(n) && n > 0 ? n : null;
+    // k1644 (P2-3): Enter + blur присылают одно значение — второй запрос лишний
+    // (было PUT 200 + PUT 409, при очистке DELETE 204 + DELETE 409).
+    if (sendGuard.isRepeat(String(row.ingredientId), value == null ? 'null' : String(value))) return;
     setPriceMode('items');
     setEnteredTotals((prev) => {
       const next = { ...prev };
-      if (Number.isFinite(n) && n > 0) next[String(row.ingredientId)] = n;
+      if (value != null) next[String(row.ingredientId)] = value;
       else delete next[String(row.ingredientId)];
       return next;
     });
-    void onCommitActualTotal(row, Number.isFinite(n) && n > 0 ? n : null);
+    void onCommitActualTotal(row, value);
   };
 
   const grandNum = Number(grand.replace(',', '.'));
@@ -76,8 +93,16 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal }: TripChec
       <div className="section-label">Чеки</div>
       <div className="panel">
         <div className="panel-head">
-          <div className="panel-sub">вписано {filled} из {rows.length} позиций</div>
+          <div className="panel-sub">вписано {filled} из {all.length} позиций</div>
         </div>
+        {excludedCount > 0 && (
+          <div className="hint" data-testid="checks-excluded-hint">
+            Исключено из закупки: {excludedCount} {pluralize(excludedCount, ['позиция', 'позиции', 'позиций'])} — в чеках не учитываются.
+            {excludedWithSavedSum > 0 && (
+              <> По {excludedWithSavedSum} из них суммы уже сохранены — они тоже не учитываются.</>
+            )}
+          </div>
+        )}
         {locked && (
           <div className="hint" id="checks-lock">
             Суммы можно вписать после закупки — отмечено {boughtCount} из {all.length}. Закройте закупку в магазине.

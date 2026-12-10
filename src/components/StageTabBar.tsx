@@ -12,7 +12,7 @@
  * На 390px он давал второй кликабельный переключатель этапов (третьим был
  * протёкший из-под `hidden` десктопный .seg) и обрезался справа на 21px.
  * Единственная мобильная навигация этапов — нижний таб-бар; прогресс показывают
- * mini-steps липкой полосы сводки (TripSummaryPanel) и бейджи таб-бара.
+ * бейджи таб-бара (мини-степпер полосы сводки удалён вместе с TripSummaryPanel — k1677).
  * Решение — в DESIGN_MIGRATION.md (R11).
  *
  * Компонент презентационный: статусы этапов приходят props'ами из
@@ -82,7 +82,9 @@ export function StageTabBar({ stage, onStage, done, testId }: StageTabBarProps) 
             key={s.id}
             type="button"
             className={`stage-bar__btn ${stage === s.id ? 'active' : ''} ${done[s.id] ? 'done' : ''}`}
-            aria-current={stage === s.id ? 'page' : undefined}
+            // Активный этап: класс `.active` (цвет/фон — макет .dock b[data-cur="1"])
+            // + aria-current="step" — это шаг линейного воркфлоу, а не «страница».
+            aria-current={stage === s.id ? 'step' : undefined}
             aria-label={`Этап ${s.num}: ${s.label}`}
             data-testid={`stage-bar-${s.id}`}
             onClick={() => onStage(s.id)}

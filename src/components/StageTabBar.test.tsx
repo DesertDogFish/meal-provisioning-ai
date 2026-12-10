@@ -12,16 +12,27 @@ const done = (v: boolean): Record<StageId, boolean> => ({ menu: v, shopping: v, 
  * переключателя этапов — верхний степпер, протёкший на mobile десктопный `.seg`
  * и нижний таб-бар (плюс чипы готовности в bottom-sheet). Единственная мобильная
  * навигация этапов — нижний `stage-bar`; верхний степпер удалён как дубль:
- * прогресс этапов уже показывают mini-steps липкой полосы и бейджи таб-бара.
+ * прогресс этапов показывают бейджи таб-бара (мини-степпер полосы сводки
+ * удалён вместе с TripSummaryPanel — k1677).
  * Решение зафиксировано в DESIGN_MIGRATION.md (R11).
  */
 describe('StageTabBar — 4 этапа воркфлоу (подзадача 2, 30.10.2026)', () => {
-  it('4 этапа в таб-баре, активный помечен aria-current', () => {
+  it('4 этапа в таб-баре, активный помечен классом active и aria-current=step', () => {
     render(<StageTabBar stage="store" onStage={() => {}} done={done(false)} />);
     for (const s of STAGES) {
       expect(screen.getByTestId(`stage-bar-${s.id}`)).toBeTruthy();
     }
-    expect(screen.getByTestId('stage-bar-store').getAttribute('aria-current')).toBe('page');
+    const active = screen.getByTestId('stage-bar-store');
+    expect(active.getAttribute('aria-current')).toBe('step');
+    // класс `.active` — по нему макетный активный сегмент (.dock b[data-cur="1"])
+    // красится и его находит гейт паритета (роль dock-active).
+    expect(active.className).toContain('active');
+    // активный ровно один: у остальных нет ни класса, ни aria-current
+    for (const s of STAGES.filter((x) => x.id !== 'store')) {
+      const btn = screen.getByTestId(`stage-bar-${s.id}`);
+      expect(btn.className).not.toContain('active');
+      expect(btn.getAttribute('aria-current')).toBeNull();
+    }
   });
 
   it('KB-33: степпера-дубля больше нет — ровно одна nav и 5 кнопок (redesign п.5: +⑤)', () => {
@@ -79,7 +90,14 @@ describe('StageTabBar — redesign п.5: пятый этап', () => {
     expect(STAGES).toHaveLength(5);
     render(<StageTabBar stage="ready" onStage={() => {}} done={{ menu: true, shopping: true, store: true, checks: true, ready: true }} />);
     expect(screen.getByTestId('stage-bar-ready').getAttribute('aria-label')).toContain('Итог');
-    expect(screen.getByTestId('stage-bar-ready').getAttribute('aria-current')).toBe('page');
+    expect(screen.getByTestId('stage-bar-ready').getAttribute('aria-current')).toBe('step');
+  });
+
+  it('активный + пройденный: оба класса, done не теряется', () => {
+    render(<StageTabBar stage="ready" onStage={() => {}} done={done(true)} />);
+    const btn = screen.getByTestId('stage-bar-ready');
+    expect(btn.className).toContain('active');
+    expect(btn.className).toContain('done');
   });
 
   it('parseStage("ready") → ready; прежние маппинги сохранены', () => {

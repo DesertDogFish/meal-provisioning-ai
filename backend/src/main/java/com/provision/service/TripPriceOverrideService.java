@@ -6,6 +6,7 @@ import com.provision.entity.Ingredient;
 import com.provision.entity.Trip;
 import com.provision.entity.TripPriceOverride;
 import com.provision.entity.User;
+import com.provision.exception.ConflictException;
 import com.provision.exception.NotFoundException;
 import com.provision.repository.IngredientRepository;
 import com.provision.repository.TripPriceOverrideRepository;
@@ -27,6 +28,8 @@ public class TripPriceOverrideService {
     private final TripRepository tripRepository;
     private final IngredientRepository ingredientRepository;
     private final UserRepository userRepository;
+    /** P0 10.12.2026: чек по глобально исключённой позиции не считается — проверяем до записи. */
+    private final com.provision.repository.TripShoppingExclusionRepository exclusionRepository;
 
     @Transactional(readOnly = true)
     public List<TripPriceOverrideResponse> getOverrides(Long tripId, Long userId) {
@@ -70,6 +73,14 @@ public class TripPriceOverrideService {
             throw new NotFoundException("Ingredient not found");
         }
 
+        // P0 10.12.2026: чек по ГЛОБАЛЬНО исключённой позиции молча не считался
+        // (PUT 200, progress.facts не менялся — ловушка контракта). Отклоняем 409
+        // с машинным кодом и понятным текстом; сравнение по ОБОИМ id: исключение
+        // могло быть записано на trip-scoped копию (текущий UI) или на глобальный
+        // продукт (legacy-данные). DELETE (снять старый чек) остаётся разрешён,
+        // по-дневные исключения не блокируют — позиция остаётся в закупке.
+        assertNotExcludedFromShopping(tripId, ingredient);
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
@@ -110,8 +121,26 @@ public class TripPriceOverrideService {
         log.info("Deleted price override for trip {} ingredient {}", tripId, ingredientId);
     }
 
-    private TripPriceOverrideResponse toResponse(TripPriceOverride override) {
-        // BL-10: единица продукта — часть контракта: actualPrice это ₽/единица,
+    /**
+     * Глобальное исключение из закупки (dayDate IS NULL) по этой позиции?
+     * Проверяем и trip-scoped копию, и её глобальный продукт: исключения пишутся
+     * тем id, который прислал клиент (новые — копия, legacy — глобальный).
+     */
+    private void assertNotExcludedFromShopping(Long tripId, Ingredient ingredient) {
+        Long snapshotId = ingredient.getId();
+        Long globalId = ingredient.getSnapshotOf() != null ? ingredient.getSnapshotOf() : snapshotId;
+        boolean excluded = exclusionRepository
+                .findByTripIdAndIngredientIdAndDayDateIsNull(tripId, snapshotId).isPresent()
+                || (!java.util.Objects.equals(globalId, snapshotId) && exclusionRepository
+                .findByTripIdAndIngredientIdAndDayDateIsNull(tripId, globalId).isPresent());
+        if (excluded) {
+            throw new ConflictException("EXCLUDED_FROM_SHOPPING: позиция «" + ingredient.getName()
+                    + "» исключена из закупки — чек по ней не учитывается. "
+                    + "Верните позицию в состав, чтобы ввести сумму.");
+        }
+    }
+
+    private TripPriceOverrideResponse toResponse(TripPriceOverride override) {        // BL-10: единица продукта — часть контракта: actualPrice это ₽/единица,
         // и клиент форматирует её как «350,00 ₽/кг», а не как сумму «350 ₽».
         String unit = override.getIngredient() != null && override.getIngredient().getUnit() != null
                 ? override.getIngredient().getUnit().name()

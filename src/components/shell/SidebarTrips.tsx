@@ -29,7 +29,10 @@ export default function SidebarTrips({ onNavigate }: { onNavigate?: () => void }
         return (
           <Link
             key={trip.id}
-            to={`/trips/${trip.id}?stage=menu`}
+            // 10.12.2026: без `?stage=menu` — стадию восстанавливает сама
+            // страница похода (per-trip ключ), иначе из сайдбара поход всегда
+            // открывался на «Меню» и затирал сохранённую стадию.
+            to={`/trips/${trip.id}`}
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
             className={`side-item ${active ? 'is-active' : ''}`}

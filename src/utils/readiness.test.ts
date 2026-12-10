@@ -103,7 +103,7 @@ describe('readiness — redesign п.4: утверждение меню и сег
     expect(r.ready).toBe(true);
   });
 
-  it('10 блюд → сегмент ① заполнен, полоса = 20% (1 из 5 равных сегментов)', () => {
+  it('меню утверждено, чеклист пуст → сегмент ① полный, полоса = 20% (1 из 5)', () => {
     const f = { mealsCount: 10, checklistTotal: 0, boughtCount: 0, factCount: 0, menuApproved: true };
     const segs = workflowProgress(tripReadiness(f), f);
     expect(segs).toHaveLength(5);
@@ -111,11 +111,57 @@ describe('readiness — redesign п.4: утверждение меню и сег
     expect(workflowProgressFill(segs)).toBeCloseTo(0.2, 5);
   });
 
-  it('1 блюдо → сегмент ① = 1/10 → полоса 2%; сегмент ② = позиции есть/нет', () => {
+  it('меню утверждено → сегмент ① = 1 (а не 1/10 за «мало блюд»); ② = позиции есть/нет', () => {
     const f = { mealsCount: 1, checklistTotal: 4, boughtCount: 0, factCount: 0, menuApproved: true };
     const segs = workflowProgress(tripReadiness(f), f);
-    expect(segs[0].fill).toBeCloseTo(0.1, 5);
+    expect(segs[0].fill).toBe(1);
     expect(segs[1].fill).toBe(1);
-    expect(workflowProgressFill(segs)).toBeCloseTo((0.1 + 1) / 5, 5);
+    expect(workflowProgressFill(segs)).toBeCloseTo(0.4, 5);
+  });
+});
+
+// Владелец 10.12.2026: «всё куплено», а полоса показывала 82 % — сегмент ①
+// делил блюда на выдуманные 10. Готовый поход обязан давать 100 %.
+describe('workflowProgress — готовый поход = 100 %, а не 82 % (10.12.2026)', () => {
+  it('1 блюдо, 2 продукта, всё куплено, чеки введены → fill = 1 (ровно 100 %)', () => {
+    const f = {
+      mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 2, checksTotal: 2, menuApproved: true,
+    };
+    const r = tripReadiness(f);
+    expect(r.ready).toBe(true);
+    const segs = workflowProgress(r, f);
+    expect(workflowProgressFill(segs)).toBe(1);
+    expect(segs.every((s) => s.fill === 1)).toBe(true);
+  });
+
+  it('«Parity Trip» (id 32): stage=checks, meals 1, checklist 2, facts 2/2 → 100 %, не 0.82', () => {
+    const f = {
+      mealsCount: 1, checklistTotal: 2, boughtCount: 2, factCount: 2, checksTotal: 2, menuApproved: true,
+    };
+    expect(workflowProgressFill(workflowProgress(tripReadiness(f), f))).not.toBeCloseTo(0.82, 5);
+    expect(workflowProgressFill(workflowProgress(tripReadiness(f), f))).toBe(1);
+  });
+
+  it('меню утверждено, но куплено 0 из 2 → не 100 % (полоса 40 %)', () => {
+    const f = {
+      mealsCount: 1, checklistTotal: 2, boughtCount: 0, factCount: 0, checksTotal: 2, menuApproved: true,
+    };
+    const r = tripReadiness(f);
+    const fill = workflowProgressFill(workflowProgress(r, f));
+    expect(r.ready).toBe(false);
+    expect(fill).toBeLessThan(1);
+    expect(fill).toBeCloseTo(0.4, 5); // ① 1 + ② 1 из 5 сегментов
+  });
+
+  it('меню собрано, но не утверждено → сегмент ① = 0.5; полоса 30 %', () => {
+    const f = { mealsCount: 3, checklistTotal: 2, boughtCount: 0, factCount: 0, menuApproved: false };
+    const segs = workflowProgress(tripReadiness(f), f);
+    expect(segs[0].fill).toBe(0.5);
+    expect(workflowProgressFill(segs)).toBeCloseTo(0.3, 5);
+  });
+
+  it('пустой поход → полоса 0', () => {
+    const f = { mealsCount: 0, checklistTotal: 0, boughtCount: 0, factCount: 0 };
+    expect(workflowProgressFill(workflowProgress(tripReadiness(f), f))).toBe(0);
   });
 });
