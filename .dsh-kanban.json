@@ -40,16 +40,24 @@
   "cards": [
     {
       "id": "k1648",
-      "columnId": "c1",
+      "columnId": "c4",
       "priority": "high",
       "label": "bug",
       "title": "Отметка «куплено» теряется при убийстве процесса в том же тике (оптимистичный UI)",
       "note": "Задача: tasks/optimistic-bought-window.md\n\nНайдено ревью k1646: отметка «куплено» теряется при убийстве процесса в том же тике (окно 0-10 мс), потому что setBought делает void enqueueBoughtPut. Числа: клик → close сразу = 0/1, с паузой 10+ мс = 6/6.",
       "createdAt": "2026-12-10T19:54:52.392Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cmc99ub2u7",
+          "source": "agent",
+          "createdAt": "2026-12-10T21:27:57.964Z",
+          "author": "lead",
+          "content": "ЗАКРЫТО (коммит ниже). Корень: цепочка prev.then(...) в enqueueBoughtPut откладывала старт syncServerBought и первой api.put на микрозадачу после клика. Исправлено: первая попытка стартует сразу, порядок по походу сохранён; bindStageLifecycleFlush (online/pagehide/visibilitychange=hidden); stageSyncTrips пополняется в enqueueBoughtPut → флаш покрывает и отметки. Тест: после setBought без await syncServerBought вызван (до фикса 0, после 1) — 5/5; полный сьют 1616/1616, typecheck 0, lint 0 errors, build OK, гейт m-trip-checks 0/0/0, полигон «эталон: ДА»."
+        }
+      ],
       "images": [],
-      "completedAt": null,
+      "completedAt": "2026-12-10T21:27:57.964Z",
       "dueDate": null
     },
     {

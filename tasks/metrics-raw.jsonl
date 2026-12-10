@@ -110,3 +110,9 @@
 {"kind":"stage","ts":"2026-12-10T21:12:06.811Z","agent":"coder-bought3","name":"gates","sec":360,"note":"m-trip-checks 0/0/0, m-trip-sostav 0/0/0 x2"}
 {"kind":"stage","ts":"2026-12-10T21:12:06.846Z","agent":"coder-bought3","name":"interactive","sec":840,"note":"Playwright offline->online, 1 successful PUT, merged journal, no modal"}
 {"kind":"stage","ts":"2026-12-10T21:12:06.884Z","agent":"coder-bought3","name":"report","sec":180,"note":"task file notes + polygon reset"}
+{"kind":"stage","ts":"2026-12-10T21:31:44.337Z","agent":"coder-review-probes","name":"bootstrap","sec":90,"note":""}
+{"kind":"stage","ts":"2026-12-10T21:31:44.376Z","agent":"coder-review-probes","name":"study","sec":900,"note":""}
+{"kind":"stage","ts":"2026-12-10T21:36:50.405Z","agent":"coder-review-probes","name":"implement","sec":600,"note":""}
+{"kind":"stage","ts":"2026-12-10T21:41:35.332Z","agent":"coder-review-probes","name":"tests","sec":180,"note":""}
+{"kind":"stage","ts":"2026-12-10T21:41:35.372Z","agent":"coder-review-probes","name":"interactive","sec":600,"note":""}
+{"kind":"stage","ts":"2026-12-10T21:41:35.407Z","agent":"coder-review-probes","name":"report","sec":120,"note":""}
