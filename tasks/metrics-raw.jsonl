@@ -124,3 +124,4 @@
 {"kind":"stage","ts":"2026-12-10T22:13:29.511Z","agent":"coder-rollback","name":"gates","sec":60,"note":"full-diff m-trip-checks 0/0/0"}
 {"kind":"stage","ts":"2026-12-10T22:13:29.549Z","agent":"coder-rollback","name":"interactive","sec":160,"note":"1440/390 repro + rollback check, save/delete regression, polygon reset"}
 {"kind":"stage","ts":"2026-12-10T22:14:32.497Z","agent":"coder-rollback","name":"report","sec":120,"note":"tasks/checks-excluded-positions.md: раздел «Откат при 409»"}
+{"kind":"start","ts":"2026-12-10T22:16:40.955Z","card":"k1651","role":"coder","agent":"coder-replay5","note":"шаг 5: захват базы и онлайн-путь состава"}
