@@ -1,35 +1,42 @@
-// Таймер агента: замеряет этапы итерации по-настоящему, а не «на глаз».
+// Таймер этапов работы агента: не «карточка заняла N минут», а из чего эти минуты состоят.
 //
-//   node scripts/agent-timer.mjs start --card k1693 --role coder --agent coder-manual
-//   node scripts/agent-timer.mjs finish --agent coder-manual
-//   node scripts/agent-timer.mjs report [--last N]
+//   node scripts/agent-timer.mjs start  --card k1693 --role coder --agent coder-manual
+//   node scripts/agent-timer.mjs stage  --agent coder-manual --name bootstrap --sec 120
+//   node scripts/agent-timer.mjs stage  --agent coder-manual --name gates --sec 240 --note "m-trip-menu ×2"
+//   node scripts/agent-timer.mjs finish --agent coder-manual --outcome PASS
+//   node scripts/agent-timer.mjs report [--last 20] [--card k1693]
 //
-// Что получается в замере:
-//   start_lag   — от брифа до первой правки (разгон: чтение задачи, макета, окружения)
-//   work        — от первой правки до отчёта (собственно работа)
-//   review_wait — от отчёта до вердикта ревьюера (очередь + ревью)
-//   total       — от старта до вердикта
+// Этапы (единые для кодера и ревьюера, чтобы можно было сравнивать):
+//   bootstrap   — поднять/проверить окружение (бэкенд, зависимости, preflight)
+//   study       — чтение задачи, макета, кода, разбор причины
+//   data        — подготовка данных и состояния (полигон, фикстуры, воспроизведение бага)
+//   implement   — правки кода/стилей/миграций
+//   tests       — typecheck, unit, build
+//   gates       — прогоны гейтов паритета (включая повторы и флейки)
+//   interactive — живые проверки (браузер, API, скриншоты)
+//   report      — файл задачи, отчёт, числа
+//   blocked     — вынужденные простои: служба не поднимается, ждал освобождения файлов, повторял флейки
+//   other       — всё прочее (уточнить в note)
 //
-// Данные: tasks/metrics-raw.jsonl (append-only, git-версионируется), сводка — tasks/metrics-log.md.
+// Данные: tasks/metrics-raw.jsonl (append-only, в git).
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 
 const RAW = path.join(process.cwd(), 'tasks', 'metrics-raw.jsonl');
+const STAGES = ['bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other'];
+
 const args = process.argv.slice(2);
 const cmd = args[0];
 const get = (k) => {
   const i = args.indexOf('--' + k);
   return i >= 0 ? args[i + 1] : '';
 };
-
 const now = () => new Date();
 const minutes = (a, b) => Math.round(((b - a) / 60000) * 10) / 10;
 
-function append(rec) {
-  fs.appendFileSync(RAW, JSON.stringify(rec) + '\n');
-}
+const append = (rec) => fs.appendFileSync(RAW, JSON.stringify(rec) + '\n');
 
 function readAll() {
   if (!fs.existsSync(RAW)) return [];
@@ -47,7 +54,6 @@ function readAll() {
     .filter(Boolean);
 }
 
-/** Время первой правки после старта — по mtime изменённых файлов в рабочем дереве. */
 function firstEditAfter(sinceIso) {
   const since = new Date(sinceIso).getTime();
   let status = '';
@@ -63,28 +69,33 @@ function firstEditAfter(sinceIso) {
     .filter((f) => f && fs.existsSync(f));
   let best = null;
   for (const f of files) {
-    const st = fs.statSync(f);
-    const m = st.mtimeMs;
+    const m = fs.statSync(f).mtimeMs;
     if (m >= since && (best === null || m < best)) best = m;
   }
   return best;
 }
 
 if (cmd === 'start') {
-  const rec = {
-    kind: 'start',
-    ts: now().toISOString(),
-    card: get('card'),
-    role: get('role') || 'coder',
-    agent: get('agent') || '',
-    note: get('note') || '',
-  };
+  const rec = { kind: 'start', ts: now().toISOString(), card: get('card'), role: get('role') || 'coder', agent: get('agent') || '', note: get('note') || '' };
   if (!rec.card) {
     console.error('нужно --card');
     process.exit(2);
   }
   append(rec);
-  console.log(`старт: ${rec.role} ${rec.agent || ''} на ${rec.card} в ${rec.ts}`);
+  console.log(`старт: ${rec.role} ${rec.agent} на ${rec.card}`);
+} else if (cmd === 'stage') {
+  const name = get('name');
+  const sec = Number(get('sec') || 0);
+  if (!STAGES.includes(name)) {
+    console.error('неизвестный этап. допустимые: ' + STAGES.join(', '));
+    process.exit(2);
+  }
+  if (!sec) {
+    console.error('нужно --sec <секунды>');
+    process.exit(2);
+  }
+  append({ kind: 'stage', ts: now().toISOString(), agent: get('agent') || '', name, sec, note: get('note') || '' });
+  console.log(`этап ${name}: ${Math.round((sec / 60) * 10) / 10} мин${get('note') ? ' — ' + get('note') : ''}`);
 } else if (cmd === 'finish') {
   const all = readAll();
   const agent = get('agent');
@@ -95,6 +106,7 @@ if (cmd === 'start') {
   }
   const first = firstEditAfter(started.ts);
   const end = now();
+  const stages = all.filter((r) => r.kind === 'stage' && (!agent || r.agent === agent) && new Date(r.ts) >= new Date(started.ts));
   const rec = {
     kind: 'finish',
     ts: end.toISOString(),
@@ -104,17 +116,19 @@ if (cmd === 'start') {
     start_lag_min: first ? minutes(new Date(started.ts), new Date(first)) : null,
     work_min: first ? minutes(new Date(first), end) : null,
     total_min: minutes(new Date(started.ts), end),
+    stage_min: Object.fromEntries(stages.map((s) => [s.name, Math.round(((s.sec || 0) / 60) * 10) / 10])),
     outcome: get('outcome') || '',
   };
   append(rec);
-  console.log(
-    `${rec.card} ${rec.role} ${rec.agent || ''}: разгон ${rec.start_lag_min ?? '~'} мин, работа ${rec.work_min ?? '~'} мин, всего ${rec.total_min} мин${rec.outcome ? ' — ' + rec.outcome : ''}`,
-  );
+  const parts = Object.entries(rec.stage_min)
+    .map(([k, v]) => `${k} ${v} мин`)
+    .join(' · ');
+  console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}`);
 } else if (cmd === 'report') {
   const all = readAll();
   const rows = all.filter((r) => r.kind === 'finish');
-  const lastN = Number(get('last') || 20);
-  const shown = rows.slice(-lastN);
+  const cardFilter = get('card');
+  const shown = (cardFilter ? rows.filter((r) => r.card === cardFilter) : rows).slice(-Number(get('last') || 20));
   if (!shown.length) {
     console.log('замеров пока нет');
     process.exit(0);
@@ -125,21 +139,35 @@ if (cmd === 'start') {
     const m = Math.floor(v.length / 2);
     return v.length % 2 ? v[m] : Math.round(((v[m - 1] + v[m]) / 2) * 10) / 10;
   };
+
+  console.log('по этапам (все замеры):');
+  // этапы агрегируем по событиям stage, а не только по finish: так данные не теряются,
+  // если замер дописывали позже или карточка ещё в работе
+  const stageEvents = all.filter((r) => r.kind === 'stage');
+  const agentCard = Object.fromEntries(
+    all.filter((r) => r.kind === 'start').map((r) => [r.agent, r.card]),
+  );
+  const relevantStages = cardFilter
+    ? stageEvents.filter((r) => agentCard[r.agent] === cardFilter)
+    : stageEvents;
+  const totals = {};
+  for (const r of relevantStages) (totals[r.name] ||= []).push(Math.round(((r.sec || 0) / 60) * 10) / 10);
+  const grand = Object.values(totals).flat().reduce((a, b) => a + b, 0);
+  for (const name of STAGES) {
+    const xs = totals[name] || [];
+    if (!xs.length) continue;
+    const sum = xs.reduce((a, b) => a + b, 0);
+    const share = grand ? Math.round((sum / grand) * 100) : 0;
+    console.log(`  ${name.padEnd(11)} n=${xs.length} · сумма ${Math.round(sum)} мин · медиана ${med(xs)} мин · доля ${share}%`);
+  }
+  if (!grand) console.log('  (этапы агенты ещё не отмечали — см. бриф: каждый этап через agent-timer stage)');
+  console.log('\nпо ролям:');
   const byRole = {};
   for (const r of shown) (byRole[r.role] ||= []).push(r);
   for (const [role, list] of Object.entries(byRole)) {
-    console.log(
-      `${role}: n=${list.length} · разгон медиана ${med(list.map((r) => r.start_lag_min))} · работа медиана ${med(list.map((r) => r.work_min))} · всего медиана ${med(list.map((r) => r.total_min))}`,
-    );
-  }
-  const round1 = shown.filter((r) => r.outcome === 'PASS' && r.role === 'coder');
-  console.log(`карточек с PASS: ${round1.length}`);
-  console.log('\nпоследние замеры:');
-  for (const r of shown.slice(-10)) {
-    console.log(
-      `  ${r.card} ${r.role}: разгон ${r.start_lag_min ?? '~'} · работа ${r.work_min ?? '~'} · всего ${r.total_min}${r.outcome ? ' · ' + r.outcome : ''}`,
-    );
+    console.log(`  ${role}: n=${list.length} · разгон ${med(list.map((r) => r.start_lag_min))} · всего ${med(list.map((r) => r.total_min))}`);
   }
 } else {
-  console.log('использование: start|finish|report');
+  console.log('использование: start | stage | finish | report');
+  console.log('этапы: ' + STAGES.join(', '));
 }

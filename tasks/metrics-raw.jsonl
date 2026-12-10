@@ -1,3 +1,12 @@
 {"kind":"start","ts":"2026-12-10T16:41:38.919Z","card":"k1693","role":"reviewer","agent":"reviewer-manual","note":"ревью ручных позиций и гейта"}
 {"kind":"start","ts":"2026-12-10T16:14:00.000Z","card":"k1693","role":"coder","agent":"coder-manual","note":"backfill по времени брифа"}
 {"kind":"finish","ts":"2026-12-10T16:34:00.000Z","card":"k1693","role":"coder","agent":"coder-manual","start_lag_min":4,"work_min":16,"total_min":20,"outcome":"отчёт"}
+# backfill этапов кодера k1693 по фактам отчёта (оценочно, помечено в note)
+{"kind":"stage","ts":"2026-12-10T16:20:00.000Z","agent":"coder-manual","name":"bootstrap","sec":60,"note":"backfill: backend.mjs/polygon/preflight"}
+{"kind":"stage","ts":"2026-12-10T16:22:00.000Z","agent":"coder-manual","name":"study","sec":180,"note":"backfill: макет trip2.html + код меню"}
+{"kind":"stage","ts":"2026-12-10T16:28:00.000Z","agent":"coder-manual","name":"data","sec":120,"note":"backfill: временная позиция в полигоне для проверки корня"}
+{"kind":"stage","ts":"2026-12-10T16:31:00.000Z","agent":"coder-manual","name":"implement","sec":420,"note":"backfill: TripMenuMobile + CSS + tripDerived + гейт"}
+{"kind":"stage","ts":"2026-12-10T16:33:00.000Z","agent":"coder-manual","name":"tests","sec":120,"note":"backfill: typecheck + vitest"}
+{"kind":"stage","ts":"2026-12-10T16:34:00.000Z","agent":"coder-manual","name":"gates","sec":120,"note":"backfill: m-trip-menu ×2 + m-trip-sostav"}
+{"kind":"stage","ts":"2026-12-10T16:34:30.000Z","agent":"coder-manual","name":"interactive","sec":90,"note":"backfill: 390 клики + скриншоты"}
+{"kind":"stage","ts":"2026-12-10T16:34:50.000Z","agent":"coder-manual","name":"report","sec":60,"note":"backfill: отчёт + файл задачи"}
