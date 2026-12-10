@@ -71,12 +71,60 @@ class ProductImportTemplateTest {
         assertThat(body).as("UTF-8 BOM для Excel").startsWith("\uFEFF");
 
         String[] lines = body.substring(1).split("\\r?\\n");
-        assertThat(lines[0]).isEqualTo("name;category;unit;price;pieceWeightG;emis_code");
+        assertThat(lines[0]).isEqualTo(
+                "#template-version:1;name;category;unit;price;pieceWeightG;emis_code");
         int columns = lines[0].split(";", -1).length;
         assertThat(lines.length).as("заголовок + 3 примера").isGreaterThanOrEqualTo(4);
         for (int i = 1; i < lines.length; i++) {
             assertThat(lines[i].split(";", -1)).as("ширина примера %d", i).hasSize(columns);
         }
+    }
+
+    @Test
+    @DisplayName("версия шаблона — первая ячейка шапки; без неё файл не контракт")
+    void templateCarriesVersionMarker() throws Exception {
+        String template = mockMvc.perform(get("/api/v1/admin/products/import-template")
+                        .header("Authorization", "Bearer " + token))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        String header = template.substring(1).split("\\r?\\n", 2)[0];
+        assertThat(header.split(";", -1)[0]).as("версия в шапке").isEqualTo("#template-version:1");
+    }
+
+    @Test
+    @DisplayName("чужой/старый/неизвестный версии шаблона → 400 с ожидаемой и фактической версией")
+    void unknownTemplateVersionRejectedWithReadableError() throws Exception {
+        String oldVersion = "#template-version:0;name;category;unit;price;pieceWeightG;emis_code\n"
+                + "Крупа гречневая;Крупы;кг;92;;\n";
+
+        MvcResult result = mockMvc.perform(multipart("/api/v1/admin/products/import")
+                        .file(new MockMultipartFile("file", "products.csv", "text/csv",
+                                oldVersion.getBytes(StandardCharsets.UTF_8)))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andReturn();
+
+        String detail = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(detail).containsIgnoringCase("1").contains("0");
+        assertThat(detail).contains("верси");
+    }
+
+    @Test
+    @DisplayName("шапка без маркера версии → 400 (контракт явно объявлен)")
+    void missingTemplateVersionRejectedWithReadableError() throws Exception {
+        String noVersion = "name;category;unit;price;pieceWeightG;emis_code\n"
+                + "Крупа гречневая;Крупы;кг;92;;\n";
+
+        MvcResult result = mockMvc.perform(multipart("/api/v1/admin/products/import")
+                        .file(new MockMultipartFile("file", "products.csv", "text/csv",
+                                noVersion.getBytes(StandardCharsets.UTF_8)))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andReturn();
+
+        String detail = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(detail).contains("верси");
+        assertThat(detail).containsIgnoringCase("1");
     }
 
     @Test

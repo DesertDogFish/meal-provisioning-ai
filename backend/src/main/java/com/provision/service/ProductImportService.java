@@ -27,8 +27,10 @@ import java.util.Map;
  * k708: импорт номенклатуры файлом (CSV) + тот же файл как контракт автоматизации.
  *
  * <p>Формат — UTF-8 (BOM допускается), разделитель «;» (Excel по-русски), колонки
- * {@code name;category;unit;price;pieceWeightG;emis_code}. Разбор — общий
- * {@link CsvParser} (тем же читается импорт рецептов).</p>
+ * {@code name;category;unit;price;pieceWeightG;emis_code}. Первая ячейка шапки — маркер
+ * версии {@code #template-version:N} (сейчас N={@value #TEMPLATE_VERSION}); файл без маркера
+ * или с другой версией отвергается целиком. Разбор — общий {@link CsvParser} (тем же
+ * читается импорт рецептов, на него маркер не влияет).</p>
  *
  * <p>Идемпотентность: ключ — пара (нормализованное имя, единица) — тот же уникальный
  * индекс {@code uniq_product_identity}, что у ручного ввода. Повторный импорт того же
@@ -51,8 +53,12 @@ public class ProductImportService {
     public static final int MAX_ROWS = 5000;
 
     public static final String TEMPLATE_FILENAME = "products-import-template.csv";
+    /** Единственный источник истины для версии контракта: шапка шаблона и проверка импорта. */
+    public static final String TEMPLATE_VERSION = "1";
+    /** Маркер — первая ячейка шапки: отдельная строка сломала бы разбор разделителя. */
+    public static final String VERSION_MARKER = "#template-version:" + TEMPLATE_VERSION;
     static final List<String> TEMPLATE_HEADER =
-            List.of("name", "category", "unit", "price", "pieceWeightG", "emis_code");
+            List.of(VERSION_MARKER, "name", "category", "unit", "price", "pieceWeightG", "emis_code");
     static final List<List<String>> TEMPLATE_EXAMPLES = List.of(
             List.of("Крупа гречневая", "Крупы", "кг", "92", "", ""),
             List.of("Молоко 3,2%", "Молочное", "л", "89,90", "", ""),
@@ -93,15 +99,52 @@ public class ProductImportService {
         StringBuilder sb = new StringBuilder("\uFEFF");
         sb.append(String.join(";", TEMPLATE_HEADER)).append("\r\n");
         for (List<String> example : TEMPLATE_EXAMPLES) {
-            sb.append(String.join(";", example)).append("\r\n");
+            // Маркер первой ячейкой и в примерах: так все строки шаблона одной ширины,
+            // а индексы колонок совпадают с шапкой при импорте.
+            sb.append(VERSION_MARKER).append(';').append(String.join(";", example)).append("\r\n");
         }
         return sb.toString();
     }
 
     /**
+     * Версия шаблона — первая ячейка шапки. Без маркера или с чужим значением файл не
+     * является контрактом automation-а: падаем целиком, до построчной валидации, чтобы
+     * не применять строки чужого формата. Маркер читается только здесь, CsvParser не меняется.
+     */
+    private static void validateTemplateVersion(List<String> header) {
+        String first = trim(CsvParser.cell(header, 0));
+        String expected = "#template-version:" + TEMPLATE_VERSION;
+        if (first.isEmpty()) {
+            throw new ValidationException("VALIDATION_ERROR: в файле не указана версия шаблона — "
+                    + "ожидалась первая ячейка шапки «" + expected
+                    + "». Скачайте актуальный шаблон через GET /admin/products/import-template");
+        }
+        if (!first.startsWith("#template-version:")) {
+            throw new ValidationException("VALIDATION_ERROR: в файле не указана версия шаблона — "
+                    + "ожидалась первая ячейка шапки «" + expected + "», найдено «" + first
+                    + "». Скачайте актуальный шаблон через GET /admin/products/import-template");
+        }
+        String actual = first.substring("#template-version:".length()).trim();
+        if (!TEMPLATE_VERSION.equals(actual)) {
+            throw new ValidationException("VALIDATION_ERROR: версия шаблона не подходит — "
+                    + "ожидалась «" + expected + "» (версия " + TEMPLATE_VERSION
+                    + "), в файле «" + first + "» (версия " + actual
+                    + "). Скачайте актуальный шаблон через GET /admin/products/import-template");
+        }
+    }
+
+    /** Убрать ведущую ячейку-маркер, если она есть (в шапке и в строках шаблона). */
+    private static List<String> withoutVersionMarker(List<String> cells) {
+        if (!cells.isEmpty() && trim(cells.get(0)).startsWith("#template-version:")) {
+            return cells.subList(1, cells.size());
+        }
+        return cells;
+    }
+
+    /**
      * Импорт CSV-текста. Транзакция одна на файл; построчные ошибки валидации не
-     * прерывают импорт (валидные строки применяются). Файл целиком пустой или без
-     * обязательных колонок — 400.
+     * прерывают импорт (валидные строки применяются). Файл целиком пустой, без маркера
+     * версии или без обязательных колонок — 400.
      */
     @Transactional
     public ImportReport importCsv(String text) {
@@ -114,6 +157,11 @@ public class ProductImportService {
         }
 
         List<String> header = table.get(0);
+        validateTemplateVersion(header);
+        // Маркер в шапке — не колонка данных: убираем его, чтобы индексы колонок
+        // совпадали и с файлами без маркера в строках, и с примерами шаблона.
+        header = withoutVersionMarker(header);
+
         int iName = CsvParser.column(header, "name");
         int iUnit = CsvParser.column(header, "unit");
         int iCategory = CsvParser.column(header, "category");
@@ -135,7 +183,7 @@ public class ProductImportService {
         int dataRows = 0;
 
         for (int r = 1; r < table.size(); r++) {
-            List<String> raw = table.get(r);
+            List<String> raw = withoutVersionMarker(table.get(r));
             int line = r + 1;
             if (raw.stream().allMatch(c -> c == null || c.isBlank())) {
                 skipped++; // хвостовые пустые строки Excel — не ошибка

@@ -36,7 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("k708: импорт продуктов файлом")
 class ProductImportIntegrationTest {
 
-    private static final String HEADER = "name;category;unit;price;pieceWeightG;emis_code\n";
+    private static final String HEADER =
+            "#template-version:1;name;category;unit;price;pieceWeightG;emis_code\n";
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
