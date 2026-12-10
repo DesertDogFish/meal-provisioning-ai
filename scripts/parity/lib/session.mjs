@@ -150,6 +150,11 @@ const DOM_TRIP_SOURCES = `(() => {
  * 4) API `/trips` с токеном из `localStorage.accessToken`, затем legacy-IndexedDB.
  */
 export async function firstTripId(page) {
+  // Прибитый поход: PARITY_TRIP_ID или --trip у full-diff. Нужен, чтобы гейт сравнивал
+  // именно фикстуру, повторяющую данные макета, а не «первый поход списка» (это уже
+  // один раз стоило ложными красными на m-trip-menu).
+  const pinned = process.env.PARITY_TRIP_ID;
+  if (pinned && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(pinned)) return { id: pinned, via: 'pinned' };
   const fromDom = await page.evaluate(DOM_TRIP_SOURCES).catch(() => null);
   if (fromDom) {
     const id = tripIdFrom(fromDom.value);

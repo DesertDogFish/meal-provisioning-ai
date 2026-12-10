@@ -47,6 +47,8 @@ const opt = (name, def) => {
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : def;
 };
 const flag = (name) => args.includes('--' + name);
+const PIN_TRIP = opt('trip', process.env.PARITY_TRIP_ID || '');
+if (PIN_TRIP) process.env.PARITY_TRIP_ID = PIN_TRIP;
 if (flag('help') || args.includes('-h')) {
   console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('*/')[0]);
   process.exit(0);
@@ -129,6 +131,67 @@ async function openModal(page, side, which) {
   }
 }
 
+/* ---------------------------------------------------- данные для замера */
+
+/**
+ * k1687: часть ролей карты data-зависима (например `manual-*` — ручные позиции
+ * мобильного меню). Макет нарисован с позициями, а эталонный полигон 37 пуст,
+ * поэтому гейт сравнивал «форму с данными» и «форму без данных»
+ * (skills/design-parity.md §12) и вечно показывал 5 пропусков, хотя компонент
+ * их рисует. Экран со `seedManualItems: true` в карте готовит одну позицию дня
+ * через тот же API, что и UI, перед замером и удаляет её после: состояние данных
+ * совпадает с макетом, полигон остаётся в эталоне (никаких правок `--reset`).
+ */
+async function seedManualItem(page, tripId) {
+  return page.evaluate(async (trip) => {
+    const token = localStorage.getItem('accessToken');
+    const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) };
+    const get = async (path) => {
+      try {
+        const res = await fetch(path, { headers, signal: AbortSignal.timeout(10000) });
+        return res.ok ? await res.json() : null;
+      } catch { return null; }
+    };
+    const tripData = await get('/api/v1/trips/' + trip);
+    // Пишем только в полигон (AGENTS.md: походы владельца — только чтение).
+    if (!String(tripData?.name || '').startsWith('AGENT TEST')) {
+      return { error: 'поход не полигон («AGENT TEST …») — сид не создаю' };
+    }
+    const dayId = tripData?.days?.[0]?.id;
+    if (dayId == null) return { error: 'у похода нет дней' };
+    const recipes = await get('/api/v1/trips/' + trip + '/recipes');
+    const recipeId = Array.isArray(recipes) && recipes[0] ? recipes[0].id : null;
+    if (recipeId == null) return { error: 'у похода нет рецептов (нет продукта для позиции)' };
+    const recipe = await get('/api/v1/recipes/' + recipeId);
+    const ingredientId = recipe?.ingredients?.[0]?.ingredientId;
+    if (ingredientId == null) return { error: 'в рецепте нет продуктов' };
+    try {
+      const res = await fetch('/api/v1/trips/' + trip + '/manual-items', {
+        method: 'POST', headers,
+        body: JSON.stringify({ dayId, ingredientId, amount: 0.2 }),
+      });
+      if (!res.ok) return { error: 'POST manual-items → ' + res.status };
+      const body = await res.json().catch(() => null);
+      return body?.id != null ? { id: String(body.id) } : { error: 'ответ без id' };
+    } catch (e) { return { error: String(e && e.message || e) }; }
+  }, tripId);
+}
+
+async function dropManualItem(page, tripId, itemId) {
+  try {
+    await page.evaluate(async ({ trip, id }) => {
+      const token = localStorage.getItem('accessToken');
+      await fetch('/api/v1/trips/' + trip + '/manual-items/' + id, {
+        method: 'DELETE',
+        headers: token ? { Authorization: 'Bearer ' + token } : {},
+        signal: AbortSignal.timeout(10000),
+      });
+    }, { trip: tripId, id: itemId });
+  } catch (e) {
+    console.error('[seed] не удалось убрать ручную позицию ' + itemId + ': ' + (e && e.message || e));
+  }
+}
+
 if (screenSlug && !LEGACY_SCREENS[screenSlug] && !mapScreens[screenSlug]) {
   console.error(`Неизвестный экран: ${screenSlug}. Доступны: ${allScreens.join(', ')}`);
   process.exit(2);
@@ -168,6 +231,10 @@ async function runScreen(browser, slug, opts) {
   if (mode === 'map' && !roles.length) return { slug, status: 'no-map', exit: 2, mode, width, view, message: 'нет карты для экрана (используйте --mode text)' };
 
   const rewriteApi = opts.rewriteApi;
+  // k1687: подготовленные данные и страница приложения — нужны в finally.
+  let seededItemId = null;
+  let seededTripId = null;
+  let appPage = null;
   const ctx = await openContext(browser, width, rewriteApi);
   const mockPage = await ctx.newPage();
   try {
@@ -203,6 +270,7 @@ async function runScreen(browser, slug, opts) {
         const detail = page.error ? ` (${page.error})` : '';
         return { slug, status: 'no-data', exit: 2, mode, width, view, message: `вход не удался${detail}` };
       }
+      appPage = page;
     } else {
       page = await ctx.newPage();
     }
@@ -215,6 +283,13 @@ async function runScreen(browser, slug, opts) {
       const trip = await firstTripId(page);
       if (!trip.id) return { slug, status: 'no-data', exit: 2, mode, width, view, message: 'нет похода (ни в DOM /trips, ни в API)' };
       route = route.replace(':id', trip.id);
+      // k1687: данные готовим ДО перехода на экран — приложение читает
+      // manual-items при загрузке, после загрузки POST был бы не виден.
+      if (cfg.seedManualItems) {
+        const seeded = await seedManualItem(page, trip.id);
+        if (seeded.id) { seededItemId = seeded.id; seededTripId = trip.id; }
+        else console.error(`[seed] ${slug}: ручная позиция не создана — ${seeded.error}`);
+      }
     }
     await page.goto(APP + route + (route.includes('?') ? '&' : '?') + 'v=' + Date.now(), { waitUntil: 'networkidle' });
     await page.reload({ waitUntil: 'networkidle' });
@@ -300,6 +375,8 @@ async function runScreen(browser, slug, opts) {
       matched: pairs.filter(([, a]) => a).length, legacyRows: rows,
     };
   } finally {
+    // k1687: убираем подготовленную позицию — полигон возвращается к эталону.
+    if (seededItemId && appPage) await dropManualItem(appPage, seededTripId, seededItemId);
     await ctx.close();
   }
 }
