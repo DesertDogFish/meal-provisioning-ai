@@ -65,7 +65,7 @@ export function useTripPrintPage() {
   }>>([]);
   const [kpi, setKpi] = useState({
     totalPlanned: 0, totalActual: 0, perPerson: 0, perPersonMeal: 0,
-    personMeals: 0, realPeople: 1,
+    personMeals: 0, realPeople: 1, approx: true,
   });
   const [boughtCount, setBoughtCount] = useState(0);
   const [boughtKeys, setBoughtKeys] = useState<Set<string>>(new Set());

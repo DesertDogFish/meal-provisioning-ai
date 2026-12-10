@@ -152,6 +152,8 @@ export function handleTripsPart2(_srv: unknown, method: string, path: string, bo
       return {
         ...row,
         ingredientId: row.catalogId ?? row.ingredientId, // CONTRACT-P1: реальный id из каталога (обратная совместимость чисел — в catalogId)
+        // ключ оверрайдов этой строки (id фикстуры до подмены на каталожный)
+        sourceIngredientId: row.ingredientId,
         unitLabel: product ? UNIT_LABELS[product.unit] || product.unit : UNIT_LABELS[row.unit] || row.unit,
         packSize,
         roundToPacks,
@@ -167,9 +169,35 @@ export function handleTripsPart2(_srv: unknown, method: string, path: string, bo
       };
     });
 
-    // k862: семантика backend — позиция без каталоговой цены и без override
-    // оценивается по средней из 3 последних цен; точные поля не меняем.
-    const avgPriceOf = (ingredientId: string): number | null => {
+    // k862/k1644: семантика backend — позиция без каталоговой цены и без override
+    // оценивается средней ценой продукта. Приоритет (k1644 п.4): медиана ФАКТИЧЕСКИ
+    // введённых пользователем чеков по этому продукту во всех его походах, а если
+    // их нет — среднее 3 последних каталожных цен. Точные поля не меняем.
+    const enteredPricesOf = (ingredientId: string, overrideKey?: string): number[] => {
+      // ключ хранилища оверрайдов нормализован ('ing3'→'3') — см. CONTRACT-P1;
+      // строки сводки несут id фикстуры, поэтому смотрим оба ключа
+      const keys = new Set(
+        [String(ingredientId), String(overrideKey ?? '')].map(k => k.replace(/^ing/, '')).filter(Boolean),
+      );
+      const out: number[] = [];
+      for (const tid of Object.keys(priceOverrides)) {
+        for (const key of keys) {
+          const row = priceOverrides[tid]?.[key];
+          if (row && typeof row.actualPrice === 'number' && row.actualPrice > 0) out.push(row.actualPrice);
+        }
+      }
+      return out;
+    };
+    const medianOf = (values: number[]): number | null => {
+      if (values.length === 0) return null;
+      const sorted = [...values].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      const raw = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+      return Math.round(raw * 100) / 100;
+    };
+    const avgPriceOf = (ingredientId: string, overrideKey?: string): number | null => {
+      const median = medianOf(enteredPricesOf(ingredientId, overrideKey));
+      if (median != null) return median;
       const series = prices
         .filter(p => String(p.ingredientId) === String(ingredientId))
         .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))
@@ -178,9 +206,10 @@ export function handleTripsPart2(_srv: unknown, method: string, path: string, bo
       const sum = series.reduce((acc, p) => acc + p.pricePerUnit, 0);
       return Math.round((sum / series.length) * 100) / 100;
     };
-    const items = baseItems.map(item => {
+    const items = baseItems.map(({ sourceIngredientId, ...item }) => {
+      // sourceIngredientId — служебный ключ (оверрайды фикстур), в ответ не идёт
       const avgUnitPrice = (!item.hasPlannedPrice && !item.overridden)
-        ? avgPriceOf(item.ingredientId)
+        ? avgPriceOf(item.ingredientId, sourceIngredientId)
         : null;
       const estimated = avgUnitPrice != null;
       return {

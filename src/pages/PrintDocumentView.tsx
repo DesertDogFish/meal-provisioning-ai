@@ -13,6 +13,9 @@ type Vm = ReturnType<typeof useTripPrintPage>;
 export default function PrintDocumentView({ vm }: { vm: Vm }) {
   const { menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual, id, included, anyFact, allFact, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE } = vm;
   const trip = vm.trip!;
+  // k1644: чеков нет — деньги в документе примерные, печатаем с «≈»
+  // (числа не меняются, добавлен только признак).
+  const approxMoney = (v: number) => (kpi.approx ? '≈ ' : '') + formatRub(v);
   return (
     <div style={{ background: '#fff', minHeight: '100vh' }}>
       <div style={{ maxWidth: 820, margin: '0 auto', padding: '0 28px', fontFamily: 'Manrope, system-ui, sans-serif' }}>
@@ -215,12 +218,17 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
                 </tr>
               )}
               {!anyFact && !allFact && (
-                <tr><td>Итого (план)</td><td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{formatRub(kpi.totalPlanned)}</span></td></tr>
+                <tr><td>Итого (план)</td><td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{approxMoney(kpi.totalPlanned)}</span></td></tr>
               )}
-              <tr><td>На одного человека (<span className="keep-num">{realPeopleLabel}</span> чел.)</td><td style={{ textAlign: 'right', fontWeight: 800 }}><span className="keep-num">{formatRub(kpi.perPerson)}</span></td></tr>
-              <tr><td>На один приём пищи (<span className="keep-num">{kpi.personMeals}</span> <span className="keep-num">{mealsWord(kpi.personMeals)}</span> с людьми)</td><td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{formatRub(kpi.perPersonMeal)}</span></td></tr>
+              <tr><td>На одного человека (<span className="keep-num">{realPeopleLabel}</span> чел.)</td><td style={{ textAlign: 'right', fontWeight: 800 }}><span className="keep-num">{approxMoney(kpi.perPerson)}</span></td></tr>
+              <tr><td>На один приём пищи (<span className="keep-num">{kpi.personMeals}</span> <span className="keep-num">{mealsWord(kpi.personMeals)}</span> с людьми)</td><td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{approxMoney(kpi.perPersonMeal)}</span></td></tr>
             </tbody>
           </table>
+          {kpi.approx && (
+            <p className="print-muted" style={{ fontSize: 11.5, margin: '0 0 12px' }} data-testid="print-approx-hint">
+              Цены пока примерные — введите суммы чеков, и цифра станет точной.
+            </p>
+          )}
 
           <div style={{ fontSize: 13, fontWeight: 800, margin: '0 0 4px', color: '#435663' }}>По дням (если состав группы менялся)</div>
           <table>

@@ -3,6 +3,7 @@ package com.provision.service;
 import com.provision.dto.summary.DayShoppingResponse;
 import com.provision.dto.summary.ShoppingItemResponse;
 import com.provision.dto.summary.ShoppingListResponse;
+import com.provision.entity.Ingredient;
 import com.provision.entity.IngredientPrice;
 import com.provision.entity.Recipe;
 import com.provision.entity.Trip;
@@ -38,12 +39,37 @@ import java.util.Set;
  * qty_day × цена дня; итоги — целые рубли (roundToRub), позиции и цены за ед. — точные.
  */
 @Component
-@RequiredArgsConstructor
 public final class ShoppingListCalculator {
 
     private final IngredientPriceRepository priceRepository;
     private final PriceResolutionService priceResolutionService;
     private final TripIngredientEditService tripIngredientEditService;
+    /**
+     * k1644 п.4: фактически введённые цены по продуктам (чеки прошлых походов) —
+     * основа «средней цены продукта» для оценки позиций без каталожной цены.
+     */
+    private final com.provision.repository.TripPriceOverrideRepository overrideRepository;
+
+    /**
+     * Совместимость с прежними вызовами (unit-тесты калькулятора): без репозитория
+     * чеков оценка идёт только по каталожной истории — ровно поведение k706.
+     */
+    ShoppingListCalculator(IngredientPriceRepository priceRepository,
+                           PriceResolutionService priceResolutionService,
+                           TripIngredientEditService tripIngredientEditService) {
+        this(priceRepository, priceResolutionService, tripIngredientEditService, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    ShoppingListCalculator(IngredientPriceRepository priceRepository,
+                           PriceResolutionService priceResolutionService,
+                           TripIngredientEditService tripIngredientEditService,
+                           com.provision.repository.TripPriceOverrideRepository overrideRepository) {
+        this.priceRepository = priceRepository;
+        this.priceResolutionService = priceResolutionService;
+        this.tripIngredientEditService = tripIngredientEditService;
+        this.overrideRepository = overrideRepository;
+    }
 
     /**
      * k706: сколько последних срезов цен усредняем для оценки позиции без цены.
@@ -183,10 +209,12 @@ public final class ShoppingListCalculator {
             }
         }
 
-        // k706: средняя цена по последним срезам — ТОЛЬКО для позиций без каталоговой
+        // k706/k1644: средняя цена по продукту — ТОЛЬКО для позиций без каталоговой
         // цены и без введённого факта (введённая цена всегда точнее средней).
+        // Приоритет: медиана фактически введённых пользователем чеков по этому продукту
+        // (п.4 задачи), а если их нет — среднее 3 последних каталожных срезов (k706).
         Map<Long, BigDecimal> avgUnitPrices = loadAverageUnitPrices(
-                aggregation.keySet(), overrides, plannedPricesByIngredient, batch);
+                aggregation, overrides, plannedPricesByIngredient, batch, trip);
 
         ShoppingListAssembler.OverallResult overall = ShoppingListAssembler.assembleOverall(
                 aggregation, perDayAggregation, overrides, plannedPricesByIngredient, overallPriceSeries,
@@ -258,22 +286,31 @@ public final class ShoppingListCalculator {
     }
 
     /**
-     * k706: средняя цена за единицу по последним {@value #AVG_PRICE_WINDOW} срезам
-     * {@code ingredient_prices}. Считается только для позиций БЕЗ каталоговой цены и
-     * БЕЗ введённого факта (override) — они точные. Нет истории — позиции нет в карте
-     * (оценивать нечем, сумма остаётся неполной, как раньше).
+     * Средняя цена за единицу для позиций БЕЗ каталоговой цены и БЕЗ введённого
+     * факта (override) — они точные. Нет оценки — позиции нет в карте (сумма
+     * остаётся неполной, как раньше).
+     *
+     * <p>Источники оценки (k1644 п.4, приоритет сверху вниз):</p>
+     * <ol>
+     *   <li>медиана фактически введённых пользователем цен по этому продукту во
+     *       всех его походах — «средняя цена продукта» постепенно корректирует
+     *       базовую цену;</li>
+     *   <li>среднее последних {@value #AVG_PRICE_WINDOW} срезов
+     *       {@code ingredient_prices} — прежнее поведение k706.</li>
+     * </ol>
      *
      * <p>Округление — до минорной единицы валюты (2 знака), как у цен в API.</p>
      */
-    private Map<Long, BigDecimal> loadAverageUnitPrices(Collection<Long> ingredientIds,
+    private Map<Long, BigDecimal> loadAverageUnitPrices(Map<Long, ShoppingAggregation> aggregation,
                                                         Map<Long, BigDecimal> overrides,
                                                         Map<Long, IngredientPrice> plannedPrices,
-                                                        BatchCalcData batch) {
-        if (ingredientIds == null || ingredientIds.isEmpty()) {
+                                                        BatchCalcData batch,
+                                                        Trip trip) {
+        if (aggregation == null || aggregation.isEmpty()) {
             return Map.of();
         }
         Set<Long> unpriced = new HashSet<>();
-        for (Long id : ingredientIds) {
+        for (Long id : aggregation.keySet()) {
             if (!plannedPrices.containsKey(id) && !overrides.containsKey(id)) {
                 unpriced.add(id);
             }
@@ -281,26 +318,75 @@ public final class ShoppingListCalculator {
         if (unpriced.isEmpty()) {
             return Map.of();
         }
+        Map<Long, List<BigDecimal>> enteredByProduct = loadUserEnteredPrices(unpriced, aggregation, trip);
         Map<Long, List<IngredientPrice>> seriesById = new HashMap<>();
         for (IngredientPrice price : loadPriceSeries(unpriced, batch)) {
             seriesById.computeIfAbsent(price.getIngredient().getId(), k -> new ArrayList<>())
                     .add(price);
         }
         Map<Long, BigDecimal> avgByIngredient = new HashMap<>();
-        for (Map.Entry<Long, List<IngredientPrice>> entry : seriesById.entrySet()) {
+        for (Long id : unpriced) {
+            BigDecimal median = PriceAverages.median(enteredByProduct.get(globalProductIdOf(aggregation.get(id))));
+            if (median != null) {
+                avgByIngredient.put(id, median);
+                continue;
+            }
+            List<IngredientPrice> series = seriesById.get(id);
+            if (series == null || series.isEmpty()) {
+                continue;
+            }
             // loadPriceSeries отдаёт DESC по effectiveFrom: первые N — самые свежие.
-            List<IngredientPrice> series = entry.getValue();
             int window = Math.min(AVG_PRICE_WINDOW, series.size());
             BigDecimal sum = BigDecimal.ZERO;
             for (int i = 0; i < window; i++) {
                 sum = sum.add(series.get(i).getPricePerUnit());
             }
-            if (window > 0) {
-                avgByIngredient.put(entry.getKey(),
-                        ShoppingRounding.divideMoney(sum, BigDecimal.valueOf(window)));
-            }
+            avgByIngredient.put(id, ShoppingRounding.divideMoney(sum, BigDecimal.valueOf(window)));
         }
         return avgByIngredient;
+    }
+
+    /**
+     * k1644 п.4: медианы фактически введённых цен по продуктам — из чеков
+     * пользователя во всех его походах. Ключ — id ГЛОБАЛЬНОГО продукта: чек
+     * пишется на trip-scoped копию, поэтому берём {@code snapshot_of}.
+     */
+    private Map<Long, List<BigDecimal>> loadUserEnteredPrices(Set<Long> unpricedIds,
+                                                              Map<Long, ShoppingAggregation> aggregation,
+                                                              Trip trip) {
+        if (trip == null || trip.getUser() == null || overrideRepository == null) {
+            return Map.of();
+        }
+        Set<Long> productIds = new HashSet<>();
+        for (Long id : unpricedIds) {
+            Long productId = globalProductIdOf(aggregation.get(id));
+            if (productId != null) {
+                productIds.add(productId);
+            }
+        }
+        if (productIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<BigDecimal>> out = new HashMap<>();
+        for (Object[] row : overrideRepository.findEnteredPricesForProducts(trip.getUser().getId(), productIds)) {
+            Number productId = (Number) row[0];
+            BigDecimal price = (BigDecimal) row[1];
+            if (productId == null || price == null || price.signum() <= 0) {
+                continue;
+            }
+            out.computeIfAbsent(productId.longValue(), k -> new ArrayList<>()).add(price);
+        }
+        return out;
+    }
+
+    /** id глобального продукта для позиции закупки (trip-scoped копия → {@code snapshot_of}). */
+    private static Long globalProductIdOf(ShoppingAggregation agg) {
+        if (agg == null || agg.ingredient() == null) {
+            return null;
+        }
+        return agg.ingredient().getSnapshotOf() != null
+                ? agg.ingredient().getSnapshotOf()
+                : agg.ingredient().getId();
     }
 
     /** Ценовой ряд на набор ингредиентов: из предзагрузки или из БД. */

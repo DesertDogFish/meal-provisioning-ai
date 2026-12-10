@@ -21,6 +21,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -73,12 +74,16 @@ class ShoppingEstimateIntegrationTest {
     }
 
     private long createTripWithMeal() throws Exception {
+        return createTripWithMeal("k706 поход");
+    }
+
+    private long createTripWithMeal(String name) throws Exception {
         long createdTripId;
         MvcResult tripResult = mockMvc.perform(post("/api/v1/trips")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(java.util.Map.of(
-                                "name", "k706 поход",
+                                "name", name,
                                 "startDate", "2026-06-01",
                                 "endDate", "2026-06-02",
                                 "defaultPeople", 2))))
@@ -197,8 +202,7 @@ class ShoppingEstimateIntegrationTest {
 
     @Test
     @DisplayName("по дням: estimated и estimatedTotal тоже приходят")
-    void byDaysCarriesEstimate() throws Exception {
-        for (Long id : copyIngredientIds) {
+    void byDaysCarriesEstimate() throws Exception {        for (Long id : copyIngredientIds) {
             insertPrice(id, "200.00", "2030-01-01");
         }
         MvcResult result = mockMvc.perform(get("/api/v1/trips/" + tripId + "/summary/shopping/by-days")
@@ -218,5 +222,80 @@ class ShoppingEstimateIntegrationTest {
                     .isGreaterThan(java.math.BigDecimal.ZERO);
         }
         assertThat(daysWithItems).as("дни с позициями закупки").isPositive();
+    }
+
+    // ===== k1644 п.4: средняя цена продукта из ВВЕДЁННЫХ пользователем чеков =====
+
+    private long globalProductIdOfCopy(long copyId) {
+        Long globalId = jdbc.queryForObject(
+                "SELECT snapshot_of FROM ingredients WHERE id = ?", Long.class, copyId);
+        assertThat(globalId).as("у trip-scoped копии есть snapshot_of").isNotNull();
+        return globalId;
+    }
+
+    /** Вводит чек («фактическую цену») в ДРУГОМ походе пользователя по тому же продукту. */
+    private void enterCheckInOtherTrip(long otherTripId, long globalProductId, String price) throws Exception {
+        Long copyId = jdbc.queryForObject(
+                "SELECT id FROM ingredients WHERE trip_id = ? AND snapshot_of = ?",
+                Long.class, otherTripId, globalProductId);
+        assertThat(copyId).as("копия продукта в походе %s", otherTripId).isNotNull();
+        mockMvc.perform(put("/api/v1/trips/" + otherTripId + "/price-overrides/" + copyId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of("actualPrice", price))))
+                .andExpect(status().isOk());
+    }
+
+    private JsonNode itemOf(JsonNode body, long ingredientId) {
+        for (JsonNode item : body.get("items")) {
+            if (item.get("ingredientId").asLong() == ingredientId) {
+                return item;
+            }
+        }
+        throw new AssertionError("в закупке нет позиции " + ingredientId);
+    }
+
+    @Test
+    @DisplayName("k1644: медиана введённых чеков важнее каталожной истории (400/500 → 450)")
+    void userEnteredMedianCorrectsBasePrice() throws Exception {
+        long copyId = copyIngredientIds.get(0);
+        long globalProductId = globalProductIdOfCopy(copyId);
+        long trip2 = createTripWithMeal("k1644 чеки 1");
+        long trip3 = createTripWithMeal("k1644 чеки 2");
+        enterCheckInOtherTrip(trip2, globalProductId, "400.00");
+        enterCheckInOtherTrip(trip3, globalProductId, "500.00");
+        // каталожная история есть — но она уступает фактически введённым чекам
+        insertPrice(copyId, "100.00", "2030-01-01");
+        insertPrice(copyId, "200.00", "2030-01-02");
+
+        JsonNode body = shopping();
+        JsonNode item = itemOf(body, copyId);
+        assertThat(item.get("avgUnitPrice").decimalValue()).isEqualByComparingTo("450.00");
+        assertThat(item.get("estimated").asBoolean()).isTrue();
+        assertThat(item.get("hasPlannedPrice").asBoolean()).isFalse();
+        // точные поля по-прежнему не подменяются
+        assertThat(body.get("totalPlannedCost").decimalValue()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("k1644: введённый чек ЭТОГО похода главнее медианы — позиция точная")
+    void ownCheckWinsOverMedian() throws Exception {
+        long copyId = copyIngredientIds.get(0);
+        long globalProductId = globalProductIdOfCopy(copyId);
+        long trip2 = createTripWithMeal("k1644 чеки 1");
+        enterCheckInOtherTrip(trip2, globalProductId, "400.00");
+        // чек в текущем походе: 700 ₽ за единицу → медиана не применяется вовсе
+        mockMvc.perform(put("/api/v1/trips/" + tripId + "/price-overrides/" + copyId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of("actualPrice", "700.00"))))
+                .andExpect(status().isOk());
+
+        JsonNode body = shopping();
+        JsonNode item = itemOf(body, copyId);
+        assertThat(item.get("estimated").asBoolean()).isFalse();
+        assertThat(item.get("avgUnitPrice").isNull()).isTrue();
+        assertThat(item.get("actualUnitPrice").decimalValue()).isEqualByComparingTo("700.00");
+        assertThat(item.get("actualCost").decimalValue()).isGreaterThan(java.math.BigDecimal.ZERO);
     }
 }

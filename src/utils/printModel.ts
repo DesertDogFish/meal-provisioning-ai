@@ -9,6 +9,7 @@
  * сумм невозможно по построению (критерий п.6).
  */
 import { buildCheckRows, checkTotals, dayPlanFacts } from '../components/ChecksModel';
+import { itogTotals } from '../components/mobile/itogModel';
 
 import type { TripView } from './tripDerived';
 
@@ -40,6 +41,12 @@ export interface PrintKpi {
   perPersonMeal: number;
   personMeals: number;
   realPeople: number;
+  /**
+   * k1644: ни одного введённого чека — суммы в документе примерные (печать
+   * ставит «≈» перед итогом и суммами на человека). Математику итогов не
+   * меняет: числа те же, добавлен только признак.
+   */
+  approx: boolean;
 }
 
 export interface PrintModel {
@@ -96,6 +103,8 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
     perPersonMeal: totalActual / Math.max(1, personMeals || 1),
     personMeals,
     realPeople: view.realPeople,
+    // k1644: та же функция, что на «② Состав»/«④ Чеки»/«⑤ Итог».
+    approx: itogTotals(view).approx,
   };
 
   return { menu: view.menuByDays, shopping, checklist: view.checklist, days, kpi };
