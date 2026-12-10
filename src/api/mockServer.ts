@@ -25,6 +25,9 @@ import { handleAuthImpl } from './mockAuth';
 import { handleUserProfile } from './mockUserProfile';
 import { handleProductImport } from './mockProductImport';
 import { handleRecipeDraftImport } from './mockRecipeImport';
+// k1645: персистентность mock-состояния (IndexedDB). Импорт статический, но сам
+// модуль живёт в mock-чанке: прод-сборка без VITE_ENABLE_MOCK его не тянет.
+import { scheduleMockPersist } from './mockPersistence';
 
 /** «Момент старта приложения» mock-сессии — паритет с MetaController.startedAt. */
 const MOCK_STARTED_AT = new Date().toISOString();
@@ -48,8 +51,22 @@ export const mockServer = {
   /**
    * `T` объявляет ожидание ВЫЗЫВАЮЩЕГО (клиент парсит ответ как JSON своей DTO),
    * mock его не проверяет — ответ зависит от маршрута (см. `mock*Impl`).
+   *
+   * k1645: единственная точка, через которую клиент трогает мок, поэтому именно
+   * здесь любая НЕ-GET мутация планирует сохранение в IndexedDB (`mockPersistence`).
+   * Так персист не расползается по 20 модулям маршрутов: новый роут получает
+   * сохранение бесплатно. GET не сохраняем — он ничего не меняет (ленивые снепшоты
+   * каталога восстанавливаются детерминированно).
    */
   handleRequest<T>(method: string, path: string, body?: unknown): T {
+    try {
+      return this.routeRequest<T>(method, path, body);
+    } finally {
+      if (String(method).toUpperCase() !== 'GET') scheduleMockPersist();
+    }
+  },
+  /** Маршрутизация мока (без персиста — см. `handleRequest`). */
+  routeRequest<T>(method: string, path: string, body?: unknown): T {
     // Отрезаем query string для матчинга маршрута
     const pathWithoutQuery = path.split('?')[0];
     

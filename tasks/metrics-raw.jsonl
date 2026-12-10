@@ -11,3 +11,36 @@
 {"kind":"stage","ts":"2026-12-10T16:34:30.000Z","agent":"coder-manual","name":"interactive","sec":90,"note":"backfill: 390 клики + скриншоты"}
 {"kind":"stage","ts":"2026-12-10T16:34:50.000Z","agent":"coder-manual","name":"report","sec":60,"note":"backfill: отчёт + файл задачи"}
 {"kind":"finish","ts":"2026-12-10T17:04:53.570Z","card":"k1693","role":"reviewer","agent":"reviewer-manual","start_lag_min":23.2,"work_min":0,"total_min":23.2,"stage_min":{},"outcome":"PASS"}
+{"kind":"start","ts":"2026-12-10T17:11:14.657Z","card":"k1694","role":"coder","agent":"coder-fixture","note":""}
+{"kind":"start","ts":"2026-12-10T17:11:30.210Z","card":"k1688","role":"coder","agent":"coder-fixture","note":""}
+{"kind":"stage","ts":"2026-12-10T17:11:54.599Z","agent":"coder-fixture","name":"bootstrap","sec":20,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:11:58.429Z","agent":"coder-fixture","name":"study","sec":10,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:19:48.791Z","agent":"coder-fixture","name":"study","sec":420,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:19:48.829Z","agent":"coder-fixture","name":"data","sec":240,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:26:21.477Z","agent":"coder-fixture","name":"implement","sec":420,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:26:21.517Z","agent":"coder-fixture","name":"tests","sec":180,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:26:21.554Z","agent":"coder-fixture","name":"gates","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:26:21.590Z","agent":"coder-fixture","name":"interactive","sec":120,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:26:21.663Z","agent":"coder-fixture","name":"report","sec":90,"note":""}
+{"kind":"finish","ts":"2026-12-10T17:27:23.443Z","card":"k1688","role":"coder","agent":"coder-fixture","start_lag_min":9.4,"work_min":6.5,"total_min":15.9,"stage_min":{"bootstrap":0.3,"study":7,"data":4,"implement":7,"tests":3,"gates":5,"interactive":2,"report":1.5},"outcome":"отчёт, блокер данных"}
+{"kind":"stage","ts":"2026-12-10T17:28:09.632Z","agent":"coder-fixture","name":"bootstrap","sec":30,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:36:52.849Z","agent":"coder-fixture","name":"study","sec":240,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:36:52.891Z","agent":"coder-fixture","name":"data","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:36:52.927Z","agent":"coder-fixture","name":"implement","sec":600,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:36:52.964Z","agent":"coder-fixture","name":"tests","sec":240,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:36:53.005Z","agent":"coder-fixture","name":"gates","sec":420,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:37:48.883Z","agent":"coder-fixture","name":"interactive","sec":120,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:37:48.922Z","agent":"coder-fixture","name":"report","sec":120,"note":""}
+{"kind":"start","ts":"2026-12-10T17:41:42.995Z","card":"k1645","role":"coder","agent":"coder-mock","note":"мок переживает reload"}
+{"kind":"start","ts":"2026-12-10T17:41:51.429Z","card":"k1645","role":"coder","agent":"coder-mock","note":""}
+{"kind":"stage","ts":"2026-12-10T17:41:55.123Z","agent":"coder-mock","name":"bootstrap","sec":90,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:45:07.647Z","agent":"coder-mock","name":"study","sec":900,"note":""}
+{"kind":"stage","ts":"2026-12-10T17:53:26.314Z","agent":"coder-mock","name":"implement","sec":780,"note":""}
+{"kind":"stage","ts":"2026-12-10T18:03:18.490Z","agent":"coder-mock","name":"tests","sec":480,"note":""}
+{"kind":"stage","ts":"2026-12-10T18:03:18.528Z","agent":"coder-mock","name":"interactive","sec":420,"note":""}
+{"kind":"stage","ts":"2026-12-10T18:07:06.474Z","agent":"coder-mock","name":"gates","sec":420,"note":""}
+{"kind":"stage","ts":"2026-12-10T18:07:06.515Z","agent":"coder-mock","name":"report","sec":300,"note":""}
+{"kind":"finish","ts":"2026-12-10T18:07:12.500Z","card":"k1645","role":"coder","agent":"coder-mock","start_lag_min":3.5,"work_min":21.9,"total_min":25.4,"stage_min":{"bootstrap":1.5,"study":15,"implement":13,"tests":8,"interactive":7,"gates":7,"report":5},"outcome":""}
+{"kind":"stage","ts":"2026-12-10T18:07:20.394Z","agent":"coder-mock","name":"data","sec":300,"note":""}
+{"kind":"finish","ts":"2026-12-10T18:07:20.518Z","card":"k1645","role":"coder","agent":"coder-mock","start_lag_min":3.5,"work_min":22,"total_min":25.5,"stage_min":{"bootstrap":1.5,"study":15,"implement":13,"tests":8,"interactive":7,"gates":7,"report":5,"data":5},"outcome":""}
+{"kind":"finish","ts":"2026-12-10T18:08:21.942Z","card":"k1645","role":"coder","agent":"coder-mock","start_lag_min":4.6,"work_min":21.9,"total_min":26.5,"stage_min":{"bootstrap":1.5,"study":15,"implement":13,"tests":8,"interactive":7,"gates":7,"report":5,"data":5},"outcome":"отчёт, в ревью"}

@@ -112,6 +112,11 @@ export class ApiClient {
         });
       }
       const { mockServer } = await import('./mockServer');
+      // k1645: состояние мока живёт в IndexedDB — гарантируем гидратацию ДО
+      // первого запроса (в норме она уже выполнена в main.tsx до первого рендера;
+      // здесь страховка на случай, если что-то спросит API раньше).
+      const { ensureMockHydrated } = await import('./mockPersistence');
+      await ensureMockHydrated();
       // BL-41: mock тоже умеет отдавать 409 CONCURRENT_MODIFICATION (инъекция
       // конфликта для e2e/контракта) — сигнал поднимается одинаково в обоих режимах.
       try {
@@ -199,6 +204,17 @@ export class ApiClient {
   async getBlob(path: string): Promise<Blob> {
     if (!this.modes.isResolved()) await this.modes.resolveMode(this.baseUrl);
     if (this.modes.getMode() === 'mock') {
+      // k1645 (изоляция): та же мёртвая ветка, что в request()/postFile(). Без неё
+      // rollup оставлял dynamic import mockServer живым и чанк мока попадал в
+      // прод-артефакт (архитектура: в проде чанка mock нет).
+      if (import.meta.env.PROD && import.meta.env.VITE_ENABLE_MOCK !== 'true') {
+        throw new ApiClientError({
+          status: 503,
+          title: 'Сервер недоступен',
+          detail: 'Демо-режим отключён в этой сборке, а бэкенд не отвечает. Повторите попытку позже.',
+          type: 'about:blank',
+        });
+      }
       const { mockServer } = await import('./mockServer');
       const data = mockServer.handleRequest<unknown>('GET', path);
       return new Blob([typeof data === 'string' ? data : JSON.stringify(data)], { type: 'text/csv;charset=utf-8' });

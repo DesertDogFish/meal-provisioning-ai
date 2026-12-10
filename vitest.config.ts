@@ -45,6 +45,11 @@ export default defineConfig({
         'src/api/problemDetailParser.ts',
         'src/api/mode.ts',
         'src/api/watchdog.ts',
+        // k1645: персистентность mock-состояния (IndexedDB) — зона изменения,
+        // каталог/рецепты/правки переживают reload. Тесты: mockStateSnapshot.test.ts,
+        // mockPersistence.test.ts (снимок, миграция v1→v2, гидратация, сброс).
+        'src/api/mockStateSnapshot.ts',
+        'src/api/mockPersistence.ts',
         
         // src/utils: математика/расчёты (errorHandler/errors/validation — legacy, вне гейта)
         'src/utils/calc.ts',

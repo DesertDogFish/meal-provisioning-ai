@@ -28,7 +28,7 @@ Provision — SPA + REST-бэкенд + PostgreSQL. Домен: каталог �
 | Режим | Источник данных | Когда |
 |---|---|---|
 | `real` | REST API бэкенда (`VITE_API_URL`, в Docker — same-origin через nginx `/api`) | продакшн-сборка, compose |
-| `mock` | `src/api/mockServer.ts` (фасад) + модули `mock*` (in-memory + localStorage) | офлайн-демо, component/e2e-тесты |
+| `mock` | `src/api/mockServer.ts` (фасад) + модули `mock*` (in-memory) + персист в IndexedDB (`mockPersistence.ts`) | офлайн-демо, component/e2e-тесты, база Android-приложения (WebView) |
 | `auto` | пинг `GET /api/v1/meta` (700 мс), фолбэк в mock + watchdog-возврат | дефолт dev-сборки |
 
 **Прод = только real** (ADR-1). Mock (демо-данные, бейдж `ApiModeBadge`, переключатель,
@@ -40,6 +40,29 @@ localStorage и `VITE_API_MODE=mock` игнорируются, `resolveMode` в�
 Приоритет (dev/демо): переключатель UI (localStorage `apiMode`) → `VITE_API_MODE` → auto.
 Формы ответов mock и real обязаны совпадать — это фиксируют contract-тесты
 (`npm run test:contract`, nightly parity).
+
+**Персистентность mock (k1645).** Мок — база Android-приложения (WebView), а не тестовый
+стенд, поэтому его состояние хранится целиком в IndexedDB и переживает перезапуск:
+каталог продуктов и рецептов, походы (дни/приёмы, утверждения меню и закупки, сумма чека),
+отметки «куплено», факт. количество, исключения, правки состава, ручные позиции, стагинг
+импорта, состояние интеграций, счётчики id.
+
+- Владельцы состояния — прежние модули `mockState/mockStaging/mockSync`; сериализация и
+  восстановление — `src/api/mockStateSnapshot.ts` (in place, живые ES-привязки не рвутся).
+- Хранилище — `src/api/mockPersistence.ts`, БД `ProvisionMockDB` (Dexie, схема v1: одна
+  строка-документ `state/main`). Две версии: **схема IndexedDB** (Dexie `.version()`) и
+  **формат документа** (`MOCK_STATE_SCHEMA_VERSION`, сейчас v2) с миграцией v1 → v2:
+  документ v1 хранил только пользовательские правки, каталог достраивается из демо-сида.
+- Гидратация — **до первого рендера** (`src/main.tsx` до `createRoot().render`), плюс
+  страховка в mock-ветке `ApiClient`; картинка «пусто → заполнилось» не показывается.
+- Запись — сразу после каждой НЕ-GET мутации (`mockServer.handleRequest`), коалесцированно
+  (одна запись за раз), поэтому «отметил → сразу перезапустил» не теряет клик.
+- Сброс к демо — `await window.__pvMockReset()` (консоль WebView / отладка): удаляет документ,
+  возвращает сид и чистит клиентские кэши пользовательских данных (Dexie `ProvisionDB`:
+  «взято», факт, очередь синка, состав; localStorage-буферы), затем перезагружает страницу.
+- `syncRunning` намеренно не персистится (застрявший «идёт синхронизация» хуже потери лога).
+- Изоляция не изменилась: `mockPersistence` и `mockStateSnapshot` живут в mock-чанке и
+  импортируются только динамически под статической проверкой `import.meta.env.PROD`.
 
 ### Слои данных
 
@@ -1100,19 +1123,28 @@ frontend (nginx: SPA + прокси `/api`). Прод-сценарий: `SPRING_
     Альтернатива «хранить внешнюю ссылку» отвергнута: источник может исчезнуть или подменить
     картинку. Остаточный риск DNS-rebinding между проверкой IP и соединением признаём и не
     усложняем ручной контур; редиректы не выполняются вовсе.
-18. **Границы слоёв бэкенда — исполняемые правила ArchUnit (10.12.2026).** Шесть правил:
-    controller не зависит от repository; controller → service → repository; `@Transactional`
-    только в service; entity не возвращается из controller; service не зависит от controller;
-    `integration` не импортирует controller. Источник правды — тест
-    `backend/src/test/java/com/provision/ArchitectureBoundariesTest.java` (ArchUnit 1.5.1,
-    версия — в `backend/pom.xml`, задача `tasks/architecture-boundaries.md`). **Backend-baseline
-    = 0 (10.12.2026, шаг 4):** оба прежних исключения (`MediaController` → `MediaAssetRepository`
-    и `EmisController.prices` → `List<EmisPrice>`) удалены вместе с кодом — чтение медиа вынесено
-    в `MediaAssetService` (возвращает mime/sha256/bytes, контроллер собирает
+18. **Границы слоёв бэкенда — исполняемые правила ArchUnit (10.12.2026).** Шесть жёстких
+    правил: controller не зависит от repository; controller → service → repository;
+    `@Transactional` только в service; entity не возвращается из controller; service не зависит
+    от controller; repository не зависит от service/controller; `integration` не импортирует
+    controller. Плюс шесть «замороженных» правил о новом коде (`FreezingArchRule`): запрет
+    field injection, публичные методы сервисов ≤ 5 параметров, entity только в `..entity..`,
+    Spring Data repository только в `..repository..`, controller не трогает
+    `EntityManager`/`JdbcTemplate`, отсутствие циклов внутри `service.*`. Источник правды — тест
+    `backend/src/test/java/com/provision/ArchitectureBoundariesTest.java` (12 правил, ArchUnit
+    1.5.1, версия — в `backend/pom.xml`, задача `tasks/architecture-boundaries.md`). **Backend-
+    baseline = 0 (10.12.2026, шаг 4):** оба прежних исключения (`MediaController` →
+    `MediaAssetRepository` и `EmisController.prices` → `List<EmisPrice>`) удалены вместе с кодом —
+    чтение медиа вынесено в `MediaAssetService` (возвращает mime/sha256/bytes, контроллер собирает
     `ResponseEntity<byte[]>`), цены ЕМИСС отдаются `EmisPriceDto` с прежним JSON-полем
     `effectiveFrom`. Новые исключения не добавляются; `allowEmptyShould` не используется.
-    Границы фронта (eslint-plugin-boundaries) — отдельный шаг в рамке переделки
-    фронта владельцем; в CI это пока не подключено.
+    **Замороженный долг** — `backend/src/test/resources/archunit_store` (коммитится): сейчас это
+    методы сервисов с 6–10 параметрами. Baseline только уменьшается; refreeze
+    (`-Darchunit.freeze.refreeze=true`) — осознанное решение с ревью, виден в диффе store.
+    Границы фронта: `any`, `max-lines` 500, `max-params` 5 и `import-x/no-cycle` — error, старый
+    долг в `eslint-suppressions.json` (чистится `--prune-suppressions`, только уменьшается);
+    `eslint-plugin-boundaries` по путям — отдельный шаг после стабилизации структуры фронта.
+    Оба гейта в CI блокирующие (`ci.yml`: `npm run lint`, `mvn test`).
 
 ## Известные ограничения
 

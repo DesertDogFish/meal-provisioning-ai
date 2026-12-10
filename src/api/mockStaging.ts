@@ -88,6 +88,35 @@ export function resetStagingSeed(): void {
   stagingRecipes = seedStaging();
 }
 
+/** k1645: эталон сида стагинга (для reset и миграции документа). */
+export function seedStagingState(): MockStagingState {
+  return { nextId: 4, recipes: seedStaging() };
+}
+
+/** k1645: снимок стагинга импорта для персистентного слоя мока. */
+export interface MockStagingState {
+  nextId: number;
+  recipes: MockStagingRecipe[];
+}
+
+export function snapshotStagingState(): MockStagingState {
+  return { nextId: nextStagingId, recipes: stagingRecipes.map(r => ({ ...r })) };
+}
+
+/**
+ * k1645: восстановление стагинга после reload. `null`/невалидный вход — сид
+ * (старое состояние не перетираем мусором).
+ */
+export function restoreStagingState(state: MockStagingState | null | undefined): void {
+  if (!state || !Array.isArray(state.recipes)) return;
+  const recipes = state.recipes.filter(r => r && typeof r === 'object' && r.id != null);
+  if (!recipes.length && state.recipes.length) return; // повреждённый вход — оставляем сид
+  stagingRecipes = recipes.map(r => ({ ...r }));
+  const maxId = recipes.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
+  const saved = Number(state.nextId);
+  nextStagingId = Math.max(maxId + 1, Number.isFinite(saved) ? saved : 0, 1);
+}
+
 export function tryStagingRoutes<T>(
   method: string,
   pathWithoutQuery: string,

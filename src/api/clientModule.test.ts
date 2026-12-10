@@ -23,6 +23,7 @@ import {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe('ApiClient — mock-ветки (R5-покрытие после декомпозиции)', () => {
@@ -42,6 +43,26 @@ describe('ApiClient — mock-ветки (R5-покрытие после деко
     const empty = new File([], 'empty.xml');
     await expect(api.postFile('/admin/integrations/ROSSTAT/upload', empty))
       .rejects.toMatchObject({ status: 400, message: 'EMPTY_FILE' });
+  });
+
+  /**
+   * k1645: getBlob получил прод-защиту (мёртвая ветка PROD), иначе чанк mockServer
+   * оставался живым в прод-артефакте. Проверяем оба пути: mock отдаёт файл,
+   * прод-сборка без VITE_ENABLE_MOCK — человеческий 503 вместо демо-данных.
+   */
+  it('getBlob: mock-режим отдаёт CSV-шаблон импорта', async () => {
+    api.setMode('mock');
+    const blob = await api.getBlob('/admin/products/import-template');
+    expect(blob.type).toContain('csv');
+    expect((await blob.text()).length).toBeGreaterThan(0);
+  });
+
+  it('getBlob: прод-сборка без VITE_ENABLE_MOCK → 503, а не демо-данные', async () => {
+    api.setMode('mock');
+    vi.stubEnv('PROD', true);
+    vi.stubEnv('VITE_ENABLE_MOCK', 'false');
+    await expect(api.getBlob('/admin/products/import-template'))
+      .rejects.toMatchObject({ name: 'ApiClientError', error: { status: 503, title: 'Сервер недоступен' } });
   });
 });
 

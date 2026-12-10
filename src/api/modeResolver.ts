@@ -50,6 +50,20 @@ export function mockModeAllowed(): boolean {
   return env.VITE_ENABLE_MOCK === 'true' || env.VITE_ENABLE_MOCK === true;
 }
 
+/**
+ * k1645: сохранённое пользователем предпочтение режима (localStorage), без резолва
+ * и без пинга. Нужно точке старта: гидратировать mock-состояние незачем, если режим
+ * явно `real` (и в прод-сборке демо-слой вообще не должен загружаться).
+ */
+export function storedModePreference(): ApiMode | null {
+  try {
+    const value = localStorage.getItem(LS_MODE_KEY);
+    return value === 'mock' || value === 'real' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export class ModeResolver {
   private mode: ApiMode = 'mock';
   private modeResolved = false;

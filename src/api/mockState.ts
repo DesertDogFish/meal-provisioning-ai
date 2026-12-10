@@ -9,16 +9,24 @@ import type { Ingredient, Recipe, Trip, ProductCategory, IngredientPrice } from 
 import { costOf } from '../utils/calculations';
 
 // In-memory хранилище
-export const products: Ingredient[] = [...mockIngredients];
+/**
+ * k1645: стартовое состояние — ГЛУБОКАЯ копия демо-сида, а не ссылки на объекты
+ * `data/mockData`. Маршруты мока правят походы/продукты на месте, и при общем
+ * объекте правка уезжала бы в сам сид: после reload «эталон» уже содержал бы
+ * пользовательские данные, а сброс к демо ничего не сбрасывал.
+ */
+const cloneSeed = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-export const categories: ProductCategory[] = [...mockProductCategories];
+export const products: Ingredient[] = cloneSeed(mockIngredients);
 
-export const recipes: Recipe[] = [...mockRecipes];
+export const categories: ProductCategory[] = cloneSeed(mockProductCategories);
 
-export const trips: Trip[] = [...mockTrips];
+export const recipes: Recipe[] = cloneSeed(mockRecipes);
+
+export const trips: Trip[] = cloneSeed(mockTrips);
 
 // CONTRACT-P1 (PLAN.md Backlog п.1): цены как in-memory хранилище для DUPLICATE_PRICE_DATE
-export const prices: IngredientPrice[] = [...mockPrices];
+export const prices: IngredientPrice[] = cloneSeed(mockPrices);
 
 // Price overrides хранилище (tripId -> ingredientId -> override)
 export const priceOverrides: Record<string, Record<string, { actualPrice: number; comment?: string }>> = {};
@@ -254,7 +262,12 @@ export interface MockUser {
   createdAt: string;
 }
 
-export const users: MockUser[] = [
+/**
+ * Демо-пользователи (эталон сида). Отдельная константа — k1645: миграция
+ * персистентного состояния (v1 → v2) собирает скелет документа из ЭТАЛОНА, а не из
+ * живых массивов (к моменту миграции они могут быть уже изменены).
+ */
+export const SEED_USERS: MockUser[] = [
   {
     id: '1',
     email: 'admin@provision.app',
@@ -274,6 +287,9 @@ export const users: MockUser[] = [
     createdAt: '2024-01-15'
   }
 ];
+
+/** Живые пользователи мока: сид + зарегистрированные в демо-сессии. */
+export const users: MockUser[] = SEED_USERS.map(u => ({ ...u }));
 
 // Утилиты
 export const normalize = (s: string) => s.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
@@ -319,6 +335,36 @@ export function nextRemovedSeq(): number {
 export function nextManualSeq(): number {
   manualSeq += 1;
   return manualSeq;
+}
+
+/** Счётчики id правок состава (k1645: персистятся вместе с самими правками). */
+export interface MockSequences {
+  substitution: number;
+  removed: number;
+  manual: number;
+}
+
+/** Текущие счётчики — для снимка персистентного состояния. */
+export function snapshotMockSequences(): MockSequences {
+  return { substitution: substitutionSeq, removed: removedSeq, manual: manualSeq };
+}
+
+/**
+ * Восстановление счётчиков после reload.
+ *
+ * Берём максимум из сохранённого и уже текущего значения: счётчик только растёт.
+ * Вызывающий (mockStateSnapshot) поднимает значения до максимального id в
+ * восстановленных строках (`sub-N`, `rmv-N`, `mi-N`) — иначе новый id после reload
+ * совпал бы с существующим, и правки «склеились» бы.
+ */
+export function restoreMockSequences(seq: Partial<MockSequences> | null | undefined): void {
+  const take = (current: number, next: unknown): number => {
+    const n = Number(next);
+    return Number.isFinite(n) && n > current ? Math.floor(n) : current;
+  };
+  substitutionSeq = take(substitutionSeq, seq?.substitution);
+  removedSeq = take(removedSeq, seq?.removed);
+  manualSeq = take(manualSeq, seq?.manual);
 }
 
 /**

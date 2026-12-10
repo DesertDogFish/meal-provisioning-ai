@@ -35,8 +35,58 @@ const integrationSyncLogs: Array<{
 
   // CONTRACT-P1 (PLAN.md Backlog п.1): синхронизация интеграций — SYNC_ALREADY_RUNNING
 
-export function handleIntegrationsImpl(method: string, pathWithoutQuery: string): any {
-  if (pathWithoutQuery.endsWith('/sync') && method === 'POST') {
+/**
+ * k1645: снимок состояния интеграций для персистентного слоя мока.
+ *
+ * `syncRunning` намеренно НЕ сохраняется: застрявший после reload признак
+ * «синхронизация идёт» блокировал бы действия (409 SYNC_ALREADY_RUNNING) — лог
+ * важнее, флаг нет.
+ */
+export interface MockSyncState {
+  integration: typeof integrationState;
+  logs: Array<(typeof integrationSyncLogs)[number]>;
+}
+
+/** Эталон состояния интеграций (сброс мока к демо — k1645). */
+export function seedMockSyncState(): MockSyncState {
+  return {
+    integration: {
+      id: 1,
+      provider: 'ROSSTAT',
+      status: 'CONNECTED',
+      baseUrl: 'https://www.fedstat.ru',
+      lastConnectedAt: new Date().toISOString(),
+      lastSyncAt: null,
+      errorMessage: 'Connected successfully',
+    },
+    logs: [],
+  };
+}
+
+export function snapshotMockSyncState(): MockSyncState {  return {
+    integration: { ...integrationState },
+    logs: integrationSyncLogs.map(l => ({ ...l })),
+  };
+}
+
+export function restoreMockSyncState(state: MockSyncState | null | undefined): void {
+  syncRunning = false; // незавершённая синхронизация после reload не «продолжается»
+  if (!state || typeof state !== 'object') return;
+  if (state.integration && typeof state.integration === 'object') {
+    integrationState = {
+      ...integrationState,
+      ...state.integration,
+      provider: state.integration.provider || integrationState.provider,
+    };
+  }
+  if (Array.isArray(state.logs)) {
+    const logs = state.logs.filter(l => l && typeof l === 'object' && l.id != null);
+    integrationSyncLogs.length = 0;
+    integrationSyncLogs.push(...logs.map(l => ({ ...l })));
+  }
+}
+
+export function handleIntegrationsImpl(method: string, pathWithoutQuery: string): any {  if (pathWithoutQuery.endsWith('/sync') && method === 'POST') {
     if (syncRunning) {
       throw {
         status: 409,
