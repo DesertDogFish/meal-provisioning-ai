@@ -48,6 +48,8 @@ const opt = (name, def) => {
 };
 const flag = (name) => args.includes('--' + name);
 const PIN_TRIP = opt('trip', process.env.PARITY_TRIP_ID || '');
+const PIN_NAME = opt('trip-name', process.env.PARITY_TRIP_NAME || 'AGENT TEST');
+if (PIN_NAME && !PIN_TRIP) process.env.PARITY_TRIP_NAME = PIN_NAME;
 if (PIN_TRIP) process.env.PARITY_TRIP_ID = PIN_TRIP;
 if (flag('help') || args.includes('-h')) {
   console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('*/')[0]);
@@ -157,6 +159,15 @@ async function seedManualItem(page, tripId) {
     if (!String(tripData?.name || '').startsWith('AGENT TEST')) {
       return { error: 'поход не полигон («AGENT TEST …») — сид не создаю' };
     }
+    // чистим остатки прошлых прогонов: иначе позиции копятся (наблюдались id 32, 35)
+    const existing = (await get('/api/v1/trips/' + trip + '/manual-items')) || [];
+    for (const item of Array.isArray(existing) ? existing : []) {
+      await fetch('/api/v1/trips/' + trip + '/manual-items/' + item.id, {
+        method: 'DELETE',
+        headers,
+        signal: AbortSignal.timeout(10000),
+      }).catch(() => {});
+    }
     const dayId = tripData?.days?.[0]?.id;
     if (dayId == null) return { error: 'у похода нет дней' };
     const recipes = await get('/api/v1/trips/' + trip + '/recipes');
@@ -177,18 +188,56 @@ async function seedManualItem(page, tripId) {
   }, tripId);
 }
 
-async function dropManualItem(page, tripId, itemId) {
+
+/**
+ * Страховочная уборка сида из Node, а не из браузера: в браузере у mock-страницы
+ * другой origin и токен может отсутствовать, из-за чего DELETE молча не проходил
+ * и позиции копились (наблюдались id 32, 35, 86). Логин — те же PARITY_EMAIL/PASSWORD,
+ * что у гейта; удаляются только ручные позиции указанного похода.
+ */
+async function dropManualItemsNode(tripId) {
   try {
-    await page.evaluate(async ({ trip, id }) => {
-      const token = localStorage.getItem('accessToken');
-      await fetch('/api/v1/trips/' + trip + '/manual-items/' + id, {
-        method: 'DELETE',
-        headers: token ? { Authorization: 'Bearer ' + token } : {},
-        signal: AbortSignal.timeout(10000),
-      });
-    }, { trip: tripId, id: itemId });
+    const api = process.env.PARITY_API || 'http://localhost:8080/api/v1';
+    const login = await fetch(api + '/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: process.env.PARITY_EMAIL || 'review@provision.app',
+        password: process.env.PARITY_PASSWORD || 'review12345',
+      }),
+    });
+    if (!login.ok) return;
+    const token = (await login.json());
+    const auth = { Authorization: 'Bearer ' + (token.accessToken || token.token) };
+    const list = await (await fetch(api + '/trips/' + tripId + '/manual-items', { headers: auth })).json();
+    for (const item of Array.isArray(list) ? list : []) {
+      const del = await fetch(api + '/trips/' + tripId + '/manual-items/' + item.id, { method: 'DELETE', headers: auth });
+      if (del.status >= 400 && del.status !== 404) {
+        console.error('[seed] node-уборка ' + item.id + ' → ' + del.status);
+      }
+    }
   } catch (e) {
-    console.error('[seed] не удалось убрать ручную позицию ' + itemId + ': ' + (e && e.message || e));
+    console.error('[seed] node-уборка не удалась: ' + (e && e.message || e));
+  }
+}
+
+async function dropManualItem(page, tripId, itemId) {
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const status = await page.evaluate(async ({ trip, id }) => {
+        const token = localStorage.getItem('accessToken');
+        const res = await fetch('/api/v1/trips/' + trip + '/manual-items/' + id, {
+          method: 'DELETE',
+          headers: token ? { Authorization: 'Bearer ' + token } : {},
+          signal: AbortSignal.timeout(10000),
+        });
+        return res.status;
+      }, { trip: tripId, id: itemId });
+      if (status === 204 || status === 200 || status === 404) return;
+      console.error('[seed] DELETE manual-items ' + itemId + ' → ' + status + ' (попытка ' + attempt + ')');
+    } catch (e) {
+      console.error('[seed] не удалось убрать ручную позицию ' + itemId + ': ' + (e && e.message || e));
+    }
   }
 }
 
@@ -377,6 +426,7 @@ async function runScreen(browser, slug, opts) {
   } finally {
     // k1687: убираем подготовленную позицию — полигон возвращается к эталону.
     if (seededItemId && appPage) await dropManualItem(appPage, seededTripId, seededItemId);
+    if (seededTripId) await dropManualItemsNode(seededTripId);
     await ctx.close();
   }
 }

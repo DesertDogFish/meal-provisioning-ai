@@ -153,6 +153,30 @@ export async function firstTripId(page) {
   // Прибитый поход: PARITY_TRIP_ID или --trip у full-diff. Нужен, чтобы гейт сравнивал
   // именно фикстуру, повторяющую данные макета, а не «первый поход списка» (это уже
   // один раз стоило ложными красными на m-trip-menu).
+  // Поход по имени: стабильная цель для экранов с данными (полигон, фикстура).
+  // Без этого «первый поход списка» иногда оказывается чужим — было 2 нестабильных
+  // прогона из 20 и утечка сида в данные.
+  const wanted = process.env.PARITY_TRIP_NAME;
+  if (wanted) {
+    const byName = await page
+      .evaluate(async (needle) => {
+        const token = localStorage.getItem('accessToken');
+        try {
+          const res = await fetch('/api/v1/trips', {
+            headers: token ? { Authorization: 'Bearer ' + token } : {},
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!res.ok) return null;
+          const list = await res.json();
+          const hit = (Array.isArray(list) ? list : []).find((t) => String(t.name || '').startsWith(needle));
+          return hit ? String(hit.id) : null;
+        } catch {
+          return null;
+        }
+      }, wanted)
+      .catch(() => null);
+    if (byName) return { id: byName, via: 'name' };
+  }
   const pinned = process.env.PARITY_TRIP_ID;
   if (pinned && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(pinned)) return { id: pinned, via: 'pinned' };
   const fromDom = await page.evaluate(DOM_TRIP_SOURCES).catch(() => null);

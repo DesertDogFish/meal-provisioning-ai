@@ -44,6 +44,7 @@ async function main() {
   const overrides = await (await fetch(`${API}/trips/${TRIP}/price-overrides`, { headers: H })).json();
   const bought = await (await fetch(`${API}/trips/${TRIP}/checklist-bought`, { headers: H })).json();
   const exclusions = await (await fetch(`${API}/trips/${TRIP}/shopping-exclusions`, { headers: H })).json();
+  const manualItems = await (await fetch(`${API}/trips/${TRIP}/manual-items`, { headers: H })).json();
   const trip = (await (await fetch(`${API}/trips`, { headers: H })).json()).find((x) => String(x.id) === TRIP);
 
   state.before = {
@@ -69,7 +70,13 @@ async function main() {
       body: JSON.stringify({ items: [] }),
     });
     state.boughtClear = b.status;
-    // 4) исключения — полная замена набора
+    // 4) ручные позиции (гейт может оставить сид, если прогон упал)
+    const manualList = Array.isArray(manualItems) ? manualItems : [];
+    for (const item of manualList) {
+      await fetch(`${API}/trips/${TRIP}/manual-items/${item.id}`, { method: 'DELETE', headers: H });
+    }
+    state.manualItemsClear = manualList.length;
+    // 5) исключения — полная замена набора
     const e = await fetch(`${API}/trips/${TRIP}/shopping-exclusions`, {
       method: 'PUT',
       headers: H,
@@ -87,6 +94,7 @@ async function main() {
     overrides: overrides2.length,
     bought: bought2.length,
     exclusions: exclusions2.length,
+    manualItems: (await (await fetch(`${API}/trips/${TRIP}/manual-items`, { headers: H })).json()).length,
     checksGrandTotal: trip2?.checksGrandTotal ?? null,
     progress: trip2?.progress,
   };
