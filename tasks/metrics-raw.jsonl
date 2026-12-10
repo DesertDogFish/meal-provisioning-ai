@@ -99,3 +99,8 @@
 {"kind":"stage","ts":"2026-12-10T20:18:17.509Z","agent":"coder-replay","name":"tests","sec":300,"note":""}
 {"kind":"stage","ts":"2026-12-10T20:18:17.552Z","agent":"coder-replay","name":"gates","sec":420,"note":""}
 {"kind":"stage","ts":"2026-12-10T20:18:17.591Z","agent":"coder-replay","name":"report","sec":180,"note":""}
+{"kind":"start","ts":"2026-12-10T20:21:11.977Z","card":"k1650","role":"coder","agent":"coder-merge-bought","note":"реплей 4б: отметки и факт"}
+{"kind":"start","ts":"2026-12-10T20:28:20.276Z","card":"k1650","role":"coder","agent":"coder-bought2","note":"реплей 4б: отметки и факт (после рестарта)"}
+{"kind":"stage","ts":"2026-12-10T20:32:16.728Z","agent":"coder-bought2","name":"bootstrap","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:37:46.775Z","agent":"coder-bought3","name":"bootstrap","sec":60,"note":"backend status, tree check"}
+{"kind":"stage","ts":"2026-12-10T20:37:46.815Z","agent":"coder-bought3","name":"study","sec":600,"note":"task, canon, sync core, tripStaging, tests"}
