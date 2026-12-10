@@ -39,6 +39,32 @@
   ],
   "cards": [
     {
+      "id": "k1649",
+      "columnId": "c2",
+      "priority": "high",
+      "label": "New Feature",
+      "title": "Реплей офлайн-правок: этапы 0–2 из offline-replay-impl.md (правка побеждает по своим ключам)",
+      "note": "Задача: tasks/offline-replay-impl.md\n\nЦель: офлайн-правка побеждает по тем ключам, которые человек реально менял, и не откатывает чужие изменения в других ключах. Конфликт не становится диалогом — решение пишется в Журнал синхронизации.\n\nКарта файлов: src/offline/tripEditsOffline.ts (хранение правок), src/offline/tripEditStaging.ts (стейджинг), src/sync/SyncManager.ts (очередь, isConcurrentModification, refreshPending), src/sync/syncNotice.ts (уведомления), src/utils/checkUnits.ts (единицы), src/utils/checklist.ts (ingredientKeyOf), экран синхронизации — src/pages/*Sync* + tasks/offline-sync-ui.md.\n\nОграничения: полигон 37 только; походы 1/2 — чтение; бэкенд node scripts/backend.mjs; гейты node scripts/parity/full-diff.mjs --trip 50 для экранов с данными; не коммитить.",
+      "createdAt": "2026-12-10T19:55:02.699Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k1648",
+      "columnId": "c1",
+      "priority": "low",
+      "label": "bug",
+      "title": "Отметка «куплено» теряется при убийстве процесса в том же тике (оптимистичный UI)",
+      "note": "Задача: (нет файла, создать)\n\nНайдено ревью k1646 (10.12.2026): `setBought` в `src/utils/tripStaging.ts:239-251` делает `void enqueueBoughtPut(...)`, поэтому чекбокс в DOM обновляется раньше, чем стартует `api.put`. Если WebView-процесс убит в том же тике, отметка не попадает в IndexedDB: проба «клик → page.close() сразу» дала 0/1 (в DOM checked=1); при задержке 10/25/50/100/250 мс — 6/6 сохранено. Окно ≈0–10 мс.\n\nПочему не блокер: пользователь физически не успевает свайпнуть приложение за 10 мс; сама гарантия «ответ API пришёл → данные в IndexedDB» верна.\n\nКритерий, если берёмся: либо `enqueueBoughtPut` стартует синхронно в том же тике (не await, но dispatch), либо при `visibilitychange=hidden` сначала флаш очереди, либо тест «клик → close в том же тике» становится зелёным. Проверять в mock-режиме и на реальном бэкенде.",
+      "createdAt": "2026-12-10T19:54:52.392Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
       "id": "k1647",
       "columnId": "c4",
       "priority": "high",
@@ -66,7 +92,7 @@
     },
     {
       "id": "k1646",
-      "columnId": "c3",
+      "columnId": "c4",
       "priority": "high",
       "label": "bug",
       "title": "Персистентность мока: усилить запись и каталог (по ревью k1645)",
@@ -79,10 +105,16 @@
           "text": "ГОТОВО (ждёт узкое ревью). Сделано: (1) запись дожимается — mockServer.handleRequestAsync() = handleRequest + await flushMockPersist() для не-GET, mock-ветки ApiClient (request, postFile) ходят только через него, синхронный handleRequest оставлен для 20+ контракт-/unit-проб и getBlob, коалесирование не пострадало; (2) seedVersion в документе — MOCK_SEED_VERSION в mockStateSnapshot.ts, при row.seedVersion < версии каталог (products/categories/recipes/prices) пересобирается из сида через mergeCatalogWithSeed (сид выигрывает по своим id, строки вне сида — ручные продукты, trip-scoped снепшоты — сохраняются), походы/отметки/чеки/правки/пользователи из документа, документы до k1646 = версия 0 → один обновляющий проход; (3) /auth/me при неизвестном/битом/отсутствующем токене → 401 Unauthorized («Invalid or expired access token»), users[0]=admin больше нет; (4) доки: статический импорт mockPersistence, каталог мока = демо-сид (18 продуктов / 65 рецептов / 18 цен), «452 продукта» — реальный бэкенд. Проверки: npm test 1553/1553 (202 файла, +11 новых), typecheck:all PASS, eslint 0 проблем по 9 файлам, build PASS и в dist 0 упоминаний mockServer/mockPersistence/ProvisionMockDB/MOCK_SEED_VERSION, e2e mock-persistence 6/6 (3 новых), preflight чисто, m-trip-checks --trip 50 — 19/19 0/0/0, m-trip-menu — 21/21 0/0/0, полигон «эталон: ДА». Интерактив: 10 быстрых отметок → reload → 10/10 в индексе (bought:10); документ seedVersion:0 с устаревшим именем → reload → имя сидовое, ручная позиция ing-manual-e2e цела, отметки целы, документ перезаписан (seedVersion ≥ 1); mock-access-token-999 → /auth/me 401. Этапы: study 3.5, implement 2.9, tests 1.8, gates 1.6, interactive 1.3, data 0.7, report 1, bootstrap 1 — всего 9.9 мин.",
           "createdAt": "2026-12-10T19:43:23.777Z",
           "author": "lead"
+        },
+        {
+          "id": "cm1796932492392r",
+          "text": "ЗАКРЫТО (коммит 4ec313f7). РЕВЬЮ: PASS 3/3. (1) Запись дожимается: handleRequestAsync = handleRequest + await flushMockPersist для не-GET (isMutatingMethod: GET/HEAD не мутации), mock-ветки ApiClient request()/postFile() идут через него, getBlob — синхронный GET; других путей записи нет (единственный put — mockPersistence.ts:208, delete — :302 в __pvMockReset). Проба: api.put дождались → page.close() сразу → bought 1/1, schemaVersion 2, seedVersion 1, правка на месте. (2) Миграция не теряет пользовательское: документ seedVersion 0 + переименованный сидовый продукт + продукт вне сида + 17 отметок + чек 4321 + ручная позиция → после reload имя сидовое, products 19 (18 сид + ручной), bought 17, checksGrandTotal 4321, ручная позиция цела, все 4 пункта целы, документ перезаписан seedVersion 1. (3) 401 не ломает вход: неизвестный токен 401 (не admin), штатный вход 200 USER id2, регистрация 200 USER id3, после __pvMockReset повторяется. Тесты 1553/1553, typecheck:all 0, полигон «эталон: ДА». ОСТАТОК (P3, заведён отдельно): UI-путь отметки оптимистичен (setBought → void enqueueBoughtPut), клик + убийство процесса в том же тике теряет отметку в DOM-состоянии, окно ~0–10 мс, после 10 мс сохраняется. Этапы: study 3.5, implement 2.9, tests 1.8, gates 1.6, interactive 1.3, data 0.7, report 1, bootstrap 1 — 9.9 мин.",
+          "createdAt": "2026-12-10T19:54:52.392Z",
+          "author": "lead"
         }
       ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-10T19:54:52.392Z"
     },
     {
       "id": "k222",

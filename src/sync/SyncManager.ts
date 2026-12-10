@@ -15,10 +15,17 @@ import { errorStatus } from '../utils/apiError';
 import { networkMonitor } from './NetworkMonitor';
 import { syncQueue } from './SyncQueue';
 import { getSyncSettings, subscribeSyncSettings } from './syncSettings';
-import { compositionSyncRoute } from './compositionOffline';
 import { resolveSyncRoute } from './syncRoutes';
 import { isCompositionTripMark } from './syncCompositionMark';
 import { notifySyncDropped } from './syncNotice';
+import { replayComposition } from './replay';
+import { clearBaseIfDrained, compositionScope } from './syncBase';
+import {
+  appendJournal,
+  countStuckJournal,
+  dropDetail,
+  stuckDetail,
+} from './syncJournal';
 
 export { COMPOSITION_OFFLINE_MEAL, compositionOfflineEntityId } from './syncCompositionMark';
 export { isSyncableEntityType, resolveSyncRoute, syncPathFor } from './syncRoutes';
@@ -65,6 +72,22 @@ export interface SyncState {
    * а не про «данные на сервере прочитались»).
    */
   lastOutcome: SyncOutcome | null;
+  /**
+   * offline-replay-impl (шаг 3): данные для экрана «Синхронизация»
+   * (`tasks/offline-sync-ui.md`). Здесь — только то, что реально известно
+   * ядру: журнал, очередь и текущий прогон. Никаких «примерно».
+   */
+  /** сколько объектов «застряли» — по последнему решению в журнале */
+  stuckCount: number;
+  /** сколько элементов очереди ждут повторного входа (401/403) */
+  authWaiting: number;
+  /** элемент, который отправляется прямо сейчас (null — прогон не идёт) */
+  currentItemId: string | null;
+  /** размер прогона и сколько уже обработано */
+  runTotal: number;
+  runDone: number;
+  /** когда сработает следующий автосинк (null — таймер выключен) */
+  nextRunAt: number | null;
 }
 
 /**
@@ -117,6 +140,12 @@ export class SyncManager {
     lastFailed: 0,
     lastDropped: 0,
     lastOutcome: null,
+    stuckCount: 0,
+    authWaiting: 0,
+    currentItemId: null,
+    runTotal: 0,
+    runDone: 0,
+    nextRunAt: null,
   };
   private listeners = new Set<(s: SyncState) => void>();
 
@@ -144,10 +173,26 @@ export class SyncManager {
       // В счётчике «изменений» его не считаем, иначе одно действие показывалось
       // как два («4 изменения» при 3 правках после reload).
       const userEdits = items.filter((i) => i.entityType !== 'checklist');
-      this.patch({ pending: userEdits.length });
+      // «Застряло» и «ждёт входа» считаются здесь же: это ОДНО чтение
+      // очереди + журнала, и экран получает цифры без своих запросов.
+      const authWaiting = items.filter((i) => i.needsAuth).length;
+      this.patch({ pending: userEdits.length, authWaiting });
+      // Журнал читается НЕ блокируя подсчёт очереди: у Dexie своё открытие БД,
+      // и синк не должен ждать его, чтобы ответить «сколько ждёт».
+      void this.refreshJournalCounters();
       return userEdits.length;
     } catch {
       return this.state.pending;
+    }
+  }
+
+  /** Пересчитать «застряло» по журналу (асинхронно, не блокируя синк). */
+  private async refreshJournalCounters(): Promise<void> {
+    try {
+      const stuckCount = await countStuckJournal();
+      if (stuckCount !== this.state.stuckCount) this.patch({ stuckCount });
+    } catch {
+      /* журнал необязателен: прежнее значение остаётся */
     }
   }
 
@@ -186,6 +231,8 @@ export class SyncManager {
     try {
       const items = await syncQueue.getAll();
       total = items.length;
+      // Прогресс прогона виден экрану: сколько всего и сколько обработано.
+      this.patch({ runTotal: total, runDone: 0, currentItemId: null });
       /*
        * k388: досылка состава приёма.
        *
@@ -208,7 +255,8 @@ export class SyncManager {
        * состава — иначе UI откатился бы к серверному снимку, ещё не зная о правке.
        */
       const pendingMarks = new Map<string, string>(); // tripId -> id элемента
-      for (const item of items) {
+      for (const [position, item] of items.entries()) {
+        this.patch({ currentItemId: item.id, runDone: position });
         try {
           // Пометка похода распознаётся по entityId (`{tripId}/*`): payload у
           // неё служебный, и опираться на него в коде, который его же и пишет,
@@ -234,9 +282,34 @@ export class SyncManager {
           // Состав приёма: адрес — составной (`tripId/mealId`), владелец
           // адреса один — compositionOffline.compositionRoutePath.
           const { api } = await import('../api/client');
-          const route = item.entityType === 'composition'
-            ? compositionSyncRoute(item.entityId)
-            : resolveSyncRoute(item);
+          /*
+           * offline-replay-impl (шаг 4): состав уходит не «как есть», а через
+           * автосолв — GET свежего сервера + слияние по ключам + PUT с новым
+           * ключом идемпотентности. Конфликт версии лечится перечитыванием
+           * внутри реплея, а не диалогом «Данные изменились».
+           */
+          if (item.entityType === 'composition') {
+            const [replayTrip = '', ...replayRest] = item.entityId.split('/');
+            const replayScope = compositionScope(replayTrip, replayRest.join('/'));
+            const outcome = await replayComposition(item);
+            if (outcome.status === 'dropped') {
+              await syncQueue.remove(item.id);
+              dropped++;
+              notifySyncDropped(outcome.message);
+              await clearBaseIfDrained(replayScope);
+            } else if (outcome.status === 'stuck') {
+              // Элемент остаётся: база нужна следующей попытке.
+              await syncQueue.incrementRetry(item.id, outcome.message, outcome.needsAuth);
+            } else {
+              await syncQueue.remove(item.id);
+              sent++;
+              // База «до первой правки» больше не нужна: иначе следующее
+              // слияние примет старое серверное за «серверное сейчас».
+              await clearBaseIfDrained(replayScope);
+            }
+            continue;
+          }
+          const route = resolveSyncRoute(item);
           if (route == null) {
             // Тип/действие, для которого серверного ресурса нет: не гоняем 404
             // по кругу, а фиксируем причину и оставляем элемент для разбора.
@@ -273,6 +346,11 @@ export class SyncManager {
           // бросает на не-2xx, значит сюда попадаем лишь после 2xx.
           await syncQueue.remove(item.id);
           sent++;
+          await appendJournal('sent', {
+            entityType: item.entityType,
+            entityId: item.entityId,
+            detail: 'отправлено на сервер',
+          });
         } catch (err) {
           const status = errorStatus(err);
           if (item.entityType === 'composition') {
@@ -295,6 +373,11 @@ export class SyncManager {
             await syncQueue.remove(item.id);
             dropped++;
             notifySyncDropped(message);
+            await appendJournal('dropped', {
+              entityType: item.entityType,
+              entityId: item.entityId,
+              detail: message,
+            });
             continue;
           }
           if (isGoneError(status, item.action)) {
@@ -305,15 +388,28 @@ export class SyncManager {
             // Локальные данные похода при этом НЕ стираются — снимаем только задачу.
             await syncQueue.remove(item.id);
             if (item.action !== 'delete') dropped++;
+            await appendJournal(item.action === 'delete' ? 'sent' : 'dropped', {
+              entityType: item.entityType,
+              entityId: item.entityId,
+              detail: item.action === 'delete'
+                ? 'объект уже отсутствовал на сервере (404) — цель достигнута'
+                : dropDetail({ status }),
+            });
             continue;
           }
           // 401/403 и всё прочее: элемент НЕ теряется, причина — в lastError.
           // needsAuth помечает те, что ждут повторного входа/прав.
           await syncQueue.incrementRetry(item.id, describeFailure(status, err), isAuthError(status));
+          await appendJournal('stuck', {
+            entityType: item.entityType,
+            entityId: item.entityId,
+            detail: stuckDetail({ status, needsAuth: isAuthError(status) }),
+          });
         }
       }
       // Пометки похода снимаются последними — когда известно, что у похода не
       // осталось недосланных правок состава.
+      this.patch({ currentItemId: null, runDone: total });
       if (pendingMarks.size > 0) {
         const left = await syncQueue.getAll();
         for (const [tripId, markId] of pendingMarks) {
@@ -363,8 +459,12 @@ export class SyncManager {
       this.timer = null;
     }
     const { enabled, intervalMin } = getSyncSettings();
-    if (!enabled || intervalMin <= 0) return;
+    if (!enabled || intervalMin <= 0) {
+      this.patch({ nextRunAt: null });
+      return;
+    }
     this.timer = setInterval(() => { void this.syncAll(); }, intervalMin * 60 * 1000);
+    this.patch({ nextRunAt: Date.now() + intervalMin * 60 * 1000 });
   }
 
   /** Остановить автосинк (logout/тесты). */
@@ -374,6 +474,7 @@ export class SyncManager {
     this.unsubscribers.forEach((u) => u());
     this.unsubscribers = [];
     this.started = false;
+    this.patch({ nextRunAt: null });
   }
 }
 

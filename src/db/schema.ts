@@ -163,3 +163,37 @@ export const META_KEYS = {
   /** ISO-время последней успешной синхронизации каталога. */
   catalogSyncedAt: 'catalogSyncedAt',
 } as const;
+
+/**
+ * Задача offline-replay-impl, шаг 2 (Dexie v5): база слияния.
+ *
+ * Снимок состояния сервера ДО ПЕРВОЙ недосланной правки объекта — по нему
+ * автосолв отличает «я этот ключ трогал» от «менял кто-то другой»
+ * (`tasks/offline-sync-autosolve.md`, «Правило»). Ключ — scope:
+ * `composition:<tripId>/<mealId>`, `checklist:<tripId>`, `checklistActual:<tripId>`.
+ */
+export interface SyncBaseRow {
+  /** Адрес объекта, к которому относится база (см. комментарий выше). */
+  scope: string;
+  entityType: 'composition' | 'checklist' | 'checklistActual';
+  /** Данные сервера в формате ответа GET (состав / набор «взято» / карта факта). */
+  data: unknown;
+  capturedAt: number;
+}
+
+/**
+ * Задача offline-replay-impl, шаг 3 (Dexie v5): журнал решений автопересылки.
+ *
+ * Пишется на каждый автоматический вердикт (слито/отправлено/снято/застряло),
+ * чтобы конфликт не превращался в диалог: решение видно в журнале. Хранятся
+ * последние 50 записей (лимит — `syncJournal.ts`).
+ */
+export interface SyncJournalRow {
+  id: string;
+  at: number;
+  entityType: string;
+  entityId: string;
+  outcome: 'sent' | 'merged' | 'dropped' | 'stuck';
+  /** «слито: 2 ключа», «сервер удалил объект», «нет базы»… */
+  detail?: string;
+}

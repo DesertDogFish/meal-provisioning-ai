@@ -81,3 +81,21 @@
 {"kind":"stage","ts":"2026-12-10T19:42:59.414Z","agent":"coder-persist2","name":"report","sec":60,"note":"файл задачи + числа"}
 {"kind":"finish","ts":"2026-12-10T19:42:59.515Z","card":"k1646","role":"coder","agent":"coder-persist2","start_lag_min":3.3,"work_min":6.6,"total_min":9.9,"stage_min":{"bootstrap":1,"study":3.5,"implement":2.9,"tests":1.8,"gates":1.6,"data":0.7,"interactive":1.3,"report":1},"outcome":"отчёт, в ревью"}
 {"kind":"finish","ts":"2026-12-10T19:43:23.700Z","card":"k1646","role":"coder","agent":"coder-persist2","start_lag_min":3.3,"work_min":7,"total_min":10.3,"stage_min":{"bootstrap":1,"study":3.5,"implement":2.9,"tests":1.8,"gates":1.6,"data":0.7,"interactive":1.3,"report":1},"outcome":"отчёт, в ревью"}
+{"kind":"start","ts":"2026-12-10T19:55:17.242Z","card":"k1649","role":"coder","agent":"coder-replay","note":"реплей офлайн-правок"}
+{"kind":"stage","ts":"2026-12-10T19:55:21.815Z","agent":"coder-replay","name":"study","sec":60,"note":""}
+{"kind":"stage","ts":"2026-12-10T19:58:44.591Z","agent":"coder-replay","name":"implement","sec":420,"note":""}
+{"kind":"stage","ts":"2026-12-10T19:58:44.628Z","agent":"coder-replay","name":"tests","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-10T19:59:24.376Z","agent":"coder-replay","name":"report","sec":180,"note":""}
+{"kind":"stage","ts":"2026-12-10T19:59:24.423Z","agent":"coder-replay","name":"gates","sec":120,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:02:19.728Z","agent":"coder-replay","name":"implement","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:02:19.777Z","agent":"coder-replay","name":"tests","sec":180,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:03:14.486Z","agent":"coder-replay","name":"gates","sec":120,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:03:14.528Z","agent":"coder-replay","name":"report","sec":120,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:09:42.873Z","agent":"coder-replay","name":"implement","sec":420,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:09:42.914Z","agent":"coder-replay","name":"tests","sec":240,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:10:04.428Z","agent":"coder-replay","name":"gates","sec":90,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:10:04.469Z","agent":"coder-replay","name":"report","sec":120,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:18:17.466Z","agent":"coder-replay","name":"implement","sec":600,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:18:17.509Z","agent":"coder-replay","name":"tests","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:18:17.552Z","agent":"coder-replay","name":"gates","sec":420,"note":""}
+{"kind":"stage","ts":"2026-12-10T20:18:17.591Z","agent":"coder-replay","name":"report","sec":180,"note":""}

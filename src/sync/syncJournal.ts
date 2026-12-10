@@ -1,0 +1,185 @@
+/**
+ * Журнал авто-решений синка (offline-replay-impl, шаг 3; канон —
+ * `tasks/offline-sync-autosolve.md`, раздел «syncJournal»).
+ *
+ * Зачем. Конфликт при досылке офлайн-правки НЕ становится диалогом «моё или
+ * серверное»: решение принимает `mergePolicy`, а здесь остаётся его след для
+ * человека — что именно слито, что снято и почему, что ждёт повторной попытки.
+ * Экран (`/sync`) читает эти записи и реагирует на событие изменения.
+ *
+ * Правила:
+ *  - хранятся 50 последних, лишние удаляются при записи (не при чтении);
+ *  - после записи — событие `provision-sync-journal-changed` (без polling);
+ *  - журнал никогда не ломает синк: ошибки IndexedDB глотаются, запись
+ *    необязательна.
+ */
+import { db } from '../db/indexedDb';
+import type { SyncJournalRow } from '../db/schema';
+
+import type { CompositionDecisions } from './mergePolicy';
+
+export type JournalOutcome = SyncJournalRow['outcome'];
+
+/** Сколько записей журнала хранится (последние). */
+export const JOURNAL_LIMIT = 50;
+
+/** Событие «журнал изменился» — подписчики экрана обновляются без polling. */
+export const JOURNAL_CHANGED_EVENT = 'provision-sync-journal-changed';
+
+export interface JournalEntryInput {
+  entityType: string;
+  entityId: string;
+  /** Человеческое объяснение решения (не код ошибки). */
+  detail?: string;
+}
+
+/**
+ * Монотонная метка времени: две записи в одну миллисекунду не склеиваются и
+ * порядок журнала детерминирован (тот же приём, что `SyncQueue.stamp`).
+ */
+let lastAt = 0;
+function nextAt(): number {
+  const now = Date.now();
+  lastAt = Math.max(now, lastAt + 1);
+  return lastAt;
+}
+
+function dispatchChanged(): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(JOURNAL_CHANGED_EVENT));
+    }
+  } catch {
+    /* не в браузере — нечего оповещать */
+  }
+}
+
+/**
+ * Есть ли IndexedDB. Без неё Dexie не падает сразу, а висит в открытии —
+ * журнал обязан быть необязательным и не блокировать синк/тесты без БД.
+ */
+function hasIndexedDb(): boolean {
+  return typeof indexedDB !== 'undefined';
+}
+
+/**
+ * Записать решение в журнал. Возвращает запись (или null, если IndexedDB
+ * недоступна: журнал не должен ронять синк).
+ */
+export async function appendJournal(
+  outcome: JournalOutcome,
+  entry: JournalEntryInput,
+): Promise<SyncJournalRow | null> {
+  if (!hasIndexedDb()) return null;
+  const row: SyncJournalRow = {
+    id: crypto.randomUUID(),
+    at: nextAt(),
+    entityType: entry.entityType,
+    entityId: entry.entityId,
+    outcome,
+    ...(entry.detail ? { detail: entry.detail } : {}),
+  };
+  try {
+    await db.transaction('rw', db.syncJournal, async () => {
+      await db.syncJournal.add(row);
+      const total = await db.syncJournal.count();
+      if (total > JOURNAL_LIMIT) {
+        const oldest = await db.syncJournal
+          .orderBy('at')
+          .limit(total - JOURNAL_LIMIT)
+          .primaryKeys();
+        await db.syncJournal.bulkDelete(oldest);
+      }
+    });
+  } catch {
+    return null;
+  }
+  dispatchChanged();
+  return row;
+}
+
+/** Журнал от новых к старым (по умолчанию — весь, максимум `JOURNAL_LIMIT`). */
+export async function listJournal(limit = JOURNAL_LIMIT): Promise<SyncJournalRow[]> {
+  if (!hasIndexedDb()) return [];
+  try {
+    return await db.syncJournal.orderBy('at').reverse().limit(limit).toArray();
+  } catch {
+    return [];
+  }
+}
+
+/** Последняя запись журнала (для «что произошло» в статусе). */
+export async function lastJournalEntry(): Promise<SyncJournalRow | null> {
+  const [entry] = await listJournal(1);
+  return entry ?? null;
+}
+
+/**
+ * Сколько объектов сейчас «застряли»: берём последнее решение по каждому
+ * entity и считаем те, где оно `stuck`. Так повторная успешная отправка
+ * снимает «застряло» со счётчика.
+ */
+export async function countStuckJournal(): Promise<number> {
+  const entries = await listJournal();
+  const seen = new Set<string>();
+  let stuck = 0;
+  // Список уже от новых к старым: первое встреченное решение по объекту — последнее.
+  for (const entry of entries) {
+    const key = `${entry.entityType}\u0000${entry.entityId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (entry.outcome === 'stuck') stuck++;
+  }
+  return stuck;
+}
+
+/** Удалить всю историю (logout/тесты). */
+export async function clearJournal(): Promise<void> {
+  if (!hasIndexedDb()) return;
+  try {
+    await db.syncJournal.clear();
+  } finally {
+    dispatchChanged();
+  }
+}
+
+/** Объяснение слияния составом словами: что взяли у себя, что оставили серверу. */
+export function mergeDetail(decisions: CompositionDecisions): string {
+  const parts = [`слито: моё — ${decisions.tookLocal}`, `с сервера — ${decisions.keptServer}`];
+  if (decisions.removedLocal > 0) parts.push(`удалено мной — ${decisions.removedLocal}`);
+  return parts.join(', ');
+}
+
+/**
+ * Объяснение снятия с очереди словами. Код статуса оставляем в скобках — для
+ * поддержки, но первым идёт смысл.
+ */
+export function dropDetail(reason: { status?: number | null; detail?: string }): string {
+  const raw = reason.detail ?? '';
+  if (reason.status === 404) return 'объект уже удалён на сервере (404) — правка снята';
+  if (reason.status === 409 && /EXCLUDED_FROM_SHOPPING/i.test(raw)) {
+    return 'позиция исключена из закупки — сервер отклонил правку (409), она снята';
+  }
+  if (reason.status === 409) return 'сервер отклонил правку (409) — она снята, данные не потеряны';
+  if (reason.status != null) return `сервер отклонил правку (HTTP ${reason.status}) — она снята`;
+  return 'правка снята с очереди';
+}
+
+/**
+ * Объяснение «застряло»: чего именно ждём — входа, сети или сервера.
+ */
+export function stuckDetail(reason: { status?: number | null; needsAuth?: boolean }): string {
+  if (reason.needsAuth || reason.status === 401 || reason.status === 403) {
+    return 'ждёт входа: сервер ответил, что нужны права (401/403) — отправим после входа';
+  }
+  if (reason.status == null) {
+    return 'ждёт сеть: запрос не дошёл до сервера — отправим, когда связь появится';
+  }
+  if (reason.status === 409) {
+    return 'конфликт версии (409): перечитаем данные и повторим правку';
+  }
+  if (reason.status >= 500) {
+    return `ждёт повтора: сервер временно недоступен (HTTP ${reason.status})`;
+  }
+  return `ждёт повтора: сервер ответил HTTP ${reason.status}`;
+}

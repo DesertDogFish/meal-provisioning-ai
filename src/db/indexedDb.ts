@@ -9,6 +9,8 @@ import type {
   LocalRecipe,
   LocalTrip,
   MetaRow,
+  SyncBaseRow,
+  SyncJournalRow,
   SyncQueueItem,
 } from './schema';
 
@@ -30,6 +32,13 @@ export class ProvisionDB extends Dexie {
 
   /** k388 (v4): запомненный снимок состава приёма — чтобы правка офлайн не пропала. */
   compositionCache!: Table<CompositionCacheRow, string>;
+
+  /**
+   * offline-replay-impl (v5): база слияния и журнал авто-решений.
+   * База — снимок сервера «до первой недосланной правки» этого scope.
+   */
+  syncBase!: Table<SyncBaseRow, string>;
+  syncJournal!: Table<SyncJournalRow, string>;
 
   constructor() {
     super('ProvisionDB');
@@ -72,6 +81,20 @@ export class ProvisionDB extends Dexie {
     // ккал. Без снимка офлайн-ввод было бы нечем показать.
     this.version(4).stores({
       compositionCache: 'tripId',
+    });
+    // offline-replay-impl (шаг 2): база слияния и журнал авто-решений.
+    //
+    // Щадящая миграция: v5 НЕ трогает таблицы v1–v4 — данные каталога,
+    // «взято» и снимков состава не теряются (проверено тестом с базой v4,
+    // заполненной данными). У пользователя в WebView может жить старый
+    // документ v4, поэтому версия только добавляет таблицы.
+    //
+    // Зачем отдельная таблица баз, а не поле в payload: база живёт ДОЛЬШЕ
+    // одного элемента очереди (несколько правок → один накопленный снимок) и
+    // нужна ещё до отправки — при показе состава офлайн.
+    this.version(5).stores({
+      syncBase: 'scope, entityType, capturedAt',
+      syncJournal: 'id, at, entityType, entityId, outcome',
     });
   }
 }

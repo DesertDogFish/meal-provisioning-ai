@@ -19,7 +19,7 @@ Closed:
 
 ## Порядок работ (10 шагов)
 
-- [ ] 1. **Чистое ядро, тесты первыми.** Создать `src/sync/mergePolicy.test.ts` с
+- [x] 1. **Чистое ядро, тесты первыми.** Создать `src/sync/mergePolicy.test.ts` с
   случаями из autosolve: разные ключи выживают оба; один ключ → local wins; локальное
   удаление; серверное удаление; сервер добавил; нет базы → `baseMissing`; round-trip
   RECIPE/SCALED/EXTRA/EXCLUDED + substitutions; `0.30000000004 == 0.3`.
@@ -27,6 +27,7 @@ Closed:
   Затем `src/sync/mergePolicy.ts`: `decide()`, `mergeComposition()`, `mergeBought()`,
   `mergeActual()`, `mergeMealPatch()`, таблица `same()` строго из autosolve.
   Без Dexie, без HTTP, без даты. Приёмка: тест зелёный, файл без `any`.
+  **Готово 10.12.2026** (см. Заметки: 18 тестов, контракт `CompositionSide`).
 
 - [ ] 2. **База слияния в БД браузера.** В `src/db/schema.ts` и `src/db/indexedDb.ts`
   поднять Dexie до v5 и добавить таблицы `syncBase`, `syncJournal` (поля — из
@@ -36,6 +37,7 @@ Closed:
   Тест `syncBase.test.ts`: вторая запись не сдвигает базу; не чистить, пока в
   очереди есть элементы scope; remap `t1/local-x` → `t1/42`.
   Приёмка: `npx vitest run src/sync/syncBase.test.ts` зелёный.
+  **Готово 10.12.2026** (см. Заметки: 11 тестов, миграция v4→v5 с данными).
 
 - [ ] 3. **Журнал в ядре синка.** `src/sync/syncJournal.ts` (или внутри
   `syncBase.ts`): `appendJournal({entityType, entityId, outcome, detail})`,
@@ -44,6 +46,7 @@ Closed:
   поля для экрана: `stuckCount`, `authWaiting`, `currentItemId`, `runTotal`,
   `runDone`, `nextRunAt`. Приёмка: тест на лимит 50 и событие; подписчики получают
   обновление без polling.
+  **Готово 10.12.2026** (см. Заметки: 14 тестов, журнал объясняет решение словами).
 
 - [ ] 4. **Подготовка тела перед отправкой.** В `src/sync/SyncManager.ts` добавить
   `prepareReplay(item)` по рецепту autosolve (шаги 1–8 раздела «Реплей»): взять base,
@@ -54,6 +57,8 @@ Closed:
   ответ старого по ключу). Тест `SyncManager.merge.test.ts`: состав GET+PUT, 404,
   5xx, 409 (до 3 попыток 0/300/900 мс, в тестах 0), новый ключ.
   Приёмка: `npx vitest run src/sync/SyncManager.merge.test.ts` зелёный.
+  **Готово 10.12.2026 — только срез «состав» (4а), см. Заметки**; отметки/факт
+  (4б = шаги 5–6) не начаты.
 
 - [ ] 5. **Состав: точка захвата базы и онлайн-путь.** В
   `src/components/mealCompositionOffline.ts`: `composeCompositionResponse()` —
@@ -131,3 +136,171 @@ npm run check:coverage-include   # новые файлы в src/sync
 - TOCTOU между GET и PUT остаётся до этапа 3; это осознанный риск, записанный в
   autosolve. Не «исправлять» его локальным ретраем без контракта версий.
 - Не трогать админ-каталог (там last-write-wins) и мультиюзерную изоляцию.
+
+### 10.12.2026 — шаг 1 готов (сессия coder-replay)
+
+- Прогресс: **шаг 1 «Чистое ядро»** сделан целиком; следующий по плану — **шаг 2**
+  «База слияния в БД браузера» (`syncBase` + Dexie v5). Полусделанного не осталось.
+- Файлы: `src/sync/mergePolicy.ts` (≈290 строк), `src/sync/mergePolicy.test.ts`
+  (18 тестов). Без Dexie, HTTP и времени; `any` нет.
+- **Отклонение от эскиза канона:** канон писал `mergeComposition(base, local, server)`
+  по строкам, но замены — отдельный набор. Чтобы не выйти за `max-params 5` (lint),
+  стороны передаются объектами `CompositionSide { items, substitutions }` — один
+  аргумент на сторону. `mergeBought`/`mergeActual`/`mergeMealPatch` — как в каноне.
+- `decide()` считает решения по объединению ключей base ∪ local ∪ server, поэтому
+  «серверное удаление» и «серверное добавление» видны без отдельной ветки.
+- Тело PUT стабильно: сначала серверный порядок ключей, затем только локальные —
+  повторный merge того же входа даёт идентичное тело (тест на идемпотентность).
+- `sameCompositionItem`: RECIPE/EXCLUDED — только `state`; EXTRA — `effectiveAmount`
+  (1e-6); SCALED — `ratio`, а если у одной стороны null — `effectiveAmount`.
+  Экспортированы также `sameAmount`, `sameSubstitution`, `sameActual`, `sameBought`,
+  `round6`.
+- Прогоны: `npx vitest run src/sync/mergePolicy.test.ts` — **18/18 зелёные**;
+  `npm run test` — **203 файла / 1571 тест, 0 падений** (11.7 с);
+  `npx eslint` по двум файлам — 0 ошибок; `npm run typecheck:all` — 0 ошибок.
+- `npm run check:coverage-include` красный **и до этой правки**: в списке только
+  `src/components/**` (легаси-долг), `src/sync` вне области проверки — к шагу 1 не
+  относится.
+- Гейты паритета (`full-diff --screen m-trip-sostav` / `m-trip-checks`) и интерактив
+  (офлайн → правка → онлайн) в этой сессии **не запускались**: шаг 1 не трогает ни UI,
+  ни точки интеграции — они появляются с шага 4. Это не «пройдено», а «не применимо
+  к шагу»; прогнать на шагах 4–10.
+
+### 10.12.2026 — шаг 2 готов (сессия coder-replay)
+
+- Прогресс: **шаг 2 «База слияния в БД браузера»** сделан целиком; следующий по
+  плану — **шаг 3** «Журнал в ядре синка». Полусделанного не осталось, интеграцию
+  (`prepareReplay` в `SyncManager`, шаг 4) сознательно не начинал — она опирается на
+  шаг 3 и требует отдельного захода.
+- Файлы: `src/sync/syncBase.ts` (новый, ≈200 строк), `src/sync/syncBase.test.ts`
+  (11 тестов); `src/db/schema.ts` — типы `SyncBaseRow`, `SyncJournalRow`;
+  `src/db/indexedDb.ts` — **Dexie v5** (`syncBase: 'scope, entityType, capturedAt'`,
+  `syncJournal: 'id, at, entityType, entityId, outcome'`).
+- **Таблица `syncJournal` создана на v5 вместе с `syncBase`** (как и требует план шага
+  2). API журнала (`appendJournal`, лимит 50, событие) — шаг 3; сейчас таблица пустая
+  и никем не пишется.
+- Миграция щадящая: v5 только добавляет таблицы, версии 1–4 не переопределены. Тест
+  строит настоящую базу v4 (`new Dexie('ProvisionDB').version(4).stores(…)`) с данными
+  в `compositionCache` и `syncQueue`, открывает её как `ProvisionDB` и проверяет:
+  `verno = 5`, старые строки целы, `syncBase`/`syncJournal` пусты. Второй тест — с
+  пустой базой v4.
+- **Адреса scope:** `composition:<tripId>/<mealId>`, `checklist:<tripId>`,
+  `checklistActual:<tripId>`; хелперы `compositionScope`/`checklistScope`/
+  `checklistActualScope`, чтобы строки не разводить по коду.
+- **`clearBaseIfDrained`** держит базу, пока в очереди есть элемент этого scope
+  (`composition` с точным `entityId`, `checklist` с `entityId = tripId`); пометку
+  похода `tripId/*` намеренно не считает элементом приёма — иначе база приёма жила бы
+  вечно после правок соседнего блюда.
+- **`remapScope(old, new)`** переносит базу и элементы очереди (правит `entityId`),
+  возвращает число перенесённых. Если у нового scope база уже есть — остаётся более
+  ранняя по `capturedAt` («до первой правки» честнее); старая строка удаляется.
+- Прогоны: `npx vitest run src/sync/syncBase.test.ts` — **11/11 зелёные**;
+  `npm run test` — **204 файла / 1582 теста, 0 падений** (13.5 с);
+  `npx eslint` по четырём изменённым файлам — 0 ошибок (2 warning'а import-x/order
+  сняты `--fix`); `npm run typecheck:all` — 0 ошибок; `npm run build` — успешно
+  (1.76 с; предупреждение `INEFFECTIVE_DYNAMIC_IMPORT` про `src/api/client.ts` —
+  существующее, к шагу не относится).
+- Гейты паритета и интерактив офлайн→онлайн — **не применимо**: шаг 2 не трогает UI и
+  точки синка (только схема БД и владелец базы). Не «пройдено», а «не применимо».
+- `npm run check:coverage-include` — тот же легаси-долг `src/components/**`;
+  `src/sync` вне области гейта.
+
+### 10.12.2026 — шаг 3 готов (сессия coder-replay)
+
+- Прогресс: **шаг 3 «Журнал в ядре синка»** сделан целиком; следующий по плану —
+  **шаг 4** «Подготовка тела перед отправкой» (`prepareReplay`), его начинаем отдельным
+  заходом. Полусделанного нет.
+- Файлы: `src/sync/syncJournal.ts` (новый, ≈200 строк), `src/sync/syncJournal.test.ts`
+  (14 тестов), `src/sync/SyncManager.ts` (журнал + поля состояния).
+- **API журнала:** `appendJournal(outcome, {entityType, entityId, detail})`, исходы
+  `sent | merged | dropped | stuck`; `listJournal(limit = 50)` от новых к старым,
+  `lastJournalEntry`, `countStuckJournal`, `clearJournal`. Лимит 50 реализован
+  **удалением при записи** (в одной транзакции: add → count → bulkDelete самых старых),
+  а не фильтрацией при чтении.
+- **Порядок детерминирован:** `at` строго растёт (тот же приём, что `SyncQueue.stamp`),
+  поэтому две записи в одну миллисекунду не склеиваются, а сортировка стабильна.
+- **Событие** `provision-sync-journal-changed` диспатчится после записи и после
+  `clearJournal` — экран обновляется без polling.
+- **Журнал объясняет словами, не кодами:** `mergeDetail(decisions)` — «слито: моё — 2,
+  с сервера — 3, удалено мной — 1»; `dropDetail` — «позиция исключена из закупки —
+  сервер отклонил правку (409)», «объект уже удалён на сервере (404)»; `stuckDetail` —
+  «ждёт входа (401/403)», «ждёт сеть», «ждёт повтора: сервер временно недоступен (5xx)»,
+  «конфликт версии (409): перечитаем и повторим». Код статуса остаётся в скобках для
+  поддержки, но смысл идёт первым.
+- **Журнал подключён к существующим авто-решениям `SyncManager`:** успешная отправка →
+  `sent`; 404 на delete → `sent` («объект уже отсутствовал»); 404/409-non-concurrent →
+  `dropped` с текстом причины (тот же, что уходит тостом); 401/403/сеть/5xx/409-concurrent
+  → `stuck`. Исход `merged` появится на шаге 4, когда слияние будет реально вызываться.
+  Все записи необязательны: `appendJournal` глотает ошибки IndexedDB и не роняет синк.
+- **`SyncState` + экран:** `stuckCount`, `authWaiting`, `currentItemId`, `runTotal`,
+  `runDone`, `nextRunAt`. Заполняются там, где состояние меняется: `refreshPending`
+  считает `authWaiting` по очереди; `runSync` выставляет `runTotal` на старте и
+  `currentItemId`/`runDone` по позиции элемента, в конце `currentItemId = null`,
+  `runDone = total`; `rearm()`/`stopAutoSync()` ставят/снимают `nextRunAt`.
+- **Отклонение (осознанное):** `stuckCount` читается из журнала **асинхронно**
+  (`void refreshJournalCounters()`), не блокируя ответ «сколько ждёт». Иначе открытие
+  Dexie внутри `refreshPending` вешало офлайн-прогон в тестах с фейковыми таймерами
+  (`SyncManager.auto.test.ts`). Тест ждёт появления счётчика через `vi.waitFor`.
+  Побочный эффект: в первый тик после `refreshPending` `stuckCount` может быть ещё
+  прежним — экран всё равно обновится по `patch`.
+- Прогоны: `npx vitest run src/sync/syncJournal.test.ts` — **14/14 зелёные**;
+  `npm run test` — **205 файлов / 1596 тестов, 0 падений** (13.9 с);
+  `npx eslint` по трём файлам — 0 ошибок; `npm run typecheck:all` — 0 ошибок;
+  `npm run build` — успешно (1.76 с, тот же существующий `INEFFECTIVE_DYNAMIC_IMPORT`).
+- Гейты паритета и интерактив офлайн→онлайн — **не применимо**: шаг 3 не трогает UI
+  (экран `/sync` не переделывался — только данные для него) и не меняет сетевые пути.
+
+### 10.12.2026 — шаг 4а («состав») готов (сессия coder-replay)
+
+Срез: **реплей СОСТАВА** (`composition`). Отметки/факт (4б) сознательно не начинались —
+они тянут `tripStaging` (шаги 5–6 плана) и требуют отдельного захода.
+
+- Файлы: `src/sync/replay.ts` (новый, владелец «подготовить и отправить слитое тело»),
+  `src/sync/replayBackoff.ts` (попытки/паузы, подменяется в тестах),
+  `src/sync/compositionDesired.ts` (`desiredRows`/`desiredSubstitutions`/вес/ккал,
+  вынесены из UI-модуля), `src/sync/SyncManager.ts` (ветка composition),
+  `src/components/mealCompositionOffline.ts` (импортирует формулы из нового модуля),
+  `src/sync/SyncManager.merge.test.ts` (8 тестов).
+- **Почему вынос `compositionDesired`:** реплей не может импортировать UI-модуль —
+  это цикл `SyncManager → replay → mealCompositionOffline → SyncManager`, запрещённый
+  `import-x/no-cycle`. Формулы переехали к одному владельцу, UI их импортирует.
+- **Поток:** база (`syncBase`) → `GET` свежего состава → `local = desiredRows(base,
+  payload)` → `mergeComposition` → `PUT` с **новым** `Idempotency-Key`
+  (`crypto.randomUUID()` на каждую попытку). Базы нет → тело как есть + журнал
+  «базы слияния нет — чужие правки могли быть перезаписаны».
+- **Исходы:** успех → `sent`; слияние реально взяло локальные ключи → `merged` +
+  `mergeDetail`; `GET`/`PUT` 404 → `dropped` и элемент снимается, текст человеческий,
+  база чистится; 409 без `CONCURRENT_MODIFICATION` (`EXCLUDED_FROM_SHOPPING`) →
+  `dropped`; конфликт версии (409 `CONCURRENT_MODIFICATION` / 412 `VERSION_CONFLICT`)
+  → перечитать+слить, до 3 попыток, затем `stuck` «попытки слияния исчерпаны» и
+  элемент остаётся; сеть/5xx/401/403 → `stuck`, элемент и **база** остаются.
+- **`clearBaseIfDrained`** вызывается после снятия элемента (sent/merged/dropped) —
+  база не переживает успешный синк; при `stuck` база сохраняется для следующей попытки.
+- **Порядок и идемпотентность:** обработка идёт в порядке `SyncQueue.getAll()`
+  (метки `timestamp` строго растут), двойной прогон после успеха не отправляет ничего.
+- Тесты (`SyncManager.merge.test.ts`, 8): (а) 409 `CONCURRENT_MODIFICATION` → 2 PUT,
+  второй успешен, база удалена; (б) `GET 404` → dropped, элемент снят, журнал
+  «удалён на сервере»; (в) чужие изменения в других ключах живы (масло 80, перец 5,
+  серверная соль не воскресла); (г) 3 попытки исчерпаны → stuck, элемент и база на
+  месте; (д) двойной реплей → 1 PUT/1 GET; (е) `merged` с «моё — 1» в detail;
+  «без базы» → тело как есть + detail; порядок двух приёмов.
+- Прогоны: `npx vitest run src/sync/SyncManager.merge.test.ts` — **8/8**;
+  `npm run test` — **206 файлов / 1604 теста, 0 падений** (14.0 с);
+  `npm run typecheck:all` — 0 ошибок; `npx eslint` по 6 файлам — 0 ошибок;
+  `npm run build` — успешно (1.75 с).
+- Гейты паритета (фикстура 50): `m-trip-sostav` — **0/0/0**, `m-trip-checks` — **0/0/0**.
+  Первый прогон упал на троттлинге логина (`LoginAttemptService` → «Invalid email or
+  password»), повтор через 20 с — зелёный (это известное поведение, не код).
+- `node scripts/polygon.mjs --reset` → **«эталон: ДА»** (чеки 0, куплено 0, исключено 0,
+  прогресс meals=1 checklist=4 facts=0).
+- **Интерактив (DevTools offline → правка → онлайн) НЕ выполнен:** в этой сессии нет
+  интерактивного браузера (субагент), а сценарий требует ручных кликов в модуле
+  состава. Это **единственный незакрытый пункт приёмки шага 4а**; автоматические
+  эквиваленты — 8 тестов реплея (включая 409/404/идемпотентность) и оба гейта паритета.
+  Прогнать вручную: DevTools offline → изменить количество в составе → онлайн →
+  ожидаем 1 `PUT composition`, запись в журнале («слито: моё — N»), отсутствие модалки
+  «Данные изменились».
+- **Что осталось по шагу 4:** 4б — отметки/факт (`tripStaging`: `mergeBought`/
+  `mergeActual` при `dirty`, `rememberBase` в чистой ветке и в `queueBoughtFallback`/
+  `enqueueActualQtyPut`), затем шаги 5–10 плана (UI merge, приём/remap, счётчики,
+  политика ретраев).
