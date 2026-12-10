@@ -121,6 +121,12 @@ Swagger: http://localhost:8080/swagger-ui.html (dev). Health: `GET /api/v1/meta`
 - Staging: `GET|POST /api/v1/admin/staging`, `POST .../{id}/approve|reject`
 - `GET /api/v1/admin/sync-logs`, `GET /api/v1/admin/sync-logs/kpi`
 
+Разбор ингредиентов (`/api/v1/admin/resolution`) использует два порога матчера:
+`provision.resolution.fuzzy-threshold` (0.75 — кандидаты `SUGGESTED`) и
+`provision.resolution.auto-link-threshold` (0.95 — `AUTO_LINKED`: высокоуверенное
+предложение пишется в кэш `ingredient_mapping` с реальным confidence, но требует
+подтверждения админа; состав рецепта не меняется до решения человека).
+
 ## Тесты
 
 ```bash

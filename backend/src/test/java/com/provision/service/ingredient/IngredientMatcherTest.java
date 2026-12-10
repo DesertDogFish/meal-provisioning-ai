@@ -5,6 +5,7 @@ import com.provision.entity.UnitOfMeasure;
 import com.provision.service.ingredient.IngredientMatcher.MatchResult;
 import com.provision.service.ingredient.IngredientMatcher.Status;
 import com.provision.service.ingredient.IngredientPhraseParser.ParsedPhrase;
+import com.provision.service.ingredient.IngredientPhraseParser.Vagueness;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class IngredientMatcherTest {
 
     private final IngredientPhraseParser parser = new IngredientPhraseParser();
-    private final IngredientMatcher matcher = new IngredientMatcher(0.75);
+    private final IngredientMatcher matcher = new IngredientMatcher(0.75, 0.95);
 
     private static Ingredient ing(String name, UnitOfMeasure unit, String pieceWeight) {
         Ingredient i = new Ingredient();
@@ -62,6 +63,50 @@ class IngredientMatcherTest {
         assertThat(r.isAutoApplicable()).isFalse();
     }
 
+    // ---------- ступень 2a: автосвязывание (высокий порог, но не автоприменение) ----------
+
+    @Test
+    @DisplayName("опечатка выше авто-порога → AUTO_LINKED, но НЕ автоприменение")
+    void highScoreTypoIsAutoLinkedButNotAutoApplied() {
+        Ingredient flour = ing("Мука пшеничная высшего сорта", UnitOfMeasure.KG, null);
+        // 1 правка в длинном имени (26 символов) → сходство 1 − 1/26 ≈ 0.962 > 0.95.
+        // AUTO_LINKED = предложение в кэш, ТРЕБУЕТ подтверждения админа: состав не меняем.
+        MatchResult r = matcher.match(
+                p("200 г мука пшеничная высшего сортa"), List.of(flour));
+        assertThat(r.status()).isEqualTo(Status.AUTO_LINKED);
+        assertThat(r.ingredient()).isSameAs(flour);
+        assertThat(r.confidence()).isGreaterThan(0.95);
+        assertThat(r.confidence()).isLessThan(1.0);
+        assertThat(r.isAutoApplicable())
+                .as("AUTO_LINKED — только предложение, состав рецепта молча не меняется")
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("две опечатки в очень длинном имени тоже AUTO_LINKED")
+    void twoCharTypoAboveAutoThreshold() {
+        Ingredient flour = ing("Мука пшеничная высшего сорта расфасованная в пакеты", UnitOfMeasure.KG, null);
+        // 2 правки в 52-символьном имени → 1 − 2/52 ≈ 0.962 > 0.95.
+        MatchResult r = matcher.match(
+                p("200 г мука пшеничная высшего сорта расфасованная в пакеты"
+                        .replaceFirst("пшеничная", "пшеничнаа")
+                        .replaceFirst("расфасованная", "расфасаванная")),
+                List.of(flour));
+        assertThat(r.status()).isEqualTo(Status.AUTO_LINKED);
+        assertThat(r.isAutoApplicable()).isFalse();
+    }
+
+    @Test
+    @DisplayName("средний диапазон (~0.86) остаётся SUGGESTED, не AUTO_LINKED")
+    void midRangeTypoStaysSuggested() {
+        Ingredient grechka = ing("Гречка", UnitOfMeasure.KG, null);
+        // «гречки» vs «гречка» — 1 правка из 6 ≈ 0.83: выше fuzzy 0.75, ниже auto 0.95.
+        MatchResult r = matcher.match(p("500 г гречки"), List.of(grechka));
+        assertThat(r.status()).isEqualTo(Status.SUGGESTED);
+        assertThat(r.confidence()).isBetween(0.75, 0.95);
+        assertThat(r.isAutoApplicable()).isFalse();
+    }
+
     @Test
     @DisplayName("ё/е и регистр не мешают точному совпадению")
     void normalizationAppliesToMatching() {
@@ -89,10 +134,20 @@ class IngredientMatcherTest {
     }
 
     @Test
-    @DisplayName("«Лук» НЕ матчится на «Лук-порей» автоматически")
+    @DisplayName("«Лук» НЕ матчится на «Лук-порей» даже автосвязыванием")
     void onionIsNotMatchedToLeek() {
         Ingredient leek = ing("Лук-порей", UnitOfMeasure.KG, null);
-        MatchResult r = matcher.match(p("2 луковицы"), List.of(leek));
+        MatchResult r = matcher.match(p("1 лук"), List.of(leek));
+        assertThat(r.status()).isNotIn(Status.RESOLVED, Status.AUTO_LINKED);
+        assertThat(r.isAutoApplicable()).isFalse();
+    }
+
+    @Test
+    @DisplayName("«Молоко» и «молоко 3%» — близнецы, не автосвязываются")
+    void milkTwinsAreNotAutoLinked() {
+        Ingredient milk3 = ing("Молоко 3%", UnitOfMeasure.L, null);
+        MatchResult r = matcher.match(p("200 мл молоко"), List.of(milk3));
+        assertThat(r.status()).isNotIn(Status.RESOLVED, Status.AUTO_LINKED);
         assertThat(r.isAutoApplicable()).isFalse();
     }
 
@@ -156,10 +211,12 @@ class IngredientMatcherTest {
     }
 
     @Test
-    @DisplayName("«по вкусу» → количество 0 (решение владельца), а не null")
+    @DisplayName("«по вкусу» → количество 0 (решение владельца), статус TO_TASTE сохранён")
     void toTasteBecomesZero() {
         Ingredient salt = ing("Соль", UnitOfMeasure.KG, null);
-        MatchResult r = matcher.match(p("соль по вкусу"), List.of(salt));
+        ParsedPhrase parsed = p("соль по вкусу");
+        assertThat(parsed.vagueness()).isEqualTo(Vagueness.TO_TASTE);
+        MatchResult r = matcher.match(parsed, List.of(salt));
         assertThat(r.status()).isEqualTo(Status.RESOLVED);
         assertThat(r.amount()).isEqualByComparingTo("0");
     }
@@ -168,7 +225,7 @@ class IngredientMatcherTest {
     @DisplayName("порог фаззи настраивается и реально применяется")
     void thresholdIsConfigurable() {
         Ingredient grechka = ing("Гречка", UnitOfMeasure.KG, null);
-        IngredientMatcher strict = new IngredientMatcher(0.99);
+        IngredientMatcher strict = new IngredientMatcher(0.99, 0.95);
         // «гречки» vs «гречка» — одна правка, сходство ~0.86; при пороге 0.99 — не кандидат
         assertThat(strict.match(p("500 г гречки"), List.of(grechka)).status())
                 .isEqualTo(Status.UNRESOLVED);

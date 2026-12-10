@@ -17,18 +17,25 @@ import java.util.Optional;
 /**
  * Задача recipe-ingredient-resolution (tasks/recipe-ingredient-resolution.md), подзадача 2.
  *
- * Матчинг разобранной строки на {@link Ingredient} в три ступени:
+ * Матчинг разобранной строки на {@link Ingredient} по ступеням:
  * <ol>
  *   <li><b>точное</b> совпадение {@code name_norm} + единица → {@link Status#RESOLVED},
  *       применяется автоматически (решение владельца);</li>
+ *   <li><b>высокое сходство</b> (≥ {@code autoLinkThreshold}, но &lt; 1.0) →
+ *       {@link Status#AUTO_LINKED}: предложение высокой уверенности, пишется в кэш
+ *       {@code ingredient_mapping}, но <b>всё ещё требует подтверждения админа</b>
+ *       и {@link MatchResult#isAutoApplicable()} остаётся {@code false};</li>
  *   <li><b>фаззи</b> (сходство названий выше порога) → {@link Status#SUGGESTED},
  *       НЕ применяется без подтверждения;</li>
  *   <li>иначе → {@link Status#UNRESOLVED} — в очередь «Разобрать».</li>
  * </ol>
  *
- * Почему три ступени, а не одна: главный риск задачи — «дубли-близнецы».
+ * Почему ступеней несколько, а не одна: главный риск задачи — «дубли-близнецы».
  * Молчаливое автоприменение фаззи создало бы «Молоко» и «Молоко 3%» рядом.
- * Порог в конфиге ({@code provision.resolution.fuzzy-threshold}), по умолчанию 0.82.
+ * Порог фаззи в конфиге ({@code provision.resolution.fuzzy-threshold}), по умолчанию 0.75;
+ * порог автосвязывания ({@code provision.resolution.auto-link-threshold}), по умолчанию 0.95.
+ * AUTO_LINKED — <b>не</b> автоприменение: меняется только кэш предложений, состав рецепта
+ * остаётся нетронутым до решения человека. Обычное фаззи остаётся SUGGESTED.
  *
  * Единицы могут не совпадать (рецепт «молоко, мл» — продукт в литрах): тогда
  * количество пересчитывается через {@link UnitOfMeasure#toGrams}. Если пересчёт
@@ -41,6 +48,14 @@ public class IngredientMatcher {
     public enum Status {
         /** точное совпадение — можно применять сразу */
         RESOLVED,
+        /**
+         * Высокоуверенное совпадение (сходство ≥ порога автосвязывания, но &lt; 1.0).
+         * Предложение пишется в кэш {@code ingredient_mapping} с РЕАЛЬНЫМ confidence,
+         * чтобы следующий прогон был быстрым. <b>Требует подтверждения админа</b>:
+         * {@link MatchResult#isAutoApplicable()} остаётся {@code false}, состав рецепта
+         * молча не меняется. Обычное фаззи остаётся {@link #SUGGESTED}.
+         */
+        AUTO_LINKED,
         /** есть кандидат, нужно подтверждение человеком */
         SUGGESTED,
         /** ничего не нашли — в очередь разбора */
@@ -51,7 +66,7 @@ public class IngredientMatcher {
      * Результат матчинга.
      *
      * @param status     ступень
-     * @param ingredient найденный продукт (для RESOLVED/SUGGESTED)
+     * @param ingredient найденный продукт (для RESOLVED/AUTO_LINKED/SUGGESTED)
      * @param amount     количество, пересчитанное в единицу продукта (null — пересчёт невозможен)
      * @param confidence сходство 0..1 (для точного совпадения — 1)
      */
@@ -71,15 +86,27 @@ public class IngredientMatcher {
     }
 
     private final double fuzzyThreshold;
+    private final double autoLinkThreshold;
 
+    /**
+     * Оба порога конфигурируются. Конструктор удобен и для тестов:
+     * Spring подставляет значения из свойств (или дефолты 0.75 / 0.95).
+     */
     public IngredientMatcher(
-            @Value("${provision.resolution.fuzzy-threshold:0.75}") double fuzzyThreshold) {
+            @Value("${provision.resolution.fuzzy-threshold:0.75}") double fuzzyThreshold,
+            @Value("${provision.resolution.auto-link-threshold:0.95}") double autoLinkThreshold) {
         this.fuzzyThreshold = Math.max(0.0, Math.min(1.0, fuzzyThreshold));
+        this.autoLinkThreshold = Math.max(0.0, Math.min(1.0, autoLinkThreshold));
     }
 
     /** Порог, который реально применён (для тестов и логов). */
     public double fuzzyThreshold() {
         return fuzzyThreshold;
+    }
+
+    /** Порог автосвязывания (выше фаззи, строго ниже точного совпадения). */
+    public double autoLinkThreshold() {
+        return autoLinkThreshold;
     }
 
     /**
@@ -128,7 +155,11 @@ public class IngredientMatcher {
             }
         }
         if (best != null && bestScore >= fuzzyThreshold) {
-            return new MatchResult(Status.SUGGESTED, best, convert(parsed, best), bestScore);
+            // AUTO_LINKED — только узкая полоса выше порога автосвязывания.
+            // isAutoApplicable() остаётся false: это предложение для админа, не состав.
+            Status status = bestScore >= autoLinkThreshold
+                    ? Status.AUTO_LINKED : Status.SUGGESTED;
+            return new MatchResult(status, best, convert(parsed, best), bestScore);
         }
 
         return MatchResult.unresolved();

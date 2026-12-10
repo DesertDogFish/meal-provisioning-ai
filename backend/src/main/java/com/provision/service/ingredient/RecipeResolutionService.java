@@ -96,13 +96,20 @@ public class RecipeResolutionService {
             List<SimilarCandidate> similar
     ) {}
 
-    /** Сводка прогона: метрики «решено N из M». */
+    /**
+     * Сводка прогона: метрики «решено N из M».
+     *
+     * Поле {@code autoLinked} аддитивно: AUTO_LINKED тоже считается внутри
+     * {@code suggested}, поэтому старая сумма total = resolved + suggested + unresolved
+     * остаётся верной для старых клиентов.
+     */
     public record ResolutionSummary(
             int total,
             int resolved,
             int suggested,
             int unresolved,
-            int percentResolved
+            int percentResolved,
+            int autoLinked
     ) {}
 
     public record ResolutionReport(ResolutionSummary summary, List<ResolutionItem> items) {}
@@ -112,7 +119,7 @@ public class RecipeResolutionService {
     /**
      * Полный прогон разбора по всем рецептам.
      *
-     * @param writeCache писать ли точные совпадения в кэш маппинга
+     * @param writeCache писать ли в кэш маппинга точные совпадения и AUTO_LINKED-предложения
      */
     @Transactional
     public ResolutionReport run(boolean writeCache) {
@@ -143,7 +150,7 @@ public class RecipeResolutionService {
         }
 
         List<ResolutionItem> items = new ArrayList<>();
-        int resolved = 0, suggested = 0, unresolved = 0;
+        int resolved = 0, suggested = 0, unresolved = 0, autoLinked = 0;
 
         for (Map.Entry<String, List<Occurrence>> e : byName.entrySet()) {
             String key = e.getKey();
@@ -164,12 +171,21 @@ public class RecipeResolutionService {
 
             switch (result.status()) {
                 case RESOLVED -> resolved++;
+                case AUTO_LINKED -> {
+                    autoLinked++;
+                    // аддитивно: старая сводка считала любое предложение в suggested
+                    suggested++;
+                }
                 case SUGGESTED -> suggested++;
                 case UNRESOLVED -> unresolved++;
             }
 
-            // Точное совпадение фиксируем в кэш, чтобы следующий прогон был мгновенным
-            if (writeCache && result.status() == Status.RESOLVED && cached.isEmpty()
+            // В кэш пишем ТОЛЬКО точные совпадения. AUTO_LINKED — предложение высокой
+            // уверенности, но НЕ подтверждение: если записать его в ingredient_mapping,
+            // следующий прогон коротко-циклится в RESOLVED и связь станет автоматической,
+            // что прямо запрещено ADR (дубли-близнецы «Молоко»/«Молоко 3%»).
+            // Предложение остаётся в items с реальным confidence до решения админа.
+            if (writeCache && cached.isEmpty() && result.status() == Status.RESOLVED
                     && result.ingredient() != null) {
                 saveMapping(key, occ.get(0).raw(), result.ingredient(), result.confidence());
             }
@@ -196,7 +212,8 @@ public class RecipeResolutionService {
                 .comparingInt((ResolutionItem i) -> switch (i.status()) {
                     case UNRESOLVED -> 0;
                     case SUGGESTED -> 1;
-                    case RESOLVED -> 2;
+                    case AUTO_LINKED -> 2;
+                    case RESOLVED -> 3;
                 })
                 .thenComparing(Comparator.comparingInt(ResolutionItem::usageCount).reversed())
                 .thenComparing(ResolutionItem::displayName));
@@ -204,7 +221,7 @@ public class RecipeResolutionService {
         int total = items.size();
         int percent = total == 0 ? 100 : Math.round(resolved * 100f / total);
         return new ResolutionReport(
-                new ResolutionSummary(total, resolved, suggested, unresolved, percent),
+                new ResolutionSummary(total, resolved, suggested, unresolved, percent, autoLinked),
                 items);
     }
 
