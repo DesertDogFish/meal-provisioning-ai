@@ -1,10 +1,10 @@
 /**
  * Задача tasks/design-atmosphere-art.md (подзадача 5, утверждено 03.11.2026):
- * шапка страницы похода — «стекло поверх арта»: TripActions + KPI/готовность
- * (TripSummaryPanel) + десктопные сегменты этапов обёрнуты ОДНОЙ glass-
- * карточкой .trip-header-glass с арт-слоем обложки похода (aria-hidden).
- * Мобильная sticky-полоса .trip-strip не должна потерять липкость: на mobile
- * обёртка уходит в display:contents (CSS), в DOM структура сохраняется.
+ * шапка страницы похода — «стекло поверх арта»: TripActions + десктопные
+ * сегменты этапов обёрнуты ОДНОЙ glass-карточкой .trip-header-glass с арт-
+ * слоем обложки похода (aria-hidden).
+ * k1677 (10.12.2026): KPI-панель и скрытая полоса .trip-strip удалены —
+ * в DOM их больше нет ни на мобильном, ни на десктопе.
  * RED: до правки data-testid="trip-header-glass" на странице нет.
  */
 /// <reference types="vitest/globals" />
@@ -77,7 +77,7 @@ describe('TripDetailPage — шапка trip-web.html (k1123)', () => {
     expect(head.textContent).toMatch(/чел/);
     expect(within(head).getByRole('button', { name: 'PDF' })).toBeTruthy();
     expect(screen.queryByTestId('trip-header-glass')).toBeNull();
-    expect(screen.queryByTestId('trip-summary')).toBeNull();
+    expect(screen.queryByTestId('trip-strip')).toBeNull(); // k1677: полоса сводки удалена
   });
 
   it('арт/вуаль на странице похода больше не рендерятся', async () => {

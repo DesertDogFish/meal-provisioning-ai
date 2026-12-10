@@ -7,84 +7,18 @@
    оговорённого (степпер-стрелки заменяют .seg только на мобильном).
    ============================================================ */
 
-/* --- 1. Компактная sticky-полоса похода --- */
-/* Решение владельца 04.12.2026: на телефоне полоса показателей УБРАНА.
-   Она дублировала нижний .stage-bar (мини-шаги этапов один в один) и съедала
-   пол-экрана над меню по дням. Суммы («стоимость», «на человека») остаются в
-   нижних вкладках похода. Правило display:none, а не удаление JSX: десктопная
-   ветка (KPI-плитки) живёт в том же компоненте. */
-.trip-strip {
-  display: none;
-}
-
-/* Прежняя реализация полосы — оставлена закомментированной как справка,
-   CSS-класс .trip-strip__kpis/.trip-strip__sep/.mini-steps ниже переиспользуется
-   липкой полосой поиска в чеках, поэтому не удалён. */
-/*
-.trip-strip {
-  position: sticky;
-  top: calc(52px + env(safe-area-inset-top, 0px));
-  z-index: calc(var(--z-nav) - 22);
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--bg-1) 92%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: var(--text-1);
-  font: 600 var(--fs-body)/1.2 var(--font-body);
-  text-align: left;
-  cursor: pointer;
-  min-height: var(--touch-target);
-  flex-wrap: wrap;
-}
-*/
-.trip-strip:focus-visible { outline: 2px solid var(--amber-500); outline-offset: 2px; }
-.trip-strip__kpis {
-  display: inline-flex;
-  align-items: center;
-  /* UX-осмотр 31.10 (подзадача 8): было nowrap + overflow:hidden — на 360–390px
-     последняя KPI молча обрезалась на «435 ₽/ч…» (единицы терялись). Теперь
-     ряд переносится целиком: `.keep-num` не рвёт пару «число + единица», а
-     overflow видим, поэтому «₽» и «/чел» остаются на экране при любой ширине. */
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-2);
-  min-width: 0;
-  overflow: visible;
-  row-gap: 2px;
-}
-.trip-strip__sep { color: var(--text-3); }
-.trip-strip__sum { color: var(--amber-300); font-weight: 800; }
-/* владелец 07.11.2026: стрелка сливалась с фоном (была --text-2, холодный серо-синий) */
-.trip-strip .chev { margin-left: auto; flex: none; color: var(--text-1); }
-@media (min-width: 768px) {
-  .trip-strip { display: none; }
-}
-
-/* Мини-степпер этапов внутри полосы и в sheet-сводке */
-.mini-steps { display: inline-flex; align-items: center; gap: 2px; flex: none; }
-.mini-step {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  font: 800 11px/1 var(--font-body);
-  background: var(--elev);
-  color: var(--text-2);
-}
-.mini-step.done { background: color-mix(in srgb, var(--success) 22%, transparent); color: var(--success); }
-.mini-step.active { background: var(--grad-brand); color: var(--on-fire); }
+/* --- 1. Компактная sticky-полоса похода УДАЛЕНА (k1677, 10.12.2026) --- */
+/* 04.12.2026 владелец скрыл полосу (display:none), 10.12.2026 решил удалить:
+   это был дубль, до которого нельзя добраться (компонент рендерился только в
+   мобильной ветке и сразу скрывался CSS). Вместе с компонентом
+   TripSummaryPanel удалены разметка .trip-strip/.mini-steps и их правила.
+   Суммы «Закупка» и «На человека» остаются в этапе ⑤ «Итог» и в печати —
+   это единственный источник чисел. */
 
 /* --- 2. Верхний степпер-прогресс УДАЛЁН (UX-осмотр 31.10, подзадача 5, KB-33):
    на мобильном он был вторым кликабельным переключателем этапов и обрезался
-   справа. Единственная мобильная навигация этапов — нижний .stage-bar (2b);
-   прогресс — mini-steps липкой полосы сводки. См. DESIGN_MIGRATION.md. --- */
+   справа. Единственная мобильная навигация этапов — нижний .stage-bar (2b).
+   См. DESIGN_MIGRATION.md. --- */
 
 /* --- 2b. Нижний таб-бар этапов (мобильный) --- */
 .stage-bar {
@@ -128,6 +62,13 @@
 .stage-bar__btn.active { color: var(--accent); }
 .stage-bar__btn.done { color: var(--success); }
 .stage-bar__btn.active.done { color: var(--success); }
+/* k1690: «здесь и закрыт» — та же зелёная черта, что у веб-полосы (mock вариант C);
+   подложка активного уже янтарная (.stage-bar__btn.active), цвет текста оставлен
+   зелёным по прежнему решению k743. */
+.stage-bar__btn.active.done::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 2px;
+  border-radius: 2px; background: var(--success); opacity: .8;
+}
 .stage-bar__badge {
   position: absolute;
   top: 4px;

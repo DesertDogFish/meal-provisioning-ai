@@ -125,15 +125,10 @@ test('M-02 поход: KPI-связки целы, вкладки не рвут �
 
   // E2E-3/мобильный дефект (03.12.2026): тест искал `.stat .keep-pair` —
   // это ДЕСКТОПНАЯ разметка сводки (`TripSummaryPanel`, блок `hidden md:block`).
-  // На мобильном сводка — свёрнутая полоса `.trip-strip` (KPI в одну строку) +
-  // sheet по тапу, поэтому `.stat` там законно скрыт (getBoundingClientRect
-  // даёт 0×0) и `toBeVisible()` падал на ЗДОРОВОЙ вёрстке.
-  // k743, срез 3 (08.12.2026): полоса `.trip-strip` НАМЕРЕННО скрыта на
-  // мобиле (trip-mobile-a.css: `display:none`; KPI переехали в новую шапку).
-  // Замер DOM: computed display = none, кнопка в DOM остаётся ради десктопной
-  // ветки. Проверяем решение, а не мёртвый локатор: полосы не видно.
-  const strip = page.getByTestId('trip-strip');
-  await expect(strip).toBeHidden();
+  // k743, срез 3 (08.12.2026): мобильную полосу `.trip-strip` скрыли, а k1677
+  // удалили её вместе с `TripSummaryPanel` — проверяем, что в DOM их больше нет
+  // (KPI живут в шапке и этапе ⑤ «Итог»).
+  await expect(page.getByTestId('trip-strip')).toHaveCount(0);
 
   // подписи вкладок — в одну строку.
   // Порог берём из дизайна: высота кнопки нижнего бара = `--stage-bar-h`
@@ -309,16 +304,16 @@ test('M-08 каталог продуктов: карточный режим бе
 test('M-09 основной текст читается без зума (≥12px), поля ввода ≥16px', async ({ page }) => {
   await openSeededTrip(page);
   // E2E-3 (03.12.2026): тест мерил ЛЮБОЙ span/button в main, включая
-  // служебную графику — мини-степперы прогресса (`.mini-step`, 11px) и
-  // подписи нижнего бара этапов (`.stage-bar__btn` 11px, бейдж 10px).
+  // служебную графику — подписи нижнего бара этапов (`.stage-bar__btn` 11px,
+  // бейдж 10px). Мини-степперы `.mini-step` удалены вместе с полосой (k1677).
   // Это не «основной текст»: владелец сам просил там компактный бар
   // (A14: «иконки чуть ниже»), а 10–11px в маленьком badge — норма брендбука.
   // Меряем именно читаемый контент: абзацы/ячейки/строки списка, исключая
   // навигацию и декоративные маркеры.
   const minText = await page.evaluate(() => {
-    const SKIP = '.stage-bar, .stage-bar__btn, .stage-bar__badge, .mini-step, .mini-steps, [aria-hidden="true"]';
+    const SKIP = '.stage-bar, .stage-bar__btn, .stage-bar__badge, [aria-hidden="true"]';
     const sizes: number[] = [];
-    document.querySelectorAll('main p, main td, main th, .checklist-row, .trip-strip__kpis, .card-title').forEach((el) => {
+    document.querySelectorAll('main p, main td, main th, .checklist-row, .card-title').forEach((el) => {
       if (el.closest(SKIP)) return;
       const t = (el.textContent || '').trim();
       if (!t) return;
@@ -368,12 +363,11 @@ test('M-10 этапы: переходы таб-баром, ?stage= в URL, со�
   await expectNoHorizontalScroll(page, 'этапы');
 });
 
-test('M-11 полоса сводки на мобиле скрыта (k743), шита нет', async ({ page }) => {
+test('M-11 полоса сводки удалена (k1677), шита нет', async ({ page }) => {
   await openSeededTrip(page);
-  // k743, срез 3: полоса сводки скрыта решением владельца — тапать нечего,
-  // триггер и bottom-sheet недоступны на мобиле. Прежний тест кликал по
-  // скрытой кнопке и уходил в 30-секундный таймаут (ложное падение).
-  await expect(page.getByTestId('trip-strip')).toBeHidden();
+  // k743 скрыл мобильную полосу, k1677 удалил её и `TripSummaryPanel` целиком —
+  // проверяем отсутствие в DOM (а не скрытость): триггера и bottom-sheet нет.
+  await expect(page.getByTestId('trip-strip')).toHaveCount(0);
   await expect(page.getByTestId('trip-summary-sheet')).toHaveCount(0);
 });
 

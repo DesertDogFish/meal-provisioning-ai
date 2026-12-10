@@ -39,6 +39,11 @@ h1{margin:0;font-family:var(--font-display);font-size:26px;font-weight:700}
 .stages{display:flex;gap:4px;padding:4px;background:var(--bg-1);border:1px solid var(--line);border-radius:12px;width:fit-content;margin:20px 0 16px;flex-wrap:wrap}
 .stages button{min-height:44px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:var(--text-2);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .stages button[aria-selected="true"]{background:var(--accent-quiet);color:var(--accent)}
+/* k1682: пройденные этапы — мягкая зелёная заливка + черта у активного (вариант C) */
+.stages button{position:relative}
+.stages button.is-done{color:var(--success);background:color-mix(in srgb, var(--success) 12%, transparent)}
+.stages button.is-done[aria-selected="true"]{background:var(--accent-quiet);color:var(--accent)}
+.stages button.is-done[aria-selected="true"]::after{content:"";position:absolute;left:12px;right:12px;bottom:6px;height:2px;border-radius:2px;background:var(--success);opacity:.8}
 .panel{border:1px solid var(--line);border-radius:14px;background:var(--bg-1);overflow:hidden}
 .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--bg-2);border-bottom:1px solid var(--line);flex-wrap:wrap}
 .panel-title{font-family:var(--font-display);font-size:15px;font-weight:600}
@@ -264,8 +269,8 @@ h1{margin:0;font-family:var(--font-display);font-size:26px;font-weight:700}
       </div>
     </div>
     <nav class="stages" id="stages">
-      <button data-st="menu" aria-selected="true">Меню</button>
-      <button data-st="sostav" aria-selected="false">Состав</button>
+      <button data-st="menu" class="is-done" aria-selected="true">Меню</button>
+      <button data-st="sostav" class="is-done" aria-selected="false">Состав</button>
       <button data-st="shop" aria-selected="false">Магазин</button>
       <button data-st="checks" aria-selected="false">Чеки</button>
       <button data-st="ready" aria-selected="false">Итог</button>
