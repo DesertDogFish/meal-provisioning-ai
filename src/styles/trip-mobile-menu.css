@@ -185,6 +185,60 @@
     color: var(--text-3) !important;
     box-shadow: none !important;
   }
+  /* k1687: manualTrip() макета (trip2.html:99–100, 576) — позиции «На весь поход».
+     Замер: .tripblock margin-top 16 / border-color --line-strong; .tripblock .day
+     display block, pad 12/14, border-bottom --line; .day-num 30×30 r10 --accent-quiet.
+     Радиус дня — как в макете (наследует `.dayblock .day`): 18px 18px 0 0,
+     а не 0 (замер computed: border-radius «18px 18px 0px 0px»). */
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .tripblock {
+    margin: 16px 10px 12px !important;
+    border-color: var(--line-strong) !important;
+  }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .tripblock .day {
+    display: block !important;
+    position: static !important;
+    padding: 12px 14px !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--line) !important;
+    border-radius: 18px 18px 0 0 !important;
+    backdrop-filter: none;
+  }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .day-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .tripblock .day-num {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    border-radius: 10px;
+    background: var(--accent-quiet);
+    color: var(--accent);
+    display: grid;
+    place-items: center;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 14px;
+  }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .tripblock .day-name {
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text-1);
+  }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .tripblock .day-date {
+    font-size: 12px;
+    color: var(--text-2);
+    margin-top: 2px;
+  }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .manual-block--trip {
+    background: transparent !important;
+    border-top: 1px solid var(--line) !important;
+  }
   body:has([data-trip-shell="mobile"]) .m-trip-menu .day-empty {
     padding: 18px 16px;
     text-align: center;

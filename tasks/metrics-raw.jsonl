@@ -10,3 +10,4 @@
 {"kind":"stage","ts":"2026-12-10T16:34:00.000Z","agent":"coder-manual","name":"gates","sec":120,"note":"backfill: m-trip-menu ×2 + m-trip-sostav"}
 {"kind":"stage","ts":"2026-12-10T16:34:30.000Z","agent":"coder-manual","name":"interactive","sec":90,"note":"backfill: 390 клики + скриншоты"}
 {"kind":"stage","ts":"2026-12-10T16:34:50.000Z","agent":"coder-manual","name":"report","sec":60,"note":"backfill: отчёт + файл задачи"}
+{"kind":"finish","ts":"2026-12-10T17:04:53.570Z","card":"k1693","role":"reviewer","agent":"reviewer-manual","start_lag_min":23.2,"work_min":0,"total_min":23.2,"stage_min":{},"outcome":"PASS"}

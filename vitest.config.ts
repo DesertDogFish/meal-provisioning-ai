@@ -106,6 +106,8 @@ export default defineConfig({
         // презентационные компоненты вкладок/шапки + чистые производные
         'src/utils/tripDerived.ts',
         'src/components/TripActions.tsx',
+        // k1687: мобильное меню похода — блок ручных позиций и секция «На весь поход»
+        'src/components/TripMenuMobile.tsx',
         'src/components/TripSummaryPanel.tsx',
         'src/components/TripMealCard.tsx',
         'src/components/TripDaysList.tsx',

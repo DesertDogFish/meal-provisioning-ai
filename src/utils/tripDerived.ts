@@ -180,7 +180,15 @@ export function deriveTripView(input: TripViewInput) {
   // Список БЕЗ применения исключений — нужен «Составу», чтобы исключённые
   // строки оставались на экране (calculateShoppingList уже выкидывает их из
   // shoppingList по dayScopedExclusions, поэтому в visibleShopping их нет).
-  const shoppingAll = calculateShoppingList(trip as unknown as GlobalTrip, effectiveRecipesMap as unknown as Map<string, GlobalRecipe>, prices as unknown as IngredientPrice[], new Set<string>())
+  // k1687: ручные позиции вливаются и сюда — иначе ② на мобиле показывал
+  // расчётное количество («Арахис 0,08 кг») при итоге, который уже включал
+  // добавленный килограмм: строка спорила с суммой и макетом (в trip2.html
+  // SHOP уже содержит ручные позиции).
+  const shoppingAll = mergeManualIntoShopping(
+    calculateShoppingList(trip as unknown as GlobalTrip, effectiveRecipesMap as unknown as Map<string, GlobalRecipe>, prices as unknown as IngredientPrice[], new Set<string>()),
+    manualItems,
+    manualPriceOf,
+  )
     .map(i => applyAmountOverride({ ...i, excluded: shoppingExcluded.has(i.ingredientId) }));
   const includedShoppingFinal = visibleShopping.filter(i => !i.excluded);
   const shoppingTotalFinal = includedShoppingFinal.reduce((a, i) => a + (i.effectiveCost || 0), 0);

@@ -71,7 +71,9 @@
       "route": "/trips/:id?stage=menu",
       "width": 390,
       "auth": true,
-      "overlapMinArea": 4
+      "overlapMinArea": 4,
+      "seedManualItems": true,
+      "waitApp": ".m-trip-menu .manual-block"
     },
     "m-trip-shop": {
       "mock": "trip2.html",

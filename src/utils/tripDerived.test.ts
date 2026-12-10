@@ -244,6 +244,33 @@ describe('deriveTripView — дни, чеклист, готовность, ру�
       .toEqual([...asc.sortedShopping.map(i => i.ingredientName)].reverse());
   });
 });
+describe('k1687 — ручные позиции видны и в списке «Состава» (не только в сумме)', () => {
+  const manual = (over: Partial<TripManualItem> = {}): TripManualItem => ({
+    id: 'mi1', tripId: 't1', dayId: 'd1', ingredientId: 'i1',
+    ingredientName: 'Гречка', unit: 'KG', amount: 0.5, ...over,
+  });
+
+  it('позиция дня прибавляется к количеству строки shoppingAll (как SHOP макета)', () => {
+    const base = rowByName(deriveTripView(input()).shoppingAll, 'Гречка');
+    const v = deriveTripView(input({ manualItems: [manual()] }));
+    expect(rowByName(v.shoppingAll, 'Гречка').totalAmount).toBeCloseTo(Number(base.totalAmount) + 0.5, 6);
+  });
+
+  it('позиция «на весь поход» тоже вливается в строку shoppingAll', () => {
+    const v = deriveTripView(input({ manualItems: [manual({ dayId: null, amount: 1 })] }));
+    expect(rowByName(v.shoppingAll, 'Гречка').totalAmount).toBeCloseTo(2, 6); // 1 кг расчёт + 1 кг
+  });
+
+  it('новая ручная позиция появляется отдельной строкой с пометкой manual', () => {
+    const v = deriveTripView(input({
+      manualItems: [manual({ id: 'mi2', ingredientId: 'i9', ingredientName: 'Соль', amount: 0.2 })],
+    }));
+    const row = rowByName(v.shoppingAll, 'Соль');
+    expect(row.totalAmount).toBeCloseTo(0.2, 6);
+    expect(row.manual).toBe(true);
+  });
+});
+
 describe('k706 — примерная цена (estimated)', () => {
   it('без серверной оценки estimated=false, total — точный итог', () => {
     const v = deriveTripView(input());

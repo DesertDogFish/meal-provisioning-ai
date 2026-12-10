@@ -1,11 +1,10 @@
-import { Plus, X } from 'lucide-react';
-
 import type { MenuDay } from '../types';
 import type { Trip } from '../types/tripDetail';
 import type { TripManualItem } from '../api/tripManualItems';
+import { manualForDay, manualForTrip } from '../utils/manualItems';
 import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
-import { formatAmount } from '../utils/calculations';
+import { unitShortLabel } from '../utils/format';
 
 export interface TripMenuMobileProps {
   trip: Trip;
@@ -23,13 +22,66 @@ export interface TripMenuMobileProps {
   onDeleteManual: (id: string, name: string) => void;
 }
 
+/** SVG макета дословно: `＋` — trip2.html:add-row, `✕` — meal-del/manual-del. */
+function PlusIcon({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+function XIcon({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+      <path d="M18 6L6 18M6 6l12 12" />
+    </svg>
+  );
+}
+
+/**
+ * Количество ручной позиции — как в макете (`String(m.amt).replace(".", ",")` + unit):
+ * значение в учётной единице продукта, «0,2 кг» / «1 шт». Не пересчитываем в г/мл
+ * (`formatAmount`/`formatQty` дают «200 г» для 0,2 кг — в `.row-amt` это расходится
+ * с макетом, гейт такое не видит: у роли сравниваются только шрифт/цвет).
+ */
+function manualAmount(amount: number, unit: string): string {
+  const value = Number(amount);
+  const text = Number.isFinite(value)
+    ? value.toLocaleString('ru-RU', { maximumFractionDigits: 3 })
+    : '—';
+  return `${text} ${unitShortLabel(unit)}`;
+}
+
 /**
  * Pixel-parity пилот: DOM ровно как `renderMenu()` из provisions/design-lab/trip2.html
  * (шапка и док живут вне компонента — в TripActions / StageTabBar).
  * Props, поведение и data-testid сохранены; мёртвые `.m-topbar`/`.m-stages` удалены.
+ *
+ * k1687: ручные позиции — `manualFor(di)` (блок «Добавлено к дню») и `manualTrip()`
+ * (секция «На весь поход» после дней). Позиции берутся из `manualItems` (API
+ * `GET /trips/{id}/manual-items`), фильтрация — хелперами `manualForDay`/`manualForTrip`,
+ * а не сравнением id вручную (dayId приходит числом и нормализуется в `api/tripManualItems`).
  */
 export default function TripMenuMobile(props: TripMenuMobileProps) {
   const { trip, menuByDays, manualItems, onAddMeal, onAddDayProduct, onOpenComposition, onDeleteMeal, onDeleteManual } = props;
+  const tripManual = manualForTrip(manualItems);
+
+  const manualRows = (items: TripManualItem[]) => items.map(mi => (
+    <div className="manual-row" key={mi.id}>
+      <span className="manual-name">{mi.ingredientName}</span>
+      <span className="manual-right">
+        <span className="row-amt">{manualAmount(mi.amount, mi.unit)}</span>
+        <button type="button" className="manual-del" aria-label={`Удалить позицию: ${mi.ingredientName}`}
+          title="Убрать"
+          onClick={(e) => { e.stopPropagation(); onDeleteManual(String(mi.id), mi.ingredientName); }}>
+          <XIcon size={14} />
+        </button>
+      </span>
+    </div>
+  ));
+
   return (
     <div className="m-trip m-trip-menu" data-testid="m-trip-menu">
       <div className="m-days">
@@ -38,7 +90,7 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
           if (!tripDay) return null;
           const n = idx + 1;
           const caption = new Date(day.dayDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-          const manual = manualItems.filter(mi => mi.dayId === tripDay.id);
+          const manual = manualForDay(manualItems, tripDay.id);
           return (
             <div className="day-wrap" key={tripDay.id} data-testid={'m-day-' + tripDay.id}>
               <div className="card-label day-label">
@@ -57,7 +109,7 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
                         <div className="meal-body"><div className="meal-name">{meal.recipeName}</div></div>
                         <button type="button" className="meal-del" aria-label={`Убрать ${meal.recipeName}`} title="Убрать"
                           onClick={(e) => { e.stopPropagation(); if (tm) onDeleteMeal(String(tripDay.id), String(tm.id), meal.recipeName, tripDay.dayDate); }}>
-                          <X size={15} aria-hidden />
+                          <XIcon size={15} />
                         </button>
                       </div>
                     );
@@ -65,18 +117,7 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
                   {manual.length > 0 && (
                     <div className="manual-block">
                       <div className="manual-h">Добавлено к дню <span className="manual-cnt">{manual.length}</span></div>
-                      {manual.map(mi => (
-                        <div className="manual-row" key={mi.id}>
-                          <span className="manual-name">{mi.ingredientName}</span>
-                          <span className="manual-right">
-                            <span className="row-amt">{formatAmount(mi.amount, mi.unit)}</span>
-                            <button type="button" className="manual-del" aria-label={`Удалить позицию: ${mi.ingredientName}`}
-                              onClick={(e) => { e.stopPropagation(); onDeleteManual(String(mi.id), mi.ingredientName); }}>
-                              <X size={14} aria-hidden />
-                            </button>
-                          </span>
-                        </div>
-                      ))}
+                      {manualRows(manual)}
                     </div>
                   )}
                   {day.meals.length === 0 && manual.length === 0 && (
@@ -86,17 +127,36 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
                 <div className="day-add" style={{ display: 'flex', gap: 8 }}>
                   <button type="button" className="add-row" aria-label={`Добавить блюдо в день ${n}`}
                     onClick={() => onAddMeal({ dayId: String(tripDay.id), dayDate: tripDay.dayDate, dayIndex: n })}>
-                    <Plus size={16} aria-hidden /> Добавить блюдо
+                    <PlusIcon size={16} /> Добавить блюдо
                   </button>
                   <button type="button" className="add-row" aria-label={`Добавить продукт в день ${n}`}
                     onClick={() => onAddDayProduct(String(tripDay.id), caption)}>
-                    <Plus size={16} aria-hidden /> Добавить продукт
+                    <PlusIcon size={16} /> Добавить продукт
                   </button>
                 </div>
               </section>
             </div>
           );
         })}
+        {/* k1687: manualTrip() макета — позиции «на весь поход» (добавляются через
+            «Добавить продукт» → область «На весь поход»). Без этой секции такие
+            позиции в меню не видны, хотя в закупке/итоге они учитываются. */}
+        {tripManual.length > 0 && (
+          <section className="dayblock tripblock">
+            <div className="day">
+              <div className="day-meta">
+                <span className="day-num">∑</span>
+                <div>
+                  <div className="day-name">На весь поход</div>
+                  <div className="day-date">не привязано к дню</div>
+                </div>
+              </div>
+            </div>
+            <div className="manual-block manual-block--trip">
+              {manualRows(tripManual)}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );
