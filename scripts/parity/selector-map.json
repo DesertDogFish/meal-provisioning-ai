@@ -66,12 +66,140 @@
       "auth": true,
       "overlapMinArea": 4
     },
+    "settings-m": {
+      "mock": "m-settings.html",
+      "route": "/settings",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "settings-m-sync": {
+      "mock": "m-sync.html",
+      "route": "/sync",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "clicks": [
+        "[data-screen-state=\"empty\"]",
+        "#journalToggle",
+        ".sync-help summary"
+      ],
+      "appClicks": [
+        ".sync-m #journalToggle",
+        ".sync-m .sync-help summary"
+      ]
+    },
+    "settings-m-password": {
+      "mock": "m-products.html",
+      "route": "/settings",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "clicks": [
+        "#new"
+      ],
+      "appClicks": [
+        "[data-testid=settings-change-password]"
+      ]
+    },
     "m-more": {
       "mock": "m-more.html",
       "route": "/more",
       "width": 390,
       "auth": true,
       "overlapMinArea": 4
+    },
+    "integrations-m": {
+      "mock": "m-integrations.html",
+      "route": "/integrations",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "integrations-m-logs": {
+      "mock": "m-integrations.html",
+      "route": "/integrations?tab=logs",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "clicks": [
+        "#tabs button[data-t=\"logs\"]"
+      ]
+    },
+    "integrations-m-import": {
+      "mock": "m-integrations.html",
+      "route": "/integrations?tab=import",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "clicks": [
+        "#tabs button[data-t=\"import\"]"
+      ]
+    },
+    "m-trip-sostav": {
+      "mock": "trip2.html",
+      "route": "/trips/:id?stage=shopping",
+      "stage": "sostav",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "m-trip-shop": {
+      "mock": "trip2.html",
+      "route": "/trips/:id?stage=store",
+      "stage": "shop",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "m-trip-checks": {
+      "mock": "trip2.html",
+      "route": "/trips/:id?stage=checks",
+      "stage": "checks",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "m-trip-itog": {
+      "mock": "trip2.html",
+      "route": "/trips/:id?stage=ready",
+      "stage": "ready",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "resolution-m": {
+      "mock": "m-resolution.html",
+      "route": "/resolution",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "waitApp": ".res-m #panel > .card > .row"
+    },
+    "resolution-m-done": {
+      "mock": "m-resolution.html",
+      "route": "/resolution?tab=done",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "clicks": [
+        "#tabs [data-r=\"done\"]"
+      ],
+      "waitApp": ".res-m #panel > .card > .row"
+    },
+    "resolution-m-link": {
+      "mock": "m-resolution.html",
+      "route": "/resolution",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "clicks": [
+        "#panel .card .row:first-child .btn-primary"
+      ],
+      "appClicks": [
+        ".res-m #panel > .card > .row:first-child .btn-primary"
+      ],
+      "waitApp": ".res-m #panel > .card > .row"
     }
   },
   "map": [
@@ -1188,8 +1316,6 @@
       "mock": "#v-menu .manual-row",
       "app": ".m-trip-menu .manual-row",
       "props": [
-        "box",
-        "pad",
         "border",
         "gap"
       ]
@@ -2354,6 +2480,1015 @@
       ]
     },
     {
+      "screen": "settings-m",
+      "role": "page",
+      "mock": ".phone",
+      "app": ".settings-m",
+      "props": [
+        "width",
+        "pos"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": ".settings-m .topbar",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border",
+        "pos"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "topbar-back",
+      "mock": ".topbar .icon-btn",
+      "app": ".settings-m .topbar .icon-btn",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "topbar-title",
+      "mock": ".topbar h1",
+      "app": ".settings-m .topbar h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "view",
+      "mock": ".view",
+      "app": ".settings-m .view",
+      "props": [
+        "width",
+        "pad",
+        "pos"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "label-profile",
+      "mock": ".view > .card-label:nth-child(1)",
+      "app": ".settings-m .view > .card-label:nth-child(1)",
+      "props": [
+        "margin",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "card-profile",
+      "mock": ".view > .card:nth-child(2)",
+      "app": ".settings-m .view > .card:nth-child(2)",
+      "props": [
+        "box",
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "row-profile-name",
+      "mock": ".view > .card:nth-child(2) > .row:nth-child(1)",
+      "app": ".settings-m .view > .card:nth-child(2) > .row:nth-child(1)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "profile-name",
+      "mock": ".view > .card:nth-child(2) > .row:nth-child(1) .row-name",
+      "app": ".settings-m .view > .card:nth-child(2) > .row:nth-child(1) .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "profile-meta",
+      "mock": ".view > .card:nth-child(2) > .row:nth-child(1) .row-meta",
+      "app": ".settings-m .view > .card:nth-child(2) > .row:nth-child(1) .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "profile-val",
+      "mock": ".view > .card:nth-child(2) > .row:nth-child(1) .row-val",
+      "app": ".settings-m .view > .card:nth-child(2) > .row:nth-child(1) .row-val",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "row-profile-login",
+      "mock": ".view > .card:nth-child(2) > .row:nth-child(2)",
+      "app": ".settings-m .view > .card:nth-child(2) > .row:nth-child(2)",
+      "props": [
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "profile-email",
+      "mock": ".view > .card:nth-child(2) > .row:nth-child(2) .row-val",
+      "app": ".settings-m .view > .card:nth-child(2) > .row:nth-child(2) .row-val",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "change-password",
+      "mock": "#s-pass",
+      "app": "[data-testid=settings-change-password]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "label-look",
+      "mock": ".view > .card-label:nth-child(3)",
+      "app": ".settings-m .view > .card-label:nth-child(3)",
+      "props": [
+        "margin",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "card-look",
+      "mock": ".view > .card:nth-child(4)",
+      "app": ".settings-m .view > .card:nth-child(4)",
+      "props": [
+        "box",
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "row-theme",
+      "mock": ".view > .card:nth-child(4) > .row:nth-child(1)",
+      "app": ".settings-m .view > .card:nth-child(4) > .row:nth-child(1)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "theme-seg",
+      "mock": "#theme",
+      "app": ".settings-m #theme",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "theme-dark",
+      "mock": "#theme button[data-v=\"dark\"]",
+      "app": ".settings-m #theme button[data-v=\"dark\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "theme"
+    },
+    {
+      "screen": "settings-m",
+      "role": "theme-light",
+      "mock": "#theme button[data-v=\"light\"]",
+      "app": ".settings-m #theme button[data-v=\"light\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "theme"
+    },
+    {
+      "screen": "settings-m",
+      "role": "row-font",
+      "mock": ".view > .card:nth-child(4) > .row:nth-child(2)",
+      "app": ".settings-m .view > .card:nth-child(4) > .row:nth-child(2)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "font-seg",
+      "mock": "#font",
+      "app": ".settings-m #font",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "font-m",
+      "mock": "#font button[data-v=\"m\"]",
+      "app": ".settings-m #font button[data-v=\"m\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "font"
+    },
+    {
+      "screen": "settings-m",
+      "role": "font-s",
+      "mock": "#font button[data-v=\"s\"]",
+      "app": ".settings-m #font button[data-v=\"s\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "font"
+    },
+    {
+      "screen": "settings-m",
+      "role": "label-units",
+      "mock": ".view > .card-label:nth-child(5)",
+      "app": ".settings-m .view > .card-label:nth-child(5)",
+      "props": [
+        "margin",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "card-units",
+      "mock": ".view > .card:nth-child(6)",
+      "app": ".settings-m .view > .card:nth-child(6)",
+      "props": [
+        "box",
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "row-unit",
+      "mock": ".view > .card:nth-child(6) > .row:nth-child(1)",
+      "app": ".settings-m .view > .card:nth-child(6) > .row:nth-child(1)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "unit-seg",
+      "mock": "#unit",
+      "app": ".settings-m #unit",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "unit-kg",
+      "mock": "#unit button[data-v=\"кг\"]",
+      "app": ".settings-m #unit button[data-v=\"кг\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "unit"
+    },
+    {
+      "screen": "settings-m",
+      "role": "unit-l",
+      "mock": "#unit button[data-v=\"л\"]",
+      "app": ".settings-m #unit button[data-v=\"л\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "unit"
+    },
+    {
+      "screen": "settings-m",
+      "role": "row-prices",
+      "mock": ".view > .card:nth-child(6) > .row:nth-child(2)",
+      "app": ".settings-m .view > .card:nth-child(6) > .row:nth-child(2)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "prices-seg",
+      "mock": "#prices",
+      "app": ".settings-m #prices",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "prices-auto",
+      "mock": "#prices button[data-v=\"auto\"]",
+      "app": ".settings-m #prices button[data-v=\"auto\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "prices"
+    },
+    {
+      "screen": "settings-m",
+      "role": "label-offline",
+      "mock": ".view > .card-label:nth-child(7)",
+      "app": ".settings-m .view > .card-label:nth-child(7)",
+      "props": [
+        "margin",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "card-offline",
+      "mock": ".view > .card:nth-child(8)",
+      "app": ".settings-m .view > .card:nth-child(8)",
+      "props": [
+        "box",
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "row-queue",
+      "mock": ".view > .card:nth-child(8) > .row:nth-child(1)",
+      "app": ".settings-m .view > .card:nth-child(8) > .row:nth-child(1)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "queue-meta",
+      "mock": ".view > .card:nth-child(8) > .row:nth-child(1) .row-meta",
+      "app": ".settings-m .view > .card:nth-child(8) > .row:nth-child(1) .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "queue-badge",
+      "mock": ".view > .card:nth-child(8) > .row:nth-child(1) .badge",
+      "app": ".settings-m .view > .card:nth-child(8) > .row:nth-child(1) .badge",
+      "props": [
+        "box",
+        "radius",
+        "bg",
+        "color",
+        "font"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "settings-m",
+      "role": "row-sync",
+      "mock": ".view > .card:nth-child(8) > .row:nth-child(2)",
+      "app": ".settings-m .view > .card:nth-child(8) > .row:nth-child(2)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "sync-meta",
+      "mock": ".view > .card:nth-child(8) > .row:nth-child(2) .row-meta",
+      "app": ".settings-m .view > .card:nth-child(8) > .row:nth-child(2) .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "sync-btn",
+      "mock": "#s-sync",
+      "app": "[data-testid=settings-sync]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "row-cache",
+      "mock": ".view > .card:nth-child(8) > .row:nth-child(3)",
+      "app": ".settings-m .view > .card:nth-child(8) > .row:nth-child(3)",
+      "props": [
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "cache-meta",
+      "mock": ".view > .card:nth-child(8) > .row:nth-child(3) .row-meta",
+      "app": ".settings-m .view > .card:nth-child(8) > .row:nth-child(3) .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "clear-btn",
+      "mock": "#s-clear",
+      "app": "[data-testid=settings-clear-cache]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "row-logout",
+      "mock": ".view > .card:nth-child(8) > .row:nth-child(4)",
+      "app": ".settings-m .view > .card:nth-child(8) > .row:nth-child(4)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "logout-name",
+      "mock": ".view > .card:nth-child(8) > .row:nth-child(4) .row-name",
+      "app": ".settings-m .view > .card:nth-child(8) > .row:nth-child(4) .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m",
+      "role": "logout-val",
+      "mock": ".view > .card:nth-child(8) > .row:nth-child(4) .row-val",
+      "app": ".settings-m .view > .card:nth-child(8) > .row:nth-child(4) .row-val",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "page",
+      "mock": ".phone",
+      "app": ".sync-m",
+      "props": [
+        "width",
+        "pos"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": ".sync-m .topbar",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border",
+        "pos"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "topbar-back",
+      "mock": ".topbar a.icon-btn:nth-of-type(1)",
+      "app": ".sync-m .topbar .icon-btn:first-child",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "topbar-settings",
+      "mock": ".topbar a.icon-btn:nth-of-type(2)",
+      "app": "[data-testid=sync-settings-link]",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "topbar-title",
+      "mock": ".topbar h1",
+      "app": ".sync-m .topbar h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "view",
+      "mock": ".view",
+      "app": ".sync-m .view",
+      "props": [
+        "width",
+        "pad",
+        "pos"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "sync-page",
+      "mock": ".sync-page",
+      "app": ".sync-m .sync-page",
+      "props": [
+        "width",
+        "pos"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "hero",
+      "mock": ".sync-hero",
+      "app": ".sync-m .sync-hero",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "hero-icon",
+      "mock": ".sync-hero-ic",
+      "app": ".sync-m .sync-hero-ic",
+      "props": [
+        "box",
+        "radius",
+        "bg",
+        "border",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "hero-title",
+      "mock": ".sync-hero-title",
+      "app": ".sync-m .sync-hero-title",
+      "props": [
+        "box",
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "hero-sub",
+      "mock": ".sync-hero-sub",
+      "app": ".sync-m .sync-hero-sub",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "hero-act",
+      "mock": ".sync-hero-act",
+      "app": ".sync-m .sync-hero-act",
+      "props": [
+        "box",
+        "pad",
+        "gap"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "hero-btn",
+      "mock": ".sync-textbtn",
+      "app": ".sync-m .sync-textbtn",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "journal-section",
+      "mock": ".sync-sec",
+      "app": ".sync-m .sync-sec",
+      "props": [
+        "box",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "journal-head",
+      "mock": ".sync-sec-head",
+      "app": ".sync-m .sync-sec-head",
+      "props": [
+        "box",
+        "pad",
+        "gap"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "journal-title",
+      "mock": ".sync-sec-title",
+      "app": ".sync-m .sync-sec-title",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "journal-count",
+      "mock": ".sync-sec-count",
+      "app": ".sync-m .sync-sec-count",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "journal-toggle",
+      "mock": ".sync-sec-act",
+      "app": ".sync-m .sync-sec-act",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "journal",
+      "mock": ".sync-journal",
+      "app": ".sync-m .sync-journal",
+      "props": [
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "journal-empty",
+      "mock": ".sync-journal-empty",
+      "app": ".sync-m .sync-journal-empty",
+      "props": [
+        "box",
+        "pad",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "help",
+      "mock": ".sync-help",
+      "app": ".sync-m .sync-help",
+      "props": [
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "help-summary",
+      "mock": ".sync-help summary",
+      "app": ".sync-m .sync-help summary",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "help-list",
+      "mock": ".sync-help ul",
+      "app": ".sync-m .sync-help ul",
+      "props": [
+        "pad",
+        "gap",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m-sync",
+      "role": "help-backline",
+      "mock": ".sync-backline",
+      "app": ".sync-m .sync-backline",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "overlay",
+      "mock": "#ov-form",
+      "app": ".pwd-sheet .overlay.is-open",
+      "props": [
+        "bg",
+        "pos"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "sheet",
+      "mock": "#ov-form .sheet",
+      "app": ".pwd-sheet .sheet",
+      "props": [
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "sheet-head",
+      "mock": "#ov-form .sheet-h",
+      "app": ".pwd-sheet .sheet-h",
+      "props": [
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "sheet-title",
+      "mock": "#f-title",
+      "app": ".pwd-sheet .sheet-title",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "sheet-sub",
+      "mock": "#ov-form .sheet-sub",
+      "app": ".pwd-sheet .sheet-sub",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "sheet-close",
+      "mock": "#ov-form .sheet-h .icon-btn",
+      "app": ".pwd-sheet .sheet-h .icon-btn",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "sheet-body",
+      "mock": "#ov-form .sheet-b",
+      "app": ".pwd-sheet .sheet-b",
+      "props": [
+        "pad",
+        "gap"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "field-label",
+      "mock": "#ov-form .sheet-b .field label",
+      "app": ".pwd-sheet .sheet-b .field label",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "field-input",
+      "mock": "#f-name",
+      "app": "[data-testid=settings-password-current]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "sheet-foot",
+      "mock": "#ov-form .sheet-f",
+      "app": ".pwd-sheet .sheet-f",
+      "props": [
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "btn-cancel",
+      "mock": "#ov-form .sheet-f .btn-soft",
+      "app": ".pwd-sheet .sheet-f .btn-soft",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings-m-password",
+      "role": "btn-save",
+      "mock": "#f-save",
+      "app": ".pwd-sheet .sheet-f .btn-primary",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
       "screen": "m-more",
       "role": "page",
       "mock": ".phone",
@@ -2758,6 +3893,2200 @@
         "gap",
         "border"
       ]
+    },
+    {
+      "screen": "m-trip-sostav",
+      "role": "sostav-searchbar",
+      "mock": "#v-sostav .searchbar",
+      "app": "[data-testid=\"m-trip-sostav\"] .searchbar",
+      "props": [
+        "box",
+        "pad"
+      ]
+    },
+    {
+      "screen": "m-trip-sostav",
+      "role": "sostav-search",
+      "mock": "#q-sostav",
+      "app": "[data-testid=\"m-trip-sostav\"] .inp",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "placeholder"
+      ]
+    },
+    {
+      "screen": "m-trip-sostav",
+      "role": "sostav-hint",
+      "mock": ".sostav-hint",
+      "app": "[data-testid=\"m-trip-sostav\"] .sostav-hint",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-sostav",
+      "role": "sostav-counter",
+      "mock": "#sostav-cnt",
+      "app": "[data-testid=\"sostav-counter\"]",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-sostav",
+      "role": "sostav-grp",
+      "mock": ".grp-h",
+      "app": "[data-testid=\"m-trip-sostav\"] .grp-h",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-sostav",
+      "role": "sostav-grp-cnt",
+      "mock": ".grp-h .manual-cnt",
+      "app": "[data-testid=\"m-trip-sostav\"] .grp-h .manual-cnt",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-trip-sostav",
+      "role": "sostav-row",
+      "mock": ".sostav-row",
+      "app": "[data-testid=\"m-trip-sostav\"] .sostav-row:not(.is-excluded)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-sostav",
+      "role": "sostav-name",
+      "mock": ".sostav-name",
+      "app": "[data-testid=\"m-trip-sostav\"] .sostav-row:not(.is-excluded) .sostav-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-sostav",
+      "role": "sostav-amt",
+      "mock": ".sostav-row .amt-btn",
+      "app": "[data-testid=\"m-trip-sostav\"] .sostav-row:not(.is-excluded) .amt-btn",
+      "props": [
+        "font",
+        "radius",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-sostav",
+      "role": "sostav-cb",
+      "mock": ".sostav-row .cb",
+      "app": "[data-testid=\"m-trip-sostav\"] .sostav-row:not(.is-excluded) .cb",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-searchbar",
+      "mock": "#v-shop .searchbar",
+      "app": "[data-testid=\"m-trip-shop\"] .searchbar",
+      "props": [
+        "box",
+        "pad"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-search",
+      "mock": "#q-shop",
+      "app": "[data-testid=\"m-trip-shop\"] .inp",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "placeholder"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-hint",
+      "mock": "#hint-shop",
+      "app": "[data-testid=\"m-trip-shop\"] .page-hint",
+      "props": [
+        "box",
+        "font",
+        "margin",
+        "pad",
+        "radius",
+        "bg",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-tools",
+      "mock": "#v-shop .tools",
+      "app": "[data-testid=\"m-trip-shop\"] .tools",
+      "props": [
+        "box",
+        "pad",
+        "gap"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-onlyleft",
+      "mock": "#btn-onlyleft",
+      "app": "[data-testid=\"m-trip-shop\"] .tools .btn-ghost",
+      "props": [
+        "font",
+        "radius",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-checkall",
+      "mock": "#btn-checkall",
+      "app": "[data-testid=\"m-trip-shop\"] .tools .btn-soft",
+      "props": [
+        "box",
+        "font",
+        "radius"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-counter",
+      "mock": "#shop-progress",
+      "app": "[data-testid=\"m-trip-shop\"] .tools .list-counter",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-grp",
+      "mock": "#v-shop .grp-h",
+      "app": "[data-testid=\"m-trip-shop\"] .grp-h",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-row",
+      "mock": "#v-shop .row-item",
+      "app": "[data-testid=\"m-trip-shop\"] .row-item:not(.bought)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-row-name",
+      "mock": "#v-shop .row-item .row-name",
+      "app": "[data-testid=\"m-trip-shop\"] .row-item:not(.bought) .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-row-cb",
+      "mock": "#v-shop .row-item .cb",
+      "app": "[data-testid=\"m-trip-shop\"] .row-item:not(.bought) .cb",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "m-trip-shop",
+      "role": "shop-row-amt",
+      "mock": "#v-shop .row-item .amt-btn",
+      "app": "[data-testid=\"m-trip-shop\"] .row-item:not(.bought):not(.bought) .amt-btn",
+      "props": [
+        "font",
+        "radius",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-searchbar",
+      "mock": "#v-checks .searchbar",
+      "app": "[data-testid=\"m-trip-checks\"] .searchbar",
+      "props": [
+        "box",
+        "pad"
+      ]
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-search",
+      "mock": "#q-checks",
+      "app": "[data-testid=\"m-trip-checks\"] .search-wrap .inp",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "placeholder"
+      ]
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-lock",
+      "mock": "#checks-lock",
+      "app": "[data-testid=\"m-trip-checks\"] .note-box",
+      "props": [
+        "width",
+        "font",
+        "margin",
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-lock-b",
+      "mock": "#checks-lock b",
+      "app": "[data-testid=\"m-trip-checks\"] .note-box b",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-lock-text",
+      "mock": "#lock-text",
+      "app": "[data-testid=\"m-trip-checks\"] .note-box > span > span",
+      "props": [
+        "font",
+        "color"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-lock-btn",
+      "mock": "#lock-to-shop",
+      "app": "[data-testid=\"m-trip-checks\"] .note-box .btn",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-left",
+      "mock": "#checks-left",
+      "app": "[data-testid=\"m-trip-checks\"] #checks-left",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-grp",
+      "mock": "#v-checks .grp-h",
+      "app": "[data-testid=\"m-trip-checks\"] .grp-h",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-grp-cnt",
+      "mock": "#v-checks .grp-h .manual-cnt",
+      "app": "[data-testid=\"m-trip-checks\"] .grp-h .manual-cnt",
+      "props": [
+        "height",
+        "font",
+        "pad",
+        "radius",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-row",
+      "mock": "#v-checks .row-item",
+      "app": "[data-testid=\"m-trip-checks\"] .row-item",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-row-name",
+      "mock": "#v-checks .row-item .row-name",
+      "app": "[data-testid=\"m-trip-checks\"] .row-item .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-row-amt",
+      "mock": "#v-checks .row-item .row-amt",
+      "app": "[data-testid=\"m-trip-checks\"] .row-item .row-amt",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-money",
+      "mock": "#v-checks input.money",
+      "app": "[data-testid=\"m-trip-checks\"] .inp.money",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "placeholder",
+        "opacity"
+      ]
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-total-entry",
+      "mock": "#total-entry",
+      "app": "[data-testid=\"m-trip-checks\"] .total-entry",
+      "props": [
+        "box",
+        "margin",
+        "pad",
+        "gap",
+        "radius",
+        "bg",
+        "border"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-total-lbl",
+      "mock": "#total-entry .lbl",
+      "app": "[data-testid=\"m-trip-checks\"] .total-entry .lbl",
+      "props": [
+        "font",
+        "color"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-grand",
+      "mock": "#checks-grand",
+      "app": "[data-testid=\"m-trip-checks\"] .total-entry .inp",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "placeholder"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-close",
+      "mock": "#total-entry-close",
+      "app": "[data-testid=\"m-trip-checks\"] .icon-mini",
+      "props": [
+        "box",
+        "radius",
+        "color"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-sum",
+      "mock": "#v-checks .sum",
+      "app": "[data-testid=\"m-trip-checks\"] .sum",
+      "props": [
+        "box",
+        "font",
+        "margin",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-checks",
+      "role": "checks-total",
+      "mock": "#checks-total",
+      "app": "[data-testid=\"m-trip-checks\"] .sum > span:last-child",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "money"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-view",
+      "mock": "#v-ready",
+      "app": "[data-testid=\"m-trip-itog\"] .view",
+      "props": [
+        "width",
+        "pad"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-art",
+      "mock": "#v-ready .stage-ready-art",
+      "app": "[data-testid=\"m-trip-itog\"] .stage-ready-art",
+      "props": [
+        "bgImage",
+        "opacity"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-tabs",
+      "mock": "#rtabs",
+      "app": "[data-testid=\"m-trip-itog\"] #rtabs",
+      "props": [
+        "box",
+        "margin",
+        "pad",
+        "gap",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-tab",
+      "mock": "#rtabs button",
+      "app": "[data-testid=\"m-trip-itog\"] #rtabs button",
+      "props": [
+        "height",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-tab-active",
+      "mock": "#rtabs button[aria-selected=\"true\"]",
+      "app": "[data-testid=\"m-trip-itog\"] #rtabs button[aria-selected=\"true\"]",
+      "props": [
+        "height",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-block",
+      "mock": "#ready-body .ready-block",
+      "app": "[data-testid=\"m-trip-itog\"] .ready-block",
+      "props": [
+        "width",
+        "margin",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-kv",
+      "mock": "#ready-body .ready-kv",
+      "app": "[data-testid=\"m-trip-itog\"] .ready-kv",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "font",
+        "color",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-kv-label",
+      "mock": "#ready-body .ready-kv > span",
+      "app": "[data-testid=\"m-trip-itog\"] .ready-kv > span",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-kv-value",
+      "mock": "#ready-body .ready-kv > b",
+      "app": "[data-testid=\"m-trip-itog\"] .ready-kv > b",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-tools",
+      "mock": "#ready-body .tools",
+      "app": "[data-testid=\"m-trip-itog\"] .tools",
+      "props": [
+        "box",
+        "pad",
+        "gap"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-share",
+      "mock": "#btn-share",
+      "app": "[data-testid=\"m-trip-itog\"] #btn-share",
+      "props": [
+        "height",
+        "pad",
+        "radius",
+        "font",
+        "color",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-print",
+      "mock": "#btn-print",
+      "app": "[data-testid=\"m-trip-itog\"] #btn-print",
+      "props": [
+        "height",
+        "pad",
+        "radius",
+        "font",
+        "color",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-h",
+      "mock": "#ready-body .ready-h",
+      "app": "[data-testid=\"m-trip-itog\"] .ready-h",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "font",
+        "bg",
+        "border"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-row",
+      "mock": "#ready-body .ready-row",
+      "app": "[data-testid=\"m-trip-itog\"] .ready-row",
+      "props": [
+        "width",
+        "pad",
+        "gap",
+        "font",
+        "border"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-sub",
+      "mock": "#ready-body .ready-sub",
+      "app": "[data-testid=\"m-trip-itog\"] .ready-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "integrations-m",
+      "role": "page",
+      "mock": ".phone",
+      "app": ".int-m",
+      "props": [
+        "width",
+        "pos"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": ".int-m .topbar",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border",
+        "pos"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "topbar-back",
+      "mock": ".topbar .icon-btn",
+      "app": ".int-m .topbar .icon-btn",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "topbar-title",
+      "mock": ".topbar h1",
+      "app": ".int-m .topbar h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "tabs",
+      "mock": "#tabs",
+      "app": ".int-m #tabs",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "tab-connect",
+      "mock": "#tabs button[data-t=\"connect\"]",
+      "app": ".int-m #tabs button[data-t=\"connect\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "integrations-m",
+      "role": "tab-logs",
+      "mock": "#tabs button[data-t=\"logs\"]",
+      "app": ".int-m #tabs button[data-t=\"logs\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "integrations-m",
+      "role": "tab-import",
+      "mock": "#tabs button[data-t=\"import\"]",
+      "app": ".int-m #tabs button[data-t=\"import\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "integrations-m",
+      "role": "view",
+      "mock": "#panel",
+      "app": ".int-m #panel",
+      "props": [
+        "width",
+        "pad",
+        "pos"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "sources-card",
+      "mock": "#panel > .card:nth-child(1)",
+      "app": ".int-m #panel > .card:nth-child(1)",
+      "props": [
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "source-row",
+      "mock": "#panel > .card:nth-child(1) > .row:first-child",
+      "app": ".int-m #panel > .card:nth-child(1) > .row:first-child",
+      "props": [
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "source-name",
+      "mock": "#panel > .card:nth-child(1) > .row:first-child .row-name",
+      "app": ".int-m #panel > .card:nth-child(1) > .row:first-child .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "source-meta",
+      "mock": "#panel > .card:nth-child(1) > .row:first-child .row-meta",
+      "app": ".int-m #panel > .card:nth-child(1) > .row:first-child .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "source-btn",
+      "mock": "#panel > .card:nth-child(1) > .row:first-child > .btn",
+      "app": ".int-m #panel > .card:nth-child(1) > .row:first-child > .btn",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "label-autosync",
+      "mock": "#panel > .card-label:nth-child(2)",
+      "app": ".int-m #panel > .card-label:nth-child(2)",
+      "props": [
+        "margin",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "autosync-card",
+      "mock": "#panel > .card:nth-child(3)",
+      "app": ".int-m #panel > .card:nth-child(3)",
+      "props": [
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "autosync-row",
+      "mock": "#panel > .card:nth-child(3) > .row:first-child",
+      "app": ".int-m #panel > .card:nth-child(3) > .row:first-child",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "autosync-name",
+      "mock": "#panel > .card:nth-child(3) > .row:first-child .row-name",
+      "app": ".int-m #panel > .card:nth-child(3) > .row:first-child .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "autosync-meta",
+      "mock": "#panel > .card:nth-child(3) > .row:first-child .row-meta",
+      "app": ".int-m #panel > .card:nth-child(3) > .row:first-child .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "sync-seg",
+      "mock": "#sync-seg",
+      "app": ".int-m #sync-seg",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "sync-btn-on",
+      "mock": "#sync-seg button[aria-selected=\"true\"]",
+      "app": ".int-m #sync-seg button[aria-selected=\"true\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "syncseg"
+    },
+    {
+      "screen": "integrations-m",
+      "role": "sync-btn-off",
+      "mock": "#sync-seg button[data-sync=\"0\"]",
+      "app": ".int-m #sync-seg button[data-sync=\"0\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "syncseg"
+    },
+    {
+      "screen": "integrations-m",
+      "role": "sync-now-row",
+      "mock": "#panel > .card:nth-child(3) > .row:nth-child(2)",
+      "app": ".int-m #panel > .card:nth-child(3) > .row:nth-child(2)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "sync-now-name",
+      "mock": "#panel > .card:nth-child(3) > .row:nth-child(2) .row-name",
+      "app": ".int-m #panel > .card:nth-child(3) > .row:nth-child(2) .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "sync-now-meta",
+      "mock": "#panel > .card:nth-child(3) > .row:nth-child(2) .row-meta",
+      "app": ".int-m #panel > .card:nth-child(3) > .row:nth-child(2) .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "sync-now-btn",
+      "mock": "#check-now",
+      "app": ".int-m #check-now",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "label-upload",
+      "mock": "#panel > .card-label:nth-child(4)",
+      "app": ".int-m #panel > .card-label:nth-child(4)",
+      "props": [
+        "margin",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "upload-card",
+      "mock": "#panel > .card:nth-child(5)",
+      "app": ".int-m #panel > .card:nth-child(5)",
+      "props": [
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "upload-row",
+      "mock": "#panel > .card:nth-child(5) > .row",
+      "app": ".int-m #panel > .card:nth-child(5) > .row",
+      "props": [
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "upload-name",
+      "mock": "#panel > .card:nth-child(5) > .row .row-name",
+      "app": ".int-m #panel > .card:nth-child(5) > .row .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "upload-meta",
+      "mock": "#panel > .card:nth-child(5) > .row .row-name .row-meta",
+      "app": ".int-m #panel > .card:nth-child(5) > .row .row-name .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "pick-btn",
+      "mock": "#emis-pick",
+      "app": ".int-m #emis-pick",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m",
+      "role": "upload-btn",
+      "mock": "#emis-upload",
+      "app": ".int-m #emis-upload",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "opacity"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "page",
+      "mock": ".phone",
+      "app": ".int-m",
+      "props": [
+        "width",
+        "pos"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": ".int-m .topbar",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border",
+        "pos"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "topbar-back",
+      "mock": ".topbar .icon-btn",
+      "app": ".int-m .topbar .icon-btn",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "topbar-title",
+      "mock": ".topbar h1",
+      "app": ".int-m .topbar h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "tabs",
+      "mock": "#tabs",
+      "app": ".int-m #tabs",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "tab-connect",
+      "mock": "#tabs button[data-t=\"connect\"]",
+      "app": ".int-m #tabs button[data-t=\"connect\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "tab-logs",
+      "mock": "#tabs button[data-t=\"logs\"]",
+      "app": ".int-m #tabs button[data-t=\"logs\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "tab-import",
+      "mock": "#tabs button[data-t=\"import\"]",
+      "app": ".int-m #tabs button[data-t=\"import\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "view",
+      "mock": "#panel",
+      "app": ".int-m #panel",
+      "props": [
+        "width",
+        "pad",
+        "pos"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "logs-card",
+      "mock": "#panel > .card",
+      "app": ".int-m #panel > .card",
+      "props": [
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "logs-row",
+      "mock": "#panel > .card > .row:first-child",
+      "app": ".int-m #panel > .card > .row:first-child",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "logs-name",
+      "mock": "#panel > .card > .row:first-child .row-name",
+      "app": ".int-m #panel > .card > .row:first-child .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "logs-meta",
+      "mock": "#panel > .card > .row:first-child .row-meta",
+      "app": ".int-m #panel > .card > .row:first-child .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "logs-badge",
+      "mock": "#panel > .card > .row:first-child .badge",
+      "app": ".int-m #panel > .card > .row:first-child .badge",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m-logs",
+      "role": "logs-empty",
+      "mock": "#panel > .card > .empty",
+      "app": ".int-m #panel > .card > .empty",
+      "props": [
+        "pad",
+        "font",
+        "color"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "page",
+      "mock": ".phone",
+      "app": ".int-m",
+      "props": [
+        "width",
+        "pos"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": ".int-m .topbar",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border",
+        "pos"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "topbar-back",
+      "mock": ".topbar .icon-btn",
+      "app": ".int-m .topbar .icon-btn",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "topbar-title",
+      "mock": ".topbar h1",
+      "app": ".int-m .topbar h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "tabs",
+      "mock": "#tabs",
+      "app": ".int-m #tabs",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "tab-connect",
+      "mock": "#tabs button[data-t=\"connect\"]",
+      "app": ".int-m #tabs button[data-t=\"connect\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "tab-logs",
+      "mock": "#tabs button[data-t=\"logs\"]",
+      "app": ".int-m #tabs button[data-t=\"logs\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "tab-import",
+      "mock": "#tabs button[data-t=\"import\"]",
+      "app": ".int-m #tabs button[data-t=\"import\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "view",
+      "mock": "#panel",
+      "app": ".int-m #panel",
+      "props": [
+        "width",
+        "pad",
+        "pos"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "import-label",
+      "mock": "#panel > .card-label",
+      "app": ".int-m #panel > .card-label",
+      "props": [
+        "box",
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "import-card",
+      "mock": "#panel > .card",
+      "app": ".int-m #panel > .card",
+      "props": [
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "tmpl-row",
+      "mock": "#panel > .card > .row:first-child",
+      "app": ".int-m #panel > .card > .row:first-child",
+      "props": [
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "tmpl-name",
+      "mock": "#panel > .card > .row:first-child .row-name",
+      "app": ".int-m #panel > .card > .row:first-child .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "tmpl-meta",
+      "mock": "#panel > .card > .row:first-child .row-name .row-meta",
+      "app": ".int-m #panel > .card > .row:first-child .row-name .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "tpl-btn",
+      "mock": "#tpl",
+      "app": ".int-m #tpl",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "tmpl-hint",
+      "mock": "#panel > .card > .row:first-child > .row-meta",
+      "app": ".int-m #panel > .card > .row:first-child > .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "file-row",
+      "mock": "#panel > .card > .row:nth-child(2)",
+      "app": ".int-m #panel > .card > .row:nth-child(2)",
+      "props": [
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "file-name",
+      "mock": "#panel > .card > .row:nth-child(2) .row-name",
+      "app": ".int-m #panel > .card > .row:nth-child(2) .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "file-meta",
+      "mock": "#panel > .card > .row:nth-child(2) .row-name .row-meta",
+      "app": ".int-m #panel > .card > .row:nth-child(2) .row-name .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "pick-btn",
+      "mock": "#pick",
+      "app": ".int-m #pick",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "go-btn",
+      "mock": "#go",
+      "app": ".int-m #go",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "import-chip",
+      "mock": "#panel > .card > .row:nth-child(2) > .row-meta",
+      "app": ".int-m #panel > .card > .row:nth-child(2) > .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "integrations-m-import",
+      "role": "import-status",
+      "mock": "#panel > .card > .row:nth-child(2) > .row-meta:last-child",
+      "app": ".int-m #panel > .card > .row:nth-child(2) > .row-meta:last-child",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "resolution-m",
+      "role": "page",
+      "mock": ".phone",
+      "app": ".res-m",
+      "props": [
+        "width",
+        "pos"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": ".res-m .topbar",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border",
+        "pos"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "topbar-back",
+      "mock": ".topbar .icon-btn:first-child",
+      "app": ".res-m .topbar .icon-btn:first-child",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "topbar-title",
+      "mock": ".topbar h1",
+      "app": ".res-m .topbar h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "topbar-refresh",
+      "mock": ".topbar .icon-btn:last-child",
+      "app": ".res-m .topbar .icon-btn:last-child",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "tabs-wrap",
+      "mock": ".phone > div:nth-child(2)",
+      "app": ".res-m .res-tabs-wrap",
+      "props": [
+        "box",
+        "pad"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "tabs",
+      "mock": "#tabs",
+      "app": ".res-m #tabs",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "tab-wait",
+      "mock": "#tabs button[data-r=\"wait\"]",
+      "app": ".res-m #tabs button[data-r=\"wait\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "resolution-m",
+      "role": "tab-done",
+      "mock": "#tabs button[data-r=\"done\"]",
+      "app": ".res-m #tabs button[data-r=\"done\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "resolution-m",
+      "role": "view",
+      "mock": "#panel",
+      "app": ".res-m #panel",
+      "props": [
+        "width",
+        "pad",
+        "pos"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "list-card",
+      "mock": "#panel > .card",
+      "app": ".res-m #panel > .card",
+      "props": [
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "row",
+      "mock": "#panel > .card > .row:first-child",
+      "app": ".res-m #panel > .card > .row:first-child",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "row-name",
+      "mock": "#panel > .card > .row:first-child .row-name",
+      "app": ".res-m #panel > .card > .row:first-child .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "row-acts",
+      "mock": "#panel > .card > .row:first-child > div:nth-child(2)",
+      "app": ".res-m #panel > .card > .row:first-child > div:nth-child(2)",
+      "props": [
+        "gap",
+        "width"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "row-meta",
+      "mock": "#panel > .card > .row:first-child .row-meta",
+      "app": ".res-m #panel > .card > .row:first-child .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "btn-create",
+      "mock": "#panel > .card > .row:first-child .btn-soft",
+      "app": ".res-m #panel > .card > .row:first-child .btn-soft",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "btn-link",
+      "mock": "#panel > .card > .row:first-child .btn-primary",
+      "app": ".res-m #panel > .card > .row:first-child .btn-primary",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "resolution-m",
+      "role": "empty",
+      "mock": "#panel > .empty",
+      "app": ".res-m #panel > .empty",
+      "props": [
+        "pad",
+        "font",
+        "color"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "page",
+      "mock": ".phone",
+      "app": ".res-m",
+      "props": [
+        "width",
+        "pos"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": ".res-m .topbar",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border",
+        "pos"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "topbar-back",
+      "mock": ".topbar .icon-btn:first-child",
+      "app": ".res-m .topbar .icon-btn:first-child",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "topbar-title",
+      "mock": ".topbar h1",
+      "app": ".res-m .topbar h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "topbar-refresh",
+      "mock": ".topbar .icon-btn:last-child",
+      "app": ".res-m .topbar .icon-btn:last-child",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "tabs-wrap",
+      "mock": ".phone > div:nth-child(2)",
+      "app": ".res-m .res-tabs-wrap",
+      "props": [
+        "box",
+        "pad"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "tabs",
+      "mock": "#tabs",
+      "app": ".res-m #tabs",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "tab-wait",
+      "mock": "#tabs button[data-r=\"wait\"]",
+      "app": ".res-m #tabs button[data-r=\"wait\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "tab-done",
+      "mock": "#tabs button[data-r=\"done\"]",
+      "app": ".res-m #tabs button[data-r=\"done\"]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "tabs"
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "view",
+      "mock": "#panel",
+      "app": ".res-m #panel",
+      "props": [
+        "width",
+        "pad",
+        "pos"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "list-card",
+      "mock": "#panel > .card",
+      "app": ".res-m #panel > .card",
+      "props": [
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "row",
+      "mock": "#panel > .card > .row:first-child",
+      "app": ".res-m #panel > .card > .row:first-child",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "row-name",
+      "mock": "#panel > .card > .row:first-child .row-name",
+      "app": ".res-m #panel > .card > .row:first-child .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "row-acts",
+      "mock": "#panel > .card > .row:first-child > div:nth-child(2)",
+      "app": ".res-m #panel > .card > .row:first-child > div:nth-child(2)",
+      "props": [
+        "gap",
+        "width"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "res-result",
+      "mock": "#panel > .card > .row:first-child .res-result",
+      "app": ".res-m #panel > .card > .row:first-child .res-result",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "resolution-m-done",
+      "role": "res-when",
+      "mock": "#panel > .card > .row:first-child .res-when",
+      "app": ".res-m #panel > .card > .row:first-child .res-when",
+      "props": [
+        "font",
+        "color"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-overlay",
+      "mock": "#ov-link",
+      "app": ".res-link .overlay",
+      "props": [
+        "box",
+        "pos",
+        "bg"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-sheet",
+      "mock": "#ov-link .sheet",
+      "app": ".res-link .sheet",
+      "props": [
+        "box",
+        "pos",
+        "width",
+        "radius",
+        "bg",
+        "border",
+        "pad"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-head",
+      "mock": "#ov-link .sheet-h",
+      "app": ".res-link .sheet-h",
+      "props": [
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-title",
+      "mock": "#ov-link .sheet-title",
+      "app": ".res-link .sheet-title",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-sub",
+      "mock": "#ov-link .sheet-sub",
+      "app": ".res-link .sheet-sub",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-close",
+      "mock": "#ov-link .sheet-h .icon-btn",
+      "app": ".res-link .sheet-h .icon-btn",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-body",
+      "mock": "#ov-link .sheet-b",
+      "app": ".res-link .sheet-b",
+      "props": [
+        "pad",
+        "gap"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-field",
+      "mock": "#ov-link .field",
+      "app": ".res-link .field",
+      "props": [
+        "gap"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-label",
+      "mock": "#ov-link .field label",
+      "app": ".res-link .field label",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-search",
+      "mock": "#lk-q",
+      "app": ".res-link .inp",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "font",
+        "color",
+        "placeholder"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-list",
+      "mock": "#lk-list",
+      "app": ".res-link #lk-list",
+      "props": [
+        "width"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-row",
+      "mock": "#lk-list .row:first-child",
+      "app": ".res-link #lk-list .row:first-child",
+      "props": [
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-row-name",
+      "mock": "#lk-list .row:first-child .row-name",
+      "app": ".res-link #lk-list .row:first-child .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-pick",
+      "mock": "#lk-list .row:first-child .btn-ghost",
+      "app": ".res-link #lk-list .row:first-child .btn-ghost",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-foot",
+      "mock": "#ov-link .sheet-f",
+      "app": ".res-link .sheet-f",
+      "props": [
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-cancel",
+      "mock": "#ov-link .sheet-f .btn-soft",
+      "app": ".res-link .sheet-f .btn-soft",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-create",
+      "mock": "#ov-link .sheet-f .btn-primary",
+      "app": ".res-link .sheet-f .btn-primary",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "resolution-m-link",
+      "role": "link-empty",
+      "mock": "#lk-list .empty",
+      "app": ".res-link #lk-list .empty",
+      "props": [
+        "pad",
+        "font",
+        "color"
+      ],
+      "optional": true
     }
   ]
 }

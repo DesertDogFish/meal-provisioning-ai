@@ -3,7 +3,41 @@
 Status: IN_REVIEW
 Created: 2026-12-09
 
-## Сделано
+## Ревью 2 (10.12.2026): блокер «деньги» закрыт
+
+FAIL по сумме: `itogModel` брал `view.shoppingTotalFinal` (`effectiveCost` фолбэчится в план),
+и на частичном состоянии «1 чек из 7» «Итог» показывал 664 ₽ вместо 350 ₽. Исправлено:
+`itogTotals()` повторяет `totalsNow()` макета (525–532) — сумма только по введённым чекам через
+`enteredCheckTotal`, план — лишь когда чеков нет (`approx`); то же в строках «Закупки» (цена
+строки = чек, иначе «куплено/не куплено»). «Поделиться» берёт ту же сумму с `formatRub`.
+Тесты: `itogModel.test.ts` (8) + пустой «Итог» в `TripDetailComponents.test.tsx`.
+Интерактив `tmp/checks-itog-interactive.mjs`: **32/32 PASS**, инвариант 350 ₽ = 350 ₽,
+на человека 58 ₽, «Без цены» 6, в «Закупке» 1 цена + 6 «куплено». Гейт 390 и 375 — 0/0/0;
+регресс 4 экранов 0/0/0. Grand-режим — вне экрана (k1674). Найден баг вне экрана: удаление чека
+шлёт PUT `{actualPrice:null}` → 400 (`@NotNull`), на бэкенде есть DELETE.
+
+## Пересборка 10.12.2026 (перенос 1:1 по skills/port-mock.md)
+
+Экран переписан по `#v-ready` макета (старая версия — свои шапка/этапы и `.m-card`-разметка).
+Файлы: `components/mobile/TripItogMobile.tsx` (контейнер, 65 строк) + `TripItogSections.tsx`
+(сводка/меню/закупка/доли, 125) + `itogModel.ts` (93) + `styles/trip-mobile-itog.css`.
+Старые `styles/m-itog.css` и `styles/trip-mobile-checks-itog.css` удалены (в последнем были
+только `.m-itog`-правила; «Чеки» — в `trip-mobile-checks.css`).
+
+Замеры прода = замеры макета: `.view` 388×620.5 (pad 12/12/200), `.stage-ready-in` 364/394.5,
+`#rtabs` 340×54 (x25, mt14), таб 44 r9 14/600, `.ready-block` 344 (margin 12/10, r16),
+`.ready-kv` 342×35.5 (pad 8/14, 13/1.5), `.tools` 364×60, кнопки 44 (pad 0/12, r12, 13/600),
+арт fixed z −1 opacity .18.
+
+Гейт `--screen m-trip-itog`: 15 ролей, **0/0/0**. Регресс: `m-trip-checks` 0/0/0,
+`m-trip-shop` 0/0/0, `m-trip-sostav` 0/0/0, `m-trip-menu` 0/0/0.
+Интерактив §5 — `tmp/checks-itog-interactive.mjs`, 20/20 PASS (переход с «Чеков», сумма 314 ₽
+= итог чеков, на человека 52 ₽ = round(314/6), «2 из 7» на сводке и «Закупке», share-тост +
+80 симв. в буфере, PDF → `/trips/2/print`, reload, скролл, «Блюд нет»).
+Не подтверждено: grand-режим «Сумма чека целиком», имена участников (нет в API),
+«суммы нет»/«нет данных» на живых данных, слово «блюд» при 1–4. Подробно — `tasks/mock-port-itog.md`.
+
+## Сделано (история k1231)
 - `src/components/mobile/TripItogMobile.tsx` — **112** строк: m-topbar (`.ico` 44×44, h1 17),
   seg этапов 5×44, subtabs 4×44, карточки `.ready-kv` (Участники / Дней·блюд / Закупка (факт) /
   На человека / Куплено позиций), пустые состояния, safe-area; стили — `src/styles/m-itog.css`.

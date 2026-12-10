@@ -174,17 +174,37 @@ export async function firstTripId(page) {
 
 export async function applyMockStage(page, stage) {
   if (!stage) return { ok: true };
-  await page.evaluate((st) => {
-    const b = document.querySelector('#stages [data-st="' + st + '"]') || document.querySelector('#dock [data-stage="' + st + '"]');
-    if (b) b.click();
-  }, stage);
-  await page.waitForTimeout(250);
+  // 1) ждём загрузчик макета: его финиш вызывает setStage("menu") и перебивает нас
+  await page.waitForFunction(() => {
+    const l = document.querySelector('.page-loader');
+    if (!l) return true;
+    const cs = getComputedStyle(l);
+    return cs.opacity === '0' || cs.display === 'none' || l.hidden;
+  }, { timeout: 8000 }).catch(() => {});
+  // 2) держим нужную стадию: пока она слетает на «Меню», ставим снова
+  let stable = 0;
+  for (let i = 0; i < 20 && stable < 2; i += 1) {
+    const hidden = await page.evaluate((st) => {
+      const view = document.querySelector('#v-' + st);
+      if (!view) return false;
+      if (view.hidden) {
+        if (typeof window.setStage === 'function') window.setStage(st);
+        const btn = document.querySelector('[data-stage="' + st + '"]');
+        if (btn) btn.click();
+      }
+      return document.querySelector('#v-' + st).hidden;
+    }, stage);
+    stable = hidden ? 0 : stable + 1;
+    await page.waitForTimeout(200);
+  }
   await page.evaluate(() => {
     const dlg = document.querySelector('#ov-confirm');
     if (dlg && dlg.classList.contains('is-open')) { const ok = dlg.querySelector('#cf-ok'); if (ok) ok.click(); }
   });
-  await page.waitForTimeout(350);
-  const expected = { sostav: 'СОСТАВ', ready: 'Итог', checks: 'Чеки' }[stage];
+  await page.waitForTimeout(300);
+  const expected = { sostav: 'в закупке', ready: 'Итог', checks: 'Чеки', shop: 'куплено' }[stage];
+  const visible = await page.evaluate((st) => !(document.querySelector('#v-' + st)?.hidden ?? false), stage);
+  if (!visible) return { ok: false, detail: `стадия «${stage}» не удержалась` };
   if (!expected) return { ok: true };
   const has = await page.evaluate((t) => document.body.textContent.includes(t), expected);
   return has ? { ok: true } : { ok: false, detail: `стадия «${stage}» не собралась (нет «${expected}»)` };

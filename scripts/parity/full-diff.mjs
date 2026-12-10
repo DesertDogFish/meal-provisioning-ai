@@ -35,6 +35,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
 const MAP_FILE = path.join(HERE, 'selector-map.json');
 const NOISE_FILE = path.join(HERE, 'noise.json');
+// Памятка печатается перед каждым прогоном экрана (было объявлено в конце файла
+// после process.exit → TDZ «Cannot access before initialization» у runScreen).
+const PORT_MEMO = 'перед переносом экрана: skills/port-mock.md (пре-флайт §3, интерактивные проверки §5, DoD §6)';
 
 /* --------------------------------------------------------------------- CLI */
 
@@ -155,6 +158,7 @@ async function runScreen(browser, slug, opts) {
   // Роли модалок меряем только при --open; на базовом экране они были бы
   // пропусками (модалка ещё не открыта).
   let roles = rolesFor(slug).filter((r) => openOpt ? (!r.modal || r.modal === openOpt) : !r.modal);
+  console.log(PORT_MEMO);
   const mode = modeOpt || (roles.length && cfgMap ? 'map' : 'text');
   const width = Number(opts.width || cfg.width || 1440);
   const view = viewOf(width);
@@ -180,6 +184,12 @@ async function runScreen(browser, slug, opts) {
     }
     await mockPage.waitForTimeout(stage ? 250 : 500);
     await openModal(mockPage, 'mock', openOpt);
+    // k1239: экраны-подэкраны без модалки (табы «Интеграций»): клики по макету
+    // из `screens[].clicks`, чтобы состояние макета совпало с маршрутом приложения.
+    for (const sel of (cfg.clicks || [])) {
+      await mockPage.evaluate((s) => { const el = document.querySelector(s); if (el) el.click(); }, sel);
+      await mockPage.waitForTimeout(250);
+    }
 
     const mockEntries = mode === 'map'
       ? await mockPage.evaluate(rolesCollector, { roles, side: 'mock' })
@@ -215,7 +225,47 @@ async function runScreen(browser, slug, opts) {
     await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
     await waitForStable(page);
     await page.waitForTimeout(cfg.auth ? 600 : 300);
+    // k1614: экраны с данными из сети — дождаться данных, иначе «медленная
+    // загрузка»/разовый 502 dev-прокси выглядит как 6/15 ролей и FAIL.
+    // Один контролируемый повтор (перезагрузка) — условие стенда, не подгонка:
+    // сравнение идёт по фактически отрисованному DOM.
+    if (cfg.waitApp) {
+      const found = await page.waitForSelector(cfg.waitApp, { timeout: 20000 })
+        .then(() => true).catch(() => false);
+      if (!found) {
+        await page.reload({ waitUntil: 'networkidle' });
+        await waitForStable(page);
+        await page.waitForTimeout(800);
+        await page.waitForSelector(cfg.waitApp, { timeout: 20000 }).catch(() => {});
+      }
+    }
     await openModal(page, 'app', openOpt);
+    // k1614: подэкран, который в приложении открывается кликом (лист «Связать
+    // название» у «Разбора»): `screens[].appClicks` — те же клики, что `clicks`
+    // у макета, но по приложению. Без них состояние модалки не совпадёт.
+    //
+    // Данные приходят после монтирования, а dev-прокси иногда отдаёт 502 на первой
+    // загрузке (в логах прокси 502, повтор — 200): тогда кликать некуда. Поэтому
+    // один контролируемый повтор — перезагрузка и те же клики (это условие стенда,
+    // а не подгонка замеров: сравнение всегда идёт по реально отрисованному DOM).
+    const appClicks = cfg.appClicks || [];
+    if (appClicks.length) {
+      const clickAll = async () => {
+        for (const sel of appClicks) {
+          await page.waitForSelector(sel, { timeout: 15000 }).catch(() => {});
+          await page.evaluate((s) => { const el = document.querySelector(s); if (el) el.click(); }, sel);
+          await page.waitForTimeout(400);
+        }
+        return page.evaluate((sels) => sels.every((s) => document.querySelector(s) != null), appClicks);
+      };
+      const ok = await clickAll();
+      if (!ok) {
+        await page.reload({ waitUntil: 'networkidle' });
+        await waitForStable(page);
+        await page.waitForTimeout(800);
+        await clickAll();
+      }
+    }
 
     if (process.env.DEBUG_PARITY) {
       const dbg = await page.evaluate(() => ({ href: location.href, htmlLen: document.body.innerHTML.length }));
@@ -297,3 +347,4 @@ if (asJson) {
   printSummary(results, exit);
 }
 process.exit(exit);
+
