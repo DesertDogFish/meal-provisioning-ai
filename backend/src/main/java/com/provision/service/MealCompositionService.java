@@ -171,8 +171,10 @@ public class MealCompositionService {
 
         // B2: изменение состава приёма снимает утверждение меню.
         Trip trip = ctx.trip();
-        if (trip.getMenuApprovedAt() != null) {
+        // k1681: изменение состава влияет и на закупку — снимаем оба утверждения.
+        if (trip.getMenuApprovedAt() != null || trip.getShoppingApprovedAt() != null) {
             trip.setMenuApprovedAt(null);
+            trip.setShoppingApprovedAt(null);
             tripRepository.save(trip);
         }
 
@@ -294,8 +296,10 @@ public class MealCompositionService {
         meal.setVersion(meal.getVersion() == null ? 1L : meal.getVersion() + 1);
 
         Trip trip = ctx.trip();
-        if (trip.getMenuApprovedAt() != null) {
+        // k1681: изменение состава влияет и на закупку — снимаем оба утверждения.
+        if (trip.getMenuApprovedAt() != null || trip.getShoppingApprovedAt() != null) {
             trip.setMenuApprovedAt(null);
+            trip.setShoppingApprovedAt(null);
             tripRepository.save(trip);
         }
         return buildResponse(loadContext(tripId, mealId, userId));

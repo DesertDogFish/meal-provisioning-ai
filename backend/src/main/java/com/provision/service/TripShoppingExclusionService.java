@@ -66,6 +66,15 @@ public class TripShoppingExclusionService {
             }
         }
 
+        // k1681: исключение/возврат позиции меняет состав закупки — утверждение снимается.
+        // Сравниваем наборы: идемпотентный PUT того же набора (ретрай синка) не сбрасывает.
+        java.util.Set<String> before = exclusionRepository.findByTripId(tripId).stream()
+                .map(e -> e.getIngredient().getId() + "|" + e.getDayDate())
+                .collect(java.util.stream.Collectors.toSet());
+        java.util.Set<String> after = desired.stream()
+                .map(it -> it.ingredientId() + "|" + it.dayDate())
+                .collect(java.util.stream.Collectors.toSet());
+
         exclusionRepository.deleteAllByTripId(tripId);
         for (ShoppingExclusionDtos.ExclusionItem it : desired) {
             Ingredient ing = ingredientRepository.findById(it.ingredientId())
@@ -73,6 +82,7 @@ public class TripShoppingExclusionService {
             exclusionRepository.save(TripShoppingExclusion.builder()
                     .trip(trip).ingredient(ing).dayDate(it.dayDate()).build());
         }
+        if (!before.equals(after)) resetShoppingApproval(trip);
         return desired;
     }
 
@@ -86,11 +96,25 @@ public class TripShoppingExclusionService {
                 .orElseThrow(() -> new NotFoundException("Ingredient not found: " + ingredientId));
         exclusionRepository.save(TripShoppingExclusion.builder()
                 .trip(trip).ingredient(ing).dayDate((LocalDate) null).build());
+        resetShoppingApproval(trip);
     }
 
     @Transactional
     public void remove(Long tripId, Long ingredientId, Long userId) {
-        getOwnedTrip(tripId, userId);
+        Trip trip = getOwnedTrip(tripId, userId);
+        boolean existed = exclusionRepository
+                .findByTripIdAndIngredientIdAndDayDateIsNull(tripId, ingredientId).isPresent();
         exclusionRepository.deleteByTripIdAndIngredientId(tripId, ingredientId);
+        // k1681: возврат позиции в закупку снимает утверждение (если что-то реально сняли).
+        if (existed) resetShoppingApproval(trip);
+    }
+
+    /** k1681: утверждение закупки перестаёт действовать при изменении её состава. */
+    private void resetShoppingApproval(Trip trip) {
+        if (trip.getShoppingApprovedAt() != null) {
+            // k1651: без бампа версии похода — тот же приём, что у суммы чека;
+            // иначе правка состава конфликтует с каналом «взято» вне очереди.
+            tripRepository.clearShoppingApproval(trip.getId());
+        }
     }
 }

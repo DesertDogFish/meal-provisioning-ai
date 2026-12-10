@@ -83,6 +83,7 @@ public class TripManualItemService {
         item = manualItemRepository.save(item);
         // B2: добавление продукта к дню/походу снимает утверждение меню.
         trip.setMenuApprovedAt(null);
+        trip.setShoppingApprovedAt(null); // k1681: ручная позиция входит в закупку
         tripRepository.save(trip);
         log.info("Manual item added: trip={} day={} ingredient={} amount={}",
                 tripId, request.dayId(), resolved.getId(), request.amount());
@@ -98,6 +99,7 @@ public class TripManualItemService {
         manualItemRepository.delete(item);
         // B2: удаление продукта из дня/похода снимает утверждение меню.
         trip.setMenuApprovedAt(null);
+        trip.setShoppingApprovedAt(null); // k1681: ручная позиция входит в закупку
         tripRepository.save(trip);
         log.info("Manual item deleted: trip={} item={}", tripId, itemId);
     }

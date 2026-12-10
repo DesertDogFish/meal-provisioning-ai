@@ -174,7 +174,15 @@ export function handleTripsPart3(srv: TripsServer, method: string, path: string,
         keys.push(it.dayDate ? `${String(it.dayDate)}::${String(it.ingredientId)}` : String(it.ingredientId));
       }
     }
+    const prev = [...(shoppingExcluded[tripId] || [])].sort().join('|');
+    const next = [...keys].sort().join('|');
     shoppingExcluded[tripId] = keys;
+    // k1681: изменение набора исключений снимает утверждение закупки (идемпотентный
+    // PUT того же набора — нет).
+    if (prev !== next) {
+      const trip = findOwnTrip(tripId);
+      if (trip) trip.shoppingApproved = false;
+    }
     return keys.map(k => {
       const i = k.indexOf('::');
       return i < 0
@@ -205,9 +213,15 @@ export function handleTripsPart3(srv: TripsServer, method: string, path: string,
     }
     // Fix-5: DELETE по ingredientId снимает ВСЕ его исключения (глобальное и дневные)
     const target = String(parts[3]);
+    const before = (shoppingExcluded[tripId] || []).length;
     shoppingExcluded[tripId] = (shoppingExcluded[tripId] || []).filter(
       x => x !== target && !x.endsWith(`::${target}`)
     );
+    // k1681: возврат позиции в закупку снимает утверждение закупки.
+    if ((shoppingExcluded[tripId] || []).length !== before) {
+      const trip = findOwnTrip(tripId);
+      if (trip) trip.shoppingApproved = false;
+    }
     return null;
   }
 

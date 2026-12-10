@@ -219,3 +219,49 @@ describe('mock POST /trips — паритет владельца (e2e navigation
     expect(created.userId).toBe('1');
   });
 });
+
+/**
+ * k1681 (мок-паритет): PUT /trips/:id — смена дат или defaultPeople меняет
+ * состав меню/закупки, поэтому снимаются оба утверждения (как в
+ * TripService.updateTrip). Переименование и заметки флаги НЕ снимают.
+ */
+describe('mock PUT /trips/:id — утверждения (k1681)', () => {
+  function tripWithApprovals() {
+    const trip = createTrip('2026-07-01', '2026-07-03');
+    req('POST', `/trips/${trip.id}/menu-approval`);
+    req('POST', `/trips/${trip.id}/shopping-approval`);
+    const approved = req<any>('GET', `/trips/${trip.id}`);
+    expect(approved.menuApproved).toBe(true);
+    expect(approved.shoppingApproved).toBe(true);
+    return trip;
+  }
+
+  it('переименование и заметки — утверждения остаются', () => {
+    const trip = tripWithApprovals();
+    const updated = req<any>('PUT', `/trips/${trip.id}`, {
+      name: 'Новое имя', notes: 'новая заметка',
+      startDate: trip.startDate, endDate: trip.endDate, defaultPeople: trip.defaultPeople,
+    });
+    expect(updated.menuApproved).toBe(true);
+    expect(updated.shoppingApproved).toBe(true);
+  });
+
+  it('смена числа людей по умолчанию — снимаются оба утверждения', () => {
+    const trip = tripWithApprovals();
+    const updated = req<any>('PUT', `/trips/${trip.id}`, {
+      startDate: trip.startDate, endDate: trip.endDate, defaultPeople: trip.defaultPeople + 1,
+    });
+    expect(updated.menuApproved).toBe(false);
+    expect(updated.shoppingApproved).toBe(false);
+    expect(req<any>('GET', `/trips/${trip.id}`).shoppingApproved).toBe(false);
+  });
+
+  it('смена дат — снимаются оба утверждения', () => {
+    const trip = tripWithApprovals();
+    const updated = req<any>('PUT', `/trips/${trip.id}`, {
+      startDate: trip.startDate, endDate: '2026-07-04', defaultPeople: trip.defaultPeople,
+    });
+    expect(updated.menuApproved).toBe(false);
+    expect(updated.shoppingApproved).toBe(false);
+  });
+});
