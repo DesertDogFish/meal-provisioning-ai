@@ -4,6 +4,8 @@ import {
   COMPOSITION_OFFLINE_MEAL,
   compositionOfflineEntityId,
 } from '../sync/SyncManager';
+import { mergeComposition } from '../sync/mergePolicy';
+import { compositionScope, getBase, rememberBase } from '../sync/syncBase';
 import type {
   CompositionItem,
   CompositionPutRequest,
@@ -42,8 +44,9 @@ import {
  * похода: правка соседнего приёма офлайн меняет цифры и здесь. Если сервер жив,
  * он вернёт снимок БЕЗ этой правки — и она тихо откатилась бы в UI, хотя
  * досылка в очереди. Поэтому, пока у похода есть недосланные правки состава,
- * ответ сервера применяется поверх запомненного снимка как база, а локальные
- * правки ложатся поверх (`overlayComposition`).
+ * ответ сервера сливается с локальными правками по ключам (`mergeComposition`,
+ * то же ядро, что у реплея): мои ключи побеждают, чужие правки и серверные
+ * удаления сохраняются.
  *
  * Снимок живёт в Dexie: переживает перезагрузку страницы и закрытие модули.
  */
@@ -164,45 +167,56 @@ function totalsOf(rows: CompositionItem[]): CompositionResponse['totals'] {
 }
 
 /**
- * Наложить правки приёма (локальный снимок) поверх ответа сервера.
- *
- * Формулы — те же, что у сервера: EXCLUDED ⇒ 0, иначе `effectiveAmount` своего
- * снимка; строки, которых в снимке нет (появились в справочнике позже), остаются
- * серверными. Цену сервер считает по прайсам — её не выводим сами.
+ * Последнее недосланное тело PUT этого приёма. Очередь хранит полный желаемый
+ * набор, и именно из него реплей строит `local` при слиянии — UI обязан считать
+ * так же, иначе покажет не то, что уедет.
  */
-export function overlayComposition(
+async function pendingCompositionBody(
+  tripId: string,
+  mealId: string,
+): Promise<CompositionPutRequest | null> {
+  try {
+    const all = await syncQueue.getAll();
+    const mine = all.filter((it) => it.entityType === 'composition' && it.entityId === `${tripId}/${mealId}`);
+    const last = mine[mine.length - 1];
+    if (!last) return null;
+    const raw = last.payload as unknown as Partial<CompositionPutRequest>;
+    if (!Array.isArray(raw.items)) return null;
+    return {
+      items: raw.items,
+      substitutions: Array.isArray(raw.substitutions) ? raw.substitutions : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ответ в том виде, в каком его увидят после слияния: строки/замены строятся из
+ * слитого тела поверх серверного снимка. Так «что вижу» = «что уедет», включая
+ * локально добавленные строки, которых на сервере ещё нет.
+ */
+function withMergedBody(
   server: CompositionResponse,
+  body: CompositionPutRequest,
   local: CompositionResponse,
-  /** k581: прайсы похода; переданы — план пересчитывается по ним, иначе серверный. */
   prices?: Price[],
 ): CompositionResponse {
-  const mine = new Map(local.items.map((it) => [String(it.ingredientId), it]));
-  const items: CompositionItem[] = server.items.map((item) => {
-    const l = mine.get(String(item.ingredientId));
-    if (!l) return item;
-    const nextAmount = l.state === 'EXCLUDED' ? 0 : Number(l.effectiveAmount ?? 0);
-    return {
-      ...item,
-      state: l.state,
-      effectiveAmount: nextAmount,
-      ratio: nextAmount > 0 && Number(item.effectiveAmount ?? 0) > 0
-        ? nextAmount / Number(item.effectiveAmount)
-        : null,
-      substitutedFrom: l.substitutedFrom,
-      kcalTotal: scaleKcal(item, nextAmount),
-    };
-  });
-  const totals = totalsOf(items);
-  // k581: прайсов нет — плана честно не пересчитать, остаётся серверный.
+  const serverIds = new Set((server.items ?? []).map((it) => String(it.ingredientId)));
+  const localOnly = (local.items ?? []).filter((it) => !serverIds.has(String(it.ingredientId)));
+  const items = desiredRows([...(server.items ?? []), ...localOnly], body);
+  const serverSubIds = new Set((server.substitutions ?? []).map((s) => String(s.fromIngredientId)));
+  const localSubs = (local.substitutions ?? []).filter((s) => !serverSubIds.has(String(s.fromIngredientId)));
+  const substitutions = desiredSubstitutions([...(server.substitutions ?? []), ...localSubs], body);
   const plan = prices?.length ? planCostOf(items, prices, server.dayDate) : null;
   return {
     ...server,
     items,
-    // planUnknown — прайсы есть, но не покрыли часть строк: сумма не серверная.
+    substitutions,
     planUnknown: plan ? !plan.covered : server.planUnknown,
     totals: {
       ...server.totals,
-      ...totals,
+      ...totalsOf(items),
       plannedCost: plan && plan.covered ? plan.plannedCost : server.totals.plannedCost,
     },
   };
@@ -211,9 +225,15 @@ export function overlayComposition(
 /**
  * Ответ сервера с учётом запомненного снимка похода.
  *
- * `merged` = поверх серверных данных положены свои правки (сервер ещё не знает
- * о чьих-то правках похода — без этого UI откатил бы их). Результат пишется в
- * снимок, чтобы следующее открытие модули показало то же самое.
+ * `merged` = есть недосланные правки похода и локальный снимок приёма: тогда
+ * показывается результат того же слияния по ключам (`mergeComposition`), что
+ * выполнит реплей, а не наложение всего локального снимка на сервер. Разница
+ * видна на удалении: сервер удалил позицию, локально её не трогали — она больше
+ * не «воскресает» в UI (наложение возвращало её, потому что брало локальное
+ * значение для каждого серверного ключа).
+ *
+ * На чистом объекте (правок нет) серверный ответ фиксируется как база слияния:
+ * первая будущая правка не сдвинет её, и реплей будет знать, что именно он менял.
  */
 export async function composeCompositionResponse(
   tripId: string,
@@ -225,8 +245,36 @@ export async function composeCompositionResponse(
   const snapshot = await readCache(tripId);
   const local = snapshot[snapKey(tripId, mealId)];
   const merged = Boolean(local) && (await hasPendingComposition(tripId));
-  const response = merged && local ? overlayComposition(server, local, prices) : server;
+  const scope = compositionScope(tripId, mealId);
+
+  let response = server;
+  if (!merged) {
+    // Чистый объект: серверный ответ и есть база «до первой правки».
+    await rememberBase(scope, server).catch(() => false);
+  } else if (local) {
+    const baseRow = await getBase(scope);
+    // Базы нет (кэш чистили) — берём текущий сервер и фиксируем его (как в
+    // replayChecklist): чужие удаления не воскреснут, а следующая попытка не
+    // останется совсем без базы.
+    if (baseRow == null) await rememberBase(scope, server).catch(() => false);
+    const base = (baseRow?.data as CompositionResponse | undefined) ?? server;
+    const pendingBody = await pendingCompositionBody(tripId, mealId);
+    const localSide = pendingBody
+      ? {
+        items: desiredRows(base.items ?? [], pendingBody),
+        substitutions: desiredSubstitutions(base.substitutions ?? [], pendingBody),
+      }
+      : { items: local.items ?? [], substitutions: local.substitutions ?? [] };
+    const merge = mergeComposition(
+      { items: base.items ?? [], substitutions: base.substitutions ?? [] },
+      localSide,
+      { items: server.items ?? [], substitutions: server.substitutions ?? [] },
+    );
+    response = withMergedBody(server, merge.body, local, prices);
+  }
+
   await writeCache(tripId, {
+    ...snapshot,
     [COMPOSITION_OFFLINE_MEAL]: merged ? (snapshot[COMPOSITION_OFFLINE_MEAL] ?? response) : response,
     [snapKey(tripId, mealId)]: response,
   });
@@ -316,10 +364,18 @@ export async function enqueueCompositionWrite(args: {
   mealId: string;
   body: CompositionPutRequest;
   local: CompositionResponse;
+  /** Снимок ДО правки: он станет базой слияния, если базы ещё нет. */
+  before?: CompositionResponse;
 }): Promise<void> {
-  const { tripId, mealId, body, local } = args;
+  const { tripId, mealId, body, local, before } = args;
   const entityId = `${tripId}/${mealId}`;
   const markId = compositionOfflineEntityId(tripId);
+
+  // База фиксируется первой правкой (вторая её уже не сдвинет): реплею нужно
+  // знать, как сервер выглядел ДО неё, иначе он откатит чужие изменения.
+  if (before) {
+    await rememberBase(compositionScope(tripId, mealId), before).catch(() => false);
+  }
 
   const existing = await syncQueue.getAll();
   // Склейка правок НЕ удаляет старые элементы: у новых записей метка времени

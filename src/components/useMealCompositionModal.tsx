@@ -581,7 +581,54 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     // Тело PUT собирается ДО похода в сеть: и для сервера, и для очереди оно
     // одно и то же (никакого «офлайн-формата» нет).
     let body = buildPutBody(new Map());
+
+    /**
+     * k1651: правка уходит в очередь, даже если сеть уже есть.
+     *
+     * Прямой PUT безопасен только на свежем онлайн-снимке без недосланных
+     * правок. Если модуль открылся офлайн (`offlineNotice`) или у похода уже
+     * есть недосланные правки состава, тело построено от устаревшей базы:
+     * прямой PUT затрёт чужие онлайн-правки. Тогда тем же телом пишем в очередь,
+     * а реплей при досылке сольёт по ключам.
+     */
+    const enqueueInstead = async (reason: 'offline' | 'pending') => {
+      const before = server ?? buildBaseFromRows();
+      try {
+        const local = await applyLocalComposition({ tripId, mealId, body, before, prices });
+        await enqueueCompositionWrite({ tripId, mealId, body, local, before });
+        setServer(local);
+        setDrafts({});
+        setExtraRows([]);
+        setSubstitutes([]);
+        setQueued(true);
+        setOfflineNotice({
+          text: reason === 'offline'
+            ? 'Нет связи: состав сохранён в очередь — уйдёт на сервер, как только появится сеть.'
+            : 'Есть неотправленные правки состава: эта тоже сохранена в очередь, чтобы не затереть их на сервере.',
+        });
+        onSaved?.();
+      } catch (queueErr) {
+        // Очередь недоступна (приватный режим/квота): не показываем «сохранено».
+        const e = toApiError(queueErr);
+        setSaveProblem({
+          status: e.status ?? 503,
+          title: 'Не удалось сохранить состав',
+          detail: 'Нет связи с сервером, а локальная очередь недоступна в этом браузере. '
+            + 'Правки остались в модуле — не закрывайте её до появления связи.',
+          type: 'about:blank',
+        });
+      }
+    };
+
     try {
+      // Уже есть офлайн-снимок или недосланные правки → только очередь.
+      const reason: 'offline' | 'pending' | null = offlineNotice != null
+        ? 'offline'
+        : (await hasPendingComposition(tripId)) ? 'pending' : null;
+      if (reason) {
+        await enqueueInstead(reason);
+        return;
+      }
       const idMap = await withCompositionTimeout(resolveFreeRows(), SAVE_TIMEOUT_MS);
       if (idMap == null) {
         // Свободные продукты без сети не завести (id выдаёт сервер) — уходят
@@ -617,31 +664,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       // Сети нет: правка уходит в очередь синка — тем же телом PUT. Канал
       // записи один (SyncQueue), досылает существующий SyncManager при
       // возврате сети. Ввод при этом НЕ теряется: снимок показан и запомнен.
-      try {
-        const local = await applyLocalComposition({
-          tripId, mealId, body, before: server ?? buildBaseFromRows(), prices,
-        });
-        await enqueueCompositionWrite({ tripId, mealId, body, local });
-        setServer(local);
-        setDrafts({});
-        setExtraRows([]);
-        setSubstitutes([]);
-        setQueued(true);
-        setOfflineNotice({
-          text: 'Нет связи: состав сохранён в очередь — уйдёт на сервер, как только появится сеть.',
-        });
-        onSaved?.();
-      } catch (queueErr) {
-        // Очередь недоступна (приватный режим/квота): не показываем «сохранено».
-        const e = toApiError(queueErr);
-        setSaveProblem({
-          status: e.status ?? 503,
-          title: 'Не удалось сохранить состав',
-          detail: 'Нет связи с сервером, а локальная очередь недоступна в этом браузере. '
-            + 'Правки остались в модуле — не закрывайте её до появления связи.',
-          type: 'about:blank',
-        });
-      }
+      await enqueueInstead('offline');
     } finally {
       setSaving(false);
     }

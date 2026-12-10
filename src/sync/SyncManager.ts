@@ -173,7 +173,9 @@ export class SyncManager {
       // досылка по online + dirty-флаг), его копия в общей очереди — страховка.
       // В счётчике «изменений» его не считаем, иначе одно действие показывалось
       // как два («4 изменения» при 3 правках после reload).
-      const userEdits = items.filter((i) => i.entityType !== 'checklist');
+      // Пометка похода состава (`{tripId}/*`) — служебное состояние, а не
+      // правка: одна правка состава должна давать «1 ждёт», а не 2.
+      const userEdits = items.filter((i) => i.entityType !== 'checklist' && !isCompositionTripMark(i));
       // «Застряло» и «ждёт входа» считаются здесь же: это ОДНО чтение
       // очереди + журнала, и экран получает цифры без своих запросов.
       const authWaiting = items.filter((i) => i.needsAuth).length;

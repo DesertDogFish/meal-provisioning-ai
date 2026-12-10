@@ -42,11 +42,13 @@ import { api, getMealComposition, putMealComposition } from '../api/client';
 import { db } from '../db/indexedDb';
 import { syncQueue } from '../sync/SyncQueue';
 import { compositionRoutePath } from '../sync/compositionOffline';
+import { compositionScope, getBase, rememberBase } from '../sync/syncBase';
 import { cacheTripDetail } from '../offline/tripDetailCache';
-import type { CompositionResponse } from '../api/client';
+import type { CompositionItem, CompositionResponse } from '../api/client';
 
 import { useMealCompositionModal } from './useMealCompositionModal';
 import {
+  composeCompositionResponse,
   loadCompositionSnapshot,
   rememberComposition,
   planCostOf,
@@ -243,5 +245,136 @@ describe('k581 — план-стоимость: пересчёт по прайс
     expect(result.current.planStale).toBe(false);
     expect(result.current.liveTotals?.plannedCost).toBe(100); // 0,4 кг × 250 ₽ — как на сервере
     expect(result.current.server?.planUnknown).toBeUndefined();
+  });
+});
+
+/**
+ * k1651 (шаг 5, 11.12.2026): UI показывает то же, что уедет.
+ *
+ * Раньше `composeCompositionResponse` накладывал ВЕСЬ локальный снимок на
+ * серверный ответ: позиция, удалённая на сервере, «воскресала» в UI, а правки
+ * соседних ключей показывались не так, как их отправит реплей. Теперь — то же
+ * слияние по ключам (`mergeComposition`), что и в реплее, а база фиксируется на
+ * чистом ответе сервера.
+ */
+describe('k1651 — UI показывает то же, что уедет', () => {
+  const row = (ingredientId: string, name: string, amount: number): CompositionItem => ({
+    ingredientId, name, unit: 'KG', packSize: null, pieceWeightG: null,
+    kcalPer100g: 100, baseAmountPerServing: amount, derivedAmount: amount,
+    effectiveAmount: amount, state: 'RECIPE', ratio: null, substitutedFrom: null,
+    kcalTotal: amount * 1000,
+  });
+  const BASE: CompositionResponse = {
+    ...COMPOSITION,
+    items: [row('1', 'Гречка', 0.4), row('2', 'Соль', 0.01)],
+  };
+
+  beforeEach(async () => {
+    await db.syncQueue.clear();
+    await db.compositionCache.clear();
+    await db.syncBase.clear();
+    vi.clearAllMocks();
+    vi.mocked(api.get).mockImplementation((async () => []) as never);
+  });
+
+  it('слияние по ключам: серверное удаление не воскресает, моя правка и чужая добавка живы', async () => {
+    await rememberBase(compositionScope(TRIP, MEAL), BASE);
+    await rememberComposition(TRIP, MEAL, BASE);
+    await syncQueue.enqueue({
+      entityType: 'composition',
+      entityId: `${TRIP}/${MEAL}`,
+      action: 'update',
+      payload: {
+        items: [
+          { ingredientId: '1', state: 'SCALED', ratio: 2 },
+          { ingredientId: '2', state: 'RECIPE' },
+        ],
+        substitutions: [],
+      },
+    });
+    // сервер сейчас: соль удалена, перец добавлен, гречка всё ещё 0,4
+    const server: CompositionResponse = {
+      ...COMPOSITION,
+      items: [row('1', 'Гречка', 0.4), row('3', 'Перец', 5)],
+    };
+
+    const { response, merged } = await composeCompositionResponse(TRIP, MEAL, server);
+
+    expect(merged).toBe(true);
+    expect(response.items.map((i) => i.name)).toEqual(['Гречка', 'Перец']);
+    expect(response.items[0].effectiveAmount).toBeCloseTo(0.8, 6); // моя правка ratio 2
+    expect(response.items.some((i) => i.name === 'Соль')).toBe(false); // серверное удаление
+  });
+
+  it('чистый ответ сервера становится базой слияния для будущей правки', async () => {
+    vi.mocked(getMealComposition).mockResolvedValue(JSON.parse(JSON.stringify(BASE)) as never);
+
+    const { result } = renderHook(() => useMealCompositionModal(props as never));
+    await waitFor(() => expect(result.current.server?.items.length).toBe(2));
+
+    const base = await getBase(compositionScope(TRIP, MEAL));
+    expect(base?.data).toMatchObject({ mealId: MEAL });
+  });
+
+  it('снимок грузился офлайн: после возврата сети сохранение идёт в очередь, прямого PUT нет', async () => {
+    await rememberComposition(TRIP, MEAL, BASE);
+    let rejectLoad: (e: unknown) => void = () => {};
+    vi.mocked(getMealComposition).mockImplementation(() => new Promise((_res, rej) => { rejectLoad = rej; }) as never);
+
+    const { result } = renderHook(() => useMealCompositionModal(props as never));
+    act(() => rejectLoad(new TypeError('Failed to fetch')));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.offlineNotice).not.toBeNull();
+
+    // сеть вернулась: прямой PUT теперь прошёл бы, но тело построено от устаревшего снимка
+    vi.mocked(putMealComposition).mockResolvedValue(JSON.parse(JSON.stringify(BASE)) as never);
+    act(() => result.current.onQuantityChange(result.current.server!.items[0], '0.8'));
+    await act(async () => { await result.current.save(); });
+
+    expect(putMealComposition).not.toHaveBeenCalled();
+    expect(result.current.queued).toBe(true);
+    const mine = (await syncQueue.getAll()).filter((i) => i.entityId === `${TRIP}/${MEAL}`);
+    expect(mine).toHaveLength(1);
+    // база зафиксирована первой правкой: снимок ДО правки
+    expect(await getBase(compositionScope(TRIP, MEAL))).not.toBeNull();
+  });
+
+  it('есть недосланные правки: онлайн-сохранение тоже в очередь, тело — из слитого UI', async () => {
+    await rememberBase(compositionScope(TRIP, MEAL), BASE);
+    await syncQueue.enqueue({
+      entityType: 'composition',
+      entityId: `${TRIP}/${MEAL}`,
+      action: 'update',
+      payload: {
+        items: [
+          { ingredientId: '1', state: 'SCALED', ratio: 2 },
+          { ingredientId: '2', state: 'RECIPE' },
+        ],
+        substitutions: [],
+      },
+    });
+    // сервер: соль удалена, перец добавлен
+    vi.mocked(getMealComposition).mockResolvedValue({
+      ...COMPOSITION,
+      items: [row('1', 'Гречка', 0.4), row('3', 'Перец', 5)],
+    } as never);
+    vi.mocked(putMealComposition).mockResolvedValue({} as never);
+
+    const { result } = renderHook(() => useMealCompositionModal(props as never));
+    await waitFor(() => expect(result.current.server?.items.length).toBe(2));
+    // UI уже слитый: соли нет, перец есть
+    expect(result.current.server!.items.map((i) => i.name)).toEqual(['Гречка', 'Перец']);
+
+    act(() => result.current.onQuantityChange(result.current.server!.items[0], '0.9'));
+    await act(async () => { await result.current.save(); });
+
+    expect(putMealComposition).not.toHaveBeenCalled();
+    const all = await syncQueue.getAll();
+    const mine = all.filter((i) => i.entityId === `${TRIP}/${MEAL}`);
+    const last = mine[mine.length - 1]!;
+    const body = last.payload as { items: Array<{ ingredientId: string; state: string }> };
+    // что вижу = что уедет: соль (2) не вернулась, перец (3) сохранён, гречка (1) моя
+    expect(body.items.map((i) => i.ingredientId)).toEqual(['1', '3']);
+    expect(body.items[0].state).toBe('SCALED');
   });
 });

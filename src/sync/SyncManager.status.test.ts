@@ -291,4 +291,16 @@ describe('SyncManager — 409: версия vs неприменимая прав
     expect(await manager.refreshPending()).toBe(1);
     expect(manager.getState().pending).toBe(1);
   });
+
+  it('одна правка состава = «1 ждёт»: служебная пометка похода не считается', async () => {
+    // так их кладёт mealCompositionOffline: сначала пометка похода, потом тело PUT
+    await syncQueue.enqueue({
+      entityType: 'composition', entityId: '37/*', action: 'update', payload: { offline: true, tripId: '37' },
+    });
+    await syncQueue.enqueue({
+      entityType: 'composition', entityId: '37/97', action: 'update', payload: { items: [], substitutions: [] },
+    });
+    expect(await manager.refreshPending()).toBe(1);
+    expect(manager.getState().pending).toBe(1);
+  });
 });

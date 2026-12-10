@@ -60,7 +60,7 @@ Closed:
   **Готово 10.12.2026 — только срез «состав» (4а), см. Заметки**; отметки/факт
   (4б = шаги 5–6) — **готово 11.12.2026** (сессия coder-bought3, см. Заметки).
 
-- [ ] 5. **Состав: точка захвата базы и онлайн-путь.** В
+- [x] 5. **Состав: точка захвата базы и онлайн-путь.** В
   `src/components/mealCompositionOffline.ts`: `composeCompositionResponse()` —
   при `merged === false` сначала `rememberBase`, затем показывать результат
   `mergeComposition` (не `overlayComposition`!); `enqueueCompositionWrite()` —
@@ -89,7 +89,7 @@ Closed:
   `deleteLocalManualItem` снимают и `create`, и возможный `update`, и базу.
   Приёмка: тесты на remap, temp create+update, delete temp.
 
-- [ ] 8. **Счётчики и выход.** В `SyncManager.refreshPending()` исключить
+- [x] 8. **Счётчики и выход.** В `SyncManager.refreshPending()` исключить
   `isCompositionTripMark` (одна правка состава = «1 ждёт», не 2). В
   `stopAutoSync()` — снимать подписки/таймеры; вызвать на logout в
   `src/components/AuthProvider.tsx`. Приёмка: тест на pending=1 после одной правки
@@ -356,3 +356,68 @@ npm run check:coverage-include   # новые файлы в src/sync
 - Окружение: dev-прокси `/api` смотрит в nginx :3000 (docker не поднят), для
   интерактива на :3000 запускался временный прокси на :8080 (в `tmp/`, не в git).
   Боевой путь same-origin, CORS при этом не участвует.
+
+### 11.12.2026 — шаги 5 и 8 готовы (сессия coder-replay5)
+
+**Шаг 5 «Состав: точка захвата базы и онлайн-путь».**
+
+- Файлы: `src/components/mealCompositionOffline.ts`,
+  `src/components/useMealCompositionModal.tsx`, тест
+  `src/components/useMealCompositionModal.offline.test.tsx` (+4 теста).
+- `composeCompositionResponse()`: на чистом ответе (`merged === false`) пишется
+  `rememberBase(compositionScope(t,p), server)`; при `merged === true` показывается
+  `mergeComposition` вместо `overlayComposition`. `local` строится из ПОСЛЕДНЕГО тела PUT
+  в очереди (`desiredRows(base.items, payload)` + `desiredSubstitutions`) — так же, как
+  в реплее, поэтому «что вижу» = «что уедет». Ответ экрана собирается из слитого тела
+  поверх серверного (`withMergedBody`: строки, замены, локально добавленные строки,
+  итоги, план по прайсам).
+- Базы нет (кэш чистили) → и в расчёт, и в `syncBase` фиксируется текущий сервер (как в
+  `replayChecklist`): серверные удаления не воскресают, следующая попытка не остаётся
+  без базы.
+- `enqueueCompositionWrite()` принимает `before` (снимок ДО правки) и зовёт
+  `rememberBase`, если базы нет; хук передаёт `server ?? buildBaseFromRows()`.
+- `useMealCompositionModal`: при `offlineNotice` или `hasPendingComposition` сохранение
+  идёт в очередь даже при живой сети (прямой PUT затёр бы чужие онлайн-правки).
+  Свободные продукты в этой ветке не создаются (id выдаёт сервер) — как и в прежней
+  офлайн-ветке.
+- Удалён ставший мёртвым `overlayComposition` (после замены на merge потребителей не
+  осталось; вторая реализация слияния противоречила бы «одному владельцу» правила).
+  Заодно `composeCompositionResponse` больше не теряет снимки ДРУГИХ приёмов похода
+  при записи (`...snapshot`).
+
+**Шаг 8 «Счётчики и выход».**
+
+- `refreshPending()`: `isCompositionTripMark` исключён из счётчика — одна правка
+  состава даёт «1 ждёт», а не 2.
+- `stopAutoSync()` уже снимал таймер и подписки (проверено тестом); добавлен его вызов
+  на logout в `AuthProvider` (App при переходе на /login не размонтируется).
+- Тесты: `SyncManager.status.test.ts` (pending=1 при пометке + правке),
+  `SyncManager.auto.test.ts` (после `stopAutoSync` нет ни таймера, ни подписки на сеть),
+  `AuthProvider.test.tsx` (logout зовёт `stopAutoSync`).
+
+**Ограничение (честно).** После повторного входа в том же SPA автосинк не
+перезапускается: `App` стартует его один раз при монтировании, а logout остановил.
+До перезагрузки страницы очередь не досылается. В шаге 8 перезапуск не заказан; если
+нужен — это `startAutoSync()` в `refresh()` после входа (плюс мок в тестах AuthProvider).
+
+**Прогоны.**
+
+- `npm run test` — **209 файлов / 1625 тестов, 0 падений** (11.6 с);
+  `npm run typecheck:all` — 0 ошибок; `npx eslint` по 8 изменённым файлам — 0;
+  `npm run build` — успешно (1.63 с).
+- Гейты паритета (фикстура 50): `m-trip-sostav` — **0/0/0**, `m-trip-menu` — **0/0/0**.
+- Интерактив (Playwright, реальный бэкенд :8080, полигон 37): **3 прогона подряд**.
+  Офлайн = обрыв API-запросов + событие `offline` (HMR-сокет жив, чтобы vite не
+  перезагрузил страницу); в каждом прогоне: 1 неудачная попытка PUT офлайн
+  (`net::ERR_INTERNET_DISCONNECTED`), после «онлайн» — **ровно 1 успешный PUT (200)**.
+  Тело: `[640 SCALED 1.5, 641 RECIPE, 642 RECIPE, 643 SCALED 0.5]` — моя правка
+  (арахис 120 г), серверная правка (семечки ratio 0.5) и НЕТ удалённой на сервере
+  EXTRA-позиции. Журнал: `merged` «слито: моё — 1, с сервера — 3». После перезагрузки
+  UI: 640:120, 641:80, 642:48, 643:20; удалённой позиции нет.
+  - Почему EXTRA: строку рецепта omission'ом не удалить (бэкенд держит рецептные
+    строки), поэтому «другое устройство» сначала добавило EXTRA-позицию, а пока
+    браузер офлайн — удалило её (и уменьшило семечки).
+  - Окружение: dev-прокси `/api` смотрит в nginx :3000 (docker не поднят) — на время
+    прогона в `tmp/` (не в git) поднимался прокси :3000 → :8080.
+- `node scripts/polygon.mjs --reset` → **«эталон: ДА»** (чеки 0, куплено 0, исключено 0,
+  meals=1 checklist=4 facts=0, cost 266.12).

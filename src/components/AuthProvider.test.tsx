@@ -26,6 +26,11 @@ vi.mock('../api/client', () => ({
 import { AuthProvider, useAuth } from './AuthProvider';
 import ProtectedRoute from './ProtectedRoute';
 
+const stopAutoSync = vi.fn();
+vi.mock('../sync/SyncManager', () => ({
+  syncManager: { stopAutoSync: () => stopAutoSync() },
+}));
+
 const ADMIN = { id: 'u1', email: 'a@b.c', firstName: 'A', lastName: 'B', role: 'ADMIN' };
 
 function Probe() {
@@ -110,6 +115,15 @@ describe('AuthProvider (cleanup-п.7)', () => {
     await waitFor(() => expect(postMock).toHaveBeenCalledWith('/auth/logout', { refreshToken: 'rt-1' }));
     expect(localStorage.getItem('accessToken')).toBeNull();
     expect(localStorage.getItem('refreshToken')).toBeNull();
+  });
+
+  it('logout останавливает автосинк: после выхода таймер не дёргает API без сессии', async () => {
+    const user = userEvent.setup();
+    renderTree();
+    await screen.findByText('a@b.c');
+    expect(stopAutoSync).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId('probe-logout'));
+    await waitFor(() => expect(stopAutoSync).toHaveBeenCalled());
   });
 
   it('session-lost событие обнуляет пользователя (редирект на /login)', async () => {

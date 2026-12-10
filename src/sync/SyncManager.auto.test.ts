@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const queue: Array<{ id: string; entityType: string; entityId: string; action: string; payload: unknown }> = [];
 let online = true;
+const net = vi.hoisted(() => ({ subscribers: new Set<(online: boolean) => void>() }));
 
 vi.mock('./SyncQueue', () => ({
   syncQueue: {
@@ -13,7 +14,13 @@ vi.mock('./SyncQueue', () => ({
 }));
 
 vi.mock('./NetworkMonitor', () => ({
-  networkMonitor: { isOnline: () => online, subscribe: () => () => {} },
+  networkMonitor: {
+    isOnline: () => online,
+    subscribe: (cb: (online: boolean) => void) => {
+      net.subscribers.add(cb);
+      return () => { net.subscribers.delete(cb); };
+    },
+  },
 }));
 
 vi.mock('../api/client', () => ({
@@ -76,5 +83,17 @@ describe('SyncManager — автосинк по расписанию (п.14)', (
     online = false;
     const result = await manager.forceSync();
     expect(result.skipped).toBe(true);
+  });
+
+  it('stopAutoSync снимает таймер и подписку: после вызова ни прогонов, ни реакции на сеть', () => {
+    const spy = vi.spyOn(manager, 'syncAll').mockResolvedValue(undefined);
+    manager.startAutoSync();
+    expect(net.subscribers.size).toBeGreaterThan(0);
+
+    manager.stopAutoSync();
+
+    expect(net.subscribers.size).toBe(0); // подписка на сеть снята (нет API-вызовов после выхода)
+    vi.advanceTimersByTime(60 * 60 * 1000);
+    expect(spy).not.toHaveBeenCalled(); // таймер снят
   });
 });

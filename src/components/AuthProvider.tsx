@@ -15,6 +15,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from '../api/client';
 import { clearTokens, getProfile, getTokens, saveProfile } from '../db/authStorage';
 import { probeOnline } from '../sync/NetworkMonitor';
+import { syncManager } from '../sync/SyncManager';
 
 export interface AuthUser {
   id: string;
@@ -229,6 +230,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [load]);
 
   const logout = useCallback(async () => {
+    // k1651: после выхода таймер автосинка продолжал бы дёргать API без сессии
+    // (App не размонтируется при переходе на /login) — снимаем таймер и подписки.
+    syncManager.stopAutoSync();
     try {
       const refreshToken = localStorage.getItem('refreshToken');
       if (refreshToken) {

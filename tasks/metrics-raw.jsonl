@@ -125,3 +125,11 @@
 {"kind":"stage","ts":"2026-12-10T22:13:29.549Z","agent":"coder-rollback","name":"interactive","sec":160,"note":"1440/390 repro + rollback check, save/delete regression, polygon reset"}
 {"kind":"stage","ts":"2026-12-10T22:14:32.497Z","agent":"coder-rollback","name":"report","sec":120,"note":"tasks/checks-excluded-positions.md: раздел «Откат при 409»"}
 {"kind":"start","ts":"2026-12-10T22:16:40.955Z","card":"k1651","role":"coder","agent":"coder-replay5","note":"шаг 5: захват базы и онлайн-путь состава"}
+{"kind":"stage","ts":"2026-12-10T22:25:29.133Z","agent":"coder-replay5","name":"bootstrap","sec":90,"note":""}
+{"kind":"stage","ts":"2026-12-10T22:25:29.172Z","agent":"coder-replay5","name":"study","sec":900,"note":""}
+{"kind":"stage","ts":"2026-12-10T22:51:51.932Z","agent":"coder-replay5","name":"data","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-10T22:51:51.970Z","agent":"coder-replay5","name":"implement","sec":1500,"note":""}
+{"kind":"stage","ts":"2026-12-10T22:51:52.007Z","agent":"coder-replay5","name":"tests","sec":720,"note":""}
+{"kind":"stage","ts":"2026-12-10T22:51:52.043Z","agent":"coder-replay5","name":"gates","sec":360,"note":""}
+{"kind":"stage","ts":"2026-12-10T22:51:52.080Z","agent":"coder-replay5","name":"interactive","sec":2400,"note":"Playwright: офлайн→правка→онлайн, 3 прогона"}
+{"kind":"stage","ts":"2026-12-10T22:51:52.116Z","agent":"coder-replay5","name":"report","sec":600,"note":""}
