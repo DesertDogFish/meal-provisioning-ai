@@ -1,0 +1,241 @@
+/**
+ * k1239: мобильные «Интеграции» — 1:1 provisions/design-lab/m-integrations.html.
+ *
+ * Значения сняты из макета (mobile-app.css + kit.css + m-integrations.html, 390×844,
+ * тёмная тема) и сверяются гейтом scripts/parity/full-diff.mjs --screen integrations-m:
+ *   .phone         390, bg −bg-0, padding-bottom 96
+ *   .topbar        sticky 0/z30, padding 28/10/8, gap 10, min-height 64, стекло 34 % + blur 14,
+ *                  border-bottom −line
+ *   .topbar h1     17/600, −font-display, ellipsis
+ *   .icon-btn      44×44, r10, прозрачный, −text-2, svg 20
+ *   #tabs          обёртка padding 12; сам .seg: 366×52, gap 4, padding 4, bg −bg-1,
+ *                  border −line, r12; кнопки 44, r9, 14/600, активная −accent-quiet/−accent
+ *   #panel (.view) padding 0/12/24
+ *   .card          r16, bg −bg-1, border −line, margin-bottom 12
+ *   .row           padding 12/14, gap 12, разделитель −line сверху (у первого нет)
+ *   .row-name      15/600; .row-meta 12/−text-2, margin-top 2
+ *   .card-label    margin 20/4/8, 13/600, −text-2
+ *   .btn-sm        32, padding 0 12, r12, 13; .btn — r18 (--r-md макета)
+ *   .badge ok/warn — для «Журнала» (следующий шаг)
+ *
+ * Только мобильный вид: всё под @media (max-width: 767px) и скоупом `.int-m`,
+ * десктопная страница (`.integrations-page`) не затрагивается.
+ */
+@media (max-width: 767px) {
+  .int-m {
+    display: block;
+    min-height: 100vh;
+    background: var(--bg-0);
+    /* В макете .phone держит 96px под доком. */
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* --- шапка ------------------------------------------------------------ */
+  .int-m .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 64px;
+    padding: 28px 10px 8px;
+    background: color-mix(in srgb, var(--bg-1) 34%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .int-m .topbar h1 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .int-m .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    /* В макете у .icon-btn padding не сброшен — остаётся UA 1px 6px. */
+    padding: 1px 6px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+
+  .int-m .icon-btn:hover { color: var(--accent); background: var(--bg-2); }
+  .int-m .icon-btn svg { width: 20px; height: 20px; }
+
+  /* --- вкладки ---------------------------------------------------------- */
+  .int-m .int-tabs { padding: 12px; }
+
+  /* Глобальное правило мобильного `.seg { width: 364px }` (web-shell.css:650)
+     даёт 364 вместо 366 (макет: 390 − 2×12) — задаём ширину от обёртки. */
+  .int-m #tabs,
+  .int-m #sync-seg {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .int-m .seg {
+    gap: 4px;
+    padding: 4px;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+
+  .int-m .seg button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-2);
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .int-m .seg button[aria-selected="true"] {
+    background: var(--accent-quiet);
+    color: var(--accent);
+  }
+
+  /* --- панель ----------------------------------------------------------- */
+  .int-m .view { padding: 0 12px 24px; }
+
+  .int-m .card {
+    display: block;
+    margin: 0 0 12px;
+    padding: 0;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .int-m .card-label {
+    margin: 20px 4px 8px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--text-2);
+  }
+
+  .int-m .view > .card-label:first-child { margin-top: 4px; }
+  /* «Импорт каталога» — в макете inline `margin-top:0` (m-integrations.html:54). */
+  .int-m .view > .card-label--flush:first-child { margin-top: 0; }
+
+  .int-m .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .int-m .row:first-child { border-top: 0; }
+
+  /* Колонки-«стеки» макета (инлайновые flex-direction:column в HTML):
+     «Интервал» — gap 8 (m-integrations.html:39), «Загрузить вручную» — gap 10 (:44). */
+  .int-m .row--stack {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .int-m .row--stack-10 { gap: 10px; }
+
+  .int-m .row-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-1);
+  }
+
+  .int-m .row-meta {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-2);
+  }
+
+  .int-m .row-meta.is-error { color: var(--danger); }
+
+  /* Бейдж журнала — kit.css `.badge{min-width:24px;height:24px}` + mobile-app.css
+     `.badge` (12/700, pad 3/9, r999, border −line, bg −bg-2, текст −text-2);
+     .ok — −success, .warn — −warning. Замер макета: 33.9×24. */
+  .int-m .badge {
+    display: inline-block;
+    min-width: 24px;
+    height: 24px;
+    padding: 3px 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--bg-2);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+
+  .int-m .badge.ok { color: var(--success); border-color: var(--success); }
+  .int-m .badge.warn { color: var(--warning); border-color: var(--warning); }
+
+  .int-m .row-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .int-m .empty {
+    padding: 26px 16px;
+    text-align: center;
+    color: var(--text-2);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* --- кнопки -----------------------------------------------------------
+     kit.css: .btn r18 (--r-md), .btn-sm 32/0 12/r12/13 (--r-sm = 12).
+     В приложении .btn r12 и .btn-sm r10 — поднимаем до макета.
+     Высота: mobile-app.css:53 `.btn{min-height:44px}` идёт ПОСЛЕ kit.css и
+     перебивает `.btn-sm{min-height:32px}` → в макете все кнопки 44 (замер гейта
+     h 44→32 подтвердил). Поэтому на мобильном .btn-sm тоже 44. */
+  .int-m .btn { border-radius: 18px; }
+  .int-m .btn-sm {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font-size: 13px;
+  }
+  /* kit.css гасит недоступную кнопку только прозрачностью, без фильтра. */
+  .int-m .btn:disabled { filter: none; }
+}

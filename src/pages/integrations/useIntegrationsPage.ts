@@ -13,12 +13,18 @@ import { pluralize } from '../../utils/pluralize';
 export type IntegrationsTab = 'settings' | 'logs' | 'import';
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
-interface SyncLogEntry {
+/** Запись журнала синков — поля контракта `SyncLogDto` (k1239). */
+export interface SyncLogEntry {
   id: number;
   status: string;
   createdCount: number;
   updatedCount: number;
   errorCount: number;
+  /** `ROSSTAT` — для подписи провайдера в мобильном журнале. */
+  provider?: string | null;
+  type?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
 }
 
 export function parseTab(raw: string | null): IntegrationsTab {
@@ -71,7 +77,11 @@ export function useIntegrationsPage() {
   const rosstatIntegration = integrations.find(i => i.provider === 'ROSSTAT');
   const hasRunningSync = syncLogs.some(l => l.status === 'RUNNING');
 
-  const handleConnect = async () => {
+  /**
+   * k1239: `successMessage` — для мобильного экрана (макет: тост «Подключено»);
+   * веб-версия вызывает без аргумента и получает прежний текст.
+   */
+  const handleConnect = async (successMessage = 'Успешно подключено') => {
     setLoading(true);
     try {
       const result = await connectRosstat();
@@ -79,7 +89,7 @@ export function useIntegrationsPage() {
       if (failedByStatus) showError(`Ошибка: ${result?.errorMessage || extractErrorMessage(result) || 'Неизвестная ошибка'}`);
       else if (isFailureEnvelope(result)) showError(`Ошибка: ${extractErrorMessage(result) || 'Неизвестная ошибка'}`);
       else if (result?.errorMessage && !/^connected successfully$/i.test(result.errorMessage)) showError(`Ошибка: Не удалось подключиться: ${result.errorMessage}`);
-      else showSuccess('Успешно подключено');
+      else showSuccess(successMessage);
       await loadIntegrations();
     } catch (error) { console.error('Failed to connect:', error); handleApiError(error, 'Не удалось подключиться'); }
     finally { setLoading(false); }
@@ -95,12 +105,13 @@ export function useIntegrationsPage() {
     finally { setLoading(false); }
   };
 
-  const handleSyncPrices = async () => {
+  /** k1239: `successMessage` — мобильный экран показывает текст макета «Синхронизация запущена». */
+  const handleSyncPrices = async (successMessage?: string) => {
     setSyncing(true);
     try {
       const result = await syncRosstatPrices();
       if (isFailureEnvelope(result)) { showError(extractErrorMessage(result)); setSyncing(false); return; }
-      showSuccess(`Синхронизация цен запущена${result?.logId != null ? ` (задача #${result.logId})` : ''}`);
+      showSuccess(successMessage ?? `Синхронизация цен запущена${result?.logId != null ? ` (задача #${result.logId})` : ''}`);
       await loadSyncLogs();
       if (result?.logId != null) { const n = Number(result.logId); if (Number.isFinite(n)) setWatchedLogId(n); }
       await loadIntegrations();
@@ -147,13 +158,18 @@ export function useIntegrationsPage() {
     if (log.status === 'RUNNING') return;
     setWatchedLogId(null); setSyncing(false); setUploading(false);
     const recordWords: [string, string, string] = ['запись', 'записи', 'записей'];
-    const counts = `создано ${log.createdCount} ${pluralize(log.createdCount, recordWords)}, обновлено ${log.updatedCount} ${pluralize(log.updatedCount, recordWords)}, ошибок ${log.errorCount} ${pluralize(log.errorCount, ['ошибка', 'ошибки', 'ошибок'])}`;
+    const created = log.createdCount ?? 0;
+    const updated = log.updatedCount ?? 0;
+    const errors = log.errorCount ?? 0;
+    const counts = `создано ${created} ${pluralize(created, recordWords)}, обновлено ${updated} ${pluralize(updated, recordWords)}, ошибок ${errors} ${pluralize(errors, ['ошибка', 'ошибки', 'ошибок'])}`;
     if (log.status === 'SUCCESS') showSuccess(`Синхронизация цен завершена (${counts})`);
     else if (log.status === 'PARTIAL') showError(`Синхронизация завершилась с ошибками (${counts}) — детали в журнале синков`);
     else showError(`Синхронизация не удалась (${counts}) — детали в журнале синков`);
   }, [syncLogs, watchedLogId, showError, showSuccess]);
 
   return {
+    /** k1239: полный список для мобильного экрана (источников может быть больше одного). */
+    integrations,
     tab, setTab, syncLogs, loading, syncing, uploading, selectedFile, fileError,
     fileInputRef, rosstatIntegration, hasRunningSync, handleConnect, handleDisconnect,
     handleSyncPrices, handleFileChange, handleUpload,
