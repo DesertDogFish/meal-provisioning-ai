@@ -1,0 +1,534 @@
+/**
+ * k1237: мобильный экран «Продукты» — паритет с provisions/design-lab/m-products.html.
+ *
+ * Значения сняты замером макета (390×844, тёмная тема):
+ *   .topbar      73px: padding 28/10/8/10, gap 10, bg −bg-1 в 34% альфы, border-bottom −line
+ *   .topbar h1   17px/600, −font-display, ellipsis
+ *   .icon-btn.primary 36×36, radius 11, −accent-quiet, ring 1px accent 26%
+ *   .searchbar   padding 10/12/6/12; .inp 44px, radius 12, padding 0 14 0 40, bg −bg-1
+ *   .filters     padding 4/12/10/12, колонка, gap 8; .dd-btn/.cselect 44px radius 12
+ *   .view        padding 0/12/24/12
+ *   .card        radius 16, bg −bg-1, border −line, margin-bottom 12
+ *   .row         padding 12/14, gap 12, разделитель −line; .row-val 14px −text-2
+ *   .row-meta    12px −text-2; вторая строка — flex gap 10, margin-top 3
+ */
+.m-products {
+  display: block;
+  min-height: 100vh;
+  background: var(--bg-0);
+  /* В макете .phone держит 96px под доком (док 69 + 27 воздуха до последней
+     карточки). .app-main добавляет свои 12 — добираем 84 до тех же 96. */
+  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+}
+
+/* --- топбар ------------------------------------------------------------- */
+.m-products .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 28px 10px 8px;
+  background: color-mix(in srgb, var(--bg-1) 34%, transparent);
+  /* В макете шапка мобильных страниц — стекло (mobile-app.css:
+     body.has-phone .topbar → blur 14). */
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
+}
+
+.m-products .topbar h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-products .icon-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.m-products .icon-btn.primary {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 11px;
+  background: var(--accent-quiet);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.m-products .icon-btn svg { width: 20px; height: 20px; }
+.m-products .icon-btn.primary svg { width: 18px; height: 18px; }
+
+/* --- поиск -------------------------------------------------------------- */
+.m-products .searchbar { padding: 10px 12px 6px; }
+
+.m-products .search-wrap { position: relative; display: flex; align-items: center; }
+
+.m-products .search-wrap svg {
+  position: absolute;
+  left: 14px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+/* Глобальные правила полей (`input:not(…)` → bg-2 и font-size --fs-input)
+   специфичнее `.m-products .inp`, поэтому поиск задаём селектором той же силы:
+   фон bg-1, рамка --line, кегль 15px — как замерено в макете. */
+.m-products .searchbar .search-wrap input.inp {
+  width: 100%;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 14px 0 40px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-1);
+  color: var(--text-1);
+  font-family: inherit;
+  /* Глобальный `input:not(…)×4` (кегль --fs-input = 14) идёт позже в каскаде
+     и той же силы — в макете у поиска 15px, поэтому здесь !important. */
+  font-size: 15px !important;
+  line-height: 1.5;
+  outline: none;
+}
+
+.m-products .search-wrap .inp::placeholder { color: var(--text-3); }
+
+/* Фокус в макете мобильного поиска — акцентная рамка, фон не меняется. */
+.m-products .search-wrap .inp:focus {
+  border-color: var(--accent) !important;
+  background-color: var(--bg-1) !important;
+  box-shadow: none !important;
+}
+
+/* --- фильтры ------------------------------------------------------------ */
+.m-products .filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 12px 10px;
+}
+
+.m-products .filters-row { display: flex; gap: 8px; }
+.m-products .filters-row > .cselect { flex: 1; }
+.m-products .filters > .cselect { display: block; width: 100%; }
+
+.m-products .cselect-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+/* В макете выбранный пункт подсвечен цветом, без галочки справа. */
+.m-products .cselect-check { display: none; }
+
+/* --- список ------------------------------------------------------------- */
+.m-products .view { padding: 0 12px 24px; }
+
+.m-products .card {
+  display: block;
+  margin: 0 0 12px;
+  padding: 0;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.m-products .row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.m-products .row:first-child { border-top: 0; }
+
+.m-products .row-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.m-products .row-meta {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+
+.m-products .row-meta--flags {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 3px;
+}
+
+.m-products .row-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+}
+
+.m-products .row-val {
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.m-products .row-act { color: var(--text-2); }
+.m-products .row-act--danger { color: var(--danger); }
+.m-products .row-act svg { width: 16px; height: 16px; }
+
+.m-products .empty {
+  padding: 26px 16px;
+  text-align: center;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* --- кнопка «наверх» ----------------------------------------------------
+   В макете её вставляет app.js на каждой мобильной странице
+   (mobile-app.css:23–25): 44×44, справа 16, снизу 96 (над доком), --glass,
+   radius 12, появляется после 420px прокрутки. */
+@media (max-width: 767px) {
+  /* sticky-шапка как в макете: она не липнет, если предок — скролл-контейнер.
+     `.m-trip` держит overflow-x: hidden (из-за него overflow-y становится auto),
+     а `.app-main` — overflow-auto; документ при этом скроллится сам, так что
+     шапка уезжала вверх вместе со страницей. */
+  body:has(.m-products) .app-main,
+  body:has(.m-products) .m-products {
+    overflow: visible;
+  }
+
+  body:has(.m-products) .scroll-top-btn {
+    position: fixed;
+    right: 16px;
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--glass);
+    color: var(--text-1);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    cursor: pointer;
+    z-index: 80;
+    opacity: 0;
+    pointer-events: none;
+    transform: none;
+    transition: opacity 0.2s;
+  }
+
+  body:has(.m-products) .scroll-top-btn.is-on {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  body:has(.m-products) .scroll-top-btn:hover { color: var(--accent); }
+}
+
+/* --- нижний лист удаления (портал в body) -------------------------------
+   Скоуп .m-products здесь не работает: лист рендерится в document.body —
+   как .overlay в макете (сосед .phone). Поэтому у него свои классы mp-*. */
+.mp-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+}
+
+.mp-sheet {
+  width: 100%;
+  max-width: 390px;
+  margin: 0 auto;
+  background: var(--bg-1);
+  border-radius: 18px 18px 0 0;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mp-sheet-h {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.mp-sheet-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.mp-sheet-h .icon-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.mp-sheet-h .icon-btn svg { width: 20px; height: 20px; }
+
+.mp-sheet-b {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  overflow: auto;
+}
+
+.mp-sheet-b .row-meta {
+  margin-top: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.mp-sheet-b b { color: var(--text-1); font-weight: 600; }
+
+.mp-sheet-f {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+}
+
+.mp-sheet-f .btn { flex: 1; }
+
+/* Подтверждение удаления в макете — danger и по фону, и по рамке. */
+.mp-sheet-f .btn.btn-primary.btn-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+/* --- нижний лист формы (#ov-form) --------------------------------------
+   Замеры макета (390×844): лист 743px (max-height 88vh), radius 18 сверху,
+   шапка pad 14/16 + разделитель, тело pad 14/16 gap 12, поле — метка 12/600
+   + инпут 44 (рамка --line-strong, фон --bg-2, radius 12, кегль 15),
+   подвал pad 10/16/18 + разделитель, кнопки по 175×44, radius 18. */
+.mp-form-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+}
+
+.mp-form-sheet {
+  width: 100%;
+  max-width: 390px;
+  margin: 0 auto;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 18px 18px 0 0;
+}
+
+.mp-form-h {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.mp-form-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-1);
+}
+
+.mp-form-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.mp-form-h .icon-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.mp-form-h .icon-btn svg { width: 20px; height: 20px; }
+
+.mp-form-b {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  overflow: auto;
+}
+
+.mp-form-b .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mp-form-b .field > label {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.mp-form-b .field > input,
+.mp-form-b .field .cselect-trigger {
+  width: 100%;
+  height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-family: inherit;
+  outline: none;
+}
+
+.mp-form-b .field > input {
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+/* Глобальный `input:not(…)` задаёт 14px и фон — в макете у полей листа 15px и bg-2. */
+.mp-form-b .field > input,
+.mp-form-b .field > input[type="text"],
+.mp-form-b .field > input[type="number"] {
+  font-size: 15px !important;
+}
+
+.mp-form-b .field .cselect-trigger {
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+/* Пара полей: в макете #ov-form поля «Цена» и «Единица» идут друг под другом
+   вплотную (замер: блок 136 = 68 + 68, без зазора) — на 390 колонки
+   дизайн-системы (minmax 180) всё равно схлопываются в одну. */
+.mp-form-b .field-row {
+  display: block;
+}
+
+.mp-form-b .field-row + .field {
+  margin-top: 12px;
+}
+
+.mp-form-b .row-meta {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.mp-form-b .field .row-meta { margin-top: 0; }
+
+.mp-form-f {
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+}
+
+.mp-form-f .btn {
+  flex: 1;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 18px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mp-form-f .btn-soft {
+  background: var(--bg-2);
+  border-color: var(--line);
+  color: var(--text-1);
+}

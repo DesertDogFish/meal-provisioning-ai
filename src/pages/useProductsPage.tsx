@@ -229,6 +229,25 @@ export function useProductsPage() {
     }
   };
 
+  /**
+   * k1237: удаление без брендового ConfirmDialog — мобильный экран показывает
+   * свой нижний лист по макету m-products.html. Предпроверка «используется в
+   * блюдах» остаётся: это правило данных, а не оформление.
+   */
+  const deleteProduct = async (product: Product) => {
+    if (product.usageRecipes > 0) {
+      showError(`Продукт используется в ${product.usageRecipes} ${recipesWord(product.usageRecipes)} и не может быть удалён`);
+      return;
+    }
+    try {
+      await api.del(`/admin/products/${product.id}`);
+      showSuccess('Продукт удалён');
+      await loadData();
+    } catch (error) {
+      showError(errorDetail(error) ?? 'Ошибка удаления');
+    }
+  };
+
   const openEditModal = (product: Product) => {
     setEditingProduct(product);
     setShowModal(true);
@@ -257,7 +276,7 @@ export function useProductsPage() {
   // KB-5: ...
   return {
     products, categories, selectedCategories, query, setQuery, setSelectedCategories,
-    resetFilters, openEditModal, handleDelete, showModal, setShowModal, editingProduct,
+    resetFilters, openEditModal, handleDelete, deleteProduct, showModal, setShowModal, editingProduct,
     setEditingProduct, priceByIngredient, loadData, confirmDialog, loading, error, isMobile,
   };
 }

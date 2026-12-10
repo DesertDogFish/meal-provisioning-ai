@@ -1,11 +1,137 @@
-/* k1245: мобильный «Ещё» по m-more.html */
-.more-page .m-trips-head { width: 100%; max-width: 100%; box-sizing: border-box; margin: 0; }
-.more-page .m-trips-head .m-topbar { min-height: 100px; padding: calc(10px + env(safe-area-inset-top, 0px)) 8px 10px; display: flex; align-items: center; }
-.more-page .m-topbar h1 { font: 600 17px/1.2 var(--font-display); margin: 0; }
-.more-page { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
-.more-page .more-card { margin: 0 12px; overflow: hidden; }
-.more-page .more-row { min-height: 66px; padding: 12px 14px 11px; border-top: 1px solid var(--line); }
-.more-page .more-card > .more-row:first-child { border-top: 0; }
-.more-page .row-name { font-size: 14px; font-weight: 600; }
-.more-page .row-meta { margin-top: 2px; font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.more-page .card-label { padding: 10px 14px 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+﻿/* k1237: мобильный «Ещё» — 1:1 provisions/design-lab/m-more.html.
+   Значения сняты из макета (mobile-app.css + kit.css), проверяются гейтом
+   scripts/parity/full-diff.mjs --screen m-more. Только мобильный вид:
+   десктопный «Ещё» верстается отдельной разметкой (.page-head/.panel). */
+@media (max-width: 767px) {
+  .more-page {
+    display: block;
+    min-height: 100vh;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    background: var(--bg-0);
+  }
+
+  /* --- шапка ------------------------------------------------------------ */
+  .more-page .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 64px;
+    padding: 28px 10px 8px;
+    background: color-mix(in srgb, var(--bg-1) 34%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .more-page .topbar h1 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* --- список ----------------------------------------------------------- */
+  .more-page .view { padding: 12px 12px 24px; }
+
+  /* Первый заголовок группы в макете прижат: margin-top 4 (.card-label:first-child). */
+  .more-page .card-label:first-child { margin-top: 4px; }
+
+  .more-page .card-label {
+    margin: 20px 4px 8px;
+    padding: 0;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--text-2);
+  }
+
+  .more-page .view > .card {
+    margin: 0 0 12px;
+    padding: 0;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .more-page .view .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin: 0;
+    padding: 12px 14px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--text-1);
+    font-family: var(--font-body);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .more-page .view .row:first-child { border-top: 0; }
+
+  .more-page .view .row-name {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-1);
+  }
+
+  .more-page .view .row-meta {
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: inherit;
+    color: var(--text-2);
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .more-page .view .row-val {
+    flex: 0 0 auto;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  /* Бейдж — как mobile-app.css: .badge + .warn (контур warning, 12/700). */
+  .more-page .badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--bg-2);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+
+  .more-page .badge.warn {
+    color: var(--warning);
+    border-color: var(--warning);
+  }
+
+  /* Подвал «Провиант · мобильная версия» в макете отсутствует. */
+  .more-page .more-foot { display: none; }
+}
+

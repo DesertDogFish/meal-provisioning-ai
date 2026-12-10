@@ -1,5 +1,6 @@
 import ProductsWebView from '../components/products/ProductsWebView';
 import ProductsMobile from './mobile/ProductsMobile';
+import ProductFormSheet from './mobile/ProductFormSheet';
 import { ProductFormModal } from '../components/ProductFormModal';
 import PageHero from '../components/PageHero';
 import PageLoader from '../components/PageLoader';
@@ -51,7 +52,16 @@ export default function ProductsPage() {
         onEdit={vm.openEditModal}
         onDelete={vm.handleDelete}
       />}
-      {vm.showModal && (
+      {/* k1237: на мобильном форма продукта — нижний лист по макету (#ov-form),
+          на десктопе остаётся прежняя модалка. */}
+      {vm.showModal && (vm.isMobile ? (
+        <ProductFormSheet
+          product={vm.editingProduct}
+          categories={vm.categories}
+          onClose={() => { vm.setShowModal(false); vm.setEditingProduct(null); }}
+          onSaved={vm.loadData}
+        />
+      ) : (
         <ProductFormModal
           product={vm.editingProduct}
           categories={vm.categories}
@@ -59,7 +69,7 @@ export default function ProductsPage() {
           onClose={() => { vm.setShowModal(false); vm.setEditingProduct(null); }}
           onSaved={vm.loadData}
         />
-      )}
+      ))}
       {vm.confirmDialog}
     </div>
   );

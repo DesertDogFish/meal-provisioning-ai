@@ -6,14 +6,19 @@
     left: 0;
     right: 0;
     bottom: 0;
+    /* Как .dock в макете: на широком окне телефон 390 по центру — док тоже 390. */
+    max-width: 390px;
+    margin: 0 auto;
     z-index: calc(var(--z-nav) - 1);
     display: flex;
     align-items: flex-end;
     gap: 2px;
     padding: 6px 6px max(14px, env(safe-area-inset-bottom, 0px));
-    background: var(--glass);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    /* Замер m-products.html (body.has-phone .dock): фон bg-1 в 28% + blur 12,
+       а не общий --glass 72%/16 — сквозь док видно фон-арт. */
+    background: color-mix(in srgb, var(--bg-1) 28%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-top: 1px solid var(--line);
   }
   .app-dock__item {
@@ -36,6 +41,9 @@
     color: var(--accent);
     background: var(--accent-quiet);
   }
+  /* Размер и прозрачность иконок — из макета (mobile-app.css: .dock b svg). */
+  .app-dock__item svg { width: 22px; height: 22px; opacity: .85; }
+  .app-dock__item.is-active svg { opacity: 1; }
   .app-dock__item:focus-visible { outline: 2px solid var(--amber-500); outline-offset: -2px; }
   .app-main { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   body:has(.stage-bar) .app-dock { display: none; }

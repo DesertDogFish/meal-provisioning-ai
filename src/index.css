@@ -12,9 +12,16 @@
    sticky-шапки продолжают работать (то же ограничение записано в drawer.css). */
 html {
   overflow-x: clip;
-  /* Этапы разной высоты: без стабильной колеи появление скроллбара
-     сдвигало навигацию и контент на ширину полосы. */
-  scrollbar-gutter: stable;
+}
+
+/* Этапы разной высоты: без стабильной колеи появление скроллбара сдвигало
+   навигацию и контент на ширину полосы. Только десктоп: на мобильном
+   (≤767px) полоса оверлейная и места не занимает — там колея лишь сужала
+   контент на 10px против макета (390 → 380). */
+@media (min-width: 768px) {
+  html {
+    scrollbar-gutter: stable;
+  }
 }
 
 @import "./styles/fonts.css";
@@ -66,6 +73,7 @@ body {
 @import "./styles/trip-mobile-modals.css";
 @import "./styles/trip-mobile-modals-more.css";
 @import "./styles/trip-mobile-qa.css";
+@import "./styles/m-products.css";
 /* Мобильная кнопка «наверх» страницы похода — последним, чтобы перекрыть
    старые правила .scroll-top-btn из fix7/mobile-shell/mobile-sticky. */
 @import "./styles/trip-scroll-top.css";

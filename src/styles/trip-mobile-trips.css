@@ -1,83 +1,345 @@
-/* ============================================================
-   Шаг 3 tasks/mobile-trip-parity.md: экран «Походы» и модалка
-   создания/правки похода по provisions/design-lab/m-trips.html.
-   Скоуп — только мобильный экран списка: data-testid="m-trips-head"
-   висит на .topbar и остаётся в DOM, пока открыта модалка (портал в body).
-   Десктоп не затронут; safe-area-inset-left/right не используем.
-   ============================================================ */
+/* k1237: мобильный экран «Походы» — 1:1 provisions/design-lab/m-trips.html.
+   Проверяется гейтом: node scripts/parity/full-diff.mjs --screen m-trips
+   (и --open newtrip / --open dates для листов). Скоуп — только мобильный.
 
-/* Шапка — та же оболочка, что у страницы похода (шаг 2): фиксированные
-   28px сверху без env(safe-area-inset-top), стекло --bg-1 34% + blur 14,
-   горизонтальные 10px, min-height 64 и нижняя линия. Перебивает 56px
-   из m-trips.css (.topbar) и 113px из web-shell.css (.m-trip .m-topbar). */
-body:has([data-testid="m-trips-head"]) .topbar {
-  padding: 28px 10px 8px;
-  min-height: 64px;
-  background: color-mix(in srgb, var(--bg-1) 34%, transparent);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--line);
+   Значения из макета:
+     .topbar        pad 28/10/8, min-height 64, bg-1 34% + blur 14, радиус — нет
+     .icon-btn.primary 36×36, r11, accent-quiet, accent, ring accent 26 %, svg 18
+     .searchbar     10/12/6 (не липнет)
+     .seg           flex, gap 4, pad 4, bg-1, border line, r12; кнопки 44, r9, 14/600
+     .card          bg-1, border line, r16, mb 12; .card-h pad 12/14 на bg-2
+     .row           12/14, gap 12
+     .bar           6px, r99, bg-3; полоса — accent
+     .badge         12/700, pad 3/9, r999, border line, bg-2, text-2
+     .sheet         radius 18 сверху, max 88vh; шапка 14/16, тело 14/16 gap 12, подвал 10/16/18
+     .stepper       44, border line-strong, r12, bg-2; кнопки 38×36 r10 bg-3
+     календарь      день 40px, r8, rамка line/accent, выбранный accent-quiet/accent
+*/
+@media (max-width: 767px) {
+  /* --- общие мобильные элементы (в макете это mobile-app.css) ------------ */
+  .phone .topbar .icon-btn.primary {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    border-radius: 11px;
+    background: var(--accent-quiet);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+  }
+  .phone .topbar .icon-btn.primary svg { width: 18px; height: 18px; }
+
+  /* --- экран списка ------------------------------------------------------ */
+  .phone {
+    width: 100%;
+    max-width: 390px;
+    min-height: 100vh;
+    margin: 0 auto;
+    /* Как .phone в макете: столбец телефона — плотный фон-0 на всю высоту. */
+    background: var(--bg-0);
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .phone .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 64px;
+    padding: 28px 10px 8px;
+    background: color-mix(in srgb, var(--bg-1) 34%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+  .phone .topbar h1 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .phone .topbar .icon-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    margin-left: auto;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-2);
+  }
+
+  .phone .searchbar { padding: 10px 12px 6px; }
+  .phone .searchbar .search-wrap { position: relative; display: flex; align-items: center; }
+  .phone .searchbar .search-wrap svg { position: absolute; left: 14px; color: var(--text-3); pointer-events: none; }
+  .phone .searchbar .inp {
+    width: 100%;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 14px 0 40px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-1) !important;
+    color: var(--text-1);
+    font-family: inherit;
+    font-size: 15px !important;
+    outline: none;
+  }
+  .phone .searchbar .inp::placeholder { color: var(--text-3); }
+
+  .phone .seg {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 4px;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .phone .seg button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-2);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .phone .seg button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); }
+
+  .phone .view { padding: 12px 12px 24px; }
+
+  .phone .card {
+    display: block;
+    margin: 0 0 12px;
+    padding: 0;
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+    text-decoration: none;
+    color: var(--text-1);
+  }
+  .phone .card-h {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--line);
+    border-radius: 15px 15px 0 0;
+  }
+  .phone .card-title { font-family: var(--font-display); font-size: 15px; font-weight: 600; line-height: 1.4; }
+  .phone .card-sub { margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--text-2); }
+
+  .phone .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--line);
+  }
+  .phone .row:first-child { border-top: 0; }
+  .phone .row-meta { font-size: 12px; line-height: 1.5; color: var(--text-2); }
+  .phone .row-val { font-size: 14px; line-height: 1.5; color: var(--text-2); white-space: nowrap; }
+
+  .phone .bar { display: block; height: 6px; border-radius: 99px; background: var(--bg-3); overflow: hidden; }
+  .phone .bar > span { display: block; height: 100%; background: var(--accent); }
+
+  .phone .badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--bg-2);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .phone .badge.ok { color: var(--success); border-color: var(--success); }
+  .phone .badge.live { color: var(--accent); border-color: var(--accent); }
+
+  .phone .empty { padding: 26px 16px; text-align: center; color: var(--text-2); font-size: 14px; line-height: 1.5; }
 }
 
-/* Заголовок больше не зафиксирован в 322px (иначе 44px-кнопка вылезает
-   за 390): он занимает всё свободное место и прижимает «+» к краю. */
-body:has([data-testid="m-trips-head"]) .topbar h1 {
-  width: auto;
-  flex: 1 1 auto;
+/* --- листы «Новый поход» и «Даты» (портал в body) ---------------------- */
+.mp-sheet-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
 }
 
-/* «+» — прозрачная тач-кнопка 44×44, как остальные иконки шапки:
-   без рамки и заливки, --text-2, hover --accent. */
-body:has([data-testid="m-trips-head"]) .topbar .icon-btn {
+.mp-trip-b {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mp-trip-b .field { display: flex; flex-direction: column; gap: 6px; }
+.mp-trip-b .field > label { font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--text-2); }
+.mp-trip-b .field > input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 15px !important;
+  outline: none;
+}
+.mp-trip-b .row-meta { margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--text-2); }
+
+.mp-trip-dates {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg-2);
+  color: var(--text-1);
+  font: 600 14px/1 var(--font-body);
+}
+
+.mp-trip-error { display: flex; flex-direction: column; gap: 4px; }
+.mp-trip-error p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--danger); }
+
+/* Степпер — как .stepper в mobile-app.css: 44, bg-2, рамка line-strong, r12. */
+.mp-trip-b .stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg-2);
+}
+.mp-trip-b .stepper button {
+  width: 38px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg-3);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mp-trip-b .stepper input {
+  flex: 1;
+  min-width: 0;
+  /* Глобальное правило полей задаёт min-height 44 — в макете у поля
+     внутри степпера 36 (mobile-app.css: .stepper input). */
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 15px !important;
+  font-weight: 600;
+  text-align: center;
+  outline: none;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.mp-trip-b .stepper input::-webkit-outer-spin-button,
+.mp-trip-b .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* --- календарь ---------------------------------------------------------- */
+.mp-sheet-b.mp-cal-b { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; }
+
+.mp-cal-nav { margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mp-cal-nav > b { font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+.mp-cal-nav .icon-btn {
+  display: grid;
+  place-items: center;
   width: 44px;
   height: 44px;
   min-width: 44px;
-  min-height: 44px;
-  flex: none;
-  margin-left: auto;
-  padding: 0;
-  display: grid;
-  place-items: center;
+  padding: 1px 6px;
   border: 0;
+  border-radius: 10px;
   background: transparent;
   color: var(--text-2);
+  font-size: 20px;
+  cursor: pointer;
 }
-body:has([data-testid="m-trips-head"]) .topbar .icon-btn:hover {
+
+.mp-cal-year { margin-bottom: 8px; }
+.mp-cal-pre { margin-top: 8px; }
+.mp-cal-year,
+.mp-cal-pre { display: flex; gap: 4px; padding: 4px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px; }
+.mp-cal-year button,
+.mp-cal-pre button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
   background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mp-cal-year button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); }
+
+.mp-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.mp-cal-day {
+  min-height: 40px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.mp-cal-day.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-quiet);
   color: var(--accent);
 }
 
-/* Поиск — стеклянный и липнет под шапкой: 28 + 44 + 8 + 1px линия = 81px. */
-body:has([data-testid="m-trips-head"]) .searchbar {
-  position: sticky;
-  top: 81px;
-  z-index: 20;
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-}
-/* Инлайн-стиль в TripsPage задаёт background: var(--bg-1) — только
-   !important снимает заливку, поле становится прозрачным как в макете. */
-body:has([data-testid="m-trips-head"]) .searchbar .inp {
-  background: transparent !important;
-}
+/* --- общие части листа: значения макета #ov (m-trips.html) ---------------
+   .sheet  — рамка --line, радиус 18 сверху
+   .sheet-f — 10/16/18 (в mobile-app.css базовая 12/16/12 перекрыта этой же)
+   .btn    — радиус 18 (kit.css: --r-md) */
+.mp-sheet { border: 1px solid var(--line); }
+.mp-sheet > .mp-sheet-f { padding: 10px 16px calc(18px + env(safe-area-inset-bottom, 0px)); }
+.mp-sheet > .mp-sheet-f .btn { border-radius: 18px; height: 44px; padding: 0 16px; font-size: 14px; font-weight: 600; }
 
-/* Модалка создания/правки похода — нижний лист на 390px. Оверлей
-   порталится в body, поэтому тот же :has удерживает скоуп на экране
-   походов и не трогает модалки других страниц. */
-body:has([data-testid="m-trips-head"]) .modal-overlay {
-  align-items: flex-end;
-  padding: 0;
-}
-body:has([data-testid="m-trips-head"]) .trip-modal {
-  width: 100%;
-  max-width: 390px;
-  margin: 0 auto;
-  border-radius: 18px 18px 0 0;
-  max-height: 86vh;
-  overflow: auto;
-}
-body:has([data-testid="m-trips-head"]) .trip-modal .modal-foot {
-  padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-}
-
+/* Отступ подписи длительности: в макете .row-meta{margin-top:2px}; в m-products.css
+   есть .mp-sheet-b .row-meta{margin-top:0} — перебиваем по специфичности. */
+.mp-trip-b .field > .row-meta { margin-top: 2px; }

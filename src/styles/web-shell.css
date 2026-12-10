@@ -647,14 +647,11 @@
 .side-brand b { font-size: 15px; }
 .side-brand { min-height: 63px; }
 .seg button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); }
-.app-dock__item { color: var(--text-1); background: transparent; border-color: transparent; }
-.app-dock__item.is-active { color: var(--text-1); background: transparent; }
 @media (max-width: 767px) { .seg { width: 364px; max-width: 100%; } }
 
 .toolbar .seg button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); box-shadow: none; }
 .toolbar .search { width: auto; flex: 1; padding: 0 14px; border-radius: 10px; background: var(--bg-1); }
-@media (max-width: 767px) { .inp { width: 364px; max-width: 100%; } .app-dock__item, .app-dock__item.is-active { color: var(--text-1) !important; background: transparent !important; border-color: transparent !important; } }
-.app-dock__item, .app-dock__item.is-active { border-color: var(--text-1) !important; }
+@media (max-width: 767px) { .inp { width: 364px; max-width: 100%; } }
 [data-testid="page-head"] ~ .toolbar input.search { border-radius: 10px !important; background: var(--bg-1) !important; }
 input.search { border-radius: 10px !important; background: var(--bg-1) !important; }
 .toolbar { --r-input: 10px; }

@@ -91,6 +91,12 @@ export function compareEntry(mock, app, props = DEFAULT_PROPS, tol = TOL) {
       diffs.push(`h ${mock.h}→${app.h}`);
     }
   }
+  if (wants.has('pos') && mock.rect && app.rect) {
+    const dx = Math.abs(mock.rect.x - app.rect.x);
+    const dy = Math.abs(mock.rect.y - app.rect.y);
+    if (dx > tol) diffs.push(`x ${mock.rect.x}→${app.rect.x}`);
+    if (dy > tol) diffs.push(`y ${mock.rect.y}→${app.rect.y}`);
+  }
   if (wants.has('font')) {
     const sizeDiff = Math.abs((pxNum(mock.fontSize) ?? 0) - (pxNum(app.fontSize) ?? 0));
     if (sizeDiff > tol) diffs.push(`font ${mock.fontSize}→${app.fontSize}`);
@@ -260,6 +266,10 @@ export function compareRecords(roles, mockEntries = [], appEntries = [], opts = 
     const props = Array.isArray(spec.props) && spec.props.length ? spec.props : DEFAULT_PROPS;
     const m = first(mockEntries, spec.role);
     const a = first(appEntries, spec.role);
+    // optional: true — роль зависит от данных (например, бейдж счётчика:
+    // в макете число есть, в приложении при нуле его нет). Отсутствие с любой
+    // стороны — не провал, а пропуск: роль просто не сверяется в этом прогоне.
+    if (spec.optional && (!m || !a)) continue;
     if (!m) { rows.push({ role: spec.role, kind: 'missing-mock', diffs: ['НЕТ В МАКЕТЕ'] }); missing += 1; continue; }
     if (!a) { rows.push({ role: spec.role, kind: 'missing-app', diffs: ['НЕТ В ПРИЛОЖЕНИИ'] }); missing += 1; continue; }
     const diffs = compareEntry(m, a, props, tol);

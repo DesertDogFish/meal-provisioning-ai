@@ -103,13 +103,27 @@ const themeOpt = opt('theme', null); // light|dark: проверить пари�
 const openOpt = opt('open', null); // addmeal|addprod: открыть модалку перед замерами
 
 /** Открывает нужную модалку и в макете, и в приложении — затем меряем её роли. */
+const OPEN_STEPS = {
+  addmeal: [{ mock: '[data-addmeal]', app: '.m-trip-menu .add-row:first-child' }],
+  addprod: [{ mock: '[data-addprodd]', app: '.m-trip-menu .add-row:last-child' }],
+  // k1237: мобильные «Походы» — лист создания и вложенный календарь.
+  newtrip: [{ mock: '#new', app: '[data-testid="m-trips-head"] .icon-btn.primary' }],
+  dates: [
+    { mock: '#new', app: '[data-testid="m-trips-head"] .icon-btn.primary' },
+    { mock: '#open-cal', app: '[data-testid="trip-form-sheet"] .mp-trip-dates' },
+  ],
+};
+
+/** Открывает нужную модалку/лист и в макете, и в приложении — затем меряем её роли. */
 async function openModal(page, side, which) {
   if (!which) return;
-  const sel = which === 'addmeal'
-    ? (side === 'mock' ? '[data-addmeal]' : '.m-trip-menu .add-row:first-child')
-    : (side === 'mock' ? '[data-addprodd]' : '.m-trip-menu .add-row:last-child');
-  await page.evaluate((s) => { const el = document.querySelector(s); if (el) el.click(); }, sel);
-  await page.waitForTimeout(500);
+  const steps = OPEN_STEPS[which];
+  if (!steps) { console.error('Неизвестный --open: ' + which); return; }
+  for (const step of steps) {
+    const sel = side === 'mock' ? step.mock : step.app;
+    await page.evaluate((s) => { const el = document.querySelector(s); if (el) el.click(); }, sel);
+    await page.waitForTimeout(500);
+  }
 }
 
 if (screenSlug && !LEGACY_SCREENS[screenSlug] && !mapScreens[screenSlug]) {

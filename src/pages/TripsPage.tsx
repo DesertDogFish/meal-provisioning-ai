@@ -4,6 +4,7 @@ import { Plus, Search } from 'lucide-react';
 
 import { useToast } from '../components/ToastProvider';
 import { TripForm, type TripFormData } from '../components/TripForm';
+import TripFormSheet from './mobile/TripFormSheet';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7): красивые подтверждения
 import PageHero from '../components/PageHero'; // BUG-002: hero-шапка страницы
 import { useIsMobile } from '../components/FilterSheet';
@@ -351,88 +352,8 @@ export default function TripsPage() {
     );
   }
 
-  return (
-    <div className="space-y-6">
-      {isMobile ? (
-        <div className="phone">
-          <div className="topbar" data-testid="m-trips-head">
-            <h1>Походы</h1>
-            <button type="button" className="icon-btn primary" onClick={() => setShowCreate(true)} aria-label="Новый поход">
-              <Plus size={18} aria-hidden />
-            </button>
-          </div>
-          <div className="searchbar">
-            <div className="search-wrap">
-              <Search size={16} aria-hidden />
-              <input className="inp" style={{ width: 364, background: 'var(--bg-1)' }} value={mQuery} aria-label="Найти поход" placeholder="Найти поход…" onChange={(e) => setMQuery(e.target.value)} />
-            </div>
-          </div>
-          <div style={{ padding: '4px 12px 10px' }}>
-            <div className="seg" role="tablist" aria-label="Фильтр походов">
-              {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
-                <button key={id} type="button" role="tab" aria-selected={mFilter === id} onClick={() => setMFilter(id)}>{label}</button>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="page-head" data-testid="page-head">
-            <div>
-              <h1>Походы</h1>
-              <div className="head-sub">
-                {myTrips.length} {pluralize(myTrips.length, ['поход', 'похода', 'походов'])}
-                {' · '}активных {myTrips.filter(t => !progress[t.id]?.ready && new Date(t.endDate).getTime() >= Date.now()).length}
-                {' · '}готовых {myTrips.filter(t => progress[t.id]?.ready).length}
-                {' · '}прошедших {myTrips.filter(t => new Date(t.endDate).getTime() < Date.now()).length}
-              </div>
-            </div>
-            <div className="head-actions">
-              <Button variant="primary" onClick={() => setShowCreate(true)}>Новый поход</Button>
-            </div>
-          </div>
-          <div className="toolbar">
-            <input className="search" style={{ borderRadius: 10, background: 'var(--bg-1)' }} value={mQuery} aria-label="Найти поход по названию" placeholder="Найти поход по названию…" onChange={(e) => setMQuery(e.target.value)}
-                   />
-            <div className="seg" role="tablist" aria-label="Фильтр походов">
-              {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
-                <button key={id} type="button" role="tab" aria-selected={mFilter === id}
-                        onClick={() => setMFilter(id)}>{label}</button>
-              ))}
-            </div>
-          </div>
-          <div className="section-label">Мои походы</div>
-        </>
-      )}
-
-      {/* Create modal */}
-      {showCreate && (
-        <TripForm
-          onSubmit={handleCreate}
-          onCancel={() => setShowCreate(false)}
-        />
-      )}
-
-      {/* U36: Edit modal — имя, описание, даты и люди; смена дат — через предупреждение */}
-      {editingTrip && (
-        <TripForm
-          title="Редактирование похода"
-          submitLabel="Сохранить"
-          initial={{
-            name: editingTrip.name,
-            startDate: editingTrip.startDate,
-            endDate: editingTrip.endDate,
-            defaultPeople: editingTrip.defaultPeople,
-            notes: editingTrip.notes ?? '',
-          }}
-          onSubmit={handleUpdate}
-          onCancel={() => setEditingTrip(null)}
-        />
-      )}
-
-      {/* Trips list — trips-web.html / m-trips.html */}
-      {myTrips.length === 0 ? (
-        <div className="empty">Походов не найдено. Создайте новый — кнопка справа сверху.</div>
+  const tripsList = myTrips.length === 0 ? (
+        <div className="empty">Походов нет. Создайте первый — кнопка «＋».</div>
       ) : (
         <div className={isMobile ? 'view' : 'cards'}>
           {myTrips.filter((trip) => {
@@ -507,7 +428,104 @@ export default function TripsPage() {
             );
           })}
         </div>
+      );
+
+  return (
+    <div className="space-y-6">
+      {isMobile ? (
+        <div className="phone">
+          <div className="topbar" data-testid="m-trips-head">
+            <h1>Походы</h1>
+            <button type="button" className="icon-btn primary" onClick={() => setShowCreate(true)} aria-label="Новый поход">
+              <Plus size={18} aria-hidden />
+            </button>
+          </div>
+          <div className="searchbar">
+            <div className="search-wrap">
+              <Search size={16} aria-hidden />
+              <input className="inp" value={mQuery} aria-label="Найти поход" placeholder="Найти поход…" onChange={(e) => setMQuery(e.target.value)} />
+            </div>
+          </div>
+          <div style={{ padding: '4px 12px 10px' }}>
+            <div className="seg" role="tablist" aria-label="Фильтр походов">
+              {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={mFilter === id} onClick={() => setMFilter(id)}>{label}</button>
+              ))}
+            </div>
+          </div>
+          {tripsList}
+        </div>
+      ) : (
+        <>
+          <div className="page-head" data-testid="page-head">
+            <div>
+              <h1>Походы</h1>
+              <div className="head-sub">
+                {myTrips.length} {pluralize(myTrips.length, ['поход', 'похода', 'походов'])}
+                {' · '}активных {myTrips.filter(t => !progress[t.id]?.ready && new Date(t.endDate).getTime() >= Date.now()).length}
+                {' · '}готовых {myTrips.filter(t => progress[t.id]?.ready).length}
+                {' · '}прошедших {myTrips.filter(t => new Date(t.endDate).getTime() < Date.now()).length}
+              </div>
+            </div>
+            <div className="head-actions">
+              <Button variant="primary" onClick={() => setShowCreate(true)}>Новый поход</Button>
+            </div>
+          </div>
+          <div className="toolbar">
+            <input className="search" style={{ borderRadius: 10, background: 'var(--bg-1)' }} value={mQuery} aria-label="Найти поход по названию" placeholder="Найти поход по названию…" onChange={(e) => setMQuery(e.target.value)}
+                   />
+            <div className="seg" role="tablist" aria-label="Фильтр походов">
+              {([['all', 'Все'], ['active', 'Активные'], ['ready', 'Готовые'], ['past', 'Прошедшие']] as const).map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={mFilter === id}
+                        onClick={() => setMFilter(id)}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="section-label">Мои походы</div>
+          {tripsList}
+        </>
       )}
+
+      {/* k1237: на мобильном создание — нижний лист по макету (#ov) */}
+      {showCreate && (isMobile ? (
+        <TripFormSheet onSubmit={handleCreate} onCancel={() => setShowCreate(false)} />
+      ) : (
+        <TripForm
+          onSubmit={handleCreate}
+          onCancel={() => setShowCreate(false)}
+        />
+      ))}
+
+      {/* U36: Edit modal — имя, описание, даты и люди; смена дат — через предупреждение */}
+      {editingTrip && (isMobile ? (
+        <TripFormSheet
+          title="Редактирование похода"
+          submitLabel="Сохранить"
+          initial={{
+            name: editingTrip.name,
+            startDate: editingTrip.startDate,
+            endDate: editingTrip.endDate,
+            defaultPeople: editingTrip.defaultPeople,
+            notes: editingTrip.notes ?? '',
+          }}
+          onSubmit={handleUpdate}
+          onCancel={() => setEditingTrip(null)}
+        />
+      ) : (
+        <TripForm
+          title="Редактирование похода"
+          submitLabel="Сохранить"
+          initial={{
+            name: editingTrip.name,
+            startDate: editingTrip.startDate,
+            endDate: editingTrip.endDate,
+            defaultPeople: editingTrip.defaultPeople,
+            notes: editingTrip.notes ?? '',
+          }}
+          onSubmit={handleUpdate}
+          onCancel={() => setEditingTrip(null)}
+        />
+      ))}
 
       {/* Fix-6 (п.7): брендовый диалог подтверждений */}
       {confirmDialog}
