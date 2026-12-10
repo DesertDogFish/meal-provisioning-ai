@@ -6,11 +6,42 @@
  * `/api` dev-сервера при отказе прокси уходит напрямую на бэкенд.
  */
 
+import fs from 'node:fs';
+
 export const APP = (process.env.APP_BASE || 'http://localhost:5173').replace(/\/$/, '');
 export const API = (process.env.API_BASE || 'http://localhost:8080/api/v1').replace(/\/$/, '');
 
+/**
+ * Ретро 10.12.2026: вход в каждом прогоне упирался в троттлинг бэка
+ * (`LoginAttemptService` → 429 / mockAuth «Invalid email or password» при сбое
+ * авто-пинга). Готовим storageState один раз и переиспользуем: файл
+ * `tmp/parity-auth-<email>.json`, TTL — 30 минут, `PARITY_AUTH_TTL_MIN` для настройки,
+ * `PARITY_NO_AUTH_CACHE=1` — принудительно логиниться каждый раз.
+ */
+const AUTH_TTL_MIN = Number(process.env.PARITY_AUTH_TTL_MIN || 30);
+
+export function authStatePath(email = process.env.REVIEW_EMAIL || 'review@provision.app') {
+  const safe = email.replace(/[^a-z0-9.@_-]/gi, '_');
+  return `tmp/parity-auth-${safe}.json`;
+}
+
+/** Свежий (в пределах TTL) storageState или null. */
+export function freshAuthState(email) {
+  if (process.env.PARITY_NO_AUTH_CACHE === '1') return null;
+  const path = authStatePath(email);
+  try {
+    const st = fs.statSync(path);
+    if (Date.now() - st.mtimeMs > AUTH_TTL_MIN * 60 * 1000) return null;
+    return path;
+  } catch { return null; }
+}
+
 export async function openContext(browser, width, rewriteApi) {
-  const ctx = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({
+    viewport: { width, height: 1000 },
+    serviceWorkers: 'block',
+    storageState: freshAuthState() || undefined,
+  });
   await ctx.addInitScript(() => {
     try { navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {}); } catch { /* ignore */ }
   });
@@ -32,6 +63,10 @@ export async function openContext(browser, width, rewriteApi) {
 async function login(page) {
   const email = process.env.REVIEW_EMAIL || 'review@provision.app';
   const password = process.env.REVIEW_PASSWORD || 'review12345';
+  // если контекст создан со storageState — вход уже есть, не дёргаем бэк
+  await page.goto(APP + '/trips', { waitUntil: 'domcontentloaded' }).catch(() => {});
+  await page.waitForTimeout(1500);
+  if (/\/trips/.test(page.url()) && !/\/login/.test(page.url())) return { ok: true, cached: true };
   await page.goto(APP + '/login', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#login-email', { timeout: 15000 }).catch(() => {});
   if (!(await page.$('#login-email'))) return false;
@@ -51,6 +86,8 @@ async function login(page) {
     } catch { /* ignore */ }
   });
   await page.waitForLoadState('networkidle').catch(() => {});
+  // кэшируем сессию, чтобы следующие прогоны не упирались в троттлинг логина
+  try { fs.mkdirSync('tmp', { recursive: true }); await page.context().storageState({ path: authStatePath(email) }); } catch { /* ignore */ }
   return { ok: true };
 }
 
@@ -182,17 +219,19 @@ export async function applyMockStage(page, stage) {
     return cs.opacity === '0' || cs.display === 'none' || l.hidden;
   }, { timeout: 8000 }).catch(() => {});
   // 2) держим нужную стадию: пока она слетает на «Меню», ставим снова
+  //    макеты мобильные — #v-<stage> + [data-stage], веб — #st-<stage> + [data-st]
   let stable = 0;
   for (let i = 0; i < 20 && stable < 2; i += 1) {
     const hidden = await page.evaluate((st) => {
-      const view = document.querySelector('#v-' + st);
+      const view = document.querySelector('#v-' + st) || document.querySelector('#st-' + st);
       if (!view) return false;
       if (view.hidden) {
         if (typeof window.setStage === 'function') window.setStage(st);
-        const btn = document.querySelector('[data-stage="' + st + '"]');
+        const btn = document.querySelector('[data-stage="' + st + '"]') || document.querySelector('[data-st="' + st + '"]');
         if (btn) btn.click();
       }
-      return document.querySelector('#v-' + st).hidden;
+      const again = document.querySelector('#v-' + st) || document.querySelector('#st-' + st);
+      return again.hidden;
     }, stage);
     stable = hidden ? 0 : stable + 1;
     await page.waitForTimeout(200);
@@ -203,7 +242,10 @@ export async function applyMockStage(page, stage) {
   });
   await page.waitForTimeout(300);
   const expected = { sostav: 'в закупке', ready: 'Итог', checks: 'Чеки', shop: 'куплено' }[stage];
-  const visible = await page.evaluate((st) => !(document.querySelector('#v-' + st)?.hidden ?? false), stage);
+  const visible = await page.evaluate((st) => {
+    const view = document.querySelector('#v-' + st) || document.querySelector('#st-' + st);
+    return !(view?.hidden ?? false);
+  }, stage);
   if (!visible) return { ok: false, detail: `стадия «${stage}» не удержалась` };
   if (!expected) return { ok: true };
   const has = await page.evaluate((t) => document.body.textContent.includes(t), expected);
