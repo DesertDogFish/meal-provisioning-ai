@@ -5,8 +5,7 @@ import type { TripView } from '../utils/tripDerived';
 import { formatAmount } from '../utils/calculations';
 import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
-
-import { itogTotals, money, APPROX_HINT } from './mobile/itogModel';
+import { money, APPROX_HINT } from '../utils/itogModel';
 
 type Tab = 'summary' | 'menu' | 'shop' | 'shares';
 
@@ -27,7 +26,9 @@ export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps)
   const [tab, setTab] = useState<Tab>('summary');
   const people = Math.max(1, Math.round(view.realPeople));
   const peopleWord = pluralize(people, ['человек', 'человека', 'человек']);
-  const totals = itogTotals(view);
+  // k1644 (ревью, блокер 1): сумма/«≈» — из единого `view.moneyTotals`, той же
+  // функции, что полоса сводки, мобильный «Итог» и печать.
+  const totals = view.moneyTotals;
   const fact = totals.total;
   const approx = totals.approx;
   // «куплено» — общий счётчик чеклиста (`boughtInList`: ключи checklistRowKey,
@@ -61,8 +62,9 @@ export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps)
               {/* trip-web.html:809 — «Закупка (примерно)» / «Закупка (факт)» */}
               <div className="kv"><span>{approx ? 'Закупка (примерно)' : 'Закупка (факт)'}</span><b>{fact ? m(fact) : 'нет данных'}</b></div>
               <div className="kv"><span>На человека</span><b>{fact ? m(Math.round(fact / people)) : '—'}</b></div>
-              <div className="kv"><span>Куплено позиций</span><b>{bought} из {view.visibleShopping.length}</b></div>
-              {/* trip-web.html:811 — сколько позиций осталось без цены (только когда сумма уже точная) */}
+              <div className="kv"><span>Куплено позиций</span><b>{bought} из {view.includedShoppingFinal.length}</b></div>
+              {/* trip-web.html:812 — «Без цены» только когда сумма уже точная
+                  (как на мобильном «Итоге»: пока «≈», это все позиции и цифра шумит) */}
               {totals.unpriced > 0 && !approx && (
                 <div className="kv"><span>Без цены</span><b>{totals.unpriced}</b></div>
               )}
@@ -100,9 +102,10 @@ export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps)
           <>
             <div className="section-label">Закупка</div>
             <div className="panel">
-              {/* trip-web.html:793 — сумма в шапке тоже с «≈», пока она примерная */}
-              <div className="panel-head"><div className="panel-sub">{bought} из {view.visibleShopping.length} куплено · {fact ? m(fact) : 'суммы нет'}</div></div>
-              {view.visibleShopping.map((i) => {
+              {/* trip-web.html:793 — сумма в шапке тоже с «≈», пока она примерная;
+                  исключённые позиции не считаются (как `inShop()` макета) */}
+              <div className="panel-head"><div className="panel-sub">{bought} из {view.includedShoppingFinal.length} куплено · {fact ? m(fact) : 'суммы нет'}</div></div>
+              {view.includedShoppingFinal.map((i) => {
                 const price = i.effectiveCost ?? 0;
                 return (
                   <div className="rowitem" key={String(i.ingredientId)}>

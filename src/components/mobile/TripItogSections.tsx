@@ -10,7 +10,7 @@ import { Fragment } from 'react';
 import type { TripView } from '../../utils/tripDerived';
 import { pluralize } from '../../utils/pluralize';
 import { mealTypeLabels } from '../../utils/text';
-import { dayLabel, money, type ItogModel, type ItogShopRow } from './itogModel';
+import { dayLabel, money, type ItogModel, type ItogShopRow } from '../../utils/itogModel';
 
 export interface ItogSummaryProps {
   model: ItogModel;
@@ -33,7 +33,9 @@ export function ItogSummary({ model, onShare, onPrint }: ItogSummaryProps) {
         </div>
         <div className="ready-kv"><span>На человека</span><b>{total > 0 ? money(perHead, approx) : '—'}</b></div>
         <div className="ready-kv"><span>Куплено позиций</span><b>{bought} из {totalCount}</b></div>
-        {unpriced > 0 && <div className="ready-kv"><span>Без цены</span><b>{unpriced}</b></div>}
+        {/* k1644 (ревью, п.5): «Без цены» — только когда сумма уже точная, как на
+            веб-«Итоге» (trip-web.html:812). Пока «≈», без цены ВСЕ позиции — цифра шумит. */}
+        {!approx && unpriced > 0 && <div className="ready-kv"><span>Без цены</span><b>{unpriced}</b></div>}
       </div>
       <div className="tools">
         <button type="button" className="btn btn-primary btn-sm" id="btn-share" onClick={() => void onShare()}>
@@ -80,13 +82,15 @@ export function ItogMenu({ view }: { view: TripView }) {
 
 /** Вкладка «Закупка»: позиции, количество, цена или отметка «куплено» (mock shop). */
 export function ItogShop({ model, rows }: { model: ItogModel; rows: ItogShopRow[] }) {
-  const { total, bought, totalCount } = model;
+  const { total, approx, bought, totalCount } = model;
   return (
     <div className="ready-block">
       <div className="ready-h">
         <span>Закупка</span>
         <span className="ready-sub">
-          {bought} из {totalCount} куплено · {total > 0 ? money(total) : 'суммы нет'}
+          {/* k1644 (ревью, п.5): «≈» в шапке вкладки — та же сумма и тот же признак,
+              что в сводке (`money(total, approx)`, раньше — без «≈»). */}
+          {bought} из {totalCount} куплено · {total > 0 ? money(total, approx) : 'суммы нет'}
         </span>
       </div>
       {rows.map(r => (

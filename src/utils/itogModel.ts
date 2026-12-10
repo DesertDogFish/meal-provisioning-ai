@@ -1,15 +1,18 @@
 /**
- * Модель мобильного «Итога» — 1:1 logic of renderReady() в provisions/design-lab/trip2.html:700–742.
+ * Модель денег похода — 1:1 logic of renderReady() в provisions/design-lab/trip2.html:700–742.
  *
- * Считать здесь и только здесь: экран рисует то, что посчитано в deriveTripView
- * (та же сумма, что на «Чеках» и в закупке) + макетные подписи/форматы.
+ * k1644 (ревью 10.12.2026, блокер): файл переехал из `components/mobile/` в общий
+ * слой `utils/` — им пользуются мобильный «Итог», веб-«Чеки»/«Итог», печать и
+ * sticky-полоса сводки. Считать деньги здесь и только здесь: экраны рисуют то,
+ * что посчитано одной функцией (п.1 задачи: «одна функция расчёта, не каждый экран»).
  */
-import type { Trip } from '../../types/tripDetail';
-import type { TripView } from '../../utils/tripDerived';
-import { formatAmount } from '../../utils/calculations';
-import { enteredCheckTotal, roundMoney } from '../../utils/checkInput';
-import { formatRub } from '../../utils/format';
-import { checklistRowKey } from '../../utils/checklist';
+import type { Trip } from '../types/tripDetail';
+
+import type { TripView } from './tripDerived';
+import { formatAmount } from './calculations';
+import { enteredCheckTotal, roundMoney } from './checkInput';
+import { formatRub } from './format';
+import { checklistRowKey } from './checklist';
 
 export type ItogTab = 'summary' | 'menu' | 'shop' | 'shares';
 
@@ -75,6 +78,16 @@ export interface MoneyRow {
   plannedCost?: number;
 }
 
+/** Форма позиции закупки из `deriveTripView` (visibleShopping/includedShoppingFinal). */
+export interface MoneyItem {
+  ingredientId: string | number;
+  totalAmount: number;
+  /** введённая в чеке цена за единицу; null/undefined — чека нет */
+  actualUnitPrice?: number | null;
+  /** плановая стоимость позиции (оценка, когда чеков нет) */
+  estimatedCost?: number | null;
+}
+
 /**
  * ЕДИНСТВЕННОЕ место расчёта суммы закупки и признака «примерно» — п.1 задачи
  * (k1644): «источник правды — одна функция расчёта, не каждый экран».
@@ -109,17 +122,31 @@ export function checkMoneyTotals(rows: readonly MoneyRow[], drafts?: Readonly<Re
 }
 
 /**
- * Инвариант экрана «Итог» = «Чеки»: сумма считается по ВВЕДЁННЫМ чекам
- * (`enteredCheckTotal`), план выдаётся за факт только когда чеков нет вовсе
- * (тогда `approx = true`). Реализация — общая `checkMoneyTotals`.
+ * Сумма по позициям общего view (`includedShoppingFinal`) — та же функция, что
+ * `itogTotals`, но без зависимости от целой view-модели: её зовёт `deriveTripView`
+ * и кладёт результат в `view.moneyTotals` для полосы сводки и печати.
  */
-export function itogTotals(view: TripView): ItogTotals {
-  return checkMoneyTotals(view.includedShoppingFinal.map(i => ({
+export function itogTotalsFromItems(items: readonly MoneyItem[]): ItogTotals {
+  return checkMoneyTotals(items.map(i => ({
     ingredientId: i.ingredientId,
     totalAmount: i.totalAmount,
     enteredUnitPrice: i.actualUnitPrice ?? null,
     plannedCost: i.estimatedCost ?? 0,
   })));
+}
+
+/** Минимум от view, нужный сумме (структурно подходит `TripView`). */
+export interface ItogTotalsSource {
+  includedShoppingFinal: readonly MoneyItem[];
+}
+
+/**
+ * Инвариант экрана «Итог» = «Чеки»: сумма считается по ВВЕДЁННЫМ чекам
+ * (`enteredCheckTotal`), план выдаётся за факт только когда чеков нет вовсе
+ * (тогда `approx = true`). Реализация — общая `checkMoneyTotals`.
+ */
+export function itogTotals(view: ItogTotalsSource): ItogTotals {
+  return itogTotalsFromItems(view.includedShoppingFinal);
 }
 
 /** Модель экрана: данные из общего view, подписи — из макета. */

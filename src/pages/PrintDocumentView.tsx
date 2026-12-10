@@ -2,20 +2,20 @@ import { Printer, ArrowLeft } from 'lucide-react';
 import { formatAmount } from '../utils/calculations';
 import { formatRub } from '../utils/format';
 import { mealsWord, mealsCountLabel } from '../utils/text';
+// k1644 (ревью, п.5): деньги и подпись-пояснение — общие, без локальных дублей
+import { APPROX_HINT, money } from '../utils/itogModel';
 /* eslint-disable jsx-a11y-x/control-has-associated-label */
 /* eslint-disable no-restricted-syntax -- печатный документ: фиксированные цвета для PDF */
 
 
 import type { useTripPrintPage } from './useTripPrintPage';
-
 type Vm = ReturnType<typeof useTripPrintPage>;
 
 export default function PrintDocumentView({ vm }: { vm: Vm }) {
   const { menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual, id, included, anyFact, allFact, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE } = vm;
   const trip = vm.trip!;
-  // k1644: чеков нет — деньги в документе примерные, печатаем с «≈»
-  // (числа не меняются, добавлен только признак).
-  const approxMoney = (v: number) => (kpi.approx ? '≈ ' : '') + formatRub(v);
+  // k1644 (ревью, п.5): «≈» ставит общая `money(v, approx)` — тот же формат,
+  // что на «Итоге»/«Чеках»; своей approxMoney больше нет.
   return (
     <div style={{ background: '#fff', minHeight: '100vh' }}>
       <div style={{ maxWidth: 820, margin: '0 auto', padding: '0 28px', fontFamily: 'Manrope, system-ui, sans-serif' }}>
@@ -186,7 +186,17 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
           ))}
           {shopping.some(r => r.excluded) && (
             <p className="print-muted" style={{ fontSize: 11.5, marginTop: 8 }}>
-              Исключено из закупки: <span className="keep-pairs">{shopping.filter(r => r.excluded).map(r => <span key={r.ingredientId} className="keep-pair"><span>{r.ingredientName}</span></span>).join(', ')}</span>.
+              {/* k1644 (ревью, печать): `.join(', ')` на React-элементах печатал
+                  «[object Object]» вместо названий — разделитель ставим явно. */}
+              Исключено из закупки:{' '}
+              <span className="keep-pairs">
+                {shopping.filter(r => r.excluded).map((r, i) => (
+                  <span key={r.ingredientId} className="keep-pair">
+                    {i > 0 && ', '}
+                    <span>{r.ingredientName}</span>
+                  </span>
+                ))}
+              </span>.
             </p>
           )}
         </section>
@@ -218,15 +228,15 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
                 </tr>
               )}
               {!anyFact && !allFact && (
-                <tr><td>Итого (план)</td><td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{approxMoney(kpi.totalPlanned)}</span></td></tr>
+                <tr><td>Итого (план)</td><td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{money(kpi.totalPlanned, kpi.approx)}</span></td></tr>
               )}
-              <tr><td>На одного человека (<span className="keep-num">{realPeopleLabel}</span> чел.)</td><td style={{ textAlign: 'right', fontWeight: 800 }}><span className="keep-num">{approxMoney(kpi.perPerson)}</span></td></tr>
-              <tr><td>На один приём пищи (<span className="keep-num">{kpi.personMeals}</span> <span className="keep-num">{mealsWord(kpi.personMeals)}</span> с людьми)</td><td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{approxMoney(kpi.perPersonMeal)}</span></td></tr>
+              <tr><td>На одного человека (<span className="keep-num">{realPeopleLabel}</span> чел.)</td><td style={{ textAlign: 'right', fontWeight: 800 }}><span className="keep-num">{money(kpi.perPerson, kpi.approx)}</span></td></tr>
+              <tr><td>На один приём пищи (<span className="keep-num">{kpi.personMeals}</span> <span className="keep-num">{mealsWord(kpi.personMeals)}</span> с людьми)</td><td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{money(kpi.perPersonMeal, kpi.approx)}</span></td></tr>
             </tbody>
           </table>
           {kpi.approx && (
             <p className="print-muted" style={{ fontSize: 11.5, margin: '0 0 12px' }} data-testid="print-approx-hint">
-              Цены пока примерные — введите суммы чеков, и цифра станет точной.
+              {APPROX_HINT}
             </p>
           )}
 

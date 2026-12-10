@@ -3,12 +3,10 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { deriveTripView, type TripViewInput } from '../utils/tripDerived';
-import { tripReadiness } from '../utils/readiness';
 import type { MealType } from '../types';
 import type { Trip, Recipe, Price } from '../types/tripDetail';
 import type { TripManualItem } from '../api/tripManualItems';
 
-import TripSummaryPanel from './TripSummaryPanel';
 import TripMealCard from './TripMealCard';
 import TripDayShoppingTab from './TripDayShoppingTab';
 
@@ -164,48 +162,5 @@ describe('TripMealCard — ссылка на рецепт (navigation-п.5)', ()
         onOpenComposition={vi.fn()} onDelete={vi.fn()} />
     );
     expect(screen.getByText('Уха')).toBeTruthy();
-  });
-});
-
-// trip-workflow-redesign п.7: мобильный drawer сводки — отчёт яркой рыжей
-// иконкой (вместо огромной текстовой кнопки), цепочка чипов — keep-pair.
-describe('TripSummaryPanel — redesign п.7: sheet-иконка отчёта и чипы', () => {
-  const readiness = tripReadiness({ mealsCount: 2, checklistTotal: 2, boughtCount: 2, factCount: 2, checksTotal: 2, menuApproved: true });
-  it('в sheet отчёт — иконочная amber-кнопка (aria-label), цепочка чипов keep-pair', () => {
-    const view = deriveTripView(viewInput());
-    const onOpenReport = vi.fn();
-    render(
-      <TripSummaryPanel
-        trip={trip} tripSummary={view.tripSummary} realPeople={view.realPeople}
-        readiness={readiness} boughtInList={2} checklistTotal={2} factCount={2} factsTotal={2}
-        stage="menu" done={{ menu: true, shopping: true, store: true, checks: true, ready: true }}
-        onStage={vi.fn()} onOpenReport={onOpenReport}
-      />,
-    );
-    fireEvent.click(screen.getByTestId('trip-strip'));
-    const btn = screen.getByTestId('sheet-open-report');
-    expect(btn.textContent?.trim()).toBe(''); // иконка без текста
-    expect(btn.getAttribute('aria-label')).toBe('Отчёт по походу');
-    expect(btn.className).toContain('icon-action');
-    fireEvent.click(btn);
-    expect(onOpenReport).toHaveBeenCalledTimes(1);
-    // цепочка чипов переносится парами «шеврон+чип» (keep-pair), высота единая
-    fireEvent.click(screen.getByTestId('trip-strip'));
-    const sheet2 = screen.getByTestId('trip-summary-sheet');
-    const chain = sheet2.querySelector('.readiness-chain')!;
-    expect(chain.querySelector('.keep-pair')).toBeTruthy();
-  });
-
-  it('чип ⑤ подписан «Готов»/«Не готов» по новым именам этапов', () => {
-    const view = deriveTripView(viewInput());
-    render(
-      <TripSummaryPanel
-        trip={trip} tripSummary={view.tripSummary} realPeople={view.realPeople}
-        readiness={readiness} boughtInList={2} checklistTotal={2} factCount={2} factsTotal={2}
-        stage="menu" done={{ menu: true, shopping: true, store: true, checks: true, ready: true }}
-        onStage={vi.fn()}
-      />,
-    );
-    expect(screen.getAllByTestId('stage-chip-ready')[0].textContent).toContain('Готов');
   });
 });

@@ -1,11 +1,11 @@
 /// <reference types="vitest/globals" />
 import { describe, it, expect } from 'vitest';
 
-import { deriveTripView, type TripViewInput } from '../../utils/tripDerived';
-import { formatRub } from '../../utils/format';
-import type { Trip, Recipe, Price } from '../../types/tripDetail';
+import type { Trip, Recipe, Price } from '../types/tripDetail';
 
-import { buildItogModel, itogShopRows, itogTotals, money } from './itogModel';
+import { deriveTripView, type TripViewInput } from './tripDerived';
+import { formatRub } from './format';
+import { buildItogModel, itogShopRows, itogTotals, itogTotalsFromItems, money } from './itogModel';
 
 /**
  * БЛОКЕР ревью 10.12.2026: «Итог» выдавал план за факт на ЧАСТИЧНОМ состоянии
@@ -83,6 +83,25 @@ describe('itogTotals — три состояния суммы (mock totalsNow, t
     }));
     const t = itogTotals(view);
     expect(t).toEqual({ total: 400, approx: false, priced: 2, unpriced: 0 });
+  });
+
+  it('deriveTripView.moneyTotals — ровно та же функция/число, что itogTotals (одна точка правды)', () => {
+    // БЛОКЕР ревью п.1: на одном мобильном экране «Итог» полоса брала серверный
+    // estimatedTotal (≈ 2 120 ₽), а сводка — план по строкам (≈ 314 ₽). Теперь
+    // и полоса, и сводка читают view.moneyTotals из этой функции.
+    const view = deriveTripView(viewInput({
+      draftOverrides: { i1: { price: 350, total: 350 } },
+      shoppingEstimate: { estimated: true, estimatedTotal: 2120 },
+    }));
+    expect(view.moneyTotals).toEqual(itogTotals(view));
+    expect(view.moneyTotals.total).toBe(350);
+    // серверная оценка осталась в контракте, но в деньги UI больше не попадает
+    expect(view.moneyTotals.total).not.toBe(view.shoppingEstimate.estimatedTotal);
+  });
+
+  it('itogTotalsFromItems — маппинг позиций view в ту же сумму', () => {
+    const view = deriveTripView(viewInput());
+    expect(itogTotalsFromItems(view.includedShoppingFinal)).toEqual(itogTotals(view));
   });
 });
 

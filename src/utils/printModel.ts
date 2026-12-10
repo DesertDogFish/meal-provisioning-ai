@@ -9,8 +9,8 @@
  * сумм невозможно по построению (критерий п.6).
  */
 import { buildCheckRows, checkTotals, dayPlanFacts } from '../components/ChecksModel';
-import { itogTotals } from '../components/mobile/itogModel';
 
+import { enteredCheckTotal } from './checkInput';
 import type { TripView } from './tripDerived';
 
 export interface PrintShoppingRow {
@@ -78,9 +78,17 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
     hasFact: item.actualUnitPrice != null,
   }));
 
-  // По дням: план/факт — dayPlanFacts (тот же dayShopping, что у этапа ②),
-  // люди — effectivePeople меню (peopleOverride ?? defaultPeople).
+  // По дням: план — dayPlanFacts; факт дня — по ВВЕДЁННЫМ чекам позиций этого
+  // дня (та же база, что у KPI). Пока чеков нет вовсе — плановая оценка (колонка
+  // «Факт» тогда не печатается). Иначе «Итого» (100 ₽) спорило с суммой дней (393 ₽).
   const facts = dayPlanFacts(view);
+  const anyFact = view.moneyTotals.priced > 0;
+  const enteredByDay = new Map(view.dayShopping.map(day => [
+    day.dayDate,
+    day.items
+      .filter(i => !i.excluded)
+      .reduce((a, i) => a + (enteredCheckTotal(i.actualUnitPrice ?? null, i.totalAmount) ?? 0), 0),
+  ]));
   const peopleByDate = new Map(view.menuByDays.map(d => [d.dayDate, d.effectivePeople]));
   const days: PrintDayRow[] = facts.map(f => ({
     dayDate: f.dayDate,
@@ -88,13 +96,16 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
       ?? (trip.days ?? []).find(d => d.dayDate === f.dayDate)?.peopleOverride
       ?? trip.defaultPeople,
     planned: f.plannedCost,
-    actual: f.actualCost,
+    actual: anyFact ? (enteredByDay.get(f.dayDate) ?? 0) : f.actualCost,
   }));
 
-  // KPI: итоги — из тех же строк, что этап ④ (инвариант checkTotals);
-  // totalActual — единый shoppingTotalFinal общего пайплайна.
+  // KPI: план — из строк чека (инвариант checkTotals); факт — из ЕДИНОЙ суммы
+  // страницы (`view.moneyTotals`, та же, что «Итого по чекам» и «Итог»).
+  // k1644 (ревью P1-1): раньше totalActual = shoppingTotalFinal, где effectiveCost
+  // фолбэчится в план: при чеке 100 ₽ печать показывала «Факт 393 ₽» и perPerson
+  // 65 ₽ вместо 17 ₽. Теперь факт/на человека/на приём — от moneyTotals.
   const totals = checkTotals(buildCheckRows(view));
-  const totalActual = view.shoppingTotalFinal;
+  const totalActual = view.moneyTotals.total;
   const personMeals = view.tripSummary.totalPersonMeals;
   const kpi: PrintKpi = {
     totalPlanned: totals.totalPlanned,
@@ -103,8 +114,8 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
     perPersonMeal: totalActual / Math.max(1, personMeals || 1),
     personMeals,
     realPeople: view.realPeople,
-    // k1644: та же функция, что на «② Состав»/«④ Чеки»/«⑤ Итог».
-    approx: itogTotals(view).approx,
+    // k1644: та же единая сумма, что на «② Состав»/«④ Чеки»/«⑤ Итог».
+    approx: view.moneyTotals.approx,
   };
 
   return { menu: view.menuByDays, shopping, checklist: view.checklist, days, kpi };

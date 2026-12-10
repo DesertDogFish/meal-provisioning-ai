@@ -30,6 +30,10 @@ import { buildChecklist, collectChecklistKeys, type ChecklistProductInfo } from 
 import { sortRows, compareRu, type SortDir, type SortSpec } from './rowSort';
 import { tripReadiness } from './readiness';
 import { categoryName, unitShortLabel } from './format';
+// k1644 (ревью, блокер 1): одна сумма денег на весь UI — та же функция, что
+// «Итог», «Чеки» и печать. Раньше полоса сводки брала серверный `estimatedTotal`,
+// а сводка — план по строкам: на одном экране стояли два разных «≈».
+import { itogTotalsFromItems } from './itogModel'; // единая сумма денег похода (k1644)
 import type { ActualPriceDraft } from './tripStaging';
 
 export interface TripViewInput {
@@ -151,6 +155,11 @@ export function deriveTripView(input: TripViewInput) {
   const shoppingAll = calculateShoppingList(trip as unknown as GlobalTrip, effectiveRecipesMap as unknown as Map<string, GlobalRecipe>, prices as unknown as IngredientPrice[], new Set<string>()).map(i => ({ ...i, excluded: shoppingExcluded.has(i.ingredientId) }));
   const includedShoppingFinal = visibleShopping.filter(i => !i.excluded);
   const shoppingTotalFinal = includedShoppingFinal.reduce((a, i) => a + (i.effectiveCost || 0), 0);
+  // k1644 (ревью, блокер 1): ЕДИНАЯ сумма денег похода — считается здесь одной
+  // функцией (`checkMoneyTotals` через `itogTotalsFromItems`) и раздаётся в
+  // sticky-полосу, «Итог», «Чеки» и печать. Серверный `estimatedTotal` в UI
+  // больше не показывается, чтобы не было двух «≈» с разными числами.
+  const moneyTotals = itogTotalsFromItems(includedShoppingFinal);
 
   // U40: позиции дня (dayId) добавляются к закупке этого дня; U27: алфавитная сортировка
   const dayIdByDate = new Map((trip.days ?? []).map(d => [d.dayDate, d.id]));
@@ -294,7 +303,13 @@ export function deriveTripView(input: TripViewInput) {
     dayShopping,
     realPeople,
     tripSummary,
-    /** k706: «≈» — сумма примерная, часть цен не введена. */
+    /** k1644: одна сумма/признак «≈» для всей страницы похода. */
+    moneyTotals,
+    /**
+     * k706: серверная оценка (аддитивный контракт бэкенда). В интерфейсе НЕ
+     * показывается — деньги рисуются из `moneyTotals`; поле остаётся для
+     * совместимости загрузчика и тестов контракта.
+     */
     shoppingEstimate: shoppingEstimate ?? { estimated: false, estimatedTotal: totalCostFinal },
     sortedShopping,
     productInfo,

@@ -5,13 +5,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { deriveTripView, type TripView, type TripViewInput } from '../utils/tripDerived';
 import { namelessButtons } from '../test/a11y';
-import { tripReadiness } from '../utils/readiness';
 import type { MealType, UnitOfMeasure } from '../types';
 import type { Trip, Recipe, Price } from '../types/tripDetail';
 import type { TripManualItem } from '../api/tripManualItems';
 
 import TripActions from './TripActions';
-import TripSummaryPanel from './TripSummaryPanel';
 import TripMealCard from './TripMealCard';
 import TripDaysList from './TripDaysList';
 import ExclusionCheckbox from './ExclusionCheckbox';
@@ -104,101 +102,6 @@ describe('TripActions — макет trip2 (решение владельца 07
     fireEvent.click(screen.getByTestId('trip-kebab-report'));
     expect(open).toHaveBeenCalledWith('/trips/t1/print', '_blank');
     open.mockRestore();
-  });
-});
-
-describe('TripSummaryPanel', () => {
-  const readiness = tripReadiness({ mealsCount: 2, checklistTotal: 2, boughtCount: 2, factCount: 2, checksTotal: 2, menuApproved: true }); // redesign п.4
-
-  it('KPI-карточки и шаги готовности; отчёт открывается в новой вкладке', () => {
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
-    const view = deriveTripView(viewInput());
-    render(
-      <TripSummaryPanel
-        trip={trip}
-        tripSummary={view.tripSummary}
-        realPeople={view.realPeople}
-        readiness={readiness}
-        boughtInList={2}
-        checklistTotal={2}
-        factCount={2}
-        factsTotal={2}
-      />
-    );
-    expect(screen.getByText('Дней')).toBeTruthy();
-    expect(screen.getByText('Приёмов пищи')).toBeTruthy();
-    // день1 (3 чел.): 1.5 кг × 100 ₽ = 150; день2 (2 чел.): 2 шт × 50 ₽ = 100 → 250 ₽
-    expect(screen.getAllByText(/250/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Меню собрано/)).toBeTruthy();
-    // transparency-п.1: чипы = этапы ①②③④ одним словарём (STAGES)
-    expect(screen.getByText(/Проверка: 2 позиции/)).toBeTruthy(); // redesign п.1: чип этапа ②
-    expect(screen.getByText(/Магазин: взято 2 из 2/)).toBeTruthy();
-    expect(screen.getByText(/Чеки: введено 2 из 2/)).toBeTruthy(); // redesign п.7: ④ «Чеки»
-    expect(screen.getByText('Поход готов ✓')).toBeTruthy();
-    // bugs-trip-shopping-stage п.7: кнопка отчёта — яркая рыжая иконка без текста
-    const reportBtn = screen.getByLabelText('Отчёт');
-    expect(reportBtn.textContent).toBe('');
-    expect(reportBtn.getAttribute('title')).toBe('Сформировать отчёт (печать/PDF)');
-    expect(reportBtn.className).toContain('icon-action');
-    fireEvent.click(reportBtn);
-    expect(open).toHaveBeenCalledWith('/trips/t1/print', '_blank');
-  });
-
-  it('transparency-п.2: с onStage чипы — кнопки переключения этапов (клик = этап)', () => {
-    const view = deriveTripView(viewInput());
-    const onStage = vi.fn();
-    render(
-      <TripSummaryPanel
-        trip={trip} tripSummary={view.tripSummary} realPeople={view.realPeople}
-        readiness={readiness} boughtInList={2} checklistTotal={2} factCount={2} factsTotal={2}
-        stage="menu" done={{ menu: true, shopping: true, store: true, checks: true, ready: true }}
-        onStage={onStage}
-      />
-    );
-    const chip = screen.getAllByTestId('stage-chip-store')[0];
-    expect(chip.tagName).toBe('BUTTON');
-    expect(chip.textContent).toContain('Магазин: взято 2 из 2');
-    fireEvent.click(chip);
-    expect(onStage).toHaveBeenCalledWith('store');
-    // активный этап отмечен aria-current
-    expect(screen.getAllByTestId('stage-chip-menu')[0].getAttribute('aria-current')).toBe('step');
-  });
-
-  it('transparency-п.2: без onStage чипы статичны (мобильный sheet/печать не ломаются)', () => {
-    const view = deriveTripView(viewInput());
-    render(
-      <TripSummaryPanel
-        trip={trip} tripSummary={view.tripSummary} realPeople={view.realPeople}
-        readiness={readiness} boughtInList={2} checklistTotal={2} factCount={2} factsTotal={2}
-      />
-    );
-    expect(screen.queryAllByTestId('stage-chip-store')).toHaveLength(0);
-    expect(screen.getByText(/Магазин: взято 2 из 2/)).toBeTruthy();
-  });
-
-  it('не готов: бейджа готовности нет, «Посмотреть отчёт» есть', () => {
-    const view = deriveTripView(viewInput());
-    const notReady = tripReadiness({ mealsCount: 2, checklistTotal: 2, boughtCount: 0, factCount: 0, checksTotal: 2, menuApproved: true }); // redesign п.4
-    render(
-      <TripSummaryPanel
-        trip={trip} tripSummary={view.tripSummary} realPeople={view.realPeople}
-        readiness={notReady} boughtInList={0} checklistTotal={2} factCount={0} factsTotal={2}
-      />
-    );
-    // UX-список владельца п.20: отдельного статуса «В процессе» больше нет
-expect(screen.queryByText('В процессе')).toBeNull();
-    expect(screen.getByText(/Меню собрано/)).toBeTruthy();
-    // п.7: иконочная кнопка отчёта — aria-label «Отчёт», смысл — в title
-    expect(screen.getByLabelText('Отчёт').getAttribute('title')).toBe('Посмотреть отчёт (печать/PDF)');
-    // пустое меню
-    const emptyMenu = tripReadiness({ mealsCount: 0, checklistTotal: 0, boughtCount: 0, factCount: 0, checksTotal: 0 });
-    render(
-      <TripSummaryPanel
-        trip={{ ...trip, days: [] }} tripSummary={view.tripSummary} realPeople={2}
-        readiness={emptyMenu} boughtInList={0} checklistTotal={0} factCount={0} factsTotal={0}
-      />
-    );
-    expect(screen.getByText(/Меню пустое/)).toBeTruthy();
   });
 });
 

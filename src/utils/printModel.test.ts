@@ -112,6 +112,23 @@ describe('buildPrintModel — суммы печати == суммы общего
     expect(m.days.reduce((a, d) => a + d.actual, 0)).toBe(v.shoppingTotalFinal);
   });
 
+  it('P1-1: частичный чек — «Факт», «на человека», «на приём» из moneyTotals, не из shoppingTotalFinal', () => {
+    // Введён чек только по Гречке (120 ₽); остальные позиции — план (50 ₽).
+    // Экран «Чеки» показывает 120 ₽, печать обязана показать те же 120 ₽,
+    // а не 170 ₽ (shoppingTotalFinal подмешивал плановую цену невведённой позиции).
+    const v = view({ draftOverrides: { i1: { price: 120, total: 0 } } });
+    const m = buildPrintModel(trip, v);
+    expect(v.moneyTotals.total).toBe(120);
+    expect(v.shoppingTotalFinal).toBe(170);
+    expect(m.kpi.totalActual).toBe(120);
+    expect(m.kpi.perPerson).toBe(120 / v.realPeople); // 60, а не 85
+    expect(m.kpi.perPersonMeal).toBe(120 / v.tripSummary.totalPersonMeals);
+    expect(m.kpi.totalPlanned).toBe(150); // план по строкам не меняется
+    expect(m.kpi.approx).toBe(false);
+    // дни: факт — только введённые чеки; сумма дней = «Факт» KPI (120 ₽), а не план
+    expect(m.days.reduce((a, d) => a + d.actual, 0)).toBe(120);
+  });
+
   it('peopleOverride попадает в «людей» дня печати (из effectivePeople меню)', () => {
     const tripOv: Trip = {
       ...trip,

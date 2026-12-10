@@ -7,9 +7,9 @@
  *   state, компоненты им не владеют — «нет дублирования state»);
  * - производные view-модели (меню, закупка, дни, «на человека», чеклист,
  *   готовность) — чистый модуль `utils/tripDerived.ts`;
- * - презентация — компоненты `TripActions` (шапка), `TripSummaryPanel`
- *   (KPI + готовность), `TripDaysList`/`TripMealCard` (меню),
- *   `TripDayShoppingTab`, `ExclusionCheckbox`;
+ * - презентация — компоненты `TripActions` (шапка), `StageTabBar` (мобильный док)
+ *   и вкладки этапов (`TripDayShoppingTab`, `ExclusionCheckbox` и др.);
+ *   KPI-панель и скрытая полоса сводки удалены (k1677 — недостижимый дубль «Итога»);
  * - здесь остались только layout, переключатель этапов и модалки.
  *
  * Мобильный воркфлоу (30.10.2026): прежние 6 равноправных вкладок стали
@@ -28,8 +28,7 @@ import type { StageId } from '../components/StageTabBar';
 import { useIsMobile } from '../components/FilterSheet';
 import { Button } from '../components/Button';
 import { useToast } from '../components/ToastProvider';
-import { itogTotals } from '../components/mobile/itogModel';
-import { formatRub } from '../utils/format';
+import { itogTotals, money } from '../utils/itogModel';
 
 import { useTripDetail } from './useTripDetail';
 import TripDetailBody from './trip/TripDetailBody';
@@ -39,12 +38,12 @@ export default function TripDetailPage() {
   const { showSuccess, showInfo } = useToast();
   // trip-web.html:434 — копируем текст итога и показываем тост.
   // Сумма — та же, что на экране «Итог» (`itogTotals`: введённые чеки, иначе
-  // примерная оценка) и в формате проекта: «1 234 ₽» / «≈ 1 234 ₽», без
-  // сырых float-хвостов вида «663.82098 ₽».
+  // примерная оценка); формат — общая `money()` из `utils/itogModel`, без
+  // локальной копии формулы «≈ + formatRub» (ревью P2-4).
   const shareTripSummary = async () => {
     const totals = view ? itogTotals(view) : null;
-    const money = totals ? (totals.approx ? '≈ ' : '') + formatRub(totals.total) : '—';
-    const text = `${trip?.name ?? ''}\n${trip?.startDate ?? ''} — ${trip?.endDate ?? ''}\n${money}`;
+    const sumText = totals ? money(totals.total, totals.approx) : '—';
+    const text = `${trip?.name ?? ''}\n${trip?.startDate ?? ''} — ${trip?.endDate ?? ''}\n${sumText}`;
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
