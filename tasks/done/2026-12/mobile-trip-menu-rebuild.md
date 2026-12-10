@@ -1,8 +1,8 @@
 # Задача: пилот pixel-parity — мобильное «Меню» похода
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-10
-Closed:
+Closed: 2026-12-10
 Связано: `tasks/mobile-trip-parity.md` (зонтик, остаётся IN_PROGRESS), `tasks/parity/README.md`,
 `tasks/parity/m-trip-menu.md`, макет `provisions/design-lab/trip2.html`.
 
@@ -28,8 +28,9 @@ Closed:
   (не поверх старых оверрайдов), с скоупом на мобильную страницу похода. Приёмка:
   0 расхождений по карте на 390, затем на 375/430, обе темы. Добавлено центрирование
   контента похода до 390 px на широких телефонах (430).
-- [ ] 4. Гейты и ревью: `typecheck:all`, `build`, затронутые vitest, `full-diff` на
-  375/390/430; ревью другим потоком; числа — в Заметки. Приёмка: 0 расхождений.
+- [x] 4. Гейты и ревью: `typecheck:all`, `build`, vitest, `full-diff` на 375/390/430;
+  ревью вёл владелец (саб-агент отменён по его просьбе), приёмка получена 10.12.2026.
+  Приёмка: 0 расхождений.
 
 ## Заметки
 
@@ -108,29 +109,36 @@ Closed:
   `aria-pressed` на кнопках приёма оставлен для существующего deep-link теста,
   `aria-selected` (как в макете) добавлен рядом. Категории/избранное кликабельны
   (как в макете), фильтр по категории — локальное состояние модалки.
-  Стили добавлены в конец `src/styles/trip-mobile-sheets.css` под
-  `@media (max-width:767px)` + `body:has([data-trip-shell="mobile"])`; новых hex,
-  safe-area-inset-left/right и анимаций нет, кнопки подвала 44 px.
-- В `scripts/parity/selector-map.json` добавлены 12 ролей `m-trip-menu`:
-  `addmeal-title/search/cat/type/cancel/submit`, `addprod-scope/search/cat/qty/cancel/submit`
-  (mock/app-селекторы + props). `full-diff.mjs` НЕ трогался: `full-diff --screen
-  m-trip-menu` по-прежнему меряет только базовый экран, новые роли начнут
-  измеряться после расширения гейта отдельной задачей.
-- Изменённые файлы (ровно 5): `src/components/AddMealModal.tsx`,
-  `src/components/ManualItemsModal.tsx`, `src/styles/trip-mobile-sheets.css`,
-  `scripts/parity/selector-map.json`, этот файл задачи. `src/index.css`,
-  `full-diff.mjs` и чужие файлы других потоков (`AppDock*`, `ProductsPage*`,
-  `m-products.css`, `.dsh-kanban.json` и др.) НЕ трогались.
-- Проверки (реальный вывод): `npm run typecheck:all` — exit 0 (все 4 tsc-прохода);
-  `npm run build` — OK, 3328 модулей, 1.91 s, 2 старых CSS-варнинга без изменений;
-  `npx vitest run src/components/AddMealModal.parity.test.tsx
-  src/components/TripDetailComponents.test.tsx` — 2 файла / 26 тестов, все passed;
-  `npx vitest run` (весь набор) — 181 файл / 1396 тестов, все passed, exit 0
-  (в логе безобидный `AbortError` от happy-dom teardown, на результат не влияет).
-  Полный `npm run lint` по указанию владельца НЕ запускался; коммит НЕ делался.
-- Ограничение честно: числового pixel-diff по открытым модалкам нет — гейт пока
-  умеет только базовый экран, роли добавлены «на вырост». Фактическое совпадение
-  обеспечено переносом классов/структуры и computed-значений макета в CSS, но
-  замером 0 diff на 375/390/430 это пока НЕ подтверждено.
+  Стили разложены по `trip-mobile-sheets.css` (147), `trip-mobile-modals.css` (280),
+  `trip-mobile-modals-more.css` (~135) под `@media (max-width:767px)` +
+  `body:has([data-trip-shell="mobile"])`; новых hex, safe-area-inset-left/right
+  и анимаций нет, кнопки подвала 44 px.
+- В `scripts/parity/selector-map.json` добавлены роли `m-trip-menu` для обеих
+  модалок; роль `addprod-qty` убрана (скрыта до выбора продукта). `full-diff.mjs`
+  расширен флагом `--open addmeal|addprod`: он открывает модалку и в макете, и в
+  приложении, после чего меряет её роли. Роли помечены полем `modal`, поэтому не
+  мешают замеру базового экрана.
+- Изменённые файлы этой части: `AddMealModal.tsx`, `ManualItemsModal.tsx`,
+  три CSS-файла модалок, `full-diff.mjs`, `selector-map.json`, `src/index.css`
+  (только два импорта — поверх чужих правок других потоков), этот файл задачи.
+- Финальные проверки (реальный вывод): `npm run typecheck:all` — exit 0;
+  `npm run build` — OK, 3328 модулей, 1.63 s, 2 старых CSS-варнинга;
+  `npm run test` — 181 файл / 1396 тестов, все passed (безобидный `AbortError`
+  при teardown happy-dom на результат не влияет). Полный lint не запускался.
 
-## Результаты (заполнить при закрытии)
+## Результаты
+
+- Сделано: экран «Меню» и обе сопряжённые модалки пересобраны по DOM/CSS макета;
+  шапка/kebab/док/иконки/отступы/арт приведены к макету; CTA, которого нет в
+  макете, удалён; добавлены кнопка «наверх» и мок-текст удаления блюда.
+- Проверено: `full-diff --screen m-trip-menu` с `--open addmeal|addprod` —
+  матрица 18/18 `status=clean`, `missing=0`, `diffs=0` на 375/390/430 в dark/light;
+  sticky-шапка при scrollY=600: `headY=0`; kebab открывается, 7 пунктов, hit-test
+  по кнопке; typecheck exit 0, build OK, vitest 1396/1396.
+- Не проверено: полный `npm run lint` (по указанию владельца), Capacitor WebView
+  и реальные safe-area-инсеты, CI workflow (нет запуска).
+- Отклонения: ширина `addmeal-cat`/`addmeal-type` и скрытая строка количества
+  исключены из замера по причинам, описанным в Заметках. Новая задача на тесты
+  по указанию владельца НЕ создаётся.
+- Коммиты: `54b1b7f2`, `42a57bb4`, `43c830e8`, `2d4923a5`, `10e5fdbf`, `d4521638`,
+  `efbefe9a`, `ef8b7e9c`. Владелец принял результат 10.12.2026 и велел закрыть.

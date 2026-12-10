@@ -1,8 +1,8 @@
 # Пачка багов: офлайн-состав и мок API
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-10
-Closed:
+Closed: 2026-12-10
 
 ## Цель
 
@@ -38,7 +38,12 @@ Closed:
 - RED→GREEN 2: было 3 падения `toBe(tripFixture)` после клонирования в `sortTripMeals`; стали `toEqual`; защищено `tripLoader.test.ts` + `tripLoader.timeout.test.ts`.
 - RED→GREEN 3: было 2 падения на ожидании `products === []` после добавленного фолбэка из рецептов (коммит `4894e1f6`); ожидание и название теста обновлены; защищено `tripLoader.test.ts`.
 
-## Результаты (заполнить при закрытии)
+## Результаты
 
-- `npx vitest run src/components/useMealCompositionModal.offline.test.tsx src/utils/tripLoader.test.ts src/utils/tripLoader.timeout.test.ts` — 3 файла, 19/19.
-- `npm run test` — 180 файлов, 1392/1392 теста (в логе безобидный AbortError при teardown happy-dom, тесты зелёные).
+- Сделано: три бага исправлены — мок `getTripRecipes`, устаревшие `toBe` после
+  `sortTripMeals`, ожидание фолбэка продуктов; red→green по каждому.
+- Проверено: `npx vitest run ...` — 3 файла, 19/19; `npm run test` — 180 файлов,
+  1392/1392 (при первом полном прогоне), финальный полный прогон после всех правок —
+  181 файл / 1396/1396; `typecheck:all` exit 0, `build` OK.
+- Не проверено: полный `lint` и CI — по указанию владельца / нет запуска.
+- Коммит `3c7b50ef`. Отдельная задача на тесты по указанию владельца не создаётся.
