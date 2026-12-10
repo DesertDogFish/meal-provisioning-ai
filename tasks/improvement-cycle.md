@@ -29,6 +29,19 @@
 | `tree` | файлов в дереве на момент закрытия (показатель WIP) | `git status` |
 | `outcome` | PASS / FAIL / регресс | карточка |
 
+Замеры делаются скриптом, а не «на глаз» (с 10.12.2026):
+
+```bash
+node scripts/agent-timer.mjs start --card k1693 --role coder --agent coder-manual
+node scripts/agent-timer.mjs finish --agent coder-manual --outcome PASS
+node scripts/agent-timer.mjs report --last 20
+```
+
+Скрипт сам считает **этапы**: `start_lag` (бриф → первая правка, то есть разгон: чтение задачи,
+макета, окружения), `work` (первая правка → отчёт), `total`. Сырые события — `tasks/metrics-raw.jsonl`
+(append-only, в git), сводка — этот файл. Так видно, что именно медленно: разгон, работа или ожидание
+ревью, и оптимизировать можно точечно.
+
 Целевые сдвиги (база — 10.12.2026): `t_code` медиана ~35 мин → 20; `rounds` 1.6 → 1.2;
 `gates` 6 → 3 (для косметики 1–2); `flakes` 12 % → <5 %; `tree` 92 → ≤20.
 
