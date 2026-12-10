@@ -2,196 +2,2518 @@
   "$comment": "k1317: селекторная карта гейта паритета. mock — селектор в provisions/design-lab/<mock>, app — в приложении на :5173. props перечисляет, что сверять (box/font/pad/radius/color/bg/border/placeholder/bgImage/opacity/maxWidth); format — классы формата текста (date/range/count/money/percent/number); overlapGroup — группа для проверки наложений.",
   "version": 2,
   "screens": {
-    "login": { "mock": "login-web.html", "route": "/login", "width": 1440, "auth": false, "overlapMinArea": 4 },
-    "m-login": { "mock": "m-login.html", "route": "/login", "width": 390, "auth": false, "overlapMinArea": 4 },
-    "trips": { "mock": "trips-web.html", "route": "/trips", "width": 1440, "auth": true, "overlapMinArea": 4 },
-    "m-trips": { "mock": "m-trips.html", "route": "/trips", "width": 390, "auth": true, "overlapMinArea": 4 },
-    "m-trip-menu": { "mock": "trip2.html", "route": "/trips/:id?stage=menu", "width": 390, "auth": true, "overlapMinArea": 4 },
-    "trip-menu": { "mock": "trip-web.html", "route": "/trips/:id?stage=menu", "width": 1440, "auth": true, "overlapMinArea": 4 },
-    "trip-checks": { "mock": "trip-web.html", "route": "/trips/:id?stage=checks", "stage": "checks", "width": 1440, "auth": true, "overlapMinArea": 4 },
-    "products": { "mock": "products-web.html", "route": "/products", "width": 1440, "auth": true, "overlapMinArea": 4 },
-    "settings": { "mock": "settings-web.html", "route": "/settings", "width": 1440, "auth": true, "overlapMinArea": 4 }
+    "login": {
+      "mock": "login-web.html",
+      "route": "/login",
+      "width": 1440,
+      "auth": false,
+      "overlapMinArea": 4
+    },
+    "m-login": {
+      "mock": "m-login.html",
+      "route": "/login",
+      "width": 390,
+      "auth": false,
+      "overlapMinArea": 4
+    },
+    "trips": {
+      "mock": "trips-web.html",
+      "route": "/trips",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "m-trips": {
+      "mock": "m-trips.html",
+      "route": "/trips",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "m-trip-menu": {
+      "mock": "trip2.html",
+      "route": "/trips/:id?stage=menu",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "trip-menu": {
+      "mock": "trip-web.html",
+      "route": "/trips/:id?stage=menu",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "trip-checks": {
+      "mock": "trip-web.html",
+      "route": "/trips/:id?stage=checks",
+      "stage": "checks",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "products": {
+      "mock": "products-web.html",
+      "route": "/products",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "settings": {
+      "mock": "settings-web.html",
+      "route": "/settings",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "m-more": {
+      "mock": "m-more.html",
+      "route": "/more",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
+    }
   },
   "map": [
-    { "screen": "login", "role": "page", "mock": "body > div", "app": ".auth-page", "props": ["box"] },
-    { "screen": "login", "role": "art", "mock": ".login-art", "app": ".auth-art", "props": ["bgImage"] },
-    { "screen": "login", "role": "veil", "mock": ".login-art-veil", "app": ".auth-veil", "props": ["opacity", "bg", "bgImage"] },
-    { "screen": "login", "role": "content", "mock": ".login-content", "app": ".auth-content", "props": ["width", "maxWidth"] },
-    { "screen": "login", "role": "brand", "mock": ".login-content > div:first-child", "app": ".auth-brand", "props": ["pad"] },
-    { "screen": "login", "role": "mark", "mock": ".login-content > div:first-child > span", "app": ".auth-mark", "props": ["box", "radius", "bgImage", "bg"] },
-    { "screen": "login", "role": "title", "mock": ".login-content > div:first-child > div > div:first-child", "app": ".auth-title", "props": ["font", "color"] },
-    { "screen": "login", "role": "subtitle", "mock": ".login-content > div:first-child .panel-sub", "app": ".auth-sub--web", "props": ["font", "color"] },
-    { "screen": "login", "role": "card", "mock": ".login-content > .panel", "app": ".auth-card", "props": ["width", "pad", "radius", "color", "bg", "border"], "overlapGroup": "login-card" },
-    { "screen": "login", "role": "tab-login", "mock": "#auth-tabs button[data-mode=login]", "app": ".auth-tabs button[role=tab]:first-child", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "login-card" },
-    { "screen": "login", "role": "tab-register", "mock": "#auth-tabs button[data-mode=register]", "app": ".auth-tabs button[role=tab]:last-child", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "login-card" },
-    { "screen": "login", "role": "input-email", "mock": "#l-email", "app": "#login-email", "props": ["box", "font", "pad", "radius", "color", "bg", "border", "placeholder"], "overlapGroup": "login-card" },
-    { "screen": "login", "role": "input-password", "mock": "#l-pass", "app": "#login-password", "props": ["box", "font", "pad", "radius", "color", "bg", "border", "placeholder"], "overlapGroup": "login-card" },
-    { "screen": "login", "role": "eye", "mock": "#l-eye", "app": ".auth-eye", "props": ["box", "font", "pad", "radius", "color", "bg"] },
-    { "screen": "login", "role": "submit", "mock": "#l-submit", "app": ".auth-submit", "props": ["box", "font", "pad", "radius", "color", "bg", "border"], "overlapGroup": "login-card" },
-    { "screen": "login", "role": "hint", "mock": "#l-hint", "app": ".auth-hint", "props": ["font", "color"], "overlapGroup": "login-card" },
-
-    { "screen": "m-login", "role": "page", "mock": ".phone", "app": ".auth-page", "props": ["box"] },
-    { "screen": "m-login", "role": "art", "mock": ".login-art", "app": ".auth-art", "props": ["bgImage"] },
-    { "screen": "m-login", "role": "veil", "mock": ".login-art-veil", "app": ".auth-veil", "props": ["opacity", "bg", "bgImage"] },
-    { "screen": "m-login", "role": "content", "mock": ".login-content", "app": ".auth-content", "props": ["width"] },
-    { "screen": "m-login", "role": "brand", "mock": ".login-content > div:first-child", "app": ".auth-brand", "props": ["pad"] },
-    { "screen": "m-login", "role": "mark", "mock": ".login-content > div:first-child > span", "app": ".auth-mark", "props": ["box", "radius", "bgImage", "bg"] },
-    { "screen": "m-login", "role": "title", "mock": ".login-content > div:first-child > div > div:first-child", "app": ".auth-title", "props": ["font", "color"] },
-    { "screen": "m-login", "role": "subtitle", "mock": ".login-content > div:first-child .row-meta", "app": ".auth-sub--mobile", "props": ["font", "color"] },
-    { "screen": "m-login", "role": "card", "mock": ".login-card", "app": ".auth-card", "props": ["width", "pad", "radius", "color", "bg", "border"], "overlapGroup": "login-card" },
-    { "screen": "m-login", "role": "tab-login", "mock": "#tabs button[data-m=login]", "app": ".auth-tabs button[role=tab]:first-child", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "login-card" },
-    { "screen": "m-login", "role": "tab-register", "mock": "#tabs button[data-m=reg]", "app": ".auth-tabs button[role=tab]:last-child", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "login-card" },
-    { "screen": "m-login", "role": "input-email", "mock": "#e", "app": "#login-email", "props": ["box", "font", "pad", "radius", "color", "bg", "border", "placeholder"], "overlapGroup": "login-card" },
-    { "screen": "m-login", "role": "input-password", "mock": "#p", "app": "#login-password", "props": ["box", "font", "pad", "radius", "color", "bg", "border", "placeholder"], "overlapGroup": "login-card" },
-    { "screen": "m-login", "role": "eye", "mock": "#eye", "app": ".auth-eye", "props": ["box", "font", "pad", "radius", "color", "bg"] },
-    { "screen": "m-login", "role": "submit", "mock": "#go", "app": ".auth-submit", "props": ["box", "font", "pad", "radius", "color", "bg", "border"], "overlapGroup": "login-card" },
-    { "screen": "m-login", "role": "hint", "mock": "#hint", "app": ".auth-hint", "props": ["font", "color"], "overlapGroup": "login-card" },
-
-    { "screen": "trips", "role": "content", "mock": ".page-head", "app": ".page-head", "props": ["width", "maxWidth"], "overlapGroup": "head" },
-    { "screen": "trips", "role": "h1", "mock": "main h1", "app": "main h1", "props": ["box", "font", "color"], "overlapGroup": "head" },
-    { "screen": "trips", "role": "head-sub", "mock": ".head-sub", "app": ".head-sub", "props": ["font", "color"], "format": ["count"], "overlapGroup": "head" },
-    { "screen": "trips", "role": "head-actions", "mock": ".head-actions", "app": ".head-actions", "props": ["box"], "overlapGroup": "head" },
-    { "screen": "trips", "role": "new-trip", "mock": "#btn-new", "app": ".head-actions button", "props": ["box", "font", "pad", "radius", "color", "bg"] },
-    { "screen": "trips", "role": "toolbar", "mock": ".toolbar", "app": ".toolbar", "props": ["box"] },
-    { "screen": "trips", "role": "search", "mock": "#q", "app": ".toolbar input.search", "props": ["box", "font", "pad", "radius", "color", "bg", "border", "placeholder"] },
-    { "screen": "trips", "role": "filter", "mock": "#filter", "app": ".toolbar .seg", "props": ["box"], "overlapGroup": "filter" },
-    { "screen": "trips", "role": "filter-all", "mock": "#filter button:nth-child(1)", "app": ".toolbar .seg button:nth-child(1)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "filter" },
-    { "screen": "trips", "role": "filter-active", "mock": "#filter button:nth-child(2)", "app": ".toolbar .seg button:nth-child(2)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "filter" },
-    { "screen": "trips", "role": "filter-ready", "mock": "#filter button:nth-child(3)", "app": ".toolbar .seg button:nth-child(3)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "filter" },
-    { "screen": "trips", "role": "filter-past", "mock": "#filter button:nth-child(4)", "app": ".toolbar .seg button:nth-child(4)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "filter" },
-    { "screen": "trips", "role": "section-label", "mock": ".section-label", "app": ".section-label", "props": ["box", "font", "color"] },
-    { "screen": "trips", "role": "cards", "mock": ".cards", "app": ".cards", "props": ["width"] },
-    { "screen": "trips", "role": "card", "mock": ".cards .trip-card", "app": ".cards .trip-card", "props": ["pad", "radius", "bg", "border"], "overlapGroup": "card" },
-    { "screen": "trips", "role": "card-name", "mock": ".cards .trip-card .trip-name", "app": ".cards .trip-card .trip-name", "props": ["font", "color"], "overlapGroup": "card" },
-    { "screen": "trips", "role": "card-meta", "mock": ".cards .trip-card .trip-meta", "app": ".cards .trip-card .trip-meta", "props": ["font", "color"], "format": ["date", "range"], "overlapGroup": "card" },
-    { "screen": "trips", "role": "card-body", "mock": ".cards .trip-card .trip-body", "app": ".cards .trip-card .trip-body", "props": ["pad", "radius", "bg", "border"], "overlapGroup": "card" },
-    { "screen": "trips", "role": "card-foot", "mock": ".cards .trip-card .trip-foot", "app": ".cards .trip-card .trip-foot", "props": ["width", "radius"], "overlapGroup": "card" },
-    { "screen": "trips", "role": "card-badge", "mock": ".cards .trip-card .trip-foot .badge", "app": ".cards .trip-card .trip-foot .badge", "props": ["font", "pad", "radius"] },
-    { "screen": "trips", "role": "card-open", "mock": ".cards .trip-card .trip-foot .trip-meta", "app": ".cards .trip-card .trip-foot .trip-meta", "props": ["font", "color"] },
-
-    { "screen": "m-trips", "role": "topbar", "mock": ".topbar", "app": ".topbar", "props": ["width"] },
-    { "screen": "m-trips", "role": "h1", "mock": ".topbar h1", "app": ".topbar h1", "props": ["box", "font", "color"] },
-    { "screen": "m-trips", "role": "new-trip", "mock": "#new", "app": ".icon-btn.primary", "props": ["box", "radius", "color", "bg", "border"] },
-    { "screen": "m-trips", "role": "search", "mock": "#q", "app": "input.inp", "props": ["box", "font", "pad", "radius", "color", "bg", "border", "placeholder"] },
-    { "screen": "m-trips", "role": "filter", "mock": "#filter", "app": ".seg", "props": ["box"], "overlapGroup": "filter" },
-    { "screen": "m-trips", "role": "filter-all", "mock": "#filter button:nth-child(1)", "app": ".seg button:nth-child(1)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "filter" },
-    { "screen": "m-trips", "role": "filter-active", "mock": "#filter button:nth-child(2)", "app": ".seg button:nth-child(2)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "filter" },
-    { "screen": "m-trips", "role": "filter-ready", "mock": "#filter button:nth-child(3)", "app": ".seg button:nth-child(3)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "filter" },
-    { "screen": "m-trips", "role": "filter-past", "mock": "#filter button:nth-child(4)", "app": ".seg button:nth-child(4)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "filter" },
-    { "screen": "m-trips", "role": "list", "mock": "#list", "app": ".view", "props": ["width"] },
-    { "screen": "m-trips", "role": "card", "mock": ".view .card", "app": ".view .card", "props": ["pad", "radius", "bg", "border"] },
-    { "screen": "m-trips", "role": "card-title", "mock": ".view .card .card-title", "app": ".view .card .card-title", "props": ["font", "color"] },
-    { "screen": "m-trips", "role": "card-sub", "mock": ".view .card .card-sub", "app": ".view .card .card-sub", "props": ["font", "color"], "format": ["date", "range", "count"] },
-    { "screen": "m-trips", "role": "card-badge", "mock": ".view .card .badge", "app": ".view .card .badge", "props": ["font", "pad", "radius"] },
-    { "screen": "m-trips", "role": "row", "mock": ".view .card .row", "app": ".view .card .row", "props": ["box", "radius"] },
-    { "screen": "m-trips", "role": "row-meta", "mock": ".view .card .row-meta", "app": ".view .card .row-meta", "props": ["font", "color"], "format": ["count"] },
-    { "screen": "m-trips", "role": "row-val", "mock": ".view .card .row-val", "app": ".view .card .row-val", "props": ["font", "color"], "format": ["money"] },
-    { "screen": "m-trips", "role": "bar", "mock": ".view .card .bar", "app": ".view .card .bar", "props": ["box", "radius", "bg"] },
-    { "screen": "m-trips", "role": "dock", "mock": ".dock", "app": ".app-dock", "props": ["box"] },
-    { "screen": "m-trips", "role": "dock-item", "mock": ".dock-item", "app": ".app-dock__item", "props": ["box", "font", "radius", "color"], "overlapGroup": "dock" },
-    { "screen": "m-trips", "role": "dock-item-active", "mock": ".dock-item:first-child", "app": ".app-dock__item.is-active", "props": ["box", "font", "radius", "color", "bg"], "overlapGroup": "dock" },
-
-    { "screen": "m-trip-menu", "role": "topbar", "mock": ".topbar", "app": ".trip-head-row", "props": ["box", "pad", "border", "margin"] },
-    { "screen": "m-trip-menu", "role": "topbar-row", "mock": ".topbar-row", "app": ".trip-head-row > div.flex", "props": ["box", "pad", "gap"] },
-    { "screen": "m-trip-menu", "role": "back", "mock": "#btn-back", "app": "[data-testid=trip-back]", "props": ["box", "radius", "color", "bg", "border"] },
-    { "screen": "m-trip-menu", "role": "title", "mock": ".topbar-title", "app": ".trip-head-title", "props": ["font", "color"] },
-    { "screen": "m-trip-menu", "role": "more", "mock": "#btn-more", "app": ".trip-head-kebab button", "props": ["box", "radius", "color", "bg", "border"] },
-    { "screen": "m-trip-menu", "role": "day-label", "mock": "#v-menu .day-label", "app": ".m-trip-menu .day-label", "props": ["box", "font", "color", "margin", "gap"] },
-    { "screen": "m-trip-menu", "role": "day-label-cnt", "mock": "#v-menu .day-label-cnt", "app": ".m-trip-menu .day-label-cnt", "props": ["font", "color"] },
-    { "screen": "m-trip-menu", "role": "card", "mock": "#v-menu .dayblock", "app": ".m-trip-menu .dayblock", "props": ["pad", "radius", "bg", "border", "margin"] },
-    { "screen": "m-trip-menu", "role": "meal", "mock": "#v-menu .meal", "app": ".m-trip-menu .meal", "props": ["box", "pad", "border", "gap"] },
-    { "screen": "m-trip-menu", "role": "meal-type", "mock": "#v-menu .meal-type", "app": ".m-trip-menu .meal-type", "props": ["font", "color"] },
-    { "screen": "m-trip-menu", "role": "meal-name", "mock": "#v-menu .meal-name", "app": ".m-trip-menu .meal-name", "props": ["font", "color"] },
-    { "screen": "m-trip-menu", "role": "meal-del", "mock": "#v-menu .meal-del", "app": ".m-trip-menu .meal-del", "props": ["box", "radius", "color", "bg"] },
-    { "screen": "m-trip-menu", "role": "add-meal", "mock": "#v-menu .add-row[data-addmeal]", "app": ".m-trip-menu .add-row:first-child", "props": ["box", "font", "pad", "radius", "color", "bg", "border"] },
-    { "screen": "m-trip-menu", "role": "add-prod", "mock": "#v-menu .add-row[data-addprodd]", "app": ".m-trip-menu .add-row:last-child", "props": ["box", "font", "pad", "radius", "color", "bg", "border"] },
-    { "screen": "m-trip-menu", "role": "manual-block", "mock": "#v-menu .manual-block", "app": ".m-trip-menu .manual-block", "props": ["pad", "bg", "border"] },
-    { "screen": "m-trip-menu", "role": "manual-h", "mock": "#v-menu .manual-h", "app": ".m-trip-menu .manual-h", "props": ["font", "color"] },
-    { "screen": "m-trip-menu", "role": "manual-row", "mock": "#v-menu .manual-row", "app": ".m-trip-menu .manual-row", "props": ["box", "pad", "border", "gap"] },
-    { "screen": "m-trip-menu", "role": "manual-name", "mock": "#v-menu .manual-name", "app": ".m-trip-menu .manual-name", "props": ["font", "color"] },
-    { "screen": "m-trip-menu", "role": "row-amt", "mock": "#v-menu .row-amt", "app": ".m-trip-menu .row-amt", "props": ["font", "color"] },
-    { "screen": "m-trip-menu", "role": "dock", "mock": ".dock", "app": ".stage-bar", "props": ["box", "pad", "bg", "border", "gap"] },
-    { "screen": "m-trip-menu", "role": "dock-active", "mock": ".dock b[data-cur=\"1\"]", "app": ".stage-bar__btn.active", "props": ["box", "font", "radius", "color", "bg"] },
-
-    { "screen": "trip-menu", "role": "content", "mock": ".page-head", "app": ".page-head", "props": ["width", "maxWidth"], "overlapGroup": "head" },
-    { "screen": "trip-menu", "role": "h1", "mock": "main h1", "app": "main h1", "props": ["font", "color", "height"], "overlapGroup": "head" },
-    { "screen": "trip-menu", "role": "head-sub", "mock": ".head-sub", "app": ".head-sub", "props": ["font", "color"], "format": ["date", "range", "count", "number"], "overlapGroup": "head" },
-    { "screen": "trip-menu", "role": "head-actions", "mock": ".head-actions", "app": ".head-actions", "props": ["box"], "overlapGroup": "head" },
-    { "screen": "trip-menu", "role": "share", "mock": "#btn-share", "app": ".head-actions button:nth-child(1)", "props": ["box", "font", "pad", "radius", "color", "bg"] },
-    { "screen": "trip-menu", "role": "pdf", "mock": "#btn-pdf", "app": ".head-actions button:nth-child(2)", "props": ["box", "font", "pad", "radius", "color", "bg"] },
-    { "screen": "trip-menu", "role": "kebab", "mock": "#btn-kebab", "app": "[data-testid=trip-page-kebab]", "props": ["box", "pad", "radius", "color", "bg"] },
-    { "screen": "trip-menu", "role": "stages", "mock": "nav.stages", "app": "nav.stages", "props": ["box"], "overlapGroup": "stages" },
-    { "screen": "trip-menu", "role": "stage-menu", "mock": "nav.stages button:nth-child(1)", "app": "[data-testid=trip-stage-menu]", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "stages" },
-    { "screen": "trip-menu", "role": "stage-shopping", "mock": "nav.stages button:nth-child(2)", "app": "[data-testid=trip-stage-shopping]", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "stages" },
-    { "screen": "trip-menu", "role": "stage-store", "mock": "nav.stages button:nth-child(3)", "app": "[data-testid=trip-stage-store]", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "stages" },
-    { "screen": "trip-menu", "role": "stage-checks", "mock": "nav.stages button:nth-child(4)", "app": "[data-testid=trip-stage-checks]", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "stages" },
-    { "screen": "trip-menu", "role": "stage-ready", "mock": "nav.stages button:nth-child(5)", "app": "[data-testid=trip-stage-ready]", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "stages" },
-    { "screen": "trip-menu", "role": "day", "mock": ".days .day", "app": ".days .day", "props": ["pad", "radius", "bg", "border"] },
-    { "screen": "trip-menu", "role": "day-label", "mock": ".days .day .day-label", "app": ".days .day .day-label", "props": ["box", "font", "color"], "format": ["date", "count"] },
-    { "screen": "trip-menu", "role": "day-label-right", "mock": ".days .day .day-label-right", "app": ".days .day .day-label-right", "props": ["font", "color"], "format": ["count"] },
-    { "screen": "trip-menu", "role": "meal", "mock": ".days .day .meal", "app": ".days .day .meal", "props": ["box", "pad", "border"] },
-    { "screen": "trip-menu", "role": "meal-type", "mock": ".days .day .meal-type", "app": ".days .day .meal-type", "props": ["font", "color"] },
-    { "screen": "trip-menu", "role": "meal-name", "mock": ".days .day .meal-name", "app": ".days .day .meal-name", "props": ["font", "color"] },
-    { "screen": "trip-menu", "role": "day-foot", "mock": ".days .day .day-foot", "app": ".days .day .day-foot", "props": ["box"] },
-    { "screen": "trip-menu", "role": "add-meal", "mock": ".days .day .day-foot-acts button:nth-child(1)", "app": ".days .day .day-foot-acts button:nth-child(1)", "props": ["box", "font", "pad", "radius", "color", "bg"] },
-
-    { "screen": "trip-checks", "role": "content", "mock": ".page-head", "app": ".page-head", "props": ["width", "maxWidth"], "overlapGroup": "head" },
-    { "screen": "trip-checks", "role": "h1", "mock": "main h1", "app": "main h1", "props": ["font", "color", "height"], "overlapGroup": "head" },
-    { "screen": "trip-checks", "role": "head-sub", "mock": ".head-sub", "app": ".head-sub", "props": ["font", "color"], "format": ["count"], "overlapGroup": "head" },
-    { "screen": "trip-checks", "role": "share", "mock": "#btn-share", "app": ".head-actions button:nth-child(1)", "props": ["box", "font", "pad", "radius", "color", "bg"] },
-    { "screen": "trip-checks", "role": "stages", "mock": "nav.stages", "app": "nav.stages", "props": ["box"], "overlapGroup": "stages" },
-    { "screen": "trip-checks", "role": "stage-checks", "mock": "nav.stages button:nth-child(4)", "app": "[data-testid=trip-stage-checks]", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "stages" },
-    { "screen": "trip-checks", "role": "search-wrap", "mock": "#st-checks .search-wrap", "app": "[data-testid=trip-checks] .search-wrap", "props": ["box"] },
-    { "screen": "trip-checks", "role": "search", "mock": "#q-checks", "app": "[data-testid=trip-checks] input.search", "props": ["box", "font", "pad", "radius", "color", "bg", "border", "placeholder"] },
-    { "screen": "trip-checks", "role": "section-label", "mock": "#st-checks .section-label", "app": "[data-testid=trip-checks] .section-label", "props": ["box", "font", "color"] },
-    { "screen": "trip-checks", "role": "panel", "mock": "#st-checks .panel", "app": "[data-testid=trip-checks] .panel", "props": ["pad", "radius", "bg", "border"] },
-    { "screen": "trip-checks", "role": "panel-head", "mock": "#st-checks .panel .panel-head", "app": "[data-testid=trip-checks] .panel .panel-head", "props": ["box", "pad", "radius", "bg", "border"], "overlapGroup": "checks-panel" },
-    { "screen": "trip-checks", "role": "panel-sub", "mock": "#st-checks .panel .panel-head .panel-sub", "app": "[data-testid=trip-checks] .panel .panel-head .panel-sub", "props": ["font", "color"], "format": ["count"], "overlapGroup": "checks-panel" },
-    { "screen": "trip-checks", "role": "lock-hint", "mock": "#checks-lock", "app": "[data-testid=trip-checks] .hint", "props": ["font", "color"] },
-    { "screen": "trip-checks", "role": "group", "mock": "#st-checks .grp", "app": "[data-testid=trip-checks] .grp", "props": ["box", "font", "color"] },
-    { "screen": "trip-checks", "role": "prow", "mock": "#st-checks .prow", "app": "[data-testid=trip-checks] .prow", "props": ["box", "pad", "radius", "bg", "border"], "overlapGroup": "prow" },
-    { "screen": "trip-checks", "role": "prow-name", "mock": "#st-checks .prow .prow-name", "app": "[data-testid=trip-checks] .prow .prow-name", "props": ["font", "color"], "overlapGroup": "prow" },
-    { "screen": "trip-checks", "role": "prow-meta", "mock": "#st-checks .prow .prow-meta", "app": "[data-testid=trip-checks] .prow .prow-meta", "props": ["font", "color"], "overlapGroup": "prow" },
-    { "screen": "trip-checks", "role": "checks-grand", "mock": "#st-checks .checks-grand", "app": "[data-testid=trip-checks] .checks-grand", "props": ["box", "pad", "bg", "border"] },
-    { "screen": "trip-checks", "role": "checks-grand-title", "mock": "#st-checks .checks-grand-title", "app": "[data-testid=trip-checks] .checks-grand-title", "props": ["font", "color"] },
-
-    { "screen": "products", "role": "content", "mock": ".page-head", "app": ".page-head", "props": ["width", "maxWidth"], "overlapGroup": "head" },
-    { "screen": "products", "role": "h1", "mock": "main h1", "app": "main h1", "props": ["box", "font", "color"], "overlapGroup": "head" },
-    { "screen": "products", "role": "head-sub", "mock": ".head-sub", "app": ".head-sub", "props": ["font", "color"], "format": ["count"], "overlapGroup": "head" },
-    { "screen": "products", "role": "head-actions", "mock": ".head-actions", "app": ".head-actions", "props": ["box"], "overlapGroup": "head" },
-    { "screen": "products", "role": "new-product", "mock": "#p-new", "app": ".head-actions button", "props": ["box", "font", "pad", "radius", "color", "bg"] },
-    { "screen": "products", "role": "toolbar", "mock": ".toolbar", "app": ".toolbar", "props": ["box"] },
-    { "screen": "products", "role": "dd", "mock": "#dd-cat", "app": ".toolbar .dd", "props": ["box"] },
-    { "screen": "products", "role": "dd-btn", "mock": ".dd-btn", "app": ".dd-btn", "props": ["box", "font", "pad", "radius", "color", "bg", "border"] },
-    { "screen": "products", "role": "search-wrap", "mock": ".toolbar .search-wrap", "app": ".toolbar .search-wrap", "props": ["box"] },
-    { "screen": "products", "role": "search", "mock": "#p-q", "app": ".toolbar .search-wrap input", "props": ["box", "font", "pad", "radius", "color", "bg", "border", "placeholder"] },
-    { "screen": "products", "role": "section-label", "mock": ".section-label", "app": ".section-label", "props": ["box", "font", "color"] },
-    { "screen": "products", "role": "panel", "mock": ".panel.ptable", "app": ".panel.ptable", "props": ["pad", "radius", "bg", "border"] },
-    { "screen": "products", "role": "table-head", "mock": ".ptable-head", "app": ".ptable-head", "props": ["box", "pad", "bg", "border"] },
-    { "screen": "products", "role": "col-name", "mock": ".ptable-head span:nth-child(1)", "app": ".ptable-head span:nth-child(1)", "props": ["box", "font", "color"] },
-    { "screen": "products", "role": "row", "mock": ".ptable-row", "app": "[data-testid=product-row]", "props": ["box", "pad", "border"] },
-    { "screen": "products", "role": "row-name", "mock": ".ptable-row .ptable-name", "app": "[data-testid=product-row] .ptable-name", "props": ["font", "color"] },
-    { "screen": "products", "role": "row-cat", "mock": ".ptable-row .ptable-cat", "app": "[data-testid=product-row] .ptable-cat", "props": ["font", "color"] },
-    { "screen": "products", "role": "row-unit", "mock": ".ptable-row .ptable-unit", "app": "[data-testid=product-row] .ptable-unit", "props": ["font", "color"] },
-    { "screen": "products", "role": "row-price", "mock": ".ptable-row .ptable-price", "app": "[data-testid=product-row] .ptable-price", "props": ["font", "color"] },
-
-    { "screen": "settings", "role": "content", "mock": ".page-head", "app": ".page-head", "props": ["width", "maxWidth"], "overlapGroup": "head" },
-    { "screen": "settings", "role": "h1", "mock": "main h1", "app": "main h1", "props": ["box", "font", "color"], "overlapGroup": "head" },
-    { "screen": "settings", "role": "head-sub", "mock": ".head-sub", "app": ".head-sub", "props": ["font", "color"], "overlapGroup": "head" },
-    { "screen": "settings", "role": "set-nav", "mock": ".set-nav", "app": ".set-nav", "props": ["box", "pad", "radius", "bg", "border"] },
-    { "screen": "settings", "role": "nav-tab1", "mock": ".set-nav button:nth-child(1)", "app": ".set-nav button:nth-child(1)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "set-nav" },
-    { "screen": "settings", "role": "nav-tab2", "mock": ".set-nav button:nth-child(2)", "app": ".set-nav button:nth-child(2)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "set-nav" },
-    { "screen": "settings", "role": "nav-tab3", "mock": ".set-nav button:nth-child(3)", "app": ".set-nav button:nth-child(3)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "set-nav" },
-    { "screen": "settings", "role": "nav-tab4", "mock": ".set-nav button:nth-child(4)", "app": ".set-nav button:nth-child(4)", "props": ["box", "font", "pad", "radius", "color", "bg"], "overlapGroup": "set-nav" },
-    { "screen": "settings", "role": "panel", "mock": ".set-grid .panel", "app": ".settings-panel", "props": ["box", "pad", "radius", "bg", "border"] },
-    { "screen": "settings", "role": "panel-head", "mock": ".set-grid .panel .panel-head", "app": ".settings-panel .panel-head", "props": ["box", "pad", "bg", "border"] },
-    { "screen": "settings", "role": "panel-title", "mock": ".settings-panel-title, .set-grid .panel .panel-title", "app": ".settings-panel .panel-title", "props": ["font", "color"] },
-    { "screen": "settings", "role": "panel-sub", "mock": ".set-grid .panel .panel-sub", "app": ".settings-panel .panel-sub", "props": ["font", "color"] },
-    { "screen": "settings", "role": "set-label", "mock": ".set-grid .set-label", "app": ".settings-panel .set-label", "props": ["font", "color"] },
-    { "screen": "settings", "role": "set-hint", "mock": ".set-grid .set-hint", "app": ".settings-panel .set-hint", "props": ["font", "color"] },
-    { "screen": "settings", "role": "name-input", "mock": "#s-name", "app": "[data-testid=settings-name]", "props": ["box", "font", "pad", "radius", "color", "bg", "border"] },
-    { "screen": "settings", "role": "email", "mock": ".set-grid .locked-field", "app": "[data-testid=settings-email]", "props": ["font", "pad", "radius", "color", "bg", "border"] },
-    { "screen": "settings", "role": "change-password", "mock": "#s-pass", "app": "[data-testid=settings-change-password]", "props": ["box", "font", "pad", "radius", "color", "bg"] },
-    { "screen": "settings", "role": "logout", "mock": ".set-grid a.btn-ghost", "app": "[data-testid=settings-logout]", "props": ["box", "font", "pad", "radius", "color", "bg"] }
+    {
+      "screen": "login",
+      "role": "page",
+      "mock": "body > div",
+      "app": ".auth-page",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "login",
+      "role": "art",
+      "mock": ".login-art",
+      "app": ".auth-art",
+      "props": [
+        "bgImage"
+      ]
+    },
+    {
+      "screen": "login",
+      "role": "veil",
+      "mock": ".login-art-veil",
+      "app": ".auth-veil",
+      "props": [
+        "opacity",
+        "bg",
+        "bgImage"
+      ]
+    },
+    {
+      "screen": "login",
+      "role": "content",
+      "mock": ".login-content",
+      "app": ".auth-content",
+      "props": [
+        "width",
+        "maxWidth"
+      ]
+    },
+    {
+      "screen": "login",
+      "role": "brand",
+      "mock": ".login-content > div:first-child",
+      "app": ".auth-brand",
+      "props": [
+        "pad"
+      ]
+    },
+    {
+      "screen": "login",
+      "role": "mark",
+      "mock": ".login-content > div:first-child > span",
+      "app": ".auth-mark",
+      "props": [
+        "box",
+        "radius",
+        "bgImage",
+        "bg"
+      ]
+    },
+    {
+      "screen": "login",
+      "role": "title",
+      "mock": ".login-content > div:first-child > div > div:first-child",
+      "app": ".auth-title",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "login",
+      "role": "subtitle",
+      "mock": ".login-content > div:first-child .panel-sub",
+      "app": ".auth-sub--web",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "login",
+      "role": "card",
+      "mock": ".login-content > .panel",
+      "app": ".auth-card",
+      "props": [
+        "width",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "login",
+      "role": "tab-login",
+      "mock": "#auth-tabs button[data-mode=login]",
+      "app": ".auth-tabs button[role=tab]:first-child",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "login",
+      "role": "tab-register",
+      "mock": "#auth-tabs button[data-mode=register]",
+      "app": ".auth-tabs button[role=tab]:last-child",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "login",
+      "role": "input-email",
+      "mock": "#l-email",
+      "app": "#login-email",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "placeholder"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "login",
+      "role": "input-password",
+      "mock": "#l-pass",
+      "app": "#login-password",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "placeholder"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "login",
+      "role": "eye",
+      "mock": "#l-eye",
+      "app": ".auth-eye",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "login",
+      "role": "submit",
+      "mock": "#l-submit",
+      "app": ".auth-submit",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "login",
+      "role": "hint",
+      "mock": "#l-hint",
+      "app": ".auth-hint",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "m-login",
+      "role": "page",
+      "mock": ".phone",
+      "app": ".auth-page",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "m-login",
+      "role": "art",
+      "mock": ".login-art",
+      "app": ".auth-art",
+      "props": [
+        "bgImage"
+      ]
+    },
+    {
+      "screen": "m-login",
+      "role": "veil",
+      "mock": ".login-art-veil",
+      "app": ".auth-veil",
+      "props": [
+        "opacity",
+        "bg",
+        "bgImage"
+      ]
+    },
+    {
+      "screen": "m-login",
+      "role": "content",
+      "mock": ".login-content",
+      "app": ".auth-content",
+      "props": [
+        "width"
+      ]
+    },
+    {
+      "screen": "m-login",
+      "role": "brand",
+      "mock": ".login-content > div:first-child",
+      "app": ".auth-brand",
+      "props": [
+        "pad"
+      ]
+    },
+    {
+      "screen": "m-login",
+      "role": "mark",
+      "mock": ".login-content > div:first-child > span",
+      "app": ".auth-mark",
+      "props": [
+        "box",
+        "radius",
+        "bgImage",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-login",
+      "role": "title",
+      "mock": ".login-content > div:first-child > div > div:first-child",
+      "app": ".auth-title",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-login",
+      "role": "subtitle",
+      "mock": ".login-content > div:first-child .row-meta",
+      "app": ".auth-sub--mobile",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-login",
+      "role": "card",
+      "mock": ".login-card",
+      "app": ".auth-card",
+      "props": [
+        "width",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "m-login",
+      "role": "tab-login",
+      "mock": "#tabs button[data-m=login]",
+      "app": ".auth-tabs button[role=tab]:first-child",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "m-login",
+      "role": "tab-register",
+      "mock": "#tabs button[data-m=reg]",
+      "app": ".auth-tabs button[role=tab]:last-child",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "m-login",
+      "role": "input-email",
+      "mock": "#e",
+      "app": "#login-email",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "placeholder"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "m-login",
+      "role": "input-password",
+      "mock": "#p",
+      "app": "#login-password",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "placeholder"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "m-login",
+      "role": "eye",
+      "mock": "#eye",
+      "app": ".auth-eye",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-login",
+      "role": "submit",
+      "mock": "#go",
+      "app": ".auth-submit",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "m-login",
+      "role": "hint",
+      "mock": "#hint",
+      "app": ".auth-hint",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "login-card"
+    },
+    {
+      "screen": "trips",
+      "role": "content",
+      "mock": ".page-head",
+      "app": ".page-head",
+      "props": [
+        "width",
+        "maxWidth"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trips",
+      "role": "h1",
+      "mock": "main h1",
+      "app": "main h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trips",
+      "role": "head-sub",
+      "mock": ".head-sub",
+      "app": ".head-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "count"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trips",
+      "role": "head-actions",
+      "mock": ".head-actions",
+      "app": ".head-actions",
+      "props": [
+        "box"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trips",
+      "role": "new-trip",
+      "mock": "#btn-new",
+      "app": ".head-actions button",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "trips",
+      "role": "toolbar",
+      "mock": ".toolbar",
+      "app": ".toolbar",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "trips",
+      "role": "search",
+      "mock": "#q",
+      "app": ".toolbar input.search",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "placeholder"
+      ]
+    },
+    {
+      "screen": "trips",
+      "role": "filter",
+      "mock": "#filter",
+      "app": ".toolbar .seg",
+      "props": [
+        "box"
+      ],
+      "overlapGroup": "filter"
+    },
+    {
+      "screen": "trips",
+      "role": "filter-all",
+      "mock": "#filter button:nth-child(1)",
+      "app": ".toolbar .seg button:nth-child(1)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "filter"
+    },
+    {
+      "screen": "trips",
+      "role": "filter-active",
+      "mock": "#filter button:nth-child(2)",
+      "app": ".toolbar .seg button:nth-child(2)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "filter"
+    },
+    {
+      "screen": "trips",
+      "role": "filter-ready",
+      "mock": "#filter button:nth-child(3)",
+      "app": ".toolbar .seg button:nth-child(3)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "filter"
+    },
+    {
+      "screen": "trips",
+      "role": "filter-past",
+      "mock": "#filter button:nth-child(4)",
+      "app": ".toolbar .seg button:nth-child(4)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "filter"
+    },
+    {
+      "screen": "trips",
+      "role": "section-label",
+      "mock": ".section-label",
+      "app": ".section-label",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "trips",
+      "role": "cards",
+      "mock": ".cards",
+      "app": ".cards",
+      "props": [
+        "width"
+      ]
+    },
+    {
+      "screen": "trips",
+      "role": "card",
+      "mock": ".cards .trip-card",
+      "app": ".cards .trip-card",
+      "props": [
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ],
+      "overlapGroup": "card"
+    },
+    {
+      "screen": "trips",
+      "role": "card-name",
+      "mock": ".cards .trip-card .trip-name",
+      "app": ".cards .trip-card .trip-name",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "card"
+    },
+    {
+      "screen": "trips",
+      "role": "card-meta",
+      "mock": ".cards .trip-card .trip-meta",
+      "app": ".cards .trip-card .trip-meta",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "date",
+        "range"
+      ],
+      "overlapGroup": "card"
+    },
+    {
+      "screen": "trips",
+      "role": "card-body",
+      "mock": ".cards .trip-card .trip-body",
+      "app": ".cards .trip-card .trip-body",
+      "props": [
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ],
+      "overlapGroup": "card"
+    },
+    {
+      "screen": "trips",
+      "role": "card-foot",
+      "mock": ".cards .trip-card .trip-foot",
+      "app": ".cards .trip-card .trip-foot",
+      "props": [
+        "width",
+        "radius"
+      ],
+      "overlapGroup": "card"
+    },
+    {
+      "screen": "trips",
+      "role": "card-badge",
+      "mock": ".cards .trip-card .trip-foot .badge",
+      "app": ".cards .trip-card .trip-foot .badge",
+      "props": [
+        "font",
+        "pad",
+        "radius"
+      ]
+    },
+    {
+      "screen": "trips",
+      "role": "card-open",
+      "mock": ".cards .trip-card .trip-foot .trip-meta",
+      "app": ".cards .trip-card .trip-foot .trip-meta",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": ".topbar",
+      "props": [
+        "width"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "h1",
+      "mock": ".topbar h1",
+      "app": ".topbar h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "new-trip",
+      "mock": "#new",
+      "app": ".icon-btn.primary",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "search",
+      "mock": "#q",
+      "app": "input.inp",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "placeholder"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "filter",
+      "mock": "#filter",
+      "app": ".seg",
+      "props": [
+        "box"
+      ],
+      "overlapGroup": "filter"
+    },
+    {
+      "screen": "m-trips",
+      "role": "filter-all",
+      "mock": "#filter button:nth-child(1)",
+      "app": ".seg button:nth-child(1)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "filter"
+    },
+    {
+      "screen": "m-trips",
+      "role": "filter-active",
+      "mock": "#filter button:nth-child(2)",
+      "app": ".seg button:nth-child(2)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "filter"
+    },
+    {
+      "screen": "m-trips",
+      "role": "filter-ready",
+      "mock": "#filter button:nth-child(3)",
+      "app": ".seg button:nth-child(3)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "filter"
+    },
+    {
+      "screen": "m-trips",
+      "role": "filter-past",
+      "mock": "#filter button:nth-child(4)",
+      "app": ".seg button:nth-child(4)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "filter"
+    },
+    {
+      "screen": "m-trips",
+      "role": "list",
+      "mock": "#list",
+      "app": ".view",
+      "props": [
+        "width"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "card",
+      "mock": ".view .card",
+      "app": ".view .card",
+      "props": [
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "card-title",
+      "mock": ".view .card .card-title",
+      "app": ".view .card .card-title",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "card-sub",
+      "mock": ".view .card .card-sub",
+      "app": ".view .card .card-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "date",
+        "range",
+        "count"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "card-badge",
+      "mock": ".view .card .badge",
+      "app": ".view .card .badge",
+      "props": [
+        "font",
+        "pad",
+        "radius"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "row",
+      "mock": ".view .card .row",
+      "app": ".view .card .row",
+      "props": [
+        "box",
+        "radius"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "row-meta",
+      "mock": ".view .card .row-meta",
+      "app": ".view .card .row-meta",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "count"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "row-val",
+      "mock": ".view .card .row-val",
+      "app": ".view .card .row-val",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "money"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "bar",
+      "mock": ".view .card .bar",
+      "app": ".view .card .bar",
+      "props": [
+        "box",
+        "radius",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "dock",
+      "mock": ".dock",
+      "app": ".app-dock",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "m-trips",
+      "role": "dock-item",
+      "mock": ".dock-item",
+      "app": ".app-dock__item",
+      "props": [
+        "box",
+        "font",
+        "radius",
+        "color"
+      ],
+      "overlapGroup": "dock"
+    },
+    {
+      "screen": "m-trips",
+      "role": "dock-item-active",
+      "mock": ".dock-item:first-child",
+      "app": ".app-dock__item.is-active",
+      "props": [
+        "box",
+        "font",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "dock"
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": ".trip-head-row",
+      "props": [
+        "box",
+        "pad",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "topbar-row",
+      "mock": ".topbar-row",
+      "app": ".trip-head-row > div.flex",
+      "props": [
+        "box",
+        "pad",
+        "gap"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "back",
+      "mock": "#btn-back",
+      "app": "[data-testid=trip-back]",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "title",
+      "mock": ".topbar-title",
+      "app": ".trip-head-title",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "more",
+      "mock": "#btn-more",
+      "app": ".trip-head-kebab button",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "day-label",
+      "mock": "#v-menu .day-label",
+      "app": ".m-trip-menu .day-label",
+      "props": [
+        "box",
+        "font",
+        "color",
+        "margin",
+        "gap"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "day-label-cnt",
+      "mock": "#v-menu .day-label-cnt",
+      "app": ".m-trip-menu .day-label-cnt",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "card",
+      "mock": "#v-menu .dayblock",
+      "app": ".m-trip-menu .dayblock",
+      "props": [
+        "pad",
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "meal",
+      "mock": "#v-menu .meal",
+      "app": ".m-trip-menu .meal",
+      "props": [
+        "box",
+        "pad",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "meal-type",
+      "mock": "#v-menu .meal-type",
+      "app": ".m-trip-menu .meal-type",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "meal-name",
+      "mock": "#v-menu .meal-name",
+      "app": ".m-trip-menu .meal-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "meal-del",
+      "mock": "#v-menu .meal-del",
+      "app": ".m-trip-menu .meal-del",
+      "props": [
+        "box",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "add-meal",
+      "mock": "#v-menu .add-row[data-addmeal]",
+      "app": ".m-trip-menu .add-row:first-child",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "add-prod",
+      "mock": "#v-menu .add-row[data-addprodd]",
+      "app": ".m-trip-menu .add-row:last-child",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "manual-block",
+      "mock": "#v-menu .manual-block",
+      "app": ".m-trip-menu .manual-block",
+      "props": [
+        "pad",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "manual-h",
+      "mock": "#v-menu .manual-h",
+      "app": ".m-trip-menu .manual-h",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "manual-row",
+      "mock": "#v-menu .manual-row",
+      "app": ".m-trip-menu .manual-row",
+      "props": [
+        "box",
+        "pad",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "manual-name",
+      "mock": "#v-menu .manual-name",
+      "app": ".m-trip-menu .manual-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "row-amt",
+      "mock": "#v-menu .row-amt",
+      "app": ".m-trip-menu .row-amt",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "dock",
+      "mock": ".dock",
+      "app": ".stage-bar",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border",
+        "gap"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "dock-active",
+      "mock": ".dock b[data-cur=\"1\"]",
+      "app": ".stage-bar__btn.active",
+      "props": [
+        "box",
+        "font",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "addmeal-title",
+      "mock": "#m-title",
+      "app": "#m-title",
+      "props": [
+        "font",
+        "color"
+      ],
+      "modal": "addmeal"
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "addmeal-search",
+      "mock": "#m-rec",
+      "app": "#m-rec",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "placeholder"
+      ],
+      "modal": "addmeal"
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "addmeal-cat",
+      "mock": "#m-cat-btn",
+      "app": "#m-cat-btn",
+      "props": [
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "modal": "addmeal"
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "addmeal-type",
+      "mock": "#m-type",
+      "app": "#m-type",
+      "props": [
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ],
+      "modal": "addmeal"
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "addmeal-cancel",
+      "mock": "#ov-meal .modal-foot .btn-soft",
+      "app": ".add-meal-modal > .modal-foot .btn-soft",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "modal": "addmeal"
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "addmeal-submit",
+      "mock": "#m-add",
+      "app": "#m-add",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "modal": "addmeal"
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "addprod-scope",
+      "mock": "#p-scope",
+      "app": "#p-scope",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ],
+      "modal": "addprod"
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "addprod-search",
+      "mock": "#p-rec",
+      "app": "#p-rec",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "placeholder"
+      ],
+      "modal": "addprod"
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "addprod-cat",
+      "mock": "#p-cat-btn",
+      "app": "#p-cat-btn",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "modal": "addprod"
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "addprod-cancel",
+      "mock": "#ov-prod .modal-foot .btn-soft",
+      "app": ".trip-add-modal > .modal-foot .btn-soft",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "modal": "addprod"
+    },
+    {
+      "screen": "m-trip-menu",
+      "role": "addprod-submit",
+      "mock": "#p-add",
+      "app": "#p-add",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "modal": "addprod"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "content",
+      "mock": ".page-head",
+      "app": ".page-head",
+      "props": [
+        "width",
+        "maxWidth"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "h1",
+      "mock": "main h1",
+      "app": "main h1",
+      "props": [
+        "font",
+        "color",
+        "height"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "head-sub",
+      "mock": ".head-sub",
+      "app": ".head-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "date",
+        "range",
+        "count",
+        "number"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "head-actions",
+      "mock": ".head-actions",
+      "app": ".head-actions",
+      "props": [
+        "box"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "share",
+      "mock": "#btn-share",
+      "app": ".head-actions button:nth-child(1)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "trip-menu",
+      "role": "pdf",
+      "mock": "#btn-pdf",
+      "app": ".head-actions button:nth-child(2)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "trip-menu",
+      "role": "kebab",
+      "mock": "#btn-kebab",
+      "app": "[data-testid=trip-page-kebab]",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "trip-menu",
+      "role": "stages",
+      "mock": "nav.stages",
+      "app": "nav.stages",
+      "props": [
+        "box"
+      ],
+      "overlapGroup": "stages"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "stage-menu",
+      "mock": "nav.stages button:nth-child(1)",
+      "app": "[data-testid=trip-stage-menu]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "stages"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "stage-shopping",
+      "mock": "nav.stages button:nth-child(2)",
+      "app": "[data-testid=trip-stage-shopping]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "stages"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "stage-store",
+      "mock": "nav.stages button:nth-child(3)",
+      "app": "[data-testid=trip-stage-store]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "stages"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "stage-checks",
+      "mock": "nav.stages button:nth-child(4)",
+      "app": "[data-testid=trip-stage-checks]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "stages"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "stage-ready",
+      "mock": "nav.stages button:nth-child(5)",
+      "app": "[data-testid=trip-stage-ready]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "stages"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "day",
+      "mock": ".days .day",
+      "app": ".days .day",
+      "props": [
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "trip-menu",
+      "role": "day-label",
+      "mock": ".days .day .day-label",
+      "app": ".days .day .day-label",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ],
+      "format": [
+        "date",
+        "count"
+      ]
+    },
+    {
+      "screen": "trip-menu",
+      "role": "day-label-right",
+      "mock": ".days .day .day-label-right",
+      "app": ".days .day .day-label-right",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "count"
+      ]
+    },
+    {
+      "screen": "trip-menu",
+      "role": "meal",
+      "mock": ".days .day .meal",
+      "app": ".days .day .meal",
+      "props": [
+        "box",
+        "pad",
+        "border"
+      ]
+    },
+    {
+      "screen": "trip-menu",
+      "role": "meal-type",
+      "mock": ".days .day .meal-type",
+      "app": ".days .day .meal-type",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "trip-menu",
+      "role": "meal-name",
+      "mock": ".days .day .meal-name",
+      "app": ".days .day .meal-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "trip-menu",
+      "role": "day-foot",
+      "mock": ".days .day .day-foot",
+      "app": ".days .day .day-foot",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "trip-menu",
+      "role": "add-meal",
+      "mock": ".days .day .day-foot-acts button:nth-child(1)",
+      "app": ".days .day .day-foot-acts button:nth-child(1)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "trip-checks",
+      "role": "content",
+      "mock": ".page-head",
+      "app": ".page-head",
+      "props": [
+        "width",
+        "maxWidth"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trip-checks",
+      "role": "h1",
+      "mock": "main h1",
+      "app": "main h1",
+      "props": [
+        "font",
+        "color",
+        "height"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trip-checks",
+      "role": "head-sub",
+      "mock": ".head-sub",
+      "app": ".head-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "count"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trip-checks",
+      "role": "share",
+      "mock": "#btn-share",
+      "app": ".head-actions button:nth-child(1)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "trip-checks",
+      "role": "stages",
+      "mock": "nav.stages",
+      "app": "nav.stages",
+      "props": [
+        "box"
+      ],
+      "overlapGroup": "stages"
+    },
+    {
+      "screen": "trip-checks",
+      "role": "stage-checks",
+      "mock": "nav.stages button:nth-child(4)",
+      "app": "[data-testid=trip-stage-checks]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "stages"
+    },
+    {
+      "screen": "trip-checks",
+      "role": "search-wrap",
+      "mock": "#st-checks .search-wrap",
+      "app": "[data-testid=trip-checks] .search-wrap",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "trip-checks",
+      "role": "search",
+      "mock": "#q-checks",
+      "app": "[data-testid=trip-checks] input.search",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "placeholder"
+      ]
+    },
+    {
+      "screen": "trip-checks",
+      "role": "section-label",
+      "mock": "#st-checks .section-label",
+      "app": "[data-testid=trip-checks] .section-label",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "trip-checks",
+      "role": "panel",
+      "mock": "#st-checks .panel",
+      "app": "[data-testid=trip-checks] .panel",
+      "props": [
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "trip-checks",
+      "role": "panel-head",
+      "mock": "#st-checks .panel .panel-head",
+      "app": "[data-testid=trip-checks] .panel .panel-head",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ],
+      "overlapGroup": "checks-panel"
+    },
+    {
+      "screen": "trip-checks",
+      "role": "panel-sub",
+      "mock": "#st-checks .panel .panel-head .panel-sub",
+      "app": "[data-testid=trip-checks] .panel .panel-head .panel-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "count"
+      ],
+      "overlapGroup": "checks-panel"
+    },
+    {
+      "screen": "trip-checks",
+      "role": "lock-hint",
+      "mock": "#checks-lock",
+      "app": "[data-testid=trip-checks] .hint",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "trip-checks",
+      "role": "group",
+      "mock": "#st-checks .grp",
+      "app": "[data-testid=trip-checks] .grp",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "trip-checks",
+      "role": "prow",
+      "mock": "#st-checks .prow",
+      "app": "[data-testid=trip-checks] .prow",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ],
+      "overlapGroup": "prow"
+    },
+    {
+      "screen": "trip-checks",
+      "role": "prow-name",
+      "mock": "#st-checks .prow .prow-name",
+      "app": "[data-testid=trip-checks] .prow .prow-name",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "prow"
+    },
+    {
+      "screen": "trip-checks",
+      "role": "prow-meta",
+      "mock": "#st-checks .prow .prow-meta",
+      "app": "[data-testid=trip-checks] .prow .prow-meta",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "prow"
+    },
+    {
+      "screen": "trip-checks",
+      "role": "checks-grand",
+      "mock": "#st-checks .checks-grand",
+      "app": "[data-testid=trip-checks] .checks-grand",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "trip-checks",
+      "role": "checks-grand-title",
+      "mock": "#st-checks .checks-grand-title",
+      "app": "[data-testid=trip-checks] .checks-grand-title",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "content",
+      "mock": ".page-head",
+      "app": ".page-head",
+      "props": [
+        "width",
+        "maxWidth"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "products",
+      "role": "h1",
+      "mock": "main h1",
+      "app": "main h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "products",
+      "role": "head-sub",
+      "mock": ".head-sub",
+      "app": ".head-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "count"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "products",
+      "role": "head-actions",
+      "mock": ".head-actions",
+      "app": ".head-actions",
+      "props": [
+        "box"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "products",
+      "role": "new-product",
+      "mock": "#p-new",
+      "app": ".head-actions button",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "toolbar",
+      "mock": ".toolbar",
+      "app": ".toolbar",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "dd",
+      "mock": "#dd-cat",
+      "app": ".toolbar .dd",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "dd-btn",
+      "mock": ".dd-btn",
+      "app": ".dd-btn",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "search-wrap",
+      "mock": ".toolbar .search-wrap",
+      "app": ".toolbar .search-wrap",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "search",
+      "mock": "#p-q",
+      "app": ".toolbar .search-wrap input",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border",
+        "placeholder"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "section-label",
+      "mock": ".section-label",
+      "app": ".section-label",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "panel",
+      "mock": ".panel.ptable",
+      "app": ".panel.ptable",
+      "props": [
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "table-head",
+      "mock": ".ptable-head",
+      "app": ".ptable-head",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "col-name",
+      "mock": ".ptable-head span:nth-child(1)",
+      "app": ".ptable-head span:nth-child(1)",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "row",
+      "mock": ".ptable-row",
+      "app": "[data-testid=product-row]",
+      "props": [
+        "box",
+        "pad",
+        "border"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "row-name",
+      "mock": ".ptable-row .ptable-name",
+      "app": "[data-testid=product-row] .ptable-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "row-cat",
+      "mock": ".ptable-row .ptable-cat",
+      "app": "[data-testid=product-row] .ptable-cat",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "row-unit",
+      "mock": ".ptable-row .ptable-unit",
+      "app": "[data-testid=product-row] .ptable-unit",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "products",
+      "role": "row-price",
+      "mock": ".ptable-row .ptable-price",
+      "app": "[data-testid=product-row] .ptable-price",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings",
+      "role": "content",
+      "mock": ".page-head",
+      "app": ".page-head",
+      "props": [
+        "width",
+        "maxWidth"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "settings",
+      "role": "h1",
+      "mock": "main h1",
+      "app": "main h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "settings",
+      "role": "head-sub",
+      "mock": ".head-sub",
+      "app": ".head-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "settings",
+      "role": "set-nav",
+      "mock": ".set-nav",
+      "app": ".set-nav",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings",
+      "role": "nav-tab1",
+      "mock": ".set-nav button:nth-child(1)",
+      "app": ".set-nav button:nth-child(1)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "set-nav"
+    },
+    {
+      "screen": "settings",
+      "role": "nav-tab2",
+      "mock": ".set-nav button:nth-child(2)",
+      "app": ".set-nav button:nth-child(2)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "set-nav"
+    },
+    {
+      "screen": "settings",
+      "role": "nav-tab3",
+      "mock": ".set-nav button:nth-child(3)",
+      "app": ".set-nav button:nth-child(3)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "set-nav"
+    },
+    {
+      "screen": "settings",
+      "role": "nav-tab4",
+      "mock": ".set-nav button:nth-child(4)",
+      "app": ".set-nav button:nth-child(4)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "set-nav"
+    },
+    {
+      "screen": "settings",
+      "role": "panel",
+      "mock": ".set-grid .panel",
+      "app": ".settings-panel",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings",
+      "role": "panel-head",
+      "mock": ".set-grid .panel .panel-head",
+      "app": ".settings-panel .panel-head",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings",
+      "role": "panel-title",
+      "mock": ".settings-panel-title, .set-grid .panel .panel-title",
+      "app": ".settings-panel .panel-title",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings",
+      "role": "panel-sub",
+      "mock": ".set-grid .panel .panel-sub",
+      "app": ".settings-panel .panel-sub",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings",
+      "role": "set-label",
+      "mock": ".set-grid .set-label",
+      "app": ".settings-panel .set-label",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings",
+      "role": "set-hint",
+      "mock": ".set-grid .set-hint",
+      "app": ".settings-panel .set-hint",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "settings",
+      "role": "name-input",
+      "mock": "#s-name",
+      "app": "[data-testid=settings-name]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings",
+      "role": "email",
+      "mock": ".set-grid .locked-field",
+      "app": "[data-testid=settings-email]",
+      "props": [
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "settings",
+      "role": "change-password",
+      "mock": "#s-pass",
+      "app": "[data-testid=settings-change-password]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "settings",
+      "role": "logout",
+      "mock": ".set-grid a.btn-ghost",
+      "app": "[data-testid=settings-logout]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "page",
+      "mock": ".phone",
+      "app": ".more-page",
+      "props": [
+        "box",
+        "width",
+        "pos"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": ".more-page .topbar",
+      "props": [
+        "box",
+        "pad",
+        "bg",
+        "border",
+        "pos"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "topbar-title",
+      "mock": ".topbar h1",
+      "app": ".more-page .topbar h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "view",
+      "mock": ".view",
+      "app": ".more-page .view",
+      "props": [
+        "pad",
+        "width",
+        "pos"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "label-service",
+      "mock": ".view > .card-label:nth-child(1)",
+      "app": ".more-page .view > .card-label:nth-child(1)",
+      "props": [
+        "margin",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "card-service",
+      "mock": ".view > .card:nth-child(2)",
+      "app": ".more-page .view > .card:nth-child(2)",
+      "props": [
+        "box",
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "row",
+      "mock": ".view > .card:nth-child(2) > .row:nth-child(1)",
+      "app": ".more-page .view > .card:nth-child(2) > .row:nth-child(1)",
+      "props": [
+        "box",
+        "pad",
+        "gap",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "row-name",
+      "mock": ".view > .card:nth-child(2) > .row:nth-child(1) .row-name",
+      "app": ".more-page .view > .card:nth-child(2) > .row:nth-child(1) .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "row-meta",
+      "mock": ".view > .card:nth-child(2) > .row:nth-child(1) .row-meta",
+      "app": ".more-page .view > .card:nth-child(2) > .row:nth-child(1) .row-meta",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "row-val",
+      "mock": ".view > .card:nth-child(2) > .row:nth-child(1) .row-val",
+      "app": ".more-page .view > .card:nth-child(2) > .row:nth-child(1) .row-val",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "label-account",
+      "mock": ".view > .card-label:nth-child(3)",
+      "app": ".more-page .view > .card-label:nth-child(3)",
+      "props": [
+        "margin",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "card-account",
+      "mock": ".view > .card:nth-child(4)",
+      "app": ".more-page .view > .card:nth-child(4)",
+      "props": [
+        "box",
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "m-more",
+      "role": "badge",
+      "mock": ".badge",
+      "app": ".more-page .badge",
+      "props": [
+        "box",
+        "radius",
+        "bg",
+        "color",
+        "font"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-more",
+      "role": "row-logout",
+      "mock": ".view > .card:nth-child(4) > .row:last-child",
+      "app": ".more-page .view > .card:nth-child(4) > .row:last-child",
+      "props": [
+        "box",
+        "pad"
+      ]
+    }
   ]
 }

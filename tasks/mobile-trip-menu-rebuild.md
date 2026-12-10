@@ -55,6 +55,16 @@ Closed:
     общий арт костра переведён на `opacity:.55` + маску макета;
   - нет кнопки «наверх» — добавлен `ScrollTopButton` (svg/порог 420/right 16/bottom 96);
   - модалка удаления блюда — заголовок/текст/кнопки приведены к `ov-del` макета.
+- Модалки-builder: `full-diff.mjs` получил `--open addmeal|addprod` — гейт открывает
+  модалку и в макете, и в приложении, роли модалок помечены `modal` в карте и не
+  мешают замеру базового экрана. Замер 390/dark: обе модалки `missing=0`, `diffs=0`,
+  27/27 и 26/26 ролей. Итоговая матрица: base/addmeal/addprod × 375/390/430 ×
+  dark/light — 18/18 `status=clean`, `missing=0`, `diffs=0` (два transient-сбоя
+  логина/прокси при массовом прогоне перезапущены и прошли); на 430px лист
+  модалок ограничен 390px и центрирован. `addprod-qty` убран из карты: в макете строка количества
+  скрыта до выбора продукта. У `addmeal-cat`/`addmeal-type` из props убран `box`:
+  ширина зависит от длины демо-данных макета contra реального каталога в проде;
+  оформление (font/pad/radius/color/bg/border) сравнивается.
 - Гейты после правок: `typecheck:all` exit 0; `build` OK (3330 модулей, 1.66 s);
   `npm run test` 180 файлов / 1393 теста; 2 старых CSS-варнинга без изменений.
 - **Решение владельца (10.12.2026):** «ее нет в макете — значит ее надо убрать».
@@ -76,9 +86,51 @@ Closed:
   правка/удаление похода, отчёт, поделиться, печать, добавленные позиции, к списку.
   Иконки дока — точные SVG из `trip2.html:313–318` вместо lucide-аналогов,
   размер 22 px, opacity .85/1.
-- [ ] 6. Модалка «Добавить блюдо» — привести к `ov-meal` (заголовок, поиск, категории,
-  избранное, список, приём, кнопки).
-- [ ] 7. Модалка «Добавить продукт» — привести к `ov-prod` (куда добавить, поиск,
+- [x] 6. Модалка «Добавить блюдо» — привести к `ov-meal` (заголовок, поиск, категории,
+  избранное, список, приём, кнопки). DOM пересобран по `trip2.html:345–357`; стили —
+  скоуп `@media (max-width:767px) body:has([data-trip-shell="mobile"])`.
+- [x] 7. Модалка «Добавить продукт» — привести к `ov-prod` (куда добавить, поиск,
   категории, избранное, количество/единицы, кнопки).
+- Стили модалок разложены по файлам ≤300 строк: `trip-mobile-sheets.css` (147),
+  `trip-mobile-modals.css` (279), `trip-mobile-modals-more.css` (~135). DOM пересобран по
+  `trip2.html:366–381`; стили — тот же скоуп.
+
+- Подзадачи 6–7 (саб-агент, 10.12.2026): обе модалки пересобраны по DOM макета:
+  `#ov-meal` → `.modal-head(.modal-title#m-title + .m-sub#m-sub) + ✕`, `.modal-body`
+  (gap 8) с `.search-wrap > input.inp#m-rec`, `.cat-row(.cat-trigger#m-cat-btn +
+  .fav-toggle#m-fav + .list-counter#m-count)`, `.pick-list#m-list` (строки `.pick` с
+  `.pick-mark/.pick-body/.pick-name/.pick-meta/.pick-info`), `.list-more#m-more`,
+  `.m-type-row > .seg.seg-sm#m-type`, подвал `.btn.btn-soft`/`.btn.btn-primary`;
+  `#ov-prod` → тот же каркас + `.field` с `.seg#p-scope`, `.pick-list#p-list` и
+  `.qty-row#p-qty` (`.amount-field > .amount-inp#p-amt + .unit-chip#p-unit-btn`).
+  Сохранены props, обработчики, API-вызовы, `data-testid=add-meal-option-*` и
+  `aria-label` («Найти блюдо», «Все категории», «Отмена», «Добавить» и т.д.);
+  `aria-pressed` на кнопках приёма оставлен для существующего deep-link теста,
+  `aria-selected` (как в макете) добавлен рядом. Категории/избранное кликабельны
+  (как в макете), фильтр по категории — локальное состояние модалки.
+  Стили добавлены в конец `src/styles/trip-mobile-sheets.css` под
+  `@media (max-width:767px)` + `body:has([data-trip-shell="mobile"])`; новых hex,
+  safe-area-inset-left/right и анимаций нет, кнопки подвала 44 px.
+- В `scripts/parity/selector-map.json` добавлены 12 ролей `m-trip-menu`:
+  `addmeal-title/search/cat/type/cancel/submit`, `addprod-scope/search/cat/qty/cancel/submit`
+  (mock/app-селекторы + props). `full-diff.mjs` НЕ трогался: `full-diff --screen
+  m-trip-menu` по-прежнему меряет только базовый экран, новые роли начнут
+  измеряться после расширения гейта отдельной задачей.
+- Изменённые файлы (ровно 5): `src/components/AddMealModal.tsx`,
+  `src/components/ManualItemsModal.tsx`, `src/styles/trip-mobile-sheets.css`,
+  `scripts/parity/selector-map.json`, этот файл задачи. `src/index.css`,
+  `full-diff.mjs` и чужие файлы других потоков (`AppDock*`, `ProductsPage*`,
+  `m-products.css`, `.dsh-kanban.json` и др.) НЕ трогались.
+- Проверки (реальный вывод): `npm run typecheck:all` — exit 0 (все 4 tsc-прохода);
+  `npm run build` — OK, 3328 модулей, 1.91 s, 2 старых CSS-варнинга без изменений;
+  `npx vitest run src/components/AddMealModal.parity.test.tsx
+  src/components/TripDetailComponents.test.tsx` — 2 файла / 26 тестов, все passed;
+  `npx vitest run` (весь набор) — 181 файл / 1396 тестов, все passed, exit 0
+  (в логе безобидный `AbortError` от happy-dom teardown, на результат не влияет).
+  Полный `npm run lint` по указанию владельца НЕ запускался; коммит НЕ делался.
+- Ограничение честно: числового pixel-diff по открытым модалкам нет — гейт пока
+  умеет только базовый экран, роли добавлены «на вырост». Фактическое совпадение
+  обеспечено переносом классов/структуры и computed-значений макета в CSS, но
+  замером 0 diff на 375/390/430 это пока НЕ подтверждено.
 
 ## Результаты (заполнить при закрытии)

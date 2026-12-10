@@ -63,6 +63,8 @@ body {
 @import "./styles/trip-mobile-shop.css";
 @import "./styles/trip-mobile-checks-itog.css";
 @import "./styles/trip-mobile-sheets.css";
+@import "./styles/trip-mobile-modals.css";
+@import "./styles/trip-mobile-modals-more.css";
 @import "./styles/trip-mobile-qa.css";
 /* Мобильная кнопка «наверх» страницы похода — последним, чтобы перекрыть
    старые правила .scroll-top-btn из fix7/mobile-shell/mobile-sticky. */

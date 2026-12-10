@@ -1,0 +1,140 @@
+/* Вторая часть стилей модалок «Добавить блюдо/продукт» (pixel-parity пилот):
+   сегменты, приём, количество и служебные состояния. Скоуп — мобильная
+   страница похода, ≤767px; источник — trip2.html:150–164,345–381. */
+@media (max-width: 767px) {
+  /* Сегменты: mobile-app.css .seg/.seg button + trip2.html .seg-sm. */
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .seg {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-1);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .seg.seg-sm {
+    padding: 3px;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .seg button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-2);
+    font: 600 14px/1.2 var(--font-body);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+    cursor: pointer;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .seg.seg-sm button {
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .seg button[aria-selected="true"] {
+    background: var(--accent-quiet);
+    color: var(--accent);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .m-type-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .m-type-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-3);
+    flex: 0 0 auto;
+  }
+
+  /* Количество (trip2.html:155–163). */
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .qty-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 0 6px;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .qty-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .qty-hint {
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .amount-field {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--bg-2);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .amount-inp {
+    width: 84px;
+    height: 40px;
+    text-align: right;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 0 !important;
+    background: transparent;
+    color: var(--text-1);
+    font: 600 14px/1.2 var(--font-body);
+    outline: none;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .amount-inp::placeholder {
+    color: var(--text-3);
+    font-weight: 400;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .unit-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 0;
+    border-left: 1px solid var(--line-strong);
+    background: var(--bg-3);
+    color: var(--text-1);
+    font: 700 13px/1.2 var(--font-body);
+    cursor: pointer;
+  }
+
+  /* [hidden] в макете скрывает всё, кроме .list-more (там visibility:hidden). */
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) [hidden] {
+    display: none !important;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .list-more[hidden] {
+    display: flex !important;
+    visibility: hidden;
+  }
+
+  /* Замер гейта: старые правила давали search-wrap padding 12/gap 8 и серую
+     рамку фокуса. В макете поле занимает всю ширину, focus — акцентный. */
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .search-wrap.search-wrap {
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .search-wrap > .inp {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    padding: 0 44px 0 40px !important;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .search-wrap > .inp {
+    --r-input: 12px !important; /* controls-solid.css ставит радиус через эту переменную */
+    border-radius: 12px !important;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .search-wrap > .inp:focus {
+    border-color: var(--accent) !important;
+  }
+  /* .seg-sm в макете выше: 3px вокруг кнопки 44px = 52px. */
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .seg.seg-sm {
+    min-height: 52px !important;
+  }
+}

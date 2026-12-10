@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api, getRecipes } from '../api/client';
 import { createLocalMeal, isNetworkError } from '../offline/tripLocalActions';
@@ -6,16 +6,14 @@ import { readLocalRecipes } from '../offline/localCatalog';
 import type { MealType, Recipe } from '../types';
 import { errorDetail } from '../utils/apiError';
 
-import { Button } from './Button';
 import Modal from './Modal';
 import { useToast } from './ToastProvider';
-import AddMealCategorySelect from './addMeal/AddMealCategorySelect';
-import AddMealPickList from './addMeal/AddMealPickList';
 import '../styles/add-meal-modal.css';
 
 /**
- * k1203: модалка «Добавить блюдо» по #ov-meal (trip-web.html).
- * Разметка — в AddMealPickList/AddMealCategorySelect, здесь данные и коммит.
+ * k1203: модалка «Добавить блюдо». Разметка — точная копия #ov-meal
+ * (provisions/design-lab/trip2.html:345–357): .modal-head/.modal-body/
+ * .pick-list/.m-type-row/.modal-foot. Данные и коммит остаются здесь.
  */
 
 export interface AddMealDayContext {
@@ -42,6 +40,8 @@ const MEAL_TYPES: Array<{ value: MealType; label: string }> = [
   { value: 'SNACK', label: 'Перекус' },
 ];
 
+const PAGE = 60;
+
 /** Число с плавающей точкой из ввода пользователя («0,18» → 0.18). */
 export function parseAmount(value: string): number | null {
   const n = Number(String(value).replace(',', '.'));
@@ -56,12 +56,16 @@ export default function AddMealModal({
   const [recipeId, setRecipeId] = useState(initialRecipeId ?? '');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
+  const [catOpen, setCatOpen] = useState(false);
+  const [favOnly, setFavOnly] = useState(false);
+  const [shown, setShown] = useState(PAGE);
   const [results, setResults] = useState<Recipe[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [catalog, setCatalog] = useState<Recipe[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const ddRef = useRef<HTMLDivElement>(null);
 
-  void (dayPeople ?? defaultPeople);
+  const people = dayPeople ?? defaultPeople;
 
   useEffect(() => {
     let cancelled = false;
@@ -97,6 +101,15 @@ export default function AddMealModal({
     }, 250);
     return () => clearTimeout(t);
   }, [query, catalog]);
+
+  useEffect(() => {
+    if (!catOpen) return;
+    const onDoc = (e: MouseEvent) => { if (ddRef.current && !ddRef.current.contains(e.target as Node)) setCatOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCatOpen(false); };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
+  }, [catOpen]);
 
   const pool = useMemo(() => {
     const base = results != null ? [...results, ...catalog.filter((r) => !results.some((sr) => sr.id === r.id))] : catalog;
@@ -134,54 +147,113 @@ export default function AddMealModal({
     }
   };
 
-  const dayLabel = `День ${day.dayIndex ?? 1} · ${new Date(day.dayDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'short' })}`;
+  const mealLabel = MEAL_TYPES.find((t) => t.value === mealType)?.label ?? 'Обед';
+  // Как в макете: «День 1 · Обед · на 4 человек».
+  const dayLabel = `День ${day.dayIndex ?? 1} · ${mealLabel} · на ${people} человек`;
+  const visible = pool.slice(0, shown);
+  const counter = pool.length ? (pool.length + (pool.length === catalog.length ? ' блюд' : ` из ${catalog.length}`)) : '';
 
   return (
     <Modal onClose={onClose}>
       <div className="modal add-meal-modal" role="dialog" aria-modal="true" aria-label="Добавить блюдо">
         <div className="modal-head">
           <div>
-            <div className="modal-title">Добавить блюдо</div>
-            <div className="modal-sub">{dayLabel}</div>
+            <div className="modal-title" id="m-title">Добавить блюдо</div>
+            <div className="m-sub modal-sub" id="m-sub">{dayLabel}</div>
           </div>
           <button type="button" onClick={onClose} aria-label="Закрыть" className="btn btn-icon btn-sm btn-ghost">✕</button>
         </div>
 
-        <div className="modal-body">
-          <div className="m-sec">
-            <div className="m-sec-label">Блюдо</div>
-            <div className="search-wrap">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-                <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
-              </svg>
-              <input className="search" id="add-meal-search" value={query}
-                onChange={(e) => setQuery(e.target.value)} placeholder="Найти блюдо в каталоге…"
-                aria-label="Найти блюдо" autoFocus />
-            </div>
-            <AddMealCategorySelect categories={categories} value={category} onChange={setCategory} />
+        <div className="modal-body" style={{ gap: 8, paddingBottom: 0 }}>
+          <div className="search-wrap">
+            <input className="inp" id="m-rec" data-testid="add-meal-search" value={query}
+              onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }}
+              placeholder="Найти блюдо в каталоге…" aria-label="Найти блюдо" autoFocus />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+              <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
+            </svg>
           </div>
 
-          <AddMealPickList recipes={pool} selectedId={recipeId} searching={searching} onPick={setRecipeId} />
-
-          <div className="m-sec">
-            <div className="m-sec-label">В какой приём</div>
-            <div className="seg" role="group" aria-label="В какой приём">
-              {MEAL_TYPES.map((t) => (
-                <button key={t.value} type="button" aria-pressed={mealType === t.value}
-                  onClick={() => setMealType(t.value)}
-                  className={`seg-btn${mealType === t.value ? ' active' : ''}`}>
-                  {t.label}
+          <div className="cat-row">
+            <div className="cat-left">
+              <div className="dd" ref={ddRef} data-open={catOpen ? 'true' : 'false'}>
+                <button type="button" className="cat-trigger" id="m-cat-btn" aria-label="Все категории"
+                  aria-expanded={catOpen} onClick={() => setCatOpen((v) => !v)}>
+                  <span id="m-cat-name">{category || 'Все категории'}</span>
+                  <span className="cat-cnt" id="m-cat-cnt">{category ? '' : String(categories.length)}</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
                 </button>
+                <div className="dd-menu" hidden={!catOpen} role="listbox" aria-label="Категории блюд">
+                  {['', ...categories].map((c) => (
+                    <button key={c || 'all'} type="button" role="option" className="dd-item"
+                      aria-selected={(category || '') === c}
+                      onClick={() => { setCategory(c); setShown(PAGE); setCatOpen(false); }}>
+                      {c || 'Все категории'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button type="button" className="fav-toggle" id="m-fav" aria-pressed={favOnly}
+                aria-label="Только любимые" onClick={() => setFavOnly((v) => !v)}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"
+                  strokeLinejoin="round" aria-hidden>
+                  <path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z" />
+                </svg>
+              </button>
+            </div>
+            <span className="list-counter" id="m-count">{counter}</span>
+          </div>
+
+          <div className="pick-list" id="m-list" role="listbox" aria-label="Блюда каталога">
+            {visible.length === 0 && (
+              <div className="pick-empty">{searching ? 'Ищем…' : 'Ничего не найдено'}</div>
+            )}
+            {visible.map((r) => {
+              const active = r.id === recipeId;
+              const hint = `${(r.category ?? '').toLowerCase()}${r.cookMinutes != null ? ` · ${r.cookMinutes} мин` : ' · без готовки'}`;
+              return (
+                <div key={r.id} role="option" tabIndex={0} aria-selected={active}
+                  data-testid={`add-meal-option-${r.id}`} className="pick"
+                  onClick={() => setRecipeId(r.id)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setRecipeId(r.id); } }}>
+                  <span className="pick-mark" aria-hidden />
+                  <span className="pick-body">
+                    <span className="pick-name">{r.name}</span>
+                    <span className="pick-meta">{hint}</span>
+                    {active && <button type="button" className="pick-info">Состав и рецепт</button>}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="list-more" id="m-more" hidden={pool.length <= shown}>
+            {pool.length > shown && (
+              <button type="button" id="m-showmore" onClick={() => setShown((n) => n + PAGE)}>
+                Показать ещё {pool.length - shown}
+              </button>
+            )}
+          </div>
+
+          <div className="m-type-row">
+            <span className="m-type-label">Приём</span>
+            <div className="seg seg-sm" id="m-type">
+              {MEAL_TYPES.map((t) => (
+                <button key={t.value} type="button" data-mt={t.label}
+                  aria-selected={mealType === t.value} aria-pressed={mealType === t.value}
+                  onClick={() => setMealType(t.value)}>{t.label}</button>
               ))}
             </div>
           </div>
         </div>
 
-        <div className="modal-foot">
-          <Button variant="soft" onClick={onClose} aria-label="Отмена">Отмена</Button>
-          <Button variant="primary" onClick={submit} disabled={!selected || submitting} aria-label="Добавить">
+        <div className="modal-foot" style={{ gap: 8 }}>
+          <button type="button" className="btn btn-soft" onClick={onClose} aria-label="Отмена">Отмена</button>
+          <button type="button" className="btn btn-primary" id="m-add" onClick={() => void submit()}
+            disabled={!selected || submitting} aria-label="Добавить">
             {submitting ? 'Добавляем…' : 'Добавить'}
-          </Button>
+          </button>
         </div>
       </div>
     </Modal>

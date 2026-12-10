@@ -1,0 +1,282 @@
+/* ============================================================
+   Подзадачи 6–7 tasks/mobile-trip-menu-rebuild.md: «Добавить блюдо»
+   (#ov-meal) и «Добавить продукт» (#ov-prod) по trip2.html:345–381.
+   Разметка перенесена в компоненты один-в-один; тут — только computed-стили
+   макета, скоуп на мобильную страницу похода. Десктоп, другие страницы,
+   safe-area-inset-left/right и анимации не трогаем.
+   ============================================================ */
+@media (max-width: 767px) {
+  /* Карточка: kit.css даёт border var(--line), а не line-strong. */
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal:is(.add-meal-modal, .trip-add-modal) {
+    /* Макет ограничивает лист 390px и центрирует его на широком телефоне. */
+    max-width: 390px !important;
+    margin: 0 auto !important;
+    border-color: var(--line);
+    border-radius: 18px 18px 0 0;
+  }
+
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal:is(.add-meal-modal, .trip-add-modal) > .modal-head {
+    align-items: flex-start;
+    padding: 16px 20px;
+    gap: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal:is(.add-meal-modal, .trip-add-modal) .modal-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+  }
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal:is(.add-meal-modal, .trip-add-modal) .m-sub {
+    font-size: 12px;
+    color: var(--text-2);
+    margin-top: 2px;
+  }
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal:is(.add-meal-modal, .trip-add-modal) > .modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px !important;
+    padding: 20px 20px 0 !important;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal:is(.add-meal-modal, .trip-add-modal) > .modal-foot {
+    display: flex !important;
+    justify-content: flex-end !important;
+    gap: 8px !important;
+    margin: 0 !important;
+    padding: 16px 20px calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+    background: var(--bg-2) !important;
+    border-top: 1px solid var(--line);
+  }
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal:is(.add-meal-modal, .trip-add-modal) > .modal-foot .btn,
+  body:has([data-trip-shell="mobile"]) .modal-wrap > .modal:is(.add-meal-modal, .trip-add-modal) > .modal-foot button {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 18px;
+    font: 600 14px/1 var(--font-body);
+    letter-spacing: .01em;
+  }
+
+  /* Поиск: mobile-app.css .inp + trip2.html .search-wrap > svg. */
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .search-wrap > svg {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-3);
+    pointer-events: none;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .search-wrap > .inp {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px 0 40px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-1);
+    color: var(--text-1);
+    font: 400 15px/1.2 var(--font-body);
+    outline: none;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .search-wrap > .inp::placeholder {
+    color: var(--text-3);
+  }
+
+  /* Категории и избранное (trip2.html:120–129). */
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .cat-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .cat-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .cat-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-1);
+    font: 600 13px/1.2 var(--font-body);
+    cursor: pointer;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .cat-cnt {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-2);
+    color: var(--text-2);
+    font: 700 12px/1.2 var(--font-body);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .fav-toggle {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-3);
+    cursor: pointer;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .fav-toggle[aria-pressed="true"] {
+    background: var(--accent-quiet);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .fav-toggle[aria-pressed="true"] svg {
+    fill: currentColor;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .list-counter {
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .dd {
+    position: relative;
+    align-self: flex-start;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .dd-menu {
+    position: absolute;
+    z-index: 120;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 220px;
+    padding: 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--bg-1);
+    box-shadow: var(--shadow-1);
+    max-height: 260px;
+    overflow: auto;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .dd-item {
+    display: block;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-1);
+    font: 400 14px/1.2 var(--font-body);
+    text-align: left;
+    cursor: pointer;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .dd-item[aria-selected="true"],
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .dd-item:hover {
+    background: var(--bg-2);
+  }
+
+  /* Список выбора (trip2.html:130–145). */
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick-list {
+    height: 300px;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: transparent;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 11px 12px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    background: transparent;
+    color: var(--text-1);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick:first-child {
+    border-top: 0;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick[aria-selected="true"] {
+    background: var(--accent-quiet);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick-mark {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick[aria-selected="true"] .pick-mark {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick[aria-selected="true"] .pick-mark::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--on-fire);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick-body {
+    flex: 1;
+    min-width: 0;
+    display: block;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick-name {
+    display: block;
+    font: 600 14px/1.25 var(--font-body);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick-meta {
+    display: block;
+    font: 400 12px/1.2 var(--font-body);
+    color: var(--text-2);
+    margin-top: 2px;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick-info {
+    display: inline-block;
+    margin-top: 7px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font: 600 12px/1.2 var(--font-body);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .pick-empty {
+    padding: 20px 12px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .list-more {
+    height: 44px;
+    display: flex;
+    align-items: center;
+  }
+  body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .list-more button {
+    width: 100%;
+    min-height: 40px;
+    border: 0;
+    background: var(--bg-2);
+    color: var(--text-1);
+    border-radius: 10px;
+    font: 600 13px/1.2 var(--font-body);
+    cursor: pointer;
+  }
+
+}

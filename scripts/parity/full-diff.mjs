@@ -100,6 +100,17 @@ const overlapArea = opt('overlap-area', null);
 const asJson = flag('json');
 const apiRewriteWanted = !flag('no-proxy-api');
 const themeOpt = opt('theme', null); // light|dark: проверить паритет в обеих темах
+const openOpt = opt('open', null); // addmeal|addprod: открыть модалку перед замерами
+
+/** Открывает нужную модалку и в макете, и в приложении — затем меряем её роли. */
+async function openModal(page, side, which) {
+  if (!which) return;
+  const sel = which === 'addmeal'
+    ? (side === 'mock' ? '[data-addmeal]' : '.m-trip-menu .add-row:first-child')
+    : (side === 'mock' ? '[data-addprodd]' : '.m-trip-menu .add-row:last-child');
+  await page.evaluate((s) => { const el = document.querySelector(s); if (el) el.click(); }, sel);
+  await page.waitForTimeout(500);
+}
 
 if (screenSlug && !LEGACY_SCREENS[screenSlug] && !mapScreens[screenSlug]) {
   console.error(`Неизвестный экран: ${screenSlug}. Доступны: ${allScreens.join(', ')}`);
@@ -127,7 +138,9 @@ const httpOk = async (url, ms = 2000) => {
 async function runScreen(browser, slug, opts) {
   const cfgMap = mapScreens[slug];
   const cfg = { ...(LEGACY_SCREENS[slug] || {}), ...(cfgMap || {}) };
-  const roles = rolesFor(slug);
+  // Роли модалок меряем только при --open; на базовом экране они были бы
+  // пропусками (модалка ещё не открыта).
+  let roles = rolesFor(slug).filter((r) => openOpt ? (!r.modal || r.modal === openOpt) : !r.modal);
   const mode = modeOpt || (roles.length && cfgMap ? 'map' : 'text');
   const width = Number(opts.width || cfg.width || 1440);
   const view = viewOf(width);
@@ -152,6 +165,7 @@ async function runScreen(browser, slug, opts) {
       return { slug, status: 'no-mock', exit: 3, mode, width, view, message: stageRes.detail };
     }
     await mockPage.waitForTimeout(stage ? 250 : 500);
+    await openModal(mockPage, 'mock', openOpt);
 
     const mockEntries = mode === 'map'
       ? await mockPage.evaluate(rolesCollector, { roles, side: 'mock' })
@@ -187,6 +201,7 @@ async function runScreen(browser, slug, opts) {
     await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
     await waitForStable(page);
     await page.waitForTimeout(cfg.auth ? 600 : 300);
+    await openModal(page, 'app', openOpt);
 
     if (process.env.DEBUG_PARITY) {
       const dbg = await page.evaluate(() => ({ href: location.href, htmlLen: document.body.innerHTML.length }));
