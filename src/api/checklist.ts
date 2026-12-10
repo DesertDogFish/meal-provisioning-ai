@@ -89,17 +89,24 @@ function toServerId(id: string): number | string | null {
 }
 
 /**
- * Прочитать серверный набор отметок как клиентские ключи.
- * null = сервер недоступен/ошибка (НЕ пустой набор) — вызывающий не должен
- * перезаписывать локальный кэш.
+ * Итог чтения серверного набора: `ok` + ключи либо причина сбоя.
+ * Нужен реплею (offline-replay-impl, 4б): по статусу различаются «удалено» (404),
+ * «конфликт версии» (409/412) и «сеть/права» (элемент остаётся в очереди).
  */
-export async function getServerBought(tripId: string): Promise<string[] | null> {
+export type ServerBoughtResult =
+  | { ok: true; keys: string[] }
+  | { ok: false; status?: number; detail?: string };
+
+/**
+ * Прочитать серверный набор отметок, СОХРАНЯЯ причину сбоя.
+ * Не-массив = контракт не выполнен (прокси/ошибка/другой формат) → это
+ * НЕДОСТУПНОСТЬ, а не пустой набор: иначе refresh принял бы «[]» за истину и
+ * стёр серверные отметки в локальном кэше.
+ */
+export async function getServerBoughtResult(tripId: string): Promise<ServerBoughtResult> {
   try {
     const data = await api.get<Array<ServerChecklistBoughtItem | string>>(`/trips/${tripId}/checklist-bought`);
-    // Не-массив = контракт не выполнен (прокси/ошибка/другой формат) → это
-    // НЕДОСТУПНОСТЬ (null), а не пустой набор: иначе refresh принял бы «[]» за
-    // истину и стёр серверные отметки в локальном кэше.
-    if (!Array.isArray(data)) return null;
+    if (!Array.isArray(data)) return { ok: false, detail: 'неожиданный формат ответа' };
     const keys: string[] = [];
     for (const item of data) {
       if (item == null) continue;
@@ -113,10 +120,21 @@ export async function getServerBought(tripId: string): Promise<string[] | null> 
         keys.push(item); // legacy/упрощённая форма: готовый ключ
       }
     }
-    return keys;
-  } catch {
-    return null;
+    return { ok: true, keys };
+  } catch (err) {
+    const { status, detail } = describeError(err);
+    return { ok: false, status, detail };
   }
+}
+
+/**
+ * Прочитать серверный набор отметок как клиентские ключи.
+ * null = сервер недоступен/ошибка (НЕ пустой набор) — вызывающий не должен
+ * перезаписывать локальный кэш.
+ */
+export async function getServerBought(tripId: string): Promise<string[] | null> {
+  const result = await getServerBoughtResult(tripId);
+  return result.ok ? result.keys : null;
 }
 
 /** Итог отправки набора: что уехало и что отброшено как неотправляемое. */
@@ -132,6 +150,15 @@ export interface SyncBoughtResult {
    * навсегда держали бы dirty-флаг.
    */
   rejected: string[];
+  /** HTTP-статус отказа (нет при сетевом сбое) — по нему реплей выбирает исход. */
+  status?: number;
+  /** Текст причины от сервера (для журнала и диагностики). */
+  detail?: string;
+}
+
+/** Параметры отправки набора: реплей даёт НОВЫЙ ключ на каждую попытку. */
+export interface SyncBoughtOptions {
+  idempotencyKey?: string;
 }
 
 /** Короткое описание ошибки api-клиента для диагностики (статус + текст). */
@@ -165,7 +192,11 @@ export function buildBoughtItems(keys: Iterable<string>): { items: ServerCheckli
  * уходят tripId, число элементов и статус/текст ошибки; отброшенные ключи
  * логируются отдельно.
  */
-export async function syncServerBought(tripId: string, keys: Iterable<string>): Promise<SyncBoughtResult> {
+export async function syncServerBought(
+  tripId: string,
+  keys: Iterable<string>,
+  opts: SyncBoughtOptions = {},
+): Promise<SyncBoughtResult> {
   const items: ServerChecklistBoughtItem[] = [];
   const rejected: string[] = [];
   let sawKey = false;
@@ -199,7 +230,11 @@ export async function syncServerBought(tripId: string, keys: Iterable<string>): 
     return { ok: false, sent: 0, rejected };
   }
   try {
-    await api.put(`/trips/${tripId}/checklist-bought`, { items });
+    if (opts.idempotencyKey) {
+      await api.put(`/trips/${tripId}/checklist-bought`, { items }, idempotencyHeaders(opts));
+    } else {
+      await api.put(`/trips/${tripId}/checklist-bought`, { items });
+    }
     return { ok: true, sent: items.length, rejected };
   } catch (err) {
     const { status, detail } = describeError(err);
@@ -207,6 +242,11 @@ export async function syncServerBought(tripId: string, keys: Iterable<string>): 
       `[checklist-bought] PUT failed for trip ${tripId}: ${items.length} item(s), ` +
       `status=${status ?? 'n/a'}, ${detail}`,
     );
-    return { ok: false, sent: 0, rejected };
+    return { ok: false, sent: 0, rejected, status, detail };
   }
+}
+
+/** Заголовок идемпотентности: реплей обязан давать НОВЫЙ ключ на попытку. */
+function idempotencyHeaders(opts: SyncBoughtOptions): { headers?: Record<string, string> } {
+  return opts.idempotencyKey ? { headers: { 'Idempotency-Key': opts.idempotencyKey } } : {};
 }

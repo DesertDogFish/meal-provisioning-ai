@@ -58,7 +58,7 @@ Closed:
   5xx, 409 (до 3 попыток 0/300/900 мс, в тестах 0), новый ключ.
   Приёмка: `npx vitest run src/sync/SyncManager.merge.test.ts` зелёный.
   **Готово 10.12.2026 — только срез «состав» (4а), см. Заметки**; отметки/факт
-  (4б = шаги 5–6) не начаты.
+  (4б = шаги 5–6) — **готово 11.12.2026** (сессия coder-bought3, см. Заметки).
 
 - [ ] 5. **Состав: точка захвата базы и онлайн-путь.** В
   `src/components/mealCompositionOffline.ts`: `composeCompositionResponse()` —
@@ -70,13 +70,16 @@ Closed:
   Тест `useMealCompositionModal.offline.test.tsx`. Приёмка: UI показывает ровно то,
   что уедет; серверные удаления не «воскресают».
 
-- [ ] 6. **«Взято» и факт.** В `src/utils/tripStaging.ts`: `refreshBoughtFromServer()`
+- [x] 6. **«Взято» и факт.** В `src/utils/tripStaging.ts`: `refreshBoughtFromServer()`
   и `refreshActualQtyFromServer()` в dirty-ветке вызывают `mergeBought`/`mergeActual`
   вместо «наложить весь локальный набор»; в чистой ветке — `rememberBase`.
   `queueBoughtFallback`/`enqueueActualQtyPut` также фиксируют базу. Тест
   `tripStaging.merge.test.ts`: серверное удаление не воскресает, локальная галочка
   сохраняется, серверный факт без локальной правки не удаляется.
   Приёмка: тест зелёный; прямой PUT чеклиста/факта при онлайне остаётся.
+  **Готово 11.12.2026** (сессия coder-bought3; база фиксируется в `setBought`/
+  `setActualQty` при первой офлайн-правке, а `queueBoughtFallback` доставляет её
+  через реплей `checklist`-элемента).
 
 - [ ] 7. **Приём и попутные баги.** `prepareReplay` для `meal/update`: GET
   `/trips/{t}`, собрать `TripMealRequest` из серверных полей + патча (`mealType`,
@@ -304,3 +307,52 @@ npm run check:coverage-include   # новые файлы в src/sync
   `mergeActual` при `dirty`, `rememberBase` в чистой ветке и в `queueBoughtFallback`/
   `enqueueActualQtyPut`), затем шаги 5–10 плана (UI merge, приём/remap, счётчики,
   политика ретраев).
+
+### 11.12.2026 — шаг 4б («отметки» и факт) готов (сессия coder-bought3)
+
+Срез: **реплей «взято» и фактического количества** через автосолв. Состав (4а) не
+переписывался, его поток скопирован.
+
+- Файлы: `src/sync/checklistMerge.ts` (новый — чистые преобразования: нормализация
+  ключей, слияние с решением словами, сравнение единиц через `checkUnits`),
+  `src/sync/replayChecklist.ts` (новый — общий цикл «GET → merge → PUT» для
+  `checklist`/`checklistActual`: 3 попытки на 409 CONCURRENT_MODIFICATION/412
+  VERSION_CONFLICT, исходы `sent|merged|dropped|stuck` и журнал как у состава),
+  `src/utils/tripStaging.ts` (3-way в refresh, база, исходы прямого PUT),
+  `src/sync/SyncManager.ts` (ветка `checklist` → реплей),
+  `src/api/checklist.ts` / `src/api/checklistActual.ts` (статус ошибки в итоге +
+  `Idempotency-Key` на попытку), `src/sync/syncBase.ts` (адрес элемента очереди =
+  тип базы: `checklistActual` больше не считается по чужой очереди).
+- **Точки захвата базы:** `setBought`/`setActualQty` при первой офлайн-правке
+  (`rememberBase`, только если правка ещё не «грязная»); чистая гидрация
+  `refreshBoughtFromServer`/`refreshActualQtyFromServer` обновляет базу серверным
+  снимком. Нет базы при реплее → фиксируем сервер, честно пишем в журнал.
+- **Исходы:** 404 → `dropped`; 409 без конфликта версии (`EXCLUDED_FROM_SHOPPING`)
+  → `dropped`; конфликт версии → до 3 перечитываний; сеть/5xx/401/403 → `stuck`.
+  После `sent/merged/dropped` — `clearBaseIfDrained`; при `stuck` элемент и база
+  остаются. Модалок нет (диалог «Данные изменились» не вызывается).
+- **Тесты:** `src/sync/SyncManager.checklist.test.ts` (6: 412→2 PUT и база удалена,
+  GET 404→dropped, 3 неудачи→stuck+элемент+база, двойной реплей=1 PUT, merged с
+  деталями, чужая отметка не откатывается) и `src/utils/tripStaging.merge.test.ts`
+  (4: чужая отметка и моё удаление, серверный факт без моей правки, 0.3 vs
+  0.30000000004, «300 г» vs «0,3 кг» через checkUnits). Обновлён устаревший ожидаемый
+  результат в `tripStaging.actualQty.server.test.ts` (3-way теперь сохраняет чужой
+  серверный факт — это и есть новое правило).
+- Прогоны: `npm run test` — **208 файлов / 1614 тестов, 0 падений** (12.9 с);
+  `npm run typecheck:all` — 0 ошибок; `npx eslint` по изменённым файлам — 0;
+  `npm run build` — успешно (1.7 с; прежнее предупреждение
+  `INEFFECTIVE_DYNAMIC_IMPORT` про `api/client.ts`).
+- Гейты паритета (фикстура 50 «MOCK PARITY — Ладога 2026»): `m-trip-checks` —
+  **0/0/0**, `m-trip-sostav` — **0/0/0**.
+- **Интерактив (обязательный):** Playwright, реальный бэкенд, полигон 37:
+  `setOffline(true)` → клик «куплено» → `setOffline(false)`. Офлайн-попытка PUT
+  падает (ожидаемо, журнал `stuck` «ждёт сеть»), после возврата сети **ровно 1
+  успешный PUT (200)**, журнал `merged` «слито: моё — 1, с сервера — 1»,
+  диалога «Данные изменились» нет, ошибок страницы нет. Найдено и исправлено по
+  ходу: прямой online-флаш и реплей очереди слали один набор дважды (второй PUT
+  получал 409); теперь флаш уступает очереди, если набор уже в ней.
+- `node scripts/polygon.mjs --reset` → **«эталон: ДА»** (чеки 0, куплено 0,
+  исключено 0, meals=1 checklist=4 facts=0).
+- Окружение: dev-прокси `/api` смотрит в nginx :3000 (docker не поднят), для
+  интерактива на :3000 запускался временный прокси на :8080 (в `tmp/`, не в git).
+  Боевой путь same-origin, CORS при этом не участвует.

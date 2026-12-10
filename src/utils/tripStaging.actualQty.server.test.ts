@@ -183,8 +183,14 @@ describe('BL-27 (A): dirty-флаг — локальная карта автор
     const result = await refreshActualQtyFromServer(TRIP);
     await flushActualQtyPuts(TRIP);
 
-    expect(result).toEqual({ ing5: { amount: 2, unit: 'кг' } });  // локальное не потеряно
-    expect(putItems()[putItems().length - 1]).toEqual(['ing5=2кг']); // и дослано
+    // offline-replay-impl (4б): 3-way вместо «локальная карта целиком».
+    // Локальная правка ing5 не потеряна, а чужой серверный факт ing6 сохранён:
+    // ключ, которого локально не трогали, откатывать нельзя.
+    expect(result).toEqual({
+      ing5: { amount: 2, unit: 'кг' },
+      ing6: { amount: 3, unit: 'шт' },
+    });
+    expect([...(putItems()[putItems().length - 1] ?? [])].sort()).toEqual(['ing5=2кг', 'ing6=3шт']); // дослано слитое
                 // dirty снят при успехе
   });
 

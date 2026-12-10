@@ -62,13 +62,19 @@ function isSendableValue(value: ActualQtyValue | null | undefined): boolean {
 }
 
 /**
- * Прочитать серверный набор фактов. null = сервер недоступен/ошибка/формат не тот —
- * вызывающий НЕ должен перезаписывать локальный кэш.
+ * Прочитать серверный набор фактов, СОХРАНЯЯ причину сбоя (нужно реплею:
+ * 404 → снять правку, 409/412 → перечитать и слить, сеть/5xx → оставить).
+ * null = сервер недоступен/ошибка/формат не тот — вызывающий НЕ должен
+ * перезаписывать локальный кэш.
  */
-export async function getServerActualQty(tripId: string): Promise<ServerActualQtyItem[] | null> {
+export type ServerActualQtyResult =
+  | { ok: true; items: ServerActualQtyItem[] }
+  | { ok: false; status?: number; detail?: string };
+
+export async function getServerActualQtyResult(tripId: string): Promise<ServerActualQtyResult> {
   try {
     const data = await api.get<Array<ServerActualQtyItem | null>>(`/trips/${tripId}/checklist-actual-qty`);
-    if (!Array.isArray(data)) return null;
+    if (!Array.isArray(data)) return { ok: false, detail: 'неожиданный формат ответа' };
     const items: ServerActualQtyItem[] = [];
     for (const item of data) {
       if (!item || typeof item !== 'object') continue;
@@ -79,10 +85,24 @@ export async function getServerActualQty(tripId: string): Promise<ServerActualQt
       if (typeof unit !== 'string' || unit.trim() === '') continue;
       items.push({ ingredientId, amount: value, unit: unit.trim() });
     }
-    return items;
-  } catch {
-    return null;
+    return { ok: true, items };
+  } catch (err) {
+    const e = err as { status?: number; detail?: string; message?: string; error?: { status?: number; detail?: string } } | null;
+    return {
+      ok: false,
+      status: e?.status ?? e?.error?.status,
+      detail: String(e?.detail ?? e?.error?.detail ?? e?.message ?? err ?? 'unknown'),
+    };
   }
+}
+
+/**
+ * Прочитать серверный набор фактов. null = сервер недоступен/ошибка/формат не тот —
+ * вызывающий НЕ должен перезаписывать локальный кэш.
+ */
+export async function getServerActualQty(tripId: string): Promise<ServerActualQtyItem[] | null> {
+  const result = await getServerActualQtyResult(tripId);
+  return result.ok ? result.items : null;
 }
 
 /** Итог отправки набора фактов: что уехало и что отброшено как неотправляемое. */
@@ -93,6 +113,20 @@ export interface SyncActualQtyResult {
   sent: number;
   /** Локальные ключи, которые невозможно отправить (amount ≤ 0, пустая единица, пустой id). */
   rejected: string[];
+  /** HTTP-статус отказа (нет при сетевом сбое) — по нему реплей выбирает исход. */
+  status?: number;
+  /** Текст причины от сервера (для журнала и диагностики). */
+  detail?: string;
+}
+
+/** Параметры отправки набора: реплей даёт НОВЫЙ ключ на каждую попытку. */
+export interface SyncActualQtyOptions {
+  idempotencyKey?: string;
+}
+
+/** Заголовок идемпотентности: реплей обязан давать НОВЫЙ ключ на попытку. */
+function idempotencyHeaders(opts: SyncActualQtyOptions): { headers?: Record<string, string> } {
+  return opts.idempotencyKey ? { headers: { 'Idempotency-Key': opts.idempotencyKey } } : {};
 }
 
 /**
@@ -103,6 +137,7 @@ export interface SyncActualQtyResult {
 export async function syncServerActualQty(
   tripId: string,
   map: Record<string, ActualQtyValue>,
+  opts: SyncActualQtyOptions = {},
 ): Promise<SyncActualQtyResult> {
   const items: ServerActualQtyItem[] = [];
   const rejected: string[] = [];
@@ -130,7 +165,11 @@ export async function syncServerActualQty(
     return { ok: false, sent: 0, rejected };
   }
   try {
-    await api.put(`/trips/${tripId}/checklist-actual-qty`, { items });
+    if (opts.idempotencyKey) {
+      await api.put(`/trips/${tripId}/checklist-actual-qty`, { items }, idempotencyHeaders(opts));
+    } else {
+      await api.put(`/trips/${tripId}/checklist-actual-qty`, { items });
+    }
     return { ok: true, sent: items.length, rejected };
   } catch (err) {
     const e = err as { status?: number; detail?: string; message?: string; error?: { status?: number; detail?: string } } | null;
@@ -140,6 +179,6 @@ export async function syncServerActualQty(
       `[checklist-actual-qty] PUT failed for trip ${tripId}: ${items.length} item(s), ` +
       `status=${status ?? 'n/a'}, ${detail}`,
     );
-    return { ok: false, sent: 0, rejected };
+    return { ok: false, sent: 0, rejected, status, detail };
   }
 }

@@ -104,3 +104,9 @@
 {"kind":"stage","ts":"2026-12-10T20:32:16.728Z","agent":"coder-bought2","name":"bootstrap","sec":300,"note":""}
 {"kind":"stage","ts":"2026-12-10T20:37:46.775Z","agent":"coder-bought3","name":"bootstrap","sec":60,"note":"backend status, tree check"}
 {"kind":"stage","ts":"2026-12-10T20:37:46.815Z","agent":"coder-bought3","name":"study","sec":600,"note":"task, canon, sync core, tripStaging, tests"}
+{"kind":"stage","ts":"2026-12-10T21:12:06.700Z","agent":"coder-bought3","name":"data","sec":300,"note":"polygon/auth check, dev+proxy for interactive"}
+{"kind":"stage","ts":"2026-12-10T21:12:06.741Z","agent":"coder-bought3","name":"implement","sec":1200,"note":"checklistMerge + replayChecklist + tripStaging + SyncManager + api"}
+{"kind":"stage","ts":"2026-12-10T21:12:06.774Z","agent":"coder-bought3","name":"tests","sec":720,"note":"2 new test files, full suite 208/1614, typecheck, build"}
+{"kind":"stage","ts":"2026-12-10T21:12:06.811Z","agent":"coder-bought3","name":"gates","sec":360,"note":"m-trip-checks 0/0/0, m-trip-sostav 0/0/0 x2"}
+{"kind":"stage","ts":"2026-12-10T21:12:06.846Z","agent":"coder-bought3","name":"interactive","sec":840,"note":"Playwright offline->online, 1 successful PUT, merged journal, no modal"}
+{"kind":"stage","ts":"2026-12-10T21:12:06.884Z","agent":"coder-bought3","name":"report","sec":180,"note":"task file notes + polygon reset"}

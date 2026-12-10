@@ -19,7 +19,8 @@ import { resolveSyncRoute } from './syncRoutes';
 import { isCompositionTripMark } from './syncCompositionMark';
 import { notifySyncDropped } from './syncNotice';
 import { replayComposition } from './replay';
-import { clearBaseIfDrained, compositionScope } from './syncBase';
+import { replayBought } from './replayChecklist';
+import { clearBaseIfDrained, checklistScope, compositionScope } from './syncBase';
 import {
   appendJournal,
   countStuckJournal,
@@ -306,6 +307,30 @@ export class SyncManager {
               // База «до первой правки» больше не нужна: иначе следующее
               // слияние примет старое серверное за «серверное сейчас».
               await clearBaseIfDrained(replayScope);
+            }
+            continue;
+          }
+          /*
+           * offline-replay-impl (шаг 4б): «взято» уходит так же, как состав, —
+           * свежий GET + слияние с базой + PUT с новым ключом идемпотентности.
+           * Это элемент-подстраховка, который ставит tripStaging, когда прямой
+           * PUT не дошёл; исходы и база ведутся в replayChecklist.
+           */
+          if (item.entityType === 'checklist') {
+            const scope = checklistScope(item.entityId);
+            const outcome = await replayBought(item.entityId);
+            if (outcome.status === 'dropped') {
+              await syncQueue.remove(item.id);
+              dropped++;
+              notifySyncDropped(outcome.message);
+              await clearBaseIfDrained(scope);
+            } else if (outcome.status === 'stuck') {
+              // Элемент остаётся: база нужна следующей попытке.
+              await syncQueue.incrementRetry(item.id, outcome.message, outcome.needsAuth);
+            } else {
+              await syncQueue.remove(item.id);
+              sent++;
+              await clearBaseIfDrained(scope);
             }
             continue;
           }
