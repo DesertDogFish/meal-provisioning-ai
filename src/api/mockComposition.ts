@@ -43,13 +43,22 @@ export function handleMealCompositionImpl(srv: CompositionServer, method: string
       : baseRecipe;
 
   if (method === 'PUT') {
+    // k1702: повтор того же тела (реплей синка) не изменение — утверждения не снимаем.
+    const before = compositionSignature(srv.buildCompositionResponse(trip, day, meal, recipe));
     srv.applyCompositionPut(tripId, day, meal, recipe, body);
-    // B2: изменение состава приёма снимает утверждение меню.
-    trip.menuApproved = false;
-    // k1681: состав приёма меняет закупку — снимаем и её утверждение
-    trip.shoppingApproved = false;
+    if (before !== compositionSignature(srv.buildCompositionResponse(trip, day, meal, recipe))) {
+      // B2: изменение состава приёма снимает утверждение меню.
+      trip.menuApproved = false;
+      // k1681: состав приёма меняет закупку — снимаем и её утверждение
+      trip.shoppingApproved = false;
+    }
   }
   return srv.buildCompositionResponse(trip, day, meal, recipe);
+}
+
+/** k1702: отпечаток наблюдаемого состава (порядок строк стабилен у сборщика ответа). */
+function compositionSignature(resp: CompositionResponse): string {
+  return JSON.stringify({ items: resp.items, substitutions: resp.substitutions });
 }
 
 export type {

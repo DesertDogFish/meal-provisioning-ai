@@ -167,12 +167,21 @@ public class MealCompositionService {
         }
 
         User user = userRepository.findById(userId).orElse(null);
+        // k1702: отпечаток состава ДО диффа, чтобы отличить реальную правку от ретрая
+        // (реплей синка шлёт то же тело; повтор не должен снимать утверждения).
+        List<String> compositionBefore = compositionFingerprint(
+                substitutionRepository.findByTripIdAndRecipeId(ctx.trip().getId(), ctx.recipe().getId()));
         diffEngine.applyDiff(ctx, request, resolved, ingredients, user);
+        // Сравнивать можно только сброшенное на диск состояние: иначе увидим старое.
+        substitutionRepository.flush();
 
         // B2: изменение состава приёма снимает утверждение меню.
         Trip trip = ctx.trip();
         // k1681: изменение состава влияет и на закупку — снимаем оба утверждения.
-        if (trip.getMenuApprovedAt() != null || trip.getShoppingApprovedAt() != null) {
+        // k1702: только если состав реально изменился.
+        boolean compositionChanged = !compositionBefore.equals(compositionFingerprint(
+                substitutionRepository.findByTripIdAndRecipeId(trip.getId(), ctx.recipe().getId())));
+        if (compositionChanged && (trip.getMenuApprovedAt() != null || trip.getShoppingApprovedAt() != null)) {
             trip.setMenuApprovedAt(null);
             trip.setShoppingApprovedAt(null);
             tripRepository.save(trip);
@@ -272,6 +281,8 @@ public class MealCompositionService {
         User user = userRepository.findById(userId).orElse(null);
         List<TripIngredientSubstitution> current =
                 substitutionRepository.findByTripIdAndRecipeId(ctx.trip().getId(), ctx.recipe().getId());
+        // k1702: отпечаток ДО операций (current — управляемые сущности, они мутируют на месте).
+        List<String> compositionBefore = compositionFingerprint(current);
         Map<String, TripIngredientSubstitution> byKey = new HashMap<>();
         for (TripIngredientSubstitution s : current) {
             String type = substitutionType(s);
@@ -297,7 +308,10 @@ public class MealCompositionService {
 
         Trip trip = ctx.trip();
         // k1681: изменение состава влияет и на закупку — снимаем оба утверждения.
-        if (trip.getMenuApprovedAt() != null || trip.getShoppingApprovedAt() != null) {
+        // k1702: только если состав реально изменился (PATCH с тем же значением — не правка).
+        boolean compositionChanged = !compositionBefore.equals(compositionFingerprint(
+                substitutionRepository.findByTripIdAndRecipeId(trip.getId(), ctx.recipe().getId())));
+        if (compositionChanged && (trip.getMenuApprovedAt() != null || trip.getShoppingApprovedAt() != null)) {
             trip.setMenuApprovedAt(null);
             trip.setShoppingApprovedAt(null);
             tripRepository.save(trip);
@@ -319,6 +333,23 @@ public class MealCompositionService {
             return from;
         }
         return s.getToIngredient() != null ? s.getToIngredient().getId() : null;
+    }
+
+    /**
+     * k1702: отпечаток фактического состава правок приёма (тип, позиция, ratio,
+     * количество, added/removed). Порядок строк не важен, scale у BigDecimal
+     * нормализуется: «1.50» и «1.5» — одно и то же значение.
+     */
+    private List<String> compositionFingerprint(List<TripIngredientSubstitution> rows) {
+        return rows.stream()
+                .map(s -> substitutionType(s) + ":" + itemKey(s) + ":" + plain(s.getRatio())
+                        + ":" + plain(s.getAmountPerServing()) + ":" + s.isAdded() + ":" + s.isRemoved())
+                .sorted()
+                .toList();
+    }
+
+    private String plain(BigDecimal value) {
+        return value == null ? "null" : value.stripTrailingZeros().toPlainString();
     }
 
     private void applyItemOp(MealContext ctx,

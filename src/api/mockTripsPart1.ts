@@ -90,11 +90,15 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
       throw { status: 404, message: 'Not found', detail: `Trip day ${dayId} not found` };
     }
     const raw = body?.peopleOverride;
+    const before = day.peopleOverride;
     day.peopleOverride = raw == null || String(raw) === '' ? undefined : Number(raw);
-    // B2: пересчёт порций по дню снимает утверждение меню (как в бэкенде).
-    trip.menuApproved = false;
-    // k1681: изменение состава/меню снимает и утверждение закупки
-    trip.shoppingApproved = false;
+    // k1702: повтор того же числа (реплей) не правка — флаги не трогаем.
+    if (day.peopleOverride !== before) {
+      // B2: пересчёт порций по дню снимает утверждение меню (как в бэкенде).
+      trip.menuApproved = false;
+      // k1681: изменение состава/меню снимает и утверждение закупки
+      trip.shoppingApproved = false;
+    }
     return day;
   }
 
@@ -156,12 +160,17 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
       if (m) meal = m;
     }
     if (!meal) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Meal ${parts[3]} not found in trip` });
+    const beforePeople = meal.peopleOverride;
+    const beforeType = meal.mealType;
     if (body?.peopleOverride != null) meal.peopleOverride = Number(body.peopleOverride);
     if (body?.mealType != null) meal.mealType = body.mealType;
-    // B2: мутация приёма снимает утверждение меню.
-    trip.menuApproved = false;
-    // k1681: изменение состава/меню снимает и утверждение закупки
-    trip.shoppingApproved = false;
+    // k1702: повтор тех же значений (реплей) не правка — флаги не трогаем.
+    if (meal.peopleOverride !== beforePeople || meal.mealType !== beforeType) {
+      // B2: мутация приёма снимает утверждение меню.
+      trip.menuApproved = false;
+      // k1681: изменение состава/меню снимает и утверждение закупки
+      trip.shoppingApproved = false;
+    }
     return meal;
   }
 

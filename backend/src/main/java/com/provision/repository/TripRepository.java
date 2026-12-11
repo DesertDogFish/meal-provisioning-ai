@@ -35,6 +35,17 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
     @Modifying
     @Query("UPDATE Trip t SET t.shoppingApprovedAt = NULL WHERE t.id = :tripId AND t.shoppingApprovedAt IS NOT NULL")
     int clearShoppingApproval(@Param("tripId") Long tripId);
+
+    /**
+     * k1702: правка состава через SubstitutionService меняет и меню, и закупку.
+     * Оба утверждения снимаются одним UPDATE и без бампа {@code @Version} похода
+     * (тот же приём и причина, что у {@link #clearShoppingApproval}).
+     */
+    @Modifying
+    @Query("UPDATE Trip t SET t.menuApprovedAt = NULL, t.shoppingApprovedAt = NULL "
+            + "WHERE t.id = :tripId AND (t.menuApprovedAt IS NOT NULL OR t.shoppingApprovedAt IS NOT NULL)")
+    int clearApprovals(@Param("tripId") Long tripId);
+
     @Query("SELECT t FROM Trip t WHERE t.user.id = :userId ORDER BY t.startDate DESC")
     List<Trip> findByUserId(@Param("userId") Long userId);
 

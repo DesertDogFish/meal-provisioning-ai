@@ -87,6 +87,7 @@ public class SubstitutionService {
                 .build();
 
         substitution = substitutionRepository.save(substitution);
+        resetApprovals(trip);
         log.info("Created substitution for trip {} recipe {} from {} to {}", 
                 tripId, request.recipeId(), request.fromIngredientId(), request.toIngredientId());
 
@@ -110,6 +111,7 @@ public class SubstitutionService {
         }
 
         substitutionRepository.delete(substitution);
+        resetApprovals(trip);
         log.info("Deleted substitution {} for trip {}", substitutionId, tripId);
     }
 
@@ -199,18 +201,33 @@ public class SubstitutionService {
                 .createdBy(user)
                 .build();
 
-        return toEditResponse(substitutionRepository.save(edit));
+        TripIngredientSubstitution saved = substitutionRepository.save(edit);
+        resetApprovals(trip);
+        return toEditResponse(saved);
     }
 
     @Transactional
     public void deleteEdit(Long tripId, Long editId, Long userId) {
-        verifyOwnership(tripId, userId);
+        Trip trip = verifyOwnership(tripId, userId);
         TripIngredientSubstitution edit = substitutionRepository.findById(editId)
                 .orElseThrow(() -> new NotFoundException("Edit not found"));
         if (!edit.getTrip().getId().equals(tripId)) {
             throw new NotFoundException("Edit not found");
         }
         substitutionRepository.delete(edit);
+        resetApprovals(trip);
+    }
+
+    /**
+     * k1702: правка состава через этот сервис меняет и меню, и закупку — оба
+     * утверждения перестают быть верными. Массовый UPDATE без бампа версии
+     * похода (k1651): иначе правка состава конфликтует с каналом «взято»,
+     * который пишет версию вне очереди. Управляемую сущность намеренно не
+     * трогаем: в этой транзакции её поля больше никто не читает и не сохраняет,
+     * а лишняя запись вернула бы старое значение утверждения.
+     */
+    private void resetApprovals(Trip trip) {
+        tripRepository.clearApprovals(trip.getId());
     }
 
     private Trip verifyOwnership(Long tripId, Long userId) {

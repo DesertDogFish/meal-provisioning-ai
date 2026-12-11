@@ -246,13 +246,17 @@ public class TripService {
                 .findFirst()
                 .orElseThrow(() -> new NotFoundException("Day not found"));
 
+        Object oldPeople = day.getPeopleOverride();
         day.setPeopleOverride(request.peopleOverride());
         tripDayRepository.save(day);
         // B2 (#8): смена числа людей по дню пересчитывает порции и закупку —
         // утверждение меню снимается так же, как при правке состава/продуктов.
-        trip.setMenuApprovedAt(null);
-        trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
-        tripRepository.save(trip);
+        // k1702: повтор того же числа (ретрай/реплей) не изменение — флаги не трогаем.
+        if (!java.util.Objects.equals(oldPeople, day.getPeopleOverride())) {
+            trip.setMenuApprovedAt(null);
+            trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
+            tripRepository.save(trip);
+        }
 
         return toDayResponse(day);
     }
@@ -305,6 +309,11 @@ public class TripService {
 
         TripMeal meal = findOwnedMeal(trip, dayId, mealId);
 
+        Object oldMealType = meal.getMealType();
+        Long oldRecipeId = meal.getRecipe() != null ? meal.getRecipe().getId() : null;
+        Object oldPeople = meal.getPeopleOverride();
+        Object oldSort = meal.getSortOrder();
+
         Recipe recipe = recipeRepository.findById(request.recipeId())
                 .orElseThrow(() -> new NotFoundException("Recipe not found"));
 
@@ -326,9 +335,16 @@ public class TripService {
 
         meal = tripMealRepository.save(meal);
         // B2: мутация состава меню снимает утверждение меню.
-        trip.setMenuApprovedAt(null);
-        trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
-        tripRepository.save(trip);
+        // k1702: только при реальной разнице полей — реплей того же PUT не правка.
+        boolean mealChanged = !java.util.Objects.equals(oldMealType, meal.getMealType())
+                || !java.util.Objects.equals(oldRecipeId, meal.getRecipe() != null ? meal.getRecipe().getId() : null)
+                || !java.util.Objects.equals(oldPeople, meal.getPeopleOverride())
+                || !java.util.Objects.equals(oldSort, meal.getSortOrder());
+        if (mealChanged) {
+            trip.setMenuApprovedAt(null);
+            trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
+            tripRepository.save(trip);
+        }
         return toMealResponse(meal);
     }
 

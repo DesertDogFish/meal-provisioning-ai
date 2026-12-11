@@ -333,6 +333,9 @@ export function handleTripsPart2(_srv: unknown, method: string, path: string, bo
         comment: req?.comment,
       };
       (removedItems[tripId] || (removedItems[tripId] = [])).push(created);
+      // k1702: правка состава меняет меню и закупку — как backend SubstitutionService.
+      trip.menuApproved = false;
+      trip.shoppingApproved = false;
       return created;
     }
     const created: MockSubstitution = {
@@ -347,19 +350,29 @@ export function handleTripsPart2(_srv: unknown, method: string, path: string, bo
       comment: req?.comment,
     };
     list.push(created);
+    // k1702: правка состава меняет меню и закупку — как backend SubstitutionService.
+    trip.menuApproved = false;
+    trip.shoppingApproved = false;
     return created;
   }
 
   // DELETE /trips/:id/substitutions/:subId
   if (parts.length === 4 && parts[2] === 'substitutions' && method === 'DELETE') {
     const tripId = parts[1];
-    if (!findOwnTrip(tripId)) {
+    const trip = findOwnTrip(tripId);
+    if (!trip) {
       throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` };
     }
     const before = allTripEdits(tripId).length;
     substitutions[tripId] = (substitutions[tripId] || []).filter(s => s.id !== parts[3]);
     removedItems[tripId] = (removedItems[tripId] || []).filter(s => s.id !== parts[3]);
-    return allTripEdits(tripId).length === before ? null : { status: 'deleted' };
+    const changed = allTripEdits(tripId).length !== before;
+    if (changed) {
+      // k1702: отмена правки состава тоже меняет меню и закупку.
+      trip.menuApproved = false;
+      trip.shoppingApproved = false;
+    }
+    return changed ? { status: 'deleted' } : null;
   }
 
   // KB-15: GET/PUT /trips/:id/checklist-bought — отметки «взято» чеклиста похода.

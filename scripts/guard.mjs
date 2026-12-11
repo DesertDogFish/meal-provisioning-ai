@@ -138,7 +138,7 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
   const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
   const lastIter = iters.length ? Math.max(...iters) : 0;
   if (lastIter) {
-    const hasObservation = new RegExp(`\(итерация ${lastIter}\)`).test(cycle);
+    const hasObservation = new RegExp(`\\(итерация ${lastIter}\\)`).test(cycle);
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
     const freshH = [...cycle.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === today).map((m) => m[1]);
     if (!hasObservation && !freshH.length) {
