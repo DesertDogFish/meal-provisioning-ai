@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Search, X } from 'lucide-react';
 
 import { api } from '../api/client';
 import RecipeBasket from '../components/recipes/RecipeBasket';
@@ -21,9 +22,13 @@ import {
 } from '../utils/recipesMarketplace';
 import type { DishGridSort } from '../components/recipes/DishGrid';
 import RecipeCategoriesScreen from '../components/recipes/RecipeCategoriesScreen';
+import RecipeCategoryRail from '../components/recipes/RecipeCategoryRail';
 import RecipeCategoryScreen from '../components/recipes/RecipeCategoryScreen';
+import DishGrid, { DISH_SORT_OPTIONS } from '../components/recipes/DishGrid';
 import MarketViewSwitch from '../components/recipes/MarketViewSwitch';
-import { isCategoryView, parseMarketView, viewPatch, type MarketView } from '../utils/recipesMarketView';
+import {
+  isCategoryView, marketReturnHref, parseMarketView, viewPatch, type MarketView,
+} from '../utils/recipesMarketView';
 
 import type { Recipe as PageRecipe } from './useRecipesPage';
 
@@ -83,6 +88,21 @@ export default function RecipesMarketplaceView({
 
   const dishes = useMemo(() => globalDishes(recipes), [recipes]);
   const selection = useRecipeSelection(dishes);
+
+  /**
+   * k1736 (S3): адрес витрины, куда вернуться из детали блюда.
+   *
+   * ?view= занят id блюда (k1691/k1693), поэтому «куда вернуться» едет отдельным
+   * ?return=. Без параметра собираем адрес текущего экрана; категория берётся из
+   * слага, а режим — из ?view= (он ещё не перезаписан хуком к моменту рендера
+   * сетки: ссылку строим до перехода).
+   */
+  // eslint-disable-next-line no-console
+  console.log('VR', String(searchParams), 'view=', view, 'slug=', slugParam);
+  const returnHref = useMemo(
+    () => marketReturnHref(view === 'list' ? 'tiles' : view, slugParam, query, sort),
+    [view, slugParam, query, sort],
+  );
 
   /* ---------------- выбор → корзина → лист → отправка ---------------- */
 
@@ -282,8 +302,89 @@ export default function RecipesMarketplaceView({
           view={view === 'rail' ? 'rail' : 'tiles'}
           categories={showcaseCategories}
           totalDishes={dishes.length}
+          returnTo={returnHref}
           {...selectionProps}
         />
+        {basket}
+        {targetOpen && (
+          <RecipeTargetSheet
+            trips={trips}
+            loading={tripsLoading}
+            offline={tripsOffline}
+            count={selection.count}
+            submitting={sending}
+            error={sendError}
+            onSubmit={submit}
+            onClose={closeTarget}
+            onRetry={loadTrips}
+          />
+        )}
+      </div>
+    );
+  }
+
+  /**
+   * k1736 (S3): режим «рейка» БЕЗ категории в адресе.
+   *
+   * Макет recipes-market.js renderContent(): ветка `else if (rail)` стоит до
+   * `else if (category)` и всегда рисует .rm-layout = .rm-rail + сетка; без
+   * выбранной категории catName(category || 'all') и dishesOf(category) дают
+   * «Все» и весь каталог. Ссылки рейки сами несут категорию (режим в адресе
+   * сохраняется), поэтому пустой слаг — это «Все», а не «плитки».
+   * Без этой ветки ?view=rail без категории молча показывал каталог плитками
+   * (регрессия S3 части 2: рейку рисовал только RecipeCategoryScreen).
+   */
+  if (view === 'rail') {
+    return (
+      <div className="rm-page">
+        {localSwitch && <div className="rm-head-side rm-head-side--local">{localSwitch}</div>}
+        <div className="rm-label rm-label-row">
+          <span>Блюда</span>
+          <label className="rm-sort">
+            <span className="rm-sr-only">Сортировка блюд</span>
+            <select
+              value={sort}
+              onChange={(e) => onSort(e.target.value as DishGridSort)}
+              data-testid="dish-sort"
+            >
+              {DISH_SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="rm-search">
+          <Search size={18} aria-hidden />
+          <input
+            className="rm-search-input"
+            value={query}
+            onChange={(e) => onQuery(e.target.value)}
+            placeholder="Найти блюдо…"
+            aria-label="Найти блюдо"
+            type="search"
+            data-testid="dish-search"
+          />
+          {query && (
+            <button type="button" className="rm-search-clear" onClick={() => onQuery('')} aria-label="Очистить поиск">
+              <X size={16} aria-hidden />
+            </button>
+          )}
+        </div>
+        <div className="rm-layout" data-testid="market-rail-layout">
+          {/* activeSlug=null — «Все»: категория не выбрана, как в макете (category || 'all'). */}
+          <RecipeCategoryRail categories={showcaseCategories} activeSlug={null} totalDishes={dishes.length} />
+          <div className="rm-rail-body">
+            <div className="rm-label">Все · {dishes.length}</div>
+            <DishGrid
+              dishes={dishCards(dishes, query, sort)}
+              loading={loading}
+              error={error}
+              onRetry={onRetry}
+              returnTo={returnHref}
+              {...selectionProps}
+            />
+          </div>
+        </div>
         {basket}
         {targetOpen && (
           <RecipeTargetSheet

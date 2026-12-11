@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 
 import { errorDetail } from '../utils/apiError';
+import { isMarketViewMode } from '../utils/recipesMarketView';
 import type { RecipeCategory, RecipeIngredient, TripSummary } from '../types';
 import { MealType } from '../types';
 import { api, getRecipes } from '../api/client';
@@ -165,10 +166,15 @@ export function useRecipesPage() {
   useEffect(() => {
     const viewId = searchParams.get('view');
     if (!viewId || loading || recipes.length === 0) return;
+    // k1736 (S3): с того же имени ?view= живёт режим витрины (tiles|rail|list).
+    // Режим — не id блюда: его не резолвим и не вычищаем (иначе возврат из детали
+    // терял режим и показывал «плитки» вместо рейки).
+    if (isMarketViewMode(viewId)) return;
     const base = viewId.includes('::t') ? viewId.split('::t')[0] : viewId;
     const target = recipes.find(r => String(r.id) === viewId)
       ?? recipes.find(r => String(r.id) === base)
       ?? recipes.find(r => String((r as { snapshotOf?: string }).snapshotOf ?? '') === viewId);
+    // Чистим только СВОЙ id, не трогая остальные параметры адреса.
     dropParam('view');
     if (target) setSelectedRecipe(target.id);
     else showError('Блюдо не найдено в каталоге');

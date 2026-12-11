@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 
 import type { Recipe } from '../../types';
 import { mediaUrl } from '../../utils/mediaUrl';
+import { dishDetailHref, marketReturnHref } from '../../utils/recipesMarketView';
 import { productsWord } from '../../utils/text';
 
 import { RecipeCategoryArt, type RecipeArtKind } from './RecipeCategoryArt';
@@ -32,7 +33,7 @@ export type DishCardModel = Pick<
  * Подпись поясняет, почему картинки нет, и озвучивается скринридером.
  */
 export default function DishCard({
-  dish, categoryName, art = 'main', returnCategory, selected = false, onToggle, selecting = false,
+  dish, categoryName, art = 'main', returnCategory, returnTo, selected = false, onToggle, selecting = false,
 }: {
   dish: DishCardModel;
   /** Подпись категории: имя выбранной плитки (плитка знает своё имя даже в fallback). */
@@ -41,6 +42,8 @@ export default function DishCard({
   art?: RecipeArtKind;
   /** Слаг категории для возврата из детали (?category=). */
   returnCategory?: string;
+  /** k1736 (S3): полный адрес витрины для возврата (режим + категория) — ?return=. */
+  returnTo?: string;
   /** Блюдо в корзине. */
   selected?: boolean;
   /** Переключить выбор (без колбэка кнопка не рендерится — старый вид макета списка). */
@@ -55,8 +58,8 @@ export default function DishCard({
   const meta = [category ? category.toLowerCase() : 'без категории', time, `${products} ${productsWord(products)}`]
     .filter(Boolean)
     .join(' · ');
-  const to = `/recipes?view=${encodeURIComponent(String(dish.id))}`
-    + (returnCategory ? `&category=${encodeURIComponent(returnCategory)}` : '');
+  // k1736 (S3): ?view= — id блюда (контракт k1691/k1693), «куда вернуться» — ?return=.
+  const to = dishDetailHref(String(dish.id), returnTo ?? (returnCategory ? marketReturnHref('tiles', returnCategory) : null));
   // k1693: ассет из БД приоритетнее ссылки-источника (ссылку видит только админ).
   const imageSrc = mediaUrl(dish.imageAssetId) ?? (dish.imageUrl?.trim() ? dish.imageUrl.trim() : null);
   const hasImage = Boolean(imageSrc) && !imageFailed;

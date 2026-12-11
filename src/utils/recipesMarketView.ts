@@ -77,6 +77,46 @@ export function categorySegmentHref(view: MarketView, slug?: string | null): str
 }
 
 /**
+ * k1736 (S3): ?view= — занятый параметр.
+ *
+ * `/recipes?view=<id>` — деталь блюда из меню похода и ссылки карточки
+ * (k1691 срез 5 / k1693, useRecipesPage «navigation-п.5»): страница резолвит id
+ * и вычищает параметр. С S3 тем же именем называется режим витрины
+ * (?view=tiles|rail|list). Пока их две на одном параметре, переход в блюдо из
+ * рейки стирал режим: возврат показывал плитки вместо рейки.
+ *
+ * Поэтому ссылка на деталь кладёт «куда вернуться» в ОТДЕЛЬНЫЙ параметр
+ * ?return=<адрес витрины>, а ?view= остаётся id блюда (его и ждёт хук).
+ */
+export const RETURN_PARAM = 'return';
+
+/**
+ * k1736 (S3): ?view= несёт две роли — режим витрины (tiles|rail|list) и id блюда
+ * для детали (k1691/k1693). Эта проверка отделяет первое от второго: только для
+ * режима useRecipesPage не ищет блюдо и не вычищает параметр.
+ */
+export function isMarketViewMode(raw: string | null | undefined): boolean {
+  return raw === 'tiles' || raw === 'rail' || raw === 'list';
+}
+
+/** Ссылка на деталь блюда: ?view=<id> (+ ?return=<адрес витрины, куда вернуться>). */
+export function dishDetailHref(dishId: string, returnTo?: string | null): string {
+  const base = '/recipes?view=' + encodeURIComponent(dishId);
+  return returnTo ? base + '&' + RETURN_PARAM + '=' + encodeURIComponent(returnTo) : base;
+}
+
+/** Адрес витрины для возврата: режим + категория (+ поиск и сортировка, если были). */
+export function marketReturnHref(
+  view: MarketView, slug?: string | null, query?: string, sort?: string,
+): string {
+  let href = '/recipes?view=' + view;
+  if (slug) href += '&category=' + encodeURIComponent(slug);
+  if (query) href += '&q=' + encodeURIComponent(query);
+  if (sort && sort !== 'default') href += '&sort=' + sort;
+  return href;
+}
+
+/**
  * Виден ли сегмент на экране. Корень в «плитках» и «списке» уже показывает все
  * категории плитками/сеткой — второй такой же навигации над ними не нужно
  * (правило владельца: только контролы макета и без дублей). В рейке категории

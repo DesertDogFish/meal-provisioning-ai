@@ -16,7 +16,7 @@ import { categorySlug } from './RecipeCategoryArt';
  */
 export default function RecipeCategoryScreen({
   category, slug, dishes, query, onQuery, sort, onSort, total, loading, error, onRetry, onBack,
-  isSelected, onToggle, selecting, view = 'tiles', categories = [], totalDishes = 0,
+  isSelected, onToggle, selecting, view = 'tiles', categories = [], totalDishes = 0, returnTo,
 }: {
   category: RecipeCategory | null;
   /** Слаг категории для data-testid (совпадает с плиткой, из которой пришли). */
@@ -47,6 +47,8 @@ export default function RecipeCategoryScreen({
   categories?: RecipeCategory[];
   /** Все блюда каталога — счётчик «Все» в рейке. */
   totalDishes?: number;
+  /** k1736 (S3): адрес витрины для возврата из детали блюда (?return=). */
+  returnTo?: string;
 }) {
   const name = category ? humanizeCategory(category.name) : 'Категория';
   const slugOf = category ? categorySlug(category) : slug;
@@ -130,6 +132,7 @@ export default function RecipeCategoryScreen({
               onRetry={onRetry}
               categoryName={category ? name : undefined}
               returnCategory={slugOf}
+              returnTo={returnTo}
               isSelected={isSelected}
               onToggle={onToggle}
               selecting={selecting}
@@ -144,6 +147,7 @@ export default function RecipeCategoryScreen({
           onRetry={onRetry}
           categoryName={category ? name : undefined}
           returnCategory={slugOf}
+          returnTo={returnTo}
           isSelected={isSelected}
           onToggle={onToggle}
           selecting={selecting}

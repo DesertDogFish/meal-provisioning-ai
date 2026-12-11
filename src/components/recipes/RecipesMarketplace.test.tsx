@@ -88,8 +88,11 @@ describe('RecipeCategoryScreen — шаг 5: сетка категории', () 
     expect(card.textContent).toContain('каши · 10 мин · 4 продукта');
     // k1691 срез 4: карточка — контейнер с двумя действиями, переход в деталь
     // ведёт ссылка «Подробнее» (а не корень карточки).
-    expect(screen.getByTestId('dish-card-name-r1').getAttribute('href')).toBe('/recipes?view=r1&category=kashi');
-    expect(card.querySelector('a.rm-dish-act')?.getAttribute('href')).toBe('/recipes?view=r1&category=kashi');
+    // k1736 (S3): ?view= остаётся id блюда, адрес возврата в витрину — ?return=.
+    expect(screen.getByTestId('dish-card-name-r1').getAttribute('href'))
+      .toBe('/recipes?view=r1&return=%2Frecipes%3Fview%3Dtiles%26category%3Dkashi');
+    expect(card.querySelector('a.rm-dish-act')?.getAttribute('href'))
+      .toBe('/recipes?view=r1&return=%2Frecipes%3Fview%3Dtiles%26category%3Dkashi');
     expect(screen.getAllByTestId(/^dish-card-r\d+$/)).toHaveLength(3);
     expect(screen.getByTestId('dish-grid')).toBeTruthy();
     expect(screen.getByTestId('recipe-category-screen-kashi')).toBeTruthy();

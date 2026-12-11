@@ -151,11 +151,15 @@ describe('витрина «Блюда»: режимы плитки / рейка 
   it('переживает переход в блюдо и возврат: режим в адресе, а не в памяти', async () => {
     renderPage('/recipes', ['/', '/recipes?view=rail&category=kashi']);
     await screen.findByTestId('market-category-rail');
-    // Переход в блюдо и «назад» — витрина монтируется заново; режим берётся из адреса.
+    // Деталь блюда — модалка ПОВЕРХ витрины (k1185: .modal-sheet + role=dialog),
+    // витрина под ней не размонтируется; ждём именно диалог, а не исчезновение рейки.
     fireEvent.click(screen.getByTestId('dish-card-name-r1'));
-    await waitFor(() => expect(screen.queryByTestId('market-category-rail')).toBeNull());
-    // Возврат — снова тот же адрес (категория и режим пережили переход).
-    fireEvent.click(screen.getByTestId('recipe-category-back'));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.getAttribute('aria-label')).toContain('Овсянка с сухофруктами');
+    // Возврат: адрес восстановлен из ?return= — режим «рейка» и категория на месте,
+    // а не умолчание «плитки» (раньше ?view= стиралось хуком как id блюда).
+    fireEvent.click(screen.getByLabelText('Закрыть'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await screen.findByTestId('market-category-rail');
     await waitFor(() => expect(screen.getByTestId('market-view-rail').getAttribute('aria-pressed')).toBe('true'));
     expect(screen.getByTestId('market-rail-kashi').getAttribute('aria-current')).toBe('true');

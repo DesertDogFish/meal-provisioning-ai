@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import RecipeToMenuSheet from '../components/recipes/RecipeToMenuSheet';
@@ -10,7 +10,7 @@ import MarketViewSwitch from '../components/recipes/MarketViewSwitch';
 import RecipesCategoriesLink from '../components/recipes/RecipesCategoriesLink';
 import { Button } from '../components/Button';
 import { useIsMobile } from '../components/FilterSheet';
-import { parseMarketView, viewPatch, type MarketView } from '../utils/recipesMarketView';
+import { RETURN_PARAM, parseMarketView, viewPatch, type MarketView } from '../utils/recipesMarketView';
 
 import RecipesMarketplaceView from './RecipesMarketplaceView';
 import { useRecipesPage } from './useRecipesPage';
@@ -62,6 +62,34 @@ export default function RecipesPage() {
   );
   const viewSwitch = <MarketViewSwitch view={view} onChange={onView} />;
   const mobileViewSwitch = <MarketViewSwitch view={view} onChange={onView} variant="mobile" />;
+
+  /**
+   * k1736 (S3): возврат в витрину из детали блюда.
+   *
+   * ?view= занят id блюда (k1691/k1693: useRecipesPage резолвит его и вычищает),
+   * поэтому режим и категория витрины едут в ?return=<адрес витрины>. Здесь адрес
+   * разбирается и раскладывается обратно в параметры витрины: «назад» из детали
+   * возвращает тот же режим и категорию, а не умолчание «плитки».
+   * Параметр режем один раз (replace), чтобы адрес не тащил его дальше.
+   */
+  useEffect(() => {
+    const back = searchParams.get(RETURN_PARAM);
+    if (!back) return;
+    const parsed = new URLSearchParams(back.split('?')[1] ?? '');
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      params.delete(RETURN_PARAM);
+      const nextView = parsed.get('view');
+      if (nextView === 'rail' || nextView === 'list') params.set('view', nextView);
+      else params.delete('view');
+      for (const key of ['category', 'q', 'sort'] as const) {
+        const value = parsed.get(key);
+        if (value) params.set(key, value);
+        else params.delete(key);
+      }
+      return params;
+    }, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   if (loading && vm.recipes.length === 0) {
     return (

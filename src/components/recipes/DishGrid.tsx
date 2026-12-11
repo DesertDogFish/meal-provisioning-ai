@@ -26,7 +26,7 @@ export function sortDishes<T extends DishCardModel>(dishes: T[], sort: DishGridS
  * Состояние всегда одно и всегда подписано: data-state + role=status|alert.
  */
 export default function DishGrid({
-  dishes, loading, error, onRetry, categoryName, returnCategory, art, skeletonCount = 6,
+  dishes, loading, error, onRetry, categoryName, returnCategory, returnTo, art, skeletonCount = 6,
   isSelected, onToggle, selecting,
 }: {
   dishes: DishCardModel[];
@@ -35,6 +35,8 @@ export default function DishGrid({
   onRetry?: () => void;
   categoryName?: string;
   returnCategory?: string;
+  /** k1736 (S3): адрес витрины для возврата — ?return= (режим + категория). */
+  returnTo?: string;
   /** Иллюстрация-заместитель карточек (общая на категорию). */
   art?: RecipeArtKind;
   skeletonCount?: number;
@@ -96,6 +98,7 @@ export default function DishGrid({
           dish={dish}
           categoryName={categoryName}
           returnCategory={returnCategory}
+          returnTo={returnTo}
           art={art}
           selected={isSelected ? isSelected(dish.id) : false}
           onToggle={onToggle}
