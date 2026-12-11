@@ -188,6 +188,7 @@
       "auth": true,
       "overlapMinArea": 4,
       "clicks": [
+        "[data-screen-state=\"empty\"]",
         "#journalToggle",
         ".sync-help summary"
       ],
