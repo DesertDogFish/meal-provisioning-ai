@@ -1,6 +1,6 @@
 # Задача: декомпозиция oversized-файлов (R8)
 
-Status: IN_PROGRESS
+Status: READY
 Created: 2026-12-08
 Closed:
 Источник: `tasks/audit-2026-12-quality-tests.md`, пункт 12; правило R8 (`skills/coding-rules.md`).

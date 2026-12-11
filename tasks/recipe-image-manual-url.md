@@ -1,6 +1,6 @@
 # Задача: картинка блюда в БД через ручной URL (только админ)
 
-Status: IN_PROGRESS
+Status: READY
 Created: 2026-12-09
 Closed:
 Связано: [recipe-image-sources.md](recipe-image-sources.md) — исследование и задел на

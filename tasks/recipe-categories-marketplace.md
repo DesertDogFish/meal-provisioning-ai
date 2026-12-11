@@ -1,6 +1,6 @@
 # Задача: каталог блюд как маркетплейс — категории, карточки, засылка в поход
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-09
 Closed:
 Связано: `provisions/design-lab/recipes-web.html`, `m-recipes.html` (текущий плоский список);

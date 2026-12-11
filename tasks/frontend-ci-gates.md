@@ -1,6 +1,6 @@
 # Задача: красные фронт-гейты CI (coverage, coverage-include, bundle)
 
-Status: READY
+Status: REVIEW
 Created: 2026-12-08
 Closed:
 Источник: `tasks/audit-round-2.md` (первый проход 08.12.2026), карточка k1017.
