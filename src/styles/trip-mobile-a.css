@@ -58,7 +58,7 @@
   cursor: pointer;
 }
 .stage-bar__btn:focus-visible { outline: 2px solid var(--amber-500); outline-offset: -2px; }
-.stage-bar__btn.active { color: var(--accent); }
+.stage-bar__btn.active { color: var(--accent-on-quiet); }
 /* k1704: состояния дока этапов — один владелец цвета. Раньше их было два:
    k1238 в trip-mobile-shell-base.css (.done) и .active в trip-mobile-menu.css;
    для «здесь и закрыт» побеждал тот, чей файл импортирован позже (index.css:66 → :68),
@@ -69,12 +69,14 @@
    текст (data-done), заливки и черты у дока нет. «Здесь и закрыт» = янтарная подложка +
    янтарный текст (stage-states.html, вариант C: активный всегда янтарь) + зелёная черта.
    Контраст в светлой теме 2.74 (amber-300 на accent-quiet) ниже AA 4.5 — найденное
-   вынесено отдельной задачей (см. tasks/stage-done-highlight.md). */
+   вынесено отдельной задачей (см. tasks/stage-done-highlight.md).
+   k1719: текст на подложке берёт --accent-on-quiet (тёмная 8.35 без изменений,
+   светлая --amber-700 = 5.36), оттенок янтаря сохранён. */
 body:has([data-trip-shell="mobile"]) .stage-bar .stage-bar__btn.done:not(.active) {
   color: var(--success) !important;
 }
 body:has([data-trip-shell="mobile"]) .stage-bar .stage-bar__btn.active.done {
-  color: var(--accent) !important;
+  color: var(--accent-on-quiet) !important;
 }
 /* k1690: «здесь и закрыт» — та же зелёная черта, что у веб-полосы (mock вариант C). */
 .stage-bar__btn.active.done::after {

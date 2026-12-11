@@ -158,7 +158,7 @@
     font: 600 13px/1 var(--font-body);
     color: var(--text-2);
   }
-  .stage-bar__btn.active { background: var(--accent-quiet); color: var(--accent); }
+  .stage-bar__btn.active { background: var(--accent-quiet); color: var(--accent-on-quiet); }
   .stage-bar__btn.done { color: var(--success); }
   .stage-bar__badge { display: none; }
 
@@ -630,14 +630,14 @@
 /* k1175-rewrite: stages/page-head из trip-web.html */
 .stages { display: flex; gap: 4px; padding: 4px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px; width: fit-content; margin: 20px 0 16px; flex-wrap: wrap; }
 .stages button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.stages button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); }
+.stages button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent-on-quiet); }
 /* k1690 (вариант C из trip-web.html, k1682): пройденные этапы — мягкая зелёная
    заливка 12 %; активный-пройденный остаётся янтарным + зелёная черта снизу
    (внутренние поля 12px, 6px от низа, 2px высотой). Геометрию кнопки заливка
    и ::after не двигают. */
 .stages button { position: relative; }
 .stages button.is-done { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
-.stages button.is-done[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); }
+.stages button.is-done[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent-on-quiet); }
 .stages button.is-done[aria-selected="true"]::after {
   content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 2px;
   border-radius: 2px; background: var(--success); opacity: .8;

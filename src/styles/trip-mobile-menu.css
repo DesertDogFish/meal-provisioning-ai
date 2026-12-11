@@ -298,7 +298,7 @@
     font-weight: 600 !important;
   }
   body:has([data-trip-shell="mobile"]) .stage-bar .stage-bar__btn.active {
-    color: var(--accent) !important;
+    color: var(--accent-on-quiet) !important;
     background: var(--accent-quiet) !important;
   }
 

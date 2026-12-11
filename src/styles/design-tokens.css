@@ -57,7 +57,16 @@
   --accent: var(--amber-300);
   --accent-strong: var(--amber-500);
   --accent-quiet: color-mix(in srgb, var(--amber-500) 15%, transparent);
+  /* k1719: текст поверх --accent-quiet. В тёмной теме это текущий янтарь (8.35),
+     в светлой — затемнённый --amber-700 (5.36; худшая поверхность bg-2 = 4.55). */
+  --accent-on-quiet: var(--amber-300);
   --warning: var(--amber-300);
   --warning-soft: color-mix(in srgb, var(--amber-500) 14%, transparent);
   --glass: color-mix(in srgb, var(--bg-1) 72%, transparent);
+}
+
+/* k1719: в светлой теме янтарь на --accent-quiet (2.74) не проходит AA 4.5;
+   затемнённый --amber-700 из design-pack/tokens.css даёт 5.36 (bg-2 = 4.55). */
+:root[data-theme="light"] {
+  --accent-on-quiet: var(--amber-700);
 }
