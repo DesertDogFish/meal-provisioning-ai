@@ -36,9 +36,13 @@ public record RecipeResponse(
     LocalDateTime createdAt,
     /** k694: ссылка-источник; заполняется ТОЛЬКО для ADMIN, остальным null. */
     String imageUrl,
-    /** ADR 17: id строки media_assets с байтами картинки (null — без картинки). */
+    /**
+     * ADR 17: id строки media_assets с байтами картинки (null — без картинки).
+     * k1735: отдаётся ВСЕМ (байты публичны по /api/v1/media/{id}); в отличие от
+     * {@link #imageUrl}, который видит только ADMIN.
+     */
     Long imageAssetId,
-    /** ADR 17: картинка загружена и доступна по /api/v1/media/{imageAssetId}. */
+    /** k1735: картинка загружена и доступна по /api/v1/media/{imageAssetId} — для всех ролей. */
     Boolean imageReady
 ) {
     public record RecipeIngredientResponse(

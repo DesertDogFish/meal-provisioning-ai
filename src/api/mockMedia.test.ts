@@ -77,4 +77,27 @@ describe('mock: байты картинки блюда (k1693, ADR 17)', () => {
     expect(cleared.imageUrl).toBeNull();
     expect(cleared.imageAssetId).toBeNull();
   });
+
+  /**
+   * k1735: контракт как у бэкенда — картинку блюда видят все, URL только админ.
+   * Каталог (`GET /recipes`) в mock, как и на сервере, роль не фильтрует по
+   * ассету: `imageAssetId`/`imageReady` есть у каждого блюда с картинкой.
+   */
+  it('каталог отдаёт imageAssetId/imageReady всем ролям (k1735)', () => {
+    const created = mockServer.handleRequest<{ id: string }>('POST', '/admin/recipes', {
+      name: 'Плов всем видно', mealType: 'LUNCH', baseServings: 1,
+      ingredients: [{ ingredientId: 'ing1', amount: 0.1 }],
+      imageUrl: 'https://cdn.example.com/pilaf.png',
+    });
+    // Не-админ мока: сид user id=2 / role=USER. Каталог mock без page — тот же массив.
+    localStorage.setItem('accessToken', 'mock-access-token-2');
+    const list = mockServer.handleRequest<Array<{ id: string; imageAssetId: number | null; imageReady: boolean }>>(
+      'GET', '/recipes', null,
+    );
+    const mine = list.find(r => r.id === created.id);
+    expect(mine).toBeDefined();
+    expect(mine?.imageAssetId).toBe(MOCK_MEDIA_ASSET.id);
+    expect(mine?.imageReady).toBe(true);
+    localStorage.clear();
+  });
 });

@@ -33,6 +33,17 @@ describe('DishCard — картинка из media_assets (k1693)', () => {
     expect(screen.getByTestId('dish-card-image-d1')).toHaveAttribute('data-source', 'url');
   });
 
+  /**
+   * k1735: ровно то, что бэкенд отдаёт не-админу — `imageAssetId` есть, `imageUrl`
+   * null (ссылка admin-only). Карточка всё равно рисует картинку из ассета.
+   */
+  it('ответ не-админа (URL null) — картинка всё равно показывается из ассета', () => {
+    render(<MemoryRouter><DishCard dish={dish({ imageAssetId: 11, imageUrl: null })} /></MemoryRouter>);
+    const img = screen.getByTestId('dish-card-image-d1');
+    expect(img).toHaveAttribute('src', '/api/v1/media/11');
+    expect(img).toHaveAttribute('data-source', 'asset');
+  });
+
   it('ассет не отдался (404) — иллюстрация макета и подпись «Фото недоступно»', () => {
     render(<MemoryRouter><DishCard dish={dish({ imageAssetId: 404 })} /></MemoryRouter>);
     fireEvent.error(screen.getByTestId('dish-card-image-d1'));

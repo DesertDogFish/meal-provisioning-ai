@@ -303,10 +303,11 @@ export function recipeToResponseImpl(r: Recipe): RecipeResponse {
       const categoryId = r.categoryId
         ?? mockRecipeCategories.find(c => c.name.toLowerCase() === String(categoryName ?? '').toLowerCase())?.id
         ?? null;
-      // k1693 (ADR 17): id/готовность ассета — как `imageAssetId`/`imageReady` бэкенда.
-      // Картинку mock-каталога видят все (байты по /media/{id}); ссылку imageUrl
-      // бэкенд отдаёт только админу, mock роль не проверяет — отдаёт только для
-      // непустого значения, чтобы форма не подставляла пустую ссылку.
+      // k1693 (ADR 17) + k1735: контракт ровно как у бэкенда — `imageAssetId` и
+      // `imageReady` получает ЛЮБОЙ пользователь (байты публичны по /media/{id},
+      // по ним карточка рисует картинку), а `imageUrl` — только ужесточённая для
+      // админа ссылка-источник; mock отдаёт её лишь когда она непустая, чтобы форма
+      // не подставляла пустую строку.
       const imageAssetId = String(r.imageUrl ?? '').trim() ? MOCK_MEDIA_ASSET.id : null;
       return {
         ...r,

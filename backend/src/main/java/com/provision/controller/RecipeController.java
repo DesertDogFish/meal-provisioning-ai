@@ -90,7 +90,11 @@ public class RecipeController {
         recipeService.deleteRecipe(id);
     }
 
-    /** ADR 17: imageUrl в ответе — только для ADMIN. */
+    /**
+     * ADR 17 + k1735: роль управляет ТОЛЬКО полем {@code imageUrl}.
+     * {@code imageAssetId}/{@code imageReady} сервис отдаёт всем ролям — по ним фронт
+     * рисует картинку с публичного {@code /api/v1/media/{id}}.
+     */
     private boolean isAdmin(User user) {
         return user != null && user.getRole() == UserRole.ADMIN;
     }

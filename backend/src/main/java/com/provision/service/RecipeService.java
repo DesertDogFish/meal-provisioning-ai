@@ -377,7 +377,8 @@ public class RecipeService {
                 recipe.getSourceName(),
                 ingredients,
                 recipe.getCreatedAt(),
-                // ADR 17: ссылку-источник видит только админ
+                // ADR 17: ссылку-источник видит только админ. k1735: id и готовность
+                // ассета ниже — для ВСЕХ ролей (байты публичны по /api/v1/media/{id}).
                 isAdmin ? recipe.getImageUrl() : null,
                 recipe.getImageAsset() == null ? null : recipe.getImageAsset().getId(),
                 recipe.getImageAsset() != null

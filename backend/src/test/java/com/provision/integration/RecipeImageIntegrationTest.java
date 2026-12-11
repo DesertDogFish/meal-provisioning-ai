@@ -172,6 +172,57 @@ class RecipeImageIntegrationTest {
     }
 
     @Test
+    @DisplayName("k1735: не-админ видит картинку (id/готовность), админ не теряет URL")
+    void nonAdminSeesImageEverywhere() throws Exception {
+        long id = json(create("RIimage Всем видно", URL, adminToken)).get("id").asLong();
+        long assetId = jdbc.queryForObject(
+                "SELECT image_asset_id FROM recipes WHERE id = ?", Long.class, id);
+
+        // GET /recipes/{id}: та же форма, что в списке.
+        MvcResult one = mockMvc.perform(get("/api/v1/recipes/" + id)
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk()).andReturn();
+        assertVisibleWithoutUrl(json(one), assetId);
+
+        // Постраничный каталог — отдельный маппинг контроллера, проверяем и его.
+        MvcResult page = mockMvc.perform(get("/api/v1/recipes")
+                        .param("page", "0")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode content = json(page).get("content");
+        JsonNode inPage = null;
+        for (JsonNode r : content) {
+            if (r.get("id").asLong() == id) inPage = r;
+        }
+        assertThat(inPage).isNotNull();
+        assertVisibleWithoutUrl(inPage, assetId);
+
+        // Байты по публичному адресу из ответа реально отдаются без токена.
+        mockMvc.perform(get("/api/v1/media/" + assetId))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"));
+
+        // Админ по тому же блюду: ассет тот же, ссылка на месте (гейт — только на URL).
+        JsonNode adminView = json(mockMvc.perform(get("/api/v1/recipes/" + id)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk()).andReturn());
+        assertAssetVisible(adminView, assetId);
+        assertThat(adminView.get("imageUrl").asText()).isEqualTo(URL);
+    }
+
+    /** k1735: ассет ужесточён для ВСЕХ ролей — id и готовность на месте. */
+    private void assertAssetVisible(JsonNode recipe, long assetId) {
+        assertThat(recipe.get("imageAssetId").asLong()).isEqualTo(assetId);
+        assertThat(recipe.get("imageReady").asBoolean()).isTrue();
+    }
+
+    /** k1735: не-админу — ассет виден, ссылка-источник скрыта (ADR 17). */
+    private void assertVisibleWithoutUrl(JsonNode recipe, long assetId) {
+        assertAssetVisible(recipe, assetId);
+        assertThat(recipe.get("imageUrl").isNull()).isTrue();
+    }
+
+    @Test
     @DisplayName("404: нет такого ассета")
     void missingMedia() throws Exception {
         mockMvc.perform(get("/api/v1/media/987654321")).andExpect(status().isNotFound());
