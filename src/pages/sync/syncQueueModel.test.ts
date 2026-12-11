@@ -15,6 +15,8 @@ const base = (over: Partial<SyncQueueItem>): SyncQueueItem => ({
   payload: {},
   timestamp: new Date(2026, 11, 10, 11, 40).getTime() * 1000,
   retries: 0,
+  deviceId: 'test-device',
+  updatedAt: new Date(2026, 11, 10, 11, 40).getTime(),
   ...over,
 });
 
