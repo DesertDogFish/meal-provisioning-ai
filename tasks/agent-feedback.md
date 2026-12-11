@@ -14,29 +14,29 @@ node scripts/feedback.mjs close --id <n> --status "применён|отклон
 |---|---|---:|---|---|
 | 1 | ops_edit_file на backend/** падает Access is denied - приходится обходить через edit | 2 | coder-recipe-cat (k1691), coder-recipe-send (k1691) | применён (обход: edit/write для backend; OPS-баг воспроизведён после ACL-починки) |
 | 2 | ops_grep без exclude dist/build/coverage дампит бандл в вывод | 1 | coder-recipe-send (k1691) | открыт |
-| 3 | polygon --reset не удаляет блюда - нужна чистка meals кроме эталонного | 1 | coder-recipe-send (k1691) | открыт |
+| 3 | polygon --reset не удаляет блюда - нужна чистка meals кроме эталонного | 1 | coder-recipe-send (k1691) | применён (проверено машиной 2026-12-11: scripts/polygon.mjs: polygon reset чистит meals) |
 | 4 | в брифе сразу писать, что BottomSheet уже даёт фокус, Esc и возврат фокуса | 1 | coder-recipe-send (k1691) | открыт |
 | 5 | контракт :batch тестировать до UI-среза, иначе UI защищается от дефекта бэкенда | 1 | coder-recipe-send (k1691) | открыт |
-| 6 | бриф устарел к запуску - вставлять снимок текущих чисел гейтов | 1 | coder-ci-gates (k1668) | открыт |
+| 6 | бриф устарел к запуску - вставлять снимок текущих чисел гейтов | 1 | coder-ci-gates (k1668) | применён (проверено машиной 2026-12-11: scripts/brief.mjs: бриф содержит снимок фактов на момент сборки) |
 | 7 | зафиксировать политику покрытия заранее: порог против «не трогать UI редизайна» | 1 | coder-ci-gates (k1668) | открыт |
 | 8 | петля coverage длинная - нужен быстрый замер только нужных файлов | 1 | coder-ci-gates (k1668) | открыт |
 | 9 | bundle-гейт считает sw.js и pwa-артефакты - чинить измерение, а не поднимать baseline | 1 | coder-ci-gates (k1668) | открыт |
 | 10 | тесты-заглушки дают ложное покрытие - проверять, что тест импортирует модуль | 1 | coder-ci-gates (k1668) | открыт |
-| 11 | общее дерево с параллельными агентами - worktree на агента или явный список параллельных правок | 1 | coder-ci-gates (k1668) | открыт |
+| 11 | общее дерево с параллельными агентами - worktree на агента или явный список параллельных правок | 1 | coder-ci-gates (k1668) | применён (проверено машиной 2026-12-11: scripts/worktree.mjs: есть scripts/worktree.mjs для изолированного кодера) |
 | 12 | мок-сид не умеет AUTO_LINKED - добавить в сид пару почти-дубль для живой проверки | 1 | coder-resolution-s1 (k1697) | открыт |
 | 13 | одно имя autoLinked с разным смыслом на фронте и бэкенде - переименовать до вкладок | 1 | coder-resolution-s1 (k1697) | открыт |
 | 14 | countResolution и autoLinkedItems не знают AUTO_LINKED - нужна одна таблица статус → вкладка | 1 | coder-resolution-s1 (k1697) | открыт |
 | 15 | контрактный тест парсит Java-исходники - сгенерировать JSON-схему DTO и сравнивать с ней | 1 | coder-resolution-s1 (k1697) | открыт |
-| 16 | typecheck краснеет из-за соседних агентов в общем дереве - изолированные worktree | 1 | coder-resolution-s1 (k1697) | открыт |
-| 17 | стенд не поднят, хотя бриф исходит из обратного - авто-проверка backend.mjs status в начале | 1 | coder-resolution-s1 (k1697) | открыт |
+| 16 | typecheck краснеет из-за соседних агентов в общем дереве - изолированные worktree | 1 | coder-resolution-s1 (k1697) | применён (проверено машиной 2026-12-11: scripts/worktree.mjs: есть scripts/worktree.mjs для изолированного кодера) |
+| 17 | стенд не поднят, хотя бриф исходит из обратного - авто-проверка backend.mjs status в начале | 1 | coder-resolution-s1 (k1697) | применён (проверено машиной 2026-12-11: scripts/brief.mjs: бриф несёт снимок фактов, включая состояние стенда) |
 | 18 | тест на персист интервала автосинка и починка: экран тестировали только на разметку | 1 | coder-settings-tests (k1700) | открыт |
 | 19 | один общий харнесс renderSettings с моками вместо копипаста vi.mock | 1 | coder-settings-tests (k1700) | открыт |
 | 20 | typecheck проверять по своему срезу - сейчас краснеет из-за чужих файлов | 1 | coder-settings-tests (k1700) | открыт |
-| 21 | стенд проверять/поднимать перед гейтами явно | 1 | coder-settings-tests (k1700) | открыт |
+| 21 | стенд проверять/поднимать перед гейтами явно | 1 | coder-settings-tests (k1700) | применён (проверено машиной 2026-12-11: scripts/brief.mjs: бриф несёт снимок фактов, включая состояние стенда) |
 | 22 | для каждого экрана фиксировать контракт 4 состояний для всех видов (веб и мобайл) | 1 | coder-settings-tests (k1700) | открыт |
 | 23 | фикс JPA-записи проверять SpringBootTest-интеграцией, а не моком репозитория - мок прятал [null,null] | 1 | coder-batch-fix (k1691) | открыт |
-| 24 | лог бэкенда пустой: backend.mjs up не пробрасывает stdout java-процесса - отладка 500 вслепую | 1 | coder-batch-fix (k1691) | открыт |
-| 25 | backend.mjs up внутри run-кода умирает вместе с job-сессией - нужен detached/unref или nohup | 1 | coder-batch-fix (k1691) | открыт |
+| 24 | лог бэкенда пустой: backend.mjs up не пробрасывает stdout java-процесса - отладка 500 вслепую | 1 | coder-batch-fix (k1691) | применён (проверено машиной 2026-12-11: scripts/backend.mjs: up пишет stdout в tmp/backend.log) |
+| 25 | backend.mjs up внутри run-кода умирает вместе с job-сессией - нужен detached/unref или nohup | 1 | coder-batch-fix (k1691) | применён (проверено машиной 2026-12-11: scripts/backend.mjs: up запускается detached + unref (переживает сессию)) |
 | 26 | mockError бросает bang-object вместо Error - detail теряется; мок должен бросать ApiClientError | 1 | coder-batch-fix (k1691) | открыт |
 | 27 | id вида m-Date.now в моке слипаются при батче - проверить все такие id в src/api | 1 | coder-batch-fix (k1691) | открыт |
 | 28 | полигон не чистил блюда с самого начала - инвариант etalonOk проверять тестом в CI | 1 | coder-batch-fix (k1691) | открыт |
@@ -46,7 +46,7 @@ node scripts/feedback.mjs close --id <n> --status "применён|отклон
 | 32 | новые тесты были зелёными при живых дефектах - сразу утверждения про persisted-состояние и disabled/aria-busy | 1 | coder-settings-fix (k1700) | открыт |
 | 33 | в бриф включать CSS-файлы, которые неизбежно меняются с a11y-разметкой | 1 | coder-settings-fix (k1700) | открыт |
 | 34 | стенд умирает молча: backend.mjs up не печатает первопричину, лог пустой и рвётся при рестарте | 1 | coder-dish-image (k1693) | открыт |
-| 35 | нужен backend.mjs doctor: порты, пароль, docker inspect Ports, предложение force-recreate с POSTGRES_PASSWORD | 1 | coder-dish-image (k1693) | открыт |
+| 35 | нужен backend.mjs doctor: порты, пароль, docker inspect Ports, предложение force-recreate с POSTGRES_PASSWORD | 1 | coder-dish-image (k1693) | применён (проверено машиной 2026-12-11: scripts/backend.mjs: добавлен backend.mjs doctor (порты, БД, .env, лог)) |
 | 36 | демо-креды не документированы: admin@provision.app/password123 из e2e не работает на сиде - писать dev-пароль в лог или ADMIN_PASSWORD в .env.example | 1 | coder-dish-image (k1693) | открыт |
 | 37 | dev-флаг allow-private-image-hosts для проверки ингеста картинок руками (сейчас локальные адреса отбиваются SSRF-фильтром) | 1 | coder-dish-image (k1693) | открыт |
 | 38 | в брифе несовместимые требования (поднять PostgreSQL / полигон) - лучше сразу давать готовую команду с временной БД | 1 | coder-dish-image (k1693) | открыт |
