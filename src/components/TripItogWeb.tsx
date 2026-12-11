@@ -114,8 +114,8 @@ export function TripItogWeb({ trip, view, boughtSet, onOpenComposition }: TripIt
                 return (
                   <div className="rowitem" key={r.id}>
                     <div><b>{r.name}</b><div className="panel-sub">{r.amount}</div></div>
-                    <span className="panel-sub" title={row.estimated ? 'Расчётная цена' : undefined}>
-                      {row.status ? `${row.status} · ` : ''}{row.price}
+                    <span className="panel-sub" title={row.estimateLabel ? 'Средняя цена продукта' : row.estimated ? 'Расчётная цена' : undefined}>
+                      {row.status ? `${row.status} · ` : ''}{row.price}{row.estimateLabel ? ` · ${row.estimateLabel}` : ''}
                     </span>
                   </div>
                 );

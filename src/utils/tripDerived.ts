@@ -62,6 +62,11 @@ export interface TripViewInput {
   /** k706: серверная оценка, если часть цен не введена (estimatedTotal). */
   shoppingEstimate?: { estimated: boolean; estimatedTotal: number };
   /**
+   * k1680: средняя цена продукта за единицу из `/summary/shopping`
+   * (`items[].avgUnitPrice`) — третий приоритет оценки: чек > каталог > средняя.
+   */
+  avgUnitPrices?: Record<string, number>;
+  /**
    * k1681: ручные правки количества («нужно») — `{ingredientId: amount}` в
    * единицах продукта. Применяются ПОВЕРХ derived-расчёта до чеклиста/чеков/итога,
    * поэтому ②③④⑤ видят одно и то же число (одна точка правды).
@@ -89,6 +94,28 @@ function productOfRow(ri: Recipe['ingredients'][number]): RecipeIngredientProduc
   return product?.id != null ? product : null;
 }
 
+/** Источник расчётной цены позиции (k1680): каталог или средняя цена продукта. */
+export type EstimateSource = 'catalog' | 'average';
+
+/**
+ * k1680: ЕДИНСТВЕННОЕ место приоритета оценки цены позиции:
+ * введённый чек > каталожная цена > средняя цена продукта.
+ * Суммы не пересчитываются: возвращается цена, которую уже использует расчёт.
+ */
+function estimateOf(
+  ingredientId: string,
+  totalAmount: number,
+  catalogCost: number | undefined,
+  actualUnit: number | undefined,
+  avgUnitPrices?: Record<string, number>,
+): { cost: number | undefined; source?: EstimateSource } {
+  if (actualUnit != null) return { cost: catalogCost };
+  if (catalogCost != null) return { cost: catalogCost, source: 'catalog' };
+  const average = avgUnitPrices?.[ingredientId];
+  if (average == null || average <= 0) return { cost: undefined };
+  return { cost: average * totalAmount, source: 'average' };
+}
+
 /**
  * Полный набор view-моделей страницы похода. Компоненты вкладок получают
  * отсюда готовые данные (props-driven, без дублирования state — критерий
@@ -99,6 +126,7 @@ export function deriveTripView(input: TripViewInput) {
     trip, recipes, tripRecipes, recipesMap, tripEdits, prices, manualItems,
     products, draftOverrides, shoppingExcluded, checklistBought, sortSpec,
     shoppingEstimate, amountOverrides, checksGrandTotal: checksGrandOverride,
+    avgUnitPrices,
   } = input;
 
   /**
@@ -149,7 +177,6 @@ export function deriveTripView(input: TripViewInput) {
 
   const shoppingList = amountAppliedList.map((item, idx) => {
     void idx;
-    const cost = item.estimatedCost ?? 0;
     // Fix-8 (п.6): факт чека не сбрасывается при изменении потребности —
     // цена за единицу применяется к текущему количеству (сумма пересчитывается)
     const draft = draftOverrides[String(item.ingredientId)];
@@ -158,10 +185,15 @@ export function deriveTripView(input: TripViewInput) {
     // 427 832,87 ₽»). Такие значения игнорируем и показываем плановую цену.
     const MAX_UNIT_PRICE = 100_000;
     const actualUnit = draft?.price != null && draft.price <= MAX_UNIT_PRICE ? draft.price : undefined;
+    // k1680: приоритет оценки (чек > каталог > средняя) решает одна функция;
+    // каталожная цена средней не перезаписывается.
+    const catalogCost = item.estimatedCost ?? undefined;
+    const estimate = estimateOf(String(item.ingredientId), item.totalAmount, catalogCost, actualUnit, avgUnitPrices);
+    const cost = estimate.cost ?? 0;
     return {
       ...item,
       excluded: false, // перекрывается ниже visibleShopping (shoppingExcluded)
-      plannedUnitPrice: cost > 0 && item.totalAmount > 0 ? cost / item.totalAmount : undefined,
+      plannedUnitPrice: catalogCost != null && catalogCost > 0 && item.totalAmount > 0 ? catalogCost / item.totalAmount : undefined,
       actualUnitPrice: actualUnit,
       // BL-10 (01.11.2026): единица цены видна вью-модели — «₽/кг», «₽/шт».
       // Без неё `actualUnitPrice` из `trip_price_overrides` читался как сумма
@@ -170,6 +202,8 @@ export function deriveTripView(input: TripViewInput) {
       // Fix-7 (п.28): введённая в чеке цена делает позицию «с ценой» — даже если
       // в справочнике цены нет («нет цены» при уже введённом чеке больше не пишем)
       hasPrice: item.hasPrice || actualUnit != null,
+      estimatedCost: estimate.cost,
+      estimateSource: estimate.source,
       // Цена факта хранится за КГ/Л, а количество может быть в Г/МЛ —
           // без приведения к базовой единице получалось «Горчица 427 832,87 ₽».
           effectiveCost: actualUnit != null ? actualUnit * item.totalAmount : cost,
@@ -218,15 +252,19 @@ export function deriveTripView(input: TripViewInput) {
       const baseAmt = baseAmountById.get(key) ?? item.totalAmount;
       const ratio = ov != null && Number.isFinite(ov) && ov >= 0 && baseAmt > 0 ? ov / baseAmt : 1;
       const amount = item.totalAmount * ratio;
-      const cost = (item.estimatedCost ?? 0) * ratio;
+      // k1680: та же приоритетная оценка, что в закупке на поход, но для дня.
+      const catalogCost = item.estimatedCost != null ? item.estimatedCost * ratio : undefined;
       // Fix-8 (п.6): факт-цена применяется к текущему количеству дня
       const draftDay = draftOverrides[key];
       const MAX_UNIT_PRICE_DAY = 100_000;
     const actualUnit = draftDay?.price != null && draftDay.price <= MAX_UNIT_PRICE_DAY ? draftDay.price : undefined;
+      const estimate = estimateOf(key, amount, catalogCost, actualUnit, avgUnitPrices);
+      const cost = estimate.cost ?? 0;
       return {
         ...item,
         totalAmount: amount,
-        estimatedCost: cost,
+        estimatedCost: estimate.cost,
+        estimateSource: estimate.source,
         // Fix-2 (п.5): исключение дня — составной ключ, глобальное — по id
         excluded: isRowExcluded(shoppingExcluded, day.dayDate, item.ingredientId),
         // UX-осмотр 31.10 (п.10): факт-цена дня видна view-модели («честный
@@ -240,9 +278,11 @@ export function deriveTripView(input: TripViewInput) {
       };
     });
     const dayCost = items.filter(i => !i.excluded).reduce((a, i) => a + (i.effectiveCost || 0), 0);
+    // k1680: «есть без цены» — после подстановки средней позиция уже оценена.
+    const hasMissingPrices = items.some(i => i.estimatedCost == null);
     // U27: «Закупка по дням» — по алфавиту, чтобы можно было найти позиции
     const sorted = [...items].sort((a, b) => compareRu(a.ingredientName, b.ingredientName));
-    return { ...day, items: sorted, dayCost };
+    return { ...day, items: sorted, dayCost, hasMissingPrices };
   });
 
   // U33: «на человека» — по реальному количеству людей (среднее по дням с учётом

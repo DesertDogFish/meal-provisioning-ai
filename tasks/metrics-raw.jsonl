@@ -204,3 +204,5 @@
 {"kind":"start","ts":"2026-12-11T07:32:44.815Z","card":"k1705","role":"coder","agent":"coder-kpi","note":"минимальный бриф, KPI-панель"}
 {"kind":"finish","ts":"2026-12-11T07:39:38.098Z","card":"k1705","role":"coder","agent":"coder-kpi","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
 {"kind":"start","ts":"2026-12-11T07:41:01.320Z","card":"k1673","role":"coder","agent":"coder-sticky","note":"вердикт по липкой шапке"}
+{"kind":"finish","ts":"2026-12-11T08:17:54.603Z","card":"k1673","role":"coder","agent":"coder-sticky","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
+{"kind":"start","ts":"2026-12-11T08:23:51.743Z","card":"k1680","role":"coder","agent":"coder-money2","note":"минимальный бриф, цены закупки"}

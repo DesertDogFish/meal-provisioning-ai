@@ -188,6 +188,8 @@ export interface ItogShopRow {
   price: number;
   /** k1720: плановая (каталожная) стоимость позиции; null — цены нет вовсе */
   estimatedPrice: number | null;
+  /** k1680: откуда расчётная цена — каталог или средняя продукта (null — введена вручную) */
+  estimateSource?: 'catalog' | 'average' | null;
   /** отметка «куплено» из магазина — отдельно от цены (не выводится из неё) */
   bought: boolean;
 }
@@ -206,6 +208,7 @@ export function itogShopRows(view: TripView, boughtSet: ReadonlySet<string>): It
     amount: formatAmount(i.totalAmount, i.unit),
     price: enteredCheckTotal(i.actualUnitPrice ?? null, i.totalAmount) ?? 0,
     estimatedPrice: i.estimatedCost != null && i.estimatedCost > 0 ? i.estimatedCost : null,
+    estimateSource: i.estimateSource ?? null,
     bought: boughtSet.has(checklistRowKey({ ingredientId: i.ingredientId, needed: i.totalAmount })),
   }));
 }
@@ -218,6 +221,8 @@ export interface ItogShopRowView {
   status?: string;
   /** Цена расчётная (пользователь её не вводил) — для подсказки/title. */
   estimated: boolean;
+  /** k1680: явная пометка источника, когда цена взята из средней по продукту. */
+  estimateLabel?: string;
 }
 
 /**
@@ -228,12 +233,15 @@ export interface ItogShopRowView {
  * - цены нет вовсе → «—», статус отметки отдельно (куплено ≠ «нет цены»).
  */
 export function itogShopRowView(
-  row: Pick<ItogShopRow, 'price' | 'estimatedPrice' | 'bought'>,
+  row: Pick<ItogShopRow, 'price' | 'estimatedPrice' | 'bought' | 'estimateSource'>,
 ): ItogShopRowView {
   if (row.price > 0) return { price: formatRub(row.price), estimated: false };
   const status = row.bought ? 'куплено' : 'не куплено';
   if (row.estimatedPrice != null) {
-    return { price: money(row.estimatedPrice, true), status, estimated: true };
+    const price = money(row.estimatedPrice, true);
+    return row.estimateSource === 'average'
+      ? { price, status, estimated: true, estimateLabel: 'средняя' }
+      : { price, status, estimated: true };
   }
   return { price: '—', status, estimated: false };
 }

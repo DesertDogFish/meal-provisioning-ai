@@ -99,8 +99,8 @@ export function ItogShop({ model, rows }: { model: ItogModel; rows: ItogShopRow[
         return (
           <div className="ready-row" key={r.id}>
             <span>{r.name}<br /><span className="ready-sub">{r.amount}</span></span>
-            <span className="ready-sub" title={row.estimated ? 'Расчётная цена' : undefined}>
-              {row.status ? `${row.status} · ` : ''}{row.price}
+            <span className="ready-sub" title={row.estimateLabel ? 'Средняя цена продукта' : row.estimated ? 'Расчётная цена' : undefined}>
+              {row.status ? `${row.status} · ` : ''}{row.price}{row.estimateLabel ? ` · ${row.estimateLabel}` : ''}
             </span>
           </div>
         );

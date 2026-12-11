@@ -51,6 +51,8 @@ export interface TripBundle {
   fromCache?: boolean;
   /** k706: серверная оценка итога, если часть цен не введена. */
   shoppingEstimate?: { estimated: boolean; estimatedTotal: number };
+  /** k1680: средняя цена продукта за единицу (`items[].avgUnitPrice` из summary). */
+  avgUnitPrices?: Record<string, number>;
 }
 
 export interface LoadTripOptions {
@@ -107,8 +109,13 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
       TRIP_LOAD_TIMEOUT_MS,
     ).then(v => v ?? [] as Array<{ ingredientId: string; actualPrice: number }>),
     // k706: estimated/estimatedTotal — только для «≈», точные суммы не меняются.
+    // k1680: items[].avgUnitPrice — средняя цена продукта для позиций без цены.
     withSoftTimeout(
-      api.get<{ estimated?: boolean; estimatedTotal?: number }>(`/trips/${tripId}/summary/shopping`),
+      api.get<{
+        estimated?: boolean;
+        estimatedTotal?: number;
+        items?: Array<{ ingredientId?: string | number; avgUnitPrice?: number | null }>;
+      }>(`/trips/${tripId}/summary/shopping`),
       TRIP_LOAD_TIMEOUT_MS,
     ).then(v => v ?? null),
     // k1681: правки количества — best effort, без них экран работает по расчёту.
@@ -164,7 +171,13 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
   const shoppingEstimate = shoppingSummary && shoppingSummary.estimated === true
     ? { estimated: true, estimatedTotal: Number(shoppingSummary.estimatedTotal ?? 0) }
     : undefined;
-  const bundle: TripBundle = { trip, recipes, tripRecipes, prices, tripEdits, manualItems, products, serverOverrides, amountOverrides, shoppingEstimate };
+  // k1680: средняя цена продукта по позициям — третий приоритет оценки (чек > каталог > средняя).
+  const avgUnitPrices: Record<string, number> = Object.fromEntries(
+    (shoppingSummary?.items ?? [])
+      .filter(i => i.ingredientId != null && i.avgUnitPrice != null && Number(i.avgUnitPrice) > 0)
+      .map(i => [String(i.ingredientId), Number(i.avgUnitPrice)]),
+  );
+  const bundle: TripBundle = { trip, recipes, tripRecipes, prices, tripEdits, manualItems, products, serverOverrides, amountOverrides, shoppingEstimate, avgUnitPrices };
   // k332: последний успешный бандл — фолбэк для офлайна (никогда не бросает).
   cacheTripDetail(String(tripId), bundle);
   return bundle;
@@ -219,6 +232,7 @@ export async function bundleToViewInput(
     checklistBought: loadBought(key),
     sortSpec: { field: 'ingredientName', dir: 'asc' },
     shoppingEstimate: b.shoppingEstimate,
+    avgUnitPrices: b.avgUnitPrices,
     amountOverrides: amounts.values,
     checksGrandTotal: grand.pending ? grand.value : undefined,
   };

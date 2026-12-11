@@ -273,6 +273,8 @@ export function useTripDetail() {
   const [serverOverrides, setServerOverrides] = useState<Record<string, ActualPriceDraft>>({});
   /** k706: серверная оценка итога (если часть цен не введена). */
   const [shoppingEstimate, setShoppingEstimate] = useState<{ estimated: boolean; estimatedTotal: number } | undefined>();
+  /** k1680: средняя цена продукта по позициям summary (третий приоритет оценки). */
+  const [avgUnitPrices, setAvgUnitPrices] = useState<Record<string, number> | undefined>();
   /** k1681: правки количества (сервер + ещё не досланные локальные). */
   const [amountOverrides, setAmountOverrides] = useState<Record<string, number>>({});
   /** k1679/offline: локальная (ещё не подтверждённая) общая сумма чека. */
@@ -407,6 +409,7 @@ export function useTripDetail() {
       setProducts(b.products);
       setServerOverrides(b.serverOverrides);
       setShoppingEstimate(b.shoppingEstimate);
+      setAvgUnitPrices(b.avgUnitPrices);
       // k1681/offline-trip-edits: правки количества и общая сумма чека — с
       // учётом ещё не досланных локальных изменений (очередь).
       const amounts = await hydrateAmountOverrides(String(id), b.amountOverrides ?? {});
@@ -819,6 +822,7 @@ export function useTripDetail() {
         trip, recipes, tripRecipes, recipesMap, tripEdits, prices, manualItems,
         products, draftOverrides: effectiveOverrides, shoppingExcluded, checklistBought, sortSpec,
         shoppingEstimate,
+        avgUnitPrices,
         amountOverrides,
         checksGrandTotal: grandLocal.pending ? grandLocal.value : undefined,
       })

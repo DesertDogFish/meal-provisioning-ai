@@ -20,6 +20,15 @@ vi.mock('../api/client', () => ({
         { ingredientId: 'i1', actualPrice: 90 },
         { ingredientId: 'i2', actualPrice: 55 },
       ];
+      // k1680: средняя цена продукта приходит в items[].avgUnitPrice (нулевые/null не берём)
+      if (url === '/trips/t1/summary/shopping') return {
+        estimated: true, estimatedTotal: 130,
+        items: [
+          { ingredientId: 'i2', avgUnitPrice: 30 },
+          { ingredientId: 'i3', avgUnitPrice: null },
+          { ingredientId: 'i4', avgUnitPrice: 0 },
+        ],
+      };
       throw new Error(`unexpected url ${url}`);
     }),
   },
@@ -80,6 +89,8 @@ describe('loadTripBundle', () => {
     });
     expect(b.products).toHaveLength(1);
     expect(b.products[0]).toMatchObject({ id: 'i1', category: 'Крупы', packSize: 0.9 });
+    // k1680: в бандл попадает только положительная средняя
+    expect(b.avgUnitPrices).toEqual({ i2: 30 });
 
     const b2 = await loadTripBundle('t1');
     // without withProducts справочник не запрашивается, но фолбэк из рецептов работает
@@ -120,6 +131,8 @@ describe('bundleToViewInput', () => {
     });
     expect([...input.checklistBought]).toEqual(['i1@1000']);
     expect(input.recipesMap.get('r1')).toBe(recipesFixture[0]);
+    // k1680: средняя продукта доходит до deriveTripView
+    expect(input.avgUnitPrices).toEqual({ i2: 30 });
   });
 });
 

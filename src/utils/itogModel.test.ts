@@ -231,3 +231,49 @@ describe('k1679: общая сумма чека главнее построчн�
     expect(itogTotalsFromItems(view.includedShoppingFinal, null).total).toBe(350);
   });
 });
+
+/**
+ * k1680: средняя цена продукта (из `/summary/shopping`, `items[].avgUnitPrice`) —
+ * ТОЛЬКО третий приоритет: введённый чек > каталожная оценка > средняя.
+ * Приоритет решается в одном месте (`tripDerived`), `itogModel` только подписывает.
+ */
+describe('k1680: приоритет цены — чек > каталог > средняя', () => {
+  const rowsByName = (view: ReturnType<typeof deriveTripView>) =>
+    Object.fromEntries(itogShopRows(view, new Set()).map(r => [r.name, r]));
+
+  it('средняя подставляется, когда нет ни чека, ни каталожной цены, и помечена «средняя»', () => {
+    // у Тушёнки цены в справочнике нет; средняя по введённым чекам — 50 ₽/шт × 2 шт
+    const view = deriveTripView(viewInput({ prices: [prices[0]], avgUnitPrices: { i2: 50 } }));
+    const row = rowsByName(view)['Тушёнка'];
+    expect(row.estimatedPrice).toBe(100);
+    expect(row.estimateSource).toBe('average');
+    expect(itogShopRowView(row)).toMatchObject({ price: money(100, true), estimateLabel: 'средняя' });
+    // без средней та же позиция давала 0 ₽ (план 100), со средней план 200
+    expect(itogTotals(deriveTripView(viewInput({ prices: [prices[0]] }))).total).toBe(100);
+    expect(itogTotals(view).total).toBe(200);
+    expect(view.shoppingTotalFinal).toBe(200);
+  });
+
+  it('каталожная цена главнее средней и не перезаписывается', () => {
+    const view = deriveTripView(viewInput({ avgUnitPrices: { i2: 999 } }));
+    const row = rowsByName(view)['Тушёнка'];
+    expect(row.estimatedPrice).toBe(100); // 2 шт × 50 ₽ из каталога
+    expect(row.estimateSource).toBe('catalog');
+    expect(itogShopRowView(row).estimateLabel).toBeUndefined();
+    expect(itogTotals(view).total).toBe(200);
+  });
+
+  it('введённый чек главнее и каталога, и средней: без «≈» и без пометки', () => {
+    const view = deriveTripView(viewInput({
+      prices: [prices[0]],
+      avgUnitPrices: { i2: 50 },
+      draftOverrides: { i2: { price: 25, total: 50 } },
+    }));
+    const row = rowsByName(view)['Тушёнка'];
+    expect(row.price).toBe(50);
+    expect(row.estimateSource).toBeNull();
+    expect(itogShopRowView(row)).toEqual({ price: formatRub(50), estimated: false });
+    // сумма — только введённый чек, средняя к нему не прибавляется
+    expect(itogTotals(view).total).toBe(50);
+  });
+});
