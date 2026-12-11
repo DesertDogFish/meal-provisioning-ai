@@ -113,6 +113,9 @@ export const manualItems: Record<string, MockManualItem[]> = {};
 
 let manualSeq = 1;
 
+/** Счётчик id блюд дня (k1691): пачка создаёт N блюд в одну миллисекунду. */
+let mealSeq = 0;
+
 /** Все пер-походные правки состава (замещения + удаления) одним списком. */
 export function allTripEdits(tripId: string): MockSubstitution[] {
   return [...(substitutions[tripId] || []), ...(removedItems[tripId] || [])];
@@ -335,6 +338,19 @@ export function nextRemovedSeq(): number {
 export function nextManualSeq(): number {
   manualSeq += 1;
   return manualSeq;
+}
+
+/**
+ * k1691 (хвост среза 4): id нового блюда дня.
+ *
+ * Раньше блюдо получало `m-${Date.now()}` — два блюда, созданные в одну
+ * миллисекунду (пачка `meals:batch` — ровно этот случай), сливались в один id.
+ * Счётчик уникален в пределах сессии и монотонно растёт, а момент времени в
+ * суффиксе сохраняет прежний вид id (`m-<ts>-<n>`).
+ */
+export function nextMealId(): string {
+  mealSeq += 1;
+  return `m-${Date.now()}-${mealSeq}`;
 }
 
 /** Счётчики id правок состава (k1645: персистятся вместе с самими правками). */

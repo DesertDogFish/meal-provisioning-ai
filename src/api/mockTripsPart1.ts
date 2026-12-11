@@ -1,7 +1,7 @@
 import type { Recipe, Trip, TripDay, TripMeal } from '../types';
 
 import { isoDay } from './mockTripsShared';
-import { nextManualSeq, products, recipes, manualItems, r3, r2, findOwnTrip, ownTripOr404, takeConcurrentConflict } from './mockState';
+import { nextManualSeq, nextMealId, products, recipes, manualItems, r3, r2, findOwnTrip, ownTripOr404, takeConcurrentConflict } from './mockState';
 import { tripPricesFor, tripsWithProgress } from './mockTripProgress'; // cleanup-п.8
 import type { TripPriceRow, TripWithProgress } from './mockTripProgress';
 import type { MockManualItem } from './mockState';
@@ -10,9 +10,14 @@ import type { RecipeResponse } from './mockCatalog';
 import type { CompositionResponse, CompositionSubstitutionDto } from './mockComposition';
 import type { TripsServer } from './mockTrips';
 
+/** Лимит пачки блюд — паритет с `TripService.MAX_MEALS_PER_BATCH` и dto `@Size(max=20)` (ADR 19). */
+export const MEALS_BATCH_LIMIT = 20;
+
 /** Тело запросов походов: мок принимает его на границе и читает только свои поля. */
 interface TripsRequestBody {
   recipeId?: string;
+  /** k1691: `meals:batch` — 1..20 id рецептов (ADR 19), порядок = порядок блюд в ответе. */
+  recipeIds?: Array<string | number>;
   mealType?: TripMeal['mealType'];
   peopleOverride?: number | null;
   sortOrder?: number;
@@ -104,9 +109,19 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
 
   // CONTRACT-P1 (E2E): POST/DELETE /trips/:id/days/:dayId/meals — раньше роута не
   // было, TripDetailPage ловил 405 и добавленный приём пищи не появлялся в списке.
-  if (parts.length === 5 && parts[2] === 'days' && parts[4] === 'meals') {
+  //
+  // k1691 (хвост среза 4, 11.12.2026): тот же блок держит и пакетную засылку
+  // `POST .../meals:batch` (ADR 19): пачка — это N блюд одним проходом, поэтому
+  // отдельной ветки логики нет, как нет её и на бэкенде (addMeal = addMealsBatch(1)).
+  // Длина 5 — иначе `DELETE .../meals/:mealId` (длина 6) перехватывался бы здесь
+  // и все удаления отвечали бы 404 «Route not implemented».
+  const isBatchRoute = parts.length === 5 && parts[4] === 'meals:batch';
+  const isSingleMealRoute = parts.length === 5 && parts[4] === 'meals';
+  const isDeleteMealRoute = parts.length === 6 && parts[4] === 'meals' && method === 'DELETE';
+  if (isSingleMealRoute || isBatchRoute || isDeleteMealRoute) {
     const tripId = parts[1];
     const dayId = parts[3];
+    const batch = isBatchRoute;
     const trip = findOwnTrip(tripId);
     if (!trip) {
       throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` };
@@ -116,6 +131,58 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
       throw { status: 404, message: 'Not found', detail: `Trip day ${dayId} not found` };
     }
     if (!day.meals) day.meals = [];
+
+    if (batch && method === 'POST') {
+      // Контракт ADR 19: 1..20 id, уникальность внутри пачки, всё или ничего.
+      // Проверки — ДО первой записи: частичного успеха нет (как @Transactional на сервере).
+      if (!body?.mealType) {
+        throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'mealType is required' });
+      }
+      const requested = body.recipeIds;
+      if (!Array.isArray(requested) || requested.length === 0) {
+        throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'recipeIds must not be empty' });
+      }
+      if (requested.length > MEALS_BATCH_LIMIT) {
+        throw mockError({
+          status: 400,
+          title: 'Bad request',
+          message: 'Bad request',
+          detail: `cannot add more than ${MEALS_BATCH_LIMIT} meals at once`,
+        });
+      }
+      if (new Set(requested.map(String)).size !== requested.length) {
+        throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'Duplicate recipe in batch' });
+      }
+      // V20: приём ссылается на trip-scoped копию блюда; рецепт чужого похода
+      // для этого похода не существует (на сервере — 404 «Recipe not found»).
+      const snaps: Recipe[] = [];
+      for (const rawId of requested) {
+        const id = String(rawId);
+        const globalRecipe = recipes.find(r => r.id === id && !r.tripId);
+        const snap = globalRecipe
+          ? srv.snapRecipeForTrip(tripId, globalRecipe)
+          : recipes.find(r => r.id === id && (!r.tripId || String(r.tripId) === tripId));
+        if (!snap) {
+          throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Recipe ${id} not found` });
+        }
+        snaps.push(snap);
+      }
+      // sortOrder последовательно от максимума дня — как TripService.addMealsBatch.
+      let nextSortOrder = day.meals.reduce((max, m) => Math.max(max, Number(m.sortOrder ?? 0)), -1) + 1;
+      const created: TripMeal[] = snaps.map(snap => ({
+        id: nextMealId(),
+        tripDayId: dayId,
+        mealType: body.mealType as TripMeal['mealType'],
+        recipeId: snap.id,
+        peopleOverride: body.peopleOverride ?? undefined,
+        sortOrder: nextSortOrder++,
+      }));
+      day.meals.push(...created);
+      // B2 / k1681: мутация состава меню снимает утверждения меню и закупки.
+      trip.menuApproved = false;
+      trip.shoppingApproved = false;
+      return created; // ответ — список в порядке recipeIds, у каждого блюда свой id
+    }
 
     if (method === 'POST') {
       if (!body?.recipeId) {
@@ -128,7 +195,7 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
         throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Recipe ${body.recipeId} not found` });
       }
       const meal: TripMeal = {
-        id: `m-${Date.now()}`,
+        id: nextMealId(),
         tripDayId: dayId,
         mealType: body.mealType ?? 'LUNCH',
         recipeId: snap.id,
@@ -142,9 +209,24 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
     trip.shoppingApproved = false;
       return meal; // mock трактует отсутствие status как успешный ответ (200)
     }
+    // DELETE /trips/:id/days/:dayId/meals/:mealId (было отдельной веткой ниже —
+    // блок дня её перехватывал; порядок правок задачи не меняет).
+    if (isDeleteMealRoute) {
+      const idx = (day.meals || []).findIndex(m => String(m.id) === String(parts[5]));
+      if (idx === -1) {
+        throw { status: 404, message: 'Not found', detail: `Meal ${parts[5]} not found` };
+      }
+      day.meals.splice(idx, 1);
+      // B2 / k1681: мутация состава меню снимает утверждения меню и закупки.
+      trip.menuApproved = false;
+      trip.shoppingApproved = false;
+      return null;
+    }
     if (method === 'GET') {
       return day.meals;
     }
+    // Бэкенд: POST — единственный метод у :batch (GET/PUT/DELETE дают 405).
+    throw mockError({ status: 405, title: 'Method not allowed', message: 'Method not allowed', detail: `${method} ${path} not supported` });
   }
 
   // PATCH /trips/:id/meals/:mealId — правка per-meal атрибутов (peopleOverride и т.п.);
@@ -210,25 +292,6 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
     };
   }
 
-  // DELETE /trips/:id/days/:dayId/meals/:mealId
-  if (parts.length === 6 && parts[2] === 'days' && parts[4] === 'meals' && method === 'DELETE') {
-    const trip = findOwnTrip(parts[1]);
-    const day = trip?.days?.find(d => d.id === parts[3]);
-    if (!trip || !day) {
-      throw { status: 404, message: 'Not found', detail: `Trip day ${parts[3]} not found` };
-    }
-    const idx = (day.meals || []).findIndex(m => m.id === parts[5]);
-    if (idx === -1) {
-      throw { status: 404, message: 'Not found', detail: `Meal ${parts[5]} not found` };
-    }
-    day.meals!.splice(idx, 1);
-    // B2: мутация состава меню снимает утверждение меню.
-    trip.menuApproved = false;
-    // k1681: изменение состава/меню снимает и утверждение закупки
-    trip.shoppingApproved = false;
-    return null;
-  }
-  
   // GET /trips — cleanup-п.8 (вариант A): список СРАЗУ с прогрессом карточек
   // (паритет backend TripService.getUserTrips → TripProgressService).
   // KB-34: только походы текущей сессии — как findByUserId на бэкенде.

@@ -36,6 +36,41 @@ async function token() {
   return j.accessToken || j.token;
 }
 
+/** Эталонный набор блюд полигона: день 112 → одно блюдо «Trail mix «Энергия»» (id 97). */
+const ETALON_MEALS = new Map([[process.env.POLYGON_DAY || '112', [process.env.POLYGON_MEAL || '97']]]);
+
+/** День с блюдами — из GET /trips/{id}: meals лежат внутри days. */
+async function tripDays(H) {
+  const trip = await (await fetch(`${API}/trips/${TRIP}`, { headers: H })).json();
+  return Array.isArray(trip?.days) ? trip.days : [];
+}
+
+/**
+ * Удалить все блюда полигона кроме эталонных (по дню).
+ *
+ * Идемпотентно: DELETE отсутствующего блюда на бэкенде — 404 («Meal not found»),
+ * и это считается УСПЕХОМ (как идемпотентное удаление рецепта, ADR 19): цель —
+ * «блюда нет», а не «мы его удалили». Прочие ошибки — счётчик failed.
+ */
+async function resetMeals(H) {
+  const removed = [];
+  const failed = [];
+  for (const day of await tripDays(H)) {
+    const keep = new Set(ETALON_MEALS.get(String(day.id)) || []);
+    for (const meal of day.meals || []) {
+      if (keep.has(String(meal.id))) continue;
+      const r = await fetch(`${API}/trips/${TRIP}/days/${day.id}/meals/${meal.id}`, {
+        method: 'DELETE',
+        headers: H,
+      });
+      // 200/204 — удалено; 404 — уже нет (повтор идемпотентен); всё прочее — провал.
+      if (r.ok || r.status === 404) removed.push(String(meal.id));
+      else failed.push({ id: String(meal.id), day: String(day.id), status: r.status });
+    }
+  }
+  return { removed: removed.length, failed };
+}
+
 async function main() {
   const t = await token();
   const H = { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' };
@@ -83,12 +118,23 @@ async function main() {
       body: JSON.stringify({ ingredientIds: [] }),
     });
     state.exclusionsClear = e.status;
+    // 6) блюда: эталон дня 112 — ровно одно (Trail mix, id 97). Живые проверки
+    //    (meals:batch и засылки витрины) оставляли за собой пачки блюд, и полигон
+    //    уходил в «meals=13». Удаляем всё, что не входит в эталонный набор дня.
+    state.mealsClear = await resetMeals(H);
   }
 
   const overrides2 = await (await fetch(`${API}/trips/${TRIP}/price-overrides`, { headers: H })).json();
   const bought2 = await (await fetch(`${API}/trips/${TRIP}/checklist-bought`, { headers: H })).json();
   const exclusions2 = await (await fetch(`${API}/trips/${TRIP}/shopping-exclusions`, { headers: H })).json();
   const trip2 = (await (await fetch(`${API}/trips`, { headers: H })).json()).find((x) => String(x.id) === TRIP);
+  // Эталон блюд: день 112 держит РОВНО свой набор, все остальные дни пусты.
+  const daysAfter = await tripDays(H);
+  state.mealsEtalon = daysAfter.every((d) => {
+    const expected = ETALON_MEALS.get(String(d.id)) || [];
+    const actual = (d.meals || []).map((m) => String(m.id));
+    return actual.length === expected.length && expected.every((id) => actual.includes(id));
+  });
 
   state.after = {
     overrides: overrides2.length,
@@ -103,7 +149,8 @@ async function main() {
       trip2.progress.stage === ETALON.stage &&
       trip2.progress.meals === ETALON.meals &&
       trip2.progress.checklistTotal === ETALON.checklistTotal &&
-      trip2.progress.facts === ETALON.facts,
+      trip2.progress.facts === ETALON.facts &&
+      state.mealsEtalon,
   );
 
   if (JSON_OUT) {
@@ -112,7 +159,11 @@ async function main() {
     const p = state.after.progress || {};
     console.log(`полигон ${TRIP}: чеки ${state.after.overrides} · куплено ${state.after.bought} · исключено ${state.after.exclusions} · общая сумма ${state.after.checksGrandTotal ?? '—'}`);
     console.log(`прогресс: stage=${p.stage} meals=${p.meals} checklist=${p.checklistTotal} facts=${p.facts} cost=${p.totalCost}`);
-    console.log(state.etalonOk ? 'эталон: ДА' : `эталон: НЕТ (ожидалось ${JSON.stringify(ETALON)})`);
+    if (RESET) {
+      const m = state.mealsClear || { removed: 0, failed: [] };
+      console.log(`блюда: удалено своих ${m.removed}, провалов ${m.failed.length}${m.failed.length ? ' ' + JSON.stringify(m.failed) : ''} · набор эталона: ${state.mealsEtalon ? 'ДА' : 'НЕТ'}`);
+    }
+    console.log(state.etalonOk ? 'эталон: ДА' : `эталон: НЕТ (ожидалось ${JSON.stringify(ETALON)} + блюда эталона)`);
   }
   if (!state.etalonOk) process.exitCode = 1;
 }

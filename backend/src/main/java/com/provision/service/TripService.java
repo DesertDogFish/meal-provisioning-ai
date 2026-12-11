@@ -342,7 +342,7 @@ public class TripService {
                 .map(max -> max + 1)
                 .orElse(0);
 
-        List<TripMealResponse> added = new ArrayList<>(recipes.size());
+        List<TripMeal> meals = new ArrayList<>(recipes.size());
         for (Recipe recipe : recipes) {
             // V20: поход работает со снепшотом блюда, а не с глобальным справочником —
             // правки/удаления каталога и цен больше не затрагивают спланированный поход.
@@ -355,9 +355,23 @@ public class TripService {
                     .sortOrder(nextSortOrder++)
                     .build();
             day.getMeals().add(meal);
-            added.add(toMealResponse(meal));
+            meals.add(meal);
         }
+        // k1691 (хвост среза 4, 11.12.2026): id блюда выдаёт INSERT (IDENTITY), поэтому
+        // ДО записи meal.getId() ещё null и ответ уходил с "id": null.
+        // Коллекционный flush пишет новые блюда JDBC-пачкой и generated keys НЕ
+        // возвращает (стенд + TripServiceBatchIntegrationTest дают id=null), поэтому
+        // каждая строка пишется явно и флашится — id есть ДО маппинга в DTO.
+        // Граница транзакции и отката не двигается: та же одна транзакция метода,
+        // просто с явной точкой записи перед сборкой ответа.
+        // Порядок ответа = порядок recipeIds (список meals собран в том же порядке).
         tripDayRepository.save(day);
+        for (TripMeal meal : meals) {
+            tripMealRepository.saveAndFlush(meal);
+        }
+        List<TripMealResponse> added = meals.stream()
+                .map(this::toMealResponse)
+                .toList();
 
         // B2: любая мутация состава меню снимает утверждение меню; k1681 — и закупку
         // (она зависит от состава меню).

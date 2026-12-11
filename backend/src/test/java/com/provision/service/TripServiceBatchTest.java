@@ -23,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.LongStream;
 
@@ -86,6 +87,13 @@ class TripServiceBatchTest {
         when(tripRepository.findByIdWithDaysAndMeals(TRIP_ID, USER_ID)).thenReturn(Optional.of(trip));
         when(tripRepository.save(any(Trip.class))).thenAnswer(i -> i.getArgument(0));
         when(tripDayRepository.save(any(TripDay.class))).thenAnswer(i -> i.getArgument(0));
+        // k1691 (хвост): пачка пишет КАЖДОЕ блюдо (saveAndFlush) ДО маппинга в DTO —
+        // id выдаёт INSERT. Мок эмулирует IDENTITY: id присваивается в точке записи.
+        when(tripMealRepository.saveAndFlush(any(TripMeal.class))).thenAnswer(i -> {
+            TripMeal saved = i.getArgument(0);
+            if (saved.getId() == null) saved.setId(7000L + saved.getSortOrder());
+            return saved;
+        });
         // Снепшот глобального рецепта — копия «для похода» (tripId проставлен).
         when(snapshotService.snapshotRecipeForTrip(any(Trip.class), any(Recipe.class)))
                 .thenAnswer(i -> scopedCopy(i.getArgument(1)));
@@ -183,6 +191,36 @@ class TripServiceBatchTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    // --- id в ответе (хвост среза 4, стенд 11.12.2026) --------------------
+
+    @Test
+    void batchResponseCarriesIdsOfSavedMeals() {
+        List<TripMealResponse> added = service.addMealsBatch(TRIP_ID, DAY_ID,
+                batch(MealType.LUNCH, 101L, 102L, 103L), USER_ID);
+
+        assertThat(added)
+                .as("id блюда выдаёт INSERT: без флаша до маппинга в ответе было id=null")
+                .extracting(TripMealResponse::id)
+                .doesNotContainNull()
+                .doesNotHaveDuplicates()
+                .hasSize(3);
+        assertThat(added).extracting(TripMealResponse::id)
+                .containsExactlyElementsOf(day.getMeals().stream().map(TripMeal::getId).toList());
+        assertThat(added).extracting(TripMealResponse::sortOrder).containsExactly(0, 1, 2);
+        assertThat(added).extracting(TripMealResponse::recipeName)
+                .as("порядок ответа = порядок recipeIds")
+                .containsExactly("Recipe 101", "Recipe 102", "Recipe 103");
+        verify(tripMealRepository, org.mockito.Mockito.times(3)).saveAndFlush(any(TripMeal.class));
+    }
+
+    @Test
+    void singleAddMealResponseCarriesIdToo() {
+        TripMealResponse meal = service.addMeal(TRIP_ID, DAY_ID,
+                new TripMealRequest(MealType.BREAKFAST, 101L, null, 0), USER_ID);
+
+        assertThat(meal.id()).as("одиночный POST и пачка отвечают одинаково: id не null").isNotNull();
+    }
+
     // --- sortOrder ---------------------------------------------------------
 
     @Test
@@ -241,7 +279,7 @@ class TripServiceBatchTest {
         assertThat(meal.recipeId()).as("ответ — trip-снепшот блюда").isEqualTo(1101L);
         assertThat(meal.sortOrder()).as("sortOrder дня, а не из тела: 0 — пустой день").isZero();
         assertThat(day.getMeals()).hasSize(1);
-        verify(tripDayRepository).save(day);
+        verify(tripMealRepository).saveAndFlush(any(TripMeal.class));
     }
 
     // --- helpers -----------------------------------------------------------
