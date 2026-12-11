@@ -294,3 +294,9 @@
 {"kind":"start","ts":"2026-12-11T18:17:20.582Z","card":"k1707","role":"reviewer","agent":"reviewer-board","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-summary.md","brief_lines":10,"brief_bytes":1130,"estimate_min":10,"note":"сводка по Review"}
 {"kind":"estimate","ts":"2026-12-11T18:17:20.882Z","agent":"reviewer-board","min":10,"complexity":2,"note":"сводка по 11 карточкам"}
 {"kind":"finish","ts":"2026-12-11T18:20:28.643Z","card":"k1691","role":"coder","agent":"coder-batch-fix","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
+{"kind":"finish","ts":"2026-12-11T18:21:05.885Z","card":"k1707","role":"reviewer","agent":"reviewer-board","start_lag_min":3.1,"work_min":0.7,"total_min":3.8,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-summary.md","estimate_min":10,"complexity":2,"delta_min":-6.2,"outcome":"сводка по Review записана"}
+{"kind":"start","ts":"2026-12-11T18:21:06.099Z","card":"k1707","role":"reviewer","agent":"reviewer-board","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-k1707-final.md","brief_lines":7,"brief_bytes":865,"estimate_min":10,"note":"финальная проверка k1707"}
+{"kind":"estimate","ts":"2026-12-11T18:21:06.301Z","agent":"reviewer-board","min":10,"complexity":2,"note":"typecheck + warnings + тесты"}
+{"kind":"start","ts":"2026-12-11T18:23:42.244Z","card":"k1691","role":"coder","agent":"coder-recipe-final","model":"cheapest-pin/deepseek/deepseek-v4.1-flash-1017","brief":"tmp/brief-coder-recipe-final.md","brief_lines":39,"brief_bytes":5106,"estimate_min":20,"note":"срез 5: офлайн/a11y/гейты"}
+{"kind":"estimate","ts":"2026-12-11T18:23:42.448Z","agent":"coder-recipe-final","min":20,"complexity":3,"note":"a11y + гейты"}
+{"kind":"finish","ts":"2026-12-11T18:24:10.585Z","card":"k1700","role":"coder","agent":"coder-settings-fix","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}

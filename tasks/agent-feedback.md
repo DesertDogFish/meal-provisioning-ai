@@ -41,3 +41,7 @@ node scripts/feedback.mjs close --id <n> --status "применён|отклон
 | 27 | id вида m-Date.now в моке слипаются при батче - проверить все такие id в src/api | 1 | coder-batch-fix (k1691) | открыт |
 | 28 | полигон не чистил блюда с самого начала - инвариант etalonOk проверять тестом в CI | 1 | coder-batch-fix (k1691) | открыт |
 | 29 | батчить чтения (stat+grep+read в Promise.all) с первого шага - экономит ходы | 1 | coder-batch-fix (k1691) | открыт |
+| 30 | дать проверять полигон без живого бэкенда (mock-режим или явный флаг «стенд не поднят») | 1 | coder-settings-fix (k1700) | открыт |
+| 31 | починить ops_edit_file на Windows - стабильно ACCESS_DENIED, edit работает | 1 | coder-settings-fix (k1700) | открыт |
+| 32 | новые тесты были зелёными при живых дефектах - сразу утверждения про persisted-состояние и disabled/aria-busy | 1 | coder-settings-fix (k1700) | открыт |
+| 33 | в бриф включать CSS-файлы, которые неизбежно меняются с a11y-разметкой | 1 | coder-settings-fix (k1700) | открыт |

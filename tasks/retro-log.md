@@ -221,3 +221,7 @@ CI-гейты k1668 зелёные: coverage exit 0 (92.27% lines, ни один
 ## Итерация 46 · k1691
 
 Хвосты k1691: :batch отдаёт id (saveAndFlush поштучно, порядок = recipeIds), мок meals:batch + контракт 13 кейсов, polygon resetMeals. Прогоны: batch 14/14, интеграция 1/1 (было RED), фронт 247/1964, typecheck 0, живой стенд 201 с id и идемпотентностью, полигон эталон. Фидбек: мок репозитория прятал баг, пустой лог бэкенда, backend.mjs up умирает с job, mockError не Error, Date.now-id, полигон-инвариант в CI, батчинг инструментов.
+
+## Итерация 47 · k1700
+
+Фикс настроек k1700: персист интервала автосинка через setSyncSettings, плашка profileError на мобайле, savingName/syncing в UI, aria-pressed и подпись пароля. 30 тестов файла, полный 247/1969, typecheck 0, eslint 0. Не проверено: полигон (бэкенд лежал) - поднят после. Фидбек: polygon без бэкенда, ops_edit_file, тесты без persisted-утверждений, CSS в бриф.
