@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { networkMonitor } from '../sync/NetworkMonitor';
 import { syncManager, type SyncState } from '../sync/SyncManager';
@@ -59,6 +60,10 @@ export default function NetworkStatus() {
 
   if (state === null) return null;
 
+  // k1707 (срез C): в офлайне и ошибке плашка ведёт на экран синхронизации
+  // (кроме кнопки «Повторить» — она остаётся действием над очередью).
+  const openSync = state === 'offline' || state === 'error';
+
   return (
     <div
       className="net is-on"
@@ -67,8 +72,22 @@ export default function NetworkStatus() {
       aria-live="polite"
       data-testid="network-status"
     >
-      <span className="net-dot" aria-hidden="true" />
-      <span className="net-text">{TEXT[state]}</span>
+      {openSync ? (
+        <Link
+          to="/sync"
+          data-testid="network-status-sync-link"
+          title="Открыть экран синхронизации"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 0, color: 'inherit', textDecoration: 'none' }}
+        >
+          <span className="net-dot" aria-hidden="true" />
+          <span className="net-text">{TEXT[state]}</span>
+        </Link>
+      ) : (
+        <>
+          <span className="net-dot" aria-hidden="true" />
+          <span className="net-text">{TEXT[state]}</span>
+        </>
+      )}
       <button
         type="button"
         className="net-retry"

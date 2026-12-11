@@ -1,4 +1,5 @@
 import { Lock, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import { Button } from '../components/Button';
 import CustomSelect from '../components/CustomSelect';
@@ -179,15 +180,20 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
 
           {section === 'offline' && (
             <>
-              <div className="set-row">
+              <Link
+                className="set-row"
+                to="/sync"
+                data-testid="settings-sync-queue"
+                style={{ color: 'inherit', textDecoration: 'none' }}
+              >
                 <div>
                   <div className="set-label">Очередь синхронизации</div>
                   <div className="set-hint" data-testid="settings-sync-state">
                     {online ? 'Онлайн' : 'Офлайн'} · {sync.pending > 0 ? `${sync.pending} ждут отправки` : 'всё отправлено'}
                   </div>
                 </div>
-                <span className="badge ok" data-testid="settings-online-badge">{online ? 'ок' : 'офлайн'}</span>
-              </div>
+                <span className={`badge ${online ? 'ok' : 'warn'}`} data-testid="settings-online-badge">{online ? 'ок' : 'офлайн'}</span>
+              </Link>
               <div className="set-row">
                 <div>
                   <div className="set-label">Автосинхронизация</div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronRight, LogOut, Wifi, WifiOff } from 'lucide-react';
+import { ChevronRight, LogOut } from 'lucide-react';
 
 import { useAuth } from '../components/AuthProvider';
 import { useIsMobile } from '../components/FilterSheet';
@@ -48,10 +48,19 @@ export default function MorePage() {
     navigate('/login', { replace: true });
   };
 
+  const syncStuck = sync.stuckCount ?? 0;
+  // Бейдж показывает РАБОТУ очереди (застряло важнее ждущих), а не «онлайн»:
+  // сеть уже видна в подписи, а число — то, что человек может разобрать на /sync.
+  const syncBadge = syncStuck > 0
+    ? { count: syncStuck, tone: 'warn' }
+    : sync.pending > 0
+      ? { count: sync.pending, tone: 'live' }
+      : null;
+
   const syncLabel = !online
     ? 'офлайн · локальная очередь'
     : sync.pending > 0
-      ? `${sync.pending} ${pluralize(sync.pending, ['ждёт', 'ждут', 'ждут'])}${sync.lastFailed > 0 ? ` · ${sync.lastFailed} застряла` : ''}`
+      ? `${sync.pending} ${pluralize(sync.pending, ['ждёт', 'ждут', 'ждут'])}${syncStuck > 0 ? ` · ${syncStuck} ${pluralize(syncStuck, ['застряла', 'застряли', 'застряли'])}` : ''}`
       : 'всё отправлено · очередь пуста';
 
   /* k1237: мобильный «Ещё» — 1:1 m-more.html: топбар, .view, две карточки
@@ -104,15 +113,15 @@ export default function MorePage() {
               <span className="row-val">›</span>
             </Link>
 
-            <div className="row" data-testid="more-sync">
+            <Link className="row" to="/sync" data-testid="more-sync">
               <div className="row-name">
                 Синхронизация
                 <div className="row-meta" data-testid="more-sync-status">{syncLabel}</div>
               </div>
-              {sync.pending > 0 && (
-                <span className="badge warn" data-testid="more-sync-badge">{sync.pending}</span>
+              {syncBadge && (
+                <span className={`badge ${syncBadge.tone}`} data-testid="more-sync-badge">{syncBadge.count}</span>
               )}
-            </div>
+            </Link>
 
             <button type="button" className="row" onClick={() => void handleLogout()} data-testid="more-logout">
               <div className="row-name">Выйти</div>
@@ -175,16 +184,17 @@ export default function MorePage() {
           <ChevronRight size={18} className="more-chev" aria-hidden />
         </Link>
 
-        <div className="row more-row" data-testid="more-sync">
+        <Link className="row more-row" to="/sync" data-testid="more-sync">
           <span className="row-name">
             Синхронизация
             <span className="row-meta" data-testid="more-sync-status">{syncLabel}</span>
           </span>
-          <span className={`badge ${online ? 'ok' : 'warn'}`} data-testid="more-sync-badge">
-            {online ? <Wifi size={13} aria-hidden /> : <WifiOff size={13} aria-hidden />}
-            {online ? 'ок' : 'офлайн'}
-          </span>
-        </div>
+          {syncBadge ? (
+            <span className={`badge ${syncBadge.tone}`} data-testid="more-sync-badge">{syncBadge.count}</span>
+          ) : (
+            <ChevronRight size={18} className="more-chev" aria-hidden />
+          )}
+        </Link>
 
         <button type="button" className="row more-row more-row--button" onClick={() => void handleLogout()} data-testid="more-logout">
           <span className="row-name">

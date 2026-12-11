@@ -1,6 +1,7 @@
 /// <reference types="vitest/globals" />
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act, cleanup } from '@testing-library/react';
+import { render, screen, act, cleanup, fireEvent } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const mocks = vi.hoisted(() => {
   const netListeners: Array<(v: boolean) => void> = [];
@@ -54,6 +55,18 @@ vi.mock('../sync/SyncManager', () => ({
 
 import NetworkStatus from './NetworkStatus';
 
+/** Плашка живёт в оболочке: в офлайне/ошибке она ведёт на /sync. */
+function renderPill() {
+  return render(
+    <MemoryRouter initialEntries={['/']}>
+      <Routes>
+        <Route path="/" element={<NetworkStatus />} />
+        <Route path="/sync" element={<div data-testid="sync-route">Синхронизация</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 /** Обновить состояние синка и уведомить подписчиков. */
 function setSync(patch: Partial<typeof mocks.sync>) {
   Object.assign(mocks.sync, patch);
@@ -83,19 +96,19 @@ describe('NetworkStatus', () => {
   });
 
   it('renders nothing when online and idle', () => {
-    render(<NetworkStatus />);
+    renderPill();
     expect(screen.queryByTestId('network-status')).not.toBeInTheDocument();
   });
 
   it('shows the offline pill when offline', () => {
     mocks.state.online = false;
-    render(<NetworkStatus />);
+    renderPill();
     expect(screen.getByText(/Нет связи/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Повторить/i })).not.toBeInTheDocument();
   });
 
   it('reacts to network changes', () => {
-    render(<NetworkStatus />);
+    renderPill();
     expect(screen.queryByTestId('network-status')).not.toBeInTheDocument();
     act(() => { mocks.netListeners.forEach((cb) => cb(false)); });
     expect(screen.getByText(/Нет связи/i)).toBeInTheDocument();
@@ -105,31 +118,47 @@ describe('NetworkStatus', () => {
 
   it('shows sync state while the queue is being sent', () => {
     setSync({ syncing: true, pending: 3 });
-    render(<NetworkStatus />);
+    renderPill();
     expect(screen.getByText(/Синхронизируем/i)).toBeInTheDocument();
   });
 
   it('shows error with retry when the last run left items in the queue', () => {
     setSync({ pending: 2, lastOutcome: 'remaining', lastFailed: 2 });
-    render(<NetworkStatus />);
+    renderPill();
     expect(screen.getByText(/Не удалось отправить/i)).toBeInTheDocument();
     act(() => { screen.getByRole('button', { name: /Повторить/i }).click(); });
     expect(mocks.forceSync).toHaveBeenCalledTimes(1);
+    // «Повторить» — действие над очередью, а не переход на экран
+    expect(screen.queryByTestId('sync-route')).toBeNull();
   });
 
   it('stays hidden when nothing is pending', () => {
     setSync({ pending: 0, lastOutcome: 'remaining' });
-    render(<NetworkStatus />);
+    renderPill();
     expect(screen.queryByTestId('network-status')).not.toBeInTheDocument();
   });
 
   it('fades «Снова на связи» out after the flash window', () => {
     vi.useFakeTimers();
-    render(<NetworkStatus />);
+    renderPill();
     act(() => { mocks.netListeners.forEach((cb) => cb(false)); });
     act(() => { mocks.netListeners.forEach((cb) => cb(true)); });
     expect(screen.getByText(/Снова на связи/i)).toBeInTheDocument();
     act(() => { vi.advanceTimersByTime(2300); });
     expect(screen.queryByText(/Снова на связи/i)).not.toBeInTheDocument();
+  });
+
+  it('в офлайне плашка ведёт на /sync', () => {
+    mocks.state.online = false;
+    renderPill();
+    fireEvent.click(screen.getByTestId('network-status-sync-link'));
+    expect(screen.getByTestId('sync-route')).toBeInTheDocument();
+  });
+
+  it('при ошибке плашка ведёт на /sync', () => {
+    setSync({ pending: 2, lastOutcome: 'remaining', lastFailed: 2 });
+    renderPill();
+    fireEvent.click(screen.getByTestId('network-status-sync-link'));
+    expect(screen.getByTestId('sync-route')).toBeInTheDocument();
   });
 });

@@ -79,3 +79,63 @@
   color: var(--text-3);
   border-top: 1px solid var(--line);
 }
+
+/* k1707 (срез C): статусная точка у знака «Провиант» — перенос
+   provisions/design-lab/side.css:13-28. Статус приходит из SyncState +
+   networkMonitor (6 значений), цвета только токенами. */
+.app-drawer .side-brand .side-mark { position: relative; }
+.app-drawer .side-mark .brand-mark { animation: side-logo-breathe 4.5s ease-in-out infinite; }
+.app-drawer .side-status {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--success);
+  color: var(--success);
+  box-shadow: 0 0 0 2px var(--bg-1);
+}
+.app-drawer .side-status::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  opacity: 0;
+}
+.app-drawer .side-mark[data-sync-status="online"] .side-status { background: var(--success); color: var(--success); }
+.app-drawer .side-mark[data-sync-status="pending"] .side-status { background: var(--warning); color: var(--warning); }
+.app-drawer .side-mark[data-sync-status="syncing"] .side-status {
+  background: var(--accent);
+  color: var(--accent);
+  animation: side-status-pulse 1.2s ease-in-out infinite;
+}
+.app-drawer .side-mark[data-sync-status="offline"] .side-status { background: var(--text-3); color: var(--text-3); }
+.app-drawer .side-mark[data-sync-status="error"] .side-status { background: var(--danger); color: var(--danger); }
+.app-drawer .side-mark[data-sync-status="auth"] .side-status { background: var(--warning); color: var(--warning); }
+.app-drawer .side-mark[data-sync-status="error"] .side-status::after,
+.app-drawer .side-mark[data-sync-status="auth"] .side-status::after {
+  animation: side-status-ring 2s ease-out infinite;
+}
+.app-drawer .side-mark[data-sync-status="offline"] .brand-mark { filter: saturate(.45); animation-play-state: paused; }
+.app-drawer .side-mark[data-sync-status="error"] .brand-mark { filter: saturate(.8); animation-play-state: paused; }
+.app-drawer .side-mark[data-sync-status="syncing"] .brand-mark { animation-duration: 1.6s; }
+
+@keyframes side-logo-breathe {
+  0%, 100% { transform: scale(1); opacity: .96; }
+  50% { transform: scale(1.05); opacity: 1; }
+}
+@keyframes side-status-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+@keyframes side-status-ring {
+  0% { transform: scale(.6); opacity: .55; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-drawer .side-mark .brand-mark,
+  .app-drawer .side-status,
+  .app-drawer .side-status::after { animation: none; }
+}

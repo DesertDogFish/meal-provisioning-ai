@@ -1,8 +1,10 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { ChevronUp, LogOut } from 'lucide-react';
-import { useState, useEffect, useRef } from 'react';
+import { Fragment, useState, useEffect, useRef } from 'react';
 
 import { onOpenAppDrawer } from '../ui/drawerBus'; // подзадача 9: фон не скроллится под открытым drawer
+import { networkMonitor } from '../sync/NetworkMonitor';
+import { syncManager, type SyncState } from '../sync/SyncManager';
 
 import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
@@ -13,6 +15,18 @@ import { lockBodyScroll, unlockBodyScroll } from './Modal';
 import { useToast } from './ToastProvider';
 import { useAuth } from './AuthProvider'; // cleanup-п.7: профиль — из общего контекста
 
+/** Статус точки у знака «Провиант» — 6 состояний макета (sync.js:345-366). */
+type BrandStatus = 'online' | 'pending' | 'syncing' | 'offline' | 'error' | 'auth';
+
+const BRAND_STATUS_TITLE: Record<BrandStatus, string> = {
+  online: 'Синхронизация: всё отправлено',
+  pending: 'Синхронизация: правки ждут отправки',
+  syncing: 'Синхронизация: идёт отправка',
+  offline: 'Синхронизация: нет связи',
+  error: 'Синхронизация: есть проблемы',
+  auth: 'Синхронизация: нужен вход',
+};
+
 export default function Layout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const { showError } = useToast();
@@ -22,6 +36,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   // U29: поповер профиля («Выйти» — внутри меню, а не отдельная крайняя кнопка)
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
+  // k1707 (срез C): статус точки у знака — из тех же источников, что у
+  // NetworkStatus: состояние прогона SyncManager + наличие сети.
+  const [syncState, setSyncState] = useState<SyncState>(() => syncManager.getState());
+  const [online, setOnline] = useState(() => networkMonitor.isOnline());
 
   useEffect(() => {
     if (!profileOpen) return;
@@ -36,6 +54,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       document.removeEventListener('keydown', onKey);
     };
   }, [profileOpen]);
+
+  useEffect(() => {
+    const unSync = syncManager.subscribe(setSyncState);
+    const unNet = networkMonitor.subscribe(setOnline);
+    void syncManager.refreshPending();
+    return () => { unSync(); unNet(); };
+  }, []);
 
   /* Владелец 07.11.2026: при прокрутке липкая шапка страницы (и полоса похода)
      становится непрозрачной и принимает U-образную форму — скругления только снизу,
@@ -160,10 +185,22 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           { to: '/resolution', label: 'Разбор', desc: 'незнакомые названия' },
         ] : []),
         { to: '/settings', label: 'Настройки', desc: 'профиль и синхронизация' },
-        ...(location.pathname === '/trips' ? [{ to: '/settings?sec=offline', label: 'Синхронизация', desc: 'всё отправлено' }] : []),
+        { to: '/sync', label: 'Синхронизация', desc: 'очередь и журнал' },
       ],
     },
   ];
+
+  const brandStatus: BrandStatus = syncState.syncing
+    ? 'syncing'
+    : !online
+      ? 'offline'
+      : syncState.authWaiting > 0
+        ? 'auth'
+        : syncState.stuckCount > 0
+          ? 'error'
+          : syncState.pending > 0
+            ? 'pending'
+            : 'online';
 
   return (
     <div className="min-h-screen flex justify-center" style={{ background: 'var(--bg-0)' }}>
@@ -188,17 +225,27 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           if (start - end > 40) setSidebarOpen(false); // «лёгкий» свайп влево
         }}
         className={`app-drawer fixed inset-y-0 left-0 w-64 flex flex-col transform transition-transform lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen lg:inset-auto ${sidebarOpen ? 'app-drawer--open translate-x-0' : '-translate-x-full'}`} style={{ background: 'var(--bg-1)', borderRight: '1px solid var(--line)', zIndex: 'var(--z-nav)' }}>
-        <a className="side-brand" href="/trips"><span className="side-mark" aria-hidden><BrandMark size={32} /></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
+        <a className="side-brand" href="/trips">
+          <span
+            className="side-mark"
+            aria-hidden
+            data-sync-status={brandStatus}
+            title={BRAND_STATUS_TITLE[brandStatus]}
+          >
+            <BrandMark size={32} />
+            <i className="side-status" aria-hidden="true" data-testid="sync-brand-status" />
+          </span>
+          <span><b>Провиант</b><small>планировщик питания</small></span>
+        </a>
 
         <nav className="flex-1 overflow-y-auto px-4 py-6 space-y-1">
           {navGroups.map(group => (
             <div key={group.title} className="side-group">
               <div className="side-sec">{group.title}</div>
               {group.items.map(item => (
-                <>
+                <Fragment key={item.to}>
                 <NavLink
                   end={item.to === '/trips'}
-                  key={item.to}
                   to={item.to}
                   onClick={() => setSidebarOpen(false)}
                   className={({ isActive }) => `side-item ${isActive ? 'is-active' : ''}`}
@@ -214,7 +261,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 {item.label === 'Походы' && location.pathname.startsWith('/trips/') && (
                   <SidebarTrips onNavigate={() => setSidebarOpen(false)} />
                 )}
-                </>
+                </Fragment>
               ))}
             </div>
           ))}

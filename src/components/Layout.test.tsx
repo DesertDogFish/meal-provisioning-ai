@@ -1,4 +1,7 @@
 /// <reference types="vitest/globals" />
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -27,6 +30,57 @@ vi.mock('../api/watchdog', () => ({
   onWatchdogChange: vi.fn(() => () => {}),
 }));
 
+// k1707 (срез C): статус точки у знака берётся из SyncManager + NetworkMonitor.
+const syncMocks = vi.hoisted(() => {
+  const initial = {
+    syncing: false,
+    pending: 0,
+    lastRunAt: null as number | null,
+    lastSent: 0,
+    lastFailed: 0,
+    lastDropped: 0,
+    lastOutcome: null as string | null,
+    stuckCount: 0,
+    authWaiting: 0,
+    currentItemId: null as string | null,
+    runTotal: 0,
+    runDone: 0,
+    nextRunAt: null as number | null,
+  };
+  const state = { ...initial };
+  const syncListeners: Array<(s: unknown) => void> = [];
+  const netListeners: Array<(online: boolean) => void> = [];
+  const net = { online: true };
+  return { initial, state, syncListeners, netListeners, net };
+});
+
+vi.mock('../sync/SyncManager', () => ({
+  syncManager: {
+    getState: () => syncMocks.state,
+    subscribe: (cb: (s: unknown) => void) => {
+      syncMocks.syncListeners.push(cb);
+      return () => {
+        const i = syncMocks.syncListeners.indexOf(cb);
+        if (i >= 0) syncMocks.syncListeners.splice(i, 1);
+      };
+    },
+    refreshPending: async () => syncMocks.state.pending,
+  },
+}));
+
+vi.mock('../sync/NetworkMonitor', () => ({
+  networkMonitor: {
+    isOnline: () => syncMocks.net.online,
+    subscribe: (cb: (online: boolean) => void) => {
+      syncMocks.netListeners.push(cb);
+      return () => {
+        const i = syncMocks.netListeners.indexOf(cb);
+        if (i >= 0) syncMocks.netListeners.splice(i, 1);
+      };
+    },
+  },
+}));
+
 /**
  * Fix-8 (п.3): «когда я говорил оторвать от центра, я имел ввиду не только
  * контент, но и левую панель тоже» — сайдбар и контент образуют ЕДИНУЮ
@@ -48,12 +102,17 @@ function renderLayout() {
   );
 }
 
+/** /auth/me во всех тестах Layout отвечает одним и тем же пользователем. */
+function mockApiUser() {
+  vi.mocked(api.get).mockResolvedValue({
+    id: 'u1', email: 'a@b.c', firstName: 'A', lastName: 'B', role: 'ADMIN',
+  } as never);
+}
+
 describe('Layout — единая центрированная оболочка (Fix-8 п.3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (api.get as any).mockResolvedValue({
-      id: 'u1', email: 'a@b.c', firstName: 'A', lastName: 'B', role: 'ADMIN',
-    });
+    mockApiUser();
   });
 
   it('сайдбар и контент обёрнуты общим .app-frame', async () => {
@@ -85,9 +144,7 @@ describe('Layout — единая центрированная оболочка 
 describe('Layout — мобильный drawer (подзадача 9)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (api.get as any).mockResolvedValue({
-      id: 'u1', email: 'a@b.c', firstName: 'A', lastName: 'B', role: 'ADMIN',
-    });
+    mockApiUser();
   });
 
   // UX-список владельца п.13: мобильное верхнее табло убрано, меню открывают кнопки
@@ -136,6 +193,57 @@ describe('Layout — мобильный drawer (подзадача 9)', () => {
     const aside = baseElement.querySelector('aside.app-drawer') as HTMLElement;
     expect(aside.querySelector('.api-badge')).toBeNull();
     expect(aside.textContent).not.toContain('Синхронизировать');
+  });
+});
+
+/**
+ * k1707 (срез C): у знака «Провиант» точка статуса синхронизации — 6 состояний
+ * макета (sync.js:345-366), title у контейнера, сама точка aria-hidden.
+ */
+describe('Layout — статусный знак синхронизации (k1707)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockApiUser();
+    Object.assign(syncMocks.state, syncMocks.initial);
+    syncMocks.syncListeners.length = 0;
+    syncMocks.netListeners.length = 0;
+    syncMocks.net.online = true;
+  });
+
+  const cases: Array<[string, Partial<typeof syncMocks.state>, boolean, string]> = [
+    ['online', {}, true, 'Синхронизация: всё отправлено'],
+    ['pending', { pending: 2 }, true, 'Синхронизация: правки ждут отправки'],
+    ['syncing', { syncing: true }, true, 'Синхронизация: идёт отправка'],
+    ['offline', {}, false, 'Синхронизация: нет связи'],
+    ['error', { stuckCount: 1 }, true, 'Синхронизация: есть проблемы'],
+    ['auth', { authWaiting: 1 }, true, 'Синхронизация: нужен вход'],
+  ];
+
+  it.each(cases)('статус %s: data-sync-status, title, aria-hidden', (expected, patch, online, title) => {
+    Object.assign(syncMocks.state, patch);
+    syncMocks.net.online = online;
+    renderLayout();
+    const dot = screen.getByTestId('sync-brand-status');
+    const holder = dot.closest('[data-sync-status]') as HTMLElement;
+    expect(holder).toHaveAttribute('data-sync-status', expected);
+    expect(holder).toHaveAttribute('title', title);
+    expect(dot).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it.each(['dark', 'light'])('точка остаётся в теме %s', (theme) => {
+    document.documentElement.dataset.theme = theme;
+    renderLayout();
+    expect(screen.getByTestId('sync-brand-status')).toBeInTheDocument();
+    delete document.documentElement.dataset.theme;
+  });
+
+  it('CSS точки: 6 статусов, reduced-motion, без hex', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/sidebar-shell.css'), 'utf8');
+    for (const status of ['online', 'pending', 'syncing', 'offline', 'error', 'auth']) {
+      expect(css).toContain(`[data-sync-status="${status}"]`);
+    }
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 });
 
