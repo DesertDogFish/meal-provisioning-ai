@@ -118,8 +118,9 @@ if (cmd === 'start') {
     console.error('нужно --min <минуты>');
     process.exit(2);
   }
-  append({ kind: 'estimate', ts: now().toISOString(), agent: get('agent') || '', min, note: get('note') || '' });
-  console.log(`оценка ${min} мин для ${get('agent') || 'агента'}`);
+  const complexity = Number(get('complexity') || 0) || null;
+  append({ kind: 'estimate', ts: now().toISOString(), agent: get('agent') || '', min, complexity, note: get('note') || '' });
+  console.log(`оценка ${min} мин (сложность ${complexity ?? '~'}) для ${get('agent') || 'агента'}`);
 } else if (cmd === 'finish') {
   const all = readAll();
   const agent = get('agent');
@@ -133,6 +134,7 @@ if (cmd === 'start') {
   const stages = all.filter((r) => r.kind === 'stage' && (!agent || r.agent === agent) && new Date(r.ts) >= new Date(started.ts));
   const estimateRec = [...all].reverse().find((r) => r.kind === 'estimate' && r.agent === started.agent);
   const estimate = started.estimate_min ?? estimateRec?.min ?? null;
+  const complexity = started.complexity ?? estimateRec?.complexity ?? null;
   const rec = {
     kind: 'finish',
     ts: end.toISOString(),
@@ -146,6 +148,7 @@ if (cmd === 'start') {
     model: started.model || '',
     brief: started.brief || '',
     estimate_min: estimate,
+    complexity,
     delta_min: estimate === null ? null : Math.round((minutes(new Date(started.ts), end) - estimate) * 10) / 10,
     outcome: get('outcome') || '',
   };
@@ -209,6 +212,14 @@ if (cmd === 'start') {
     const deltas = withEst.map((r) => Math.abs(r.total_min - r.estimate_min));
     const within = withEst.filter((r) => Math.abs(r.total_min - r.estimate_min) <= r.estimate_min * 0.3).length;
     console.log(`\nоценка: n=${withEst.length} · медиана |ошибки| ${med(deltas)} мин · в пределах ±30% ${within}/${withEst.length}`);
+  }
+  const withComplexity = shown.filter((r) => typeof r.complexity === 'number' && typeof r.total_min === 'number');
+  if (withComplexity.length) {
+    console.log('\nсложность (факт на единицу):');
+    for (const level of [...new Set(withComplexity.map((r) => r.complexity))].sort((a, b) => a - b)) {
+      const list = withComplexity.filter((r) => r.complexity === level);
+      console.log(`  C${level}: n=${list.length} · медиана ${med(list.map((r) => r.total_min))} мин · коэффициент ${med(list.map((r) => Math.round((r.total_min / r.complexity) * 10) / 10))} мин/ед`);
+    }
   }
 } else {
   console.log('использование: start | stage | finish | report');

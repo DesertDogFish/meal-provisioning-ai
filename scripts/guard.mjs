@@ -126,6 +126,9 @@ if (fs.existsSync(rawFile)) {
     // без оценки «сколько займёт» нельзя ни сообщить владельцу, ни спланировать декомпозицию
     const noEstimate = active.filter(([a, r]) => !(r.estimate_min || estimates.get(a))).map(([a]) => a);
     if (noEstimate.length) add('агенты', `активные запуски без оценки времени: ${noEstimate.join(', ')}`, 'node scripts/agent-timer.mjs estimate --agent <имя> --min <минуты> и сообщить оценку владельцу');
+    // сложность - вторая ось оценки: по ней калибруется коэффициент «минут на единицу»
+    const noComplexity = active.filter(([a, r]) => !(r.complexity || estimates.get(a)?.complexity)).map(([a]) => a);
+    if (noComplexity.length) add('агенты', `активные запуски без оценки сложности: ${noComplexity.join(', ')}`, 'node scripts/agent-timer.mjs estimate --agent <имя> --min <минуты> --complexity <1-5>');
     // карточка в работе должна иметь открытый замер, иначе её метрики не попадут в журнал
     const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);
     const withoutStart = inProg.filter((id) => ![...started.values()].some((r) => r.card === id));
