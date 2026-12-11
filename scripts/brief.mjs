@@ -57,7 +57,7 @@ try {
   if (open.length) hypothesis = open[0];
 } catch { /* нет файла */ }
 
-const inject = fs.readFileSync('skills/inject.md', 'utf8');
+const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
 const markers = [...inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l))];
 
 const taskFile = (card.note || '').match(/Задача:\s*(tasks\/[A-Za-z0-9_./-]+\.md)/)?.[1] || 'tasks/<файл>.md';

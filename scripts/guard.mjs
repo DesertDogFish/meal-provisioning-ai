@@ -112,14 +112,14 @@ if (fs.existsSync(rawFile)) {
 }
 
 // ------------------------------------------------- 4б) инжект после проверки гипотез
-if (fs.existsSync('skills/inject.md') && fs.existsSync(cyc)) {
-  const inject = fs.readFileSync('skills/inject.md', 'utf8');
+if (fs.existsSync('scripts/inject-template.md') && fs.existsSync(cyc)) {
+  const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
   const cycle = fs.readFileSync(cyc, 'utf8');
   const confirmed = [...cycle.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*подтверждена/gm)].map((m) => m[1]);
   const declared = new Set([...inject.matchAll(/H\d+/g)].map((m) => m[0]));
   const missing = confirmed.filter((h) => !declared.has(h));
   if (missing.length) {
-    add('инжект', `skills/inject.md не обновлён после проверки гипотез: ${missing.join(', ')} подтверждены, но не упомянуты в инжекте`, 'добавить гипотезу в строку «Гипотезы в инжекте» и при необходимости ее правило');
+    add('инжект', `scripts/inject-template.md не обновлён после проверки гипотез: ${missing.join(', ')} подтверждены, но не упомянуты в инжекте`, 'добавить гипотезу в строку «Гипотезы в инжекте» и при необходимости ее правило');
   } else {
     ok.push(`инжект: ${declared.size} гипотез учтено, подтверждённые не потеряны`);
   }
@@ -144,10 +144,10 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
 }
 
 // --------------------- 4г) каждые 5 итераций: вердикт гипотезы и ревизия инжекта
-if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('skills/inject.md')) {
+if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('scripts/inject-template.md')) {
   const retro = fs.readFileSync('tasks/retro-log.md', 'utf8');
   const cycle = fs.readFileSync(cyc, 'utf8');
-  const inject = fs.readFileSync('skills/inject.md', 'utf8');
+  const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
   const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
   const last = iters.length ? Math.max(...iters) : 0;
   if (last && last % 5 === 0) {
@@ -157,7 +157,7 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('
     }
     const rev = Number((inject.match(/Ревизия инжекта после итерации:\s*(\d+)/) || [])[1] || 0);
     if (rev < last) {
-      add('инжект', `итерация ${last} кратна 5, а инжект не ревизован (последняя ревизия ${rev})`, `обновить skills/inject.md правилами из подтверждённых гипотез и строку «Ревизия инжекта после итерации: ${last}»`);
+      add('инжект', `итерация ${last} кратна 5, а инжект не ревизован (последняя ревизия ${rev})`, `обновить scripts/inject-template.md правилами из подтверждённых гипотез и строку «Ревизия инжекта после итерации: ${last}»`);
     }
     if (hasVerdict && rev >= last) ok.push(`пятая итерация ${last}: вердикт по гипотезе есть, инжект ревизован`);
   }

@@ -64,10 +64,10 @@ if (!briefFile) {
   fails.push('файла брифа нет: ' + briefFile);
 } else {
   const brief = fs.readFileSync(briefFile, 'utf8');
-  // маркеры берутся из skills/inject.md: полноту брифа задаёт файл инжекта, а не список в коде
-  const injectText = fs.readFileSync('skills/inject.md', 'utf8');
+  // маркеры берутся из scripts/inject-template.md: полноту брифа задаёт файл инжекта, а не список в коде
+  const injectText = fs.readFileSync('scripts/inject-template.md', 'utf8');
   const markers = [...new Set([...injectText.matchAll(/\[([a-zа-я-]+)\]/g)].map((m) => m[1]))];
-  const required = markers.map((m) => [`[${m}]`, `в брифе нет пункта инжекта [${m}] (skills/inject.md)`]);
+  const required = markers.map((m) => [`[${m}]`, `в брифе нет пункта инжекта [${m}] (scripts/inject-template.md)`]);
 
   for (const [needle, msg] of required) if (!brief.includes(needle)) fails.push(msg);
 }
