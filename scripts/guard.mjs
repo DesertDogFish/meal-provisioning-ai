@@ -198,6 +198,53 @@ for (const f of taskFiles) {
   }
 }
 
+// ------------------------------------- 7) процессные проверки (введены 11.12.2026)
+// 7а) несколько ОТКРЫТЫХ карточек на один файл задачи: дубли работы (случай k1707/k1732/k1733)
+if (board) {
+  const byRef = new Map();
+  for (const c of board.cards) {
+    if (c.columnId === board.completedColumnId) continue;
+    const m = (c.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
+    if (!m) continue;
+    const key = m[1].split('/').pop();
+    byRef.set(key, [...(byRef.get(key) || []), c.id]);
+  }
+  const dup = [...byRef.entries()].filter(([, ids]) => ids.length > 1);
+  if (dup.length) add('доска', `несколько открытых карточек на один файл задачи: ${dup.map(([f, ids]) => `${f} (${ids.join(', ')})`).join('; ')}`, 'оставить одну карточку или закрыть дочерние');
+  else ok.push('доска: у каждой открытой карточки свой файл задачи');
+
+  // 7б) карточка не в Done, а файл задачи уже перенесён в tasks/done/
+  const staleDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && /tasks\/done\//.test(c.note || ''));
+  if (staleDone.length) add('доска', `карточки не в Done, а файл задачи в tasks/done/: ${staleDone.map((c) => c.id).join(', ')}`, 'node scripts/kanban.mjs done <id> или вернуть файл из done');
+
+  // 7в) свежая Done-карточка без комментария-доказательства (H21: закрытие с трекингом)
+  const since = Date.now() - 2 * 24 * 3600 * 1000;
+  const doneRecent = board.cards.filter((c) => c.columnId === board.completedColumnId && c.completedAt && Date.parse(c.completedAt) > since);
+  const noProof = doneRecent.filter((c) => !((c.comments || []).length));
+  if (noProof.length) add('доска', `свежие Done-карточки без комментария-доказательства: ${noProof.map((c) => c.id).join(', ')}`, 'kanban.mjs comment <id> --text "числа/коммиты"');
+  else ok.push(`доска: ${doneRecent.length} свежих Done-карточек с доказательствами`);
+}
+
+// 7г) открытая гипотеза без единого наблюдения: её нельзя ни подтвердить, ни снять
+if (fs.existsSync(cyc)) {
+  const t = fs.readFileSync(cyc, 'utf8');
+  const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)/gm)].map((m) => m[1]);
+  const withObs = new Set([...t.matchAll(/Наблюдение по (H\d+)/g)].map((m) => m[1]));
+  const silent = open.filter((h) => !withObs.has(h));
+  if (silent.length) add('гипотезы', `открытые без наблюдений: ${silent.join(', ')}`, 'записать наблюдение в Журнал циклов или дать вердикт');
+  else if (open.length) ok.push(`гипотезы: у всех ${open.length} открытых есть наблюдения`);
+}
+
+// 7д) последний коммит кода без номера карточки в сообщении (H21: доска не отстанет от кода)
+try {
+  const lastMsg = execSync('git log -1 --format=%s -- src backend e2e', { encoding: 'utf8' }).trim();
+  if (lastMsg && !/k\d+/.test(lastMsg)) {
+    add('дерево', `последний коммит кода без номера карточки: "${lastMsg.slice(0, 80)}"`, 'в сообщение коммита добавить k-id карточки');
+  } else if (lastMsg) {
+    ok.push('дерево: последний коммит кода с номером карточки');
+  }
+} catch { /* нет git */ }
+
 // ---------------------------------------------------------------- вывод
 if (!problems.length) {
   console.log('косяков не найдено:');

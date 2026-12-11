@@ -204,7 +204,14 @@
       "dueDate": null,
       "createdAt": "2026-12-11T10:52:51.991Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1662",
+          "content": "REAL-разбор 11.12: k1719 закрыл только полосу этапов и док (8474fc6f, 11.12; web-shell.css, trip-mobile-a.css, trip-mobile-menu.css), роль --accent-on-quiet есть. Отчёта/раздела k1724 по остальным 56 местам в файле задачи нет (grep k1724/56 пусто) — проход по 56 местам не сделан. Осталось: список мест с контрастом, замена --accent → --accent-on-quiet, замеры обеих тем, гейты.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:23.796Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -604,7 +611,7 @@
     },
     {
       "id": "k1683",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "бэкенд-контракт досылки (версии, If-Match, per-item ops)",
       "note": "Задача: tasks/done/2026-12/offline-replay-backend.md\nСтатус файла: не указан\nТема: бэкенд-контракт досылки (версии, If-Match, per-item ops)",
       "label": null,
@@ -612,9 +619,16 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1675",
+          "content": "Триаж 11.12: файл задачи уже в tasks/done/2026-12/offline-replay-backend.md - работа закрыта, карточка висела в Todo.",
+          "source": "subagent:orchestrator",
+          "createdAt": "2026-12-11T16:31:11.203Z"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T16:31:11.203Z"
     },
     {
       "id": "k1705",
@@ -758,7 +772,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1663",
+          "content": "REAL-разбор 11.12: backend-часть в коде и закоммичена (607decdc, e499d48a, 10.12): ArchitectureBoundariesTest + ADR 18 в ARCHITECTURE.md, baseline 2→0. Не сделано: frontend eslint-plugin-boundaries (в package.json плагина нет) и подключение в CI (шаг 5).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:24.018Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -772,7 +793,20 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1664",
+          "content": "REAL-разбор 11.12: серверная часть в коде и закоммичена (c490bc34, 10.12): AUTO_LINKED, порог 0.95, тесты 18+6 зелёные. Не сделано: UI-пункты 3–5 (вкладки, подтверждение/отклонени��/ручной выбор, создание продукта из названия).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:24.230Z"
+        },
+        {
+          "id": "m1674",
+          "content": "Уточнение к предыдущему комментарию: пункты 3–5 UI — вкладки, подтверждение/отклонение/ручной выбор, создание продукта из названия.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:47.932Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -800,13 +834,20 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1665",
+          "content": "REAL-разбор 11.12: backend-шаги 1–6 в коде и закоммичены (c05e6910, 10.12): MediaAsset, RecipeImageIngestService/Service, V55__recipe_media.sql, media-эндпоинт. Не сделано: фронт-шаги 7–10 (поле URL только админу, показ RecipeThumbnail, SVG-заглушки категорий, гейты/тесты).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:24.453Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
     {
       "id": "k1677",
-      "columnId": "c1",
+      "columnId": "c3",
       "title": "мобильный прод — точный перенос дизайна походов из макетов",
       "note": "Задача: tasks/mobile-trip-parity.md\nСтатус файла: IN_PROGRESS\nТема: мобильный прод — точный перенос дизайна походов из макетов\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -814,7 +855,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1657",
+          "content": "REVIEW-разбор 11.12: все 10 подзадач [x], код в репозитории (мобильная оболочка разложена на trip-mobile-*.css, TripSostavMobile/Row; коммиты 94b4789d и др. 10.12). Красные lint/coverage-include в отчёте предсуществующие, по вине задачи CI не красный. Визуальный паритет по части экранов не замерялся. Перенесено в Review.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:21.801Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -953,7 +1001,7 @@
     },
     {
       "id": "k1654",
-      "columnId": "c1",
+      "columnId": "c3",
       "title": "Вуаль: перенести `.app-veil` из макета в прод",
       "note": "Задача: tasks/app-veil-port.md\nСтатус файла: IN_PROGRESS\nТема: Вуаль: перенести `.app-veil` из макета в прод\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -961,7 +1009,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1658",
+          "content": "REVIEW-разбор 11.12: сделано и закоммичено (4894e1f6, 09.12): AppVeil.tsx + рендер в App, surfaces.css без --grad-dusk/feTurbulence, net.css и переписанный NetworkStatus (4 состояния), reduced-transparency/motion; по файлу задачи typecheck/build и 1391 тест зелёные. Перенесено в Review.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:22.246Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1038,7 +1093,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1666",
+          "content": "REAL-разбор 11.12: работа идёт; карта экранов и замеры покрытия классов в файле задачи, матрица provisions/design-pack/feature-parity.md (cf71a93d, 08.12), scripts/parity/* готовы. Подзадачи 1–7 (ручная сверка экранов, проверка гипотез сборки, итоговая таблица) открыты.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:24.666Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1052,7 +1114,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1667",
+          "content": "REAL-разбор 11.12: часть сделана и закоммичена (c83a7ad1 и др., 10.12): новая разметка AddMealModal, чистка SyncSection/TripSyncBadge/ApiModeBadge. По отчёту файла 7 легаси-тестов падают (TripDetailPage.addMealDeepLink, backgroundReload, recipeSheet, SettingsPage) и не снят Playwright-замер страницы похода.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:24.882Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1080,7 +1149,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1668",
+          "content": "REAL-разбор 11.12: scripts/parity/check.mjs готов (c3c4732d, 08.12): структурная подпись и diff, trip web табы совпали. Подзадача 4 открыта: сверка add-meal только по модалке (убрать шум каталога), плюс --mock/--path и mobile 390.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:25.117Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1094,7 +1170,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1669",
+          "content": "REAL-разбор 11.12: большой проход сделан (логин, пикеры, сегменты, кнопки; LoginPage.tsx, web-shell.css и др.). Файл остаётся IN_PROGRESS: пиксель-контроль не делался (только DOM/CSS), dev-сервер :5173 требует перезапуска, primary-градиент оставлен на ревью.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:25.349Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1114,7 +1197,7 @@
     },
     {
       "id": "k1653",
-      "columnId": "c1",
+      "columnId": "c3",
       "title": "скрипт живой офлайн-проверки Android (CDP)",
       "note": "Задача: tasks/android-smoke-script.md\nСтатус файла: IN_PROGRESS\nТема: скрипт живой офлайн-проверки Android (CDP)\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -1122,7 +1205,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1659",
+          "content": "REVIEW-разбор 11.12: скрипт scripts/android/verify-offline.mjs есть и закоммичен (3992350f, 08.12); в отчёте файла два прогона подряд 18/18 PASS, exit 0. Чекбоксы в шапке файла не обновлены (все пустые) вопреки отчёту. Перенесено в Review.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:22.700Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1136,7 +1226,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1670",
+          "content": "REAL-разбор 11.12: мобильные «Походы» и шапка похода частично перенесены по макетам (замеры DOM в файле задачи, k1016). Статус IN_PROGRESS: полный перенос разметки дней/меню не выполнен, остальные экраны (мобильные блюда/продукты/ещё/настройки, веб) открыты.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:25.576Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1164,7 +1261,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1671",
+          "content": "REAL-разбор 11.12: аудит идёт; подзадачи 1–5 и 7 закрыты, отчёты и задачи-наследники заведены (k1018–k1020, architecture-boundaries, parity-harness и др.). Открыты подзадачи 6 (качество/тесты/доки) и 8 (итоговая сводка).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:25.816Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1234,13 +1338,20 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1672",
+          "content": "REAL-разбор 11.12: работа идёт; в файле отчёты по backend-импорту и картинкам продуктов (k968/k694), последние правки про imageUrl/ProductThumb. Файл IN PROGRESS: ядро «импорт рецепта из источника: состав + картинка» по последним заметкам не закрыто.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:26.067Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
     {
       "id": "k1700",
-      "columnId": "c1",
+      "columnId": "c3",
       "title": "экран настроек",
       "note": "Задача: tasks/settings-screen.md\nСтатус файла: IN_PROGRESS\nТема: экран настроек\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -1248,13 +1359,20 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1660",
+          "content": "REVIEW-разбор 11.12: все 6 подзадач [x]; SettingsPage.tsx и backend PATCH /users/me + POST /users/me/password (UserProfileController/Service) в коде; коммиты deb9f0de (08.12) и 8eff0d2c (10.12); по отчётам 6 тестов настроек и 10 интеграционных, typecheck зелёный. Перенесено в Review.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:23.138Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
     {
       "id": "k1682",
-      "columnId": "c1",
+      "columnId": "c3",
       "title": "офлайн-черновики свободных продуктов",
       "note": "Задача: tasks/offline-free-product-drafts.md\nСтатус файла: IN_PROGRESS\nТема: офлайн-черновики свободных продуктов\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -1262,7 +1380,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1661",
+          "content": "REVIEW-разбор 11.12: все 4 подзадачи [x]; src/sync/productDrafts.ts (+тест, 4 кейса) и remapProductId в SyncManager в коде, коммит c72b5eb5 (08.12); в отчёте 197 файлов/1615 тестов, typecheck и build зелёные. Перенесено в Review.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:23.581Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1304,7 +1429,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1673",
+          "content": "REAL-разбор 11.12: часть декомпозиции сделана и закоммичена: SdmxStreamParser 429→145, MealCompositionService 366→208 (CompositionResponseBuilder), EmisUnit 347→280, IngredientPhraseParser 317→276, mockComposition/mockCatalog/SyncManager разбиты. Открыты подзадачи 1, 3, 6, 7, 8, 9 (ProductService, IntegrationService, остальные backend и экранные frontend-файлы, приёмка ≤500).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:26:26.309Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1681,7 +1813,14 @@
       "priority": "high",
       "createdAt": "2026-12-10T02:46:53.911Z",
       "createdBy": "agent",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1676",
+          "content": "Триаж 11.12: карточка закрыта 10.12 без комментария-доказательства. Рабочий файл tasks/parity/m-trip-itog.md сейчас IN_REVIEW - проверить, не преждевременно ли закрытие.",
+          "source": "subagent:orchestrator",
+          "createdAt": "2026-12-11T16:31:11.425Z"
+        }
+      ],
       "images": [],
       "completedAt": "2026-12-10T11:52:19.296Z",
       "dueDate": null
@@ -1695,7 +1834,14 @@
       "priority": "high",
       "createdAt": "2026-12-10T02:46:53.954Z",
       "createdBy": "agent",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1677",
+          "content": "Триаж 11.12: карточка закрыта 10.12 без комментария. Рабочий файл tasks/parity/m-integrations.md по метрикам DONE.",
+          "source": "subagent:orchestrator",
+          "createdAt": "2026-12-11T16:31:11.658Z"
+        }
+      ],
       "images": [],
       "completedAt": "2026-12-10T11:52:32.294Z",
       "dueDate": null
