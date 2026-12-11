@@ -156,4 +156,15 @@ try {
   }
   if (closed) fs.writeFileSync(raw, lines.map((r) => JSON.stringify(r)).join('\n') + '\n');
 } catch { /* журнал таймеров необязателен */ }
-console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода`);
+// Жёсткое правило владельца (11.12.2026): итерация не считается закрытой, пока guard не чист.
+// Причина правила: guard гонялся «периодически» и на последних итерациях его забывали -
+// теперь забыть нельзя, потому что закрытие без него падает.
+try {
+  const g = execSync('node scripts/guard.mjs --strict', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const first = String(g || '').trim().split('\n')[0];
+  console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода; guard --strict чист${first ? ' (' + first + ')' : ''}`);
+} catch (e) {
+  const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
+  console.error('guard НЕ чист — итерация НЕ закрыта. Разберись с замечаниями и повтори:\n' + out.trim().slice(-2000));
+  process.exit(1);
+}
