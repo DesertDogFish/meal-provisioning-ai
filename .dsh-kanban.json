@@ -947,6 +947,13 @@
           "source": "agent",
           "author": "subagent:orchestrator",
           "createdAt": "2026-12-11T20:35:57.712Z"
+        },
+        {
+          "id": "m1734",
+          "content": "Решение владельца: картинку блюда показывать всем; URL вводит только админ. Не-админ сейчас получает imageAssetId:null - вынесено в карточку k1735.",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T20:38:22.377Z"
         }
       ],
       "images": [],
@@ -2404,13 +2411,35 @@
     },
     {
       "id": "k1734",
-      "columnId": "c2",
+      "columnId": "c3",
       "title": "категории: хвосты ревью k1692 (slug-обмен, зеркало, нормализация)",
       "note": "Задача: tasks/recipe-categories-followups.md\n\nКратко: 5 замечаний ревью V59 и ключа категорий: case-sensitive зеркало recipes.category, падение slug-обмена, тест канона по частоте, единая нормализация, мёртвый existsByNormalizedName.",
       "label": null,
       "priority": "medium",
       "dueDate": null,
       "createdAt": "2026-12-11T20:10:38.614Z",
+      "createdBy": "subagent:subagent",
+      "comments": [
+        {
+          "id": "m1733",
+          "content": "Сделано и принято: V60 канон зеркала, slug-обмен, единый ключ; 32 бэкенд-теста, 252/2007, typecheck 0, живой PG 6 сценариев. На ревью (миграция - high риск).",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T20:37:19.632Z"
+        }
+      ],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k1735",
+      "columnId": "c2",
+      "title": "картинка блюда видна всем (URL - только админ)",
+      "note": "Задача: tasks/recipe-image-visible-all.md\n\nКратко: не-админ должен видеть картинку блюда; поле URL остаётся админским. Сейчас imageAssetId/imageReady скрыты от не-админов.",
+      "label": null,
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-11T20:38:22.179Z",
       "createdBy": "subagent:subagent",
       "comments": [],
       "images": [],
