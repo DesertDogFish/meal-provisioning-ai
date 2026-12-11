@@ -25,9 +25,9 @@ export async function getRecipeCategories(): Promise<RecipeCategory[]> {
   const seen = new Set<string>();
   const out: RecipeCategory[] = [];
   for (const c of Array.isArray(data) ? data : []) {
-    const name = String(c.name ?? '').trim();
-    if (!name) continue;
+    const name = String(c.name ?? '');
     const key = recipeCategoryKey(name);
+    if (!key) continue;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ id: Number(c.id), name });
