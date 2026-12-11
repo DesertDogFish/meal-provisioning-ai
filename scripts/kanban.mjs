@@ -498,6 +498,100 @@ async function cmdAlign(flags) {
   };
 }
 
+/** Резюме задачи из файла: строка «Цель:» или первый содержательный абзац. */
+function summaryOf(text) {
+  const lines = String(text).split(/\r?\n/);
+  const KEY = /^\**\s*(Цель|Задача|Тема)\s*\**\s*:\s*/i;
+  const LABEL = /^\**\s*[A-ZА-Я][\w \-()/.]{0,24}\s*\**\s*:/;
+  const META = LABEL;
+  const take = (i, first) => {
+    const rest = [];
+    for (let j = i + 1; j < lines.length && rest.length < 2; j++) {
+      const l = lines[j].trim();
+      if (!l || META.test(l) || /^#/.test(l)) break;
+      rest.push(l);
+    }
+    return [first, ...rest].filter(Boolean).join(' ').trim();
+  };
+  const ki = lines.findIndex((l) => KEY.test(l.trim()));
+  if (ki >= 0) {
+    const out = take(ki, lines[ki].trim().replace(KEY, '')).trim();
+    if (out) return out.slice(0, 400);
+  }
+  return lines
+    .map((l) => l.trim())
+    .slice(0, 40)
+    .filter((l) => l && !META.test(l) && !/^#/.test(l) && !/^[-*|]/.test(l) && l.length > 40)
+    .slice(0, 2)
+    .join(' ')
+    .slice(0, 400);
+}
+
+/** Дописать в note строку «Кратко: …» под путём файла задачи. */
+async function cmdSummarize(flags) {
+  const apply = flags.apply === true || flags.apply === 'true';
+  const plan = (board) => {
+    const changes = [];
+    for (const card of board.cards) {
+      const m = (card.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
+      if (!m || !fs.existsSync(m[0])) continue;
+      const summary = summaryOf2(fs.readFileSync(m[0], 'utf8'));
+      if (!summary) continue;
+      changes.push(`${card.id}: ${summary.slice(0, 100)}`);
+      if (!apply) continue;
+      const noteLines = String(card.note).split(/\r?\n/).filter((l) => !/^Кратко:/.test(l.trim()));
+      while (noteLines.length && !noteLines[noteLines.length - 1].trim()) noteLines.pop();
+      const idx = noteLines.findIndex((l) => l.includes(m[0]));
+      if (idx >= 0) noteLines.splice(idx + 1, 0, '', 'Кратко: ' + summary);
+      else noteLines.push('', 'Кратко: ' + summary);
+      card.note = noteLines.join('\n');
+    }
+    return changes;
+  };
+  let changes;
+  if (apply) changes = await mutateBoard(plan);
+  else changes = plan(readBoardSync());
+  return { command: 'summarize', apply, changed: changes.length, changes };
+}
+
+/** Резюме задачи: раздел «## Цель», строка «Цель:/Тема:», содержательный заголовок, первый абзац. */
+function summaryOf2(text) {
+  const lines = String(text).split(/\r?\n/).map((l) => l.trim());
+  const gi = lines.findIndex((l) => /^#+\s*(Цель|Что делаем|Задача|Суть)\b/i.test(l));
+  if (gi >= 0) {
+    const para = [];
+    for (let i = gi + 1; i < lines.length && para.length < 3; i++) {
+      const l = lines[i];
+      if (!l) { if (para.length) break; continue; }
+      if (/^#/.test(l)) break;
+      para.push(l);
+    }
+    const out = para.join(' ');
+    if (out) return out.slice(0, 400);
+  }
+  const KEY = /^\**\s*(Цель|Задача|Тема)\s*\**\s*:\s*/i;
+  const ki = lines.findIndex((l) => KEY.test(l));
+  if (ki >= 0) {
+    const first = lines[ki].replace(KEY, '');
+    const rest = [];
+    for (let i = ki + 1; i < lines.length && rest.length < 2; i++) {
+      const l = lines[i];
+      if (!l || /^[A-ZА-Я][\w \-()/.]{0,24}:/.test(l) || /^#/.test(l)) break;
+      rest.push(l);
+    }
+    const out = [first, ...rest].join(' ').trim();
+    if (out) return out.slice(0, 400);
+  }
+  const title = (lines[0] || '').replace(/^#+\s*/, '').trim();
+  if (title.length > 25 && !/^(задача|баг|пачка)\b/i.test(title)) return title.slice(0, 400);
+  return lines
+    .slice(0, 40)
+    .filter((l) => l && !/^[A-ZА-Я][\w \-()/.]{0,24}:/.test(l) && !/^#/.test(l) && !/^[-*|]/.test(l) && l.length > 40)
+    .slice(0, 2)
+    .join(' ')
+    .slice(0, 400);
+}
+
 /* ---------- точка входа ---------- */
 
 function usage() {
@@ -529,6 +623,8 @@ async function main(argv) {
       return await cmdNote(positional, flags);
     case 'align':
       return await cmdAlign(flags);
+    case 'summarize':
+      return await cmdSummarize(flags);
     case 'move':
       return await cmdMove(positional);
     case 'comment':
