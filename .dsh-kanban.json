@@ -2461,6 +2461,20 @@
           "source": "agent",
           "author": "subagent:orchestrator",
           "createdAt": "2026-12-11T20:37:19.632Z"
+        },
+        {
+          "id": "m1740",
+          "content": "Блокер ревью исправлен: в getRecipeCategories ключ считается от нетронутого имени (recipeCategoryKey сам срезает только пробелы), таб/NBSP больше не схлопываются - как в Java normalizeKey и в индексе lower(btrim(name)). recipeCategories.test.ts 7/7.",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T20:53:03.730Z"
+        },
+        {
+          "id": "m1741",
+          "content": "Ревью V60 (tmp/review-k1734-2.md), не блокеры: 1) три теста названы по сценариям, которых не исполняют (v60CanonFollowsFrequency вакуумный, v60WarnsOnNonUtf8LowercaseCollation не проверяет warning, v60KeepsTabAndNbsp проверяет только btrim PG); 2) V60:59 DROP TABLE IF EXISTS без TEMP может удалить постоянную таблицу с тем же именем; 3) шапка V60 обещает зеркало и для рецептов с category без category_id, а UPDATE идёт только по category_id; 4) записанный диагноз «V59 теряла связи из-за порядка CTE» на PG 15.19 не воспроизвёлся - эффект объясняется счётом голосов по строкам. Правило «тест - доказательство, только если падает при удалении проверяемого кода» стоит внести в процесс.",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T20:53:19.034Z"
         }
       ],
       "images": [],
