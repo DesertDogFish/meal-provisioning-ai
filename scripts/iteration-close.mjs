@@ -100,4 +100,23 @@ if (stale.length) {
   console.error('ЗАБЫТО:\n  ' + stale.join('\n  '));
   process.exit(1);
 }
+// висящий старт таймера по этой карточке закрываем здесь же: иначе guard ругается после каждой приёмки
+try {
+  const raw = 'tasks/metrics-raw.jsonl';
+  const lines = fs.readFileSync(raw, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const open = new Map();
+  for (const r of lines) {
+    if (r.kind === 'start' && r.agent) open.set(r.agent + '|' + r.card, r);
+    if (r.kind === 'finish' && r.agent) open.delete(r.agent + '|' + r.card);
+  }
+  let closed = 0;
+  for (const [key, st] of open) {
+    if (st.card === card) {
+      lines.push({ kind: 'finish', ts: new Date().toISOString(), card: st.card, role: st.role, agent: st.agent, start_lag_min: null, work_min: null, total_min: null, outcome: 'закрыто итерацией' });
+      open.delete(key);
+      closed += 1;
+    }
+  }
+  if (closed) fs.writeFileSync(raw, lines.map((r) => JSON.stringify(r)).join('\n') + '\n');
+} catch { /* журнал таймеров необязателен */ }
 console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода`);
