@@ -235,3 +235,12 @@
 {"kind":"start","ts":"2026-12-11T16:58:40.824Z","card":"k1691","role":"coder","agent":"coder-recipe-ui","model":"cheapest-pin/deepseek/deepseek-v4.1-flash-1017","brief":"tmp/brief-coder-recipe-ui.md","brief_lines":44,"brief_bytes":6155,"note":"срез 3: витрина блюд; старт записан оркестратором постфактум"}
 {"kind":"estimate","ts":"2026-12-11T17:03:56.835Z","agent":"coder-recipe-ui","min":30,"note":"срез 3: витрина категорий и сетка блюд"}
 {"kind":"estimate","ts":"2026-12-11T17:06:40.464Z","agent":"coder-recipe-ui","min":30,"complexity":3,"note":"срез 3: витрина категорий и сетка блюд"}
+{"kind":"stage","ts":"2026-12-11T17:08:38.673Z","agent":"coder-recipe-ui","name":"gates","sec":180,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:08:49.281Z","agent":"coder-recipe-ui","name":"study","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:08:49.330Z","agent":"coder-recipe-ui","name":"implement","sec":660,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:08:49.379Z","agent":"coder-recipe-ui","name":"tests","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:08:49.430Z","agent":"coder-recipe-ui","name":"interactive","sec":420,"note":""}
+{"kind":"start","ts":"2026-12-11T17:09:11.718Z","card":"k1691","role":"reviewer","agent":"reviewer-board","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-flake.md","brief_lines":12,"brief_bytes":1727,"estimate_min":20,"note":"разбор флейка AuthProvider.offline"}
+{"kind":"estimate","ts":"2026-12-11T17:09:11.921Z","agent":"reviewer-board","min":20,"complexity":2,"note":"флейк-разбор, 1 тестовый файл"}
+{"kind":"finish","ts":"2026-12-11T17:09:40.629Z","card":"k1691","role":"coder","agent":"coder-recipe-ui","start_lag_min":10.5,"work_min":0.5,"total_min":11,"stage_min":{"gates":3,"study":5,"implement":11,"tests":5,"interactive":7},"model":"cheapest-pin/deepseek/deepseek-v4.1-flash-1017","brief":"tmp/brief-coder-recipe-ui.md","estimate_min":30,"complexity":3,"delta_min":-19,"outcome":"срез 3: витрина, 237/1868, typecheck 0, браузер обе темы"}
+{"kind":"finish","ts":"2026-12-11T17:11:33.840Z","card":"k1691","role":"reviewer","agent":"reviewer-board","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}

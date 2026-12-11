@@ -43,3 +43,4 @@
 | 2026-12-11 | k1707 | 140 | 15 | ~ | ~ | 0 | 34 | ~ | ~ | [модель: subq-savant-1.4 + deepseek-v4.1-flash-1017] [тип: new feature] [объём: 2589 строк] |
 | 2026-12-11 | k1691 | 13 | 5 | ~ | ~ | 0 | 11 | ~ | ~ | [модель: subq-savant-1.4 + deepseek-v4.1-flash-1017] [тип: new feature] [объём: 216 строк] |
 | 2026-12-11 | k1691 | 7 | 5 | ~ | ~ | 0 | 6 | ~ | ~ | [модель: cheapest-pin/deepseek/deepseek-v4.1-flash-1017] [тип: new feature] [объём: 461 строк] |
+| 2026-12-11 | k1691 | 11 | 5 | ~ | ~ | 0 | 14 | ~ | ~ | [модель: cheapest-pin/deepseek/deepseek-v4.1-flash-1017] [тип: new feature] [объём: 1311 строк] |
