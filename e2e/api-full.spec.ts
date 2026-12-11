@@ -1,14 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
-const BASE = process.env.E2E_BASE_URL || 'http://localhost:5173';
-
-async function loginViaUi(page: Page, email: string, password: string) {
-  await page.goto(`${BASE}/login`);
-  await page.getByPlaceholder('ivan@example.com').fill(email);
-  await page.getByPlaceholder('••••••••').fill(password);
-  await page.getByRole('button', { name: 'Войти' }).click();
-  await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 20_000 });
-}
+import { loginViaUi } from './helpers/auth';
 
 test.describe('API FULL — со всеми API (real/mock)', () => {
   test('FULL-01 логин admin → список походов загружается', async ({ page }) => {

@@ -1,5 +1,17 @@
 import { test, expect } from '@playwright/test';
 
+import { loginViaUi } from './helpers/auth';
+
+/**
+ * Настоящий вход через форму (общий helper, mock-режим зафиксирован).
+ *
+ * Почему не подложенный токен: `mock-access-token-1` — выдуманная строка,
+ * с ней `/catalog/version` отвечает 401, каталог не скачивается, и тест
+ * «данные читаются офлайн» проверял бы пустоту. Прогрев каталога возможен
+ * только с настоящей сессией.
+ */
+const ADMIN = { email: 'admin@provision.app', password: 'password123' };
+
 /**
  * Задача offline-first-mobile, подзадача 9: офлайн-сценарий.
  *
@@ -22,24 +34,6 @@ import { test, expect } from '@playwright/test';
  */
 
 /**
- * Настоящий вход через форму.
- *
- * Почему не подложенный токен: `mock-access-token-1` — выдуманная строка,
- * с ней `/catalog/version` отвечает 401, каталог не скачивается, и тест
- * «данные читаются офлайн» проверял бы пустоту. Прогрев каталога возможен
- * только с настоящей сессией.
- */
-const login = async (page: import('@playwright/test').Page) => {
-  await page.goto('/login');
-  // Селекторы как в main-flow.spec.ts: getByLabel(/Пароль/) даёт strict mode
-  // violation (совпадает и с кнопкой «показать пароль»).
-  await page.getByPlaceholder('ivan@example.com').fill('admin@provision.app');
-  await page.getByPlaceholder('••••••••').fill('password123');
-  await page.getByRole('button', { name: 'Войти' }).click();
-  await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 15_000 });
-};
-
-/**
  * Выполнить скрипт в странице. Тип результата задаёт вызывающий: Playwright
  * типизирует `page.evaluate(string)` как `unknown`, и без явного type-аргумента
  * `tsc -p tsconfig.e2e.json` падал на `result.queued`/данных с ошибкой TS18046.
@@ -51,7 +45,7 @@ const dexie = <T = unknown>(page: import('@playwright/test').Page, script: strin
 
 test.describe('Offline-first: состояние и досылка', () => {
   test('OF-1 офлайн честно сообщается пользователю', async ({ page, context }) => {
-    await login(page);
+    await loginViaUi(page, ADMIN.email, ADMIN.password);
     await page.goto('/trips');
     await page.waitForTimeout(1500);
 
@@ -67,7 +61,7 @@ test.describe('Offline-first: состояние и досылка', () => {
   });
 
   test('OF-2 офлайн-правка ставится в очередь синка', async ({ page, context }) => {
-    await login(page);
+    await loginViaUi(page, ADMIN.email, ADMIN.password);
     await page.goto('/trips');
     await page.waitForTimeout(1500);
 
@@ -104,7 +98,7 @@ test.describe('Offline-first: состояние и досылка', () => {
   });
 
   test('OF-3 данные из Dexie читаются офлайн', async ({ page, context }) => {
-    await login(page);
+    await loginViaUi(page, ADMIN.email, ADMIN.password);
     await page.goto('/trips');
     await page.waitForTimeout(1500);
 
@@ -127,7 +121,7 @@ test.describe('Offline-first: состояние и досылка', () => {
   });
 
   test('OF-4 навигация по экранам не падает при обрыве', async ({ page, context }) => {
-    await login(page);
+    await loginViaUi(page, ADMIN.email, ADMIN.password);
     await page.goto('/trips');
     await page.waitForTimeout(2000);
 

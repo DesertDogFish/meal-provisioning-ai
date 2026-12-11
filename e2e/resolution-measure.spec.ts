@@ -1,4 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+
+import { loginViaUi } from './helpers/auth';
 
 /**
  * Замер экрана «Разобрать» (/resolution) на 390×844 и 1440×900.
@@ -18,18 +20,10 @@ const VIEWPORTS = [
   { name: '1440x900', width: 1440, height: 900 },
 ];
 
-async function loginAdmin(page: Page) {
-  await page.goto('/login');
-  await page.getByPlaceholder('ivan@example.com').fill(ADMIN.email);
-  await page.getByPlaceholder('••••••••').fill(ADMIN.password);
-  await page.getByRole('button', { name: 'Войти' }).click();
-  await page.waitForURL(/\/trips(\?|$)/, { timeout: 20_000 });
-}
-
 for (const vp of VIEWPORTS) {
   test(`/resolution @ ${vp.name}: нет гор. скролла, кнопки ≥44, тексты целы`, async ({ page }) => {
     await page.setViewportSize({ width: vp.width, height: vp.height });
-    await loginAdmin(page);
+    await loginViaUi(page, ADMIN.email, ADMIN.password);
     await page.goto('/resolution');
     await expect(page.getByTestId('resolution-page')).toBeVisible({ timeout: 20_000 });
     // ждём, пока отчёт отрисуется (или пустое состояние)
