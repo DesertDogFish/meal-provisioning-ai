@@ -2482,17 +2482,25 @@
     },
     {
       "id": "k1735",
-      "columnId": "c3",
+      "columnId": "c4",
       "title": "картинка блюда видна всем (URL - только админ)",
-      "note": "Задача: tasks/recipe-image-visible-all.md\n\nКратко: не-админ должен видеть картинку блюда; поле URL остаётся админским. Сейчас imageAssetId/imageReady скрыты от не-админов.",
+      "note": "Задача: tasks/done/2026-12/recipe-image-visible-all.md\n\nКратко: не-админ должен видеть картинку блюда; поле URL остаётся админским. Сейчас imageAssetId/imageReady скрыты от не-админов.",
       "label": null,
       "priority": "medium",
       "dueDate": null,
       "createdAt": "2026-12-11T20:38:22.179Z",
       "createdBy": "subagent:subagent",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1742",
+          "content": "Ревью PASS (tmp/review-k1735.md): 6/6 интеграционных, 12/12 ArchUnit, 10 фронт-тестов, typecheck 0, eslint 0. P3: мок отдаёт imageUrl не-админу, тест мока не проверяет роль - в карточку k1735-followup не выносил, зафиксировано здесь.",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T21:13:15.633Z"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T21:13:15.633Z"
     },
     {
       "id": "k1736",
