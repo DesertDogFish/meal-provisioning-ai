@@ -98,6 +98,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!mounted.current) return;
     try {
       const fresh = await api.get<AuthUser>('/auth/me');
+      // k1707-ревью: пока ждали ответ, провайдер мог размонтироваться (выход/переход).
+      // Без этой проверки поздний ответ возвращал профиль в состояние и в Dexie уже
+      // после очистки следующей сессии — утечка между тестами и реальный баг при выходе.
+      if (!mounted.current) return;
       setUser(fresh);
       void saveProfile(fresh).catch(() => {});
     } catch {

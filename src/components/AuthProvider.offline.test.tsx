@@ -67,8 +67,11 @@ beforeEach(async () => {
   await db.table('auth').clear();
 });
 
-afterEach(() => {
+afterEach(async () => {
   localStorage.clear();
+  // Очистка и после теста: поздняя запись из незавершённого промиса не должна
+  // протекать в следующий тест (флейк «expected a@b.c to be нет»).
+  await db.table('auth').clear();
 });
 
 describe('офлайн-логин (offline-first-mobile п.6)', () => {
