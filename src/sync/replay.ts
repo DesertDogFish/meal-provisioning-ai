@@ -28,7 +28,13 @@ import { REPLAY_ATTEMPTS, REPLAY_BACKOFF_MS, sleep } from './replayBackoff';
 import { classifyFailure, failureText, type StuckFailure } from './retryPolicy';
 import { resolveSyncRoute } from './syncRoutes';
 import { compositionScope, getBase } from './syncBase';
-import { appendJournal, dropDetail, mergeDetail, stuckDetail } from './syncJournal';
+import {
+  appendJournal,
+  attributionOf,
+  dropDetail,
+  mergeDetail,
+  stuckDetail,
+} from './syncJournal';
 
 /** Итог одной попытки реплея глазами очереди синка. */
 export type CompositionReplayResult =
@@ -140,7 +146,9 @@ export async function replayComposition(item: SyncQueueItem): Promise<Compositio
       );
       body = result.body;
       merged = result.decisions.tookLocal > 0 || result.decisions.removedLocal > 0;
-      detail = merged ? mergeDetail(result.decisions) : 'отправлено: моих правок в этом составе нет';
+      detail = merged
+        ? mergeDetail(result.decisions, attributionOf(item))
+        : 'отправлено: моих правок в этом составе нет';
     }
 
     // 4. PUT с НОВЫМ ключом идемпотентности: тело зависит от текущего сервера.

@@ -1,5 +1,7 @@
 import Dexie, { Table } from 'dexie';
 
+import { getDeviceId } from '../sync/deviceId';
+
 import type {
   ChecklistActualRow,
   CompositionCacheRow,
@@ -40,8 +42,13 @@ export class ProvisionDB extends Dexie {
   syncBase!: Table<SyncBaseRow, string>;
   syncJournal!: Table<SyncJournalRow, string>;
 
-  constructor() {
-    super('ProvisionDB');
+  /**
+   * @param name имя базы. Параметр нужен только тестам миграций: они открывают
+   * старую базу v5 под отдельным именем и проверяют, что открытие v6 не теряет
+   * очередь. В приложении имя всегда одно — `ProvisionDB`.
+   */
+  constructor(name = 'ProvisionDB') {
+    super(name);
     this.version(1).stores({
       products: 'id, name, category, syncStatus',
       recipes: 'id, name, mealType, tripId, syncStatus',
@@ -96,6 +103,37 @@ export class ProvisionDB extends Dexie {
       syncBase: 'scope, entityType, capturedAt',
       syncJournal: 'id, at, entityType, entityId, outcome',
     });
+    /*
+     * k1717: у элемента очереди появились deviceId/updatedAt.
+     *
+     * Новая версия, а не правка старых: в WebView у пользователя может жить
+     * база v5, и Dexie применяет только версии ВЫШЕ её текущей. Старые
+     * описания v1–v5 не переписываются (это сломало бы уже открытые базы).
+     *
+     * Миграция не удаляет ни одного элемента: она лишь дописывает поля.
+     * updatedAt старых записей = их timestamp (время постановки), deviceId =
+     * текущее устройство (очередь принадлежит именно ему).
+     */
+    this.version(6)
+      .stores({
+        syncQueue: 'id, entityType, entityId, timestamp, deviceId, updatedAt',
+      })
+      .upgrade(async (tx) => {
+        const deviceId = getDeviceId();
+        const rows = await tx.table('syncQueue').toArray();
+        for (const row of rows) {
+          if (row.deviceId && row.updatedAt) continue;
+          // timestamp очереди — микросекунды (SyncQueue.stamp: Date.now()*1000),
+          // а updatedAt — миллисекунды: без перевода журнал показал бы год +58 млн.
+          const timestampMs = typeof row.timestamp === 'number'
+            ? Math.round(row.timestamp / 1000)
+            : Date.now();
+          await tx.table('syncQueue').update(row.id, {
+            deviceId: row.deviceId ?? deviceId,
+            updatedAt: row.updatedAt ?? timestampMs,
+          });
+        }
+      });
   }
 }
 

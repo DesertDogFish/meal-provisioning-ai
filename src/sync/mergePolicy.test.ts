@@ -107,7 +107,20 @@ describe('mergeComposition — тело PUT и счётчики решений',
     const oil = res.body.items.find((it) => String(it.ingredientId) === 'oil');
     expect(oil?.state).toBe('EXTRA');
     expect(oil?.amount).toBeCloseTo(80, 6);
-    expect(res.decisions).toEqual({ keptServer: 2, tookLocal: 1, removedLocal: 0 });
+    expect(res.decisions).toMatchObject({ keptServer: 2, tookLocal: 1, removedLocal: 0 });
+    expect(res.decisions.tookLocalKeys).toEqual(['oil']);
+    // Сервер масло не менял (100 = база) — это не конфликт, а просто моя правка.
+    expect(res.decisions.conflictKeys).toEqual([]);
+  });
+
+  it('оба устройства меняли один ключ — он попадает в conflictKeys', () => {
+    const res = mergeComposition(
+      side([item('oil', 100)]),
+      side([item('oil', 80)]),
+      side([item('oil', 70)]),
+    );
+    expect(res.decisions.tookLocalKeys).toEqual(['oil']);
+    expect(res.decisions.conflictKeys).toEqual(['oil']);
   });
 
   it('RECIPE/SCALED/EXTRA/EXCLUDED и замены переживают round-trip', () => {
@@ -147,6 +160,18 @@ describe('mergeComposition — тело PUT и счётчики решений',
     const byFrom = new Map(res.body.substitutions.map((s) => [String(s.fromIngredientId), s]));
     expect(byFrom.get('a')?.toIngredientId).toBe('z'); // local wins
     expect(byFrom.get('c')?.toIngredientId).toBe('q'); // server wins
+  });
+
+  it('конфликт помечается только там, где обе стороны меняли ключ', () => {
+    // масло: я поменял, сервер не трогал → не конфликт;
+    // соль: я не трогал, сервер удалил → серверная сторона;
+    // перец: добавил только сервер → серверная сторона.
+    const res = mergeComposition(
+      side([item('oil', 100), item('salt', 10)]),
+      side([item('oil', 80), item('salt', 10)]),
+      side([item('oil', 100)]),
+    );
+    expect(res.decisions.conflictKeys).toEqual([]);
   });
 
   it('повторный merge того же входа даёт то же тело (идемпотентность)', () => {

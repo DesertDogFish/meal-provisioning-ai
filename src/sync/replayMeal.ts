@@ -23,7 +23,13 @@ import type { MealFields } from './mergePolicy';
 import { REPLAY_ATTEMPTS, REPLAY_BACKOFF_MS, sleep } from './replayBackoff';
 import { isVersionConflict } from './replay';
 import { classifyFailure, failureText, type StuckFailure } from './retryPolicy';
-import { appendJournal, dropDetail, stuckDetail } from './syncJournal';
+import {
+  appendJournal,
+  attributionOf,
+  deviceLabel,
+  dropDetail,
+  stuckDetail,
+} from './syncJournal';
 import { resolveSyncRoute } from './syncRoutes';
 
 /** Итог попытки правки приёма глазами очереди синка. */
@@ -162,11 +168,12 @@ export async function replayMealUpdate(item: SyncQueueItem): Promise<MealReplayR
     // 4. PUT с НОВЫМ ключом идемпотентности: тело зависит от текущего сервера.
     try {
       await api.put(route.path, body, { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+      const who = deviceLabel(attributionOf(item));
       await appendJournal(changed.length > 0 ? 'merged' : 'sent', {
         entityType: item.entityType,
         entityId: item.entityId,
         detail: changed.length > 0
-          ? `слито: моё — ${changed.join(', ')}; остальное с сервера`
+          ? `слито: моё — ${changed.join(', ')}${who ? ` (${who})` : ''}; остальное с сервера`
           : 'отправлено: моих правок в приёме нет — поля с сервера',
       });
       return changed.length > 0 ? { status: 'merged' } : { status: 'sent' };

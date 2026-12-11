@@ -107,7 +107,10 @@ export async function updateLocalMeal(input: {
     const create = pending.find((item) => item.entityType === 'meal' && item.action === 'create'
       && String(item.payload?.mealId) === input.mealId);
     if (create) {
-      await syncQueue.updatePayload(create.id, { ...create.payload, ...input.patch });
+      // Это правка человека поверх ещё не отправленного создания: время
+      // правки элемента должно стать свежим (touch), иначе SyncManager
+      // посчитает элемент неизменным, пока шла отправка.
+      await syncQueue.updatePayload(create.id, { ...create.payload, ...input.patch }, { touch: true });
     }
     return;
   }

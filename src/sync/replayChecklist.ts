@@ -44,7 +44,13 @@ import {
   getBase,
   rememberBase,
 } from './syncBase';
-import { appendJournal, dropDetail, stuckDetail } from './syncJournal';
+import {
+  appendJournal,
+  dropDetail,
+  stuckDetail,
+  withAttribution,
+  type MergeAttribution,
+} from './syncJournal';
 
 /** Итог реплея глазами очереди синка (те же исходы, что у состава). */
 export type ChecklistReplayResult =
@@ -75,6 +81,8 @@ interface ReplaySpec<V> {
   send: (value: V) => Promise<SendOutcome>;
   /** Записать отправленное в локальный кэш (то, что уехало, = то, что видно). */
   apply: (value: V) => void;
+  /** k1717: кто и когда правил — подпись в журнале решения. */
+  attribution?: MergeAttribution;
 }
 
 function statusMessage(status?: number): string {
@@ -133,7 +141,11 @@ async function runReplay<V>(spec: ReplaySpec<V>): Promise<ChecklistReplayResult>
     const sent = await spec.send(value);
     if (sent.ok) {
       spec.apply(value);
-      await appendJournal(merged ? 'merged' : 'sent', { entityType, entityId, detail });
+      await appendJournal(merged ? 'merged' : 'sent', {
+        entityType,
+        entityId,
+        detail: withAttribution(detail, spec.attribution),
+      });
       return merged ? { status: 'merged' } : { status: 'sent' };
     }
 
@@ -188,12 +200,16 @@ async function runReplay<V>(spec: ReplaySpec<V>): Promise<ChecklistReplayResult>
  * Реплей «взято»: читает набор из локального кэша, сливает с серверным и
  * отправляет. Вызывается из очереди синка (`checklist`-элемент).
  */
-export async function replayBought(tripId: string): Promise<ChecklistReplayResult> {
+export async function replayBought(
+  tripId: string,
+  attribution?: MergeAttribution,
+): Promise<ChecklistReplayResult> {
   const local = [...loadBoughtCached(tripId)];
   return runReplay<string[]>({
     entityType: 'checklist',
     entityId: tripId,
     scope: checklistScope(tripId),
+    attribution,
     noun: 'отметки',
     local,
     readServer: async () => {
@@ -218,13 +234,17 @@ export async function replayBought(tripId: string): Promise<ChecklistReplayResul
  * Реплей факта количества: та же политика, ключи нормализуются до продукта,
  * единицы сравниваются через `checkUnits` (см. `checklistMerge`).
  */
-export async function replayActualQty(tripId: string): Promise<ChecklistReplayResult> {
+export async function replayActualQty(
+  tripId: string,
+  attribution?: MergeAttribution,
+): Promise<ChecklistReplayResult> {
   const current = loadActualQtyCached(tripId);
   const local = mapToRecord(localActualMap(current));
   return runReplay<ActualQtyMap>({
     entityType: 'checklistActual',
     entityId: tripId,
     scope: checklistActualScope(tripId),
+    attribution,
     noun: 'фактическое количество',
     local,
     readServer: async () => {

@@ -25,7 +25,7 @@ import { replayComposition } from './replay';
 import { replayBought } from './replayChecklist';
 import { replayMealUpdate } from './replayMeal';
 import { clearBaseIfDrained, checklistScope, compositionScope } from './syncBase';
-import { appendJournal, dropDetail, stuckDetail } from './syncJournal';
+import { appendJournal, attributionOf, dropDetail, stuckDetail } from './syncJournal';
 
 export { COMPOSITION_OFFLINE_MEAL, compositionOfflineEntityId } from './syncCompositionMark';
 export { isSyncableEntityType, resolveSyncRoute, syncPathFor } from './syncRoutes';
@@ -265,7 +265,7 @@ export class SyncManager {
             const newer = index >= 0 && items.some((o, idx) => idx > index
               && o.entityType === item.entityType && o.entityId === item.entityId);
             if (newer) {
-              await syncQueue.remove(item.id);
+              await syncQueue.removeIfUnchanged(item.id, item.updatedAt);
               continue;
             }
           }
@@ -283,15 +283,15 @@ export class SyncManager {
             const replayScope = compositionScope(replayTrip, replayRest.join('/'));
             const outcome = await replayComposition(item);
             if (outcome.status === 'dropped') {
-              await syncQueue.remove(item.id);
-              dropped++;
-              notifySyncDropped(outcome.message);
-              await clearBaseIfDrained(replayScope);
+              if (await syncQueue.removeIfUnchanged(item.id, item.updatedAt)) {
+                dropped++;
+                notifySyncDropped(outcome.message);
+                await clearBaseIfDrained(replayScope);
+              }
             } else if (outcome.status === 'stuck') {
               // Элемент остаётся: база нужна следующей попытке.
               await this.recordStuck(item, outcome);
-            } else {
-              await syncQueue.remove(item.id);
+            } else if (await syncQueue.removeIfUnchanged(item.id, item.updatedAt)) {
               sent++;
               // База «до первой правки» больше не нужна: иначе следующее
               // слияние примет старое серверное за «серверное сейчас».
@@ -307,17 +307,17 @@ export class SyncManager {
            */
           if (item.entityType === 'checklist') {
             const scope = checklistScope(item.entityId);
-            const outcome = await replayBought(item.entityId);
+            const outcome = await replayBought(item.entityId, attributionOf(item));
             if (outcome.status === 'dropped') {
-              await syncQueue.remove(item.id);
-              dropped++;
-              notifySyncDropped(outcome.message);
-              await clearBaseIfDrained(scope);
+              if (await syncQueue.removeIfUnchanged(item.id, item.updatedAt)) {
+                dropped++;
+                notifySyncDropped(outcome.message);
+                await clearBaseIfDrained(scope);
+              }
             } else if (outcome.status === 'stuck') {
               // Элемент остаётся: база нужна следующей попытке.
               await this.recordStuck(item, outcome);
-            } else {
-              await syncQueue.remove(item.id);
+            } else if (await syncQueue.removeIfUnchanged(item.id, item.updatedAt)) {
               sent++;
               await clearBaseIfDrained(scope);
             }
@@ -332,13 +332,13 @@ export class SyncManager {
           if (item.entityType === 'meal' && item.action === 'update') {
             const outcome = await replayMealUpdate(item);
             if (outcome.status === 'dropped') {
-              await syncQueue.remove(item.id);
-              dropped++;
-              notifySyncDropped(outcome.message);
+              if (await syncQueue.removeIfUnchanged(item.id, item.updatedAt)) {
+                dropped++;
+                notifySyncDropped(outcome.message);
+              }
             } else if (outcome.status === 'stuck') {
               await this.recordStuck(item, outcome);
-            } else {
-              await syncQueue.remove(item.id);
+            } else if (await syncQueue.removeIfUnchanged(item.id, item.updatedAt)) {
               sent++;
             }
             continue;
@@ -378,8 +378,9 @@ export class SyncManager {
           }
           // Успех — ТОЛЬКО когда запрос разрешился: api-клиент (readEnvelope)
           // бросает на не-2xx, значит сюда попадаем лишь после 2xx.
-          await syncQueue.remove(item.id);
-          sent++;
+          // Снимаем, только если элемент не поправили, пока шёл запрос: иначе
+          // удалили бы более свежую правку (дедуп держит один id на ключ).
+          if (await syncQueue.removeIfUnchanged(item.id, item.updatedAt)) sent++;
           await appendJournal('sent', {
             entityType: item.entityType,
             entityId: item.entityId,
@@ -404,14 +405,15 @@ export class SyncManager {
             const message = /EXCLUDED_FROM_SHOPPING/i.test(detail)
               ? 'Позиция исключена из закупки — правка снята с очереди'
               : 'Сервер отклонил правку (409) — она снята с очереди, локальные данные сохранены';
-            await syncQueue.remove(item.id);
-            dropped++;
-            notifySyncDropped(message);
-            await appendJournal('dropped', {
-              entityType: item.entityType,
-              entityId: item.entityId,
-              detail: message,
-            });
+            if (await syncQueue.removeIfUnchanged(item.id, item.updatedAt)) {
+              dropped++;
+              notifySyncDropped(message);
+              await appendJournal('dropped', {
+                entityType: item.entityType,
+                entityId: item.entityId,
+                detail: message,
+              });
+            }
             continue;
           }
           if (isGoneError(status, item.action)) {
@@ -420,15 +422,16 @@ export class SyncManager {
             // 404 на update — объекта нет, повтор ничего не исправит: задача
             // снимается с учёта (dropped). Раньше ровно это застревало навсегда.
             // Локальные данные похода при этом НЕ стираются — снимаем только задачу.
-            await syncQueue.remove(item.id);
-            if (item.action !== 'delete') dropped++;
-            await appendJournal(item.action === 'delete' ? 'sent' : 'dropped', {
-              entityType: item.entityType,
-              entityId: item.entityId,
-              detail: item.action === 'delete'
-                ? 'объект уже отсутствовал на сервере (404) — цель достигнута'
-                : dropDetail({ status }),
-            });
+            if (await syncQueue.removeIfUnchanged(item.id, item.updatedAt)) {
+              if (item.action !== 'delete') dropped++;
+              await appendJournal(item.action === 'delete' ? 'sent' : 'dropped', {
+                entityType: item.entityType,
+                entityId: item.entityId,
+                detail: item.action === 'delete'
+                  ? 'объект уже отсутствовал на сервере (404) — цель достигнута'
+                  : dropDetail({ status }),
+              });
+            }
             continue;
           }
           // 401/403 и всё прочее: элемент НЕ теряется, причина — в lastError.
@@ -466,7 +469,10 @@ export class SyncManager {
         for (const [tripId, markId] of pendingMarks) {
           const waiting = left.some((it) => it.entityType === 'composition'
             && !isCompositionTripMark(it) && (it.entityId.split('/')[0] ?? '') === tripId);
-          if (!waiting) await syncQueue.remove(markId);
+          if (!waiting) {
+            const mark = left.find((it) => it.id === markId);
+            await syncQueue.removeIfUnchanged(markId, mark?.updatedAt ?? 0);
+          }
         }
       }
       const failed = await this.refreshPending();

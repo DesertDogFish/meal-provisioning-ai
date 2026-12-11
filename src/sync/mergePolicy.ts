@@ -113,13 +113,64 @@ export interface CompositionSide {
   substitutions: CompositionSubstitution[];
 }
 
-export interface CompositionDecisions {
+/**
+ * Ключи по сторонам решения (k1717): журнал должен называть, ЧТО именно взято
+ * у себя и где обе стороны меняли один ключ, а не только «2 против 1».
+ */
+export interface MergeKeyDetails {
+  /** ключи, по которым взята локальная сторона */
+  tookLocalKeys: string[];
+  /** ключи, по которым сохранена серверная сторона */
+  keptServerKeys: string[];
+  /** ключи, удалённые локально */
+  removedLocalKeys: string[];
+  /**
+   * Ключи, которые меняли ОБЕ стороны. Победила локальная (канон: «офлайн
+   * побеждает по своим ключам»), но человек должен видеть, что серверную
+   * правку этого ключа мы перезаписали.
+   */
+  conflictKeys: string[];
+}
+
+export interface CompositionDecisions extends MergeKeyDetails {
   /** сколько ключей оставлено серверными («я не трогал») */
   keptServer: number;
   /** сколько ключей взято локальными (правка человека победила) */
   tookLocal: number;
   /** сколько ключей удалено локально */
   removedLocal: number;
+}
+
+/** Сторона `side` изменила ключ относительно базы. */
+function changedFromBase<K, V>(
+  base: ReadonlyMap<K, V>,
+  side: ReadonlyMap<K, V>,
+  key: K,
+  same: (a: V, b: V) => boolean,
+): boolean {
+  const inBase = base.has(key);
+  const inSide = side.has(key);
+  if (inBase !== inSide) return true;
+  if (!inBase) return false;
+  const baseValue = base.get(key);
+  const sideValue = side.get(key);
+  if (baseValue == null || sideValue == null) return baseValue !== sideValue;
+  return !same(sideValue, baseValue);
+}
+
+/** Значения ключа равны на обеих сторонах (включая «оба удалили»). */
+function sameEntry<K, V>(
+  a: ReadonlyMap<K, V>,
+  b: ReadonlyMap<K, V>,
+  key: K,
+  same: (a: V, b: V) => boolean,
+): boolean {
+  if (a.has(key) !== b.has(key)) return false;
+  if (!a.has(key)) return true;
+  const av = a.get(key);
+  const bv = b.get(key);
+  if (av == null || bv == null) return av === bv;
+  return same(av, bv);
 }
 
 export interface CompositionMergeResult {
@@ -175,7 +226,15 @@ export function mergeComposition(
   const decisions = decide(baseItems, localItems, serverItems, sameCompositionItem);
 
   const items: CompositionPutRequest['items'] = [];
-  const counters: CompositionDecisions = { keptServer: 0, tookLocal: 0, removedLocal: 0 };
+  const counters: CompositionDecisions = {
+    keptServer: 0,
+    tookLocal: 0,
+    removedLocal: 0,
+    tookLocalKeys: [],
+    keptServerKeys: [],
+    removedLocalKeys: [],
+    conflictKeys: [],
+  };
   // Порядок: сначала серверный порядок (стабильный для идемпотентного тела),
   // затем только локальные ключи — по порядку снимка.
   const ordered = [
@@ -185,18 +244,28 @@ export function mergeComposition(
   for (const key of ordered) {
     const decision = decisions.get(key);
     if (decision === 'local') {
+      // Конфликт = сервер тоже менял этот ключ, а итог отличается от серверного.
+      // Тогда локальная сторона перезаписывает чужую правку — это и надо
+      // показать в журнале, а не выдавать за «просто слито».
+      if (changedFromBase(baseItems, serverItems, key, sameCompositionItem)
+        && !sameEntry(localItems, serverItems, key, sameCompositionItem)) {
+        counters.conflictKeys.push(key);
+      }
       const row = localItems.get(key);
       if (row == null) {
         counters.removedLocal++;
+        counters.removedLocalKeys.push(key);
         continue;
       }
       counters.tookLocal++;
+      counters.tookLocalKeys.push(key);
       items.push(toPutItem(row));
       continue;
     }
     const row = serverItems.get(key);
     if (row == null) continue; // сервер удалил, я не трогал — остаётся удалённым
     counters.keptServer++;
+    counters.keptServerKeys.push(key);
     items.push(toPutItem(row));
   }
 
@@ -213,6 +282,12 @@ export function mergeComposition(
     const decision = subDecisions.get(key);
     const sub = decision === 'local' ? localSubs.get(key) : serverSubs.get(key);
     if (sub != null) substitutions.push(toPutSubstitution(sub));
+    if (decision === 'local'
+      && changedFromBase(baseSubs, serverSubs, key, sameSubstitution)
+      && !sameEntry(localSubs, serverSubs, key, sameSubstitution)) {
+      // Замены адресуются from-ключом; префикс отделяет их от строк состава.
+      counters.conflictKeys.push(`замена ${key}`);
+    }
   }
 
   return { body: { items, substitutions }, decisions: counters };

@@ -102,6 +102,24 @@ describe('syncJournal — тексты понятны человеку, а не 
     expect(text).toContain('удалено мной — 1');
   });
 
+  it('mergeDetail называет устройство, время, ключи и конфликт (k1717)', () => {
+    const text = mergeDetail(
+      {
+        keptServer: 1,
+        tookLocal: 1,
+        removedLocal: 0,
+        tookLocalKeys: ['oil'],
+        conflictKeys: ['oil'],
+      },
+      { deviceId: 'device-a-1111', updatedAt: new Date(2026, 11, 11, 12, 40).getTime() },
+    );
+    expect(text).toContain('устройство device-a…');
+    expect(text).toContain('правка 12:40');
+    expect(text).toContain('ключи: oil');
+    expect(text).toContain('конфликт по 1 ключу (oil)');
+    expect(text).toContain('оставлена моя правка');
+  });
+
   it('mergeDetail после реального слияния объясняет решение', () => {
     const { decisions } = mergeComposition(
       { items: [{ ingredientId: 'oil', state: 'EXTRA', effectiveAmount: 100 } as never], substitutions: [] },

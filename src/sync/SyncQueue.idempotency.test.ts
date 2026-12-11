@@ -1,36 +1,64 @@
-/// <reference types="vitest/globals" />
-/* eslint-disable @typescript-eslint/no-explicit-any -- in-memory fake queue rows */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-const rows: any[] = [];
-vi.mock('../db/indexedDb', () => ({
-  db: { syncQueue: {
-    add: async (r: any) => { rows.push(r); },
-    get: async (id: string) => rows.find(r => r.id === id),
-    update: async (id: string, patch: any) => { const r = rows.find(x => x.id === id); if (r) Object.assign(r, patch); },
-  } },
-}));
+import { db } from '../db/indexedDb';
 
 import { SyncQueue } from './SyncQueue';
 
-beforeEach(() => { rows.length = 0; });
+/**
+ * k704: ключ идемпотентности живёт вместе с элементом очереди и не меняется при
+ * повторах отправки. k1717: повторная постановка ТОГО ЖЕ ключа обновляет элемент
+ * (второго не появляется), а для update/delete выдаётся новый ключ — тело могло
+ * измениться, старый кэш ответа переиспользовать нельзя.
+ */
+describe('SyncQueue k704/k1717 — idempotency-key', () => {
+  let queue: SyncQueue;
 
-describe('SyncQueue k704 — idempotency-key', () => {
+  beforeEach(async () => {
+    await db.syncQueue.clear();
+    queue = new SyncQueue();
+  });
+
   it('ключ выдаётся и не меняется при повторе', async () => {
-    const q = new SyncQueue();
-    await q.enqueue({ entityType: 'meal', entityId: 't1/d1', action: 'create', payload: { recipeId: 'r1' } });
-    const item = rows[0];
+    await queue.enqueue({ entityType: 'meal', entityId: 't1/d1', action: 'create', payload: { recipeId: 'r1' } });
+    const [item] = await queue.getAll();
     const key = item.idempotencyKey;
     expect(key).toBeTruthy();
-    await q.incrementRetry(item.id, 'Сеть недоступна');
-    expect(rows[0].idempotencyKey).toBe(key);
-    expect(rows[0].lastError).toBe('Сеть недоступна');
-    expect(rows[0].retries).toBe(1);
+
+    await queue.incrementRetry(item.id, 'Сеть недоступна');
+
+    const [after] = await queue.getAll();
+    expect(after.idempotencyKey).toBe(key);
+    expect(after.lastError).toBe('Сеть недоступна');
+    expect(after.retries).toBe(1);
   });
-  it('две операции — разные ключи', async () => {
-    const q = new SyncQueue();
-    await q.enqueue({ entityType: 'shopping', entityId: 't1/x', action: 'update', payload: {} });
-    await q.enqueue({ entityType: 'shopping', entityId: 't1/x', action: 'update', payload: {} });
-    expect(rows[0].idempotencyKey).not.toBe(rows[1].idempotencyKey);
+
+  it('повтор update по тому же ключу: один элемент, новый ключ идемпотентности', async () => {
+    await queue.enqueue({ entityType: 'shopping', entityId: 't1/x', action: 'update', payload: { items: [] } });
+    const [first] = await queue.getAll();
+
+    await queue.enqueue({ entityType: 'shopping', entityId: 't1/x', action: 'update', payload: { items: [] } });
+
+    const all = await queue.getAll();
+    expect(all).toHaveLength(1);
+    expect(all[0].id).toBe(first.id);
+    expect(all[0].idempotencyKey).not.toBe(first.idempotencyKey);
+  });
+
+  it('повтор создания сохраняет ключ: это та же операция создания, а не новая', async () => {
+    const input = {
+      entityType: 'meal' as const,
+      entityId: 't1/d1',
+      action: 'create' as const,
+      payload: { recipeId: 'r1' },
+    };
+    await queue.enqueue(input);
+    const [first] = await queue.getAll();
+
+    await queue.enqueue(input);
+
+    const [after] = await queue.getAll();
+    expect(after.id).toBe(first.id);
+    expect(after.idempotencyKey).toBe(first.idempotencyKey);
   });
 });

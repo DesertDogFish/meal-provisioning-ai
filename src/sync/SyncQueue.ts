@@ -1,6 +1,8 @@
 import { db } from '../db/indexedDb';
 import type { SyncQueueItem } from '../db/schema';
 
+import { getDeviceId } from './deviceId';
+
 /**
  * Очередь синхронизации.
  *
@@ -18,12 +20,45 @@ import type { SyncQueueItem } from '../db/schema';
  * Задача offline-write-durability (подзадача 2): это ЕДИНСТВЕННЫЙ канал записи
  * офлайн-правок на сервер. Пометки «ждёт входа» (`needsAuth`) и «снято с учёта»
  * (`dropped`) живут здесь же, чтобы UI показывал причину, а не «вечную загрузку».
+ *
+ * k1717: у элемента есть `deviceId` (кто правил) и `updatedAt` (когда). Повторная
+ * постановка по тому же ключу НЕ создаёт второй элемент, а обновляет первый:
+ * иначе две правки одного блюда с одного устройства конкурировали бы сами с собой.
  */
+
+/** Что в элементе задаёт очередь, а не вызывающий. */
+export type EnqueueInput = Omit<
+  SyncQueueItem,
+  'id' | 'timestamp' | 'retries' | 'deviceId' | 'updatedAt'
+>;
+
+/**
+ * Ключ элемента очереди: одна логическая правка на ключ.
+ *
+ * `entityType + entityId + action` мало: у создания приёма/ручной позиции
+ * `entityId` общий на день/поход, а разные создания различаются id в payload
+ * (`mealId`, `itemId`). Без этого два блюда, добавленных офлайн в один день,
+ * схлопнулись бы в одно.
+ */
+export function queueKeyOf(item: {
+  entityType: string;
+  entityId: string;
+  action: string;
+  payload?: Record<string, unknown>;
+}): string {
+  const ownId = item.payload?.mealId ?? item.payload?.itemId ?? '';
+  return [item.entityType, item.entityId, item.action, String(ownId)].join('\u0000');
+}
+
 export class SyncQueue {
   /** Счётчик для порядка ВНУТРИ одной миллисекунды. */
   private seqCounter = 0;
   /** Последняя выданная метка — метки строго растут. */
   private lastStamp = 0;
+  /** Последний updatedAt — строго растёт, чтобы сравнивать «изменилось ли». */
+  private lastUpdatedAt = 0;
+  /** Цепочка: две постановки в один тик не должны обе увидеть «элемента нет». */
+  private chain: Promise<unknown> = Promise.resolve();
 
   /**
    * k388: метка = время постановки (при наличии часов) + счётчик.
@@ -43,16 +78,76 @@ export class SyncQueue {
     return next;
   }
 
-  async enqueue(item: Omit<SyncQueueItem, 'id' | 'timestamp' | 'retries'>): Promise<void> {
+  /**
+   * Время правки для `updatedAt`: миллисекунды, но строго возрастающие даже
+   * при двух правках в одну миллисекунду. По нему SyncManager отличает
+   * «элемент тот же» от «элемент успели поправить во время отправки».
+   */
+  private touch(): number {
+    this.lastUpdatedAt = Math.max(Date.now(), this.lastUpdatedAt + 1);
+    return this.lastUpdatedAt;
+  }
+
+  /**
+   * Поставить правку в очередь. Повтор по тому же ключу (см. `queueKeyOf`)
+   * обновляет существующий элемент: payload сливается (патчи дополняют друг
+   * друга, полные тела заменяются), время правки свежее, состояние ошибки
+   * сбрасывается — это новая попытка, а не продолжение старой.
+   */
+  async enqueue(item: EnqueueInput): Promise<void> {
+    const run = this.chain.then(() => this.enqueueOnce(item));
+    // Ошибка одной постановки не должна запирать следующие.
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
+
+  private async enqueueOnce(item: EnqueueInput): Promise<void> {
+    const updatedAt = this.touch();
+    const existing = await this.findByKey(item);
+    if (existing != null) {
+      await db.syncQueue.update(existing.id, {
+        // Патчи дополняют друг друга (тип приёма + порядок), полные тела
+        // (состав, чеклист) перекрывают старые значения целиком.
+        payload: { ...existing.payload, ...item.payload },
+        // timestamp не трогаем: элемент остаётся на своём месте в очереди,
+        // меняется только его содержимое (порядок первых постановок стабилен).
+        updatedAt,
+        retries: 0,
+        lastError: undefined,
+        lastHttpStatus: undefined,
+        lastAttemptAt: undefined,
+        stuckAt: undefined,
+        needsAuth: false,
+        // Для создания ключ остаётся прежним: это та же операция создания,
+        // и новый ключ разрешил бы серверу создать дубль. Для update/delete
+        // тело могло измениться — старый кэш ответа переиспользовать нельзя.
+        idempotencyKey: existing.action === 'create'
+          ? existing.idempotencyKey
+          : crypto.randomUUID(),
+      });
+      return;
+    }
     const queueItem: SyncQueueItem = {
       ...item,
       id: crypto.randomUUID(),
       timestamp: this.stamp(),
       retries: 0,
+      deviceId: getDeviceId(),
+      updatedAt,
       // k704: ключ живёт вместе с элементом — повторная отправка не создаёт дубль.
       idempotencyKey: crypto.randomUUID(),
     };
     await db.syncQueue.add(queueItem);
+  }
+
+  /** Самый поздний элемент с тем же ключом (старые дубли из v5 не трогаем). */
+  private async findByKey(item: EnqueueInput): Promise<SyncQueueItem | null> {
+    const key = queueKeyOf(item);
+    const sameType = await db.syncQueue.where('entityType').equals(item.entityType).toArray();
+    const matches = sameType
+      .filter((row) => queueKeyOf(row) === key)
+      .sort((a, b) => b.timestamp - a.timestamp);
+    return matches[0] ?? null;
   }
 
   async getAll(): Promise<SyncQueueItem[]> {
@@ -72,9 +167,34 @@ export class SyncQueue {
     await db.syncQueue.delete(id);
   }
 
-  /** k941: заменить payload после перепривязки временного id к серверному. */
-  async updatePayload(id: string, payload: Record<string, unknown>): Promise<void> {
-    await db.syncQueue.update(id, { payload });
+  /**
+   * Снять элемент после отправки, только если его не успели поправить, пока
+   * шёл запрос. Без этой проверки правка, сделанная во время отправки, была бы
+   * удалена вместе с уже отправленным элементом (дедуп держит один id на ключ).
+   * Возвращает `true`, если элемент снят.
+   */
+  async removeIfUnchanged(id: string, updatedAt: number): Promise<boolean> {
+    const current = await db.syncQueue.get(id);
+    if (current == null) return true;
+    if (current.updatedAt !== updatedAt) return false;
+    await db.syncQueue.delete(id);
+    return true;
+  }
+
+  /**
+   * k941: заменить payload после перепривязки временного id к серверному.
+   * `touch` поднимает `updatedAt` только для настоящей правки человека: служебная
+   * перепривязка не должна выглядеть как «элемент изменился во время отправки».
+   */
+  async updatePayload(
+    id: string,
+    payload: Record<string, unknown>,
+    options: { touch?: boolean } = {},
+  ): Promise<void> {
+    await db.syncQueue.update(id, {
+      payload,
+      ...(options.touch ? { updatedAt: this.touch() } : {}),
+    });
   }
 
   /**

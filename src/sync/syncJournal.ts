@@ -15,8 +15,9 @@
  */
 import { db } from '../db/indexedDb';
 import type { SyncJournalRow } from '../db/schema';
+import { pluralize } from '../utils/pluralize';
 
-import type { CompositionDecisions } from './mergePolicy';
+import type { MergeKeyDetails } from './mergePolicy';
 
 export type JournalOutcome = SyncJournalRow['outcome'];
 
@@ -143,11 +144,76 @@ export async function clearJournal(): Promise<void> {
   }
 }
 
-/** Объяснение слияния составом словами: что взяли у себя, что оставили серверу. */
-export function mergeDetail(decisions: CompositionDecisions): string {
+/**
+ * Кто правил элемент: устройство и время правки (k1717). Оба поля
+ * необязательны: элементы старой базы после миграции их имеют, а тестовые
+ * данные без очереди могут не иметь.
+ */
+export interface MergeAttribution {
+  deviceId?: string;
+  updatedAt?: number;
+}
+
+/** Сводка решения для журнала: счётчики + (если есть) ключи по сторонам. */
+export interface MergeSummary extends Partial<MergeKeyDetails> {
+  keptServer: number;
+  tookLocal: number;
+  removedLocal: number;
+}
+
+function clock(timestamp: number): string {
+  const date = new Date(timestamp);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * Подпись автора правки: «устройство abcd1234…, правка 12:40». Короткий id —
+ * чтобы не раздувать журнал; полный остаётся в элементе очереди.
+ */
+export function deviceLabel(attribution?: MergeAttribution): string {
+  if (attribution?.deviceId == null || attribution.deviceId === '') return '';
+  const id = attribution.deviceId.length > 8
+    ? `${attribution.deviceId.slice(0, 8)}…`
+    : attribution.deviceId;
+  const when = attribution.updatedAt != null ? `, правка ${clock(attribution.updatedAt)}` : '';
+  return `устройство ${id}${when}`;
+}
+
+/** Подпись автора из элемента очереди (для реплеев). */
+export function attributionOf(item: { deviceId?: string; updatedAt?: number }): MergeAttribution | undefined {
+  if (item.deviceId == null && item.updatedAt == null) return undefined;
+  return { deviceId: item.deviceId, updatedAt: item.updatedAt };
+}
+
+/** Дописать к готовому объяснению автора правки (если его там ещё нет). */
+export function withAttribution(detail: string, attribution?: MergeAttribution): string {
+  const label = deviceLabel(attribution);
+  return label ? `${detail}; ${label}` : detail;
+}
+
+function keysText(keys: readonly string[]): string {
+  const shown = keys.slice(0, 5).join(', ');
+  return keys.length > 5 ? `${shown}…` : shown;
+}
+
+/**
+ * Объяснение слияния словами: что взяли у себя, что оставили серверу, какими
+ * ключами и кто правил. При конфликте прямо говорим, что чужая правка этого
+ * ключа перезаписана моей, а не «слито» без подробностей.
+ */
+export function mergeDetail(decisions: MergeSummary, attribution?: MergeAttribution): string {
   const parts = [`слито: моё — ${decisions.tookLocal}`, `с сервера — ${decisions.keptServer}`];
   if (decisions.removedLocal > 0) parts.push(`удалено мной — ${decisions.removedLocal}`);
-  return parts.join(', ');
+  const who = deviceLabel(attribution);
+  if (who) parts.push(who);
+  const tookKeys = decisions.tookLocalKeys ?? [];
+  if (tookKeys.length > 0) parts.push(`ключи: ${keysText(tookKeys)}`);
+  const conflicts = decisions.conflictKeys ?? [];
+  if (conflicts.length > 0) {
+    const noun = pluralize(conflicts.length, ['ключу', 'ключам', 'ключам']);
+    parts.push(`конфликт по ${conflicts.length} ${noun} (${keysText(conflicts)}) — оставлена моя правка`);
+  }
+  return parts.join('; ');
 }
 
 /**

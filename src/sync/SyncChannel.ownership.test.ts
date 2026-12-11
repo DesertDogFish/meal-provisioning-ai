@@ -102,9 +102,12 @@ describe('Единственный канал записи: граница вл�
   it('порядок правок внутри похода сохраняется (очередь, а не «кто первый ответил»)', async () => {
     // До фикса timestamp был Date.now(): две правки в одну миллисекунду
     // склеивались в произвольном порядке.
-    await syncQueue.enqueue({ entityType: 'trip', entityId: 't9', action: 'update', payload: { step: 1 } });
-    await syncQueue.enqueue({ entityType: 'trip', entityId: 't9', action: 'update', payload: { step: 2 } });
-    await syncQueue.enqueue({ entityType: 'trip', entityId: 't9', action: 'update', payload: { step: 3 } });
+    // k1717: три правки ОДНОГО ключа теперь схлопываются в один элемент
+    // (последняя побеждает), поэтому порядок проверяется на разных адресах
+    // одного похода.
+    await syncQueue.enqueue({ entityType: 'amountOverride', entityId: 't9/640', action: 'update', payload: { step: 1 } });
+    await syncQueue.enqueue({ entityType: 'amountOverride', entityId: 't9/641', action: 'update', payload: { step: 2 } });
+    await syncQueue.enqueue({ entityType: 'amountOverride', entityId: 't9/642', action: 'update', payload: { step: 3 } });
     const manager = new SyncManager();
     await manager.forceSync();
     const bodies = (vi.mocked((await import('../api/client')).api.put).mock.calls as unknown[][])

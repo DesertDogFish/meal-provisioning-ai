@@ -123,7 +123,9 @@ describe('rollbackQueuedEdit: локальная правка откатывае
 
   it('«взято»/факт, есть другие записи: снимаем только эту, набор не перечитываем', async () => {
     await syncQueue.enqueue({ entityType: 'checklist', entityId: TRIP, action: 'update', payload: { items: [] } });
-    await syncQueue.enqueue({ entityType: 'checklist', entityId: TRIP, action: 'update', payload: { items: [] } });
+    // k1717: повтор того же ключа схлопывается в один элемент, поэтому
+    // «другая запись по этому походу» — запись другого действия.
+    await syncQueue.enqueue({ entityType: 'checklist', entityId: TRIP, action: 'delete', payload: { items: [] } });
 
     const result = await rollbackQueuedEdit(await queuedLast());
 

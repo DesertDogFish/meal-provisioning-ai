@@ -175,3 +175,11 @@
 {"kind":"stage","ts":"2026-12-11T01:17:04.499Z","agent":"coder-offline-rest","name":"tests","sec":300,"note":"11 unit + полный vitest 1677"}
 {"kind":"stage","ts":"2026-12-11T01:17:04.536Z","agent":"coder-offline-rest","name":"gates","sec":240,"note":"m-trip-sostav/menu/checks/itog 0/0/0"}
 {"kind":"stage","ts":"2026-12-11T01:17:04.579Z","agent":"coder-offline-rest","name":"interactive","sec":420,"note":"offline-trip-edits 20/20, k1686-rollback 9/9, sync-interactive 21/21"}
+{"kind":"start","ts":"2026-12-11T01:19:40.138Z","card":"k1717","role":"coder","agent":"coder-device-conflict","note":"конфликты двух устройств"}
+{"kind":"stage","ts":"2026-12-11T01:50:21.450Z","agent":"coder-device-conflict","name":"bootstrap","sec":60,"note":"backend :8080 отвечает, dev :5173 слушает"}
+{"kind":"stage","ts":"2026-12-11T01:50:21.494Z","agent":"coder-device-conflict","name":"study","sec":600,"note":"AGENTS/skills, SyncQueue/replay/syncBase/mergePolicy/indexedDb, канон offline-sync-autosolve"}
+{"kind":"stage","ts":"2026-12-11T01:50:21.533Z","agent":"coder-device-conflict","name":"implement","sec":660,"note":"deviceId, Dexie v6 миграция, дедуп очереди, removeIfUnchanged, ключи/конфликты в журнале"}
+{"kind":"stage","ts":"2026-12-11T01:50:21.572Z","agent":"coder-device-conflict","name":"tests","sec":360,"note":"vitest 217 файлов/1690, typecheck:all, eslint, build"}
+{"kind":"stage","ts":"2026-12-11T01:50:21.610Z","agent":"coder-device-conflict","name":"gates","sec":120,"note":"m-trip-sostav, m-trip-checks → 0/0/0"}
+{"kind":"stage","ts":"2026-12-11T01:50:21.651Z","agent":"coder-device-conflict","name":"interactive","sec":180,"note":"два контекста deviceId, офлайн-правки одного блюда, полигон reset"}
+{"kind":"stage","ts":"2026-12-11T01:50:21.686Z","agent":"coder-device-conflict","name":"report","sec":180,"note":"tasks/offline-trip-edits.md, ARCHITECTURE.md, отчёт"}
