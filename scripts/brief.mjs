@@ -9,6 +9,7 @@
 // Тип определяется по метке карточки и по названию/файлу задачи.
 
 import fs from 'node:fs';
+import { execSync } from 'node:child_process';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -59,6 +60,40 @@ const markers = [...inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l)
 
 const taskFile = (card.note || '').match(/Задача:\s*(tasks\/[A-Za-z0-9_./-]+\.md)/)?.[1] || 'tasks/<файл>.md';
 
+// ---- снимок фактов на момент сборки брифа (H16/H20): воркер не должен выяснять это сам.
+// Историческая ошибка: бриф утверждал «3 файла / 329 KB», реально было «8 / 358», и воркер
+// потратил лишний прогон coverage на выяснение. Снимок снимается машиной здесь и сейчас.
+// Важно: если снимок снять НЕ УДАЛОСЬ (EPERM песочницы, нет git), пишем «не определено»,
+// а не правдоподобное «чистое дерево» — иначе бриф будет врать убедительнее, чем молчать.
+const sh = (cmd) => {
+  try {
+    return { ok: true, out: execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() };
+  } catch (e) {
+    return { ok: false, out: '', err: (e && e.code) || 'ошибка' };
+  }
+};
+const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 16);
+const commitQ = sh('git log -1 --format="%h %s" -- src backend e2e');
+const lastCommit = !commitQ.ok ? `не определено (${commitQ.err}: shell не смог вызвать git)` : commitQ.out || 'нет коммитов кода';
+const standQ = sh('node scripts/backend.mjs status');
+const standText = !standQ.ok ? `не определено (${standQ.err})` : standQ.out || 'пустой ответ';
+const standVerdict = !standQ.ok
+  ? `состояние не определено — проверь сам: node scripts/backend.mjs status`
+  : /down|не отвеч|ошибк|refused/i.test(standText)
+    ? `НЕ поднят (${standText.slice(0, 80)}) — подними до проверок: node scripts/backend.mjs start`
+    : `поднят (${standText.slice(0, 60)})`;
+const dirtyQ = sh('git status --porcelain=v1');
+let treeVerdict;
+if (!dirtyQ.ok) {
+  treeVerdict = `состояние не определено (${dirtyQ.err}) — проверь сам: git status --porcelain`;
+} else {
+  const dirtyCode = dirtyQ.out.split('\n').filter((l) => /^ ?[AMDR].*(src|backend|e2e|scripts)\//.test(l)).length;
+  const dirtyTasks = dirtyQ.out.split('\n').filter((l) => /tasks\//.test(l)).length;
+  treeVerdict = dirtyCode === 0
+    ? 'чистое дерево'
+    : `ГРЯЗНОЕ дерево: ${dirtyCode} файлов кода и ${dirtyTasks} файлов tasks/ не закоммичено — если это не твои правки, дерево принадлежит другому агенту, не трогай их и пиши только в свои файлы`;
+}
+
 const minimal = argv.includes('--minimal');
 const brief = `# Бриф: ${agent} (карточка ${cardId})${minimal ? ' · минимальный' : ''}
 
@@ -69,6 +104,11 @@ ${card.title}
 ${card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : ''}
 
 Гипотеза цикла: ${hypothesis}
+
+## Снимок фактов на ${nowIso} (снят машиной, не бери из текста выше)
+- стенд :8080: ${standVerdict}
+- последний коммит кода: ${lastCommit}
+- дерево: ${treeVerdict}
 
 ## Правила (обязательный инжект)
 ${markers.map((m) => m.trim()).join('\n')}

@@ -315,6 +315,58 @@ try {
   }
 } catch { /* нет git */ }
 
+// 7з) колонка доски vs Status в файле задачи (введено 11.12: 13 карточек разошлись с файлами).
+// Правило включается в режиме ПРЕДУПРЕЖДЕНИЯ и не может заблокировать старт, пока долг не обнулён:
+// сейчас в файлах уже накоплены расхождения прошлых недель, и строгий режим заблокировал бы оркестратора.
+// Белый список: файл-пачка (2+ карточки), перенесённые в tasks/done/, размазанный статус.
+if (board) {
+  const COL_OK = { c1: ['READY'], c2: ['IN_PROGRESS'], c3: ['REVIEW'], c4: ['DONE'] };
+  // Статус берём с НАЧАЛА строки, остаток (комментарий в скобках, «· …») отбрасываем.
+  // Реальные варианты в tasks/*.md: «IN_PROGRESS», «IN PROGRESS», «IN_REVIEW», «IN_PROGRESS · карточка k1715 …»,
+  // «REVIEW (фиксы ревью внесены…)». Класс символов здесь ломается на скобках, поэтому — разбор шапки.
+  const normStatus = (raw) => {
+    const s = String(raw || '').toUpperCase().replace(/\*/g, '');
+    const m = s.match(/^\s*([A-Z]+(?:\s+[A-Z]+)?)/);
+    if (!m) return '';
+    const head = m[1].replace(/[\s-]+/g, '_');
+    if (head === 'IN' || head === 'IN_PROGRESS') return 'IN_PROGRESS';
+    if (head === 'IN_REVIEW' || head === 'REVIEW') return 'REVIEW';
+    if (head === 'DONE' || head === 'CLOSED' || head === 'COMPLETE') return 'DONE';
+    if (head === 'READY') return 'READY';
+    return '';
+  };
+  const statusOf = (text) => {
+    const m = text.match(/^Status:/m) ? text.slice(text.search(/^Status:/m)) : '';
+    const line = (m.split(/\r?\n/)[0] || '').replace(/^Status:\s*/, '');
+    return normStatus(line);
+  };
+  const byFile = new Map();
+  for (const c of board.cards) {
+    const m = (c.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
+    if (!m) continue;
+    const key = m[0];
+    byFile.set(key, [...(byFile.get(key) || []), c]);
+  }
+  const drift = [];
+  for (const [path, cards] of byFile) {
+    if (cards.length > 1) continue; // пачка багов: 1–10 карточек на один файл
+    if (/tasks\/done\//.test(path)) continue; // файл уже закрыт и перенесён
+    if (!fs.existsSync(path)) continue;
+    const st = statusOf(fs.readFileSync(path, 'utf8'));
+    if (!st) continue;
+    const okCols = COL_OK[cards[0].columnId] || [];
+    if (!okCols.includes(st)) drift.push(`${cards[0].id}(${cards[0].columnId}) файл=${st} ${path.replace('tasks/', '')}`);
+  }
+  if (drift.length) {
+    add(
+      'доска',
+      `колонка расходится со Status файла задачи: ${drift.length} (${drift.slice(0, 5).join('; ')}${drift.length > 5 ? ' …' : ''})`,
+      'выровнять: node scripts/kanban.mjs move <id> <c1|c2|c3|c4> или поправить Status в файле; ПРЕДУПРЕЖДЕНИЕ, пока долг не 0',
+    );
+  } else {
+    ok.push('доска: колонки совпадают со Status файлов задач');
+  }
+}
 // 7е) реестр фидбека агентов: сводный, отсортирован по частоте, без забытых повторов
 if (fs.existsSync('tasks/agent-feedback.md')) {
   const rows = fs.readFileSync('tasks/agent-feedback.md', 'utf8').split('\n')

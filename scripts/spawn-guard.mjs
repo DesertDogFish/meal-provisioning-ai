@@ -74,6 +74,34 @@ if (!briefFile) {
   const required = markers.map((m) => [`[${m}]`, `в брифе нет пункта инжекта [${m}] (scripts/inject-template.md)`]);
 
   for (const [needle, msg] of required) if (!brief.includes(needle)) fails.push(msg);
+  // H16/H20: бриф обязан нести снимок фактов, снятый машиной при сборке (brief.mjs).
+  // Иначе агент выясняет состояние стенда и размер файлов сам и теряет на этом прогон.
+  if (!/## Снимок фактов на /.test(brief)) {
+    fails.push('в брифе нет блока «## Снимок фактов на …» — собери бриф через scripts/brief.mjs, а не руками');
+  }
+}
+
+// 4б) изоляция кодеров (H25): в общем дереве чужие незакоммиченные правки дают ложный
+// красный typecheck и сваливают диффы двух потоков (ретро 37, 40, 42, 43).
+// Правило мягкое: блокирует только если в дереве есть незакоммиченный код и агент-кодер
+// не объявил изоляцию (--worktree или строка «Изоляция: worktree» в брифе).
+if (agent && !/^review/i.test(agent)) {
+  try {
+    const dirty = execSync('git status --porcelain=v1', { encoding: 'utf8' })
+      .split('\n')
+      .filter((l) => /^ ?[AMDR].*(src|backend|e2e|scripts)\//.test(l));
+    const briefText = briefFile && fs.existsSync(briefFile) ? fs.readFileSync(briefFile, 'utf8') : '';
+    const isolated = Boolean(arg('worktree')) || /Изоляция:\s*worktree/i.test(briefText);
+    if (dirty.length && !isolated) {
+      fails.push(
+        `в дереве ${dirty.length} незакоммиченных файлов кода — правки смешаются с чужими. ` +
+          'Закоммить принятое, или запусти агента в worktree (git worktree add ../wt-<агент> -b <агент>) и напиши в бриф «Изоляция: worktree»',
+      );
+    }
+  } catch (e) {
+    // Не молчим: если дерево проверить не удалось, оркестратор должен знать, что проверка не выполнена
+    console.error(`предупреждение: проверка изоляции дерева не выполнена (${(e && e.code) || e.message}) — проверь сам: git status --porcelain`);
+  }
 }
 
 // 5) замер запущен ДО спавна: иначе метрика теряет модель, бриф и время агента
