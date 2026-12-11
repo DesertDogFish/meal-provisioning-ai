@@ -1514,7 +1514,7 @@
     },
     {
       "id": "k1700",
-      "columnId": "c2",
+      "columnId": "c3",
       "title": "экран настроек",
       "note": "Задача: tasks/settings-screen.md\nСтатус файла: IN_PROGRESS\nТема: экран настроек\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -1528,6 +1528,12 @@
           "content": "REVIEW-разбор 11.12: все 6 подзадач [x]; SettingsPage.tsx и backend PATCH /users/me + POST /users/me/password (UserProfileController/Service) в коде; коммиты deb9f0de (08.12) и 8eff0d2c (10.12); по отчётам 6 тестов настроек и 10 интеграционных, typecheck зелёный. Перенесено в Review.",
           "source": "subagent:subagent",
           "createdAt": "2026-12-11T16:26:23.138Z"
+        },
+        {
+          "id": "m1714",
+          "content": "Ревью ce104e8f: фикс корректен, 30/30 тестов, блокировки проверены через pending promise. Оговорка: не покрыты тестом персист интервала после reload и рассылка события подписчикам - отдано ревьюеру на доказательную проверку.",
+          "source": "subagent:orchestrator",
+          "createdAt": "2026-12-11T18:30:02.747Z"
         }
       ],
       "images": [],
