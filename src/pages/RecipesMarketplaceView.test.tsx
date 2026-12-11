@@ -45,9 +45,14 @@ const recipes = [
   recipe('r3', 'Суп борщ походный', 'СУПЫ', 2, 40),
 ];
 
-const renderPage = (entry = '/recipes') =>
+/**
+ * Историю кладём на реальный маршрут /recipes (как в App.tsx): без Route страница
+ * (прод и тестовая обёртка над ней) сидит на '/' и параметры ищутся не там, где их
+ * пишет навигация — React Router 7 строит location от провайдера парамсов маршрута.
+ */
+const renderPage = (entry = '/recipes', initialEntries?: string[]) =>
   render(
-    <MemoryRouter initialEntries={[entry]}>
+    <MemoryRouter initialEntries={initialEntries ?? [entry]}>
       <AuthProvider>
         <ToastProvider>
           <RecipesPage />
@@ -56,8 +61,24 @@ const renderPage = (entry = '/recipes') =>
     </MemoryRouter>
   );
 
+// happy-dom отдаёт matchMedia с matches=true на любой запрос, и useIsMobile() считал
+// каждую страницу телефоном (шапка — PageHero, переключатель вида — в её right вместо
+// .head-actions). Стабим «десктоп»: тесты ниже проверяют веб-раскладку и слоты шапки.
+const mediaMatch = (matchesFor: (query: string) => boolean) => (query: string) => ({
+  matches: matchesFor(query),
+  media: query,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+});
+
 beforeEach(async () => {
   vi.clearAllMocks();
+  // Десктоп: max-width-запросы не совпадают, всё остальное — как в браузере (false).
+  vi.stubGlobal('matchMedia', mediaMatch(() => false));
   await clearTokens();
   await db.recipes.clear();
   await db.products.clear();
@@ -70,6 +91,83 @@ beforeEach(async () => {
       if (path === '/trips') return Promise.resolve([]);
       return Promise.resolve({ content: [], totalElements: 0 });
     });
+});
+
+/**
+ * k1736 (S3): переключатель вида «плитки / рейка / список» и сегмент-фильтр рейки.
+ * Поведение макета recipes-market.js: концепция меняет раскладку, категория при смене
+ * режима сбрасывается. Состояние — в адресе (?view=), поэтому ссылка воспроизводима.
+ */
+describe('витрина «Блюда»: режимы плитки / рейка / список', () => {
+  it('переключатель вида стоит в шапке, «плитки» нажаты по умолчанию', async () => {
+    renderPage();
+    await screen.findByTestId('recipe-category-kashi');
+    // Кнопки переключателя отдаёт шапке срез витрины (слот), а сама шапка рисует
+    // .head-actions рядом с «Новое блюдо» — как .rm-head-side макета.
+    expect(screen.getByTestId('recipes-page-head').querySelector('.head-actions [data-testid="market-view-tiles"]')).toBeTruthy();
+    expect(screen.getByTestId('market-view-switch')).toBeTruthy();
+    expect(screen.getByTestId('market-view-tiles').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('market-view-rail').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByTestId('market-category-rail')).toBeNull();
+  });
+
+  it('«рейка»: категории лентой/колонкой, выбранная горит, карточки справа', async () => {
+    renderPage('/recipes?view=rail&category=kashi');
+    await screen.findByTestId('market-rail-layout');
+    expect(screen.getByTestId('market-view-rail').getAttribute('aria-pressed')).toBe('true');
+    const rail = screen.getByTestId('market-category-rail');
+    expect(rail.getAttribute('aria-label')).toBe('Категории блюд');
+    expect(screen.getByTestId('market-rail-kashi').getAttribute('aria-current')).toBe('true');
+    expect(screen.getByTestId('market-rail-all').getAttribute('data-active')).toBe('false');
+    // Рейка — ссылки (как плитки): одна категория — один адрес, ссылка открывается
+    // в новой вкладке; режим в адресе сохраняется.
+    expect(screen.getByTestId('market-rail-soups').getAttribute('href')).toBe('/recipes?view=rail&category=soups');
+    expect(screen.getAllByTestId(/^dish-card-r/)).toHaveLength(2);
+  });
+
+  it('«список»: все блюда каталога, категория из адреса не делит экран', async () => {
+    renderPage('/recipes?view=list&category=kashi');
+    await screen.findByTestId('dish-card-r3');
+    expect(screen.getByTestId('market-view-list').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByTestId('market-category-rail')).toBeNull();
+    expect(screen.queryByTestId('recipe-category-screen-kashi')).toBeNull();
+    expect(screen.getAllByTestId(/^dish-card-r/)).toHaveLength(3);
+    expect(screen.getByTestId('recipe-categories').textContent).toContain('Все блюда · 3');
+  });
+
+  it('смена режима: категория сбрасывается, вид читается из адреса', async () => {
+    // Ссылка на рейку без категории — это и есть «смена режима» из адреса:
+    // компонент не помнит выбранную категорию, режим и категория живут в URL.
+    renderPage('/recipes', ['/', '/recipes?view=rail']);
+    await screen.findByTestId('market-category-rail');
+    expect(screen.getByTestId('market-view-rail').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('market-rail-all').getAttribute('data-active')).toBe('true');
+    expect(screen.getAllByTestId(/^dish-card-r/)).toHaveLength(3);
+  });
+
+  it('переживает переход в блюдо и возврат: режим в адресе, а не в памяти', async () => {
+    renderPage('/recipes', ['/', '/recipes?view=rail&category=kashi']);
+    await screen.findByTestId('market-category-rail');
+    // Переход в блюдо и «назад» — витрина монтируется заново; режим берётся из адреса.
+    fireEvent.click(screen.getByTestId('dish-card-name-r1'));
+    await waitFor(() => expect(screen.queryByTestId('market-category-rail')).toBeNull());
+    // Возврат — снова тот же адрес (категория и режим пережили переход).
+    fireEvent.click(screen.getByTestId('recipe-category-back'));
+    await screen.findByTestId('market-category-rail');
+    await waitFor(() => expect(screen.getByTestId('market-view-rail').getAttribute('aria-pressed')).toBe('true'));
+    expect(screen.getByTestId('market-rail-kashi').getAttribute('aria-current')).toBe('true');
+  });
+
+  it('возврат в «плитки» убирает ?view из адреса (значение по умолчанию)', async () => {
+    renderPage('/recipes?view=list');
+    await screen.findByTestId('dish-card-r1');
+    // Страница выставляет режим из адреса: «плитки» нажаты, пока ?view=list.
+    await waitFor(() => expect(screen.getByTestId('market-view-tiles').getAttribute('aria-pressed')).toBe('false'));
+    fireEvent.click(screen.getByTestId('market-view-tiles'));
+    await screen.findByTestId('recipe-category-kashi');
+    expect(screen.getByTestId('market-view-tiles').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByTestId('market-category-rail')).toBeNull();
+  });
 });
 
 /** k1691 срез 3: витрина через настоящий хук страницы — категории → категория → карточка. */

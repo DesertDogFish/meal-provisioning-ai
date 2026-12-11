@@ -1,12 +1,15 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import RecipeToMenuSheet from '../components/recipes/RecipeToMenuSheet';
 import RecipeDetailsModal from '../components/recipes/RecipeDetailsModal';
 import RecipeEditorModal from '../components/RecipeEditorModal';
 import PageHero from '../components/PageHero';
 import PageLoader from '../components/PageLoader';
+import MarketViewSwitch from '../components/recipes/MarketViewSwitch';
 import { Button } from '../components/Button';
 import { useIsMobile } from '../components/FilterSheet';
+import { parseMarketView, viewPatch, type MarketView } from '../utils/recipesMarketView';
 
 import RecipesMarketplaceView from './RecipesMarketplaceView';
 import { useRecipesPage } from './useRecipesPage';
@@ -30,6 +33,35 @@ export default function RecipesPage() {
    * показывает статусные подписи (загрузка/ошибка) сама.
    */
   const [marketSub, setMarketSub] = useState<ReactNode | null>(null);
+  /**
+   * k1736 (S3): переключатель вида «плитки / рейка / список».
+   *
+   * Шапка — единственный владелец этого контрола (макет: .rm-switch живёт в
+   * .rm-head-side рядом с «Новое блюдо»; на телефоне .rm-top-switch стоит в
+   * .topbar до «＋»). Поэтому режим читается из URL здесь же, через
+   * useSearchParams: клик по кнопке меняет адрес, и шапка перерисовывается
+   * синхронно. Срез витрины никуда узел не передаёт (родитель не перерисовывался
+   * от его setState, и кнопка в шапке держала старую aria-pressed) — публикуемый
+   * здесь режим в URL и есть общий контракт: витрина читает тот же ?view=.
+   */
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view = parseMarketView(searchParams.get('view'));
+  console.log('PAGE_RENDER', String(searchParams), String(window.location.pathname), String(window.location.search));
+  const onView = useCallback(
+    (next: MarketView) => {
+      setSearchParams((prev) => {
+        const params = new URLSearchParams(prev);
+        for (const [key, value] of Object.entries(viewPatch(next))) {
+          if (value === null || value === '') params.delete(key);
+          else params.set(key, value);
+        }
+        return params;
+      }, { replace: true });
+    },
+    [setSearchParams],
+  );
+  const viewSwitch = <MarketViewSwitch view={view} onChange={onView} />;
+  const mobileViewSwitch = <MarketViewSwitch view={view} onChange={onView} variant="mobile" />;
 
   if (loading && vm.recipes.length === 0) {
     return (
@@ -80,13 +112,19 @@ export default function RecipesPage() {
         <PageHero
           title="Блюда"
           subtitle={marketSub ?? undefined}
-          right={<Button variant="primary" onClick={vm.openCreate}>Новое блюдо</Button>}
+          right={(
+            <>
+              {mobileViewSwitch}
+              <Button variant="primary" onClick={vm.openCreate}>Новое блюдо</Button>
+            </>
+          )}
           testId="recipes-page-head"
         />
       ) : (
         <div className="page-head" data-testid="recipes-page-head">
           <div><h1>Блюда</h1>{marketSub && <div className="head-sub">{marketSub}</div>}</div>
           <div className="head-actions">
+            {viewSwitch}
             <button type="button" className="btn btn-primary" onClick={vm.openCreate}>Новое блюдо</button>
           </div>
         </div>
@@ -98,6 +136,8 @@ export default function RecipesPage() {
         error={error}
         onRetry={loadRecipes}
         headSub={setMarketSub}
+        headerView
+        onCreate={vm.openCreate}
       />
       {vm.selected && (
         <RecipeDetailsModal recipe={selected} isAdmin={vm.isAdmin}

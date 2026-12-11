@@ -19,7 +19,7 @@ import RecipeCategoryTile from './RecipeCategoryTile';
  */
 export default function RecipeCategoriesScreen({
   categories, query, onQuery, matches, totalDishes, loading, error, onRetry, onHome,
-  isSelected, onToggle, selecting, headSub,
+  isSelected, onToggle, selecting, headSub, view = 'tiles', onCreate,
 }: {
   categories: RecipeCategory[];
   query: string;
@@ -42,10 +42,19 @@ export default function RecipeCategoriesScreen({
    * подпись остаётся в экране — тот же узел .rm-sub и тот же data-testid.
    */
   headSub?: (sub: ReactNode | null) => void;
+  /**
+   * k1736 (S3): режим витрины. «плитки» — каталог категорий (умолчание);
+   * «список» — общий каталог блюд («Все блюда · N», макет body[data-rm-concept=list]).
+   * «рейка» сюда не доходит: её рисует RecipeCategoryScreen (категории рейкой).
+   */
+  view?: 'tiles' | 'list';
+  /** Пустой каталог: кнопка «Создать блюдо» (макет: «…создайте блюдо кнопкой…»). */
+  onCreate?: () => void;
 }) {
   const dishes = totalDishes ?? categories.reduce((sum, c) => sum + (c.dishCount ?? 0), 0);
   const summary = `${categories.length} ${categoriesWord(categories.length)} · ${dishes} ${dishesWord(dishes)}`;
   const searching = query.trim().length > 0;
+  const asList = view === 'list';
   const subText = loading ? 'Загрузка категорий…' : summary;
 
   /**
@@ -88,9 +97,11 @@ export default function RecipeCategoriesScreen({
         )}
       </div>
 
-      {searching ? (
+      {searching || asList ? (
         <>
-          <div className="rm-label">Найдено: {matches.length}</div>
+          <div className="rm-label">
+            {searching ? 'Найдено: ' + matches.length : 'Все блюда · ' + dishes}
+          </div>
           <DishGrid
             dishes={matches}
             loading={loading}
@@ -101,7 +112,7 @@ export default function RecipeCategoriesScreen({
             onToggle={onToggle}
             selecting={selecting}
           />
-          {onHome && (
+          {onHome && searching && (
             <button type="button" className="rm-back" onClick={onHome} data-testid="recipe-categories-back">
               ‹ Ко всем категориям
             </button>
@@ -134,6 +145,9 @@ export default function RecipeCategoriesScreen({
               <RecipeCategoryArt kind={categoryArt({ id: 'all', name: '' })} className="rm-state-art" />
               <b>Категорий пока нет</b>
               <span className="rm-state-text">Как только появятся категории блюд, они окажутся здесь.</span>
+              {onCreate && (
+                <button type="button" className="rm-primary" onClick={onCreate}>Создать блюдо</button>
+              )}
             </div>
           ) : (
             <div className="rm-tiles">

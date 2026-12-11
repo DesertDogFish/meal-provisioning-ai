@@ -4,6 +4,7 @@ import type { RecipeCategory } from '../../types';
 import { dishesWord, humanizeCategory } from '../../utils/text';
 
 import DishGrid, { DISH_SORT_OPTIONS, type DishGridSort } from './DishGrid';
+import RecipeCategoryRail from './RecipeCategoryRail';
 import type { DishCardModel } from './DishCard';
 import { categorySlug } from './RecipeCategoryArt';
 
@@ -14,7 +15,7 @@ import { categorySlug } from './RecipeCategoryArt';
  */
 export default function RecipeCategoryScreen({
   category, slug, dishes, query, onQuery, sort, onSort, total, loading, error, onRetry, onBack,
-  isSelected, onToggle, selecting,
+  isSelected, onToggle, selecting, view = 'tiles', categories = [], totalDishes = 0,
 }: {
   category: RecipeCategory | null;
   /** Слаг категории для data-testid (совпадает с плиткой, из которой пришли). */
@@ -34,9 +35,21 @@ export default function RecipeCategoryScreen({
   isSelected?: (id: string) => boolean;
   onToggle?: (id: string) => void;
   selecting?: boolean;
+  /**
+   * k1736 (S3): режим витрины. «рейка» — тот же экран категории, но категории
+   * рейкой слева (.rm-layout/.rm-rail макета recipes-market.js railHtml), а
+   * из хлебной «‹ Все категории» и заголовка категории эта колонка заменяет
+   * навигацию: рейка и есть «все категории».
+   */
+  view?: 'tiles' | 'rail';
+  /** Категории для рейки (только режим rail). */
+  categories?: RecipeCategory[];
+  /** Все блюда каталога — счётчик «Все» в рейке. */
+  totalDishes?: number;
 }) {
   const name = category ? humanizeCategory(category.name) : 'Категория';
   const slugOf = category ? categorySlug(category) : slug;
+  const rail = view === 'rail';
 
   return (
     <section
@@ -44,9 +57,11 @@ export default function RecipeCategoryScreen({
       data-testid={`recipe-category-screen-${slugOf}`}
       data-state={loading ? 'loading' : 'ready'}
     >
-      <button type="button" className="rm-back" onClick={onBack} data-testid="recipe-category-back">
-        ‹ Все категории
-      </button>
+      {!rail && (
+        <button type="button" className="rm-back" onClick={onBack} data-testid="recipe-category-back">
+          ‹ Все категории
+        </button>
+      )}
 
       <div className="rm-label rm-label-row">
         <span>
@@ -85,17 +100,36 @@ export default function RecipeCategoryScreen({
         )}
       </div>
 
-      <DishGrid
-        dishes={dishes}
-        loading={loading}
-        error={error}
-        onRetry={onRetry}
-        categoryName={category ? name : undefined}
-        returnCategory={slugOf}
-        isSelected={isSelected}
-        onToggle={onToggle}
-        selecting={selecting}
-      />
+      {rail ? (
+        <div className="rm-layout" data-testid="market-rail-layout">
+          <RecipeCategoryRail categories={categories} activeSlug={slugOf} totalDishes={totalDishes} />
+          <div className="rm-rail-body">
+            <DishGrid
+              dishes={dishes}
+              loading={loading}
+              error={error}
+              onRetry={onRetry}
+              categoryName={category ? name : undefined}
+              returnCategory={slugOf}
+              isSelected={isSelected}
+              onToggle={onToggle}
+              selecting={selecting}
+            />
+          </div>
+        </div>
+      ) : (
+        <DishGrid
+          dishes={dishes}
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          categoryName={category ? name : undefined}
+          returnCategory={slugOf}
+          isSelected={isSelected}
+          onToggle={onToggle}
+          selecting={selecting}
+        />
+      )}
     </section>
   );
 }

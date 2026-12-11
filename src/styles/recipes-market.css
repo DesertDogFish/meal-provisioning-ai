@@ -1,6 +1,7 @@
 /* k1691 (срез 3): витрина «категории → сетка блюд» — порт provisions/design-lab/recipes-market.css.
    Только токены палитры и дизайн-пакета: hex нет, обе темы получают значения сами.
-   Переключатель концепций («плитки / рейка / список») в продукт не идёт — его стилей здесь нет. */
+   k1736 (S3): переключатель вида «плитки / рейка / список» теперь в продукте — стили
+   .rm-switch / .rm-top-switch / .rm-rail / .rm-layout перенесены из макета ниже. */
 
 /* k1736 (S2): .rm-page макета = max-width 900 + margin-top 20 (recipes-market.css:6)
    относительно шапки. Шапка страницы даёт 16 px своего поля и её margin-top
@@ -307,3 +308,107 @@
     transition: none !important; animation: none !important; scroll-behavior: auto !important;
   }
 }
+
+/* ---------- k1736 (S3): режимы витрины — плитки / рейка / список ----------
+   Замеры и правила — provisions/design-lab/recipes-market.css:21-118 (макет — база).
+   Смена режима не перестраивает данные: те же категории и блюда, другое расположение. */
+
+/* Десктопный .rm-switch макета (recipes-market-web.html: в .rm-head-side рядом с «Новое блюдо»):
+   текстовые кнопки 11 px в ряд, активная — подчёркнутая, без рамки. */
+.rm-switch {
+  display: flex; align-items: center; gap: 2px; margin: 0; padding: 0;
+  border: 0; background: transparent;
+}
+.rm-switch button {
+  min-height: 26px; padding: 0 5px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--text-3); font: 500 11px/1 var(--font-body); cursor: pointer;
+}
+.rm-switch button:hover { color: var(--text-1); background: var(--bg-2); }
+.rm-switch button[aria-pressed="true"] {
+  color: var(--text-2); text-decoration: underline; text-underline-offset: 3px;
+}
+.rm-switch button:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+/* Шапка страницы — .head-actions: переключатель и «Новое блюдо» в одну строку,
+   как .rm-head-side макета (display:flex; gap:10px; .btn-primary margin-left:10px). */
+.head-actions .rm-switch { margin-right: 0; }
+/* Без слота шапки (изолированный рендер) переключатель стоит первой строкой экрана. */
+.rm-head-side--local { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+
+/* Телефон: .rm-top-switch — иконки 30×30 в рамке 10 px, активная — accent-quiet/accent.
+   В PageHero кнопки действий 44 px по высоте не годятся: переносим рамку и цвет на
+   саму группу, кнопки внутри — 30×30 (высота шапки не растёт). */
+.rm-top-switch {
+  display: flex; align-items: center; gap: 2px; flex: 0 0 auto; padding: 3px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2);
+}
+.rm-top-switch button {
+  width: 30px; height: 30px; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 7px; background: transparent; color: var(--text-3); cursor: pointer;
+}
+.rm-top-switch button:hover { color: var(--text-1); }
+.rm-top-switch button.is-on,
+.rm-top-switch button[aria-pressed="true"] { background: var(--accent-quiet); color: var(--accent-on-quiet); }
+.rm-top-switch button:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+/* Палитра :has() — только для цвета активной иконки; без поддержки остаётся accent-quiet. */
+@media (hover: none) {
+  .rm-top-switch button { width: 32px; height: 32px; }
+}
+
+/* Рейка категорий (.rm-layout/.rm-rail): колонка 160 px слева, карточки справа. */
+.rm-layout {
+  display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 16px; align-items: start;
+}
+.rm-rail-body { min-width: 0; }
+.rm-rail {
+  display: flex; flex-direction: column; gap: 4px; padding: 6px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--bg-1);
+}
+.rm-rail-item {
+  display: flex; align-items: center; gap: 9px; min-height: 52px; padding: 7px 9px;
+  border: 1px solid transparent; border-radius: 11px; background: transparent;
+  color: var(--text-2); font: 600 13px/1.25 var(--font-body); text-decoration: none; cursor: pointer;
+}
+.rm-rail-item:hover { background: var(--bg-2); color: var(--text-1); }
+.rm-rail-item:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+.rm-rail-item[aria-pressed="true"],
+.rm-rail-item[data-active="true"] {
+  background: var(--accent-quiet);
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text-1);
+}
+/* Иллюстрация категории 26×24 с тоном категории (.rm-rail-item svg макета). */
+.rm-rail-art {
+  flex: 0 0 26px; width: 26px; height: 24px; display: grid; place-items: center;
+  color: var(--cat, var(--accent)); --cat: var(--accent);
+}
+.rm-rail-art svg { width: 26px; height: 24px; }
+.rm-rail-item[data-tone="warning"] { --cat: var(--warning); }
+.rm-rail-item[data-tone="success"] { --cat: var(--success); }
+.rm-rail-item[data-tone="accent"] { --cat: var(--accent); }
+.rm-rail-name { flex: 1 1 auto; min-width: 0; }
+.rm-rail-count {
+  flex: 0 0 auto; margin-left: auto; padding-left: 6px;
+  font-size: 11.5px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums;
+}
+/* «Все» в рейке — без иллюстрации: не хватает места под колонку 160 px, и подписи
+   «Все N» достаточно (иллюстрация макета — у категорий, у «Все» её нет). */
+.rm-rail-item[data-cat="all"] { --cat: var(--text-3); }
+
+/* Плитки рейки — те же карточки блюд, что и в категории; на десктопе шире на одну
+   колонку не тянем: ширина решётки у .rm-grid уже 2 колонки. */
+
+/* Телефон: рейка — горизонтальная лента с прокруткой над карточками
+   (body[data-rm-view="mobile"] .rm-rail макета). */
+@media (max-width: 1023px) {
+  .rm-layout { display: block; }
+  .rm-rail {
+    flex-direction: row; overflow-x: auto; scrollbar-width: none;
+    margin-bottom: 14px; padding: 5px;
+    /* Ширину не раздуваем за экран: лента скроллится внутри своего бокса,
+       а не тянет за собой .rm-screen (иначе горизонтальный скролл страницы). */
+    max-width: 100%;
+  }
+  .rm-rail::-webkit-scrollbar { display: none; }
+  .rm-rail-item { white-space: nowrap; min-height: 44px; }
+}
+

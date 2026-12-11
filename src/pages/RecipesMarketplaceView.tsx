@@ -22,6 +22,8 @@ import {
 import type { DishGridSort } from '../components/recipes/DishGrid';
 import RecipeCategoriesScreen from '../components/recipes/RecipeCategoriesScreen';
 import RecipeCategoryScreen from '../components/recipes/RecipeCategoryScreen';
+import MarketViewSwitch from '../components/recipes/MarketViewSwitch';
+import { isCategoryView, parseMarketView, viewPatch, type MarketView } from '../utils/recipesMarketView';
 
 import type { Recipe as PageRecipe } from './useRecipesPage';
 
@@ -43,7 +45,7 @@ import '../styles/recipes-market.css';
  * здесь — только вид, выбор и отправка.
  */
 export default function RecipesMarketplaceView({
-  recipes, categories, loading, error, onRetry, headSub,
+  recipes, categories, loading, error, onRetry, headSub, headerView = false, onCreate,
 }: {
   recipes: PageRecipe[];
   categories: RecipeCategory[];
@@ -57,12 +59,24 @@ export default function RecipesMarketplaceView({
    * через onSub, чтобы не держать два источника счётчика.
    */
   headSub?: (sub: ReactNode | null) => void;
+  /**
+   * k1736 (S3): переключатель вида «плитки / рейка / список» рисует шапка
+   * (RecipesPage, .head-actions / PageHero). Без шапки (тесты, изолированный
+   * рендер) срез рисует тот же переключатель первой строкой экрана.
+   */
+  headerView?: boolean;
+  /** «Создать блюдо» из пустого каталога — открывает редактор (владеет страница). */
+  onCreate?: () => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { showSuccess, showInfo } = useToast();
   const slugParam = searchParams.get('category');
   const query = searchParams.get('q') ?? '';
   const sortParam = searchParams.get('sort');
+  /** k1736 (S3): режим витрины — ?view=tiles|rail|list, умолчание «плитки». */
+  const view = parseMarketView(searchParams.get('view'));
+  // Режим меняется: категория из адреса больше не делит экран (макет сбрасывает её).
+  const categoryMode = isCategoryView(view);
   const sort: DishGridSort = sortParam === 'name' || sortParam === 'time' || sortParam === 'products'
     ? sortParam
     : 'default';
@@ -223,6 +237,10 @@ export default function RecipesMarketplaceView({
     [patchParams],
   );
   const onBack = useCallback(() => patchParams({ category: null, q: null }), [patchParams]);
+  const onView = useCallback(
+    (next: MarketView) => patchParams(viewPatch(next)),
+    [patchParams],
+  );
 
   const selectionProps = {
     isSelected: selection.isSelected,
@@ -230,15 +248,24 @@ export default function RecipesMarketplaceView({
     selecting: sending,
   };
 
+  /**
+   * k1736 (S3): переключатель вида отдаём в шапку после монтирования (как подпись
+   * витрины, см. headSub). Без слота (тесты, изолированный рендер) он стоит
+   * первой строкой экрана — тот же узел и тот же data-testid.
+   */
+  // Переключатель рисуется здесь только без шапки (headerView=false).
+  const localSwitch = headerView ? null : <MarketViewSwitch view={view} onChange={onView} />;
+
   // k1736 (S2): колонка витрины — .rm-page макета (max-width 900px на десктопе).
   // Без неё .rm-screen тянулся на всю ширину main, и плитка категории выходила
   // 302 px вместо макетных 292 (замер 1280×800).
-  if (slugParam) {
+  if (categoryMode && slugParam) {
     // Категория из URL: пока данные не пришли — скелетон или пустая сетка без имени;
     // неизвестный слаг после загрузки честно показывает «Пока пусто», а не ошибку.
     const categoryDishes = dishesOfCategory(dishes, activeCategory);
     return (
       <div className="rm-page">
+        {localSwitch && <div className="rm-head-side rm-head-side--local">{localSwitch}</div>}
         <RecipeCategoryScreen
           category={activeCategory}
           slug={slugParam}
@@ -252,6 +279,9 @@ export default function RecipesMarketplaceView({
           error={error}
           onRetry={onRetry}
           onBack={onBack}
+          view={view === 'rail' ? 'rail' : 'tiles'}
+          categories={showcaseCategories}
+          totalDishes={dishes.length}
           {...selectionProps}
         />
         {basket}
@@ -274,6 +304,7 @@ export default function RecipesMarketplaceView({
 
   return (
     <div className="rm-page">
+      {localSwitch && <div className="rm-head-side rm-head-side--local">{localSwitch}</div>}
       <RecipeCategoriesScreen
         categories={showcaseCategories}
         query={query}
@@ -285,6 +316,8 @@ export default function RecipesMarketplaceView({
         onRetry={onRetry}
         onHome={() => patchParams({ q: null })}
         headSub={headSub}
+        view={view === 'list' ? 'list' : 'tiles'}
+        onCreate={onCreate}
         {...selectionProps}
       />
       {basket}

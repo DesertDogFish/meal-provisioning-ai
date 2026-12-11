@@ -39,7 +39,8 @@ if (board) {
   if (!c) fails.push(`карточки ${card} нет в доске — сначала создай её (нет карточки = нет задачи)`);
   else if (!/tasks\/[A-Za-z0-9_.-]+\.md/.test(c.note || '')) fails.push(`у карточки ${card} нет ссылки на файл задачи в note`);
   const wip = board.cards.filter((x) => x.columnId === 'c2' && x.id !== card);
-  if (wip.length > 1) fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит два кодера`);
+  // Ревьюер - третий слот (2 кодера + ревьюер), его запуск лимит кодеров не блокирует.
+  if (wip.length > 1 && !/^review/i.test(agent)) fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит два кодера`);
 }
 
 // 2) журналы свежее кода (дополнение к уже закрытой карточке не требует новой итерации:
