@@ -143,6 +143,26 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
   }
 }
 
+// --------------------- 4г) каждые 5 итераций: вердикт гипотезы и ревизия инжекта
+if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('skills/inject.md')) {
+  const retro = fs.readFileSync('tasks/retro-log.md', 'utf8');
+  const cycle = fs.readFileSync(cyc, 'utf8');
+  const inject = fs.readFileSync('skills/inject.md', 'utf8');
+  const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
+  const last = iters.length ? Math.max(...iters) : 0;
+  if (last && last % 5 === 0) {
+    const hasVerdict = /подтверждена|опровергнута/.test(cycle);
+    if (!hasVerdict) {
+      add('гипотезы', `итерация ${last} кратна 5, а нет ни подтверждённой, ни опровергнутой гипотезы`, 'провести ревизию: дать вердикт открытой H по данным');
+    }
+    const rev = Number((inject.match(/Ревизия инжекта после итерации:\s*(\d+)/) || [])[1] || 0);
+    if (rev < last) {
+      add('инжект', `итерация ${last} кратна 5, а инжект не ревизован (последняя ревизия ${rev})`, `обновить skills/inject.md правилами из подтверждённых гипотез и строку «Ревизия инжекта после итерации: ${last}»`);
+    }
+    if (hasVerdict && rev >= last) ok.push(`пятая итерация ${last}: вердикт по гипотезе есть, инжект ревизован`);
+  }
+}
+
 // ---------------------------------------------------------------- 5) дерево
 try {
   const status = execSync('git status --porcelain=v1', { encoding: 'utf8' }).split('\n').filter(Boolean);
