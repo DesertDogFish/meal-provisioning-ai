@@ -45,3 +45,4 @@
 | 2026-12-11 | k1691 | 7 | 5 | ~ | ~ | 0 | 6 | ~ | ~ | [модель: cheapest-pin/deepseek/deepseek-v4.1-flash-1017] [тип: new feature] [объём: 461 строк] |
 | 2026-12-11 | k1691 | 11 | 5 | ~ | ~ | 0 | 14 | ~ | ~ | [модель: cheapest-pin/deepseek/deepseek-v4.1-flash-1017] [тип: new feature] [объём: 1311 строк] |
 | 2026-12-11 | k1691 | 10 | 15 | ~ | ~ | 0 | 2 | ~ | ~ | [модель: subq-savant-1.4] [тип: bug] [объём: 10 строк] |
+| 2026-12-11 | k1691 | 15 | 5 | ~ | ~ | 0 | 17 | ~ | ~ | [модель: cheapest-pin/deepseek/deepseek-v4.1-flash-1017] [тип: new feature] [объём: 1340 строк] |

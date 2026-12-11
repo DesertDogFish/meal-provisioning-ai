@@ -248,3 +248,10 @@
 {"kind":"estimate","ts":"2026-12-11T17:12:55.961Z","agent":"coder-recipe-send","min":35,"complexity":4,"note":"срез 4: 4 поведения + тесты"}
 {"kind":"finish","ts":"2026-12-11T17:16:06.546Z","card":"k1691","role":"reviewer","agent":"reviewer-board","start_lag_min":3.7,"work_min":3.2,"total_min":6.9,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-flake.md","estimate_min":20,"complexity":2,"delta_min":-13.1,"outcome":"корень найден: поздняя запись профиля после unmount; после фикса 10 перемешанных прогонов - 0 падений"}
 {"kind":"finish","ts":"2026-12-11T17:23:43.239Z","card":"k1691","role":"coder","agent":"coder-recipe-send","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
+{"kind":"stage","ts":"2026-12-11T17:27:52.483Z","agent":"coder-recipe-send","name":"tests","sec":2100,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:27:52.700Z","agent":"coder-recipe-send","name":"gates","sec":900,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:27:56.516Z","agent":"coder-recipe-send","name":"study","sec":900,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:27:56.738Z","agent":"coder-recipe-send","name":"implement","sec":5100,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:27:56.943Z","agent":"coder-recipe-send","name":"tests","sec":120,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:27:57.162Z","agent":"coder-recipe-send","name":"gates","sec":120,"note":""}
+{"kind":"finish","ts":"2026-12-11T17:28:07.389Z","card":"k1691","role":"coder","agent":"coder-recipe-send","start_lag_min":1.8,"work_min":13.4,"total_min":15.2,"stage_min":{"tests":2,"gates":2,"study":15,"implement":85},"model":"cheapest-pin/deepseek/deepseek-v4.1-flash-1017","brief":"tmp/brief-coder-recipe-send.md","estimate_min":35,"complexity":4,"delta_min":-19.8,"outcome":"PASS"}
