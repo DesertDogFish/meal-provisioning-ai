@@ -1,3 +1,5 @@
+import { useState, type ReactNode } from 'react';
+
 import RecipeToMenuSheet from '../components/recipes/RecipeToMenuSheet';
 import RecipeDetailsModal from '../components/recipes/RecipeDetailsModal';
 import RecipeEditorModal from '../components/RecipeEditorModal';
@@ -22,6 +24,12 @@ export default function RecipesPage() {
   const vm = useRecipesPage();
   const isMobile = useIsMobile();
   const { loading, error, loadRecipes } = vm;
+  /**
+   * k1736 (S2): подпись витрины («N категорий · M блюд») — часть шапки, как в макете
+   * (.rm-sub под h1). Витрина отдаёт её сюда; пока витрина не смонтирована, шапка
+   * показывает статусные подписи (загрузка/ошибка) сама.
+   */
+  const [marketSub, setMarketSub] = useState<ReactNode | null>(null);
 
   if (loading && vm.recipes.length === 0) {
     return (
@@ -71,12 +79,13 @@ export default function RecipesPage() {
       {isMobile ? (
         <PageHero
           title="Блюда"
+          subtitle={marketSub ?? undefined}
           right={<Button variant="primary" onClick={vm.openCreate}>Новое блюдо</Button>}
           testId="recipes-page-head"
         />
       ) : (
         <div className="page-head" data-testid="recipes-page-head">
-          <div><h1>Блюда</h1></div>
+          <div><h1>Блюда</h1>{marketSub && <div className="head-sub">{marketSub}</div>}</div>
           <div className="head-actions">
             <button type="button" className="btn btn-primary" onClick={vm.openCreate}>Новое блюдо</button>
           </div>
@@ -88,6 +97,7 @@ export default function RecipesPage() {
         loading={loading}
         error={error}
         onRetry={loadRecipes}
+        headSub={setMarketSub}
       />
       {vm.selected && (
         <RecipeDetailsModal recipe={selected} isAdmin={vm.isAdmin}

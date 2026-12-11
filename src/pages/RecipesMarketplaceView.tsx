@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { api } from '../api/client';
@@ -43,13 +43,20 @@ import '../styles/recipes-market.css';
  * здесь — только вид, выбор и отправка.
  */
 export default function RecipesMarketplaceView({
-  recipes, categories, loading, error, onRetry,
+  recipes, categories, loading, error, onRetry, headSub,
 }: {
   recipes: PageRecipe[];
   categories: RecipeCategory[];
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  /**
+   * k1736 (S2): подпись «N категорий · M блюд» уходит в шапку страницы (head-sub) —
+   * в макете она стоит под заголовком «Блюда» (recipes-market.css: .rm-sub внутри
+   * .rm-head), а не отдельной строкой над поиском. Витрина отдаёт подпись наверх
+   * через onSub, чтобы не держать два источника счётчика.
+   */
+  headSub?: (sub: ReactNode | null) => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { showSuccess, showInfo } = useToast();
@@ -223,12 +230,15 @@ export default function RecipesMarketplaceView({
     selecting: sending,
   };
 
+  // k1736 (S2): колонка витрины — .rm-page макета (max-width 900px на десктопе).
+  // Без неё .rm-screen тянулся на всю ширину main, и плитка категории выходила
+  // 302 px вместо макетных 292 (замер 1280×800).
   if (slugParam) {
     // Категория из URL: пока данные не пришли — скелетон или пустая сетка без имени;
     // неизвестный слаг после загрузки честно показывает «Пока пусто», а не ошибку.
     const categoryDishes = dishesOfCategory(dishes, activeCategory);
     return (
-      <>
+      <div className="rm-page">
         <RecipeCategoryScreen
           category={activeCategory}
           slug={slugParam}
@@ -258,12 +268,12 @@ export default function RecipesMarketplaceView({
             onRetry={loadTrips}
           />
         )}
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="rm-page">
       <RecipeCategoriesScreen
         categories={showcaseCategories}
         query={query}
@@ -274,6 +284,7 @@ export default function RecipesMarketplaceView({
         error={error}
         onRetry={onRetry}
         onHome={() => patchParams({ q: null })}
+        headSub={headSub}
         {...selectionProps}
       />
       {basket}
@@ -290,6 +301,6 @@ export default function RecipesMarketplaceView({
           onRetry={loadTrips}
         />
       )}
-    </>
+    </div>
   );
 }

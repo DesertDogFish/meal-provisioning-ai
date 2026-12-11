@@ -2,10 +2,41 @@
    Только токены палитры и дизайн-пакета: hex нет, обе темы получают значения сами.
    Переключатель концепций («плитки / рейка / список») в продукт не идёт — его стилей здесь нет. */
 
+/* k1736 (S2): .rm-page макета = max-width 900 + margin-top 20 (recipes-market.css:6)
+   относительно шапки. Шапка страницы даёт 16 px своего поля и её margin-top
+   отрицателен на --sp-3 (mobile-shell.css:69) — на десктопе компенсация, здесь
+   он и держит 4 px разницы (поиск: макет 121.8 от верха, приложение 121.8 при
+   padding-top 0, было 130.8 при 4). На телефоне шапка стоит в 0, колонка — ровно
+   под ней. */
+.rm-page { max-width: 900px; min-width: 0; }
+@media (max-width: 1023px) {
+  .rm-page { max-width: none; }
+}
+
+/* ---------- k1736 (S2): мобильный шелл витрины ----------
+   На ≤1023 px у main.app-main нет боковых отступов (web-shell.css:918) — 
+   горизонтальный гуттер дают сами экраны. Витрина его не давала: замер 390×844
+   до правки — .rm-screen x=0 w=390, плитка 190 вместо макетных 177. Гуттер 13 —
+   как в макете m-recipes-market.html (.rm-page padding: 0 13px; плитка x=13,
+   ширина 177: 390 − 2×13 − 10 = 354 → 177).
+   Отступ под док — не магическим числом: высоту дока AppDock пишет в
+   --app-dock-h, запас 20 px. Без него последняя плитка уходила под док
+   на 33 px (замер: низ 927 при доке сверху 775). */
+@media (max-width: 1023px) {
+  .rm-page {
+    padding-left: 13px;
+    padding-right: 13px;
+    padding-bottom: calc(var(--app-dock-h, 76px) + 20px);
+  }
+}
+
 .rm-screen { display: block; min-width: 0; }
 
 /* ---------- Шапка ---------- */
-.rm-sub { margin: 0 0 12px; font-size: 12.5px; color: var(--text-3); }
+/* k1736 (S2): подпись теперь живёт в шапке страницы (head-sub / PageHero),
+   а PageHero оборачивает её в <p class="mt-1"> — гасим внешние отступы,
+   поле под строку даёт .rm-search (14px сверху, как в макете). */
+.rm-sub { margin: 0; font-size: 12.5px; color: var(--text-3); }
 .rm-label {
   margin: 0 4px 10px; font-size: var(--section-label-size); font-weight: 700;
   letter-spacing: var(--section-label-tracking); text-transform: uppercase; color: var(--text-3);
@@ -23,9 +54,12 @@
 /* ---------- Поиск ---------- */
 /* .search — общий класс поиска приложения (глобальные width/height/border): гасим его
    на своей обёртке и поле, иначе рамка и ширина ползут из чужих правил. */
+/* k1736 (S2): поле выше первого блока на 14 px — как .rm-search макета
+   (recipes-market.css: margin 14px 0 20px); высота — ровно макетная 44 (низ 166
+   против 165.8 у макета), а не 46 от внутреннего padding. */
 .rm-search {
-  display: flex; align-items: center; gap: 10px; min-height: 44px; height: auto;
-  width: 100%; max-width: none; margin: 0 0 20px; padding: 0 12px 0 14px;
+  display: flex; align-items: center; gap: 10px; min-height: 44px; height: 44px;
+  width: 100%; max-width: none; margin: 14px 0 20px; padding: 0 12px 0 14px;
   border: 1px solid var(--line); border-radius: 12px;
   background: var(--bg-1); color: var(--text-3); box-sizing: border-box;
 }
@@ -168,6 +202,8 @@
   .rm-dish-acts { gap: 8px; align-self: stretch; }
   .rm-dish-act { flex: 1 1 0; justify-content: center; min-height: 44px; }
   .rm-sort select { min-height: 44px; }
+  /* k1736 (S2): на телефоне поле — 364×44 (m-recipes-market.html): 44, а не 46. */
+  .rm-search { height: 44px; min-height: 44px; }
 }
 
 /* ---------- k1691 срез 4: выбор блюда, корзина, лист «Куда положить» ---------- */

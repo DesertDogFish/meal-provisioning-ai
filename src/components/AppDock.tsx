@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 
 import { useAuth } from './AuthProvider';
@@ -66,8 +67,28 @@ export default function AppDock() {
     { to: '/more', label: 'Ещё', icon: DOCK_ICONS.more },
   ];
 
+  // k1736 (S2): высоту дока — в --app-dock-h. Раньше её знал только AppDock.css
+  // (padding-bottom 76px у .app-main), а экраны с собственным гуттером считали
+  // запас вслепую: витрина заканчивалась ПОД доком (замер 390×844: низ плитки
+  // 927 при доке сверху 775). Теперь запас считается от фактической высоты.
+  const rootRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const apply = () => {
+      document.documentElement.style.setProperty(
+        '--app-dock-h', `${Math.round(el.getBoundingClientRect().height)}px`,
+      );
+    };
+    apply();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <nav className="app-dock" aria-label="Основная навигация">
+    <nav className="app-dock" aria-label="Основная навигация" ref={rootRef}>
       {items.map((item) => (
         <NavLink
           key={item.to}

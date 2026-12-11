@@ -1,3 +1,4 @@
+import { useEffect, useState, type ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
 
 import type { RecipeCategory } from '../../types';
@@ -18,7 +19,7 @@ import RecipeCategoryTile from './RecipeCategoryTile';
  */
 export default function RecipeCategoriesScreen({
   categories, query, onQuery, matches, totalDishes, loading, error, onRetry, onHome,
-  isSelected, onToggle, selecting,
+  isSelected, onToggle, selecting, headSub,
 }: {
   categories: RecipeCategory[];
   query: string;
@@ -35,16 +36,40 @@ export default function RecipeCategoriesScreen({
   isSelected?: (id: string) => boolean;
   onToggle?: (id: string) => void;
   selecting?: boolean;
+  /**
+   * k1736 (S2): подпись «N категорий · M блюд» рисует шапка страницы (в макете
+   * .rm-sub стоит под h1 в .rm-head). Без колбэка (тесты, изолированный рендер)
+   * подпись остаётся в экране — тот же узел .rm-sub и тот же data-testid.
+   */
+  headSub?: (sub: ReactNode | null) => void;
 }) {
   const dishes = totalDishes ?? categories.reduce((sum, c) => sum + (c.dishCount ?? 0), 0);
   const summary = `${categories.length} ${categoriesWord(categories.length)} · ${dishes} ${dishesWord(dishes)}`;
   const searching = query.trim().length > 0;
+  const subText = loading ? 'Загрузка категорий…' : summary;
+
+  /**
+   * Подпись отдаётся наверх (в шапку страницы) только ПОСЛЕ монтирования: пока
+   * колбэка нет, строка живёт в экране. Иначе первый же рендер с headSub уносил
+   * её из DOM и тесты страницы (RecipesMarketplaceView.test, useRecipesPage.offline)
+   * искали .rm-sub по тестовому id — его не было ни в одном дереве до эффекта.
+   * Один узел за раз: строка либо здесь, либо в шапке.
+   */
+  const [lifted, setLifted] = useState(false);
+  useEffect(() => {
+    if (!headSub) return;
+    setLifted(true);
+    headSub(<span className="rm-sub" data-testid="recipe-categories-summary">{subText}</span>);
+  }, [headSub, subText]);
+  const hasHeadSub = lifted && headSub != null;
 
   return (
     <section className="rm-screen" data-testid="recipe-categories" data-state={loading ? 'loading' : 'ready'}>
-      <p className="rm-sub" data-testid="recipe-categories-summary">
-        {loading ? 'Загрузка категорий…' : summary}
-      </p>
+      {!hasHeadSub && (
+        <p className="rm-sub" data-testid="recipe-categories-summary">
+          {subText}
+        </p>
+      )}
 
       <div className="rm-search">
         <Search size={18} aria-hidden />
