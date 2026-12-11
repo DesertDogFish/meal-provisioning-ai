@@ -60,8 +60,14 @@ if (board) {
 
 // ---------------------------------------------------------------- 2) журналы
 let lastCode = 0;
+let supplement = false;
 try {
   lastCode = Number(execSync('git log -1 --format=%ct -- src backend e2e', { encoding: 'utf8' }).trim()) * 1000;
+  // дополнение к уже закрытой карточке (тот же k-id есть в журнале метрик) не открывает новую итерацию
+  const lastMsg = execSync('git log -1 --format=%s -- src backend e2e', { encoding: 'utf8' }).trim();
+  const cardInMsg = (lastMsg.match(/k\d+/) || [])[0];
+  const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
+  supplement = Boolean(cardInMsg) && metricsText.includes(cardInMsg);
 } catch { /* нет git */ }
 if (lastCode) {
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {
