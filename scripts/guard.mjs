@@ -125,6 +125,24 @@ if (fs.existsSync('skills/inject.md') && fs.existsSync(cyc)) {
   }
 }
 
+// ------------------------------------- 4в) каждая итерация = новая гипотеза или наблюдение
+if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
+  const retro = fs.readFileSync('tasks/retro-log.md', 'utf8');
+  const cycle = fs.readFileSync(cyc, 'utf8');
+  const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
+  const lastIter = iters.length ? Math.max(...iters) : 0;
+  if (lastIter) {
+    const hasObservation = new RegExp(`\(итерация ${lastIter}\)`).test(cycle);
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
+    const freshH = [...cycle.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === today).map((m) => m[1]);
+    if (!hasObservation && !freshH.length) {
+      add('гипотезы', `итерация ${lastIter} закрыта, а новой гипотезы или наблюдения по H нет`, 'node scripts/iteration-close.mjs … --hypothesis H14 --observation "…" или добавить новую H в реестр');
+    } else {
+      ok.push(`гипотезы: итерация ${lastIter} связана с ${hasObservation ? 'наблюдением' : 'новой H ' + freshH.join(',')}`);
+    }
+  }
+}
+
 // ---------------------------------------------------------------- 5) дерево
 try {
   const status = execSync('git status --porcelain=v1', { encoding: 'utf8' }).split('\n').filter(Boolean);
