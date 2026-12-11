@@ -98,7 +98,7 @@ if (agent && !/^review/i.test(agent)) {
   try {
     const dirty = execSync('git status --porcelain=v1', { encoding: 'utf8' })
       .split('\n')
-      .filter((l) => /^ ?[AMDR].*(src|backend|e2e|scripts)\//.test(l));
+      .filter((l) => /^ ?[AMDRU?].*(src|backend|e2e|scripts)\//.test(l));
     const briefText = briefFile && fs.existsSync(briefFile) ? fs.readFileSync(briefFile, 'utf8') : '';
     const isolated = Boolean(arg('worktree')) || /Изоляция:\s*worktree/i.test(briefText);
     if (dirty.length && !isolated) {

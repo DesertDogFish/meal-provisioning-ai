@@ -149,7 +149,9 @@ let treeVerdict;
 if (!dirtyQ.ok) {
   treeVerdict = `состояние не определено (${dirtyQ.err}) — проверь сам: git status --porcelain`;
 } else {
-  const dirtyCode = dirtyQ.out.split('\n').filter((l) => /^ ?[AMDR].*(src|backend|e2e|scripts)\//.test(l)).length;
+  // «??» — неотслеживаемый файл: у агента в работе это самый частый статус. Без него
+  // бриф писал «чистое дерево», хотя рядом лежали свежие правки другого потока.
+  const dirtyCode = dirtyQ.out.split('\n').filter((l) => /^ ?[AMDRU?].*(src|backend|e2e|scripts)\//.test(l)).length;
   const dirtyTasks = dirtyQ.out.split('\n').filter((l) => /tasks\//.test(l)).length;
   treeVerdict = dirtyCode === 0
     ? 'чистое дерево'

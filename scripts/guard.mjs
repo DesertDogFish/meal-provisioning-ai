@@ -391,7 +391,9 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('
 // ---------------------------------------------------------------- 5) дерево
 try {
   const status = execSync('git status --porcelain=v1', { encoding: 'utf8' }).split('\n').filter(Boolean);
-  const code = status.filter((l) => /^ ?[AMDR].*(src|backend|e2e|scripts)\//.test(l));
+  // [AMDRU?]: U — конфликт слияния, ?? — неотслеживаемый файл. Без «?» свежие файлы агента
+  // (ещё не git add) не считались кодом, и проверка дерева их не видела — найденный дефект.
+  const code = status.filter((l) => /^ ?[AMDRU?].*(src|backend|e2e|scripts)\//.test(l));
   const cards = new Set();
   for (const l of code) {
     const m = l.match(/tasks\/([A-Za-z0-9_.-]+)\.md/);

@@ -1,0 +1,167 @@
+// Тесты scripts/spawn-guard.mjs: старт агента разрешается/запрещается по фактам, а не по памяти.
+// Проверяем ровно те правила, которые уже давали ложные блоки и пропуски:
+//  - карточки нет в доске → запрет
+//  - бриф без снимка фактов → запрет
+//  - стенд в брифе не готов → запрет (совет #38)
+//  - грязное дерево без изоляции → запрет, с «Изоляция: worktree» → пропуск
+//  - ревьюер не блокируется изоляцией
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const ROOT = process.cwd();
+let dir = null;
+
+function sh(cmd, cwd) {
+  return execFileSync('bash', ['-lc', cmd], { cwd, encoding: 'utf8' });
+}
+
+const BOARD_CARD = { id: 'k1', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md' };
+
+/** Мини-проект: пустая доска, свежие журналы, инжект без маркеров, чистый git. */
+function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sguard-'));
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+  for (const f of ['spawn-guard.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
+  fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '# инжект без маркеров\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка |\n|---|---|\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), '## Итерация 1 · k1\nx\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), '', 'utf8');
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
+  sh('git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base', dir);
+  // Гонка по времени: spawn-guard сравнивает mtime журналов с временем коммита. Если коммит
+  // и файлы попали в одну секунду, сравнение «<» иногда даёт ложное «журналы старше кода» —
+  // тест флакал (1 из 3). Ставим mtime журналов явно ПОЗЖЕ коммита: состояние «итерация закрыта».
+  const later = new Date(Date.now() + 60_000);
+  for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) {
+    fs.utimesSync(path.join(dir, f), later, later);
+  }
+  if (dirty) fs.writeFileSync(path.join(dir, 'src', 'dirty.ts'), 'export const d = 2;\n', 'utf8');
+  return dir;
+}
+
+function writeBrief(content) {
+  const p = path.join(dir, 'brief.md');
+  fs.writeFileSync(p, content, 'utf8');
+  return p;
+}
+
+const GOOD_BRIEF = [
+  '# Бриф',
+  '',
+  '## Снимок фактов на 2026-12-12 03:00 (снят машиной)',
+  '- стенд :8080: ГОТОВ (ensure: стенд уже работает (pid 1))',
+  '- последний коммит кода: abc123',
+  '- дерево: чистое дерево',
+  '',
+  'Не коммить.',
+].join('\n');
+
+function run({ agent = 'coder-x', card = 'k1', brief, extraArgs = [] } = {}) {
+  const args = ['scripts/spawn-guard.mjs', '--agent', agent, '--card', card];
+  if (brief) args.push('--brief', brief);
+  args.push(...extraArgs);
+  // Замер не нужен тем кейсам, где проверка падает раньше; для «проходит» создаём старт.
+  let out = '';
+  let code = 0;
+  try {
+    out = execFileSync('node', args, { cwd: dir, encoding: 'utf8', timeout: 60000 });
+  } catch (e) {
+    code = e.status ?? 1;
+    out = `${e.stdout || ''}${e.stderr || ''}`;
+  }
+  return { code, out };
+}
+
+function startTimer(agent = 'coder-x', card = 'k1') {
+  const line = JSON.stringify({
+    kind: 'start',
+    ts: new Date().toISOString(),
+    card,
+    role: 'coder',
+    agent,
+    model: 'test/model',
+    brief: 'brief.md',
+    estimate_min: 10,
+  });
+  fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), line + '\n');
+}
+
+describe('spawn-guard.mjs', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('карточки нет в доске → запрет с понятной причиной', () => {
+    makeProject();
+    const b = writeBrief(GOOD_BRIEF);
+    const r = run({ card: 'k404', brief: b });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/нет в доске/);
+  });
+
+  it('бриф без «Снимок фактов» → запрет (руками собранный бриф не проходит)', () => {
+    makeProject();
+    const b = writeBrief('# Бриф без снимка\nНе коммить.\n');
+    const r = run({ brief: b });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/Снимок фактов/);
+  });
+
+  it('стенд в брифе не готов → запрет (совет #38)', () => {
+    makeProject();
+    const b = writeBrief(GOOD_BRIEF.replace('стенд :8080: ГОТОВ', 'стенд :8080: НЕ поднят'));
+    const r = run({ brief: b });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/стенд не готов/);
+  });
+
+  it('грязное дерево без изоляции → запрет; с «Изоляция: worktree» изоляция не мешает', () => {
+    makeProject({ dirty: true });
+    startTimer('coder-x');
+    const clean = writeBrief(GOOD_BRIEF);
+    const blocked = run({ brief: clean });
+    expect(blocked.code).not.toBe(0);
+    expect(blocked.out).toMatch(/незакоммиченных файлов кода/);
+
+    const isolated = writeBrief(GOOD_BRIEF + '\nИзоляция: worktree D:/wt/x\n');
+    const ok = run({ brief: isolated });
+    // остальные правила (замер) выполнены → запуск разрешён
+    expect(ok.out).not.toMatch(/незакоммиченных файлов кода/);
+  });
+
+  it('ревьюер: изоляция дерева не требуется', () => {
+    makeProject({ dirty: true });
+    startTimer('reviewer-x');
+    const b = writeBrief(GOOD_BRIEF);
+    const r = run({ agent: 'reviewer-x', brief: b });
+    expect(r.out).not.toMatch(/незакоммиченных файлов кода/);
+  });
+
+  it('без открытого замера → запрет (метрика не потеряется)', () => {
+    makeProject();
+    const b = writeBrief(GOOD_BRIEF);
+    const r = run({ brief: b });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/нет открытого замера/);
+  });
+
+  it('полностью корректный запуск разрешён', () => {
+    makeProject();
+    startTimer('coder-x');
+    const b = writeBrief(GOOD_BRIEF);
+    const r = run({ brief: b });
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/разрешён/);
+  });
+});
