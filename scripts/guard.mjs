@@ -95,20 +95,21 @@ if (fs.existsSync(rawFile)) {
   const raw = fs.readFileSync(rawFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const started = new Map();
   for (const r of raw) {
-    if (r.kind === 'start' && r.agent) started.set(r.agent, r.ts);
+    if (r.kind === 'start' && r.agent) started.set(r.agent, r);
     if (r.kind === 'finish' && r.agent) started.delete(r.agent);
   }
   // свежий старт = агент ещё работает; косяк — только зависший старт
   const STALE_HOURS = 2;
-  const stale = [...started.entries()].filter(([, ts]) => Date.now() - new Date(ts).getTime() > STALE_HOURS * 3600 * 1000);
-  // рассинхрон доски и запусков: у работающего агента карточка должна быть In Progress
+  const stale = [...started.entries()].filter(([, r]) => Date.now() - new Date(r.ts).getTime() > STALE_HOURS * 3600 * 1000);
+  // рассинхрон доски и запусков: у работающего агента карточка должна быть In Progress.
+  // Берём ТОЛЬКО последний старт каждого агента: у одного агента их может быть несколько
+  // (карточка закрыта, он взял следующую), и старые старты не должны давать ложный косяк.
   if (board) {
-    const active = [...started.keys()].filter((a) => !stale.some(([x]) => x === a));
-    const rawStarts = raw.filter((r) => r.kind === 'start' && active.includes(r.agent));
-    for (const st of rawStarts) {
+    const active = [...started.entries()].filter(([a]) => !stale.some(([x]) => x === a));
+    for (const [agent, st] of active) {
       const card = board.cards.find((x) => x.id === st.card);
       if (card && card.columnId !== 'c2') {
-        add('доска', `агент ${st.agent} работает, а карточка ${card.id} не в In Progress (сейчас ${card.columnId})`, `перевести ${card.id} в c2 или закрыть запуск`);
+        add('доска', `агент ${agent} работает, а карточка ${card.id} не в In Progress (сейчас ${card.columnId})`, `перевести ${card.id} в c2 или закрыть запуск`);
       }
     }
   }
