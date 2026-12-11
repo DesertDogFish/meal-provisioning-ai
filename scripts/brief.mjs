@@ -59,7 +59,8 @@ const markers = [...inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l)
 
 const taskFile = (card.note || '').match(/Задача:\s*(tasks\/[A-Za-z0-9_./-]+\.md)/)?.[1] || 'tasks/<файл>.md';
 
-const brief = `# Бриф: ${agent} (карточка ${cardId})
+const minimal = argv.includes('--minimal');
+const brief = `# Бриф: ${agent} (карточка ${cardId})${minimal ? ' · минимальный' : ''}
 
 ## Задание
 ${card.title}
@@ -72,8 +73,7 @@ ${card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : ''}
 ## Правила (обязательный инжект)
 ${markers.map((m) => m.trim()).join('\n')}
 
-## Прочитать скилы (обязательно для этой карточки)
-${[...skills].map((s) => `- ${s}`).join('\n')}
+${minimal ? '' : `## Прочитать скилы (обязательно для этой карточки)\n${[...skills].map((s) => `- ${s}`).join('\n')}`}
 
 ## Проверки
 - стенд: \`node scripts/backend.mjs status\` (:8080), фронт :5173
