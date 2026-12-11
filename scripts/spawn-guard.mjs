@@ -42,11 +42,16 @@ if (board) {
   if (wip.length) fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит один кодер`);
 }
 
-// 2) журналы свежее кода
+// 2) журналы свежее кода (дополнение к уже закрытой карточке не требует новой итерации:
+//    тот же k-id есть в журнале метрик)
 try {
   const lastCode = Number(execSync('git log -1 --format=%ct -- src backend e2e', { encoding: 'utf8' }).trim()) * 1000;
+  const lastMsg = execSync('git log -1 --format=%s -- src backend e2e', { encoding: 'utf8' }).trim();
+  const cardInMsg = (lastMsg.match(/k\d+/) || [])[0];
+  const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
+  const supplement = Boolean(cardInMsg) && metricsText.includes(cardInMsg);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {
-    if (fs.existsSync(f) && fs.statSync(f).mtimeMs < lastCode) fails.push(`${f} старше последнего коммита кода — итерация не закрыта (node scripts/iteration-close.mjs ...)`);
+    if (!supplement && fs.existsSync(f) && fs.statSync(f).mtimeMs < lastCode) fails.push(`${f} старше последнего коммита кода — итерация не закрыта (node scripts/iteration-close.mjs ...)`);
   }
 } catch { /* нет git */ }
 
