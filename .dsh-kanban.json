@@ -1448,7 +1448,7 @@
     },
     {
       "id": "k1668",
-      "columnId": "c1",
+      "columnId": "c2",
       "title": "красные фронт-гейты CI (coverage, coverage-include, bundle)",
       "note": "Задача: tasks/frontend-ci-gates.md\nСтатус файла: READY\nТема: красные фронт-гейты CI (coverage, coverage-include, bundle)",
       "label": null,

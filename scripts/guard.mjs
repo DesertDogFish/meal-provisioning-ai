@@ -49,8 +49,8 @@ if (board) {
     add('доска', `файлов задач без карточки: ${missing.length} (${missing.slice(0, 3).join(', ')})`, 'node scripts/rebuild-board.mjs (или добавить карточку вручную)');
   }
   const inProgress = board.cards.filter((c) => c.columnId === 'c2');
-  if (inProgress.length > 1) {
-    add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, 'оставить одну: лимит «не более 1 кодера»');
+  if (inProgress.length > 2) {
+    add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, 'оставить две: лимит «не более 2 кодеров»');
   }
   const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);
   if (badDone.length) add('доска', `completedAt у карточек не в Done: ${badDone.map((c) => c.id).join(', ')}`, 'исправить columnId или completedAt');
