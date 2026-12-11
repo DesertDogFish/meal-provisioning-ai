@@ -519,6 +519,26 @@ if (board) {
     ok.push('доска: колонки совпадают со Status файлов задач');
   }
 }
+// 7н) совет агента «открыт», а проблема уже исправлена в коде (scripts/feedback-verify.mjs).
+// Зачем: к 12.12 из 40 открытых советов 9 были устаревшими — агенты таскали в каждом брифе
+// несуществующие проблемы (лог бэкенда, стенд, worktree) и тратили на них силы.
+if (fs.existsSync('scripts/feedback-verify.mjs') && fs.existsSync('tasks/agent-feedback.md')) {
+  try {
+    const f = JSON.parse(execSync('node scripts/feedback-verify.mjs --json', { encoding: 'utf8' }));
+    if (f.stale && f.stale.length) {
+      add(
+        'фидбек',
+        `советы устарели (исправлено в коде, но висят «открыт»): ${f.stale.map((s) => '#' + s.n).join(', ')}`,
+        'node scripts/feedback-verify.mjs — покажет доказательства; --apply пометит применёнными',
+      );
+    } else if (f.verifiable) {
+      ok.push(`фидбек: ${f.open} открытых, устаревших из ${f.verifiable} проверяемых нет`);
+    }
+  } catch {
+    /* скрипт недоступен - не блокируем */
+  }
+}
+
 // 7е) реестр фидбека агентов: сводный, отсортирован по частоте, без забытых повторов
 if (fs.existsSync('tasks/agent-feedback.md')) {
   const rows = fs.readFileSync('tasks/agent-feedback.md', 'utf8').split('\n')

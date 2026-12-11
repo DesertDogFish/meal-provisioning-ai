@@ -10,10 +10,16 @@
  *   node scripts/backend.mjs up       # запустить отдельным процессом (переживает сессию), лог tmp/backend.log
  *   node scripts/backend.mjs down     # остановить процесс на :8080
  *   node scripts/backend.mjs wait     # ждать готовности до 120 с
+ *   node scripts/backend.mjs doctor   # ПОЧЕМУ не поднимается: порт, БД, .env, лог, причина падения
+ *
+ * doctor появился 12.12.2026 по советам агентов #34–#36: три карточки подряд упирались в
+ * «стенд умирает молча, лог пустой» и тратили по 10–15 минут на разбор вслепую.
  */
 
 import { spawn, execSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 
 const ROOT = process.cwd();
@@ -81,6 +87,110 @@ async function up() {
   await wait();
 }
 
+/**
+ * Проверка пароля к PostgreSQL по сетевому протоколу, без psql и без docker.
+ * Возвращает: 'ok' | 'bad-password' | 'no-db' | 'unknown'.
+ * Отвечаем на запрос аутентификации: cleartext(3), md5(5), SCRAM-SHA-256(10).
+ */
+function pgAuthCheck(host, port, user, password, database) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (v) => {
+      if (settled) return;
+      settled = true;
+      try {
+        socket.destroy();
+      } catch {
+        /* уже закрыт */
+      }
+      resolve(v);
+    };
+    const socket = net.connect({ port, host });
+    socket.setTimeout(5000, () => done('unknown'));
+    socket.on('error', () => done('unknown'));
+
+    const packet = (type, payload) => {
+      const b = Buffer.alloc(1 + 4 + payload.length);
+      b.write(type, 0, 'ascii');
+      b.writeInt32BE(4 + payload.length, 1);
+      payload.copy(b, 5);
+      return b;
+    };
+    const nonce = crypto.randomBytes(18).toString('base64');
+    const clientFirstBare = `n=,r=${nonce}`;
+    let buf = Buffer.alloc(0);
+
+    socket.on('connect', () => {
+      const body = Buffer.concat([
+        Buffer.from([0, 3, 0, 0]),
+        Buffer.from(`user\0${user}\0database\0${database}\0\0`, 'utf8'),
+      ]);
+      const b = Buffer.alloc(4 + body.length);
+      b.writeInt32BE(4 + body.length, 0);
+      body.copy(b, 4);
+      socket.write(b);
+    });
+
+    socket.on('data', (chunk) => {
+      try {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length >= 5) {
+          const type = String.fromCharCode(buf[0]);
+          const len = buf.readInt32BE(1);
+          if (buf.length < 1 + len) break;
+          const p = buf.subarray(5, 1 + len);
+          buf = buf.subarray(1 + len);
+          if (type === 'R') {
+            const code = p.readInt32BE(0);
+            if (code === 10) {
+              const mech = Buffer.from('SCRAM-SHA-256\0', 'utf8');
+              const data = Buffer.from(`n,,${clientFirstBare}`, 'utf8');
+              const lb = Buffer.alloc(4);
+              lb.writeInt32BE(data.length, 0);
+              socket.write(packet('p', Buffer.concat([mech, lb, data])));
+            } else if (code === 11) {
+              const serverFirst = p.subarray(4).toString('utf8').replace(/\0+$/, '');
+              const kv = {};
+              for (const part of serverFirst.split(',')) {
+                const eq = part.indexOf('=');
+                if (eq === 1) kv[part[0]] = part.slice(2);
+              }
+              if (!kv.r || !kv.s || !kv.i) return done('unknown');
+              const salted = crypto.pbkdf2Sync(password, Buffer.from(kv.s, 'base64'), Number(kv.i), 32, 'sha256');
+              const clientKey = crypto.createHmac('sha256', salted).update('Client Key').digest();
+              const storedKey = crypto.createHash('sha256').update(clientKey).digest();
+              const wo = `c=biws,r=${kv.r}`;
+              const sig = crypto.createHmac('sha256', storedKey).update(`${clientFirstBare},${serverFirst},${wo}`).digest();
+              const proof = Buffer.alloc(clientKey.length);
+              for (let i = 0; i < clientKey.length; i++) proof[i] = clientKey[i] ^ sig[i];
+              socket.write(packet('p', Buffer.from(`${wo},p=${proof.toString('base64')}`, 'utf8')));
+            } else if (code === 0) {
+              socket.write(packet('Q', Buffer.from('select 1\0', 'utf8')));
+            } else if (code === 3) {
+              socket.write(packet('p', Buffer.from(`${password}\0`, 'utf8')));
+            } else if (code === 5) {
+              const salt = p.subarray(4, 8);
+              const inner = crypto.createHash('md5').update(password + user).digest('hex');
+              const outer = crypto.createHash('md5').update(Buffer.concat([Buffer.from(inner), salt])).digest('hex');
+              socket.write(packet('p', Buffer.from(`md5${outer}\0`, 'utf8')));
+            }
+          } else if (type === 'E') {
+            const text = p.toString('utf8');
+            if (/password authentication failed/i.test(text)) return done('bad-password');
+            if (/database .* does not exist/i.test(text)) return done('no-db');
+            return done('unknown');
+          } else if (type === 'Z') {
+            return done('ok');
+          }
+        }
+      } catch (e) {
+        if (process.env.KANBAN_DEBUG_DOCTOR) console.error('pgAuthCheck error:', e.message);
+        done('unknown');
+      }
+    });
+  });
+}
+
 async function wait(limitSec = 120) {
   for (let i = 0; i < limitSec / 3; i += 1) {
     await sleep(3000);
@@ -92,6 +202,206 @@ async function wait(limitSec = 120) {
   console.log('бэкенд не поднялся за ' + limitSec + ' с — смотри tmp/backend.log');
   process.exitCode = 1;
   return false;
+}
+
+/** Порт свободен? (чтобы отличить «занят другим» от «никто не слушает») */
+function portOpen(port, host = '127.0.0.1', timeout = 800) {
+  return new Promise((resolve) => {
+    const s = net.connect({ port, host });
+    const done = (v) => {
+      s.destroy();
+      resolve(v);
+    };
+    s.setTimeout(timeout);
+    s.on('connect', () => done(true));
+    s.on('timeout', () => done(false));
+    s.on('error', () => done(false));
+  });
+}
+
+function readEnvFile() {
+  const p = path.join(ROOT, '.env');
+  const out = {};
+  if (!fs.existsSync(p)) return out;
+  for (const line of fs.readFileSync(p, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([^#=]+?)\s*=\s*(.*)$/);
+    if (m) out[m[1].trim()] = m[2].trim().replace(/^"|"$/g, '');
+  }
+  return out;
+}
+
+/** Разбор URL БД: какой хост/порт/база ждёт Spring.
+ *  Источники по приоритету: переменная окружения → application.yml. В этом проекте .env
+ *  НЕ содержит URL БД (только POSTGRES_PASSWORD/JWT_SECRET), а порт живёт в application.yml,
+ *  поэтому чтение одного .env давало ложное «URL не найден». */
+function dbTarget(env) {
+  const fromEnv = env.SPRING_DATASOURCE_URL || env.DB_URL || env.DATABASE_URL || '';
+  let raw = fromEnv;
+  let source = fromEnv ? 'переменная окружения' : '';
+  if (!raw) {
+    const yml = path.join(ROOT, 'backend', 'src', 'main', 'resources', 'application.yml');
+    if (fs.existsSync(yml)) {
+      const y = fs.readFileSync(yml, 'utf8');
+      const m = y.match(/url:\s*(jdbc:postgresql:\/\/[^\s]+)/i);
+      if (m) {
+        raw = m[1];
+        source = 'backend/src/main/resources/application.yml';
+      }
+    }
+  }
+  const m = raw.match(/jdbc:postgresql:\/\/([^:/]+):(\d+)\/([^?\s]+)/i) || raw.match(/postgresql:\/\/([^:/]+):(\d+)\/([^?\s]+)/i);
+  return m ? { host: m[1], port: Number(m[2]), db: m[3], raw, source } : null;
+}
+
+function dockerPs() {
+  try {
+    return execSync('docker ps --format "{{.Names}}|{{.Ports}}|{{.Status}}"', { encoding: 'utf8' })
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((l) => {
+        const [name, ports, state] = l.split('|');
+        return { name, ports: ports || '', state: state || '' };
+      });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * doctor: отвечает на «почему не поднимается», а не только «не поднимается».
+ * Порядок проверок — от дешёвых и частых причин к дорогим.
+ */
+async function doctor() {
+  const env = readEnvFile();
+  const findings = [];
+  const hint = (text, fix) => findings.push({ text, fix });
+
+  // 1) уже работает?
+  const pid = portPid();
+  const alive = await apiAlive();
+  if (pid && alive) {
+    console.log(`✓ бэкенд работает (pid ${pid}), разбор не нужен`);
+    return 0;
+  }
+
+  // 2) порт 8080: занят кем-то чужим или свободен
+  if (pid && !alive) {
+    hint(`порт 8080 занят процессом pid ${pid}, но API не отвечает — это не наш бэкенд или он висит`, `node scripts/backend.mjs down, затем up`);
+  } else {
+    console.log('· порт 8080 свободен');
+  }
+
+  // 3) .env: JWT_SECRET обязателен; URL и пароль БД могут приходить из application.yml/окружения
+  if (!fs.existsSync(path.join(ROOT, '.env'))) {
+    hint('нет файла .env — Spring упадёт с «JWT_SECRET is not set»', 'создать .env из .env.example');
+  } else {
+    const missing = [];
+    if (!env.JWT_SECRET) missing.push('JWT_SECRET');
+    // пароль БД: либо в .env, либо в окружении (application.yml читает из обоих)
+    if (!env.POSTGRES_PASSWORD && !env.SPRING_DATASOURCE_PASSWORD && !process.env.POSTGRES_PASSWORD && !process.env.SPRING_DATASOURCE_PASSWORD) {
+      missing.push('POSTGRES_PASSWORD (или SPRING_DATASOURCE_PASSWORD)');
+    }
+    if (missing.length) hint(`в .env нет: ${missing.join(', ')}`, 'дописать в .env (AGENTS.md «Грабли окружения»)');
+    else console.log('· .env: ключевые переменные на месте');
+  }
+
+  // 4) БД: Spring ждёт один порт, docker может отдавать другой (частая причина «молча умирает»)
+  const target = dbTarget(env);
+  const ps = dockerPs();
+  if (ps === null) {
+    hint('docker не отвечает — БД из docker compose не поднять', 'запустить Docker Desktop');
+  } else if (!ps.length) {
+    hint('контейнеров docker нет — PostgreSQL не запущен', 'docker compose up -d db');
+  } else if (target) {
+    const portListening = await portOpen(target.port);
+    const containerForPort = ps.find((c) => c.ports.includes(`:${target.port}->`));
+    const pgLike = ps.filter((c) => /postgres|pg/i.test(`${c.name} ${c.ports}5432`));
+    if (!portListening) {
+      const offered = pgLike.map((c) => `${c.name}: ${c.ports || 'нет портов'}`).join('; ') || ps.map((c) => `${c.name}: ${c.ports}`).join('; ');
+      hint(
+        `Spring ждёт БД на ${target.host}:${target.port}, но этот порт НЕ слушается. Docker отдаёт: ${offered}`,
+        `выровнять порты: либо spring.datasource.url в application.yml на фактический порт контейнера, либо пересоздать контейнер с -p ${target.port}:5432`,
+      );
+    } else {
+      // слушает — но кто? Не путать: "0.0.0.0:55433->5432/tcp" означает ВНУТРЕННИЙ 5432 контейнера,
+      // наружу он отдан на 55433. Поэтому ищем контейнер по хосту-порту слева от "->".
+      const external = ps.find((c) => new RegExp(`:${target.port}->`).test(c.ports));
+      if (external) {
+        console.log(`· БД ${target.host}:${target.port} слушается контейнером ${external.name}`);
+      } else {
+        hint(
+          `порт ${target.port} слушается, но не контейнером (docker отдаёт: ${pgLike.map((c) => `${c.name}→${c.ports || 'нет'}`).join('; ')}). Возможно, это нативная PostgreSQL — убедись, что там есть база ${target.db}`,
+          `это нормально, если на 5432 стоит локальная БД. Проверить: подключись к ${target.db} или запусти flight-тест бэкенда`,
+        );
+      }
+      // база не та — самая неочевидная причина «умирает молча»
+      if (external && /\bcreated\b/i.test(external.state)) {
+        hint(`контейнер ${external.name} не запущен (состояние: ${external.state})`, `docker start ${external.name}`);
+      }
+    }
+  } else {
+    hint('URL БД не найден ни в .env, ни в application.yml — какой порт ждёт Spring, неизвестно', 'дописать spring.datasource.url в application.yml или SPRING_DATASOURCE_URL в .env');
+  }
+
+  // 5) лог: пустой лог — это не «нет ошибки», а «ошибка не попала в лог»
+  if (!fs.existsSync(LOG)) {
+    hint('лог tmp/backend.log ещё не создавался — бэкенд не запускали через этот скрипт', 'node scripts/backend.mjs up');
+  } else {
+    const size = fs.statSync(LOG).size;
+    if (size === 0) {
+      hint(
+        'лог tmp/backend.log ПУСТ (0 байт) — процесс не дошёл до вывода. Часто: mvn не стартовал, нет .env, или процесс убит сразу после старта',
+        'запустить руками из backend/: cmd.exe /c "mvn -o spring-boot:run" и посмотреть вывод',
+      );
+    } else {
+      const text = fs.readFileSync(LOG, 'utf8');
+      const m = text.match(/(ERROR|Caused by|APPLICATION FAILED TO START|IllegalStateException|Connection refused|password authentication failed)[^\n]*/i);
+      if (m) hint(`в логе ошибка: ${m[0].slice(0, 160)}`, 'см. tmp/backend.log целиком: tail -50 tmp/backend.log');
+      else console.log(`· лог: ${size} байт, явной ERROR-строки не нашлось`);
+    }
+  }
+
+  // 6) java/mvn жив?
+  try {
+    const procs = execSync('tasklist', { encoding: 'utf8' });
+    if (!/java\.exe/i.test(procs)) console.log('· процессов java нет — бэкенд точно не запущен');
+  } catch {
+    /* не Windows — не критично */
+  }
+
+  // 7) главная причина молчаливых смертей: пароль БД не совпадает с тем, что в сервере.
+  // Spring падает на flywayInitializer с «password authentication failed for user», а при -q
+  // это единственное сообщение тонет. Проверяем сами, по протоколу PostgreSQL: если
+  // сервер отвечает «authentication failed» — это и есть причина. Работает и для нативной
+  // PostgreSQL (без docker), чего контейнерная проверка не умеет.
+  if (target) {
+    const user = env.SPRING_DATASOURCE_USERNAME || 'provision';
+    const pass = env.POSTGRES_PASSWORD || env.SPRING_DATASOURCE_PASSWORD;
+    if (pass) {
+      const verdict = await pgAuthCheck(target.host, target.port, user, pass, target.db);
+      if (verdict === 'bad-password') {
+        hint(
+          `пароль БД не совпадает: сервер ${target.host}:${target.port} отклоняет вход под «${user}» в базу ${target.db}. Отсюда «jwtProperties / flywayInitializer» и видимость пустого лога при -q`,
+          `выровнять пароль: либо в .env поставить настоящий пароль сервера, либо задать его на сервере (ALTER USER ${user} WITH PASSWORD '…')`,
+        );
+      } else if (verdict === 'ok') {
+        console.log(`· вход в БД ${target.db} под ${user} по паролю из .env — ок`);
+      } else if (verdict === 'no-db') {
+        hint(`сервер отвечает, но базы «${target.db}» нет`, `создать базу: CREATE DATABASE ${target.db}`);
+      }
+    }
+  }
+
+  if (!findings.length) {
+    console.log('\nявных причин не найдено: попробуй node scripts/backend.mjs up и смотри tmp/backend.log');
+  } else {
+    console.log(`\nНАЙДЕНО причин: ${findings.length}`);
+    findings.forEach((f, i) => {
+      console.log(`  ${i + 1}. ${f.text}`);
+      if (f.fix) console.log(`     починить: ${f.fix}`);
+    });
+  }
+  return findings.length ? 1 : 0;
 }
 
 function down() {
@@ -108,4 +418,5 @@ if (cmd === 'status') await status();
 else if (cmd === 'up') await up();
 else if (cmd === 'down') down();
 else if (cmd === 'wait') await wait();
-else console.log('использование: node scripts/backend.mjs status|up|down|wait');
+else if (cmd === 'doctor') process.exitCode = await doctor();
+else console.log('использование: node scripts/backend.mjs status|up|down|wait|doctor');
