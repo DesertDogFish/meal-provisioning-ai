@@ -505,7 +505,7 @@
     },
     {
       "id": "k1673",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "шапка мобильных экранов не липнет (системно) + мёртвая ссылка «Открыть поход»",
       "note": "Задача: tasks/kanban-fixes-sync-queue.md\nСтатус файла: IN_PROGRESS (готово к ревью)\nТема: шапка мобильных экранов не липнет (системно) + мёртвая ссылка «Открыть поход»\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": "bug",
@@ -513,9 +513,17 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cmbjtq73pw",
+          "content": "ЗАКРЫТО (коммит a0a53eb4). P1: липкость замерена на 13 экранах (topbarTop=0), продуктовый CSS не потребовался; контроль с overflow:auto даёт −353, то есть причина доказана. P2: tripIdOf восстановил ссылки для manual create/amountOverride/priceOverride/checksGrand с тестами на каждый тип; product/recipe без ссылки. RED 3 failed/11 passed → GREEN 14/14, расширенный набор 22/22, typecheck 0, eslint 0, гейты m-trip-sostav/checks/itog/menu 0/0/0. Не проверял: 430/768, реальный WebView, живые строки очереди.",
+          "source": "agent",
+          "createdAt": "2026-12-11T08:16:23.161Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T08:16:23.161Z"
     },
     {
       "id": "k1655",
