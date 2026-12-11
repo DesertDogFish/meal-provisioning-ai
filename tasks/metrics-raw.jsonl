@@ -287,3 +287,4 @@
 {"kind":"finish","ts":"2026-12-11T18:10:52.143Z","card":"k1679","role":"reviewer","agent":"reviewer-board","start_lag_min":0,"work_min":1.6,"total_min":1.6,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-c3-batch4.md","estimate_min":12,"complexity":2,"delta_min":-10.4,"outcome":"пачка 4: k1679 PASS, k1675 PASS"}
 {"kind":"start","ts":"2026-12-11T18:10:52.389Z","card":"k1654","role":"reviewer","agent":"reviewer-board","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-c3-batch5.md","brief_lines":7,"brief_bytes":1002,"estimate_min":15,"note":"ревью k1654, k1653, k1661"}
 {"kind":"estimate","ts":"2026-12-11T18:10:52.606Z","agent":"reviewer-board","min":15,"complexity":2,"note":"три карточки"}
+{"kind":"finish","ts":"2026-12-11T18:15:46.607Z","card":"k1700","role":"coder","agent":"coder-settings-tests","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
