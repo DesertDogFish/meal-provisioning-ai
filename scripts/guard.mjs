@@ -129,6 +129,11 @@ if (fs.existsSync(rawFile)) {
     // сложность - вторая ось оценки: по ней калибруется коэффициент «минут на единицу»
     const noComplexity = active.filter(([a, r]) => !(r.complexity || estimates.get(a)?.complexity)).map(([a]) => a);
     if (noComplexity.length) add('агенты', `активные запуски без оценки сложности: ${noComplexity.join(', ')}`, 'node scripts/agent-timer.mjs estimate --agent <имя> --min <минуты> --complexity <1-5>');
+    // простой: работа в очереди есть, а воркеры не запущены - оркестратор не выдал работу
+    const todoCount = board.cards.filter((c) => c.columnId === 'c1').length;
+    if (todoCount > 0 && active.length < 2) {
+      add('простой', `в Todo ${todoCount} карточек, а запущено агентов ${active.length} (< 2)`, 'выдай работу: agent-timer start с моделью и брифом, spawn-guard, затем subagent (кодеры cheapest-pin + sub, ревьюер sub)');
+    }
     // карточка в работе должна иметь открытый замер, иначе её метрики не попадут в журнал
     const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);
     const withoutStart = inProg.filter((id) => ![...started.values()].some((r) => r.card === id));
