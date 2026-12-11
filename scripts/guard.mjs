@@ -54,6 +54,12 @@ if (board) {
   }
   const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);
   if (badDone.length) add('доска', `completedAt у карточек не в Done: ${badDone.map((c) => c.id).join(', ')}`, 'исправить columnId или completedAt');
+  // валидатор плагина отвергает ВСЮ доску, если карточка ссылается на метку, которой нет в labels
+  const labelNames = new Set((board.labels || []).map((l) => l.name));
+  const badLabels = board.cards.filter((c) => c.label != null && c.label !== '' && !labelNames.has(c.label));
+  if (badLabels.length) {
+    add('доска', `карточки ссылаются на несуществующие метки: ${badLabels.map((c) => `${c.id}(${c.label})`).join(', ')}`, 'добавить метку в labels или снять с карточки — иначе панель покажет «доска испорчена»');
+  }
   if (board.schemaVersion !== 6) add('доска', 'schemaVersion не 6: ' + board.schemaVersion, 'перечитать файл плагином');
   if (!problems.some((p) => p.rule === 'доска')) ok.push(`доска: ${board.cards.length} карточек, все с файлами задач, In Progress ${inProgress.length}`);
 }
