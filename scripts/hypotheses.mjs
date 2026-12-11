@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+// Приборная панель гипотез: что открыто, сколько наблюдений, где буксует.
+//
+//   node scripts/hypotheses.mjs               таблица открытых и мёртвых гипотез
+//   node scripts/hypotheses.mjs --json        для guard
+//   node scripts/hypotheses.mjs --stale 3     считать буксующей, если последнее наблюдение старше 3 итераций
+//
+// Зачем: к итерации 48 из шести открытых гипотез двигалась одна (H25). Наблюдения
+// сыпались на уже подтверждённые (H22, H15), а H24 не получила ни одного. Правило
+// «раз в 5 итераций вердикт» этого не видит: формально наблюдения есть.
+
+import fs from 'node:fs';
+
+const CYCLE = 'tasks/improvement-cycle.md';
+const RETRO = 'tasks/retro-log.md';
+
+const argv = process.argv.slice(2);
+const arg = (n, d) => {
+  const i = argv.indexOf('--' + n);
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
+};
+const has = (f) => argv.includes('--' + f);
+const STALE = Number(arg('stale', '3'));
+
+const cycle = fs.readFileSync(CYCLE, 'utf8');
+const retro = fs.readFileSync(RETRO, 'utf8');
+
+const lastIter = Math.max(...[...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1])), 0);
+
+// Реестр: строки таблицы «| Hn | дата | гипотеза | предсказание | статус |».
+// ВАЖНО: строка может содержать лишние «|» внутри предсказания (дроби, перечни), поэтому
+// индекс «последняя минус два» неверен. Статус — последняя НЕПУСТАЯ ячейка строки.
+const registry = [];
+for (const line of cycle.split(/\r?\n/)) {
+  const m = line.match(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/);
+  if (!m) continue;
+  const cells = line.split('|').map((c) => c.trim()).filter((c, i, arr) => i > 0 && i < arr.length - 1 || c !== '');
+  const nonEmpty = cells.filter(Boolean);
+  const status = (nonEmpty[nonEmpty.length - 1] || '').trim();
+  const text = (nonEmpty[2] || '').trim().slice(0, 70);
+  registry.push({ id: m[1], date: m[2], text, status });
+}
+
+// Наблюдения: «Наблюдение по Hn (итерация N)».
+const obs = new Map();
+for (const m of cycle.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+(\d+)\)/g)) {
+  if (!obs.has(m[1])) obs.set(m[1], new Set());
+  obs.get(m[1]).add(Number(m[2]));
+}
+
+// «Проверяется» — только если это статус ячейки, а не строка наблюдения с укушенным «проверяется».
+// \b не работает перед кириллицей в JS-регэкспе (флаг u не помогает): «проверяется» сразу
+// после начала строки \b не даёт. Поэтому проверяем префикс явно, без границы слова.
+const isOpen = (s) => /^(проверяется|в проверке)/.test(s);
+const isVerdict = (s) => /подтверждена|опровергнута|отброшена|недостаточно данных/.test(s);
+const isDead = (s) => /снята|заморожена/i.test(s);
+
+const rows = registry.map((r) => {
+  const iters = [...(obs.get(r.id) || [])].sort((a, b) => a - b);
+  const n = iters.length;
+  const lastObs = n ? iters[n - 1] : null;
+  const idle = lastObs === null ? Infinity : lastIter - lastObs;
+  const state = !isOpen(r.status)
+    ? isVerdict(r.status)
+      ? 'вердикт'
+      : isDead(r.status)
+        ? 'закрыта'
+        : 'прочее'
+    : n === 0
+      ? 'мёртвая'
+      : idle > STALE
+        ? 'буксует'
+        : 'движется';
+  return { id: r.id, text: r.text, status: r.status.slice(0, 40), n, lastObs, idle: idle === Infinity ? null : idle, state };
+});
+
+const open = rows.filter((r) => ['мёртвая', 'буксует', 'движется'].includes(r.state));
+const moving = rows.filter((r) => r.state === 'движется');
+const stuck = rows.filter((r) => r.state === 'буксует');
+const dead = rows.filter((r) => r.state === 'мёртвая');
+
+if (has('json')) {
+  process.stdout.write(JSON.stringify({ lastIter, staleAfter: STALE, open, dead: dead.map((d) => d.id), stuck: stuck.map((s) => s.id), moving: moving.map((m) => m.id) }) + '\n');
+  process.exit(0);
+}
+
+console.log(`итерация ${lastIter} · открытых ${open.length}: движется ${moving.length}, буксует ${stuck.length}, мёртвых ${dead.length}`);
+const fmt = (r) => `  ${r.id.padEnd(4)} n=${String(r.n).padEnd(2)} последнее=${String(r.lastObs ?? '—').padEnd(3)} без движения=${String(r.idle ?? '—').padEnd(3)} ${r.text}`;
+if (moving.length) {
+  console.log('движутся (n<4 — идут к вердикту):');
+  for (const r of moving) console.log(fmt(r));
+}
+if (stuck.length) {
+  console.log(`буксуют (последнее наблюдение старше ${STALE} итераций):`);
+  for (const r of stuck) console.log(fmt(r));
+}
+if (dead.length) {
+  console.log('мёртвые (нет ни одного наблюдения):');
+  for (const r of dead) console.log(fmt(r));
+}
+const verdicts = rows.filter((r) => r.state === 'вердикт').length;
+console.log(`всего в реестре ${rows.length}, с вердиктом ${verdicts}`);

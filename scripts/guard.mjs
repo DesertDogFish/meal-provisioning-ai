@@ -190,6 +190,49 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
   }
 }
 
+// 7л) сводный дрейф источников правды (scripts/drift.mjs): доска↔файлы, ретро↔метрики,
+// реестр↔инжект, метрики↔сырой журнал. Один скрипт — один сигнал, чтобы не расползалось по правилам.
+if (fs.existsSync('scripts/drift.mjs')) {
+  try {
+    const d = JSON.parse(execSync('node scripts/drift.mjs --json', { encoding: 'utf8' }));
+    const parts = [];
+    // доску↔файлы и дубли итераций уже дают отдельные правила (7з и 4д) — здесь не дублируем,
+    // иначе оркестратор видит один и тот же косяк дважды и перестаёт читать список.
+    if (d.inject && d.inject.missing && d.inject.missing.length) parts.push(`нет в инжекте: ${d.inject.missing.join(',')}`);
+    if (d.metrics && d.metrics.open) parts.push(`открытых стартов: ${d.metrics.open}`);
+    if (parts.length) {
+      add('дрейф', parts.join('; '), 'node scripts/drift.mjs — полный отчёт с командами починки по каждому классу');
+    } else {
+      ok.push('дрейф: доска, итерации, инжект и метрики согласованы');
+    }
+  } catch {
+    /* скрипт недоступен - не блокируем */
+  }
+}
+
+// 7к) цикл должен бить по самым дорогим этапам (скрипт scripts/metrics-report.mjs).
+// Не запрет: если в ретро написано «цикл бьёт по <этап>: <причина>», косяк снимается.
+if (fs.existsSync('scripts/metrics-report.mjs') && fs.existsSync('tasks/retro-log.md')) {
+  try {
+    const m = JSON.parse(execSync('node scripts/metrics-report.mjs --json', { encoding: 'utf8' }));
+    const retroText = fs.readFileSync('tasks/retro-log.md', 'utf8');
+    const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
+    const top2 = m.top2 || [];
+    const targeted = top2.some((s) => new RegExp(`цикл бьёт по ${s}`, 'i').test(lastEntry));
+    if (top2.length && !targeted) {
+      add(
+        'цикл',
+        `самые дорогие этапы: ${top2.map((s) => `${s} ${m.stages.find((x) => x.name === s)?.pct ?? '?'}%`).join(', ')} — в последнем ретро нет строки, что цикл бьёт по ним`,
+        `добавить в ретро «цикл бьёт по ${top2[0]}: <что меняем>» или обосновать выбор другого этапа`,
+      );
+    } else if (targeted) {
+      ok.push(`цикл: бьёт по дорогому этапу (${top2.join('/')})`);
+    }
+  } catch {
+    /* скрипт недоступен - не блокируем */
+  }
+}
+
 // 7и) открытые гипотезы обязаны ДВИГАТЬСЯ, а не только существовать (скрипт scripts/hypotheses.mjs).
 // Формальный порог «у всех открытых есть наблюдения» пропускал застой: к итерации 48 из шести
 // открытых двигалась одна (H25), четыре стояли 9–12 итераций, H24 не получила ни одного наблюдения.
