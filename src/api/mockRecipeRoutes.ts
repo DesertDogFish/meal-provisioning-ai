@@ -17,6 +17,7 @@ import type {
 } from './mockCatalogTypes';
 import { isGlobalRecipe, mockError } from './mockCatalogHelpers';
 import { MOCK_MEDIA_ASSET } from './mockMedia';
+import { recipeCategoryKey } from './recipeCategories';
 
 // Рецепты
 
@@ -28,12 +29,12 @@ import { MOCK_MEDIA_ASSET } from './mockMedia';
 export function recipeCategoriesSnapshot(): RecipeCategory[] {
   const globalRecipes = recipes.filter(r => isGlobalRecipe(r));
   return mockRecipeCategories.map(category => {
-    const key = category.name.trim().toLowerCase();
+    const key = recipeCategoryKey(category.name);
     return {
       ...category,
       imageUrl: category.imageUrl ?? null,
       dishCount: globalRecipes.filter(
-        r => String(r.category ?? '').trim().toLowerCase() === key,
+        r => recipeCategoryKey(String(r.category ?? '')) === key,
       ).length,
     };
   });

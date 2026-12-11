@@ -20,6 +20,11 @@ export function recipeCategoryKey(name: string): string {
   return name.replace(/^ +/, '').replace(/ +$/, '').toLowerCase();
 }
 
+/** k1734: подпись селекта — имя без краевых U+0020; таб/NBSP не трогаем (это часть имени). */
+function categoryLabel(name: string): string {
+  return name.replace(/^ +/, '').replace(/ +$/, '');
+}
+
 export async function getRecipeCategories(): Promise<RecipeCategory[]> {
   const data = await api.get<Array<{ id: number | string; name: string }>>('/recipe-categories');
   const seen = new Set<string>();
@@ -30,7 +35,7 @@ export async function getRecipeCategories(): Promise<RecipeCategory[]> {
     if (!key) continue;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ id: Number(c.id), name });
+    out.push({ id: Number(c.id), name: categoryLabel(name) });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }

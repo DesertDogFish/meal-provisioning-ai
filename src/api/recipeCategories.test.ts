@@ -1,12 +1,24 @@
 /// <reference types="vitest/globals" />
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { recipeMatchesCategory } from '../utils/recipeCategories';
 
-import { recipeCategoryKey } from './recipeCategories';
+import { getRecipeCategories, recipeCategoryKey } from './recipeCategories';
 import { mockServer } from './mockServer';
+import { api } from './client';
+
+// k1734: клиент мокается, чтобы дотянуться до `getRecipeCategories` — реального пути селекта
+// категорий. Тесты ниже проверяют саму функцию, а не только `recipeCategoryKey`: дофиксовый
+// trim() внутри неё (таб/NBSP схлопываются с «ВЫПЕЧКА») должен ронять этот файл.
+vi.mock('./client', () => ({
+  api: { get: vi.fn(), put: vi.fn(), post: vi.fn(), del: vi.fn() },
+}));
 
 describe('k837 — категории блюд', () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset();
+  });
+
   it('справочник отдаёт уникальные категории без дублей по регистру', () => {
     const cats = mockServer.handleRequest<Array<{ id: number; name: string }>>('GET', '/recipe-categories', null);
     expect(cats.length).toBeGreaterThan(0);
@@ -27,8 +39,9 @@ describe('k837 — категории блюд', () => {
     for (const cat of cats) {
       // картинок категорий в моке нет — null, клиент рисует fallback
       expect(cat.imageUrl).toBeNull();
+      // k1734: ожидание считается тем же ключом, что и мок (recipeCategoryKey), а не trim().
       const expected = recipes.filter(
-        r => r.tripId == null && String(r.category ?? '').trim().toLowerCase() === cat.name.toLowerCase(),
+        r => r.tripId == null && recipeCategoryKey(String(r.category ?? '')) === recipeCategoryKey(cat.name),
       ).length;
       expect(cat.dishCount).toBe(expected);
     }
@@ -93,5 +106,36 @@ describe('k837 — категории блюд', () => {
     expect(recipeCategoryKey('  ВЫПЕЧКА  ')).toBe(recipeCategoryKey('выпечка'));
     // Регистр юникода сворачивается одинаково на любой локали (Java — Locale.ROOT).
     expect(recipeCategoryKey('ВЫПЕЧКА')).toBe('выпечка');
+  });
+
+  it('k1734: getRecipeCategories — реальный путь: таб и NBSP не схлопываются с «ВЫПЕЧКА»', async () => {
+    // Ловушка на дофиксовый trim() В САМОЙ ФУНКЦИИ: с ним к ключу уходят «выпечка», «выпечка»,
+    // «выпечка» — одна строка вместо трёх, и тест краснеет. Пустая (только пробелы) — отбрасывается.
+    vi.mocked(api.get).mockResolvedValue([
+      { id: 1, name: '\tВЫПЕЧКА' },
+      { id: 2, name: 'ВЫПЕЧКА' },
+      { id: 3, name: '\u00A0ВЫПЕЧКА' },
+      { id: 4, name: '  выпечка  ' },
+      { id: 5, name: '   ' },
+    ]);
+    const cats = await getRecipeCategories();
+    // таб, NBSP и одна «ВЫПЕЧКА» (id 2 или 4 — они один ключ); дубли по регистру/краевым пробелам схлопнуты.
+    expect(cats.map(c => c.id).sort()).toEqual([1, 2, 3]);
+    expect(cats.every(c => c.name.trim() !== '')).toBe(true);
+    // k1734: подпись селекта — без краевых обычных пробелов, таб/NBSP — часть имени, остаются.
+    expect(cats.find(c => c.id === 1)?.name).toBe('\tВЫПЕЧКА');
+    expect(cats.find(c => c.id === 3)?.name).toBe('\u00A0ВЫПЕЧКА');
+  });
+
+  it('k1734: getRecipeCategories — краевые U+0020 в подписи срезаны, ключ от сырого имени', async () => {
+    vi.mocked(api.get).mockResolvedValue([
+      { id: 7, name: '  СУПЫ  ' },
+      { id: 8, name: 'супы' },
+      { id: 9, name: 'КАШИ' },
+    ]);
+    const cats = await getRecipeCategories();
+    expect(cats).toHaveLength(2);
+    expect(cats.find(c => c.id === 7)?.name).toBe('СУПЫ');
+    expect(cats.some(c => c.name !== c.name.replace(/^ +| +$/g, ''))).toBe(false);
   });
 });
