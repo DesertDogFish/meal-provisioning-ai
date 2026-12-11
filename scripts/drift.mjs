@@ -56,7 +56,14 @@ function statusOfFile(path) {
 function driftBoard() {
   const raw = readIf('.dsh-kanban.json');
   if (!raw) return { error: 'файл доски не читается' };
-  const board = JSON.parse(raw);
+  let board;
+  try {
+    board = JSON.parse(raw);
+  } catch (e) {
+    // Битая доска — это сам по себе результат проверки, а не повод уронить весь отчёт:
+    // остальные три класса должны диагностироваться даже если доска невалидна.
+    return { error: 'файл доски невалидный JSON: ' + e.message };
+  }
   const byFile = new Map();
   for (const c of board.cards) {
     const m = (c.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);

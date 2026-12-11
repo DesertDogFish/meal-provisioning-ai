@@ -59,7 +59,9 @@ const rows = registry.map((r) => {
   const iters = [...(obs.get(r.id) || [])].sort((a, b) => a - b);
   const n = iters.length;
   const lastObs = n ? iters[n - 1] : null;
-  const idle = lastObs === null ? Infinity : lastIter - lastObs;
+  // Если журнал ретро пуст (lastIter = 0), «без движения» не вычислить: не пишем отрицательные
+  // и не считаем такую гипотезу движущейся — состояние «нет данных».
+  const idle = lastObs === null || !lastIter ? null : Math.max(0, lastIter - lastObs);
   const state = !isOpen(r.status)
     ? isVerdict(r.status)
       ? 'вердикт'
@@ -68,19 +70,22 @@ const rows = registry.map((r) => {
         : 'прочее'
     : n === 0
       ? 'мёртвая'
-      : idle > STALE
-        ? 'буксует'
-        : 'движется';
-  return { id: r.id, text: r.text, status: r.status.slice(0, 40), n, lastObs, idle: idle === Infinity ? null : idle, state };
+      : idle === null
+        ? 'нет данных'
+        : idle > STALE
+          ? 'буксует'
+          : 'движется';
+  return { id: r.id, text: r.text, status: r.status.slice(0, 40), n, lastObs, idle, state };
 });
 
-const open = rows.filter((r) => ['мёртвая', 'буксует', 'движется'].includes(r.state));
+const open = rows.filter((r) => ['мёртвая', 'буксует', 'движется', 'нет данных'].includes(r.state));
 const moving = rows.filter((r) => r.state === 'движется');
 const stuck = rows.filter((r) => r.state === 'буксует');
 const dead = rows.filter((r) => r.state === 'мёртвая');
+const noData = rows.filter((r) => r.state === 'нет данных');
 
 if (has('json')) {
-  process.stdout.write(JSON.stringify({ lastIter, staleAfter: STALE, open, dead: dead.map((d) => d.id), stuck: stuck.map((s) => s.id), moving: moving.map((m) => m.id) }) + '\n');
+  process.stdout.write(JSON.stringify({ lastIter, staleAfter: STALE, open, dead: dead.map((d) => d.id), stuck: stuck.map((s) => s.id), moving: moving.map((m) => m.id), noData: noData.map((x) => x.id) }) + '\n');
   process.exit(0);
 }
 
