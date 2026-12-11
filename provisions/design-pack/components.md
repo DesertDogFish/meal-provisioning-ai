@@ -157,6 +157,55 @@ FAB: 56×56, правый нижний угол, отступы 16 px + `env(saf
 
 ---
 
+## 19. Экран «Синхронизация» (`/sync`)
+Один контент для 390 и 1440: отличается только оболочка (mobile `.topbar`,
+desktop `.page-head` + сайдбар). Источник правды по виду — `provisions/design-lab/
+sync-web.html`, `m-sync.html`, `sync.css`; реализация — `src/components/sync/*` и
+`src/pages/sync/*`, стили `src/styles/sync-page.css` (общие) и `sync-mobile.css`
+(только мобильные отличия, скоуп `.sync-m`).
+
+### 19.1 Hero `.sync-hero`
+40 px круг иконки (`--bg-2`, граница `--line`), заголовок 19/600 `--font-display`,
+одна строка пояснения 13 `--text-2`, строка счётчика 12 `--text-3`, одна кнопка
+(`.sync-main-btn` 300×44, `--r-md`, фон `--accent-quiet`, текст `--accent`).
+Семь ключей по приоритету: `offline` (кнопки нет, hint «сохранено на устройстве»),
+`syncing` (кнопка disabled, прогресс «Отправлено X из Y»), `auth` (кнопка «Войти» →
+`/login`), `stuck` (кнопка «Синхронизировать»), `default`, `pendingOnly`, `empty`
+(текстовая «Проверить снова»). Счётчик разделён: `sync-stuck-count`,
+`sync-pending-count`.
+
+### 19.2 Строка `.sync-row`
+Вся строка — `<button>` с `aria-expanded`/`aria-controls`; заголовок 14.5/600,
+правый accessory 12.5 `--text-3` (поход, время, `+2 −1`), шеврон поворачивается.
+Тело: 1–3 строки diff (имя `--text-3`, значение `--text-1`, удаление зачёркнуто),
+ошибка обычным `--text-2` (без красного блока), затем действия: stuck →
+«Повторить» + «Снять», обычная → «Открыть поход», текущая отправка → живая точка
+«сейчас» без действий (`data-current="1"`, `.is-live`). Фокус `:focus-visible`:
+кольцо 2 px `--focus-ring`, offset 2.
+
+### 19.3 Журнал `.sync-journal`
+Свёрнут по умолчанию, флаг `pv-sync-journal-open` в localStorage через try/catch.
+Шапка «Журнал» + серая пилюля с числом + «Показать/Скрыть» (`sync-journal-toggle`).
+Строка: точка исхода (успех/отправлено — приглушённый зелёный, снято — серый,
+застряло — янтарный), текст 13, деталь 11.5 `--text-3`, время справа. 50 последних,
+новые сверху; пусто — «Пока пусто…». Источник — `syncJournal`, не sessionStorage.
+
+### 19.4 Знак «Провиант» + статусная точка
+`BrandMark` 32 px в `.side-mark` (`position: relative`) + точка 9 px `.side-status`
+с кольцом 2 px `--bg-1`. Шесть статусов через `data-sync-status` контейнера:
+`online` `--success`, `pending` `--warning`, `syncing` `--accent` + пульсация 1.2 s,
+`offline` `--text-3`, `error` `--danger` + расходящееся кольцо, `auth` `--warning`.
+«Дыхание» знака 4.5 s, при syncing 1.6 s, при offline/error пауза и лёгкое
+обесцвечивание. `prefers-reduced-motion` выключает все анимации. Точка
+`aria-hidden`, `title` на контейнере, озвучка остаётся за `NetworkStatus`.
+`data-testid="sync-brand-status"`.
+
+Все значения — токены (`--bg-1`, `--line`, `--text-1/2/3`, `--accent-quiet`,
+`--warning-soft`, `--focus-ring`), поэтому обе темы получаются автоматически;
+новых hex нет.
+
+---
+
 ## Перенос в React (памятка)
 `<DatePicker value={{start,end}} onChange min={today} presets=[…]>` —
 состояния: `viewMonth`, `start`, `end`, `hover`; рендер сетки 42 ячейки;
