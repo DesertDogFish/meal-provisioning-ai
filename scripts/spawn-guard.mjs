@@ -77,4 +77,17 @@ if (fails.length) {
   for (const f of fails) console.error('  ✗ ' + f);
   process.exit(1);
 }
+// разрешение запуска = взятие в работу: доску правим здесь, а не памятью оркестратора
+try {
+  const bp = '.dsh-kanban.json';
+  const bd = JSON.parse(fs.readFileSync(bp, 'utf8'));
+  const target = bd.cards.find((x) => x.id === card);
+  if (target && target.columnId !== 'c2') {
+    target.columnId = 'c2';
+    fs.writeFileSync(bp, JSON.stringify(bd, null, 2) + '\n');
+    console.log(`карточка ${card} переведена в In Progress`);
+  }
+} catch (e) {
+  console.error('не удалось перевести карточку в In Progress: ' + e.message);
+}
 console.log(`запуск ${agent} разрешён: карточка ${card} в порядке, итерация закрыта, гипотеза одна, бриф полный`);
