@@ -100,15 +100,23 @@ const rawFile = 'tasks/metrics-raw.jsonl';
 if (fs.existsSync(rawFile)) {
   const raw = fs.readFileSync(rawFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const started = new Map();
+  const lastMove = new Map();
   const estimates = new Map();
   for (const r of raw) {
+    // «движение» агента: старт или запись этапа (agent-timer stage)
+    if (r.agent && (r.kind === 'start' || r.kind === 'stage')) lastMove.set(r.agent, r.ts);
     if (r.kind === 'start' && r.agent) started.set(r.agent, r);
-    if (r.kind === 'finish' && r.agent) started.delete(r.agent);
+    if (r.kind === 'finish' && r.agent) { started.delete(r.agent); lastMove.delete(r.agent); }
     if (r.kind === 'estimate' && r.agent) estimates.set(r.agent, r);
   }
-  // свежий старт = агент ещё работает; косяк — только зависший старт
-  const STALE_HOURS = 2;
-  const stale = [...started.entries()].filter(([, r]) => Date.now() - new Date(r.ts).getTime() > STALE_HOURS * 3600 * 1000);
+  // Правило владельца (12.12.2026): старт без движения больше 15 минут - не активный воркер, а зависший замер.
+  // Иначе мёртвый старт маскирует простой: guard видит «агент работает», хотя его давно нет.
+  const STALE_MIN = 15;
+  const minutesSinceMove = ([a, r]) => Math.round((Date.now() - new Date(lastMove.get(a) || r.ts).getTime()) / 60000);
+  const stale = [...started.entries()].filter((e) => minutesSinceMove(e) > STALE_MIN);
+  if (stale.length) {
+    add('агенты', `замеры без движения >${STALE_MIN} мин: ${stale.map((e) => e[0] + ' (' + minutesSinceMove(e) + ' мин)').join(', ')}`, 'закрой замер: node scripts/agent-timer.mjs finish --agent <имя> --outcome "..." или перезапусти агента');
+  }
   // рассинхрон доски и запусков: у работающего агента карточка должна быть In Progress.
   // Берём ТОЛЬКО последний старт каждого агента: у одного агента их может быть несколько
   // (карточка закрыта, он взял следующую), и старые старты не должны давать ложный косяк.
