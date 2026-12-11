@@ -141,7 +141,8 @@ if (cmd === 'start') {
   console.log(`\nКогда план готов: сохрани его в файл и пришли путь. Следующая команда: node scripts/flow.mjs plan --card ${card} --file <файл>`);
 } else if (cmd === 'plan') {
   if (!state) fail('флоу не начат: сначала node scripts/flow.mjs start --card ' + card);
-  if (state.phase !== 'plan_requested') fail(`план нельзя сдать в фазе ${state.phase}`);
+  // план не обязателен в quick-режиме (баг идёт RED → GREEN), но если агент его прислал — принимаем
+  if (state.phase !== 'plan_requested' && state.phase !== 'reproduce') fail(`план нельзя сдать в фазе ${state.phase}`);
   const file = arg('file');
   const text = readFile(file);
   const required = [

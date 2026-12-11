@@ -98,8 +98,27 @@ describe('syncQueueModel', () => {
     expect(toQueueRow(base({ entityType: 'trip', entityId: 't9', payload: {} })).tripId).toBe('t9');
     expect(toQueueRow(base({ entityType: 'shopping', entityId: 't9', payload: {} })).tripId).toBe('t9');
     expect(toQueueRow(base({ entityType: 'checklist', entityId: 't9', payload: {} })).tripId).toBe('t9');
-    // meal/manual без вложенного id (нет «/») — поход не выводится.
+    // meal без вложенного id (нет «/») — поход не выводится.
     expect(toQueueRow(base({ entityType: 'meal', entityId: 'm1', payload: {} })).tripId).toBeUndefined();
+  });
+
+  // Правки экранов похода: entityId у них trip-scoped, хотя payload.tripId не пишется
+  // (tripEditsOffline, tripLocalActions). Ссылка «Открыть поход» для них живая.
+  it('manual create (entityId = tripId, без «/») → ссылка на поход', () => {
+    const row = toQueueRow(base({ entityType: 'manual', entityId: 't5', action: 'create', payload: {} }));
+    expect(row.tripId).toBe('t5');
+    expect(row.actions).toEqual(['trip']);
+  });
+
+  it('amountOverride/priceOverride → поход из первой части entityId', () => {
+    expect(toQueueRow(base({ entityType: 'amountOverride', entityId: 't5/640', payload: {} })).tripId).toBe('t5');
+    expect(toQueueRow(base({ entityType: 'priceOverride', entityId: 't5/641', payload: {} })).tripId).toBe('t5');
+  });
+
+  it('checksGrand → entityId и есть поход', () => {
+    const row = toQueueRow(base({ entityType: 'checksGrand', entityId: 't5', action: 'update', payload: {} }));
+    expect(row.tripId).toBe('t5');
+    expect(row.actions).toEqual(['trip']);
   });
 
   it('hero: приоритет offline → syncing → stuck → pending → empty', () => {

@@ -113,9 +113,10 @@ export function isStuckItem(item: SyncQueueItem): boolean {
 /** Поход, к которому относится правка (для ссылки «Открыть поход»).
  *
  * Ссылка на поход уместна только если сущность действительно trip-scoped:
- *  - `trip`                — entityId = id похода;
- *  - `shopping`/`checklist`— entityId = id похода (без вложенного пути);
- *  - `meal`/`manual`/`composition` — entityId = `tripId/<вложенный id>`.
+ *  - `trip`/`shopping`/`checklist`/`checksGrand` — entityId = id похода;
+ *  - `manual` — entityId = `tripId` (create) или `tripId/<itemId>` (update/delete);
+ *  - `meal`/`composition`/`amountOverride`/`priceOverride` — entityId =
+ *    `tripId/<вложенный id>`.
  * У `product`/`recipe` entityId — id продукта/блюда, а не похода: раньше он
  * подставлялся как tripId и в очереди появлялась мёртвая ссылка
  * `/trips/{productId}` (в макете такого контрола нет). Без реального
@@ -132,10 +133,18 @@ export function tripIdOf(item: SyncQueueItem): string | undefined {
     case 'trip':
     case 'shopping':
     case 'checklist':
+    case 'checksGrand':
       return id;
+    case 'manual': {
+      // create кладёт в entityId сам поход, update/delete — `tripId/itemId`:
+      // поход всегда первый сегмент.
+      const [tripId] = id.split('/');
+      return tripId?.trim() || undefined;
+    }
     case 'meal':
-    case 'manual':
-    case 'composition': {
+    case 'composition':
+    case 'amountOverride':
+    case 'priceOverride': {
       const [tripId, rest] = id.split('/');
       const first = tripId?.trim();
       return first && rest ? first : undefined;
