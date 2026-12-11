@@ -16,7 +16,7 @@ export default function LookSection({ vm }: { vm: Vm }) {
                 key={t.id}
                 type="button"
                 data-v={t.id}
-                aria-selected={vm.theme === t.id}
+                aria-pressed={vm.theme === t.id}
                 onClick={() => vm.applyThemeChoice(t.id)}
                 data-testid={`settings-theme-${t.id}`}
               >
@@ -33,7 +33,7 @@ export default function LookSection({ vm }: { vm: Vm }) {
                 key={f.id}
                 type="button"
                 data-v={f.id}
-                aria-selected={vm.font === f.id}
+                aria-pressed={vm.font === f.id}
                 onClick={() => {
                   vm.setCookFont(f.id);
                   vm.setFont(f.id);

@@ -16,7 +16,7 @@ export default function UnitsSection({ vm }: { vm: Vm }) {
                 key={u.id}
                 type="button"
                 data-v={u.label}
-                aria-selected={vm.unit === u.id}
+                aria-pressed={vm.unit === u.id}
                 onClick={() => {
                   vm.setDefaultUnit(u.id);
                   vm.setUnit(u.id);
@@ -35,7 +35,7 @@ export default function UnitsSection({ vm }: { vm: Vm }) {
             <button
               type="button"
               data-v="auto"
-              aria-selected={vm.prices === 'auto'}
+              aria-pressed={vm.prices === 'auto'}
               onClick={() => {
                 vm.setPricesMode('auto');
                 vm.setPrices('auto');
@@ -48,7 +48,7 @@ export default function UnitsSection({ vm }: { vm: Vm }) {
             <button
               type="button"
               data-v="none"
-              aria-selected={vm.prices === 'none'}
+              aria-pressed={vm.prices === 'none'}
               onClick={() => {
                 vm.setPricesMode('none');
                 vm.setPrices('none');

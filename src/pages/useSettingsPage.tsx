@@ -76,6 +76,11 @@ export function useSettingsPage() {
   const [syncing, setSyncing] = useState(false);
   const { confirm, dialog } = useConfirm();
 
+  /** Единственный владелец настройки: пишет в localStorage и уведомляет подписчиков. */
+  const updateSyncSettings = (patch: Partial<SyncSettings>) => {
+    setSyncSettingsState(setSyncSettings(patch));
+  };
+
   useEffect(() => {
     document.title = 'Настройки — Провиант';
     return () => { document.title = 'Провиант'; };
@@ -113,6 +118,7 @@ export function useSettingsPage() {
   };
 
   const saveName = async () => {
+    if (savingName) return;
     const trimmed = name.trim();
     const parts = trimmed.split(/\s+/).filter(Boolean);
     if (parts.length === 0) { setNameError('Имя не может быть пустым'); return; }
@@ -204,7 +210,7 @@ export function useSettingsPage() {
     name, setName, saveName, nameError, passwordOpen, setPasswordOpen, openPassword, savePassword,
     passwordForm, setPasswordForm, passwordError, savingPassword, handleLogout,
     theme, applyThemeChoice, THEMES, font, setFont, unit, setUnit, prices, setPrices,
-    online, sync, syncSettings, setSyncSettings: setSyncSettingsState, SYNC_INTERVALS_MIN,
+    online, sync, syncSettings, setSyncSettings: updateSyncSettings, SYNC_INTERVALS_MIN, savingName, syncing,
     clearCache, dialog, FONTS, UNITS, PASSWORD_MIN_LENGTH, showSuccess, setCookFont, setDefaultUnit, setPricesMode, runSync,
   };
 }

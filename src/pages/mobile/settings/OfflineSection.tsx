@@ -50,7 +50,7 @@ export default function OfflineSection({ vm }: { vm: Vm }) {
             type="button"
             className="btn btn-soft btn-sm"
             onClick={() => void vm.runSync()}
-            disabled={vm.sync.syncing}
+            disabled={vm.sync.syncing || vm.syncing}
             data-testid="settings-sync"
           >
             Синхронизировать

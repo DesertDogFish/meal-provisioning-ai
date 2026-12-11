@@ -204,7 +204,7 @@
     cursor: pointer;
   }
 
-  .settings-m .seg button[aria-selected="true"] {
+  .settings-m .seg button[aria-pressed="true"] {
     background: var(--accent-quiet);
     color: var(--accent);
   }

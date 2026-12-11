@@ -346,8 +346,8 @@ describe('экран настроек: тема и единицы', () => {
 
     expect(localStorage.getItem('pv-theme')).toBe('auto');
     expect(localStorage.getItem('pv-settings-unit')).toBe('PCS');
-    expect(screen.getByTestId('settings-theme-auto')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('settings-unit-PCS')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('settings-theme-auto')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('settings-unit-PCS')).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -460,5 +460,68 @@ describe('экран настроек: офлайн и данные', () => {
     await waitFor(() => expect(mocks.productsClear).toHaveBeenCalledTimes(1));
     expect(mocks.recipesClear).toHaveBeenCalledTimes(1);
     expect(mocks.showSuccess).toHaveBeenCalledWith('Кэш каталога очищен');
+  });
+});
+
+describe('экран настроек: дефекты k1700', () => {
+  it('веб: интервал автосинка сохраняется в localStorage', async () => {
+    renderSettings();
+    fireEvent.click(screen.getByTestId('settings-nav-offline'));
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Интервал автосинхронизации' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Каждые 15 мин' }));
+
+    expect(JSON.parse(localStorage.getItem('pv.sync.settings') ?? '{}'))
+      .toEqual({ enabled: true, intervalMin: 15 });
+    expect(screen.getByRole('combobox', { name: 'Интервал автосинхронизации' }))
+      .toHaveTextContent('Каждые 15 мин');
+  });
+
+  it('мобайл: ошибка профиля показывается плашкой', async () => {
+    mocks.mobile = true;
+    mocks.profileError = true;
+    renderSettings();
+
+    expect(screen.getByTestId('settings-profile-error'))
+      .toHaveTextContent('Не удалось обновить профиль с сервера — показаны сохранённые данные.');
+    await waitFor(() => expect(screen.getByTestId('settings-cache-meta')).toHaveTextContent('0 блюд'));
+  });
+
+  it('веб: пока имя сохраняется, поле имени заблокировано', async () => {
+    let resolveSave: (value: unknown) => void = () => {};
+    mocks.updateProfile.mockReturnValue(new Promise((resolve) => { resolveSave = resolve; }));
+    renderSettings();
+
+    changeName('Иван');
+
+    await waitFor(() => expect(nameField()).toBeDisabled());
+    resolveSave({ id: 'u1', email: 'ivan@example.com', firstName: 'Иван', lastName: 'Петров', role: 'USER' });
+    await waitFor(() => expect(nameField()).not.toBeDisabled());
+  });
+
+  it('веб: кнопка «Синхронизировать» заблокирована, пока идёт forceSync', async () => {
+    let resolveSync: (value: unknown) => void = () => {};
+    mocks.forceSync.mockReturnValue(new Promise((resolve) => { resolveSync = resolve; }));
+    renderSettings();
+    fireEvent.click(screen.getByTestId('settings-nav-offline'));
+
+    fireEvent.click(screen.getByTestId('settings-sync'));
+
+    await waitFor(() => expect(screen.getByTestId('settings-sync')).toBeDisabled());
+    resolveSync({ sent: 0, failed: 0, skipped: false });
+    await waitFor(() => expect(screen.getByTestId('settings-sync')).not.toBeDisabled());
+  });
+
+  it('мобайл: сегменты используют aria-pressed, подпись пароля соответствует форме', async () => {
+    mocks.mobile = true;
+    renderSettings();
+    await waitFor(() => expect(screen.getByTestId('settings-cache-meta')).toHaveTextContent('0 блюд'));
+
+    const theme = screen.getByTestId('settings-theme-dark');
+    expect(theme).toHaveAttribute('aria-pressed', 'true');
+    expect(theme).not.toHaveAttribute('aria-selected');
+
+    expect(screen.getByText('текущий пароль и новый')).toBeInTheDocument();
+    expect(screen.queryByText('письмо со ссылкой')).not.toBeInTheDocument();
   });
 });

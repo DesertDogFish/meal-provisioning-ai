@@ -27,7 +27,7 @@ export default function ProfileSection({ vm }: { vm: Vm }) {
         <div className="row">
           <div className="row-name">
             Пароль
-            <div className="row-meta">письмо со ссылкой</div>
+            <div className="row-meta">текущий пароль и новый</div>
           </div>
           <button
             type="button"

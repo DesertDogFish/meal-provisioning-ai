@@ -11,7 +11,7 @@ type Vm = ReturnType<typeof useSettingsPage>;
 
 /** Десктопные «Настройки» — `provisions/design-lab/settings-web.html`. */
 export default function SettingsWebView({ vm }: { vm: Vm }) {
-  const { SECTIONS, section, sectionTitle, selectSection, profileError, loading, displayName, user, name, setName, saveName, nameError, openPassword, handleLogout, theme, applyThemeChoice, THEMES, font, setFont, unit, setUnit, prices, setPrices, online, sync, syncSettings, setSyncSettings, SYNC_INTERVALS_MIN, clearCache, dialog, FONTS, UNITS, PASSWORD_MIN_LENGTH, showSuccess, setCookFont, runSync, setDefaultUnit, setPricesMode } = vm;
+  const { SECTIONS, section, sectionTitle, selectSection, profileError, loading, displayName, user, name, setName, saveName, nameError, savingName, openPassword, handleLogout, theme, applyThemeChoice, THEMES, font, setFont, unit, setUnit, prices, setPrices, online, sync, syncSettings, setSyncSettings, syncing, SYNC_INTERVALS_MIN, clearCache, dialog, FONTS, UNITS, PASSWORD_MIN_LENGTH, showSuccess, setCookFont, runSync, setDefaultUnit, setPricesMode } = vm;
   return (
     <div className="settings-page">
       <div className="page-head" data-testid="settings-page-head">
@@ -65,6 +65,8 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
                     className="settings-input"
                     value={name}
                     onChange={(e) => setName(e.target.value)} onBlur={() => void saveName()}
+                    disabled={savingName}
+                    aria-busy={savingName}
                     aria-label="Имя"
                     data-testid="settings-name"
                     placeholder="Иван Петров"
@@ -211,7 +213,9 @@ export default function SettingsWebView({ vm }: { vm: Vm }) {
                   <div className="set-label">Синхронизировать сейчас</div>
                   <div className="set-hint">Отправить локальные изменения на сервер</div>
                 </div>
-                <Button variant="soft" size="sm" onClick={() => void runSync()} data-testid="settings-sync">Синхронизировать</Button>
+                <Button variant="soft" size="sm" onClick={() => void runSync()} disabled={syncing} data-testid="settings-sync">
+                  {syncing ? 'Синхронизируем…' : 'Синхронизировать'}
+                </Button>
               </div>
               <div className="set-row">
                 <div>

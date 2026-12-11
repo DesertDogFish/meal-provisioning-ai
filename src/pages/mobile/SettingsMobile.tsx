@@ -35,6 +35,16 @@ export default function SettingsMobile({ vm }: { vm: Vm }) {
       </div>
 
       <div className="view">
+        {vm.profileError && (
+          <div className="card" role="status" data-testid="settings-profile-error">
+            <div className="row">
+              <div className="row-name">
+                Профиль не обновился
+                <div className="row-meta">Не удалось обновить профиль с сервера — показаны сохранённые данные.</div>
+              </div>
+            </div>
+          </div>
+        )}
         <ProfileSection vm={vm} />
         <LookSection vm={vm} />
         <UnitsSection vm={vm} />
