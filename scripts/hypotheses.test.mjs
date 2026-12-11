@@ -1,0 +1,98 @@
+// Тесты scripts/hypotheses.mjs — состояний открытых гипотез: движется / буксует / мёртвая.
+// Здесь уже были две ошибки, которые эти тесты закрывают:
+//  1) \b перед кириллицей не срабатывал, и «проверяется» не распознавался как открытая H;
+//  2) ячейка статуса бралась как «последняя минус два», а в предсказании бывали лишние «|».
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const ROOT = process.cwd();
+let dir;
+
+const ROW = (id, status, hyp = 'гипотеза', pred = 'предсказание') => `| ${id} | 12.12 | ${hyp} | ${pred} | ${status} |`;
+const ITER = (n) => `## Итерация ${n} · k1\ntext\n\n`;
+const OBS = (id, n) => `- Наблюдение по ${id} (итерация ${n}): наблюдение\n`;
+
+function makeProject({ rows, retro, observations = [] }) {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyp-'));
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'hypotheses.mjs'), path.join(dir, 'scripts', 'hypotheses.mjs'));
+  const cycle = [
+    '| # | дата | гипотеза | предсказание | статус |',
+    '|---|---|---|---|---|',
+    ...rows.map((r) => (typeof r === 'string' ? r : ROW(r.id, r.status, r.hyp, r.pred))),
+    '',
+    ...observations,
+  ].join('\n');
+  fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '', 'utf8');
+}
+
+function run(args = ['--json']) {
+  try {
+    return { code: 0, out: execFileSync('node', ['scripts/hypotheses.mjs', ...args], { cwd: dir, encoding: 'utf8' }) };
+  } catch (e) {
+    return { code: e.status ?? 1, out: `${e.stdout || ''}${e.stderr || ''}` };
+  }
+}
+
+describe('hypotheses.mjs', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('распознаёт кириллический статус «проверяется» (регресс: \\b не работал)', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5), observations: [OBS('H1', 5)] });
+    const j = JSON.parse(run().out);
+    expect(j.open.map((o) => o.id)).toContain('H1');
+  });
+
+  it('мёртвая: открытая без наблюдений', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5) });
+    const j = JSON.parse(run().out);
+    expect(j.dead).toContain('H1');
+  });
+
+  it('движется: наблюдение свежее порога', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5), observations: [OBS('H1', 5)] });
+    const j = JSON.parse(run().out);
+    expect(j.moving).toContain('H1');
+    expect(j.stuck).not.toContain('H1');
+  });
+
+  it('буксует: наблюдение старше порога (--stale 3)', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(10), observations: [OBS('H1', 5)] });
+    const j = JSON.parse(run(['--json', '--stale', '3']).out);
+    expect(j.stuck).toContain('H1');
+  });
+
+  it('статус берётся из последней непустой ячейки, даже если в предсказании есть «|»', () => {
+    // Регресс: «последняя минус два» уезжала, когда предсказание содержало лишние разделители
+    const bad = '| H7 | 12.12 | гипотеза | рост 1|2 и 3|4 | проверяется |';
+    makeProject({ rows: [bad], retro: ITER(3) });
+    const j = JSON.parse(run().out);
+    expect(j.dead).toContain('H7');
+  });
+
+  it('закрытая с вердиктом не попадает в открытые', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'подтверждена: n=4' }], retro: ITER(5) });
+    const j = JSON.parse(run().out);
+    expect(j.open).toEqual([]);
+  });
+
+  it('пустой ретро: нет отрицательного «без движения», состояние «нет данных»', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: '', observations: [OBS('H1', 3)] });
+    const j = JSON.parse(run().out);
+    expect(j.lastIter).toBe(0);
+    const row = j.open.find((o) => o.id === 'H1');
+    expect(row.state).toBe('нет данных');
+    expect(row.idle).toBe(null);
+  });
+});

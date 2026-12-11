@@ -96,15 +96,20 @@ function driftIterations() {
   const retro = readIf('tasks/retro-log.md');
   const metrics = readIf('tasks/metrics-log.md');
   if (!retro) return { error: 'нет retro-log.md' };
-  const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
+  // «## Итерация 13b» — законная пометка вставленной задним числом записи, а НЕ второй дубль 13.
+  // Раньше drift ловил \d+ и считал 13b повтором 13, расходясь с scripts/iterations.mjs,
+  // который суффикс понимает: два прибора орали разное об одном состоянии.
+  const entries = [...retro.matchAll(/^## Итерация (\d+)([a-z]?)/gm)].map((m) => ({ number: Number(m[1]), suffix: m[2] || '' }));
   const seen = new Map();
   const dups = [];
-  iters.forEach((n, i) => {
-    if (seen.has(n)) dups.push({ number: n, first: seen.get(n) + 1, second: i + 1 });
-    else seen.set(n, i);
+  entries.forEach((e, i) => {
+    if (e.suffix) return; // помеченные суффиксом записи дублями не считаются
+    if (seen.has(e.number)) dups.push({ number: e.number, first: seen.get(e.number) + 1, second: i + 1 });
+    else seen.set(e.number, i);
   });
   const metricsRows = (metrics || '').split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l)).length;
-  return { entries: iters.length, unique: seen.size, dups, metricsRows, last: iters.length ? Math.max(...iters) : 0 };
+  const nums = entries.map((e) => e.number);
+  return { entries: entries.length, unique: seen.size, dups, metricsRows, last: nums.length ? Math.max(...nums) : 0 };
 }
 
 // ---------------------------------------------------------------- 3) реестр ↔ инжект
