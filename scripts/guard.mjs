@@ -150,9 +150,10 @@ if (fs.existsSync(rawFile)) {
       const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
       justified = /простой обоснован/i.test(lastEntry);
     }
-    // Воркер = любой активный агент (кодер или ревьюер): ревью тоже работа, а не простой.
-    if (todoCount + reviewCount > 0 && active.length < 2 && !justified) {
-      add('простой', `в очереди ${todoCount + reviewCount} карточек, а запущено агентов ${active.length} (< 2)`, 'выдай работу (agent-timer start с моделью и брифом, spawn-guard, subagent) или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
+    const activeCoders = active.filter(([, r]) => (r.role || 'coder') === 'coder').length;
+    // Владелец (12.12.2026): пока в Todo есть карточки, должны работать ДВА кодера; ревьюер - отдельный слот.
+    if (todoCount > 0 && activeCoders < 2 && !justified) {
+      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< 2)`, 'запусти второго кодера (второй - в изолированном worktree: node scripts/worktree.mjs add <имя>) или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
     }
     if (reviewCount > 0 && activeReviewers < 1 && !justified) {
       add('простой', `в Review ${reviewCount} карточек, а ревьюер не запущен`, 'назначь ревьюеру проверку карточек из Review или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
