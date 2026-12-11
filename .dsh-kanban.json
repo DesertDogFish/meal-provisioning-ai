@@ -882,6 +882,13 @@
           "source": "agent",
           "createdAt": "2026-12-11T18:05:17.374Z",
           "author": "subagent:orchestrator"
+        },
+        {
+          "id": "m1736",
+          "content": "Решение владельца: ссылка на разбор и страницы разбора видны только админу, как и все функции разбора. Хранить в локальной БД приложения и синкать на сервер. Веб-версия тоже умеет разбор.",
+          "source": "agent",
+          "author": "subagent:owner-via-orchestrator",
+          "createdAt": "2026-12-11T20:47:09.924Z"
         }
       ],
       "images": [],
@@ -904,6 +911,13 @@
           "source": "agent",
           "createdAt": "2026-12-11T16:36:37.555Z",
           "author": "subagent:subagent"
+        },
+        {
+          "id": "m1738",
+          "content": "Владелец: не ясно, как пользоваться импортом вручную. Предложение владельца: кумулятивный сценарий - выгрузить текущее, добавить новое, загрузить обратно (ключи у существующих, новые без ключа), с проверкой конфликтов в самом файле. Возможно не CSV, а Excel с правилами.",
+          "source": "agent",
+          "author": "subagent:owner-via-orchestrator",
+          "createdAt": "2026-12-11T20:47:10.359Z"
         }
       ],
       "images": [],
@@ -1034,6 +1048,13 @@
           "source": "agent",
           "createdAt": "2026-12-11T16:36:37.755Z",
           "author": "subagent:subagent"
+        },
+        {
+          "id": "m1737",
+          "content": "Владелец: проработать юридический вопрос и техническую возможность импорта рецепта по ссылке с нескольких поддерживаемых сайтов (скрапинг). Ждёт анализа.",
+          "source": "agent",
+          "author": "subagent:owner-via-orchestrator",
+          "createdAt": "2026-12-11T20:47:10.142Z"
         }
       ],
       "images": [],
@@ -1158,6 +1179,20 @@
           "source": "agent",
           "createdAt": "2026-12-11T16:17:49.583Z",
           "author": "subagent:subagent"
+        },
+        {
+          "id": "m1735",
+          "content": "Решение владельца: подсказку фасовки убрать - макет база. Нужна правка кода, карточка возвращена в работу.",
+          "source": "agent",
+          "author": "subagent:owner-via-orchestrator",
+          "createdAt": "2026-12-11T20:47:09.702Z"
+        },
+        {
+          "id": "m1739",
+          "content": "Подсказка фасовки убрана (макет база): MealCompositionModalView больше не рендерит packHint. typecheck 0, тесты состава 16/16, eslint 0 errors.",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T20:49:07.937Z"
         }
       ],
       "images": [],
@@ -2440,6 +2475,20 @@
       "priority": "medium",
       "dueDate": null,
       "createdAt": "2026-12-11T20:38:22.179Z",
+      "createdBy": "subagent:subagent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k1736",
+      "columnId": "c1",
+      "title": "витрина блюд: паритет с макетом и поиск",
+      "note": "Задача: tasks/marketplace-parity-search.md\n\nКратко: сверить /recipes (веб и мобайл) с макетами recipes-web/m-recipes - поиск, ссылки на режимы, фильтры, карточки, пустые состояния; отчёт расхождений без правок.",
+      "label": null,
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-11T20:50:11.252Z",
       "createdBy": "subagent:subagent",
       "comments": [],
       "images": [],
