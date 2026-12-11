@@ -1,5 +1,4 @@
-import { NavLink, useNavigate } from 'react-router-dom';
-import { ChevronUp, LogOut } from 'lucide-react';
+import { NavLink } from 'react-router-dom';
 import { Fragment, useState, useEffect, useRef } from 'react';
 
 import { onOpenAppDrawer } from '../ui/drawerBus'; // подзадача 9: фон не скроллится под открытым drawer
@@ -7,7 +6,6 @@ import { networkMonitor } from '../sync/NetworkMonitor';
 import { syncManager, type SyncState } from '../sync/SyncManager';
 
 import BrandMark from './BrandMark';
-import ThemeToggle from './ThemeToggle';
 import AppDock from './AppDock';
 import SidebarTrips from './shell/SidebarTrips';
 import '../styles/sidebar-shell.css'; // k1301: сайдбар по trips-web/trip-web
@@ -28,11 +26,10 @@ const BRAND_STATUS_TITLE: Record<BrandStatus, string> = {
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  const navigate = useNavigate();
   const { showError } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // cleanup-п.7: пользователь и роль — из AuthContext (один /auth/me на сессию)
-  const { user: currentUser, isAdmin, profileError, logout } = useAuth();
+  const { isAdmin, profileError } = useAuth();
   // U29: поповер профиля («Выйти» — внутри меню, а не отдельная крайняя кнопка)
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -150,20 +147,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       unlockBodyScroll();
     };
   }, [sidebarOpen]);
-
-  // cleanup-п.7: logout — в провайдере (инвалидирует контекст и чистит токены);
-  // локальный выход выполняется даже при сбое серверного (finally провайдера).
-  const handleLogout = async () => {
-    try {
-      await logout();
-    } catch (error) {
-      console.error('Logout error:', error);
-      // ЗАДАЧА 3: честно сообщаем, что серверная сессия не была отозвана.
-      showError('Не удалось завершить сессию на сервере, выполнен локальный выход');
-    } finally {
-      navigate('/login');
-    }
-  };
 
   // k1160: сайдбар — две группы как в trips-web.html, у пункта подпись-описание.
   // k1562: иконки из пунктов убраны — в макете навигация текстовая (label + small),
