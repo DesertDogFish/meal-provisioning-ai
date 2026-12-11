@@ -76,6 +76,32 @@ if (!briefFile) {
   for (const [needle, msg] of required) if (!brief.includes(needle)) fails.push(msg);
 }
 
+// 5) замер запущен ДО спавна: иначе метрика теряет модель, бриф и время агента
+if (agent) {
+  try {
+    const rawPath = 'tasks/metrics-raw.jsonl';
+    if (fs.existsSync(rawPath)) {
+      const raw = fs.readFileSync(rawPath, 'utf8').split('\n').filter(Boolean)
+        .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+      const open = new Map();
+      const estimates = new Map();
+      for (const r of raw) {
+        if (r.kind === 'start' && r.agent) open.set(r.agent, r);
+        if (r.kind === 'finish' && r.agent) open.delete(r.agent);
+        if (r.kind === 'estimate' && r.agent) estimates.set(r.agent, r);
+      }
+      const mine = open.get(agent);
+      if (!mine) {
+        fails.push(`нет открытого замера для ${agent}: сначала node scripts/agent-timer.mjs start --card ${card || '<id>'} --agent ${agent} --model <provider/model> --brief <бриф> --estimate <мин>`);
+      } else {
+        if (!mine.model) fails.push(`в замере ${agent} нет модели: перезапусти start с --model`);
+        if (!mine.brief) fails.push(`в замере ${agent} нет брифа: перезапусти start с --brief`);
+        if (!mine.estimate_min && !estimates.get(agent)) fails.push(`в замере ${agent} нет оценки времени: agent-timer estimate --agent ${agent} --min <мин> --complexity <1-5>`);
+      }
+    }
+  } catch { /* журнал недоступен - не блокируем */ }
+}
+
 if (fails.length) {
   console.error(`ЗАПУСК ${agent || ''} ЗАПРЕЩЁН — ${fails.length} нарушений:`);
   for (const f of fails) console.error('  ✗ ' + f);
