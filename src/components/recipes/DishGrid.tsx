@@ -27,6 +27,7 @@ export function sortDishes<T extends DishCardModel>(dishes: T[], sort: DishGridS
  */
 export default function DishGrid({
   dishes, loading, error, onRetry, categoryName, returnCategory, art, skeletonCount = 6,
+  isSelected, onToggle, selecting,
 }: {
   dishes: DishCardModel[];
   loading?: boolean;
@@ -37,6 +38,12 @@ export default function DishGrid({
   /** Иллюстрация-заместитель карточек (общая на категорию). */
   art?: RecipeArtKind;
   skeletonCount?: number;
+  /** k1691 (срез 4, шаг 6): блюдо в корзине — кнопка «Выбрано» вместо «В поход». */
+  isSelected?: (id: string) => boolean;
+  /** Переключить выбор; без колбэка кнопки выбора в сетке нет. */
+  onToggle?: (id: string) => void;
+  /** Идёт отправка — кнопки выбора заблокированы. */
+  selecting?: boolean;
 }) {
   if (loading) {
     return (
@@ -90,6 +97,9 @@ export default function DishGrid({
           categoryName={categoryName}
           returnCategory={returnCategory}
           art={art}
+          selected={isSelected ? isSelected(dish.id) : false}
+          onToggle={onToggle}
+          selecting={selecting}
         />
       ))}
     </div>

@@ -13,11 +13,16 @@ export type DishCardModel = Pick<
 
 /**
  * k1691 (срез 3, шаг 5): карточка блюда по .rm-dish макета recipes-market.css.
- * Клик по карточке (и по «Подробнее») ведёт в деталь блюда /recipes?view=<id>&category=<slug>;
- * кнопки выбора/корзины здесь НЕ живут — это следующий срез (шаг 6).
+ * Клик по карточке (и по «Подробнее») ведёт в деталь блюда /recipes?view=<id>&category=<slug>.
+ *
+ * k1691 (срез 4, шаг 6): у карточки ДВЕ кнопки действия, как в макете, —
+ * «Подробнее» (карточка уходит в деталь) и «Выбрано»/«В поход» (выбор в корзину).
+ * Две ссылки подряд внутри единого <Link> — вложенные интерактивные элементы
+ * (невалидный HTML и двойной фокус), поэтому корень — контейнер, а «Подробнее» —
+ * отдельная ссылка. Кнопка выбора НЕ перекрывает переход в деталь.
  */
 export default function DishCard({
-  dish, categoryName, art = 'main', returnCategory,
+  dish, categoryName, art = 'main', returnCategory, selected = false, onToggle, selecting = false,
 }: {
   dish: DishCardModel;
   /** Подпись категории: имя выбранной плитки (плитка знает своё имя даже в fallback). */
@@ -26,6 +31,12 @@ export default function DishCard({
   art?: RecipeArtKind;
   /** Слаг категории для возврата из детали (?category=). */
   returnCategory?: string;
+  /** Блюдо в корзине. */
+  selected?: boolean;
+  /** Переключить выбор (без колбэка кнопка не рендерится — старый вид макета списка). */
+  onToggle?: (id: string) => void;
+  /** Идёт отправка: двойной клик не должен слать вторую пачку. */
+  selecting?: boolean;
 }) {
   const time = dish.cookMinutes === 0 ? 'без готовки' : dish.cookMinutes ? `${dish.cookMinutes} мин` : null;
   const products = dish.ingredients?.length ?? 0;
@@ -37,21 +48,38 @@ export default function DishCard({
     + (returnCategory ? `&category=${encodeURIComponent(returnCategory)}` : '');
 
   return (
-    <Link to={to} className="rm-dish" data-testid={`dish-card-${dish.id}`} data-art={art}>
-      <span className="rm-dish-art">
+    <div
+      className={`rm-dish${selected ? ' is-selected' : ''}`}
+      data-testid={`dish-card-${dish.id}`}
+      data-art={art}
+      data-selected={selected ? 'true' : 'false'}
+    >
+      <Link to={to} className="rm-dish-art" aria-label={`Подробнее о блюде «${dish.name}»`}>
         {dish.imageUrl ? (
           <img src={dish.imageUrl} alt="" loading="lazy" data-testid={`dish-card-image-${dish.id}`} />
         ) : (
           <RecipeCategoryArt kind={art} />
         )}
-      </span>
-      <span className="rm-dish-body">
-        <span className="rm-dish-name">{dish.name}</span>
+      </Link>
+      <div className="rm-dish-body">
+        <Link to={to} className="rm-dish-name" data-testid={`dish-card-name-${dish.id}`}>{dish.name}</Link>
         <span className="rm-dish-meta">{meta}</span>
         <span className="rm-dish-acts">
-          <span className="rm-dish-act">Подробнее</span>
+          <Link to={to} className="rm-dish-act">Подробнее</Link>
+          {onToggle && (
+            <button
+              type="button"
+              className={`rm-dish-act rm-dish-select${selected ? ' is-on' : ''}`}
+              aria-pressed={selected}
+              disabled={selecting}
+              onClick={() => onToggle(String(dish.id))}
+              data-testid={`dish-select-${dish.id}`}
+            >
+              {selected ? 'Выбрано' : 'В поход'}
+            </button>
+          )}
         </span>
-      </span>
-    </Link>
+      </div>
+    </div>
   );
 }

@@ -111,6 +111,67 @@ describe('витрина «Блюда»: категории → сетка бл�
     expect(screen.getByTestId('dish-grid-empty').textContent).toContain('Пока пусто');
   });
 
+  it('выбор в двух категориях → панель «Выбрано 2» → лист → отправка :batch', async () => {
+    const trips = [{
+      id: 't37', userId: 'u1', name: 'AGENT TEST — полигон', startDate: '2026-12-01',
+      endDate: '2026-12-02', defaultPeople: 2,
+      days: [{ id: 'd112', tripId: 't37', dayDate: '2026-12-01', meals: [] }],
+    }];
+    (api.get as unknown as { mockImplementation: (f: (path: string) => unknown) => void })
+      .mockImplementation((path: string) => {
+        if (path === '/auth/me') return Promise.resolve({ role: 'USER' });
+        if (path === '/recipe-categories') return Promise.resolve(categories);
+        if (path === '/trips') return Promise.resolve(trips);
+        return Promise.resolve({ content: [], totalElements: 0 });
+      });
+    const post = api.post as unknown as { mockResolvedValue: (v: unknown) => void; mock: { calls: unknown[][] } };
+    post.mockResolvedValue([{ id: 'm1', recipeId: 'r1' }, { id: 'm2', recipeId: 'r3' }]);
+
+    renderPage('/recipes?category=kashi');
+    fireEvent.click(await screen.findByTestId('dish-select-r1'));
+    expect(screen.getByTestId('recipe-basket-count').textContent).toBe('Выбрано 1 блюдо');
+
+    // Переход в другую категорию выбор НЕ сбрасывает.
+    fireEvent.click(screen.getByTestId('recipe-category-back'));
+    fireEvent.click(await screen.findByTestId('recipe-category-soups'));
+    fireEvent.click(await screen.findByTestId('dish-select-r3'));
+    expect(screen.getByTestId('recipe-basket-count').textContent).toBe('Выбрано 2 блюда');
+
+    fireEvent.click(screen.getByTestId('recipe-basket-go'));
+    fireEvent.click(await screen.findByTestId('recipe-target-trip-t37'));
+    fireEvent.click(await screen.findByTestId('recipe-target-day-d112'));
+    fireEvent.click(await screen.findByTestId('recipe-target-meal-LUNCH'));
+    fireEvent.click(screen.getByTestId('recipe-target-confirm'));
+
+    await waitFor(() => expect(post.mock.calls.length).toBe(1));
+    const [path, body, options] = post.mock.calls[0] as [string, Record<string, unknown>, { headers: Record<string, string> }];
+    expect(path).toBe('/trips/t37/days/d112/meals:batch');
+    expect(body).toEqual({ mealType: 'LUNCH', recipeIds: ['r1', 'r3'] });
+    expect(options.headers['Idempotency-Key']).toMatch(/^rm-batch-/);
+
+    // Успех: лист закрыт, корзина пуста.
+    await waitFor(() => expect(screen.queryByTestId('recipe-target-sheet')).toBeNull());
+    expect(screen.getByTestId('recipe-basket').hasAttribute('hidden')).toBe(true);
+  });
+
+  it('«Сбросить» очищает выбор и возвращает подсказку в aria-live', async () => {
+    renderPage('/recipes?category=kashi');
+    fireEvent.click(await screen.findByTestId('dish-select-r2'));
+    expect(screen.getByTestId('dish-select-r2').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('recipe-basket-clear'));
+    expect(screen.getByTestId('dish-select-r2').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByTestId('recipe-basket').hasAttribute('hidden')).toBe(true);
+    expect(screen.getByTestId('recipe-basket-live').textContent).toContain('Выберите');
+  });
+
+  it('походов нет — лист честно предлагает создать поход', async () => {
+    renderPage('/recipes?category=kashi');
+    fireEvent.click(await screen.findByTestId('dish-select-r1'));
+    fireEvent.click(screen.getByTestId('recipe-basket-go'));
+    expect(await screen.findByTestId('recipe-target-empty-trips')).toBeTruthy();
+    expect(screen.getByTestId('recipe-target-create-trip').getAttribute('href')).toBe('/trips');
+  });
+
   it('ошибка каталога без кэша: шапка и «Повторить», повтор перезагружает', async () => {
     mockGetRecipes.mockRejectedValue(new Error('Сеть недоступна'));
     renderPage();

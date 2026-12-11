@@ -14,6 +14,7 @@ import { categorySlug } from './RecipeCategoryArt';
  */
 export default function RecipeCategoryScreen({
   category, slug, dishes, query, onQuery, sort, onSort, total, loading, error, onRetry, onBack,
+  isSelected, onToggle, selecting,
 }: {
   category: RecipeCategory | null;
   /** Слаг категории для data-testid (совпадает с плиткой, из которой пришли). */
@@ -29,6 +30,10 @@ export default function RecipeCategoryScreen({
   error?: string | null;
   onRetry?: () => void;
   onBack: () => void;
+  /** k1691 (срез 4): выбор блюд — состояние живёт выше, экран только рисует. */
+  isSelected?: (id: string) => boolean;
+  onToggle?: (id: string) => void;
+  selecting?: boolean;
 }) {
   const name = category ? humanizeCategory(category.name) : 'Категория';
   const slugOf = category ? categorySlug(category) : slug;
@@ -87,6 +92,9 @@ export default function RecipeCategoryScreen({
         onRetry={onRetry}
         categoryName={category ? name : undefined}
         returnCategory={slugOf}
+        isSelected={isSelected}
+        onToggle={onToggle}
+        selecting={selecting}
       />
     </section>
   );

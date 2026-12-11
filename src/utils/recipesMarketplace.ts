@@ -12,6 +12,7 @@ export type ShowcaseRecipe = Pick<
 > & { imageUrl?: string | null; tripId?: unknown };
 
 import { recipeMatchesCategory } from './recipeCategories';
+import { dishesWord } from './text';
 
 /**
  * k1691 (срез 3): чистые выборки витрины «категории → сетка блюд».
@@ -91,3 +92,40 @@ export function dishCards(dishes: ShowcaseRecipe[], query: string, sort: DishGri
 export function artForCategory(category: RecipeCategory | null): RecipeArtKind | undefined {
   return category ? categoryArt(category) : undefined;
 }
+
+/* ------------------------------------------------------------------ *
+ * k1691 (срез 4, шаги 6–7): выбор блюд и отправка в поход.
+ * Состояние — список id в порядке выбора, а не множество: порядок отметки
+ * становится порядком засылки (sortOrder в :batch). Переходы между
+ * категориями его не трогают, поэтому функции здесь чистые — их видно
+ * тестам без рендера.
+ * ------------------------------------------------------------------ */
+
+/** Отметить/снять блюдо; порядок первого выбора сохраняется. */
+export function toggleSelection(selection: string[], id: string): string[] {
+  const key = String(id);
+  return selection.includes(key)
+    ? selection.filter((s) => s !== key)
+    : [...selection, key];
+}
+
+/** Убрать из выбора блюда, которых больше нет в каталоге (удалили/сменился ответ). */
+export function pruneSelection(selection: string[], available: Array<{ id: string }>): string[] {
+  const known = new Set(available.map((d) => String(d.id)));
+  const next = selection.filter((id) => known.has(id));
+  return next.length === selection.length ? selection : next;
+}
+
+/** Выбранные блюда в порядке выбора (для отправки и подписи в листе). */
+export function selectedDishes<T extends { id: string }>(dishes: T[], selection: string[]): T[] {
+  const byId = new Map<string, T>(dishes.map((d) => [String(d.id), d]));
+  return selection.map((id) => byId.get(id)).filter((d): d is T => d != null);
+}
+
+/** Подпись корзины: «Выбрано 2 блюда». */
+export function selectionLabel(count: number): string {
+  return `Выбрано ${count} ${dishesWord(count)}`;
+}
+
+/** Что человек увидит при пустом выборе (aria-live панели). */
+export const EMPTY_SELECTION_HINT = 'Выберите хотя бы одно блюдо — кнопка «Выбрано» на карточке.';

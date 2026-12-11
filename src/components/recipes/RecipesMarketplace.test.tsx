@@ -86,8 +86,11 @@ describe('RecipeCategoryScreen — шаг 5: сетка категории', () 
     const card = screen.getByTestId('dish-card-r1');
     expect(card.textContent).toContain('Овсянка с сухофруктами');
     expect(card.textContent).toContain('каши · 10 мин · 4 продукта');
-    expect(card.getAttribute('href')).toBe('/recipes?view=r1&category=kashi');
-    expect(screen.getAllByTestId(/^dish-card-/)).toHaveLength(3);
+    // k1691 срез 4: карточка — контейнер с двумя действиями, переход в деталь
+    // ведёт ссылка «Подробнее» (а не корень карточки).
+    expect(screen.getByTestId('dish-card-name-r1').getAttribute('href')).toBe('/recipes?view=r1&category=kashi');
+    expect(card.querySelector('a.rm-dish-act')?.getAttribute('href')).toBe('/recipes?view=r1&category=kashi');
+    expect(screen.getAllByTestId(/^dish-card-r\d+$/)).toHaveLength(3);
     expect(screen.getByTestId('dish-grid')).toBeTruthy();
     expect(screen.getByTestId('recipe-category-screen-kashi')).toBeTruthy();
   });

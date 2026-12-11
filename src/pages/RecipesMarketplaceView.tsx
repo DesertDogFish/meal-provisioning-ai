@@ -1,6 +1,19 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+import { api } from '../api/client';
+import RecipeBasket from '../components/recipes/RecipeBasket';
+import RecipeTargetSheet, { type TargetChoice } from '../components/recipes/RecipeTargetSheet';
+import { useToast } from '../components/ToastProvider';
+import { useRecipeSelection } from '../components/recipes/useRecipeSelection';
+import {
+  sendRecipesToMeal,
+  type SendResult,
+  type SendTarget,
+} from '../components/recipes/sendRecipesToMeal';
+import { readCachedTrips } from '../offline/tripCache';
+import type { Trip } from '../types/tripDetail';
+import { errorDetail } from '../utils/apiError';
 import type { RecipeCategory } from '../types';
 import {
   categoriesForShowcase, dishCards, dishesOfCategory, filterDishes, findCategoryBySlug,
@@ -15,11 +28,19 @@ import type { Recipe as PageRecipe } from './useRecipesPage';
 import '../styles/recipes-market.css';
 
 /**
- * k1691 (срез 3): витрина «категории → сетка блюд» (шаги 4–5).
- * URL — источник правды по экрану: ?category=<slug> открывает категорию, ?q=<поиск>
- * держит запрос (переживает перезагрузку и возврат из детали блюда), ?sort= — сортировку.
+ * k1691: витрина «категории → сетка блюд → отправка в поход».
+ *
+ * Срез 3 (шаги 4–5): URL — источник правды по экрану: ?category=<slug> открывает
+ * категорию, ?q=<поиск> держит запрос, ?sort= — сортировку.
+ *
+ * Срез 4 (шаги 6–8): поверх экрана живёт корзина. Выбор — состояние компонента
+ * (useRecipeSelection), а не URL: переход «категория → категория» и возврат из
+ * детали блюда его не теряют. Корзина открывает лист «Куда положить?»
+ * (поход → день → приём) и отправляет пачку одним POST meals:batch; без сети —
+ * createLocalMeal на каждое блюдо, в штатную очередь.
+ *
  * Хук useRecipesPage по-прежнему владеет данными (загрузка, офлайн-кэш, ошибка);
- * здесь — только вид и навигация между двумя экранами.
+ * здесь — только вид, выбор и отправка.
  */
 export default function RecipesMarketplaceView({
   recipes, categories, loading, error, onRetry,
@@ -31,6 +52,7 @@ export default function RecipesMarketplaceView({
   onRetry: () => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { showSuccess, showInfo } = useToast();
   const slugParam = searchParams.get('category');
   const query = searchParams.get('q') ?? '';
   const sortParam = searchParams.get('sort');
@@ -39,6 +61,106 @@ export default function RecipesMarketplaceView({
     : 'default';
 
   const dishes = useMemo(() => globalDishes(recipes), [recipes]);
+  const selection = useRecipeSelection(dishes);
+
+  /* ---------------- выбор → корзина → лист → отправка ---------------- */
+
+  const [targetOpen, setTargetOpen] = useState(false);
+  const [trips, setTrips] = useState<Trip[] | null>(null);
+  const [tripsLoading, setTripsLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+
+  /** Походы для листа: кэш сразу (офлайн тоже), свежий ответ — поверх. */
+  const loadTrips = useCallback(async () => {
+    const cached = readCachedTrips();
+    if (cached.length > 0) setTrips(cached);
+    setTripsLoading(true);
+    try {
+      const fresh = await api.get<Trip[]>('/trips');
+      setTrips(fresh);
+    } catch {
+      // Без сети список походов берём из локальной копии; пустой кэш честно
+      // покажет «Сначала создайте поход» — но только если список и правда пуст.
+      if (cached.length === 0) setTrips([]);
+    } finally {
+      setTripsLoading(false);
+    }
+  }, []);
+
+  const openTarget = useCallback(() => {
+    if (selection.count === 0) return;
+    setSendError(null);
+    setTargetOpen(true);
+    void loadTrips();
+  }, [selection.count, loadTrips]);
+
+  const closeTarget = useCallback(() => {
+    setTargetOpen(false);
+    setSendError(null);
+  }, []);
+
+  const submit = useCallback(async (choice: TargetChoice) => {
+    if (sending) return;
+    const chosen = dishes
+      .filter((d) => selection.ids.includes(String(d.id)))
+      .sort((a, b) => selection.ids.indexOf(String(a.id)) - selection.ids.indexOf(String(b.id)));
+    if (chosen.length === 0) return;
+
+    const target: SendTarget = {
+      tripId: String(choice.trip.id),
+      dayId: choice.dayId,
+      mealType: choice.mealType,
+    };
+
+    setSending(true);
+    setSendError(null);
+    let result: SendResult;
+    try {
+      result = await sendRecipesToMeal(
+        chosen.map((d) => ({ id: String(d.id) })),
+        target,
+      );
+    } catch (err) {
+      // Пачка атомарна: показываем причину и остаёмся в листе — выбор на месте.
+      setSendError(errorDetail(err) ?? 'Не удалось добавить блюда в поход');
+      return;
+    } finally {
+      setSending(false);
+    }
+
+    const dayText = `день ${choice.dayIndex}`;
+    if (result.mode === 'offline') {
+      showInfo(
+        `Нет сети: ${result.sent} — в ${dayText} похода «${choice.trip.name}», уйдут при синхронизации`,
+      );
+    } else {
+      showSuccess(
+        `Добавлено ${result.sent} — ${dayText} похода «${choice.trip.name}»`,
+      );
+    }
+    // Отправлено — корзина пуста и лист закрыт; выбор сбрасывается.
+    selection.clear();
+    setTargetOpen(false);
+  }, [dishes, selection, sending, showInfo, showSuccess]);
+
+  // Лист закрыт (в том числе Esc/кликом вне) — ошибка сервера уже не актуальна.
+  useEffect(() => {
+    if (!targetOpen && sendError) setSendError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetOpen]);
+
+  const basket = (
+    <RecipeBasket
+      selected={dishes.filter((d) => selection.isSelected(String(d.id))).map(toDishCard)}
+      onClear={selection.clear}
+      onOpen={openTarget}
+      disabled={sending}
+      liveText={selection.liveText}
+    />
+  );
+
+  /* ---------------- экраны ---------------- */
 
   /**
    * Плитки: справочник со счётчиками. Если счётчик пришёл с сервера — он и показывается;
@@ -83,39 +205,75 @@ export default function RecipesMarketplaceView({
   );
   const onBack = useCallback(() => patchParams({ category: null, q: null }), [patchParams]);
 
+  const selectionProps = {
+    isSelected: selection.isSelected,
+    onToggle: selection.toggle,
+    selecting: sending,
+  };
+
   if (slugParam) {
     // Категория из URL: пока данные не пришли — скелетон или пустая сетка без имени;
     // неизвестный слаг после загрузки честно показывает «Пока пусто», а не ошибку.
     const categoryDishes = dishesOfCategory(dishes, activeCategory);
     return (
-      <RecipeCategoryScreen
-        category={activeCategory}
-        slug={slugParam}
-        dishes={dishCards(categoryDishes, query, sort)}
-        query={query}
-        onQuery={onQuery}
-        sort={sort}
-        onSort={onSort}
-        total={categoryDishes.length}
-        loading={loading}
-        error={error}
-        onRetry={onRetry}
-        onBack={onBack}
-      />
+      <>
+        <RecipeCategoryScreen
+          category={activeCategory}
+          slug={slugParam}
+          dishes={dishCards(categoryDishes, query, sort)}
+          query={query}
+          onQuery={onQuery}
+          sort={sort}
+          onSort={onSort}
+          total={categoryDishes.length}
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          onBack={onBack}
+          {...selectionProps}
+        />
+        {basket}
+        {targetOpen && (
+          <RecipeTargetSheet
+            trips={trips}
+            loading={tripsLoading}
+            count={selection.count}
+            submitting={sending}
+            error={sendError}
+            onSubmit={submit}
+            onClose={closeTarget}
+          />
+        )}
+      </>
     );
   }
 
   return (
-    <RecipeCategoriesScreen
-      categories={showcaseCategories}
-      query={query}
-      onQuery={onQuery}
-      matches={filterDishes(dishes, query).map(toDishCard)}
-      totalDishes={dishes.length}
-      loading={loading}
-      error={error}
-      onRetry={onRetry}
-      onHome={() => patchParams({ q: null })}
-    />
+    <>
+      <RecipeCategoriesScreen
+        categories={showcaseCategories}
+        query={query}
+        onQuery={onQuery}
+        matches={filterDishes(dishes, query).map(toDishCard)}
+        totalDishes={dishes.length}
+        loading={loading}
+        error={error}
+        onRetry={onRetry}
+        onHome={() => patchParams({ q: null })}
+        {...selectionProps}
+      />
+      {basket}
+      {targetOpen && (
+        <RecipeTargetSheet
+          trips={trips}
+          loading={tripsLoading}
+          count={selection.count}
+          submitting={sending}
+          error={sendError}
+          onSubmit={submit}
+          onClose={closeTarget}
+        />
+      )}
+    </>
   );
 }

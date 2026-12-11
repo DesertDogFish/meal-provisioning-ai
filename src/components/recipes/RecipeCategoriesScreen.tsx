@@ -18,6 +18,7 @@ import RecipeCategoryTile from './RecipeCategoryTile';
  */
 export default function RecipeCategoriesScreen({
   categories, query, onQuery, matches, totalDishes, loading, error, onRetry, onHome,
+  isSelected, onToggle, selecting,
 }: {
   categories: RecipeCategory[];
   query: string;
@@ -30,6 +31,10 @@ export default function RecipeCategoriesScreen({
   error?: string | null;
   onRetry?: () => void;
   onHome?: () => void;
+  /** k1691 (срез 4): выбор блюд — то же состояние, что в категории (корзина общая). */
+  isSelected?: (id: string) => boolean;
+  onToggle?: (id: string) => void;
+  selecting?: boolean;
 }) {
   const dishes = totalDishes ?? categories.reduce((sum, c) => sum + (c.dishCount ?? 0), 0);
   const summary = `${categories.length} ${categoriesWord(categories.length)} · ${dishes} ${dishesWord(dishes)}`;
@@ -67,6 +72,9 @@ export default function RecipeCategoriesScreen({
             error={error}
             onRetry={onRetry}
             skeletonCount={4}
+            isSelected={isSelected}
+            onToggle={onToggle}
+            selecting={selecting}
           />
           {onHome && (
             <button type="button" className="rm-back" onClick={onHome} data-testid="recipe-categories-back">

@@ -156,7 +156,96 @@
   .rm-sort select { min-height: 44px; }
 }
 
+/* ---------- k1691 срез 4: выбор блюда, корзина, лист «Куда положить» ---------- */
+/* Карточка стала контейнером (две кнопки действия — «Подробнее» и выбор), поэтому
+   art/name — ссылки внутри и получают курсор. */
+.rm-dish-art, .rm-dish-name { color: inherit; text-decoration: none; cursor: pointer; }
+.rm-dish-name { flex: 0 0 auto; }
+.rm-dish-name:hover { text-decoration: underline; text-underline-offset: 2px; }
+.rm-dish-art { flex: 0 0 auto; }
+.rm-dish.is-selected { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-quiet); }
+.rm-dish-select { align-self: auto; cursor: pointer; color: var(--text-1); background: var(--bg-1); }
+.rm-dish-select.is-on { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-quiet); color: var(--accent-on-quiet); }
+.rm-dish-select:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+.rm-dish-select:disabled { opacity: .55; cursor: progress; }
+
+/* Липкая панель выбора (макет .rm-basket): фиксирована у нижнего правого угла,
+   на узком экране — по центру над мобильным доком. */
+.rm-basket {
+  position: fixed; z-index: 120; display: flex; align-items: center; gap: 12px;
+  right: 28px; bottom: 26px; width: min(380px, calc(100vw - 40px)); padding: 10px 12px;
+  border: 1px solid var(--line-strong); border-radius: 14px; background: var(--bg-1);
+  box-shadow: var(--shadow-1);
+}
+.rm-basket[hidden] { display: none; }
+.rm-basket-count { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--text-2); }
+.rm-basket-count b { color: var(--text-1); font-variant-numeric: tabular-nums; }
+.rm-basket-clear {
+  flex: 0 0 auto; min-height: 36px; padding: 0 8px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--text-3); font: 400 12.5px/1 var(--font-body); cursor: pointer;
+}
+.rm-basket-clear:hover { background: var(--bg-2); color: var(--text-1); }
+.rm-basket-go {
+  flex: 0 0 auto; min-height: 40px; padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent); border-radius: 11px;
+  background: var(--accent-quiet); color: var(--accent-on-quiet);
+  font: 600 13px/1 var(--font-body); cursor: pointer;
+}
+.rm-basket-go:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.rm-basket-go:disabled { opacity: .55; cursor: progress; }
+.rm-basket-clear:focus-visible, .rm-basket-go:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px;
+}
+
+/* Лист «Куда положить?» — внутрь общего .sheet (фокус/Esc — у BottomSheet). */
+.rm-sheet-sub { margin: 0 0 4px; font-size: 12.5px; color: var(--text-3); }
+.rm-steps { display: flex; gap: 6px; margin: 8px 0 4px; }
+.rm-step { flex: 1; height: 4px; border-radius: 999px; background: var(--bg-3, var(--bg-2)); }
+.rm-step.is-on { background: var(--accent); }
+.rm-options { display: flex; flex-direction: column; gap: 6px; padding: 12px 0 4px; }
+.rm-opt {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 52px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px;
+  background: var(--bg-1); color: var(--text-1);
+  font: 400 13.5px/1.3 var(--font-body); text-align: left; cursor: pointer;
+}
+.rm-opt:hover { background: var(--bg-2); }
+.rm-opt:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+.rm-opt[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+  background: var(--accent-quiet); color: var(--accent-on-quiet);
+}
+.rm-opt small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-3); }
+.rm-sheet-foot {
+  display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px;
+  padding-top: 12px; border-top: 1px solid var(--line);
+}
+.rm-ghost {
+  min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: transparent; color: var(--text-2); font: 400 13px/1 var(--font-body); cursor: pointer;
+}
+.rm-ghost:hover { background: var(--bg-2); color: var(--text-1); }
+.rm-sheet-foot .rm-primary { margin-top: 0; }
+.rm-sheet-foot .rm-primary:disabled { opacity: .4; cursor: not-allowed; }
+.rm-sheet-error { margin: 8px 0 0; font-size: 12.5px; color: var(--danger, var(--fire)); }
+.rm-empty { padding: 18px 12px; text-align: center; font-size: 13px; color: var(--text-3); line-height: 1.5; }
+.rm-empty b { display: block; margin-bottom: 4px; color: var(--text-1); font-size: 14px; }
+.rm-empty p { margin: 0 0 10px; }
+
+@media (max-width: 720px) {
+  /* Над мобильным доком (AppDock): не перекрываем навигацию. */
+  .rm-basket {
+    left: 50%; right: auto; transform: translateX(-50%);
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    width: min(366px, calc(100vw - 24px));
+  }
+  .rm-basket-go { min-height: 44px; }
+  .rm-basket-clear { min-height: 44px; }
+  .rm-opt { min-height: 52px; }
+  .rm-ghost { min-height: 44px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rm-skel-line { animation: none; opacity: .7; }
-  .rm-cat, .rm-dish, .rm-back, .rm-primary, .rm-search-clear { transition: none; }
+  .rm-cat, .rm-dish, .rm-back, .rm-primary, .rm-search-clear, .rm-basket, .rm-opt { transition: none; }
 }
