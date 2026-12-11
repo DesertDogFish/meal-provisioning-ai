@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 
 import { useSyncQueuePage } from '../sync/useSyncQueuePage';
-import SyncHelpSection from './sync/SyncHelpSection';
-import SyncHero from './sync/SyncHero';
-import SyncJournalSection from './sync/SyncJournalSection';
-import SyncQueueSection from './sync/SyncQueueSection';
+import SyncContent from '../sync/SyncContent';
 
+type Vm = ReturnType<typeof useSyncQueuePage>;
+
+// Общие правила экрана — src/styles/sync-page.css (без скоупа, делятся с десктопом),
+// здесь — только мобильные отличия (k1707, срез B).
+import '../../styles/sync-page.css';
 import '../../styles/sync-mobile.css';
 
 /**
@@ -13,14 +15,15 @@ import '../../styles/sync-mobile.css';
  * `.topbar` (назад · заголовок · настройки) → `.sync-page[data-view=mobile]`
  * (hero, секции очереди, журнал, «Что происходит само»).
  *
+ * k1707 (срез B): контент один на оба вида — `SyncContent` (тот же, что в
+ * `SyncDesktop`); здесь осталась только мобильная оболочка. Данные приходят извне
+ * (`vm` от `SyncPage`): один хук на экран, мобайл и десктоп не расходятся.
+ *
  * Гейт — `settings-m-sync` (пустая очередь: mock переключается в state=empty,
  * приложение на свежем контексте тоже пустое). Строки очереди проверяются
  * интерактивно на реальных записях — см. `tasks/mock-port-settings.md`.
  */
-export default function SyncMobile() {
-  const vm = useSyncQueuePage();
-  const { hero, groups, journal, journalOpen, expanded, syncSettings, dialog } = vm;
-
+export default function SyncMobile({ vm }: { vm: Vm }) {
   return (
     <div className="sync-m" data-testid="m-sync">
       <div className="topbar">
@@ -41,38 +44,10 @@ export default function SyncMobile() {
       </div>
 
       <div className="view">
-        <div className="sync-page" data-view="mobile" data-testid="sync-page">
-          <SyncHero hero={hero} onAct={() => { void vm.runSync(); }} />
-
-          <div id="syncLists">
-            <SyncQueueSection
-              title="Не отправлено"
-              rows={groups.stuck}
-              expanded={expanded}
-              onToggle={vm.toggleRow}
-              onRetry={(row) => void vm.retryRow(row)}
-              onRemove={(row) => void vm.removeRow(row)}
-            />
-            <SyncQueueSection
-              title="Ждут отправки"
-              rows={groups.pending}
-              expanded={expanded}
-              onToggle={vm.toggleRow}
-              onRetry={(row) => void vm.retryRow(row)}
-              onRemove={(row) => void vm.removeRow(row)}
-            />
-          </div>
-
-          <SyncJournalSection entries={journal} open={journalOpen} onToggle={vm.toggleJournal} />
-
-          <SyncHelpSection
-            intervalMin={syncSettings.intervalMin}
-            enabled={syncSettings.enabled}
-          />
-        </div>
+        <SyncContent vm={vm} view="mobile" />
       </div>
 
-      {dialog}
+      {vm.dialog && <div data-testid="sync-remove-confirm">{vm.dialog}</div>}
     </div>
   );
 }

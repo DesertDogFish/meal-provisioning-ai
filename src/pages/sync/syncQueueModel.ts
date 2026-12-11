@@ -7,9 +7,9 @@
  * тип сущности и число попыток, а не выдуманный диф. См. «Не подтверждено»
  * в tasks/mock-port-settings.md.
  */
-import type { SyncQueueItem } from '../../db/schema';
-import type { SyncRunResult } from '../../sync/SyncManager';
+import type { SyncJournalRow, SyncQueueItem } from '../../db/schema';
 import type { PendingChecklistScope } from '../../sync/pendingCount';
+import { stuckDetail } from '../../sync/syncJournal';
 import { pluralize } from '../../utils/pluralize';
 
 export type QueueRowKind = 'stuck' | 'pending';
@@ -19,6 +19,8 @@ export type QueueAction = 'retry' | 'remove' | 'trip';
 export interface QueueDetail {
   n: string;
   v: string;
+  /** Тон значения, если строка показывает diff: добавлено/удалено/изменено. */
+  k?: 'to' | 'add' | 'del';
 }
 
 export interface QueueRow {
@@ -31,6 +33,8 @@ export interface QueueRow {
   error?: string;
   tripId?: string;
   actions: QueueAction[];
+  /** Элемент отправляется прямо сейчас: живая точка, без действий. */
+  current?: boolean;
 }
 
 export interface QueueGroups {
@@ -39,20 +43,30 @@ export interface QueueGroups {
 }
 
 export interface JournalEntry {
+  id: string;
   time: string;
-  out: 'sent' | 'stuck' | 'merged' | 'dropped';
+  out: SyncJournalRow['outcome'];
   text: string;
   detail?: string;
 }
 
 export type HeroTone = 'danger' | 'ok' | 'warn' | 'accent';
-export type HeroState = 'offline' | 'syncing' | 'stuck' | 'pending' | 'empty';
+export type HeroState = 'default' | 'empty' | 'offline' | 'syncing' | 'auth' | 'stuck' | 'pendingOnly';
 
-export interface HeroAction {
-  kind: 'primary' | 'text';
-  label: string;
-  act: 'sync' | 'check';
+/**
+ * Счётчик hero разбит на смысловые части, чтобы каждая имела свой
+ * `data-testid` (sync-stuck-count / sync-pending-count), не теряя вид макета.
+ * `text` — для случаев, где часть одна и не делится.
+ */
+export interface HeroCount {
+  stuck?: string;
+  pending?: string;
+  text?: string;
 }
+
+export type HeroAction =
+  | { kind: 'primary' | 'text'; label: string; act: 'sync' | 'check' }
+  | { kind: 'link'; label: string; to: string };
 
 export interface HeroModel {
   state: HeroState;
@@ -60,7 +74,7 @@ export interface HeroModel {
   icon: QueueIcon | 'check' | 'refresh' | 'cloudOff' | 'login';
   title: string;
   sub: string;
-  count?: string;
+  count?: HeroCount;
   hint?: string;
   action?: HeroAction;
 }
@@ -99,15 +113,42 @@ const ICON_BY_TYPE: Record<SyncQueueItem['entityType'], QueueIcon> = {
   checksGrand: 'list',
 };
 
-/** Время постановки в очередь: `timestamp` — мкс (Date.now() * 1000 + seq). */
-export function queueTime(timestamp: number): string {
-  const d = new Date(Math.floor(timestamp / 1000));
-  if (Number.isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/** Статусы, после которых элемент уходит в карантин (см. retryPolicy). */
+const QUARANTINE_STATUSES: ReadonlySet<number> = new Set([400, 403, 422]);
+
+function hhmm(date: Date): string {
+  if (Number.isNaN(date.getTime())) return '';
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+/** Время постановки в очередь: `timestamp` — мкс (Date.now() * 1000 + seq). */
+export function queueTime(timestamp: number): string {
+  return hhmm(new Date(Math.floor(timestamp / 1000)));
+}
+
+/** Время записи журнала: `at` уже в миллисекундах (Date.now()). */
+export function journalTime(at: number): string {
+  return hhmm(new Date(at));
+}
+
+/**
+ * «Застряло» = карантин, а не любой ретрай: отметка `stuckAt` или HTTP-статус,
+ * после которого повтор сам не поможет (400/403/422). Обычная ошибка 5xx с
+ * `retries > 0` остаётся в «Ждут отправки» и уходит следующим прогоном.
+ */
 export function isStuckItem(item: SyncQueueItem): boolean {
-  return Boolean(item.lastError) || item.retries > 0 || Boolean(item.needsAuth);
+  if (item.stuckAt != null) return true;
+  return item.lastHttpStatus != null && QUARANTINE_STATUSES.has(item.lastHttpStatus);
+}
+
+/** Ждёт повторного входа: сессия истекла, данные сохранены. */
+export function isAuthItem(item: SyncQueueItem): boolean {
+  return item.needsAuth === true;
+}
+
+/** Строка, которую нельзя отправить обычным ретраем: карантин или ожидание входа. */
+export function isBlockedItem(item: SyncQueueItem): boolean {
+  return isStuckItem(item) || isAuthItem(item);
 }
 
 /** Поход, к которому относится правка (для ссылки «Открыть поход»).
@@ -170,32 +211,73 @@ function detailsOf(item: SyncQueueItem): QueueDetail[] {
   return out;
 }
 
-export function toQueueRow(item: SyncQueueItem): QueueRow {
-  const kind: QueueRowKind = isStuckItem(item) ? 'stuck' : 'pending';
+/**
+ * Человеческая причина вместо сырого `lastError` (в нём бывают «sync: HTTP 422»
+ * и стек). Тексты статусов живут в одном месте — `syncJournal.stuckDetail`.
+ */
+export function errorTextOf(item: SyncQueueItem): string | undefined {
+  if (item.lastHttpStatus != null || item.needsAuth) {
+    return stuckDetail({
+      status: item.lastHttpStatus ?? null,
+      needsAuth: item.needsAuth,
+      exhausted: item.stuckAt != null,
+    });
+  }
+  if (item.lastError) return 'Не удалось отправить правку. Повторим позже.';
+  return undefined;
+}
+
+export function toQueueRow(item: SyncQueueItem, currentItemId?: string | null): QueueRow {
+  const kind: QueueRowKind = isBlockedItem(item) ? 'stuck' : 'pending';
+  const current = item.id === currentItemId;
   const tripId = tripIdOf(item);
-  const actions: QueueAction[] = kind === 'stuck' ? ['retry', 'remove'] : [];
-  if (tripId) actions.push('trip');
+  const actions: QueueAction[] = current
+    ? []
+    : kind === 'stuck'
+      ? ['retry', 'remove']
+      : [];
+  if (!current && tripId) actions.push('trip');
   return {
     id: item.id,
     kind,
     icon: kind === 'stuck' ? 'alert' : ICON_BY_TYPE[item.entityType],
     title: titleOf(item),
-    right: queueTime(item.timestamp),
+    right: current ? '' : queueTime(item.timestamp),
     details: detailsOf(item),
-    error: item.lastError ? String(item.lastError).slice(0, 240) : undefined,
+    error: errorTextOf(item),
     tripId,
     actions,
+    current,
   };
 }
 
-export function buildQueueGroups(items: SyncQueueItem[]): QueueGroups {
+export function buildQueueGroups(items: SyncQueueItem[], currentItemId?: string | null): QueueGroups {
   const stuck: QueueRow[] = [];
   const pending: QueueRow[] = [];
   for (const item of items) {
-    const row = toQueueRow(item);
+    const row = toQueueRow(item, currentItemId);
     (row.kind === 'stuck' ? stuck : pending).push(row);
   }
   return { stuck, pending };
+}
+
+/** Подпись сущности в журнале: только человеческое имя, без технических id. */
+function entityLabelOf(entityType: string): string {
+  if (Object.prototype.hasOwnProperty.call(ENTITY_LABEL, entityType)) {
+    return ENTITY_LABEL[entityType as SyncQueueItem['entityType']];
+  }
+  return 'Правка';
+}
+
+/** Запись реального журнала синка → строка экрана. Формат detail уже готов в syncJournal. */
+export function journalEntryOf(row: SyncJournalRow): JournalEntry {
+  return {
+    id: row.id,
+    time: journalTime(row.at),
+    out: row.outcome,
+    text: entityLabelOf(row.entityType),
+    detail: row.detail,
+  };
 }
 
 /**
@@ -248,10 +330,19 @@ export interface HeroInput {
   syncing: boolean;
   stuck: number;
   pending: number;
+  /** Сколько элементов ждут повторного входа. */
+  auth: number;
   lastRunAt: number | null;
+  /** Прогресс текущего прогона (SyncState.runDone/runTotal). */
+  runDone?: number;
+  runTotal?: number;
 }
 
-export function buildHero({ online, syncing, stuck, pending, lastRunAt }: HeroInput): HeroModel {
+export function buildHero({
+  online, syncing, stuck, pending, auth, lastRunAt, runDone = 0, runTotal = 0,
+}: HeroInput): HeroModel {
+  const waiting = stuck + pending;
+
   if (!online) {
     return {
       state: 'offline',
@@ -259,7 +350,7 @@ export function buildHero({ online, syncing, stuck, pending, lastRunAt }: HeroIn
       icon: 'cloudOff',
       title: 'Нет связи',
       sub: 'Правки сохранены на устройстве. Отправим, когда появится сеть.',
-      count: stuck + pending > 0 ? `${stuck + pending} ждут отправки` : undefined,
+      count: waiting > 0 ? { pending: `${waiting} ждут отправки` } : undefined,
       hint: 'Сеть появится — отправим сами',
     };
   }
@@ -270,9 +361,23 @@ export function buildHero({ online, syncing, stuck, pending, lastRunAt }: HeroIn
       tone: 'accent',
       icon: 'refresh',
       title: 'Синхронизируем…',
-      sub: 'Отправляем сохранённые правки на сервер.',
-      count: stuck + pending > 0 ? `Осталось ${stuck + pending}` : undefined,
+      sub: runTotal > 0
+        ? `Отправлено ${runDone} из ${runTotal}.`
+        : 'Отправляем сохранённые правки на сервер.',
+      count: pending > 0 ? { pending: `Осталось ${pending}` } : undefined,
       hint: 'Обычно это несколько секунд',
+    };
+  }
+
+  if (auth > 0) {
+    return {
+      state: 'auth',
+      tone: 'warn',
+      icon: 'login',
+      title: 'Нужно войти',
+      sub: 'Сессия истекла. Правки сохранены и уйдут после входа.',
+      count: waiting > 0 ? { pending: `${waiting} ждут отправки` } : undefined,
+      action: { kind: 'link', label: 'Войти', to: '/login' },
     };
   }
 
@@ -280,30 +385,34 @@ export function buildHero({ online, syncing, stuck, pending, lastRunAt }: HeroIn
     const sub = stuck === 1
       ? 'Одна правка не ушла. Остальное отправим сами.'
       : `${pluralRu(stuck, ['правка', 'правки', 'правок'])} не ${pluralize(stuck, ['ушла', 'ушли', 'ушли'])}. Остальное отправим сами.`;
-    return {
-      state: 'stuck',
-      tone: 'danger',
-      icon: 'alert',
-      title: 'Не всё отправлено',
+    const common = {
+      tone: 'danger' as const,
+      icon: 'alert' as const,
       sub,
-      count: [`${stuck} не отправлено`, pending > 0 ? `${pending} ждут` : ''].filter(Boolean).join(' · '),
-      action: { kind: 'primary', label: 'Синхронизировать', act: 'sync' },
+      count: {
+        stuck: `${stuck} не отправлено`,
+        ...(pending > 0 ? { pending: `${pending} ждут` } : {}),
+      },
+      action: { kind: 'primary' as const, label: 'Синхронизировать', act: 'sync' as const },
     };
+    return pending > 0
+      ? { state: 'default', title: 'Не всё отправлено', ...common }
+      : { state: 'stuck', title: 'Нужно решение', ...common };
   }
 
   if (pending > 0) {
     return {
-      state: 'pending',
+      state: 'pendingOnly',
       tone: 'warn',
       icon: 'refresh',
       title: 'Ждут отправки',
       sub: 'Сохранены на устройстве. Уйдём автоматически или по кнопке.',
-      count: `${pending} ждут отправки`,
+      count: { pending: `${pending} ждут отправки` },
       action: { kind: 'primary', label: 'Синхронизировать', act: 'sync' },
     };
   }
 
-  const last = lastRunAt ? queueTime(lastRunAt * 1000) : '';
+  const last = lastRunAt ? journalTime(lastRunAt) : '';
   return {
     state: 'empty',
     tone: 'ok',
@@ -312,23 +421,4 @@ export function buildHero({ online, syncing, stuck, pending, lastRunAt }: HeroIn
     sub: last ? `Последняя отправка — ${last}.` : 'Очередь пуста — всё на сервере.',
     action: { kind: 'text', label: 'Проверить снова', act: 'check' },
   };
-}
-
-export function nowTime(date = new Date()): string {
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-}
-
-/** Записи журнала по итогам прогона: только то, что реально произошло. */
-export function journalForRun(result: SyncRunResult, time = nowTime()): JournalEntry[] {
-  const entries: JournalEntry[] = [];
-  if (result.sent > 0) {
-    entries.push({ time, out: 'sent', text: 'Синхронизация', detail: `Отправлено: ${result.sent}` });
-  }
-  if (result.dropped > 0) {
-    entries.push({ time, out: 'dropped', text: 'Снято с учёта', detail: `Сервер не нашёл объект: ${result.dropped}` });
-  }
-  if (result.failed > 0) {
-    entries.push({ time, out: 'stuck', text: 'Осталось в очереди', detail: `Не отправлено: ${result.failed}` });
-  }
-  return entries;
 }

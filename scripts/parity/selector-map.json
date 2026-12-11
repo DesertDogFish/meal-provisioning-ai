@@ -181,6 +181,21 @@
         ".sync-m .sync-help summary"
       ]
     },
+    "sync": {
+      "mock": "sync-web.html",
+      "route": "/sync",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4,
+      "clicks": [
+        "#journalToggle",
+        ".sync-help summary"
+      ],
+      "appClicks": [
+        ".sync-web #journalToggle",
+        ".sync-web .sync-help summary"
+      ]
+    },
     "trip-checks": {
       "mock": "trip-web.html",
       "route": "/trips/:id?stage=checks",
@@ -3353,6 +3368,145 @@
       "mock": ".sync-backline",
       "app": ".sync-m .sync-backline",
       "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "page-head-h1",
+      "mock": ".page-head h1",
+      "app": ".sync-web .page-head h1",
+      "props": [
+        "box",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "page-head-sub",
+      "mock": ".head-sub",
+      "app": ".sync-web .head-sub",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "head-link",
+      "mock": ".sync-headlink",
+      "app": ".sync-web .sync-headlink",
+      "props": [
+        "font",
+        "pad",
+        "color",
+        "radius"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "content",
+      "mock": ".sync-page",
+      "app": ".sync-web .sync-page",
+      "props": [
+        "maxWidth",
+        "margin"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "hero",
+      "mock": ".sync-hero",
+      "app": ".sync-web .sync-hero",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "hero-title",
+      "mock": ".sync-hero-title",
+      "app": ".sync-web .sync-hero-title",
+      "props": [
+        "box",
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "hero-sub",
+      "mock": ".sync-hero-sub",
+      "app": ".sync-web .sync-hero-sub",
+      "props": [
+        "font",
+        "color",
+        "margin"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "journal-section",
+      "mock": ".sync-sec",
+      "app": ".sync-web .sync-sec",
+      "props": [
+        "box",
+        "margin"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "journal-head",
+      "mock": ".sync-sec-head",
+      "app": ".sync-web .sync-sec-head",
+      "props": [
+        "box",
+        "pad",
+        "gap"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "journal-toggle",
+      "mock": ".sync-sec-act",
+      "app": ".sync-web .sync-sec-act",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "help",
+      "mock": ".sync-help",
+      "app": ".sync-web .sync-help",
+      "props": [
+        "radius",
+        "bg",
+        "border",
+        "margin"
+      ]
+    },
+    {
+      "screen": "sync",
+      "role": "help-summary",
+      "mock": ".sync-help summary",
+      "app": ".sync-web .sync-help summary",
+      "props": [
+        "box",
+        "pad",
+        "gap",
         "font",
         "color"
       ]

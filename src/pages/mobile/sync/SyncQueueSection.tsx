@@ -17,7 +17,13 @@ function Row({ row, open, onToggle, onRetry, onRemove }: {
   row: QueueRow; open: boolean; onToggle: () => void; onRetry: () => void; onRemove: () => void;
 }) {
   return (
-    <article className={`sync-row${open ? ' is-open' : ''}`} data-id={row.id} data-kind={row.kind} data-testid="sync-row">
+    <article
+      className={`sync-row${open ? ' is-open' : ''}${row.current ? ' is-current' : ''}`}
+      data-id={row.id}
+      data-kind={row.kind}
+      data-current={row.current ? '1' : undefined}
+      data-testid={`sync-row-${row.id}`}
+    >
       <button
         type="button"
         className="sync-row-head"
@@ -25,28 +31,52 @@ function Row({ row, open, onToggle, onRetry, onRemove }: {
         aria-controls={`sync-body-${row.id}`}
         onClick={onToggle}
         data-toggle
+        data-testid={`sync-row-toggle-${row.id}`}
       >
         <span className="sync-row-ic"><SyncIcon name={row.icon} /></span>
         <span className="sync-row-main">
           <span className="sync-row-title">{row.title}</span>
         </span>
-        <span className="sync-row-right">{row.right}</span>
+        {row.current
+          ? <span className="sync-row-right is-live"><span className="dot" aria-hidden />сейчас</span>
+          : row.right ? <span className="sync-row-right">{row.right}</span> : null}
         <SyncIcon name="chevron" className="sync-caret" />
       </button>
       <div className="sync-row-body" id={`sync-body-${row.id}`} hidden={!open}>
-        <ul className="sync-diff">
-          {row.details.map((d) => (
-            <li key={d.n}><span className="n">{d.n}</span><span className="v">{d.v}</span></li>
-          ))}
-        </ul>
+        {row.details.length > 0 && (
+          <ul className="sync-diff">
+            {row.details.map((d) => (
+              <li key={`${d.n}:${d.v}`}>
+                <span className="n">{d.n}</span>
+                <span className="v" data-k={d.k}>{d.v}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         {row.error && <p className="sync-err">{row.error}</p>}
-        {row.actions.length > 0 && (
+        {!row.current && row.actions.length > 0 && (
           <div className="sync-actions">
             {row.actions.includes('retry') && (
-              <button type="button" className="sync-tbtn" onClick={onRetry} data-act="retry">Повторить</button>
+              <button
+                type="button"
+                className="sync-tbtn"
+                onClick={onRetry}
+                data-act="retry"
+                data-testid={`sync-row-retry-${row.id}`}
+              >
+                Повторить
+              </button>
             )}
             {row.actions.includes('remove') && (
-              <button type="button" className="sync-tbtn is-danger" onClick={onRemove} data-act="remove">Снять</button>
+              <button
+                type="button"
+                className="sync-tbtn is-danger"
+                onClick={onRemove}
+                data-act="remove"
+                data-testid={`sync-row-remove-${row.id}`}
+              >
+                Снять
+              </button>
             )}
             {row.actions.includes('trip') && row.tripId && (
               <Link className="sync-link" to={`/trips/${row.tripId}`}>

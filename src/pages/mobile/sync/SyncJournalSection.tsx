@@ -20,14 +20,15 @@ export default function SyncJournalSection({ entries, open, onToggle }: {
           aria-expanded={open}
           aria-controls="syncJournal"
           onClick={onToggle}
+          data-testid="sync-journal-toggle"
         >
           {open ? 'Скрыть' : 'Показать'}
         </button>
       </div>
       <div className="sync-journal" id="syncJournal" hidden={!open} data-testid="sync-journal">
         {entries.length === 0 && <div className="sync-journal-empty">{EMPTY_TEXT}</div>}
-        {entries.map((e, i) => (
-          <div className="sync-jrow" key={`${e.time}-${e.out}-${i}`} data-out={e.out}>
+        {entries.map((e) => (
+          <div className="sync-jrow" key={e.id} data-out={e.out}>
             <span className="sync-jdot" aria-hidden />
             <span className="sync-jtext">
               {e.text}
