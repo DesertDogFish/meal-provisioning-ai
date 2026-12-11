@@ -312,7 +312,7 @@ function cmdShow(positional) {
   head.push('', 'note:', card.note && String(card.note).trim() ? String(card.note) : '  (пусто)', '');
   head.push('Комментарии (' + comments.length + '):');
   for (const c of comments) {
-    head.push('--- ' + (c.id || '?') + ' · ' + (c.source || 'unknown') + ' · ' + (c.createdAt || '?'));
+    head.push('--- ' + (c.id || '?') + ' · ' + (c.author || c.source || 'unknown') + ' · ' + (c.createdAt || '?'));
     head.push(String(c.content || ''));
     head.push('');
   }
@@ -354,7 +354,7 @@ async function cmdComment(positional, flags) {
     if (!Array.isArray(card.comments)) card.comments = [];
     const comment = makeComment(board, flags, text);
     card.comments.push(comment);
-    return { id: card.id, commentId: comment.id, author: comment.source, comments: card.comments.length };
+    return { id: card.id, commentId: comment.id, author: comment.author ?? comment.source, comments: card.comments.length };
   });
   return { command: 'comment', file: boardFile(), ...result };
 }
@@ -449,6 +449,22 @@ async function cmdNormalize() {
   return { command: 'normalize', file: boardFile(), ...report };
 }
 
+/** Обновить note карточки (например, после переноса файла задачи в tasks/done/). */
+async function cmdNote(positional, flags) {
+  const raw = flags.note;
+  if (raw === undefined || raw === true || String(raw).trim() === '') {
+    throw new CliError('Нужен текст: --note "<новый note>" или --note @<файл>');
+  }
+  const note = readNote(raw);
+  const result = await mutateBoard((board) => {
+    const card = findCard(board, positional[0]);
+    const before = String(card.note || '');
+    card.note = note;
+    return { id: card.id, before: before.slice(0, 120), after: note.slice(0, 120) };
+  });
+  return { command: 'note', file: boardFile(), ...result };
+}
+
 /* ---------- точка входа ---------- */
 
 function usage() {
@@ -460,7 +476,9 @@ function usage() {
     '  move <id> <c1|c2|c3|c4>                  переход по статусу',
     '  comment <id> --text "..." [--author X]   добавить комментарий',
     '  done <id> [--text "..."] [--author X]    комментарий + перенос в c4 + completedAt',
-    '  new --title "..." [--note @file]         создать тикет в c1, вывести id',
+    '  note <id> --note "..." | --note @file     обновить note карточки (после переноса файла в done/)',
+  '  normalize                                привести доску к схеме плагина (source human|agent, id, поля)',
+  '  new --title "..." [--note @file]         создать тикет в c1, вывести id',
   ].join('\n');
 }
 
@@ -474,6 +492,8 @@ async function main(argv) {
       return cmdShow(positional);
     case 'normalize':
       return await cmdNormalize();
+    case 'note':
+      return await cmdNote(positional, flags);
     case 'move':
       return await cmdMove(positional);
     case 'comment':

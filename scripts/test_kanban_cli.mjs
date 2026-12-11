@@ -130,7 +130,8 @@ test('comment: добавляет запись с автором subagent:<им�
   const card = cardById(board, 'k1');
   const added = card.comments[card.comments.length - 1];
   assert.equal(added.content, 'сделано: scripts/kanban.mjs:12');
-  assert.equal(added.source, 'subagent:coder-u');
+  assert.equal(added.source, 'agent', 'плагин доски принимает только human|agent');
+  assert.equal(added.author, 'subagent:coder-u', 'автор сохраняется отдельным полем');
   assert.ok(added.createdAt, 'нет createdAt у комментария');
   assert.notEqual(added.id, 'm7', 'id комментария должен быть новым');
   assert.equal(card.comments[0].id, 'm7', 'старый комментарий не должен меняться');
@@ -146,8 +147,9 @@ test('comment: без --author автор по умолчанию subagent', asy
   const res = await runCli(['comment', 'k1', '--text', 'без автора'], file);
   assert.equal(res.code, 0, res.stderr);
   const card = cardById(readBoard(file), 'k1');
-  // Без --author запись помечается как «subagent:subagent» (префикс + имя по умолчанию).
-  assert.equal(card.comments.at(-1).source, 'subagent:subagent');
+  // Без --author автор «subagent:subagent», source для плагина всегда human|agent.
+  assert.equal(card.comments.at(-1).source, 'agent');
+  assert.equal(card.comments.at(-1).author, 'subagent:subagent');
 });
 
 test('move: меняет columnId и снимает completedAt при возврате из Done', async () => {
@@ -187,7 +189,8 @@ test('done: ставит c4 и completedAt, комментарий добавл�
   assert.ok(card.completedAt, 'done должен ставить completedAt');
   assert.ok(!Number.isNaN(Date.parse(card.completedAt)), 'completedAt должен быть валидной датой');
   assert.equal(card.comments.at(-1).content, 'готово, тест зелёный');
-  assert.equal(card.comments.at(-1).source, 'subagent:coder-u');
+  assert.equal(card.comments.at(-1).source, 'agent');
+  assert.equal(card.comments.at(-1).author, 'subagent:coder-u');
 });
 
 test('done без --text не добавляет комментарий, но закрывает', async () => {
