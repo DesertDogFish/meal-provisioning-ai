@@ -127,6 +127,12 @@
         "kind": "web",
         "size": "1280x800"
       }
+    },
+    "stage-states.html": {
+      "original": {
+        "kind": "web",
+        "size": "1280x800"
+      }
     }
   },
   "format": "dsh-design-studio/page-settings@1"
