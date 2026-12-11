@@ -243,7 +243,6 @@ if (fs.existsSync('tasks/retro-log.md') && fs.existsSync('scripts/iterations.mjs
 // --------------------- 4г) каждые 5 итераций: вердикт гипотезы и ревизия инжекта
 if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('scripts/inject-template.md')) {
   const retro = fs.readFileSync('tasks/retro-log.md', 'utf8');
-  const cycle = fs.readFileSync(cyc, 'utf8');
   const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
   const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
   const last = iters.length ? Math.max(...iters) : 0;
