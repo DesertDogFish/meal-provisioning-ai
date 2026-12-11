@@ -12,7 +12,7 @@ node scripts/feedback.mjs close --id <n> --status "применён|отклон
 
 | n | совет | совпадений | источники | статус |
 |---|---|---:|---|---|
-| 1 | ops_edit_file на backend/** падает Access is denied - приходится обходить через edit | 2 | coder-recipe-cat (k1691), coder-recipe-send (k1691) | открыт |
+| 1 | ops_edit_file на backend/** падает Access is denied - приходится обходить через edit | 2 | coder-recipe-cat (k1691), coder-recipe-send (k1691) | применён (обход: edit/write для backend; OPS-баг воспроизведён после ACL-починки) |
 | 2 | ops_grep без exclude dist/build/coverage дампит бандл в вывод | 1 | coder-recipe-send (k1691) | открыт |
 | 3 | polygon --reset не удаляет блюда - нужна чистка meals кроме эталонного | 1 | coder-recipe-send (k1691) | открыт |
 | 4 | в брифе сразу писать, что BottomSheet уже даёт фокус, Esc и возврат фокуса | 1 | coder-recipe-send (k1691) | открыт |
