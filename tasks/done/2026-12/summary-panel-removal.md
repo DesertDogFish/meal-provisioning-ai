@@ -1,6 +1,6 @@
 # k1677: удалить KPI-панель TripSummaryPanel и скрытую полосу .trip-strip
 
-Status: IN_PROGRESS
+Status: DONE (11.12.2026) — KPI-панель и скрытая полоса удалены в dcaf4598; проверено coder-kpi (14/14 тестов, 0 правил CSS) и оркестратором (11/11 тестов, гейты m-trips и m-trip-sostav 0/0/0)
 Created: 2026-12-10
 Closed:
 Источник: решение владельца «удалить»; карточка k1677.

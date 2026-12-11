@@ -201,3 +201,5 @@
 {"kind":"finish","ts":"2026-12-11T07:22:15.652Z","card":"k1659","role":"coder","agent":"coder-grand","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
 {"kind":"start","ts":"2026-12-11T07:23:17.966Z","card":"k1710","role":"coder","agent":"coder-stage","note":"минимальный бриф, стадия похода"}
 {"kind":"finish","ts":"2026-12-11T07:30:51.994Z","card":"k1710","role":"coder","agent":"coder-stage","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
+{"kind":"start","ts":"2026-12-11T07:32:44.815Z","card":"k1705","role":"coder","agent":"coder-kpi","note":"минимальный бриф, KPI-панель"}
+{"kind":"finish","ts":"2026-12-11T07:39:38.098Z","card":"k1705","role":"coder","agent":"coder-kpi","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}

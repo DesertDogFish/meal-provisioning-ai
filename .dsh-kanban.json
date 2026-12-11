@@ -403,17 +403,25 @@
     },
     {
       "id": "k1705",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "k1677: удалить KPI-панель TripSummaryPanel и скрытую полосу .trip-strip",
-      "note": "Задача: tasks/summary-panel-removal.md\nСтатус файла: IN_PROGRESS\nТема: k1677: удалить KPI-панель TripSummaryPanel и скрытую полосу .trip-strip\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
+      "note": "Задача: tasks/done/2026-12/summary-panel-removal.md\nСтатус файла: IN_PROGRESS\nТема: k1677: удалить KPI-панель TripSummaryPanel и скрытую полосу .trip-strip\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cmx00pxz8s",
+          "content": "ЗАКРЫТО БЕЗ НОВОЙ РАБОТЫ: удалено в dcaf4598 (275 строк компонента + стили). TripSummaryPanel.tsx на диске нет, в src остались только комментарии (5 упоминаний) и ожидания тестов; ни одного CSS-правила .trip-strip/.mini-step. Проверено оркестратором: 11/11 тестов, m-trips и m-trip-sostav 0/0/0.",
+          "source": "agent",
+          "createdAt": "2026-12-11T07:39:37.978Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T07:39:37.978Z"
     },
     {
       "id": "k1658",
