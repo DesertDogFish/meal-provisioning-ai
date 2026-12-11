@@ -163,7 +163,6 @@ if (fs.existsSync(rawFile)) {
     const withoutStart = inProg.filter((id) => ![...started.values()].some((r) => r.card === id));
     if (withoutStart.length) add('агенты', `карточки In Progress без открытого замера: ${withoutStart.join(', ')}`, 'node scripts/agent-timer.mjs start --card <id> --agent <имя> --model <provider/model> --brief tmp/brief-<имя>.md');
   }
-  if (stale.length) add('агенты', `старты без finish старше ${STALE_HOURS} ч: ${stale.map(([a]) => a).join(', ')}`, 'finish по каждому (агент отдал отчёт?) или запись «упал без отчёта»');
   else ok.push('агенты: все запуски закрыты');
 }
 

@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -50,8 +50,10 @@ const recipes = [
  * (прод и тестовая обёртка над ней) сидит на '/' и параметры ищутся не там, где их
  * пишет навигация — React Router 7 строит location от провайдера парамсов маршрута.
  */
-const renderPage = (entry = '/recipes', initialEntries?: string[]) =>
-  render(
+const renderPage = (entry = '/recipes', initialEntries?: string[], width: 'desktop' | 'mobile' = 'desktop') => {
+  // Ширина — в ветку matchMedia ДО рендера: useIsMobile() читает её при монтировании.
+  vi.stubGlobal('matchMedia', mediaMatch((q) => width === 'mobile' && q.includes('max-width')));
+  return render(
     <MemoryRouter initialEntries={initialEntries ?? [entry]}>
       <AuthProvider>
         <ToastProvider>
@@ -60,6 +62,7 @@ const renderPage = (entry = '/recipes', initialEntries?: string[]) =>
       </AuthProvider>
     </MemoryRouter>
   );
+};
 
 // happy-dom отдаёт matchMedia с matches=true на любой запрос, и useIsMobile() считал
 // каждую страницу телефоном (шапка — PageHero, переключатель вида — в её right вместо
@@ -167,6 +170,101 @@ describe('витрина «Блюда»: режимы плитки / рейка 
     await screen.findByTestId('recipe-category-kashi');
     expect(screen.getByTestId('market-view-tiles').getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByTestId('market-category-rail')).toBeNull();
+  });
+});
+
+/**
+ * k1736 (S3, часть 2): сегмент-фильтр категорий (`.seg#cats` m-recipes.html) и
+ * ссылка «Категории» в мобильной шапке (m-recipes.html: .icon-btn 2×2).
+ * Поведение макета: «Все» + категории, активная — aria-selected="true", выбор
+ * фильтрует блюда и не теряет выбранный режим (?view=).
+ */
+describe('витрина «Блюда»: сегмент категорий', () => {
+  it('корень в «плитках»: категории уже плитками — сегмента сверху нет', async () => {
+    renderPage();
+    await screen.findByTestId('recipe-category-kashi');
+    expect(screen.queryByTestId('recipe-category-segment')).toBeNull();
+  });
+
+  it('в категории сегмент стоит под поиском: «Все» + категории, активная — выбранная', async () => {
+    renderPage('/recipes?category=kashi');
+    await screen.findByTestId('recipe-category-segment');
+    const segment = screen.getByTestId('recipe-category-segment');
+    expect(segment.getAttribute('role')).toBe('tablist');
+    expect(segment.getAttribute('aria-label')).toBe('Категории блюд');
+    // Порядок макета: поиск, затем сегмент (m-recipes.html: searchbar → .seg#cats).
+    const search = screen.getByLabelText('Найти блюдо в категории');
+    expect(search.compareDocumentPosition(segment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(screen.getByTestId('recipe-cat-chip-all').textContent).toBe('Все3');
+    expect(screen.getByTestId('recipe-cat-chip-kashi').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('recipe-cat-chip-all').getAttribute('aria-selected')).toBe('false');
+    // Адреса: режим сохраняется, «Все» — тот же экран без категории.
+    expect(screen.getByTestId('recipe-cat-chip-soups').getAttribute('href')).toBe('/recipes?view=tiles&category=soups');
+    expect(screen.getByTestId('recipe-cat-chip-all').getAttribute('href')).toBe('/recipes?view=tiles');
+    expect(screen.getAllByTestId(/^dish-card-r/)).toHaveLength(2);
+  });
+
+  it('клик по другой категории переключает сетку, режим в адресе остаётся', async () => {
+    renderPage('/recipes?view=rail&category=kashi');
+    await screen.findByTestId('market-category-rail');
+    // В рейке категории уже навигацией — сегмента нет (без дублей).
+    expect(screen.queryByTestId('recipe-category-segment')).toBeNull();
+
+    cleanup();
+    renderPage('/recipes?category=kashi');
+    const chip = await screen.findByTestId('recipe-cat-chip-soups');
+    expect(chip.getAttribute('href')).toBe('/recipes?view=tiles&category=soups');
+    fireEvent.click(chip);
+    await screen.findByTestId('dish-card-r3');
+    // Сетка категории (а не «все блюда»): в супах только r3.
+    await waitFor(() => expect(screen.queryByTestId('dish-card-r1')).toBeNull());
+    expect(screen.getByTestId('recipe-cat-chip-soups').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('в «списке» сегмент — фильтр общего каталога, счётчик «Все» = весь каталог', async () => {
+    renderPage('/recipes?view=list');
+    await screen.findByTestId('recipe-category-segment');
+    expect(screen.getByTestId('recipe-cat-chip-all').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('recipe-cat-chip-kashi').getAttribute('href')).toBe('/recipes?view=tiles&category=kashi');
+    expect(screen.getAllByTestId(/^dish-card-r/)).toHaveLength(3);
+  });
+
+  it('пока идёт поиск, сегмент скрыт: поиск ищет по всему каталогу', async () => {
+    renderPage('/recipes?q=борщ');
+    await screen.findByTestId('dish-card-r3');
+    expect(screen.queryByTestId('recipe-category-segment')).toBeNull();
+  });
+});
+
+/**
+ * k1736 (S3, часть 2): мобильная шапка. m-recipes.html: .topbar с ссылкой-иконкой
+ * сетки 2×2 (aria-label «Категории») и «＋»; m-recipes-market добавляет .rm-top-switch.
+ * В приложении шапка одна — ссылка и переключатель стоят рядом, как в .rm-top-switch.
+ */
+describe('витрина «Блюда»: мобильная шапка — «Категории» и режимы', () => {
+  it('ссылка «Категории» ведёт в «Все категории» и есть рядом с переключателем вида', async () => {
+    renderPage('/recipes?category=kashi', undefined, 'mobile');
+    const head = await screen.findByTestId('recipes-page-head');
+    const link = screen.getByTestId('recipes-categories-link');
+    expect(head.contains(link)).toBe(true);
+    expect(link.getAttribute('aria-label')).toBe('Категории');
+    expect(link.getAttribute('href')).toBe('/recipes');
+    // Иконный вид макета: в шапке оба контрола рядом (view-switch остаётся иконным).
+    expect(head.querySelector('[data-testid="market-view-switch-mobile"]')).toBeTruthy();
+
+    fireEvent.click(link);
+    await screen.findByTestId('recipe-category-kashi');
+    expect(screen.queryByTestId('recipe-category-screen-kashi')).toBeNull();
+  });
+
+  it('на телефоне сегмент — лента (.seg--scroll) и фильтрует блюда', async () => {
+    renderPage('/recipes?category=kashi', undefined, 'mobile');
+    const segment = await screen.findByTestId('recipe-category-segment');
+    expect(segment.className).toContain('seg--scroll');
+    fireEvent.click(screen.getByTestId('recipe-cat-chip-soups'));
+    await screen.findByTestId('dish-card-r3');
+    expect(screen.queryByTestId('dish-card-r1')).toBeNull();
   });
 });
 

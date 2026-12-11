@@ -46,3 +46,43 @@ export function isCategoryView(view: MarketView): boolean {
 export function viewPatch(view: MarketView): { view: string | null; category: string | null } {
   return { view: view === 'tiles' ? null : view, category: null };
 }
+
+/**
+ * k1736 (S3, часть 2): сегмент-фильтр категорий под поиском.
+ *
+ * Макет — база: m-recipes.html рисует `<div class="seg" id="cats">` под поиском:
+ * «Все» + категории строчными, активная — aria-selected="true", клик фильтрует
+ * список (renderCats/render). В приложении тот же сегмент живёт на вебе и на
+ * телефоне: на телефоне к нему ведёт ссылка-иконка «Категории» из m-recipes-market.
+ *
+ * Смысл выбора — прежний: категория это не «фильтр поверх каталога», а экран
+ * (?category=<slug>), поэтому чипы — ссылки, как плитки и рейка, и адрес
+ * воспроизводим. Сегмент меняет только то, каким адресом приходит категория.
+ */
+export type CategorySegmentItem = { slug: string; label: string; count: number };
+
+/**
+ * Значение сегмента — режим отображения категорий при ЛЮБОМ виде, кроме «списка»:
+ * переключение режима категорию сбрасывает (viewPatch), но сегмент остаётся и
+ * показывает «Все», не выдавая текущий режим за дефолтный.
+ */
+export function categorySegmentView(view: MarketView): MarketView {
+  return view === 'list' ? 'tiles' : view;
+}
+
+/** Адрес элемента сегмента: «Все» — тот же режим без категории, чип — с категорией. */
+export function categorySegmentHref(view: MarketView, slug?: string | null): string {
+  const base = '/recipes?view=' + categorySegmentView(view);
+  return slug ? base + '&category=' + encodeURIComponent(slug) : base;
+}
+
+/**
+ * Виден ли сегмент на экране. Корень в «плитках» и «списке» уже показывает все
+ * категории плитками/сеткой — второй такой же навигации над ними не нужно
+ * (правило владельца: только контролы макета и без дублей). В рейке категории
+ * уже есть рейкой; сегмент нужен там, где категория выбрана, и в «списке».
+ */
+export function showCategorySegment(view: MarketView, hasCategory: boolean): boolean {
+  if (!hasCategory) return view === 'list';
+  return true;
+}

@@ -4,9 +4,12 @@ import { Search, X } from 'lucide-react';
 import type { RecipeCategory } from '../../types';
 import { categoriesWord, dishesWord } from '../../utils/text';
 
+import { showCategorySegment, type MarketView } from '../../utils/recipesMarketView';
+
 import DishGrid from './DishGrid';
 import type { DishCardModel } from './DishCard';
 import { RecipeCategoryArt, categoryArt } from './RecipeCategoryArt';
+import RecipeCategorySegment from './RecipeCategorySegment';
 import RecipeCategoryTile from './RecipeCategoryTile';
 
 /**
@@ -56,6 +59,16 @@ export default function RecipeCategoriesScreen({
   const searching = query.trim().length > 0;
   const asList = view === 'list';
   const subText = loading ? 'Загрузка категорий…' : summary;
+  /**
+   * k1736 (S3, часть 2): сегмент-фильтр категорий (`.seg#cats` m-recipes.html).
+   * Здесь категория не выбрана: в «плитках» все категории уже плитками — сегмент
+   * был бы их дублем; в «списке» (общий каталог блюд) сегмент — единственный
+   * фильтр, поэтому он есть. Пока идёт поиск, категории не делим: поиск ищет по
+   * всему каталогу, и переключатель категории под строкой «Найдено: N» врал бы.
+   */
+  const segment = !searching
+    && showCategorySegment(view, false)
+    && !loading && !error && categories.length > 0;
 
   /**
    * Подпись отдаётся наверх (в шапку страницы) только ПОСЛЕ монтирования: пока
@@ -96,6 +109,15 @@ export default function RecipeCategoriesScreen({
           </button>
         )}
       </div>
+
+      {segment && (
+        <RecipeCategorySegment
+          categories={categories}
+          activeSlug={null}
+          view={view}
+          totalDishes={dishes}
+        />
+      )}
 
       {searching || asList ? (
         <>

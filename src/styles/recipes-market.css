@@ -412,3 +412,59 @@
   .rm-rail-item { white-space: nowrap; min-height: 44px; }
 }
 
+/* ---------- k1736 (S3, часть 2): сегмент-фильтр категорий ----------
+   Макет m-recipes.html: <div class="seg" id="cats"> под поиском («Все» + категории
+   строчными), mobile-app.css: .seg/.seg button/.seg button[aria-selected="true"] и
+   .seg#cats — лента с горизонтальной прокруткой и scroll-snap. Значения — с токенами
+   обеих тем: цвета только через var(), hex не заводим (обе темы, как в макете). */
+.seg {
+  display: flex; gap: 4px; padding: 4px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg-1);
+}
+.seg .seg-btn {
+  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 0; border-radius: 9px; background: transparent;
+  color: var(--text-2); font: 600 14px/1.2 var(--font-body); text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-decoration: none; cursor: pointer;
+}
+.seg .seg-btn:hover { color: var(--text-1); }
+.seg .seg-btn:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+.seg .seg-btn[aria-selected="true"] {
+  background: var(--accent-quiet); color: var(--accent-on-quiet, var(--accent));
+}
+/* Счётчик — подсказка, а не смысл: цифра мельче и тише подписи. */
+.seg .seg-count {
+  flex: 0 0 auto; font-size: 11.5px; font-weight: 500;
+  color: var(--text-3); font-variant-numeric: tabular-nums;
+}
+.seg .seg-btn[aria-selected="true"] .seg-count { color: inherit; opacity: .8; }
+/* Лента категорий (.seg#cats макета): не влезает — скроллится в своём боксе, не
+   растаскивая страницу по горизонтали (та же оговорка, что у мобильной рейки). */
+.seg--scroll {
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  scroll-snap-type: x proximity; max-width: 100%;
+}
+.seg--scroll::-webkit-scrollbar { display: none; }
+.seg--scroll .seg-btn {
+  flex: 0 0 auto; min-width: auto; padding: 0 14px; scroll-snap-align: start;
+}
+/* Отступ между поиском и сегментом — как сетка между блоками .rm-screen. */
+.rm-cats { margin: 0 0 12px; }
+
+/* Мобильная ссылка-иконка «Категории» (m-recipes.html: .icon-btn).
+   44×44 — цель нажатия макета; рядом стоят 30×30 переключателя вида, поэтому
+   высоту кнопки шапки не растягиваем больше её собственной. */
+.rm-cats-link {
+  flex: 0 0 auto; width: 44px; height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: transparent; color: var(--text-2); text-decoration: none;
+}
+.rm-cats-link:hover { color: var(--text-1); background: var(--bg-2); }
+.rm-cats-link:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+@media (hover: none) {
+  .rm-cats-link { width: 32px; height: 32px; border-radius: 10px; }
+}
+

@@ -7,6 +7,7 @@ import RecipeEditorModal from '../components/RecipeEditorModal';
 import PageHero from '../components/PageHero';
 import PageLoader from '../components/PageLoader';
 import MarketViewSwitch from '../components/recipes/MarketViewSwitch';
+import RecipesCategoriesLink from '../components/recipes/RecipesCategoriesLink';
 import { Button } from '../components/Button';
 import { useIsMobile } from '../components/FilterSheet';
 import { parseMarketView, viewPatch, type MarketView } from '../utils/recipesMarketView';
@@ -46,7 +47,6 @@ export default function RecipesPage() {
    */
   const [searchParams, setSearchParams] = useSearchParams();
   const view = parseMarketView(searchParams.get('view'));
-  console.log('PAGE_RENDER', String(searchParams), String(window.location.pathname), String(window.location.search));
   const onView = useCallback(
     (next: MarketView) => {
       setSearchParams((prev) => {
@@ -112,8 +112,14 @@ export default function RecipesPage() {
         <PageHero
           title="Блюда"
           subtitle={marketSub ?? undefined}
+          /* k1736 (S3, часть 2): ссылка-иконка сетки 2×2 «Категории» — как в
+             m-recipes.html (m-recipes-market такой ссылки не имеет). В приложении
+             шапка одна на оба макета, поэтому ссылка стоит в слоте действий
+             правым блоком перед переключателем вида; слева — меню и заголовок
+             (правило владельца: контролы макета, первопричины не двигаем). */
           right={(
             <>
+              <RecipesCategoriesLink />
               {mobileViewSwitch}
               <Button variant="primary" onClick={vm.openCreate}>Новое блюдо</Button>
             </>
