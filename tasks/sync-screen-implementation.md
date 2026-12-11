@@ -1,6 +1,6 @@
 # Задача: экран «Синхронизация» — реализация по макету
 
-Status: READY
+Status: REVIEW (срезы A+B+C сданы и закоммичены 11.12.2026; карточка k1707 в Review)
 Created: 2026-12-09
 Closed:
 Связано: [offline-sync-ui.md](offline-sync-ui.md) — описание/матрица кадров;
