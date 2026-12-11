@@ -1,6 +1,6 @@
 # Мобильный «Разбор названий» — перенос макета `m-resolution.html` на прод
 
-Status: IN_PROGRESS
+Status: REVIEW
 Карточка: `k1614` — Mock-port: «Разбор названий» + все подэкраны (мобильный + веб)
 Пакет-источник: `provisions/design-lab/m-resolution.html` (+ `resolution-web.html` — поведение/тексты).
 Сделано: **шаг 1** — верхний экран мобильного `/resolution` (`resolution-m`,

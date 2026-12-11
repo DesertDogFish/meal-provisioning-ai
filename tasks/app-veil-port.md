@@ -1,6 +1,6 @@
 # Вуаль: перенести `.app-veil` из макета в прод
 
-Status: IN_PROGRESS
+Status: REVIEW
 Owner: lead
 Дата: 2026-12-09
 

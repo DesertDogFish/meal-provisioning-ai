@@ -465,6 +465,39 @@ async function cmdNote(positional, flags) {
   return { command: 'note', file: boardFile(), ...result };
 }
 
+/** Выровнять Status файлов задач под колонки доски. Без --apply только показывает. */
+async function cmdAlign(flags) {
+  const apply = flags.apply === true || flags.apply === 'true';
+  const board = readBoardSync();
+  const WANT = { c1: 'READY', c2: 'IN_PROGRESS', c3: 'REVIEW', c4: 'DONE' };
+  const byFile = new Map();
+  for (const card of board.cards) {
+    const m = (card.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
+    if (!m) continue;
+    byFile.set(m[0], [...(byFile.get(m[0]) || []), card]);
+  }
+  const changes = [];
+  for (const [path, cards] of byFile) {
+    if (cards.length > 1) continue; // пачка: один файл на несколько карточек
+    const want = WANT[cards[0].columnId];
+    if (!want || !fs.existsSync(path)) continue;
+    const text = fs.readFileSync(path, 'utf8');
+    const line = (text.match(/^Status:.*$/m) || [])[0];
+    if (!line) continue;
+    const cur = line.replace(/^Status:\s*/, '').toUpperCase().replace(/[^A-Z]+/g, '_').replace(/^_|_$/g, '');
+    const curHead = cur.startsWith('IN_PROGRESS') ? 'IN_PROGRESS' : cur.startsWith('IN_REVIEW') || cur.startsWith('REVIEW') ? 'REVIEW' : cur.startsWith('DONE') ? 'DONE' : cur.startsWith('READY') ? 'READY' : cur;
+    if (curHead === want) continue;
+    changes.push(`${cards[0].id}(${cards[0].columnId}) ${path}: ${curHead || 'нет'} → ${want}`);
+    if (apply) fs.writeFileSync(path, text.replace(/^Status:.*$/m, 'Status: ' + want), 'utf8');
+  }
+  return {
+    command: 'align', apply, changed: changes.length, changes,
+    scanned: byFile.size,
+    sample: [...byFile.entries()].slice(0, 4).map(([p, cs]) => p + ' [' + cs.map((c) => c.id + ':' + c.columnId).join(',') + ']'),
+
+  };
+}
+
 /* ---------- точка входа ---------- */
 
 function usage() {
@@ -494,6 +527,8 @@ async function main(argv) {
       return await cmdNormalize();
     case 'note':
       return await cmdNote(positional, flags);
+    case 'align':
+      return await cmdAlign(flags);
     case 'move':
       return await cmdMove(positional);
     case 'comment':
