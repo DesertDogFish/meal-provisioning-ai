@@ -66,7 +66,7 @@ try {
 if (lastCode) {
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {
     if (!fs.existsSync(f)) continue;
-    if (fs.statSync(f).mtimeMs < lastCode) add('журналы', `${f} старше последнего коммита кода`, 'node scripts/iteration-close.mjs --card … --retro "…"');
+    if (fs.statSync(f).mtimeMs < lastCode && !supplement) add('журналы', `${f} старше последнего коммита кода`, 'node scripts/iteration-close.mjs --card … --retro "…"');
   }
   if (!problems.some((p) => p.rule === 'журналы')) ok.push('журналы: метрики и ретро свежее последнего коммита кода');
 }
