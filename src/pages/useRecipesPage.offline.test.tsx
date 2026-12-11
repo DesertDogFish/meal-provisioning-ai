@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 /// <reference types="vitest/globals" />
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -81,12 +81,19 @@ describe('useRecipesPage — офлайн (k314)', () => {
 
     renderPage();
 
-    await screen.findByText('Офлайн-гречка');
-    expect(screen.getByText('Офлайн-суп')).toBeTruthy();
-    // приёмка: сообщения об ошибке нет ни в шапке, ни тостом
+    // k1691 (срез 3): офлайн-данные видит витрина — плитка категории из локального кэша
+    // («Гарниры» обеих записей) со счётчиком 2; приёмка k314 та же: ошибки нет ни в шапке, ни тостом.
+    await screen.findByTestId('recipe-category-garniry');
+    expect(screen.getByTestId('recipe-category-count-garniry').textContent).toBe('2 блюда');
+    // счётчик витрины считает именно локальные записи — их 2
+    expect(screen.getByTestId('recipe-categories-summary').textContent).toContain('2 блюда');
     await waitFor(() => expect(screen.queryByText('Не удалось загрузить рецепты')).toBeNull());
-    // счётчик шапки считает именно локальные записи — их 2
-    expect(screen.getByText(/^2 /)).toBeTruthy();
+
+    // переход в категорию: обе офлайн-записи — карточками
+    fireEvent.click(screen.getByTestId('recipe-category-garniry'));
+    await screen.findByTestId('dish-card-r1');
+    expect(screen.getByTestId('dish-card-r1').textContent).toContain('Офлайн-гречка');
+    expect(screen.getByTestId('dish-card-r2').textContent).toContain('Офлайн-суп');
   });
 
   it('сеть упала и локальный кэш пуст: прежняя ошибка (регресс)', async () => {

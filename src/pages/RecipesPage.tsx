@@ -6,11 +6,16 @@ import PageLoader from '../components/PageLoader';
 import { Button } from '../components/Button';
 import { useIsMobile } from '../components/FilterSheet';
 
-import RecipesMobile from './mobile/RecipesMobile';
-import RecipesWebView from './RecipesWebView';
+import RecipesMarketplaceView from './RecipesMarketplaceView';
 import { useRecipesPage } from './useRecipesPage';
 
-/** k1185: тонкий контейнер «Блюд» — хуки + веб/мобильная презентация + модалки. */
+/**
+ * k1185: тонкий контейнер «Блюд» — хуки + презентация + модалки.
+ * k1691 (срез 3): витрина «категории → сетка блюд» — общий вид для веба и мобильного;
+ * состояния (загрузка/пусто/ошибка/данные) живут внутри витрины.
+ * Мобильная шапка — PageHero, как у «Походов»: веб-разметка .page-head на узком экране
+ * не рассчитана и переносилась в три строки.
+ */
 export type RecipesPageVm = ReturnType<typeof useRecipesPage>;
 
 export default function RecipesPage() {
@@ -18,26 +23,36 @@ export default function RecipesPage() {
   const isMobile = useIsMobile();
   const { loading, error, loadRecipes } = vm;
 
-  if (loading) {
+  if (loading && vm.recipes.length === 0) {
     return (
       <div className="space-y-6">
-        {isMobile ? <PageHero title="Блюда" /> : (
-          <div className="page-head"><div><h1>Блюда</h1><div className="head-sub">Загрузка каталога…</div></div></div>
-        )}
+        {isMobile
+          ? <PageHero title="Блюда" subtitle="Загрузка каталога…" testId="recipes-page-head" />
+          : (
+            <div className="page-head" data-testid="recipes-page-head">
+              <div><h1>Блюда</h1><div className="head-sub">Загрузка каталога…</div></div>
+            </div>
+          )}
         <PageLoader />
       </div>
     );
   }
 
-  if (error) {
+  // Ошибка без данных: шапка + повторить; офлайн-кэш (если он нашёлся в хуке) сюда не попадает.
+  const errorMessage = <span style={{ color: 'var(--fire)' }} data-testid="recipes-error">{error}</span>;
+  if (error && vm.recipes.length === 0) {
     return (
       <div className="space-y-6">
         {isMobile ? (
-          <PageHero title="Блюда" subtitle={<span style={{ color: 'var(--fire)' }}>{error}</span>}
-            right={<Button variant="ghost" onClick={loadRecipes}>Повторить</Button>} />
+          <PageHero
+            title="Блюда"
+            subtitle={errorMessage}
+            right={<Button variant="ghost" onClick={loadRecipes}>Повторить</Button>}
+            testId="recipes-page-head"
+          />
         ) : (
-          <div className="page-head">
-            <div><h1>Блюда</h1><div className="head-sub" style={{ color: 'var(--fire)' }}>{error}</div></div>
+          <div className="page-head" data-testid="recipes-page-head">
+            <div><h1>Блюда</h1><div className="head-sub">{errorMessage}</div></div>
             <div className="head-actions"><Button variant="ghost" onClick={loadRecipes}>Повторить</Button></div>
           </div>
         )}
@@ -45,7 +60,6 @@ export default function RecipesPage() {
     );
   }
 
-  const webRecipes = vm.filtered as unknown as Parameters<typeof RecipesWebView>[0]['recipes'];
   const selected = vm.selected as unknown as Parameters<typeof RecipeDetailsModal>[0]['recipe'];
   const menuRecipe = vm.menuSheet as unknown as Parameters<typeof RecipeToMenuSheet>[0]['recipe'];
   const menuTrips = vm.menuTrips as unknown as Parameters<typeof RecipeToMenuSheet>[0]['trips'];
@@ -54,17 +68,27 @@ export default function RecipesPage() {
 
   return (
     <div className="space-y-6">
-      {isMobile ? <RecipesMobile vm={vm} /> : <RecipesWebView
-        recipes={webRecipes}
+      {isMobile ? (
+        <PageHero
+          title="Блюда"
+          right={<Button variant="primary" onClick={vm.openCreate}>Новое блюдо</Button>}
+          testId="recipes-page-head"
+        />
+      ) : (
+        <div className="page-head" data-testid="recipes-page-head">
+          <div><h1>Блюда</h1></div>
+          <div className="head-actions">
+            <button type="button" className="btn btn-primary" onClick={vm.openCreate}>Новое блюдо</button>
+          </div>
+        </div>
+      )}
+      <RecipesMarketplaceView
+        recipes={vm.recipes}
         categories={vm.categories}
-        query={vm.search}
-        category={vm.filterCategory}
-        onQuery={vm.setSearch}
-        onCategory={vm.setFilterCategory}
-        onReset={vm.resetFilters}
-        onOpen={(id) => vm.setSelectedRecipe(id)}
-        onCreate={vm.openCreate}
-      />}
+        loading={loading}
+        error={error}
+        onRetry={loadRecipes}
+      />
       {vm.selected && (
         <RecipeDetailsModal recipe={selected} isAdmin={vm.isAdmin}
           onClose={() => vm.setSelectedRecipe(null)} onEdit={vm.openEdit} onDelete={vm.handleDelete} />

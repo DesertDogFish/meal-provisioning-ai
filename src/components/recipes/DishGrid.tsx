@@ -1,0 +1,97 @@
+import { RecipeCategoryArt, type RecipeArtKind } from './RecipeCategoryArt';
+import DishCard, { type DishCardModel } from './DishCard';
+
+export type DishGridSort = 'default' | 'name' | 'time' | 'products';
+
+export const DISH_SORT_OPTIONS: { value: DishGridSort; label: string }[] = [
+  { value: 'default', label: 'По умолчанию' },
+  { value: 'name', label: 'По названию' },
+  { value: 'time', label: 'Сначала быстрые' },
+  { value: 'products', label: 'Меньше продуктов' },
+];
+
+/** Порядок блюд по выбранной сортировке; «По умолчанию» — порядок каталога. */
+export function sortDishes<T extends DishCardModel>(dishes: T[], sort: DishGridSort): T[] {
+  if (sort === 'default') return dishes;
+  const list = [...dishes];
+  if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  else if (sort === 'time') list.sort((a, b) => (a.cookMinutes ?? 0) - (b.cookMinutes ?? 0));
+  else list.sort((a, b) => (a.ingredients?.length ?? 0) - (b.ingredients?.length ?? 0));
+  return list;
+}
+
+/**
+ * k1691 (срез 3, шаг 5): сетка карточек блюд (.rm-grid макета) с четырьмя состояниями
+ * (skills/ux-ergonomics.md): загрузка / пусто / ошибка / данные.
+ * Состояние всегда одно и всегда подписано: data-state + role=status|alert.
+ */
+export default function DishGrid({
+  dishes, loading, error, onRetry, categoryName, returnCategory, art, skeletonCount = 6,
+}: {
+  dishes: DishCardModel[];
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+  categoryName?: string;
+  returnCategory?: string;
+  /** Иллюстрация-заместитель карточек (общая на категорию). */
+  art?: RecipeArtKind;
+  skeletonCount?: number;
+}) {
+  if (loading) {
+    return (
+      <div className="rm-grid" data-testid="dish-grid-loading" data-state="loading" aria-busy="true">
+        <div className="rm-sr-only" role="status">Загрузка блюд…</div>
+        {Array.from({ length: skeletonCount }, (_, i) => (
+          <div key={i} className="rm-dish is-skeleton" aria-hidden="true">
+            <span className="rm-dish-art"><RecipeCategoryArt kind={art ?? 'main'} /></span>
+            <span className="rm-dish-body">
+              <span className="rm-skel-line is-title" />
+              <span className="rm-skel-line" />
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rm-grid-state" data-testid="dish-grid-error" data-state="error" role="alert">
+        <b>Не удалось загрузить блюда</b>
+        <span className="rm-state-text">{error}</span>
+        {onRetry && (
+          <button type="button" className="rm-primary" onClick={onRetry} data-testid="dish-grid-retry">
+            Повторить
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (dishes.length === 0) {
+    return (
+      <div className="rm-grid-state" data-testid="dish-grid-empty" data-state="empty" role="status">
+        <RecipeCategoryArt kind={art ?? 'bowl'} className="rm-state-art" />
+        <b>Пока пусто</b>
+        <span className="rm-state-text">
+          {categoryName ? `В категории «${categoryName}» ещё нет блюд.` : 'Подходящих блюд не нашлось.'}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rm-grid" data-testid="dish-grid" data-state="ready">
+      {dishes.map((dish) => (
+        <DishCard
+          key={dish.id}
+          dish={dish}
+          categoryName={categoryName}
+          returnCategory={returnCategory}
+          art={art}
+        />
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,116 @@
+import { Search, X } from 'lucide-react';
+
+import type { RecipeCategory } from '../../types';
+import { categoriesWord, dishesWord } from '../../utils/text';
+
+import DishGrid from './DishGrid';
+import type { DishCardModel } from './DishCard';
+import { RecipeCategoryArt, categoryArt } from './RecipeCategoryArt';
+import RecipeCategoryTile from './RecipeCategoryTile';
+
+/**
+ * k1691 (срез 3, шаг 4): экран категорий витрины («Блюда») по recipes-market.css:
+ * hero «Блюда» + подпись «N категорий · M блюд», поиск, плитки категорий.
+ * Контролы — только макета: переключатель концепций в продукт не идёт, поэтому его нет.
+ *
+ * Поиск на витрине ищет блюда и показывает совпадения сеткой прямо здесь — чтобы не
+ * заставлять угадывать категорию (общий поиск обоих экранов).
+ */
+export default function RecipeCategoriesScreen({
+  categories, query, onQuery, matches, totalDishes, loading, error, onRetry, onHome,
+}: {
+  categories: RecipeCategory[];
+  query: string;
+  onQuery: (value: string) => void;
+  /** Блюда, найденные поиском по каталогу. */
+  matches: DishCardModel[];
+  /** Число глобальных блюд для подписи; по умолчанию — сумма счётчиков категорий. */
+  totalDishes?: number;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+  onHome?: () => void;
+}) {
+  const dishes = totalDishes ?? categories.reduce((sum, c) => sum + (c.dishCount ?? 0), 0);
+  const summary = `${categories.length} ${categoriesWord(categories.length)} · ${dishes} ${dishesWord(dishes)}`;
+  const searching = query.trim().length > 0;
+
+  return (
+    <section className="rm-screen" data-testid="recipe-categories" data-state={loading ? 'loading' : 'ready'}>
+      <p className="rm-sub" data-testid="recipe-categories-summary">
+        {loading ? 'Загрузка категорий…' : summary}
+      </p>
+
+      <div className="rm-search">
+        <Search size={18} aria-hidden />
+        <input
+          className="rm-search-input"
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          placeholder="Найти блюдо…"
+          aria-label="Найти блюдо"
+          type="search"
+        />
+        {searching && (
+          <button type="button" className="rm-search-clear" onClick={() => onQuery('')} aria-label="Очистить поиск">
+            <X size={16} aria-hidden />
+          </button>
+        )}
+      </div>
+
+      {searching ? (
+        <>
+          <div className="rm-label">Найдено: {matches.length}</div>
+          <DishGrid
+            dishes={matches}
+            loading={loading}
+            error={error}
+            onRetry={onRetry}
+            skeletonCount={4}
+          />
+          {onHome && (
+            <button type="button" className="rm-back" onClick={onHome} data-testid="recipe-categories-back">
+              ‹ Ко всем категориям
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="rm-label">Категории</div>
+          {loading ? (
+            <div className="rm-tiles" data-testid="recipe-categories-loading" aria-busy="true">
+              <span className="rm-sr-only" role="status">Загрузка категорий…</span>
+              {Array.from({ length: 6 }, (_, i) => (
+                <div key={i} className="rm-cat is-skeleton" aria-hidden="true">
+                  <span className="rm-cat-art" />
+                  <span className="rm-skel-line is-title" />
+                  <span className="rm-skel-line" />
+                </div>
+              ))}
+            </div>
+          ) : error ? (
+            <div className="rm-grid-state" data-testid="recipe-categories-error" data-state="error" role="alert">
+              <b>Не удалось загрузить каталог</b>
+              <span className="rm-state-text">{error}</span>
+              {onRetry && (
+                <button type="button" className="rm-primary" onClick={onRetry}>Повторить</button>
+              )}
+            </div>
+          ) : categories.length === 0 ? (
+            <div className="rm-grid-state" data-testid="recipe-categories-empty" data-state="empty" role="status">
+              <RecipeCategoryArt kind={categoryArt({ id: 'all', name: '' })} className="rm-state-art" />
+              <b>Категорий пока нет</b>
+              <span className="rm-state-text">Как только появятся категории блюд, они окажутся здесь.</span>
+            </div>
+          ) : (
+            <div className="rm-tiles">
+              {categories.map((category) => (
+                <RecipeCategoryTile key={category.id} category={category} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

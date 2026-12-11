@@ -1,0 +1,162 @@
+/* k1691 (срез 3): витрина «категории → сетка блюд» — порт provisions/design-lab/recipes-market.css.
+   Только токены палитры и дизайн-пакета: hex нет, обе темы получают значения сами.
+   Переключатель концепций («плитки / рейка / список») в продукт не идёт — его стилей здесь нет. */
+
+.rm-screen { display: block; min-width: 0; }
+
+/* ---------- Шапка ---------- */
+.rm-sub { margin: 0 0 12px; font-size: 12.5px; color: var(--text-3); }
+.rm-label {
+  margin: 0 4px 10px; font-size: var(--section-label-size); font-weight: 700;
+  letter-spacing: var(--section-label-tracking); text-transform: uppercase; color: var(--text-3);
+}
+.rm-label-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rm-label-count { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-3); }
+.rm-back {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px;
+  margin: 0 0 10px -8px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--text-2); font: 400 13px/1.2 var(--font-body); cursor: pointer;
+}
+.rm-back:hover { background: var(--bg-2); color: var(--text-1); }
+.rm-back:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+
+/* ---------- Поиск ---------- */
+/* .search — общий класс поиска приложения (глобальные width/height/border): гасим его
+   на своей обёртке и поле, иначе рамка и ширина ползут из чужих правил. */
+.rm-search {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; height: auto;
+  width: 100%; max-width: none; margin: 0 0 20px; padding: 0 12px 0 14px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg-1); color: var(--text-3); box-sizing: border-box;
+}
+.rm-search:focus-within { border-color: var(--accent); }
+.rm-search svg { flex: 0 0 18px; }
+/* Глобальное .search (web-shell.css, внутри @media ≥1024px) задаёт свои рамку/отступы —
+   здесь рамка принадлежит только обёртке, поле прозрачное. */
+.rm-search .rm-search-input,
+.rm-search input:not([type="checkbox"]):not([type="radio"]):not(.compact-input) {
+  flex: 1 1 auto; width: auto; min-width: 0; height: 42px; max-width: none;
+  margin: 0; padding: 0; border: 0 none; border-radius: 0;
+  background: transparent; box-shadow: none;
+  color: var(--text-1); font: 400 13.5px/1.2 var(--font-body); outline: none;
+}
+.rm-search .rm-search-input:focus { box-shadow: none; border-color: transparent; background: transparent; }
+/* Иконка лупы — в потоке обёртки, а не абсолютом .search-wrap (иначе она
+   позиционируется от рамки страницы и уезжает от поля). */
+.rm-search svg { position: static; flex: 0 0 18px; left: auto; pointer-events: none; }
+.rm-search-input::placeholder { color: var(--text-3); }
+.rm-search-clear {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text-3); cursor: pointer;
+}
+.rm-search-clear:hover { background: var(--bg-2); color: var(--text-1); }
+
+/* ---------- Плитки категорий ---------- */
+.rm-tiles { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rm-cat {
+  display: flex; flex-direction: column; gap: 10px; min-height: 150px; padding: 14px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--bg-1);
+  color: var(--text-1); font: inherit; text-align: left; cursor: pointer; text-decoration: none;
+  --cat: var(--accent);
+}
+.rm-cat:hover { border-color: var(--line-strong); background: var(--bg-2); }
+.rm-cat:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+.rm-cat[data-tone="warning"] { --cat: var(--warning); }
+.rm-cat[data-tone="success"] { --cat: var(--success); }
+.rm-cat[data-tone="accent"] { --cat: var(--accent); }
+.rm-cat-art {
+  flex: 1; min-height: 74px; display: grid; place-items: center; overflow: hidden;
+  border-radius: 12px; background: color-mix(in srgb, var(--cat) 13%, var(--bg-1)); color: var(--cat);
+}
+.rm-cat-art > svg { width: 62px; height: 52px; opacity: .9; }
+.rm-cat-art > img { width: 100%; height: 100%; object-fit: cover; }
+.rm-cat-name { font-size: 14.5px; font-weight: 600; line-height: 1.3; }
+.rm-cat-meta { margin-top: 2px; font-size: 12px; color: var(--text-3); }
+.rm-cat.is-empty .rm-cat-meta { font-style: italic; }
+
+/* ---------- Карточки блюд ---------- */
+.rm-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rm-dish {
+  position: relative; display: flex; gap: 12px; min-height: 150px; padding: 12px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--bg-1);
+  color: var(--text-1); text-decoration: none;
+}
+.rm-dish:hover { border-color: var(--line-strong); background: var(--bg-2); }
+.rm-dish:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+.rm-dish-art {
+  flex: 0 0 74px; width: 74px; height: 74px; display: grid; place-items: center; overflow: hidden;
+  border-radius: 12px; background: color-mix(in srgb, var(--accent) 13%, var(--bg-1)); color: var(--accent);
+}
+.rm-dish-art > svg { width: 52px; height: 46px; }
+.rm-dish-art > img { width: 100%; height: 100%; object-fit: cover; }
+.rm-dish-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rm-dish-name { font-size: 14px; font-weight: 600; line-height: 1.35; }
+.rm-dish-meta { font-size: 12px; color: var(--text-3); }
+.rm-dish-acts { display: flex; flex-wrap: wrap; gap: 6px; align-self: flex-start; margin-top: auto; }
+.rm-dish-act {
+  display: inline-flex; align-items: center; min-height: 34px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2);
+  color: var(--text-2); font: 600 12.5px/1 var(--font-body);
+}
+.rm-dish:hover .rm-dish-act { border-color: var(--line-strong); color: var(--text-1); }
+
+/* ---------- Пусто / ошибка / загрузка ---------- */
+.rm-grid-state {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 32px 16px; border: 1px dashed var(--line-strong); border-radius: 16px;
+  background: var(--bg-1); text-align: center; color: var(--text-2);
+}
+.rm-grid-state b { font-size: 14.5px; color: var(--text-1); }
+.rm-state-text { max-width: 42ch; font-size: 13px; line-height: 1.5; color: var(--text-3); }
+.rm-state-art { width: 62px; height: 52px; color: var(--text-3); }
+.rm-primary {
+  min-height: 40px; margin-top: 4px; padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent); border-radius: 10px;
+  background: var(--accent-quiet); color: var(--accent-on-quiet);
+  font: 600 13px/1 var(--font-body); cursor: pointer;
+}
+.rm-primary:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+
+.rm-cat.is-skeleton, .rm-dish.is-skeleton {
+  pointer-events: none; border-style: dashed; background: var(--bg-1);
+}
+.rm-skel-line {
+  display: block; height: 10px; width: 70%; border-radius: 6px;
+  background: var(--bg-3, var(--bg-2));
+  animation: rm-pulse 1.4s ease-in-out infinite;
+}
+.rm-skel-line.is-title { width: 90%; height: 14px; }
+.rm-cat.is-skeleton .rm-cat-art { background: var(--bg-2); color: transparent; }
+@keyframes rm-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+
+.rm-sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- Сортировка ---------- */
+.rm-sort select {
+  min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg-1); color: var(--text-1);
+  font: 500 12.5px/1 var(--font-body); cursor: pointer;
+}
+.rm-sort select:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+
+/* ---------- Мобильная вёрстка (как body[data-rm-view=mobile] макета) ---------- */
+@media (max-width: 720px) {
+  .rm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .rm-grid { grid-template-columns: 1fr; gap: 10px; }
+  .rm-dish { flex-direction: column; min-height: 0; padding: 12px; }
+  .rm-dish-art { flex: 0 0 auto; width: 100%; height: 150px; }
+  .rm-dish-art > svg { width: 104px; height: 88px; }
+  .rm-dish-name { font-size: 16px; }
+  .rm-dish-meta { font-size: 13px; }
+  .rm-dish-acts { gap: 8px; align-self: stretch; }
+  .rm-dish-act { flex: 1 1 0; justify-content: center; min-height: 44px; }
+  .rm-sort select { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-skel-line { animation: none; opacity: .7; }
+  .rm-cat, .rm-dish, .rm-back, .rm-primary, .rm-search-clear { transition: none; }
+}
