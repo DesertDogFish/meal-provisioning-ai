@@ -183,3 +183,4 @@
 {"kind":"stage","ts":"2026-12-11T01:50:21.610Z","agent":"coder-device-conflict","name":"gates","sec":120,"note":"m-trip-sostav, m-trip-checks → 0/0/0"}
 {"kind":"stage","ts":"2026-12-11T01:50:21.651Z","agent":"coder-device-conflict","name":"interactive","sec":180,"note":"два контекста deviceId, офлайн-правки одного блюда, полигон reset"}
 {"kind":"stage","ts":"2026-12-11T01:50:21.686Z","agent":"coder-device-conflict","name":"report","sec":180,"note":"tasks/offline-trip-edits.md, ARCHITECTURE.md, отчёт"}
+{"kind":"finish","ts":"2026-12-11T01:57:13.198Z","card":"k1717","role":"coder","agent":"coder-device-conflict","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом (агент отдал отчёт)"}
