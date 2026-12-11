@@ -50,6 +50,10 @@ export default defineConfig({
         // mockPersistence.test.ts (снимок, миграция v1→v2, гидратация, сброс).
         'src/api/mockStateSnapshot.ts',
         'src/api/mockPersistence.ts',
+        // k1648: синхронный WAL отметок «куплено» (localStorage) — зона изменения.
+        // Тесты: boughtWal.test.ts (все ветки, включая недоступный localStorage),
+        // tripStaging.boughtWal.test.ts (обрыв до коммита Dexie → reload → отметка).
+        'src/offline/boughtWal.ts',
         
         // src/utils: математика/расчёты (errorHandler/errors/validation — legacy, вне гейта)
         'src/utils/calc.ts',

@@ -1,3 +1,4 @@
+import { readBoughtWal } from '../offline/boughtWal';
 import type { ChecklistActual } from '../utils/tripStaging';
 
 import { ChecklistRepository } from './ChecklistRepository';
@@ -60,6 +61,9 @@ export function hydrateChecklist(tripId: string): Promise<void> {
   if (inFlight) return inFlight;
 
   const p = (async () => {
+    // k1648: WAL последнего клика читается СИНХРОННО до await Dexie. Если процесс
+    // убили до коммита, в базе отметки нет, а в WAL есть — он и побеждает.
+    const wal = readBoughtWal(tripId);
     try {
       const [bought, actual, boughtDirty, actualDirty] = await Promise.all([
         ChecklistRepository.loadBought(tripId),
@@ -67,21 +71,30 @@ export function hydrateChecklist(tripId: string): Promise<void> {
         ChecklistRepository.isDirty(tripId, 'bought'),
         ChecklistRepository.isDirty(tripId, 'actualQty'),
       ]);
-      // B1 k1007: если пользователь успел переключить «взято» до гидратации,
-      // не затираем свежий кэш пустой/старой базой — объединяем (снятие
-      // галочки до гидратации тоже сохраняется: кэш уже отражает выбор).
-      const cached = boughtCache.get(tripId);
-      if (cached) {
-        const merged = new Set(bought);
-        for (const key of cached) merged.add(key);
-        boughtCache.set(tripId, merged);
+      if (wal) {
+        // WAL новее и Dexie, и памяти: он пишется синхронно на каждый клик.
+        // dirty в памяти заставляет refresh слить набор, а не затереть серверным.
+        boughtCache.set(tripId, new Set(wal.keys));
+        dirtyCache.bought.add(tripId);
       } else {
-        boughtCache.set(tripId, bought);
+        // B1 k1007: если пользователь успел переключить «взято» до гидратации,
+        // не затираем свежий кэш пустой/старой базой — объединяем (снятие
+        // галочки до гидратации тоже сохраняется: кэш уже отражает выбор).
+        const cached = boughtCache.get(tripId);
+        if (cached) {
+          const merged = new Set(bought);
+          for (const key of cached) merged.add(key);
+          boughtCache.set(tripId, merged);
+        } else {
+          boughtCache.set(tripId, bought);
+        }
       }
       actualQtyCache.set(tripId, actual);
       // Флаги «не дослано» тоже переезжают: без них после перезагрузки сервер
       // затёр бы несинхронизированную правку (это уже чинили, см. BL-27).
-      if (boughtDirty) dirtyCache.bought.add(tripId); else dirtyCache.bought.delete(tripId);
+      if (!wal) {
+        if (boughtDirty) dirtyCache.bought.add(tripId); else dirtyCache.bought.delete(tripId);
+      }
       if (actualDirty) dirtyCache.actualQty.add(tripId); else dirtyCache.actualQty.delete(tripId);
     } catch {
       // База недоступна (приватный режим/квота): работаем с пустым кэшем,
@@ -127,15 +140,15 @@ export function loadDirtyScopesCached(): DirtyChecklistScope[] {
   return out;
 }
 
-/** Выставить флаг: память сразу, Dexie — асинхронно. */
-export function setDirtyCached(tripId: string, scope: 'bought' | 'actualQty', dirty: boolean): void {
+/** Выставить флаг: память сразу, Dexie — асинхронно. Промис — исход записи в Dexie (k1648). */
+export function setDirtyCached(tripId: string, scope: 'bought' | 'actualQty', dirty: boolean): Promise<boolean> {
   const changed = dirtyCache[scope].has(tripId) !== dirty;
   if (dirty) dirtyCache[scope].add(tripId);
   else dirtyCache[scope].delete(tripId);
   // k1718: смена флага = смена состояния этапа. Событие нужно и на СНЯТИЕ
   // (успешная отправка), иначе счётчик баннера остался бы висеть на старом числе.
   if (changed) notify(tripId, scope === 'bought' ? 'bought' : 'qty');
-  void ChecklistRepository.markDirty(tripId, scope, dirty).catch(() => { /* см. выше */ });
+  return ChecklistRepository.markDirty(tripId, scope, dirty).then(() => true, () => false);
 }
 
 // ---------- «взято» ----------
@@ -145,13 +158,15 @@ export function loadBoughtCached(tripId: string): Set<string> {
   return boughtCache.get(tripId) ?? new Set();
 }
 
-/** Запись: обновляет кэш сразу и асинхронно сохраняет в Dexie. */
-export function setBoughtCached(tripId: string, next: Set<string>): void {
+/**
+ * Запись: обновляет кэш сразу и сохраняет в Dexie.
+ * Возвращает исход записи в Dexie (k1648: WAL удаляется только после коммита).
+ */
+export function setBoughtCached(tripId: string, next: Set<string>): Promise<boolean> {
   boughtCache.set(tripId, new Set(next));
   notify(tripId, 'bought');
-  void ChecklistRepository.setBought(tripId, next).catch(() => {
-    /* Dexie недоступна — кэш всё равно содержит верное состояние для UI */
-  });
+  // Dexie недоступна — кэш всё равно содержит верное состояние для UI
+  return ChecklistRepository.setBought(tripId, next).then(() => true, () => false);
 }
 
 // ---------- факт. количество ----------
@@ -215,12 +230,15 @@ export function forgetChecklistCache(tripId: string): void {
  * правку. Это ровно тот сценарий, который уже чинили (BL-27).
  */
 export async function hydrateDirtyFlags(tripId: string): Promise<void> {
+  // k1648: WAL означает не досланный клик — его dirty нельзя потерять даже
+  // если в Dexie флаг не успел записаться.
+  const wal = readBoughtWal(tripId);
   try {
     const [bought, actual] = await Promise.all([
       ChecklistRepository.isDirty(tripId, 'bought'),
       ChecklistRepository.isDirty(tripId, 'actualQty'),
     ]);
-    if (bought) dirtyCache.bought.add(tripId); else dirtyCache.bought.delete(tripId);
+    if (bought || wal) dirtyCache.bought.add(tripId); else dirtyCache.bought.delete(tripId);
     if (actual) dirtyCache.actualQty.add(tripId); else dirtyCache.actualQty.delete(tripId);
   } catch {
     /* база недоступна — оставляем как есть */

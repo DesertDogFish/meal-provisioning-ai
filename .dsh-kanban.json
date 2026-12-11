@@ -254,7 +254,7 @@
       "priority": "high",
       "label": "bug",
       "title": "Отметка «куплено» теряется при убийстве процесса в том же тике (оптимистичный UI)",
-      "note": "Задача: tasks/optimistic-bought-window.md\n\nНайдено ревью k1646: отметка «куплено» теряется при убийстве процесса в том же тике (окно 0-10 мс), потому что setBought делает void enqueueBoughtPut. Числа: клик → close сразу = 0/1, с паузой 10+ мс = 6/6.",
+      "note": "Задача: tasks/done/2026-12/optimistic-bought-window.md\n\nНайдено ревью k1646: отметка «куплено» теряется при убийстве процесса в том же тике (окно 0-10 мс), потому что setBought делает void enqueueBoughtPut. Числа: клик → close сразу = 0/1, с паузой 10+ мс = 6/6.",
       "createdAt": "2026-12-10T19:54:52.392Z",
       "createdBy": "lead",
       "comments": [
@@ -264,10 +264,17 @@
           "createdAt": "2026-12-10T21:27:57.964Z",
           "author": "lead",
           "content": "ЗАКРЫТО (коммит ниже). Корень: цепочка prev.then(...) в enqueueBoughtPut откладывала старт syncServerBought и первой api.put на микрозадачу после клика. Исправлено: первая попытка стартует сразу, порядок по походу сохранён; bindStageLifecycleFlush (online/pagehide/visibilitychange=hidden); stageSyncTrips пополняется в enqueueBoughtPut → флаш покрывает и отметки. Тест: после setBought без await syncServerBought вызван (до фикса 0, после 1) — 5/5; полный сьют 1616/1616, typecheck 0, lint 0 errors, build OK, гейт m-trip-checks 0/0/0, полигон «эталон: ДА»."
+        },
+        {
+          "id": "cmd0ifxk19",
+          "content": "ЗАКРЫТО (WAL-фикс A). Окно 0-10 мс не было закрыто: api.put асинхронен (client.ts:91,114-119), а локальная запись — fire-and-forget (ChecklistStore.ts:138,152). Сделано: синхронный WAL в localStorage до await (tripStaging.ts:298), удаление только после коммита Dexie и реплея (:213), терминальный 404/409 снимает WAL (:186), hydrateChecklist применяет WAL до Dexie и он побеждает снимок (ChecklistStore.ts:66-95). RED unit 1 failed/1 passed → GREEN 2 passed (оркестратор: 7/7 по двум файлам WAL), e2e 2/2, контроль 6/6, полный прогон 224 файла/1733, typecheck 0, гейты m-trip-checks/shop 0/0/0, полигон «эталон: ДА». Не проверял: реальное убийство ОС/WebView, весь e2e-сьют, производительность WAL.",
+          "source": "agent",
+          "createdAt": "2026-12-11T09:34:21.885Z",
+          "author": "lead"
         }
       ],
       "images": [],
-      "completedAt": "2026-12-10T21:27:57.964Z",
+      "completedAt": "2026-12-11T09:34:21.885Z",
       "dueDate": null
     },
     {

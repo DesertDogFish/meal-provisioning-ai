@@ -24,6 +24,9 @@ import {
   rememberBase,
 } from '../sync/syncBase';
 import { appendJournal, dropDetail, stuckDetail } from '../sync/syncJournal';
+// k1648: WAL последнего клика «куплено» в localStorage (синхронная durable-запись).
+// Dexie остаётся источником правды; WAL живёт до первого успешного реплея.
+import { clearBoughtWal, clearBoughtWalAfterReplay, forgetBoughtPersist, trackBoughtPersist, writeBoughtWal } from '../offline/boughtWal';
 // Задача offline-storage-unify (подзадача 7): владелец «взято»/факта — Dexie.
 // Чтение идёт из синхронного кэша (чтобы не переписывать 60 вызовов на async),
 // запись — в базу. localStorage в этом пути больше не участвует.
@@ -114,7 +117,6 @@ export function saveRecipeSubstitutions(tripId: string, recipeId: string, subs: 
   writeJson(SUBST_KEY(tripId), [...cur, ...subs]);
   notify(tripId, 'subs');
 }
-const boughtDirtyMem = new Set<string>();
 // Задача offline-storage-unify (подзадача 7): флаг «не дослано» больше не живёт
 // в localStorage — единственный владелец Dexie (через ChecklistStore/DirtyFlags).
 // В памяти он остаётся, потому что читается синхронно из UI.
@@ -123,7 +125,7 @@ function isBoughtDirty(tripId: string): boolean {
   return isDirtyCached(tripId, 'bought');
 }
 function markBoughtDirty(tripId: string) {
-  setDirtyCached(tripId, 'bought', true);
+  return setDirtyCached(tripId, 'bought', true);
 }
 function clearBoughtDirty(tripId: string) {
   setDirtyCached(tripId, 'bought', false);
@@ -181,7 +183,7 @@ function enqueueBoughtPut(tripId: string, keys: string[], detail?: string): Prom
         // 404 «поход удалён» и 409 «правка не применима» (EXCLUDED_FROM_SHOPPING)
         // повторять бессмысленно: снимаем с учёта и чистим базу.
         if (res.status === 404 || (res.status === 409 && !conflict)) {
-          if (boughtPutLatestSeq.get(tripId) === seq) clearBoughtDirty(tripId);
+          if (boughtPutLatestSeq.get(tripId) === seq) { clearBoughtDirty(tripId); clearBoughtWal(tripId); }
           await clearBoughtFallback(tripId).catch(() => {});
           await appendJournal('dropped', {
             entityType: 'checklist', entityId: tripId,
@@ -208,7 +210,7 @@ function enqueueBoughtPut(tripId: string, keys: string[], detail?: string): Prom
       }
       await clearBoughtFallback(tripId).catch(() => {});
       clearRemoved(tripId);
-      if (boughtPutLatestSeq.get(tripId) === seq) clearBoughtDirty(tripId);
+      if (boughtPutLatestSeq.get(tripId) === seq) { clearBoughtDirty(tripId); void clearBoughtWalAfterReplay(tripId); }
       await appendJournal(detail ? 'merged' : 'sent', {
         entityType: 'checklist', entityId: tripId,
         detail: detail ?? 'отправлено на сервер',
@@ -241,10 +243,10 @@ function dropUnsendableBoughtKeys(tripId: string, rejected: string[]) {
   notify(tripId, 'bought');
 }
 export function forgetTripBoughtSyncState(tripId: string) {
-  boughtDirtyMem.delete(tripId);
   if (!boughtPutQueue.has(tripId)) {
     boughtMutationSeq.delete(tripId);
     boughtPutLatestSeq.delete(tripId);
+    forgetBoughtPersist(tripId);
   }
 }
 export async function flushBoughtPuts(tripId: string): Promise<void> {
@@ -291,9 +293,12 @@ export function setBought(tripId: string, next: Set<string>) {
   for (const key of prev) if (!next.has(key)) removed.add(key);
   for (const key of next) removed.delete(key);
   saveRemoved(tripId, removed);
-  setBoughtCached(tripId, next);
+  // k1648: WAL пишется СИНХРОННО до обновления UI и до любых await. Если процесс
+  // убьют в этом тике, при следующем старте hydrateChecklist поднимет набор из WAL.
+  writeBoughtWal(tripId, next);
+  const boughtPersisted = setBoughtCached(tripId, next);
   boughtMutationSeq.set(tripId, boughtSeq(tripId) + 1);
-  markBoughtDirty(tripId);
+  trackBoughtPersist(tripId, Promise.all([boughtPersisted, markBoughtDirty(tripId)]).then(([a, b]) => a && b));
   bindStageLifecycleFlush();
   notify(tripId, 'bought');
   void enqueueBoughtPut(tripId, [...next]);
@@ -363,7 +368,6 @@ async function runBoughtRefresh(
   }
   return loadBought(tripId);
 }
-const actualQtyDirtyMem = new Set<string>();
 const actualQtyPutQueue = new Map<string, Promise<boolean>>();
 const actualQtyLatestSeq = new Map<string, number>();
 let actualQtySeqCounter = 0;
@@ -489,7 +493,6 @@ export async function refreshActualQtyFromServer(
   return loadActualQty(tripId);
 }
 export function forgetTripActualQtySyncState(tripId: string) {
-  actualQtyDirtyMem.delete(tripId);
   if (!actualQtyPutQueue.has(tripId)) {
     actualQtyLatestSeq.delete(tripId);
   }

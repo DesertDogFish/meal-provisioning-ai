@@ -17,6 +17,7 @@
  */
 import { getServerBoughtResult, syncServerBought } from '../api/checklist';
 import { getServerActualQtyResult, syncServerActualQty } from '../api/checklistActual';
+import { clearBoughtWal } from '../offline/boughtWal';
 import {
   loadActualQtyCached,
   loadBoughtCached,
@@ -226,6 +227,8 @@ export async function replayBought(
     apply: (keys) => {
       setBoughtCached(tripId, new Set(keys));
       setDirtyCached(tripId, 'bought', false);
+      // k1648: реплей очереди успешен — WAL больше не нужен (Dexie уже принял клик).
+      clearBoughtWal(tripId);
     },
   });
 }
