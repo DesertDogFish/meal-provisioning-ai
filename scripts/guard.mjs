@@ -100,6 +100,20 @@ if (fs.existsSync(rawFile)) {
   else ok.push('агенты: все запуски закрыты');
 }
 
+// ------------------------------------------------- 4б) инжект после проверки гипотез
+if (fs.existsSync('skills/inject.md') && fs.existsSync(cyc)) {
+  const inject = fs.readFileSync('skills/inject.md', 'utf8');
+  const cycle = fs.readFileSync(cyc, 'utf8');
+  const confirmed = [...cycle.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*подтверждена/gm)].map((m) => m[1]);
+  const declared = new Set([...inject.matchAll(/H\d+/g)].map((m) => m[0]));
+  const missing = confirmed.filter((h) => !declared.has(h));
+  if (missing.length) {
+    add('инжект', `skills/inject.md не обновлён после проверки гипотез: ${missing.join(', ')} подтверждены, но не упомянуты в инжекте`, 'добавить гипотезу в строку «Гипотезы в инжекте» и при необходимости ее правило');
+  } else {
+    ok.push(`инжект: ${declared.size} гипотез учтено, подтверждённые не потеряны`);
+  }
+}
+
 // ---------------------------------------------------------------- 5) дерево
 try {
   const status = execSync('git status --porcelain=v1', { encoding: 'utf8' }).split('\n').filter(Boolean);
