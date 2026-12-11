@@ -35,16 +35,13 @@ const text = `${card.title} ${card.note || ''}`.toLowerCase();
 const label = (card.label || '').toLowerCase();
 
 /** Скилы, которые обязательны для этого типа карточки. */
-const skills = new Set(['skills/principles.md', 'skills/coding-rules.md', 'skills/kanban-workflow.md']);
+// coding-rules, testing и test-task сюда НЕ входят: они выдаются в фазах кода и тестов
+const skills = new Set(['skills/principles.md', 'skills/kanban-workflow.md']);
 if (label.includes('mock-port') || /перенос|макет|паритет/.test(text)) {
   skills.add('skills/port-mock.md');
   skills.add('skills/design-parity.md');
 }
 if (label.includes('bug') || /баг|дефект|не работает|теряется|врёт/.test(text)) skills.add('skills/fix-bug.md');
-if (/офлайн|offline|синхрон|sync|очеред|реплей/.test(text)) {
-  skills.add('skills/testing.md');
-  skills.add('skills/test-task.md');
-}
 if (/миграц|схема бд|flyway|таблиц/.test(text)) skills.add('skills/migrations.md');
 if (/док|докум|readme|архитектур/.test(text)) skills.add('skills/docs-sync.md');
 if (/поход|каталог|деньг|цена|чек|mock|auth|полигон/.test(text)) skills.add('skills/domain-rules.md');
