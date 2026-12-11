@@ -56,7 +56,8 @@ export default function RecipeDetailsModal({ recipe, isAdmin, onClose, onEdit, o
             </Button>
           </div>
         </div>
-        <div className="mb-3"><RecipeThumbnail imageUrl={recipe.imageUrl} name={recipe.name} size={160} /></div>
+        {/* k1693: картинка из БД (видят все) — приоритетнее ссылки, которая есть только у админа. */}
+        <div className="mb-3"><RecipeThumbnail imageUrl={recipe.imageUrl} imageAssetId={recipe.imageAssetId} name={recipe.name} size={160} /></div>
         <h3 className="font-semibold mb-2" style={{ color: 'var(--text)' }}>Ингредиенты:</h3>
         <div className="space-y-2">
           {recipe.ingredients.map(ri => (

@@ -16,6 +16,7 @@ import type {
   RecipesPageResponse,
 } from './mockCatalogTypes';
 import { isGlobalRecipe, mockError } from './mockCatalogHelpers';
+import { MOCK_MEDIA_ASSET } from './mockMedia';
 
 // Рецепты
 
@@ -112,6 +113,11 @@ export function handleRecipesImpl(
       // отличаем «поле не передали» (undefined) от «передали null».
       ...(body?.description !== undefined ? { description: body.description } : {}),
       ...(body?.instructions !== undefined ? { instructions: body.instructions } : {}),
+      // k1693: `undefined` = поле не прислали (картинку не трогаем), пусто/null =
+      // админ снял картинку, строка = новая ссылка. Как applyImageUrl на бэкенде.
+      ...(body?.imageUrl !== undefined
+        ? { imageUrl: typeof body.imageUrl === 'string' && body.imageUrl.trim() ? body.imageUrl.trim() : null }
+        : {}),
       ingredients: items.map(it => ({
         ingredientId: String(it.ingredientId),
         amount: Number(it.amount),
@@ -166,6 +172,8 @@ export function handleRecipesImpl(
       // V41: текст рецепта одним блоком (переводы строк значимы) + описание
       description: body?.description ?? null,
       instructions: body?.instructions ?? null,
+      // k1693: новая ссылка → у блюда появляется картинка (общий mock-ассет, как дедуп по sha256).
+      imageUrl: typeof body?.imageUrl === 'string' && body.imageUrl.trim() ? body.imageUrl.trim() : null,
       source: 'MANUAL',
       ingredients: items.map(it => ({
         ingredientId: String(it.ingredientId),
@@ -294,8 +302,16 @@ export function recipeToResponseImpl(r: Recipe): RecipeResponse {
       const categoryId = r.categoryId
         ?? mockRecipeCategories.find(c => c.name.toLowerCase() === String(categoryName ?? '').toLowerCase())?.id
         ?? null;
+      // k1693 (ADR 17): id/готовность ассета — как `imageAssetId`/`imageReady` бэкенда.
+      // Картинку mock-каталога видят все (байты по /media/{id}); ссылку imageUrl
+      // бэкенд отдаёт только админу, mock роль не проверяет — отдаёт только для
+      // непустого значения, чтобы форма не подставляла пустую ссылку.
+      const imageAssetId = String(r.imageUrl ?? '').trim() ? MOCK_MEDIA_ASSET.id : null;
       return {
         ...r,
+        imageUrl: r.imageUrl?.trim() ? r.imageUrl.trim() : null,
+        imageAssetId,
+        imageReady: imageAssetId !== null,
         categoryId,
         categoryName,
         ingredients,

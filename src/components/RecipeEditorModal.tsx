@@ -11,6 +11,8 @@ import { Button } from './Button';
 import Modal from './Modal';
 import { useToast } from './ToastProvider';
 import AmountInput from './AmountInput';
+import { nonHttpUrl } from '../utils/mediaUrl';
+
 import { RecipeThumbnail } from './RecipeThumbnail';
 import {
   EditorProduct, EditableRecipe, Row, MEAL_TYPES, rowAmountValue, parseAmount,
@@ -132,6 +134,10 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
     if (cookMinutes.trim() !== '' && (Number.isNaN(cook) || cook < 0)) {
       fieldErrors.push('Время готовки не может быть отрицательным');
     }
+    // k1693 (шаг 7): битая ссылка — вежливая ошибка в форме, а не 400 от бэкенда.
+    if (isAdmin && imageUrl.trim() && nonHttpUrl(imageUrl)) {
+      fieldErrors.push('Ссылка на картинку должна начинаться с http:// или https://');
+    }
     const all = [...fieldErrors, ...rowErrors];
     if (all.length > 0) {
       setErrors(all);
@@ -143,7 +149,9 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
       mealType,
       category: category.trim() || undefined,
       categoryId: categoryId ? Number(categoryId) : undefined,
-      imageUrl: imageUrl.trim() || null,
+      // k1693 (шаг 7): поле картинки — админское. Не-админу его не отправляем вовсе:
+      // `undefined` уходит в JSON как отсутствующее поле, а null стёр бы картинку.
+      imageUrl: isAdmin ? imageUrl.trim() || null : undefined,
       cookMinutes: cook,
       baseServings: servings,
       // V41: пустая строка → null («не заполнено»), чтобы UI показал заглушку,
@@ -208,25 +216,52 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
               style={inputStyle}
             />
           </div>
-          <div>
-            <label className="block text-sm mb-1" style={{ color: 'var(--muted)' }} htmlFor="recipe-image-url">Ссылка на картинку</label>
-            <input
-              id="recipe-image-url"
-              aria-label="Ссылка на картинку"
-              type="url"
-              value={imageUrl}
-              onChange={e => setImageUrl(e.target.value)}
-              placeholder="https://example.com/photo.jpg"
-              className="w-full px-3 py-2.5 rounded-lg outline-none"
-              style={inputStyle}
-            />
-            {recipe?.sourceUrl ? (
-              <a href={recipe.sourceUrl} target="_blank" rel="noreferrer" className="text-xs underline" style={{ color: 'var(--w1)' }} data-testid="recipe-editor-source">
-                Источник: {recipe.sourceName || recipe.sourceUrl}
-              </a>
-            ) : null}
-            {imageUrl.trim() ? <div className="mt-2"><RecipeThumbnail imageUrl={imageUrl} name={name} size={72} /></div> : null}
-          </div>
+          {/**
+            * k1693 (ADR 17, шаг 7): ссылка на картинку — ТОЛЬКО админу. Бэкенд не
+            * просто прячет поле: не-админу PUT/POST с imageUrl отвечает 403, поэтому
+            * поле не рендерим и не отправляем (payload.imageUrl тогда не задан).
+            */}
+          {isAdmin && (
+            <div data-testid="recipe-image-admin">
+              <label className="block text-sm mb-1" style={{ color: 'var(--muted)' }} htmlFor="recipe-image-url">
+                Ссылка на картинку (только админ)
+              </label>
+              <input
+                id="recipe-image-url"
+                aria-label="Ссылка на картинку"
+                type="url"
+                value={imageUrl}
+                onChange={e => setImageUrl(e.target.value)}
+                placeholder="https://example.com/photo.jpg"
+                aria-describedby="recipe-image-hint"
+                className="w-full px-3 py-2.5 rounded-lg outline-none"
+                style={inputStyle}
+              />
+              <p id="recipe-image-hint" className="text-xs mt-1" style={{ color: 'var(--muted)' }} data-testid="recipe-image-hint">
+                http или https, не больше 5 МБ; JPEG, PNG, WebP или GIF (SVG нельзя).
+                Картинка скачается и сохранится в базе; тот же адрес повторно не скачивается,
+                пустое поле убирает картинку.
+              </p>
+              {recipe?.sourceUrl ? (
+                <a href={recipe.sourceUrl} target="_blank" rel="noreferrer" className="text-xs underline" style={{ color: 'var(--w1)' }} data-testid="recipe-editor-source">
+                  Источник: {recipe.sourceName || recipe.sourceUrl}
+                </a>
+              ) : null}
+              <div className="mt-2">
+                {imageUrl.trim() === (recipe?.imageUrl ?? '').trim() ? (
+                  // Поле не трогали — показываем то, что реально лежит в БД.
+                  <RecipeThumbnail imageAssetId={recipe?.imageAssetId} name={name} size={72} />
+                ) : (
+                  <RecipeThumbnail imageUrl={nonHttpUrl(imageUrl) ? null : imageUrl} name={name} size={72} />
+                )}
+              </div>
+            </div>
+          )}
+          {!isAdmin && recipe?.imageAssetId ? (
+            <div className="mt-2">
+              <RecipeThumbnail imageAssetId={recipe.imageAssetId} name={name} size={72} />
+            </div>
+          ) : null}
           <div>
             <span className="block text-sm mb-1" style={{ color: 'var(--muted)' }}>Тип приёма</span>
             {/* Fix-7 (п.3): выбор «или-или» — сегментированный контрол (.seg),

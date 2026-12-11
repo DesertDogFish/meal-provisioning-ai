@@ -16,6 +16,9 @@ export interface EditableRecipe {
   categoryId?: number | null;
   categoryName?: string | null;
   imageUrl?: string | null;
+  /** k1693 (ADR 17): байты картинки в media_assets — показываем без admin-ссылки. */
+  imageAssetId?: number | null;
+  imageReady?: boolean | null;
   sourceUrl?: string | null;
   sourceName?: string | null;
   cookMinutes?: number;

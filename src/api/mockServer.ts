@@ -10,6 +10,7 @@ import type { Ingredient, IngredientPrice, ProductCategory, Recipe } from '../ty
 
 import { normalizeEmisCodeImpl, tryEmisRoutes } from './mockEmis';
 import { recipeCategoriesSnapshot } from './mockRecipeRoutes';
+import { tryMediaRoutes } from './mockMedia'; // k1693: байты картинки блюда (ADR 17)
 import { handleIntegrationsImpl, trySyncRoutes } from './mockSync';
 import { tryStagingRoutes } from './mockStaging';
 import { tryCatalogRoutes } from './mockCatalogSync'; // offline-first-mobile: паритет /catalog/*
@@ -143,6 +144,10 @@ export const mockServer = {
     // recipe-ingredient-resolution (п.8): экран «Разобрать» — паритет с бэкендом
     const resolutionRoute = tryResolutionRoutes(method, pathWithoutQuery);
     if (resolutionRoute.hit) return resolutionRoute.result as T;
+
+    // k1693 (ADR 17): GET /media/{id} — байты картинки блюда, как MediaController.
+    const mediaRoute = tryMediaRoutes<T>(method, pathWithoutQuery);
+    if (mediaRoute.hit) return mediaRoute.result;
 
     // CONTRACT-P1: CRUD рецептов админа живёт в handleRecipes (POST/PUT/DELETE /admin/recipes)
     if (pathWithoutQuery.startsWith('/admin/recipes')) {

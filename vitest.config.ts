@@ -211,6 +211,10 @@ export default defineConfig({
         'src/utils/itogModel.ts',
         'src/utils/mealOrder.ts',
         'src/utils/recipesMarketplace.ts',
+        // k1693: адрес байтов картинки (ADR 17) и проверка http(s) в форме админа
+        'src/utils/mediaUrl.ts',
+        // k1693: mock-роут байтов картинки (/media/{id}) — те же формы, что у MediaController
+        'src/api/mockMedia.ts',
         'src/utils/repeatGuard.ts',
         'src/api/amountOverrides.ts',
         'src/components/composition/CompositionTotals.tsx',

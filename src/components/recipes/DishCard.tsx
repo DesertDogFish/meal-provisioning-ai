@@ -2,15 +2,20 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import type { Recipe } from '../../types';
+import { mediaUrl } from '../../utils/mediaUrl';
 import { productsWord } from '../../utils/text';
 
 import { RecipeCategoryArt, type RecipeArtKind } from './RecipeCategoryArt';
 
-/** Карточка блюда в сетке категории (модель из useRecipesPage.Recipe). */
+/**
+ * Карточка блюда в сетке категории (модель из useRecipesPage.Recipe).
+ * k1693: `imageAssetId` — картинка из БД (её видит каждый); `imageUrl` —
+ * ссылка-источник, которую бэкенд отдаёт только админу (ADR 17).
+ */
 export type DishCardModel = Pick<
   Recipe,
   'id' | 'name' | 'cookMinutes' | 'category' | 'categoryName' | 'imageUrl' | 'ingredients'
->;
+> & { imageAssetId?: number | null };
 
 /**
  * k1691 (срез 3, шаг 5): карточка блюда по .rm-dish макета recipes-market.css.
@@ -52,8 +57,10 @@ export default function DishCard({
     .join(' · ');
   const to = `/recipes?view=${encodeURIComponent(String(dish.id))}`
     + (returnCategory ? `&category=${encodeURIComponent(returnCategory)}` : '');
-  const hasImage = Boolean(dish.imageUrl) && !imageFailed;
-  const imageFailedNow = Boolean(dish.imageUrl) && imageFailed;
+  // k1693: ассет из БД приоритетнее ссылки-источника (ссылку видит только админ).
+  const imageSrc = mediaUrl(dish.imageAssetId) ?? (dish.imageUrl?.trim() ? dish.imageUrl.trim() : null);
+  const hasImage = Boolean(imageSrc) && !imageFailed;
+  const imageFailedNow = Boolean(imageSrc) && imageFailed;
 
   return (
     <div
@@ -66,11 +73,12 @@ export default function DishCard({
         {hasImage ? (
           // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- onError, не клик
           <img
-            src={dish.imageUrl as string}
+            src={imageSrc as string}
             alt=""
             loading="lazy"
             onError={() => setImageFailed(true)}
             data-testid={`dish-card-image-${dish.id}`}
+            data-source={mediaUrl(dish.imageAssetId) ? 'asset' : 'url'}
           />
         ) : (
           <span className="rm-dish-art-fallback" data-testid={`dish-card-art-${dish.id}`}>

@@ -161,7 +161,12 @@ export interface Recipe {
   /** k694: ссылка на оригинал и картинка из источника. */
   sourceUrl?: string | null;
   sourceName?: string | null;
+  /** k694: ссылка-источник картинки; бэкенд отдаёт её ТОЛЬКО админу (ADR 17). */
   imageUrl?: string | null;
+  /** k1693 (ADR 17): id строки media_assets с байтами; адрес — `mediaUrl(id)`. */
+  imageAssetId?: number | null;
+  /** k1693 (ADR 17): байты загружены и доступны по /media/{imageAssetId}. */
+  imageReady?: boolean | null;
   createdAt: string;
 }
 

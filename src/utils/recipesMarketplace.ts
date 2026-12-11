@@ -9,7 +9,13 @@ import type { RecipeCategory } from '../types';
 export type ShowcaseRecipe = Pick<
   PageRecipe,
   'id' | 'name' | 'cookMinutes' | 'category' | 'categoryName' | 'ingredients'
-> & { imageUrl?: string | null; tripId?: unknown };
+> & {
+  /** k694: ссылка-источник (бэкенд отдаёт только админу, ADR 17). */
+  imageUrl?: string | null;
+  /** k1693 (ADR 17): id байтов картинки в media_assets — её видят все. */
+  imageAssetId?: number | null;
+  tripId?: unknown;
+};
 
 import { recipeMatchesCategory } from './recipeCategories';
 import { dishesWord } from './text';
@@ -70,7 +76,12 @@ export function dishesOfCategory(dishes: ShowcaseRecipe[], category: RecipeCateg
   return dishes.filter((d) => recipeMatchesCategory(d, category));
 }
 
-/** Модель карточки: поля блюда, нужные сетке (+ картинка из каталога, если она есть). */
+/**
+ * Модель карточки: поля блюда, нужные сетке (+ картинка из каталога, если она есть).
+ * k1693: источник картинки — прежде всего ассет в БД (`imageAssetId`), иначе
+ * ссылка `imageUrl` (её отдаёт только админ, поэтому у не-админа картинка
+ * рисуется через ассет).
+ */
 export function toDishCard(recipe: ShowcaseRecipe): DishCardModel {
   return {
     id: recipe.id,
@@ -79,6 +90,7 @@ export function toDishCard(recipe: ShowcaseRecipe): DishCardModel {
     category: recipe.category,
     categoryName: recipe.categoryName,
     imageUrl: recipe.imageUrl ?? null,
+    imageAssetId: recipe.imageAssetId ?? null,
     ingredients: recipe.ingredients ?? [],
   };
 }

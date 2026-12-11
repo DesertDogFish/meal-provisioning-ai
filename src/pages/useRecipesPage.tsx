@@ -23,6 +23,11 @@ export interface Recipe {
   caloriesPerServing?: number;
   source?: string;
   ingredients: RecipeIngredient[];
+  /** k694: ссылка-источник картинки (только админ). ADR 17. */
+  imageUrl?: string | null;
+  /** k1693: id байтов картинки в media_assets; экран рисует `mediaUrl(imageAssetId)`. */
+  imageAssetId?: number | null;
+  imageReady?: boolean | null;
 }
 
 // cleanup-п.9: mealTypeLabels — из utils/text (единый источник)
