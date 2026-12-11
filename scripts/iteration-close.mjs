@@ -41,8 +41,20 @@ const run = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
 const dry = flag('dry-run');
 const countMetrics = () => fs.readFileSync(FILES.metrics, 'utf8').split('\n').filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|\s*k\d+/.test(l)).length;
 const countRetro = () => (fs.readFileSync(FILES.retro, 'utf8').match(/^## Итерация \d+/gm) || []).length;
-// номара не должны повторяться: берём максимум из обоих журналов
-const iteration = Math.max(countMetrics(), countRetro()) + 1;
+// Номер итерации: единый источник — scripts/iterations.mjs (он умеет суффиксы 13b/14b и
+// не даёт двум раундам получить один номер). Фолбэк — старый подсчёт, если скрипта нет.
+function nextIteration() {
+  try {
+    const it = JSON.parse(run('node scripts/iterations.mjs --json'));
+    // last — максимальное ЧИСЛО в заголовках; следующий раунд всегда last+1,
+    // а не count: при вставленных задним числом записях count может быть меньше last.
+    if (Number.isFinite(it.last) && it.last > 0) return it.last + 1;
+  } catch {
+    /* нет iterations.mjs — падаем на счётчики */
+  }
+  return Math.max(countMetrics(), countRetro()) + 1;
+}
+const iteration = nextIteration();
 
 /**
  * Выбор гипотезы для этого раунда: та же логика, что в brief.mjs — каждый раунд НОВАЯ гипотеза.
@@ -98,9 +110,40 @@ if (!hypothesis && observation) {
     hypothesisSource = 'выбрана автоматически (новая в этом раунде)';
   }
 }
+// 3б) новая гипотеза: каждые 5 итераций требуется вердикт, но и новая H должна появляться
+// без ручного редактирования реестра — иначе номер и дата разъезжаются.
+const newHypothesis = get('new-hypothesis');
+const prediction = get('prediction');
+if (newHypothesis && !prediction) {
+  console.error('--new-hypothesis требует --prediction "<что предсказываем и по какой метрике>"');
+  process.exitCode = 4;
+} else if (newHypothesis && prediction) {
+  const cycleText = fs.readFileSync(FILES.cycle, 'utf8');
+  const ids = [...cycleText.matchAll(/^\|\s*H(\d+)\s*\|/gm)].map((m) => Number(m[1]));
+  const next = String(Math.max(0, ...ids) + 1);
+  const today = new Date().toISOString().slice(5, 10).split('-').reverse().join('.');
+  const rd = `| H${next} | ${today} | ${newHypothesis.trim()} | ${prediction.trim()} | проверяется |`;
+  // вставляем в конец таблицы реестра (после последней строки с H-номером)
+  const lines = cycleText.split('\n');
+  let lastRow = -1;
+  for (let i = 0; i < lines.length; i++) if (/^\|\s*H\d+\s*\|/.test(lines[i])) lastRow = i;
+  if (lastRow < 0) {
+    console.error('не нашёл реестр гипотез (строки «| Hn |») в ' + FILES.cycle);
+    process.exitCode = 4;
+  } else {
+    lines.splice(lastRow + 1, 0, rd);
+    if (dry) console.log(`[dry-run] дописал бы в реестр: ${rd}`);
+    else fs.writeFileSync(FILES.cycle, lines.join('\n'), 'utf8');
+    console.log(`новая гипотеза H${next} добавлена в реестр`);
+  }
+}
+
 if (observation && !hypothesis) {
-  console.error('не удалось выбрать гипотезу для наблюдения: посмотри node scripts/hypotheses.mjs и передай --hypothesis');
-  process.exitCode = 5;
+  // Не валим закрытие итерации: ретро и метрика уже записаны, и терять их из-за гипотезы нельзя.
+  // Нет открытых гипотез — это законное состояние; дырку покажет guard (гипотезы/ротация).
+  console.warn('внимание: гипотезу выбрать не удалось (открытых нет?) — наблюдение НЕ записано');
+  console.warn('  чтобы записать: передай --hypothesis H<N> осознанно или заведи новую:');
+  console.warn('  node scripts/iteration-close.mjs ... --new-hypothesis "гипотеза" --prediction "что предсказываем"');
 }
 if (hypothesis && observation) {
   const block = `\n- Наблюдение по ${hypothesis} (итерация ${iteration}): ${observation.trim()}\n`;

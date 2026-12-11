@@ -11,9 +11,10 @@
  *   node scripts/backend.mjs down     # остановить процесс на :8080
  *   node scripts/backend.mjs wait     # ждать готовности до 120 с
  *   node scripts/backend.mjs doctor   # ПОЧЕМУ не поднимается: порт, БД, .env, лог, причина падения
+ *   node scripts/backend.mjs ensure   # ГАРАНТИРОВАТЬ стенд: поднять, если лежит, и подтвердить готовность
  *
- * doctor появился 12.12.2026 по советам агентов #34–#36: три карточки подряд упирались в
- * «стенд умирает молча, лог пустой» и тратили по 10–15 минут на разбор вслепую.
+ * ensure появился 12.12.2026 по совету #21: агент не должен сам помнить «сначала проверь стенд»;
+ * одна команда возвращает 0 только если API реально отвечает.
  */
 
 import { spawn, execSync } from 'node:child_process';
@@ -194,6 +195,30 @@ function pgAuthCheck(host, port, user, password, database) {
       }
     });
   });
+}
+
+/**
+ * ensure: стенд работает или готов на 100%. Возвращает 0 только при живом API.
+ * Порядок: уже жив → поднять → ждать → если не дождались, прогнать doctor и показать причину.
+ * Смысл: агенту не надо помнить «сначала проверь стенд» и не надо разбирать причину самому.
+ */
+async function ensure() {
+  const pid = portPid();
+  if (pid && (await apiAlive())) {
+    console.log(`стенд уже работает (pid ${pid}) — можно проверять`);
+    return 0;
+  }
+  if (pid && !(await apiAlive())) {
+    console.log(`порт 8080 занят pid ${pid}, но API не отвечает — пробую поднять заново`);
+  }
+  await up();
+  if (await apiAlive()) {
+    console.log('стенд поднят и отвечает — можно проверять');
+    return 0;
+  }
+  console.log('\nстенд НЕ поднялся. Причина:');
+  await doctor();
+  return 1;
 }
 
 async function wait(limitSec = 120) {
@@ -429,4 +454,5 @@ else if (cmd === 'up') await up();
 else if (cmd === 'down') down();
 else if (cmd === 'wait') await wait();
 else if (cmd === 'doctor') process.exitCode = await doctor();
-else console.log('использование: node scripts/backend.mjs status|up|down|wait|doctor');
+else if (cmd === 'ensure') process.exitCode = await ensure();
+else console.log('использование: node scripts/backend.mjs status|up|down|wait|doctor|ensure');
