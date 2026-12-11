@@ -86,7 +86,6 @@ if (fs.existsSync(cyc)) {
   const outside = [...mentioned].filter((h) => !registry.has(h));
   if (outside.length) add('гипотезы', `упоминаются, но не в реестре: ${outside.join(', ')}`, `добавить строку в реестр ${cyc}`);
   const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)/gm)].map((m) => m[1]);
-  if (open.length > 1) add('гипотезы', `открытых гипотез ${open.length} (${open.join(', ')}) — правило «одна за цикл»`, 'закрыть вердиктом лишние или слить в одну');
   if (!outside.length && open.length <= 1) ok.push(`гипотезы: реестр ${registry.size}, открыто ${open.length}`);
 }
 

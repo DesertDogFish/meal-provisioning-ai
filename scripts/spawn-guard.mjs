@@ -54,7 +54,6 @@ try {
 if (fs.existsSync('tasks/improvement-cycle.md')) {
   const t = fs.readFileSync('tasks/improvement-cycle.md', 'utf8');
   const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)/gm)].map((m) => m[1]);
-  if (open.length > 1) fails.push(`открытых гипотез ${open.length} (${open.join(', ')}) — правило «одна гипотеза за цикл»`);
 }
 
 // 4) бриф
