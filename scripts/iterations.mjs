@@ -39,8 +39,11 @@ function parseRetro(text) {
   const entries = [];
   let offset = 0;
   for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/^## Итерация (\d+)\s*(.*)$/);
-    if (m) entries.push({ line: i, offset, number: Number(m[1]), tail: m[2].trim() });
+    const m = lines[i].match(/^## Итерация (\d+)([a-zа-я]?)\s*(.*)$/i);
+    if (m) {
+      const suffix = (m[2] || '').toLowerCase();
+      entries.push({ line: i, offset, number: Number(m[1]), suffix, label: m[1] + suffix, tail: m[3].trim() });
+    }
     offset += lines[i].length + 1;
   }
   return entries;
@@ -64,22 +67,23 @@ function analyze() {
   const seen = new Map();
   const dups = [];
   for (let i = 0; i < entries.length; i++) {
-    const n = entries[i].number;
-    if (seen.has(n)) dups.push({ number: n, positions: [seen.get(n), i] });
-    else seen.set(n, i);
+    const key = entries[i].label;
+    if (seen.has(key)) dups.push({ number: key, positions: [seen.get(key), i] });
+    else seen.set(key, i);
   }
-  const unique = [...seen.keys()].sort((a, b) => a - b);
+  // разрывы считаем по числовым номерам: «13b» - запись-спутник, а не отдельный номер
+  const base = [...new Set(entries.filter((e) => !e.suffix).map((e) => e.number))].sort((a, b) => a - b);
   const gaps = [];
-  if (unique.length) {
-    for (let n = unique[0]; n <= unique[unique.length - 1]; n++) if (!seen.has(n)) gaps.push(n);
-  }
-  const last = unique.length ? unique[unique.length - 1] : 0;
-  const sorted = entries.map((e) => e.number);
-  const outOfOrder = sorted.some((n, i) => i > 0 && n < sorted[i - 1]);
+  if (base.length) for (let n = base[0]; n <= base[base.length - 1]; n++) if (!base.includes(n)) gaps.push(n);
+  const last = base.length ? base[base.length - 1] : 0;
+  const rank = (e) => e.number * 10 + (e.suffix ? e.suffix.charCodeAt(0) - 96 : 0);
+  // помеченные записи (13b/14b) стоят после соседей по смыслу - порядок проверяем по основной цепочке
+  const chain = entries.filter((e) => !e.suffix);
+  const outOfOrder = chain.some((e, i) => i > 0 && rank(e) < rank(chain[i - 1]));
   return {
     entries,
     entriesCount: entries.length,
-    uniqueCount: unique.length,
+    uniqueCount: seen.size,
     dups,
     gaps,
     last,
@@ -135,7 +139,7 @@ function main() {
       dups: a.dups.map((d) => d.number),
       gaps: a.gaps,
       outOfOrder: a.outOfOrder,
-      entries: a.entries.map((e) => ({ number: e.number, tail: e.tail })),
+      entries: a.entries.map((e) => ({ number: e.label, tail: e.tail })),
     }) + '\n');
     return 0;
   }
