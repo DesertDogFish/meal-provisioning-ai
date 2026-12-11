@@ -1,6 +1,6 @@
 # Вход: убрать демо-креды с экрана логина
 
-Status: REVIEW
+Status: DONE
 Owner: lead
 Дата: 2026-12-09
 
