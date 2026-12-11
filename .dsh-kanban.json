@@ -135,16 +135,24 @@
     },
     {
       "id": "k1651",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "Реплей: шаги 5-10 (UI слияния, приём/remap, счётчики, политика ретраев)",
       "note": "Задача: tasks/offline-replay-impl.md (шаги 5-10)\n\nОсталось по плану после 4б: (5) UI для исходов слияния (журнал на экране синхронизации, тексты человеческие); (6) приём/remap scope (remapScope в местах, где локальный id становится серверным); (7) счётчики SyncState на экране (stuckCount/authWaiting/currentItemId/runTotal/runDone/nextRunAt); (8) политика ретраев и backoff (replayBackoff уже есть — расширить на все ветки); (9) смысловые кейсы (исключённые позиции, замены, единицы); (10) аудит офлайн-потока по tasks/offline-flow-audit.md.\n\nКритерий: экран синхронизации показывает решения без модалок; в WebView после перезагрузки ничего не теряется; гейты m-экранов 0/0/0; интерактив offline→online по каждому сценарию.",
       "label": "New Feature",
       "priority": "high",
       "createdAt": "2026-12-10T20:20:11.946Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cmgusu6tt2",
+          "content": "ЗАКРЫТО (коммит 6e87112b): все шаги tasks/offline-replay-impl.md выполнены (1-4б, 5, 6, 7, 8, 9, 10). Шаг 10: двумя профилями браузера на полигоне 37 — A офлайн меняет масло на 800 г, B онлайн удаляет соль; при возврате A ровно 1 PUT, масло 0.8, соли нет, журнал merged «моё 1, с сервера 4», pending 0, очередь пуста, повторный синк 0 PUT, 14/14 проверок. Целевые тесты 54/54, полный 213 файлов/1666, typecheck 0, lint 0 errors, build ок, гейты m-trip-sostav/m-trip-checks 0/0/0, полигон «эталон: ДА».",
+          "source": "agent",
+          "createdAt": "2026-12-11T00:27:40.039Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
-      "completedAt": null,
+      "completedAt": "2026-12-11T00:27:40.039Z",
       "dueDate": null
     },
     {
