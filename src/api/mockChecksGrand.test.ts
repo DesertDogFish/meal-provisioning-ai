@@ -4,8 +4,9 @@
  *
  * Контракт: PUT /trips/{id}/checks-grand {amount} → 204 (mock: null), DELETE → 204 (null),
  * сумма видна в GET похода (`checksGrandTotal`), список `/trips` отдаёт её как факт
- * (`progress.facts = checklistTotal`, `totalCost = сумма`), 0/отрицательная → 400,
- * чужой поход → 404. Персистентность мока между reload — отдельная карточка.
+ * (`progress.facts = checklistTotal`, `totalCost = сумма`), PUT 0 снимает сумму
+ * (как DELETE), отрицательная → 400, чужой поход → 404. Персистентность мока между
+ * reload проверена в mockPersistence.test.ts (PERSIST-01/05) и e2e/mock-persistence.spec.ts.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 
@@ -64,8 +65,13 @@ describe('mock: общая сумма чека (k1679)', () => {
     expect(progress.totalCost).not.toBe(5000);
   });
 
-  it('0 и отрицательная сумма → 400 (снять можно DELETE)', () => {
-    expectStatus('PUT', '/trips/trip1/checks-grand', 400, { amount: 0 });
+  it('PUT 0 снимает сумму (как DELETE), отрицательная → 400', () => {
+    req('PUT', '/trips/trip1/checks-grand', { amount: 5000 });
+
+    expect(req('PUT', '/trips/trip1/checks-grand', { amount: 0 })).toBeNull();
+    const trip = req<{ checksGrandTotal?: number | null }>('GET', '/trips/trip1');
+    expect(trip.checksGrandTotal).toBeNull();
+
     expectStatus('PUT', '/trips/trip1/checks-grand', 400, { amount: -5 });
   });
 

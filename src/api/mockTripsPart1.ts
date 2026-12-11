@@ -472,7 +472,7 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
   // k1679: «общая сумма чека» — паритет с PUT/DELETE /api/v1/trips/{id}/checks-grand.
   // Храним на объекте похода (как бэкенд в trips.checks_grand_total): GET похода
   // отдаёт поле, ui считает moneyTotals/readiness от него. PUT — 204 (null),
-  // DELETE — 204 (null), не-владелец — 404.
+  // DELETE — 204 (null), не-владелец — 404. k1722: PUT 0 снимает сумму (как DELETE).
   if (parts.length === 3 && parts[2] === 'checks-grand' && (method === 'PUT' || method === 'DELETE')) {
     const trip = findOwnTrip(parts[1]);
     if (!trip) {
@@ -483,10 +483,11 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
       return null;
     }
     const amount = Number((body as { amount?: unknown } | null)?.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      throw mockError({ status: 400, title: 'Bad Request', message: 'Bad Request', detail: 'amount must be > 0' });
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw mockError({ status: 400, title: 'Bad Request', message: 'Bad Request', detail: 'amount must be >= 0' });
     }
-    (trip as { checksGrandTotal?: number | null }).checksGrandTotal = amount;
+    // k1722: 0 = снять сумму (паритет с бэкендом), нулевой остаток не храним.
+    (trip as { checksGrandTotal?: number | null }).checksGrandTotal = amount > 0 ? amount : null;
     return null;
   }
 

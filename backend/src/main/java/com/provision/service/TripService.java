@@ -210,7 +210,8 @@ public class TripService {
      * k1679 (10.12.2026): «общая сумма чека» (₽) — сохранённый факт похода.
      * Главнее построчных price-overrides: в расчётах она заменяет сумму по
      * позициям, а сами оверрайды остаются детализацией (не суммируются).
-     * Очистка — {@link #clearChecksGrandTotal} (DELETE, не null-PUT).
+     * Очистка — {@link #clearChecksGrandTotal} (DELETE, не null-PUT); k1722:
+     * {@code 0} в PUT означает то же снятие, что и DELETE.
      */
     @Transactional
     public void setChecksGrandTotal(Long tripId, java.math.BigDecimal amount, Long userId) {
@@ -219,6 +220,13 @@ public class TripService {
         // «взято», который пишет версию похода вне очереди).
         tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
+        // k1722: 0 = снять общую сумму (паритет с DELETE); отрицательное
+        // отклоняет валидация ChecksGrandTotalRequest (@DecimalMin 0).
+        if (amount.signum() == 0) {
+            tripRepository.clearChecksGrandTotal(tripId);
+            log.info("Checks grand total cleared for trip {} (PUT 0)", tripId);
+            return;
+        }
         tripRepository.updateChecksGrandTotal(tripId, amount);
         log.info("Checks grand total set for trip {}: {}", tripId, amount);
     }

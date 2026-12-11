@@ -158,6 +158,6 @@ export function useTripPrintPage() {
 
   return {
     loading, error, trip, menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual,
-    id, navigate, included, anyFact, allFact, anyFactKpi, anyFactDays, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE,
+    id, navigate, included, anyFact, allFact, anyFactKpi, anyFactDays, hasGrandTotal, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE,
   };
 }
