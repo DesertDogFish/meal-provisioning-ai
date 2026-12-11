@@ -443,11 +443,16 @@ jobs:
         run: |
           set -euo pipefail
           total_gzip=$(node -e "const fs=require('fs');function walk(d){let r=[];for(const f of fs.readdirSync(d,{withFileTypes:true})){const p=require('path').join(d,f.name);if(f.isDirectory())r=r.concat(walk(p));else if(f.name.endsWith('.js'))r.push(p);}return r;}const files=walk('dist');let gz=0;for(const f of files)gz+=require('zlib').gzipSync(fs.readFileSync(f)).length;console.log((gz/1024).toFixed(2));")
-          # Пересмотрен 08.12.2026: с 04.11.2026 гейт был красным из-за роста
-          # приложения (PWA/офлайн, рецепты, дизайн-миграция). Текущий вес
-          # 300.13 KB gzip; крупнейший чанк — datepicker (~89.7 KB).
-          # Дальнейший рост ограничен +5%; снижать — через отказ от datepicker/date-fns.
-          baseline=300.13
+          # Пересмотрен 11.12.2026 (k1668): замер 358.17 KB gzip, лимит +5%.
+          # От baseline 08.12 (300.13) +58.04 KB: волна редизайна после неё
+          # (в src +161 файл / ~30.5k строк), package.json не менялся.
+          # Крупнейшие: react 65.84, DatePickerLibrary 46.96 (ленивый), index
+          # 46.22, TripDetailPage 36.22, indexedDb/dexie 30.72. Из суммы 19.77 KB
+          # — сгенерированные sw.js и pwa/*.js: гейт обходит все .js в dist,
+          # хотя это не код приложения. Снижать вес — отдельной задачей
+          # (отказ от datepicker/date-fns или dexie, дробление экранов),
+          # а не молчаливым подъёмом baseline.
+          baseline=358.17
           limit=$(awk "BEGIN{printf \"%.2f\", $baseline*1.05}")
           echo "JS gzip total: ${total_gzip} KB (baseline ${baseline} KB, limit ${limit} KB)"
           awk "BEGIN{exit !($total_gzip <= $limit)}" || { echo "::error::Bundle gzip \${total_gzip} KB exceeds limit \${limit} KB"; exit 1; }

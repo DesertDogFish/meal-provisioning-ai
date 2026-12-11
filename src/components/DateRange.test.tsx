@@ -1,215 +1,88 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
-type DatePickerProps = {
-  value: string | null;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  minDate?: Date;
-  maxDate?: Date;
-  disabled?: boolean;
-  error?: boolean;
-  id?: string;
-};
+import { DateRange } from './DateRange';
 
-const DatePicker = ({ onChange, value, minDate, maxDate, disabled, testId = 'date-picker-input' }: DatePickerProps & { testId?: string }) => {
-  return (
-    <input
-      type='date'
-      value={value || ''}
-      onChange={(e) => onChange(e.target.value)}
-      min={minDate?.toISOString().split('T')[0]}
-      max={maxDate?.toISOString().split('T')[0]}
-      disabled={disabled}
-      data-testid={testId}
-    />
-  );
-};
-
-function TestWrapper({
-  initialS = '',
-  initialE = '',
-  onStartDateChange,
-  onEndDateChange
-}: {
-  initialS?: string;
-  initialE?: string;
-  onStartDateChange?: (v: string) => void;
-  onEndDateChange?: (v: string) => void;
-}) {
-  const [s, setS] = useState(initialS);
-  const [e, setE] = useState(initialE);
-  
-  const handleStartDateChange = (v: string) => {
-    setS(v);
-    onStartDateChange?.(v);
-    // Если endDate меньше startDate — обновляем endDate
-    if (e && v > e) {
-      setE(v);
-      onEndDateChange?.(v);
-    }
+function setup(overrides: Partial<Parameters<typeof DateRange>[0]> = {}) {
+  const onStartDateChange = vi.fn();
+  const onEndDateChange = vi.fn();
+  const props = {
+    startDate: '',
+    endDate: '',
+    onStartDateChange,
+    onEndDateChange,
+    ...overrides,
   };
-  
-  const handleEndDateChange = (v: string) => {
-    setE(v);
-    onEndDateChange?.(v);
-  };
-  
-  return (
-    <div>
-      <div>
-        <label>Дата начала</label>
-        <DatePicker
-          value={s}
-          onChange={handleStartDateChange}
-          maxDate={e ? new Date(e) : undefined}
-          testId='start-date-picker'
-        />
-      </div>
-      <div>
-        <label>Дата окончания</label>
-        <DatePicker
-          value={e}
-          onChange={handleEndDateChange}
-          minDate={s ? new Date(s) : undefined}
-          disabled={!s}
-          testId='end-date-picker'
-        />
-      </div>
-    </div>
-  );
+  const view = render(<DateRange {...props} />);
+  return { ...view, onStartDateChange, onEndDateChange, props };
 }
 
-describe('DateRange Component (CR-3)', () => {
-  it('renders two date inputs', () => {
-    render(<TestWrapper />);
-    
-    const startInput = screen.getByTestId('start-date-picker');
-    const endInput = screen.getByTestId('end-date-picker');
-    
-    expect(startInput).toBeInTheDocument();
-    expect(endInput).toBeInTheDocument();
+const startInput = () => screen.getByLabelText('Дата начала');
+const endInput = () => screen.getByLabelText('Дата окончания');
+
+describe('DateRange (CR-3) — реальный компонент', () => {
+  it('рендерит два поля; второе заблокировано и объяснено без даты начала', () => {
+    setup();
+    expect(startInput()).toBeInTheDocument();
+    expect(endInput()).toBeDisabled();
+    expect(screen.getByTestId('end-date-hint')).toHaveTextContent('Сначала укажите дату начала');
   });
 
-  it('second picker is disabled until first is selected', () => {
-    render(<TestWrapper />);
-    
-    const endInput = screen.getByTestId('end-date-picker');
-    expect(endInput).toBeDisabled();
+  it('на маунте с началом и пустым концом подставляет конец = начало', () => {
+    const { onEndDateChange } = setup({ startDate: '2026-05-12' });
+    expect(onEndDateChange).toHaveBeenCalledWith('2026-05-12');
   });
 
-  it('second picker becomes enabled after first date is selected', async () => {
-    const onStartDateChange = vi.fn();
-    const onEndDateChange = vi.fn();
-    
-    render(
-      <TestWrapper
-        onStartDateChange={onStartDateChange}
-        onEndDateChange={onEndDateChange}
-      />
-    );
-    
-    const startInput = screen.getByTestId('start-date-picker');
-    const endInput = screen.getByTestId('end-date-picker');
-    
-    fireEvent.change(startInput, { target: { value: '2026-05-12' } });
-    
-    await waitFor(() => {
-      expect(onStartDateChange).toHaveBeenCalledWith('2026-05-12');
-    });
-    expect(endInput).not.toBeDisabled();
+  it('на маунте с обоими датами ничего не подставляет', () => {
+    const { onEndDateChange } = setup({ startDate: '2026-05-12', endDate: '2026-05-15' });
+    expect(onEndDateChange).not.toHaveBeenCalled();
   });
 
-  it('min of second picker equals first picker value', async () => {
-    render(
-      <TestWrapper
-        onStartDateChange={() => {}}
-        onEndDateChange={() => {}}
-      />
-    );
-    
-    const startInput = screen.getByTestId('start-date-picker');
-    fireEvent.change(startInput, { target: { value: '2026-05-12' } });
-    
-    await waitFor(() => {});
-    
-    const endInput = screen.getByTestId('end-date-picker');
-    expect(endInput).toHaveAttribute('min', '2026-05-12');
+  it('второе поле получает min = началу и разблокируется', () => {
+    setup({ startDate: '2026-05-12' });
+    expect(endInput()).not.toBeDisabled();
+    expect(endInput()).toHaveAttribute('min', '2026-05-12');
+    expect(screen.getByTestId('end-date-hint')).toHaveStyle({ visibility: 'hidden' });
   });
 
-  it('auto-adjusts end date if start date moves past it', () => {
-    const onStartDateChange = vi.fn();
-    const onEndDateChange = vi.fn();
-    
-    render(
-      <TestWrapper
-        initialS='2026-05-15'
-        initialE='2026-05-18'
-        onStartDateChange={onStartDateChange}
-        onEndDateChange={onEndDateChange}
-      />
-    );
-    
-    const startInput = screen.getByTestId('start-date-picker');
-    
-    fireEvent.change(startInput, { target: { value: '2026-05-20' } });
-    expect(onEndDateChange).toHaveBeenCalled();
-  });
-
-  it('calls onStartDateChange when first date changes', () => {
-    const onStartDateChange = vi.fn();
-    const onEndDateChange = vi.fn();
-    
-    render(
-      <TestWrapper
-        onStartDateChange={onStartDateChange}
-        onEndDateChange={onEndDateChange}
-      />
-    );
-    
-    const startInput = screen.getByTestId('start-date-picker');
-    
-    fireEvent.change(startInput, { target: { value: '2026-05-12' } });
-    
-    expect(onStartDateChange).toHaveBeenCalledWith('2026-05-12');
-  });
-
-  it('calls onEndDateChange when second date changes', () => {
-    const onStartDateChange = vi.fn();
-    const onEndDateChange = vi.fn();
-    
-    render(
-      <TestWrapper
-        onStartDateChange={onStartDateChange}
-        onEndDateChange={onEndDateChange}
-      />
-    );
-    
-    const startInput = screen.getByTestId('start-date-picker');
-    fireEvent.change(startInput, { target: { value: '2026-05-12' } });
-    
-    const endInput = screen.getByTestId('end-date-picker');
-    fireEvent.change(endInput, { target: { value: '2026-05-15' } });
-    
+  it('начало позже конца → конец подтягивается к началу', () => {
+    const { onStartDateChange, onEndDateChange } = setup({ startDate: '2026-05-10', endDate: '2026-05-12' });
+    fireEvent.change(startInput(), { target: { value: '15.05.2026' } });
+    expect(onStartDateChange).toHaveBeenCalledWith('2026-05-15');
     expect(onEndDateChange).toHaveBeenCalledWith('2026-05-15');
   });
 
-  it('respects custom labels', () => {
-    render(
-      <div>
-        <div>
-          <label>Дата начала</label>
-          <DatePicker value='2026-05-12' onChange={() => {}} />
-        </div>
-        <div>
-          <label>Дата окончания</label>
-          <DatePicker value='2026-05-15' onChange={() => {}} />
-        </div>
-      </div>
-    );
-    
-    expect(screen.getByText('Дата начала')).toBeInTheDocument();
-    expect(screen.getByText('Дата окончания')).toBeInTheDocument();
+  it('начало раньше конца → конец не трогаем', () => {
+    const { onStartDateChange, onEndDateChange } = setup({ startDate: '2026-05-10', endDate: '2026-05-20' });
+    fireEvent.change(startInput(), { target: { value: '12.05.2026' } });
+    expect(onStartDateChange).toHaveBeenCalledWith('2026-05-12');
+    expect(onEndDateChange).not.toHaveBeenCalled();
+  });
+
+  it('пустой конец при непустом начале → конец = начало', () => {
+    const { onStartDateChange, onEndDateChange } = setup({ startDate: '2026-05-10' });
+    onEndDateChange.mockClear();
+    fireEvent.change(startInput(), { target: { value: '12.05.2026' } });
+    expect(onStartDateChange).toHaveBeenCalledWith('2026-05-12');
+    expect(onEndDateChange).toHaveBeenCalledWith('2026-05-12');
+  });
+
+  it('очистка начала не трогает существующий конец', () => {
+    const { onStartDateChange, onEndDateChange } = setup({ startDate: '2026-05-10', endDate: '2026-05-20' });
+    fireEvent.change(startInput(), { target: { value: '' } });
+    expect(onStartDateChange).toHaveBeenCalledWith('');
+    expect(onEndDateChange).not.toHaveBeenCalled();
+  });
+
+  it('изменение конца отдаётся наверх', () => {
+    const { onEndDateChange } = setup({ startDate: '2026-05-10' });
+    fireEvent.change(endInput(), { target: { value: '20.05.2026' } });
+    expect(onEndDateChange).toHaveBeenCalledWith('2026-05-20');
+  });
+
+  it('кастомные подписи и плейсхолдеры', () => {
+    setup({ startLabel: 'С', endLabel: 'По', startPlaceholder: 'нач', endPlaceholder: 'кон' });
+    expect(screen.getByLabelText('С')).toHaveAttribute('placeholder', 'нач');
+    expect(screen.getByLabelText('По')).toHaveAttribute('placeholder', 'кон');
   });
 });

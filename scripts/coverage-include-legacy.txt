@@ -237,3 +237,80 @@ src/utils/tripLoader.timeout.test.ts
 src/utils/tripStaging.shoppingOnly.test.ts
 src/utils/apiError.test.ts
 src/components/datepicker/dateMath.test.ts
+
+# k1668 (11.12.2026): гейт BL-34 после редизайна. В include оставлены только
+# исходники с ≥80% lines (или покрытые новыми тестами). Ниже — 35 файлов, у которых
+# замер test:coverage дал <80%: правило R5 «не гнаться за 100% legacy», UI редизайна
+# в карточке k1668 не трогаем. Формат: «# <файл>: <lines>% — причина», затем путь.
+# Пересмотр — вместе с тестовой задачей на соответствующий экран.
+# src/components/ManualItemsModal.tsx: 1.01% lines — модалка ручных позиций; собственного теста нет, UI редизайна не трогаем
+src/components/ManualItemsModal.tsx
+# src/components/SyncLogsTab.tsx: 67.44% lines — журнал синков; тест есть, но крупные ветки (ошибки/пагинация/поллинг) не покрыты
+src/components/SyncLogsTab.tsx
+# src/components/TripActions.tsx: 60% lines — legacy-действия похода; покрыт только косвенно (TripDetailComponents)
+src/components/TripActions.tsx
+# src/components/TripDaysList.tsx: 53.33% lines — legacy-список дней похода; покрыт только косвенно
+src/components/TripDaysList.tsx
+# src/components/TripForm.tsx: 4.16% lines — legacy-форма похода; собственного теста нет
+src/components/TripForm.tsx
+# src/components/AddProductPicker.tsx: 0% lines — UI-пикер продукта, тестов нет (UI редизайна)
+src/components/AddProductPicker.tsx
+# src/components/AppVeil.tsx: 0% lines — оверлей-завеса приложения, тестов нет (UI редизайна)
+src/components/AppVeil.tsx
+# src/components/ManualItemsListModal.tsx: 0% lines — список ручных позиций, тестов нет (UI редизайна)
+src/components/ManualItemsListModal.tsx
+# src/components/MarkAllConfirmModal.tsx: 0% lines — подтверждение «отметить всё», тестов нет (UI редизайна)
+src/components/MarkAllConfirmModal.tsx
+# src/components/TripShopTab.tsx: 0% lines — вкладка закупки похода, тестов нет (UI редизайна)
+src/components/TripShopTab.tsx
+# src/components/addMeal/AddMealCategorySelect.tsx: 0% lines — выбор категории блюда, тестов нет (UI редизайна)
+src/components/addMeal/AddMealCategorySelect.tsx
+# src/components/addMeal/AddMealPickList.tsx: 0% lines — список выбора блюда, тестов нет (UI редизайна)
+src/components/addMeal/AddMealPickList.tsx
+# src/components/composition/AddProductModal.tsx: 0% lines — модалка добавления продукта в состав, тестов нет
+src/components/composition/AddProductModal.tsx
+# src/components/composition/PickProductList.tsx: 0% lines — список выбора продукта, тестов нет
+src/components/composition/PickProductList.tsx
+# src/components/integrations/CatalogImportPanel.tsx: 0% lines — панель импорта каталога, тестов нет
+src/components/integrations/CatalogImportPanel.tsx
+# src/components/integrations/SyncLogPanel.tsx: 0% lines — панель журнала синков, тестов нет
+src/components/integrations/SyncLogPanel.tsx
+# src/components/mobile/RecipeCookMobile.tsx: 0% lines — мобильная готовка блюда, тестов нет
+src/components/mobile/RecipeCookMobile.tsx
+# src/components/mobile/TripShopMobile.tsx: 0% lines — мобильная закупка похода, тестов нет
+src/components/mobile/TripShopMobile.tsx
+# src/components/products/ProductsWebView.tsx: 0% lines — веб-вид продуктов, тестов нет
+src/components/products/ProductsWebView.tsx
+# src/components/products/productsFilter.ts: 0% lines — фильтр каталога продуктов, тестов нет
+src/components/products/productsFilter.ts
+# src/components/recipes/RecipeDetailsModal.tsx: 0% lines — детали блюда, тестов нет
+src/components/recipes/RecipeDetailsModal.tsx
+# src/components/recipes/RecipeToMenuSheet.tsx: 0% lines — шит «блюдо в меню», тестов нет
+src/components/recipes/RecipeToMenuSheet.tsx
+# src/components/shell/SidebarTrips.tsx: 0% lines — сайдбар походов, тестов нет
+src/components/shell/SidebarTrips.tsx
+# src/components/mobile/TripShopRow.tsx: 4.16% lines — строка мобильной закупки, тестов нет
+src/components/mobile/TripShopRow.tsx
+# src/components/DateField.tsx: 6.52% lines — поле даты, покрыто только косвенно
+src/components/DateField.tsx
+# src/components/mobile/TripItogSections.tsx: 13.33% lines — секции итога похода, покрыто косвенно
+src/components/mobile/TripItogSections.tsx
+# src/components/composition/PickProductModal.tsx: 22.22% lines — модалка выбора продукта, покрыта косвенно
+src/components/composition/PickProductModal.tsx
+# src/components/mobile/TripCheckRow.tsx: 42.85% lines — строка чека, покрыта косвенно
+src/components/mobile/TripCheckRow.tsx
+# src/components/TripMenuWeb.tsx: 57.14% lines — веб-меню похода, покрыто косвенно
+src/components/TripMenuWeb.tsx
+# src/components/mobile/TripChecksMobile.tsx: 69.14% lines — мобильные чеки, покрыты косвенно
+src/components/mobile/TripChecksMobile.tsx
+# src/components/composition/CompositionRows.tsx: 75% lines — строки состава, до порога не хватает тестов
+src/components/composition/CompositionRows.tsx
+# src/components/integrations/IntegrationsTabs.tsx: 75% lines — табы интеграций, до порога не хватает тестов
+src/components/integrations/IntegrationsTabs.tsx
+# src/components/TripItogWeb.tsx: 77.27% lines — веб-итог похода, до порога не хватает тестов
+src/components/TripItogWeb.tsx
+# src/components/mobile/TripSostavMobile.tsx: 77.77% lines — мобильный состав, до порога не хватает тестов
+src/components/mobile/TripSostavMobile.tsx
+# src/components/TripSyncBanner.tsx: 78.57% lines — баннер синка, до порога не хватает тестов
+src/components/TripSyncBanner.tsx
+

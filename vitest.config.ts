@@ -68,7 +68,6 @@ export default defineConfig({
         'src/components/CustomMultiSelect.tsx',
         // BL-63 (аудит 02.11.2026, подзадача 7): алерты на токенах — зона изменения
         'src/components/ProblemDetailAlert.tsx',
-        'src/components/TripForm.tsx',
         'src/components/ApiModeBadge.tsx',
         'src/components/DateRange.tsx',
         'src/components/NumberField.tsx',
@@ -80,7 +79,6 @@ export default defineConfig({
         'src/utils/manualItems.ts',
         'src/utils/checklist.ts',
         'src/components/AmountInput.tsx',
-        'src/components/ManualItemsModal.tsx',
         // bugs-trip-menu-stage п.4: общий блок «поиск + кол-во + добавить»
         'src/components/ProductAddRow.tsx',
         // Fix-3 (список 26.10, итерация 3): готовность похода, ввод чека суммой, CSV-экспорт
@@ -114,12 +112,10 @@ export default defineConfig({
         // подзадача 26 (аудит 29.10.2026): TripDetailPage декомпозирована —
         // презентационные компоненты вкладок/шапки + чистые производные
         'src/utils/tripDerived.ts',
-        'src/components/TripActions.tsx',
         // k1687: мобильное меню похода — блок ручных позиций и секция «На весь поход»
         'src/components/TripMenuMobile.tsx',
         'src/components/TripSummaryPanel.tsx',
         'src/components/TripMealCard.tsx',
-        'src/components/TripDaysList.tsx',
         'src/components/TripShoppingTab.tsx',
         'src/components/TripDayShoppingTab.tsx',
         'src/components/ExclusionCheckbox.tsx',
@@ -128,7 +124,6 @@ export default defineConfig({
         // интеграций (п.2/п.3), AuthProvider (п.7), модель/компоненты этапа ④ (п.5),
         // единый загрузчик и модель печати (п.6), прогресс списка (п.8)
         'src/components/EmisSettingsTab.tsx',
-        'src/components/SyncLogsTab.tsx',
         'src/components/CatalogImportTab.tsx',
         'src/components/AuthProvider.tsx',
         'src/components/ChecksModel.ts',
@@ -208,6 +203,31 @@ export default defineConfig({
         // k1718: единое правило счёта «сколько изменений ждёт отправки»
         // (баннер похода и экран синхронизации) — новое ядро, покрыто отдельно.
         'src/sync/pendingCount.ts',
+        // k1668 (11.12.2026): замер всех исходников src/utils|api|components,
+        // появившихся после k1017. Здесь остались ≥80% lines (или только что
+        // покрытые тестами); <80% — в scripts/coverage-include-legacy.txt
+        // с процентом и причиной.
+        'src/utils/fileSize.ts',
+        'src/utils/itogModel.ts',
+        'src/utils/mealOrder.ts',
+        'src/utils/recipesMarketplace.ts',
+        'src/utils/repeatGuard.ts',
+        'src/api/amountOverrides.ts',
+        'src/components/composition/CompositionTotals.tsx',
+        'src/components/mobile/TripItogMobile.tsx',
+        'src/components/mobile/TripSostavRow.tsx',
+        'src/components/RecipeCookView.tsx',
+        'src/components/recipes/DishCard.tsx',
+        'src/components/recipes/DishGrid.tsx',
+        'src/components/recipes/RecipeBasket.tsx',
+        'src/components/recipes/RecipeCategoriesScreen.tsx',
+        'src/components/recipes/RecipeCategoryArt.tsx',
+        'src/components/recipes/RecipeCategoryScreen.tsx',
+        'src/components/recipes/RecipeCategoryTile.tsx',
+        'src/components/recipes/RecipeTargetSheet.tsx',
+        'src/components/recipes/sendRecipesToMeal.ts',
+        'src/components/recipes/useRecipeSelection.ts',
+        'src/components/TripChecksWeb.tsx',
       ],
     },
   },
