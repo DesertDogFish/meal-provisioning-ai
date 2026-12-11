@@ -129,10 +129,17 @@ if (fs.existsSync(rawFile)) {
     // сложность - вторая ось оценки: по ней калибруется коэффициент «минут на единицу»
     const noComplexity = active.filter(([a, r]) => !(r.complexity || estimates.get(a)?.complexity)).map(([a]) => a);
     if (noComplexity.length) add('агенты', `активные запуски без оценки сложности: ${noComplexity.join(', ')}`, 'node scripts/agent-timer.mjs estimate --agent <имя> --min <минуты> --complexity <1-5>');
-    // простой: работа в очереди есть, а воркеры не запущены - оркестратор не выдал работу
+    // простой: работа в очереди есть, а воркеры не запущены - оркестратор не выдал работу.
+    // Допустимо только с обоснованием в последнем ретро: работа помешала бы или подходящей нет.
     const todoCount = board.cards.filter((c) => c.columnId === 'c1').length;
-    if (todoCount > 0 && active.length < 2) {
-      add('простой', `в Todo ${todoCount} карточек, а запущено агентов ${active.length} (< 2)`, 'выдай работу: agent-timer start с моделью и брифом, spawn-guard, затем subagent (кодеры cheapest-pin + sub, ревьюер sub)');
+    let justified = false;
+    if (fs.existsSync('tasks/retro-log.md')) {
+      const retroText = fs.readFileSync('tasks/retro-log.md', 'utf8');
+      const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
+      justified = /простой обоснован/i.test(lastEntry);
+    }
+    if (todoCount > 0 && active.length < 2 && !justified) {
+      add('простой', `в Todo ${todoCount} карточек, а запущено агентов ${active.length} (< 2)`, 'выдай работу (agent-timer start с моделью и брифом, spawn-guard, subagent) или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
     }
     // карточка в работе должна иметь открытый замер, иначе её метрики не попадут в журнал
     const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);
