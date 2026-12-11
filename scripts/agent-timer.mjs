@@ -76,7 +76,20 @@ function firstEditAfter(sinceIso) {
 }
 
 if (cmd === 'start') {
-  const rec = { kind: 'start', ts: now().toISOString(), card: get('card'), role: get('role') || 'coder', agent: get('agent') || '', note: get('note') || '' };
+  // Модель и бриф обязательны: без них метрика не отвечает на вопрос «кто и с какими инструкциями работал».
+  const brief = get('brief');
+  let briefLines = 0;
+  let briefBytes = 0;
+  if (brief && fs.existsSync(brief)) {
+    const text = fs.readFileSync(brief, 'utf8');
+    briefLines = text.split('\n').length;
+    briefBytes = Buffer.byteLength(text, 'utf8');
+  }
+  const rec = {
+    kind: 'start', ts: now().toISOString(), card: get('card'), role: get('role') || 'coder',
+    agent: get('agent') || '', model: get('model') || '', brief: brief || '',
+    brief_lines: briefLines, brief_bytes: briefBytes, note: get('note') || '',
+  };
   if (!rec.card) {
     console.error('нужно --card');
     process.exit(2);
@@ -117,6 +130,8 @@ if (cmd === 'start') {
     work_min: first ? minutes(new Date(first), end) : null,
     total_min: minutes(new Date(started.ts), end),
     stage_min: Object.fromEntries(stages.map((s) => [s.name, Math.round(((s.sec || 0) / 60) * 10) / 10])),
+    model: started.model || '',
+    brief: started.brief || '',
     outcome: get('outcome') || '',
   };
   append(rec);
@@ -166,6 +181,12 @@ if (cmd === 'start') {
   for (const r of shown) (byRole[r.role] ||= []).push(r);
   for (const [role, list] of Object.entries(byRole)) {
     console.log(`  ${role}: n=${list.length} · разгон ${med(list.map((r) => r.start_lag_min))} · всего ${med(list.map((r) => r.total_min))}`);
+  }
+  console.log('\nпо моделям:');
+  const byModel = {};
+  for (const r of shown) (byModel[r.model || 'не указана'] ||= []).push(r);
+  for (const [model, list] of Object.entries(byModel)) {
+    console.log(`  ${model}: n=${list.length} · всего ${med(list.map((r) => r.total_min))} мин`);
   }
 } else {
   console.log('использование: start | stage | finish | report');

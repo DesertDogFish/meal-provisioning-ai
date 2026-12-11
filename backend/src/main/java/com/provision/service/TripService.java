@@ -13,13 +13,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class TripService {
+
+    /** k1691 (ADR 19): верхняя граница пачки {@code meals:batch} — сколько блюд за один запрос. */
+    public static final int MAX_MEALS_PER_BATCH = 20;
 
     private final TripRepository tripRepository;
     private final TripDayRepository tripDayRepository;
@@ -261,8 +267,54 @@ public class TripService {
         return toDayResponse(day);
     }
 
+    /**
+     * Одиночное добавление блюда (прежний контракт {@code POST .../meals}).
+     *
+     * <p>k1691: не отдельная ветка логики — это пачка из одного id. Проверки владельца,
+     * дня, trip-scope рецепта, V20-снепшот и сброс утверждений живут в
+     * {@link #addMealsBatch} в одном месте (ADR 19).</p>
+     */
     @Transactional
     public TripMealResponse addMeal(Long tripId, Long dayId, TripMealRequest request, Long userId) {
+        List<TripMealResponse> added = addMealsBatch(tripId, dayId,
+                new TripMealsBatchRequest(request.mealType(), List.of(request.recipeId()),
+                        request.peopleOverride()),
+                userId);
+        return added.get(0);
+    }
+
+    /**
+     * k1691 (11.12.2026): пакетная засылка блюд в приём — всё или ничего (ADR 19).
+     *
+     * <p>Один {@code @Transactional} на всю пачку: любая ошибка (нет похода — включая
+     * чужой, нет дня, рецепт не найден, рецепт чужого trip-scope, дубли в пачке)
+     * бросается ДО создания блюд, поэтому пачка откатывается целиком и частичного
+     * успеха не бывает. {@code sortOrder} идёт последовательно от текущего максимума
+     * дня — иначе все блюда пачки встали бы в одну позицию. Сами блюда попадают
+     * в коллекцию дня (cascade), а не сохраняются в обход неё.</p>
+     *
+     * <p>Без собственного {@code @Transactional}: аннотация внешнего {@link #addMeal}
+     * уже держит транзакцию, а двойная зона здесь дала бы две границы отката.</p>
+     *
+     * @return DTO созданных блюд в порядке {@code recipeIds}
+     */
+    public List<TripMealResponse> addMealsBatch(Long tripId, Long dayId, TripMealsBatchRequest request, Long userId) {
+        List<Long> requested = request.recipeIds();
+        if (requested == null || requested.isEmpty()) {
+            throw new IllegalArgumentException("recipeIds must not be empty");
+        }
+        if (requested.size() > MAX_MEALS_PER_BATCH) {
+            throw new IllegalArgumentException(
+                    "cannot add more than " + MAX_MEALS_PER_BATCH + " meals at once");
+        }
+        Set<Long> seen = new HashSet<>();
+        for (Long recipeId : requested) {
+            if (recipeId == null || !seen.add(recipeId)) {
+                throw new IllegalArgumentException("Duplicate recipe in batch: " + recipeId);
+            }
+        }
+
+        // Владение — findByIdWithDaysAndMeals с фильтром по userId: чужой поход = 404 (IDOR).
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
 
@@ -271,33 +323,50 @@ public class TripService {
                 .findFirst()
                 .orElseThrow(() -> new NotFoundException("Day not found"));
 
-        Recipe recipe = recipeRepository.findById(request.recipeId())
-                .orElseThrow(() -> new NotFoundException("Recipe not found"));
-
-        // Trip-scoped рецепт ЧУЖОГО похода для этого похода не существует (привязка V20).
-        if (recipe.getTripId() != null && !recipe.getTripId().equals(tripId)) {
-            throw new NotFoundException("Recipe not found");
+        // Все рецепты проверяются до первой записи: ошибка в любом id откатывает всю пачку.
+        List<Recipe> recipes = new ArrayList<>(requested.size());
+        for (Long recipeId : requested) {
+            Recipe recipe = recipeRepository.findById(recipeId)
+                    .orElseThrow(() -> new NotFoundException("Recipe not found"));
+            // Trip-scoped рецепт ЧУЖОГО похода для этого похода не существует (привязка V20).
+            if (recipe.getTripId() != null && !recipe.getTripId().equals(tripId)) {
+                throw new NotFoundException("Recipe not found");
+            }
+            recipes.add(recipe);
         }
 
-        // V20: поход работает со снепшотом блюда, а не с глобальным справочником —
-        // правки/удаления каталога и цен больше не затрагивают спланированный поход.
-        recipe = snapshotService.snapshotRecipeForTrip(trip, recipe);
+        int nextSortOrder = day.getMeals().stream()
+                .map(TripMeal::getSortOrder)
+                .filter(Objects::nonNull)
+                .max(Integer::compare)
+                .map(max -> max + 1)
+                .orElse(0);
 
-        TripMeal meal = TripMeal.builder()
-                .tripDay(day)
-                .mealType(request.mealType())
-                .recipe(recipe)
-                .peopleOverride(request.peopleOverride())
-                .sortOrder(request.sortOrder())
-                .build();
+        List<TripMealResponse> added = new ArrayList<>(recipes.size());
+        for (Recipe recipe : recipes) {
+            // V20: поход работает со снепшотом блюда, а не с глобальным справочником —
+            // правки/удаления каталога и цен больше не затрагивают спланированный поход.
+            Recipe scoped = snapshotService.snapshotRecipeForTrip(trip, recipe);
+            TripMeal meal = TripMeal.builder()
+                    .tripDay(day)
+                    .mealType(request.mealType())
+                    .recipe(scoped)
+                    .peopleOverride(request.peopleOverride())
+                    .sortOrder(nextSortOrder++)
+                    .build();
+            day.getMeals().add(meal);
+            added.add(toMealResponse(meal));
+        }
+        tripDayRepository.save(day);
 
-        meal = tripMealRepository.save(meal);
-        // B2: любая мутация состава меню снимает утверждение меню.
+        // B2: любая мутация состава меню снимает утверждение меню; k1681 — и закупку
+        // (она зависит от состава меню).
         trip.setMenuApprovedAt(null);
-        trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
+        trip.setShoppingApprovedAt(null);
         tripRepository.save(trip);
-        log.info("Added meal to trip: {}", trip.getName());
-        return toMealResponse(meal);
+        log.info("Added {} meal(s) to trip {} day {} for user {}: {}",
+                added.size(), trip.getName(), dayId, userId, requested);
+        return added;
     }
 
     @Transactional

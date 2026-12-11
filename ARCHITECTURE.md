@@ -729,6 +729,12 @@ GET/POST /api/v1/trips/{id}/shopping-exclusions, DELETE .../{ingredientId}
                                           ingredientIds принимается); дневное исключение
                                           уменьшает количество дня и агрегат, но не вычёркивает
                                           позицию в другие дни
+POST /api/v1/trips/{id}/days/{dayId}/meals   одно блюдо в приём (201 TripMealResponse)
+POST /api/v1/trips/{id}/days/{dayId}/meals:batch
+                                          k1691: пачка блюд — {mealType, recipeIds[1..20],
+                                          peopleOverride?}; 201 List<TripMealResponse>
+                                          в порядке recipeIds; один @Transactional, всё
+                                          или ничего; sortOrder от максимума дня (ADR 19)
 POST /api/v1/trips/{id}/menu-approval       toggle утверждения меню ① (owner-only;
                                           200 + полный TripResponse; 404 чужой поход)
 GET/POST/DELETE /api/v1/trips/{id}/substitutions[/{id}]   замены from→to (ratio)
@@ -1161,6 +1167,21 @@ frontend (nginx: SPA + прокси `/api`). Прод-сценарий: `SPRING_
     долг в `eslint-suppressions.json` (чистится `--prune-suppressions`, только уменьшается);
     `eslint-plugin-boundaries` по путям — отдельный шаг после стабилизации структуры фронта.
     Оба гейта в CI блокирующие (`ci.yml`: `npm run lint`, `mvn test`).
+19. **Пакетная засылка блюд в приём — `meals:batch`, всё или ничего (11.12.2026).**
+    `POST /api/v1/trips/{t}/days/{d}/meals:batch`, тело `TripMealsBatchRequest`
+    (`mealType`, `recipeIds` 1..20, `peopleOverride?`), ответ — `201 List<TripMealResponse>`
+    в порядке `recipeIds`. Атомарность — один `@Transactional` на всю пачку: нет похода
+    (чужой = 404), нет дня, рецепт не найден, рецепт чужого trip-scope, дубли внутри пачки
+    (400) — откат целиком, частичного успеха не бывает (его проще объяснить и тестировать).
+    Все рецепты и id-проверки выполняются ДО первой записи; блюда пишутся в коллекцию дня
+    (cascade), а не в обход неё. `sortOrder` — последовательно от текущего максимума дня
+    (пустой день → 0), иначе вся пачка встала бы в одну позицию. `sortOrder` из
+    одиночного `TripMealRequest` при добавлении перестал применяться: `addMeal()` —
+    это batch из одного id (двух веток проверок нет), порядок всегда вычисляет день.
+    Утверждения снимаются как у любой мутации меню (`menuApprovedAt` + `shoppingApprovedAt`,
+    k1681). Идемпотентность — существующий `IdempotencyFilter`: один стабильный
+    `Idempotency-Key` на пачку, повтор отдаёт сохранённый 201 и дублей не создаёт.
+    Схема БД не менялась. Тест — `TripServiceBatchTest`.
 
 ## Известные ограничения
 

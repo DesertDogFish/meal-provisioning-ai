@@ -152,6 +152,24 @@ public class TripController {
         return tripService.addMeal(tripId, dayId, request, user.getId());
     }
 
+    /**
+     * k1691 (ADR 19): пакетная засылка блюд в приём — один транзакционный запрос
+     * вместо N одиночных POST. Тело {@link TripMealsBatchRequest} (1..20 id),
+     * ответ — 201 и список созданных блюд в порядке {@code recipeIds}; любая
+     * ошибка откатывает пачку целиком. Идемпотентность — общий
+     * {@code Idempotency-Key} на пачку ({@code IdempotencyFilter}).
+     */
+    @PostMapping("/{tripId}/days/{dayId}/meals:batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<TripMealResponse> addMealsBatch(
+            @PathVariable Long tripId,
+            @PathVariable Long dayId,
+            @Valid @RequestBody TripMealsBatchRequest request,
+            @AuthenticationPrincipal User user
+    ) {
+        return tripService.addMealsBatch(tripId, dayId, request, user.getId());
+    }
+
     @PutMapping("/{tripId}/days/{dayId}/meals/{mealId}")
     public TripMealResponse updateMeal(
             @PathVariable Long tripId,
