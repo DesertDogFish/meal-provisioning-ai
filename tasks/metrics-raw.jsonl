@@ -192,3 +192,6 @@
 {"kind":"finish","ts":"2026-12-11T03:58:40.149Z","card":"k1718","role":"coder","agent":"coder-banner-count","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом (отчёт принят)"}
 {"kind":"start","ts":"2026-12-11T03:59:08.201Z","card":"k1720","role":"coder","agent":"coder-banner-count","note":"H19: тот же агент, баг закупки"}
 {"kind":"finish","ts":"2026-12-11T04:22:41.470Z","card":"k1720","role":"coder","agent":"coder-banner-count","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом (карточка принята)"}
+{"kind":"start","ts":"2026-12-11T04:23:47.155Z","card":"k1721","role":"coder","agent":"coder-banner-count","note":"H19: тот же агент, PDF-отчёт"}
+{"kind":"finish","ts":"2026-12-11T06:26:35.514Z","card":"k1694","role":"coder","agent":"coder-fixture","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"нет отчёта за 2 ч, сессия простаивает"}
+{"kind":"finish","ts":"2026-12-11T06:26:35.514Z","card":"k1721","role":"coder","agent":"coder-banner-count","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"нет отчёта за 2 ч, сессия простаивает"}
