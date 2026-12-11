@@ -96,6 +96,17 @@ if (fs.existsSync(rawFile)) {
   // свежий старт = агент ещё работает; косяк — только зависший старт
   const STALE_HOURS = 2;
   const stale = [...started.entries()].filter(([, ts]) => Date.now() - new Date(ts).getTime() > STALE_HOURS * 3600 * 1000);
+  // рассинхрон доски и запусков: у работающего агента карточка должна быть In Progress
+  if (board) {
+    const active = [...started.keys()].filter((a) => !stale.some(([x]) => x === a));
+    const rawStarts = raw.filter((r) => r.kind === 'start' && active.includes(r.agent));
+    for (const st of rawStarts) {
+      const card = board.cards.find((x) => x.id === st.card);
+      if (card && card.columnId !== 'c2') {
+        add('доска', `агент ${st.agent} работает, а карточка ${card.id} не в In Progress (сейчас ${card.columnId})`, `перевести ${card.id} в c2 или закрыть запуск`);
+      }
+    }
+  }
   if (stale.length) add('агенты', `старты без finish старше ${STALE_HOURS} ч: ${stale.map(([a]) => a).join(', ')}`, 'finish по каждому (агент отдал отчёт?) или запись «упал без отчёта»');
   else ok.push('агенты: все запуски закрыты');
 }
