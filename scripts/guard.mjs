@@ -93,7 +93,10 @@ if (fs.existsSync(rawFile)) {
     if (r.kind === 'start' && r.agent) started.set(r.agent, r.ts);
     if (r.kind === 'finish' && r.agent) started.delete(r.agent);
   }
-  if (started.size) add('агенты', `незакрытые старты таймера: ${[...started.keys()].join(', ')}`, 'finish по каждому (агент отдал отчёт?) или запись «упал без отчёта»');
+  // свежий старт = агент ещё работает; косяк — только зависший старт
+  const STALE_HOURS = 2;
+  const stale = [...started.entries()].filter(([, ts]) => Date.now() - new Date(ts).getTime() > STALE_HOURS * 3600 * 1000);
+  if (stale.length) add('агенты', `старты без finish старше ${STALE_HOURS} ч: ${stale.map(([a]) => a).join(', ')}`, 'finish по каждому (агент отдал отчёт?) или запись «упал без отчёта»');
   else ok.push('агенты: все запуски закрыты');
 }
 
