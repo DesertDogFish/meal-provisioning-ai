@@ -288,3 +288,9 @@
 {"kind":"start","ts":"2026-12-11T18:10:52.389Z","card":"k1654","role":"reviewer","agent":"reviewer-board","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-c3-batch5.md","brief_lines":7,"brief_bytes":1002,"estimate_min":15,"note":"ревью k1654, k1653, k1661"}
 {"kind":"estimate","ts":"2026-12-11T18:10:52.606Z","agent":"reviewer-board","min":15,"complexity":2,"note":"три карточки"}
 {"kind":"finish","ts":"2026-12-11T18:15:46.607Z","card":"k1700","role":"coder","agent":"coder-settings-tests","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
+{"kind":"start","ts":"2026-12-11T18:16:43.689Z","card":"k1700","role":"coder","agent":"coder-settings-fix","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-settings-fix.md","brief_lines":43,"brief_bytes":6385,"estimate_min":25,"note":"4 дефекта настроек"}
+{"kind":"estimate","ts":"2026-12-11T18:16:43.894Z","agent":"coder-settings-fix","min":25,"complexity":3,"note":"4 дефекта + тесты"}
+{"kind":"finish","ts":"2026-12-11T18:17:19.955Z","card":"k1654","role":"reviewer","agent":"reviewer-board","start_lag_min":2.2,"work_min":4.3,"total_min":6.5,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-c3-batch5.md","estimate_min":15,"complexity":2,"delta_min":-8.5,"outcome":"пачка 5: k1654 PASS, k1653 PASS по коду, k1661 PASS"}
+{"kind":"start","ts":"2026-12-11T18:17:20.582Z","card":"k1707","role":"reviewer","agent":"reviewer-board","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-summary.md","brief_lines":10,"brief_bytes":1130,"estimate_min":10,"note":"сводка по Review"}
+{"kind":"estimate","ts":"2026-12-11T18:17:20.882Z","agent":"reviewer-board","min":10,"complexity":2,"note":"сводка по 11 карточкам"}
+{"kind":"finish","ts":"2026-12-11T18:20:28.643Z","card":"k1691","role":"coder","agent":"coder-batch-fix","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}

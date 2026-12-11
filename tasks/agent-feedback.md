@@ -34,3 +34,10 @@ node scripts/feedback.mjs close --id <n> --status "применён|отклон
 | 20 | typecheck проверять по своему срезу - сейчас краснеет из-за чужих файлов | 1 | coder-settings-tests (k1700) | открыт |
 | 21 | стенд проверять/поднимать перед гейтами явно | 1 | coder-settings-tests (k1700) | открыт |
 | 22 | для каждого экрана фиксировать контракт 4 состояний для всех видов (веб и мобайл) | 1 | coder-settings-tests (k1700) | открыт |
+| 23 | фикс JPA-записи проверять SpringBootTest-интеграцией, а не моком репозитория - мок прятал [null,null] | 1 | coder-batch-fix (k1691) | открыт |
+| 24 | лог бэкенда пустой: backend.mjs up не пробрасывает stdout java-процесса - отладка 500 вслепую | 1 | coder-batch-fix (k1691) | открыт |
+| 25 | backend.mjs up внутри run-кода умирает вместе с job-сессией - нужен detached/unref или nohup | 1 | coder-batch-fix (k1691) | открыт |
+| 26 | mockError бросает bang-object вместо Error - detail теряется; мок должен бросать ApiClientError | 1 | coder-batch-fix (k1691) | открыт |
+| 27 | id вида m-Date.now в моке слипаются при батче - проверить все такие id в src/api | 1 | coder-batch-fix (k1691) | открыт |
+| 28 | полигон не чистил блюда с самого начала - инвариант etalonOk проверять тестом в CI | 1 | coder-batch-fix (k1691) | открыт |
+| 29 | батчить чтения (stat+grep+read в Promise.all) с первого шага - экономит ходы | 1 | coder-batch-fix (k1691) | открыт |
