@@ -43,21 +43,38 @@ describe('mock: байты картинки блюда (k1693, ADR 17)', () => {
     expect(created.imageReady).toBe(true);
   });
 
-  it('правка без поля imageUrl картинку не трогает', () => {
-    const created = mockServer.handleRequest<{ id: string; imageUrl: string | null }>(
+  it('правка: нет поля и null картинку не трогают, пустая строка снимает', () => {
+    const created = mockServer.handleRequest<{ id: string; imageUrl: string | null; imageAssetId: number | null }>(
       'POST', '/admin/recipes', {
-        name: 'Суп без картинки', mealType: 'LUNCH', baseServings: 1,
+        name: 'Плов с картинкой', mealType: 'LUNCH', baseServings: 1,
         ingredients: [{ ingredientId: 'ing1', amount: 0.1 }],
+        imageUrl: 'https://cdn.example.com/pilaf.png',
       },
     );
-    expect(created.imageUrl).toBeNull();
-    const updated = mockServer.handleRequest<{ imageUrl: string | null; imageAssetId: number | null }>(
-      'PUT', `/admin/recipes/${created.id}`, {
-        name: 'Суп без картинки', mealType: 'LUNCH', baseServings: 1,
-        ingredients: [{ ingredientId: 'ing1', amount: 0.2 }],
-      },
+    expect(created.imageAssetId).toBe(MOCK_MEDIA_ASSET.id);
+
+    const base = {
+      name: 'Плов с картинкой', mealType: 'LUNCH', baseServings: 1,
+      ingredients: [{ ingredientId: 'ing1', amount: 0.2 }],
+    };
+    const noField = mockServer.handleRequest<{ imageUrl: string | null; imageAssetId: number | null }>(
+      'PUT', `/admin/recipes/${created.id}`, base,
     );
-    expect(updated.imageUrl).toBeNull();
-    expect(updated.imageAssetId).toBeNull();
+    expect(noField.imageUrl).toBe('https://cdn.example.com/pilaf.png');
+    expect(noField.imageAssetId).toBe(MOCK_MEDIA_ASSET.id);
+
+    // null = «поле не прислано» (как на бэкенде), а не очистка.
+    const nulled = mockServer.handleRequest<{ imageUrl: string | null; imageAssetId: number | null }>(
+      'PUT', `/admin/recipes/${created.id}`, { ...base, imageUrl: null },
+    );
+    expect(nulled.imageUrl).toBe('https://cdn.example.com/pilaf.png');
+    expect(nulled.imageAssetId).toBe(MOCK_MEDIA_ASSET.id);
+
+    // Пустая строка = явная очистка.
+    const cleared = mockServer.handleRequest<{ imageUrl: string | null; imageAssetId: number | null }>(
+      'PUT', `/admin/recipes/${created.id}`, { ...base, imageUrl: '' },
+    );
+    expect(cleared.imageUrl).toBeNull();
+    expect(cleared.imageAssetId).toBeNull();
   });
 });
