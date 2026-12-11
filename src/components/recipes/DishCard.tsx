@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import type { Recipe } from '../../types';
@@ -20,6 +21,10 @@ export type DishCardModel = Pick<
  * Две ссылки подряд внутри единого <Link> — вложенные интерактивные элементы
  * (невалидный HTML и двойной фокус), поэтому корень — контейнер, а «Подробнее» —
  * отдельная ссылка. Кнопка выбора НЕ перекрывает переход в деталь.
+ *
+ * k1691 (срез 5, шаг 9): картинка не загрузилась (битый URL, офлайн, 404) —
+ * не битая иконка браузера, а иллюстрация макета плюс подпись «Фото недоступно».
+ * Подпись поясняет, почему картинки нет, и озвучивается скринридером.
  */
 export default function DishCard({
   dish, categoryName, art = 'main', returnCategory, selected = false, onToggle, selecting = false,
@@ -38,6 +43,7 @@ export default function DishCard({
   /** Идёт отправка: двойной клик не должен слать вторую пачку. */
   selecting?: boolean;
 }) {
+  const [imageFailed, setImageFailed] = useState(false);
   const time = dish.cookMinutes === 0 ? 'без готовки' : dish.cookMinutes ? `${dish.cookMinutes} мин` : null;
   const products = dish.ingredients?.length ?? 0;
   const category = categoryName ?? dish.categoryName ?? dish.category ?? '';
@@ -46,6 +52,8 @@ export default function DishCard({
     .join(' · ');
   const to = `/recipes?view=${encodeURIComponent(String(dish.id))}`
     + (returnCategory ? `&category=${encodeURIComponent(returnCategory)}` : '');
+  const hasImage = Boolean(dish.imageUrl) && !imageFailed;
+  const imageFailedNow = Boolean(dish.imageUrl) && imageFailed;
 
   return (
     <div
@@ -55,10 +63,22 @@ export default function DishCard({
       data-selected={selected ? 'true' : 'false'}
     >
       <Link to={to} className="rm-dish-art" aria-label={`Подробнее о блюде «${dish.name}»`}>
-        {dish.imageUrl ? (
-          <img src={dish.imageUrl} alt="" loading="lazy" data-testid={`dish-card-image-${dish.id}`} />
+        {hasImage ? (
+          // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- onError, не клик
+          <img
+            src={dish.imageUrl as string}
+            alt=""
+            loading="lazy"
+            onError={() => setImageFailed(true)}
+            data-testid={`dish-card-image-${dish.id}`}
+          />
         ) : (
-          <RecipeCategoryArt kind={art} />
+          <span className="rm-dish-art-fallback" data-testid={`dish-card-art-${dish.id}`}>
+            <RecipeCategoryArt kind={art} />
+            {imageFailedNow && (
+              <small className="rm-dish-art-note">Фото недоступно</small>
+            )}
+          </span>
         )}
       </Link>
       <div className="rm-dish-body">

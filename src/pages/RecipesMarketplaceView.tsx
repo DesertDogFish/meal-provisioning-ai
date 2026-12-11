@@ -11,7 +11,7 @@ import {
   type SendResult,
   type SendTarget,
 } from '../components/recipes/sendRecipesToMeal';
-import { readCachedTrips } from '../offline/tripCache';
+import { cacheTrips, readCachedTrips } from '../offline/tripCache';
 import type { Trip } from '../types/tripDetail';
 import { errorDetail } from '../utils/apiError';
 import type { RecipeCategory } from '../types';
@@ -68,21 +68,32 @@ export default function RecipesMarketplaceView({
   const [targetOpen, setTargetOpen] = useState(false);
   const [trips, setTrips] = useState<Trip[] | null>(null);
   const [tripsLoading, setTripsLoading] = useState(false);
+  /** k1691 (срез 5, шаг 9): список походов не пришёл и кэша нет — лист говорит об этом. */
+  const [tripsOffline, setTripsOffline] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
-  /** Походы для листа: кэш сразу (офлайн тоже), свежий ответ — поверх. */
+  /**
+   * Походы для листа: кэш сразу (офлайн тоже), свежий ответ — поверх.
+   *
+   * Офлайн решается честно: упавший запрос при непустом кэше — работаем по копии
+   * (лист открывается и отправка уходит в очередь); упавший запрос с ПУСТЫМ кэшем —
+   * это не «нет походов», а «не смогли узнать», и лист не должен предлагать
+   * «Сначала создайте поход» человеку, у которого походы есть.
+   */
   const loadTrips = useCallback(async () => {
     const cached = readCachedTrips();
     if (cached.length > 0) setTrips(cached);
+    setTripsOffline(false);
     setTripsLoading(true);
     try {
       const fresh = await api.get<Trip[]>('/trips');
       setTrips(fresh);
+      // Свежий ответ — новая локальная копия: следующий офлайн-заход увидит её.
+      cacheTrips(fresh);
     } catch {
-      // Без сети список походов берём из локальной копии; пустой кэш честно
-      // покажет «Сначала создайте поход» — но только если список и правда пуст.
-      if (cached.length === 0) setTrips([]);
+      if (cached.length > 0) setTrips(cached);
+      else { setTrips(null); setTripsOffline(true); }
     } finally {
       setTripsLoading(false);
     }
@@ -91,6 +102,7 @@ export default function RecipesMarketplaceView({
   const openTarget = useCallback(() => {
     if (selection.count === 0) return;
     setSendError(null);
+    setTripsOffline(false);
     setTargetOpen(true);
     void loadTrips();
   }, [selection.count, loadTrips]);
@@ -237,11 +249,13 @@ export default function RecipesMarketplaceView({
           <RecipeTargetSheet
             trips={trips}
             loading={tripsLoading}
+            offline={tripsOffline}
             count={selection.count}
             submitting={sending}
             error={sendError}
             onSubmit={submit}
             onClose={closeTarget}
+            onRetry={loadTrips}
           />
         )}
       </>
@@ -267,11 +281,13 @@ export default function RecipesMarketplaceView({
         <RecipeTargetSheet
           trips={trips}
           loading={tripsLoading}
+          offline={tripsOffline}
           count={selection.count}
           submitting={sending}
           error={sendError}
           onSubmit={submit}
           onClose={closeTarget}
+          onRetry={loadTrips}
         />
       )}
     </>

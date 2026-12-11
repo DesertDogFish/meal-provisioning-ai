@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ToastProvider } from '../components/ToastProvider';
 import { AuthProvider } from '../components/AuthProvider';
 import { clearTokens } from '../db/authStorage';
+import { cacheTrips } from '../offline/tripCache';
 import { db } from '../db/indexedDb';
 import { api, getRecipes } from '../api/client';
 
@@ -162,6 +163,64 @@ describe('витрина «Блюда»: категории → сетка бл�
     expect(screen.getByTestId('dish-select-r2').getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByTestId('recipe-basket').hasAttribute('hidden')).toBe(true);
     expect(screen.getByTestId('recipe-basket-live').textContent).toContain('Выберите');
+  });
+
+  it('офлайн: походы из локальной копии, отправка уходит в очередь и выбор очищается', async () => {
+    // Копия походов, сделанная в прошлый онлайн-заход.
+    cacheTrips([{
+      id: 't37', userId: 'u1', name: 'AGENT TEST — полигон', startDate: '2026-12-01',
+      endDate: '2026-12-01', defaultPeople: 2,
+      days: [{ id: 'd112', tripId: 't37', dayDate: '2026-12-01', meals: [] }],
+    }] as never);
+
+    // Сети нет: список походов и отправка падают.
+    (api.get as unknown as { mockImplementation: (f: (path: string) => unknown) => void })
+      .mockImplementation((path: string) => {
+        if (path === '/auth/me') return Promise.resolve({ role: 'USER' });
+        if (path === '/recipe-categories') return Promise.resolve(categories);
+        if (path === '/trips') return Promise.reject(new TypeError('Failed to fetch'));
+        return Promise.resolve({ content: [], totalElements: 0 });
+      });
+    const post = api.post as unknown as { mockRejectedValue: (v: unknown) => void; mock: { calls: unknown[][] } };
+    post.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    renderPage('/recipes?category=kashi');
+    fireEvent.click(await screen.findByTestId('dish-select-r1'));
+    fireEvent.click(screen.getByTestId('recipe-basket-go'));
+
+    // Лист открылся по копии: поход из кэша, не «Сначала создайте поход».
+    fireEvent.click(await screen.findByTestId('recipe-target-trip-t37'));
+    expect(screen.queryByTestId('recipe-target-empty-trips')).toBeNull();
+    fireEvent.click(await screen.findByTestId('recipe-target-day-d112'));
+    fireEvent.click(screen.getByTestId('recipe-target-meal-LUNCH'));
+    fireEvent.click(screen.getByTestId('recipe-target-confirm'));
+
+    // Офлайн-ветка: сетевой POST был, но блюдо легло в очередь — успех, а не ошибка.
+    await waitFor(() => expect(post.mock.calls.length).toBe(1));
+    await waitFor(() => expect(screen.queryByTestId('recipe-target-sheet')).toBeNull());
+    expect(screen.queryByTestId('recipe-target-error')).toBeNull();
+    expect(screen.getByTestId('recipe-basket').hasAttribute('hidden')).toBe(true);
+  });
+
+  it('офлайн без локальной копии: лист говорит «Нет сети», а не «Создайте поход»', async () => {
+    localStorage.removeItem('trips-cache-v1');
+    (api.get as unknown as { mockImplementation: (f: (path: string) => unknown) => void })
+      .mockImplementation((path: string) => {
+        if (path === '/auth/me') return Promise.resolve({ role: 'USER' });
+        if (path === '/recipe-categories') return Promise.resolve(categories);
+        if (path === '/trips') return Promise.reject(new TypeError('Failed to fetch'));
+        return Promise.resolve({ content: [], totalElements: 0 });
+      });
+
+    renderPage('/recipes?category=kashi');
+    fireEvent.click(await screen.findByTestId('dish-select-r1'));
+    fireEvent.click(screen.getByTestId('recipe-basket-go'));
+
+    expect(await screen.findByTestId('recipe-target-offline')).toBeTruthy();
+    expect(screen.queryByTestId('recipe-target-empty-trips')).toBeNull();
+    // Выбор на месте: закрыли лист — блюдо всё ещё в корзине.
+    fireEvent.click(screen.getByTestId('recipe-target-cancel'));
+    expect(screen.getByTestId('recipe-basket-count').textContent).toBe('Выбрано 1 блюдо');
   });
 
   it('походов нет — лист честно предлагает создать поход', async () => {

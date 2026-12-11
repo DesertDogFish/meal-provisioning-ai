@@ -60,6 +60,12 @@
   /* k1719: текст поверх --accent-quiet. В тёмной теме это текущий янтарь (8.35),
      в светлой — затемнённый --amber-700 (5.36; худшая поверхность bg-2 = 4.55). */
   --accent-on-quiet: var(--amber-300);
+  /* k1691 (срез 5, шаг 9): роль фокуса — один цвет 2px-рамки на все экраны.
+     В пакете фокус задан именно --amber-500 (tokens.css .pv-focus); экраны уже
+     ссылались на --focus-ring, но объявлен он был только в макетах design-lab
+     (showcase.css) — в приложении роль не существовала и каждый :focus-visible
+     молча брал фолбэк --accent. */
+  --focus-ring: var(--amber-500);
   --warning: var(--amber-300);
   --warning-soft: color-mix(in srgb, var(--amber-500) 14%, transparent);
   --glass: color-mix(in srgb, var(--bg-1) 72%, transparent);

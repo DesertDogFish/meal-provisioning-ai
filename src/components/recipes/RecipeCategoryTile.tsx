@@ -8,7 +8,8 @@ import { RecipeCategoryArt, categoryArt, categorySlug, categoryTone } from './Re
 
 /**
  * k1691 (срез 3, шаг 4): плитка категории по provisions/design-lab/recipes-market.css (.rm-cat).
- * Картинка категории (imageUrl) → при отсутствии/ошибке загрузки иллюстрация макета.
+ * Картинка категории (imageUrl) → при отсутствии/ошибке загрузки иллюстрация макета
+ * (с подписью «Фото недоступно», если картинка была, но не пришла).
  * Пустая категория — не битая плитка: плитка на месте, подпись «Пока пусто», ссылка ведёт
  * в сетку категории, где то же состояние описано словами («Пока пусто»).
  */
@@ -39,7 +40,13 @@ export default function RecipeCategoryTile({ category }: { category: RecipeCateg
             data-testid={`recipe-category-image-${slug}`}
           />
         ) : (
-          <RecipeCategoryArt kind={categoryArt(category)} />
+          <span className="rm-cat-art-fallback">
+            <RecipeCategoryArt kind={categoryArt(category)} />
+            {/* k1691 (срез 5, шаг 9): битая картинка подписана, а не молчит. */}
+            {category.imageUrl && imageFailed && (
+              <small className="rm-cat-art-note">Фото недоступно</small>
+            )}
+          </span>
         )}
       </span>
       <span className="rm-cat-name">{label}</span>

@@ -40,11 +40,16 @@ const dayHuman = (date: string): string => {
  * типа, доступны всегда (данных для них не нужно).
  */
 export default function RecipeTargetSheet({
-  trips, loading, count, submitting, error, onSubmit, onClose,
+  trips, loading, offline, count, submitting, error, onSubmit, onClose, onRetry,
 }: {
   /** null — список ещё не пришёл; [] — походов действительно нет. */
   trips: Trip[] | null;
   loading?: boolean;
+  /**
+   * k1691 (срез 5, шаг 9): список походов не получен и локальной копии нет.
+   * Это не «походов нет» — человеку честно говорим про сеть, а не про пустой список.
+   */
+  offline?: boolean;
   /** Сколько блюд в корзине (для подписи кнопки и лимита). */
   count: number;
   submitting?: boolean;
@@ -52,6 +57,8 @@ export default function RecipeTargetSheet({
   error?: string | null;
   onSubmit: (choice: TargetChoice) => void;
   onClose: () => void;
+  /** ↑ props: повторить загрузку походов из офлайн-состояния листа. */
+  onRetry?: () => void;
 }) {
   const [tripId, setTripId] = useState<string | null>(null);
   const [dayId, setDayId] = useState<string | null>(null);
@@ -109,10 +116,27 @@ export default function RecipeTargetSheet({
         <div className="rm-options">
           {step === 0 && (
             <>
-              {trips == null && tripsList.length === 0 && (
+              {trips == null && !loading && offline && (
+                <div className="rm-empty" data-testid="recipe-target-offline" role="alert">
+                  <b>Нет сети</b>
+                  <p>
+                    Список походов не загрузился, а локальной копии ещё нет. Выбранные блюда
+                    останутся в корзине — попробуйте, когда сеть вернётся.
+                  </p>
+                  <button
+                    type="button"
+                    className="rm-ghost"
+                    onClick={onRetry}
+                    data-testid="recipe-target-retry"
+                  >
+                    Повторить
+                  </button>
+                </div>
+              )}
+              {trips == null && tripsList.length === 0 && !offline && (
                 <p className="rm-empty" role="status">Загрузка походов…</p>
               )}
-              {trips != null && !loading && tripsList.length === 0 && (
+              {trips != null && !loading && tripsList.length === 0 && !offline && (
                 <div className="rm-empty" data-testid="recipe-target-empty-trips" role="status">
                   <b>Сначала создайте поход</b>
                   <p>Блюда кладутся в меню похода — без похода положить их некуда.</p>
@@ -222,7 +246,7 @@ export default function RecipeTargetSheet({
               type="button"
               className="rm-primary"
               onClick={submit}
-              disabled={!canSubmit}
+              disabled={!canSubmit || Boolean(submitting)}
               aria-disabled={!canSubmit}
               data-testid="recipe-target-confirm"
             >
