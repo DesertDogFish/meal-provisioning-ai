@@ -387,6 +387,25 @@ if (fs.existsSync('tasks/agent-feedback.md')) {
   }
 }
 
+// 7ж) схема доски как у плагина: иначе панель считает доску испорченной и открывает её пустой (11.12.2026)
+if (board) {
+  const bad = [];
+  const commentIds = new Set();
+  for (const c of board.cards) {
+    if (!Array.isArray(c.comments)) { bad.push(`${c.id}: comments не массив`); continue }
+    for (const cm of c.comments) {
+      if (!cm || typeof cm.id !== 'string' || !cm.id) bad.push(`${c.id}: комментарий без id`);
+      else if (commentIds.has(cm.id)) bad.push(`${c.id}: дубль id ${cm.id}`);
+      else commentIds.add(cm.id);
+      if (!cm || typeof cm.content !== 'string' || !cm.content.trim() || cm.content.length > 2000) bad.push(`${c.id}: некорректный текст комментария`);
+      if (!cm || !['human', 'agent'].includes(cm.source)) bad.push(`${c.id}: source=${cm && cm.source}`);
+      if (!cm || typeof cm.createdAt !== 'string' || !cm.createdAt) bad.push(`${c.id}: нет createdAt`);
+    }
+  }
+  if (bad.length) add('доска', `схема комментариев не как у плагина: ${bad.length} (${bad.slice(0, 3).join('; ')})`, 'node scripts/kanban.mjs normalize');
+  else ok.push(`доска: комментарии по схеме плагина (${commentIds.size})`);
+}
+
 // ---------------------------------------------------------------- вывод
 if (!problems.length) {
   console.log('косяков не найдено:');

@@ -258,7 +258,16 @@ function makeComment(board, flags, text) {
   for (const card of board.cards) {
     for (const c of Array.isArray(card && card.comments) ? card.comments : []) existing.push(c);
   }
-  return { id: nextId(existing, 'm'), content: text, source: authorOf(flags), createdAt: new Date().toISOString() };
+  // Плагин доски принимает source только 'human' | 'agent'; иначе доска считается испорченной
+  // и открывается пустой (11.12.2026). Автора сохраняем отдельным полем.
+  const author = authorOf(flags);
+  return {
+    id: nextId(existing, 'm'),
+    content: text,
+    source: author.startsWith('subagent:human') || author === 'subagent:owner' ? 'human' : 'agent',
+    author,
+    createdAt: new Date().toISOString(),
+  };
 }
 
 /* ---------- команды ---------- */
@@ -401,6 +410,45 @@ async function cmdNew(flags) {
   return { command: 'new', file: boardFile(), ...result };
 }
 
+/** Привести доску к схеме плагина: source только human|agent, id уникальны, поля валидны. */
+async function cmdNormalize() {
+  const report = { comments: 0, source: 0, ids: 0, content: 0, createdAt: 0 };
+  await mutateBoard((board) => {
+    const seen = new Set();
+    for (const card of board.cards) {
+      if (!Array.isArray(card.comments)) continue;
+      for (const c of card.comments) {
+        if (!c || typeof c !== 'object') continue;
+        report.comments++;
+        if (typeof c.id !== 'string' || !c.id || seen.has(c.id)) {
+          c.id = nextId([...seen].map((id) => ({ id })), 'm');
+          report.ids++;
+        }
+        seen.add(c.id);
+        if (!['human', 'agent'].includes(c.source)) {
+          const old = String(c.source || '');
+          if (old && !c.author) c.author = old;
+          c.source = /^human|owner|владелец/i.test(old) ? 'human' : 'agent';
+          report.source++;
+        }
+        if (typeof c.content !== 'string' || !c.content.trim()) {
+          c.content = '(пустой комментарий)';
+          report.content++;
+        } else if (c.content.length > 2000) {
+          c.content = c.content.slice(0, 2000);
+          report.content++;
+        }
+        if (typeof c.createdAt !== 'string' || !c.createdAt) {
+          c.createdAt = new Date().toISOString();
+          report.createdAt++;
+        }
+      }
+    }
+    return report;
+  });
+  return { command: 'normalize', file: boardFile(), ...report };
+}
+
 /* ---------- точка входа ---------- */
 
 function usage() {
@@ -424,6 +472,8 @@ async function main(argv) {
       return cmdList(flags);
     case 'show':
       return cmdShow(positional);
+    case 'normalize':
+      return await cmdNormalize();
     case 'move':
       return await cmdMove(positional);
     case 'comment':
