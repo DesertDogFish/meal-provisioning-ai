@@ -207,10 +207,12 @@ if (board) {
     const m = (c.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
     if (!m) continue;
     const key = m[1].split('/').pop();
-    byRef.set(key, [...(byRef.get(key) || []), c.id]);
+    byRef.set(key, [...(byRef.get(key) || []), { id: c.id, column: c.columnId }]);
   }
-  const dup = [...byRef.entries()].filter(([, ids]) => ids.length > 1);
-  if (dup.length) add('доска', `несколько открытых карточек на один файл задачи: ${dup.map(([f, ids]) => `${f} (${ids.join(', ')})`).join('; ')}`, 'оставить одну карточку или закрыть дочерние');
+  // Один файл может обслуживать пачку карточек (AGENTS: 1-10 багов на файл) - косяк только когда
+  // карточки одного файла разбрелись по колонкам: значит жизненный цикл работы рассинхронизирован.
+  const dup = [...byRef.entries()].filter(([, list]) => new Set(list.map((x) => x.column)).size > 1);
+  if (dup.length) add('доска', `карточки одного файла задачи в разных колонках: ${dup.map(([f, list]) => `${f} (${list.map((x) => `${x.id}:${x.column}`).join(', ')})`).join('; ')}`, 'оставить одну карточку на активную работу или синхронизировать колонки');
   else ok.push('доска: у каждой открытой карточки свой файл задачи');
 
   // 7б) карточка не в Done, а файл задачи уже перенесён в tasks/done/

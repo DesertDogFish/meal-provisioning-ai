@@ -98,7 +98,14 @@
       "dueDate": null,
       "createdAt": "2026-12-11T12:24:29.498Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1678",
+          "content": "REAL-разбор 11.12: кусок не сделан. Задача-решение по UX-регрессу: в текущем UI нет empty-state CTA в ②③④, нет переключателя «На поход/По дням», нет stage-chip-*; нужно решить по макету trip-web/trip2: обновить тесты/макет или вернуть элементы. Отчёта в tasks/e2e-red-leftovers.md нет.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:34:46.224Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -112,7 +119,14 @@
       "dueDate": null,
       "createdAt": "2026-12-11T12:24:29.498Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1679",
+          "content": "REAL-разбор 11.12: не сделано. 12 красных после a08658e7 не триажены; замечено: спеки api-full/main-flow/navigation/smoke ещё ссылаются на удалённые ApiModeBadge и StageNextCta (компонентов нет в src) → часть красных устарела, остальные требуют прогона и причины.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:34:46.430Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -126,7 +140,14 @@
       "dueDate": null,
       "createdAt": "2026-12-11T11:37:39.239Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1680",
+          "content": "REAL-разбор 11.12: раздел 5 файла e2e-red-leftovers: не баг, нужен стенд (docker stack, prod-сборка+preview, preview :4319; E2E-06 ждёт real без бэкенда). Работа не сделана, отчёта нет.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:34:46.640Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -140,7 +161,14 @@
       "dueDate": null,
       "createdAt": "2026-12-11T11:37:39.239Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1681",
+          "content": "REAL-разбор 11.12: раздел 4 файла: main-flow 9, navigation 6, mobile 23, smoke S-4, estimate, mock-persistence не разобраны; отчёта нет, нужен второй прогон после правок.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:34:46.843Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -154,7 +182,14 @@
       "dueDate": null,
       "createdAt": "2026-12-11T11:37:39.239Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1682",
+          "content": "REAL-разбор 11.12: раздел 3 файла: на 390 resolution-page не видна, на 1440 кнопки 32–36 px < 44. В коде есть мобильный «Разбор» (7faa54a4, 5431d130), но починка и замер не подтверждены, отчёта нет.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:34:47.047Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -168,7 +203,14 @@
       "dueDate": null,
       "createdAt": "2026-12-11T11:37:39.239Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1683",
+          "content": "REAL-разбор 11.12: раздел 2 файла: нет баннера «Вы офлайн» (OFFLINE-01/02, offline.spec), пин мока не помог, правка откатана. Не сделано.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:34:47.268Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -247,7 +289,14 @@
       "dueDate": null,
       "createdAt": "2026-12-11T07:22:15.523Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1689",
+          "content": "REAL-разбор 11.12: три остатка из k1659 не закрыты (PUT /checks-grand с 0 → 400 вместо очистки, печать без дневной разбивки, мок-персистентность не переживает reload). Отчёта нет.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:37.345Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -625,6 +674,12 @@
           "content": "Триаж 11.12: файл задачи уже в tasks/done/2026-12/offline-replay-backend.md - работа закрыта, карточка висела в Todo.",
           "source": "subagent:orchestrator",
           "createdAt": "2026-12-11T16:31:11.203Z"
+        },
+        {
+          "id": "m1684",
+          "content": "DONE-разбор 11.12: бэкенд-контракт досылки реализован (2db2785c: If-Match/412/per-item ops). Файл tasks/done/2026-12/offline-replay-backend.md имеет Status: DONE (бэкенд-часть), остаток клиентского реплея вынесен в offline-replay-impl.md.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:34:47.482Z"
         }
       ],
       "images": [],
@@ -820,7 +875,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1690",
+          "content": "REAL-разбор 11.12: файл READY, в коде ProductsPage нет импорта товаров файлом и шаблона. Не начато.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:37.555Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -890,7 +952,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1691",
+          "content": "REAL-разбор 11.12: файл READY, не начато (связано с k1695, который тоже в работе).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:37.755Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -904,7 +973,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1692",
+          "content": "REAL-разбор 11.12: в src/sync есть mergePolicy.ts, checklistMerge.ts, replay.ts (офлайн-слияние), но файл READY; автосолв офлайн→онлайн не закрыт.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:37.965Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -918,7 +994,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1693",
+          "content": "REAL-разбор 11.12: SyncPage.tsx уже есть, но файл READY; вероятный дубль k1707 (c3, экран «Синхронизация»). Не закрываю: k1707 не закончен.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:38.175Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -953,7 +1036,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1694",
+          "content": "REAL-разбор 11.12: файл READY, аудит не начат (только документ).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:38.383Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1135,7 +1225,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1695",
+          "content": "REAL-разбор 11.12: файл READY, бриф на мёртвый фронт-код не отработан.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:38.594Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1191,7 +1288,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1696",
+          "content": "REAL-разбор 11.12: файл READY, правка инструкций AGENTS/skills/docs не начата.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:38.801Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1247,7 +1351,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1697",
+          "content": "REAL-разбор 11.12: файл READY; вероятно перекрыта k1677 (мобильный перенос меню похода, все 10 подзадач закрыты). Не закрываю без решения оркестратора.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:38.996Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1282,7 +1393,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1698",
+          "content": "REAL-разбор 11.12: файл READY; изоляция мока не сделана (есть только VITE_MOCK_LATENCY_MS, build-time флага нет; по аудиту mock-чанк попадает в dist/precache).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:39.206Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1296,7 +1414,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1699",
+          "content": "REAL-разбор 11.12: файл READY, lint-долг раунда 2 не тронут (489 warnings остаются).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:39.406Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1310,7 +1435,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1700",
+          "content": "REAL-разбор 11.12: файл READY, перф-остаток (виртуализация, пагинация рецептов) не начат.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:39.609Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1324,7 +1456,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1701",
+          "content": "REAL-разбор 11.12: файл READY; красные фронт-гейты остаются (в отчёте k1677: lint 506>489, coverage-include 37 файлов, bundle). Не починено.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:39.810Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1401,7 +1540,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1702",
+          "content": "REAL-разбор 11.12: файл READY, не начато. Не дубль k1691: у k1691 другая задача (каталог блюд как маркетплейс, tasks/recipe-categories-marketplace.md), здесь сущность категорий и чистка дублей по регистру (tasks/recipe-categories.md).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:40.018Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1415,7 +1561,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1703",
+          "content": "REAL-разбор 11.12: файл IN_PROGRESS, перенос макетов design-lab в приложение не закончен; частичные переносы идут под k1663/k1664/k1665/k1677.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:40.228Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1463,7 +1616,7 @@
     },
     {
       "id": "k1674",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "вернуть фон-арт на экран входа",
       "note": "Задача: tasks/login-background-art.md\nСтатус файла: READY\nТема: вернуть фон-арт на экран входа",
       "label": null,
@@ -1471,9 +1624,16 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1685",
+          "content": "DONE-разбор 11.12: фон-арт на экран входа есть в коде: auth-art с seaLogin в LoginPage.tsx:95, добавлен d1fadba1 (08.12). Файл задачи был READY, но работа в коде сделана.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:36.503Z"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T16:36:36.504Z"
     },
     {
       "id": "k1699",
@@ -1485,13 +1645,20 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1704",
+          "content": "REAL-разбор 11.12: файл READY, четыре состояния на каждом экране не сделаны (отдельная задача screen-states.md).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:40.434Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
     {
       "id": "k1701",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "фильтр «только не взятое» в магазине",
       "note": "Задача: tasks/shop-only-remaining.md\nСтатус файла: READY\nТема: фильтр «только не взятое» в магазине",
       "label": null,
@@ -1499,13 +1666,20 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1686",
+          "content": "DONE-разбор 11.12: фильтр «Осталось N» переключает onlyLeft в магазине (TripShopTab.tsx:65), коммит cc2a7005 (09.12); на мобиле тот же тулборд. Файл задачи был READY.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:36.716Z"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T16:36:36.717Z"
     },
     {
       "id": "k1696",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "убрать «Дублировать поход»",
       "note": "Задача: tasks/remove-duplicate-trip.md\nСтатус файла: READY\nТема: убрать «Дублировать поход»",
       "label": null,
@@ -1513,13 +1687,20 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1709",
+          "content": "DONE-разбор 11.12: в src 0 вхождений «Дублировать» (grep) — кнопка «Дублировать поход» убрана. Файл задачи был READY.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:41.503Z"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T16:36:41.504Z"
     },
     {
       "id": "k1706",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "журнал синков — минимальный вид",
       "note": "Задача: tasks/sync-logs-simple.md\nСтатус файла: READY\nТема: журнал синков — минимальный вид",
       "label": null,
@@ -1527,13 +1708,20 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1687",
+          "content": "DONE-разбор 11.12: журнал синков уже сведён: /sync-logs редиректит в integrations?tab=logs (App.tsx:221), LogsCard в мобильных интеграциях (ecbed484, 10.12). Файл задачи был READY.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:36.918Z"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T16:36:36.919Z"
     },
     {
       "id": "k1709",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "блок «Кто сколько должен» на «Итоге»",
       "note": "Задача: tasks/trip-shares-tab.md\nСтатус файла: READY\nТема: блок «Кто сколько должен» на «Итоге»",
       "label": null,
@@ -1541,9 +1729,16 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1688",
+          "content": "DONE-разбор 11.12: вкладка shares «Кто сколько» и блок «Кто сколько должен» есть в TripItogWeb.tsx:53,129 (c83a7ad1, 10.12). Файл задачи был READY.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:37.128Z"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T16:36:37.128Z"
     },
     {
       "id": "k1698",
@@ -1555,7 +1750,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1705",
+          "content": "REAL-разбор 11.12: файл READY, обсуждение экрана «Разобрать» не проведено (нужен владелец).",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:40.657Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1569,7 +1771,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1706",
+          "content": "REAL-разбор 11.12: файл READY, расширение номенклатуры до 400–600 позиций не начато.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:40.869Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1583,7 +1792,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1707",
+          "content": "REAL-разбор 11.12: файл READY, наполнение номенклатуры данными не начато.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:41.086Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1597,7 +1813,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1708",
+          "content": "REAL-разбор 11.12: файл READY, бытовой режим (меню на неделю и закупка) не начат.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:36:41.294Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
