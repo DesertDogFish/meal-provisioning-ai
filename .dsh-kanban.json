@@ -2482,7 +2482,7 @@
     },
     {
       "id": "k1735",
-      "columnId": "c2",
+      "columnId": "c3",
       "title": "картинка блюда видна всем (URL - только админ)",
       "note": "Задача: tasks/recipe-image-visible-all.md\n\nКратко: не-админ должен видеть картинку блюда; поле URL остаётся админским. Сейчас imageAssetId/imageReady скрыты от не-админов.",
       "label": null,
