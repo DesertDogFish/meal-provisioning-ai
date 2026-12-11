@@ -113,10 +113,11 @@ export function handleRecipesImpl(
       // отличаем «поле не передали» (undefined) от «передали null».
       ...(body?.description !== undefined ? { description: body.description } : {}),
       ...(body?.instructions !== undefined ? { instructions: body.instructions } : {}),
-      // k1693: `undefined` = поле не прислали (картинку не трогаем), пусто/null =
-      // админ снял картинку, строка = новая ссылка. Как applyImageUrl на бэкенде.
-      ...(body?.imageUrl !== undefined
-        ? { imageUrl: typeof body.imageUrl === 'string' && body.imageUrl.trim() ? body.imageUrl.trim() : null }
+      // k1693: контракт один на фронт/бэкенд/мок: нет поля (undefined/null) =
+      // картинку не трогаем; пустая строка = админ снял картинку; строка = новая
+      // ссылка. Как applyImageUrl на бэкенде (там null тоже «не прислано»).
+      ...(typeof body?.imageUrl === 'string'
+        ? { imageUrl: body.imageUrl.trim() ? body.imageUrl.trim() : null }
         : {}),
       ingredients: items.map(it => ({
         ingredientId: String(it.ingredientId),

@@ -91,14 +91,14 @@ describe('RecipeEditorModal — картинка только админу (k169
     ));
   });
 
-  it('админ: пустое поле — явный сброс картинки (null)', async () => {
+  it('админ: пустое поле — явный сброс картинки (пустая строка, не null)', async () => {
     renderEditor({ isAdmin: true }, { ...recipe, imageUrl: 'https://cdn.example.com/old.png', imageAssetId: 4 });
     await screen.findByDisplayValue('Гречка');
     fireEvent.change(screen.getByLabelText('Ссылка на картинку'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       '/admin/recipes/r1',
-      expect.objectContaining({ imageUrl: null }),
+      expect.objectContaining({ imageUrl: '' }),
     ));
   });
 

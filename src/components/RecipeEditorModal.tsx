@@ -150,8 +150,10 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
       category: category.trim() || undefined,
       categoryId: categoryId ? Number(categoryId) : undefined,
       // k1693 (шаг 7): поле картинки — админское. Не-админу его не отправляем вовсе:
-      // `undefined` уходит в JSON как отсутствующее поле, а null стёр бы картинку.
-      imageUrl: isAdmin ? imageUrl.trim() || null : undefined,
+      // `undefined` уходит в JSON как отсутствующее поле = «не трогать».
+      // Админ с пустым полем шлёт '' (явная очистка): null бэкенд понимает как
+      // «поле не прислано» и картинку оставляет.
+      imageUrl: isAdmin ? imageUrl.trim() : undefined,
       cookMinutes: cook,
       baseServings: servings,
       // V41: пустая строка → null («не заполнено»), чтобы UI показал заглушку,
