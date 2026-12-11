@@ -188,3 +188,4 @@
 {"kind":"finish","ts":"2026-12-11T02:45:25.202Z","card":"k1702","role":"coder","agent":"coder-shopping","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом (отчёт принят)"}
 {"kind":"start","ts":"2026-12-11T02:45:53.502Z","card":"k1704","role":"coder","agent":"coder-stagebar","note":"фаза плана"}
 {"kind":"finish","ts":"2026-12-11T03:10:53.077Z","card":"k1704","role":"coder","agent":"coder-stagebar","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом (отчёт принят)"}
+{"kind":"start","ts":"2026-12-11T03:11:29.043Z","card":"k1718","role":"coder","agent":"coder-banner-count","note":"фаза плана: счётчик баннера"}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { networkMonitor } from '../sync/NetworkMonitor';
 import { syncManager, type SyncState } from '../sync/SyncManager';
+import { flushPendingStageWrites, STAGE_EVENT } from '../utils/tripStaging';
 
 /**
  * offline-trip-edits: баннер состояния правок похода.
@@ -17,16 +18,24 @@ export default function TripSyncBanner() {
   useEffect(() => {
     const unsubOnline = networkMonitor.subscribe(setOnline);
     const unsubState = syncManager.subscribe(setState);
+    // k1718: «взято»/факт меняют свой dirty-флаг, минуя общую очередь, —
+    // пересчитываем счётчик по событию этапа, иначе число осталось бы старым.
+    const onStage = () => { void syncManager.refreshPending(); };
+    window.addEventListener(STAGE_EVENT, onStage);
     void syncManager.refreshPending();
     return () => {
       unsubOnline();
       unsubState();
+      window.removeEventListener(STAGE_EVENT, onStage);
     };
   }, []);
 
-  // Сеть вернулась — сразу досылаем (не ждём таймера/кнопки).
+  // Сеть вернулась — сразу досылаем (не ждём таймера/кнопки). Сначала канал
+  // этапа («взято»/факт), потом общую очередь: у факта записи в очереди нет.
   useEffect(() => {
-    if (online && state.pending > 0 && !state.syncing) void syncManager.forceSync();
+    if (online && state.pending > 0 && !state.syncing) {
+      void flushPendingStageWrites().then(() => syncManager.forceSync());
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- досылка только на смену сети
   }, [online]);
 
@@ -49,7 +58,7 @@ export default function TripSyncBanner() {
       <span className="trip-sync-banner__text">{text}</span>
       {(pending > 0 || failed) && (
         <button type="button" className="trip-sync-banner__retry" disabled={state.syncing || !online}
-                onClick={() => { void syncManager.forceSync(); }}>
+                onClick={() => { void flushPendingStageWrites().then(() => syncManager.forceSync()); }}>
           Повторить
         </button>
       )}

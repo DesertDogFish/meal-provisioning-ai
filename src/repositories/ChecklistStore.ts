@@ -104,15 +104,37 @@ export function isChecklistHydrated(tripId: string): boolean {
 
 // ---------- флаги «не дослано» ----------
 
+/** k1718: одна не досланная область чеклиста (для счётчика «ждёт»). */
+export interface DirtyChecklistScope {
+  tripId: string;
+  scope: 'bought' | 'actualQty';
+}
+
 /** Синхронно: есть ли не досланная правка по походу. */
 export function isDirtyCached(tripId: string, scope: 'bought' | 'actualQty'): boolean {
   return dirtyCache[scope].has(tripId);
 }
 
+/**
+ * k1718: не досланные области из памяти. Dexie отвечает медленнее, а событие
+ * правки приходит сразу — счётчик объединяет оба источника (см. pendingCount).
+ */
+export function loadDirtyScopesCached(): DirtyChecklistScope[] {
+  const out: DirtyChecklistScope[] = [];
+  for (const scope of ['bought', 'actualQty'] as const) {
+    for (const tripId of dirtyCache[scope]) out.push({ tripId, scope });
+  }
+  return out;
+}
+
 /** Выставить флаг: память сразу, Dexie — асинхронно. */
 export function setDirtyCached(tripId: string, scope: 'bought' | 'actualQty', dirty: boolean): void {
+  const changed = dirtyCache[scope].has(tripId) !== dirty;
   if (dirty) dirtyCache[scope].add(tripId);
   else dirtyCache[scope].delete(tripId);
+  // k1718: смена флага = смена состояния этапа. Событие нужно и на СНЯТИЕ
+  // (успешная отправка), иначе счётчик баннера остался бы висеть на старом числе.
+  if (changed) notify(tripId, scope === 'bought' ? 'bought' : 'qty');
   void ChecklistRepository.markDirty(tripId, scope, dirty).catch(() => { /* см. выше */ });
 }
 

@@ -8,10 +8,12 @@ import type { SyncQueueItem } from '../../db/schema';
 import { rollbackQueuedEdit } from '../../offline/tripEditRollback';
 import { syncQueue } from '../../sync/SyncQueue';
 import { syncManager, type SyncState } from '../../sync/SyncManager';
+import { loadDirtyChecklistScopes, type PendingChecklistScope } from '../../sync/pendingCount';
 import { getSyncSettings, subscribeSyncSettings, type SyncSettings } from '../../sync/syncSettings';
+import { STAGE_EVENT } from '../../utils/tripStaging';
 
 import {
-  buildHero, buildQueueGroups, journalForRun, nowTime, type JournalEntry, type QueueRow,
+  buildHero, buildQueueGroups, dirtyScopeRows, journalForRun, nowTime, type JournalEntry, type QueueRow,
 } from './syncQueueModel';
 
 const JOURNAL_KEY = 'pv-sync-journal-mobile';
@@ -50,6 +52,8 @@ export function useSyncQueuePage() {
   const { confirm, dialog } = useConfirm();
 
   const [items, setItems] = useState<SyncQueueItem[]>([]);
+  /** k1718: не досланные «взято»/факт — их может не быть в общей очереди. */
+  const [dirtyScopes, setDirtyScopes] = useState<PendingChecklistScope[]>([]);
   const [sync, setSync] = useState<SyncState>(() => syncManager.getState());
   const [syncSettings, setSyncSettingsState] = useState<SyncSettings>(() => getSyncSettings());
   const [journal, setJournal] = useState<JournalEntry[]>(readJournal);
@@ -57,8 +61,13 @@ export function useSyncQueuePage() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const reload = useCallback(async () => {
+    // Очередь и dirty-области: число на экране должно совпадать с баннером
+    // (единое правило счёта — sync/pendingCount). Сначала очередь: её чтение
+    // открывает Dexie, иначе список dirty-областей мог бы не дождаться базы.
     const next = await syncQueue.getAll();
+    const dirty = await loadDirtyChecklistScopes();
     setItems(next);
+    setDirtyScopes(dirty);
     setExpanded((prev) => {
       const merged = new Set(prev);
       next.filter((i) => i.lastError || i.retries > 0 || i.needsAuth).forEach((i) => merged.add(i.id));
@@ -76,7 +85,14 @@ export function useSyncQueuePage() {
     void reload();
     const unSync = syncManager.subscribe(setSync);
     const unSettings = subscribeSyncSettings(setSyncSettingsState);
-    return () => { unSync(); unSettings(); };
+    // Смена dirty-флага (досылка «взято»/факта) не меняет очередь, но меняет число.
+    const onStage = () => { void reload(); };
+    window.addEventListener(STAGE_EVENT, onStage);
+    return () => {
+      unSync();
+      unSettings();
+      window.removeEventListener(STAGE_EVENT, onStage);
+    };
   }, [reload]);
 
   const pushJournal = useCallback((entries: JournalEntry[]) => {
@@ -150,7 +166,12 @@ export function useSyncQueuePage() {
     });
   }, []);
 
-  const groups = useMemo(() => buildQueueGroups(items), [items]);
+  const groups = useMemo(() => {
+    const base = buildQueueGroups(items);
+    // Строки своего канала («взято»/факт) идут первыми и не дублируют очередь.
+    const extra = dirtyScopeRows(items, dirtyScopes);
+    return extra.length > 0 ? { ...base, pending: [...extra, ...base.pending] } : base;
+  }, [items, dirtyScopes]);
   const hero = useMemo(() => buildHero({
     online,
     syncing: sync.syncing,

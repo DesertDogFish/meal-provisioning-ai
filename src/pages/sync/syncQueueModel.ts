@@ -9,6 +9,7 @@
  */
 import type { SyncQueueItem } from '../../db/schema';
 import type { SyncRunResult } from '../../sync/SyncManager';
+import type { PendingChecklistScope } from '../../sync/pendingCount';
 import { pluralize } from '../../utils/pluralize';
 
 export type QueueRowKind = 'stuck' | 'pending';
@@ -186,6 +187,47 @@ export function buildQueueGroups(items: SyncQueueItem[]): QueueGroups {
     (row.kind === 'stuck' ? stuck : pending).push(row);
   }
   return { stuck, pending };
+}
+
+/**
+ * k1718: строки «ждут отправки» для правок своего канала («взято»/факт).
+ *
+ * У них может не быть записи в общей очереди (факт) или она одна на набор
+ * («взято»), поэтому строки строятся из тех же dirty-областей, что считает
+ * баннер. Дедуп: если по походу уже есть `checklist`-элемент, отдельная строка
+ * «взято» не нужна — это одна и та же правка. Действий «Повторить/Снять» нет:
+ * досылкой владеет канал этапа, откат живёт в очереди.
+ */
+export function dirtyScopeRows(
+  items: readonly SyncQueueItem[],
+  dirtyScopes: readonly PendingChecklistScope[],
+): QueueRow[] {
+  const queuedChecklist = new Set(
+    items.filter((i) => i.entityType === 'checklist').map((i) => i.entityId),
+  );
+  const seen = new Set<string>();
+  const rows: QueueRow[] = [];
+  for (const scope of dirtyScopes) {
+    const key = `${scope.scope}:${scope.tripId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (scope.scope === 'bought' && queuedChecklist.has(scope.tripId)) continue;
+    rows.push({
+      id: `dirty:${key}`,
+      kind: 'pending',
+      icon: 'list',
+      title: scope.scope === 'bought' ? 'Чек-лист · изменение' : 'Факт. количество · изменение',
+      right: '',
+      details: [
+        { n: 'Действие', v: ACTION_LABEL.update },
+        { n: 'Тип', v: scope.scope === 'bought' ? 'Чек-лист' : 'Факт. количество' },
+        { n: 'Статус', v: 'ждёт отправки' },
+      ],
+      tripId: scope.tripId,
+      actions: ['trip'],
+    });
+  }
+  return rows;
 }
 
 function pluralRu(n: number, forms: [string, string, string]): string {

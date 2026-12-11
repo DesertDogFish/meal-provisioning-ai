@@ -17,6 +17,7 @@ import { networkMonitor } from './NetworkMonitor';
 import { REPLAY_ATTEMPTS, REPLAY_BACKOFF_MS, sleep } from './replayBackoff';
 import { classifyFailure, failureText, isQuarantined, type StuckFailure } from './retryPolicy';
 import { syncQueue } from './SyncQueue';
+import { countPendingEdits, loadDirtyChecklistScopes } from './pendingCount';
 import { getSyncSettings, subscribeSyncSettings } from './syncSettings';
 import { resolveSyncRoute } from './syncRoutes';
 import { isCompositionTripMark } from './syncCompositionMark';
@@ -163,21 +164,21 @@ export class SyncManager {
   async refreshPending(): Promise<number> {
     try {
       const items = await syncQueue.getAll();
-      // k1651 (P2): «взято» (checklist) имеет СВОЙ канал записи (прямой PUT +
-      // досылка по online + dirty-флаг), его копия в общей очереди — страховка.
-      // В счётчике «изменений» его не считаем, иначе одно действие показывалось
-      // как два («4 изменения» при 3 правках после reload).
-      // Пометка похода состава (`{tripId}/*`) — служебное состояние, а не
-      // правка: одна правка состава должна давать «1 ждёт», а не 2.
-      const userEdits = items.filter((i) => i.entityType !== 'checklist' && !isCompositionTripMark(i));
+      // k1718: счёт — по логическим правкам в одном месте (pendingCount):
+      // «взято»/факт идут своим каналом (прямой PUT + dirty-флаг), их копия в
+      // очереди и dirty-флаг описывают одну правку и считаются один раз.
+      // Служебная пометка похода состава (`{tripId}/*`) не считается: это
+      // состояние, а не запрос.
+      const dirtyScopes = await loadDirtyChecklistScopes();
+      const pending = countPendingEdits(items, dirtyScopes);
       // «Застряло» и «ждёт входа» считаются здесь же: это ОДНО чтение
       // очереди + журнала, и экран получает цифры без своих запросов.
       const authWaiting = items.filter((i) => i.needsAuth).length;
       // «Застряло» = карантин, а не любая неудача: элемент с сетевой ошибкой
       // повторяется сам, и показывать его безнадёжным нельзя.
       const stuckCount = items.filter(isQuarantined).length;
-      this.patch({ pending: userEdits.length, authWaiting, stuckCount });
-      return userEdits.length;
+      this.patch({ pending, authWaiting, stuckCount });
+      return pending;
     } catch {
       return this.state.pending;
     }

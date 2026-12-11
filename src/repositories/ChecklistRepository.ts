@@ -101,6 +101,33 @@ export const ChecklistRepository = {
     return row?.dirty === true;
   },
 
+  /**
+   * k1718: все не досланные области («взято»/факт) по всем походам.
+   *
+   * Нужен счётчику баннера: dirty-флаг — единственный признак «не дослано» у
+   * канала отметок и факта, у которого может не быть записи в очереди синка.
+   * Читаем `toArray()` с фильтром, а не индекс `dirty`: IndexedDB не индексирует
+   * boolean, и запрос по индексу ничего бы не вернул. Таблица маленькая
+   * (по строке на поход и область), поэтому полный проход дешевле миграции.
+   */
+  async listDirty(): Promise<Array<{ tripId: string; scope: ChecklistScope }>> {
+    // Не открываем базу ради счётчика: если IndexedDB ещё не поднята (или её
+    // нет вовсе), открытие может ждать бесконечно и повесить синк/баннер.
+    // Память текущей сессии покрывает свежие правки, а после reload базу
+    // открывает гидратация экрана похода (hydrateChecklist).
+    if (!db.isOpen()) return [];
+    const rows = await db.dirtyFlags.toArray();
+    const out: Array<{ tripId: string; scope: ChecklistScope }> = [];
+    for (const row of rows) {
+      if (row.dirty !== true) continue;
+      // scope в строке — свободная строка (схема Dexie); неизвестное значение
+      // не считаем, чтобы счётчик не показывал правку, которую некому дослать.
+      const scope = CHECKLIST_SCOPES.find((s) => s === row.scope);
+      if (scope) out.push({ tripId: row.tripId, scope });
+    }
+    return out;
+  },
+
   async markDirty(tripId: string, scope: ChecklistScope, dirty = true): Promise<void> {
     const row: DirtyFlagRow = { tripId, scope, dirty, updatedAt: Date.now() };
     await db.dirtyFlags.put(row);

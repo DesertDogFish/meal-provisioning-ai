@@ -201,6 +201,9 @@ export default defineConfig({
         'src/components/ProductThumb.tsx',
         'src/components/RecipeThumbnail.tsx',
         'src/components/RecipeUrlImportModal.tsx',
+        // k1718: единое правило счёта «сколько изменений ждёт отправки»
+        // (баннер похода и экран синхронизации) — новое ядро, покрыто отдельно.
+        'src/sync/pendingCount.ts',
       ],
     },
   },

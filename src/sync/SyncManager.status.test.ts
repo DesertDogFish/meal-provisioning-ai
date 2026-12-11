@@ -28,6 +28,7 @@ vi.mock('../api/client', () => ({
 
 import { db } from '../db/indexedDb';
 import { api } from '../api/client';
+import { ChecklistRepository } from '../repositories/ChecklistRepository';
 
 import { SyncManager, type SyncRunResult } from './SyncManager';
 import { syncQueue } from './SyncQueue';
@@ -38,8 +39,11 @@ function httpError(status: number, detail = 'error') {
 }
 
 const BODY = { name: 'Гречка', unit: 'KG' };
+/** Поход, к которому относятся правки чеклиста/состава в этом файле. */
+const TRIP_ID = '37';
+const PRODUCT_ID = '42';
 
-async function enqueueProduct(id = '42') {
+async function enqueueProduct(id = PRODUCT_ID) {
   await syncQueue.enqueue({ entityType: 'product', entityId: id, action: 'update', payload: BODY });
 }
 
@@ -48,6 +52,8 @@ describe('SyncManager — статусы ответа и «пустая очер
 
   beforeEach(async () => {
     await db.syncQueue.clear();
+    // k1718: счётчик читает и dirty-флаги чеклиста — состояние между тестами не должно течь.
+    await db.dirtyFlags.clear();
     vi.clearAllMocks();
     net.online = true;
     vi.mocked(api.post).mockResolvedValue({} as never);
@@ -259,6 +265,8 @@ describe('SyncManager — 409: версия vs неприменимая прав
 
   beforeEach(async () => {
     await db.syncQueue.clear();
+    // k1718: счётчик читает и dirty-флаги чеклиста — состояние между тестами не должно течь.
+    await db.dirtyFlags.clear();
     vi.clearAllMocks();
     net.online = true;
     vi.mocked(api.put).mockResolvedValue({} as never);
@@ -307,9 +315,16 @@ describe('SyncManager — 409: версия vs неприменимая прав
     expect(messages).toHaveLength(0);
   });
 
-  it('счётчик «ожидает» не считает checklist («взято» пишется своим каналом)', async () => {
-    await syncQueue.enqueue({ entityType: 'checklist', entityId: '37', action: 'update', payload: { items: [] } });
+  it('«взято» считается один раз: копия в очереди и продукт = две единицы', async () => {
+    await syncQueue.enqueue({ entityType: 'checklist', entityId: TRIP_ID, action: 'update', payload: { items: [] } });
     await enqueueProduct('7');
+    expect(await manager.refreshPending()).toBe(2);
+    expect(manager.getState().pending).toBe(2);
+  });
+
+  it('«взято»: копия в очереди и dirty-флаг одного похода не удваиваются', async () => {
+    await ChecklistRepository.markDirty(TRIP_ID, 'bought');
+    await syncQueue.enqueue({ entityType: 'checklist', entityId: TRIP_ID, action: 'update', payload: { items: [] } });
     expect(await manager.refreshPending()).toBe(1);
     expect(manager.getState().pending).toBe(1);
   });
@@ -317,10 +332,10 @@ describe('SyncManager — 409: версия vs неприменимая прав
   it('одна правка состава = «1 ждёт»: служебная пометка похода не считается', async () => {
     // так их кладёт mealCompositionOffline: сначала пометка похода, потом тело PUT
     await syncQueue.enqueue({
-      entityType: 'composition', entityId: '37/*', action: 'update', payload: { offline: true, tripId: '37' },
+      entityType: 'composition', entityId: `${TRIP_ID}/*`, action: 'update', payload: { offline: true, tripId: TRIP_ID },
     });
     await syncQueue.enqueue({
-      entityType: 'composition', entityId: '37/97', action: 'update', payload: { items: [], substitutions: [] },
+      entityType: 'composition', entityId: `${TRIP_ID}/97`, action: 'update', payload: { items: [], substitutions: [] },
     });
     expect(await manager.refreshPending()).toBe(1);
     expect(manager.getState().pending).toBe(1);

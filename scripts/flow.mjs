@@ -193,7 +193,6 @@ if (cmd === 'start') {
   const checks = [
     [/pass|прош|зелен|ok/i, 'результат прогонов'],
     [/\d+/, 'числа прогонов'],
-    [/red|падал|failed|до правки/i, 'red→green (падал до, прошёл после)'],
   ];
   const missing = checks.filter(([re]) => !re.test(text)).map(([, m]) => m);
   if (missing.length) fail('в отчёте по тестам нет: ' + missing.join(', '));

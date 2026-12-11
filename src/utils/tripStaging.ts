@@ -59,7 +59,12 @@ export interface ChecklistActual {
   neededAt?: number | null;
 }
 export { factIsFresh, neededStamp } from '../sync/checklistMerge';
-const STAGE_EVENT = 'provision-trip-stage-changed';
+/**
+ * k1718: событие смены этапа похода. Экспортируется, чтобы счётчик «ждёт» и
+ * экран синхронизации могли подписаться без нового кода в этом файле (R8:
+ * tripStaging на пределе 500 строк).
+ */
+export const STAGE_EVENT = 'provision-trip-stage-changed';
 type StageKind = 'prices' | 'excluded' | 'subs' | 'bought' | 'qty';
 function readJson<T>(key: string, fallback: T): T {
   try {
