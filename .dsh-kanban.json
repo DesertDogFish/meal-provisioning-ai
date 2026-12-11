@@ -35,6 +35,14 @@
     {
       "name": "mock-port",
       "color": "#7c3aed"
+    },
+    {
+      "name": "env",
+      "color": "#a3a3a3"
+    },
+    {
+      "name": "tech",
+      "color": "#fbbf24"
     }
   ],
   "cards": [
