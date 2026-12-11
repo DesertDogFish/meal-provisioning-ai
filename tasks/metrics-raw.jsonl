@@ -364,3 +364,6 @@
 {"kind":"estimate","ts":"2026-12-11T20:37:45.405Z","agent":"reviewer-k1734","min":15,"complexity":3,"note":"миграция V60 + ключ"}
 {"kind":"start","ts":"2026-12-11T20:38:22.995Z","card":"k1735","role":"coder","agent":"coder-image-visible","model":"cheapest-pin/deepseek/deepseek-v4.1-flash-1017","brief":"tmp/brief-coder-image-visible.md","brief_lines":53,"brief_bytes":7763,"estimate_min":10,"note":"картинка видна всем"}
 {"kind":"estimate","ts":"2026-12-11T20:38:23.211Z","agent":"coder-image-visible","min":10,"complexity":2,"note":"контракт ответа + тест"}
+{"kind":"finish","ts":"2026-12-11T20:42:40.651Z","card":"k1734","role":"reviewer","agent":"reviewer-k1734","start_lag_min":2.6,"work_min":2.3,"total_min":4.9,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-k1734.md","estimate_min":15,"complexity":3,"delta_min":-10.1,"outcome":"упал без отчёта (сбой провайдера), перезапуск под reviewer-k1734-2"}
+{"kind":"start","ts":"2026-12-11T20:42:41.453Z","card":"k1734","role":"reviewer","agent":"reviewer-k1734-2","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-k1734-2.md","brief_lines":53,"brief_bytes":8130,"estimate_min":15,"note":"ревью V60"}
+{"kind":"estimate","ts":"2026-12-11T20:42:41.707Z","agent":"reviewer-k1734-2","min":15,"complexity":3,"note":"миграция V60 + ключ"}
