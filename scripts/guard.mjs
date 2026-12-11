@@ -118,6 +118,13 @@ if (fs.existsSync(rawFile)) {
         add('доска', `агент ${agent} работает, а карточка ${card.id} не в In Progress (сейчас ${card.columnId})`, `перевести ${card.id} в c2 или закрыть запуск`);
       }
     }
+    // метрика без модели и брифа бесполезна: нечем сравнить модели и тексты постановки
+    const noMeta = active.filter(([, r]) => !r.model || !r.brief).map(([a]) => a);
+    if (noMeta.length) add('агенты', `активные запуски без модели/брифа: ${noMeta.join(', ')}`, 'node scripts/agent-timer.mjs start --card <id> --agent <имя> --model <provider/model> --brief tmp/brief-<имя>.md');
+    // карточка в работе должна иметь открытый замер, иначе её метрики не попадут в журнал
+    const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);
+    const withoutStart = inProg.filter((id) => ![...started.values()].some((r) => r.card === id));
+    if (withoutStart.length) add('агенты', `карточки In Progress без открытого замера: ${withoutStart.join(', ')}`, 'node scripts/agent-timer.mjs start --card <id> --agent <имя> --model <provider/model> --brief tmp/brief-<имя>.md');
   }
   if (stale.length) add('агенты', `старты без finish старше ${STALE_HOURS} ч: ${stale.map(([a]) => a).join(', ')}`, 'finish по каждому (агент отдал отчёт?) или запись «упал без отчёта»');
   else ok.push('агенты: все запуски закрыты');
