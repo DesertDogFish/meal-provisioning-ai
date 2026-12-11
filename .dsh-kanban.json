@@ -862,7 +862,7 @@
     },
     {
       "id": "k1707",
-      "columnId": "c2",
+      "columnId": "c3",
       "title": "экран «Синхронизация» — реализация по макету",
       "note": "Задача: tasks/sync-screen-implementation.md\nСтатус файла: READY\nТема: экран «Синхронизация» — реализация по макету",
       "label": null,
@@ -870,7 +870,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1648",
+          "content": "k1707: срезы A+B+C сданы, все проверки зелёные.\nКоммиты: cd13cb2e (A+B), f273051c (тесты B), f3022b4a (C), 87d04216 (паритет sync 0/0/0), 91ad6f22 (design-pack), 1af9e658/46d26800 (мандат).\nПроверки: npm run test - exit 0 (полный набор; у C 234 файла/1842 теста), typecheck:all 0 ошибок; паритет settings-m-sync 0/0/0 (24 роли), sync 0/0/0 (12 ролей, макет открывается в состоянии empty через clicks карты).\nИтерация 37 закрыта. Не снималось: живые скриншоты в браузере (у сабагентов нет браузерного инструмента) - покрыто тестами и CSS-проверками.",
+          "source": "subagent:orchestrator",
+          "createdAt": "2026-12-11T15:51:49.480Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
