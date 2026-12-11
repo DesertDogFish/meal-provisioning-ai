@@ -14,6 +14,17 @@
   --res-touch: 44px;
 }
 
+/* k1727: замер 12.12.2026 на 1440×900 показал кнопки 32–36 px при требовании
+   ≥44×44: вкладки .subtabs (36) и действия строк .rowitem .btn-sm (32).
+   Правило экранное, а не глобальное: .btn-sm = 32 px дизайн-системы, но здесь
+   каждое действие должно ловиться пальцем. min-height перебивает height,
+   поэтому 44 держится даже поверх .btn-sm/.seg-btn-height. */
+.resolution-page .subtabs button,
+.resolution-page .rowitem .btn {
+  min-height: var(--res-touch);
+  min-width: var(--res-touch);
+}
+
 .resolution-body {
   max-width: 960px;
   margin: 0 auto;

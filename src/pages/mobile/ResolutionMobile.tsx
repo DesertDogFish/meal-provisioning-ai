@@ -48,7 +48,7 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
   };
 
   return (
-    <div className="res-m" data-testid="m-resolution">
+    <div className="res-m" data-testid="resolution-page">
       <div className="topbar">
         <button type="button" className="icon-btn" aria-label="Назад" onClick={() => navigate('/more')}>
           {/* SVG дословно из m-resolution.html:14 */}
@@ -108,9 +108,9 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
 
           <div className="view" id="panel">
             {items.length === 0 ? (
-              <div className="empty">{EMPTY_TEXT[tab]}</div>
+              <div className="empty" data-testid="resolution-empty">{EMPTY_TEXT[tab]}</div>
             ) : (
-              <div className="card">
+              <div className="card" data-testid="resolution-list">
                 {items.map((item) => (
                   <ResolutionRow
                     key={item.nameNorm}
