@@ -2,16 +2,17 @@ import { useState } from 'react';
 
 import type { Trip } from '../types/tripDetail';
 import type { TripView } from '../utils/tripDerived';
-import { formatAmount } from '../utils/calculations';
 import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
-import { money, APPROX_HINT } from '../utils/itogModel';
+import { itogShopRowView, itogShopRows, money, APPROX_HINT } from '../utils/itogModel';
 
 type Tab = 'summary' | 'menu' | 'shop' | 'shares';
 
 export interface TripItogWebProps {
   trip: Trip;
   view: TripView;
+  /** отметки «куплено» (ключи `checklistRowKey`) — статус строки закупки, не цена */
+  boughtSet: ReadonlySet<string>;
   onOpenComposition: (dayId: string, mealId: string) => void;
 }
 
@@ -22,10 +23,12 @@ export interface TripItogWebProps {
  * мобильного «Итога» и экрана «Чеки»): пока ни один чек не введён, сумма —
  * примерная оценка и все деньги идут с префиксом «≈» (макет trip-web.html:807).
  */
-export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps) {
+export function TripItogWeb({ trip, view, boughtSet, onOpenComposition }: TripItogWebProps) {
   const [tab, setTab] = useState<Tab>('summary');
   const people = Math.max(1, Math.round(view.realPeople));
   const peopleWord = pluralize(people, ['человек', 'человека', 'человек']);
+  // k1720: строки закупки строит общий itogModel (то же правило, что у мобильного).
+  const shopRows = itogShopRows(view, boughtSet);
   // k1644 (ревью, блокер 1): сумма/«≈» — из единого `view.moneyTotals`, той же
   // функции, что полоса сводки, мобильный «Итог» и печать.
   const totals = view.moneyTotals;
@@ -105,12 +108,15 @@ export function TripItogWeb({ trip, view, onOpenComposition }: TripItogWebProps)
               {/* trip-web.html:793 — сумма в шапке тоже с «≈», пока она примерная;
                   исключённые позиции не считаются (как `inShop()` макета) */}
               <div className="panel-head"><div className="panel-sub">{bought} из {view.includedShoppingFinal.length} куплено · {fact ? m(fact) : 'суммы нет'}</div></div>
-              {view.includedShoppingFinal.map((i) => {
-                const price = i.effectiveCost ?? 0;
+              {shopRows.map((r) => {
+                // k1720: статус «куплено» не выводится из цены; цена отдельно.
+                const row = itogShopRowView(r);
                 return (
-                  <div className="rowitem" key={String(i.ingredientId)}>
-                    <div><b>{i.ingredientName}</b><div className="panel-sub">{formatAmount(i.totalAmount, i.unit)}</div></div>
-                    <span className="panel-sub">{price > 0 ? m(price) : 'не куплено'}</span>
+                  <div className="rowitem" key={r.id}>
+                    <div><b>{r.name}</b><div className="panel-sub">{r.amount}</div></div>
+                    <span className="panel-sub" title={row.estimated ? 'Расчётная цена' : undefined}>
+                      {row.status ? `${row.status} · ` : ''}{row.price}
+                    </span>
                   </div>
                 );
               })}

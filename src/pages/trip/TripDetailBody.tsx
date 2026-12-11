@@ -331,6 +331,7 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
         <TripItogWeb
           trip={trip as unknown as Trip}
           view={view}
+          boughtSet={d.checklistBought}
           onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
         />
       )}

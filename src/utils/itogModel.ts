@@ -186,6 +186,9 @@ export interface ItogShopRow {
   amount: string;
   /** введённый чек по позиции (0 — чека нет: в строке «куплено/не куплено», не план) */
   price: number;
+  /** k1720: плановая (каталожная) стоимость позиции; null — цены нет вовсе */
+  estimatedPrice: number | null;
+  /** отметка «куплено» из магазина — отдельно от цены (не выводится из неё) */
   bought: boolean;
 }
 
@@ -193,7 +196,8 @@ export interface ItogShopRow {
  * Строки «Закупки» из неисключённых позиций. Ключ отметки — общая утилита
  * `checklistRowKey`, иначе галочка «Магазина» не находится (грабли k1239).
  * Цена строки — ТОЛЬКО введённый чек (mock: `s.price > 0 ? money(s.price) : …`),
- * плановая стоимость не подставляется.
+ * плановая стоимость не подставляется в `price`, а идёт отдельным полем
+ * `estimatedPrice` (k1720: показывается с «≈», не выдаётся за введённую).
  */
 export function itogShopRows(view: TripView, boughtSet: ReadonlySet<string>): ItogShopRow[] {
   return view.includedShoppingFinal.map(i => ({
@@ -201,6 +205,35 @@ export function itogShopRows(view: TripView, boughtSet: ReadonlySet<string>): It
     name: i.ingredientName,
     amount: formatAmount(i.totalAmount, i.unit),
     price: enteredCheckTotal(i.actualUnitPrice ?? null, i.totalAmount) ?? 0,
+    estimatedPrice: i.estimatedCost != null && i.estimatedCost > 0 ? i.estimatedCost : null,
     bought: boughtSet.has(checklistRowKey({ ingredientId: i.ingredientId, needed: i.totalAmount })),
   }));
+}
+
+/** Что показать в строке «Закупки»: цена и (если нужен) статус отметки. */
+export interface ItogShopRowView {
+  /** Готовая подпись цены: «1 234 ₽», «≈ 1 234 ₽» или «—». */
+  price: string;
+  /** «куплено»/«не куплено»; undefined, когда показана введённая цена (как в макете). */
+  status?: string;
+  /** Цена расчётная (пользователь её не вводил) — для подсказки/title. */
+  estimated: boolean;
+}
+
+/**
+ * k1720: ЕДИНСТВЕННОЕ правило подписи строки закупки для «Итога» (веб и мобайл).
+ *
+ * - введённый чек есть → только цена, без «≈» (паритет с макетом);
+ * - чека нет, есть план → «≈ …» и статус отметки (план не выглядит введённым);
+ * - цены нет вовсе → «—», статус отметки отдельно (куплено ≠ «нет цены»).
+ */
+export function itogShopRowView(
+  row: Pick<ItogShopRow, 'price' | 'estimatedPrice' | 'bought'>,
+): ItogShopRowView {
+  if (row.price > 0) return { price: formatRub(row.price), estimated: false };
+  const status = row.bought ? 'куплено' : 'не куплено';
+  if (row.estimatedPrice != null) {
+    return { price: money(row.estimatedPrice, true), status, estimated: true };
+  }
+  return { price: '—', status, estimated: false };
 }

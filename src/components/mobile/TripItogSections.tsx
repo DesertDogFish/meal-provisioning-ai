@@ -10,7 +10,7 @@ import { Fragment } from 'react';
 import type { TripView } from '../../utils/tripDerived';
 import { pluralize } from '../../utils/pluralize';
 import { mealTypeLabels } from '../../utils/text';
-import { dayLabel, money, type ItogModel, type ItogShopRow } from '../../utils/itogModel';
+import { dayLabel, money, itogShopRowView, type ItogModel, type ItogShopRow } from '../../utils/itogModel';
 
 export interface ItogSummaryProps {
   model: ItogModel;
@@ -93,12 +93,18 @@ export function ItogShop({ model, rows }: { model: ItogModel; rows: ItogShopRow[
           {bought} из {totalCount} куплено · {total > 0 ? money(total, approx) : 'суммы нет'}
         </span>
       </div>
-      {rows.map(r => (
-        <div className="ready-row" key={r.id}>
-          <span>{r.name}<br /><span className="ready-sub">{r.amount}</span></span>
-          <span className="ready-sub">{r.price > 0 ? money(r.price) : r.bought ? 'куплено' : 'не куплено'}</span>
-        </div>
-      ))}
+      {rows.map(r => {
+        // k1720: подпись строки решает itogModel (то же правило на веб-«Итоге»).
+        const row = itogShopRowView(r);
+        return (
+          <div className="ready-row" key={r.id}>
+            <span>{r.name}<br /><span className="ready-sub">{r.amount}</span></span>
+            <span className="ready-sub" title={row.estimated ? 'Расчётная цена' : undefined}>
+              {row.status ? `${row.status} · ` : ''}{row.price}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import type { Trip, Recipe, Price } from '../types/tripDetail';
 
 import { deriveTripView, type TripViewInput } from './tripDerived';
 import { formatRub } from './format';
-import { buildItogModel, itogShopRows, itogTotals, itogTotalsFromItems, money } from './itogModel';
+import { buildItogModel, itogShopRowView, itogShopRows, itogTotals, itogTotalsFromItems, money } from './itogModel';
 
 /**
  * БЛОКЕР ревью 10.12.2026: «Итог» выдавал план за факт на ЧАСТИЧНОМ состоянии
@@ -149,6 +149,38 @@ describe('itogShopRows — цена строки только из введён�
     const rows = itogShopRows(view, new Set([key]));
     expect(rows.filter(r => r.bought)).toHaveLength(1);
     expect(itogShopRows(view, new Set()).filter(r => r.bought)).toHaveLength(0);
+  });
+
+  it('плановая цена идёт отдельным полем, введённого чека нет', () => {
+    // у «Тушёнки» цены в справочнике нет вовсе — именно этот случай давал ложное «не куплено»
+    const view = deriveTripView(viewInput({ prices: [prices[0]] }));
+    const byName = Object.fromEntries(itogShopRows(view, new Set()).map(r => [r.name, r]));
+    expect(byName['Гречка'].estimatedPrice).toBe(100);
+    expect(byName['Тушёнка'].estimatedPrice).toBeNull();
+    expect(byName['Тушёнка'].price).toBe(0);
+  });
+});
+
+describe('itogShopRowView — одно правило подписи строки закупки (k1720)', () => {
+  it('введённая цена: без «≈» и без статуса, даже если позиция куплена', () => {
+    expect(itogShopRowView({ price: 350, estimatedPrice: 100, bought: true }))
+      .toEqual({ price: formatRub(350), estimated: false });
+  });
+
+  it('расчётная цена: «≈» и признак estimated, статус отдельным полем', () => {
+    expect(itogShopRowView({ price: 0, estimatedPrice: 100, bought: false }))
+      .toEqual({ price: money(100, true), status: 'не куплено', estimated: true });
+  });
+
+  it('куплено без цены: статус «куплено», цена «—»', () => {
+    expect(itogShopRowView({ price: 0, estimatedPrice: null, bought: true }))
+      .toEqual({ price: '—', status: 'куплено', estimated: false });
+  });
+
+  it('не куплено и цены нет: статус и «—» не смешаны', () => {
+    const row = itogShopRowView({ price: 0, estimatedPrice: null, bought: false });
+    expect(row.price).toBe('—');
+    expect(row.status).toBe('не куплено');
   });
 });
 
