@@ -86,6 +86,7 @@ function vmFixture(over: Partial<Vm> = {}): Vm {
     allFact: false,
     anyFactKpi: false,
     anyFactDays: false,
+    hasGrandTotal: false,
     realPeopleLabel: '2',
     printCols: <colgroup><col /></colgroup>,
     fmtDate: (iso: string) => iso,
@@ -124,6 +125,19 @@ describe('PrintDocumentView (PDF-отчёт, k1721)', () => {
     const hint = screen.getByTestId('print-per-person-day-hint');
     expect(hint.textContent).toContain('общая сумма чека');
     expect(hint.textContent).toContain('человеко-дни (4)');
+  });
+
+  it('общая сумма чека: явно сказано, что дневной разбивки факта нет', () => {
+    render(<PrintDocumentView vm={vmFixture({
+      hasGrandTotal: true,
+      anyFactKpi: true,
+      anyFactDays: false,
+      kpi: kpiFixture({ totalActual: 480, personDays: 4 }),
+    })} />);
+
+    const hint = screen.getByTestId('print-grand-total-hint');
+    expect(hint.textContent).toContain('дневной разбивки факта нет');
+    expect(hint.textContent).toContain('480');
   });
 
   it('точное значение дня печатается без «≈» и без формулы оценки', () => {

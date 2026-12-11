@@ -24,6 +24,8 @@ export async function deletePriceOverride(tripId: string | number, ingredientId:
 /**
  * k1679: «общая сумма чека» — сохранённый факт похода (главнее построчных
  * чеков). PUT отдаёт 204; null не отправляем — для очистки есть DELETE.
+ * k1722: PUT 0 бэкенд тоже трактует как очистку (паритет с DELETE), но UI
+ * по-прежнему шлёт DELETE — это канонический способ снять сумму.
  */
 export async function setChecksGrandTotal(tripId: string | number, amount: number): Promise<void> {
   await api.put(`/trips/${tripId}/checks-grand`, { amount });

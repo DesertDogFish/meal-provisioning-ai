@@ -181,9 +181,22 @@ class ChecksGrandTotalIntegrationTest {
     }
 
     @Test
-    @DisplayName("сумма 0/отрицательная → 400 (для снятия есть DELETE)")
-    void nonPositiveRejected() throws Exception {
-        assertThat(putGrand("0").getResponse().getStatus()).isEqualTo(400);
+    @DisplayName("PUT 0 → 204 и сумма снимается (0 = очистка, как DELETE)")
+    void zeroClearsGrandTotal() throws Exception {
+        assertThat(putGrand("5000").getResponse().getStatus()).isEqualTo(204);
+
+        assertThat(putGrand("0").getResponse().getStatus()).isEqualTo(204);
+
+        assertThat(tripBody().get("checksGrandTotal").isNull()).as("PUT 0 снимает сумму").isTrue();
+        JsonNode progress = progress();
+        assertThat(progress.get("facts").asInt()).isZero();
+        assertThat(progress.get("totalCost").decimalValue())
+                .as("снова сумма по позициям, не 5000").isNotEqualByComparingTo("5000");
+    }
+
+    @Test
+    @DisplayName("отрицательная сумма → 400 (0 допустим: очистка)")
+    void negativeRejected() throws Exception {
         assertThat(putGrand("-1").getResponse().getStatus()).isEqualTo(400);
     }
 

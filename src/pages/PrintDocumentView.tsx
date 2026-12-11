@@ -12,7 +12,7 @@ import type { useTripPrintPage } from './useTripPrintPage';
 type Vm = ReturnType<typeof useTripPrintPage>;
 
 export default function PrintDocumentView({ vm }: { vm: Vm }) {
-  const { menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual, id, anyFact, allFact, anyFactKpi, anyFactDays, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE } = vm;
+  const { menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual, id, anyFact, allFact, anyFactKpi, anyFactDays, hasGrandTotal, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE } = vm;
   const trip = vm.trip!;
   // k1644 (ревью, п.5): «≈» ставит общая `money(v, approx)` — тот же формат,
   // что на «Итоге»/«Чеках»; своей approxMoney больше нет.
@@ -268,6 +268,13 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
               </tr>
             </tbody>
           </table>
+          {/* k1722: разбивки факта по дням нет не молча — документ подписывает,
+              что введена общая сумма и она учтена в итогах целиком. */}
+          {hasGrandTotal && (
+            <p className="print-muted" style={{ fontSize: 11, marginTop: 6 }} data-testid="print-grand-total-hint">
+              Общая сумма чека введена одной цифрой ({formatRub(kpi.totalActual)}) — дневной разбивки факта нет, она учтена в итогах целиком.
+            </p>
+          )}
           {/* k1721: общая сумма чека не раскладывается по продуктам — «на человека
               в день» оценка, и это видно формулой, а не только «≈». */}
           {days.some(d => d.perPersonDayApprox) && (
