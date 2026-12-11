@@ -83,6 +83,19 @@ export interface SyncQueueItem {
   timestamp: number;
   retries: number;
   lastError?: string;
+  /**
+   * offline-replay-impl (шаг 9): HTTP-статус последней неудачи. У сетевой
+   * ошибки статуса нет — поле остаётся пустым, и экран честно пишет «сеть».
+   */
+  lastHttpStatus?: number;
+  /** Когда была последняя попытка (мс) — «Попыток: N · последняя 12:40». */
+  lastAttemptAt?: number;
+  /**
+   * Карантин: когда элемент перестали отправлять автоматически. Причина —
+   * постоянная ошибка (400/403/422 или исчерпанные попытки слияния на 409).
+   * Снимается ТОЛЬКО кнопкой «Повторить» (`SyncQueue.clearQuarantine`).
+   */
+  stuckAt?: number;
   /** k704: ключ идемпотентности mutation (стабилен при повторах). */
   idempotencyKey?: string;
   /**

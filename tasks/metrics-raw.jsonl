@@ -143,3 +143,9 @@
 {"kind":"finish","ts":"2026-12-11T00:00:46.609Z","card":"k1650","role":"coder","agent":"coder-merge-bought","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом: агент отработал, finish не был записан"}
 {"kind":"finish","ts":"2026-12-11T00:00:46.609Z","card":"k1650","role":"coder","agent":"coder-bought2","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом: агент отработал, finish не был записан"}
 {"kind":"finish","ts":"2026-12-11T00:00:46.609Z","card":"k1651","role":"coder","agent":"coder-replay5","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом: агент отработал, finish не был записан"}
+{"kind":"stage","ts":"2026-12-11T00:07:38.468Z","agent":"coder-replay9","name":"study","sec":1200,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:07:38.506Z","agent":"coder-replay9","name":"implement","sec":900,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:07:38.538Z","agent":"coder-replay9","name":"tests","sec":480,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:07:38.574Z","agent":"coder-replay9","name":"gates","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:07:38.608Z","agent":"coder-replay9","name":"interactive","sec":240,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:08:36.322Z","agent":"coder-replay9","name":"report","sec":180,"note":""}

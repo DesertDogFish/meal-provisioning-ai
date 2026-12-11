@@ -10,9 +10,12 @@
  * `syncCompositionMark.ts`; публичный API модуля сохранён реэкспортом.
  */
 import { isConcurrentModification, notifyConcurrentModification } from '../api/conflictSignal';
+import type { SyncQueueItem } from '../db/schema';
 import { errorStatus } from '../utils/apiError';
 
 import { networkMonitor } from './NetworkMonitor';
+import { REPLAY_ATTEMPTS, REPLAY_BACKOFF_MS, sleep } from './replayBackoff';
+import { classifyFailure, failureText, isQuarantined, type StuckFailure } from './retryPolicy';
 import { syncQueue } from './SyncQueue';
 import { getSyncSettings, subscribeSyncSettings } from './syncSettings';
 import { resolveSyncRoute } from './syncRoutes';
@@ -22,12 +25,7 @@ import { replayComposition } from './replay';
 import { replayBought } from './replayChecklist';
 import { replayMealUpdate } from './replayMeal';
 import { clearBaseIfDrained, checklistScope, compositionScope } from './syncBase';
-import {
-  appendJournal,
-  countStuckJournal,
-  dropDetail,
-  stuckDetail,
-} from './syncJournal';
+import { appendJournal, dropDetail, stuckDetail } from './syncJournal';
 
 export { COMPOSITION_OFFLINE_MEAL, compositionOfflineEntityId } from './syncCompositionMark';
 export { isSyncableEntityType, resolveSyncRoute, syncPathFor } from './syncRoutes';
@@ -111,11 +109,6 @@ function isGoneError(status: number | null, action: string): boolean {
   return action !== 'create';
 }
 
-/** Нужен вход/права: элемент ждёт, но не теряется. */
-function isAuthError(status: number | null): boolean {
-  return status === 401 || status === 403;
-}
-
 function describeFailure(status: number | null, err: unknown): string {
   const code = status != null ? `HTTP ${status}` : 'network';
   return `sync: ${code} — ${String(err)}`;
@@ -180,23 +173,13 @@ export class SyncManager {
       // «Застряло» и «ждёт входа» считаются здесь же: это ОДНО чтение
       // очереди + журнала, и экран получает цифры без своих запросов.
       const authWaiting = items.filter((i) => i.needsAuth).length;
-      this.patch({ pending: userEdits.length, authWaiting });
-      // Журнал читается НЕ блокируя подсчёт очереди: у Dexie своё открытие БД,
-      // и синк не должен ждать его, чтобы ответить «сколько ждёт».
-      void this.refreshJournalCounters();
+      // «Застряло» = карантин, а не любая неудача: элемент с сетевой ошибкой
+      // повторяется сам, и показывать его безнадёжным нельзя.
+      const stuckCount = items.filter(isQuarantined).length;
+      this.patch({ pending: userEdits.length, authWaiting, stuckCount });
       return userEdits.length;
     } catch {
       return this.state.pending;
-    }
-  }
-
-  /** Пересчитать «застряло» по журналу (асинхронно, не блокируя синк). */
-  private async refreshJournalCounters(): Promise<void> {
-    try {
-      const stuckCount = await countStuckJournal();
-      if (stuckCount !== this.state.stuckCount) this.patch({ stuckCount });
-    } catch {
-      /* журнал необязателен: прежнее значение остаётся */
     }
   }
 
@@ -260,6 +243,9 @@ export class SyncManager {
        */
       const pendingMarks = new Map<string, string>(); // tripId -> id элемента
       for (const [position, item] of items.entries()) {
+        // Карантин (400/403/422, исчерпанный 409): сам не отправляется.
+        // Единственный выход — кнопка «Повторить», она снимает карантин.
+        if (isQuarantined(item)) continue;
         this.patch({ currentItemId: item.id, runDone: position });
         try {
           // Пометка похода распознаётся по entityId (`{tripId}/*`): payload у
@@ -303,7 +289,7 @@ export class SyncManager {
               await clearBaseIfDrained(replayScope);
             } else if (outcome.status === 'stuck') {
               // Элемент остаётся: база нужна следующей попытке.
-              await syncQueue.incrementRetry(item.id, outcome.message, outcome.needsAuth);
+              await this.recordStuck(item, outcome);
             } else {
               await syncQueue.remove(item.id);
               sent++;
@@ -329,7 +315,7 @@ export class SyncManager {
               await clearBaseIfDrained(scope);
             } else if (outcome.status === 'stuck') {
               // Элемент остаётся: база нужна следующей попытке.
-              await syncQueue.incrementRetry(item.id, outcome.message, outcome.needsAuth);
+              await this.recordStuck(item, outcome);
             } else {
               await syncQueue.remove(item.id);
               sent++;
@@ -350,7 +336,7 @@ export class SyncManager {
               dropped++;
               notifySyncDropped(outcome.message);
             } else if (outcome.status === 'stuck') {
-              await syncQueue.incrementRetry(item.id, outcome.message, outcome.needsAuth);
+              await this.recordStuck(item, outcome);
             } else {
               await syncQueue.remove(item.id);
               sent++;
@@ -368,7 +354,7 @@ export class SyncManager {
             continue;
           }
           if (route.method === 'post') {
-            const response = await api.post(route.path, item.payload, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } });
+            const response = await this.withRetry(() => api.post(route.path, item.payload, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } }));
             // k684: временный id продукта → настоящий во всех локальных ссылках.
             if ((item.entityType === 'meal' || item.entityType === 'manual') && item.action === 'create') {
               const realId = (response as { id?: string | number } | null)?.id;
@@ -386,9 +372,9 @@ export class SyncManager {
               }
             }
           } else if (route.method === 'put') {
-            await api.put(route.path, item.payload, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } });
+            await this.withRetry(() => api.put(route.path, item.payload, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } }));
           } else {
-            await api.del(route.path, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } });
+            await this.withRetry(() => api.del(route.path, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } }));
           }
           // Успех — ТОЛЬКО когда запрос разрешился: api-клиент (readEnvelope)
           // бросает на не-2xx, значит сюда попадаем лишь после 2xx.
@@ -446,12 +432,29 @@ export class SyncManager {
             continue;
           }
           // 401/403 и всё прочее: элемент НЕ теряется, причина — в lastError.
-          // needsAuth помечает те, что ждут повторного входа/прав.
-          await syncQueue.incrementRetry(item.id, describeFailure(status, err), isAuthError(status));
+          // Классификация одна на весь синк (`retryPolicy`): карантин для
+          // постоянных ошибок, needsAuth для входа, обычный повтор для сети/5xx.
+          const versionConflict = status === 409 && isConcurrentModification(err);
+          const decision = classifyFailure({ status, detail: failureText(err), versionConflict });
+          // Конфликт версии вне реплея: три попытки по прогонам, затем карантин.
+          const exhausted = decision.kind === 'version' && item.retries + 1 >= REPLAY_ATTEMPTS;
+          if (decision.quarantine || exhausted) {
+            await syncQueue.quarantine(item.id, describeFailure(status, err), status);
+            await appendJournal('stuck', {
+              entityType: item.entityType,
+              entityId: item.entityId,
+              detail: stuckDetail({ status, needsAuth: decision.needsAuth, exhausted }),
+            });
+            continue;
+          }
+          await syncQueue.incrementRetry(item.id, describeFailure(status, err), {
+            needsAuth: decision.needsAuth,
+            status,
+          });
           await appendJournal('stuck', {
             entityType: item.entityType,
             entityId: item.entityId,
-            detail: stuckDetail({ status, needsAuth: isAuthError(status) }),
+            detail: stuckDetail({ status, needsAuth: decision.needsAuth }),
           });
         }
       }
@@ -480,6 +483,38 @@ export class SyncManager {
       this.isSyncing = false;
       this.patch({ syncing: false });
     }
+  }
+
+  /**
+   * Повтор запроса при ВРЕМЕННОЙ ошибке (сеть/5xx) с паузой из `replayBackoff`.
+   * Постоянные ошибки (4xx) не повторяются: их судьбу решает вызывающий.
+   * Ключ идемпотентности у элемента стабилен, поэтому повтор POST безопасен.
+   */
+  private async withRetry<T>(call: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await call();
+      } catch (err) {
+        const { kind } = classifyFailure({ status: errorStatus(err), detail: failureText(err) });
+        if (kind !== 'retry' || attempt >= REPLAY_ATTEMPTS - 1) throw err;
+        await sleep(REPLAY_BACKOFF_MS[attempt] ?? 0);
+      }
+    }
+  }
+
+  /**
+   * Записать неудачу элемента: карантин (повтор только по кнопке) или
+   * обычный повтор с пометкой входа. Журнал ведут реплей/общий путь сами.
+   */
+  private async recordStuck(item: SyncQueueItem, failure: StuckFailure): Promise<void> {
+    if (failure.quarantine) {
+      await syncQueue.quarantine(item.id, failure.message, failure.httpStatus);
+      return;
+    }
+    await syncQueue.incrementRetry(item.id, failure.message, {
+      needsAuth: failure.needsAuth,
+      status: failure.httpStatus,
+    });
   }
 
   /**

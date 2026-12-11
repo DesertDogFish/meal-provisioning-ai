@@ -86,19 +86,60 @@ export class SyncQueue {
   }
 
   /**
-   * Отметить неудачу: счётчик попыток, текст причины и (для 401/403) признак
-   * «ждёт входа». Элемент ПРИ ЭТОМ НЕ УДАЛЯЕТСЯ — офлайн-правка не теряется.
+   * Отметить неудачу: счётчик попыток, текст причины, статус ответа и (для
+   * 401/403) признак «ждёт входа». Элемент ПРИ ЭТОМ НЕ УДАЛЯЕТСЯ и не запирается
+   * (карантин — отдельный метод): офлайн-правка не теряется.
    */
-  async incrementRetry(id: string, error: string, needsAuth = false): Promise<void> {
+  async incrementRetry(
+    id: string,
+    error: string,
+    options: { needsAuth?: boolean; status?: number | null } = {},
+  ): Promise<void> {
     const item = await db.syncQueue.get(id);
-    if (item) {
-      await db.syncQueue.update(id, {
-        retries: item.retries + 1,
-        lastError: error,
-        // снимаем пометку, когда ошибка перестала быть про вход
-        needsAuth: needsAuth ? true : item.needsAuth,
-      });
-    }
+    if (!item) return;
+    await db.syncQueue.update(id, {
+      retries: item.retries + 1,
+      lastError: error,
+      lastAttemptAt: Date.now(),
+      lastHttpStatus: options.status ?? undefined,
+      // снимаем пометку, когда ошибка перестала быть про вход
+      needsAuth: options.needsAuth ? true : item.needsAuth,
+    });
+  }
+
+  /**
+   * Карантин (`offline-replay-impl`, шаг 9): постоянная ошибка, повтор сам по
+   * себе не поможет (400/403/422, исчерпанный конфликт версии). Элемент
+   * остаётся в очереди, но `runSync` его больше не отправляет — только кнопка
+   * «Повторить» (`clearQuarantine`).
+   */
+  async quarantine(id: string, error: string, status: number | null = null): Promise<void> {
+    const item = await db.syncQueue.get(id);
+    if (!item) return;
+    const now = Date.now();
+    await db.syncQueue.update(id, {
+      retries: item.retries + 1,
+      lastError: error,
+      lastAttemptAt: now,
+      stuckAt: now,
+      lastHttpStatus: status ?? undefined,
+    });
+  }
+
+  /**
+   * «Повторить» — единственный выход из карантина: элемент снова свежий.
+   * Счётчик попыток обнуляется, потому что это осознанная новая попытка
+   * человека, а не продолжение автоматических.
+   */
+  async clearQuarantine(id: string): Promise<void> {
+    await db.syncQueue.update(id, {
+      stuckAt: undefined,
+      lastHttpStatus: undefined,
+      lastError: undefined,
+      lastAttemptAt: undefined,
+      needsAuth: false,
+      retries: 0,
+    });
   }
 
   /**

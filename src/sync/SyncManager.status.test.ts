@@ -85,16 +85,38 @@ describe('SyncManager — статусы ответа и «пустая очер
   });
 
   describe('401/403 — не теряем, помечаем, повторяем после входа', () => {
-    it.each([401, 403])('%i: элемент не теряется, помечается lastError с кодом', async (status) => {
-      vi.mocked(api.put).mockRejectedValue(httpError(status, 'denied'));
+    it('401: элемент не теряется, помечается lastError с кодом и ждёт входа', async () => {
+      vi.mocked(api.put).mockRejectedValue(httpError(401, 'expired'));
       await enqueueProduct();
       const result = await manager.forceSync();
       expect(result.sent).toBe(0);
       const left = await syncQueue.getAll();
       expect(left).toHaveLength(1);
-      expect(left[0].lastError).toContain(String(status));
+      expect(left[0].lastError).toContain('401');
       // помечен явно — локальный путь восстановления виден из UI
       expect(left[0].needsAuth).toBe(true);
+      // вход — не карантин: элемент не заперт, следующий прогон снова попробует
+      expect(left[0].stuckAt).toBeUndefined();
+    });
+
+    it('403 без намёка на вход: карантин «нет прав», а не вечный повтор', async () => {
+      vi.mocked(api.put).mockRejectedValue(httpError(403, 'denied'));
+      await enqueueProduct();
+      await manager.forceSync();
+      const [left] = await syncQueue.getAll();
+      expect(left.lastError).toContain('403');
+      expect(left.stuckAt).toBeTypeOf('number');
+      expect(left.lastHttpStatus).toBe(403);
+      expect(left.needsAuth).toBeFalsy();
+    });
+
+    it('403 с истёкшей сессией: ждёт входа, а не карантина', async () => {
+      vi.mocked(api.put).mockRejectedValue(httpError(403, 'JWT expired'));
+      await enqueueProduct();
+      await manager.forceSync();
+      const [left] = await syncQueue.getAll();
+      expect(left.needsAuth).toBe(true);
+      expect(left.stuckAt).toBeUndefined();
     });
 
     it('после повторного входа помеченный элемент уходит', async () => {

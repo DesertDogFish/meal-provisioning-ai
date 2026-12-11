@@ -172,11 +172,28 @@ describe('SyncManager — состояние для экрана синка', ()
     expect(manager.getState().authWaiting).toBe(0);
   });
 
-  it('stuckCount считается по журналу, а не по тексту ошибки', async () => {
-    await appendJournal('stuck', { entityType: 'product', entityId: 'x', detail: stuckDetail({ status: 500 }) });
+  it('stuckCount считает карантин, а не любую неудачу: «застряло» ≠ «сеть моргнула»', async () => {
+    // Сетевая ошибка: элемент повторяется сам, карантина нет.
+    await enqueueProduct('net');
+    vi.mocked(api.put).mockRejectedValue(new Error('Failed to fetch'));
+    await manager.forceSync();
+    expect(manager.getState().stuckCount).toBe(0);
+
+    // 400: повтор бессмыслен, пока правку не поправят → карантин.
+    await enqueueProduct('bad');
+    vi.mocked(api.put).mockImplementation((async (path: string) => {
+      if (path === '/admin/ingredients/bad') throw httpError(400, 'invalid body');
+      return {};
+    }) as never);
+    await manager.forceSync();
+    expect(manager.getState().stuckCount).toBe(1);
+
+    // «Повторить» снимает карантин — счётчик возвращается к нулю.
+    const bad = (await syncQueue.getAll()).find((i) => i.entityId === 'bad');
+    if (!bad) throw new Error('карантинный элемент не найден');
+    await syncQueue.clearQuarantine(bad.id);
     await manager.refreshPending();
-    // счётчик журнала ставится асинхронно (не блокирует «сколько ждёт»)
-    await vi.waitFor(() => expect(manager.getState().stuckCount).toBe(1));
+    expect(manager.getState().stuckCount).toBe(0);
   });
 
   it('nextRunAt выставлен при включённом автосинке и снят после stopAutoSync', async () => {

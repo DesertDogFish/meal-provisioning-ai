@@ -25,6 +25,7 @@ import { errorStatus, toApiError } from '../utils/apiError';
 import { desiredRows, desiredSubstitutions } from './compositionDesired';
 import { mergeComposition } from './mergePolicy';
 import { REPLAY_ATTEMPTS, REPLAY_BACKOFF_MS, sleep } from './replayBackoff';
+import { classifyFailure, failureText, type StuckFailure } from './retryPolicy';
 import { resolveSyncRoute } from './syncRoutes';
 import { compositionScope, getBase } from './syncBase';
 import { appendJournal, dropDetail, mergeDetail, stuckDetail } from './syncJournal';
@@ -34,7 +35,7 @@ export type CompositionReplayResult =
   | { status: 'sent' }
   | { status: 'merged' }
   | { status: 'dropped'; message: string }
-  | { status: 'stuck'; message: string; needsAuth: boolean };
+  | StuckFailure;
 
 /**
  * Конфликт версии — тот, который лечится перечитыванием и повтором.
@@ -106,12 +107,21 @@ export async function replayComposition(item: SyncQueueItem): Promise<Compositio
         await appendJournal('dropped', { entityType: item.entityType, entityId: item.entityId, detail });
         return { status: 'dropped', message: 'Приём удалён на сервере — правка снята с очереди' };
       }
-      const detail = stuckDetail({ status, needsAuth: status === 401 || status === 403 });
+      const decision = classifyFailure({ status, detail: failureText(err) });
+      // Временная ошибка (сеть/5xx): повторяем с паузой, пока есть попытки.
+      // Постоянная (400/403/422/401) сразу объясняется в журнале.
+      if (decision.kind === 'retry' && attempt < REPLAY_ATTEMPTS - 1) {
+        await sleep(REPLAY_BACKOFF_MS[attempt] ?? 0);
+        continue;
+      }
+      const detail = stuckDetail({ status, needsAuth: decision.needsAuth });
       await appendJournal('stuck', { entityType: item.entityType, entityId: item.entityId, detail });
       return {
         status: 'stuck',
         message: `Не удалось прочитать состав с сервера (${statusMessage(status)}) — правка осталась в очереди`,
-        needsAuth: status === 401 || status === 403,
+        needsAuth: decision.needsAuth,
+        httpStatus: status,
+        quarantine: decision.quarantine,
       };
     }
 
@@ -150,12 +160,14 @@ export async function replayComposition(item: SyncQueueItem): Promise<Compositio
         continue;
       }
       if (isVersionConflict(err)) {
-        const conflictDetail = 'конфликт версии: попытки слияния исчерпаны — правка осталась в очереди';
+        const conflictDetail = stuckDetail({ status: 409, exhausted: true });
         await appendJournal('stuck', { entityType: item.entityType, entityId: item.entityId, detail: conflictDetail });
         return {
           status: 'stuck',
           message: 'Данные на сервере меняются слишком часто — правка попробует ещё раз позже',
           needsAuth: false,
+          httpStatus: 409,
+          quarantine: true,
         };
       }
       if (status === 404) {
@@ -171,17 +183,23 @@ export async function replayComposition(item: SyncQueueItem): Promise<Compositio
         await appendJournal('dropped', { entityType: item.entityType, entityId: item.entityId, detail: dropMessage });
         return { status: 'dropped', message: dropMessage };
       }
-      const needsAuth = status === 401 || status === 403;
-      const stuck = stuckDetail({ status, needsAuth });
+      const decision = classifyFailure({ status, detail: failureText(err) });
+      if (decision.kind === 'retry' && attempt < REPLAY_ATTEMPTS - 1) {
+        await sleep(REPLAY_BACKOFF_MS[attempt] ?? 0);
+        continue;
+      }
+      const stuck = stuckDetail({ status, needsAuth: decision.needsAuth });
       await appendJournal('stuck', { entityType: item.entityType, entityId: item.entityId, detail: stuck });
       return {
         status: 'stuck',
         message: `Не удалось отправить состав (${statusMessage(status)}) — правка осталась в очереди`,
-        needsAuth,
+        needsAuth: decision.needsAuth,
+        httpStatus: status,
+        quarantine: decision.quarantine,
       };
     }
   }
 
   // Сюда не попадаем: последняя попытка всегда возвращает итог выше.
-  return { status: 'stuck', message: 'Правка состава не отправлена', needsAuth: false };
+  return { status: 'stuck', message: 'Правка состава не отправлена', needsAuth: false, httpStatus: null, quarantine: false };
 }

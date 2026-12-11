@@ -22,6 +22,7 @@ import { mergeMealPatch } from './mergePolicy';
 import type { MealFields } from './mergePolicy';
 import { REPLAY_ATTEMPTS, REPLAY_BACKOFF_MS, sleep } from './replayBackoff';
 import { isVersionConflict } from './replay';
+import { classifyFailure, failureText, type StuckFailure } from './retryPolicy';
 import { appendJournal, dropDetail, stuckDetail } from './syncJournal';
 import { resolveSyncRoute } from './syncRoutes';
 
@@ -30,7 +31,7 @@ export type MealReplayResult =
   | { status: 'sent' }
   | { status: 'merged' }
   | { status: 'dropped'; message: string }
-  | { status: 'stuck'; message: string; needsAuth: boolean };
+  | StuckFailure;
 
 /** Тело PUT приёма — ровно то, что ждёт `TripMealRequest`. */
 export interface TripMealBody {
@@ -118,12 +119,20 @@ export async function replayMealUpdate(item: SyncQueueItem): Promise<MealReplayR
         await appendJournal('dropped', { entityType: item.entityType, entityId: item.entityId, detail: dropDetail({ status }) });
         return { status: 'dropped', message: 'Поход удалён на сервере — правка снята с очереди' };
       }
-      const detail = stuckDetail({ status, needsAuth: status === 401 || status === 403 });
+      const decision = classifyFailure({ status, detail: failureText(err) });
+      // Временная ошибка (сеть/5xx): повторяем с паузой, пока есть попытки.
+      if (decision.kind === 'retry' && attempt < REPLAY_ATTEMPTS - 1) {
+        await sleep(REPLAY_BACKOFF_MS[attempt] ?? 0);
+        continue;
+      }
+      const detail = stuckDetail({ status, needsAuth: decision.needsAuth });
       await appendJournal('stuck', { entityType: item.entityType, entityId: item.entityId, detail });
       return {
         status: 'stuck',
         message: `Не удалось прочитать поход с сервера (${statusMessage(status)}) — правка осталась в очереди`,
-        needsAuth: status === 401 || status === 403,
+        needsAuth: decision.needsAuth,
+        httpStatus: status,
+        quarantine: decision.quarantine,
       };
     }
 
@@ -172,12 +181,14 @@ export async function replayMealUpdate(item: SyncQueueItem): Promise<MealReplayR
         await appendJournal('stuck', {
           entityType: item.entityType,
           entityId: item.entityId,
-          detail: 'конфликт версии: попытки слияния исчерпаны — правка осталась в очереди',
+          detail: stuckDetail({ status: 409, exhausted: true }),
         });
         return {
           status: 'stuck',
           message: 'Данные на сервере меняются слишком часто — правка попробует ещё раз позже',
           needsAuth: false,
+          httpStatus: 409,
+          quarantine: true,
         };
       }
       if (status === 404) {
@@ -191,17 +202,23 @@ export async function replayMealUpdate(item: SyncQueueItem): Promise<MealReplayR
         await appendJournal('dropped', { entityType: item.entityType, entityId: item.entityId, detail });
         return { status: 'dropped', message: detail };
       }
-      const needsAuth = status === 401 || status === 403;
-      const detail = stuckDetail({ status, needsAuth });
+      const decision = classifyFailure({ status, detail: failureText(err) });
+      if (decision.kind === 'retry' && attempt < REPLAY_ATTEMPTS - 1) {
+        await sleep(REPLAY_BACKOFF_MS[attempt] ?? 0);
+        continue;
+      }
+      const detail = stuckDetail({ status, needsAuth: decision.needsAuth });
       await appendJournal('stuck', { entityType: item.entityType, entityId: item.entityId, detail });
       return {
         status: 'stuck',
         message: `Не удалось отправить правку приёма (${statusMessage(status)}) — правка осталась в очереди`,
-        needsAuth,
+        needsAuth: decision.needsAuth,
+        httpStatus: status,
+        quarantine: decision.quarantine,
       };
     }
   }
 
   // Сюда не попадаем: последняя попытка всегда возвращает итог выше.
-  return { status: 'stuck', message: 'Правка приёма не отправлена', needsAuth: false };
+  return { status: 'stuck', message: 'Правка приёма не отправлена', needsAuth: false, httpStatus: null, quarantine: false };
 }

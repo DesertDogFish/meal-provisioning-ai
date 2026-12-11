@@ -37,6 +37,7 @@ import {
 } from './checklistMerge';
 import { REPLAY_ATTEMPTS, REPLAY_BACKOFF_MS, sleep } from './replayBackoff';
 import { isVersionConflict } from './replay';
+import { classifyFailure, type StuckFailure } from './retryPolicy';
 import {
   checklistActualScope,
   checklistScope,
@@ -50,7 +51,7 @@ export type ChecklistReplayResult =
   | { status: 'sent' }
   | { status: 'merged' }
   | { status: 'dropped'; message: string }
-  | { status: 'stuck'; message: string; needsAuth: boolean };
+  | StuckFailure;
 
 type ServerRead<V> =
   | { ok: true; value: V }
@@ -91,19 +92,26 @@ async function runReplay<V>(spec: ReplaySpec<V>): Promise<ChecklistReplayResult>
   for (let attempt = 0; attempt < REPLAY_ATTEMPTS; attempt++) {
     const server = await spec.readServer();
     if (!server.ok) {
-      const status = server.status;
+      const status = server.status ?? null;
       if (status === 404) {
         const detail = dropDetail({ status });
         await appendJournal('dropped', { entityType, entityId, detail });
         return { status: 'dropped', message: 'Данные удалены на сервере — правка снята с очереди' };
       }
-      const needsAuth = status === 401 || status === 403;
-      const detail = stuckDetail({ status, needsAuth });
+      const decision = classifyFailure({ status, detail: server.detail });
+      // Временная ошибка (сеть/5xx): повторяем с паузой, пока есть попытки.
+      if (decision.kind === 'retry' && attempt < REPLAY_ATTEMPTS - 1) {
+        await sleep(REPLAY_BACKOFF_MS[attempt] ?? 0);
+        continue;
+      }
+      const detail = stuckDetail({ status, needsAuth: decision.needsAuth });
       await appendJournal('stuck', { entityType, entityId, detail });
       return {
         status: 'stuck',
-        message: `Не удалось прочитать ${noun} с сервера (${statusMessage(status)}) — правка осталась в очереди`,
-        needsAuth,
+        message: `Не удалось прочитать ${noun} с сервера (${statusMessage(status ?? undefined)}) — правка осталась в очереди`,
+        needsAuth: decision.needsAuth,
+        httpStatus: status,
+        quarantine: decision.quarantine,
       };
     }
 
@@ -135,12 +143,14 @@ async function runReplay<V>(spec: ReplaySpec<V>): Promise<ChecklistReplayResult>
       continue;
     }
     if (conflict) {
-      const conflictDetail = 'конфликт версии: попытки слияния исчерпаны — правка осталась в очереди';
+      const conflictDetail = stuckDetail({ status: 409, exhausted: true });
       await appendJournal('stuck', { entityType, entityId, detail: conflictDetail });
       return {
         status: 'stuck',
         message: `Данные на сервере меняются слишком часто (${noun}) — правка попробует ещё раз позже`,
         needsAuth: false,
+        httpStatus: 409,
+        quarantine: true,
       };
     }
     if (sent.status === 404) {
@@ -155,17 +165,23 @@ async function runReplay<V>(spec: ReplaySpec<V>): Promise<ChecklistReplayResult>
       await appendJournal('dropped', { entityType, entityId, detail: dropMessage });
       return { status: 'dropped', message: dropMessage };
     }
-    const needsAuth = sent.status === 401 || sent.status === 403;
-    const stuck = stuckDetail({ status: sent.status, needsAuth });
+    const decision = classifyFailure({ status: sent.status ?? null, detail: sent.detail });
+    if (decision.kind === 'retry' && attempt < REPLAY_ATTEMPTS - 1) {
+      await sleep(REPLAY_BACKOFF_MS[attempt] ?? 0);
+      continue;
+    }
+    const stuck = stuckDetail({ status: sent.status, needsAuth: decision.needsAuth });
     await appendJournal('stuck', { entityType, entityId, detail: stuck });
     return {
       status: 'stuck',
       message: `Не удалось отправить ${noun} (${statusMessage(sent.status)}) — правка осталась в очереди`,
-      needsAuth,
+      needsAuth: decision.needsAuth,
+      httpStatus: sent.status ?? null,
+      quarantine: decision.quarantine,
     };
   }
   // Сюда не попадаем: последняя попытка всегда возвращает итог выше.
-  return { status: 'stuck', message: 'Правка не отправлена', needsAuth: false };
+  return { status: 'stuck', message: 'Правка не отправлена', needsAuth: false, httpStatus: null, quarantine: false };
 }
 
 /**
