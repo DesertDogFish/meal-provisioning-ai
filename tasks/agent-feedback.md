@@ -45,3 +45,11 @@ node scripts/feedback.mjs close --id <n> --status "применён|отклон
 | 31 | починить ops_edit_file на Windows - стабильно ACCESS_DENIED, edit работает | 1 | coder-settings-fix (k1700) | открыт |
 | 32 | новые тесты были зелёными при живых дефектах - сразу утверждения про persisted-состояние и disabled/aria-busy | 1 | coder-settings-fix (k1700) | открыт |
 | 33 | в бриф включать CSS-файлы, которые неизбежно меняются с a11y-разметкой | 1 | coder-settings-fix (k1700) | открыт |
+| 34 | стенд умирает молча: backend.mjs up не печатает первопричину, лог пустой и рвётся при рестарте | 1 | coder-dish-image (k1693) | открыт |
+| 35 | нужен backend.mjs doctor: порты, пароль, docker inspect Ports, предложение force-recreate с POSTGRES_PASSWORD | 1 | coder-dish-image (k1693) | открыт |
+| 36 | демо-креды не документированы: admin@provision.app/password123 из e2e не работает на сиде - писать dev-пароль в лог или ADMIN_PASSWORD в .env.example | 1 | coder-dish-image (k1693) | открыт |
+| 37 | dev-флаг allow-private-image-hosts для проверки ингеста картинок руками (сейчас локальные адреса отбиваются SSRF-фильтром) | 1 | coder-dish-image (k1693) | открыт |
+| 38 | в брифе несовместимые требования (поднять PostgreSQL / полигон) - лучше сразу давать готовую команду с временной БД | 1 | coder-dish-image (k1693) | открыт |
+| 39 | контракт в одном месте: null/'' была развилка в трёх реализациях (FE, BE, mock) - нужна таблица контракта или contract-тест mock↔real | 1 | coder-k1693-fix (k1693) | открыт |
+| 40 | тест должен проверять эффект, а не payload: фронтовый закреплял null, т.к. проверял аргументы api.put | 1 | coder-k1693-fix (k1693) | открыт |
+| 41 | в брифе указывать семантику (null = не трогать) как инвариант, а не только номера строк | 1 | coder-k1693-fix (k1693) | открыт |

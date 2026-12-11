@@ -911,9 +911,9 @@
     },
     {
       "id": "k1693",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "картинка блюда в БД через ручной URL (только админ)",
-      "note": "Задача: tasks/recipe-image-manual-url.md\n\nКратко: Задача: картинка блюда в БД через ручной URL (только админ)\n\n\n\nСтатус файла: IN_PROGRESS\nТема: картинка блюда в БД через ручной URL (только админ)\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
+      "note": "Задача: tasks/done/2026-12/recipe-image-manual-url.md\n\nКратко: Задача: картинка блюда в БД через ручной URL (только админ)\n\n\n\nСтатус файла: IN_PROGRESS\nТема: картинка блюда в БД через ручной URL (только админ)\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
       "priority": "high",
       "dueDate": null,
@@ -926,10 +926,31 @@
           "source": "agent",
           "createdAt": "2026-12-11T16:26:24.453Z",
           "author": "subagent:subagent"
+        },
+        {
+          "id": "m1730",
+          "content": "Срез сдан и принят (0fa5dc9e): URL картинки только админу, показ ассета из БД через /media, мок media. 252/2006, typecheck 0, build ок, бэкенд 5/5 на живом PG. Не проверено: живой ингест по сети (SSRF) и полигон (стенд лежал). На ревью.",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T20:12:35.846Z"
+        },
+        {
+          "id": "m1731",
+          "content": "Ревью FAIL (tmp/review-k1693.md): очистка картинки в UI не работает на реальном бэкенде - фронт шлёт imageUrl:null (RecipeEditorModal.tsx:154), бэкенд трактует null как «поле не прислано» (RecipeImageService.java:34-36), мок чистит по null. Нужен единый контракт: пустая строка = очистить, отсутствие поля = не трогать.",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T20:22:34.643Z"
+        },
+        {
+          "id": "m1732",
+          "content": "Блокер ревью закрыт и проверен (b0fbc532): контракт imageUrl единый - пустая строка чистит, null/нет поля не трогает. Фронт 26/26, RecipeImageIntegrationTest 5/5 (null не трогает, '' чистит), typecheck 0, eslint 0 errors. Ревью оркестратора по диффу: PASS.",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T20:35:57.712Z"
         }
       ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T20:35:57.713Z"
     },
     {
       "id": "k1677",
@@ -2383,7 +2404,7 @@
     },
     {
       "id": "k1734",
-      "columnId": "c1",
+      "columnId": "c2",
       "title": "категории: хвосты ревью k1692 (slug-обмен, зеркало, нормализация)",
       "note": "Задача: tasks/recipe-categories-followups.md\n\nКратко: 5 замечаний ревью V59 и ключа категорий: case-sensitive зеркало recipes.category, падение slug-обмена, тест канона по частоте, единая нормализация, мёртвый existsByNormalizedName.",
       "label": null,

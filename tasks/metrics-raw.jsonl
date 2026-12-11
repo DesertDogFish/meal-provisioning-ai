@@ -351,3 +351,9 @@
 {"kind":"start","ts":"2026-12-11T20:22:35.432Z","card":"k1693","role":"coder","agent":"coder-k1693-fix","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-k1693-fix.md","brief_lines":59,"brief_bytes":8189,"estimate_min":10,"note":"фикс контракта очистки картинки"}
 {"kind":"estimate","ts":"2026-12-11T20:22:35.622Z","agent":"coder-k1693-fix","min":10,"complexity":2,"note":"null/пустая строка + тесты"}
 {"kind":"finish","ts":"2026-12-11T20:30:50.883Z","card":"k1692","role":"reviewer","agent":"reviewer-k1692-2","start_lag_min":9.7,"work_min":18.2,"total_min":28,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-k1692-2.md","estimate_min":15,"complexity":3,"delta_min":13,"outcome":"ревью k1692 PASS сдано, карточка закрыта"}
+{"kind":"stage","ts":"2026-12-11T20:33:43.152Z","agent":"coder-k1693-fix","name":"bootstrap","sec":60,"note":"docker/.env/stand status"}
+{"kind":"stage","ts":"2026-12-11T20:33:43.186Z","agent":"coder-k1693-fix","name":"study","sec":300,"note":"brief+task+review+код"}
+{"kind":"stage","ts":"2026-12-11T20:33:43.222Z","agent":"coder-k1693-fix","name":"implement","sec":120,"note":"5 файлов"}
+{"kind":"stage","ts":"2026-12-11T20:33:43.257Z","agent":"coder-k1693-fix","name":"tests","sec":240,"note":"vitest 2 прогона, typecheck, eslint, mvn"}
+{"kind":"stage","ts":"2026-12-11T20:33:43.291Z","agent":"coder-k1693-fix","name":"report","sec":120,"note":"файл задачи + отчёт"}
+{"kind":"finish","ts":"2026-12-11T20:33:43.356Z","card":"k1693","role":"coder","agent":"coder-k1693-fix","start_lag_min":7.9,"work_min":3.2,"total_min":11.1,"stage_min":{"bootstrap":1,"study":5,"implement":2,"tests":4,"report":2},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-k1693-fix.md","estimate_min":10,"complexity":2,"delta_min":1.1,"outcome":"k1693-fix PASS: контракт imageUrl сведён (\"\"=очистка, null/нет=не трогать); vitest 26/26, RecipeImageIntegrationTest 5/5, typecheck:all 0, eslint 0 errors"}
