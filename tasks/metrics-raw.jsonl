@@ -221,3 +221,7 @@
 {"kind":"finish","ts":"2026-12-11T12:28:31.393Z","card":"k1731","role":"coder","agent":"coder-ux-regress","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"остановлен владельцем, ничего не менял"}
 {"kind":"start","ts":"2026-12-11T12:28:31.652Z","card":"k1707","role":"coder","agent":"coder-sync-screen","note":"новый функционал: экран синхронизации"}
 {"kind":"finish","ts":"2026-12-11T13:43:00.137Z","card":"k1707","role":"coder","agent":"coder-sync-screen","work_min":74.5,"total_min":74.5,"outcome":"срез A: отчёт tmp/report-k1707.md"}
+{"kind":"stage","ts":"2026-12-11T16:10:54.357Z","agent":"coder-recipe-cat","name":"study","sec":240,"note":""}
+{"kind":"stage","ts":"2026-12-11T16:10:54.561Z","agent":"coder-recipe-cat","name":"implement","sec":1020,"note":""}
+{"kind":"stage","ts":"2026-12-11T16:10:54.770Z","agent":"coder-recipe-cat","name":"gates","sec":900,"note":""}
+{"kind":"stage","ts":"2026-12-11T16:10:54.971Z","agent":"coder-recipe-cat","name":"report","sec":120,"note":""}

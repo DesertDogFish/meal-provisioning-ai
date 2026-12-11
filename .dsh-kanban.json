@@ -820,7 +820,7 @@
     },
     {
       "id": "k1691",
-      "columnId": "c1",
+      "columnId": "c2",
       "title": "каталог блюд как маркетплейс — категории, карточки, засылка в поход",
       "note": "Задача: tasks/recipe-categories-marketplace.md\nСтатус файла: READY\nТема: каталог блюд как маркетплейс — категории, карточки, засылка в поход",
       "label": null,
@@ -911,7 +911,7 @@
     },
     {
       "id": "k1660",
-      "columnId": "c1",
+      "columnId": "c3",
       "title": "«Состав блюда»: привести модалку к макету #ov-comp",
       "note": "Задача: tasks/composition-modal-parity.md\nСтатус файла: REVIEW\nТема: «Состав блюда»: привести модалку к макету #ov-comp\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -919,13 +919,20 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1651",
+          "content": "REVIEW-разбор 11.12: работа в коде есть и закоммичена (4894e1f6, 2026-12-09). src/styles/meal-comp-card.css импортирован в index.css:63, карточка width 620; src/components/composition/CompositionTotals.tsx — две строки «На приём»/«На человека»; CompositionRows.tsx на месте. Остаток отличия от макета (подсказка фасовки в строке) — косметика, ждёт владельца. Перенесено в Review.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:17:49.583Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
     {
       "id": "k1703",
-      "columnId": "c1",
+      "columnId": "c3",
       "title": "Сайдбар: иконки, вложенные походы, линия подменю",
       "note": "Задача: tasks/sidebar-parity.md\nСтатус файла: REVIEW\nТема: Сайдбар: иконки, вложенные походы, линия подменю\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -933,7 +940,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1652",
+          "content": "REVIEW-разбор 11.12: работа в коде есть (4894e1f6, 2026-12-09). В Layout.tsx навигация без иконок (из lucide остались только ChevronUp/LogOut), SidebarTrips рендерится только при location.pathname.startsWith(/trips/) (Layout.tsx:261-263); в sidebar-shell.css у .side-sub border-left:1px solid var(--line), padding-left 10px, margin-left 10px (строки 53-64). Перенесено в Review.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:17:49.999Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -953,7 +967,7 @@
     },
     {
       "id": "k1679",
-      "columnId": "c1",
+      "columnId": "c3",
       "title": "Модалки: вернуть базовую карточку `.modal`",
       "note": "Задача: tasks/modal-card-chrome.md\nСтатус файла: REVIEW\nТема: Модалки: вернуть базовую карточку `.modal`\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -961,13 +975,20 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1653",
+          "content": "REVIEW-разбор 11.12: работа в коде есть (4894e1f6, 2026-12-09). src/styles/modal-card.css создан и импортирован последним в index.css:64; .modal — bg-1, radius 16, рамка line-strong. Осталась косметика 2–5 px, перечисленная в файле задачи. Перенесено в Review.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:17:50.412Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
     {
       "id": "k1675",
-      "columnId": "c1",
+      "columnId": "c3",
       "title": "Вход: убрать демо-креды с экрана логина",
       "note": "Задача: tasks/login-demo-hint.md\nСтатус файла: REVIEW\nТема: Вход: убрать демо-креды с экрана логина\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -975,13 +996,20 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1654",
+          "content": "REVIEW-разбор 11.12: работа в коде есть (4894e1f6, 2026-12-09). В src/pages/LoginPage.tsx нет демо-строки proviant123 (0 вхождений), на её месте только комментарий (строка 163); подсказка при регистрации оставлена. Перенесено в Review.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:17:50.830Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
     {
       "id": "k1661",
-      "columnId": "c1",
+      "columnId": "c3",
       "title": "Дизайн-лаб: убрать из полотна демо-экраны 1–4",
       "note": "Задача: tasks/design-lab-archive-demo.md\nСтатус файла: REVIEW\nТема: Дизайн-лаб: убрать из полотна демо-экраны 1–4\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -989,7 +1017,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1655",
+          "content": "REVIEW-разбор 11.12: сделано (4894e1f6, 2026-12-09). index/mobile/web/single.html лежат в provisions/design-lab/_archive/, в корне их нет; page-settings.json больше не содержит их записей; ссылок на перемещённые страницы из оставшихся HTML нет (единственная ссылка — внутри _archive/index.html). Перенесено в Review.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:17:51.240Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -1283,7 +1318,14 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1656",
+          "content": "REAL-разбор 11.12: работа идёт, не закончена. Матрицы паритета provisions/design-pack/feature-parity.md и feature-matrix.md на месте (cf71a93d, 2026-12-08); в файле задачи статус READY — выравнивание веб/мобила по макетам design-lab выполнено, ждёт просмотра владельцем. Осталось: просмотр владельцем, четыре состояния экранов, перенос макетов в код. Оставлено в Todo.",
+          "source": "subagent:subagent",
+          "createdAt": "2026-12-11T16:17:51.448Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
