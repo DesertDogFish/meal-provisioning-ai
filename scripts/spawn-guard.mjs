@@ -1,0 +1,81 @@
+// Пинок перед запуском сабагента: не даёт стартовать, если нарушен круг улучшения
+// или в брифе нет гипотезы цикла и правил.
+//
+//   node scripts/spawn-guard.mjs --agent coder-x --card k1651 --brief tmp/brief-coder-x.md
+//
+// Проверяет:
+//   1. карточка есть в доске и у неё есть файл задачи;
+//   2. в доске не больше одной карточки In Progress (WIP);
+//   3. журналы метрик/ретро свежее последнего коммита кода (круг улучшения пройден);
+//   4. в реестре гипотез не больше одной открытой гипотезы;
+//   5. бриф содержит обязательные блоки: «Гипотеза цикла: H…», «Правила:», «Проверки:»,
+//      «Не коммить».
+//
+// Код выхода 1 = запускать нельзя.
+
+import fs from 'node:fs';
+import { execSync } from 'node:child_process';
+
+const argv = process.argv.slice(2);
+const arg = (n, d = '') => {
+  const i = argv.indexOf('--' + n);
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
+};
+
+const agent = arg('agent');
+const card = arg('card');
+const briefFile = arg('brief');
+const fails = [];
+
+// 1) карточка и её файл задачи
+let board = null;
+try {
+  board = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+} catch (e) {
+  fails.push('доска не читается: ' + e.message);
+}
+if (board) {
+  const c = board.cards.find((x) => x.id === card);
+  if (!c) fails.push(`карточки ${card} нет в доске — сначала создай её (нет карточки = нет задачи)`);
+  else if (!/tasks\/[A-Za-z0-9_.-]+\.md/.test(c.note || '')) fails.push(`у карточки ${card} нет ссылки на файл задачи в note`);
+  const wip = board.cards.filter((x) => x.columnId === 'c2' && x.id !== card);
+  if (wip.length) fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит один кодер`);
+}
+
+// 2) журналы свежее кода
+try {
+  const lastCode = Number(execSync('git log -1 --format=%ct -- src backend scripts', { encoding: 'utf8' }).trim()) * 1000;
+  for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {
+    if (fs.existsSync(f) && fs.statSync(f).mtimeMs < lastCode) fails.push(`${f} старше последнего коммита кода — итерация не закрыта (node scripts/iteration-close.mjs ...)`);
+  }
+} catch { /* нет git */ }
+
+// 3) одна открытая гипотеза
+if (fs.existsSync('tasks/improvement-cycle.md')) {
+  const t = fs.readFileSync('tasks/improvement-cycle.md', 'utf8');
+  const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)/gm)].map((m) => m[1]);
+  if (open.length > 1) fails.push(`открытых гипотез ${open.length} (${open.join(', ')}) — правило «одна гипотеза за цикл»`);
+}
+
+// 4) бриф
+if (!briefFile) {
+  fails.push('не передан --brief: бриф сабагента должен быть записан в файл, иначе гипотезу и правила не проверить');
+} else if (!fs.existsSync(briefFile)) {
+  fails.push('файла брифа нет: ' + briefFile);
+} else {
+  const brief = fs.readFileSync(briefFile, 'utf8');
+  const required = [
+    ['Гипотеза цикла: H', 'нет строки «Гипотеза цикла: H…» — какая гипотеза проверяется этим запуском'],
+    ['Правила:', 'нет блока «Правила:» — какие правила проекта/памяти инжектированы в бриф'],
+    ['Проверки:', 'нет блока «Проверки:» — чем агент должен доказать результат'],
+    ['Не коммить', 'нет запрета на коммит'],
+  ];
+  for (const [needle, msg] of required) if (!brief.includes(needle)) fails.push(msg);
+}
+
+if (fails.length) {
+  console.error(`ЗАПУСК ${agent || ''} ЗАПРЕЩЁН — ${fails.length} нарушений:`);
+  for (const f of fails) console.error('  ✗ ' + f);
+  process.exit(1);
+}
+console.log(`запуск ${agent} разрешён: карточка ${card} в порядке, итерация закрыта, гипотеза одна, бриф полный`);

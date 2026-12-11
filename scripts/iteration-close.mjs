@@ -44,6 +44,14 @@ const countRetro = () => (fs.readFileSync(FILES.retro, 'utf8').match(/^## Ите
 // номара не должны повторяться: берём максимум из обоих журналов
 const iteration = Math.max(countMetrics(), countRetro()) + 1;
 
+// Проверка кратности ДО любых записей: иначе метрика и ретро успевают записаться,
+// а команда падает из-за отсутствующего большого ретро (проверено на итерации 15).
+const needBig = iteration % 5 === 0;
+if (needBig && !bigRetro) {
+  console.error(`итерация ${iteration} кратна 5 → нужно большое ретро: --big-retro "<рекурсивный разбор процессов>"`);
+  process.exit(1);
+}
+
 // 1) метрика
 const metricArgs = ['card', 't-code', 't-review', 'rounds', 'gates', 'flakes', 'files', 'tree', 'outcome', 'note', 'model', 'kind']
   .filter((k) => get(k))
@@ -58,7 +66,6 @@ if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroB
 else fs.appendFileSync(FILES.retro, retroBlock);
 
 // 3) каждые 5 итераций — большое ретро + обязательная ревизия гипотез
-const needBig = iteration % 5 === 0;
 const hypothesis = get('hypothesis');
 const observation = get('observation');
 if (hypothesis && observation) {
@@ -67,10 +74,6 @@ if (hypothesis && observation) {
   else fs.appendFileSync(FILES.cycle, block);
 }
 if (needBig) {
-  if (!bigRetro) {
-    console.error(`итерация ${iteration} кратна 5 → нужно большое ретро: --big-retro "<рекурсивный разбор процессов>"`);
-    process.exit(1);
-  }
   const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;
   if (dry) console.log(`[dry-run] дописал бы в ${FILES.cycle}:\n${block}`);
   else fs.appendFileSync(FILES.cycle, block);

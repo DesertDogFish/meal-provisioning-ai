@@ -1,7 +1,6 @@
 {"kind":"start","ts":"2026-12-10T16:41:38.919Z","card":"k1693","role":"reviewer","agent":"reviewer-manual","note":"ревью ручных позиций и гейта"}
 {"kind":"start","ts":"2026-12-10T16:14:00.000Z","card":"k1693","role":"coder","agent":"coder-manual","note":"backfill по времени брифа"}
 {"kind":"finish","ts":"2026-12-10T16:34:00.000Z","card":"k1693","role":"coder","agent":"coder-manual","start_lag_min":4,"work_min":16,"total_min":20,"outcome":"отчёт"}
-# backfill этапов кодера k1693 по фактам отчёта (оценочно, помечено в note)
 {"kind":"stage","ts":"2026-12-10T16:20:00.000Z","agent":"coder-manual","name":"bootstrap","sec":60,"note":"backfill: backend.mjs/polygon/preflight"}
 {"kind":"stage","ts":"2026-12-10T16:22:00.000Z","agent":"coder-manual","name":"study","sec":180,"note":"backfill: макет trip2.html + код меню"}
 {"kind":"stage","ts":"2026-12-10T16:28:00.000Z","agent":"coder-manual","name":"data","sec":120,"note":"backfill: временная позиция в полигоне для проверки корня"}
@@ -139,3 +138,8 @@
 {"kind":"stage","ts":"2026-12-10T23:39:36.662Z","agent":"coder-replay7","name":"gates","sec":90,"note":"full-diff --screen m-trip-sostav (фикстура 50) → 0/0/0"}
 {"kind":"stage","ts":"2026-12-10T23:39:36.700Z","agent":"coder-replay7","name":"interactive","sec":640,"note":"Playwright, полигон 37: offline create+update → 1 POST 201, 1 DINNER, 0 stuck"}
 {"kind":"stage","ts":"2026-12-10T23:39:36.735Z","agent":"coder-replay7","name":"report","sec":120,"note":"шаг 7 в tasks/offline-replay-impl.md + числа"}
+{"kind":"finish","ts":"2026-12-11T00:00:46.609Z","card":"k1647","role":"coder","agent":"coder-stagelane","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом: агент отработал, finish не был записан"}
+{"kind":"finish","ts":"2026-12-11T00:00:46.609Z","card":"k1649","role":"coder","agent":"coder-replay","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом: агент отработал, finish не был записан"}
+{"kind":"finish","ts":"2026-12-11T00:00:46.609Z","card":"k1650","role":"coder","agent":"coder-merge-bought","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом: агент отработал, finish не был записан"}
+{"kind":"finish","ts":"2026-12-11T00:00:46.609Z","card":"k1650","role":"coder","agent":"coder-bought2","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом: агент отработал, finish не был записан"}
+{"kind":"finish","ts":"2026-12-11T00:00:46.609Z","card":"k1651","role":"coder","agent":"coder-replay5","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом: агент отработал, finish не был записан"}

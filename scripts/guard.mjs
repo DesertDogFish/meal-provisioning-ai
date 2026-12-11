@@ -1,0 +1,134 @@
+// Инъектор косяков: проверяет обязательные вещи и печатает нарушения с командами починки.
+//
+//   node scripts/guard.mjs           # список нарушений (для вставки в отчёт)
+//   node scripts/guard.mjs --strict  # exit 1, если есть нарушения
+//
+// Что проверяет (то, что я реально забывал в этой сессии):
+//   1. Доска (файл .dsh-kanban.json): схема, карточки без файла задачи, файлы задач без карточки,
+//      больше одной карточки "In Progress", карточки со статусом DONE-в-файле задачи.
+//   2. Журналы: metrics-log.md / retro-log.md старше последнего коммита кода → итерация не закрыта.
+//   3. Гипотезы: наблюдения по H, которых нет в реестре; гипотезы "проверяется" без движения.
+//   4. Агенты: незакрытые start-записи таймера (агент завис/упал без отчёта).
+//   5. Дерево: больше двух незакоммиченных карточек (WIP) или мусорные файлы доски в корне.
+//   6. Задачи: файлы в tasks/ со Status: DONE (должны быть перенесены в tasks/done/).
+
+import fs from 'node:fs';
+import { execSync } from 'node:child_process';
+
+const strict = process.argv.includes('--strict');
+const problems = []; // { rule, text, fix }
+const ok = [];
+
+const add = (rule, text, fix) => problems.push({ rule, text, fix });
+
+// ---------------------------------------------------------------- 1) доска
+const BOARD = '.dsh-kanban.json';
+let board = null;
+try {
+  board = JSON.parse(fs.readFileSync(BOARD, 'utf8'));
+} catch (e) {
+  add('доска', 'файл доски не читается: ' + e.message, 'восстановить из tmp/kanban-valid-backup.json');
+}
+const taskFiles = new Set(fs.readdirSync('tasks').filter((f) => f.endsWith('.md')));
+if (board) {
+  const refOf = (c) => {
+    // ссылка может быть на активный файл или на перенесённый в tasks/done/<месяц>/
+    const m = (c.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
+    if (!m) return null;
+    const base = m[1].split('/').pop();
+    return m[1].includes('/') || taskFiles.has(base) ? base : null;
+  };
+  const orphans = board.cards.filter((c) => !refOf(c));
+  if (orphans.length) {
+    add('доска', `карточек без файла задачи: ${orphans.length} (${orphans.slice(0, 3).map((c) => c.id).join(', ')})`, 'удалить или создать tasks/<файл>.md и прописать в note');
+  }
+  const covered = new Set(board.cards.map(refOf).filter(Boolean));
+  const docs = new Set(['BOARD-STATE.md', 'agent-test-trip.md', 'improvement-cycle.md', 'metrics-log.md', 'retro-log.md']);
+  const missing = [...taskFiles].filter((f) => !covered.has(f) && !docs.has(f));
+  if (missing.length) {
+    add('доска', `файлов задач без карточки: ${missing.length} (${missing.slice(0, 3).join(', ')})`, 'node scripts/rebuild-board.mjs (или добавить карточку вручную)');
+  }
+  const inProgress = board.cards.filter((c) => c.columnId === 'c2');
+  if (inProgress.length > 1) {
+    add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, 'оставить одну: лимит «не более 1 кодера»');
+  }
+  const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);
+  if (badDone.length) add('доска', `completedAt у карточек не в Done: ${badDone.map((c) => c.id).join(', ')}`, 'исправить columnId или completedAt');
+  if (board.schemaVersion !== 6) add('доска', 'schemaVersion не 6: ' + board.schemaVersion, 'перечитать файл плагином');
+  if (!problems.some((p) => p.rule === 'доска')) ok.push(`доска: ${board.cards.length} карточек, все с файлами задач, In Progress ${inProgress.length}`);
+}
+
+// ---------------------------------------------------------------- 2) журналы
+let lastCode = 0;
+try {
+  lastCode = Number(execSync('git log -1 --format=%ct -- src backend scripts', { encoding: 'utf8' }).trim()) * 1000;
+} catch { /* нет git */ }
+if (lastCode) {
+  for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {
+    if (!fs.existsSync(f)) continue;
+    if (fs.statSync(f).mtimeMs < lastCode) add('журналы', `${f} старше последнего коммита кода`, 'node scripts/iteration-close.mjs --card … --retro "…"');
+  }
+  if (!problems.some((p) => p.rule === 'журналы')) ok.push('журналы: метрики и ретро свежее последнего коммита кода');
+}
+
+// ---------------------------------------------------------------- 3) гипотезы
+const cyc = 'tasks/improvement-cycle.md';
+if (fs.existsSync(cyc)) {
+  const t = fs.readFileSync(cyc, 'utf8');
+  const registry = new Set([...t.matchAll(/^\|\s*(H\d+)\s*\|/gm)].map((m) => m[1]));
+  const mentioned = new Set([...t.matchAll(/H(\d+)/g)].map((m) => 'H' + m[1]));
+  const outside = [...mentioned].filter((h) => !registry.has(h));
+  if (outside.length) add('гипотезы', `упоминаются, но не в реестре: ${outside.join(', ')}`, `добавить строку в реестр ${cyc}`);
+  const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)/gm)].map((m) => m[1]);
+  if (open.length > 1) add('гипотезы', `открытых гипотез ${open.length} (${open.join(', ')}) — правило «одна за цикл»`, 'закрыть вердиктом лишние или слить в одну');
+  if (!outside.length && open.length <= 1) ok.push(`гипотезы: реестр ${registry.size}, открыто ${open.length}`);
+}
+
+// ---------------------------------------------------------------- 4) агенты
+const rawFile = 'tasks/metrics-raw.jsonl';
+if (fs.existsSync(rawFile)) {
+  const raw = fs.readFileSync(rawFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const started = new Map();
+  for (const r of raw) {
+    if (r.kind === 'start' && r.agent) started.set(r.agent, r.ts);
+    if (r.kind === 'finish' && r.agent) started.delete(r.agent);
+  }
+  if (started.size) add('агенты', `незакрытые старты таймера: ${[...started.keys()].join(', ')}`, 'finish по каждому (агент отдал отчёт?) или запись «упал без отчёта»');
+  else ok.push('агенты: все запуски закрыты');
+}
+
+// ---------------------------------------------------------------- 5) дерево
+try {
+  const status = execSync('git status --porcelain=v1', { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const code = status.filter((l) => /^ ?[AMDR].*(src|backend|e2e|scripts)\//.test(l));
+  const cards = new Set();
+  for (const l of code) {
+    const m = l.match(/tasks\/([A-Za-z0-9_.-]+)\.md/);
+    if (m) cards.add(m[1]);
+  }
+  if (code.length > 30) add('дерево', `незакоммиченных файлов кода: ${code.length}`, 'закоммитить принятое или отложить карточку');
+  const junk = status.filter((l) => /\.dsh-kanban\.json\.corrupt-/.test(l));
+  if (junk.length) add('дерево', `мусорные файлы доски в корне: ${junk.length}`, 'Move-Item их в tmp/');
+  if (code.length <= 30 && !junk.length) ok.push(`дерево: ${code.length} файлов кода на диске`);
+} catch { /* нет git */ }
+
+// ---------------------------------------------------------------- 6) задачи со статусом DONE
+for (const f of taskFiles) {
+  const head = fs.readFileSync('tasks/' + f, 'utf8').split(/\r?\n/).slice(0, 12).join('\n');
+  if (/^Status:\s*(DONE|CLOSED|COMPLETE)/im.test(head)) {
+    add('задачи', `tasks/${f} со статусом DONE не перенесён`, `git mv tasks/${f} tasks/done/<YYYY-MM>/`);
+  }
+}
+
+// ---------------------------------------------------------------- вывод
+if (!problems.length) {
+  console.log('косяков не найдено:');
+  for (const o of ok) console.log('  ✓ ' + o);
+  process.exit(0);
+}
+console.log(`НАЙДЕНО ${problems.length} косяков:`);
+for (const p of problems) {
+  console.log(`  ✗ [${p.rule}] ${p.text}`);
+  if (p.fix) console.log(`      починить: ${p.fix}`);
+}
+if (strict) process.exit(1);
