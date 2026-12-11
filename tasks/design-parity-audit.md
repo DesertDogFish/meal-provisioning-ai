@@ -1,6 +1,6 @@
 # Задача: карта паритета дизайна (макеты ↔ реализация)
 
-Status: IN_PROGRESS
+Status: READY
 Created: 2026-12-08
 Closed:
 Связанные: `tasks/feature-parity-web-mobile.md`, `provisions/design-pack/feature-parity.md` (черновик),

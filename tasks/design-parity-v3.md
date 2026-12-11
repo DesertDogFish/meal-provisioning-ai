@@ -1,6 +1,6 @@
 # Задача: паритет v3 — страница похода и модалка «Добавить блюдо» (k1132/k1139)
 
-Status: IN_PROGRESS
+Status: READY
 Created: 2026-12-08
 Closed:
 
