@@ -11,6 +11,7 @@ import type {
   LocalRecipe,
   LocalTrip,
   MetaRow,
+  ResolutionDecisionRow,
   SyncBaseRow,
   SyncJournalRow,
   SyncQueueItem,
@@ -41,6 +42,12 @@ export class ProvisionDB extends Dexie {
    */
   syncBase!: Table<SyncBaseRow, string>;
   syncJournal!: Table<SyncJournalRow, string>;
+
+  /**
+   * k1697 (v7): решения по разбору названий. Ключ [nameNorm+decision], а не
+   * nameNorm: одно название может быть и отложено, и помечено «по вкусу».
+   */
+  resolutionDecisions!: Table<ResolutionDecisionRow, [string, string]>;
 
   /**
    * @param name имя базы. Параметр нужен только тестам миграций: они открывают
@@ -134,6 +141,13 @@ export class ProvisionDB extends Dexie {
           });
         }
       });
+    /*
+     * k1697: решения разбора. Щадящая миграция: v7 не трогает таблицы v1–v6.
+     * syncStatus в индексе — чтобы выбрать недосланные без полного скана.
+     */
+    this.version(7).stores({
+      resolutionDecisions: '[nameNorm+decision], nameNorm, decision, syncStatus, updatedAt',
+    });
   }
 }
 

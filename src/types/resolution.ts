@@ -24,10 +24,11 @@
  *             НЕ применяется молча — подтверждает админ (паритет с бэкендом).
  * SUGGESTED — есть похожие продукты; связать можно только кнопкой.
  * UNRESOLVED — кандидатов нет: выбрать из справочника или создать новый.
- * DEFERRED  — человек отложил: скрыто до ручного возврата («Отложенные»).
+ * REJECTED  — админ отклонил связь: название не предлагается снова до «вернуть».
+ * DEFERRED  — отложено вручную: скрыто до возврата («Отложенные»).
  *
  * Порядок и значения серверных статусов: IngredientMatcher.Status
- * (RESOLVED, AUTO_LINKED, SUGGESTED, UNRESOLVED); DEFERRED живёт только на клиенте.
+ * (RESOLVED, AUTO_LINKED, SUGGESTED, UNRESOLVED, REJECTED); DEFERRED живёт только на клиенте.
  * Массив, а не только тип, нужен контрактному тесту mock↔real.
  */
 export const RESOLUTION_STATUSES = [
@@ -35,10 +36,25 @@ export const RESOLUTION_STATUSES = [
   'AUTO_LINKED',
   'SUGGESTED',
   'UNRESOLVED',
+  'REJECTED',
   'DEFERRED',
 ] as const;
 
 export type ResolutionStatus = (typeof RESOLUTION_STATUSES)[number];
+
+/**
+ * k1697: решение админа по названию. Одно значение для сервера, мока и
+ * локальной БД (IndexedDB) — иначе три слоя разъедутся в строках.
+ */
+export type ResolutionDecisionKind = 'REJECTED' | 'DEFERRED' | 'TASTE';
+
+/** Строка решения в контракте сервера (RecipeResolutionService.DecisionView). */
+export interface ResolutionDecisionDto {
+  nameNorm: string;
+  externalName: string;
+  decision: ResolutionDecisionKind;
+  updatedAt?: string | null;
+}
 
 /** Где встретилось название: один приём пищи в одном рецепте. */
 export interface ResolutionOccurrence {
@@ -108,6 +124,12 @@ export interface ResolutionSummary {
   unresolved: number;
   /** сколько отложено человеком (в total НЕ входит) */
   deferred?: number;
+  /**
+   * k1697: сколько названий отклонено админом. Аддитивное поле бэкенда
+   * (ResolutionSummary.rejected): такие карточки входят в total, но не в
+   * resolved/suggested/unresolved.
+   */
+  rejected?: number;
   percentResolved: number;
   /**
    * Из скольких карточек сложилось высокоуверенное предложение AUTO_LINKED.
@@ -148,4 +170,9 @@ export interface ResolutionCounts {
   resolved: number;
   /** из них — авто-привязка (показываем на пустом состоянии) */
   autoLinked: number;
+  /** k1697: вкладки экрана — предложено автоматически / ждут решения / отклонено / связано. */
+  auto: number;
+  waiting: number;
+  rejected: number;
+  linked: number;
 }

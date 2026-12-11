@@ -1,34 +1,53 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
-  applyResolution, getAllProducts, getProductCategories, getResolutionReport, readDeferred, runResolution,
-  writeDeferred, type ResolutionProduct,
+  applyResolution, deleteResolutionDecision, getAllProducts, getProductCategories,
+  getResolutionDecisions, getResolutionReport, putResolutionDecision, runResolution,
+  type ResolutionDecisionKind, type ResolutionProduct,
 } from '../../api/resolution';
 import { useToast } from '../../components/ToastProvider';
+import {
+  dropDecisionRow, markDecisionSynced, mergeServerDecisions, migrateLegacyDecisionKeys,
+  pendingDecisions, readLocalDecisions, saveLocalDecision, tombstoneLocalDecision,
+  type LocalDecisionSets,
+} from '../../db/resolutionDecisions';
 import type { ResolutionItem, ResolutionReport } from '../../types/resolution';
 import { countResolution, itemsForTab, type ResolutionTab } from '../../utils/resolutionView';
 
-const TASTE_KEY = 'pv-resolution-taste';
-const DEFERRED_KEY = 'pv-resolution-deferred';
+/**
+ * k1697: данные и состояние экрана «Разбор».
+ *
+ * Главное изменение против прежней версии: отложенные/«по вкусу»/отклонённые
+ * решения живут не в localStorage, а в локальной БД (IndexedDB) и синкаются
+ * на сервер. Решение владельца: данные разбора хранятся локально и уезжают
+ * на сервер; экран работает офлайн, а нажатие не теряется.
+ */
 
-function readKeySet(key: string): Set<string> {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return new Set();
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed.filter((x): x is string => typeof x === 'string' && x.length > 0));
-  } catch { return new Set(); }
-}
+/** Старые localStorage-ключи: переносим в локальную БД один раз. */
+const LEGACY_KEYS = [
+  'provision.resolution.deferred',
+  'pv-resolution-deferred',
+  'pv-resolution-taste',
+];
 
-function writeKeySet(key: string, values: Set<string>): void {
-  try {
-    if (values.size === 0) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify([...values]));
-  } catch { /* приватный режим */ }
-}
+const emptyDecisions = (): LocalDecisionSets => ({
+  REJECTED: new Set(),
+  DEFERRED: new Set(),
+  TASTE: new Set(),
+});
 
-/** k1193: данные/состояние «Разбора», вынесенные из страницы. */
+const withValue = (set: Set<string>, key: string): Set<string> => {
+  const next = new Set(set);
+  next.add(key);
+  return next;
+};
+
+const withoutValue = (set: Set<string>, key: string): Set<string> => {
+  const next = new Set(set);
+  next.delete(key);
+  return next;
+};
+
 export function useResolutionPage() {
   const { showError, showSuccess, showInfo } = useToast();
   const [report, setReport] = useState<ResolutionReport | null>(null);
@@ -38,15 +57,47 @@ export function useResolutionPage() {
   const [busy, setBusy] = useState(false);
   /** k1614 P1: отчёт не загрузился — экран показывает ошибку с повтором, а не «всё разобрано». */
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<ResolutionTab>('active');
-  const [deferred, setDeferred] = useState<Set<string>>(() => new Set());
-  const [toTaste, setToTaste] = useState<Set<string>>(() => new Set());
+  const [tab, setTab] = useState<ResolutionTab>('waiting');
+  const [decisions, setDecisions] = useState<LocalDecisionSets>(emptyDecisions);
   const [createFor, setCreateFor] = useState<ResolutionItem | null>(null);
+
+  /**
+   * Дослать локальные решения на сервер и забрать серверные.
+   *
+   * Порядок важен: сначала pending, потом сервер. Если сделать наоборот, серверная
+   * копия перетёрла бы ещё не отправленную локальную правку.
+   * Ошибки глотаются осознанно: офлайн не должен уронить экран, а pending
+   * останется в БД до следующей загрузки.
+   */
+  const syncDecisions = useCallback(async () => {
+    try {
+      for (const row of await pendingDecisions()) {
+        try {
+          if (row.syncStatus === 'deleted') {
+            await deleteResolutionDecision(row.nameNorm, row.decision);
+            await dropDecisionRow(row.nameNorm, row.decision);
+          } else {
+            await putResolutionDecision(row.nameNorm, row.externalName, row.decision);
+            await markDecisionSynced(row.nameNorm, row.decision);
+          }
+        } catch {
+          // офлайн/401: строка остаётся pending/deleted, повторим в следующий раз
+        }
+      }
+      await mergeServerDecisions(await getResolutionDecisions());
+      setDecisions(await readLocalDecisions());
+    } catch {
+      // сервер недоступен: работаем на локальной БД, это и есть offline-first
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      // k1614: отчёт обязателен, справочник и категории — нет: без них «Разбор»
+      // 1) локальная БД первой: без сети экран не пустой
+      await migrateLegacyDecisionKeys(LEGACY_KEYS);
+      setDecisions(await readLocalDecisions());
+      // 2) отчёт обязателен, справочник и категории — нет: без них «Разбор»
       // работает, а лист/форма покажут пустой список (сбой одного запроса не
       // должен превращать живой экран в «всё разобрано»).
       const [rep, prods, cats] = await Promise.allSettled([
@@ -59,39 +110,56 @@ export function useResolutionPage() {
       setProducts(prods.status === 'fulfilled' ? prods.value : []);
       setCategories(cats.status === 'fulfilled' ? cats.value : []);
       setError(null);
+      // 3) обмен решениями не блокирует показ отчёта
+      void syncDecisions();
     } catch (err: unknown) {
       const message = err instanceof Error && err.message ? err.message : 'Не удалось загрузить разбор';
       setError(message);
       showError(message);
-    } finally { setLoading(false); }
-  }, [showError]);
+    } finally {
+      setLoading(false);
+    }
+  }, [showError, syncDecisions]);
 
-  useEffect(() => { setDeferred(readDeferred()); setToTaste(readKeySet(TASTE_KEY)); }, []);
-  useEffect(() => { void load(); }, [load]);
-
-  const persistTaste = useCallback((next: Set<string>) => { setToTaste(next); writeKeySet(TASTE_KEY, next); }, []);
-  const persistDeferred = useCallback((next: Set<string>) => { setDeferred(next); writeDeferred(next); }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const view = useMemo<ResolutionReport | null>(() => {
     if (!report) return null;
     const items = report.items.map((item) => {
-      const tasted = toTaste.has(item.nameNorm);
-      if (deferred.has(item.nameNorm)) return { ...item, status: 'DEFERRED' as const, toTaste: tasted };
-      return { ...item, toTaste: tasted };
+      const rejected = decisions.REJECTED.has(item.nameNorm);
+      const deferred = decisions.DEFERRED.has(item.nameNorm);
+      const tasted = decisions.TASTE.has(item.nameNorm);
+      return {
+        ...item,
+        status: rejected ? ('REJECTED' as const) : deferred ? ('DEFERRED' as const) : item.status,
+        similar: rejected ? [] : item.similar,
+        toTaste: tasted || item.toTaste,
+      };
     });
     const resolved = items.filter((i) => i.status === 'RESOLVED').length;
-    const suggested = items.filter((i) => i.status === 'SUGGESTED').length;
+    const autoLinked = items.filter((i) => i.status === 'AUTO_LINKED').length;
+    // AUTO_LINKED входит в suggested — как аддитивная сводка бэкенда
+    const suggested = items.filter((i) => i.status === 'SUGGESTED' || i.status === 'AUTO_LINKED').length;
     const unresolved = items.filter((i) => i.status === 'UNRESOLVED').length;
+    const rejected = items.filter((i) => i.status === 'REJECTED').length;
     const deferredCount = items.filter((i) => i.status === 'DEFERRED').length;
     const denom = items.length - deferredCount;
     return {
       summary: {
-        total: denom, resolved, suggested, unresolved, deferred: deferredCount,
+        total: denom,
+        resolved,
+        suggested,
+        unresolved,
+        rejected,
+        deferred: deferredCount,
+        autoLinked,
         percentResolved: denom === 0 ? 100 : Math.round((resolved * 100) / denom),
       },
       items,
     };
-  }, [report, deferred, toTaste]);
+  }, [report, decisions]);
 
   const counts = useMemo(() => countResolution(view), [view]);
   const items = useMemo(() => itemsForTab(view, tab), [view, tab]);
@@ -109,7 +177,9 @@ export function useResolutionPage() {
       showSuccess(toastText ?? `Разбор выполнен: решено ${r.summary.resolved} из ${r.summary.total}`);
     } catch (err: unknown) {
       showError(err instanceof Error ? err.message : 'Разбор не удался');
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   };
 
   /**
@@ -121,28 +191,91 @@ export function useResolutionPage() {
     try {
       await applyResolution(item.displayName, item.nameNorm, ingredientId);
       setReport(await getResolutionReport());
-      if (deferred.has(item.nameNorm)) { const next = new Set(deferred); next.delete(item.nameNorm); persistDeferred(next); }
-      if (toTaste.has(item.nameNorm)) { const next = new Set(toTaste); next.delete(item.nameNorm); persistTaste(next); }
+      for (const decision of ['DEFERRED', 'TASTE'] as ResolutionDecisionKind[]) {
+        if (!decisions[decision].has(item.nameNorm)) continue;
+        await tombstoneLocalDecision(item.nameNorm, decision);
+        setDecisions((prev) => ({ ...prev, [decision]: withoutValue(prev[decision], item.nameNorm) }));
+        try {
+          await deleteResolutionDecision(item.nameNorm, decision);
+          await dropDecisionRow(item.nameNorm, decision);
+        } catch {
+          // офлайн: томбстоун отправится при следующей загрузке
+        }
+      }
       showSuccess(productName
         ? `${item.displayName} → ${productName}`
         : `«${item.displayName}» связано — граммы попадут в расчёт покупки`);
     } catch (err: unknown) {
       showError(err instanceof Error ? err.message : 'Не удалось применить');
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Подтвердить AUTO_LINKED: связываем с предложенным продуктом (решение админа). */
+  const handleConfirm = (item: ResolutionItem) => {
+    if (item.suggestedIngredientId == null) {
+      showError('У предложения нет продукта для связи');
+      return;
+    }
+    void handlePick(item, item.suggestedIngredientId, item.suggestedIngredientName ?? undefined);
+  };
+
+  /**
+   * Записать решение: локальная БД сразу, сервер — best effort.
+   * При офлайне правда остаётся локальной (pending) и уйдёт при следующей загрузке.
+   */
+  const applyDecision = async (item: ResolutionItem, decision: ResolutionDecisionKind, on: boolean) => {
+    if (on) {
+      await saveLocalDecision(item.nameNorm, item.displayName, decision);
+      setDecisions((prev) => ({ ...prev, [decision]: withValue(prev[decision], item.nameNorm) }));
+    } else {
+      await tombstoneLocalDecision(item.nameNorm, decision);
+      setDecisions((prev) => ({ ...prev, [decision]: withoutValue(prev[decision], item.nameNorm) }));
+    }
+    try {
+      if (on) {
+        await putResolutionDecision(item.nameNorm, item.displayName, decision);
+        await markDecisionSynced(item.nameNorm, decision);
+      } else {
+        await deleteResolutionDecision(item.nameNorm, decision);
+        await dropDecisionRow(item.nameNorm, decision);
+      }
+    } catch {
+      showInfo('Сохранено локально — отправим, когда появится связь');
+    }
   };
 
   const handleToggleTaste = (item: ResolutionItem) => {
-    const next = new Set(toTaste);
-    if (next.has(item.nameNorm)) { next.delete(item.nameNorm); showInfo(`«${item.displayName}» вернулось в работу: количество снова нужно`); }
-    else { next.add(item.nameNorm); showInfo(`«${item.displayName}» — по вкусу: продукт в покупке, граммов нет`); }
-    persistTaste(next);
+    const on = !decisions.TASTE.has(item.nameNorm);
+    void applyDecision(item, 'TASTE', on);
+    showInfo(on
+      ? `«${item.displayName}» — по вкусу: продукт в покупке, граммов нет`
+      : `«${item.displayName}» вернулось в работу: количество снова нужно`);
   };
 
   const handleToggleDefer = (item: ResolutionItem) => {
-    const next = new Set(deferred);
-    if (next.has(item.nameNorm)) { next.delete(item.nameNorm); showSuccess(`«${item.displayName}» вернулось из отложенных`); }
-    else { next.add(item.nameNorm); showInfo(`«${item.displayName}» отложено`); }
-    persistDeferred(next);
+    const on = !decisions.DEFERRED.has(item.nameNorm);
+    void applyDecision(item, 'DEFERRED', on);
+    if (on) showInfo(`«${item.displayName}» отложено`);
+    else showSuccess(`«${item.displayName}» вернулось из отложенных`);
+  };
+
+  /** Отклонить связь: больше не предлагаем до «Вернуть в работу». */
+  const handleReject = (item: ResolutionItem) => {
+    void applyDecision(item, 'REJECTED', true);
+    showInfo(`«${item.displayName}» отклонено`);
+  };
+
+  /** Вернуть отклонённое: снять решение и перечитать отчёт (сервер мог его пометить). */
+  const handleUndoReject = async (item: ResolutionItem) => {
+    await applyDecision(item, 'REJECTED', false);
+    try {
+      setReport(await getResolutionReport());
+    } catch {
+      // офлайн: карточка уже разотклонена локально
+    }
+    showSuccess(`«${item.displayName}» вернулось в работу`);
   };
 
   /**
@@ -168,11 +301,11 @@ export function useResolutionPage() {
     loading, busy, error, tab, setTab, counts, items, products, categories, createFor, setCreateFor,
     /** k1614: все строки отчёта — мобильный экран фильтрует табы сам (2 таба макета). */
     allItems: view?.items ?? [],
-    runAgain, handlePick, handleToggleTaste, handleToggleDefer, handleCreated,
+    runAgain, handlePick, handleConfirm, handleToggleTaste, handleToggleDefer,
+    handleReject, handleUndoReject, handleCreated,
     /** Повтор загрузки для состояния ошибки. */
     reload: load,
     deferredCount: counts.deferred,
+    decisionSets: decisions,
   };
 }
-
-export { DEFERRED_KEY };

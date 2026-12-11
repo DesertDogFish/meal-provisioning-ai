@@ -204,6 +204,15 @@ export class ApiClient {
     return this.request<T>('PATCH', path, body, options);
   }
 
+  /**
+   * DELETE с телом-опциями запроса. Нужен решениям по разбору (k1697):
+   * снять решение админа = `DELETE /admin/resolution/decisions?nameNorm&decision`,
+   * а без метода удаления клиента пришлось бы отдавать 404 на «вернуть в работу».
+   */
+  async delete<T>(path: string, options?: { failMode?: string; params?: Record<string, string> }): Promise<T> {
+    return this.request<T>('DELETE', path, undefined, options);
+  }
+
   /** Скачивание файла (шаблон импорта): blob с авторизацией, mock отдаёт строку. */
   async getBlob(path: string): Promise<Blob> {
     if (!this.modes.isResolved()) await this.modes.resolveMode(this.baseUrl);

@@ -142,7 +142,7 @@ export const mockServer = {
     if (catalogRoute.hit) return catalogRoute.result as T;
 
     // recipe-ingredient-resolution (п.8): экран «Разобрать» — паритет с бэкендом
-    const resolutionRoute = tryResolutionRoutes(method, pathWithoutQuery);
+    const resolutionRoute = tryResolutionRoutes(method, pathWithoutQuery, body, path);
     if (resolutionRoute.hit) return resolutionRoute.result as T;
 
     // k1693 (ADR 17): GET /media/{id} — байты картинки блюда, как MediaController.

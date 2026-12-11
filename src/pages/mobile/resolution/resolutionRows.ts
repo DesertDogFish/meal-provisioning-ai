@@ -1,6 +1,6 @@
 import { normalizeProductName } from '../../../components/FreeProductCreate';
 import type { ResolutionCounts, ResolutionItem } from '../../../types/resolution';
-import { isActionable, similarCandidates } from '../../../utils/resolutionView';
+import { similarCandidates } from '../../../utils/resolutionView';
 
 /**
  * k1614: строки мобильного «Разбора» — чистые функции (тестируются без DOM).
@@ -19,6 +19,11 @@ export type ResTab = 'wait' | 'done';
  *   • иначе → «нет однозначного совпадения».
  */
 export function rowHint(item: ResolutionItem): string {
+  if (item.status === 'REJECTED') return 'отклонено админом';
+  if (item.status === 'DEFERRED') return 'отложено';
+  if (item.status === 'AUTO_LINKED' && item.suggestedIngredientName) {
+    return `предложено автоматически · ${Math.round(item.confidence * 100)}%`;
+  }
   if (item.vagueness === 'TO_TASTE') return 'без количества — можно создать как 0';
   const candidate = similarCandidates(item)[0];
   if (candidate) return `похоже на «${candidate.name}»`;
@@ -27,6 +32,10 @@ export function rowHint(item: ResolutionItem): string {
 
 /** Итог решённой строки (`DATA.done[].hint`): «связано с «X»»; имени нет — «связано». */
 export function rowResult(item: ResolutionItem): string {
+  if (item.status === 'REJECTED') return 'отклонено';
+  if (item.status === 'AUTO_LINKED') {
+    return item.suggestedIngredientName ? `предложено: «${item.suggestedIngredientName}»` : 'предложено';
+  }
   return item.suggestedIngredientName
     ? `связано с «${item.suggestedIngredientName}»`
     : 'связано';
@@ -42,21 +51,31 @@ export function rowResult(item: ResolutionItem): string {
 const byImpact = (a: ResolutionItem, b: ResolutionItem): number =>
   b.usageCount - a.usageCount || a.displayName.localeCompare(b.displayName, 'ru');
 
-/** Строки таба «Требуют решения» — то же правило, что `itemsForTab(view, 'active')`. */
+/**
+ * Строки таба «Требуют решения»: всё, что ещё не связано и не отклонено.
+ *
+ * k1697: шире прежнего `isActionable`: отложенные и «по вкусу» тоже ждут
+ * человека и пропадать с экрана не должны; AUTO_LINKED ждёт подтверждения.
+ */
 export function waitItems(items: ResolutionItem[]): ResolutionItem[] {
-  return items.filter(isActionable).sort(byImpact);
+  return items.filter((i) => i.status !== 'RESOLVED' && i.status !== 'REJECTED').sort(byImpact);
 }
 
-/** Строки таба «Решённые» — автоматически и вручную связанные (статус RESOLVED). */
+/**
+ * Строки таба «Решённые»: связано или отклонено.
+ * k1697: отклонённое тоже здесь — у него есть действие «Вернуть».
+ */
 export function doneItems(items: ResolutionItem[]): ResolutionItem[] {
-  return items.filter((i) => i.status === 'RESOLVED').sort(byImpact);
+  return items.filter((i) => i.status === 'RESOLVED' || i.status === 'REJECTED').sort(byImpact);
 }
 
 /** Подписи табов с счётчиками — макет пишет число прямо в текст кнопки. */
 export function tabLabels(counts: ResolutionCounts): { wait: string; done: string } {
   return {
-    wait: `Требуют решения · ${counts.active}`,
-    done: `Решённые · ${counts.resolved}`,
+    // k1697: «ждут» = waiting + auto, «решённые» = связанные + отклонённые.
+    // Вкладка и её список считаются одной картой (countForTab), здесь — подписи.
+    wait: `Требуют решения · ${counts.waiting + counts.auto}`,
+    done: `Решённые · ${counts.linked + counts.rejected}`,
   };
 }
 

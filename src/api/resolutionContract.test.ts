@@ -117,6 +117,7 @@ describe('CONTRACT-RESOLUTION: /admin/resolution mock ↔ real', () => {
   it('ResolutionSummary: autoLinked сервера есть в типе; deferred — клиентское', () => {
     expect(REAL_SUMMARY_FIELDS).toContain('autoLinked');
     expect(REAL_SUMMARY_FIELDS.filter((f) => !TS_SUMMARY_FIELDS.includes(f))).toEqual([]);
+    // rejected теперь есть и на сервере (k1697), клиентским остаётся только deferred
     expect(TS_SUMMARY_FIELDS.filter((f) => !REAL_SUMMARY_FIELDS.includes(f))).toEqual(['deferred']);
   });
 

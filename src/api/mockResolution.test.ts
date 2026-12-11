@@ -9,8 +9,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 
 import {
+  applyMockDecision,
   applyMockResolution,
   buildResolutionReport,
+  clearMockDecision,
+  mockDecisions,
   resetMockResolution,
   tryResolutionRoutes,
 } from './mockResolution';
@@ -22,7 +25,8 @@ describe('mockResolution — отчёт разбора', () => {
   it('отдаёт сводку, где суммы категорий сходятся с total', () => {
     const r = buildResolutionReport();
     expect(r.summary.total).toBe(r.items.length);
-    expect(r.summary.resolved + r.summary.suggested + r.summary.unresolved).toBe(r.summary.total);
+    expect(r.summary.resolved + r.summary.suggested + r.summary.unresolved + (r.summary.rejected ?? 0))
+      .toBe(r.summary.total);
     expect(r.summary.percentResolved).toBe(
       Math.round((r.summary.resolved * 100) / Math.max(1, r.summary.total)),
     );
@@ -78,10 +82,36 @@ describe('mockResolution — решения человека', () => {
     expect(() => applyMockResolution('соль', 'соль', 'nope')).toThrow();
   });
 
-  it('маршруты: только GET/POST /admin/resolution*', () => {
+  it('k1697: отклонённое название остаётся в отчёте без кандидатов, но возвращается', () => {
+    const before = buildResolutionReport();
+    const target = before.items.find((i) => i.status !== 'RESOLVED')!;
+    applyMockDecision(target.nameNorm, target.displayName, 'REJECTED');
+    const after = buildResolutionReport();
+    const item = after.items.find((i) => i.nameNorm === target.nameNorm)!;
+    expect(item.status).toBe('REJECTED');
+    expect(item.similar).toEqual([]);
+    expect(item.suggestedIngredientId).toBeNull();
+    expect(after.summary.rejected).toBe(1);
+    expect(mockDecisions().map((d) => d.decision)).toContain('REJECTED');
+
+    clearMockDecision(target.nameNorm, 'REJECTED');
+    const restored = buildResolutionReport().items.find((i) => i.nameNorm === target.nameNorm)!;
+    expect(restored.status).not.toBe('REJECTED');
+    expect(buildResolutionReport().summary.rejected).toBe(0);
+  });
+
+  it('маршруты: отчёт, apply и решения по названиям', () => {
     expect(tryResolutionRoutes('GET', '/admin/resolution').hit).toBe(true);
     expect(tryResolutionRoutes('POST', '/admin/resolution/run').hit).toBe(true);
     expect(tryResolutionRoutes('GET', '/admin/resolution/summary').hit).toBe(true);
+    expect(tryResolutionRoutes('GET', '/admin/resolution/decisions').hit).toBe(true);
+    expect(tryResolutionRoutes('PUT', '/admin/resolution/decisions', {
+      nameNorm: 'соль', externalName: 'Соль', decision: 'REJECTED',
+    }).hit).toBe(true);
+    expect(tryResolutionRoutes(
+      'DELETE', '/admin/resolution/decisions', undefined,
+      '/admin/resolution/decisions?nameNorm=%D1%81%D0%BE%D0%BB%D1%8C&decision=REJECTED',
+    ).hit).toBe(true);
     expect(tryResolutionRoutes('GET', '/admin/products').hit).toBe(false);
   });
 });

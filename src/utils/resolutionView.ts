@@ -19,8 +19,17 @@ import type {
  * список показывает 2».
  */
 
-/** Вкладка экрана. `all` — «Все», с авто-связанными строками. */
-export type ResolutionTab = 'active' | 'taste' | 'deferred' | 'all';
+/**
+ * Вкладка экрана.
+ *
+ * k1697: рабочие вкладки веба — `auto` (предложено автоматически), `waiting`
+ * (ждут решения), `rejected` (отклонено), `linked` (связано). Старые
+ * `active`/`taste`/`deferred`/`all` остаются: на них опираются мобильный экран
+ * и отчёт, а `all` нужен тестам и пустому состоянию.
+ */
+export type ResolutionTab =
+  | 'auto' | 'waiting' | 'rejected' | 'linked'
+  | 'active' | 'taste' | 'deferred' | 'all';
 
 /** Сколько разных написаний показывать в карточке (по решению: 3–5). */
 export const MAX_VARIANTS = 5;
@@ -31,6 +40,7 @@ export const STATUS_LABEL: Record<ResolutionStatus, string> = {
   AUTO_LINKED: 'предложено автоматически',
   SUGGESTED: 'есть похожие',
   UNRESOLVED: 'нет в справочнике',
+  REJECTED: 'отклонено',
   DEFERRED: 'отложено',
 };
 
@@ -103,7 +113,7 @@ export function isToTaste(item: ResolutionItem): boolean {
 
 /** Нужна ли ручная работа по названию. */
 export function isActionable(item: ResolutionItem): boolean {
-  if (item.status === 'RESOLVED' || item.status === 'DEFERRED') return false;
+  if (item.status === 'RESOLVED' || item.status === 'DEFERRED' || item.status === 'REJECTED') return false;
   return !isToTaste(item);
 }
 
@@ -114,19 +124,65 @@ export function countResolution(report: ResolutionReport | null): ResolutionCoun
   let taste = 0;
   let deferred = 0;
   let resolved = 0;
+  let auto = 0;
+  let rejected = 0;
   for (const item of items) {
     if (item.status === 'DEFERRED') deferred += 1;
     else if (item.status === 'RESOLVED') resolved += 1;
+    else if (item.status === 'AUTO_LINKED') auto += 1;
+    else if (item.status === 'REJECTED') rejected += 1;
     else if (isToTaste(item)) taste += 1;
     else active += 1;
   }
-  return { active, toTaste: taste, deferred, resolved, autoLinked: resolved };
+  // «Ждут решения»: всё, что не связано, не предложено автоматом и не отклонено
+  // (отложенные и «по вкусу» тоже ждут человека, поэтому входят сюда).
+  const waiting = items.length - resolved - auto - rejected;
+  return {
+    active,
+    toTaste: taste,
+    deferred,
+    resolved,
+    // как на бэкенде: autoLinked = именно AUTO_LINKED, а не все решённые
+    autoLinked: auto,
+    auto,
+    waiting,
+    rejected,
+    linked: resolved,
+  };
+}
+
+/**
+ * Число для вкладки: одна карта для бейджа и фильтра, чтобы «вкладка говорит 3,
+ * список показывает 2» не разъезжалось.
+ */
+export function countForTab(counts: ResolutionCounts, tab: ResolutionTab): number {
+  switch (tab) {
+    case 'auto': return counts.auto;
+    case 'waiting': return counts.waiting;
+    case 'rejected': return counts.rejected;
+    case 'linked': return counts.linked;
+    case 'active': return counts.active;
+    case 'taste': return counts.toTaste;
+    case 'deferred': return counts.deferred;
+    case 'all':
+    default: return counts.auto + counts.waiting + counts.rejected + counts.linked;
+  }
 }
 
 /** Строки вкладки. */
 export function itemsForTab(report: ResolutionReport | null, tab: ResolutionTab): ResolutionItem[] {
   const items = report?.items ?? [];
   switch (tab) {
+    case 'auto':
+      return items.filter((i) => i.status === 'AUTO_LINKED');
+    case 'waiting':
+      return items.filter(
+        (i) => i.status !== 'RESOLVED' && i.status !== 'AUTO_LINKED' && i.status !== 'REJECTED',
+      );
+    case 'rejected':
+      return items.filter((i) => i.status === 'REJECTED');
+    case 'linked':
+      return items.filter((i) => i.status === 'RESOLVED');
     case 'active':
       return items.filter(isActionable);
     case 'taste':
@@ -172,6 +228,8 @@ export function outcomeForExactMatch(
 
 /** Кандидаты «Похожие продукты»: только реальные продукты, по убыванию сходства. */
 export function similarCandidates(item: ResolutionItem): ResolutionCandidate[] {
+  // Отклонённое название не предлагаем снова, пока его не вернули в работу.
+  if (item.status === 'REJECTED') return [];
   return (item.similar ?? [])
     .filter((c) => !c.isNew)
     .sort((a, b) => b.confidence - a.confidence);
@@ -179,6 +237,7 @@ export function similarCandidates(item: ResolutionItem): ResolutionCandidate[] {
 
 /** Предложения завести новый продукт («Создать «Трюфель»»). */
 export function createCandidates(item: ResolutionItem): ResolutionCandidate[] {
+  if (item.status === 'REJECTED') return [];
   return (item.similar ?? []).filter((c) => c.isNew);
 }
 

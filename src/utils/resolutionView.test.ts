@@ -74,24 +74,36 @@ describe('resolutionView — вкладки и статусы', () => {
       ],
     };
     const c = countResolution(report);
-    expect(c).toEqual({ active: 2, toTaste: 0, deferred: 1, resolved: 2, autoLinked: 2 });
+    expect(c).toEqual({
+      active: 2, toTaste: 0, deferred: 1, resolved: 2, autoLinked: 0,
+      auto: 0, waiting: 3, rejected: 0, linked: 2,
+    });
     expect(c.active + c.toTaste + c.deferred + c.resolved).toBe(report.items.length);
+    expect(c.auto + c.waiting + c.rejected + c.linked).toBe(report.items.length);
   });
 
   it('itemsForTab раскладывает карточки по вкладкам', () => {
     const report: ResolutionReport = {
-      summary: { total: 4, resolved: 1, suggested: 0, unresolved: 3, percentResolved: 25 },
+      summary: { total: 6, resolved: 1, suggested: 0, unresolved: 3, percentResolved: 16 },
       items: [
         { ...base, nameNorm: 'a', status: 'RESOLVED' },
         { ...base, nameNorm: 'b', status: 'UNRESOLVED' },
         { ...base, nameNorm: 'c', status: 'UNRESOLVED', toTaste: true },
         { ...base, nameNorm: 'd', status: 'DEFERRED' },
+        { ...base, nameNorm: 'e', status: 'REJECTED' },
+        { ...base, nameNorm: 'f', status: 'AUTO_LINKED' },
       ],
     };
-    expect(itemsForTab(report, 'active').map((i) => i.nameNorm)).toEqual(['b']);
+    // AUTO_LINKED тоже требует человека (подтверждение) — он в «активных»
+    expect(itemsForTab(report, 'active').map((i) => i.nameNorm)).toEqual(['b', 'f']);
     expect(itemsForTab(report, 'taste').map((i) => i.nameNorm)).toEqual(['c']);
     expect(itemsForTab(report, 'deferred').map((i) => i.nameNorm)).toEqual(['d']);
-    expect(itemsForTab(report, 'all')).toHaveLength(4);
+    // k1697: четыре рабочих вкладки веба
+    expect(itemsForTab(report, 'auto').map((i) => i.nameNorm)).toEqual(['f']);
+    expect(itemsForTab(report, 'waiting').map((i) => i.nameNorm)).toEqual(['b', 'c', 'd']);
+    expect(itemsForTab(report, 'rejected').map((i) => i.nameNorm)).toEqual(['e']);
+    expect(itemsForTab(report, 'linked').map((i) => i.nameNorm)).toEqual(['a']);
+    expect(itemsForTab(report, 'all')).toHaveLength(6);
     expect(itemsForTab(null, 'all')).toEqual([]);
   });
 

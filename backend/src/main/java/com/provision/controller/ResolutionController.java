@@ -1,17 +1,21 @@
 package com.provision.controller;
 
 import com.provision.entity.IngredientMapping;
+import com.provision.entity.ResolutionDecision;
 import com.provision.service.ingredient.RecipeResolutionService;
+import com.provision.service.ingredient.RecipeResolutionService.DecisionView;
 import com.provision.service.ingredient.RecipeResolutionService.ResolutionReport;
 import com.provision.service.ingredient.RecipeResolutionService.ResolutionSummary;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -56,6 +60,35 @@ public class ResolutionController {
     }
 
     /**
+     * k1697: решения по названиям (REJECTED / DEFERRED / TASTE) для локальной БД
+     * клиента. Отдельный ресурс, а не поля отчёта: решение живёт дольше прогона и
+     * синкается между устройствами.
+     */
+    @GetMapping("/decisions")
+    public ResponseEntity<List<DecisionView>> decisions() {
+        return ResponseEntity.ok(resolutionService.decisions());
+    }
+
+    /** Сохранить решение; повтор с тем же значением идемпотентен (upsert). */
+    @PutMapping("/decisions")
+    public ResponseEntity<DecisionView> setDecision(@Valid @RequestBody DecisionRequest body) {
+        // Строка на границе (ADR 18: контроллер не отдаёт JPA-сущности, включая
+        // вложенный enum сущности) → доменное значение внутри.
+        return ResponseEntity.ok(resolutionService.setDecision(
+                body.nameNorm(), body.externalName(),
+                ResolutionDecision.Decision.valueOf(body.decision())));
+    }
+
+    /** Снять решение — «вернуть в работу». Повтор не падает. */
+    @DeleteMapping("/decisions")
+    public ResponseEntity<Void> clearDecision(
+            @RequestParam String nameNorm,
+            @RequestParam ResolutionDecision.Decision decision) {
+        resolutionService.clearDecision(nameNorm, decision);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
      * Применить решение человека: связать внешнее имя с продуктом.
      * Тело: { externalName, nameNorm?, ingredientId }.
      */
@@ -75,5 +108,14 @@ public class ResolutionController {
             @NotBlank String externalName,
             String nameNorm,
             @NotNull Long ingredientId
+    ) {}
+
+    public record DecisionRequest(
+            @NotBlank String externalName,
+            String nameNorm,
+            @NotBlank
+            @Pattern(regexp = "REJECTED|DEFERRED|TASTE",
+                    message = "decision must be REJECTED, DEFERRED or TASTE")
+            String decision
     ) {}
 }

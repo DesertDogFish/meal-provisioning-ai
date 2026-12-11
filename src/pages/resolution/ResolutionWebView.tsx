@@ -10,10 +10,18 @@ import type { useResolutionPage } from './useResolutionPage';
 
 type Vm = ReturnType<typeof useResolutionPage>;
 
+/** Подпись списка под вкладками (k1697: четыре рабочих списка). */
+const SECTION_LABEL: Record<string, string> = {
+  auto: 'Предложено автоматически',
+  waiting: 'Ждут решения',
+  rejected: 'Отклонено',
+  linked: 'Связано',
+};
+
 /** k1193: разметка «Разбора» по resolution-web.html. */
 export default function ResolutionWebView({ vm }: { vm: Vm }) {
   const isMobile = useIsMobile();
-  const wait = vm.counts.active;
+  const wait = vm.counts.waiting;
   const sub = wait > 0 ? `${wait} названий ждут решения` : 'Всё разобрано';
 
   return (
@@ -36,14 +44,22 @@ export default function ResolutionWebView({ vm }: { vm: Vm }) {
         </div>
       )}
 
-      <ResolutionTabs tab={vm.tab as never} counts={{ active: vm.counts.active, all: vm.counts.resolved + vm.counts.toTaste + vm.counts.deferred + vm.counts.active } as never}
-        onTab={(t) => vm.setTab(t)} />
+      <ResolutionTabs tab={vm.tab} counts={vm.counts} onTab={(t) => vm.setTab(t)} />
 
-      <div className="section-label">{vm.tab === 'active' ? 'Требуют решения' : 'Решённые'}</div>
+      <div className="section-label">{SECTION_LABEL[vm.tab] ?? 'Ждут решения'}</div>
 
       {vm.items.length === 0
-        ? <ResolutionEmpty mode={vm.tab === 'active' ? 'active' : 'all'} />
-        : <ResolutionListPanel items={vm.items} onPick={(it, id) => void vm.handlePick(it, id)} onCreate={vm.setCreateFor} />}
+        ? <ResolutionEmpty mode={vm.tab} />
+        : (
+          <ResolutionListPanel
+            items={vm.items}
+            onPick={(it, id) => void vm.handlePick(it, id)}
+            onCreate={vm.setCreateFor}
+            onConfirm={vm.handleConfirm}
+            onReject={vm.handleReject}
+            onUndoReject={(it) => void vm.handleUndoReject(it)}
+          />
+        )}
 
       {vm.createFor ? (
         <ProductFormModal open initialProduct={{ name: vm.createFor.displayName }}

@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * RES-04: «применить» руками связывает внешнее имя с продуктом как MANUAL.
  * RES-05: метрика «решено N из M» совпадает с содержимым отчёта.
  * RES-06: эндпоинты закрыты для не-ADMIN.
+ * RES-08: отклонённое название не предлагается снова, хранится идемпотентно и возвращается.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -98,8 +99,9 @@ class RecipeResolutionIntegrationTest {
         assertThat(body.has("items")).isTrue();
         JsonNode s = body.get("summary");
         assertThat(s.get("total").asInt()).isGreaterThan(0);
-        // суммы категорий сходятся с total
-        assertThat(s.get("resolved").asInt() + s.get("suggested").asInt() + s.get("unresolved").asInt())
+        // суммы категорий сходятся с total (k1697: rejected — отдельная категория)
+        assertThat(s.get("resolved").asInt() + s.get("suggested").asInt()
+                + s.get("unresolved").asInt() + s.get("rejected").asInt())
                 .isEqualTo(s.get("total").asInt());
 
         // Контракт элемента: статус (включая AUTO_LINKED) и confidence видны наружу,
@@ -109,7 +111,7 @@ class RecipeResolutionIntegrationTest {
             assertThat(it.has("status")).isTrue();
             assertThat(it.has("confidence")).isTrue();
             assertThat(it.get("confidence").asDouble()).isBetween(0.0, 1.0);
-            assertThat(java.util.List.of("RESOLVED", "AUTO_LINKED", "SUGGESTED", "UNRESOLVED"))
+            assertThat(java.util.List.of("RESOLVED", "AUTO_LINKED", "SUGGESTED", "UNRESOLVED", "REJECTED"))
                     .contains(it.get("status").asText());
         }
     }
@@ -269,5 +271,82 @@ class RecipeResolutionIntegrationTest {
                 IngredientMapping.Source.RECIPE_TEXT, key))
                 .as("AUTO_LINKED не подтверждён админом и не должен попадать в кэш")
                 .isEmpty();
+    }
+
+    @Test
+    @Order(8)
+    @DisplayName("RES-08: отклонённое название не предлагается снова и возвращается в работу")
+    void res08_rejectAndRestore() throws Exception {
+        String key = "гречка";
+
+        // 1. Отклонить: решение сохраняется и отдаётся списком для локальной БД клиента.
+        mockMvc.perform(put("/api/v1/admin/resolution/decisions")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"externalName\":\"Гречка\",\"nameNorm\":\"" + key + "\","
+                                + "\"decision\":\"REJECTED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nameNorm").value(key))
+                .andExpect(jsonPath("$.decision").value("REJECTED"));
+
+        // повтор того же решения идемпотентен: одна строка, а не две
+        mockMvc.perform(put("/api/v1/admin/resolution/decisions")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"externalName\":\"Гречка\",\"nameNorm\":\"" + key + "\","
+                                + "\"decision\":\"REJECTED\"}"))
+                .andExpect(status().isOk());
+        Integer rows = jdbc.queryForObject(
+                "select count(*) from ingredient_resolution_decision where name_norm = ? and decision = ?",
+                Integer.class, key, "REJECTED");
+        assertThat(rows).as("upsert, а не новая запись на каждый вызов").isEqualTo(1);
+
+        MvcResult list = mockMvc.perform(get("/api/v1/admin/resolution/decisions")
+                        .header("Authorization", auth(adminToken)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(list.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .contains("\"decision\":\"REJECTED\"");
+
+        // 2. Прогон: карточка отклонена, не матчится и НЕ пишется в кэш.
+        MvcResult res = mockMvc.perform(post("/api/v1/admin/resolution/run")
+                        .header("Authorization", auth(adminToken))
+                        .param("writeCache", "true"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode body = objectMapper.readTree(res.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        JsonNode item = null;
+        for (JsonNode it : body.get("items")) {
+            if (key.equals(it.get("nameNorm").asText())) item = it;
+        }
+        assertThat(item).as("строка остаётся в отчёте вкладкой «Отклонено»").isNotNull();
+        assertThat(item.get("status").asText()).isEqualTo("REJECTED");
+        assertThat(item.get("suggestedIngredientId").isNull()).isTrue();
+        assertThat(item.get("similar")).isEmpty();
+        assertThat(body.get("summary").get("rejected").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(mappingRepository.findBySourceAndNameNorm(
+                IngredientMapping.Source.RECIPE_TEXT, key))
+                .as("отклонение не становится связью в кэше")
+                .isEmpty();
+
+        // 3. Вернуть в работу: решение снято, следующее прогон снова видит точное совпадение.
+        mockMvc.perform(delete("/api/v1/admin/resolution/decisions")
+                        .header("Authorization", auth(adminToken))
+                        .param("nameNorm", key)
+                        .param("decision", "REJECTED"))
+                .andExpect(status().isNoContent());
+
+        MvcResult again = mockMvc.perform(post("/api/v1/admin/resolution/run")
+                        .header("Authorization", auth(adminToken))
+                        .param("writeCache", "false"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode againBody = objectMapper.readTree(again.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        JsonNode restored = null;
+        for (JsonNode it : againBody.get("items")) {
+            if (key.equals(it.get("nameNorm").asText())) restored = it;
+        }
+        assertThat(restored).isNotNull();
+        assertThat(restored.get("status").asText()).isEqualTo("RESOLVED");
     }
 }

@@ -38,8 +38,8 @@ const V4_STORES = {
   compositionCache: 'tripId',
 };
 
-describe('ProvisionDB v6 — миграция существующей базы v4', () => {
-  it('старая база С ДАННЫМИ открывается на v6: данные целы, новые таблицы есть', async () => {
+describe('ProvisionDB v7 — миграция существующей базы v4', () => {
+  it('старая база С ДАННЫМИ открывается на v7: данные целы, новые таблицы есть', async () => {
     await Dexie.delete('ProvisionDB');
     const legacy = new Dexie('ProvisionDB');
     legacy.version(4).stores(V4_STORES);
@@ -57,7 +57,7 @@ describe('ProvisionDB v6 — миграция существующей базы 
 
     const upgraded = new ProvisionDB();
     await upgraded.open();
-    expect(upgraded.verno).toBe(6);
+    expect(upgraded.verno).toBe(7);
     expect(await upgraded.compositionCache.get('t1')).toEqual({ tripId: 't1', snapshot: { mealId: '1' } });
     expect(await upgraded.syncQueue.get('q1')).toBeTruthy();
     expect(await upgraded.syncBase.count()).toBe(0);
@@ -66,7 +66,7 @@ describe('ProvisionDB v6 — миграция существующей базы 
     await Dexie.delete('ProvisionDB');
   });
 
-  it('пустая база v4 тоже открывается на v6 (без потери схемы)', async () => {
+  it('пустая база v4 тоже открывается на v7 (без потери схемы)', async () => {
     await Dexie.delete('ProvisionDB');
     const legacy = new Dexie('ProvisionDB');
     legacy.version(4).stores(V4_STORES);
@@ -75,7 +75,7 @@ describe('ProvisionDB v6 — миграция существующей базы 
 
     const upgraded = new ProvisionDB();
     await upgraded.open();
-    expect(upgraded.verno).toBe(6);
+    expect(upgraded.verno).toBe(7);
     expect(await upgraded.syncQueue.count()).toBe(0);
     expect(await upgraded.syncBase.count()).toBe(0);
     upgraded.close();
