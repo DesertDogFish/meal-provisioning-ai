@@ -55,7 +55,7 @@ const legacyRow = (id: string, timestampMs: number): LegacyQueueRow => ({
   retries: 0,
 });
 
-describe('ProvisionDB v6 — миграция старой базы (k1717)', () => {
+describe('ProvisionDB v7 — миграция старой базы (k1717/k1697)', () => {
   let opened: ProvisionDB | null = null;
 
   beforeEach(async () => {
@@ -77,7 +77,7 @@ describe('ProvisionDB v6 — миграция старой базы (k1717)', ()
     opened = new ProvisionDB(MIGRATION_DB);
     await opened.open();
 
-    expect(opened.verno).toBe(6);
+    expect(opened.verno).toBe(7);
     const items = await opened.syncQueue.orderBy('timestamp').toArray();
     expect(items).toHaveLength(2);
     // timestamp (мкс) переведён в миллисекунды, а не скопирован как есть.

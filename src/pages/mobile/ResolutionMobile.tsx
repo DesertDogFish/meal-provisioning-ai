@@ -119,6 +119,9 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
                     busy={vm.busy}
                     onCreate={vm.setCreateFor}
                     onLink={setLinkFor}
+                    onConfirm={vm.handleConfirm}
+                    onReject={vm.handleReject}
+                    onUndoReject={(it) => void vm.handleUndoReject(it)}
                   />
                 ))}
               </div>

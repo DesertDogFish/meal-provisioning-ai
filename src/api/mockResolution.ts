@@ -1,6 +1,7 @@
 import type { Ingredient, Recipe, RecipeIngredient } from '../types';
 import type {
   ResolutionCandidate,
+  ResolutionDecisionKind,
   ResolutionItem,
   ResolutionOccurrence,
   ResolutionReport,
@@ -55,9 +56,48 @@ export function classifyResolutionStatus(hasTarget: boolean, bestScore: number):
 /** Кэш ручных решений в памяти мока: нормализованное имя → id продукта. */
 const manualMapping = new Map<string, string>();
 
+/** Решение админа в памяти мока: та же таблица, что ingredient_resolution_decision. */
+export interface MockDecisionRow {
+  nameNorm: string;
+  externalName: string;
+  decision: ResolutionDecisionKind;
+  updatedAt: number;
+}
+
+const decisionRows = new Map<string, MockDecisionRow>();
+const decisionKey = (nameNorm: string, decision: ResolutionDecisionKind) =>
+  JSON.stringify([nameNorm, decision]);
+
+/** Есть ли решение по названию (мок повторяет серверную таблицу решений). */
+export function hasMockDecision(nameNorm: string, decision: ResolutionDecisionKind): boolean {
+  return decisionRows.has(decisionKey(nameNorm, decision));
+}
+
+/** Сохранить решение — upsert, как PUT /admin/resolution/decisions. */
+export function applyMockDecision(
+  nameNorm: string,
+  externalName: string,
+  decision: ResolutionDecisionKind,
+): MockDecisionRow {
+  const row: MockDecisionRow = { nameNorm, externalName, decision, updatedAt: Date.now() };
+  decisionRows.set(decisionKey(nameNorm, decision), row);
+  return row;
+}
+
+/** Снять решение — как DELETE /admin/resolution/decisions («вернуть в работу»). */
+export function clearMockDecision(nameNorm: string, decision: ResolutionDecisionKind): void {
+  decisionRows.delete(decisionKey(nameNorm, decision));
+}
+
+/** Все решения в форме серверного DecisionView, свежие первыми. */
+export function mockDecisions(): MockDecisionRow[] {
+  return [...decisionRows.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
 /** Сброс состояния мока между тестами. */
 export function resetMockResolution(): void {
   manualMapping.clear();
+  decisionRows.clear();
 }
 
 /**
@@ -270,6 +310,7 @@ export function buildResolutionReport(catalog: Ingredient[] = products as Ingred
   let suggested = 0;
   let unresolved = 0;
   let autoLinked = 0;
+  let rejected = 0;
 
   for (const [key, occ] of byName) {
     const manual = manualMapping.get(key);
@@ -279,6 +320,28 @@ export function buildResolutionReport(catalog: Ingredient[] = products as Ingred
       ? catalog.find((p) => String(p.id) === manual) ?? null
       : null;
     const target = linked ?? exact ?? null;
+
+    // Отклонённое название не предлагаем снова, как и сервер: карточка остаётся
+    // в отчёте вкладкой «Отклонено», без кандидатов и без связи.
+    if (hasMockDecision(key, 'REJECTED')) {
+      rejected += 1;
+      items.push({
+        nameNorm: key,
+        displayName: occ[0]?.raw ?? key,
+        variants: [...new Set(occ.map((o) => o.raw))],
+        occurrences: occ,
+        usageCount: new Set(occ.map((o) => o.recipeId)).size,
+        status: 'REJECTED',
+        suggestedIngredientId: null,
+        suggestedIngredientName: null,
+        suggestedUnit: null,
+        suggestedAmount: null,
+        confidence: 0,
+        vagueness: demo?.vagueness ?? 'NONE',
+        similar: [],
+      });
+      continue;
+    }
 
     const similar = candidatesFor(key, catalog);
     const best = similar.find((c) => !c.isNew && c.id != null) ?? null;
@@ -317,7 +380,10 @@ export function buildResolutionReport(catalog: Ingredient[] = products as Ingred
   items.sort((a, b) => {
     // порядок как у бэкенда: UNRESOLVED → SUGGESTED → AUTO_LINKED → RESOLVED
     const rank = (s: ResolutionStatus) =>
-      s === 'UNRESOLVED' ? 0 : s === 'SUGGESTED' ? 1 : s === 'AUTO_LINKED' ? 2 : 3;
+      s === 'UNRESOLVED' ? 0
+        : s === 'SUGGESTED' ? 1
+          : s === 'AUTO_LINKED' ? 2
+            : s === 'RESOLVED' ? 3 : 4;
     const d = rank(a.status) - rank(b.status);
     if (d !== 0) return d;
     if (b.usageCount !== a.usageCount) return b.usageCount - a.usageCount;
@@ -331,6 +397,7 @@ export function buildResolutionReport(catalog: Ingredient[] = products as Ingred
       resolved,
       suggested,
       unresolved,
+      rejected,
       percentResolved: total === 0 ? 100 : Math.round((resolved * 100) / total),
       autoLinked,
     },
@@ -355,9 +422,17 @@ export function applyMockResolution(externalName: string, nameNorm: string, ingr
 }
 
 /** Обработчик маршрутов /admin/resolution. Возвращает undefined, если не его. */
+/**
+ * Обработчик маршрутов /admin/resolution.
+ *
+ * `fullPath` нужен DELETE: query-строка отрезается для матчинга, а параметры
+ * nameNorm/decision приходят именно в ней. `body` нужен PUT решения и apply.
+ */
 export function tryResolutionRoutes(
   method: string,
   pathname: string,
+  body?: unknown,
+  fullPath: string = pathname,
 ): { hit: true; result: unknown } | { hit: false } {
   if (!pathname.startsWith('/admin/resolution')) return { hit: false };
 
@@ -369,6 +444,46 @@ export function tryResolutionRoutes(
   }
   if (method === 'GET' && pathname === '/admin/resolution/summary') {
     return { hit: true, result: buildResolutionReport().summary };
+  }
+  // Ручное связывание раньше не было в моке: экран в демо-режиме не мог связать.
+  if (method === 'POST' && pathname === '/admin/resolution/apply') {
+    const b = (body ?? {}) as {
+      externalName?: string; nameNorm?: string; ingredientId?: string | number;
+    };
+    return {
+      hit: true,
+      result: applyMockResolution(
+        b.externalName ?? '', b.nameNorm ?? '', String(b.ingredientId ?? ''),
+      ),
+    };
+  }
+  if (pathname === '/admin/resolution/decisions') {
+    if (method === 'GET') return { hit: true, result: mockDecisions() };
+    if (method === 'PUT') {
+      const b = (body ?? {}) as {
+        nameNorm?: string; externalName?: string; decision?: ResolutionDecisionKind;
+      };
+      if (!b.decision) {
+        throw mockError({
+          status: 400,
+          title: 'Bad request',
+          message: 'decision is required',
+          detail: 'Ожидается REJECTED | DEFERRED | TASTE',
+        });
+      }
+      const nameNorm = b.nameNorm?.trim() ? b.nameNorm : norm(b.externalName ?? '');
+      return {
+        hit: true,
+        result: applyMockDecision(nameNorm, b.externalName ?? nameNorm, b.decision),
+      };
+    }
+    if (method === 'DELETE') {
+      const params = new URLSearchParams(fullPath.split('?')[1] ?? '');
+      const nameNorm = params.get('nameNorm') ?? '';
+      const decision = params.get('decision') as ResolutionDecisionKind | null;
+      if (decision) clearMockDecision(nameNorm, decision);
+      return { hit: true, result: undefined };
+    }
   }
   return { hit: false };
 }

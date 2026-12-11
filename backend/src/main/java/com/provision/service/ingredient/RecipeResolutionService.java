@@ -4,10 +4,12 @@ import com.provision.entity.Ingredient;
 import com.provision.entity.IngredientMapping;
 import com.provision.entity.Recipe;
 import com.provision.entity.RecipeIngredient;
+import com.provision.entity.ResolutionDecision;
 import com.provision.entity.UnitOfMeasure;
 import com.provision.repository.IngredientMappingRepository;
 import com.provision.repository.IngredientRepository;
 import com.provision.repository.RecipeRepository;
+import com.provision.repository.ResolutionDecisionRepository;
 import com.provision.service.ingredient.IngredientMatcher.MatchResult;
 import com.provision.service.ingredient.IngredientMatcher.Status;
 import com.provision.service.ingredient.IngredientPhraseParser.ParsedPhrase;
@@ -17,11 +19,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Задача recipe-ingredient-resolution, подзадачи 4, 8, 9.
@@ -46,6 +51,7 @@ public class RecipeResolutionService {
     private final RecipeRepository recipeRepository;
     private final IngredientRepository ingredientRepository;
     private final IngredientMappingRepository mappingRepository;
+    private final ResolutionDecisionRepository decisionRepository;
     private final IngredientPhraseParser parser;
     private final IngredientMatcher matcher;
 
@@ -108,6 +114,8 @@ public class RecipeResolutionService {
             int resolved,
             int suggested,
             int unresolved,
+            /** k1697: названия, отклонённые админом (входят в total). */
+            int rejected,
             int percentResolved,
             int autoLinked
     ) {}
@@ -126,6 +134,14 @@ public class RecipeResolutionService {
         List<Recipe> recipes = recipeRepository.findAllWithIngredients();
         // findAllOrderByname уже фильтрует trip_id IS NULL — берём только глобальный каталог
         List<Ingredient> pool = ingredientRepository.findAllOrderByname();
+
+        // k1697: отклонённые админом названия не предлагаем снова. Читаем ОДНИМ
+        // запросом на прогон: решение человека важнее матчинга, но не должно
+        // превращаться в N запросов внутри цикла по рецептам.
+        Set<String> rejectedNames = new HashSet<>();
+        for (ResolutionDecision d : decisionRepository.findByDecision(ResolutionDecision.Decision.REJECTED)) {
+            rejectedNames.add(d.getNameNorm());
+        }
 
         // группируем по нормализованному имени: одно «молоко» = одна карточка
         Map<String, List<Occurrence>> byName = new LinkedHashMap<>();
@@ -150,12 +166,33 @@ public class RecipeResolutionService {
         }
 
         List<ResolutionItem> items = new ArrayList<>();
-        int resolved = 0, suggested = 0, unresolved = 0, autoLinked = 0;
+        int resolved = 0, suggested = 0, unresolved = 0, autoLinked = 0, rejected = 0;
 
         for (Map.Entry<String, List<Occurrence>> e : byName.entrySet()) {
             String key = e.getKey();
             List<Occurrence> occ = e.getValue();
             ParsedPhrase parsed = sample.get(key);
+
+            // k1697: отклонённое название остаётся в отчёте (вкладка «Отклонено»),
+            // но не матчится и не пишется в кэш. similar пуст: предлагать нечего,
+            // пока админ не вернёт название в работу.
+            if (rejectedNames.contains(key)) {
+                rejected++;
+                items.add(new ResolutionItem(
+                        key,
+                        occ.get(0).raw(),
+                        occ,
+                        occ.size(),
+                        Status.REJECTED,
+                        null,
+                        null,
+                        null,
+                        null,
+                        0,
+                        parsed.vagueness().name(),
+                        List.of()));
+                continue;
+            }
 
             // Кэш: если это имя уже сопоставлено раньше — берём решение оттуда
             var cached = mappingRepository.findBySourceAndNameNorm(IngredientMapping.Source.RECIPE_TEXT, key);
@@ -178,6 +215,9 @@ public class RecipeResolutionService {
                 }
                 case SUGGESTED -> suggested++;
                 case UNRESOLVED -> unresolved++;
+                // недостижимо: отвергнутые обработаны выше; ветка нужна для
+                // исчерпывающего switch при добавлении статуса
+                case REJECTED -> rejected++;
             }
 
             // В кэш пишем ТОЛЬКО точные совпадения. AUTO_LINKED — предложение высокой
@@ -214,6 +254,7 @@ public class RecipeResolutionService {
                     case SUGGESTED -> 1;
                     case AUTO_LINKED -> 2;
                     case RESOLVED -> 3;
+                    case REJECTED -> 4;
                 })
                 .thenComparing(Comparator.comparingInt(ResolutionItem::usageCount).reversed())
                 .thenComparing(ResolutionItem::displayName));
@@ -221,7 +262,7 @@ public class RecipeResolutionService {
         int total = items.size();
         int percent = total == 0 ? 100 : Math.round(resolved * 100f / total);
         return new ResolutionReport(
-                new ResolutionSummary(total, resolved, suggested, unresolved, percent, autoLinked),
+                new ResolutionSummary(total, resolved, suggested, unresolved, rejected, percent, autoLinked),
                 items);
     }
 
@@ -279,13 +320,65 @@ public class RecipeResolutionService {
                 source == null ? IngredientMapping.Source.MANUAL : source);
     }
 
-    /** Пометить строку как «не заводить» — кэшем не управляется, только отчётом. */
+    /** Сколько названий отклонено админом (для сводки/вкладки «Отклонено»). */
     @Transactional(readOnly = true)
     public int ignoredCount() {
-        // Пока игнорированные не хранятся отдельной таблицей: решение владельца —
-        // «делать по одной задаче», а таблица ignored тут не нужна. Метод-заглушка
-        // держит контракт сводки, чтобы UI не менялся при добавлении хранения.
-        return 0;
+        return (int) decisionRepository.countByDecision(ResolutionDecision.Decision.REJECTED);
+    }
+
+    // ---------- решения админа (k1697) ----------
+
+    /** Решение по названию в форме, которую отдаёт клиент. */
+    public record DecisionView(String nameNorm, String externalName, String decision,
+                               LocalDateTime updatedAt) {}
+
+    /** Все сохранённые решения: от новых к старым (клиент сливает их с локальной БД). */
+    @Transactional(readOnly = true)
+    public List<DecisionView> decisions() {
+        return decisionRepository.findAllByOrderByUpdatedAtDesc().stream()
+                .map(RecipeResolutionService::toDecisionView)
+                .toList();
+    }
+
+    /**
+     * Сохранить решение по названию (upsert по паре name_norm+decision).
+     * Повторный вызов с тем же значением не плодит запись — идемпотентность.
+     */
+    @Transactional
+    public DecisionView setDecision(String nameNorm, String externalName,
+                                    ResolutionDecision.Decision decision) {
+        if (decision == null) {
+            throw new IllegalArgumentException("decision is required");
+        }
+        String norm = (nameNorm == null || nameNorm.isBlank())
+                ? IngredientPhraseParser.normalizeName(externalName)
+                : nameNorm;
+        if (norm == null || norm.isBlank()) {
+            throw new IllegalArgumentException("nameNorm is required");
+        }
+        ResolutionDecision row = decisionRepository
+                .findByDecisionAndNameNorm(decision, norm)
+                .orElseGet(() -> ResolutionDecision.builder()
+                        .decision(decision)
+                        .nameNorm(norm)
+                        .build());
+        row.setExternalName(externalName == null || externalName.isBlank() ? norm : externalName);
+        return toDecisionView(decisionRepository.save(row));
+    }
+
+    /** Снять решение (например, «вернуть отклонённое в работу»). Повтор не падает. */
+    @Transactional
+    public void clearDecision(String nameNorm, ResolutionDecision.Decision decision) {
+        if (nameNorm == null || nameNorm.isBlank() || decision == null) return;
+        decisionRepository.deleteByDecisionAndNameNorm(decision, nameNorm);
+    }
+
+    private static DecisionView toDecisionView(ResolutionDecision row) {
+        return new DecisionView(
+                row.getNameNorm(),
+                row.getExternalName(),
+                row.getDecision().name(),
+                row.getUpdatedAt());
     }
 
     private IngredientMapping saveMapping(String nameNorm, String externalName,

@@ -1,4 +1,6 @@
 import type {
+  ResolutionDecisionDto,
+  ResolutionDecisionKind,
   ResolutionItem,
   ResolutionReport,
   ResolutionStatus,
@@ -19,7 +21,14 @@ import { api } from './client';
  * типы вынесены в types/resolution.ts — единственный источник формы для сети и мока.
  */
 
-export type { ResolutionItem, ResolutionReport, ResolutionStatus, ResolutionSummary };
+export type {
+  ResolutionDecisionDto,
+  ResolutionDecisionKind,
+  ResolutionItem,
+  ResolutionReport,
+  ResolutionStatus,
+  ResolutionSummary,
+};
 
 /**
  * Запустить разбор. `writeCache` — писать ли точные совпадения в кэш.
@@ -57,13 +66,32 @@ export async function applyResolution(
 }
 
 /**
- * Отложить название: скрыть из рабочего списка до ручного возврата.
- *
- * Персистентности не требует: отложенные живут в localStorage устройства (решение
- * «минимальный бэкенд» — новая таблица ради пары пометок не нужна). Поэтому
- * функции живут рядом с API, а не в отдельном репозитории.
+ * Все решения админа с сервера. Клиент сливает их с локальной БД (IndexedDB) по
+ * паре nameNorm+decision: решение живёт дольше прогона и переезжает между устройствами.
  */
-const DEFERRED_KEY = 'provision.resolution.deferred';
+export async function getResolutionDecisions(): Promise<ResolutionDecisionDto[]> {
+  const res = await api.get<
+    ResolutionDecisionDto[] | { content?: ResolutionDecisionDto[] }
+  >('/admin/resolution/decisions');
+  return Array.isArray(res) ? res : (res?.content ?? []);
+}
+
+/** Сохранить решение на сервере (идемпотентный upsert). */
+export async function putResolutionDecision(
+  nameNorm: string,
+  externalName: string,
+  decision: ResolutionDecisionKind,
+): Promise<void> {
+  await api.put('/admin/resolution/decisions', { nameNorm, externalName, decision });
+}
+
+/** Снять решение на сервере («вернуть в работу»). */
+export async function deleteResolutionDecision(
+  nameNorm: string,
+  decision: ResolutionDecisionKind,
+): Promise<void> {
+  await api.delete('/admin/resolution/decisions', { params: { nameNorm, decision } });
+}
 
 /** Строка справочника для листа «Связать» — только то, что лист показывает. */
 export interface ResolutionProduct {
@@ -127,25 +155,3 @@ export async function getProductCategories(): Promise<Array<{ id: string; name: 
   return list.map((c) => ({ id: String(c.id), name: String(c.name ?? '') }));
 }
 
-/** Ключи отложенных названий (nameNorm). Битые данные не ломают экран. */
-export function readDeferred(): Set<string> {
-  try {
-    const raw = localStorage.getItem(DEFERRED_KEY);
-    if (!raw) return new Set();
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed.filter((x): x is string => typeof x === 'string' && x.length > 0));
-  } catch {
-    return new Set();
-  }
-}
-
-/** Сохранить набор отложенных; пустой набор удаляет ключ, а не пишет «[]». */
-export function writeDeferred(keys: Set<string>): void {
-  try {
-    if (keys.size === 0) localStorage.removeItem(DEFERRED_KEY);
-    else localStorage.setItem(DEFERRED_KEY, JSON.stringify([...keys]));
-  } catch {
-    // приватный режим/квота: отложенные переживут только эту сессию — так и говорим тостом
-  }
-}

@@ -1,4 +1,5 @@
 // Схема локальной БД (IndexedDB через Dexie)
+import type { ResolutionDecisionKind } from '../types/resolution';
 export interface LocalProduct {
   id: string;
   name: string;
@@ -201,6 +202,23 @@ export interface SyncBaseRow {
   /** Данные сервера в формате ответа GET (состав / набор «взято» / карта факта). */
   data: unknown;
   capturedAt: number;
+}
+
+/**
+ * k1697 (Dexie v7): решение админа по названию разбора.
+ *
+ * Зачем в локальной БД, а не в localStorage: владелец решил хранить данные
+ * разбора локально и синкать на сервер. IndexedDB переживает очистку
+ * localStorage при logout, поддерживает адрес [nameNorm+decision] и томбстоуны
+ * (syncStatus 'deleted'): удаление офлайн не теряется до отправки.
+ */
+export interface ResolutionDecisionRow {
+  nameNorm: string;
+  decision: ResolutionDecisionKind;
+  externalName: string;
+  updatedAt: number;
+  /** synced — на сервере; pending — ждёт PUT; deleted — ждёт DELETE (томбстоун). */
+  syncStatus: 'synced' | 'pending' | 'deleted';
 }
 
 /**

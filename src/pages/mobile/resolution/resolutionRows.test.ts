@@ -49,8 +49,11 @@ describe('resolutionRows — тексты макета', () => {
   });
 
   it('подписи табов — число в тексте кнопки', () => {
-    const counts: ResolutionCounts = { active: 90, toTaste: 2, deferred: 1, resolved: 169, autoLinked: 169 };
-    expect(tabLabels(counts)).toEqual({ wait: 'Требуют решения · 90', done: 'Решённые · 169' });
+    const counts: ResolutionCounts = {
+      active: 90, toTaste: 2, deferred: 1, resolved: 169, autoLinked: 3,
+      auto: 3, waiting: 93, rejected: 4, linked: 169,
+    };
+    expect(tabLabels(counts)).toEqual({ wait: 'Требуют решения · 96', done: 'Решённые · 173' });
   });
 
   it('пустые состояния — дословно из макета', () => {
@@ -67,14 +70,22 @@ describe('resolutionRows — состав и порядок табов', () => {
     { ...base, nameNorm: 'd', displayName: 'Г', usageCount: 2, status: 'DEFERRED' },
     { ...base, nameNorm: 'e', displayName: 'Д', usageCount: 4, status: 'UNRESOLVED' },
     { ...base, nameNorm: 'f', displayName: 'Е', usageCount: 9, status: 'SUGGESTED', vagueness: 'TO_TASTE' },
+    { ...base, nameNorm: 'g', displayName: 'Ж', usageCount: 7, status: 'REJECTED' },
   ];
 
-  it('«ждут» — только требуют решения и по убыванию usageCount', () => {
-    expect(waitItems(items).map((i) => i.nameNorm)).toEqual(['b', 'e', 'a']);
+  it('«ждут» — всё нерешённое (включая отложенное и «по вкусу»), по убыванию usageCount', () => {
+    expect(waitItems(items).map((i) => i.nameNorm)).toEqual(['b', 'f', 'e', 'd', 'a']);
   });
 
-  it('«решённые» — только RESOLVED', () => {
-    expect(doneItems(items).map((i) => i.nameNorm)).toEqual(['c']);
+  it('«решённые» — связано и отклонено', () => {
+    expect(doneItems(items).map((i) => i.nameNorm)).toEqual(['g', 'c']);
+  });
+
+  it('k1697: подсказки и итог для отклонённого и предложенного автоматом', () => {
+    expect(rowHint({ ...base, status: 'REJECTED' })).toBe('отклонено админом');
+    expect(rowResult({ ...base, status: 'REJECTED' })).toBe('отклонено');
+    expect(rowHint({ ...base, status: 'AUTO_LINKED', confidence: 0.97, suggestedIngredientName: 'Масло' }))
+      .toBe('предложено автоматически · 97%');
   });
 });
 
