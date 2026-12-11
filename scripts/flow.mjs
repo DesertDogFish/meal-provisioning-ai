@@ -26,6 +26,18 @@ if (!card) {
   process.exit(2);
 }
 const DIR = 'tmp/flow';
+// тип карточки: у бага тест пишется вместе с фиксом (red→green), отдельной фазы тестов нет
+const cardType = (() => {
+  try {
+    const b = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+    const c = b.cards.find((x) => x.id === card);
+    const label = String(c?.label || '').toLowerCase();
+    const text = ((c?.title || '') + ' ' + (c?.note || '')).toLowerCase();
+    return label.includes('bug') || /баг|дефект|не снимается|не работает|теряется|врёт/.test(text) ? 'bug' : 'feature';
+  } catch {
+    return 'feature';
+  }
+})();
 const FILE = path.join(DIR, card + '.json');
 fs.mkdirSync(DIR, { recursive: true });
 
@@ -74,9 +86,9 @@ const CODE_RULES = `Апрув плана получен. Реализуй ПЛ�
 6. Перед гейтами проверь стенд (:5173 и :8080), иначе красный гейт врёт о коде.
 Отчёт: файл:строка по каждому изменению, числа прогонов (тесты/гейты), «не применимо»/«не проверял» с причиной.`;
 
-const TEST_RULES = `Реализация принята. Теперь ТЕСТЫ (сначала прочитай skills/testing.md и skills/test-task.md) (только тесты, код не переписывай, кроме случаев, когда тест открыл баг — тогда red→green).
+const TEST_RULES = `Реализация принята.
+(Это не баг: у карточки-бага тест пишется вместе с фиксом, отдельной фазы тестов нет.) Теперь ТЕСТЫ (сначала прочитай skills/testing.md и skills/test-task.md) (только тесты, код не переписывай, кроме случаев, когда тест открыл баг — тогда red→green).
 Правила тестов (обязательны):
-1. Для БАГА: red → green (покажи оба прогона: падал до, прошёл после). Для нового функционала такого требования нет: тест описывает ожидаемое поведение, а если падение до правки невозможно (кода не было) — объясни это одной строкой.
 2. Проверяй ПОВЕДЕНИЕ/DOM и инварианты, а не состояние хука и не константы.
 3. Фабрики и именованные константы вместо магических id/чисел; никаких «голых» строк в тесте.
 4. Обязательные кейсы для этой задачи: границы (пусто/одно/много), гонка/повторное действие, миграция старой базы, чужие данные не тронуты.
@@ -123,10 +135,22 @@ if (cmd === 'start') {
     console.log('замечание: в отчёте нет строки «не применимо»/«не проверял» — уточни в тестах');
   }
   writeState({ ...state, phase: 'implemented', reportFile: file, updatedAt: now() });
-  console.log(`# Отчёт реализации принят · запрос ТЕСТОВ · карточка ${card}\n`);
-  console.log(TEST_RULES);
-  console.log(`\nКогда тесты готовы: node scripts/flow.mjs tests --card ${card} --file <отчёт по тестам>`);
+  if (cardType === 'bug') {
+    const hasRedGreen = /red|падал|failed/i.test(text) && /green|прош[её]л|passed/i.test(text);
+    if (!hasRedGreen) {
+      console.log('замечание: для бага в отчёте не видно red→green (падал до, прошёл после) — уточни в тестах');
+    }
+    writeState({ ...state, phase: 'done', reportFile: file, testsInsideFix: true, finishedAt: now(), updatedAt: now() });
+    console.log(`# ГОТОВО (баг): фикс и тест сданы вместе · карточка ${card}`);
+    console.log('Отдельная фаза тестов для бага не нужна: баг закрывается тестом в самой реализации.');
+    console.log('Дальше: доложить владельцу и закоммитить принятое.');
+  } else {
+    console.log(`# Отчёт реализации принят · запрос ТЕСТОВ · карточка ${card}\n`);
+    console.log(TEST_RULES);
+    console.log(`\nКогда тесты готовы: node scripts/flow.mjs tests --card ${card} --file <отчёт по тестам>`);
+  }
 } else if (cmd === 'tests') {
+  if (cardType === 'bug') fail('у карточки-бага нет фазы тестов: тест сдаётся вместе с фиксом (red→green)');
   if (!state || state.phase !== 'implemented') fail(`тесты нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала отчёт реализации`);
   const file = arg('file');
   const text = readFile(file);
