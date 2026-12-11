@@ -61,7 +61,7 @@ if (board) {
 // ---------------------------------------------------------------- 2) журналы
 let lastCode = 0;
 try {
-  lastCode = Number(execSync('git log -1 --format=%ct -- src backend scripts', { encoding: 'utf8' }).trim()) * 1000;
+  lastCode = Number(execSync('git log -1 --format=%ct -- src backend e2e', { encoding: 'utf8' }).trim()) * 1000;
 } catch { /* нет git */ }
 if (lastCode) {
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {

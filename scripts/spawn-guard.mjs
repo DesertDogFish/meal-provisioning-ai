@@ -44,7 +44,7 @@ if (board) {
 
 // 2) журналы свежее кода
 try {
-  const lastCode = Number(execSync('git log -1 --format=%ct -- src backend scripts', { encoding: 'utf8' }).trim()) * 1000;
+  const lastCode = Number(execSync('git log -1 --format=%ct -- src backend e2e', { encoding: 'utf8' }).trim()) * 1000;
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {
     if (fs.existsSync(f) && fs.statSync(f).mtimeMs < lastCode) fails.push(`${f} старше последнего коммита кода — итерация не закрыта (node scripts/iteration-close.mjs ...)`);
   }
