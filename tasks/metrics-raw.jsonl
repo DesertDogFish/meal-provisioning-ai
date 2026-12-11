@@ -166,3 +166,12 @@
 {"kind":"stage","ts":"2026-12-11T00:47:04.995Z","agent":"coder-inventory2","name":"tests","sec":180,"note":"typecheck:all + node --check"}
 {"kind":"stage","ts":"2026-12-11T00:47:05.032Z","agent":"coder-inventory2","name":"gates","sec":60,"note":"polygon --reset: эталон ДА"}
 {"kind":"stage","ts":"2026-12-11T00:47:05.067Z","agent":"coder-inventory2","name":"report","sec":300,"note":"README + tasks/tmp-scripts-inventory.md"}
+{"kind":"start","ts":"2026-12-11T00:52:19.285Z","card":"k1686","role":"coder","agent":"coder-offline-rest","note":"аудит остатка офлайн-экранов"}
+{"kind":"finish","ts":"2026-12-11T00:55:46.979Z","card":"k1651","role":"coder","agent":"coder-replay10","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом: агент отработал, finish не был записан"}
+{"kind":"finish","ts":"2026-12-11T00:55:46.979Z","card":"k1715","role":"coder","agent":"coder-inventory2","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом: агент отработал, finish не был записан"}
+{"kind":"finish","ts":"2026-12-11T00:55:46.979Z","card":"k1686","role":"coder","agent":"coder-offline-rest","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом: агент отработал, finish не был записан"}
+{"kind":"stage","ts":"2026-12-11T01:17:04.430Z","agent":"coder-offline-rest","name":"study","sec":480,"note":"сверка «НЕ сделано» с кодом + вердикты в файл задачи"}
+{"kind":"stage","ts":"2026-12-11T01:17:04.466Z","agent":"coder-offline-rest","name":"implement","sec":420,"note":"per-item rollback: tripEditRollback + removeRow"}
+{"kind":"stage","ts":"2026-12-11T01:17:04.499Z","agent":"coder-offline-rest","name":"tests","sec":300,"note":"11 unit + полный vitest 1677"}
+{"kind":"stage","ts":"2026-12-11T01:17:04.536Z","agent":"coder-offline-rest","name":"gates","sec":240,"note":"m-trip-sostav/menu/checks/itog 0/0/0"}
+{"kind":"stage","ts":"2026-12-11T01:17:04.579Z","agent":"coder-offline-rest","name":"interactive","sec":420,"note":"offline-trip-edits 20/20, k1686-rollback 9/9, sync-interactive 21/21"}

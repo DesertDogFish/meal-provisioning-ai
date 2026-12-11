@@ -5,6 +5,7 @@ import { useConfirm } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/ToastProvider';
 import { useOffline } from '../../hooks/useOffline';
 import type { SyncQueueItem } from '../../db/schema';
+import { rollbackQueuedEdit } from '../../offline/tripEditRollback';
 import { syncQueue } from '../../sync/SyncQueue';
 import { syncManager, type SyncState } from '../../sync/SyncManager';
 import { getSyncSettings, subscribeSyncSettings, type SyncSettings } from '../../sync/syncSettings';
@@ -122,17 +123,24 @@ export function useSyncQueuePage() {
   const removeRow = useCallback(async (row: QueueRow) => {
     const ok = await confirm({
       title: 'Снять правку?',
-      message: 'На сервер она не уйдёт. Если правка нужна, внесите её заново.',
+      message: 'На сервер она не уйдёт, а локальное изменение откатится к серверному значению. Если правка нужна, внесите её заново.',
       confirmLabel: 'Снять',
       cancelLabel: 'Оставить',
       tone: 'danger',
     });
     if (!ok) return;
-    await syncQueue.remove(row.id);
+    const item = items.find((i) => i.id === row.id);
+    const result = item ? await rollbackQueuedEdit(item) : { rolledBack: false };
+    if (!item) await syncQueue.remove(row.id);
     await reload();
-    pushJournal([{ time: nowTime(), out: 'dropped', text: row.title, detail: 'Снято вручную — на сервер не уйдёт' }]);
-    showSuccess('Правка снята с очереди');
-  }, [confirm, pushJournal, reload, showSuccess]);
+    pushJournal([{
+      time: nowTime(),
+      out: 'dropped',
+      text: row.title,
+      detail: result.rolledBack ? 'Снято вручную — локальная правка откачена' : 'Снято вручную — на сервер не уйдёт',
+    }]);
+    showSuccess(result.rolledBack ? 'Правка снята, локальное изменение откачено' : 'Правка снята с очереди');
+  }, [confirm, items, pushJournal, reload, showSuccess]);
 
   const toggleJournal = useCallback(() => {
     setJournalOpen((prev) => {

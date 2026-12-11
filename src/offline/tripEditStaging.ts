@@ -34,6 +34,14 @@ function writeJson(key: string, value: unknown): void {
   }
 }
 
+function removeKey(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // приватный режим — нечего чистить
+  }
+}
+
 export function readAmountOverridesLocal(tripId: string): LocalAmountOverrides {
   const raw = readJson<Record<string, unknown>>(AMOUNT_KEY(tripId), {});
   const out: LocalAmountOverrides = {};
@@ -50,6 +58,19 @@ export function saveAmountOverrideLocal(tripId: string, ingredientId: string, am
   writeJson(AMOUNT_KEY(tripId), cur);
 }
 
+/**
+ * k1686: убрать локальную правку количества вовсе (не «сброс к расчёту», а
+ * откат правки: очередь по этой позиции снята). Пустой стейдж удаляется целиком,
+ * чтобы не оставлять мусорный ключ в localStorage.
+ */
+export function clearAmountOverrideLocal(tripId: string, ingredientId: string): void {
+  const cur = readAmountOverridesLocal(tripId);
+  if (!(ingredientId in cur)) return;
+  delete cur[ingredientId];
+  if (Object.keys(cur).length === 0) removeKey(AMOUNT_KEY(tripId));
+  else writeJson(AMOUNT_KEY(tripId), cur);
+}
+
 export function readChecksGrandLocal(tripId: string): LocalGrandTotal | null {
   const raw = readJson<{ value?: unknown } | null>(GRAND_KEY(tripId), null);
   if (!raw) return null;
@@ -59,6 +80,11 @@ export function readChecksGrandLocal(tripId: string): LocalGrandTotal | null {
 
 export function saveChecksGrandLocal(tripId: string, value: number | null): void {
   writeJson(GRAND_KEY(tripId), { value });
+}
+
+/** k1686: откат локальной общей суммы чека (очередь по ней снята). */
+export function clearChecksGrandLocal(tripId: string): void {
+  removeKey(GRAND_KEY(tripId));
 }
 
 /**
