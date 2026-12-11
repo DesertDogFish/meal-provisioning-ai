@@ -13,8 +13,9 @@
 
 ## 3. `resolution-measure`
 
-- 390: `resolution-page` не виден.
-- 1440: кнопки 32–36 px при требовании ≥ 44 px (это заодно UX-дефект, а не только e2e).
+- [x] 390: `resolution-page` не виден. Причина: на ≤767 px рендерится `ResolutionMobile` с `data-testid="m-resolution"`, а спека ждёт `resolution-page`. Исправлено: мобильный корень отдаёт `resolution-page`, список/пустое состояние — `resolution-list` / `resolution-empty`.
+- [x] 1440: кнопки 32–36 px при требовании ≥ 44 px (это заодно UX-дефект, а не только e2e). Исправлено: `.resolution-page .subtabs button` (36) и `.resolution-page .rowitem .btn` (32) получили `min-height/min-width: 44px` в `resolution.css`.
+- Проверено 12.12.2026: `e2e/resolution-measure.spec.ts` 2 passed; замер 390×844 и 1440×900 в обеих темах: кнопок < 44 — 0 (мин. 44×44 на 390, 138×44 на 1440), гор. скролла нет (390/390, 1430/1440), вылезающих элементов 0.
 
 ## 4. Прочие красные
 
