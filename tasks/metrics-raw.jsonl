@@ -216,3 +216,7 @@
 {"kind":"start","ts":"2026-12-11T10:53:10.530Z","card":"k1723","role":"coder","agent":"coder-playwright","note":"красный playwright-сьют"}
 {"kind":"finish","ts":"2026-12-11T11:38:03.184Z","card":"k1723","role":"coder","agent":"coder-playwright","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
 {"kind":"start","ts":"2026-12-11T11:40:10.929Z","card":"k1725","role":"coder","agent":"coder-create-trip","note":"кнопка Создать поход"}
+{"kind":"finish","ts":"2026-12-11T12:24:29.609Z","card":"k1725","role":"coder","agent":"coder-create-trip","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
+{"kind":"start","ts":"2026-12-11T12:24:59.565Z","card":"k1731","role":"coder","agent":"coder-ux-regress","note":"UX-регресс: CTA и проекции"}
+{"kind":"finish","ts":"2026-12-11T12:28:31.393Z","card":"k1731","role":"coder","agent":"coder-ux-regress","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"остановлен владельцем, ничего не менял"}
+{"kind":"start","ts":"2026-12-11T12:28:31.652Z","card":"k1707","role":"coder","agent":"coder-sync-screen","note":"новый функционал: экран синхронизации"}
