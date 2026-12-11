@@ -140,7 +140,7 @@ try {
   const bp = '.dsh-kanban.json';
   const bd = JSON.parse(fs.readFileSync(bp, 'utf8'));
   const target = bd.cards.find((x) => x.id === card);
-  if (target && target.columnId !== 'c2') {
+  if (target && target.columnId !== 'c2' && !/^review/i.test(agent)) {
     target.columnId = 'c2';
     fs.writeFileSync(bp, JSON.stringify(bd, null, 2) + '\n');
     console.log(`карточка ${card} переведена в In Progress`);
