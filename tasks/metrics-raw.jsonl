@@ -157,3 +157,12 @@
 {"kind":"stage","ts":"2026-12-11T00:26:10.072Z","agent":"coder-replay10","name":"gates","sec":180,"note":""}
 {"kind":"stage","ts":"2026-12-11T00:26:10.116Z","agent":"coder-replay10","name":"interactive","sec":900,"note":""}
 {"kind":"stage","ts":"2026-12-11T00:26:10.151Z","agent":"coder-replay10","name":"report","sec":180,"note":""}
+{"kind":"start","ts":"2026-12-11T00:28:38.556Z","card":"k1715","role":"coder","agent":"coder-inventory2","note":"перенос проб"}
+{"kind":"stage","ts":"2026-12-11T00:47:04.812Z","agent":"coder-inventory2","name":"bootstrap","sec":60,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:47:04.850Z","agent":"coder-inventory2","name":"study","sec":600,"note":"инвентаризация + разбор 6 кандидатов"}
+{"kind":"stage","ts":"2026-12-11T00:47:04.885Z","agent":"coder-inventory2","name":"data","sec":300,"note":"временные походы, отладка mark-all"}
+{"kind":"stage","ts":"2026-12-11T00:47:04.924Z","agent":"coder-inventory2","name":"implement","sec":1500,"note":"3 пробы + lib/temp-trip.mjs"}
+{"kind":"stage","ts":"2026-12-11T00:47:04.959Z","agent":"coder-inventory2","name":"interactive","sec":900,"note":"3 прогона проб на 390"}
+{"kind":"stage","ts":"2026-12-11T00:47:04.995Z","agent":"coder-inventory2","name":"tests","sec":180,"note":"typecheck:all + node --check"}
+{"kind":"stage","ts":"2026-12-11T00:47:05.032Z","agent":"coder-inventory2","name":"gates","sec":60,"note":"polygon --reset: эталон ДА"}
+{"kind":"stage","ts":"2026-12-11T00:47:05.067Z","agent":"coder-inventory2","name":"report","sec":300,"note":"README + tasks/tmp-scripts-inventory.md"}
