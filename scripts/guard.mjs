@@ -143,8 +143,9 @@ if (fs.existsSync(rawFile)) {
       const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
       justified = /простой обоснован/i.test(lastEntry);
     }
-    if (todoCount > 0 && activeCoders < 2 && !justified) {
-      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< 2)`, 'выдай работу (agent-timer start с моделью и брифом, spawn-guard, subagent) или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
+    // Воркер = любой активный агент (кодер или ревьюер): ревью тоже работа, а не простой.
+    if (todoCount + reviewCount > 0 && active.length < 2 && !justified) {
+      add('простой', `в очереди ${todoCount + reviewCount} карточек, а запущено агентов ${active.length} (< 2)`, 'выдай работу (agent-timer start с моделью и брифом, spawn-guard, subagent) или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
     }
     if (reviewCount > 0 && activeReviewers < 1 && !justified) {
       add('простой', `в Review ${reviewCount} карточек, а ревьюер не запущен`, 'назначь ревьюеру проверку карточек из Review или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
@@ -270,6 +271,38 @@ if (fs.existsSync(cyc)) {
   const silent = open.filter((h) => !withObs.has(h));
   if (silent.length) add('гипотезы', `открытые без наблюдений: ${silent.join(', ')}`, 'записать наблюдение в Журнал циклов или дать вердикт');
   else if (open.length) ok.push(`гипотезы: у всех ${open.length} открытых есть наблюдения`);
+}
+
+// 7ж) тот же счётчик наблюдений, но прочитанный ПРАВИЛЬНО: порог для вердикта.
+// Ревизия 11.12 требует: раз в 5 итераций открытая гипотеза обязана получить вердикт.
+// При этом наблюдения пишутся двояко и наивный подсчёт по одному шаблону их теряет:
+//   «- Наблюдение по H14 (итерация 20): …»            (iteration-close.mjs)
+//   «- Наблюдение по H13 (итерация 14): …»            (журнал циклов, с вложенной нумерацией)
+//   «Наблюдение по H20 (итерация 37): …»              (без дефиса)
+// Поэтому считаем по всем трём видам и дополнительно — упоминания с номером итерации в скобках.
+if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
+  const t = fs.readFileSync(cyc, 'utf8');
+  const obsCount = new Map();
+  for (const m of t.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+(\d+)\)/g)) {
+    if (!obsCount.has(m[1])) obsCount.set(m[1], new Set());
+    obsCount.get(m[1]).add(m[2]);
+  }
+  const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)\s*\|/gm)].map((m) => m[1]);
+  const iters = [...fs.readFileSync('tasks/retro-log.md', 'utf8').matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
+  const lastIter = iters.length ? Math.max(...iters) : 0;
+  // порог: 4 разных итерации с наблюдением достаточно, чтобы дать вердикт по существу
+  const NEED = 4;
+  const overdue = open.filter((h) => (obsCount.get(h)?.size || 0) >= NEED);
+  if (overdue.length) {
+    add(
+      'гипотезы',
+      `открыты с ${overdue.length} и более наблюдениями и без вердикта: ${overdue.map((h) => `${h}(n=${obsCount.get(h).size})`).join(', ')}`,
+      'дать вердикт (подтверждена с уточнением / опровергнута) в реестре и в scripts/inject-template.md; иначе гипотеза снимается',
+    );
+  } else if (open.length) {
+    const top = open.map((h) => `${h}=${obsCount.get(h)?.size || 0}`).join(' ');
+    ok.push(`гипотезы: открытых ${open.length}, наблюдений ${top} (порог вердикта ${NEED}, итерация ${lastIter})`);
+  }
 }
 
 // 7д) последний коммит кода без номера карточки в сообщении (H21: доска не отстанет от кода)
