@@ -53,7 +53,7 @@ if (needBig && !bigRetro) {
 }
 
 // 1) метрика
-const metricArgs = ['card', 't-code', 't-review', 'rounds', 'gates', 'flakes', 'files', 'tree', 'outcome', 'note', 'model', 'kind']
+const metricArgs = ['card', 't-code', 't-review', 'rounds', 'gates', 'flakes', 'files', 'lines', 'tree', 'outcome', 'note', 'model', 'kind']
   .filter((k) => get(k))
   .map((k) => `--${k} "${get(k)}"`)
   .join(' ');

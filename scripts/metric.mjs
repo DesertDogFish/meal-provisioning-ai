@@ -40,6 +40,7 @@ const row = {
     get('note'),
     get('model') ? `[модель: ${get('model')}]` : '',
     get('kind') ? `[тип: ${get('kind')}]` : '',
+    get('lines') ? `[объём: ${get('lines')} строк]` : '',
   ]
     .filter(Boolean)
     .join(' ')
