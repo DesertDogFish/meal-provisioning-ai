@@ -445,7 +445,7 @@
     },
     {
       "id": "k1708",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "прогресс-бар похода врёт («всё куплено» показывало 82 %)",
       "note": "Задача: tasks/trip-progress-bar.md\nСтатус файла: IN_PROGRESS\nТема: прогресс-бар похода врёт («всё куплено» показывало 82 %)\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -453,9 +453,17 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cm0bh5f71l",
+          "content": "ЗАКРЫТО БЕЗ НОВОЙ РАБОТЫ: баг уже исправлен коммитом 7765ab2e (формула workflowProgress + явный инвариант «ready → 100 %» + тесты). Проверено: npx vitest readiness.test.ts и TripsPage.progressCard.test.tsx — 27/27 passed. Прежняя причина 82 %: знаменатель брался как «10 блюд» (min(mealsCount,10)/10), для Parity Trip (0.1+1+1+1+1)/5 = 0.82. Новый RED-тест на HEAD невозможен.",
+          "source": "agent",
+          "createdAt": "2026-12-11T07:15:05.742Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T07:15:05.742Z"
     },
     {
       "id": "k1673",

@@ -195,3 +195,5 @@
 {"kind":"start","ts":"2026-12-11T04:23:47.155Z","card":"k1721","role":"coder","agent":"coder-banner-count","note":"H19: тот же агент, PDF-отчёт"}
 {"kind":"finish","ts":"2026-12-11T06:26:35.514Z","card":"k1694","role":"coder","agent":"coder-fixture","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"нет отчёта за 2 ч, сессия простаивает"}
 {"kind":"finish","ts":"2026-12-11T06:26:35.514Z","card":"k1721","role":"coder","agent":"coder-banner-count","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"нет отчёта за 2 ч, сессия простаивает"}
+{"kind":"start","ts":"2026-12-11T07:07:42.306Z","card":"k1708","role":"coder","agent":"coder-progress","note":"H17: минимальный бриф, прогресс-бар"}
+{"kind":"finish","ts":"2026-12-11T07:15:05.903Z","card":"k1708","role":"coder","agent":"coder-progress","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
