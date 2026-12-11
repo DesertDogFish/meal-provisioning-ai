@@ -334,3 +334,12 @@
 {"kind":"estimate","ts":"2026-12-11T19:42:59.634Z","agent":"coder-dish-image","min":20,"complexity":3,"note":"бэкенд+админ UI+тесты"}
 {"kind":"start","ts":"2026-12-11T19:43:19.910Z","card":"k1692","role":"reviewer","agent":"reviewer-k1692","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-k1692.md","brief_lines":54,"brief_bytes":7812,"estimate_min":15,"note":"ревью V59 и ключа категорий"}
 {"kind":"estimate","ts":"2026-12-11T19:43:20.098Z","agent":"reviewer-k1692","min":15,"complexity":3,"note":"миграция+код+фронт"}
+{"kind":"stage","ts":"2026-12-11T19:58:58.744Z","agent":"coder-dish-image","name":"implement","sec":480,"note":""}
+{"kind":"stage","ts":"2026-12-11T19:59:09.524Z","agent":"coder-dish-image","name":"gates","sec":420,"note":""}
+{"kind":"start","ts":"2026-12-11T20:02:35.842Z","card":"k1692","role":"reviewer","agent":"reviewer-k1692","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-k1692.md","brief_lines":58,"brief_bytes":8118,"estimate_min":15,"note":"ревью V59 и ключа категорий"}
+{"kind":"estimate","ts":"2026-12-11T20:02:36.027Z","agent":"reviewer-k1692","min":15,"complexity":3,"note":"миграция+код+фронт"}
+{"kind":"finish","ts":"2026-12-11T20:02:53.226Z","card":"k1692","role":"reviewer","agent":"reviewer-k1692","start_lag_min":0,"work_min":0.3,"total_min":0.3,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-k1692.md","estimate_min":15,"complexity":3,"delta_min":-14.7,"outcome":"старт отменён: агент упал, перезапуск под reviewer-k1692-2"}
+{"kind":"start","ts":"2026-12-11T20:02:53.815Z","card":"k1692","role":"reviewer","agent":"reviewer-k1692-2","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-k1692-2.md","brief_lines":58,"brief_bytes":8122,"estimate_min":15,"note":"ревью V59 и кл��ча категорий"}
+{"kind":"estimate","ts":"2026-12-11T20:02:53.994Z","agent":"reviewer-k1692-2","min":15,"complexity":3,"note":"миграция+код+фронт"}
+{"kind":"stage","ts":"2026-12-11T20:10:20.850Z","agent":"coder-dish-image","name":"interactive","sec":900,"note":""}
+{"kind":"stage","ts":"2026-12-11T20:10:20.895Z","agent":"coder-dish-image","name":"report","sec":240,"note":""}

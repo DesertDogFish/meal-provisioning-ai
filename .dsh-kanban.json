@@ -1670,9 +1670,9 @@
     },
     {
       "id": "k1692",
-      "columnId": "c3",
+      "columnId": "c4",
       "title": "категории блюд как сущность + чистка дублей по регистру",
-      "note": "Задача: tasks/recipe-categories.md\n\nКратко: Задача: категории блюд как сущность + чистка дублей по регистру\n\n\n\nСтатус файла: READY\nТема: категории блюд как сущность + чистка дублей по регистру",
+      "note": "Задача: tasks/done/2026-12/recipe-categories.md\n\nКратко: Задача: категории блюд как сущность + чистка дублей по регистру\n\n\n\nСтатус файла: READY\nТема: категории блюд как сущность + чистка дублей по регистру",
       "label": null,
       "priority": "low",
       "dueDate": null,
@@ -1692,10 +1692,17 @@
           "source": "agent",
           "author": "subagent:orchestrator",
           "createdAt": "2026-12-11T19:41:58.456Z"
+        },
+        {
+          "id": "m1729",
+          "content": "Ревью PASS (tmp/review-k1692-2.md): V59 идемпотентна и не теряет category_id (7/7 + пробы на PG), ключи БД/Java/фронт сходятся, N+1 нет. Оговорки: trim таба/NBSP различается, зеркало recipes.category не канонизировано case-sensitively, slug-обмен может упасть. Вынесено в отдельную карточку.",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T20:10:37.874Z"
         }
       ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T20:10:37.875Z"
     },
     {
       "id": "k1666",
@@ -2373,6 +2380,20 @@
       ],
       "images": [],
       "completedAt": "2026-12-10T20:51:34.334Z"
+    },
+    {
+      "id": "k1734",
+      "columnId": "c1",
+      "title": "категории: хвосты ревью k1692 (slug-обмен, зеркало, нормализация)",
+      "note": "Задача: tasks/recipe-categories-followups.md\n\nКратко: 5 замечаний ревью V59 и ключа категорий: case-sensitive зеркало recipes.category, падение slug-обмена, тест канона по частоте, единая нормализация, мёртвый existsByNormalizedName.",
+      "label": null,
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-11T20:10:38.614Z",
+      "createdBy": "subagent:subagent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
     }
   ],
   "activities": [

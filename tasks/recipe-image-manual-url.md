@@ -86,6 +86,39 @@ Closed:
   приёмки владельца: unit/contract/интеграционные/ui-кейсы из `skills/test-task.md`.
   Приёмка: команды из `skills/testing.md` с числами в Заметках.
 
+### Выполнено во фронтенде (11.12.2026, шаги 7–8; шаг 9 — только заглушки-иллюстрации)
+
+- Шаг 7 (поле админа): `src/components/RecipeEditorModal.tsx` — блок «Ссылка на картинку»
+  рендерится только при `isAdmin`, с подсказкой (http/https, ≤5 МБ, JPEG/PNG/WebP/GIF, SVG нельзя,
+  тот же адрес не скачивается); не-админ не отправляет `imageUrl` вовсе (`undefined` = «поле не
+  прислано», `null` стёр бы картинку); битая схема — ошибка в форме до запроса. Превью: поле не
+  трогали — ассет из БД, иначе — введённая ссылка; у не-админа — ассет.
+- Шаг 8 (показ): `src/utils/mediaUrl.ts` (`mediaUrl(imageAssetId)` → `<база API>/media/{id}`,
+  `nonHttpUrl`); `RecipeThumbnail` и `DishCard` принимают `imageAssetId` (приоритет над
+  admin-only `imageUrl`), fallback — инициалы/иллюстрация «Фото недоступно»;
+  `RecipeDetailsModal`, `recipesMarketplace.toDishCard`, типы `Recipe`/`RecipeResponse`.
+- Мок (паритет): `src/api/mockMedia.ts` — `GET /media/{id}` (локальный SVG, без сети),
+  `recipeToResponse` отдаёт `imageAssetId`/`imageReady`, PUT/POST `imageUrl` — как `applyImageUrl`.
+- Шаг 9: категории не трогались (SVG-заглушки `RecipeCategoryArt` уже в продукте), миграций нет.
+- Тесты: `mediaUrl.test.ts` (5), `RecipeThumbnail.test.tsx` (+4), `DishCard.image.test.tsx` (4),
+  `RecipeEditorModal.image.test.tsx` (7), `mockMedia.test.ts` (4).
+
+### Живые прогоны 11.12.2026 (изолированная БД)
+
+- Стандартный Postgres стенда недоступен: Docker Desktop поднят, но контейнер
+  `provision-postgres` реснутый от 07.12 — публикации портов нет (`{{json .NetworkSettings.Ports}}` → empty);
+  `--force-recreate` упирается в занятый 127.0.0.1:5432 (его держит `wslrelay` — PostgreSQL 18 на хосте WSL,
+  пароль роли `provision` неизвестен). Поэтому стенд поднят **вручную** на отдельной БД
+  `docker run k1693-pg` (postgres тот же образ, 127.0.0.1:5544, provision/provision), Flyway остроил схему до V59.
+- Живой сценарий (`tmp/k1693-interactive.mjs`): логин админа 200, регистрация 201; `GET /media/99999999` → **404**;
+  PUT несуществующего при отсутствии картинки → 400 «Invalid id». Валидация URL до сети: `ftp://` → 400.
+- Ингест по сети здесь **не проверить**: любые http(s)-адреса до локальной машины трактуются как
+  private/loopback (127.0.0.1, 192.168.0.36, 10.8.1.1) — это правильно по ADR 17, но из этого окружения
+  нет публичного хоста, поэтому «create с URL → байты в БД → /media 200» подтверждается интеграционным
+  тестом на мок-транспорте, а не живым запросом. Сеть наружу в песочнице недоступна.
+- Фронт :5173 **не поднят** (правило брифа запрещает его останавливать/запускать вторым экземпляром) —
+  интерактивная UI-проверка не выполнялась; вместо неё — component-тесты и сборка.
+
 ## Приёмка задачи
 
 - Админ поменял URL → картинка скачана, лежит в БД, видна в каталоге; не-админ поля не видит.
