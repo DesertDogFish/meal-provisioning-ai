@@ -197,3 +197,5 @@
 {"kind":"finish","ts":"2026-12-11T06:26:35.514Z","card":"k1721","role":"coder","agent":"coder-banner-count","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"нет отчёта за 2 ч, сессия простаивает"}
 {"kind":"start","ts":"2026-12-11T07:07:42.306Z","card":"k1708","role":"coder","agent":"coder-progress","note":"H17: минимальный бриф, прогресс-бар"}
 {"kind":"finish","ts":"2026-12-11T07:15:05.903Z","card":"k1708","role":"coder","agent":"coder-progress","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
+{"kind":"start","ts":"2026-12-11T07:15:52.512Z","card":"k1659","role":"coder","agent":"coder-grand","note":"минимальный бриф, общая сумма чека"}
+{"kind":"finish","ts":"2026-12-11T07:22:15.652Z","card":"k1659","role":"coder","agent":"coder-grand","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}

@@ -1,6 +1,6 @@
 # Задача: «общая сумма чека» должна сохраняться и учитываться в «Итоге»
 
-Status: IN_PROGRESS (готово к ревью, не коммичено)
+Status: DONE (11.12.2026) — реализовано и закоммичено в 01dff7fc; проверено агентом coder-grand: frontend targeted 93/93, backend ChecksGrandTotalIntegrationTest 5/5 и TripProgressServiceTest 9/9, гейты m-trip-itog и m-trip-checks 0/0/0 (оркестратор повторил m-trip-checks и itogModel/readiness 43/43)
 Created: 2026-12-10
 Источник: владелец 10.12.2026 — «ввожу общий оверрайд в чеки, а в итогах он никак не учитывается,
 словно я его не вводил»; плюс «в итоге в мобиле не вижу, что чеки зелёные».
@@ -83,8 +83,8 @@ Created: 2026-12-10
   «Итог» «Закупка (факт) 5 000 ₽» / «На человека 1 250 ₽», `stage-bar-checks.done=true`,
   печать «Факт 5 000 ₽» и 1 250 ₽; очистка → `null`, план ≈ 266 ₽ / 67 ₽, этап снова не done.
   1440 — поле и hint, 5000, reload 5000, «Итог» 5000/1250, 0 JS-ошибок. Скриншоты:
-  `tmp/k1679-390-checks-grand.png`, `tmp/k1679-390-itog-grand.png`, `tmp/k1679-1440-itog-grand.png`,
-  `tmp/k1679-print-grand.png`.
+  `tmp/k1659-390-checks-grand.png`, `tmp/k1659-390-itog-grand.png`, `tmp/k1659-1440-itog-grand.png`,
+  `tmp/k1659-print-grand.png`.
 - Полигон 37 возвращён к эталону: `del=204`, `checklist-bought []`, `overrides=0`,
   `progress={stage:"shopping",meals:1,checklistTotal:4,facts:0,factsTotal:4,totalCost:266.12,costPerPerson:66.53}`.
   Походы владельца 1/2 — только чтение.
@@ -121,7 +121,7 @@ Created: 2026-12-10
 
 ## Заметки
 
-- [BOARD] Статус карточки k1679: In Progress → Review (файл задачи — источник правды при
+- [BOARD] Статус карточки k1659: In Progress → Review (файл задачи — источник правды при
   расхождении с доской). Не коммичено.
 - [BOARD] Для интерактива пришлось перезапустить общий dev-бэкенд :8080 на новый код
   (старый процесс убит, `mvn spring-boot:run`); Flyway применил V55+V56 к dev-БД `provision`.
