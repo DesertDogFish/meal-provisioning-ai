@@ -106,6 +106,13 @@ textarea:focus {
    внутри @media print, и на /trips/:id/print таблицы были без рамок). */
 .print-doc {
   color: #10202b;
+  /* k1721: документ печати всегда на белой бумаге, поэтому тёмные поверхности
+     темы сюда не наследуются. Иначе глобальное `table tbody tr:hover
+     { background: var(--bg-2) }` (tables-mobile.css) в тёмной теме красило
+     ячейку в #162634: тёмный текст на тёмном фоне, контраст 1.08:1.
+     Локальный светлый токен чинит ховер и любые другие заливки внутри .print-doc
+     без !important-войны с экранными таблицами. */
+  --bg-2: #fafbfc;
 }
 .print-doc .print-muted { color: #5b6b76; }
 .print-doc table { width: 100%; border-collapse: collapse; }

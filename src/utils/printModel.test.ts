@@ -99,16 +99,18 @@ describe('buildPrintModel — суммы печати == суммы общего
 
     const stew = m.shopping.find(r => r.ingredientId === 'i2')!;
     expect(stew.excluded).toBe(true);
-    // исключённая позиция не попадает в чеклист документа
+    // k1721: исключённая позиция остаётся в общей таблице с пометкой, а не сноской-скопом
     const checklistNames = m.checklist.flatMap(g => g.rows.map(r => r.name));
-    expect(checklistNames).not.toContain('Тушёнка');
+    expect(checklistNames).toContain('Тушёнка');
     expect(checklistNames).toContain('Гречка');
 
-    // дни: d1 — факт 120 (чек), d2 — исключён → 0/0
-    expect(m.days).toEqual([
-      { dayDate: '2026-07-01', people: 2, planned: 100, actual: 120 },
-      { dayDate: '2026-07-02', people: 2, planned: 0, actual: 0 },
+    // дни: d1 — факт 120 (чек), d2 — исключён → 0/0; «на человека в день» из модели
+    expect(m.days.map(d => [d.dayDate, d.people, d.planned, d.actual])).toEqual([
+      ['2026-07-01', 2, 100, 120],
+      ['2026-07-02', 2, 0, 0],
     ]);
+    expect(m.days.map(d => d.perPersonDay)).toEqual([60, 0]);
+    expect(m.days.every(d => !d.perPersonDayApprox)).toBe(true);
     expect(m.days.reduce((a, d) => a + d.actual, 0)).toBe(v.shoppingTotalFinal);
   });
 
@@ -143,5 +145,17 @@ describe('buildPrintModel — суммы печати == суммы общего
     expect(m.days[1].people).toBe(2);
     expect(m.kpi.realPeople).toBe(v.realPeople); // среднее (4+2)/2 = 3
     expect(m.kpi.realPeople).toBe(3);
+  });
+
+  it('k1721: общая сумма чека без деталей — «на человека в день» оценка по человеко-дням', () => {
+    const tripGrand: Trip = { ...trip, checksGrandTotal: 480 };
+    const v = view({ trip: tripGrand });
+    const m = buildPrintModel(tripGrand, v);
+
+    expect(m.hasGrandTotal).toBe(true);
+    expect(m.kpi.personDays).toBe(4); // 2 чел. × 2 дня
+    // 480 ₽ ÷ 4 человеко-дня = 120 ₽, и это ОЦЕНКА (печать ставит «≈»)
+    expect(m.days.map(d => d.perPersonDay)).toEqual([120, 120]);
+    expect(m.days.every(d => d.perPersonDayApprox)).toBe(true);
   });
 });

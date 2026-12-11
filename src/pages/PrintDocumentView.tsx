@@ -12,14 +12,14 @@ import type { useTripPrintPage } from './useTripPrintPage';
 type Vm = ReturnType<typeof useTripPrintPage>;
 
 export default function PrintDocumentView({ vm }: { vm: Vm }) {
-  const { menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual, id, included, anyFact, allFact, anyFactKpi, anyFactDays, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE } = vm;
+  const { menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual, id, anyFact, allFact, anyFactKpi, anyFactDays, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE } = vm;
   const trip = vm.trip!;
   // k1644 (ревью, п.5): «≈» ставит общая `money(v, approx)` — тот же формат,
   // что на «Итоге»/«Чеках»; своей approxMoney больше нет.
   return (
     <div style={{ background: '#fff', minHeight: '100vh' }}>
       <div style={{ maxWidth: 820, margin: '0 auto', padding: '0 28px', fontFamily: 'Manrope, system-ui, sans-serif' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, borderBottom: '2px solid #10202b', padding: '32px 0 12px' }}>
+        <div data-testid="print-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, borderBottom: '2px solid #10202b', padding: '32px 0 12px', color: '#10202b' }}>
           <div>
             <div style={{ fontFamily: 'Unbounded, sans-serif', fontSize: 24, fontWeight: 700 }}>{trip.name}</div>
             <div style={{ fontSize: 13, color: '#456' }}>{fmtDate(trip.startDate)} — {fmtDate(trip.endDate)} · людей: {realPeopleLabel} · дней: {trip.days?.length ?? 0} · приёмов пищи (с людьми): {kpi.personMeals}</div>
@@ -146,7 +146,10 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
                 </thead>
                 <tbody>
                   {group.rows.map(row => {
-                    const src = included.find(r => r.ingredientId === row.ingredientId);
+                    // k1721: исключённые остаются в таблице своей категории с пометкой,
+                    // а не отдельной сноской; ищем строку во ВСЕЙ закупке, не только во включённых.
+                    const src = shopping.find(r => r.ingredientId === row.ingredientId);
+                    const excluded = Boolean(src?.excluded);
                     // факт-количество: свободный ввод чеклиста («300 г») → расчёт (упаковки/нужно).
                     // Fix-8 (п.6): сохранённый факт переживает изменение потребности.
                     // Fix-7 (п.26): «Взяли» — ВСЕГДА с единицей («0,05 кг», а не «0,05»);
@@ -161,18 +164,26 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
                         : formatAmount(row.needed, row.unit));
                     const isBought = boughtKeys.has(`${row.ingredientId}@${Math.round(row.needed * 1000)}`);
                     return (
-                      <tr key={row.ingredientId}>
-                        <td>{isBought ? '✓ ' : ''}<span className="keep-pair"><span>{row.name}</span></span></td>
+                      <tr key={row.ingredientId} style={excluded ? { color: '#7b8a94' } : undefined}>
+                        <td>
+                          {isBought ? '✓ ' : ''}
+                          <span className="keep-pair" style={excluded ? { textDecoration: 'line-through' } : undefined}><span>{row.name}</span></span>
+                          {excluded && (
+                            <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.04em', color: '#B14A17' }}>
+                              исключено
+                            </span>
+                          )}
+                        </td>
                         <td style={{ textAlign: 'right' }}><span className="keep-num">{formatAmount(row.needed, row.unit)}</span></td>
-                        <td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{tookStr}</span></td>
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{excluded ? '—' : tookStr}</span></td>
                         {!allFact && (
                           <td style={{ textAlign: 'right' }}>
-                            {src?.plannedCost != null ? <span className="keep-num">{formatRub(src.plannedCost)}</span> : '—'}
+                            {!excluded && src?.plannedCost != null ? <span className="keep-num">{formatRub(src.plannedCost)}</span> : '—'}
                           </td>
                         )}
                         {(anyFact || allFact) && (
                           <td style={{ textAlign: 'right', fontWeight: src?.hasFact ? 700 : 400 }}>
-                            {src?.hasFact && src?.actualCost != null
+                            {!excluded && src?.hasFact && src?.actualCost != null
                               ? <span className="keep-num">{formatRub(src.actualCost)}</span>
                               : <span className="print-muted">—</span>}
                           </td>
@@ -184,21 +195,6 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
               </table>
             </div>
           ))}
-          {shopping.some(r => r.excluded) && (
-            <p className="print-muted" style={{ fontSize: 11.5, marginTop: 8 }}>
-              {/* k1644 (ревью, печать): `.join(', ')` на React-элементах печатал
-                  «[object Object]» вместо названий — разделитель ставим явно. */}
-              Исключено из закупки:{' '}
-              <span className="keep-pairs">
-                {shopping.filter(r => r.excluded).map((r, i) => (
-                  <span key={r.ingredientId} className="keep-pair">
-                    {i > 0 && ', '}
-                    <span>{r.ingredientName}</span>
-                  </span>
-                ))}
-              </span>.
-            </p>
-          )}
         </section>
 
         {/* ===== Раздел 3: ДЕНЬГИ И ВЫВОДЫ ===== */}
@@ -258,7 +254,9 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
                   <td style={{ textAlign: 'right' }}><span className="keep-num">{d.people}</span></td>
                   {!allFact && <td style={{ textAlign: 'right' }}><span className="keep-num">{formatRub(d.planned)}</span></td>}
                   {anyFactDays && <td style={{ textAlign: 'right' }}><span className="keep-num">{formatRub(d.actual)}</span></td>}
-                  <td style={{ textAlign: 'right', fontWeight: 700 }}><span className="keep-num">{formatRub((anyFactDays ? d.actual : d.planned) / Math.max(1, d.people))}</span></td>
+                  <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                    <span className="keep-num">{d.perPersonDayApprox ? '≈ ' : ''}{formatRub(d.perPersonDay)}</span>
+                  </td>
                 </tr>
               ))}
               <tr style={{ borderTop: '2px solid #d8dee3' }}>
@@ -270,6 +268,13 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
               </tr>
             </tbody>
           </table>
+          {/* k1721: общая сумма чека не раскладывается по продуктам — «на человека
+              в день» оценка, и это видно формулой, а не только «≈». */}
+          {days.some(d => d.perPersonDayApprox) && (
+            <p className="print-muted" style={{ fontSize: 11, marginTop: 6 }} data-testid="print-per-person-day-hint">
+              ≈ «на человека в день» — оценка: общая сумма чека ÷ человеко-дни ({kpi.personDays}).
+            </p>
+          )}
           <p className="print-muted" style={{ fontSize: 11, marginTop: 10 }}>
             Справедливое деление при разном составе по дням: сложите «на человека в день» только за дни участия.
             Документ подготовлен приложением «Провиант» {new Date().toLocaleDateString('ru-RU')}.

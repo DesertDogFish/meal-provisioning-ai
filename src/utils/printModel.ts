@@ -10,6 +10,7 @@
  */
 import { buildCheckRows, checkTotals, dayPlanFacts } from '../components/ChecksModel';
 
+import { buildChecklist } from './checklist';
 import { enteredCheckTotal } from './checkInput';
 import type { TripView } from './tripDerived';
 
@@ -32,6 +33,13 @@ export interface PrintDayRow {
   people: number;
   planned: number;
   actual: number;
+  /**
+   * k1721: «на человека в день» для печати — считается здесь, рендер только
+   * печатает. При введённой общей сумме чека это оценка (см. approx ниже).
+   */
+  perPersonDay: number;
+  /** Значение — оценка по общей сумме чека: печать ставит «≈» и формулу. */
+  perPersonDayApprox: boolean;
 }
 
 export interface PrintKpi {
@@ -47,6 +55,11 @@ export interface PrintKpi {
    * меняет: числа те же, добавлен только признак.
    */
   approx: boolean;
+  /**
+   * k1721: человеко-дни похода (Σ людей по дням) — знаменатель оценки
+   * «на человека в день», когда введена общая сумма чека без деталей.
+   */
+  personDays: number;
 }
 
 export interface PrintModel {
@@ -103,6 +116,22 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
       ?? trip.defaultPeople,
     planned: f.plannedCost,
     actual: hasGrandTotal || !anyFact ? f.actualCost : (enteredByDay.get(f.dayDate) ?? 0),
+    // Заполняется ниже, когда известны человеко-дни всего похода.
+    perPersonDay: 0,
+    perPersonDayApprox: false,
+  }));
+
+  // k1721: при общей сумме чека деталей по продуктам нет, поэтому «на человека
+  // в день» — ОЦЕНКА: общая сумма ÷ человеко-дни. Делим в модели, а не в JSX.
+  const personDays = days.reduce((a, d) => a + Math.max(1, d.people), 0);
+  const perPersonDayEstimate = hasGrandTotal
+    ? view.moneyTotals.total / Math.max(1, personDays)
+    : null;
+  const daysWithPerPerson = days.map(d => ({
+    ...d,
+    perPersonDay: perPersonDayEstimate
+      ?? (anyFact ? d.actual : d.planned) / Math.max(1, d.people),
+    perPersonDayApprox: perPersonDayEstimate != null,
   }));
 
   // KPI: план — из строк чека (инвариант checkTotals); факт — из ЕДИНОЙ суммы
@@ -122,7 +151,21 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
     realPeople: view.realPeople,
     // k1644: та же единая сумма, что на «② Состав»/«④ Чеки»/«⑤ Итог».
     approx: view.moneyTotals.approx,
+    personDays,
   };
 
-  return { menu: view.menuByDays, shopping, checklist: view.checklist, days, kpi, hasGrandTotal };
+  // k1721: исключённые позиции остаются в общем контексте таблицы (с пометкой),
+  // поэтому чеклист печати строится по ВСЕМ видимым строкам, а не по included.
+  // Категория/фасовка берутся из того же productInfo, что у экранного чеклиста.
+  const checklist = buildChecklist(
+    view.visibleShopping.map(item => ({
+      ingredientId: String(item.ingredientId),
+      ingredientName: item.ingredientName,
+      unit: item.unit,
+      totalAmount: item.totalAmount,
+    })),
+    view.productInfo,
+  );
+
+  return { menu: view.menuByDays, shopping, checklist, days: daysWithPerPerson, kpi, hasGrandTotal };
 }

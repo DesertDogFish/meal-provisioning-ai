@@ -60,12 +60,11 @@ export function useTripPrintPage() {
     hasFact?: boolean;
   }>>([]);
   const [checklist, setChecklist] = useState<PrintModel['checklist']>([]);
-  const [days, setDays] = useState<Array<{
-    dayDate: string; people: number; planned: number; actual: number;
-  }>>([]);
+  // k1721: строки дней несут и «на человека в день» с признаком оценки.
+  const [days, setDays] = useState<PrintModel['days']>([]);
   const [kpi, setKpi] = useState({
     totalPlanned: 0, totalActual: 0, perPerson: 0, perPersonMeal: 0,
-    personMeals: 0, realPeople: 1, approx: true,
+    personMeals: 0, realPeople: 1, approx: true, personDays: 0,
   });
   const [boughtCount, setBoughtCount] = useState(0);
   const [boughtKeys, setBoughtKeys] = useState<Set<string>>(new Set());
