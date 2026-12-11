@@ -13,6 +13,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+/**
+ * Режим работы по карточке (решение владельца 11.12.2026):
+ *   lite  — P3/однофайловая косметика (радиус, отступ, формат текста, название теста): без плана;
+ *   quick — очевидный баг, который воспроизводится тестом: без плана, «воспроизвёл → фикс → GREEN»;
+ *   full  — крупное/рискованное (деньги, миграции, данные владельца, несколько файлов, гейт паритета).
+ */
+function modeOf(cardId) {
+  let card = null;
+  try {
+    card = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8')).cards.find((x) => x.id === cardId) || null;
+  } catch { /* нет доски */ }
+  const text = ((card?.title || '') + ' ' + (card?.note || '')).toLowerCase();
+  const label = String(card?.label || '').toLowerCase();
+  const big = /миграц|деньг|чек|цен[аы]|поход владельц|несколько экранов|гейт паритет|перенос|макет|реплей|слиян|полигон|авторизац|auth/.test(text) || label.includes('mock-port');
+  if (big) return 'full';
+  if (/радиус|отступ|формат|margin|padding|цвет|шрифт|название теста|переименова/.test(text)) return 'lite';
+  if (label.includes('bug') || /баг|дефект|не работает|теряется|врёт/.test(text)) return 'quick';
+  return 'full';
+}
+
 const argv = process.argv.slice(2);
 const cmd = argv[0] || 'status';
 const arg = (n, d = '') => {
@@ -100,8 +120,23 @@ const state = readState();
 
 if (cmd === 'start') {
   const agent = arg('agent', 'coder');
-  writeState({ card, agent, phase: 'plan_requested', updatedAt: now() });
-  console.log(`# Запрос плана · карточка ${card} · агент ${agent}\n`);
+  const mode = modeOf(card);
+  if (mode === 'lite' || mode === 'quick') {
+    // без плана: сразу код (lite) или воспроизведение бага (quick)
+    writeState({ card, agent, phase: mode === 'quick' ? 'reproduce' : 'code_only', mode, updatedAt: now() });
+    if (mode === 'lite') {
+      console.log(`# ЛЁГКИЙ РЕЖИМ · карточка ${card} · план не нужен (P3/однофайловая)`);
+      console.log('Сделай правку сразу, дешёвые проверки: typecheck + один гейт затронутого экрана + замер до/после. Отчёт — файлом, с числами «было → стало».');
+    } else {
+      console.log(`# БЫСТРЫЙ РЕЖИМ · карточка ${card} · это баг: план не нужен`);
+      console.log('Сначала ВОСПРОИЗВЕДИ баг падающим тестом (RED), потом фикс до GREEN. Покажи оба прогона в отчёте.');
+    }
+    console.log(`\nКод: ${CODE_RULES}`);
+    console.log(`\nКогда готово: node scripts/flow.mjs report --card ${card} --file <отчёт>`);
+    process.exit(0);
+  }
+  writeState({ card, agent, phase: 'plan_requested', mode, updatedAt: now() });
+  console.log(`# Запрос плана · карточка ${card} · агент ${agent} · режим ${mode}\n`);
   console.log(PLAN_RULES);
   console.log(`\nКогда план готов: сохрани его в файл и пришли путь. Следующая команда: node scripts/flow.mjs plan --card ${card} --file <файл>`);
 } else if (cmd === 'plan') {
@@ -126,7 +161,8 @@ if (cmd === 'start') {
   console.log(CODE_RULES);
   console.log(`\nКогда реализация готова: node scripts/flow.mjs report --card ${card} --file <отчёт>`);
 } else if (cmd === 'report') {
-  if (!state || state.phase !== 'plan_approved') fail(`отчёт нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала апрув плана`);
+  const skipPlan = state && (state.phase === 'code_only' || state.phase === 'reproduce');
+  if (!state || (state.phase !== 'plan_approved' && !skipPlan)) fail(`отчёт нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала апрув плана`);
   const file = arg('file');
   const text = readFile(file);
   const numbers = (text.match(/\b\d+\b/g) || []).length;
