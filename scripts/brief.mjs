@@ -47,13 +47,57 @@ if (/миграц|схема бд|flyway|таблиц/.test(text)) skills.add('s
 if (/док|докум|readme|архитектур/.test(text)) skills.add('skills/docs-sync.md');
 if (/поход|каталог|деньг|цена|чек|mock|auth|полигон/.test(text)) skills.add('skills/domain-rules.md');
 
-// гипотеза цикла: первая открытая из реестра
-let hypothesis = 'H14';
+// гипотеза цикла: та, что ФАКТИЧЕСКИ ДВИЖЕТСЯ, а не первая по порядку реестра.
+// Историческая ошибка: бралась первая открытая (H18, стоявшая 11 итераций), и агенты
+// записывали наблюдения по гипотезе, которую никто не проверяет — данные копились не туда.
+// Источник правды — scripts/hypotheses.mjs (он же считает n и «возраст» наблюдений).
+let hypothesis = null;
+let hypothesisWhy = '';
 try {
-  const cyc = fs.readFileSync('tasks/improvement-cycle.md', 'utf8');
-  const open = [...cyc.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(?:проверяется|в проверке)/gm)].map((m) => m[1]);
-  if (open.length) hypothesis = open[0];
-} catch { /* нет файла */ }
+  const h = JSON.parse(execSync('node scripts/hypotheses.mjs --json', { encoding: 'utf8' }));
+  const currentIter = h.lastIter || 0;
+  // NEED — порог вердикта, тот же, что в guard.mjs (гипотеза считается обследованной).
+  const NEED = 4;
+  // ПРАВИЛО РАУНДА: каждый раунд проверяет НОВУЮ гипотезу, а не добивает одну и ту же.
+  // Иначе H18 набирает наблюдения и получает вердикт, а остальные стоят непроверенными.
+  // Нужны ещё наблюдения только тем, кто их уже набирает ПО ЗАКОНУ N (n<4). Среди них берём
+  // ту, что дольше всех не проверялась (меньший lastObs), при равенстве — меньшее n:
+  // так «недонабранная» получает шанс, а не остаётся хвостом навсегда.
+  const openList = (h.open || []).filter((o) => ['движется', 'буксует', 'нет данных'].includes(o.state));
+  const incomplete = openList.filter((o) => (o.n || 0) < NEED);
+  const pool = incomplete.length ? incomplete : openList;
+  // Приоритет: давно не проверялась → меньше наблюдений → меньший номер.
+  const pick = pool
+    .map((o) => ({ ...o, last: o.lastObs ?? -1 }))
+    .sort((a, b) => a.last - b.last || (a.n || 0) - (b.n || 0) || String(a.id).localeCompare(String(b.id)))[0];
+  if (pick) {
+    hypothesis = pick.id;
+    const skipped = pool.filter((o) => o.id !== pick.id);
+    hypothesisWhy = pick.lastObs === currentIter
+      ? `новая в этом раунде: n=${pick.n}, но последнее наблюдение — текущая итерация ${currentIter} (ровесник); передай --hypothesis, чтобы выбрать иначе`
+      : `новая в этом раунде: не проверялась ${pick.lastObs === -1 ? 'ни разу' : `с итерации ${pick.lastObs}`}, n=${pick.n}` +
+        (skipped.length ? `; отложены (свежее проверены): ${skipped.map((s) => s.id).join(', ')}` : '');
+  } else if ((h.stuck || []).length) {
+    hypothesis = h.stuck[0];
+    hypothesisWhy = 'ВНИМАНИЕ: движущихся нет, взята буксует — её давно никто не проверяет';
+  } else if ((h.dead || []).length) {
+    hypothesis = h.dead[0];
+    hypothesisWhy = 'ВНИМАНИЕ: все открытые мёртвые — сначала дай им наблюдение';
+  }
+} catch {
+  /* hypotheses.mjs недоступен — падаем на явный выбор ниже */
+}
+// явное указание оркестратора сильнее автоматики
+const explicit = arg('hypothesis');
+if (explicit) {
+  hypothesis = explicit;
+  hypothesisWhy = 'указана явно (--hypothesis)';
+}
+if (!hypothesis) {
+  console.error('нет движущейся гипотезы и не передан --hypothesis: бриф без гипотезы цикла не собирается');
+  console.error('  посмотри: node scripts/hypotheses.mjs');
+  process.exit(3);
+}
 
 const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
 const markers = [...inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l))];
@@ -103,7 +147,7 @@ ${card.title}
 Файл задачи: ${taskFile}
 ${card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : ''}
 
-Гипотеза цикла: ${hypothesis}
+Гипотеза цикла: ${hypothesis}${hypothesisWhy ? ` (${hypothesisWhy})` : ''}
 
 ## Снимок фактов на ${nowIso} (снят машиной, не бери из текста выше)
 - стенд :8080: ${standVerdict}

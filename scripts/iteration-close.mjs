@@ -44,6 +44,27 @@ const countRetro = () => (fs.readFileSync(FILES.retro, 'utf8').match(/^## Ите
 // номара не должны повторяться: берём максимум из обоих журналов
 const iteration = Math.max(countMetrics(), countRetro()) + 1;
 
+/**
+ * Выбор гипотезы для этого раунда: та же логика, что в brief.mjs — каждый раунд НОВАЯ гипотеза.
+ * Приоритет: кто дольше не проверялся → у кого меньше наблюдений. Так одна гипотеза не
+ * набирает концентрию наблюдений, пока остальные стоят (случай H18 против H20–H25).
+ */
+function pickHypothesis() {
+  try {
+    const h = JSON.parse(run('node scripts/hypotheses.mjs --json'));
+    const NEED = 4;
+    const open = (h.open || []).filter((o) => ['движется', 'буксует', 'нет данных'].includes(o.state));
+    const incomplete = open.filter((o) => (o.n || 0) < NEED);
+    const pool = incomplete.length ? incomplete : open;
+    const pick = pool
+      .map((o) => ({ ...o, last: o.lastObs ?? -1 }))
+      .sort((a, b) => a.last - b.last || (a.n || 0) - (b.n || 0) || String(a.id).localeCompare(String(b.id)))[0];
+    return pick ? pick.id : '';
+  } catch {
+    return '';
+  }
+}
+
 // Проверка кратности ДО любых записей: иначе метрика и ретро успевают записаться,
 // а команда падает из-за отсутствующего большого ретро (проверено на итерации 15).
 const needBig = iteration % 5 === 0;
@@ -65,13 +86,29 @@ const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.tri
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
 else fs.appendFileSync(FILES.retro, retroBlock);
 
-// 3) каждые 5 итераций — большое ретро + обязательная ревизия гипотез
-const hypothesis = get('hypothesis');
+// 3) наблюдение по гипотезе. Если --hypothesis не передан — берём ту, что выбирает тот же
+// алгоритм, что и бриф (brief.mjs --hypothesis-json): каждый раунд НОВАЯ гипотеза, а не та же.
+let hypothesis = get('hypothesis');
+let hypothesisSource = hypothesis ? 'явно (--hypothesis)' : '';
 const observation = get('observation');
+if (!hypothesis && observation) {
+  const picked = pickHypothesis();
+  if (picked) {
+    hypothesis = picked;
+    hypothesisSource = 'выбрана автоматически (новая в этом раунде)';
+  }
+}
+if (observation && !hypothesis) {
+  console.error('не удалось выбрать гипотезу для наблюдения: посмотри node scripts/hypotheses.mjs и передай --hypothesis');
+  process.exitCode = 5;
+}
 if (hypothesis && observation) {
   const block = `\n- Наблюдение по ${hypothesis} (итерация ${iteration}): ${observation.trim()}\n`;
   if (dry) console.log(`[dry-run] дописал бы в ${FILES.cycle}:${block}`);
   else fs.appendFileSync(FILES.cycle, block);
+  console.log(`наблюдение записано по ${hypothesis} — ${hypothesisSource}`);
+} else if (observation) {
+  console.warn('наблюдение без гипотезы: --observation передан, а гипотезу выбрать не удалось');
 }
 if (needBig) {
   const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;

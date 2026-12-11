@@ -233,6 +233,49 @@ if (fs.existsSync('scripts/metrics-report.mjs') && fs.existsSync('tasks/retro-lo
   }
 }
 
+// 7м) ротация гипотез: за последние раунды проверялись РАЗНЫЕ гипотезы, а не одна и та же.
+// Правило «каждый раунд — новая гипотеза» иначе живёт только в brief.mjs, а его можно обойти,
+// записав наблюдение руками. Смотрю, какие H получили наблюдения в последних ROUNDS итерациях:
+// если одна гипотеза забирает больше половины раундов, остальные не проверялись.
+if (fs.existsSync('scripts/hypotheses.mjs')) {
+  try {
+    const h = JSON.parse(execSync('node scripts/hypotheses.mjs --json', { encoding: 'utf8' }));
+    const openIds = new Set((h.open || []).map((o) => o.id));
+    const ROUNDS = 5;
+    const cycleText = fs.readFileSync(cyc, 'utf8');
+    const byIter = new Map();
+    for (const m of cycleText.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+(\d+)\)/g)) {
+      const it = Number(m[2]);
+      if (!byIter.has(it)) byIter.set(it, new Set());
+      byIter.get(it).add(m[1]);
+    }
+    const window = [...byIter.keys()].sort((a, b) => b - a).slice(0, ROUNDS);
+    const touched = new Map();
+    for (const it of window) for (const id of byIter.get(it)) if (openIds.has(id)) touched.set(id, (touched.get(id) || 0) + 1);
+    const total = window.length;
+    // одиночная гипотеза, забравшая > половины раундов — монополия
+    const monopolist = [...touched.entries()].filter(([, n]) => total >= 3 && n > total / 2);
+    const neverTouched = [...openIds].filter((id) => !touched.has(id));
+    if (monopolist.length) {
+      add(
+        'гипотезы',
+        `ротация нарушена: за последние ${total} итераций ${monopolist.map(([id, n]) => `${id} — ${n} раз`).join(', ')}; не проверялись: ${neverTouched.join(', ') || 'нет'}`,
+        'каждый раунд берёт НОВУЮ гипотезу: бриф выбирает автоматически (scripts/brief.mjs), не подставляй --hypothesis в ту же H повторно',
+      );
+    } else if (openIds.size && neverTouched.length && total >= ROUNDS) {
+      add(
+        'гипотезы',
+        `за ${total} итераций ни разу не проверялись: ${neverTouched.join(', ')}`,
+        'в следующем раунде бриф возьмёт одну из них автоматически; если нужен вердикт по другой — укажи --hypothesis осознанно',
+      );
+    } else if (openIds.size) {
+      ok.push(`гипотезы: ротация в порядке (проверено ${touched.size} из ${openIds.size} за ${total} итераций)`);
+    }
+  } catch {
+    /* нет данных - не блокируем */
+  }
+}
+
 // 7и) открытые гипотезы обязаны ДВИГАТЬСЯ, а не только существовать (скрипт scripts/hypotheses.mjs).
 // Формальный порог «у всех открытых есть наблюдения» пропускал застой: к итерации 48 из шести
 // открытых двигалась одна (H25), четыре стояли 9–12 итераций, H24 не получила ни одного наблюдения.
