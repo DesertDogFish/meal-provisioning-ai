@@ -272,3 +272,6 @@
 {"kind":"start","ts":"2026-12-11T17:55:21.474Z","card":"k1707","role":"reviewer","agent":"reviewer-board","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-c3.md","brief_lines":9,"brief_bytes":1213,"estimate_min":15,"note":"ревью карточек из Review: k1707, k1677"}
 {"kind":"estimate","ts":"2026-12-11T17:55:21.663Z","agent":"reviewer-board","min":15,"complexity":3,"note":"две карточки на ревью"}
 {"kind":"finish","ts":"2026-12-11T18:00:17.055Z","card":"k1697","role":"coder","agent":"coder-resolution-s1","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
+{"kind":"finish","ts":"2026-12-11T18:01:00.913Z","card":"k1707","role":"reviewer","agent":"reviewer-board","start_lag_min":5.7,"work_min":0,"total_min":5.7,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-c3.md","estimate_min":15,"complexity":3,"delta_min":-9.3,"outcome":"ревью k1707 PASS, k1677 возвращён в работу"}
+{"kind":"start","ts":"2026-12-11T18:01:01.132Z","card":"k1700","role":"reviewer","agent":"reviewer-board","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-c3-batch2.md","brief_lines":7,"brief_bytes":879,"estimate_min":12,"note":"ревью k1700, k1682"}
+{"kind":"estimate","ts":"2026-12-11T18:01:01.339Z","agent":"reviewer-board","min":12,"complexity":2,"note":"две карточки"}
