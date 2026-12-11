@@ -135,7 +135,6 @@ if (fs.existsSync(rawFile)) {
     // Допустимо только с обоснованием в последнем ретро: работа помешала бы или подходящей нет.
     const todoCount = board.cards.filter((c) => c.columnId === 'c1').length;
     const reviewCount = board.cards.filter((c) => c.columnId === 'c3').length;
-    const activeCoders = active.filter(([, r]) => (r.role || 'coder') === 'coder').length;
     const activeReviewers = active.filter(([, r]) => r.role === 'reviewer').length;
     let justified = false;
     if (fs.existsSync('tasks/retro-log.md')) {
@@ -191,6 +190,56 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
   }
 }
 
+// 7и) открытые гипотезы обязаны ДВИГАТЬСЯ, а не только существовать (скрипт scripts/hypotheses.mjs).
+// Формальный порог «у всех открытых есть наблюдения» пропускал застой: к итерации 48 из шести
+// открытых двигалась одна (H25), четыре стояли 9–12 итераций, H24 не получила ни одного наблюдения.
+// Не блокирует: косяк снимается строкой в последнем ретро «цикл заморожен: <причина>».
+if (fs.existsSync('scripts/hypotheses.mjs')) {
+  try {
+    const h = JSON.parse(execSync('node scripts/hypotheses.mjs --json', { encoding: 'utf8' }));
+    let frozen = false;
+    if (fs.existsSync('tasks/retro-log.md')) {
+      const retroText = fs.readFileSync('tasks/retro-log.md', 'utf8');
+      const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
+      frozen = /цикл заморожен/i.test(lastEntry);
+    }
+    if (!frozen && h.dead && h.dead.length) {
+      add('гипотезы', `мёртвые открытые гипотезы (нет наблюдений): ${h.dead.join(', ')}`, 'записать наблюдение или снять гипотезу в реестре; либо строка «цикл заморожен: <причина>» в последнем ретро');
+    }
+    if (!frozen && h.stuck && h.stuck.length) {
+      add('гипотезы', `буксуют без движения ${h.staleAfter}+ итераций: ${h.stuck.join(', ')}`, 'node scripts/hypotheses.mjs — покажет, что мешает; дать наблюдение или вердикт, либо «цикл заморожен: <причина>»');
+    }
+    if ((frozen || ((h.dead || []).length === 0 && (h.stuck || []).length === 0)) && (h.moving || []).length) {
+      ok.push(`гипотезы: движется ${h.moving.length}, мёртвых ${(h.dead || []).length}, буксует ${(h.stuck || []).length}${frozen ? ' (цикл заморожен)' : ''}`);
+    }
+  } catch {
+    /* скрипт недоступен - не блокируем остальные проверки */
+  }
+}
+
+// --------------------- 4д) нумерация итераций: дубли и разрывы (скрипт scripts/iterations.mjs)
+if (fs.existsSync('tasks/retro-log.md') && fs.existsSync('scripts/iterations.mjs')) {
+  try {
+    const out = execSync('node scripts/iterations.mjs --json', { encoding: 'utf8' });
+    const it = JSON.parse(out);
+    if (it.dups && it.dups.length) {
+      add(
+        'итерации',
+        `дубли номеров итераций: ${it.dups.join(', ')} (записей ${it.entriesCount}, уникальных ${it.uniqueCount})`,
+        'node scripts/iterations.mjs --renumber — диагностика: покажет, какую запись пометить «13b/14b»; автосдвиг не делать',
+      );
+    }
+    if (it.outOfOrder) {
+      add('итерации', 'номера итераций идут не по возрастанию в retro-log.md', 'переставить записи по хронологии или пометить дубли');
+    }
+    if (!(it.dups || []).length && !it.outOfOrder) {
+      ok.push(`итерации: ${it.uniqueCount} уникальных, последняя ${it.last}, без дублей`);
+    }
+  } catch {
+    /* скрипт недоступен или упал - не блокируем остальные проверки */
+  }
+}
+
 // --------------------- 4г) каждые 5 итераций: вердикт гипотезы и ревизия инжекта
 if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('scripts/inject-template.md')) {
   const retro = fs.readFileSync('tasks/retro-log.md', 'utf8');
@@ -198,16 +247,21 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('
   const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
   const iters = [...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
   const last = iters.length ? Math.max(...iters) : 0;
-  if (last && last % 5 === 0) {
-    const hasVerdict = /подтверждена|опровергнута/.test(cycle);
-    if (!hasVerdict) {
-      add('гипотезы', `итерация ${last} кратна 5, а нет ни подтверждённой, ни опровергнутой гипотезы`, 'провести ревизию: дать вердикт открытой H по данным');
-    }
+  if (last) {
+    // Ревизия проверяется относительно ПОСЛЕДНЕЙ прошедшей пяти (floor), а не только в момент, когда
+    // номер кратен 5: иначе окно ревизии проскакивает, если проверку пропустили на самой пятой.
+    // Такой проскок уже случался: строка «Ревизия: 40» прожила до итерации 48 незамеченной.
+    const lastFive = Math.floor(last / 5) * 5;
     const rev = Number((inject.match(/Ревизия инжекта после итерации:\s*(\d+)/) || [])[1] || 0);
-    if (rev < last) {
-      add('инжект', `итерация ${last} кратна 5, а инжект не ревизован (последняя ревизия ${rev})`, `обновить scripts/inject-template.md правилами из подтверждённых гипотез и строку «Ревизия инжекта после итерации: ${last}»`);
+    if (lastFive >= 5 && rev < lastFive) {
+      add(
+        'инжект',
+        `инжект не ревизован: последняя ревизия ${rev}, а уже прошла итерация ${lastFive} (текущая ${last})`,
+        `обновить scripts/inject-template.md правилами из подтверждённых гипотез и строку «Ревизия инжекта после итерации: ${lastFive}»`,
+      );
+    } else if (last % 5 === 0) {
+      ok.push(`пятая итерация ${last}: инжект ревизован (${rev})`);
     }
-    if (hasVerdict && rev >= last) ok.push(`пятая итерация ${last}: вердикт по гипотезе есть, инжект ревизован`);
   }
 }
 
