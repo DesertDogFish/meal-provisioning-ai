@@ -58,11 +58,25 @@ async function up() {
     return;
   }
   fs.mkdirSync(path.dirname(LOG), { recursive: true });
-  const cmdLine =
-    'cd /d ' + ROOT + '\\backend && ' +
-    'for /f "usebackq tokens=1,* delims==" %a in ("..\\.env") do @set "%a=%b" >nul 2>&1 & ' +
-    `mvn -o -q spring-boot:run > "${LOG}" 2>&1`;
-  spawn('cmd.exe', ['/c', cmdLine], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  // .env читаем в Node и передаём в окружение: парсинг внутри cmd-строки ломался
+  // (бэкенд не стартовал, лог не обновлялся).
+  const env = { ...process.env };
+  const envFile = path.join(ROOT, '.env');
+  if (fs.existsSync(envFile)) {
+    for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([^#=]+?)\s*=\s*(.*)$/);
+      if (m) env[m[1].trim()] = m[2].trim().replace(/^"|"$/g, '');
+    }
+  }
+  const out = fs.openSync(LOG, 'w');
+  const child = spawn('cmd.exe', ['/c', 'mvn -o -q spring-boot:run'], {
+    cwd: path.join(ROOT, 'backend'),
+    env,
+    detached: true,
+    stdio: ['ignore', out, out],
+    windowsHide: true,
+  });
+  child.unref();
   console.log('запускаю бэкенд отдельным процессом, лог: tmp/backend.log');
   await wait();
 }
