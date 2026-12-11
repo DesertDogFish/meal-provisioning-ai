@@ -100,9 +100,11 @@ const rawFile = 'tasks/metrics-raw.jsonl';
 if (fs.existsSync(rawFile)) {
   const raw = fs.readFileSync(rawFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const started = new Map();
+  const estimates = new Map();
   for (const r of raw) {
     if (r.kind === 'start' && r.agent) started.set(r.agent, r);
     if (r.kind === 'finish' && r.agent) started.delete(r.agent);
+    if (r.kind === 'estimate' && r.agent) estimates.set(r.agent, r);
   }
   // свежий старт = агент ещё работает; косяк — только зависший старт
   const STALE_HOURS = 2;
@@ -121,6 +123,9 @@ if (fs.existsSync(rawFile)) {
     // метрика без модели и брифа бесполезна: нечем сравнить модели и тексты постановки
     const noMeta = active.filter(([, r]) => !r.model || !r.brief).map(([a]) => a);
     if (noMeta.length) add('агенты', `активные запуски без модели/брифа: ${noMeta.join(', ')}`, 'node scripts/agent-timer.mjs start --card <id> --agent <имя> --model <provider/model> --brief tmp/brief-<имя>.md');
+    // без оценки «сколько займёт» нельзя ни сообщить владельцу, ни спланировать декомпозицию
+    const noEstimate = active.filter(([a, r]) => !(r.estimate_min || estimates.get(a))).map(([a]) => a);
+    if (noEstimate.length) add('агенты', `активные запуски без оценки времени: ${noEstimate.join(', ')}`, 'node scripts/agent-timer.mjs estimate --agent <имя> --min <минуты> и сообщить оценку владельцу');
     // карточка в работе должна иметь открытый замер, иначе её метрики не попадут в журнал
     const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);
     const withoutStart = inProg.filter((id) => ![...started.values()].some((r) => r.card === id));

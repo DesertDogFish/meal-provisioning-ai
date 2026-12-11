@@ -88,7 +88,9 @@ if (cmd === 'start') {
   const rec = {
     kind: 'start', ts: now().toISOString(), card: get('card'), role: get('role') || 'coder',
     agent: get('agent') || '', model: get('model') || '', brief: brief || '',
-    brief_lines: briefLines, brief_bytes: briefBytes, note: get('note') || '',
+    brief_lines: briefLines, brief_bytes: briefBytes,
+    estimate_min: Number(get('estimate') || 0) || null,
+    note: get('note') || '',
   };
   if (!rec.card) {
     console.error('нужно --card');
@@ -109,6 +111,15 @@ if (cmd === 'start') {
   }
   append({ kind: 'stage', ts: now().toISOString(), agent: get('agent') || '', name, sec, note: get('note') || '' });
   console.log(`этап ${name}: ${Math.round((sec / 60) * 10) / 10} мин${get('note') ? ' — ' + get('note') : ''}`);
+} else if (cmd === 'estimate') {
+  // Оценка до старта и сверка с фактом после: без этого «сколько займёт» остаётся ощущением.
+  const min = Number(get('min') || 0);
+  if (!min) {
+    console.error('нужно --min <минуты>');
+    process.exit(2);
+  }
+  append({ kind: 'estimate', ts: now().toISOString(), agent: get('agent') || '', min, note: get('note') || '' });
+  console.log(`оценка ${min} мин для ${get('agent') || 'агента'}`);
 } else if (cmd === 'finish') {
   const all = readAll();
   const agent = get('agent');
@@ -120,6 +131,8 @@ if (cmd === 'start') {
   const first = firstEditAfter(started.ts);
   const end = now();
   const stages = all.filter((r) => r.kind === 'stage' && (!agent || r.agent === agent) && new Date(r.ts) >= new Date(started.ts));
+  const estimateRec = [...all].reverse().find((r) => r.kind === 'estimate' && r.agent === started.agent);
+  const estimate = started.estimate_min ?? estimateRec?.min ?? null;
   const rec = {
     kind: 'finish',
     ts: end.toISOString(),
@@ -132,13 +145,16 @@ if (cmd === 'start') {
     stage_min: Object.fromEntries(stages.map((s) => [s.name, Math.round(((s.sec || 0) / 60) * 10) / 10])),
     model: started.model || '',
     brief: started.brief || '',
+    estimate_min: estimate,
+    delta_min: estimate === null ? null : Math.round((minutes(new Date(started.ts), end) - estimate) * 10) / 10,
     outcome: get('outcome') || '',
   };
   append(rec);
   const parts = Object.entries(rec.stage_min)
     .map(([k, v]) => `${k} ${v} мин`)
     .join(' · ');
-  console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}`);
+  const estimateText = rec.estimate_min === null ? '' : ` | оценка ${rec.estimate_min} → факт ${rec.total_min} (${rec.delta_min >= 0 ? '+' : ''}${rec.delta_min})`;
+  console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}${estimateText}`);
 } else if (cmd === 'report') {
   const all = readAll();
   const rows = all.filter((r) => r.kind === 'finish');
@@ -187,6 +203,12 @@ if (cmd === 'start') {
   for (const r of shown) (byModel[r.model || 'не указана'] ||= []).push(r);
   for (const [model, list] of Object.entries(byModel)) {
     console.log(`  ${model}: n=${list.length} · всего ${med(list.map((r) => r.total_min))} мин`);
+  }
+  const withEst = shown.filter((r) => typeof r.estimate_min === 'number' && typeof r.total_min === 'number');
+  if (withEst.length) {
+    const deltas = withEst.map((r) => Math.abs(r.total_min - r.estimate_min));
+    const within = withEst.filter((r) => Math.abs(r.total_min - r.estimate_min) <= r.estimate_min * 0.3).length;
+    console.log(`\nоценка: n=${withEst.length} · медиана |ошибки| ${med(deltas)} мин · в пределах ±30% ${within}/${withEst.length}`);
   }
 } else {
   console.log('использование: start | stage | finish | report');
