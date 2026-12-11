@@ -36,6 +36,14 @@ public class RecipeCategory {
     @Column(name = "image_id")
     private Long imageId;
 
+    /**
+     * k1691: ссылка на картинку категории (V58, {@code VARCHAR(512)}). NULL = картинки
+     * нет — клиент показывает fallback (иконка/подпись), а не битую картинку.
+     * {@code imageId} пока не заполняется: байтовое хранилище — отдельная задача.
+     */
+    @Column(name = "image_url", length = 512)
+    private String imageUrl;
+
     @Column(name = "sort_order", nullable = false)
     @Builder.Default
     private Integer sortOrder = 0;

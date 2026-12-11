@@ -7,9 +7,9 @@
  */
 
 import type { Ingredient, IngredientPrice, ProductCategory, Recipe } from '../types';
-import { mockRecipeCategories } from '../data/mockRecipeCategories';
 
 import { normalizeEmisCodeImpl, tryEmisRoutes } from './mockEmis';
+import { recipeCategoriesSnapshot } from './mockRecipeRoutes';
 import { handleIntegrationsImpl, trySyncRoutes } from './mockSync';
 import { tryStagingRoutes } from './mockStaging';
 import { tryCatalogRoutes } from './mockCatalogSync'; // offline-first-mobile: паритет /catalog/*
@@ -149,8 +149,10 @@ export const mockServer = {
       return this.handleRecipes(method, pathWithoutQuery, body) as T;
     }
     // k837: справочник категорий блюд (паритет GET /recipe-categories).
+    // k1691: imageUrl/dishCount считаются на каждый запрос из актуальных рецептов мока —
+    // как на бэкенде (один GROUP BY), а не из застывшего снимка модуля.
     if (pathWithoutQuery === '/recipe-categories' && method === 'GET') {
-      return mockRecipeCategories as T;
+      return recipeCategoriesSnapshot() as T;
     }
     if (pathWithoutQuery.startsWith('/recipes')) {
       return this.handleRecipes(method, path, body) as T;

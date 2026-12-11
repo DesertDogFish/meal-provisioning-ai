@@ -2,7 +2,7 @@
  * Роуты каталога: рецепты (admin/recipes, recipes) и форма ответа рецепта.
  * Вынесено из `mockCatalog.ts` (k757) без изменения поведения.
  */
-import type { Recipe } from '../types';
+import type { Recipe, RecipeCategory } from '../types';
 import { calculateRecipeKcal } from '../utils/calc';
 import { mockRecipeCategories } from '../data/mockRecipeCategories';
 
@@ -17,7 +17,26 @@ import type {
 } from './mockCatalogTypes';
 import { isGlobalRecipe, mockError } from './mockCatalogHelpers';
 
-  // Рецепты
+// Рецепты
+
+/**
+ * k1691: GET /recipe-categories в моке — та же форма, что на бэкенде: {@code dishCount}
+ * считается из актуальных глобальных рецептов мока (добавили блюдо — счётчик вырос,
+ * как GROUP BY на сервере), а не из снимка модуля. {@code imageUrl} остаётся null.
+ */
+export function recipeCategoriesSnapshot(): RecipeCategory[] {
+  const globalRecipes = recipes.filter(r => isGlobalRecipe(r));
+  return mockRecipeCategories.map(category => {
+    const key = category.name.trim().toLowerCase();
+    return {
+      ...category,
+      imageUrl: category.imageUrl ?? null,
+      dishCount: globalRecipes.filter(
+        r => String(r.category ?? '').trim().toLowerCase() === key,
+      ).length,
+    };
+  });
+}
 
 export function handleRecipesImpl(
   srv: CatalogServer,

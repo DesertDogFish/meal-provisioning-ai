@@ -10,7 +10,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * k698: справочник категорий блюд.
@@ -30,17 +32,32 @@ public class RecipeCategoryService {
 
     private final RecipeCategoryRepository repository;
 
+    /** Один GROUP BY на вызов: id категории → число глобальных блюд. */
+    private Map<Long, Long> dishCountsByCategory() {
+        Map<Long, Long> counts = new HashMap<>();
+        for (RecipeCategoryRepository.RecipeCategoryDishCount row : repository.countDishesByCategory()) {
+            counts.put(row.getCategoryId(), row.getDishCount());
+        }
+        return counts;
+    }
+
+    /**
+     * k1691: справочник с картинкой и числом блюд. Счётчики приходят ОДНИМ GROUP BY
+     * ({@code countDishesByCategory}) и раскладываются по id — запроса на каждую
+     * категорию нет.
+     */
     @Transactional(readOnly = true)
     public List<RecipeCategoryDto> list() {
+        Map<Long, Long> dishCounts = dishCountsByCategory();
         return repository.findAllByOrderBySortOrderAscNameAsc().stream()
-                .map(RecipeCategoryService::toDto)
+                .map(category -> toDto(category, dishCounts.getOrDefault(category.getId(), 0L)))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public RecipeCategoryDto get(Long id) {
         return repository.findById(id)
-                .map(RecipeCategoryService::toDto)
+                .map(category -> toDto(category, dishCountsByCategory().getOrDefault(category.getId(), 0L)))
                 .orElseThrow(() -> new NotFoundException("Recipe category not found with id: " + id));
     }
 
@@ -89,13 +106,15 @@ public class RecipeCategoryService {
         return name.trim().toLowerCase();
     }
 
-    private static RecipeCategoryDto toDto(RecipeCategory category) {
+    private static RecipeCategoryDto toDto(RecipeCategory category, long dishCount) {
         return new RecipeCategoryDto(
                 category.getId(),
                 category.getName(),
                 category.getSlug(),
                 category.getImageId(),
-                category.getSortOrder()
+                category.getSortOrder(),
+                category.getImageUrl(),
+                dishCount
         );
     }
 }

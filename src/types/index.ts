@@ -127,6 +127,10 @@ export interface RecipeIngredient {
 export interface RecipeCategory {
   id: number;
   name: string;
+  /** k1691: картинка плитки категории; null/undefined — клиент рисует fallback. */
+  imageUrl?: string | null;
+  /** k1691: число глобальных блюд категории (бэкенд считает одним GROUP BY). */
+  dishCount?: number;
 }
 
 export interface Recipe {

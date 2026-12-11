@@ -14,6 +14,42 @@ describe('k837 — категории блюд', () => {
     expect(cats.every(c => Number.isFinite(c.id) && c.name.length > 0)).toBe(true);
   });
 
+  it('k1691: справочник отдаёт imageUrl и dishCount, счётчик = глобальные блюда категории', () => {
+    type Cat = { id: number; name: string; imageUrl?: string | null; dishCount?: number };
+    const recipes = mockServer.handleRequest<Array<{ name: string; category?: string; tripId?: string | null }>>(
+      'GET',
+      '/recipes',
+      null,
+    );
+    const cats = mockServer.handleRequest<Cat[]>('GET', '/recipe-categories', null);
+    expect(cats.length).toBe(7);
+    for (const cat of cats) {
+      // картинок категорий в моке нет — null, клиент рисует fallback
+      expect(cat.imageUrl).toBeNull();
+      const expected = recipes.filter(
+        r => r.tripId == null && String(r.category ?? '').trim().toLowerCase() === cat.name.toLowerCase(),
+      ).length;
+      expect(cat.dishCount).toBe(expected);
+    }
+    expect(cats.some(c => (c.dishCount ?? 0) > 0)).toBe(true);
+  });
+
+  it('k1691: счётчик считается на каждый запрос — новое блюдо увеличивает dishCount категории', () => {
+    type Cat = { id: number; name: string; dishCount?: number };
+    const before = mockServer.handleRequest<Cat[]>('GET', '/recipe-categories', null)
+      .find(c => c.id === 2)?.dishCount ?? 0;
+    mockServer.handleRequest('POST', '/admin/recipes', {
+      name: `k1691 Счётчик ${Date.now()}`,
+      mealType: 'LUNCH',
+      baseServings: 1,
+      categoryId: 2,
+      ingredients: [{ ingredientId: 'ing1', amount: 1 }],
+    });
+    const after = mockServer.handleRequest<Cat[]>('GET', '/recipe-categories', null)
+      .find(c => c.id === 2)?.dishCount ?? 0;
+    expect(after).toBe(before + 1);
+  });
+
   it('создание принимает categoryId и отдаёт categoryId/categoryName', () => {
     const created = mockServer.handleRequest<{ categoryId: number; categoryName: string; category: string }>(
       'POST',
