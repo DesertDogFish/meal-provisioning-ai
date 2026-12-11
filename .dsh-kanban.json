@@ -96,7 +96,7 @@
     },
     {
       "id": "k1725",
-      "columnId": "c1",
+      "columnId": "c2",
       "title": "E2E: нет кнопки «Создать поход» (smoke, main-flow, navigation, api-full)",
       "note": "Задача: tasks/e2e-red-leftovers.md\n\nРаздел 1 файла задачи. Сначала проверить руками: кнопки нет на экране (регрессия UI) или её нет только в тестах.",
       "label": "bug",

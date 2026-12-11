@@ -10,7 +10,7 @@ test.describe('API FULL — со всеми API (real/mock)', () => {
 
   test('FULL-02 создание похода', async ({ page }) => {
     await loginViaUi(page, 'admin@provision.app', 'password123');
-    const addBtn = page.getByRole('button', { name: 'Создать поход' }).first();
+    const addBtn = page.getByRole('button', { name: /Новый поход/ }).first();
     await expect(addBtn).toBeVisible({ timeout: 10_000 });
   });
 

@@ -39,6 +39,9 @@ async function login(page: Page, creds = ADMIN) {
   await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 15_000 });
 }
 
+/** Кнопка создания похода в шапке списка: desktop «Новый поход», mobile «＋» с aria-label. */
+const createTripBtn = (page: Page) => page.getByRole('button', { name: /Новый поход/ });
+
 test.beforeEach(async ({ page }) => {
   // Детерминированный старт (как в main-flow/navigation): mock-режим до загрузки
   // бандла — client читает 'apiMode' при старте. localStorage целиком не чистим:
@@ -50,22 +53,20 @@ test('S-1 @smoke логин админа → список походов', async
   await login(page);
   // дошли до защищённого экрана: hero-заголовок (PageHero → h1) и кнопка создания живы
   await expect(page.getByRole('heading', { name: 'Походы' })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('button', { name: /Создать поход/ })).toBeVisible();
+  await expect(createTripBtn(page)).toBeVisible();
 });
 
 test('S-2 @smoke создание похода → открывается его страница', async ({ page }) => {
   await login(page);
   await page.goto('/trips');
-  await page.getByRole('button', { name: /Создать поход/ }).click();
+  await createTripBtn(page).click();
   await page.getByLabel(/Название/).fill('Smoke поход');
-  await page.locator('#start-date').fill('2026-07-01');
-  // спаривание дат (CR-3): min у end подтягивается за start
-  await expect(page.locator('#end-date')).toHaveAttribute('min', '2026-07-01');
-  await page.locator('#end-date').fill('2026-07-03');
-  await page.getByLabel('Количество человек').fill('2');
-  // кнопок «Создать» несколько (модалка + пустой стейт под ней) — берём кнопку оверлея,
-  // иначе strict-mode; модалки рендерятся порталом в .modal-overlay (см. main-flow E2E-04)
-  await page.locator('.modal-overlay').getByRole('button', { name: 'Создать', exact: true }).click();
+  await page.getByLabel('Начало').fill('2026-07-01');
+  await page.getByLabel('Конец').fill('2026-07-03');
+  await page.getByLabel('Человек').fill('2');
+  // Submit модалки называется «Создать поход» — скоупим на оверлей, чтобы не поймать
+  // одноимённые кнопки под ним; модалки рендерятся порталом в .modal-overlay (см. main-flow E2E-04)
+  await page.locator('.modal-overlay').getByRole('button', { name: 'Создать поход' }).click();
   // redesign п.9: после создания приложение сразу открывает поход на этапе ① (не список)
   await expect(page).toHaveURL(/\/trips\/trip-[A-Za-z0-9-]+\?stage=menu/, { timeout: 15_000 });
 });

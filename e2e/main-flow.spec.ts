@@ -17,6 +17,12 @@ async function login(page: Page, creds = ADMIN) {
   await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 15_000 });
 }
 
+/** Кнопка создания похода в шапке списка: desktop «Новый поход», mobile «＋» с aria-label. */
+const createTripBtn = (page: Page) => page.getByRole('button', { name: /Новый поход/ });
+/** Submit десктопной модалки создания (TripForm): «Создать поход» внутри .modal-overlay. */
+const submitTripBtn = (page: Page) =>
+  page.locator('.modal-overlay').getByRole('button', { name: 'Создать поход' });
+
 test.beforeEach(async ({ page }) => {
   // Детерминированный старт: НЕ трогаем localStorage — очистка снесла бы
   // accessToken/mockData, залогиненные тесты отбрасывались бы на /login.
@@ -50,58 +56,53 @@ test('E2E-03 продукт + предупреждение о дубле', async
   await expect(page.getByText(/Есть «Гречка» в другой единице/)).toBeVisible({ timeout: 8_000 });
 });
 
-test('E2E-04 создание похода со спаренными датами (CR-3)', async ({ page }) => {
+test('E2E-04 создание похода: дата окончания не раньше начала (CR-3)', async ({ page }) => {
   await login(page);
   await page.goto('/trips');
-  await page.getByRole('button', { name: /Создать поход/ }).click();
+  await createTripBtn(page).click();
   await page.getByLabel(/Название/).fill('Поход на Алтай');
-  const start = page.locator('#start-date');
-  const end = page.locator('#end-date');
+  const start = page.getByLabel('Начало');
+  const end = page.getByLabel('Конец');
   await start.fill('2026-07-01');
-  // спаривание пикеров: min у end подтягивается за start (DateRange)
-  await expect(end).toHaveAttribute('min', '2026-07-01');
+  await expect(start).toHaveValue('01.07.2026');
+  await page.getByLabel('Человек').fill('4');
+  // k1725: спаривание пикеров (min/disabled end) ушло вместе с DateRange; инвариант
+  // «конец не раньше начала» теперь проверяется валидацией формы при submit.
+  await end.fill('2026-06-30');
+  await submitTripBtn(page).click();
+  await expect(page.getByText('Дата окончания не может быть раньше даты начала')).toBeVisible();
+  await expect(page.locator('.modal-overlay')).toBeVisible(); // поход не создан
   await end.fill('2026-07-05');
-  await page.getByLabel('Количество человек').fill('4');
-  // в модалке и под ней есть похожие кнопки («Создать первый поход») — скопимся
-  // на оверлее модалки, чтобы не словить strict-mode. CI-3: прежний скоуп .fixed
-  // уехал вместе с дизайн-паком — модалки теперь рендерятся порталом в .modal-overlay.
-  await page.locator('.modal-overlay').getByRole('button', { name: 'Создать', exact: true }).click();
+  await submitTripBtn(page).click();
   await expect(page.getByText('Поход на Алтай').first()).toBeVisible({ timeout: 15_000 });
 });
 
-// UX-осмотр 31.10 (п.3, KB-32) + bugs-app-ui п.3: брендовый DatePicker
-// (react-datepicker, попапер .dark-calendar) — поле text: принимает ДД.ММ.ГГГГ
-// и ISO (вставка из буфера / e2e fill), отображает ДД.ММ.ГГГГ, форма хранит ISO;
-// заблокированное поле окончания объясняет причину.
-test('E2E-04b даты с клавиатуры: ISO, подсказка на disabled endDate', async ({ page }) => {
+// UX-осмотр 31.10 (п.3, KB-32): поле даты текстовое — принимает ДД.ММ.ГГГГ
+// и ISO (вставка из буфера / e2e fill), отображает ДД.ММ.ГГГГ, форма хранит ISO.
+// k1725: disabled end и подсказка «Сначала укажите дату начала» ушли с DateRange;
+// эквивалент в новой форме — сообщения валидации при submit.
+test('E2E-04b даты с клавиатуры: ISO → ДД.ММ.ГГГГ, пустые даты объясняются валидацией', async ({ page }) => {
   await login(page);
   await page.goto('/trips');
-  await page.getByRole('button', { name: /Создать поход/ }).click();
+  await createTripBtn(page).click();
   await page.getByLabel(/Название/).fill('Поход с клавиатуры');
-  const start = page.locator('#start-date');
-  const end = page.locator('#end-date');
-  const hint = page.getByTestId('end-date-hint');
+  const start = page.getByLabel('Начало');
+  const end = page.getByLabel('Конец');
 
-  // 1) endDate заблокирован, причина видна
-  await expect(end).toBeDisabled();
-  await expect(hint).toHaveText('Сначала укажите дату начала');
-  await expect(hint).toBeVisible();
+  // 1) пустые даты: submit объясняет, чего не хватает (прежняя подсказка у disabled end)
+  await submitTripBtn(page).click();
+  await expect(page.getByText('Укажите дату начала')).toBeVisible();
+  await expect(page.getByText('Укажите дату окончания')).toBeVisible();
 
   // 2) ввод с клавиатуры/fill: ISO принимается, отображается ДД.ММ.ГГГГ (KB-32)
   await start.fill('2026-07-01');
   await expect(start).toHaveValue('01.07.2026');
-  // значение формы: min у endDate подтянулся (контракт CR-3)
-  await expect(end).toHaveAttribute('min', '2026-07-01');
-  await expect(end).toBeEnabled();
-  await expect(hint).toBeHidden();
-
-  // 3) endDate: заполняем после разблокировки
   await end.fill('2026-07-05');
   await expect(end).toHaveValue('05.07.2026');
 
-  // 5) форма уходит на сервер: поход создан
-  await page.getByLabel('Количество человек').fill('3');
-  await page.locator('.modal-overlay').getByRole('button', { name: 'Создать', exact: true }).click();
+  // 3) форма уходит на сервер: поход создан
+  await page.getByLabel('Человек').fill('3');
+  await submitTripBtn(page).click();
   await expect(page.getByText('Поход с клавиатуры').first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -112,24 +113,22 @@ test('E2E-05 сводка поездки: закупки/стоимость/ка
   await login(page, USER);
   // детерминированный вход: создаём свой поход через UI и идём в него по testid
   await page.goto('/trips');
-  await page.getByRole('button', { name: /Создать поход/ }).click();
+  await createTripBtn(page).click();
   await page.getByLabel(/Название/).fill('Тестовый маршрут');
-  await page.locator('#start-date').fill('2026-08-01');
-  await page.locator('#end-date').fill('2026-08-03');
-  await page.locator('.modal-overlay').getByRole('button', { name: 'Создать', exact: true }).click();
+  await page.getByLabel('Начало').fill('2026-08-01');
+  await page.getByLabel('Конец').fill('2026-08-03');
+  await submitTripBtn(page).click();
   await expect(page.getByText('Тестовый маршрут').first()).toBeVisible({ timeout: 15_000 });
   // redesign п.9: после создания приложение сразу открывает поход — карточки в списке
   // на этом шаге нет, поэтому ждём URL похода, а не кликаем по карточке.
   await expect(page).toHaveURL(/\/trips\/trip-/, { timeout: 15_000 });
-  // этап ② «Проверка»: закупка «На поход» с позициями; переключатель проекций
-  // присутствует (навигация этапов на десктопе — через ?stage=, .stage-bar только на мобильном).
+  // этап ② «Состав»: панель закупки. k1725: заголовок «Закупка: исключить лишнее»
+  // и переключатель «На поход / По дням» ушли с новой вёрсткой (этап ② теперь один вид).
   await page.goto('/trips/trip1?stage=shopping');
-  await expect(page.getByText('Закупка: исключить лишнее', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/позиций: \d+/).first()).toBeVisible();
-  await expect(page.getByText('На поход', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('По дням', { exact: true }).first()).toBeVisible();
-  // NB: «На человека» остался как KPI в шапке похода — это не переключатель вида,
-  // поэтому проверяем только наличие двух проекций закупки.
+  await expect(page.getByTestId('trip-sostav')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Состав закупки')).toBeVisible();
+  await expect(page.getByText(/Отметьте, что уже есть дома/)).toBeVisible();
+  // NB: «На человека» остался как KPI в шапке похода — это не переключатель вида.
 });
 
 test('E2E-06 фолбэк: принудительный real без бэкенда → не падаем', async ({ page }) => {

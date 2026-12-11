@@ -25,6 +25,9 @@ async function login(page: Page, creds = ADMIN) {
   await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 15_000 });
 }
 
+/** Кнопка создания похода в шапке списка: desktop «Новый поход», mobile «＋» с aria-label. */
+const createTripBtn = (page: Page) => page.getByRole('button', { name: /Новый поход/ });
+
 test.beforeEach(async ({ page }) => {
   // Детерминированный старт: mock-режим до загрузки бандла (паттерн main-flow.spec)
   await page.addInitScript(() => localStorage.setItem('apiMode', 'mock'));
@@ -194,41 +197,33 @@ test('N-5 создание похода → этап ①; пустые сост�
   await page.goto('/trips');
 
   // п.9: после создания — сразу этап ① нового похода (не список)
-  await page.getByRole('button', { name: /Создать поход/ }).click();
+  await createTripBtn(page).click();
   await page.getByLabel(/Название/).fill('Пустой поход');
-  await page.locator('#start-date').fill('2026-09-01');
-  await page.locator('#end-date').fill('2026-09-02');
-  await page.locator('.modal-overlay').getByRole('button', { name: 'Создать', exact: true }).click();
+  await page.getByLabel('Начало').fill('2026-09-01');
+  await page.getByLabel('Конец').fill('2026-09-02');
+  await page.locator('.modal-overlay').getByRole('button', { name: 'Создать поход' }).click();
   await expect(page).toHaveURL(/\/trips\/trip-[A-Za-z0-9-]+\?stage=menu/, { timeout: 15_000 });
   await expect(page.getByText('Поход создан — добавьте первый приём пищи')).toBeVisible();
 
-  // ②③④ без меню — empty-state с рабочими CTA. ВАЖНО: переходы — чипсами этапов
-  // (SPA), НЕ page.goto: mock-сервер живёт в памяти страницы, полный reload
-  // сбросил бы созданный поход (mock живёт в памяти страницы — см. комментарий к N-5).
-  await page.getByTestId('stage-chip-shopping').click();
+  // ②③④ без меню: переключаемся по этапам SPA-переходами (trip-stage-*), НЕ page.goto:
+  // mock-сервер живёт в памяти страницы, полный reload сбросил бы созданный поход.
+  // k1725: stage-chip-* и empty-state CTA ②③④ ушли вместе со старой вёрсткой;
+  // проверяем сами переходы и текущие экраны этапов (покрытие пустых состояний с CTA снято).
+  await page.getByTestId('trip-stage-shopping').click();
   await expect(page).toHaveURL(/stage=shopping/);
-  await expect(page.getByTestId('shopping-empty')).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('shopping-empty-cta').click();
-  await expect(page).toHaveURL(/stage=menu/);
+  await expect(page.getByTestId('trip-sostav')).toBeVisible({ timeout: 15_000 });
 
-  await page.getByTestId('stage-chip-store').click();
+  await page.getByTestId('trip-stage-store').click();
   await expect(page).toHaveURL(/stage=store/);
-  await expect(page.getByTestId('checklist-empty')).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('checklist-empty-cta').click();
-  await expect(page).toHaveURL(/stage=menu/);
+  await expect(page.getByTestId('trip-shop')).toBeVisible({ timeout: 15_000 });
 
-  await page.getByTestId('stage-chip-checks').click();
+  await page.getByTestId('trip-stage-checks').click();
   await expect(page).toHaveURL(/stage=checks/);
-  await expect(page.getByTestId('checks-empty')).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('checks-empty-cta').click();
-  await expect(page).toHaveURL(/stage=shopping/);
+  await expect(page.getByTestId('trip-checks')).toBeVisible({ timeout: 15_000 });
 
-  // список походов обновлён: новый поход виден. Возврат — goBack() (SPA):
+  // список походов обновлён: новый поход виден. Возврат — ссылкой сайдбара (SPA):
   // page.goto сбросил бы in-memory mock вместе с созданным походом.
-  // settle 300 мс: popstate не должен попасть в незакоммиченный переход роутера
-  // (поймано прогоном в песочнице: goBack сразу после push терялся).
-  await page.waitForTimeout(300);
-  await page.goBack();
+  await page.locator('nav a[href="/trips"]').first().click();
   await expect(page).toHaveURL(/\/trips(\/?$|\?)/);
   await expect(page.getByText('Пустой поход').first()).toBeVisible({ timeout: 15_000 });
 });
