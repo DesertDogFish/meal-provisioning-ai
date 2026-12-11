@@ -43,7 +43,7 @@ if (board) {
     add('доска', `карточек без файла задачи: ${orphans.length} (${orphans.slice(0, 3).map((c) => c.id).join(', ')})`, 'удалить или создать tasks/<файл>.md и прописать в note');
   }
   const covered = new Set(board.cards.map(refOf).filter(Boolean));
-  const docs = new Set(['BOARD-STATE.md', 'agent-test-trip.md', 'improvement-cycle.md', 'metrics-log.md', 'retro-log.md']);
+  const docs = new Set(['BOARD-STATE.md', 'agent-test-trip.md', 'improvement-cycle.md', 'metrics-log.md', 'retro-log.md', 'agent-feedback.md']);
   const missing = [...taskFiles].filter((f) => !covered.has(f) && !docs.has(f));
   if (missing.length) {
     add('доска', `файлов задач без карточки: ${missing.length} (${missing.slice(0, 3).join(', ')})`, 'node scripts/rebuild-board.mjs (или добавить карточку вручную)');
@@ -116,8 +116,10 @@ if (fs.existsSync(rawFile)) {
     const active = [...started.entries()].filter(([a]) => !stale.some(([x]) => x === a));
     for (const [agent, st] of active) {
       const card = board.cards.find((x) => x.id === st.card);
-      if (card && card.columnId !== 'c2') {
-        add('доска', `агент ${agent} работает, а карточка ${card.id} не в In Progress (сейчас ${card.columnId})`, `перевести ${card.id} в c2 или закрыть запуск`);
+      // Ревьюер работает по карточкам из Review, поэтому c3 для него - нормальное место.
+      const allowed = st.role === 'reviewer' ? ['c2', 'c3'] : ['c2'];
+      if (card && !allowed.includes(card.columnId)) {
+        add('доска', `агент ${agent} работает, а карточка ${card.id} не в ${allowed.join('/')} (сейчас ${card.columnId})`, `перевести ${card.id} в ${allowed[0]} или закрыть запуск`);
       }
     }
     // метрика без модели и брифа бесполезна: нечем сравнить модели и тексты постановки
@@ -132,14 +134,20 @@ if (fs.existsSync(rawFile)) {
     // простой: работа в очереди есть, а воркеры не запущены - оркестратор не выдал работу.
     // Допустимо только с обоснованием в последнем ретро: работа помешала бы или подходящей нет.
     const todoCount = board.cards.filter((c) => c.columnId === 'c1').length;
+    const reviewCount = board.cards.filter((c) => c.columnId === 'c3').length;
+    const activeCoders = active.filter(([, r]) => (r.role || 'coder') === 'coder').length;
+    const activeReviewers = active.filter(([, r]) => r.role === 'reviewer').length;
     let justified = false;
     if (fs.existsSync('tasks/retro-log.md')) {
       const retroText = fs.readFileSync('tasks/retro-log.md', 'utf8');
       const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
       justified = /простой обоснован/i.test(lastEntry);
     }
-    if (todoCount > 0 && active.length < 2 && !justified) {
-      add('простой', `в Todo ${todoCount} карточек, а запущено агентов ${active.length} (< 2)`, 'выдай работу (agent-timer start с моделью и брифом, spawn-guard, subagent) или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
+    if (todoCount > 0 && activeCoders < 2 && !justified) {
+      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< 2)`, 'выдай работу (agent-timer start с моделью и брифом, spawn-guard, subagent) или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
+    }
+    if (reviewCount > 0 && activeReviewers < 1 && !justified) {
+      add('простой', `в Review ${reviewCount} карточек, а ревьюер не запущен`, 'назначь ревьюеру проверку карточек из Review или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
     }
     // карточка в работе должна иметь открытый замер, иначе её метрики не попадут в журнал
     const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);
@@ -273,6 +281,26 @@ try {
     ok.push('дерево: последний коммит кода с номером карточки');
   }
 } catch { /* нет git */ }
+
+// 7е) реестр фидбека агентов: сводный, отсортирован по частоте, без забытых повторов
+if (fs.existsSync('tasks/agent-feedback.md')) {
+  const rows = fs.readFileSync('tasks/agent-feedback.md', 'utf8').split('\n')
+    .map((l) => l.match(/^\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|$/))
+    .filter(Boolean)
+    .map((m) => ({ n: Number(m[1]), text: m[2], count: Number(m[3]), status: m[5].trim() }));
+  const counts = rows.map((r) => r.count);
+  if (counts.some((v, i) => i > 0 && v > counts[i - 1])) {
+    add('фидбек', 'реестр советов не отсортирован по частоте', 'node scripts/feedback.mjs list (перезапишет с сортировкой)');
+  }
+  const noStatus = rows.filter((r) => !/^(открыт|применён|отклонён)/.test(r.status));
+  if (noStatus.length) add('фидбек', `записи без статуса: ${noStatus.map((r) => '#' + r.n).join(', ')}`, 'feedback.mjs close --id <n> --status "применён|отклонён"');
+  const repeated = rows.filter((r) => r.count >= 2 && /^открыт/.test(r.status));
+  if (repeated.length) {
+    add('фидбек', `повторяющиеся советы не применены: ${repeated.map((r) => `#${r.n} (${r.count}x) ${r.text.slice(0, 60)}`).join('; ')}`, 'примени в брифе или отметь: feedback.mjs close --id <n> --status "применён|отклонён"');
+  } else if (rows.length) {
+    ok.push(`фидбек: ${rows.length} советов, повторяющиеся разобраны`);
+  }
+}
 
 // ---------------------------------------------------------------- вывод
 if (!problems.length) {
