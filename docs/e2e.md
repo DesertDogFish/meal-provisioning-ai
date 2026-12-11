@@ -81,6 +81,25 @@ E2E_BASE_URL=http://localhost:5173 npx playwright test e2e/offline-real.spec.ts 
 
 `1 passed` (3.9 s); `--repeat-each=3` — `3 passed` (11.2 s); `tsc -p tsconfig.e2e.json` — чисто.
 
+## Офлайн-правка экранов похода: `trip-edits-offline.spec.ts` (k1716)
+
+Гоняется на обычном dev-сервере (`npm run dev`, mock-режим), без бэкенда и без service worker:
+
+```bash
+npx playwright test e2e/trip-edits-offline.spec.ts --repeat-each=3
+```
+
+Сценарий: экран похода прогрет онлайн → `context.setOffline(true)` + событие `offline` →
+правки через UI (② количество, ② исключение, ④ сумма чека целиком, ④ чек по позиции) →
+прямое чтение `ProvisionDB.syncQueue` и localStorage-стейджа → `setOffline(false)` + событие
+`online` → очередь пуста, mock-API получил по одной мутации на правку, повторный `forceSync`
+ничего не шлёт, после reload значения приходят от «сервера».
+
+Проверяет: клиентскую развилку «нет сети», постановку и досылку общей очереди, контракт mock-API,
+отсутствие повтора. НЕ проверяет: реальный обрыв сети/транспорт, service worker и офлайн-reload
+(это `offline-real.spec.ts` на prod-стенде), серверную идемпотентность настоящего бэкенда, 409 и
+правки с двух устройств.
+
 ## Стоп-сигналы
 
 - «POST /auth/login вернул 403» → пересобрали без `VITE_ENABLE_MOCK=true` или не пересобрали.

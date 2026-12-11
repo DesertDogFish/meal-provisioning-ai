@@ -209,3 +209,4 @@
 {"kind":"finish","ts":"2026-12-11T08:50:36.656Z","card":"k1680","role":"coder","agent":"coder-money2","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
 {"kind":"start","ts":"2026-12-11T08:51:06.630Z","card":"k1648","role":"coder","agent":"coder-bought-window2","note":"вердикт по окну потери отметки"}
 {"kind":"finish","ts":"2026-12-11T09:34:21.999Z","card":"k1648","role":"coder","agent":"coder-bought-window2","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
+{"kind":"start","ts":"2026-12-11T09:36:15.908Z","card":"k1716","role":"coder","agent":"coder-e2e-offline","note":"e2e офлайн-спека"}
