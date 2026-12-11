@@ -1,0 +1,123 @@
+// Тесты scripts/metric.mjs и scripts/agent-timer.mjs: журналы метрик и замеры агентов.
+// Это append-only история, по которой считаются все выводы о процессе. Ошибка здесь тихо
+// портит статистику (например, «~» и «нет» не должны становиться нулями).
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const ROOT = process.cwd();
+let dir = null;
+
+function makeProject() {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'metrics-'));
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+  for (const f of ['metric.mjs', 'agent-timer.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  return dir;
+}
+
+function run(script, args) {
+  let out = '';
+  let code = 0;
+  try {
+    out = execFileSync('node', [`scripts/${script}`, ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+  } catch (e) {
+    code = e.status ?? 1;
+    out = `${e.stdout || ''}${e.stderr || ''}`;
+  }
+  return { code, out };
+}
+
+const metricsText = () => fs.readFileSync(path.join(dir, 'tasks', 'metrics-log.md'), 'utf8');
+const rawLines = () =>
+  fs.readFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+
+describe('metric.mjs', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('дописывает одну строку с карточкой и числами', () => {
+    makeProject();
+    const r = run('metric.mjs', ['--card', 'k1', '--t-code', '12', '--t-review', '8', '--files', '6', '--tree', '20', '--outcome', 'PASS']);
+    expect(r.code).toBe(0);
+    const t = metricsText();
+    expect(t).toMatch(/k1/);
+    expect(t).toMatch(/12/);
+    expect(t).toMatch(/PASS/);
+  });
+
+  it('append-only: две записи не затирают друг друга', () => {
+    makeProject();
+    run('metric.mjs', ['--card', 'k1', '--t-code', '10', '--outcome', 'PASS']);
+    run('metric.mjs', ['--card', 'k2', '--t-code', '20', '--outcome', 'PASS']);
+    const t = metricsText();
+    expect((t.match(/k1/g) || []).length).toBeGreaterThan(0);
+    expect((t.match(/k2/g) || []).length).toBeGreaterThan(0);
+  });
+});
+
+describe('agent-timer.mjs', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('start пишет запись с моделью и брифом', () => {
+    makeProject();
+    const r = run('agent-timer.mjs', ['start', '--card', 'k1', '--agent', 'coder-x', '--model', 'm/x', '--brief', 'b.md', '--estimate', '20']);
+    expect(r.code).toBe(0);
+    const start = rawLines().find((l) => l.kind === 'start' && l.agent === 'coder-x');
+    expect(start).toBeTruthy();
+    expect(start.model).toBe('m/x');
+    expect(start.brief).toBe('b.md');
+    expect(start.estimate_min).toBe(20);
+  });
+
+  it('stage добавляет этап с секундами', () => {
+    makeProject();
+    run('agent-timer.mjs', ['start', '--card', 'k1', '--agent', 'coder-x', '--model', 'm', '--brief', 'b.md', '--estimate', '20']);
+    run('agent-timer.mjs', ['stage', '--agent', 'coder-x', '--name', 'implement', '--sec', '120']);
+    const stage = rawLines().find((l) => l.kind === 'stage');
+    expect(stage).toBeTruthy();
+    expect(stage.name).toBe('implement');
+    expect(stage.sec).toBe(120);
+  });
+
+  it('finish закрывает замер (start больше не открыт)', () => {
+    makeProject();
+    run('agent-timer.mjs', ['start', '--card', 'k1', '--agent', 'coder-x', '--model', 'm', '--brief', 'b.md', '--estimate', '20']);
+    run('agent-timer.mjs', ['finish', '--agent', 'coder-x', '--outcome', 'PASS']);
+    const kinds = rawLines().map((l) => l.kind);
+    expect(kinds).toContain('finish');
+  });
+
+  it('diagnose не падает при отсутствии активных замеров', () => {
+    makeProject();
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), '', 'utf8');
+    const r = run('agent-timer.mjs', ['diagnose']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/активных замеров нет|нечего/);
+  });
+
+  it('diagnose показывает простой по состаренному старту', () => {
+    makeProject();
+    const old = new Date(Date.now() - 40 * 60_000).toISOString();
+    fs.writeFileSync(
+      path.join(dir, 'tasks', 'metrics-raw.jsonl'),
+      JSON.stringify({ kind: 'start', ts: old, card: 'k1', role: 'coder', agent: 'coder-x', model: 'm', brief: 'b.md', estimate_min: 20 }) + '\n',
+      'utf8',
+    );
+    const r = run('agent-timer.mjs', ['diagnose', '--agent', 'coder-x']);
+    expect(r.out).toMatch(/без движения 40 мин|превышен порог/);
+  });
+});

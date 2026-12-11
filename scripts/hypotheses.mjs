@@ -22,8 +22,17 @@ const arg = (n, d) => {
 const has = (f) => argv.includes('--' + f);
 const STALE = Number(arg('stale', '3'));
 
-const cycle = fs.readFileSync(CYCLE, 'utf8');
-const retro = fs.readFileSync(RETRO, 'utf8');
+// Отсутствующий файл — не повод падать: прибор должны вызывать и на полупустом дереве
+// (guard, бриф, тесты). Нет реестра — открытых гипотез нет; нет ретро — итерация 0.
+const readOr = (p) => {
+  try {
+    return fs.readFileSync(p, 'utf8');
+  } catch {
+    return '';
+  }
+};
+const cycle = readOr(CYCLE);
+const retro = readOr(RETRO);
 
 const lastIter = Math.max(...[...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1])), 0);
 

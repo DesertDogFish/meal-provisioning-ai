@@ -24,7 +24,10 @@ import net from 'node:net';
 import path from 'node:path';
 
 const ROOT = process.cwd();
-const API = 'http://localhost:8080/api/v1';
+// Порт настраиваемый: тесты и второй стенд не должны цепляться к живому :8080,
+// иначе doctor в изоляции сразу говорит «бэкенд работает» и ничего не проверяет.
+const PORT = Number(process.env.BACKEND_PORT || 8080);
+const API = `http://localhost:${PORT}/api/v1`;
 const LOG = path.join(ROOT, 'tmp', 'backend.log');
 const cmd = process.argv[2] || 'status';
 
@@ -42,7 +45,7 @@ async function apiAlive() {
 function portPid() {
   try {
     const out = execSync('netstat -ano -p tcp', { encoding: 'utf8' });
-    const line = out.split(/\r?\n/).find((l) => /:8080\s/.test(l) && /LISTENING/.test(l));
+    const line = out.split(/\r?\n/).find((l) => new RegExp(`:${PORT} +`).test(l) && /LISTENING/.test(l));
     return line ? Number(line.trim().split(/\s+/).pop()) : null;
   } catch {
     return null;
@@ -53,7 +56,7 @@ async function status(quiet = false) {
   const pid = portPid();
   const alive = await apiAlive();
   if (!quiet) {
-    console.log(`порт 8080: ${pid ? `pid ${pid}` : 'не слушает'} | API: ${alive ? 'отвечает' : 'не отвечает'}`);
+    console.log(`порт ${PORT}: ${pid ? `pid ${pid}` : 'не слушает'} | API: ${alive ? 'отвечает' : 'не отвечает'}`);
   }
   return { pid, alive };
 }
@@ -209,7 +212,7 @@ async function ensure() {
     return 0;
   }
   if (pid && !(await apiAlive())) {
-    console.log(`порт 8080 занят pid ${pid}, но API не отвечает — пробую поднять заново`);
+    console.log(`порт ${PORT} занят pid ${pid}, но API не отвечает — пробую поднять заново`);
   }
   await up();
   if (await apiAlive()) {

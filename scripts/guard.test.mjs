@@ -1,0 +1,180 @@
+// Тесты scripts/guard.mjs — правил, которые не зависят от git и работают по файлам.
+// Guard — главный гейт проекта (35 правил): ложное срабатывание блокирует коммиты и запуски,
+// пропуск — прячет настоящий дефект. Тестируем по группам на мини-проекте в temp.
+//
+// Группы здесь: доска (схема, сироты, метки, WIP, completedAt), задачи (Status: DONE),
+// фидбек (сортировка, статусы). Git-правила (журналы, дерево, коммит) — в отдельном файле.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const ROOT = process.cwd();
+let dir = null;
+
+const CARD = (id, columnId, note = 'Задача: tasks/t.md', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], ...extra });
+
+function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6, completedColumnId = 'c4', taskFiles = {}, feedback = null, cycle = null, retro = null } = {}) {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+  for (const f of ['guard.mjs', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs']) {
+    const src = path.join(ROOT, 'scripts', f);
+    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, 'scripts', f));
+  }
+  fs.writeFileSync(
+    path.join(dir, '.dsh-kanban.json'),
+    JSON.stringify({ schemaVersion, completedColumnId, columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels, cards }),
+    'utf8',
+  );
+  for (const [name, body] of Object.entries(taskFiles)) fs.writeFileSync(path.join(dir, 'tasks', name), body, 'utf8');
+  if (feedback !== null) fs.writeFileSync(path.join(dir, 'tasks', 'agent-feedback.md'), feedback, 'utf8');
+  if (cycle !== null) fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
+  if (retro !== null) fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
+  // честная пустая база, чтобы git-правила не падали
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка |\n|---|---|\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), '', 'utf8');
+  fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), 'Ревизия инжекта после итерации: 0\n', 'utf8');
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
+  execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "k1: base"'], { cwd: dir, encoding: 'utf8' });
+  const later = new Date(Date.now() + 60_000);
+  for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {
+    try {
+      fs.utimesSync(path.join(dir, f), later, later);
+    } catch {
+      /* нет файла */
+    }
+  }
+  return dir;
+}
+
+function guard(args = []) {
+  let out = '';
+  let code = 0;
+  try {
+    out = execFileSync('node', ['scripts/guard.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+  } catch (e) {
+    code = e.status ?? 1;
+    out = `${e.stdout || ''}${e.stderr || ''}`;
+  }
+  return { code, out };
+}
+
+/** Есть ли косяк, начатая с указанной метки правила. */
+const has = (out, tag) => new RegExp(`\\[${tag}\\]`).test(out);
+
+describe('guard.mjs: доска и WIP', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('карточка без файла задачи → косяк доски', () => {
+    makeProject({ cards: [CARD('k1', 'c1', 'без ссылки на задачу')], taskFiles: {} });
+    const r = guard();
+    expect(r.out).toMatch(/карточек без файла задачи/);
+  });
+
+  it('файл задачи без карточки → косяк доски', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n', 'orphan.md': 'Status: READY\n' } });
+    const r = guard();
+    expect(r.out).toMatch(/файлов задач без карточки/);
+  });
+
+  it('больше двух In Progress → косяк WIP', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2'), CARD('k2', 'c2', 'Задача: tasks/u.md'), CARD('k3', 'c2', 'Задача: tasks/v.md')],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n', 'u.md': 'Status: IN_PROGRESS\n', 'v.md': 'Status: IN_PROGRESS\n' },
+    });
+    const r = guard();
+    expect(has(r.out, 'WIP')).toBe(true);
+  });
+
+  it('completedAt у карточки не в Done → косяк', () => {
+    makeProject({
+      cards: [CARD('k1', 'c1', 'Задача: tasks/t.md', { completedAt: '2026-12-12T00:00:00Z' })],
+      taskFiles: { 't.md': 'Status: READY\n' },
+    });
+    const r = guard();
+    expect(r.out).toMatch(/completedAt у карточек не в Done/);
+  });
+
+  it('метка, которой нет в labels → косяк (панель покажет «доска испорчена»)', () => {
+    makeProject({
+      cards: [CARD('k1', 'c1', 'Задача: tasks/t.md', { label: 'ghost' })],
+      labels: [{ name: 'bug' }],
+      taskFiles: { 't.md': 'Status: READY\n' },
+    });
+    const r = guard();
+    expect(r.out).toMatch(/несуществующие метки/);
+  });
+
+  it('schemaVersion не 6 → косяк', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], schemaVersion: 5, taskFiles: { 't.md': 'Status: READY\n' } });
+    const r = guard();
+    expect(r.out).toMatch(/schemaVersion не 6/);
+  });
+
+  it('--strict даёт exit 1 при косяках и 0 без них', () => {
+    // Чистое состояние: карточка в Todo → правило простоя требует обоснования в последнем ретро.
+    // Формат обоснования (решение владельца): «простой обоснован до <ISO-время>` — с TTL, чтобы
+    // старое обоснование само перестало действовать.
+    const until = new Date(Date.now() + 30 * 60_000).toISOString();
+    const retroOk = `## Итерация 1 · k1\nпростой обоснован до ${until}: тестовая проверка гейта\n`;
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, retro: retroOk });
+    const clean = guard(['--strict']);
+    expect(clean.out, `косяки:\n${clean.out}`).not.toMatch(/✗/);
+    expect(clean.code).toBe(0);
+
+    // теперь ломаем схему → exit 1
+    fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 5, completedColumnId: 'c4', columns: [], labels: [], cards: [CARD('k9', 'c1')] }), 'utf8');
+    expect(guard(['--strict']).code).toBe(1);
+  });
+});
+
+describe('guard.mjs: задачи и фидбек', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('tasks/*.md со Status: DONE не перенесён → косяк', () => {
+    makeProject({ cards: [CARD('k1', 'c1', 'Задача: tasks/done.md')], taskFiles: { 'done.md': 'Status: DONE\n' } });
+    const r = guard();
+    expect(r.out).toMatch(/со статусом DONE не перенесён/);
+  });
+
+  it('фидбек: запись без статуса → косяк', () => {
+    const fb = ['| n | совет | совпадений | источники | статус |', '|---|---|---:|---|---|', '| 1 | совет | 1 | a (k1) | непонятно |'].join('\n');
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, feedback: fb });
+    const r = guard();
+    expect(r.out).toMatch(/записи без статуса/);
+  });
+
+  it('фидбек: повторяющийся совет без применения → косяк', () => {
+    const fb = ['| n | совет | совпадений | источники | статус |', '|---|---|---:|---|---|', '| 1 | совет | 3 | a (k1) | открыт |'].join('\n');
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, feedback: fb });
+    const r = guard();
+    expect(r.out).toMatch(/повторяющиеся советы не применены/);
+  });
+
+  it('фидбек: не отсортирован по частоте → косяк', () => {
+    const fb = [
+      '| n | совет | совпадений | источники | статус |',
+      '|---|---|---:|---|---|',
+      '| 1 | первый | 1 | a (k1) | открыт |',
+      '| 2 | второй | 5 | b (k1) | открыт |',
+    ].join('\n');
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, feedback: fb });
+    const r = guard();
+    expect(r.out).toMatch(/не отсортирован по частоте/);
+  });
+});
