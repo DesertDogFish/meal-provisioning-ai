@@ -225,3 +225,10 @@
 {"kind":"stage","ts":"2026-12-11T16:10:54.561Z","agent":"coder-recipe-cat","name":"implement","sec":1020,"note":""}
 {"kind":"stage","ts":"2026-12-11T16:10:54.770Z","agent":"coder-recipe-cat","name":"gates","sec":900,"note":""}
 {"kind":"stage","ts":"2026-12-11T16:10:54.971Z","agent":"coder-recipe-cat","name":"report","sec":120,"note":""}
+{"kind":"start","ts":"2026-12-11T16:38:04.802Z","card":"k1691","role":"coder","agent":"coder-recipe-batch","model":"cheapest-pin/deepseek/deepseek-v4.1-flash-1017","brief":"tmp/brief-coder-recipe-batch.md","brief_lines":43,"brief_bytes":6099,"note":"срез 2: batch endpoint; старт записан оркестратором постфактум"}
+{"kind":"stage","ts":"2026-12-11T16:41:11.893Z","agent":"coder-recipe-batch","name":"study","sec":240,"note":"бриф+ADR+правила"}
+{"kind":"stage","ts":"2026-12-11T16:41:11.931Z","agent":"coder-recipe-batch","name":"implement","sec":420,"note":"DTO+service+controller+ADR19"}
+{"kind":"stage","ts":"2026-12-11T16:41:11.967Z","agent":"coder-recipe-batch","name":"tests","sec":480,"note":"TripServiceBatchTest 3 итерации"}
+{"kind":"stage","ts":"2026-12-11T16:41:12.004Z","agent":"coder-recipe-batch","name":"interactive","sec":600,"note":"живой стенд trip37 + откат полигона"}
+{"kind":"stage","ts":"2026-12-11T16:41:12.042Z","agent":"coder-recipe-batch","name":"gates","sec":300,"note":"Trip* 61 + ArchUnit 12 + full 742"}
+{"kind":"finish","ts":"2026-12-11T16:44:48.354Z","card":"k1691","role":"coder","agent":"coder-recipe-batch","start_lag_min":3.1,"work_min":3.6,"total_min":6.7,"stage_min":{"study":4,"implement":7,"tests":8,"interactive":10,"gates":5},"model":"cheapest-pin/deepseek/deepseek-v4.1-flash-1017","brief":"tmp/brief-coder-recipe-batch.md","outcome":"срез 2: batch endpoint, 12/12 + 61/61 + ArchUnit 12/12, отчёт"}
