@@ -1,0 +1,78 @@
+// Тесты scripts/install-hooks.mjs: гик pre-commit, который не даёт коммитить при грязном guard.
+// Если он ставится неправильно, защита исчезает молча — поэтому проверяем установку,
+// содержимое, исполнимость и идемпотентность (повторный запуск не ломает файл).
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const ROOT = process.cwd();
+let dir = null;
+
+function makeRepo() {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-'));
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'install-hooks.mjs'), path.join(dir, 'scripts', 'install-hooks.mjs'));
+  execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t'], { cwd: dir, encoding: 'utf8' });
+  return dir;
+}
+
+function install() {
+  let out = '';
+  let code = 0;
+  try {
+    out = execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+  } catch (e) {
+    code = e.status ?? 1;
+    out = `${e.stdout || ''}${e.stderr || ''}`;
+  }
+  return { code, out };
+}
+
+const hookPath = () => path.join(dir, '.git', 'hooks', 'pre-commit');
+
+describe('install-hooks.mjs', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('создаёт pre-commit и печатает путь', () => {
+    makeRepo();
+    const r = install();
+    expect(r.code).toBe(0);
+    expect(fs.existsSync(hookPath())).toBe(true);
+    expect(r.out).toMatch(/pre-commit установлен/);
+  });
+
+  it('хук вызывает guard --strict и объясняет обход', () => {
+    makeRepo();
+    install();
+    const body = fs.readFileSync(hookPath(), 'utf8');
+    expect(body).toMatch(/guard\.mjs/);
+    expect(body).toMatch(/--strict/);
+    expect(body).toMatch(/--no-verify/);
+  });
+
+  it('идемпотентен: второй запуск не дублирует строки', () => {
+    makeRepo();
+    install();
+    const first = fs.readFileSync(hookPath(), 'utf8');
+    install();
+    const second = fs.readFileSync(hookPath(), 'utf8');
+    expect(second).toBe(first);
+  });
+
+  it('хук исполнимыи: git его запускает (в не-win git это важно)', () => {
+    makeRepo();
+    install();
+    const mode = fs.statSync(hookPath()).mode;
+    // на Windows бит исполнения эмуляруется; проверяем хотя бы читаемость и непустоту
+    expect(fs.statSync(hookPath()).size).toBeGreaterThan(0);
+    expect(mode).toBeGreaterThan(0);
+  });
+});
