@@ -267,3 +267,8 @@
 {"kind":"stage","ts":"2026-12-11T17:38:28.856Z","agent":"coder-ci-gates","name":"gates","sec":300,"note":""}
 {"kind":"stage","ts":"2026-12-11T17:38:29.083Z","agent":"coder-ci-gates","name":"report","sec":60,"note":""}
 {"kind":"finish","ts":"2026-12-11T17:41:54.332Z","card":"k1668","role":"coder","agent":"coder-ci-gates","start_lag_min":0.5,"work_min":6,"total_min":6.5,"stage_min":{"bootstrap":1,"study":4,"data":7,"implement":10,"tests":2,"gates":5,"report":1},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-ci-gates.md","estimate_min":25,"complexity":3,"delta_min":-18.5,"outcome":"все три гейта зелёные: coverage exit 0, include 0, bundle PASS; 244/1918"}
+{"kind":"start","ts":"2026-12-11T17:45:56.258Z","card":"k1697","role":"coder","agent":"coder-resolution-s1","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-resolution-s1.md","brief_lines":43,"brief_bytes":5968,"estimate_min":8,"note":"срез 1: контракт AUTO_LINKED"}
+{"kind":"estimate","ts":"2026-12-11T17:45:56.469Z","agent":"coder-resolution-s1","min":8,"complexity":2,"note":"контракт + тест, без UI"}
+{"kind":"start","ts":"2026-12-11T17:55:21.474Z","card":"k1707","role":"reviewer","agent":"reviewer-board","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-c3.md","brief_lines":9,"brief_bytes":1213,"estimate_min":15,"note":"ревью карточек из Review: k1707, k1677"}
+{"kind":"estimate","ts":"2026-12-11T17:55:21.663Z","agent":"reviewer-board","min":15,"complexity":3,"note":"две карточки на ревью"}
+{"kind":"finish","ts":"2026-12-11T18:00:17.055Z","card":"k1697","role":"coder","agent":"coder-resolution-s1","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто итерацией"}
