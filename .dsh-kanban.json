@@ -39,6 +39,34 @@
   ],
   "cards": [
     {
+      "id": "k1731",
+      "columnId": "c1",
+      "title": "Возможный UX-регресс: пустые состояния ②③④ без CTA и нет переключателя проекций на ②",
+      "note": "Задача: tasks/e2e-red-leftovers.md\n\nНайдено при обновлении e2e (k1725): старые проверки стояли на переключателе «На поход/По дням», заголовке «Закупка: исключить лишнее», empty-state CTA в ②③④ и `stage-chip-*`. Сейчас их нет. Нужно решить по макету: это намеренная паритетная переделка (тогда обновить тесты и макет) или потерянный элемент (тогда вернуть). Смотреть `provisions/design-lab/trip-web.html` и `trip2.html` по этим блокам.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-11T12:24:29.498Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k1730",
+      "columnId": "c1",
+      "title": "E2E: 12 оставшихся красных (timeout E2E-03/09/10/N-1, api-mode-badge E2E-06/07/08, stage-next-cta N-2/S-4, N-3a/3b/N-6)",
+      "note": "Задача: tasks/e2e-red-leftovers.md\n\nПосле k1725 (a08658e7) 4 файла дают 16 passed / 12 failed. Разделить на «красные по коду» и «красные из-за стенда/данных», каждому дать причину, второе закрыть правилом, первое чинить.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-11T12:24:29.498Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
       "id": "k1729",
       "columnId": "c1",
       "title": "E2E: требуют стенда (real-mode, offline-real, offline-fallback, main-flow E2E-06)",
@@ -96,7 +124,7 @@
     },
     {
       "id": "k1725",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "E2E: нет кнопки «Создать поход» (smoke, main-flow, navigation, api-full)",
       "note": "Задача: tasks/e2e-red-leftovers.md\n\nРаздел 1 файла задачи. Сначала проверить руками: кнопки нет на экране (регрессия UI) или её нет только в тестах.",
       "label": "bug",
@@ -104,9 +132,17 @@
       "dueDate": null,
       "createdAt": "2026-12-11T11:37:39.239Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cm7uvvjkfp",
+          "content": "ЗАКРЫТО (коммит a08658e7): не регрессия UI, а устаревшие тесты. Кнопка есть («Новый поход»), тесты ждали «Создать поход» (b3309ca6). Форма переехала на DateField (e45c936b) — 5 кейсов переведены на «Начало»/«Конец»/«Человек» с сохранением покрытия (submit-валидация вместо min/disabled, подсказки, ISO → ДД.ММ.ГГГГ). 7 кейсов 7 failed → 7 passed; 4 файла 11/17 → 16/12 (smoke 4/1 повторно оркестратором); typecheck 0; eslint 0. Остаток вынесен карточками k1730, k1731.",
+          "source": "agent",
+          "createdAt": "2026-12-11T12:24:29.498Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T12:24:29.498Z"
     },
     {
       "id": "k1724",
