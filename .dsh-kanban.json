@@ -180,9 +180,9 @@
     },
     {
       "id": "k1727",
-      "columnId": "c1",
+      "columnId": "c2",
       "title": "resolution-measure: страница не видна (390), кнопки 32–36 px < 44 (1440)",
-      "note": "Задача: tasks/e2e-red-leftovers.md\n\nКратко: E2E: остаточные красные после k1723\n\n\n\n\nРаздел 3. Второе — ещё и UX-дефект размера цели, не только e2e.",
+      "note": "Задача: tasks/resolution-measure-layout.md\n\nКратко: E2E: остаточные красные после k1723\n\n\n\n\nРаздел 3. Второе — ещё и UX-дефект размера цели, не только e2e.",
       "label": "bug",
       "priority": "medium",
       "dueDate": null,

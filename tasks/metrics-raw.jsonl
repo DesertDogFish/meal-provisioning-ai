@@ -416,3 +416,8 @@
 {"kind":"start","ts":"2026-12-11T22:32:05.441Z","card":"k1727","role":"coder","agent":"coder-resolution-measure","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-resolution-measure.md","brief_lines":61,"brief_bytes":8145,"estimate_min":20,"note":"resolution-measure: вёрстка 390 и тач-цели"}
 {"kind":"estimate","ts":"2026-12-11T22:32:05.618Z","agent":"coder-resolution-measure","min":20,"complexity":2,"note":"вёрстка + кнопки"}
 {"kind":"finish","ts":"2026-12-11T22:33:55.653Z","card":"k1727","role":"coder","agent":"coder-resolution-measure","start_lag_min":0,"work_min":1.8,"total_min":1.8,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-resolution-measure.md","estimate_min":20,"complexity":2,"delta_min":-18.2,"outcome":"упал без отчёта; карточка возвращена в Todo, worktree wt-k1727 оставлен"}
+{"kind":"start","ts":"2026-12-11T22:36:07.077Z","card":"k1727","role":"coder","agent":"coder-resolution-measure-2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-resolution-measure.md","brief_lines":61,"brief_bytes":8145,"estimate_min":20,"note":"k1727: вёрстка 390 и тач-цели (перезапуск)"}
+{"kind":"estimate","ts":"2026-12-11T22:36:07.262Z","agent":"coder-resolution-measure-2","min":20,"complexity":2,"note":"вёрстка + кнопки"}
+{"kind":"stage","ts":"2026-12-11T22:36:49.085Z","agent":"coder-market-rail","name":"study","sec":450,"note":""}
+{"kind":"stage","ts":"2026-12-11T22:36:49.261Z","agent":"coder-market-rail","name":"implement","sec":420,"note":""}
+{"kind":"stage","ts":"2026-12-11T22:36:49.448Z","agent":"coder-market-rail","name":"tests","sec":240,"note":""}
