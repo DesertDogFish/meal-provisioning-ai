@@ -255,3 +255,15 @@
 {"kind":"stage","ts":"2026-12-11T17:27:56.943Z","agent":"coder-recipe-send","name":"tests","sec":120,"note":""}
 {"kind":"stage","ts":"2026-12-11T17:27:57.162Z","agent":"coder-recipe-send","name":"gates","sec":120,"note":""}
 {"kind":"finish","ts":"2026-12-11T17:28:07.389Z","card":"k1691","role":"coder","agent":"coder-recipe-send","start_lag_min":1.8,"work_min":13.4,"total_min":15.2,"stage_min":{"tests":2,"gates":2,"study":15,"implement":85},"model":"cheapest-pin/deepseek/deepseek-v4.1-flash-1017","brief":"tmp/brief-coder-recipe-send.md","estimate_min":35,"complexity":4,"delta_min":-19.8,"outcome":"PASS"}
+{"kind":"start","ts":"2026-12-11T17:34:04.158Z","card":"k1691","role":"coder","agent":"coder-batch-fix","model":"cheapest-pin/deepseek/deepseek-v4.1-flash-1017","brief":"tmp/brief-coder-batch-fix.md","brief_lines":44,"brief_bytes":7264,"estimate_min":20,"note":"хвосты :batch, мок, полигон"}
+{"kind":"estimate","ts":"2026-12-11T17:34:04.358Z","agent":"coder-batch-fix","min":20,"complexity":2,"note":"3 небольших дефекта"}
+{"kind":"start","ts":"2026-12-11T17:35:24.745Z","card":"k1668","role":"coder","agent":"coder-ci-gates","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-ci-gates.md","brief_lines":45,"brief_bytes":6644,"estimate_min":25,"note":"фронт-гейты CI: coverage, include, bundle"}
+{"kind":"estimate","ts":"2026-12-11T17:35:24.965Z","agent":"coder-ci-gates","min":25,"complexity":3,"note":"три гейта плюс тесты"}
+{"kind":"stage","ts":"2026-12-11T17:38:27.736Z","agent":"coder-ci-gates","name":"bootstrap","sec":60,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:38:27.977Z","agent":"coder-ci-gates","name":"study","sec":240,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:38:28.212Z","agent":"coder-ci-gates","name":"data","sec":420,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:38:28.425Z","agent":"coder-ci-gates","name":"implement","sec":600,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:38:28.643Z","agent":"coder-ci-gates","name":"tests","sec":120,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:38:28.856Z","agent":"coder-ci-gates","name":"gates","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-11T17:38:29.083Z","agent":"coder-ci-gates","name":"report","sec":60,"note":""}
+{"kind":"finish","ts":"2026-12-11T17:41:54.332Z","card":"k1668","role":"coder","agent":"coder-ci-gates","start_lag_min":0.5,"work_min":6,"total_min":6.5,"stage_min":{"bootstrap":1,"study":4,"data":7,"implement":10,"tests":2,"gates":5,"report":1},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-ci-gates.md","estimate_min":25,"complexity":3,"delta_min":-18.5,"outcome":"все три гейта зелёные: coverage exit 0, include 0, bundle PASS; 244/1918"}
