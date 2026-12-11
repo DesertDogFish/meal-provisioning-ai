@@ -176,7 +176,12 @@ function pgAuthCheck(host, port, user, password, database) {
             }
           } else if (type === 'E') {
             const text = p.toString('utf8');
+            // PostgreSQL на несуществующую роль отвечает тем же «password authentication failed»,
+            // что и на неверный пароль. Это разные причины с разной починкой, поэтому различаем
+            // по коду SQLSTATE: 28P01 = неверный пароль, 28000 = роль отсутствует/нет доступа.
+            if (/"provision"|password authentication failed/i.test(text) && /28000/.test(text)) return done('no-role');
             if (/password authentication failed/i.test(text)) return done('bad-password');
+            if (/role .* does not exist/i.test(text)) return done('no-role');
             if (/database .* does not exist/i.test(text)) return done('no-db');
             return done('unknown');
           } else if (type === 'Z') {
@@ -388,6 +393,11 @@ async function doctor() {
         console.log(`· вход в БД ${target.db} под ${user} по паролю из .env — ок`);
       } else if (verdict === 'no-db') {
         hint(`сервер отвечает, но базы «${target.db}» нет`, `создать базу: CREATE DATABASE ${target.db}`);
+      } else if (verdict === 'no-role') {
+        hint(
+          `роли «${user}» нет на сервере ${target.host}:${target.port} — это НЕ неверный пароль, а «сюда попал не тот сервер» (частая причина: на 5432 висит системная/чужая PostgreSQL, а контейнер проекта не запущен)`,
+          `поднять БД проекта: docker start provision-postgres (нужен свободный порт ${target.port}); после — node scripts/backend.mjs doctor`,
+        );
       }
     }
   }
