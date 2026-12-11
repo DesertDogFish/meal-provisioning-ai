@@ -1,6 +1,6 @@
 # Задача: переиспользуемые пробы для ревью (scripts/review/)
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-11
 Closed:
 

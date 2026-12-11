@@ -1,6 +1,6 @@
 # Инвентаризация скриптов tmp/ (автоматический скан)
 
-Status: IN_PROGRESS · карточка k1715 · перенос проб в `scripts/review/` (итоги и вердикты — в конце файла)
+Status: DONE
 
 Снято: 2026-12-10 23:06 · скрипт: `tmp/inventory-scan.mjs` · сырые данные: `tmp/inventory.json`
 

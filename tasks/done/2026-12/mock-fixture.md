@@ -1,6 +1,6 @@
 # Задача: фикстура «как в макете» (k1688)
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-10
 Closed:
 Карточка доски: k1637 (Review; канал — инструменты доски, `kanban_move_card` + `kanban_add_comment`).

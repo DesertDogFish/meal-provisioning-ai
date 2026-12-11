@@ -1,6 +1,6 @@
 # Задача: автосолв офлайн→онлайн — реализация реплея (этапы 0–2)
 
-Status: READY
+Status: DONE
 Created: 2026-12-09
 Closed:
 Связано: [offline-sync-autosolve.md](offline-sync-autosolve.md) — **канон правила,

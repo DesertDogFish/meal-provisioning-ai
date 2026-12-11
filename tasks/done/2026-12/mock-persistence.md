@@ -1,6 +1,6 @@
 # k1645 — мок переживает reload (база Android-приложения)
 
-**Status: IN_PROGRESS**
+**Status: DONE**
 **Карточка:** k1645. **Полигон:** поход 37 (`node scripts/polygon.mjs --reset`), походы владельца 1/2 — только чтение.
 
 ## Проблема

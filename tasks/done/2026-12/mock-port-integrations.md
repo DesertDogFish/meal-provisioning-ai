@@ -1,6 +1,6 @@
 # Мобильные «Интеграции» — перенос макета `m-integrations.html` на прод
 
-Status: IN_PROGRESS
+Status: DONE
 Карточка: [BOARD] «Мобильный экран Интеграции по m-integrations.html»
 Пакет-источник: `provisions/design-lab/m-integrations.html` (+ `integrations-web.html` для поведения/текстов).
 Веб-версию в этом заходе не трогаем (отдельная карточка).
