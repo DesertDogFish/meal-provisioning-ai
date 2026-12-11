@@ -101,6 +101,17 @@ class RecipeResolutionIntegrationTest {
         // суммы категорий сходятся с total
         assertThat(s.get("resolved").asInt() + s.get("suggested").asInt() + s.get("unresolved").asInt())
                 .isEqualTo(s.get("total").asInt());
+
+        // Контракт элемента: статус (включая AUTO_LINKED) и confidence видны наружу,
+        // сводка отдаёт аддитивный autoLinked.
+        assertThat(s.has("autoLinked")).as("аддитивное поле сводки").isTrue();
+        for (JsonNode it : body.get("items")) {
+            assertThat(it.has("status")).isTrue();
+            assertThat(it.has("confidence")).isTrue();
+            assertThat(it.get("confidence").asDouble()).isBetween(0.0, 1.0);
+            assertThat(java.util.List.of("RESOLVED", "AUTO_LINKED", "SUGGESTED", "UNRESOLVED"))
+                    .contains(it.get("status").asText());
+        }
     }
 
     @Test
@@ -190,5 +201,73 @@ class RecipeResolutionIntegrationTest {
         mockMvc.perform(post("/api/v1/admin/resolution/run")
                         .header("Authorization", auth(userToken)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @Order(7)
+    @DisplayName("RES-07: AUTO_LINKED отдаётся наружу с confidence и не пишется в кэш")
+    void res07_autoLinkedExposedButNotCached() throws Exception {
+        // Высокоуверенное, но НЕ точное совпадение. Сырьё «...дезодорированное по вкусу»
+        // парсится в «...дезодорированное» (маркер «по вкусу» снимается), а в каталоге
+        // лежит продукт с тем же именем без последней буквы: сходство 1 − 1/50 = 0.98.
+        MvcResult near = mockMvc.perform(post("/api/v1/admin/ingredients")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"res-oil-near\","
+                                + "\"name\":\"Масло растительное рафинированное дезодорированно\","
+                                + "\"unit\":\"L\",\"category\":\"Масла\",\"kcalPer100g\":884}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long nearId = objectMapper.readTree(near.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .get("id").asLong();
+
+        MvcResult raw = mockMvc.perform(post("/api/v1/admin/ingredients")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"res-oil-raw\","
+                                + "\"name\":\"Масло растительное рафинированное дезодорированное по вкусу\","
+                                + "\"unit\":\"L\",\"category\":\"Масла\",\"kcalPer100g\":884}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long rawId = objectMapper.readTree(raw.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .get("id").asLong();
+
+        mockMvc.perform(post("/api/v1/admin/recipes")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Салат\",\"mealType\":\"LUNCH\",\"baseServings\":2,"
+                                + "\"ingredients\":[{\"ingredientId\":" + rawId + ",\"amount\":0.1}]}"))
+                .andExpect(status().isCreated());
+
+        MvcResult res = mockMvc.perform(post("/api/v1/admin/resolution/run")
+                        .header("Authorization", auth(adminToken))
+                        .param("writeCache", "true"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode body = objectMapper.readTree(res.getResponse().getContentAsString(StandardCharsets.UTF_8));
+
+        String key = "масло растительное рафинированное дезодорированное";
+        JsonNode item = null;
+        for (JsonNode it : body.get("items")) {
+            if (key.equals(it.get("nameNorm").asText())) item = it;
+        }
+        assertThat(item).as("карточка высокоуверенного предложения").isNotNull();
+        assertThat(item.get("status").asText()).isEqualTo("AUTO_LINKED");
+        assertThat(item.get("confidence").asDouble()).isGreaterThan(0.95).isLessThan(1.0);
+        assertThat(item.get("suggestedIngredientId").asLong()).isEqualTo(nearId);
+        // В базе есть и другие высокоуверенные предложения, поэтому сверяем инвариант:
+        // сводка autoLinked == число карточек AUTO_LINKED, и они входят в suggested.
+        int autoLinkedItems = 0;
+        for (JsonNode it : body.get("items")) {
+            if ("AUTO_LINKED".equals(it.get("status").asText())) autoLinkedItems++;
+        }
+        assertThat(autoLinkedItems).isGreaterThanOrEqualTo(1);
+        assertThat(body.get("summary").get("autoLinked").asInt()).isEqualTo(autoLinkedItems);
+        assertThat(body.get("summary").get("suggested").asInt()).isGreaterThanOrEqualTo(autoLinkedItems);
+
+        assertThat(mappingRepository.findBySourceAndNameNorm(
+                IngredientMapping.Source.RECIPE_TEXT, key))
+                .as("AUTO_LINKED не подтверждён админом и не должен попадать в кэш")
+                .isEmpty();
     }
 }

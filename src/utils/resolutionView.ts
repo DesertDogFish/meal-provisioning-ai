@@ -28,6 +28,7 @@ export const MAX_VARIANTS = 5;
 /** Подпись статуса для бейджа карточки. */
 export const STATUS_LABEL: Record<ResolutionStatus, string> = {
   RESOLVED: 'связано автоматически',
+  AUTO_LINKED: 'предложено автоматически',
   SUGGESTED: 'есть похожие',
   UNRESOLVED: 'нет в справочнике',
   DEFERRED: 'отложено',

@@ -19,11 +19,26 @@
  *
  * RESOLVED  — точное совпадение по name_norm; применяется автоматически,
  *             в очередь ручной работы не попадает.
+ * AUTO_LINKED — сходство выше порога автосвязывания (0.95), но не точное:
+ *             предложение высокой уверенности с реальным `confidence`.
+ *             НЕ применяется молча — подтверждает админ (паритет с бэкендом).
  * SUGGESTED — есть похожие продукты; связать можно только кнопкой.
  * UNRESOLVED — кандидатов нет: выбрать из справочника или создать новый.
  * DEFERRED  — человек отложил: скрыто до ручного возврата («Отложенные»).
+ *
+ * Порядок и значения серверных статусов: IngredientMatcher.Status
+ * (RESOLVED, AUTO_LINKED, SUGGESTED, UNRESOLVED); DEFERRED живёт только на клиенте.
+ * Массив, а не только тип, нужен контрактному тесту mock↔real.
  */
-export type ResolutionStatus = 'RESOLVED' | 'SUGGESTED' | 'UNRESOLVED' | 'DEFERRED';
+export const RESOLUTION_STATUSES = [
+  'RESOLVED',
+  'AUTO_LINKED',
+  'SUGGESTED',
+  'UNRESOLVED',
+  'DEFERRED',
+] as const;
+
+export type ResolutionStatus = (typeof RESOLUTION_STATUSES)[number];
 
 /** Где встретилось название: один приём пищи в одном рецепте. */
 export interface ResolutionOccurrence {
@@ -94,6 +109,13 @@ export interface ResolutionSummary {
   /** сколько отложено человеком (в total НЕ входит) */
   deferred?: number;
   percentResolved: number;
+  /**
+   * Из скольких карточек сложилось высокоуверенное предложение AUTO_LINKED.
+   * Аддитивное поле бэкенда (ResolutionSummary.autoLinked): такие карточки
+   * входят и в `suggested`, поэтому старая сумма total = resolved + suggested
+   * + unresolved остаётся верной.
+   */
+  autoLinked?: number;
 }
 
 export interface ResolutionReport {

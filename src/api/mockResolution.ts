@@ -25,6 +25,8 @@ import { recipes, products } from './mockState';
  *   • точное совпадение name_norm с продуктом → RESOLVED (автопривязка, как
  *     ступень 1 IngredientMatcher);
  *   • нечёткое совпадение выше порога → SUGGESTED + список `similar`;
+ *   • сходство ≥ порога автосвязывания (0.95), но не точное → AUTO_LINKED
+ *     с реальным confidence (предложение, НЕ применение);
  *   • ничего не нашли → UNRESOLVED.
  * Похожее НЕ применяется само — применяет только applyMockResolution.
  */
@@ -34,6 +36,21 @@ const norm = (s: string): string =>
 
 /** Порог нечёткого совпадения — как provision.resolution.fuzzy-threshold по умолчанию. */
 const FUZZY_THRESHOLD = 0.75;
+
+/** Порог автосвязывания — как provision.resolution.auto-link-threshold по умолчанию. */
+export const AUTO_LINK_THRESHOLD = 0.95;
+
+/**
+ * Классификация карточки — та же лестница, что у IngredientMatcher:
+ * точное совпадение → RESOLVED; выше порога автосвязывания → AUTO_LINKED
+ * (предложение, НЕ применение); выше фаззи → SUGGESTED; иначе UNRESOLVED.
+ */
+export function classifyResolutionStatus(hasTarget: boolean, bestScore: number): ResolutionStatus {
+  if (hasTarget) return 'RESOLVED';
+  if (bestScore >= AUTO_LINK_THRESHOLD) return 'AUTO_LINKED';
+  if (bestScore >= FUZZY_THRESHOLD) return 'SUGGESTED';
+  return 'UNRESOLVED';
+}
 
 /** Кэш ручных решений в памяти мока: нормализованное имя → id продукта. */
 const manualMapping = new Map<string, string>();
@@ -164,9 +181,9 @@ function similarity(a: string, b: string): number {
 }
 
 /** Кандидаты: реальные продукты выше порога + предложение завести новый. */
-function candidatesFor(key: string): ResolutionCandidate[] {
+function candidatesFor(key: string, catalog: Ingredient[] = products as Ingredient[]): ResolutionCandidate[] {
   const out: ResolutionCandidate[] = [];
-  for (const p of products as Ingredient[]) {
+  for (const p of catalog) {
     const score = similarity(key, norm(p.name));
     if (score >= FUZZY_THRESHOLD) {
       out.push({
@@ -242,7 +259,7 @@ function collectDemo(): Map<string, ResolutionOccurrence[]> {
 }
 
 /** Прогон разбора по рецептам мока + демо-набор расхождений. */
-export function buildResolutionReport(): ResolutionReport {
+export function buildResolutionReport(catalog: Ingredient[] = products as Ingredient[]): ResolutionReport {
   const byName = collectFromRecipes();
   for (const [k, v] of collectDemo()) {
     if (!byName.has(k)) byName.set(k, v);
@@ -252,30 +269,29 @@ export function buildResolutionReport(): ResolutionReport {
   let resolved = 0;
   let suggested = 0;
   let unresolved = 0;
+  let autoLinked = 0;
 
   for (const [key, occ] of byName) {
     const manual = manualMapping.get(key);
-    const exact = (products as Ingredient[]).find((p) => norm(p.name) === key);
+    const exact = catalog.find((p) => norm(p.name) === key);
     const demo = DEMO.find((g) => g.key === key);
     const linked = manual
-      ? (products as Ingredient[]).find((p) => String(p.id) === manual) ?? null
+      ? catalog.find((p) => String(p.id) === manual) ?? null
       : null;
     const target = linked ?? exact ?? null;
 
-    const similar = candidatesFor(key);
-    const hasReal = similar.some((c) => !c.isNew);
+    const similar = candidatesFor(key, catalog);
+    const best = similar.find((c) => !c.isNew && c.id != null) ?? null;
+    const bestScore = best?.confidence ?? 0;
 
-    let status: ResolutionStatus;
-    if (target) {
-      status = 'RESOLVED';
-      resolved += 1;
-    } else if (hasReal) {
-      status = 'SUGGESTED';
+    const status = classifyResolutionStatus(target != null, bestScore);
+    if (status === 'RESOLVED') resolved += 1;
+    else if (status === 'AUTO_LINKED') {
+      autoLinked += 1;
+      // как на бэкенде: AUTO_LINKED входит и в suggested (аддитивная сводка)
       suggested += 1;
-    } else {
-      status = 'UNRESOLVED';
-      unresolved += 1;
-    }
+    } else if (status === 'SUGGESTED') suggested += 1;
+    else unresolved += 1;
 
     const usages = new Set(occ.map((o) => o.recipeId));
     items.push({
@@ -285,11 +301,13 @@ export function buildResolutionReport(): ResolutionReport {
       occurrences: occ,
       usageCount: usages.size,
       status,
-      suggestedIngredientId: target ? String(target.id) : null,
-      suggestedIngredientName: target ? target.name : null,
-      suggestedUnit: target ? String(target.unit) : null,
-      suggestedAmount: target ? occ[0]?.amount ?? null : null,
-      confidence: target ? 1 : (similar.find((c) => !c.isNew)?.confidence ?? 0),
+      // как на бэкенде: для SUGGESTED/AUTO_LINKED лучший кандидат тоже виден наружу
+      // (но isAutoApplicable остаётся только у RESOLVED)
+      suggestedIngredientId: target ? String(target.id) : best ? String(best.id) : null,
+      suggestedIngredientName: target ? target.name : best?.name ?? null,
+      suggestedUnit: target ? String(target.unit) : best?.unit != null ? String(best.unit) : null,
+      suggestedAmount: target || best ? occ[0]?.amount ?? null : null,
+      confidence: target ? 1 : bestScore,
       vagueness: demo?.vagueness ?? 'NONE',
       similar: target ? [] : similar,
     });
@@ -297,8 +315,9 @@ export function buildResolutionReport(): ResolutionReport {
 
   // как на бэкенде: сначала требующие человека, внутри — по частоте
   items.sort((a, b) => {
+    // порядок как у бэкенда: UNRESOLVED → SUGGESTED → AUTO_LINKED → RESOLVED
     const rank = (s: ResolutionStatus) =>
-      s === 'UNRESOLVED' ? 0 : s === 'SUGGESTED' ? 1 : 2;
+      s === 'UNRESOLVED' ? 0 : s === 'SUGGESTED' ? 1 : s === 'AUTO_LINKED' ? 2 : 3;
     const d = rank(a.status) - rank(b.status);
     if (d !== 0) return d;
     if (b.usageCount !== a.usageCount) return b.usageCount - a.usageCount;
@@ -313,6 +332,7 @@ export function buildResolutionReport(): ResolutionReport {
       suggested,
       unresolved,
       percentResolved: total === 0 ? 100 : Math.round((resolved * 100) / total),
+      autoLinked,
     },
     items,
   };
