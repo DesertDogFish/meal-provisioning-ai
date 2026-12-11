@@ -50,7 +50,7 @@
       "id": "k1733",
       "columnId": "c4",
       "title": "Синхронизация: точки входа ведут на /sync + статусный знак у «Провиант» (срез C k1707)",
-      "note": "Задача: tasks/sync-screen-implementation.md\n\nСрез C из плана k1707: 3 из 4 точек входа не ведут на /sync; нет статусной точки у знака «Провиант». Проверить все входы (меню, настройки, баннер, знак) и добавить индикатор состояния по модели из среза A.",
+      "note": "Задача: tasks/done/2026-12/sync-screen-implementation.md\n\nСрез C из плана k1707: 3 из 4 точек входа не ведут на /sync; нет статусной точки у знака «Провиант». Проверить все входы (меню, настройки, баннер, знак) и добавить индикатор состояния по модели из среза A.",
       "label": "mock-port",
       "priority": "medium",
       "dueDate": null,
@@ -72,7 +72,7 @@
       "id": "k1732",
       "columnId": "c4",
       "title": "Синхронизация: десктопный экран /sync и паритет по макету (срез B k1707)",
-      "note": "Задача: tasks/sync-screen-implementation.md\n\nСрез B из плана k1707 (tmp/plan-k1707.md): сейчас src/pages/SyncPage.tsx на широком экране редиректит в настройки, десктопного экрана нет. Сделать десктопный /sync по макету на той же модели, что срез A; добавить гейт паритета для десктопа (сейчас settings-m-sync смотрит только пустое состояние).",
+      "note": "Задача: tasks/done/2026-12/sync-screen-implementation.md\n\nСрез B из плана k1707 (tmp/plan-k1707.md): сейчас src/pages/SyncPage.tsx на широком экране редиректит в настройки, десктопного экрана нет. Сделать десктопный /sync по макету на той же модели, что срез A; добавить гейт паритета для десктопа (сейчас settings-m-sync смотрит только пустое состояние).",
       "label": "mock-port",
       "priority": "high",
       "dueDate": null,
@@ -962,9 +962,9 @@
     },
     {
       "id": "k1691",
-      "columnId": "c3",
+      "columnId": "c4",
       "title": "каталог блюд как маркетплейс — категории, карточки, засылка в поход",
-      "note": "Задача: tasks/recipe-categories-marketplace.md\nСтатус файла: READY\nТема: каталог блюд как маркетплейс — категории, карточки, засылка в поход",
+      "note": "Задача: tasks/done/2026-12/recipe-categories-marketplace.md\nСтатус файла: READY\nТема: каталог блюд как маркетплейс — категории, карточки, засылка в поход",
       "label": null,
       "priority": "medium",
       "dueDate": null,
@@ -977,10 +977,17 @@
           "source": "agent",
           "createdAt": "2026-12-11T18:39:02.782Z",
           "author": "subagent:orchestrator"
+        },
+        {
+          "id": "m1727",
+          "content": "Закрыто оркестратором 11.12: ревью PASS, остатков по коду нет (tmp/review-*.md).",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T19:34:57.530Z"
         }
       ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T19:34:57.531Z"
     },
     {
       "id": "k1694",
@@ -1050,9 +1057,9 @@
     },
     {
       "id": "k1707",
-      "columnId": "c3",
+      "columnId": "c4",
       "title": "экран «Синхронизация» — реализация по макету",
-      "note": "Задача: tasks/sync-screen-implementation.md\nСтатус файла: READY\nТема: экран «Синхронизация» — реализация по макету",
+      "note": "Задача: tasks/done/2026-12/sync-screen-implementation.md\nСтатус файла: READY\nТема: экран «Синхронизация» — реализация по макету",
       "label": null,
       "priority": "medium",
       "dueDate": null,
@@ -1072,10 +1079,17 @@
           "source": "agent",
           "createdAt": "2026-12-11T18:01:00.675Z",
           "author": "subagent:orchestrator"
+        },
+        {
+          "id": "m1726",
+          "content": "Закрыто оркестратором 11.12: ревью PASS, остатков по коду нет (tmp/review-*.md).",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T19:34:56.740Z"
         }
       ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T19:34:56.741Z"
     },
     {
       "id": "k1681",
@@ -1123,9 +1137,9 @@
     },
     {
       "id": "k1703",
-      "columnId": "c3",
+      "columnId": "c4",
       "title": "Сайдбар: иконки, вложенные походы, линия подменю",
-      "note": "Задача: tasks/sidebar-parity.md\nСтатус файла: REVIEW\nТема: Сайдбар: иконки, вложенные походы, линия подменю\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
+      "note": "Задача: tasks/done/2026-12/sidebar-parity.md\nСтатус файла: REVIEW\nТема: Сайдбар: иконки, вложенные походы, линия подменю\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
       "priority": "medium",
       "dueDate": null,
@@ -1138,10 +1152,17 @@
           "source": "agent",
           "createdAt": "2026-12-11T16:17:49.999Z",
           "author": "subagent:subagent"
+        },
+        {
+          "id": "m1722",
+          "content": "Закрыто оркестратором 11.12: ревью PASS, остатков по коду нет (tmp/review-*.md).",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T19:34:53.457Z"
         }
       ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T19:34:53.458Z"
     },
     {
       "id": "k1654",
@@ -1189,9 +1210,9 @@
     },
     {
       "id": "k1675",
-      "columnId": "c3",
+      "columnId": "c4",
       "title": "Вход: убрать демо-креды с экрана логина",
-      "note": "Задача: tasks/login-demo-hint.md\nСтатус файла: REVIEW\nТема: Вход: убрать демо-креды с экрана логина\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
+      "note": "Задача: tasks/done/2026-12/login-demo-hint.md\nСтатус файла: REVIEW\nТема: Вход: убрать демо-креды с экрана логина\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
       "priority": "medium",
       "dueDate": null,
@@ -1204,16 +1225,23 @@
           "source": "agent",
           "createdAt": "2026-12-11T16:17:50.830Z",
           "author": "subagent:subagent"
+        },
+        {
+          "id": "m1723",
+          "content": "Закрыто оркестратором 11.12: ревью PASS, остатков по коду нет (tmp/review-*.md).",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T19:34:54.252Z"
         }
       ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T19:34:54.252Z"
     },
     {
       "id": "k1661",
-      "columnId": "c3",
+      "columnId": "c4",
       "title": "Дизайн-лаб: убрать из полотна демо-экраны 1–4",
-      "note": "Задача: tasks/design-lab-archive-demo.md\nСтатус файла: REVIEW\nТема: Дизайн-лаб: убрать из полотна демо-экраны 1–4\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
+      "note": "Задача: tasks/done/2026-12/design-lab-archive-demo.md\nСтатус файла: REVIEW\nТема: Дизайн-лаб: убрать из полотна демо-экраны 1–4\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
       "priority": "medium",
       "dueDate": null,
@@ -1226,10 +1254,17 @@
           "source": "agent",
           "createdAt": "2026-12-11T16:17:51.240Z",
           "author": "subagent:subagent"
+        },
+        {
+          "id": "m1724",
+          "content": "Закрыто оркестратором 11.12: ревью PASS, остатков по коду нет (tmp/review-*.md).",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T19:34:55.118Z"
         }
       ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T19:34:55.119Z"
     },
     {
       "id": "k1662",
@@ -1606,9 +1641,9 @@
     },
     {
       "id": "k1682",
-      "columnId": "c3",
+      "columnId": "c4",
       "title": "офлайн-черновики свободных продуктов",
-      "note": "Задача: tasks/offline-free-product-drafts.md\nСтатус файла: IN_PROGRESS\nТема: офлайн-черновики свободных продуктов\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
+      "note": "Задача: tasks/done/2026-12/offline-free-product-drafts.md\nСтатус файла: IN_PROGRESS\nТема: офлайн-черновики свободных продуктов\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
       "priority": "low",
       "dueDate": null,
@@ -1621,10 +1656,17 @@
           "source": "agent",
           "createdAt": "2026-12-11T16:26:23.581Z",
           "author": "subagent:subagent"
+        },
+        {
+          "id": "m1725",
+          "content": "Закрыто оркестратором 11.12: ревью PASS, остатков по коду нет (tmp/review-*.md).",
+          "source": "agent",
+          "author": "subagent:orchestrator",
+          "createdAt": "2026-12-11T19:34:55.932Z"
         }
       ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T19:34:55.933Z"
     },
     {
       "id": "k1692",
