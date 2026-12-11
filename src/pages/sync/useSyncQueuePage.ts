@@ -100,9 +100,16 @@ export function useSyncQueuePage() {
   }, [online, pushJournal, reload, showError, showSuccess]);
 
   const retryRow = useCallback(async (row: QueueRow) => {
+    if (!online) {
+      showError('Нет сети — повторим, когда появится связь');
+      return;
+    }
+    // «Повторить» — единственный выход из карантина (`stuckAt`): политика
+    // ретраев намеренно не отправляет застрявшее сама.
+    await syncQueue.clearQuarantine(row.id);
     showSuccess(`Пробуем ещё раз: ${row.title}`);
     await runSync();
-  }, [runSync, showSuccess]);
+  }, [online, runSync, showError, showSuccess]);
 
   const toggleRow = useCallback((id: string) => {
     setExpanded((prev) => {

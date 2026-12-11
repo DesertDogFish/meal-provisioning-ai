@@ -149,3 +149,11 @@
 {"kind":"stage","ts":"2026-12-11T00:07:38.574Z","agent":"coder-replay9","name":"gates","sec":300,"note":""}
 {"kind":"stage","ts":"2026-12-11T00:07:38.608Z","agent":"coder-replay9","name":"interactive","sec":240,"note":""}
 {"kind":"stage","ts":"2026-12-11T00:08:36.322Z","agent":"coder-replay9","name":"report","sec":180,"note":""}
+{"kind":"start","ts":"2026-12-11T00:13:16.162Z","card":"k1651","role":"coder","agent":"coder-replay10","note":"шаг 10: сборка и двухпрофильная проверка"}
+{"kind":"stage","ts":"2026-12-11T00:13:22.073Z","agent":"coder-replay10","name":"bootstrap","sec":30,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:26:09.959Z","agent":"coder-replay10","name":"study","sec":240,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:26:10.000Z","agent":"coder-replay10","name":"data","sec":90,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:26:10.037Z","agent":"coder-replay10","name":"tests","sec":60,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:26:10.072Z","agent":"coder-replay10","name":"gates","sec":180,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:26:10.116Z","agent":"coder-replay10","name":"interactive","sec":900,"note":""}
+{"kind":"stage","ts":"2026-12-11T00:26:10.151Z","agent":"coder-replay10","name":"report","sec":180,"note":""}

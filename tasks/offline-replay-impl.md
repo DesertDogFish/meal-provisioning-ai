@@ -105,16 +105,18 @@ Closed:
   **Готово 11.12.2026** (сессия coder-replay9; см. Заметки: 11 тестов таблицы,
   15 чистой политики, 5 очереди; интерактив 12/12).
 
-- [ ] 10. **Сборка и ручная проверка.** Прогнать команды ниже; вручную двумя
+- [x] 10. **Сборка и ручная проверка.** Прогнать команды ниже; вручную двумя
   профилями браузера: A офлайн меняет масло, B онлайн убирает соль → после синка A
   масло 0.8 и соли нет; в журнале «слито». Повторный синк не отправляет ничего.
   Приёмка: числа прогонов записать в Заметки; `pending = 0` после дренажа.
+  **Готово 11.12.2026** (сессия coder-replay10; см. Заметки: 14/14 интерактивных
+  проверок, гейты 0/0/0, полигон «эталон: ДА»).
 
 ## Проверки
 
 ```bash
 npx vitest run src/sync/mergePolicy.test.ts src/sync/syncBase.test.ts \
-  src/sync/SyncManager.merge.test.ts src/components/tripStaging.merge.test.ts \
+  src/sync/SyncManager.merge.test.ts src/utils/tripStaging.merge.test.ts \
   src/components/useMealCompositionModal.offline.test.tsx
 npm run lint
 npm run typecheck:all
@@ -531,3 +533,65 @@ npm run check:coverage-include   # новые файлы в src/sync
 - `node scripts/polygon.mjs --reset` → **«эталон: ДА»** (чеки 0, куплено 0,
   исключено 0, meals=1 checklist=4 facts=0, cost 266.12) до и после интерактива.
 - Не запускалось: `npm run test:coverage` (не входит в обязательные проверки шага).
+
+### 11.12.2026 — шаг 10 «Сборка и ручная проверка» готов (сессия coder-replay10)
+
+Проверка шагов 1–9, без переделки. Коммиты не делались (`Не коммить`).
+
+**Прогоны (все — из раздела «Проверки»):**
+
+- Целевые тесты: `npx vitest run` по 5 файлам — **54/54** (mergePolicy 18,
+  syncBase 11, SyncManager.merge 8, tripStaging.merge 4, useMealCompositionModal.offline 13).
+  **Найден и исправлен старый путь в этом файле:** `src/components/tripStaging.merge.test.ts`
+  не существует (файл живёт в `src/utils/`); vitest молча пропускает отсутствующий путь,
+  поэтому 4 теста до правки не запускались. Строка «Проверки» исправлена.
+- `npm run lint` — **0 ошибок / 206 предупреждений** (ratchet 489).
+- `npm run typecheck:all` — **0 ошибок**.
+- `npm run test` — **213 файлов / 1666 тестов, 0 падений** (12.8 с).
+- `npm run build` — **успешно** (1.67 с; прежнее предупреждение `INEFFECTIVE_DYNAMIC_IMPORT`).
+- `npm run typecheck:no-any` — **красный, но не из-за реплея**: `mockProductImport.ts:5`,
+  `mockRecipeImport.ts:6`, `mockUserProfile.ts:13` не в allowlist. Это тот же известный
+  долг типизации мока, записанный 10.12.2026 в `tasks/mock-persistence.md` («не мои файлы»);
+  заглушать его расширением allowlist не стал.
+- `npm run test:coverage` — **красный, но не из-за реплея**: ровно те же 8 legacy-файлов
+  (`userProfile.ts` 0 %, `DateRange.tsx`, `ManualItemsModal.tsx`, `SyncLogsTab.tsx`,
+  `TripActions.tsx`, `TripDaysList.tsx`, `TripForm.tsx`, `preferences.ts`), что уже
+  зафиксированы в `tasks/mock-persistence.md` и `tasks/frontend-ci-gates.md` (k1018)
+  до начала этой задачи.
+- `npm run check:coverage-include` — **красный, но не из-за реплея**: старый список
+  ~50 legacy-файлов `src/components/**`. Гейт сканирует только `src/utils|api|components`,
+  поэтому новые файлы `src/sync` его не касаются (`src/sync` вне области гейта).
+
+**Гейты паритета (фикстура 50 «MOCK PARITY — Ладога 2026»):**
+
+- `node scripts/parity/full-diff.mjs --screen m-trip-sostav` → **0 пропусков / 0 расхождений / 0 наложений**.
+- `node scripts/parity/full-diff.mjs --screen m-trip-checks` → **0 / 0 / 0**.
+
+**Ручная проверка двумя профилями (Playwright, реальный бэкенд :8080, полигон 37,
+вход из прогретого `tmp/parity-auth-review@provision.app.json`; скрипт
+`tmp/k1651-step10-two-profiles.cjs`, не в git).** Подготовка через API: в приём 97
+добавлены EXTRA-строки «Масло сливочное» (id 700, 0.1 кг) и «Соль» (id 701, 0.02 кг).
+
+- **A** (свой контекст/storageState) открыл состав онлайн → в `syncBase` зафиксирована
+  база `composition:37/97`; ушёл офлайн (обрыв `/api/v1/**` + событие `offline`),
+  ввёл масло **800 г → 0.8 кг** и сохранил: плашка «Нет связи: состав сохранён в
+  очередь…», в очереди 2 элемента (`composition 37/97` + пометка `37/*`), база на месте.
+- **B** (другой контекст) онлайн удалил соль и сохранил: **PUT 200**, на сервере соли нет,
+  масло осталось 0.1.
+- **A** вернулся онлайн (снят обрыв + событие `online`) → реплей: **ровно 1 PUT**,
+  очередь пуста, **`pending = 0`**; на сервере **масло 0.8**, **соли нет**;
+  журнал: **`merged` «слито: моё — 1, с сервера — 4»**.
+- Повторный синк: **0 PUT**, очередь 0. Ошибок страницы в A и B — 0.
+- Итог скрипта: **CHECKS 14/14 true** (база на открытии и после офлайн-сохранения,
+  постановка в очередь, удаление соли у B, дренаж, pending 0, 1 PUT на реплей,
+  масло 0.8, соль не воскресла, журнал «слито», 0 PUT на повтор, пустая очередь,
+  без ошибок страницы).
+
+**Полигон:** `node scripts/polygon.mjs --reset` → **«эталон: ДА»** (чеки 0, куплено 0,
+исключено 0, meals=1 checklist=4 facts=0 cost=266.12); EXTRA-строки масла/соли убраны
+возвратом состава к исходному (полигон их не сбрасывает).
+
+**Замечание по рабочему дереву:** `src/pages/sync/useSyncQueuePage.ts` уже был изменён
+(не закоммичен) до начала шага 10 — это правка шага 9 («Повторить» снимает карантин);
+она не моя и не откатывалась. Дефектов реплея в шаге 10 не найдено, поэтому red→green
+тест не заводился.
