@@ -250,7 +250,7 @@
     },
     {
       "id": "k1702",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "shoppingApproved не снимается при изменении меню/состава/закупки (k1681)",
       "note": "Задача: tasks/shopping-approval-reset.md\nСтатус файла: IN_PROGRESS (готово к ревью, не коммичено)\nТема: shoppingApproved не снимается при изменении меню/состава/закупки (k1681)\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
@@ -258,9 +258,17 @@
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cmgz54es58",
+          "content": "ЗАКРЫТО (коммит 6d704870). План → апрув → реализация → red→green тесты. Найдено и исправлено: 4 точки SubstitutionService не снимали утверждения (2/6 → 6/6), идемпотентные повторы снимали зря (4/4 → 0/4), реальные изменения 9/9 без регресса. RED: backend 4 падения из 5, мок 4 из 8; GREEN: 5/5 и 8/8; интеграционные 15/15; npm test 217 файлов/1695; typecheck 0; eslint 0 (заодно исправлены 2 lint-ошибки в scripts/guard.mjs:141); полигон «эталон: ДА».",
+          "source": "agent",
+          "createdAt": "2026-12-11T02:45:05.531Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T02:45:05.531Z"
     },
     {
       "id": "k1659",
