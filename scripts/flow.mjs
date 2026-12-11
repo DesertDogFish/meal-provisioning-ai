@@ -1,0 +1,146 @@
+// Флоу карточки: план → апрув → реализация → отчёт → тесты → готово.
+//
+//   node scripts/flow.mjs start   --card k1717 --agent coder-x      # запрос плана (печатает текст для агента)
+//   node scripts/flow.mjs plan    --card k1717 --file tmp/plan.md   # план сдан (проверяется на полноту)
+//   node scripts/flow.mjs approve --card k1717                     # апрув плана (печатает запрос на реализацию)
+//   node scripts/flow.mjs report  --card k1717 --file tmp/report.md # отчёт реализации (печатает запрос на тесты)
+//   node scripts/flow.mjs tests   --card k1717 --file tmp/tests.md  # отчёт по тестам → готово
+//   node scripts/flow.mjs status  --card k1717
+//
+// Зачем скрипт: порядок шагов и требования к плану/тестам не должны зависеть от памяти оркестратора.
+// Состояние лежит в tmp/flow/<card>.json (не коммитится: это рабочий журнал, а не документ).
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const argv = process.argv.slice(2);
+const cmd = argv[0] || 'status';
+const arg = (n, d = '') => {
+  const i = argv.indexOf('--' + n);
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
+};
+
+const card = arg('card');
+if (!card) {
+  console.error('нужно --card <id>');
+  process.exit(2);
+}
+const DIR = 'tmp/flow';
+const FILE = path.join(DIR, card + '.json');
+fs.mkdirSync(DIR, { recursive: true });
+
+const readState = () => {
+  try {
+    return JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+const writeState = (s) => fs.writeFileSync(FILE, JSON.stringify(s, null, 2) + '\n');
+const now = () => new Date().toISOString();
+const fail = (msg) => {
+  console.error('НЕЛЬЗЯ: ' + msg);
+  process.exit(1);
+};
+const readFile = (f) => {
+  if (!f) fail('нужен --file с планом/отчётом: скрипт проверяет содержание, а не «прислал планом»');
+  if (!fs.existsSync(f)) fail('нет файла ' + f);
+  const text = fs.readFileSync(f, 'utf8');
+  if (text.trim().length < 80) fail('файл ' + f + ' слишком короткий для плана/отчёта');
+  return text;
+};
+
+// ------------------------------------------------------------------ тексты запросов
+const PLAN_RULES = `Требования к плану (пришли его файлом и жди апрува, код НЕ пиши):
+1. Какие файлы изменишь (точные пути) и зачем каждый.
+2. Шаги реализации по порядку, с ожидаемым результатом после каждого.
+3. Риски и как их проверяешь (что может сломаться: данные, миграция, гонка, чужие экраны).
+4. Какие тесты напишешь и на что именно (инвариант, а не «покрытие»).
+5. Какие команды проверок запустишь (тесты, typecheck:all, eslint, гейты паритета), и что считаешь «не применимо».
+Требования к коду:
+- skills/coding-rules.md R1–R12: слои и границы, один владелец источника правды, без дублей логики, any запрещён, циклов импортов нет.
+- Пиши инкрементально (каждый файл сразу), не трогай чужие незакоммиченные файлы, не коммить.
+- Данные: только полигон 37; походы владельца 1 и 2 — чтение.`;
+
+const CODE_RULES = `Апрув плана получен. Реализуй ПЛАН, не расширяя его.
+Правила кодинга (обязательны, в отчёте подтверди их или назови отклонения с причиной):
+1. Один владелец источника правды: не дублируй правило (если mergePolicy уже есть — используй его, не пиши второй).
+2. Слои и границы как в проекте: UI не лезет в БД, sync не импортирует UI (циклы запрещены).
+3. Типы без any (allowlist не расширяй), без as-кастов для обхода ошибок.
+4. Функция/файл не разрастаются сверх лимитов R8; выноси хелперы.
+5. Инкрементально сохраняй файлы; не трогай чужие незакоммиченные файлы; не коммить.
+6. Перед гейтами проверь стенд (:5173 и :8080), иначе красный гейт врёт о коде.
+Отчёт: файл:строка по каждому изменению, числа прогонов (тесты/гейты), «не применимо»/«не проверял» с причиной.`;
+
+const TEST_RULES = `Реализация принята. Теперь ТЕСТЫ (только тесты, код не переписывай, кроме случаев, когда тест открыл баг — тогда red→green).
+Правила тестов (обязательны):
+1. Red → green: тест падает до правки и проходит после (покажи оба прогона).
+2. Проверяй ПОВЕДЕНИЕ/DOM и инварианты, а не состояние хука и не константы.
+3. Фабрики и именованные константы вместо магических id/чисел; никаких «голых» строк в тесте.
+4. Обязательные кейсы для этой задачи: границы (пусто/одно/много), гонка/повторное действие, миграция старой базы, чужие данные не тронуты.
+5. Тесты не должны писать в походы владельца: только полигон 37 или свой временный поход, который удаляется в finally.
+6. Прогоны с числами: точечные файлы, полный npm run test, typecheck:all. В конце полигон в эталон.`;
+
+// ------------------------------------------------------------------ команды
+const state = readState();
+
+if (cmd === 'start') {
+  const agent = arg('agent', 'coder');
+  writeState({ card, agent, phase: 'plan_requested', updatedAt: now() });
+  console.log(`# Запрос плана · карточка ${card} · агент ${agent}\n`);
+  console.log(PLAN_RULES);
+  console.log(`\nКогда план готов: сохрани его в файл и пришли путь. Следующая команда: node scripts/flow.mjs plan --card ${card} --file <файл>`);
+} else if (cmd === 'plan') {
+  if (!state) fail('флоу не начат: сначала node scripts/flow.mjs start --card ' + card);
+  if (state.phase !== 'plan_requested') fail(`план нельзя сдать в фазе ${state.phase}`);
+  const file = arg('file');
+  const text = readFile(file);
+  const required = [
+    [/файл/i, 'какие файлы изменишь'],
+    [/шаг|план|порядок/i, 'шаги реализации'],
+    [/риск/i, 'риски'],
+    [/тест/i, 'какие тесты'],
+    [/проверк|гейт|typecheck|eslint/i, 'какие команды проверок'],
+  ];
+  const missing = required.filter(([re]) => !re.test(text)).map(([, m]) => m);
+  if (missing.length) fail('в плане нет: ' + missing.join(', '));
+  writeState({ ...state, phase: 'plan_submitted', planFile: file, updatedAt: now() });
+  console.log(`план ${file} принят к рассмотрению. Апрув: node scripts/flow.mjs approve --card ${card}`);
+} else if (cmd === 'approve') {
+  if (!state || state.phase !== 'plan_submitted') fail('нет плана на рассмотрении (сдай план: flow plan --file …)');
+  writeState({ ...state, phase: 'plan_approved', approvedAt: now(), updatedAt: now() });
+  console.log(`# Апрув плана · карточка ${card} · можно кодить\n`);
+  console.log(CODE_RULES);
+  console.log(`\nКогда реализация готова: node scripts/flow.mjs report --card ${card} --file <отчёт>`);
+} else if (cmd === 'report') {
+  if (!state || state.phase !== 'plan_approved') fail(`отчёт нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала апрув плана`);
+  const file = arg('file');
+  const text = readFile(file);
+  const numbers = (text.match(/\b\d+\b/g) || []).length;
+  if (numbers < 3) fail('в отчёте нет чисел прогонов (тесты/гейты) — не принимаю');
+  if (/не применимо|не проверял/i.test(text) === false && /гейт/i.test(text)) {
+    console.log('замечание: в отчёте нет строки «не применимо»/«не проверял» — уточни в тестах');
+  }
+  writeState({ ...state, phase: 'implemented', reportFile: file, updatedAt: now() });
+  console.log(`# Отчёт реализации принят · запрос ТЕСТОВ · карточка ${card}\n`);
+  console.log(TEST_RULES);
+  console.log(`\nКогда тесты готовы: node scripts/flow.mjs tests --card ${card} --file <отчёт по тестам>`);
+} else if (cmd === 'tests') {
+  if (!state || state.phase !== 'implemented') fail(`тесты нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала отчёт реализации`);
+  const file = arg('file');
+  const text = readFile(file);
+  const checks = [
+    [/pass|прош|зелен|ok/i, 'результат прогонов'],
+    [/\d+/, 'числа прогонов'],
+    [/red|падал|failed|до правки/i, 'red→green (падал до, прошёл после)'],
+  ];
+  const missing = checks.filter(([re]) => !re.test(text)).map(([, m]) => m);
+  if (missing.length) fail('в отчёте по тестам нет: ' + missing.join(', '));
+  writeState({ ...state, phase: 'done', testsFile: file, finishedAt: now(), updatedAt: now() });
+  console.log(`# ГОТОВО: карточка ${card} прошла план → реализацию → тесты.\nДальше: доложить владельцу и закоммитить принятое.`);
+} else if (cmd === 'status') {
+  if (!state) console.log(`флоу для ${card} не начат`);
+  else console.log(JSON.stringify(state, null, 2));
+} else {
+  console.log('использование: start | plan | approve | report | tests | status (см. шапку файла)');
+}
