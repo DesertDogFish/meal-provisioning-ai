@@ -149,7 +149,10 @@ if (fs.existsSync(rawFile)) {
     if (fs.existsSync('tasks/retro-log.md')) {
       const retroText = fs.readFileSync('tasks/retro-log.md', 'utf8');
       const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
-      const _j = /простой обоснован/i.test(lastEntry); justified = Boolean(_j); justifyReason = _j ? String(lastEntry.match(/простой обоснован[:\s]*([^\n]{0,160})/i)?.[1] ?? '').trim() : '';
+      const _matches = [...lastEntry.matchAll(/простой обоснован до ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z)[:\s]*([^\n]*)/gi)];
+      const _j = _matches.length ? _matches[_matches.length - 1] : null;
+      justified = Boolean(_j && new Date(_j[1]) > new Date());
+      justifyReason = _j ? _j[2].trim() : '';
     }
     const activeCoders = active.filter(([, r]) => (r.role || 'coder') === 'coder').length;
     // Владелец (12.12.2026): пока в Todo есть карточки, должны работать ДВА кодера; ревьюер - отдельный слот.
