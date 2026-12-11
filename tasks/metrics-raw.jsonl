@@ -191,3 +191,4 @@
 {"kind":"start","ts":"2026-12-11T03:11:29.043Z","card":"k1718","role":"coder","agent":"coder-banner-count","note":"фаза плана: счётчик баннера"}
 {"kind":"finish","ts":"2026-12-11T03:58:40.149Z","card":"k1718","role":"coder","agent":"coder-banner-count","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом (отчёт принят)"}
 {"kind":"start","ts":"2026-12-11T03:59:08.201Z","card":"k1720","role":"coder","agent":"coder-banner-count","note":"H19: тот же агент, баг закупки"}
+{"kind":"finish","ts":"2026-12-11T04:22:41.470Z","card":"k1720","role":"coder","agent":"coder-banner-count","start_lag_min":null,"work_min":null,"total_min":null,"outcome":"закрыто задним числом (карточка принята)"}
