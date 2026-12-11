@@ -221,7 +221,49 @@ if (cmd === 'start') {
       console.log(`  C${level}: n=${list.length} · медиана ${med(list.map((r) => r.total_min))} мин · коэффициент ${med(list.map((r) => Math.round((r.total_min / r.complexity) * 10) / 10))} мин/ед`);
     }
   }
+} else if (cmd === 'diagnose') {
+  // Почему замер «висит»: guard видит факт (>15 мин без движения), а решение принимает оркестратор.
+  // Здесь — факты для решения: сколько прошло, последний этап, живой ли процесс, похоже ли на
+  // «ждёт апрува» или «молча работает». Ничего не закрывает и не решает сам.
+  const only = get('agent');
+  const all = fs.readFileSync(RAW, 'utf8').split('\n').filter(Boolean)
+    .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const started = new Map();
+  const moves = new Map();
+  for (const r of all) {
+    if (!r.agent) continue;
+    if (r.kind === 'start') started.set(r.agent, r);
+    if (r.kind === 'finish') started.delete(r.agent);
+    if (r.kind === 'start' || r.kind === 'stage') {
+      const cur = moves.get(r.agent) || [];
+      cur.push(r);
+      moves.set(r.agent, cur);
+    }
+  }
+  const targets = only ? [[only, started.get(only)]].filter(([, r]) => r) : [...started.entries()];
+  if (!targets.length) {
+    console.log('активных замеров нет — диагностировать нечего');
+  }
+  for (const [agent, st] of targets) {
+    const list = moves.get(agent) || [];
+    const last = list[list.length - 1] || st;
+    const idle = Math.round((Date.now() - new Date(last.ts).getTime()) / 60000);
+    const stages = list.filter((r) => r.kind === 'stage').map((r) => r.name);
+    console.log(`\n${agent} · карточка ${st.card} · модель ${st.model || '—'}`);
+    console.log(`  идёт ${Math.round((Date.now() - new Date(st.ts).getTime()) / 60000)} мин, без движения ${idle} мин`);
+    console.log(`  оценка при старте: ${st.estimate_min || '—'} мин · этапов записано: ${stages.length}${stages.length ? ' (' + stages.join(', ') + ')' : ''}`);
+    const bottleneck = stages.length === 0
+      ? 'не записано НИ ОДНОГО этапа — либо работает без отчётов, либо не начал'
+      : `последний этап «${stages[stages.length - 1]}»`;
+    console.log(`  узкое место: ${bottleneck}`);
+    if (idle > 15) {
+      console.log('  вердикт: превышен порог 15 мин. Варианты:');
+      console.log('    1) агент молча работает длинным прогоном (e2e/coverage) — пингни за промежуточным отчётом');
+      console.log('    2) ждёт апрува (flow approve) — проверь node scripts/flow.mjs status ' + st.card);
+      console.log('    3) умер — закрой замер: node scripts/agent-timer.mjs finish --agent ' + agent + ' --outcome FAIL');
+    }
+  }
 } else {
-  console.log('использование: start | stage | finish | report');
+  console.log('использование: start | stage | finish | report | diagnose');
   console.log('этапы: ' + STAGES.join(', '));
 }

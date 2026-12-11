@@ -246,6 +246,31 @@ if (fs.existsSync('scripts/metrics-report.mjs') && fs.existsSync('tasks/retro-lo
   }
 }
 
+// 7п) ПРАВИЛО ВЛАДЕЛЬЦА (12.12.2026): каждая итерация приносит новую гипотезу или проверку.
+// Раньше «проверяется» висело раз в год: H18 копила наблюдения, а H20–H25 стояли непроверенными.
+// iteration-close проверяет это до записи; guard ловит обход (итерацию, дописанную руками).
+if (fs.existsSync('tasks/retro-log.md') && fs.existsSync(cyc)) {
+  const retroText = fs.readFileSync('tasks/retro-log.md', 'utf8');
+  const cycleText = fs.readFileSync(cyc, 'utf8');
+  const iters = [...retroText.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
+  const last = iters.length ? Math.max(...iters) : 0;
+  if (last) {
+    const hasObs = new RegExp(`\\(итерация ${last}\\)`).test(cycleText);
+    // новая H, заведённая в этой итерации — дата реестра сегодня
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
+    const freshH = [...cycleText.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === today).map((m) => m[1]);
+    if (!hasObs && !freshH.length) {
+      add(
+        'гипотезы',
+        `итерация ${last} без новой гипотезы и без проверки (наблюдения) — правило «каждая итерация даёт новое» нарушено`,
+        'в следующей итерации: --new-hypothesis "…" --prediction "…" или --observation "…" (гипотеза выберется сама)',
+      );
+    } else {
+      ok.push(`гипотезы: итерация ${last} дала ${hasObs ? 'проверку' : 'новую H ' + freshH.join(',')}`);
+    }
+  }
+}
+
 // 7м) ротация гипотез: за последние раунды проверялись РАЗНЫЕ гипотезы, а не одна и та же.
 // Правило «каждый раунд — новая гипотеза» иначе живёт только в brief.mjs, а его можно обойти,
 // записав наблюдение руками. Смотрю, какие H получили наблюдения в последних ROUNDS итерациях:

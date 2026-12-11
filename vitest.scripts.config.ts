@@ -1,0 +1,19 @@
+import { defineConfig } from 'vitest/config';
+
+// Отдельный проект для тестов процессных скриптов (scripts/*.test.mjs).
+// Почему отдельно, а не в основном vitest.config.ts: основной конфиг — с happy-dom, react-плагином
+// и порогами покрытия по src/. Скрипты — чистый Node, им нужен node-окружение и никакого покрытия
+// (иначе пороги основного проекта начнут считать и их).
+//
+//   npx vitest run --config vitest.scripts.config.ts
+export default defineConfig({
+  test: {
+    environment: 'node',
+    globals: true,
+    // Только тесты процессных скриптов. scripts/parity/lib/*.test.mjs — отдельная подсистема
+    // со своими зависимостями; включать её сюда нельзя (падала и красила весь прогон).
+    include: ['scripts/*.test.mjs'],
+    exclude: ['node_modules/**', 'tmp/**', 'scripts/parity/**'],
+    testTimeout: 20000,
+  },
+});

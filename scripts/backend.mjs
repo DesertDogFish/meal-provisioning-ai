@@ -309,10 +309,14 @@ async function doctor() {
   // 1) уже работает?
   const pid = portPid();
   const alive = await apiAlive();
-  if (pid && alive) {
-    console.log(`✓ бэкенд работает (pid ${pid}), разбор не нужен`);
+  // С --checks идём дальше даже при живом бэкенде: часть проверок (демо-вход) полезна
+  // именно на работающем стенде — это «паспорт стенда», а не только разбор поломки.
+  const forceRepr = process.argv.includes('--checks');
+  if (pid && alive && !forceRepr) {
+    console.log(`✓ бэкенд работает (pid ${pid}), разбор не нужен (для паспорта: doctor --checks)`);
     return 0;
   }
+  if (pid && alive) console.log(`✓ бэкенд работает (pid ${pid})`);
 
   // 2) порт 8080: занят кем-то чужим или свободен
   if (pid && !alive) {
@@ -379,10 +383,15 @@ async function doctor() {
   } else {
     const size = fs.statSync(LOG).size;
     if (size === 0) {
-      hint(
-        'лог tmp/backend.log ПУСТ (0 байт) — процесс не дошёл до вывода. Часто: mvn не стартовал, нет .env, или процесс убит сразу после старта',
-        'запустить руками из backend/: cmd.exe /c "mvn -o spring-boot:run" и посмотреть вывод',
-      );
+      // Если бэкенд уже отвечает, пустой лог не дефект: сервер поднят иначе (вручную из терминала).
+      if (alive) {
+        console.log('· лог tmp/backend.log пуст, но бэкенд отвечает — значит поднят не через этот скрипт');
+      } else {
+        hint(
+          'лог tmp/backend.log ПУСТ (0 байт) — процесс не дошёл до вывода. Часто: mvn не стартовал, нет .env, или процесс убит сразу после старта',
+          'запустить руками из backend/: cmd.exe /c "mvn -o spring-boot:run" и посмотреть вывод',
+        );
+      }
     } else {
       const text = fs.readFileSync(LOG, 'utf8');
       const m = text.match(/(ERROR|Caused by|APPLICATION FAILED TO START|IllegalStateException|Connection refused|password authentication failed)[^\n]*/i);
@@ -423,6 +432,36 @@ async function doctor() {
           `роли «${user}» нет на сервере ${target.host}:${target.port} — это НЕ неверный пароль, а «сюда попал не тот сервер» (частая причина: на 5432 висит системная/чужая PostgreSQL, а контейнер проекта не запущен)`,
           `поднять БД проекта: docker start provision-postgres (нужен свободный порт ${target.port}); после — node scripts/backend.mjs doctor`,
         );
+      }
+    }
+  }
+
+  // 8) демо-вход: совать агенту «admin@provision.app/password123» без проверки — источник
+  // советов вида #36 («креды из e2e не работают на сиде»). Проверяем ЖИВЫМ запросом и
+  // печатаем рабочую пару только если она правда работает.
+  if (alive) {
+    const env = readEnvFile();
+    const adminPass = env.ADMIN_PASSWORD || env.DEMO_USER_PASSWORD;
+    if (!adminPass) {
+      console.log('· демо-вход: ADMIN_PASSWORD не задан — пароль демо-учётки неизвестен (проверка входа пропущена)');
+    } else {
+      try {
+        const r = await fetch(API + '/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'admin@provision.app', password: adminPass }),
+          signal: AbortSignal.timeout(4000),
+        });
+        if (r.ok) {
+          console.log('· демо-вход: admin@provision.app / ADMIN_PASSWORD — работает (HTTP 200)');
+        } else {
+          hint(
+            `демо-вход не работает: admin@provision.app с ADMIN_PASSWORD из .env → HTTP ${r.status}`,
+            'проверь ADMIN_PASSWORD в .env или пересоздай сид; e2e использует переменную, а не хардкод',
+          );
+        }
+      } catch {
+        console.log('· демо-вход: не удалось проверить (запрос логина не прошёл)');
       }
     }
   }

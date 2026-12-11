@@ -20,6 +20,9 @@ const arg = (n, d = '') => {
 const cardId = arg('card');
 const agent = arg('agent', 'subagent');
 const out = arg('out', `tmp/brief-${agent}.md`);
+// Стенд поднимается при сборке брифа, если НЕ передан --no-ensure: агент должен получить
+// готовый стенд, а не инструкцию «подними сам» (совет #38). Отключаемо для сухих прогонов.
+const allowMutate = !argv.includes('--no-ensure');
 if (!cardId) {
   console.error('нужно --card <id>');
   process.exit(2);
@@ -120,12 +123,27 @@ const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 16);
 const commitQ = sh('git log -1 --format="%h %s" -- src backend e2e');
 const lastCommit = !commitQ.ok ? `не определено (${commitQ.err}: shell не смог вызвать git)` : commitQ.out || 'нет коммитов кода';
 const standQ = sh('node scripts/backend.mjs status');
+// Совет #38: «в брифе несовместимые требования (поднять PostgreSQL / полигон) — лучше сразу
+// давать готовую команду». Поэтому бриф не только снимает состояние, но и УСТАНАВЛИВАЕТ стенд
+// (backend.mjs ensure), и пишет в него готовый результат: агент не импровизирует с docker/pg.
+let ensureOut = null;
+if (allowMutate) {
+  const en = sh('node scripts/backend.mjs ensure');
+  ensureOut = { ok: en.ok, out: en.out || en.err || '(пусто)' };
+}
 const standText = !standQ.ok ? `не определено (${standQ.err})` : standQ.out || 'пустой ответ';
-const standVerdict = !standQ.ok
-  ? `состояние не определено — проверь сам: node scripts/backend.mjs status`
-  : /down|не отвеч|ошибк|refused/i.test(standText)
-    ? `НЕ поднят (${standText.slice(0, 80)}) — подними до проверок: node scripts/backend.mjs start`
-    : `поднят (${standText.slice(0, 60)})`;
+const standVerdict = (() => {
+  if (ensureOut) {
+    const firstLine = ensureOut.out.split('\n').filter(Boolean).slice(-1)[0] || '';
+    return ensureOut.ok
+      ? `ГОТОВ (ensure: ${firstLine.slice(0, 70)})`
+      : `НЕ ПОДНЯЛСЯ — ensure сказал: ${firstLine.slice(0, 90)}. Разбор: node scripts/backend.mjs doctor`;
+  }
+  if (!standQ.ok) return `состояние не определено (${standQ.err}) — проверь сам: node scripts/backend.mjs ensure`;
+  return /down|не отвеч|ошибк|refused/i.test(standText)
+    ? `НЕ поднят (${standText.slice(0, 60)}) — node scripts/backend.mjs ensure`
+    : `поднят (${standText.slice(0, 50)})`;
+})();
 const dirtyQ = sh('git status --porcelain=v1');
 let treeVerdict;
 if (!dirtyQ.ok) {

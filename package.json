@@ -23,7 +23,8 @@
     "typecheck:all": "npm run typecheck && tsc -p tsconfig.e2e.json && tsc -p tsconfig.node.json && tsc -p src/test/tsconfig.json",
     "depcheck": "depcheck",
     "kanban:triage": "python scripts/kanban_blocked_triage.py",
-    "kanban:triage:dry": "python scripts/kanban_blocked_triage.py --dry-run"
+    "kanban:triage:dry": "python scripts/kanban_blocked_triage.py --dry-run",
+    "test:scripts": "vitest run --config vitest.scripts.config.ts"
   },
   "dependencies": {
     "@testing-library/dom": "^10.4.2",

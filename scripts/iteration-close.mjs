@@ -61,19 +61,24 @@ const iteration = nextIteration();
  * Приоритет: кто дольше не проверялся → у кого меньше наблюдений. Так одна гипотеза не
  * набирает концентрию наблюдений, пока остальные стоят (случай H18 против H20–H25).
  */
-function pickHypothesis() {
+function pickHypothesis(exclude) {
   try {
     const h = JSON.parse(run('node scripts/hypotheses.mjs --json'));
     const NEED = 4;
-    const open = (h.open || []).filter((o) => ['движется', 'буксует', 'нет данных'].includes(o.state));
+    // «Новой в раунде» считается та, что дольше всех не проверялась; только что созданную
+    // в этом же раунде исключаем — наблюдение по ней в ту же итерацию проверкой не является.
+    const open = (h.open || []).filter(
+      (o) => ['движется', 'буксует', 'нет данных'].includes(o.state) && o.id !== exclude,
+    );
     const incomplete = open.filter((o) => (o.n || 0) < NEED);
     const pool = incomplete.length ? incomplete : open;
     const pick = pool
       .map((o) => ({ ...o, last: o.lastObs ?? -1 }))
       .sort((a, b) => a.last - b.last || (a.n || 0) - (b.n || 0) || String(a.id).localeCompare(String(b.id)))[0];
-    return pick ? pick.id : '';
+    // Возвращаем объект: вызывающему нужен lastObs для понятного сообщения.
+    return pick ? { id: pick.id, lastObs: pick.lastObs ?? null, n: pick.n || 0 } : null;
   } catch {
-    return '';
+    return null;
   }
 }
 
@@ -83,6 +88,21 @@ const needBig = iteration % 5 === 0;
 if (needBig && !bigRetro) {
   console.error(`итерация ${iteration} кратна 5 → нужно большое ретро: --big-retro "<рекурсивный разбор процессов>"`);
   process.exit(1);
+}
+
+// 0) ПРАВИЛО ВЛАДЕЛЬЦА (12.12.2026): каждая итерация приносит либо НОВУЮ гипотезу,
+// либо проверку (наблюдение) по гипотезе, которая в этом раунде ещё не проверялась.
+// Проверяем ДО любых записей: иначе метрика и ретро уже дописаны, и «отказ» ничего не значит.
+if (!get('new-hypothesis') && !get('observation')) {
+  console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: нужна новая гипотеза или наблюдение (правило владельца 12.12.2026).');
+  console.error('  new H:    --new-hypothesis "…" --prediction "…"');
+  console.error('  проверка: --observation "…"   (гипотеза выберется сама — та, что давно не проверялась)');
+  console.error('  посмотреть, что открыто: node scripts/hypotheses.mjs');
+  process.exit(6);
+}
+if (get('new-hypothesis') && !get('prediction')) {
+  console.error('--new-hypothesis требует --prediction "<что предсказываем и по какой метрике>"');
+  process.exit(4);
 }
 
 // 1) метрика
@@ -98,60 +118,73 @@ const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.tri
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
 else fs.appendFileSync(FILES.retro, retroBlock);
 
-// 3) наблюдение по гипотезе. Если --hypothesis не передан — берём ту, что выбирает тот же
-// алгоритм, что и бриф (brief.mjs --hypothesis-json): каждый раунд НОВАЯ гипотеза, а не та же.
-let hypothesis = get('hypothesis');
-let hypothesisSource = hypothesis ? 'явно (--hypothesis)' : '';
-const observation = get('observation');
-if (!hypothesis && observation) {
-  const picked = pickHypothesis();
-  if (picked) {
-    hypothesis = picked;
-    hypothesisSource = 'выбрана автоматически (новая в этом раунде)';
-  }
-}
-// 3б) новая гипотеза: каждые 5 итераций требуется вердикт, но и новая H должна появляться
-// без ручного редактирования реестра — иначе номер и дата разъезжаются.
+// 3) ГИПОТЕЗА КАЖДУЮ ИТЕРАЦИЮ (требование владельца 12.12.2026):
+// итерация не закрывается, если в ней нет НИ новой гипотезы, НИ наблюдения по
+// ещё непроверявшейся гипотезе. Раньше и то и другое было необязательным, и получалось
+// «новая проверка раз в год»: H18 копила наблюдения, а H20–H25 стояли без проверки.
 const newHypothesis = get('new-hypothesis');
 const prediction = get('prediction');
-if (newHypothesis && !prediction) {
-  console.error('--new-hypothesis требует --prediction "<что предсказываем и по какой метрике>"');
-  process.exitCode = 4;
-} else if (newHypothesis && prediction) {
-  const cycleText = fs.readFileSync(FILES.cycle, 'utf8');
-  const ids = [...cycleText.matchAll(/^\|\s*H(\d+)\s*\|/gm)].map((m) => Number(m[1]));
-  const next = String(Math.max(0, ...ids) + 1);
-  const today = new Date().toISOString().slice(5, 10).split('-').reverse().join('.');
-  const rd = `| H${next} | ${today} | ${newHypothesis.trim()} | ${prediction.trim()} | проверяется |`;
-  // вставляем в конец таблицы реестра (после последней строки с H-номером)
-  const lines = cycleText.split('\n');
-  let lastRow = -1;
-  for (let i = 0; i < lines.length; i++) if (/^\|\s*H\d+\s*\|/.test(lines[i])) lastRow = i;
-  if (lastRow < 0) {
-    console.error('не нашёл реестр гипотез (строки «| Hn |») в ' + FILES.cycle);
+const observation = get('observation');
+const forceHypothesis = get('hypothesis');
+let addedH = null;
+
+if (newHypothesis) {
+  if (!prediction) {
+    console.error('--new-hypothesis требует --prediction "<что предсказываем и по какой метрике>"');
     process.exitCode = 4;
   } else {
-    lines.splice(lastRow + 1, 0, rd);
-    if (dry) console.log(`[dry-run] дописал бы в реестр: ${rd}`);
-    else fs.writeFileSync(FILES.cycle, lines.join('\n'), 'utf8');
-    console.log(`новая гипотеза H${next} добавлена в реестр`);
+    const cycleText = fs.readFileSync(FILES.cycle, 'utf8');
+    const ids = [...cycleText.matchAll(/^\|\s*H(\d+)\s*\|/gm)].map((m) => Number(m[1]));
+    const next = String(Math.max(0, ...ids) + 1);
+    const today = new Date().toISOString().slice(5, 10).split('-').reverse().join('.');
+    const rd = `| H${next} | ${today} | ${newHypothesis.trim()} | ${prediction.trim()} | проверяется |`;
+    const lines = cycleText.split('\n');
+    let lastRow = -1;
+    for (let i = 0; i < lines.length; i++) if (/^\|\s*H\d+\s*\|/.test(lines[i])) lastRow = i;
+    if (lastRow < 0) {
+      console.error('не нашёл реестр гипотез (строки «| Hn |») в ' + FILES.cycle);
+      process.exitCode = 4;
+    } else {
+      lines.splice(lastRow + 1, 0, rd);
+      if (dry) console.log(`[dry-run] дописал бы в реестр: ${rd}`);
+      else fs.writeFileSync(FILES.cycle, lines.join('\n'), 'utf8');
+      addedH = `H${next}`;
+      console.log(`новая гипотеза H${next} добавлена в реестр`);
+    }
   }
 }
 
-if (observation && !hypothesis) {
-  // Не валим закрытие итерации: ретро и метрика уже записаны, и терять их из-за гипотезы нельзя.
-  // Нет открытых гипотез — это законное состояние; дырку покажет guard (гипотезы/ротация).
-  console.warn('внимание: гипотезу выбрать не удалось (открытых нет?) — наблюдение НЕ записано');
-  console.warn('  чтобы записать: передай --hypothesis H<N> осознанно или заведи новую:');
-  console.warn('  node scripts/iteration-close.mjs ... --new-hypothesis "гипотеза" --prediction "что предсказываем"');
+// Наблюдение: по явной гипотезе, либо по автоматически выбранной НОВОЙ (не проверявшейся
+// в этой итерации). Если новая гипотеза добавлена — наблюдение по ней же имеет смысл только
+// в следующем раунде, поэтому выбор идёт среди остальных открытых.
+let hypothesis = null;
+let hypothesisSource = '';
+if (observation) {
+  if (forceHypothesis) {
+    if (addedH && forceHypothesis === addedH) {
+      console.warn(`внимание: наблюдение по только что созданной ${addedH} в той же итерации — это не проверка`);
+    }
+    hypothesis = forceHypothesis;
+    hypothesisSource = 'явно (--hypothesis)';
+  } else {
+    const picked = pickHypothesis(addedH);
+    hypothesis = picked?.id || '';
+    hypothesisSource = picked ? `выбрана автоматически (новой в этом раунде не было: последнее наблюдение ${picked.lastObs ?? '—'})` : '';
+  }
 }
-if (hypothesis && observation) {
+if (observation && hypothesis) {
   const block = `\n- Наблюдение по ${hypothesis} (итерация ${iteration}): ${observation.trim()}\n`;
   if (dry) console.log(`[dry-run] дописал бы в ${FILES.cycle}:${block}`);
   else fs.appendFileSync(FILES.cycle, block);
   console.log(`наблюдение записано по ${hypothesis} — ${hypothesisSource}`);
-} else if (observation) {
-  console.warn('наблюдение без гипотезы: --observation передан, а гипотезу выбрать не удалось');
+}
+
+// Главное правило уже проверено в шаге 0 (до записей); здесь только финальное напоминание.
+if (!addedH && !observation) {
+  console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: нужна новая гипотеза или наблюдение (правило владельца 12.12.2026).');
+  process.exitCode = 6;
+} else if (observation && !hypothesis && !addedH) {
+  console.warn('наблюдение не записано: открытых гипотез для проверки нет — заведи новую через --new-hypothesis');
 }
 if (needBig) {
   const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;
