@@ -48,7 +48,7 @@
   "cards": [
     {
       "id": "k1733",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "Синхронизация: точки входа ведут на /sync + статусный знак у «Провиант» (срез C k1707)",
       "note": "Задача: tasks/sync-screen-implementation.md\n\nСрез C из плана k1707: 3 из 4 точек входа не ведут на /sync; нет статусной точки у знака «Провиант». Проверить все входы (меню, настройки, баннер, знак) и добавить индикатор состояния по модели из среза A.",
       "label": "mock-port",
@@ -56,13 +56,20 @@
       "dueDate": null,
       "createdAt": "2026-12-11T12:55:03.000Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1650",
+          "content": "Срез C сдан в составе k1707: коммит f3022b4a. 4 точки входа + статусный знак (6 статусов, reduced-motion), тесты 33/33, полный npm run test exit 0. Родитель k1707 - в Review.",
+          "source": "subagent:orchestrator",
+          "createdAt": "2026-12-11T15:55:21.441Z"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T15:55:21.442Z"
     },
     {
       "id": "k1732",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "Синхронизация: десктопный экран /sync и паритет по макету (срез B k1707)",
       "note": "Задача: tasks/sync-screen-implementation.md\n\nСрез B из плана k1707 (tmp/plan-k1707.md): сейчас src/pages/SyncPage.tsx на широком экране редиректит в настройки, десктопного экрана нет. Сделать десктопный /sync по макету на той же модели, что срез A; добавить гейт паритета для десктопа (сейчас settings-m-sync смотрит только пустое состояние).",
       "label": "mock-port",
@@ -70,9 +77,16 @@
       "dueDate": null,
       "createdAt": "2026-12-11T12:55:03.000Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m1649",
+          "content": "Срез B сдан в составе k1707: коммиты cd13cb2e/f273051c/f3022b4a. Паритет sync 0/0/0 (12 ролей), settings-m-sync 0/0/0 (24 роли), полный npm run test exit 0. Родитель k1707 - в Review.",
+          "source": "subagent:orchestrator",
+          "createdAt": "2026-12-11T15:55:21.234Z"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T15:55:21.234Z"
     },
     {
       "id": "k1731",
