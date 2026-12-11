@@ -439,17 +439,25 @@
     },
     {
       "id": "k1710",
-      "columnId": "c1",
+      "columnId": "c4",
       "title": "стадия похода не сбрасывается (per-trip ключ, URL, активный сегмент)",
-      "note": "Задача: tasks/trip-stage-persistence.md\nСтатус файла: IN_PROGRESS\nТема: стадия похода не сбрасывается (per-trip ключ, URL, активный сегмент)\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
+      "note": "Задача: tasks/done/2026-12/trip-stage-persistence.md\nСтатус файла: IN_PROGRESS\nТема: стадия похода не сбрасывается (per-trip ключ, URL, активный сегмент)\nВзято из файла как приоритетная: в файле статус «в работе/на ревью».",
       "label": null,
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-10T20:45:56.961Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cmh4nnqyl4",
+          "content": "ЗАКРЫТО БЕЗ НОВОЙ РАБОТЫ: per-trip стадия уже реализована в 7765ab2e (trip:<id>:lastStage, URL главнее, миграция старого общего ключа). Проверено агентом: 22/22 теста (tripStage, useTripDetail.stage, StageTabBar), typecheck 0; оркестратор повторил 22/22 и typecheck 0. Номер карточки в сообщении коммита не упомянут — потому и висела.",
+          "source": "agent",
+          "createdAt": "2026-12-11T07:30:51.867Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T07:30:51.867Z"
     },
     {
       "id": "k1680",
