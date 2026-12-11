@@ -12,15 +12,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * k698: справочник категорий блюд.
  *
- * <p>Нормализация входа: категория рецепта ищется без учёта регистра
- * ({@code lower(name)} — уникальный индекс БД), поэтому «Выпечка» и «ВЫПЕЧКА»
- * дают одну запись. Каноническое написание — у существующей записи (первое,
- * которым её завели); при создании сохраняется ввод пользователя (trim).</p>
+ * <p>Нормализация входа: категория рецепта ищется по нормализованному ключу БД
+ * ({@code lower(btrim(name))} — уникальный индекс {@code uq_recipe_categories_name_norm},
+ * k1692), поэтому «Выпечка», «ВЫПЕЧКА» и «выпечка » дают одну запись. Каноническое
+ * написание — у существующей записи (первое, которым её завели); при создании
+ * сохраняется ввод пользователя (trim). Уже накопленные дубли склеивает миграция V59.</p>
  *
  * <p>Если клиент прислал {@code categoryId} — он главнее строки (строка тогда
  * игнорируется, но продолжает возвращаться в легаси-поле ответа).</p>
@@ -77,7 +79,7 @@ public class RecipeCategoryService {
             return null;
         }
         String name = category.trim();
-        return repository.findByNameIgnoreCase(name)
+        return repository.findByNormalizedName(slugOf(name))
                 .orElseGet(() -> createCategory(name));
     }
 
@@ -92,18 +94,29 @@ public class RecipeCategoryService {
             log.info("Created recipe category: {} (slug={})", saved.getName(), saved.getSlug());
             return saved;
         } catch (DataIntegrityViolationException e) {
-            // Гонка: параллельный запрос завёл ту же категорию (уникальность lower(name)).
-            return repository.findByNameIgnoreCase(name).orElseThrow(() -> e);
+            // Гонка: параллельный запрос завёл ту же категорию
+            // (уникальность lower(btrim(name)), индекс uq_recipe_categories_name_norm).
+            return repository.findByNormalizedName(slugOf(name)).orElseThrow(() -> e);
         }
     }
 
     /**
-     * slug = lower(trim(name)) — тот же ключ, что в бэкфилле V51. Транслитерация
-     * кириллицы в ASCII — отдельная задача (media_assets/URL); для уникальности и
-     * поиска достаточно lower(name).
+     * Нормализованный ключ категории: lower(trim(name)) — ровно то, что считает
+     * {@code lower(btrim(name))} в БД (индекс {@code uq_recipe_categories_name_norm},
+     * склейка V59, бэкфилл V51) и что лежит в колонке {@code slug}.
+     *
+     * <p>Нормализацию входа делает этот метод, а не JPQL: {@code lower(btrim(:param))}
+     * Hibernate отвергает валидацией («Parameter 1 of function 'lower()' has type
+     * 'STRING', but argument is of type 'java.lang.Object'»). Поиск идёт по
+     * {@code lower(btrim(name))} колонки, значение передаётся уже нормализованным.</p>
+     *
+     * <p>Транслитерация кириллицы в ASCII — отдельная задача (media_assets/URL);
+     * для уникальности и поиска достаточно lower(trim(name)).</p>
      */
     static String slugOf(String name) {
-        return name.trim().toLowerCase();
+        // Locale.ROOT, а не локаль JVM: PostgreSQL lower() не зависит от турецкой «I» → «ı»,
+        // и ключ в Java обязан совпадать с ключом индекса uq_recipe_categories_name_norm.
+        return name.trim().toLowerCase(Locale.ROOT);
     }
 
     private static RecipeCategoryDto toDto(RecipeCategory category, long dishCount) {

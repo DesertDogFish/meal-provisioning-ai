@@ -5,11 +5,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,6 +26,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Flyway заново, включая сид-каталог): 7 категорий из сида, ни один рецепт не потерял
  * категорию, строковое зеркало совпадает со связью, уникальность по регистру держит БД,
  * а повторный прогон бэкфилла ничего не дублирует (rerun-safe).</p>
+ *
+ * <p>k1692: дубли по регистру, которые уже лежат в справочнике, склеивает V59 —
+ * симулируем их той же схемой/данными и прогоняем V59 повторно (миграция rerun-safe).</p>
  */
 @SpringBootTest
 @ContainerSuite
@@ -46,6 +53,41 @@ class RecipeCategoryMigrationTest {
     private long count(String sql, Object... args) {
         Long value = jdbc.queryForObject(sql, Long.class, args);
         return value == null ? 0 : value;
+    }
+
+    /** Текст миграции V59 из classpath — тест гоняет ровно тот файл, что выкатывается. */
+    private static String v59Sql() {
+        try {
+            Resource[] found = new PathMatchingResourcePatternResolver()
+                    .getResources("classpath*:db/migration/V59__*.sql");
+            assertThat(found).as("миграция V59 в classpath").hasSize(1);
+            return found[0].getContentAsString(StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("Не прочитать V59 из classpath", e);
+        }
+    }
+
+    /**
+     * Дубли по регистру и хвостовому пробелу — так их мог завести ручной ввод или старый
+     * код помимо сервиса. Сводим рецепты к минимальному id, как это делал бэкфилл V51.
+     */
+    /**
+     * Историческое состояние: дубли попадали в справочник ДО строгого индекса V51
+     * ({@code uq_recipe_categories_name_lower}). Поэтому индекс снимаем — иначе БД
+     * справедливо не пускает второй «Выпечка», и сценарий склейки не воспроизвести.
+     * V59 нормированный ключ строит заново уже ПОСЛЕ склейки.
+     */
+    private void injectCaseDuplicates() {
+        jdbc.execute("DROP INDEX IF EXISTS uq_recipe_categories_name_lower");
+        // V59 уже применена в шаблоне теста — её нормированный ключ тоже мешает завести
+        // дубль. Миграция построит его заново уже ПОСЛЕ склейки.
+        jdbc.execute("DROP INDEX IF EXISTS uq_recipe_categories_name_norm");
+        jdbc.update("INSERT INTO recipe_categories (name, slug, sort_order) VALUES "
+                + "('Выпечка', 'vypechka-dup1', 42), ('выпечка ', 'vypechka-dup2', 43)");
+        jdbc.update("UPDATE recipes r SET category_id = "
+                + "(SELECT min(c.id) FROM recipe_categories c "
+                + "  WHERE lower(btrim(c.name)) = lower(btrim(r.category))) "
+                + "WHERE r.category IS NOT NULL AND btrim(r.category) <> ''");
     }
 
     @Test
@@ -92,6 +134,63 @@ class RecipeCategoryMigrationTest {
     }
 
     @Test
+    @DisplayName("k1692: хвостовой пробел — тот же ключ, дубль не вставляется")
+    void trailingSpaceIsSameCategory() {
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO recipe_categories (name, slug) VALUES ('ВЫПЕЧКА ', 'выпечка-пробел')"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(count("SELECT count(*) FROM recipe_categories")).isEqualTo(7);
+    }
+
+    @Test
+    @DisplayName("k1692: V59 склеивает дубли по регистру, рецепты и зеркало уходят на канон")
+    void duplicatesByCaseAreMerged() {
+        injectCaseDuplicates();
+        assertThat(count("SELECT count(*) FROM recipe_categories")).as("дубли заведены").isEqualTo(9);
+        long recipesBefore = count("SELECT count(*) FROM recipes");
+        long linkedBefore = count("SELECT count(*) FROM recipes WHERE category_id IS NOT NULL");
+
+        jdbc.execute(v59Sql());
+
+        assertThat(count("SELECT count(*) FROM recipe_categories")).as("осталось 7").isEqualTo(7);
+        assertThat(count("SELECT count(DISTINCT lower(btrim(name))) FROM recipe_categories"))
+                .isEqualTo(7);
+        // Канон группы — самое частое написание (у дублей по одному голосу, у ВЫПЕЧКИ — большинство).
+        assertThat(jdbc.queryForList(
+                "SELECT name FROM recipe_categories WHERE lower(name) = 'выпечка'", String.class))
+                .containsExactly("ВЫПЕЧКА");
+        // Ни рецепт не потерян, ни связь не порвана; зеркало на каноне.
+        assertThat(count("SELECT count(*) FROM recipes")).isEqualTo(recipesBefore);
+        assertThat(count("SELECT count(*) FROM recipes WHERE category_id IS NOT NULL"))
+                .isEqualTo(linkedBefore);
+        assertThat(count("SELECT count(*) FROM recipes r JOIN recipe_categories c ON c.id = r.category_id "
+                + "WHERE r.category IS NOT NULL AND btrim(r.category) <> '' "
+                + "AND lower(btrim(r.category)) <> lower(c.name)"))
+                .as("зеркало разошлось с каноном").isZero();
+        assertThat(count("SELECT count(*) FROM recipe_categories WHERE slug <> lower(btrim(name))"))
+                .as("slug догнан").isZero();
+    }
+
+    @Test
+    @DisplayName("k1692: повторный прогон V59 (rerun-safe) не меняет ни чисел, ни связей")
+    void v59IsIdempotent() {
+        injectCaseDuplicates();
+        String sql = v59Sql();
+        jdbc.execute(sql);
+        List<Long> categoriesAfterFirst = jdbc.queryForList(
+                "SELECT id FROM recipe_categories ORDER BY id", Long.class);
+        List<Long> linksAfterFirst = jdbc.queryForList(
+                "SELECT category_id FROM recipes ORDER BY id", Long.class);
+
+        jdbc.execute(sql);
+
+        assertThat(jdbc.queryForList("SELECT id FROM recipe_categories ORDER BY id", Long.class))
+                .isEqualTo(categoriesAfterFirst);
+        assertThat(jdbc.queryForList("SELECT category_id FROM recipes ORDER BY id", Long.class))
+                .isEqualTo(linksAfterFirst);
+    }
+
+    @Test
     @DisplayName("бэкфилл rerun-safe: повторный прогон не создаёт дублей и не рвёт связи")
     void backfillIsIdempotent() {
         List<Long> before = jdbc.queryForList(
@@ -112,7 +211,7 @@ class RecipeCategoryMigrationTest {
                 SELECT spelling, lower(spelling), 99 FROM canonical
                 ON CONFLICT DO NOTHING
                 """);
-        jdbc.execute("""
+        jdbc.update("""
                 UPDATE recipes r SET category_id = c.id
                 FROM recipe_categories c
                 WHERE r.category_id IS NULL AND r.category IS NOT NULL

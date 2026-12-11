@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 
 import { recipeMatchesCategory } from '../utils/recipeCategories';
 
+import { recipeCategoryKey } from './recipeCategories';
 import { mockServer } from './mockServer';
 
 describe('k837 — категории блюд', () => {
@@ -73,5 +74,14 @@ describe('k837 — категории блюд', () => {
     expect(recipeMatchesCategory({ categoryId: 2, category: 'СУПЫ' }, cat)).toBe(false);
     expect(recipeMatchesCategory({ categoryId: null, categoryName: 'второе' }, cat)).toBe(true);
     expect(recipeMatchesCategory({ categoryId: null, category: 'СУПЫ' }, cat)).toBe(false);
+  });
+
+  it('k1692: ключ схлопывания — trim + lower, как UNIQUE (lower(btrim(name))) в БД', () => {
+    // «ВЫПЕЧКА», «Выпечка» и «выпечка » — одна категория (схема V59), а не три строки селекта.
+    expect(recipeCategoryKey('ВЫПЕЧКА')).toBe(recipeCategoryKey('Выпечка'));
+    expect(recipeCategoryKey('выпечка ')).toBe(recipeCategoryKey('ВЫПЕЧКА'));
+    expect(recipeCategoryKey('  выпечка  ')).toBe(recipeCategoryKey('ВЫПЕЧКА'));
+    // Разные категории остаются разными.
+    expect(recipeCategoryKey('СУПЫ')).not.toBe(recipeCategoryKey('КАШИ'));
   });
 });

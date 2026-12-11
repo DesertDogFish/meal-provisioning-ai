@@ -293,4 +293,39 @@ class RecipeCategoryIntegrationTest {
         assertThat(created.get("categoryId").isNull()).isTrue();
         assertThat(created.get("categoryName").isNull()).isTrue();
     }
+
+    @Test
+    @DisplayName("k1692: категория с хвостовым пробелом не заводит дубль (ключ БД, не Java)")
+    void trailingSpaceCategoryIsNotDuplicated() throws Exception {
+        long before = jdbc.queryForObject("SELECT count(*) FROM recipe_categories", Long.class);
+        long vypechkaId = categoryIdByName("ВЫПЕЧКА");
+
+        JsonNode created = createRecipe(recipeBody("k1692 Пробел", "ВЫПЕЧКА ", null));
+
+        assertThat(created.get("categoryId").asLong()).isEqualTo(vypechkaId);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM recipe_categories", Long.class))
+                .as("категория с пробелом не завелась").isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("k1692: PUT строкой другого регистра переносит рецепт, дубль не появляется")
+    void updateWithDifferentCaseReusesCategory() throws Exception {
+        JsonNode created = createRecipe(recipeBody("k1692 Правка регистра", "КАШИ", null));
+        long recipeId = created.get("id").asLong();
+        long before = jdbc.queryForObject("SELECT count(*) FROM recipe_categories", Long.class);
+
+        MvcResult result = mockMvc.perform(put("/api/v1/admin/recipes/" + recipeId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(recipeBody("k1692 Правка регистра", "супы", null)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode updated = objectMapper.readTree(
+                result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+
+        assertThat(updated.get("categoryId").asLong()).isEqualTo(categoryIdByName("СУПЫ"));
+        assertThat(updated.get("category").asText()).isEqualTo("СУПЫ");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM recipe_categories", Long.class))
+                .isEqualTo(before);
+    }
 }

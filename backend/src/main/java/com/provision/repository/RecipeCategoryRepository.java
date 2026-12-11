@@ -3,6 +3,7 @@ package com.provision.repository;
 import com.provision.entity.RecipeCategory;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -14,12 +15,28 @@ public interface RecipeCategoryRepository extends JpaRepository<RecipeCategory, 
 
     List<RecipeCategory> findAllByOrderBySortOrderAscNameAsc();
 
-    /** Поиск без учёта регистра — вход нормализуется на сервисе, дубль не заводится. */
-    Optional<RecipeCategory> findByNameIgnoreCase(String name);
+    /**
+     * k698: поиск без учёта регистра — вход нормализуется на сервисе, дубль не заводится.
+     *
+     * <p>k1692: ключ счёта — в БД ({@code lower(trim(name))}): тот же ключ, что у
+     * уникального индекса {@code uq_recipe_categories_name_norm (lower(btrim(name)))} и у
+     * склейки V59. {@code IgnoreCase} шёл через {@code toLowerCase} локали JVM (в турецкой
+     * «I» → «ı») и мимо индекса — поэтому строку нормализует БД, а не Java.</p>
+     *
+     * <p>JPQL {@code trim()} — стандартная функция, Hibernate переписывает её в SQL
+     * {@code btrim()} для PostgreSQL. {@code btrim()} в самом JPQL Hibernate 7 отвергает
+     * («Parameter 1 of function 'lower()' has type 'STRING', but argument is of type
+     * 'java.lang.Object'»), поэтому здесь только {@code trim}. Значение параметра
+     * приходит уже нормализованным ({@code RecipeCategoryService.slugOf}).</p>
+     */
+    @Query("SELECT c FROM RecipeCategory c WHERE lower(trim(c.name)) = :name")
+    Optional<RecipeCategory> findByNormalizedName(@Param("name") String name);
 
     Optional<RecipeCategory> findBySlug(String slug);
 
-    boolean existsByNameIgnoreCase(String name);
+    /** k1692: есть ли категория с таким нормализованным именем (ключ схемы). */
+    @Query("SELECT count(c) > 0 FROM RecipeCategory c WHERE lower(trim(c.name)) = :name")
+    boolean existsByNormalizedName(@Param("name") String name);
 
     /** Новые категории ставим в конец справочника (шаг 10, бэкфилл даёт 1..7). */
     @Query("SELECT COALESCE(MAX(c.sortOrder), 0) FROM RecipeCategory c")

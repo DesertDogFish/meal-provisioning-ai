@@ -8,9 +8,11 @@ import java.time.LocalDateTime;
 /**
  * k698: категория блюда — сущность вместо свободной строки {@code Recipe.category}.
  *
- * <p>Уникальность по регистру держит БД ({@code uq_recipe_categories_name_lower}):
- * «Выпечка» и «ВЫПЕЧКА» — одна запись. {@code imageId} заложен под будущую
- * {@code media_assets} (см. {@code recipe-image-sources}) и пока не заполняется.</p>
+ * <p>Уникальность по регистру держит БД ({@code uq_recipe_categories_name_lower}, с k1692
+ * ещё и {@code uq_recipe_categories_name_norm} по {@code lower(btrim(name))}):
+ * «Выпечка», «ВЫПЕЧКА» и «выпечка » — одна запись; уже накопленные дубли склеивает
+ * миграция V59. {@code imageId} заложен под будущую {@code media_assets}
+ * (см. {@code recipe-image-sources}) и пока не заполняется.</p>
  */
 @Entity
 @Table(name = "recipe_categories")
@@ -28,7 +30,7 @@ public class RecipeCategory {
     @Column(nullable = false, length = 40)
     private String name;
 
-    /** lower(name): детерминированный ключ без транслитерации (см. миграцию V51). */
+    /** lower(trim(name)): детерминированный ключ без транслитерации (см. V51 и V59). */
     @Column(nullable = false, length = 60)
     private String slug;
 
