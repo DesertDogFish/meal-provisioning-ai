@@ -34,10 +34,6 @@ public interface RecipeCategoryRepository extends JpaRepository<RecipeCategory, 
 
     Optional<RecipeCategory> findBySlug(String slug);
 
-    /** k1692: есть ли категория с таким нормализованным именем (ключ схемы). */
-    @Query("SELECT count(c) > 0 FROM RecipeCategory c WHERE lower(trim(c.name)) = :name")
-    boolean existsByNormalizedName(@Param("name") String name);
-
     /** Новые категории ставим в конец справочника (шаг 10, бэкфилл даёт 1..7). */
     @Query("SELECT COALESCE(MAX(c.sortOrder), 0) FROM RecipeCategory c")
     int maxSortOrder();

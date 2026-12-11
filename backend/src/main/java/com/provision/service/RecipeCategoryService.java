@@ -78,7 +78,7 @@ public class RecipeCategoryService {
         if (category == null || category.isBlank()) {
             return null;
         }
-        String name = category.trim();
+        String name = normalizeKey(category);
         return repository.findByNormalizedName(slugOf(name))
                 .orElseGet(() -> createCategory(name));
     }
@@ -101,9 +101,40 @@ public class RecipeCategoryService {
     }
 
     /**
+     * k1734: ОДНО определение нормализации имени на три слоя — Java, JS и PostgreSQL:
+     * срезать пробелы по краям, нижний регистр.
+     *
+     * <ul>
+     *   <li>Java: {@code normalizeKey(name).toLowerCase(Locale.ROOT)} — этот метод;</li>
+     *   <li>JS: {@code recipeCategoryKey} в {@code src/api/recipeCategories.ts};</li>
+     *   <li>PostgreSQL: {@code lower(btrim(name))} — ключ индекса
+     *       {@code uq_recipe_categories_name_norm} (V59), склейки V59/V60 и бэкфилла V51.</li>
+     * </ul>
+     *
+     * <p><b>Граница ключа (осознанно):</b> {@code trim()} в Java/JS срезает ещё табы
+     * ({@code <= U+0020}) и NBSP (U+00A0), а {@code btrim()} в PostgreSQL — только
+     * пробел U+0020. Поэтому имя, пришедшее в сервис, срезается ровно по правилу БД
+     * (только U+0020), а не шире: иначе сервис искал бы категорию, которую индекс
+     * не нашёл бы. «\tВЫПЕЧКА» и «ВЫПЕЧКА» — ДВА ключа во всех трёх слоях, а не один
+     * на клиенте и другой в БД.</p>
+     *
+     * <p><b>Требование к локали БД:</b> {@code lower()} с кириллицей работает только на
+     * UTF-8-локали (en_US.utf8/ru_RU.utf8). На C/POSIX {@code lower('ВЫПЕЧКА') = 'ВЫПЕЧКА'},
+     * уникальность и slug рушатся — V60 предупреждает об этом {@code RAISE WARNING},
+     * требование записано в {@code skills/migrations.md}.</p>
+     *
+     * <p>Расширять ключ (срезать табы/NBSP или схлопывать внутренние пробелы) — значит менять
+     * ключ схемы: это ОДНА новая миграция (новый индекс + склейка дублей ДО его создания)
+     * плюс правка обоих методов. Раньше этого ключ не расширяется.</p>
+     */
+    static String normalizeKey(String name) {
+        return name.replaceAll("^ +", "").replaceAll(" +$", "");
+    }
+
+    /**
      * Нормализованный ключ категории: lower(trim(name)) — ровно то, что считает
      * {@code lower(btrim(name))} в БД (индекс {@code uq_recipe_categories_name_norm},
-     * склейка V59, бэкфилл V51) и что лежит в колонке {@code slug}.
+     * склейка V59/V60, бэкфилл V51) и что лежит в колонке {@code slug} (см. {@link #normalizeKey}).
      *
      * <p>Нормализацию входа делает этот метод, а не JPQL: {@code lower(btrim(:param))}
      * Hibernate отвергает валидацией («Parameter 1 of function 'lower()' has type
@@ -116,7 +147,7 @@ public class RecipeCategoryService {
     static String slugOf(String name) {
         // Locale.ROOT, а не локаль JVM: PostgreSQL lower() не зависит от турецкой «I» → «ı»,
         // и ключ в Java обязан совпадать с ключом индекса uq_recipe_categories_name_norm.
-        return name.trim().toLowerCase(Locale.ROOT);
+        return normalizeKey(name).toLowerCase(Locale.ROOT);
     }
 
     private static RecipeCategoryDto toDto(RecipeCategory category, long dishCount) {

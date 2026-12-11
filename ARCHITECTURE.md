@@ -771,6 +771,13 @@ URL = no-op, сети нет), «готовность» картинки — `Re
 **Категории блюд (k698, V51).** `recipes.category_id → recipe_categories(id)` — источник истины;
 колонка `recipes.category` осталась легаси-зеркалом имени для старого API, офлайн-синка и
 фильтров `findWithFilters`/`findCatalogIdPage` (сервис держит её в синхроне при записи).
+**Инвариант (k1734, V60):** `recipes.category = recipe_categories.name` КАНОНИЧЕСКОГО написания —
+для всех рецептов группы, не только для указывавших на склеенную дубль-строку; иначе точный
+фильтр по строке и фильтр по `categoryId` дают разные наборы. Ключ нормализации один на три слоя:
+Java `RecipeCategoryService.normalizeKey` → `lower()`, JS `recipeCategoryKey`, PostgreSQL
+`lower(btrim(name))` (пробелы U+0020 по краям + нижний регистр; табы и NBSP — значимые символы).
+Требует UTF-8-локали БД (`skills/migrations.md`).
+
 Уникальность без учёта регистра — `uq_recipe_categories_name_lower` (и `uq_recipe_categories_slug`,
 s slug = lower(name)), поэтому «Выпечка» и «ВЫПЕЧКА» — одна запись; вход ищется без учёта регистра,
 неизвестная строка создаёт категорию (прежний UX). `RecipeRequest.categoryId` главнее строки;

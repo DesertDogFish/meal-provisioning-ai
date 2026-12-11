@@ -84,4 +84,14 @@ describe('k837 — категории блюд', () => {
     // Разные категории остаются разными.
     expect(recipeCategoryKey('СУПЫ')).not.toBe(recipeCategoryKey('КАШИ'));
   });
+
+  it('k1734: ключ — то же определение, что btrim() в PostgreSQL: таб и NBSP не срезаются', () => {
+    // trim() срезал бы шире, чем btrim() в БД (таб, НБСП) — клиент склеил бы категории,
+    // которые бэкенд считает разными. Одно определение на три слоя — не более.
+    expect(recipeCategoryKey('\tВЫПЕЧКА')).not.toBe(recipeCategoryKey('ВЫПЕЧКА'));
+    expect(recipeCategoryKey('\u00A0ВЫПЕЧКА')).not.toBe(recipeCategoryKey('ВЫПЕЧКА'));
+    expect(recipeCategoryKey('  ВЫПЕЧКА  ')).toBe(recipeCategoryKey('выпечка'));
+    // Регистр юникода сворачивается одинаково на любой локали (Java — Locale.ROOT).
+    expect(recipeCategoryKey('ВЫПЕЧКА')).toBe('выпечка');
+  });
 });

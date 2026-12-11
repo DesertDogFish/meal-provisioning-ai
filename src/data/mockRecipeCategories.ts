@@ -1,3 +1,4 @@
+import { recipeCategoryKey } from '../api/recipeCategories';
 import type { RecipeCategory } from '../types';
 
 import { mockRecipes } from './mockRecipes';
@@ -8,9 +9,10 @@ import { mockRecipes } from './mockRecipes';
  * глобальные блюда, сравнение имён без учёта регистра как в V51-бэкфилле).
  */
 function countDishes(name: string): number {
-  const key = name.trim().toLowerCase();
+  // k1734: тот же ключ, что у бэкенда и схемы БД (одно определение — recipeCategoryKey).
+  const key = recipeCategoryKey(name);
   return mockRecipes.filter(
-    r => r.tripId == null && String(r.category ?? '').trim().toLowerCase() === key,
+    r => r.tripId == null && recipeCategoryKey(String(r.category ?? '')) === key,
   ).length;
 }
 
