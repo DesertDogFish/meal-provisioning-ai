@@ -39,6 +39,76 @@
   ],
   "cards": [
     {
+      "id": "k1729",
+      "columnId": "c1",
+      "title": "E2E: требуют стенда (real-mode, offline-real, offline-fallback, main-flow E2E-06)",
+      "note": "Задача: tasks/e2e-red-leftovers.md\n\nРаздел 5. Не баг: нужны docker stack, prod-сборка + preview, preview :4319; E2E-06 ожидает real без бэкенда.",
+      "label": "env",
+      "priority": "low",
+      "dueDate": null,
+      "createdAt": "2026-12-11T11:37:39.239Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k1728",
+      "columnId": "c1",
+      "title": "E2E: прочие красные (main-flow 9, navigation 6, mobile 23, smoke S-4, estimate, mock-persistence)",
+      "note": "Задача: tasks/e2e-red-leftovers.md\n\nРаздел 4. После правок обязателен второй прогон полного сьюта.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-11T11:37:39.239Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k1727",
+      "columnId": "c1",
+      "title": "resolution-measure: страница не видна (390), кнопки 32–36 px < 44 (1440)",
+      "note": "Задача: tasks/e2e-red-leftovers.md\n\nРаздел 3. Второе — ещё и UX-дефект размера цели, не только e2e.",
+      "label": "bug",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-11T11:37:39.239Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k1726",
+      "columnId": "c1",
+      "title": "E2E: нет баннера «Вы офлайн» (api-offline OFFLINE-01/02, offline.spec)",
+      "note": "Задача: tasks/e2e-red-leftovers.md\n\nРаздел 2. Пин мока не помог, правка откатана.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-11T11:37:39.239Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k1725",
+      "columnId": "c1",
+      "title": "E2E: нет кнопки «Создать поход» (smoke, main-flow, navigation, api-full)",
+      "note": "Задача: tasks/e2e-red-leftovers.md\n\nРаздел 1 файла задачи. Сначала проверить руками: кнопки нет на экране (регрессия UI) или её нет только в тестах.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-11T11:37:39.239Z",
+      "createdBy": "lead",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
       "id": "k1724",
       "columnId": "c1",
       "title": "Остальные 56 мест с парой --accent/--accent-quiet: тот же низкий контраст",
@@ -54,7 +124,7 @@
     },
     {
       "id": "k1723",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "Полный playwright-сьют красный: вход admin@provision.app падает на /login (20 с на тест)",
       "note": "Задача: tasks/playwright-suite-red.md\nНайдено 11.12.2026 при k1716 (e2e офлайн-правки).\n\nСимптом: `npx playwright test` без `apiMode=mock` авто-резолвится в real (бэкенд :8080 поднят), вход `admin@provision.app` не проходит, каждый тест падает ~20,4 с на `/login`. Прогон остановлен после 28 таких падений. `CRUD-01` воспроизводится отдельно.\n\nКритерий:\n1. Понять, это креды, троттлинг (LoginAttemptService), окружение или реальный баг входа.\n2. Полный сьют зелёный ИЛИ явно разделены «требует стенда/кредов» и «падает по коду» с числами.\n3. Не флейкует: 2 прогона подряд с одинаковым итогом.",
       "label": "bug",
@@ -62,9 +132,17 @@
       "dueDate": null,
       "createdAt": "2026-12-11T10:19:43.489Z",
       "createdBy": "lead",
-      "comments": [],
+      "comments": [
+        {
+          "id": "cm5le8sotc",
+          "content": "ЗАКРЫТО (коммит 5d49b397): причина красного сьюта найдена и устранена для шести файлов. Было 0/35 страниц из-за 401 на логине (мок-креды password123 против real-сида provision123, троттлинг как следствие), стало 30/5, среднее время на тест ~20 с → ~2,6 с. Хелпер e2e/helpers/auth.ts вместо пяти копий. Полный сьют: 57 passed / 49 failed / 7 skipped. Остатки вынесены карточками: k1725, k1726, k1727, k1728, k1729. Оркестратор повторил: api-crud 17 passed, typecheck 0.",
+          "source": "agent",
+          "createdAt": "2026-12-11T11:37:39.239Z",
+          "author": "lead"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-11T11:37:39.239Z"
     },
     {
       "id": "k1722",
