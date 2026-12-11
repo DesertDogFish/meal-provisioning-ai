@@ -68,8 +68,13 @@
   flex: 1; min-height: 74px; display: grid; place-items: center; overflow: hidden;
   border-radius: 12px; background: color-mix(in srgb, var(--cat) 13%, var(--bg-1)); color: var(--cat);
 }
-.rm-cat-art > svg { width: 62px; height: 52px; opacity: .9; }
-.rm-cat-art > img { width: 100%; height: 100%; object-fit: cover; }
+/* k1736 (S1): svg потомком, а не прямым ребёнком: иллюстрация живёт внутри
+   span.rm-cat-art-fallback (RecipeCategoryTile.tsx). С прямым ребёнком (>) правило
+   не матчилось, SVG растягивался по ширине плитки (272×204 вместо 62×52) и плитка
+   выходила 293 px вместо макетных 163. Селектор — как в макете
+   provisions/design-lab/recipes-market.css (.rm-cat-art svg). */
+.rm-cat-art svg { width: 62px; height: 52px; opacity: .9; }
+.rm-cat-art img { width: 100%; height: 100%; object-fit: cover; }
 .rm-cat-art-fallback { display: grid; place-items: center; gap: 2px; width: 100%; height: 100%; }
 .rm-cat-art-note { font-size: 10px; line-height: 1.1; color: var(--text-3); }
 .rm-cat-name { font-size: 14.5px; font-weight: 600; line-height: 1.3; }
@@ -89,8 +94,9 @@
   flex: 0 0 74px; width: 74px; height: 74px; display: grid; place-items: center; overflow: hidden;
   border-radius: 12px; background: color-mix(in srgb, var(--accent) 13%, var(--bg-1)); color: var(--accent);
 }
-.rm-dish-art > svg { width: 52px; height: 46px; }
-.rm-dish-art > img { width: 100%; height: 100%; object-fit: cover; }
+/* k1736 (S1): то же для арта блюда — SVG внутри span.rm-dish-art-fallback. */
+.rm-dish-art svg { width: 52px; height: 46px; }
+.rm-dish-art img { width: 100%; height: 100%; object-fit: cover; }
 /* k1691 (срез 5, шаг 9): картинка не пришла — иллюстрация макета и подпись,
    а не пустой серый прямоугольник и не битая иконка браузера. */
 .rm-dish-art-fallback {
@@ -156,7 +162,7 @@
   .rm-grid { grid-template-columns: 1fr; gap: 10px; }
   .rm-dish { flex-direction: column; min-height: 0; padding: 12px; }
   .rm-dish-art { flex: 0 0 auto; width: 100%; height: 150px; }
-  .rm-dish-art > svg { width: 104px; height: 88px; }
+  .rm-dish-art svg { width: 104px; height: 88px; }
   .rm-dish-name { font-size: 16px; }
   .rm-dish-meta { font-size: 13px; }
   .rm-dish-acts { gap: 8px; align-self: stretch; }
