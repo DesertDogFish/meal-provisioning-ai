@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { useState } from 'react';
-import { humanize, packHint, humanizeWeight } from '../api/client';
+import { humanize, humanizeWeight } from '../api/client';
 import { formatRub } from '../utils/format'; // Release-1.0: единый формат чисел
 import Modal from './Modal';
 import { Button } from './Button';
@@ -121,7 +121,7 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
     return {
       id: ingId, name: row.name, state, excluded, replaced: fromReplaced, grams: eff, unit: row.unit,
       badgeText: subActive ? `замена → ${products.find((p) => String(p.id) === subActive.toIngredientId)?.name ?? '?'}` : badge.text,
-      badgeTone: badge.tone, hint: packHint(row), actions,
+      badgeTone: badge.tone, actions,
       onQuantityChange: (v) => onQuantityChange(row, v),
       onPick: (state === 'RECIPE' || state === 'SCALED') && !fromReplaced ? () => openSubst(row) : undefined,
     };
