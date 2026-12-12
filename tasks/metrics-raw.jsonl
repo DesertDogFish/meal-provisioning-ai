@@ -628,3 +628,5 @@
 {"kind":"start","ts":"2026-12-12T08:00:11.010Z","card":"k1997","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":55,"brief_bytes":9007,"estimate_min":null,"note":""}
 {"kind":"stage","ts":"2026-12-12T08:04:41.078Z","agent":"coder-b2","name":"implement","sec":800,"note":"k1997 пилот готов, расширяю на error/offline"}
 {"kind":"stage","ts":"2026-12-12T08:07:59.279Z","agent":"coder-b2","name":"implement","sec":500,"note":"k1997 срез 2, иду на offline в SyncContent"}
+{"kind":"finish","ts":"2026-12-12T08:10:58.508Z","card":"k1997","role":"coder","agent":"coder-b2","start_lag_min":null,"work_min":null,"total_min":10.8,"stage_min":{"implement":8.3},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","estimate_min":30,"complexity":3,"delta_min":-19.2,"outcome":"k1997: пилот контракта на 6 экранах, набор 2149"}
+{"kind":"start","ts":"2026-12-12T08:20:38.256Z","card":"k1681","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":60,"brief_bytes":9007,"estimate_min":null,"note":""}

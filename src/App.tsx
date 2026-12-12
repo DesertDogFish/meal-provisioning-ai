@@ -17,6 +17,7 @@ import { syncManager } from './sync/SyncManager';
 import { getSyncState, syncCatalog } from './offline/catalogSync';
 import { installEnterBlur } from './ui/enterBlur';
 import { protectedDesignRoute } from './routes/protectedDesignRoute';
+import { requestPersistentStorage } from './offline/storagePersist';
 
 /**
  * Fix-10 (п.4): тяжёлые страницы — ленивые чанки (React.lazy). Первый пейнт
@@ -106,6 +107,8 @@ function App() {
   // а не только когда открыто меню. Интервал берётся из настроек (по умолчанию 5 минут).
   useEffect(() => {
     syncManager.startAutoSync();
+    // k1681 п.7: просим браузер не вытеснять IndexedDB с неотправленными правками.
+    void requestPersistentStorage();
   }, []);
   // Синк каталога — в <CatalogSync /> внутри AuthProvider (см. выше): нужен токен.
   // «Готово» на экранной клавиатуре закрывает её (числовые поля).
