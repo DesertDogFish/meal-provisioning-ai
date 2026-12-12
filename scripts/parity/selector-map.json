@@ -243,6 +243,14 @@
       "overlapMinArea": 4,
       "waitApp": "[data-testid=\"recipe-categories\"] .rm-tiles, [data-testid=\"recipe-categories\"] .rm-grid"
     },
+    "m-recipes": {
+      "mock": "m-recipes.html",
+      "route": "/recipes?view=list",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "waitApp": "[data-testid=\"recipes-page-head\"]"
+    },
     "m-products": {
       "mock": "m-products.html",
       "route": "/products",
@@ -6785,6 +6793,105 @@
         "radius",
         "bg",
         "border"
+      ]
+    },
+    {
+      "screen": "m-recipes",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": "[data-testid=\"recipes-page-head\"]",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "m-recipes",
+      "role": "title",
+      "mock": ".topbar h1",
+      "app": "[data-testid=\"recipes-page-head\"] h1",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-recipes",
+      "role": "new",
+      "mock": "#new",
+      "app": "[data-testid=\"recipes-new\"]",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "m-recipes",
+      "role": "cats-link",
+      "mock": ".topbar a.icon-btn",
+      "app": "[data-testid=\"recipes-page-head\"] a[aria-label*=\"Категории\"]",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "m-recipes",
+      "role": "search",
+      "mock": "#q",
+      "app": ".rm-search-input",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-recipes",
+      "role": "seg",
+      "mock": "#cats",
+      "app": "[data-testid=\"recipe-category-segment\"]",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "m-recipes",
+      "role": "card",
+      "mock": "#list .card",
+      "app": ".rm-grid--list",
+      "props": [
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-recipes",
+      "role": "row",
+      "mock": "#list .row",
+      "app": ".rm-dish-row",
+      "props": [
+        "pad"
+      ]
+    },
+    {
+      "screen": "m-recipes",
+      "role": "row-name",
+      "mock": "#list .row .row-name",
+      "app": ".rm-dish-row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-recipes",
+      "role": "row-val",
+      "mock": "#list .row .row-val",
+      "app": ".rm-dish-row-chev",
+      "props": [
+        "font",
+        "color"
       ]
     },
     {

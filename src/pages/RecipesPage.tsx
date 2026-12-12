@@ -138,7 +138,7 @@ export default function RecipesPage() {
       {isMobile ? (
         <PageHero
           title="Блюда"
-          subtitle={marketSub ?? undefined}
+          subtitle={isMobile ? undefined : marketSub ?? undefined}
           /* k1736 (S3, часть 2): ссылка-иконка сетки 2×2 «Категории» — как в
              m-recipes.html (m-recipes-market такой ссылки не имеет). В приложении
              шапка одна на оба макета, поэтому ссылка стоит в слоте действий

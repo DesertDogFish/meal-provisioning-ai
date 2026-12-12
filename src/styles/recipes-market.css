@@ -743,7 +743,24 @@
 /* Телефон: строка 68 (макет m-recipes 362x68). Зона нажатия «В поход» добирается
    ::after, сама коробка строку не растягивает. */
 @media (max-width: 767px) {
-  .rm-dish-row { min-height: 68px; padding: 10px 12px; gap: 10px; }
+  /* k1665: замер m-recipes (390) — карточка списка r16, строка pad 12/14, шеврон 14px text-2. */
+  .rm-grid--list { border-radius: 16px; }
+  .rm-dish-row { min-height: 68px; padding: 12px 14px; gap: 10px; }
+  .rm-dish-row-chev { font-size: 14px; color: var(--text-2); }
+  /* шапка m-recipes: h1 600, ссылка-иконка «Категории» 44×44 (тач-зона макета). */
+  [data-testid="recipes-page-head"] h1 { font-weight: 600; }
+  [data-testid="recipes-page-head"] a.icon-btn { width: 44px; height: 44px; }
+  /* m-recipes: лупа внутри поля (padding 40), само поле 364 с рамкой .inp. */
+  .rm-search { position: relative; width: 364px; padding: 0; }
+  /* !important: базовое .rm-search input:not(...)×3 правило специфичнее (0,4,0). */
+  .rm-search .rm-search-input {
+    width: 364px !important;
+    padding: 0 14px 0 40px !important;
+    border: 1px solid var(--line) !important;
+  }
+  .rm-search svg { position: absolute; left: 12px; }
+  /* 74 без подзаголовка → 81 как .topbar макета. */
+  [data-testid="recipes-page-head"] { min-height: 81px; }
   .rm-dish-row-select { position: relative; min-height: 34px; padding: 0 10px; font-size: 12px; }
   .rm-dish-row-select::after { content: ''; position: absolute; inset: -5px; border-radius: 12px; }
 }
