@@ -1,0 +1,5 @@
+# Тесты, которые проверяют файлы/окружение, а не модуль: импорт модуля им не нужен.
+# Формат: путь от корня # причина. Разбор: node scripts/guard-test-stub.mjs
+src/styles/contrast.test.ts # читает CSS-токены с диска и считает контраст
+src/test/basic.test.ts # проверка тестового окружения (что vitest вообще работает)
+src/viewportMeta.test.ts # читает index.html и сверяет viewport-meta

@@ -11,9 +11,11 @@
 //   4. Агенты: незакрытые start-записи таймера (агент завис/упал без отчёта).
 //   5. Дерево: больше двух незакоммиченных карточек (WIP) или мусорные файлы доски в корне.
 //   6. Задачи: файлы в tasks/ со Status: DONE (должны быть перенесены в tasks/done/).
+//   7. Тесты: тест <Модуль>.*.test.ts(x) не импортирует свой модуль → покрытие ложное.
 
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
+import { stubReport } from './guard-test-stub.mjs';
 
 const strict = process.argv.includes('--strict');
 // k1893: карточка, которую прямо сейчас закрывает iteration-close. Только для неё
@@ -709,6 +711,17 @@ if (board) {
   }
   if (bad.length) add('доска', `схема комментариев не как у плагина: ${bad.length} (${bad.slice(0, 3).join('; ')})`, 'node scripts/kanban.mjs normalize');
   else ok.push(`доска: комментарии по схеме плагина (${commentIds.size})`);
+}
+
+// 7з) тест-заглушка: тест не импортирует свой модуль → покрытие ложное (k2040, совет #10)
+if (fs.existsSync('src')) {
+  const allowPath = 'scripts/guard-test-stub-legacy.txt';
+  const rep = stubReport({ root: 'src', allowText: fs.existsSync(allowPath) ? fs.readFileSync(allowPath, 'utf8') : '' });
+  if (rep.stubs.length) {
+    add('тесты', 'тестов-заглушек: ' + rep.stubs.length + ' (' + rep.stubs.slice(0, 3).map((r) => r.file + ': ' + r.base).join('; ') + ')', 'импортировать модуль в тест или внести в scripts/guard-test-stub-legacy.txt с причиной; разбор: node scripts/guard-test-stub.mjs');
+  } else {
+    ok.push('тесты: заглушек нет (' + rep.checked + ' тестов, подозрений ' + rep.suspects.length + ' — не гейт)');
+  }
 }
 
 // ---------------------------------------------------------------- вывод

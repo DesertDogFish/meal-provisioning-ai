@@ -692,3 +692,5 @@
 {"kind":"start","ts":"2026-12-12T11:55:04.915Z","card":"k2036","role":"coder","agent":"coder-b2b","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2b.md","brief_lines":5,"brief_bytes":731,"estimate_min":null,"note":""}
 {"kind":"start","ts":"2026-12-12T12:11:03.783Z","card":"k2040","role":"coder","agent":"coder-a2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-a2.md","brief_lines":5,"brief_bytes":598,"estimate_min":null,"note":""}
 {"kind":"stage","ts":"2026-12-12T12:20:42.286Z","agent":"coder-a2","name":"implement","sec":800,"note":"k2040 п.1 готов, иду на guard-правила"}
+{"kind":"finish","ts":"2026-12-12T12:21:06.144Z","card":"k2036","role":"coder","agent":"coder-b2b","start_lag_min":14.1,"work_min":11.9,"total_min":26,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2b.md","estimate_min":25,"complexity":3,"delta_min":1,"outcome":"k2036: быстрый старт из jar, 8+11 тестов, scripts 204"}
+{"kind":"start","ts":"2026-12-12T12:21:50.261Z","card":"k2042","role":"coder","agent":"coder-b2b","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2b.md","brief_lines":5,"brief_bytes":731,"estimate_min":null,"note":""}
