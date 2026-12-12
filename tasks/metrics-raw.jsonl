@@ -450,3 +450,11 @@
 {"kind":"start","ts":"2026-12-12T01:21:11.956Z","card":"k1701","role":"coder","agent":"lead","model":"subq/savant-1.4","brief":"tmp/brief-lead.md","brief_lines":54,"brief_bytes":8024,"estimate_min":null,"note":""}
 {"kind":"estimate","ts":"2026-12-12T01:21:12.147Z","agent":"lead","min":25,"complexity":3,"note":""}
 {"kind":"finish","ts":"2026-12-12T01:22:09.147Z","card":"k1701","role":"coder","agent":"lead","start_lag_min":0,"work_min":0.9,"total_min":1,"stage_min":{},"model":"subq/savant-1.4","brief":"tmp/brief-lead.md","estimate_min":25,"complexity":3,"delta_min":-24,"outcome":"k1701: пустое состояние фильтра + тест 2/2"}
+{"kind":"stage","ts":"2026-12-12T01:29:35.467Z","agent":"reviewer-1","name":"study","sec":900,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:29:35.660Z","agent":"reviewer-1","name":"interactive","sec":420,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:29:35.854Z","agent":"reviewer-1","name":"gates","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:29:36.038Z","agent":"reviewer-1","name":"report","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:30:46.896Z","agent":"coder-a","name":"gates","sec":240,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:30:47.273Z","agent":"coder-a","name":"report","sec":200,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:30:51.594Z","agent":"coder-a","name":"implement","sec":1020,"note":"watchdog: DSH-статус running, сам агент стадии не пишет"}
+{"kind":"finish","ts":"2026-12-12T01:32:03.052Z","card":"k1727","role":"coder","agent":"coder-a","start_lag_min":5.2,"work_min":13,"total_min":18.2,"stage_min":{"gates":4,"report":3.3,"implement":17},"model":"cheapest-pin/deepseek/deepseek-v4.1-flash-1017","brief":"tmp/brief-coder-a.md","estimate_min":45,"complexity":4,"delta_min":-26.8,"outcome":"k1727: фикс в HEAD, e2e 2/2, набор 2032, typecheck 0; паритет не прогнан - Docker"}
