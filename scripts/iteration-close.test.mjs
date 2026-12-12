@@ -124,6 +124,21 @@ describe('iteration-close.mjs: правило гипотез', () => {
     expect(fs.readFileSync(rawPath, 'utf8')).toBe(before);
   });
 
+  it('пятое наблюдение при n=4 невозможно: сначала вердикт', () => {
+    const cycle =
+      REGISTRY +
+      '| H1 | 12.12 | база | p | проверяется |\n' +
+      [1, 2, 3, 4].map((i) => `- Наблюдение по H1 (итерация ${i}): x\n`).join('');
+    makeProject({ cycle });
+    const before = snapshot();
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--observation', 'x', '--dry-run']);
+    expect(r.code).toBe(5);
+    expect(r.out).toMatch(/пора вердикт/);
+    expect(r.out).toMatch(/hypotheses\.mjs verdict H1/);
+    // отказ до записей
+    expect(snapshot().retro).toBe(before.retro);
+  });
+
   it('guard не чист после записей → записи откатаны, повтор не даст дубль', () => {
     // в фикстуре карточка в Todo без обоснования простоя → guard --strict красный
     makeProject();

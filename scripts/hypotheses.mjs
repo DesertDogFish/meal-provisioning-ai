@@ -34,6 +34,61 @@ const readOr = (p) => {
 const cycle = readOr(CYCLE);
 const retro = readOr(RETRO);
 
+// k2042: запись вердикта - единственный способ закрыть H. Иначе при n=4 можно
+// было записать 5-е наблюдение и упереться в guard.
+if (argv[0] === 'verdict') {
+  const id = (argv[1] || '').trim().toUpperCase();
+  const status = arg('status', '');
+  const evidence = arg('evidence', '').trim();
+  const ALLOWED = ['подтверждена', 'опровергнута', 'снята'];
+  if (!/^H\d+$/.test(id)) {
+    console.error('нужно: node scripts/hypotheses.mjs verdict H<n> --status <...> --evidence "..."');
+    process.exit(2);
+  }
+  if (!ALLOWED.includes(status)) {
+    console.error('--status: ' + ALLOWED.join(' | '));
+    process.exit(2);
+  }
+  if (!evidence) {
+    console.error('нужно --evidence "<числа/факт, на чём основан вердикт>"');
+    process.exit(2);
+  }
+  const lines = cycle.split(/\r?\n/);
+  let headerCells = 0;
+  let statusIdx = -1;
+  let evIdx = -1;
+  for (const line of lines) {
+    if (!/^\|\s*#\s*\|/.test(line)) continue;
+    const cells = line.split('|').map((c) => c.trim());
+    headerCells = cells.length;
+    statusIdx = cells.findIndex((c, n) => n > 0 && /^статус/i.test(c));
+    evIdx = cells.findIndex((c, n) => n > 0 && /^доказательств/i.test(c));
+    break;
+  }
+  const rowIdx = lines.findIndex((l) => new RegExp('^\\|\\s*' + id + '\\s*\\|').test(l));
+  if (rowIdx < 0) {
+    console.error(`${id} нет в живом реестре (итоговые H лежат в архиве и не редактируются)`);
+    process.exit(2);
+  }
+  const cells = lines[rowIdx].split('|');
+  const byColumn = statusIdx > 0 && cells.length === headerCells;
+  const ev = evidence.replace(/\|/g, '/');
+  if (byColumn) {
+    cells[statusIdx] = ' ' + status + ' ';
+    if (evIdx > 0) cells[evIdx] = ' ' + ev + ' ';
+    else cells.splice(cells.length - 1, 0, ' ' + ev + ' ');
+  } else {
+    let last = cells.length - 1;
+    while (last > 0 && !cells[last].trim()) last--;
+    cells[last] = ' ' + status + ' ';
+    cells.splice(cells.length - 1, 0, ' ' + ev + ' ');
+  }
+  lines[rowIdx] = cells.join('|');
+  fs.writeFileSync(CYCLE, lines.join('\n'));
+  console.log(`${id}: ${status} · ${ev}`);
+  process.exit(0);
+}
+
 const lastIter = Math.max(...[...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1])), 0);
 
 // Реестр: строки таблицы «| Hn | дата | гипотеза | предсказание | статус |».

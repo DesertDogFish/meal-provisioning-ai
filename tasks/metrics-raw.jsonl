@@ -696,3 +696,4 @@
 {"kind":"start","ts":"2026-12-12T12:21:50.261Z","card":"k2042","role":"coder","agent":"coder-b2b","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2b.md","brief_lines":5,"brief_bytes":731,"estimate_min":null,"note":""}
 {"kind":"start","ts":"2026-12-12T12:50:31.160Z","card":"k2042","role":"coder","agent":"coder-b2b","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2b.md","brief_lines":5,"brief_bytes":731,"estimate_min":null,"note":""}
 {"kind":"finish","ts":"2026-12-12T13:01:28.772Z","card":"k2040","role":"coder","agent":"coder-a2","start_lag_min":1.5,"work_min":48.9,"total_min":50.4,"stage_min":{"implement":13.3},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-a2.md","estimate_min":30,"complexity":3,"delta_min":20.4,"outcome":"k2040: 16 советов закрыто, 2 частично, 17 отложено"}
+{"kind":"stage","ts":"2026-12-12T13:06:03.969Z","agent":"coder-b2b","name":"implement","sec":700,"note":"k2042 п.3: следующий остаток - инструмент вердикта"}

@@ -590,7 +590,7 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
     add(
       'гипотезы',
       `открыты с ${overdue.length} и более наблюдениями и без вердикта: ${overdue.map((h) => `${h}(n=${obsCount.get(h).size})`).join(', ')}`,
-      'дать вердикт (подтверждена с уточнением / опровергнута) в реестре и в scripts/inject-template.md; иначе гипотеза снимается',
+      'дать вердикт: node scripts/hypotheses.mjs verdict <H> --status подтверждена|опровергнута|снята --evidence "…" (и обновить scripts/inject-template.md, если правило принято)',
     );
   } else if (open.length) {
     const top = open.map((h) => `${h}=${obsCount.get(h)?.size || 0}`).join(' ');

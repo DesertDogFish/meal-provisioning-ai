@@ -40,6 +40,20 @@ function run(args = ['--json']) {
   }
 }
 
+function runVerdict(args) {
+  let out;
+  let code = 0;
+  try {
+    out = execFileSync('node', ['scripts/hypotheses.mjs', 'verdict', ...args], { cwd: dir, encoding: 'utf8' });
+  } catch (e) {
+    code = e.status ?? 1;
+    out = `${e.stdout || ''}${e.stderr || ''}`;
+  }
+  return { code, out };
+}
+const cycleText = () => fs.readFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), 'utf8');
+const HEADER7 = ['| # | дата | гипотеза | предсказание | метрика | статус | доказательство |', '|---|---|---|---|---|---|---|'];
+
 describe('hypotheses.mjs', () => {
   beforeEach(() => {
     dir = null;
@@ -102,6 +116,43 @@ describe('hypotheses.mjs', () => {
     const j = JSON.parse(run().out);
     expect(j.open.map((o) => o.id)).toEqual(['H1']);
     expect(j.moving).toContain('H1');
+  });
+
+  it('verdict пишет статус и доказательство в свои колонки', () => {
+    makeProject({
+      header: HEADER7,
+      rows: ['| H1 | 12.12 | гипотеза | предсказание | t_code | проверяется | — |'],
+      retro: ITER(5),
+      observations: [OBS('H1', 5)],
+    });
+    const r = runVerdict(['H1', '--status', 'подтверждена', '--evidence', 'n=4, медиана 20 мин']);
+    expect(r.code).toBe(0);
+    expect(cycleText()).toMatch(/\| подтверждена \|/);
+    expect(cycleText()).toMatch(/n=4, медиана 20 мин/);
+    const j = JSON.parse(run().out);
+    expect(j.open).toEqual([]);
+  });
+
+  it('verdict: неверный статус → exit 2 и файл не изменён', () => {
+    makeProject({ header: HEADER7, rows: ['| H1 | 12.12 | гипотеза | предсказание | t_code | проверяется | — |'], retro: ITER(5) });
+    const before = cycleText();
+    const r = runVerdict(['H1', '--status', 'может быть', '--evidence', 'x']);
+    expect(r.code).toBe(2);
+    expect(cycleText()).toBe(before);
+  });
+
+  it('verdict: неизвестная H → exit 2', () => {
+    makeProject({ header: HEADER7, rows: ['| H1 | 12.12 | гипотеза | предсказание | t_code | проверяется | — |'], retro: ITER(5) });
+    const r = runVerdict(['H99', '--status', 'снята', '--evidence', 'x']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/нет в живом реестре/);
+  });
+
+  it('verdict: без доказательства → exit 2', () => {
+    makeProject({ header: HEADER7, rows: ['| H1 | 12.12 | гипотеза | предсказание | t_code | проверяется | — |'], retro: ITER(5) });
+    const r = runVerdict(['H1', '--status', 'снята']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/--evidence/);
   });
 
   it('закрытая с вердиктом не попадает в открытые', () => {

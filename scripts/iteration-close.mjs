@@ -116,6 +116,24 @@ if (get('new-hypothesis') && !get('prediction')) {
   console.error('--new-hypothesis требует --prediction "<что предсказываем и по какой метрике>"');
   process.exit(4);
 }
+// k2042: n=4 - пора вердикт, а не 5-е наблюдение. Проверяем ДО записей: иначе
+// метрика и ретро уже дописаны, а отказ ничего не значит.
+if (!get('new-hypothesis') && get('observation')) {
+  const forced = get('hypothesis');
+  const picked = forced ? { id: forced } : pickHypothesis(null);
+  let n = null;
+  if (picked?.id) {
+    try {
+      const h = JSON.parse(run('node scripts/hypotheses.mjs --json'));
+      n = (h.open || []).find((o) => o.id === picked.id)?.n ?? null;
+    } catch { /* нет прибора - не блокируем */ }
+  }
+  if (n !== null && n >= 4) {
+    console.error(`ИТЕРАЦИЯ НЕ ЗАКРЫТА: у ${picked.id} n=${n} - пора вердикт, а не 5-е наблюдение.`);
+    console.error(`  дай вердикт: node scripts/hypotheses.mjs verdict ${picked.id} --status подтверждена|опровергнута|снята --evidence "…"`);
+    process.exit(5);
+  }
+}
 
 // 1) метрика
 const metricArgs = ['card', 't-code', 't-review', 'rounds', 'gates', 'flakes', 'files', 'lines', 'tree', 'outcome', 'note', 'model', 'kind']
