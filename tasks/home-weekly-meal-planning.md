@@ -186,3 +186,11 @@ Created: 2026-12-03
   `target/provision-1.0.1.jar` (работающий стенд держит файл, Win32 lock); `mvn -o -Dtest=TripPriceServiceTest test`
   → **exit 0 (зелёный)**; `npm run typecheck:all` → **exit 0**.
 - Flyway-тест не гонял: миграция применится при следующем старте стенда.
+
+### Срез: форма похода — режим «Дом»
+- `TripFormData.kind?: TripKind` (undefined = HIKE); сегмент «Поход / Дом»; «Дом» ставит **2 человека** и даты
+  **сегодня…+7**, «Поход» не затирает введённое (`homeDefaults`, `isoToday`, `addDays`).
+- `TripsPage.handleCreate` передаёт `kind` в `POST /trips` (undefined JSON отбрасывает → обычный поход HIKE);
+  бэкенд уже принимает kind (V62).
+- `src/components/TripForm.home.test.tsx`: **3 кейса** (дефолт похода, HOME-дефолты и payload `kind=HOME`,
+  возврат в «Поход» без затирания) → **3/3 passed**; `npm run typecheck:all` → **exit 0**.

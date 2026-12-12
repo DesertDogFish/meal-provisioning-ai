@@ -257,7 +257,9 @@ export default function TripsPage() {
         startDate: formData.startDate,
         endDate: formData.endDate,
         defaultPeople: formData.defaultPeople,
-        notes: formData.notes || undefined
+        notes: formData.notes || undefined,
+        // k1672: undefined JSON отбрасывает - обычный поход остаётся HIKE
+        kind: formData.kind
       });
       setShowCreate(false);
       // navigation-п.9: воркфлоу не обрывается — после создания сразу открываем

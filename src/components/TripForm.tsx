@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { validateTrip } from '../utils/validation';
 import { humanizeFieldError } from '../utils/validationMessages';
 import type { FieldError } from '../types/errors';
+import type { TripKind } from '../types';
 
 import Modal from './Modal';
 import DateField from './DateField';
@@ -13,10 +14,25 @@ export interface TripFormData {
   endDate: string;
   defaultPeople: number;
   notes: string;
+  /** k1672: тип события; undefined = HIKE (обычный поход). */
+  kind?: TripKind;
 }
 
 export const EMPTY_TRIP_FORM: TripFormData = {
   name: '', startDate: '', endDate: '', defaultPeople: 4, notes: '',
+};
+
+/** Сегодня и сдвиг в днях (UTC): дефолты домашней недели без импорта date-fns. */
+export const isoToday = () => new Date().toISOString().slice(0, 10);
+export const addDays = (iso: string, n: number) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
+
+/** k1672: «Дом» - 2 человека и неделя от сегодня; «Поход» оставляет текущие значения. */
+export const homeDefaults = (): Partial<TripFormData> => {
+  const start = isoToday();
+  return { kind: 'HOME', defaultPeople: 2, startDate: start, endDate: addDays(start, 7) };
 };
 
 interface TripFormProps {
@@ -80,6 +96,16 @@ export function TripForm({ onSubmit, onCancel, externalErrors = [], submitLabel,
             <input id="trip-name" type="text" autoFocus aria-label="Название" value={data.name}
               onChange={e => patch({ name: e.target.value })} placeholder="Например, Ладога 2026"
               aria-invalid={Boolean(errorFor('name'))} />
+          </div>
+
+          <div className="field">
+            <label>Режим</label>
+            <div className="seg" role="group" aria-label="Режим похода">
+              <button type="button" aria-pressed={(data.kind ?? 'HIKE') === 'HIKE'}
+                onClick={() => patch({ kind: 'HIKE' })}>Поход</button>
+              <button type="button" aria-pressed={data.kind === 'HOME'}
+                onClick={() => patch(homeDefaults())}>Дом</button>
+            </div>
           </div>
 
           <div className="field-row">
