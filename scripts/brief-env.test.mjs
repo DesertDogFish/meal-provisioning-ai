@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BACKEND_LOG, DEMO_CREDS, FRONT_URL, renderEnvironmentBlock } from './brief-env.mjs';
+import { BACKEND_LOG, DEMO_CREDS, FRONT_URL, MODE_PRESETS, parseModes, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
 
 describe('brief-env: блок «Окружение»', () => {
   it('по умолчанию несёт стенд, фронт, лог, креды и готовые команды', () => {
@@ -21,6 +21,35 @@ describe('brief-env: блок «Окружение»', () => {
     expect(withStatus).toMatch(/стенд :8080: НЕ поднят\n {2}status: порт 8080: не слушает/);
     const noStatus = renderEnvironmentBlock({ stand: 'НЕ поднят' });
     expect(noStatus).not.toMatch(/status:/);
+  });
+
+  it('режимы среза: дефолт code, список сохраняет порядок, дубли убираются', () => {
+    expect(parseModes()).toEqual({ modes: ['code'], unknown: [] });
+    expect(parseModes('code,tests,checks').modes).toEqual(['code', 'tests', 'checks']);
+    expect(parseModes('code,code,fix').modes).toEqual(['code', 'fix']);
+    expect(parseModes('fix,code').modes).toEqual(['fix', 'code']);
+  });
+
+  it('пресеты раскрываются на месте: full, audit, port, review', () => {
+    expect(parseModes('full').modes).toEqual(MODE_PRESETS.full);
+    expect(parseModes('audit').modes).toEqual(['research', 'checks']);
+    expect(parseModes('port').modes).toEqual(['parity', 'code', 'tests', 'checks']);
+    expect(parseModes('review').modes).toEqual(['review', 'checks']);
+  });
+
+  it('неизвестный токен не теряется: предупреждение в блоке и учёт как code', () => {
+    const r = parseModes('research,teleport');
+    expect(r.modes).toEqual(['research', 'code']);
+    expect(r.unknown).toEqual(['teleport']);
+    const block = renderModeBlock('research,teleport');
+    expect(block).toMatch(/ВНИМАНИЕ: неизвестный режим teleport/);
+    expect(block).toMatch(/code: кодит/);
+  });
+
+  it('блок режимов идёт в порядке списка и описывает каждый режим', () => {
+    const block = renderModeBlock('checks,plan');
+    expect(block.indexOf('checks:')).toBeLessThan(block.indexOf('plan:'));
+    expect(block).toMatch(/чекс|проверяет/);
   });
 
   it('креды и адреса переопределяются, а не хардкодятся', () => {

@@ -34,22 +34,55 @@ export function renderEnvironmentBlock({ stand = 'не определено', st
     '- паритет: `node scripts/parity/full-diff.mjs --screen <slug>`; структура: `node scripts/parity/check.mjs --screen trip|add-meal --view web|mobile`',
   ].filter(Boolean).join('\n');
 }
-/** Режимы среза (k2089): кодит+тестит или исследует+план. */
-export const BRIEF_MODES = { code: 'кодит+тестит', research: 'исследует+план' };
+/** Режимы среза (k2089): базовые, дополнительные и комбинации через запятую. */
+export const BRIEF_MODES = {
+  research: 'исследует: только чтение, результат - факты и план',
+  plan: 'планирует: оформи план в файл задачи, без кода',
+  code: 'кодит: реализация в границах задачи',
+  tests: 'тестирует: тесты, red→green',
+  checks: 'проверяет: typecheck, lint, coverage, гейты, полигон - отчёт числами',
+  parity: 'сверяет макет: гейт паритета и доведение экрана',
+  review: 'ревьюит: проверить чужой срез, вынести вердикт',
+  docs: 'документирует: файлы задач, доки, статусы',
+  backfill: 'заполняет: журналы, итерации, архив',
+  fix: 'чинит баг: воспроизвёл → починил → тест',
+};
 
-/** Неизвестный/пустой режим - безопасный дефолт code. */
-export function normalizeMode(value) {
-  const v = String(value ?? '');
-  return Object.prototype.hasOwnProperty.call(BRIEF_MODES, v) ? v : 'code';
+/** Пресеты комбинаций: full, audit, port, review. */
+export const MODE_PRESETS = {
+  full: ['plan', 'code', 'tests', 'checks'],
+  audit: ['research', 'checks'],
+  port: ['parity', 'code', 'tests', 'checks'],
+  review: ['review', 'checks'],
+};
+
+export const DEFAULT_MODE = 'code';
+
+/**
+ * Список режимов из --mode: пресеты раскрываются, порядок сохраняется, дубли убираются.
+ * Неизвестный токен НЕ теряется молча: он попадает в unknown и считается как code.
+ */
+export function parseModes(value) {
+  const raw = String(value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const tokens = raw.length ? raw : [DEFAULT_MODE];
+  const modes = [];
+  const unknown = [];
+  for (const token of tokens) {
+    const list = Object.prototype.hasOwnProperty.call(MODE_PRESETS, token) ? MODE_PRESETS[token] : [token];
+    for (const m of list) {
+      if (Object.prototype.hasOwnProperty.call(BRIEF_MODES, m)) modes.push(m);
+      else { unknown.push(m); modes.push(DEFAULT_MODE); }
+    }
+  }
+  return { modes: [...new Set(modes)], unknown };
 }
 
-/** Блок режима: что агенту можно и что от него ждут. */
-export function renderModeBlock(mode = 'code') {
-  const m = normalizeMode(mode);
+/** Блок режимов: каждый режим строкой, порядок - как в --mode (пресет раскрыт на месте). */
+export function renderModeBlock(value = '') {
+  const { modes, unknown } = parseModes(value);
   return [
-    '## Режим среза: ' + BRIEF_MODES[m],
-    m === 'code'
-      ? '- можно менять код и тесты в границах задачи; каждое изменение проверяй прогоном.'
-      : '- только чтение и анализ: не меняй src/backend; результат - план на кодинг (файлы, шаги, риски) и предложения по тестам.',
+    '## Режим среза: ' + modes.join(', '),
+    ...modes.map((m) => '- ' + m + ': ' + BRIEF_MODES[m]),
+    ...(unknown.length ? ['- ВНИМАНИЕ: неизвестный режим ' + unknown.join(', ') + ' - считаю как code'] : []),
   ].join('\n');
 }

@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from './blocked-reasons.mjs';
-import { normalizeMode, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
+import { parseModes, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -148,8 +148,12 @@ const standVerdict = (() => {
 })();
 const standStatus = !standQ.ok ? 'состояние не определено' : (standText.split('\n').find((l) => l.trim()) || '').slice(0, 120);
 const envBlock = renderEnvironmentBlock({ stand: standVerdict, standStatus });
-// k2089: режим среза - кодит+тестит (по умолчанию) или исследует+план (--mode research).
-const modeBlock = renderModeBlock(arg('mode', ''));
+// k2089: режимы среза - список или пресет (--mode code,tests,checks / full). Неизвестный токен
+// не теряем молча: предупреждаем и считаем как code.
+const modeValue = arg('mode', '');
+const modeUnknown = parseModes(modeValue).unknown;
+if (modeUnknown.length) console.error('предупреждение: неизвестные режимы ' + modeUnknown.join(', ') + ' - считаю code');
+const modeBlock = renderModeBlock(modeValue);
 const dirtyQ = sh('git status --porcelain=v1');
 let treeVerdict;
 if (!dirtyQ.ok) {

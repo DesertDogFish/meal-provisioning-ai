@@ -94,6 +94,9 @@ if (cmd === 'start') {
     brief_lines: briefLines, brief_bytes: briefBytes,
     estimate_min: Number(get('estimate') || 0) || null,
     note: get('note') || '',
+    // k2089: ревьюер фиксирует, ЧТО ревьюил: ветку и worktree ревьюемого.
+    branch: get('branch') || '',
+    worktree: get('worktree') || '',
   };
   if (!rec.card) {
     console.error('нужно --card');
@@ -160,6 +163,8 @@ if (cmd === 'start') {
     ts: end.toISOString(),
     card: started.card,
     role: started.role,
+    branch: started.branch || '',
+    worktree: started.worktree || '',
     agent: started.agent,
     start_lag_min: first ? minutes(new Date(started.ts), new Date(first)) : null,
     work_min: first ? minutes(new Date(first), end) : null,
@@ -177,7 +182,7 @@ if (cmd === 'start') {
     .map(([k, v]) => `${k} ${v} мин`)
     .join(' · ');
   const estimateText = rec.estimate_min === null ? '' : ` | оценка ${rec.estimate_min} → факт ${rec.total_min} (${rec.delta_min >= 0 ? '+' : ''}${rec.delta_min})`;
-  console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}${estimateText}`);
+  console.log(`${rec.card} ${rec.role}: всего ${rec.total_min} мин (разгон ${rec.start_lag_min ?? '~'})${parts ? ' | ' + parts : ''}${estimateText}${rec.branch ? ' | ветка ' + rec.branch : ''}${rec.worktree ? ' | worktree ' + rec.worktree : ''}`);
 } else if (cmd === 'report') {
   const all = readAll();
   const rows = all.filter((r) => r.kind === 'finish');
