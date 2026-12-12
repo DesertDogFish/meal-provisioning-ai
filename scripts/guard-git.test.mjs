@@ -75,7 +75,8 @@ describe('guard.mjs: git-правила', () => {
   it('журналы старше последнего коммита кода → косяк «журналы»', () => {
     makeProject({ journalAfter: false });
     const r = guard();
-    expect(r.out).toMatch(/\[журналы\]/);
+    // k1908: guard печатает «Правило: журналы» вместо «[журналы]».
+    expect(r.out).toMatch(/Правило:\s*журналы/);
     expect(r.out).toMatch(/старше последнего коммита кода/);
   });
 
@@ -116,7 +117,8 @@ describe('guard.mjs: git-правила', () => {
       inject: 'Ревизия инжекта после итерации: 1\n',
     });
     const r = guard();
-    expect(r.out).toMatch(/\[инжект\]/);
+    // k1908: формат «Правило: инжект».
+    expect(r.out).toMatch(/Правило:\s*инжект/);
     expect(r.out).toMatch(/H5/);
   });
 });

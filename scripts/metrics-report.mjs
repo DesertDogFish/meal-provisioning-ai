@@ -51,6 +51,34 @@ const num = (v) => {
  * «[этапы: study 4 · implement 12 · итого 16]» или «[этапы: не применимо]».
  * Старые строки маркера не имеют → null: это «~», а не нули, парсер не ломается.
  */
+/** k1908: машинный ключ этапа → русская подпись (для печати человеку). */
+const STAGE_LABEL = {
+  bootstrap: 'подготовка',
+  study: 'изучение',
+  data: 'данные',
+  implement: 'правки',
+  tests: 'тесты',
+  gates: 'гейты',
+  interactive: 'проверка руками',
+  report: 'отчёт',
+  blocked: 'блокировка',
+  other: 'прочее',
+};
+
+/** k1908: русская подпись этапа → машинный ключ (для сводок по этапам). */
+const STAGE_KEY = {
+  'подготовка': 'bootstrap',
+  'изучение': 'study',
+  'данные': 'data',
+  'правки': 'implement',
+  'тесты': 'tests',
+  'гейты': 'gates',
+  'проверка руками': 'interactive',
+  'отчёт': 'report',
+  'блокировка': 'blocked',
+  'прочее': 'other',
+};
+
 const parseStages = (note) => {
   const m = String(note || '').match(/\[этапы:\s*([^\]]+)\]/);
   if (!m) return null;
@@ -58,10 +86,13 @@ const parseStages = (note) => {
   const stages = [];
   let total = 0;
   for (const part of m[1].split('·')) {
-    const p = part.trim().match(/^([A-Za-z_]+)\s+(-?\d+(?:\.\d+)?)$/);
+    // k1908: этапы пишутся словами («изучение 4»), старые строки — английскими именами
+    // («study 4»). Принимаем оба вида: история журнала остаётся читаемой.
+    const p = part.trim().match(/^([A-Za-z_А-Яа-яЁё\s]+?)\s+(-?\d+(?:\.\d+)?)(?:\s*мин)?$/);
     if (!p) continue;
-    if (p[1].toLowerCase() === 'итого') total = Number(p[2]);
-    else stages.push({ name: p[1], min: Number(p[2]) });
+    const name = p[1].trim();
+    if (/^(итого|total)$/i.test(name)) total = Number(p[2]);
+    else stages.push({ name: STAGE_KEY[name] || name, min: Number(p[2]) });
   }
   return { na: false, stages, total: total || stages.reduce((s, x) => s + x.min, 0) };
 };
@@ -206,12 +237,15 @@ if (report.tReview.reliable) {
   console.log(`t_review НЕ ИЗМЕРЯЕТСЯ: значение «${report.tReview.fillerValue}» занимает ${report.tReview.suspiciousFillers} строк — заполнитель, ещё ${report.tReview.noData} строк «нет». Медиана по такой колонке бессмысленна`);
 }
 console.log(`строк с нулевым объёмом (files=0, tree=0): ${report.emptyRuns} — в средние их тянуть нельзя`);
+// k1908: этапы — словами. Владелец читает отчёт глазами; «implement» и «gates»
+// заставляли держать в голове словарь внутренних ключей.
+const ru = (name) => STAGE_LABEL[name] || name;
 console.log('этапы по времени:');
-for (const s of report.stages) console.log(`  ${s.name.padEnd(12)} ${String(s.min).padStart(5)} мин  ${String(s.pct).padStart(3)}%`);
+for (const s of report.stages) console.log(`  ${ru(s.name).padEnd(16)} ${String(s.min).padStart(5)} мин  ${String(s.pct).padStart(3)}%`);
 if (stagesByCard.length) {
   console.log('этапы по карточкам (из строк метрики):');
   for (const c of stagesByCard.slice(-5)) {
-    console.log(`  ${c.card}: ${c.total} мин — ${c.stages.map((s) => `${s.name} ${s.min} (${s.pct}%)`).join(' · ')}`);
+    console.log(`  ${c.card}: ${c.total} мин — ${c.stages.map((s) => `${ru(s.name)} ${s.min} (${s.pct}%)`).join(' · ')}`);
   }
   const moved = stageTrend.filter((t) => t.delta !== 0).slice(0, 4);
   const [prev, cur] = stagesByCard.slice(-2);

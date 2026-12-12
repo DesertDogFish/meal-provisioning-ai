@@ -13,6 +13,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+/**
+ * k1908: «не замерено» в человекочитаемой таблице. Тильда `~` читалась двояко
+ * (тильда / «примерно») и лезла в глаза больше, чем значит. Прочерк — «—».
+ * Старые строки с `~` остаются валидными: разбор идёт по разделителям, не по значению.
+ */
+const DASH = '—';
 const LOG = path.join(process.cwd(), 'tasks', 'metrics-log.md');
 const args = process.argv.slice(2);
 const get = (k) => {
@@ -31,6 +37,23 @@ if (!card) {
 // этапа (start → следующий start этого же агента). Старые записи без start не считаются.
 const RAW = path.join(process.cwd(), 'tasks', 'metrics-raw.jsonl');
 const STAGE_ORDER = ['bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other'];
+/**
+ * k1908: этапы — словами. Владелец читает журнал глазами; «study 4 · implement 12»
+ * заставлял сверяться со словарём внутренних имён. Парсер (metrics-report.mjs)
+ * понимает и русские подписи, и старые английские — история не ломается.
+ */
+const STAGE_LABEL = {
+  bootstrap: 'подготовка',
+  study: 'изучение',
+  data: 'данные',
+  implement: 'правки',
+  tests: 'тесты',
+  gates: 'гейты',
+  interactive: 'проверка руками',
+  report: 'отчёт',
+  blocked: 'блокировка',
+  other: 'прочее',
+};
 
 function stageTotalsForCard(target) {
   let records;
@@ -63,7 +86,10 @@ function stageTotalsForCard(target) {
   if (!totalSec) return null;
   const min = (sec) => Math.round((sec / 60) * 10) / 10;
   return {
+    // Машинный вид (английские ключи) — для маркера в скобках и парсеров.
     parts: STAGE_ORDER.filter((n) => secByName[n]).map((n) => `${n} ${min(secByName[n])}`),
+    // Человеческий вид — для читаемой строки в заметке.
+    human: STAGE_ORDER.filter((n) => secByName[n]).map((n) => `${STAGE_LABEL[n] || n} ${min(secByName[n])}`),
     total: min(totalSec),
   };
 }
@@ -76,20 +102,27 @@ const row = {
   // локальная дата: UTC-срез сдвигал ночные итерации на предыдущий день
   date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
   card,
-  t_code: get('t-code') || '~',
-  t_review: get('t-review') || '~',
-  rounds: get('rounds') || '~',
-  gates: get('gates') || '~',
+  t_code: get('t-code') || DASH,
+  t_review: get('t-review') || DASH,
+  rounds: get('rounds') || DASH,
+  gates: get('gates') || DASH,
   flakes: get('flakes') || '0',
-  files: get('files') || '~',
-  tree: get('tree') || '~',
-  outcome: get('outcome') || '~',
+  files: get('files') || DASH,
+  tree: get('tree') || DASH,
+  outcome: get('outcome') || DASH,
   // модель и тип задачи пишутся в заметку, а не отдельной колонкой: таблица остаётся однородной,
   // но вклад модели в скорость видно и его можно отфильтровать (важно после смены модели 11.12)
   note: [
     get('note'),
     // k1893: полный след этапов в той же ячейке, что модель/тип/объём (таблица однородна).
-    stages ? `[этапы: ${stages.parts.join(' · ')} · итого ${stages.total}]` : stagesNa ? '[этапы: не применимо]' : '',
+    // k1908: этапы словами и с явной единицей: «изучение 4 · правки 10 · итого 16 мин».
+    // Квадратные скобки оставлены: по ним этапы находят metrics-report.mjs и guard.mjs.
+    // k1908: этапы словами для человека. Машинный след оставлен как был
+    // (английские имена в скобках несут его), читаемая строка идёт следом:
+    // «Этапы: изучение 4 · правки 10 (итого 16 мин)». Парсеры читают первую.
+    stages
+      ? `[этапы: ${stages.parts.join(' · ')} · итого ${stages.total}] Этапы: ${stages.human.join(' · ')} (итого ${stages.total} мин)`
+      : stagesNa ? '[этапы: не применимо]' : '',
     get('model') ? `[модель: ${get('model')}]` : '',
     get('kind') ? `[тип: ${get('kind')}]` : '',
     get('lines') ? `[объём: ${get('lines')} строк]` : '',
@@ -102,9 +135,12 @@ const row = {
 const header = `# Метрики итераций (append-only)
 
 Одна строка на итерацию. Заполняется при закрытии карточки: \`node scripts/metric.mjs --card …\`.
-\`~\` = не замерено (оценка пост-фактум). Анализ — \`tasks/improvement-cycle.md\`.
+**Как читать:** «—» значит «не замерено» (оценка пост-фактум), а не ноль. Минуты — рабочие
+минуты этапа, «итого» — их сумма. Этапы перечислены словами в заметке.
+Машинные данные лежат в \`tasks/metrics-raw.jsonl\` — его читают скрипты, человеку он не нужен.
+Анализ итераций — \`tasks/improvement-cycle.md\`.
 
-| дата | карточка | t_code, мин | t_review, мин | раунды | гейтов | флейки | файлов | дерево | итог | заметка |
+| дата | карточка | минут кода | минут ревью | раунды | гейтов | флейки | файлов | дерево | итог | заметка |
 |---|---|---|---|---|---|---|---|---|---|---|
 `;
 const line = `| ${row.date} | ${row.card} | ${row.t_code} | ${row.t_review} | ${row.rounds} | ${row.gates} | ${row.flakes} | ${row.files} | ${row.tree} | ${row.outcome} | ${row.note} |\n`;

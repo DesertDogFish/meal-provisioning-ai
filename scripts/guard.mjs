@@ -678,14 +678,43 @@ if (board) {
 }
 
 // ---------------------------------------------------------------- вывод
-if (!problems.length) {
-  console.log('косяков не найдено:');
+//
+// k1908: вывод для ЧЕЛОВЕКА. Владелец читает guard глазами, а не грепает.
+// Два блока: «Проблемы» (что не так словами + чем починить, машинный код правила
+// в конце строки — он нужен агенту для поиска правила в исходнике) и
+// «Проверки пройдены» (кратко, чтобы было видно объём проверенного).
+//
+// Раньше был один длинный список «✓ …» на 20+ строк без группировки: понять,
+// чисто ли, можно было только дочитав до конца.
+const plural = (n, one, few, many) => {
+  const m10 = n % 10; const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+};
+
+const printPassed = () => {
+  if (!ok.length) return;
+  console.log(`Проверок пройдено: ${ok.length}.`);
   for (const o of ok) console.log('  ✓ ' + o);
+};
+
+if (!problems.length) {
+  console.log('Всё в порядке — проблем не найдено.');
+  console.log('');
+  printPassed();
   process.exit(0);
 }
-console.log(`НАЙДЕНО ${problems.length} косяков:`);
+console.log(`Проблемы: ${problems.length} ${plural(problems.length, 'штука', 'штуки', 'штук')}.`);
+console.log('');
 for (const p of problems) {
-  console.log(`  ✗ [${p.rule}] ${p.text}`);
-  if (p.fix) console.log(`      починить: ${p.fix}`);
+  // Текст правила — первым: человек читает условие, а не код.
+  console.log(`  • ${p.text}`);
+  if (p.fix) console.log(`    Как починить: ${p.fix}`);
+  console.log(`    Правило: ${p.rule}`);
+}
+if (ok.length) {
+  console.log('');
+  printPassed();
 }
 if (strict) process.exit(1);
