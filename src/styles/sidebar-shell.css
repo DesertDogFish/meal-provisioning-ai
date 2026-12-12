@@ -44,7 +44,7 @@
   box-sizing: border-box;
 }
 .app-drawer .side-item:hover { background: var(--bg-2); }
-.app-drawer .side-item.is-active { background: var(--accent-quiet); border-color: var(--accent); color: var(--accent); }
+.app-drawer .side-item.is-active { background: var(--accent-quiet); border-color: var(--accent); color: var(--accent-on-quiet); }
 .app-drawer .side-item__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .app-drawer .side-item__text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-drawer .side-item__text small { font-size: 11px; font-weight: 400; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -36,7 +36,7 @@
   }
   body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .seg button[aria-selected="true"] {
     background: var(--accent-quiet);
-    color: var(--accent);
+    color: var(--accent-on-quiet);
   }
   body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .m-type-row {
     display: flex;

@@ -1,6 +1,6 @@
 # Задача: архитектурные границы как исполняемые правила
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-08
 Closed:
 Источник: `tasks/audit-round-2.md` (08.12.2026).

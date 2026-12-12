@@ -216,7 +216,7 @@
     min-width: 30px;
     border-radius: 10px;
     background: var(--accent-quiet);
-    color: var(--accent);
+    color: var(--accent-on-quiet);
     display: grid;
     place-items: center;
     font-family: var(--font-display);

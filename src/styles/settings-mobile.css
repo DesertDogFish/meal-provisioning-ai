@@ -206,7 +206,7 @@
 
   .settings-m .seg button[aria-pressed="true"] {
     background: var(--accent-quiet);
-    color: var(--accent);
+    color: var(--accent-on-quiet);
   }
 
   /* --- кнопки -----------------------------------------------------------

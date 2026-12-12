@@ -137,7 +137,7 @@
   body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .fav-toggle[aria-pressed="true"] {
     background: var(--accent-quiet);
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-on-quiet);
   }
   body:has([data-trip-shell="mobile"]) .modal:is(.add-meal-modal, .trip-add-modal) .fav-toggle[aria-pressed="true"] svg {
     fill: currentColor;

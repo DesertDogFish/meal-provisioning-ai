@@ -126,7 +126,7 @@
 
   .res-m .seg button[aria-selected="true"] {
     background: var(--accent-quiet);
-    color: var(--accent);
+    color: var(--accent-on-quiet);
   }
 
   /* --- панель ----------------------------------------------------------- */

@@ -75,7 +75,7 @@
   }
   body:has([data-trip-shell="mobile"]) .m-itog #rtabs button[aria-selected="true"] {
     background: var(--accent-quiet);
-    color: var(--accent);
+    color: var(--accent-on-quiet);
   }
 
   /* --- .ready-block: замер 344, margin 12/10, r16, bg-1, border 1px --line --- */

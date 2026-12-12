@@ -102,5 +102,5 @@
 .side-brand small { display: block; font-size: 12px; color: var(--text-2); }
 .side-brand .side-mark { width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--bg-2); }
 .side-foot { margin-top: auto; padding: 16px; font-size: 12px; color: var(--text-3); }
-.seg button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); }
+.seg button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent-on-quiet); }
 @media (max-width: 767px) { .seg { width: 364px; max-width: 100%; } }
