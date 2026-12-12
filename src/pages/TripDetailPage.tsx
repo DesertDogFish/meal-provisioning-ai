@@ -18,19 +18,22 @@
  * этап живёт в URL (?stage=);
  * на мобильном навигация — нижний таб-бар + степпер (`StageTabBar`).
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import PageLoader from '../components/PageLoader';
 // design-п.5: растровый арт под стеклом шапки (утверждён 03.11.2026; после
 // отката фото-обложек SVG-заглушки под blur не читались — владелец: «пропала»)
-import type { Trip } from '../types';
+import type { Recipe, Trip } from '../types';
 import type { StageId } from '../components/StageTabBar';
 import { useIsMobile } from '../components/FilterSheet';
 import { Button } from '../components/Button';
 import { useToast } from '../components/ToastProvider';
 import { money } from '../utils/itogModel';
 import { subscribeSyncDropped } from '../sync/syncNotice';
+import { getRecipes } from '../api/client';
+import HomeWeekSection from '../components/home/HomeWeekSection';
+import { isHomeTrip } from '../utils/tripKind';
 
 import { useTripDetail } from './useTripDetail';
 import TripDetailBody from './trip/TripDetailBody';
@@ -63,6 +66,20 @@ export default function TripDetailPage() {
   const d = useTripDetail();
   const isMobile = useIsMobile();
   const { trip, loading, error, activeTab, setActiveTab, view } = d;
+
+  // k1672: домашний поход - каталог блюд с составом для панели недели. Загрузчик
+  // тот же, что у остальных экранов (getRecipes), второго запроса нет. Обычный
+  // поход (kind отсутствует = HIKE) сюда не заходит и ничего не грузит.
+  const home = isHomeTrip(trip);
+  const [homeRecipes, setHomeRecipes] = useState<Recipe[] | null>(null);
+  useEffect(() => {
+    if (!home) return;
+    let alive = true;
+    getRecipes()
+      .then((list) => { if (alive) setHomeRecipes(list); })
+      .catch(() => { if (alive) setHomeRecipes([]); });
+    return () => { alive = false; };
+  }, [home]);
 
   // k1651: правка снята с очереди сервером (например, позиция исключена из
   // закупки) — объясняем причину тостом, а не оставляем «вечную ошибку».
@@ -113,6 +130,24 @@ export default function TripDetailPage() {
 
   return (
     <div className="space-y-4 md:space-y-6 stage-page">
+      {/* k1672: панель недели только для домашнего похода; пока каталог грузится -
+          честное пустое состояние, после - блюда с составом */}
+      {home && (
+        <HomeWeekSection
+          kind={home ? 'HOME' : undefined}
+          start={trip.startDate}
+          recipes={homeRecipes === null ? [] : homeRecipes.map((r) => ({
+            id: String(r.id),
+            name: r.name,
+            mealType: r.mealType,
+            ingredients: r.ingredients.map((i) => ({
+              name: i.ingredient?.name ?? i.ingredientName ?? '',
+              amount: i.amount,
+              unit: i.ingredient?.unit ?? '',
+            })),
+          }))}
+        />
+      )}
       <TripDetailBody d={d} trip={trip} view={view} stage={stage} done={done} isMobile={isMobile} shareTripSummary={shareTripSummary} />
       <TripDetailModals d={d} trip={trip} view={view} />
     </div>

@@ -8,12 +8,12 @@ import { isHomeTrip } from '../../utils/tripKind';
 import HomeWeekPanel, { type HomeWeekRecipe } from './HomeWeekPanel';
 
 export interface HomeWeekSectionProps {
-  trip: { kind?: TripKind } | null | undefined;
+  kind?: TripKind | null;
   recipes: HomeWeekRecipe[];
   start?: string;
 }
 
-export default function HomeWeekSection({ trip, recipes, start }: HomeWeekSectionProps) {
-  if (!isHomeTrip(trip)) return null;
+export default function HomeWeekSection({ kind, recipes, start }: HomeWeekSectionProps) {
+  if (kind !== 'HOME') return null;
   return <HomeWeekPanel recipes={recipes} start={start} />;
 }

@@ -198,6 +198,8 @@ Created: 2026-12-03
 ### Срез: домашняя секция на экране похода (kind-гейт)
 - `src/components/home/HomeWeekSection.tsx`: рендерит `HomeWeekPanel` только при `kind=HOME`; HIKE и отсутствие kind → `null`.
 - `src/components/home/HomeWeekSection.test.tsx`: **3 кейса** (HOME показывает, HIKE нет, без kind нет) → **3/3 passed**.
-- К `TripDetailPage` пока НЕ смонтирована: на маршруте похода нет каталога блюд с составом (есть приёмы), иначе панель
-  была бы пустой. Нужен источник рецептов на экране — следующий срез.
+- К `TripDetailPage` **смонтирована** (12.12.2026): каталог грузится ТОЛЬКО при `kind=HOME` через единый `getRecipes()`
+  (второго запроса нет), состав передаётся в панель; обычный поход ничего не грузит. Пока каталог гру��ится или пуст —
+  честное пустое состояние панели.
+- Прогоны среза: home-компоненты **6/6**, набор `TripDetailPage` **exit 0**, `npm run typecheck:all` → **exit 0**.
 - `TripForm.home.test.tsx`: warning `act(...)` закрыт через `waitFor` → **3/3 без warning**; `npm run typecheck:all` → **exit 0**.
