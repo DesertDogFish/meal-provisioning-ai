@@ -1,6 +1,3 @@
-import { readSheet } from 'read-excel-file/browser';
-import writeExcelFile from 'write-excel-file/browser';
-
 /**
  * k1828: файл импорта товаров — CSV или XLSX.
  *
@@ -10,6 +7,10 @@ import writeExcelFile from 'write-excel-file/browser';
  *
  * Библиотеки: read-excel-file (MIT), write-excel-file (MIT) — решение владельца
  * 12.12.2026; размер в бандле замерен в задаче tasks/catalog-import-xlsx-dnd.md.
+ *
+ * k1671: обе библиотеки грузятся ЛЕНИВО (dynamic import): они нужны только в момент
+ * реального XLSX-действия админа, а не при открытии «Интеграций». Замер до/после
+ * (gzip чанка IntegrationsPage) — в tasks/frontend-perf-remainder.md.
  */
 
 /** Что принимает input и drop-зона. .xls не принимаем: read-excel-file читает только .xlsx. */
@@ -73,6 +74,7 @@ export function parseCsv(text: string): string[][] {
  */
 export async function toImportCsv(file: File): Promise<File> {
   if (importFileKind(file.name) === 'csv') return file;
+  const { readSheet } = await import('read-excel-file/browser');
   const rows = (await readSheet(file)) as unknown[][];
   const csv = rowsToCsv(rows);
   return new File([csv], file.name.replace(/\.xlsx$/i, '.csv'), { type: 'text/csv' });
@@ -83,6 +85,7 @@ export async function toImportCsv(file: File): Promise<File> {
  * во фронте, а берутся из единственного источника правды.
  */
 export async function downloadTemplateXlsx(csvText: string, fileName: string): Promise<void> {
+  const { default: writeExcelFile } = await import('write-excel-file/browser');
   const rows = parseCsv(csvText).map((row) => row.map((value) => ({ value, type: String })));
   await writeExcelFile(rows).toFile(fileName);
 }
