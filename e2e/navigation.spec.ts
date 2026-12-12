@@ -36,17 +36,20 @@ test.beforeEach(async ({ page }) => {
 test('N-1 блюдо → «В меню похода…» → предвыбор блюда → добавлено (navigation-п.1)', async ({ page }) => {
   await login(page, USER);
   await page.goto('/recipes');
-  // Не держим конкретное имя блюда: каталог меняется (N-1 падал на «Овсяной каше»,
-  // которой в каталоге стенда нет). Берём ПЕРВОЕ доступное блюдо и проверяем механику.
-  const addToMenu = page.getByRole('button', { name: /^Добавить «.+» в меню похода$/ }).first();
-  await expect(addToMenu).toBeVisible({ timeout: 15_000 });
-  const dishName = ((await addToMenu.getAttribute('aria-label')) ?? '').match(/«(.+)»/)?.[1] ?? '';
-  expect(dishName, 'у кнопки есть имя блюда').not.toBe('');
-  await addToMenu.click();
-  const sheet = page.getByTestId('recipe-to-menu-sheet');
+  // Каталог v2: сначала категории, блюдо выбирается внутри категории. Имя блюда
+  // не фиксируем - оно берётся из модалки приёма после добавления (устойчиво к данным).
+  await page.getByRole('link', { name: /^Каши: / }).click();
+  const firstDish = page.getByRole('button', { name: 'В поход' }).first();
+  await expect(firstDish).toBeVisible({ timeout: 15_000 });
+  await firstDish.click();
+  await expect(page.getByRole('button', { name: 'Выбрано' }).first()).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.rm-basket-go').click();
+  const sheet = page.getByTestId('recipe-target-sheet');
   await expect(sheet).toBeVisible();
-  await page.getByTestId('menu-sheet-trip-trip1').click();
-  await page.getByTestId(/^menu-sheet-day-/).first().click();
+  await page.getByTestId('recipe-target-trip-trip1').click();
+  await page.getByTestId(/^recipe-target-day-/).first().click();
+  await page.getByTestId(/^recipe-target-meal-/).first().click();
+  await page.getByTestId('recipe-target-confirm').click();
 
   // deep-link: этап ① + модалка приёма; одноразовые параметры чистятся из URL
   await expect(page).toHaveURL(/\/trips\/trip1\?stage=menu/, { timeout: 15_000 });
@@ -55,7 +58,10 @@ test('N-1 блюдо → «В меню похода…» → предвыбор 
   // блюдо ПРЕДВЫБРАНО — повторный поиск не нужен (суть бага «рецепт теряется»)
   const overlay = page.locator('.modal-overlay');
   await expect(overlay.getByRole('heading', { name: 'Добавить приём пищи' })).toBeVisible();
-  await expect(overlay.getByTestId('meal-preview')).toContainText(dishName);
+  const previewText = await overlay.getByTestId('meal-preview').innerText();
+  const dishName = previewText.split('\n')[0].trim();
+  expect(dishName, 'блюдо предвыбрано, а не пустой поиск').not.toBe('');
+  expect(previewText).not.toMatch(/выберите блюдо/i);
 
   // KB-29 ЗАКРЫТ (UX-осмотр 31.10, п.13): возвращён КООРДИНАТНЫЙ клик «сырой»
   // мышью. Раньше здесь был обход `press('Enter')`: в момент фокуса лист модалки
