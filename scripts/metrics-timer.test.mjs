@@ -79,6 +79,44 @@ describe('metric.mjs', () => {
     expect(t).not.toContain('tests 5');
   });
 
+  it('blocked-этапы попадают в строку метрики по категориям и с долей', () => {
+    makeProject();
+    const raw = [
+      { kind: 'start', ts: '2026-12-12T10:00:00.000Z', card: 'k1', role: 'coder', agent: 'a' },
+      { kind: 'stage', ts: '2026-12-12T10:05:00.000Z', agent: 'a', name: 'implement', sec: 300 },
+      { kind: 'stage', ts: '2026-12-12T10:10:00.000Z', agent: 'a', name: 'blocked', reason: 'docker', sec: 300 },
+      { kind: 'stage', ts: '2026-12-12T10:15:00.000Z', agent: 'a', name: 'blocked', reason: 'lock', sec: 120 },
+    ];
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    run('metric.mjs', ['--card', 'k1', '--t-code', '20', '--outcome', 'PASS']);
+    // blocked 420 с из 720 с = 7 из 12 мин = 58%
+    expect(metricsText()).toContain('[блокеры: всего 7 мин из 12 (58%) · docker 5 · lock 2]');
+  });
+
+  it('blocked без причины читается как «не указана», а не теряется', () => {
+    makeProject();
+    const raw = [
+      { kind: 'start', ts: '2026-12-12T10:00:00.000Z', card: 'k1', role: 'coder', agent: 'a' },
+      { kind: 'stage', ts: '2026-12-12T10:05:00.000Z', agent: 'a', name: 'implement', sec: 180 },
+      { kind: 'stage', ts: '2026-12-12T10:10:00.000Z', agent: 'a', name: 'blocked', sec: 180 },
+    ];
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    run('metric.mjs', ['--card', 'k1', '--t-code', '10', '--outcome', 'PASS']);
+    expect(metricsText()).toContain('[блокеры: всего 3 мин из 6 (50%) · не указана 3]');
+  });
+
+  it('без blocked маркера блокеров нет (старые строки совместимы)', () => {
+    makeProject();
+    const raw = [
+      { kind: 'start', ts: '2026-12-12T10:00:00.000Z', card: 'k1', role: 'coder', agent: 'a' },
+      { kind: 'stage', ts: '2026-12-12T10:05:00.000Z', agent: 'a', name: 'implement', sec: 300 },
+    ];
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    run('metric.mjs', ['--card', 'k1', '--t-code', '10', '--outcome', 'PASS']);
+    // шапка журнала упоминает маркер как справку; проверяем саму строку данных
+    expect(metricsText().trim().split('\n').at(-1)).not.toContain('[блокеры:');
+  });
+
   it('--stages-na пишет явное «не применимо», если замеров не было', () => {
     makeProject();
     run('metric.mjs', ['--card', 'k1', '--outcome', 'PASS', '--stages-na']);

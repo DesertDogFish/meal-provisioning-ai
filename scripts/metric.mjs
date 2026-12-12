@@ -7,6 +7,9 @@
 // tasks/metrics-raw.jsonl. Не было замеров вовсе — передай --stages-na: это явное
 // «не применимо», которое guard отличает от забытых этапов.
 //
+// k2022: этап blocked (простой) пишется с причиной; в заметку добавляется маркер
+// «[блокеры: всего N мин из M (доля%) · <категория> N · …]» — его читает metrics-report.mjs.
+//
 // Зачем: без цифр улучшения процесса — это разговоры. Строка копится append-only, анализ
 // каждые 5 итераций (tasks/improvement-cycle.md).
 
@@ -71,7 +74,9 @@ function stageTotalsForCard(target) {
   }
   for (const list of startsByAgent.values()) list.sort((a, b) => a.ts - b.ts);
   const secByName = {};
+  const secByReason = {};
   let totalSec = 0;
+  let blockedSec = 0;
   for (const r of records) {
     if (r.kind !== 'stage' || !r.agent) continue;
     const ts = Date.parse(r.ts);
@@ -82,15 +87,30 @@ function stageTotalsForCard(target) {
     if (!owner || owner.card !== target) continue;
     secByName[r.name] = (secByName[r.name] || 0) + sec;
     totalSec += sec;
+    if (r.name === 'blocked') {
+      // старые записи без причины не теряются: читаются как «категория не указана»
+      const reason = String(r.reason || '').trim() || 'не указана';
+      secByReason[reason] = (secByReason[reason] || 0) + sec;
+      blockedSec += sec;
+    }
   }
   if (!totalSec) return null;
   const min = (sec) => Math.round((sec / 60) * 10) / 10;
+  const reasons = Object.entries(secByReason).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return {
     // Машинный вид (английские ключи) — для маркера в скобках и парсеров.
     parts: STAGE_ORDER.filter((n) => secByName[n]).map((n) => `${n} ${min(secByName[n])}`),
     // Человеческий вид — для читаемой строки в заметке.
     human: STAGE_ORDER.filter((n) => secByName[n]).map((n) => `${STAGE_LABEL[n] || n} ${min(secByName[n])}`),
     total: min(totalSec),
+    // k2022: простой отдельно от работы — сколько тупил, доля от этапов и на что.
+    blocked: blockedSec
+      ? {
+          total: min(blockedSec),
+          share: Math.round((blockedSec / totalSec) * 100),
+          byReason: reasons.map(([reason, sec]) => ({ reason, min: min(sec) })),
+        }
+      : null,
   };
 }
 
@@ -123,6 +143,11 @@ const row = {
     stages
       ? `[этапы: ${stages.parts.join(' · ')} · итого ${stages.total}] Этапы: ${stages.human.join(' · ')} (итого ${stages.total} мин)`
       : stagesNa ? '[этапы: не применимо]' : '',
+    // k2022: блокеры отдельным маркером: «тупил N мин из M (доля%), причины: …».
+    stages?.blocked
+      ? `[блокеры: всего ${stages.blocked.total} мин из ${stages.total} (${stages.blocked.share}%)` +
+        stages.blocked.byReason.map((r) => ` · ${r.reason} ${r.min}`).join('') + ']'
+      : '',
     get('model') ? `[модель: ${get('model')}]` : '',
     get('kind') ? `[тип: ${get('kind')}]` : '',
     get('lines') ? `[объём: ${get('lines')} строк]` : '',
@@ -137,6 +162,7 @@ const header = `# Метрики итераций (append-only)
 Одна строка на итерацию. Заполняется при закрытии карточки: \`node scripts/metric.mjs --card …\`.
 **Как читать:** «—» значит «не замерено» (оценка пост-фактум), а не ноль. Минуты — рабочие
 минуты этапа, «итого» — их сумма. Этапы перечислены словами в заметке.
+«[блокеры: …]» — сколько минут агент тупил (blocked), из-за чего и доля от времени этапов.
 Машинные данные лежат в \`tasks/metrics-raw.jsonl\` — его читают скрипты, человеку он не нужен.
 Анализ итераций — \`tasks/improvement-cycle.md\`.
 

@@ -8,6 +8,9 @@
 // Зачем: в metrics-log.md одна карточка занимает несколько строк (k1691 — 6, k1700 — 3),
 // поэтому «медиана t_code 20» считалась по строкам, а по карточкам выходило другое.
 // Этапы берём из сырого журнала tasks/metrics-raw.jsonl (тип stage) — там минуты по фазам.
+//
+// k2022: блокеры — отдельная секция. По реестру считается из сырого журнала (stage blocked
+// с полем reason), по карточкам — из маркера «[блокеры: …]», который пишет metric.mjs.
 
 import fs from 'node:fs';
 
@@ -97,6 +100,25 @@ const parseStages = (note) => {
   return { na: false, stages, total: total || stages.reduce((s, x) => s + x.min, 0) };
 };
 
+/**
+ * k2022: блокеры из строки metric.mjs:
+ * «[блокеры: всего 7 мин из 16 (44%) · docker 5 · lock 2]».
+ * Старые строки маркера не имеют → null («не замерено»), а не нули.
+ */
+const parseBlockers = (note) => {
+  const m = String(note || '').match(/\[блокеры:\s*([^\]]+)\]/);
+  if (!m) return null;
+  const body = m[1];
+  const total = Number(body.match(/всего\s+(-?\d+(?:\.\d+)?)/)?.[1] ?? 0);
+  const share = Number(body.match(/\((\d+)%\)/)?.[1] ?? 0);
+  const byReason = [];
+  for (const part of body.split('·').slice(1)) {
+    const p = part.trim().match(/^(.+?)\s+(-?\d+(?:\.\d+)?)$/);
+    if (p) byReason.push({ reason: p[1].trim(), min: Number(p[2]) });
+  }
+  return { total, share, byReason };
+};
+
 // ----- строки журнала метрик (построчно)
 const rows = [];
 const text = readIf(METRICS) || '';
@@ -105,19 +127,29 @@ for (const line of text.split(/\r?\n/)) {
   const c = line.split('|').map((x) => x.trim());
   // Раскладка строки metric.mjs: | дата | карточка | t_code | t_review | раунды | гейтов | флейки | файлов | дерево | итог | заметка |
   // (до k1893 читались c[7]/c[8]/c[10] — со сдвигом на колонку: files=флейки, tree=файлы, note=итог.)
-  rows.push({ date: c[1], card: c[2], tCode: num(c[3]), tReview: num(c[4]), files: num(c[8]), tree: num(c[9]), note: c[11] || '', stages: parseStages(c[11] || '') });
+  const note = c[11] || '';
+  rows.push({ date: c[1], card: c[2], tCode: num(c[3]), tReview: num(c[4]), files: num(c[8]), tree: num(c[9]), note, stages: parseStages(note), blockers: parseBlockers(note) });
 }
 
 // ----- агрегат по карточке: берём максимум по файлам, медиану по t_code (карточка = несколько строк)
 const byCard = new Map();
 for (const r of rows) {
   if (!/^k\d+$/.test(r.card || '')) continue;
-  const e = byCard.get(r.card) || { card: r.card, lines: 0, tCodes: [], tReviews: [], files: [], note: '' };
+  const e = byCard.get(r.card) || {
+    card: r.card, lines: 0, tCodes: [], tReviews: [], files: [], note: '',
+    blockedMin: 0, stageMin: 0, blockedReasons: {},
+  };
   e.lines++;
   if (r.tCode !== null) e.tCodes.push(r.tCode);
   if (r.tReview !== null) e.tReviews.push(r.tReview);
   if (r.files !== null) e.files.push(r.files);
   if (r.note) e.note = r.note;
+  // k2022: блокеры копятся по всем строкам карточки (одна карточка = несколько итераций)
+  if (r.blockers) {
+    e.blockedMin += r.blockers.total;
+    for (const b of r.blockers.byReason) e.blockedReasons[b.reason] = (e.blockedReasons[b.reason] || 0) + b.min;
+  }
+  if (r.stages && !r.stages.na) e.stageMin += r.stages.total;
   byCard.set(r.card, e);
 }
 const cards = [...byCard.values()].map((e) => ({
@@ -156,12 +188,48 @@ const stageTrend = (() => {
     .map((name) => ({ stage: name, prevPct: share(prev, name), pct: share(cur, name), delta: share(cur, name) - share(prev, name) }))
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
 })();
+
+// ----- блокеры по карточкам (k2022): из маркера [блокеры: …] в строке метрики
+const blockersByCard = [...byCard.values()]
+  .filter((e) => e.blockedMin > 0)
+  .map((e) => {
+    const reasons = Object.entries(e.blockedReasons)
+      .map(([reason, min]) => ({ reason, min: round1(min), pct: e.blockedMin ? Math.round((min / e.blockedMin) * 100) : 0 }))
+      .sort((a, b) => b.min - a.min);
+    return {
+      card: e.card,
+      total: round1(e.blockedMin),
+      share: e.stageMin ? Math.round((e.blockedMin / e.stageMin) * 100) : 0,
+      byReason: reasons,
+      top: reasons.slice(0, 2).map((r) => r.reason),
+    };
+  });
+// тренд блокеров между последними двумя карточками: выросла ли доля простоя и за счёт чего
+const blockerTrend = (() => {
+  const [prev, cur] = blockersByCard.slice(-2);
+  if (!prev || !cur) return null;
+  const reasonPct = (c, reason) => c.byReason.find((r) => r.reason === reason)?.pct ?? 0;
+  const names = [...new Set([...prev.byReason.map((r) => r.reason), ...cur.byReason.map((r) => r.reason)])];
+  return {
+    prevCard: prev.card,
+    card: cur.card,
+    prevShare: prev.share,
+    share: cur.share,
+    delta: cur.share - prev.share,
+    reasons: names
+      .map((reason) => ({ reason, prevPct: reasonPct(prev, reason), pct: reasonPct(cur, reason), delta: reasonPct(cur, reason) - reasonPct(prev, reason) }))
+      .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)),
+  };
+})();
 const stageMarked = rows.filter((r) => r.stages).length;
 const stageNa = rows.filter((r) => r.stages?.na).length;
 
 // ----- этапы из сырого журнала
 const stageSec = {};
+const blockedSecByReason = {};
 let stageTotal = 0;
+let blockedTotal = 0;
+let interactiveTotal = 0;
 const raw = readIf(RAW);
 if (raw) {
   for (const line of raw.split('\n').filter(Boolean)) {
@@ -176,12 +244,37 @@ if (raw) {
     if (sec <= 0) continue;
     stageSec[r.name] = (stageSec[r.name] || 0) + sec;
     stageTotal += sec;
+    if (r.name === 'blocked') {
+      // старые записи без причины читаются как «категория не указана», а не теряются
+      const reason = String(r.reason || '').trim() || 'не указана';
+      blockedSecByReason[reason] = (blockedSecByReason[reason] || 0) + sec;
+      blockedTotal += sec;
+    }
+    if (r.name === 'interactive') interactiveTotal += sec;
   }
 }
 const stages = Object.entries(stageSec)
   .map(([name, sec]) => ({ name, min: Math.round(sec / 60), pct: stageTotal ? Math.round((sec / stageTotal) * 100) : 0 }))
   .sort((a, b) => b.min - a.min);
 const top2 = stages.slice(0, 2).map((s) => s.name);
+
+// k2022: блокеры отдельно от работы. interactive остаётся отдельной строкой: туда
+// исторически писали ожидание, но это не простой с причиной и путать их нельзя.
+const blockerReasons = Object.entries(blockedSecByReason)
+  .map(([reason, sec]) => ({ reason, min: Math.round(sec / 60), pct: blockedTotal ? Math.round((sec / blockedTotal) * 100) : 0 }))
+  .sort((a, b) => b.min - a.min);
+const blockers = {
+  total: Math.round(blockedTotal / 60),
+  share: stageTotal ? Math.round((blockedTotal / stageTotal) * 100) : 0,
+  byReason: blockerReasons,
+  top: blockerReasons.slice(0, 3).map((r) => r.reason),
+  byCard: blockersByCard,
+  trend: blockerTrend,
+  interactive: {
+    min: Math.round(interactiveTotal / 60),
+    pct: stageTotal ? Math.round((interactiveTotal / stageTotal) * 100) : 0,
+  },
+};
 
 const tCodeAll = cards.map((c) => c.tCode).filter((v) => v !== null);
 const tReviewAll = cards.map((c) => c.tReview).filter((v) => v !== null);
@@ -218,6 +311,7 @@ const report = {
   // k1893: полный след этапов по карточкам + тренд долей между последними итерациями
   stagesByCard,
   stageTrend,
+  blockers,
   stageMarked,
   stageNa,
   emptyRuns,
@@ -255,4 +349,21 @@ if (stagesByCard.length) {
 } else {
   console.log('этапы по карточкам: строк с этапами нет (метрика без [этапы: …])');
 }
+// k2022: блокеры отдельной секцией: «тупил N мин из M», из-за чего и тренд.
+console.log('блокеры:');
+if (report.blockers.total) {
+  console.log(`  всего ${report.blockers.total} мин (${report.blockers.share}% времени этапов) · топ: ${report.blockers.top.join(', ')}`);
+  console.log('  причины: ' + report.blockers.byReason.map((r) => `${r.reason} ${r.min} мин (${r.pct}%)`).join(' · '));
+} else {
+  console.log('  не записано ни одного этапа blocked (агенты не отмечали простои)');
+}
+if (report.blockers.byCard.length) {
+  console.log('  по карточкам: ' + report.blockers.byCard.slice(-5).map((c) => `${c.card} ${c.total} мин (${c.share}%)`).join(' · '));
+}
+if (report.blockers.trend) {
+  const t = report.blockers.trend;
+  const moved = t.reasons.filter((r) => r.delta !== 0).slice(0, 3);
+  console.log(`  тренд (${t.prevCard} → ${t.card}): доля ${t.prevShare}%→${t.share}% (${t.delta >= 0 ? '+' : ''}${t.delta})` + (moved.length ? ' · ' + moved.map((r) => `${r.reason} ${r.prevPct}%→${r.pct}%`).join(', ') : ''));
+}
+console.log(`  interactive (ожидание руками, НЕ блокер): ${report.blockers.interactive.min} мин (${report.blockers.interactive.pct}%)`);
 console.log(`СЛЕДУЮЩИЙ ЦИКЛ ДОЛЖЕН БИТЬ ПО: ${report.top2.join(' и ')}`);

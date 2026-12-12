@@ -20,7 +20,7 @@ function makeProject({ rows = [], stages = [] }) {
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'metrics-report.mjs'), path.join(dir, 'scripts', 'metrics-report.mjs'));
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), [HEADER, ...rows].join('\n'), 'utf8');
-  const raw = stages.map((s) => JSON.stringify({ kind: 'stage', name: s.name, agent: 'a', sec: s.sec }));
+  const raw = stages.map((s) => JSON.stringify({ kind: 'stage', name: s.name, agent: 'a', sec: s.sec, ...(s.reason ? { reason: s.reason } : {}) }));
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.join('\n'), 'utf8');
 }
 
@@ -103,6 +103,61 @@ describe('metrics-report.mjs', () => {
     expect(j.stagesByCard[0].stages[0]).toEqual({ name: 'implement', min: 10, pct: 83 });
     const study = j.stageTrend.find((t) => t.stage === 'study');
     expect(study).toMatchObject({ prevPct: 17, pct: 80, delta: 63 });
+  });
+
+  it('блокеры: сумма, доля и топ причин из сырого журнала; interactive отдельно', () => {
+    makeProject({
+      rows: [ROW('2026-12-12', 'k1', '20', '5')],
+      stages: [
+        { name: 'implement', sec: 600 },
+        { name: 'blocked', reason: 'docker', sec: 300 },
+        { name: 'blocked', reason: 'lock', sec: 120 },
+        { name: 'interactive', sec: 180 },
+      ],
+    });
+    const j = JSON.parse(run().out);
+    // этапы: 1200 с = 20 мин; blocked 420 с = 7 мин (35%); interactive 180 с = 3 мин (15%)
+    expect(j.blockers.total).toBe(7);
+    expect(j.blockers.share).toBe(35);
+    expect(j.blockers.top).toEqual(['docker', 'lock']);
+    expect(j.blockers.byReason[0]).toEqual({ reason: 'docker', min: 5, pct: 71 });
+    expect(j.blockers.interactive).toEqual({ min: 3, pct: 15 });
+  });
+
+  it('blocked без причины в журнале читается как «не указана»', () => {
+    makeProject({ stages: [{ name: 'blocked', sec: 60 }] });
+    const j = JSON.parse(run().out);
+    expect(j.blockers.total).toBe(1);
+    expect(j.blockers.byReason[0]).toEqual({ reason: 'не указана', min: 1, pct: 100 });
+  });
+
+  it('блокеры по карточке из строки метрики и тренд между карточками', () => {
+    makeProject({
+      rows: [
+        ROW('2026-12-12', 'k1', '20', '5', 5, 10, '[этапы: implement 10 · blocked 2 · итого 12] [блокеры: всего 2 мин из 12 (17%) · docker 2]'),
+        ROW('2026-12-12', 'k2', '30', '5', 5, 10, '[этапы: implement 10 · blocked 5 · итого 15] [блокеры: всего 5 мин из 15 (33%) · lock 4 · docker 1]'),
+      ],
+    });
+    const j = JSON.parse(run().out);
+    expect(j.blockers.byCard).toHaveLength(2);
+    expect(j.blockers.byCard[0]).toMatchObject({ card: 'k1', total: 2, share: 17, top: ['docker'] });
+    expect(j.blockers.trend).toMatchObject({ prevCard: 'k1', card: 'k2', prevShare: 17, share: 33, delta: 16 });
+    expect(j.blockers.trend.reasons.find((r) => r.reason === 'lock')).toMatchObject({ prevPct: 0, pct: 80, delta: 80 });
+  });
+
+  it('текстовый отчёт печатает секцию блокеров', () => {
+    makeProject({
+      rows: [ROW('2026-12-12', 'k1', '20', '5', 5, 10, '[этапы: implement 10 · blocked 2 · итого 12] [блокеры: всего 2 мин из 12 (17%) · docker 2]')],
+      stages: [
+        { name: 'implement', sec: 600 },
+        { name: 'blocked', reason: 'docker', sec: 120 },
+      ],
+    });
+    const r = run([]);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/блокеры:/);
+    expect(r.out).toMatch(/всего 2 мин \(17% времени этапов\)/);
+    expect(r.out).toMatch(/interactive \(ожидание руками, НЕ блокер\)/);
   });
 
   it('нет файлов вообще — отчёт не падает', () => {
