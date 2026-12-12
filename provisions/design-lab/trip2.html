@@ -548,7 +548,7 @@ function renderMenu(){
     "</div>";
   }).join("");
   return "<div class='day-wrap'>"+
-   "<div class='card-label day-label'>День "+(di+1)+" · "+d.date+"<span class='day-label-cnt'>"+d.meals.length+" "+pluralRu(d.meals.length,"блюдо","блюда","блюд")+"</span></div>"+
+   "<div class='card-label day-label'><span>День "+(di+1)+" · "+d.date+"</span><span style='display:flex;align-items:center;gap:10px'><button class='ppl-btn' data-people='"+di+"' aria-label='Число людей в дне "+(di+1)+"'>"+S.people[di]+" чел</button><span class='day-label-cnt'>"+d.meals.length+" "+pluralRu(d.meals.length,"блюдо","блюда","блюд")+"</span></span></div>"+
    "<section class='dayblock'>"+
 
    "<div class='day'>"+

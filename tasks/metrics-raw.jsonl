@@ -681,3 +681,5 @@
 {"kind":"stage","ts":"2026-12-12T11:14:25.723Z","agent":"coder-a2","name":"implement","sec":700,"note":"k1656 пункт закрыт, беру следующий"}
 {"kind":"stage","ts":"2026-12-12T11:17:52.978Z","agent":"coder-b2b","name":"implement","sec":600,"note":"k1667 PDF-кнопка, продолжаю следующее расхождение"}
 {"kind":"stage","ts":"2026-12-12T11:20:47.156Z","agent":"coder-a2","name":"implement","sec":700,"note":"k1656: продолжаю следующий пункт аудита"}
+{"kind":"stage","ts":"2026-12-12T11:24:30.738Z","agent":"coder-a2","name":"implement","sec":500,"note":"lint-долг закрыт, следующий пункт"}
+{"kind":"stage","ts":"2026-12-12T11:27:40.106Z","agent":"coder-b2b","name":"implement","sec":600,"note":"k1667 число людей, продолжаю"}
