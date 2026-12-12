@@ -194,3 +194,10 @@ Created: 2026-12-03
   бэкенд уже принимает kind (V62).
 - `src/components/TripForm.home.test.tsx`: **3 кейса** (дефолт похода, HOME-дефолты и payload `kind=HOME`,
   возврат в «Поход» без затирания) → **3/3 passed**; `npm run typecheck:all` → **exit 0**.
+
+### Срез: домашняя секция на экране похода (kind-гейт)
+- `src/components/home/HomeWeekSection.tsx`: рендерит `HomeWeekPanel` только при `kind=HOME`; HIKE и отсутствие kind → `null`.
+- `src/components/home/HomeWeekSection.test.tsx`: **3 кейса** (HOME показывает, HIKE нет, без kind нет) → **3/3 passed**.
+- К `TripDetailPage` пока НЕ смонтирована: на маршруте похода нет каталога блюд с составом (есть приёмы), иначе панель
+  была бы пустой. Нужен источник рецептов на экране — следующий срез.
+- `TripForm.home.test.tsx`: warning `act(...)` закрыт через `waitFor` → **3/3 без warning**; `npm run typecheck:all` → **exit 0**.
