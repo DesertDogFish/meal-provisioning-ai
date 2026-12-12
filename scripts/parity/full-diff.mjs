@@ -98,6 +98,7 @@ const LEGACY_SCREENS = {
   settings: { mock: 'settings-web.html', route: '/settings', width: 1440, auth: true },
   print: { mock: 'print-web.html', route: '/trips/:id/print', width: 1440, auth: true },
   'm-recipe-cook': { mock: 'm-cook.html', route: '/recipes/184/cook', width: 390, auth: true },
+  'm-recipes-market': { mock: 'm-recipes-market.html', route: '/recipes', width: 390, auth: true },
   recipes: { mock: 'recipes-web.html', route: '/recipes', width: 1440, auth: true },
   'recipe-cook': { mock: 'recipes-cook-web.html', route: '/recipes/184/cook', noId: true, width: 1440, auth: true },
   integrations: { mock: 'integrations-web.html', route: '/integrations', width: 1440, auth: true },
