@@ -169,3 +169,10 @@ Created: 2026-12-03
 - **НЕ подключено к маршруту/навигации**: экрану нужен `kind=HOME` (п.1–3) и решение, где он живёт в приложении.
   Панель готова к вставке.
 - Прогоны: `npx vitest run src/components/home/HomeWeekPanel.test.tsx` → **3/3 passed**; `npm run typecheck:all` → **exit 0**.
+
+### Срез: kind=HOME — фронтовый фундамент
+- `TripKind = 'HIKE' | 'HOME'` в `src/types/index.ts`, `Trip.kind?` (нет поля = HIKE, обычные походы не меняются).
+- `src/utils/tripKind.ts`: `tripKind()` / `isHomeTrip()` с дефолтом HIKE; `src/utils/tripKind.test.ts` — **3 кейса**.
+- Контракт бэкенда пока НЕ менял: `trips.kind` (миграция/entity/DTO) — следующий срез (подзадачи 1–2 файла задачи).
+  `HomeWeekPanel` к экрану не подключена: нужен `kind` из API и решение, где экран живёт (маршрут).
+- Прогоны: `npx vitest run src/utils/tripKind.test.ts` → **3/3 passed**; `npm run typecheck:all` → **exit 0**.

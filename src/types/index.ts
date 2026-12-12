@@ -8,6 +8,8 @@ export const UNIT_LABELS: Record<UnitOfMeasure, string> = {
   PACK: 'уп'
 };
 export type MealType = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK';
+/** k1672: тип события. Нет поля в ответе = HIKE (обратная совместимость). */
+export type TripKind = 'HIKE' | 'HOME';
 // Источник рецепта/цены — как enum RecipeSource бэкенда (V28: значение 'OFF'
 // удалено вместе с провайдером Open Food Facts, legacy-строки переведены в MANUAL).
 export type RecipeSource = 'MANUAL' | 'ROSSTAT' | 'API' | 'AI';
@@ -173,6 +175,8 @@ export interface Recipe {
 export interface Trip {
   id: string;
   userId: string;
+  /** k1672: поход или домашняя неделя; отсутствует = HIKE. */
+  kind?: TripKind;
   name: string;
   startDate: string;
   endDate: string;
