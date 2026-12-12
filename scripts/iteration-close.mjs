@@ -43,7 +43,7 @@ const dry = flag('dry-run');
 // «повтори» после провала создаёт дубль итерации (случилось на итерации 61, 12.12.2026).
 const snapshot = new Map();
 if (!dry) {
-  for (const f of [...Object.values(FILES), 'tasks/metrics-raw.jsonl']) {
+  for (const f of [...Object.values(FILES), 'tasks/metrics-raw.jsonl', 'scripts/inject-template.md']) {
     try {
       snapshot.set(f, fs.readFileSync(f));
     } catch {
@@ -220,6 +220,32 @@ if (needBig) {
   const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;
   if (dry) console.log(`[dry-run] дописал бы в ${FILES.cycle}:\n${block}`);
   else fs.appendFileSync(FILES.cycle, block);
+  // k2042: ревизия инжекта - не церемония. Номер обновляем сами, но только когда все
+  // подтверждённые H (живой реестр + архив) реально упомянуты в инжекте.
+  try {
+    const injectPath = 'scripts/inject-template.md';
+    const injectText = fs.readFileSync(injectPath, 'utf8');
+    const confirmed = new Set();
+    for (const f of [FILES.cycle, 'tasks/archive/improvement-cycle-history.md']) {
+      try {
+        for (const m of fs.readFileSync(f, 'utf8').matchAll(/^\|\s*(H\d+)\s*\|[^\n]*подтверждена/gm)) confirmed.add(m[1]);
+      } catch { /* архива может не быть */ }
+    }
+    const declared = new Set([...injectText.matchAll(/H\d+/g)].map((m) => m[0]));
+    const missing = [...confirmed].filter((h) => !declared.has(h));
+    if (missing.length) {
+      console.warn(`ревизия инжекта не обновлена: подтверждённые H не перенесены: ${missing.join(', ')}`);
+    } else {
+      const next = injectText.replace(/Ревизия инжекта после итерации:\s*\d+/, `Ревизия инжекта после итерации: ${iteration}`);
+      if (next !== injectText) {
+        if (dry) console.log(`[dry-run] обновил бы ревизию инжекта: ${iteration}`);
+        else {
+          fs.writeFileSync(injectPath, next, 'utf8');
+          console.log(`ревизия инжекта обновлена: ${iteration}`);
+        }
+      }
+    }
+  } catch { /* инжекта нет - не критично */ }
 }
 
 

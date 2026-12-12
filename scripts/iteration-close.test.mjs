@@ -13,7 +13,7 @@ let dir = null;
 
 const REGISTRY = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
 
-function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | проверяется |\n- Наблюдение по H1 (итерация 3): x\n', retro = '## Итерация 5 · k1\nx\n' } = {}) {
+function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | проверяется |\n- Наблюдение по H1 (итерация 3): x\n', retro = '## Итерация 5 · k1\nx\n', inject = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iclose-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
@@ -24,6 +24,7 @@ function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | про�
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка | t_code |\n|---|---|---|\n| 2026-12-11 | k1 | 5 |\n', 'utf8');
+  if (inject !== null) fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), inject, 'utf8');
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k2', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md', comments: [], images: [] }], completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
   execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base'], { cwd: dir, encoding: 'utf8' });
@@ -137,6 +138,24 @@ describe('iteration-close.mjs: правило гипотез', () => {
     expect(r.out).toMatch(/hypotheses\.mjs verdict H1/);
     // отказ до записей
     expect(snapshot().retro).toBe(before.retro);
+  });
+
+  it('ревизия инжекта обновляется сама, если подтверждённые H не потеряны', () => {
+    const cycle = REGISTRY + '| H1 | 12.12 | база | p | подтверждена: n=4 |\n';
+    makeProject({ cycle, retro: '## Итерация 4 · k1\nx\n', inject: 'Гипотезы в инжекте: H1\nРевизия инжекта после итерации: 1\n' });
+    const later = new Date(Date.now() + 60_000);
+    for (const f of ['metrics-log.md', 'retro-log.md', 'improvement-cycle.md']) fs.utimesSync(path.join(dir, 'tasks', f), later, later);
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--observation', 'x', '--big-retro', 'разбор', '--dry-run']);
+    expect(r.out).toMatch(/\[dry-run\] обновил бы ревизию инжекта: 5/);
+  });
+
+  it('ревизия инжекта не обновляется, если подтверждённая H потеряна', () => {
+    const cycle = REGISTRY + '| H1 | 12.12 | база | p | подтверждена: n=4 |\n';
+    makeProject({ cycle, retro: '## Итерация 4 · k1\nx\n', inject: 'Ревизия инжекта после итерации: 1\n' });
+    const later = new Date(Date.now() + 60_000);
+    for (const f of ['metrics-log.md', 'retro-log.md', 'improvement-cycle.md']) fs.utimesSync(path.join(dir, 'tasks', f), later, later);
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--observation', 'x', '--big-retro', 'разбор', '--dry-run']);
+    expect(r.out).toMatch(/ревизия инжекта не обновлена: подтверждённые H не перенесены: H1/);
   });
 
   it('guard не чист после записей → записи откатаны, повтор не даст дубль', () => {

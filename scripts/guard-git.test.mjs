@@ -21,7 +21,7 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  for (const f of ['guard.mjs', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs']) {
+  for (const f of ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs']) {
     const src = path.join(ROOT, 'scripts', f);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, 'scripts', f));
   }
@@ -109,6 +109,28 @@ describe('guard.mjs: git-правила', () => {
     fs.writeFileSync(path.join(dir, '.dsh-kanban.json.corrupt-2026-12-12T00-00-00'), '{"broken"', 'utf8');
     const r = guard();
     expect(r.out).toMatch(/мусорные файлы доски/);
+  });
+
+  it('подтверждённая H из АРХИВА не в инжекте → косяк «инжект» (после чистки реестра)', () => {
+    makeProject({
+      cycle: '',
+      inject: 'Ревизия инжекта после итерации: 1\n',
+      extraFiles: { 'tasks/archive/improvement-cycle-history.md': '| H5 | 12.12 | г | п | подтверждена |\n' },
+    });
+    const r = guard();
+    expect(r.out).toMatch(/Правило:\s*инжект/);
+    expect(r.out).toMatch(/H5/);
+  });
+
+  it('ревизия отстала, но все подтверждённые H в инжекте → косяка нет (без церемонии)', () => {
+    makeProject({
+      cycle: '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n| H5 | 12.12 | г | п | подтверждена |\n',
+      inject: 'Гипотезы в инжекте: H5\nРевизия инжекта после итерации: 1\n',
+      retro: '## Итерация 10 · k1\nx\n',
+    });
+    const r = guard();
+    expect(r.out).not.toMatch(/Правило:\s*инжект/);
+    expect(r.out).toMatch(/правка ради номера не нужна/);
   });
 
   it('подтверждённая гипотеза не в инжекте → косяк «инжект»', () => {

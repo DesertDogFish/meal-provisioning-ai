@@ -223,10 +223,20 @@ if (fs.existsSync(rawFile)) {
 }
 
 // ------------------------------------------------- 4б) инжект после проверки гипотез
+// k2042: подтверждённые H ищем и в живом реестре, и в архиве: после чистки реестра
+// проверка «правило не потеряно» проходила вхолостую (0 подтверждённых в живом файле).
+const confirmedHypotheses = () => {
+  const ids = new Set();
+  for (const f of [cyc, 'tasks/archive/improvement-cycle-history.md']) {
+    try {
+      for (const m of fs.readFileSync(f, 'utf8').matchAll(/^\|\s*(H\d+)\s*\|[^\n]*подтверждена/gm)) ids.add(m[1]);
+    } catch { /* нет файла */ }
+  }
+  return [...ids];
+};
 if (fs.existsSync('scripts/inject-template.md') && fs.existsSync(cyc)) {
   const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
-  const cycle = fs.readFileSync(cyc, 'utf8');
-  const confirmed = [...cycle.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*подтверждена/gm)].map((m) => m[1]);
+  const confirmed = confirmedHypotheses();
   const declared = new Set([...inject.matchAll(/H\d+/g)].map((m) => m[0]));
   const missing = confirmed.filter((h) => !declared.has(h));
   if (missing.length) {
@@ -485,11 +495,13 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('
     const lastFive = Math.floor(last / 5) * 5;
     const rev = Number((inject.match(/Ревизия инжекта после итерации:\s*(\d+)/) || [])[1] || 0);
     if (lastFive >= 5 && rev < lastFive) {
-      add(
-        'инжект',
-        `инжект не ревизован: последняя ревизия ${rev}, а уже прошла итерация ${lastFive} (текущая ${last})`,
-        `обновить scripts/inject-template.md правилами из подтверждённых гипотез и строку «Ревизия инжекта после итерации: ${lastFive}»`,
-      );
+      // k2042: номер ревизии - не церемония. Если все подтверждённые H уже в инжекте,
+      // номер не требуем (его обновляет iteration-close); недостающие H ловит 4б.
+      const declared = new Set([...inject.matchAll(/H\d+/g)].map((m) => m[0]));
+      const missing = confirmedHypotheses().filter((h) => !declared.has(h));
+      if (!missing.length) {
+        ok.push(`инжект: ревизия ${rev} отстала от итерации ${lastFive}, но все подтверждённые H на месте — правка ради номера не нужна`);
+      }
     } else if (last % 5 === 0) {
       ok.push(`пятая итерация ${last}: инжект ревизован (${rev})`);
     }
