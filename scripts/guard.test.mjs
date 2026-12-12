@@ -129,6 +129,21 @@ describe('guard.mjs: доска и WIP', () => {
     expect(r.out).toMatch(/schemaVersion не 6/);
   });
 
+  it('свежая H без наблюдений не считается мёртвой', () => {
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
+    const cycle = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n' + `| H1 | ${today} | новая | p | проверяется |\n`;
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, cycle });
+    const r = guard();
+    expect(r.out).not.toMatch(/открытые без наблюдений/);
+  });
+
+  it('старая H без наблюдений → косяк', () => {
+    const cycle = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n| H1 | 01.01 | старая | p | проверяется |\n';
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, cycle });
+    const r = guard();
+    expect(r.out).toMatch(/открытые без наблюдений/);
+  });
+
   it('при 2 открытых H чередование не считается монополией', () => {
     // итерация 64 (12.12): H27/H28 чередовались ровно, но пятое наблюдение = 3 из 5 > половины
     const cycle =

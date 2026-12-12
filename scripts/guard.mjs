@@ -113,6 +113,15 @@ if (lastCode) {
 
 // ---------------------------------------------------------------- 3) гипотезы
 const cyc = 'tasks/improvement-cycle.md';
+// H, заведённые СЕГОДНЯ: их нельзя считать мёртвыми или «ни разу не проверенными» —
+// иначе новую гипотезу невозможно добавить и закрыть итерацию (тупик 12.12.2026, k1789).
+const freshH = new Set();
+try {
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
+  for (const m of fs.readFileSync(cyc, 'utf8').matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)) {
+    if (m[2] === today) freshH.add(m[1]);
+  }
+} catch { /* нет реестра */ }
 if (fs.existsSync(cyc)) {
   const t = fs.readFileSync(cyc, 'utf8');
   const registry = new Set([...t.matchAll(/^\|\s*(H\d+)\s*\|/gm)].map((m) => m[1]));
@@ -323,7 +332,7 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
     // Только при 3+ открытых: при двух чередование и есть максимальная ротация,
     // и любое пятое наблюдение неизбежно «монопольно» (реальный блок на итерации 64, 12.12.2026).
     const monopolist = openIds.size >= 3 ? [...touched.entries()].filter(([, n]) => total >= 3 && n > total / 2) : [];
-    const neverTouched = [...openIds].filter((id) => !touched.has(id));
+    const neverTouched = [...openIds].filter((id) => !touched.has(id) && !freshH.has(id));
     if (monopolist.length) {
       add(
         'гипотезы',
@@ -357,8 +366,9 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
       const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
       frozen = /цикл заморожен/i.test(lastEntry);
     }
-    if (!frozen && h.dead && h.dead.length) {
-      add('гипотезы', `мёртвые открытые гипотезы (нет наблюдений): ${h.dead.join(', ')}`, 'записать наблюдение или снять гипотезу в реестре; либо строка «цикл заморожен: <причина>» в последнем ретро');
+    const dead = (h.dead || []).filter((x) => !freshH.has(x));
+    if (!frozen && dead.length) {
+      add('гипотезы', `мёртвые открытые гипотезы (нет наблюдений): ${dead.join(', ')}`, 'записать наблюдение или снять гипотезу в реестре; либо строка «цикл заморожен: <причина>» в последнем ретро');
     }
     if (!frozen && h.stuck && h.stuck.length) {
       add('гипотезы', `буксуют без движения ${h.staleAfter}+ итераций: ${h.stuck.join(', ')}`, 'node scripts/hypotheses.mjs — покажет, что мешает; дать наблюдение или вердикт, либо «цикл заморожен: <причина>»');
@@ -483,7 +493,7 @@ if (fs.existsSync(cyc)) {
   const t = fs.readFileSync(cyc, 'utf8');
   const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)/gm)].map((m) => m[1]);
   const withObs = new Set([...t.matchAll(/Наблюдение по (H\d+)/g)].map((m) => m[1]));
-  const silent = open.filter((h) => !withObs.has(h));
+  const silent = open.filter((h) => !withObs.has(h) && !freshH.has(h));
   if (silent.length) add('гипотезы', `открытые без наблюдений: ${silent.join(', ')}`, 'записать наблюдение в Журнал циклов или дать вердикт');
   else if (open.length) ok.push(`гипотезы: у всех ${open.length} открытых есть наблюдения`);
 }
