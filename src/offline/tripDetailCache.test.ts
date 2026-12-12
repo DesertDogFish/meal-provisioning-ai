@@ -30,6 +30,15 @@ describe('tripDetailCache — k1681 п.7: TTL и вытеснение', () => {
     expect(readCachedTripDetail('old')).toBeNull();
   });
 
+  it('ошибка записи (квота) журналируется, но не бросает', () => {
+    const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(() => cacheTripDetail('q', bundle('q'))).not.toThrow();
+    expect(warn).toHaveBeenCalled();
+    setItem.mockRestore();
+    warn.mockRestore();
+  });
+
   it('свежая копия читается с датой', () => {
     cacheTripDetail('fresh', bundle('fresh'));
     const got = readCachedTripDetail('fresh');

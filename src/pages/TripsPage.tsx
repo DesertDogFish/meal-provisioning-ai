@@ -21,7 +21,7 @@ import { Button } from '../components/Button';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: без своего /auth/me
 import PageLoader from '../components/PageLoader';
 import '../styles/m-trips.css'; // k1221: мобильная ветка списка походов (m-trips.html)
-import { cacheTrips, readCachedTrips } from '../offline/tripCache';
+import { cacheTrips, cachedTripsAt, readCachedTrips } from '../offline/tripCache';
 // cleanup-п.9: вместо локальных интерфейсов — общие типы (types/tripDetail)
 
 /**
@@ -155,6 +155,8 @@ export default function TripsPage() {
   const { user: currentUser } = useAuth(); // cleanup-п.7: один /auth/me на сессию
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** Когда сохранён показанный кэш: список из памяти честно помечается датой (аудит п.7). */
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
   // подзадача 4: прогресс этапа по каждой карточке (best effort, без блокировки списка)
   const [progress, setProgress] = useState<Record<string, TripProgress>>({});
 
@@ -169,6 +171,7 @@ export default function TripsPage() {
       setTrips(cachedAtStart);
       setProgress(buildProgressMap(cachedAtStart));
       setLoading(false);
+      setCachedAt(cachedTripsAt());
     }
     try {
       setLoading(cachedAtStart.length === 0);
@@ -178,6 +181,7 @@ export default function TripsPage() {
       if (!aliveRef.current) return;
       setTrips(tripsData);
       cacheTrips(tripsData);
+      setCachedAt(null);
       // cleanup-п.8: прогресс — из того же ответа (без отдельных запросов на поход)
       setProgress(buildProgressMap(tripsData));
       // KB-15: «взято» — серверный источник истины, а на новом устройстве LS
@@ -199,6 +203,7 @@ export default function TripsPage() {
         setTrips(cached);
         setProgress(buildProgressMap(cached));
         setError(null);
+        setCachedAt(cachedTripsAt());
         return;
       }
       // ЗАДАЧА 3: тост + сброс устаревшего списка
@@ -446,6 +451,11 @@ export default function TripsPage() {
 
   return (
     <div className="space-y-6">
+      {cachedAt != null && (
+        <div className="row-meta" data-testid="trips-cache-note" style={{ padding: '0 16px' }}>
+          Показан кэш от {new Date(cachedAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} — обновится при связи
+        </div>
+      )}
       {isMobile ? (
         <div className="phone">
           <div className="topbar" data-testid="m-trips-head">

@@ -60,8 +60,10 @@ export function cacheTripDetail(tripId: string, bundle: TripBundle): void {
   try {
     localStorage.setItem(keyOf(String(tripId)), JSON.stringify({ at: Date.now(), bundle }));
     evictOld(Date.now());
-  } catch {
-    // Переполнение/приватный режим — кэш необязателен, работа не падает.
+  } catch (err) {
+    // Переполнение/приватный режим: кэш необязателен и работу не роняет,
+    // но ошибку не глотаем молча (аудит офлайн-флоу, п.7).
+    console.warn('trip-detail-cache: не удалось сохранить копию похода', err);
   }
 }
 
