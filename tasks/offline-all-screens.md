@@ -29,7 +29,7 @@ Closed:
 | экран | offline-баннер | очередь | возврат в онлайн | дубли | итог |
 |---|---|---|---|---|---|
 | Походы | ДА: `ScreenStateView offline` в TripsPage | ДА: OfflineTripRepository + staging | ДА: `online`→`forceSync` | НЕТ: `queueKeyOf` + `idempotencyKey` | ок |
-| Поход ①-⑤ | ДА: ①②④⑤ мобилка (TripMenu/TripSostav/TripChecks/TripItog); ③ и веб — НЕТ | ДА: useTripDetail → staging; состав — mealCompositionOffline | ДА: TripSyncBanner → flushPendingStageWrites → forceSync | НЕТ | подключены ①④⑤ (13.12); ③ и веб — дальше |
+| Поход ①-⑤ | ДА: ①②④⑤ мобилка (TripMenu/TripSostav/TripChecks/TripItog); ③ мобилка и веб ① — ДА; остальные веб-этапы — НЕТ | ДА: useTripDetail → staging; состав — mealCompositionOffline | ДА: TripSyncBanner → flushPendingStageWrites → forceSync | НЕТ | подключены ①-⑤ мобилка, ① веб (13.12); остальные веб-этапы — дальше |
 | Блюда | ДА: `ScreenStateView offline` в RecipesPage (k2116) | ДА: OfflineRecipeRepository | ДА (общий) | НЕТ | ок |
 | Готовка | НЕ НУЖЕН: 0 сетевых вызовов (данные пропсами, шаги в useState) — офлайн работает на кэше | нет записи | нечего досылать | нет | вывод записан; прогресс шагов не сохраняется — отдельная задача |
 | Продукты | ДА: ProductsMobile | ДА: OfflineProductRepository + productDrafts | ДА | НЕТ | ок |
@@ -60,5 +60,11 @@ Closed:
 - Разбор: online-листенер добавлен (при событии online переиспользуется syncDecisions),
   тест useResolutionPage.online 1/1; связанные наборы 3 файла / 7 тестов.
 - Итог 13.12.2026: карточку ЦЕЛИКОМ закрывать нельзя. Осталось: п.1 - баннеры ③ магазина и веб-экранов
+  Осталось: п.1 - offline-баннеры остальных веб-этапов похода (②③④⑤ веб; ① веб сделан);
+  п.5 - экранный прогон невозможен в текущей конфигурации: isOfflineMode() требует
+  VITE_OFFLINE_ENABLED === 'true', а его нет ни в одном .env, и mock-сервер отвечает даже без сети,
+  поэтому очередь в браузерном e2e не задействуется. Доказано прогоном вместо этого:
+  SyncManager online→forceSync (SyncManager.auto 6/6), Разбор online-досылка (1/1), баннер ② (1 passed).
+  Дубли и очередь закрыты.
   похода; п.5 - прогон «не залипает» для экранов кроме Разбора (код опирается на инвалидацию SyncManager,
   но прогоном это не доказано). Дубли и очередь закрыты.

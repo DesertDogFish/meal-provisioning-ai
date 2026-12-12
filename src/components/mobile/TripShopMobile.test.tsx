@@ -6,7 +6,21 @@ import type { ChecklistGroup } from '../../utils/checklist';
 
 import TripShopMobile from './TripShopMobile';
 
+// k2116: сеть управляется тестом; по умолчанию онлайн.
+vi.mock('../../hooks/useOffline', () => ({ useOffline: vi.fn(() => ({ online: true, offlineMode: false })) }));
+
 afterEach(cleanup);
+
+describe('k2116: офлайн-баннер в ③', () => {
+  it('офлайн: баннер виден, магазин продолжает работать', async () => {
+    const { useOffline } = await import('../../hooks/useOffline');
+    vi.mocked(useOffline).mockReturnValue({ online: false, offlineMode: true });
+    setup();
+    expect(screen.getByTestId('screen-offline')).toBeTruthy();
+    expect(screen.getByTestId('m-trip-shop')).toBeTruthy();
+    vi.mocked(useOffline).mockReturnValue({ online: true, offlineMode: false });
+  });
+});
 
 const groups: ChecklistGroup[] = [
   {

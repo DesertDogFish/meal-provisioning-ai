@@ -6,6 +6,8 @@ import { pluralize } from '../utils/pluralize';
 import { Button } from './Button';
 import { X } from 'lucide-react';
 import { TripMealCard } from './TripMealCard';
+import { ScreenStateView } from './ScreenStateViews';
+import { useOffline } from '../hooks/useOffline';
 
 /** k1175-rewrite: веб-меню собрано из trip-web.html (renderMenu) как есть. */
 export interface TripMenuWebProps {
@@ -25,8 +27,11 @@ export function TripMenuWeb({
   menuByDays, trip, manualItems, onDayPeopleChange, onSaveDayPeople,
   onAddMeal, onAddDayProduct, onOpenComposition, onDeleteMeal, onDeleteManual,
 }: TripMenuWebProps) {
+  // k2116: офлайн-баннер над работающим экраном.
+  const { online } = useOffline();
   return (
     <div className="days">
+      <ScreenStateView offline={!online} />
       {menuByDays.map((day, idx) => {
         const tripDay = trip.days?.[idx];
         if (!tripDay) return null;

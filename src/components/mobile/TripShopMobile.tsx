@@ -4,6 +4,8 @@ import { checklistRowKey, type ChecklistGroup } from '../../utils/checklist';
 import MarkAllConfirmModal from '../MarkAllConfirmModal';
 
 import TripShopRow from './TripShopRow';
+import { ScreenStateView } from '../ScreenStateViews';
+import { useOffline } from '../../hooks/useOffline';
 
 export interface TripShopMobileProps {
   groups: ChecklistGroup[];
@@ -23,6 +25,8 @@ export interface TripShopMobileProps {
  */
 export default function TripShopMobile(props: TripShopMobileProps) {
   const { groups, bought, onToggleRow, onSetAll, actualQty, onQtyCommit } = props;
+  // k2116: офлайн-баннер над работающим экраном.
+  const { online } = useOffline();
   const [query, setQuery] = useState('');
   const [onlyLeft, setOnlyLeft] = useState(false);
   const [ask, setAsk] = useState(false);
@@ -43,6 +47,7 @@ export default function TripShopMobile(props: TripShopMobileProps) {
 
   return (
     <div className="m-trip m-shop" data-testid="m-trip-shop">
+      <ScreenStateView offline={!online} />
       <div className="view">
         <div className="searchbar">
           <div className="search-wrap">
