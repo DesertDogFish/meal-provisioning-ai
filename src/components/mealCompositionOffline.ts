@@ -433,6 +433,32 @@ export class CompositionTimeoutError extends Error {
   }
 }
 
+/**
+ * Куда писать правку состава: напрямую на сервер или в очередь синка (k1651).
+ *
+ * Прямой PUT безопасен ТОЛЬКО на свежем онлайн-снимке без недосланных правок.
+ * Если модуль открылся офлайн (`offline`) или у похода уже есть недосланные правки
+ * (`pending`), тело построено от устаревшей базы — прямой PUT затрёт чужие
+ * онлайн-правки. Тогда тем же телом пишем в очередь, а реплей при досылке сольёт
+ * по ключам.
+ *
+ * Вынесено из `useMealCompositionModal` (k1687): это правило без состояния —
+ * проверяется тестом без рендера хука. Оркестрация (сеттеры React) осталась в хуке.
+ */
+export type SaveRoute = 'direct' | 'offline' | 'pending';
+
+export function decideSaveRoute(args: {
+  /** Модуль открыт на офлайн-снимке: серверное состояние неизвестно. */
+  offline: boolean;
+  /** У похода есть недосланные правки состава. */
+  pending: boolean;
+}): SaveRoute {
+  // Офлайн важнее: если снимок офлайновый, неважно, есть ли очередь — база устарела.
+  if (args.offline) return 'offline';
+  if (args.pending) return 'pending';
+  return 'direct';
+}
+
 export function isOfflineLikeError(err: unknown): boolean {
   if (err instanceof CompositionTimeoutError) return true;
   if (toApiError(err).status != null) return false;

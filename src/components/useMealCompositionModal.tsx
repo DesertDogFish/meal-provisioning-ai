@@ -2,20 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { ProblemDetail } from '../types/errors';
 import {
-  api, getMealComposition, getTripRecipes, putMealComposition, humanize,
+  api, getMealComposition, getTripRecipes, putMealComposition,
 } from '../api/client';
 import { categoryName } from '../utils/format'; // Release-1.0: единый формат чисел
 import type { CompositionItem, CompositionPutRequest, CompositionResponse } from '../api/client';
 import type { CreatedProduct, ProductNameCheck } from '../api/productTypes';
 import { errorDetail, toApiError } from '../utils/apiError';
-import type { Ingredient, MealType, UnitOfMeasure } from '../types';
+import type { Ingredient, UnitOfMeasure } from '../types';
 import { loadActualPrices, loadBought, loadActualQty, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from '../utils/tripStaging'; // transparency-п.3 + KB-15
 import { pluralize } from '../utils/pluralize';
 import { readCachedTripDetail } from '../offline/tripDetailCache';
 
+import { parseAmount } from './AddMealModal';
 import { useConfirm } from './ConfirmDialog'; // Fix-6 (п.7)
 import { useToast } from './ToastProvider';
-import { parseAmount } from './AddMealModal';
 import {
   applyLocalComposition,
   composeCompositionResponse,
@@ -26,6 +26,7 @@ import {
   isOfflineLikeError,
   loadCompositionSnapshot,
   loadCompositionSnapshotMap,
+  decideSaveRoute,
   planCostOf,
   withCompositionTimeout,
 } from './mealCompositionOffline';
@@ -52,29 +53,27 @@ export interface Props {
   onSaved?: () => void;
   onEditCatalogRecipe?: (recipeId: string) => void;
 }
-export const MEAL_TYPE_LABELS: Record<MealType, string> = {
-  BREAKFAST: 'Завтрак', LUNCH: 'Обед', DINNER: 'Ужин', SNACK: 'Перекус',
-};
-export type DraftState = 'RECIPE' | 'SCALED' | 'EXTRA' | 'EXCLUDED' | 'REMOVED';
-interface RowDraft {
-  state: DraftState;
-  amount?: number;
-  extraAmount?: number;
-  unit?: UnitOfMeasure;
-}
+// k1687 (R8): модель строки состава вынесена в compositionRowModel.ts — это чистый слой
+// без состояния (количество с учётом черновика, бейдж состояния, форматирование).
+// Реэкспорт сохраняет прежние импорты других модулей.
+import {
+  MEAL_TYPE_LABELS,
+  fmtQty,
+  ratioFromAmount,
+  effectiveAmountOf,
+  badgeOf,
+  type DraftState,
+  type RowDraft,
+} from './compositionRowModel';
+
+export { MEAL_TYPE_LABELS, fmtQty, ratioFromAmount, badgeOf };
+export type { DraftState, RowDraft };
+/** Прежнее имя в этом файле: количество строки с учётом черновика. */
+const effOf = effectiveAmountOf;
 interface SubstDraft {
   fromIngredientId: string;
   toIngredientId: string;
   ratio: number;
-}
-export function fmtQty(n: number | null | undefined, unit?: UnitOfMeasure | null): string {
-  if (n == null || isNaN(n)) return '—';
-  return unit ? humanize(n, unit) : n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
-}
-export function ratioFromAmount(derived: number | null | undefined, newAmount: number): number {
-  const d = Number(derived ?? 0);
-  if (!(d > 0)) return 1;
-  return Math.round((newAmount / d) * 10000) / 10000;
 }
 /**
  * Категория продукта в ответе `/product-categories`.
@@ -273,36 +272,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     }
     return base;
   }, [server, drafts, extraRows, substitutes, removedSubs]);
-  const effOf = useCallback((row: CompositionItem & { draft?: RowDraft }): number => {
-    const d = row.draft;
-    if (!d) return row.effectiveAmount;
-    if (d.state === 'EXCLUDED' || d.state === 'REMOVED') return 0;
-    // «Сбросить» возвращает RECIPE: показываем исходное количество из рецепта,
-    // иначе в поле остаётся серверное (изменённое) значение, хотя сохранится
-    // уже правильное.
-    if (d.state === 'RECIPE') return row.derivedAmount ?? row.effectiveAmount;
-    if (d.state === 'SCALED') return d.amount ?? row.effectiveAmount;
-    if (d.state === 'EXTRA') return d.extraAmount ?? row.effectiveAmount;
-    return row.effectiveAmount;
-  }, []);
-  const badgeOf = (row: CompositionItem & { draft?: RowDraft }): { text: string; tone: string } => {
-    const d = row.draft;
-    const state: DraftState = d?.state ?? row.state;
-    if (state === 'EXCLUDED') return { text: 'исключено', tone: 'var(--danger)' };
-    if (state === 'EXTRA') return { text: 'добавлено · фикс. кол-во', tone: 'var(--w1, var(--wave-300))' };
-    if (state === 'SCALED') {
-      const derived = row.derivedAmount ?? 0;
-      const eff = effOf(row);
-      const ratio = derived > 0 ? Math.round((eff / derived) * 100) / 100 : (d?.amount != null ? 1 : row.ratio ?? 1);
-      void ratio;
-      // В макете у изменённой строки один бейдж — «изменено», без множителя.
-      return { text: 'изменено', tone: 'var(--fire, #d97706)' };
-    }
-    // Как в макете: у строки-замены один бейдж «замена» (направление в макете
-    // не печатается, а «заменён → X» читалось наоборот).
-    if (row.substitutedFrom) return { text: 'замена', tone: 'var(--w1, var(--wave-300))' };
-    return { text: 'из рецепта', tone: 'var(--text-3)' };
-  };
+  // k1687: effOf и badgeOf пришли из compositionRowModel (см. импорт выше).
   const isDirty = Object.keys(drafts).length > 0 || extraRows.length > 0 || substitutes.length > 0;
   const resetDrafts = () => {
     setDrafts({});
@@ -622,11 +592,12 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
 
     try {
       // Уже есть офлайн-снимок или недосланные правки → только очередь.
-      const reason: 'offline' | 'pending' | null = offlineNotice != null
-        ? 'offline'
-        : (await hasPendingComposition(tripId)) ? 'pending' : null;
-      if (reason) {
-        await enqueueInstead(reason);
+      const route = decideSaveRoute({
+        offline: offlineNotice != null,
+        pending: await hasPendingComposition(tripId),
+      });
+      if (route !== 'direct') {
+        await enqueueInstead(route);
         return;
       }
       const idMap = await withCompositionTimeout(resolveFreeRows(), SAVE_TIMEOUT_MS);
@@ -718,7 +689,8 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       planUnknown: !planLive,
       plannedCost,
     };
-  }, [server, rows, effOf, prices]);
+    // k1687: effOf больше не замыкание хука, а константа модуля — в зависимостях не нужна.
+  }, [server, rows, prices]);
   const hasExtras = rows.some((r) => (r.draft?.state ?? r.state) === 'EXTRA');
   /**
    * k581: рядом с планом — «с сервера, может быть устаревшим». Условие:

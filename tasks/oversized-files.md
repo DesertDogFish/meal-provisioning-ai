@@ -1,6 +1,6 @@
 # Задача: декомпозиция oversized-файлов (R8)
 
-Status: READY
+Status: REVIEW
 Created: 2026-12-08
 Closed:
 Источник: `tasks/audit-2026-12-quality-tests.md`, пункт 12; правило R8 (`skills/coding-rules.md`).
@@ -17,6 +17,180 @@ Closed:
 - Backend > 300: `SdmxStreamParser` 429, `ProductService` 394, `MealCompositionService` 366, `EmisUnit` 347,
   `IntegrationService` 346, `RosstatEmisProvider` 344, `IngredientPhraseParser` 317, `PriceSyncService` 314,
   `DevTripsInitializer` 304, `RecipeCsvImportService` 302.
+
+### Срез 3 (coder-a, 12.12.2026): офлайн-сохранение
+
+**Важный факт до работы: `planCostOf` и `withCompositionTimeout` УЖЕ вынесены.**
+Оба живут в `src/components/mealCompositionOffline.ts` (472 строки) вместе с
+`applyLocalComposition`, `enqueueCompositionWrite`, `hasPendingComposition`, `isOfflineLikeError`,
+`CompositionTimeoutError`, `forgetComposition`, `loadCompositionSnapshotMap` — хук их только импортирует.
+Повторно выносить нечего: это была бы имитация работы.
+
+**Что реально осталось в хуке:** тело `save` (строки ~560-640) — оркестрация, замкнутая на
+8 сеттеров React (`setServer`, `setDrafts`, `setQueued`, `setSaveProblem`, …). Вынести её целиком
+значит протащить в модуль весь API состояния — файл станет не чище, а размазаннее.
+
+**Выношу решение, а не оркестрацию:** правило «прямой PUT или очередь» (`decideSaveRoute`) —
+чистая функция от трёх флагов. Именно оно содержит тонкость из комментария k1651:
+при офлайн-снимке ИЛИ недосланных правках прямой PUT затирает чужие онлайн-правки,
+поэтому тем же телом пишем в очередь. Сеттеры остаются в хуке.
+
+**Сделано: правило «прямой PUT или очередь» вынесено в чистую функцию + 4 теста.**
+
+| файл | было | стало |
+|---|---|---|
+| `src/components/mealCompositionOffline.ts` | 472 | **498** |
+| `src/components/mealCompositionOffline.saveRoute.test.ts` | — | **31** (новый, 4 теста) |
+| `src/components/useMealCompositionModal.tsx` | 702 | **704** |
+
+**Честно про счёт строк: хук НЕ уменьшился (702 → 704, +2).** Вынесено правило из 6 строк,
+взамен добавились вызов `decideSaveRoute` и импорт. Выигрыш здесь не в строках, а в том, что
+ветка «куда писать» стала проверяемой без рендера хука — раньше она проверялась только через
+полный сценарий офлайн-сохранения.
+
+**`planCostOf` и `withCompositionTimeout` выносить не пришлось: они уже были вынесены**
+в `mealCompositionOffline.ts` (вместе с `applyLocalComposition`, `enqueueCompositionWrite`,
+`hasPendingComposition`, `isOfflineLikeError`, `CompositionTimeoutError`, `forgetComposition`).
+Хук их только импортирует — повторный вынос был бы имитацией работы.
+
+**Почему не вынесено всё тело `save` (строки ~560-640):** это оркестрация, замкнутая на 8 сеттеров
+React (`setServer`, `setDrafts`, `setExtraRows`, `setSubstitutes`, `setQueued`, `setOfflineNotice`,
+`setSaveProblem`, `setSaving`). Вынос потребовал бы протащить в модуль весь API состояния —
+файл стал бы не чище, а размазаннее. Правило вынесено, сеттеры остались в хуке.
+
+**Тесты (4, `mealCompositionOffline.saveRoute.test.ts`)** на ветки, где ошибка тихо затирает
+чужие онлайн-правки:
+- свежий онлайн-снимок без очереди → `direct`;
+- есть недосланные правки → `pending`;
+- открыто офлайн, очередь пуста → `offline`;
+- офлайн **важнее** очереди: база устарела в любом случае → `offline`.
+
+### Гейты
+
+- `npm run typecheck` — **0 ошибок**
+- `npm run test` — **260 файлов / 2123 теста passed** (было 259/2119, +4 моих), 0 failed
+- `npx eslint` — **0 errors**; 1 warning `import-x/order` (оставлен по решению оркестратора, H10)
+
+### Остаток по R8 (лимит 500)
+
+`useTripDetail.tsx` 899 · `useMealCompositionModal.tsx` 704 · `ProductFormModal.tsx` 618 ·
+`SyncManager.ts` 589 · `tripStaging.ts` 565 · `TripsPage.tsx` 548.
+### Срез 2 (coder-a, 12.12.2026): `useMealCompositionModal.tsx` 732
+
+Выношу **модель строки состава** — чистый слой без состояния:
+`fmtQty`, `ratioFromAmount`, `MEAL_TYPE_LABELS`, типы `DraftState`/`RowDraft`,
+`effOf` (эффективное количество с учётом черновика) и `badgeOf` (бейдж состояния строки).
+
+Почему это связный блок, а не кусок по строкам: все шесть — **чистые функции от одной строки
+состава** (`CompositionItem & { draft?: RowDraft }`). Они не трогают ни состояние хука, ни сеть,
+ни эффекты, и их можно проверить тестом без рендера компонента. `badgeOf` вообще зависел от
+`effOf` только по ссылке — тащить его вместе логично.
+
+Поведение не меняется: код переносится как есть, экспорт добавляется к старому файлу для
+совместимости (импорты других модулей не ломаются).
+
+**Сделано: модель строки состава вынесена. 732 → 702 строки, новый модуль 72 + 89 тестов.**
+
+| файл | было | стало |
+|---|---|---|
+| `src/components/useMealCompositionModal.tsx` | 732 | **702** |
+| `src/components/compositionRowModel.ts` | — | **72** (новый) |
+| `src/components/compositionRowModel.test.ts` | — | **89** (новый, 14 тестов) |
+
+**Что вынесено** (чистый слой без состояния): `MEAL_TYPE_LABELS`, `DraftState`, `RowDraft`,
+`fmtQty`, `ratioFromAmount`, `effectiveAmountOf` (в старом файле — `effOf`), `badgeOf`.
+Всё это — правила отображения одной строки состава; проверяются без рендера хука.
+
+**Поведение не менялось**: функции перенесены как есть; старый файл реэкспортирует имена,
+поэтому импорты других модулей не пострадали.
+
+**Тесты (14 новых, `compositionRowModel.test.ts`)** фиксируют именно те правила, что легко
+сломать при переносе:
+- `EXCLUDED`/`REMOVED` → 0 (а не исходное количество);
+- `RECIPE` → количество из рецепта, а не серверное (защита от регресса «Сбросить»);
+- бейдж изменённой строки — «изменено», без множителя;
+- строка-замена → «замена», а не направление;
+- `fmtQty(null)` → «—», а `fmtQty(0)` → «0» (пусто ≠ ноль);
+- `ratioFromAmount` при нулевом основании → 1, без деления на ноль.
+
+### Гейты
+
+- `npm run typecheck:all` — **0 ошибок**
+- `npm run test` — **259 файлов / 2119 тестов passed** (было 258/2105, +14 моих), 0 failed
+- `npx eslint` по трём файлам — **0 errors**, 1 warning `import-x/order`
+
+**Про этот warning честно:** в HEAD у файла было **2 ошибки** — `max-lines` (631 > 500) и
+`boundaries/dependencies` (components → offline). После среза — **0 errors**: файл стал 702
+строкой (считаются без комментариев — под лимит ещё не встал) и лишняя зависимость границ
+ушла вместе с вынесенным кодом. Оставшийся warning — порядок импортов `../offline` и `./`, где
+`import-x/order` требует пустую строку между группами `parent` и `sibling`, но не даёт поставить
+её внутри одной группы; оба состояния дают по одному предупреждению. Косметика, не влияет на код.
+
+### Остаток по R8 (лимит 500)
+
+`useTripDetail.tsx` 899 · `useMealCompositionModal.tsx` 702 · `ProductFormModal.tsx` 618 ·
+`SyncManager.ts` 589 · `tripStaging.ts` 565 · `TripsPage.tsx` 548.
+### k1687, срез 1: `useTripDetail.tsx`
+
+**Сделано: вынесено авто-подтверждение стадий. 949 → 897 строк, новый модуль 112.**
+
+| файл | было | стало |
+|---|---|---|
+| `src/pages/useTripDetail.tsx` | 949 | **897** |
+| `src/pages/useStageApprovals.ts` | — | **112** (новый) |
+
+**Что именно вынесено** (`useStageApprovals.ts`): `approvals`-очередь POST, `postApproval`,
+`confirmTransition`, `invalidateApprovals`, `STAGE_ORDER`, флаг `approvalsStale`.
+Это законченная ответственность «переход вперёд = подтверждение пройденной части»;
+инварианты (toggle-эндпоинт, цепочка ①→③, behaviour без сети) перенесены **как есть**, поведение не менялось.
+
+`approvalsStale` отдаётся наружу как ref: его переключает и загрузка данных хука
+(свежий ответ сервера — снять, упавшая перечитка — поднять). Дублировать состояние не стали.
+
+**Гейты:**
+- `npm run typecheck:all` — **0 ошибок**
+- `npm run test` — **258 файлов / 2105 тестов passed**, 0 failed
+- `npx eslint` по обоим файлам — **0 errors**; 2 warnings предсуществующие (`dayDate` в `useTripDetail:430`)
+
+**Паритет** — не применим: логика хука не влияет на разметку; экраны похода гейт не трогал.
+
+**Найденная по дороге проблема:** `tools.ops_edit_file` на `src/pages/useTripDetail.tsx`
+стабильно возвращает `ACCESS_DENIED` (os error 5) даже при верном `expectedRevision` — то же,
+что в карточке **k1848**. Уточнение к k1848, которого там не было: при НЕсовпадающем `oldText`
+плагин отдаёт `EDIT_CONFLICT`, при совпадающем — `ACCESS_DENIED`. То есть проверка текста идёт
+первой, а отказ происходит на записи. Правка выполнена нативным `edit`, как и в других карточках.
+
+**Остаток по R8 (лимит 500) — 5 файлов**, все frontend:
+`useMealCompositionModal.tsx` 732, `ProductFormModal.tsx` 618, `SyncManager.ts` 589,
+`tripStaging.ts` 565, `TripsPage.tsx` 548, плюс `useTripDetail.tsx` 897 (дальше — новые срезы).
+`useTripDetail` не уложился в 500 за один заход: внутри остаются загрузка данных, чеки,
+закупка и ручные позиции — это отдельные дочерние срезы.
+
+## [BOARD] k1687 (coder-a, 12.12.2026) — план среза
+
+**Вердикт: ЧАСТИЧНО.** Подзадачи 2 (SdmxStreamParser 429→145), 4 (MealCompositionService 366→208),
+5 (EmisUnit 347→280), 7 (IngredientPhraseParser 317→276) сделаны ранее. На 12.12.2026 лимит R8 (500)
+нарушают **5 файлов**:
+
+| файл | строк |
+|---|---|
+| `src/pages/useTripDetail.tsx` | **949** |
+| `src/components/useMealCompositionModal.tsx` | 732 |
+| `src/components/ProductFormModal.tsx` | 618 |
+| `src/sync/SyncManager.ts` | 589 |
+| `src/utils/tripStaging.ts` | 565 |
+
+**Срез этого захода: `useTripDetail.tsx` (самый крупный, 949 → цель ≤700).**
+
+Выношу **авто-подтверждение стадий** (строки 150–222): `approvals`-очередь, `tripRef`,
+`approvalsStale`, `invalidateApprovals`, `postApproval`, `confirmTransition`, `setActiveTab`.
+Это законченная ответственность «переход вперёд = подтверждение пройденной части», связанная
+с остальным хуком только через `api`, `setTrip`, `showError` и текущую стадию.
+
+**Что НЕ выношу в этом срезе:** загрузку данных, чеки, закупку, ручные позиции — там высокая
+связность, отдельные дочерние карточки.
+
+**Поведение не меняется**: код переносится как есть, публичный API хука прежний.
 
 ## Подзадачи
 - [ ] 1. Политика: по одному файлу на PR; сначала backend (не пересекается с редизайном), фронт — после него.
