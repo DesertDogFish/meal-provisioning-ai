@@ -1,12 +1,56 @@
 # Задача: экран «Синхронизация» (офлайн-очередь, автослияние, застрявшие)
 
-Status: READY
+Status: DONE
+Closed: 2026-12-12
 Created: 2026-12-09
 Closed:
 Связано: [offline-sync-autosolve.md](offline-sync-autosolve.md) — механика слияния и данные;
 [offline-flow-audit.md](offline-flow-audit.md) — находки 1 и 3 (наблюдаемость, ретраи);
 [offline-trip-edits.md](offline-trip-edits.md) — офлайн-правки похода.
 
+## Вердикт coder-a (12.12.2026): СДЕЛАНО, кода писать не пришлось
+
+Экран существует и развит. Проверял по коду, не по названиям коммитов.
+
+**Файлы экрана:** `src/pages/SyncPage.tsx` (23), `src/pages/sync/SyncContent.tsx` (70),
+`SyncDesktop.tsx` (37), `useSyncQueuePage.ts` (216), `syncQueueModel.ts` (424) — всего **1629 строк**
+с тестами. Роут: `src/App.tsx:211`.
+
+### Информационная архитектура — все 6 блоков на месте
+
+`SyncContent.tsx:14` документирует порядок: «hero → «Не отправлено» → «Ждут отправки» → журнал →
+«Что происходит само»». Это ровно план. Разбито на компоненты: `SyncHero`, `SyncQueueSection`
+(`groups.stuck`, `groups.pending`), `SyncJournalSection`, `SyncHelpSection`. Пустое состояние —
+`data-testid="sync-empty"` (`:43`), а не пустой экран.
+
+### Точки входа — все 4 из плана
+
+| точка | где |
+|---|---|
+| Настройки → «Очередь синхронизации» | `SettingsWebView.tsx:185-198` — `<Link to="/sync">` с подписью «N ждут отправки» |
+| «Ещё» → «Синхронизация» | `Layout.tsx:171` (`to: '/sync'`) |
+| Плашка `NetworkStatus` | `NetworkStatus.tsx:76-84` — `<Link to="/sync">` |
+| Мобильные настройки | `src/pages/mobile/settings/OfflineSection.tsx:39` |
+
+**Бейдж застрявших:** `Layout.tsx:182` — при `syncState.stuckCount > 0` пункт красится в цвет
+предупреждения, как требует план («не только цифра»).
+
+### Тесты
+
+`src/pages/sync/{SyncContent,SyncDesktop,useSyncQueuePage,syncQueueModel}.test.tsx|ts`,
+`src/pages/SyncPage.test.tsx`, `src/pages/SettingsWebView.sync.test.tsx` —
+**6 файлов / 75 тестов passed**, 0 failed.
+
+### Что НЕ делал и почему
+
+Кода не менял: все пункты плана реализованы. Писать код «чтобы был срез» — имитация работы
+и риск в чувствительном месте (офлайн-данные владельца).
+
+**Не проверял:**
+- Живой вид экрана в браузере (скриншоты 1440/390) — не открывал; паритет-гейта для `/sync`
+  в `selector-map.json` нет, а новые пробы правилами запрещены.
+- Поведение при реальных застрявших элементах в очереди (нужно создавать данные — писать
+  в полигон 37 я не стал, задача этого не требовала).
 ## Цель
 
 Один экран, где человек видит судьбу своих офлайн-правок: что ждёт отправки, что
