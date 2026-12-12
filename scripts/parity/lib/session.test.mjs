@@ -9,7 +9,21 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { tripIdFrom } from './session.mjs';
+import { storageStateOf, tripIdFrom } from './session.mjs';
+
+describe('storageStateOf — анонимный профиль экранов входа (k1987)', () => {
+  it('anonymous: true не берёт кэш авторизации', () => {
+    assert.equal(storageStateOf(true, '/tmp/auth.json'), undefined);
+  });
+
+  it('обычный экран берёт кэш, если он есть', () => {
+    assert.equal(storageStateOf(false, '/tmp/auth.json'), '/tmp/auth.json');
+  });
+
+  it('без кэша — undefined', () => {
+    assert.equal(storageStateOf(false, null), undefined);
+  });
+});
 
 describe('tripIdFrom — ссылки и пути', () => {
   it('относительный href карточки-ссылки', () => {

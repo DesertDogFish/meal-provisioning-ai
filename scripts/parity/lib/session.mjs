@@ -36,11 +36,20 @@ export function freshAuthState(email) {
   } catch { return null; }
 }
 
-export async function openContext(browser, width, rewriteApi) {
+/**
+ * k1987: экраны входа меряются в АНОНИМНОМ контексте (`anonymous: true` в карте):
+ * иначе кэш авторизации подсовывает токен, приложение рисует «Вы вошли как…»,
+ * а макет — форму входа. Чистая функция, покрыта session.test.mjs.
+ */
+export function storageStateOf(anonymous, cached) {
+  return anonymous ? undefined : (cached || undefined);
+}
+
+export async function openContext(browser, width, rewriteApi, opts = {}) {
   const ctx = await browser.newContext({
     viewport: { width, height: 1000 },
     serviceWorkers: 'block',
-    storageState: freshAuthState() || undefined,
+    storageState: storageStateOf(Boolean(opts.anonymous), freshAuthState()),
   });
   await ctx.addInitScript(() => {
     try { navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {}); } catch { /* ignore */ }

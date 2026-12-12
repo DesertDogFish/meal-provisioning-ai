@@ -310,7 +310,8 @@ async function runScreen(browser, slug, opts) {
   let seededItemId = null;
   let seededTripId = null;
   let appPage = null;
-  const ctx = await openContext(browser, width, rewriteApi);
+  // k1987: экраны входа (anonymous в карте) меряются без кэша авторизации.
+  const ctx = await openContext(browser, width, rewriteApi, { anonymous: cfg.anonymous });
   const mockPage = await ctx.newPage();
   try {
     await mockPage.goto(pathToFileURL(mockPath).href, { waitUntil: 'load' });
