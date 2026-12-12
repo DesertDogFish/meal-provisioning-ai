@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import Modal from '../../components/Modal';
 import type { ResolutionItem } from '../../types/resolution';
@@ -42,6 +42,12 @@ export default function ResolutionLinkDialog({
   item, products, busy, onPick, onCreate, onClose,
 }: ResolutionLinkDialogProps) {
   const [query, setQuery] = useState('');
+  /* Фокус в поиск при открытии — но не через autoFocus: правило
+     jsx-a11y-x/no-autofocus справедливо (автофокус ломает ожидания пользователя
+     и прокрутку). Здесь это диалог, открытый ЯВНЫМ кликом по «Связать…», и
+     поиск — единственное осмысленное поле, поэтому фокусируем после монтирования. */
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => { inputRef.current?.focus(); }, []);
   /* Без запроса — похожие на название строки (rankProducts сортирует по схожести),
      с запросом — подстрока по справочнику (селф-фильтр, как в мобильном листе). */
   const matches = useMemo(
@@ -70,7 +76,7 @@ export default function ResolutionLinkDialog({
               placeholder="Найти в справочнике"
               aria-label="Найти продукт в справочнике"
               data-testid="resolution-link-search"
-              autoFocus
+              ref={inputRef}
             />
           </label>
 
