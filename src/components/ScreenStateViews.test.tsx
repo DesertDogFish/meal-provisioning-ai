@@ -40,7 +40,25 @@ describe('k1699: четыре состояния экрана', () => {
   it('ScreenStateView: errorNode сохраняет разметку экрана при ошибке', () => {
     render(<ScreenStateView error="boom" errorNode={<div data-testid="custom-error">свой вид</div>}>контент</ScreenStateView>);
     expect(screen.getByTestId('custom-error')).toHaveTextContent('свой вид');
-    expect(screen.queryByText('контент')).toBeNull();
+    expect(screen.getByText('контент')).toBeTruthy();
+  });
+
+  it('ScreenStateView: ошибка без errorNode сохраняет загруженное под текстом', () => {
+    render(<ScreenStateView error="boom" errorText="Не вышло" onRetry={() => {}}>старый список</ScreenStateView>);
+    expect(screen.getByRole('alert')).toHaveTextContent('Не вышло');
+    expect(screen.getByText('старый список')).toBeTruthy();
+  });
+
+  it('ScreenStateView: офлайн-баннер не прячет контент', () => {
+    render(<ScreenStateView offline>контент под баннером</ScreenStateView>);
+    expect(screen.getByTestId('screen-offline')).toBeTruthy();
+    expect(screen.getByText('контент под баннером')).toBeTruthy();
+  });
+
+  it('ScreenStateView: дефолтная пустота без onRetry не рисует мёртвую кнопку', () => {
+    render(<ScreenStateView empty />);
+    expect(screen.getByText('Пока пусто')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('ScreenStateView: приоритет error → offline → loading → empty → ready', () => {

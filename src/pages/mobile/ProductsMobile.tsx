@@ -7,7 +7,6 @@ import { lockBodyScroll, unlockBodyScroll } from '../../components/Modal';
 import ScrollTopButton from '../../components/mobile/ScrollTopButton';
 import { formatDateInput } from '../../utils/dateInput';
 import type { useProductsPage } from '../useProductsPage';
-import { resolveScreenState } from '../../components/ScreenState';
 import { ScreenStateView } from '../../components/ScreenStateViews';
 
 import ProductListRow, { type ProductRowModel } from './ProductListRow';
@@ -141,8 +140,11 @@ export default function ProductsMobile({ vm }: { vm: Vm }) {
       </div>
 
       <div className="view">
-        {resolveScreenState({ loading, empty: rows.length === 0 }) === 'loading' && <div className="empty">Загрузка каталога…</div>}
-        <ScreenStateView empty={rows.length === 0} emptyNode={<div className="empty">Ничего не найдено. Измените запрос или категорию.</div>} />
+        <ScreenStateView
+          loading={loading}
+          empty={rows.length === 0}
+          emptyNode={<div className="empty">Ничего не найдено. Измените запрос или категорию.</div>}
+        />
         {!loading && rows.length > 0 && (
           <div className="card">
             {rows.map(r => (

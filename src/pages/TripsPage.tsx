@@ -365,7 +365,11 @@ export default function TripsPage() {
   if (error) {
     return (
       <div className="space-y-6">
-        <ScreenStateView error={error} errorNode={<div className="empty">{error}</div>} />
+        <ScreenStateView
+          error={error}
+          errorText={typeof error === 'string' ? error : undefined}
+          onRetry={() => void loadData()}
+        />
       </div>
     );
   }

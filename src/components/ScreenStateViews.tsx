@@ -78,12 +78,25 @@ export function ScreenStateView({
 }: ScreenStateViewProps) {
   const state = resolveScreenState({ loading, error, offline, empty });
   if (state === 'error') {
-    return <>{errorNode ?? <ErrorState message={errorText} onRetry={onRetry} testId={testId ? testId + '-error' : undefined} />}</>;
+    if (errorNode) return <>{errorNode}{children}</>;
+    return (
+      <ErrorState message={errorText} onRetry={onRetry} testId={testId ? testId + '-error' : undefined}>
+        {children}
+      </ErrorState>
+    );
   }
-  if (state === 'offline') return <OfflineBanner testId={testId ? testId + '-offline' : undefined} />;
+  // Офлайн не останавливает экран: баннер сверху, контент/скелетон под ним.
+  if (state === 'offline') {
+    return (
+      <>
+        <OfflineBanner testId={testId ? testId + '-offline' : undefined} />
+        {children}
+      </>
+    );
+  }
   if (state === 'loading') return <Skeleton rows={skeletonRows} testId={testId ? testId + '-skeleton' : undefined} />;
   if (state === 'empty') {
-    return <>{emptyNode ?? <EmptyState title="Пока пусто" hint="Добавьте первую запись" ctaLabel="Добавить" onCta={onRetry ?? (() => {})} />}</>;
+    return <>{emptyNode ?? <EmptyState title="Пока пусто" hint="Добавьте первую запись" {...(onRetry ? { ctaLabel: 'Добавить', onCta: onRetry } : {})} />}</>;
   }
   return <>{children}</>;
 }
