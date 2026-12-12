@@ -9,11 +9,13 @@
  * `types/index.ts` строже (createdAt и т.п.), поэтому здесь сохранён прежний
  * локальный контракт страницы без изменений.
  */
-import type { MealType } from './index';
+import type { MealType, TripKind } from './index';
 
 export interface Trip {
   id: string;
   userId: string;
+  /** k1672: тип события из TripResponse; отсутствует = HIKE (старые ответы). */
+  kind?: TripKind;
   name: string;
   startDate: string;
   endDate: string;

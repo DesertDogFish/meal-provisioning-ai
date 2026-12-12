@@ -134,7 +134,7 @@ export default function TripDetailPage() {
           честное пустое состояние, после - блюда с составом */}
       {home && (
         <HomeWeekSection
-          kind={home ? 'HOME' : undefined}
+          kind={trip.kind}
           start={trip.startDate}
           recipes={homeRecipes === null ? [] : homeRecipes.map((r) => ({
             id: String(r.id),
