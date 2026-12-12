@@ -37,6 +37,12 @@ describe('k1699: четыре состояния экрана', () => {
     expect(cta).toHaveBeenCalledTimes(1);
   });
 
+  it('ScreenStateView: errorNode сохраняет разметку экрана при ошибке', () => {
+    render(<ScreenStateView error="boom" errorNode={<div data-testid="custom-error">свой вид</div>}>контент</ScreenStateView>);
+    expect(screen.getByTestId('custom-error')).toHaveTextContent('свой вид');
+    expect(screen.queryByText('контент')).toBeNull();
+  });
+
   it('ScreenStateView: приоритет error → offline → loading → empty → ready', () => {
     const { rerender } = render(<ScreenStateView error="boom" offline loading empty>контент</ScreenStateView>);
     expect(screen.getByTestId('screen-error')).toBeTruthy();

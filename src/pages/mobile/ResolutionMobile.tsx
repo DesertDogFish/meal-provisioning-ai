@@ -10,6 +10,7 @@ import ResolutionRow from './resolution/ResolutionRow';
 import { EMPTY_TEXT, doneItems, tabLabels, waitItems, type ResTab } from './resolution/resolutionRows';
 
 import '../../styles/resolution-mobile.css';
+import { ScreenStateView } from '../../components/ScreenStateViews';
 
 type Vm = ReturnType<typeof useResolutionPage>;
 
@@ -107,9 +108,7 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
           </div>
 
           <div className="view" id="panel">
-            {items.length === 0 ? (
-              <div className="empty" data-testid="resolution-empty">{EMPTY_TEXT[tab]}</div>
-            ) : (
+            <ScreenStateView empty={items.length === 0} emptyNode={<div className="empty" data-testid="resolution-empty">{EMPTY_TEXT[tab]}</div>}>
               <div className="card" data-testid="resolution-list">
                 {items.map((item) => (
                   <ResolutionRow
@@ -125,7 +124,7 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
                   />
                 ))}
               </div>
-            )}
+            </ScreenStateView>
           </div>
         </>
       )}

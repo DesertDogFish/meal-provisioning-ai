@@ -4,7 +4,9 @@ import { Plus, Search } from 'lucide-react';
 
 import { useToast } from '../components/ToastProvider';
 import { TripForm, type TripFormData } from '../components/TripForm';
+
 import TripFormSheet from './mobile/TripFormSheet';
+
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7): красивые подтверждения
 import PageHero from '../components/PageHero'; // BUG-002: hero-шапка страницы
 import { useIsMobile } from '../components/FilterSheet';
@@ -22,6 +24,7 @@ import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: без с
 import PageLoader from '../components/PageLoader';
 import '../styles/m-trips.css'; // k1221: мобильная ветка списка походов (m-trips.html)
 import { cacheTrips, cachedTripsAt, readCachedTrips } from '../offline/tripCache';
+import { ScreenStateView } from '../components/ScreenStateViews';
 // cleanup-п.9: вместо локальных интерфейсов — общие типы (types/tripDetail)
 
 /**
@@ -362,7 +365,7 @@ export default function TripsPage() {
   if (error) {
     return (
       <div className="space-y-6">
-        <div className="empty">{error}</div>
+        <ScreenStateView error={error} errorNode={<div className="empty">{error}</div>} />
       </div>
     );
   }

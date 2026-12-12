@@ -64,6 +64,8 @@ export interface ScreenStateViewProps extends ScreenStateInput {
   onRetry?: () => void;
   /** пустое состояние экрана: должно содержать основное действие (ux-rules 2.4) */
   emptyNode?: ReactNode;
+  /** готовая разметка ошибки экрана (сохраняет прежний DOM при подключении) */
+  errorNode?: ReactNode;
   testId?: string;
 }
 
@@ -72,10 +74,12 @@ export interface ScreenStateViewProps extends ScreenStateInput {
  * офлайн → загрузка → пусто → готово), экран не собирает свои if.
  */
 export function ScreenStateView({
-  loading, error, offline, empty, children, skeletonRows, errorText, onRetry, emptyNode, testId,
+  loading, error, offline, empty, children, skeletonRows, errorText, onRetry, emptyNode, errorNode, testId,
 }: ScreenStateViewProps) {
   const state = resolveScreenState({ loading, error, offline, empty });
-  if (state === 'error') return <ErrorState message={errorText} onRetry={onRetry} testId={testId ? testId + '-error' : undefined} />;
+  if (state === 'error') {
+    return <>{errorNode ?? <ErrorState message={errorText} onRetry={onRetry} testId={testId ? testId + '-error' : undefined} />}</>;
+  }
   if (state === 'offline') return <OfflineBanner testId={testId ? testId + '-offline' : undefined} />;
   if (state === 'loading') return <Skeleton rows={skeletonRows} testId={testId ? testId + '-skeleton' : undefined} />;
   if (state === 'empty') {
