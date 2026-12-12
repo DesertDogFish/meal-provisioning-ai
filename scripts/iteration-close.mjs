@@ -80,7 +80,7 @@ function pickHypothesis(exclude) {
     // «Новой в раунде» считается та, что дольше всех не проверялась; только что созданную
     // в этом же раунде исключаем — наблюдение по ней в ту же итерацию проверкой не является.
     const open = (h.open || []).filter(
-      (o) => ['движется', 'буксует', 'нет данных'].includes(o.state) && o.id !== exclude,
+      (o) => ['движется', 'буксует', 'нет данных', 'новая'].includes(o.state) && o.id !== exclude,
     );
     const incomplete = open.filter((o) => (o.n || 0) < NEED);
     const pool = incomplete.length ? incomplete : open;
@@ -225,7 +225,11 @@ if (stale.length) {
   console.error('ЗАБЫТО:\n  ' + stale.join('\n  '));
   process.exit(1);
 }
-// висящий старт таймера по этой карточке закрываем здесь же: иначе guard ругается после каждой приёмки
+// Висящий старт таймера по этой карточке: закрываем только ЗАСТРЯВШИЕ (старше 15 мин,
+// тот же порог, что у guard). Свежий старт может быть живым агентом на этой же карточке:
+// молчаливое закрытие обнуляло его минуты и прятало настоящую работу. В dry-run ничего
+// не пишем - только показываем, что закрыли бы.
+const STALE_MIN = 15;
 try {
   const raw = 'tasks/metrics-raw.jsonl';
   const lines = fs.readFileSync(raw, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -234,15 +238,34 @@ try {
     if (r.kind === 'start' && r.agent) open.set(r.agent + '|' + r.card, r);
     if (r.kind === 'finish' && r.agent) open.delete(r.agent + '|' + r.card);
   }
-  let closed = 0;
+  const now = Date.now();
+  const wouldClose = [];
+  const keep = [];
   for (const [key, st] of open) {
-    if (st.card === card) {
-      lines.push({ kind: 'finish', ts: new Date().toISOString(), card: st.card, role: st.role, agent: st.agent, start_lag_min: null, work_min: null, total_min: null, outcome: 'закрыто итерацией' });
-      open.delete(key);
-      closed += 1;
+    if (st.card !== card) continue;
+    const ageMin = (now - Date.parse(st.ts)) / 60000;
+    if (!Number.isFinite(ageMin) || ageMin <= STALE_MIN) {
+      keep.push(`${st.agent} (${Number.isFinite(ageMin) ? Math.round(ageMin) : '?'} мин)`);
+      continue;
     }
+    const stageSec = {};
+    for (const r of lines) {
+      if (r.kind !== 'stage' || r.agent !== st.agent || Date.parse(r.ts) < Date.parse(st.ts)) continue;
+      stageSec[r.name] = (stageSec[r.name] || 0) + (Number(r.sec) || 0);
+    }
+    const stageMin = Object.fromEntries(Object.entries(stageSec).map(([k, v]) => [k, Math.round(v / 6) / 10]));
+    lines.push({ kind: 'finish', ts: new Date().toISOString(), card: st.card, role: st.role, agent: st.agent, start_lag_min: null, work_min: null, total_min: Math.round(ageMin * 10) / 10, stage_min: stageMin, outcome: 'закрыто итерацией (просроченный замер)' });
+    open.delete(key);
+    wouldClose.push(`${st.agent} (${Math.round(ageMin)} мин)`);
   }
-  if (closed) fs.writeFileSync(raw, lines.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  if (dry) {
+    if (wouldClose.length) console.log(`[dry-run] закрыл бы просроченные замеры: ${wouldClose.join(', ')}`);
+    if (keep.length) console.log(`[dry-run] оставил бы свежие замеры: ${keep.join(', ')}`);
+  } else if (wouldClose.length) {
+    fs.writeFileSync(raw, lines.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    console.log(`закрыты просроченные замеры: ${wouldClose.join(', ')}`);
+  }
+  if (!dry && keep.length) console.warn(`свежие замеры (< ${STALE_MIN} мин) не закрываю - возможно, агент ещё работает: ${keep.join(', ')}`);
 } catch { /* журнал таймеров необязателен */ }
 // Жёсткое правило владельца (11.12.2026): итерация не считается закрытой, пока guard не чист.
 // Причина правила: guard гонялся «периодически» и на последних итерациях его забывали -

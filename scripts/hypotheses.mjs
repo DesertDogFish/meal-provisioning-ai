@@ -79,6 +79,9 @@ const isOpen = (s) => /^(проверяется|в проверке)/.test(s);
 const isVerdict = (s) => /подтверждена|опровергнута|отброшена|недостаточно данных/.test(s);
 const isDead = (s) => /снята|заморожена/i.test(s);
 
+// k2042: H, заведённая сегодня, без наблюдений - не «мёртвая»: её просто ещё не проверяли.
+// Иначе бриф уходил в фолбэк «все открытые мёртвые» и закрыть итерацию было нельзя.
+const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
 const rows = registry.map((r) => {
   const iters = [...(obs.get(r.id) || [])].sort((a, b) => a - b);
   const n = iters.length;
@@ -93,7 +96,7 @@ const rows = registry.map((r) => {
         ? 'закрыта'
         : 'прочее'
     : n === 0
-      ? 'мёртвая'
+      ? r.date === today ? 'новая' : 'мёртвая'
       : idle === null
         ? 'нет данных'
         : idle > STALE
@@ -102,18 +105,19 @@ const rows = registry.map((r) => {
   return { id: r.id, text: r.text, status: r.status.slice(0, 40), n, lastObs, idle, state };
 });
 
-const open = rows.filter((r) => ['мёртвая', 'буксует', 'движется', 'нет данных'].includes(r.state));
+const open = rows.filter((r) => ['мёртвая', 'буксует', 'движется', 'нет данных', 'новая'].includes(r.state));
 const moving = rows.filter((r) => r.state === 'движется');
 const stuck = rows.filter((r) => r.state === 'буксует');
 const dead = rows.filter((r) => r.state === 'мёртвая');
+const fresh = rows.filter((r) => r.state === 'новая');
 const noData = rows.filter((r) => r.state === 'нет данных');
 
 if (has('json')) {
-  process.stdout.write(JSON.stringify({ lastIter, staleAfter: STALE, open, dead: dead.map((d) => d.id), stuck: stuck.map((s) => s.id), moving: moving.map((m) => m.id), noData: noData.map((x) => x.id) }) + '\n');
+  process.stdout.write(JSON.stringify({ lastIter, staleAfter: STALE, open, dead: dead.map((d) => d.id), fresh: fresh.map((f) => f.id), stuck: stuck.map((s) => s.id), moving: moving.map((m) => m.id), noData: noData.map((x) => x.id) }) + '\n');
   process.exit(0);
 }
 
-console.log(`итерация ${lastIter} · открытых ${open.length}: движется ${moving.length}, буксует ${stuck.length}, мёртвых ${dead.length}`);
+console.log(`итерация ${lastIter} · открытых ${open.length}: движется ${moving.length}, буксует ${stuck.length}, мёртвых ${dead.length}, новых ${fresh.length}`);
 const fmt = (r) => `  ${r.id.padEnd(4)} n=${String(r.n).padEnd(2)} последнее=${String(r.lastObs ?? '—').padEnd(3)} без движения=${String(r.idle ?? '—').padEnd(3)} ${r.text}`;
 if (moving.length) {
   console.log('движутся (n<4 — идут к вердикту):');

@@ -102,6 +102,28 @@ describe('iteration-close.mjs: правило гипотез', () => {
     expect(r.out).toMatch(/явно/);
   });
 
+  it('закрывает только просроченные висящие замеры, свежий не трогает', () => {
+    makeProject();
+    // журналы свежее последнего коммита, иначе dry-run упадёт на проверке свежести до закрытия замеров
+    const later = new Date(Date.now() + 60_000);
+    for (const f of ['metrics-log.md', 'retro-log.md']) fs.utimesSync(path.join(dir, 'tasks', f), later, later);
+    const oldTs = new Date(Date.now() - 40 * 60000).toISOString();
+    const freshTs = new Date(Date.now() - 2 * 60000).toISOString();
+    const raw = [
+      { kind: 'start', ts: oldTs, card: 'k2', role: 'coder', agent: 'a-old', model: 'm', brief: 'b' },
+      { kind: 'stage', ts: oldTs, agent: 'a-old', name: 'implement', sec: 600 },
+      { kind: 'start', ts: freshTs, card: 'k2', role: 'coder', agent: 'a-fresh', model: 'm', brief: 'b' },
+    ];
+    const rawPath = path.join(dir, 'tasks', 'metrics-raw.jsonl');
+    fs.writeFileSync(rawPath, raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    const before = fs.readFileSync(rawPath, 'utf8');
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--observation', 'x', '--dry-run']);
+    expect(r.out).toMatch(/закрыл бы просроченные замеры: a-old/);
+    expect(r.out).toMatch(/оставил бы свежие замеры: a-fresh/);
+    // dry-run ничего не пишет: свежий агент не обнуляется
+    expect(fs.readFileSync(rawPath, 'utf8')).toBe(before);
+  });
+
   it('guard не чист после записей → записи откатаны, повтор не даст дубль', () => {
     // в фикстуре карточка в Todo без обоснования простоя → guard --strict красный
     makeProject();

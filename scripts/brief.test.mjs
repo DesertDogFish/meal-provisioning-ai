@@ -8,6 +8,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
+const TODAY = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
 let dir = null;
 
 function sh(cmd, cwd) {
@@ -97,6 +98,15 @@ describe('brief.mjs', () => {
     makeProject({ clean: false });
     const { brief } = runBrief();
     expect(brief).toMatch(/ГРЯЗНОЕ дерево/);
+  });
+
+  it('свежая H без наблюдений попадает в выбор, а не в «все мёртвые»', () => {
+    // k2042: новая H больше не мёртвая - бриф выбирает её и не уходит в фолбэк
+    const cycle = REGISTRY + `| H1 | ${TODAY} | новая | p | проверяется |\n`;
+    makeProject({ cycle });
+    const { brief } = runBrief();
+    expect(brief).toMatch(/Гипотеза цикла: H1/);
+    expect(brief).not.toMatch(/все открытые мёртвые/);
   });
 
   it('явный --hypothesis сильнее автоматики', () => {

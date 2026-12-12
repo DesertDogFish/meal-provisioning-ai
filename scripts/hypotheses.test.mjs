@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const ROOT = process.cwd();
 let dir;
 
-const ROW = (id, status, hyp = 'гипотеза', pred = 'предсказание') => `| ${id} | 12.12 | ${hyp} | ${pred} | ${status} |`;
+const TODAY = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
+const ROW = (id, status, hyp = 'гипотеза', pred = 'предсказание', date = TODAY) => `| ${id} | ${date} | ${hyp} | ${pred} | ${status} |`;
 const ITER = (n) => `## Итерация ${n} · k1\ntext\n\n`;
 const OBS = (id, n) => `- Наблюдение по ${id} (итерация ${n}): наблюдение\n`;
 
@@ -22,7 +23,7 @@ function makeProject({ rows, retro, observations = [], header = ['| # | дата
   fs.copyFileSync(path.join(ROOT, 'scripts', 'hypotheses.mjs'), path.join(dir, 'scripts', 'hypotheses.mjs'));
   const cycle = [
     ...header,
-    ...rows.map((r) => (typeof r === 'string' ? r : ROW(r.id, r.status, r.hyp, r.pred))),
+    ...rows.map((r) => (typeof r === 'string' ? r : ROW(r.id, r.status, r.hyp, r.pred, r.date))),
     '',
     ...observations,
   ].join('\n');
@@ -53,10 +54,19 @@ describe('hypotheses.mjs', () => {
     expect(j.open.map((o) => o.id)).toContain('H1');
   });
 
-  it('мёртвая: открытая без наблюдений', () => {
-    makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5) });
+  it('мёртвая: СТАРАЯ открытая без наблюдений', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется', date: '01.01' }], retro: ITER(5) });
     const j = JSON.parse(run().out);
     expect(j.dead).toContain('H1');
+  });
+
+  it('свежая H без наблюдений — «новая», а не «мёртвая»', () => {
+    // k2042: иначе бриф уходил в фолбэк «все открытые мёртвые», и итерацию было нельзя закрыть
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5) });
+    const j = JSON.parse(run().out);
+    expect(j.dead).not.toContain('H1');
+    expect(j.fresh).toContain('H1');
+    expect(j.open.map((o) => o.id)).toContain('H1');
   });
 
   it('движется: наблюдение свежее порога', () => {
@@ -74,7 +84,7 @@ describe('hypotheses.mjs', () => {
 
   it('статус берётся из последней непустой ячейки, даже если в предсказании есть «|»', () => {
     // Регресс: «последняя минус два» уезжала, когда предсказание содержало лишние разделители
-    const bad = '| H7 | 12.12 | гипотеза | рост 1|2 и 3|4 | проверяется |';
+    const bad = '| H7 | 01.01 | гипотеза | рост 1|2 и 3|4 | проверяется |';
     makeProject({ rows: [bad], retro: ITER(3) });
     const j = JSON.parse(run().out);
     expect(j.dead).toContain('H7');
