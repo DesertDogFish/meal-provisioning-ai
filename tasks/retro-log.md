@@ -552,3 +552,9 @@ k1987: anonymous-контекст в гейте, login/m-login 6→1 пропу�
 k1997: контракт состояний ScreenState (тип + resolveScreenState с приоритетом error→offline→loading→empty→ready), 5 тестов, применён на 6 экранах без изменения поведения: ProductsMobile, TripSostavMobile, TripChecksMobile (loading/empty), LoginPage, RecipesPage (error), SyncContent (loading/error/empty). Локальных веток offline нет нигде - офлайн ведёт очередь/родитель. Набор 2149, typecheck 0, паритет пилотов 0/0/0, полигон эталон. цикл бьёт по implement.
 
 простой обоснован до 2026-12-13T19:00:00.000Z: кодеры свободны, следующие карточки из Todo.
+
+## Итерация 103 · k1726
+
+k1726: OFFLINE-01/02 зелёные - баннер переименован в k1553, локаторы переведены на data-testid/data-state; 4 теста passed, набор 2157, typecheck 0, eslint 0, полигон эталон. Общий файл e2e-red-leftovers.md на 5 карточек - структурная проблема: нужен расклад по карточкам. цикл бьёт по implement: e2e по состоянию, а не по тексту.
+
+простой обоснован до 2026-12-13T20:00:00.000Z: кодеры свободны, карточка E2E ждёт раскладки общего файла.
