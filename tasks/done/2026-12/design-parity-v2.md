@@ -1,6 +1,7 @@
 # Задача: паритет v2 — точный проход по макетам (k1123)
 
-Status: IN_PROGRESS
+Status: DONE
+Closed: 2026-12-12
 Created: 2026-12-08
 Closed:
 
