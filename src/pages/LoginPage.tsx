@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { PASSWORD_MIN_LENGTH, passwordTooShort } from '../utils/validationMessages';
 import { useAuth } from '../components/AuthProvider';
+import { resolveScreenState } from '../components/ScreenState';
 import seaLogin from '../assets/atmosphere/sea-login.webp';
 import BrandMark from '../components/BrandMark';
 import { useOffline } from '../hooks/useOffline';
@@ -154,7 +155,7 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              {error && <div id="login-error" className="auth-error" role="alert">{error}</div>}
+              {resolveScreenState({ error }) === 'error' && <div id="login-error" className="auth-error" role="alert">{error}</div>}
 
               <button type="submit" className="auth-submit" disabled={loading}>
                 {loading ? 'Проверяем…' : isRegister ? 'Зарегистрироваться' : 'Войти'}

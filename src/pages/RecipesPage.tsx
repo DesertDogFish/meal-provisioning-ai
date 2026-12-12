@@ -12,6 +12,7 @@ import RecipesCategoriesLink from '../components/recipes/RecipesCategoriesLink';
 import { Button } from '../components/Button';
 import { useIsMobile } from '../components/FilterSheet';
 import { RETURN_PARAM, parseMarketView, viewPatch, type MarketView } from '../utils/recipesMarketView';
+import { resolveScreenState } from '../components/ScreenState';
 
 import RecipesMarketplaceView from './RecipesMarketplaceView';
 import { useRecipesPage } from './useRecipesPage';
@@ -107,7 +108,7 @@ export default function RecipesPage() {
 
   // Ошибка без данных: шапка + повторить; офлайн-кэш (если он нашёлся в хуке) сюда не попадает.
   const errorMessage = <span style={{ color: 'var(--fire)' }} data-testid="recipes-error">{error}</span>;
-  if (error && vm.recipes.length === 0) {
+  if (resolveScreenState({ error, empty: vm.recipes.length === 0 }) === 'error') {
     return (
       <div className="space-y-6">
         {isMobile ? (
