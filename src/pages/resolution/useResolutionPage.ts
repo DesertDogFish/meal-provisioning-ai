@@ -125,6 +125,13 @@ export function useResolutionPage() {
     void load();
   }, [load]);
 
+  // k2116: возврат в онлайн досылает очередь решений, не дожидаясь перезагрузки экрана.
+  useEffect(() => {
+    const onOnline = () => { void syncDecisions(); };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [syncDecisions]);
+
   const view = useMemo<ResolutionReport | null>(() => {
     if (!report) return null;
     const items = report.items.map((item) => {
