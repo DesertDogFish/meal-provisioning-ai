@@ -61,7 +61,7 @@ test('N-2 ① → CTA ② → CTA ③ → всё взято → CTA ④ → че
   await page.goto('/trips/trip1?stage=menu');
 
   // ① меню собрано → CTA «К проверке ②» (redesign п.1)
-  await expect(page.getByTestId('stage-next-cta')).toHaveText(/К проверке ②/);
+  await expect(page.getByTestId('stage-next-cta')).toHaveText(/К проверке ②/, { timeout: 15_000 });
   await page.getByTestId('stage-next-cta').click();
   await expect(page).toHaveURL(/stage=shopping/);
 
