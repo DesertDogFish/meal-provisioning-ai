@@ -235,6 +235,12 @@ export default defineConfig({
         // k1668 (12.12.2026): новые файлы витрины/категорий рецептов (k1692/k1736)
         // не были в гейте include. Порог perFile 80% проверяется прогоном coverage.
         'src/utils/recipesMarketView.ts',
+        // k1813 (12.12.2026): errorHandler/errors/validation сняты с legacy-списка
+        // coverage-include-legacy.txt и введены в гейт: тесты errors.test.ts,
+        // validation.test.ts, errorHandler.test.ts довели каждый до 100% lines.
+        'src/utils/errorHandler.ts',
+        'src/utils/errors.ts',
+        'src/utils/validation.ts',
         'src/components/recipes/MarketViewSwitch.tsx',
         'src/components/recipes/RecipeCategoryRail.tsx',
         'src/components/recipes/RecipeCategorySegment.tsx',
