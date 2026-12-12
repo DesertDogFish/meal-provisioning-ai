@@ -123,7 +123,6 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   const [addAskCategory, setAddAskCategory] = useState<string>('');
   const [substOpenFor, setSubstOpenFor] = useState<string | null>(null);
   const [substTarget, setSubstTarget] = useState<string>('');
-  const [substRatio, setSubstRatio] = useState('1');
   const reload = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -395,22 +394,20 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   const openSubst = (row: CompositionItem) => {
     setSubstOpenFor(String(row.ingredientId));
     setSubstTarget('');
-    setSubstRatio('1');
   };
   const commitSubst = (row: CompositionItem) => {
     const from = String(row.ingredientId);
     const to = substTarget;
     if (!to || to === from) { showError('Выберите продукт-цель замены'); return; }
-    const r = parseAmount(substRatio);
     const target = products.find((p) => String(p.id) === to);
-    const sameUnit = target && target.unit === row.unit;
-    if (!sameUnit && !(r != null && r > 0 && r !== 1)) {
-      showError('Единицы различаются: укажите коэффициент замены вручную');
+    if (target && target.unit !== row.unit) {
+      showError('Единицы различаются: замена возможна только на продукт с той же единицей');
       return;
     }
+    // k1676 п.7: коэффициента в UI нет — количество замены равно исходному (ratio 1).
     setSubstitutes((prev) => [
       ...prev.filter((s) => s.fromIngredientId !== from),
-      { fromIngredientId: from, toIngredientId: to, ratio: r != null && r > 0 ? r : 1 },
+      { fromIngredientId: from, toIngredientId: to, ratio: 1 },
     ]);
     setSubstOpenFor(null);
   };
@@ -690,4 +687,4 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
    */
   const planStale = (liveTotals?.planUnknown === true && (isDirty || Boolean(offlineNotice)))
     || server?.planUnknown === true;
-  return { planStale, queued, offlineNotice, loadCompositionSnapshotMap, forgetComposition, addAmount, addAsk, addAskCategory, addProduct, addQuery, addSelected, affectedResetNames, applyFreeTextAdd, badgeOf, buildPutBody, cancelSubst, categories, commitAdd, commitSubst, drafts, effOf, extraRows, hasExtras, isDirty, liveTotals, loadError, loading, mergeAsk, offerFreeTextAdd, onQuantityChange, openSubst, products, reload, removeExtra, requestClose, resetDrafts, resetRow, resolveFreeRows, rows, save, saveProblem, saving, server, setAddAmount, setAddAsk, setAddAskCategory, setAddQuery, setAddSelected, setCategories, setDraft, setDrafts, setExtraRows, setLoadError, setLoading, setMergeAsk, setProducts, setSaveProblem, setSaving, setServer, setSubstOpenFor, setSubstRatio, setSubstTarget, setSubstitutes, substOpenFor, substRatio, substTarget, substitutes, toggleExclude, confirm, confirmDialog, isAdmin, onEditCatalogRecipe, }; };
+  return { planStale, queued, offlineNotice, loadCompositionSnapshotMap, forgetComposition, addAmount, addAsk, addAskCategory, addProduct, addQuery, addSelected, affectedResetNames, applyFreeTextAdd, badgeOf, buildPutBody, cancelSubst, categories, commitAdd, commitSubst, drafts, effOf, extraRows, hasExtras, isDirty, liveTotals, loadError, loading, mergeAsk, offerFreeTextAdd, onQuantityChange, openSubst, products, reload, removeExtra, requestClose, resetDrafts, resetRow, resolveFreeRows, rows, save, saveProblem, saving, server, setAddAmount, setAddAsk, setAddAskCategory, setAddQuery, setAddSelected, setCategories, setDraft, setDrafts, setExtraRows, setLoadError, setLoading, setMergeAsk, setProducts, setSaveProblem, setSaving, setServer, setSubstOpenFor, setSubstTarget, setSubstitutes, substOpenFor, substTarget, substitutes, toggleExclude, confirm, confirmDialog, isAdmin, onEditCatalogRecipe, }; };

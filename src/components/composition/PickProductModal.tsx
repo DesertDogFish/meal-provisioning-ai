@@ -8,27 +8,20 @@ import '../../styles/m-sheet.css';
 
 export interface PickProductModalProps {
   rowName: string;
-  unit: string;
   options: PickOption[];
   target: string;
-  ratio: string;
   onTarget: (id: string) => void;
-  onRatio: (value: string) => void;
   onCommit: () => void;
   onClose: () => void;
   /** Сколько нужно заменить, уже в понятных единицах («60 г»). */
   replaceAmount?: string;
 }
 
-/** Единица в UI — по-русски, как в макете (в данных они латиницей: KG/L/PCS/PACK). */
-const UNIT_LABEL: Record<string, string> = { KG: 'кг', L: 'л', PCS: 'шт', PACK: 'уп' };
-const unitLabel = (unit: string): string => UNIT_LABEL[unit] ?? unit;
-
 /**
  * k1209: модалка «Заменить продукт» по #ov-pick (trip-web.html).
  */
 export default function PickProductModal({
-  rowName, unit, options, target, ratio, onTarget, onRatio, onCommit, onClose, replaceAmount,
+  rowName, options, target, onTarget, onCommit, onClose, replaceAmount,
 }: PickProductModalProps) {
   const [query, setQuery] = useState('');
   const filtered = useMemo(() => {
@@ -59,17 +52,6 @@ export default function PickProductModal({
           </div>
 
           <PickProductList options={filtered} selectedId={target} onPick={onTarget} />
-
-          {target && (
-            <div className="pick-amount-row">
-              <span className="pick-amount-label">Количество</span>
-              <span className="num">
-                <input inputMode="decimal" value={ratio} aria-label="Количество замены"
-                  onChange={(e) => onRatio(e.target.value)} />
-                <button type="button" tabIndex={-1} aria-hidden>{unitLabel(unit)}</button>
-              </span>
-            </div>
-          )}
         </div>
 
         <div className="modal-foot">

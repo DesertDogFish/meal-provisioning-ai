@@ -81,10 +81,10 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
     setMergeAsk,
     setSaveProblem,
     setSubstOpenFor,
-    setSubstRatio,
+  
     setSubstTarget,
     substOpenFor,
-    substRatio,
+  
     substTarget,
     substitutes,
     toggleExclude,
@@ -174,7 +174,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
               return (
                 <PickProductModal
                   rowName={row.name}
-                  unit={row.unit}
                   replaceAmount={(() => {
                     const qty = Number(row.effectiveAmount ?? 0);
                     if (row.unit === 'KG') return `${Math.round(qty * 1000)} г`;
@@ -185,9 +184,7 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                     .filter((p) => String(p.id) !== substOpenFor)
                     .map((p) => ({ id: String(p.id), name: p.name, hint: p.category }))}
                   target={substTarget}
-                  ratio={substRatio}
                   onTarget={setSubstTarget}
-                  onRatio={setSubstRatio}
                   onCommit={() => commitSubst(row)}
                   onClose={() => setSubstOpenFor(null)}
                 />
