@@ -672,7 +672,7 @@
   align-items: center;
   gap: 12px;
   min-height: 65px;
-  padding: 12px 16px;
+  padding: 12px 20px;
   border-top: 1px solid var(--line);
   color: var(--text-1);
   font: inherit;
