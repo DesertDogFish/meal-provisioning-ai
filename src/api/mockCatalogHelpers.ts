@@ -6,10 +6,21 @@ import type { Ingredient, Recipe } from '../types';
 
 import { recipes, trips, prices } from './mockState';
 import type { CurrentPrice, MockError, UsedInResource } from './mockCatalogTypes';
+import { ApiClientError } from './problemDetailParser';
 
-/** Отказ mock-сервера в исходной форме (было `throw {...} as any`). */
-export function mockError(body: MockError): MockError {
-  return body;
+/**
+ * Отказ mock-сервера как настоящий Error (k2040, совет #26): раньше бросался
+ * «bang-object» `{status, detail}`, и detail терялся у всех, кто проверяет
+ * `instanceof Error` или берёт `err.message`. Канон — `ApiClientError.error` (как
+ * в real-режиме); корневые поля оставлены алиасами для старых потребителей
+ * (conflictSignal понимает оба контракта).
+ */
+export function mockError(body: MockError): ApiClientError & MockError {
+  const err = new ApiClientError(body) as unknown as ApiClientError & MockError;
+  Object.assign(err, body);
+  // message остаётся контрактом мока (часто машиночитаемый код), detail - в .error и в корне.
+  err.message = body.message ?? body.detail ?? body.title;
+  return err;
 }
 
 /** Продукт глазами каталога: trip-scoped копия (V20) видна по `tripId`. */

@@ -6,7 +6,7 @@
 
 import type { IngredientPrice } from '../types';
 
-import { products, prices } from './mockState';
+import { nextMockId, products, prices } from './mockState';
 
 export function tryPriceRoutes<T>(srv: any, method: string, pathWithoutQuery: string, body?: any): { hit: true; result: T } | { hit: false } {
   // P0-3: чтение цен — GET /prices ≡ POST /admin/ingredient-prices (реальный путь бэкенда).
@@ -37,7 +37,7 @@ export function tryPriceRoutes<T>(srv: any, method: string, pathWithoutQuery: st
       } as any;
     }
     const entry: IngredientPrice = {
-      id: `p_${Date.now()}`,
+      id: nextMockId('p'),
       ingredientId: String(body.ingredientId),
       pricePerUnit: body.pricePerUnit,
       currency: body.currency || 'RUB',

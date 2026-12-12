@@ -4,7 +4,7 @@
  */
 import type { Ingredient, IngredientPrice, ProductCategory } from '../types';
 
-import { products, categories, recipes, prices, normalize, UNIT_LABELS } from './mockState';
+import { nextMockId, products, categories, recipes, prices, normalize, UNIT_LABELS } from './mockState';
 import { emisByCode, priceSyncStatusOf } from './mockEmis';
 import type { ApiError } from './problemDetailParser';
 import type { CatalogProductResponse, CatalogRequestData, CatalogRequestBody, CatalogRouteResult, CatalogServer } from './mockCatalogTypes';
@@ -84,7 +84,7 @@ export function handleProductsImpl(
       });
     }
     const entry: IngredientPrice = {
-      id: `p_${Date.now()}`,
+      id: nextMockId('p'),
       ingredientId: idSegment,
       pricePerUnit,
       currency: body?.currency || 'RUB',
@@ -154,7 +154,7 @@ export function handleProductsImpl(
     const emisCode = srv.normalizeEmisCode(body?.emisCode);
 
     const newProduct: Ingredient = {
-      id: `ing_${Date.now()}`,
+      id: nextMockId('ing'),
       name,
       unit,
       unitLabel: UNIT_LABELS[unit],

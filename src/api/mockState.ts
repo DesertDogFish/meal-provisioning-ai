@@ -348,6 +348,14 @@ export function nextManualSeq(): number {
  * Счётчик уникален в пределах сессии и монотонно растёт, а момент времени в
  * суффиксе сохраняет прежний вид id (`m-<ts>-<n>`).
  */
+let mockIdSeq = 0;
+
+/** Уникальный id мока: `<prefix>_<ms>_<n>` — два создания в одну миллисекунду не слипаются (k2040, #27). */
+export function nextMockId(prefix: string): string {
+  mockIdSeq += 1;
+  return prefix + '_' + Date.now() + '_' + mockIdSeq;
+}
+
 export function nextMealId(): string {
   mealSeq += 1;
   return `m-${Date.now()}-${mealSeq}`;
