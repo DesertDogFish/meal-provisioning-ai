@@ -237,6 +237,14 @@
       "overlapMinArea": 4,
       "waitApp": "[data-testid=\"resolution-list\"], [data-testid=\"resolution-empty\"]"
     },
+    "recipe-cook": {
+      "mock": "recipes-cook-web.html",
+      "route": "/recipes/184/cook",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4,
+      "waitApp": "[data-testid=\"cook-title\"]"
+    },
     "market": {
       "mock": "recipes-market-web.html",
       "route": "/recipes",
@@ -6519,6 +6527,13 @@
         "font",
         "color"
       ]
+    },
+    {
+      "screen": "recipe-cook",
+      "role": "title",
+      "mock": "h1",
+      "app": "[data-testid=\"cook-title\"]",
+      "props": ["box", "font"]
     },
     {
       "screen": "market",

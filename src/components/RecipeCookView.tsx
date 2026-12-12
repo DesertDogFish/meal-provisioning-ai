@@ -41,9 +41,9 @@ export default function RecipeCookView({ recipe, steps, people, scale, fontScale
           <span className="cook-tool-label">Шрифт</span>
           <span className="cook-tool-label" data-testid="cook-font-scale">{Math.round(fontScale * 100)}%</span>
           <div className="seg cook-font" role="group" aria-label="Размер шрифта">
-            <button type="button" aria-label="Мельче шрифт" aria-pressed={fontScale <= 0.95} onClick={() => onFont(Math.max(0.85, Math.round((fontScale - 0.15) * 100) / 100))}>А−</button>
-            <button type="button" aria-label="Обычный шрифт" aria-pressed={fontScale > 0.95 && fontScale < 1.1} onClick={() => onFont(1)}>А</button>
-            <button type="button" aria-label="Крупнее шрифт" aria-pressed={fontScale >= 1.1} onClick={() => onFont(Math.min(1.6, Math.round((fontScale + 0.15) * 100) / 100))}>А+</button>
+            <button type="button" aria-label="Мельче" aria-pressed={fontScale <= 0.95} onClick={() => onFont(Math.max(0.85, Math.round((fontScale - 0.15) * 100) / 100))}>А−</button>
+            <button type="button" aria-label="Обычный" aria-pressed={fontScale > 0.95 && fontScale < 1.1} onClick={() => onFont(1)}>А</button>
+            <button type="button" aria-label="Крупнее" aria-pressed={fontScale >= 1.1} onClick={() => onFont(Math.min(1.6, Math.round((fontScale + 0.15) * 100) / 100))}>А+</button>
           </div>
           <div className="seg cook-portions" role="group" aria-label="Порции">
             <button type="button" aria-label="Меньше порций" onClick={() => onServings(-1)}>Меньше порций</button>

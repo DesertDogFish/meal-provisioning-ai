@@ -135,9 +135,9 @@ describe('RecipeCookPage — экран «Готовим»', () => {
     renderCook();
     await waitFor(() => expect(screen.getByTestId('cook-font-scale')).toBeTruthy());
     expect(screen.getByTestId('cook-font-scale').textContent).toBe('100%');
-    fireEvent.click(screen.getByLabelText('Крупнее шрифт'));
+    fireEvent.click(screen.getByLabelText('Крупнее'));
     expect(screen.getByTestId('cook-font-scale').textContent).toBe('115%');
-    fireEvent.click(screen.getByLabelText('Мельче шрифт'));
+    fireEvent.click(screen.getByLabelText('Мельче'));
     expect(screen.getByTestId('cook-font-scale').textContent).toBe('100%');
   });
 

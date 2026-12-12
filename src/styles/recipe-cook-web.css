@@ -5,7 +5,9 @@
 .cook-page .cook-font button, .cook-page .cook-portions button { height: 36px; min-height: 36px; padding: 0 12px; font-size: 13px; }
 .cook-page .cook-font button[aria-selected="true"] { background: var(--bg-1); color: var(--text-1); border-color: var(--text-1); }
 .cook-page .cook-port { display: grid; place-items: center; padding: 0 12px; font-size: 14px; }
-.cook-page .cook-title { margin: 22px 0 4px; font: 600 30px/1.15 var(--font-display); color: var(--text-1); }
+.cook-page .cook-title { margin: 22px 0 4px; font: 700 30px/1.5 var(--font-display); color: var(--text-1); }
+/* Кнопки «А−/А/А+» переключаются через aria-pressed, а общий .seg красит только aria-selected. */
+.cook-font button[aria-pressed="true"] { background: var(--bg-1); color: var(--text-1); box-shadow: var(--shadow-1); }
 .cook-page .cook-sub { font-size: 13px; color: var(--text-2); }
 .cook-page .cook-kpis { margin-top: 16px; }
 .cook-page .cook-panel { margin-top: 14px; }
