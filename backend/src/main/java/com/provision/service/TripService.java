@@ -92,6 +92,7 @@ public class TripService {
                 .endDate(request.endDate())
                 .defaultPeople(request.defaultPeople())
                 .notes(request.notes())
+                .kind(request.kind() == null ? com.provision.entity.TripKind.HIKE : request.kind())
                 .days(new java.util.LinkedHashSet<>())
                 .build();
 
@@ -487,6 +488,7 @@ public class TripService {
                 trip.getEndDate(),
                 trip.getDefaultPeople(),
                 trip.getNotes(),
+                trip.getKind(),
                 trip.getMenuApprovedAt() != null,
                 // B3 (#9): закупка подтверждается отдельно от меню
                 trip.getShoppingApprovedAt() != null,

@@ -176,3 +176,13 @@ Created: 2026-12-03
 - Контракт бэкенда пока НЕ менял: `trips.kind` (миграция/entity/DTO) — следующий срез (подзадачи 1–2 файла задачи).
   `HomeWeekPanel` к экрану не подключена: нужен `kind` из API и решение, где экран живёт (маршрут).
 - Прогоны: `npx vitest run src/utils/tripKind.test.ts` → **3/3 passed**; `npm run typecheck:all` → **exit 0**.
+
+### Срез: контракт kind на бэкенде
+- Миграция `V62__trip_kind.sql`: `trips.kind VARCHAR(10) NOT NULL DEFAULT 'HIKE'` + CHECK (`HIKE`/`HOME`);
+  существующие строки остаются HIKE без backfill.
+- `TripKind` enum, `Trip.kind` (@Enumerated STRING), `TripRequest.kind` (null = HIKE; сохранён старый
+  5-аргументный конструктор для тестов), `TripResponse.kind`, маппинг в `createTrip`/`toResponse`.
+- Прого��ы: `mvn -o -DskipTests package` — компиляция прошла, repackage упал на переименовании
+  `target/provision-1.0.1.jar` (работающий стенд держит файл, Win32 lock); `mvn -o -Dtest=TripPriceServiceTest test`
+  → **exit 0 (зелёный)**; `npm run typecheck:all` → **exit 0**.
+- Flyway-тест не гонял: миграция применится при следующем старте стенда.

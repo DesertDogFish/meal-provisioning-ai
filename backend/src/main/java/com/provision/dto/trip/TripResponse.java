@@ -1,5 +1,7 @@
 package com.provision.dto.trip;
 
+import com.provision.entity.TripKind;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -11,6 +13,8 @@ public record TripResponse(
     LocalDate endDate,
     Integer defaultPeople,
     String notes,
+    /** k1672: тип события; старые походы - HIKE. */
+    TripKind kind,
     /**
      * trip-workflow-redesign п.2: меню этапа ① утверждено владельцем похода.
      * Контракт mock↔real (п.3): поле присутствует во всех ответах TripResponse.

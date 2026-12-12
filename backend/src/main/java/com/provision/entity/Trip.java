@@ -9,6 +9,9 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+
 @Entity
 @Table(name = "trips")
 @Getter
@@ -39,6 +42,11 @@ public class Trip {
 
     @Column(name = "default_people", nullable = false)
     private Integer defaultPeople;
+
+    /** k1672: поход или домашняя неделя; в БД NOT NULL DEFAULT 'HIKE'. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private TripKind kind = TripKind.HIKE;
 
     @Column(columnDefinition = "TEXT")
     private String notes;
