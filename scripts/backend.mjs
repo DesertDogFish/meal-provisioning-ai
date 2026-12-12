@@ -11,6 +11,7 @@
  *   node scripts/backend.mjs up       # запустить отдельным процессом (переживает сессию), лог tmp/backend.log
  *                                     # сначала свежий jar (java -jar), иначе сборка jar; mvn spring-boot:run — последний fallback
  *   node scripts/backend.mjs down     # остановить процесс на :8080
+ *   node scripts/backend.mjs logs [--tail 50]  # хвост tmp/backend.log: что сервис говорит
  *   node scripts/backend.mjs wait     # ждать готовности до 120 с
  *   node scripts/backend.mjs doctor   # ПОЧЕМУ не поднимается: порт, БД, .env, лог, причина падения
  *   node scripts/backend.mjs ensure   # ГАРАНТИРОВАТЬ стенд: поднять, если лежит, и подтвердить готовность
@@ -38,6 +39,11 @@ const TARGET = path.join(BACKEND_DIR, 'target');
 // определяем по штампу, который ставим сами после успешной сборки.
 const JAR_STAMP = path.join(TARGET, '.backend-jar.stamp');
 const cmd = process.argv[2] || 'status';
+/** Аргумент вида --tail 50 (общего парсера у скрипта нет: команда - argv[2]). */
+const argOf = (name, def = '') => {
+  const i = process.argv.indexOf('--' + name);
+  return i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : def;
+};
 // --dry-run: показать выбранный путь запуска и ничего не поднимать (так проверяется выбор jar/maven).
 const DRY_RUN = process.env.BACKEND_DRY_RUN === '1' || process.argv.includes('--dry-run');
 
@@ -634,10 +640,31 @@ function down() {
   console.log(`остановлен pid ${pid}`);
 }
 
+/**
+ * Хвост лога стенда: агент при ожидании читает ЕГО, а не ждёт вслепую.
+ * Путь печатается всегда - при пустом/отсутствующем файле это единственная зацепка.
+ */
+function logs() {
+  const tailN = Math.max(1, Number(argOf('tail', '50')) || 50);
+  console.log(`лог: ${LOG}`);
+  if (!fs.existsSync(LOG)) {
+    console.log('файла нет - стенд не запускали через этот скрипт (или у процесса другой BACKEND_LOG)');
+    console.log('поднять: node scripts/backend.mjs up');
+    return;
+  }
+  const text = fs.readFileSync(LOG, 'utf8');
+  const all = text.split(/\r?\n/);
+  if (all.length && all[all.length - 1] === '') all.pop();
+  console.log(`(${fs.statSync(LOG).size} байт, хвост ${tailN} строк)`);
+  console.log(all.length ? all.slice(-tailN).join('\n') : '(лог пуст)');
+  if (!text.trim()) console.log('файл пуст: процесс мог писать в другой BACKEND_LOG или ещё не дошёл до вывода');
+}
+
 if (cmd === 'status') await status();
 else if (cmd === 'up') await up();
 else if (cmd === 'down') down();
+else if (cmd === 'logs') logs();
 else if (cmd === 'wait') await wait();
 else if (cmd === 'doctor') process.exitCode = await doctor();
 else if (cmd === 'ensure') process.exitCode = await ensure();
-else console.log('использование: node scripts/backend.mjs status|up|down|wait|doctor|ensure');
+else console.log('использование: node scripts/backend.mjs status|up|down|logs|wait|doctor|ensure');

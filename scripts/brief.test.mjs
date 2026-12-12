@@ -124,6 +124,14 @@ describe('brief.mjs', () => {
     expect(r.out).toMatch(/нет в доске/);
   });
 
+  it('бриф учит читать лог стенда при ожидании', () => {
+    makeProject();
+    const { brief } = runBrief();
+    expect(brief).toMatch(/backend\.mjs status/);
+    expect(brief).toMatch(/backend\.mjs logs --tail 50/);
+    expect(brief).toMatch(/2 минут/);
+  });
+
   it('бриф требует записывать blocked с причиной и перечисляет категории', () => {
     makeProject();
     const { brief } = runBrief();

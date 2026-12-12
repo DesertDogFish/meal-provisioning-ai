@@ -189,6 +189,8 @@ ${markers.map((m) => m.trim()).join('\n')}
 ${minimal ? '' : `## Прочитать скилы (обязательно для этой карточки)\n${[...skills].map((s) => `- ${s}`).join('\n')}`}
 
 ## Проверки
+- стенд: \`node scripts/backend.mjs status\` (:8080); при ожидании читать \`node scripts/backend.mjs logs --tail 50\` и не ждать дольше 2 минут без лога
+- фронт :5173: лог дев-сервера — вывод джобы \`Start frontend dev server\` (снять через job_output), отдельного файла нет
 - код: \`npm run test\`, \`npm run typecheck:all\`, \`npx eslint\` по изменённым файлам
 - typecheck своего среза: \`node scripts/typecheck-scope.mjs\` (не краснеть из-за чужих файлов; \`--all\` — весь проект)
 - гейты паритета: \`node scripts/parity/full-diff.mjs --screen <slug>\` (фикстура 50 для экранов похода)
