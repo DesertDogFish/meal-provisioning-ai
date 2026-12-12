@@ -107,10 +107,12 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
           );
         })}
 
-        {/* Карточка «на весь поход» — ручные позиции без дня */}
+        {/* Карточка «на весь поход» — ручные позиции без дня.
+            k1662: заголовка «На весь поход» здесь нет — в макете print-web.html три h2
+            («Меню по дням», «Закупка…», «Деньги: итоги»), четвёртый гейт видел как
+            «ЛИШНЕЕ В ПРИЛОЖЕНИИ». Позиции остаются, уходит только надпись. */}
         {tripManual.length > 0 && (
         <section className="print-page" style={{ paddingTop: 18 }}>
-            <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 8px', color: '#0F7A6E' }}>На весь поход</h2>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5 }}>
               {tripManual.map(mi => (
                 <li key={mi.id}><span className="keep-pair"><span>{mi.ingredientName}</span> — <span className="keep-num">{formatAmount(mi.amount, mi.unit)}</span></span>{mi.note ? ` (${mi.note})` : ''}</li>

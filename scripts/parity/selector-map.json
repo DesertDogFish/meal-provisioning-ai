@@ -242,6 +242,25 @@
       "auth": true,
       "overlapMinArea": 4,
       "waitApp": "[data-testid=\"recipe-categories\"] .rm-tiles, [data-testid=\"recipe-categories\"] .rm-grid"
+    },
+    "integrations": {
+      "mock": "integrations-web.html",
+      "route": "/integrations",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4,
+      "waitApp": "[role=tab], .subtabs button"
+    },
+    "recipes": {
+      "mock": "recipes-web.html",
+      "route": "/recipes",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4,
+      "waitApp": "[data-testid=\"recipe-categories\"]",
+      "appClicks": [
+        ".rm-switch button:last-child"
+      ]
     }
   },
   "map": [
@@ -6479,6 +6498,178 @@
       "app": ".rm-cat",
       "props": [
         "box",
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "integrations",
+      "role": "title",
+      "mock": ".page-head h1",
+      "app": "h1",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "integrations",
+      "role": "sub",
+      "mock": ".head-sub",
+      "app": ".head-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "integrations",
+      "role": "tabs",
+      "mock": "[data-t]",
+      "app": "[role=tab], .subtabs button",
+      "props": [
+        "width"
+      ]
+    },
+    {
+      "screen": "integrations",
+      "role": "tab-first",
+      "mock": "[data-t=\"connect\"], [data-t][aria-selected=\"true\"]",
+      "app": "[role=tab][aria-selected=\"true\"], .subtabs button[aria-selected=\"true\"]",
+      "props": [
+        "pad",
+        "radius",
+        "font"
+      ]
+    },
+    {
+      "screen": "trip-itog",
+      "role": "content",
+      "mock": ".page-head",
+      "app": ".page-head",
+      "props": [
+        "width",
+        "maxWidth"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trip-itog",
+      "role": "h1",
+      "mock": "main h1",
+      "app": "main h1",
+      "props": [
+        "font",
+        "color",
+        "height"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trip-itog",
+      "role": "head-sub",
+      "mock": ".head-sub",
+      "app": ".head-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "format": [
+        "count"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "trip-itog",
+      "role": "share",
+      "mock": "#btn-share",
+      "app": ".head-actions button:nth-child(1)",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "trip-itog",
+      "role": "stages",
+      "mock": "nav.stages",
+      "app": "nav.stages",
+      "props": [
+        "box"
+      ],
+      "overlapGroup": "stages"
+    },
+    {
+      "screen": "trip-itog",
+      "role": "stage-ready",
+      "mock": "nav.stages button:nth-child(5)",
+      "app": "[data-testid=trip-stage-ready]",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg"
+      ],
+      "overlapGroup": "stages"
+    },
+    {
+      "screen": "recipes",
+      "role": "head",
+      "mock": ".page-head",
+      "app": "[data-testid=\"recipes-page-head\"]",
+      "props": [
+        "box",
+        "pad"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "recipes",
+      "role": "title",
+      "mock": ".page-head h1",
+      "app": "h1",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "recipes",
+      "role": "section-label",
+      "mock": ".section-label",
+      "app": ".rm-label",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "recipes",
+      "role": "toolbar",
+      "mock": ".toolbar",
+      "app": ".rm-toolbar",
+      "props": [
+        "width",
+        "height"
+      ]
+    },
+    {
+      "screen": "recipes",
+      "role": "row",
+      "mock": ".rowitem",
+      "app": ".rm-dish-row",
+      "props": [
         "pad",
         "radius",
         "bg",
