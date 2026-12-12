@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from './blocked-reasons.mjs';
-import { renderEnvironmentBlock } from './brief-env.mjs';
+import { normalizeMode, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -148,6 +148,8 @@ const standVerdict = (() => {
 })();
 const standStatus = !standQ.ok ? 'состояние не определено' : (standText.split('\n').find((l) => l.trim()) || '').slice(0, 120);
 const envBlock = renderEnvironmentBlock({ stand: standVerdict, standStatus });
+// k2089: режим среза - кодит+тестит (по умолчанию) или исследует+план (--mode research).
+const modeBlock = renderModeBlock(arg('mode', ''));
 const dirtyQ = sh('git status --porcelain=v1');
 let treeVerdict;
 if (!dirtyQ.ok) {
@@ -182,6 +184,8 @@ ${card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : ''}
 - дерево: ${treeVerdict}
 
 ${envBlock}
+
+${modeBlock}
 
 ## Правила (обязательный инжект)
 ${markers.map((m) => m.trim()).join('\n')}

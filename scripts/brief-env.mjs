@@ -34,3 +34,22 @@ export function renderEnvironmentBlock({ stand = 'не определено', st
     '- паритет: `node scripts/parity/full-diff.mjs --screen <slug>`; структура: `node scripts/parity/check.mjs --screen trip|add-meal --view web|mobile`',
   ].filter(Boolean).join('\n');
 }
+/** Режимы среза (k2089): кодит+тестит или исследует+план. */
+export const BRIEF_MODES = { code: 'кодит+тестит', research: 'исследует+план' };
+
+/** Неизвестный/пустой режим - безопасный дефолт code. */
+export function normalizeMode(value) {
+  const v = String(value ?? '');
+  return Object.prototype.hasOwnProperty.call(BRIEF_MODES, v) ? v : 'code';
+}
+
+/** Блок режима: что агенту можно и что от него ждут. */
+export function renderModeBlock(mode = 'code') {
+  const m = normalizeMode(mode);
+  return [
+    '## Режим среза: ' + BRIEF_MODES[m],
+    m === 'code'
+      ? '- можно менять код и тесты в границах задачи; каждое изменение проверяй прогоном.'
+      : '- только чтение и анализ: не меняй src/backend; результат - план на кодинг (файлы, шаги, риски) и предложения по тестам.',
+  ].join('\n');
+}

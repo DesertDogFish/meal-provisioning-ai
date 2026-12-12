@@ -204,4 +204,24 @@ describe('spawn-guard.mjs', () => {
     expect(r.code).not.toBe(0);
     expect(r.out).toMatch(/In Progress без открытого замера: k2/);
   });
+
+  it('pool all-coders: кодер без worktree блокируется даже на чистом дереве', () => {
+    makeProject();
+    writePool({ size: 2, members: ['coder-x', 'coder-y'], reviewer: 1, approvedBy: 'owner', date: '2026-12-12', worktreePolicy: 'all-coders' });
+    startTimer('coder-x');
+    const b = writeBrief(GOOD_BRIEF);
+    const r = run({ brief: b });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/worktreePolicy all-coders/);
+  });
+
+  it('pool all-coders: «Изоляция: worktree» в брифе снимает запрет', () => {
+    makeProject();
+    writePool({ size: 2, members: ['coder-x', 'coder-y'], reviewer: 1, approvedBy: 'owner', date: '2026-12-12', worktreePolicy: 'all-coders' });
+    startTimer('coder-x');
+    const b = writeBrief(GOOD_BRIEF + '\nИзоляция: worktree D:/wt/x\n');
+    const r = run({ brief: b });
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/разрешён/);
+  });
 });

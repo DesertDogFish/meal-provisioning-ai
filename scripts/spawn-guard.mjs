@@ -121,6 +121,13 @@ if (agent && !/^review/i.test(agent)) {
   }
 }
 
+// 4в) k2089 (владелец): worktreePolicy all-coders - изоляция нужна КАЖДОМУ кодеру, даже на чистом дереве.
+if (agent && !/^review/i.test(agent) && poolInfo.pool.worktreePolicy === 'all-coders') {
+  const briefText = briefFile && fs.existsSync(briefFile) ? fs.readFileSync(briefFile, 'utf8') : '';
+  const isolated = argv.includes('--worktree') || Boolean(arg('worktree')) || /Изоляция:\s*worktree/i.test(briefText);
+  if (!isolated) fails.push('пул: worktreePolicy all-coders - кодер запускается только в worktree (--worktree или «Изоляция: worktree» в брифе)');
+}
+
 // 5) замер запущен ДО спавна: иначе метрика теряет модель, бриф и время агента
 if (agent) {
   try {
