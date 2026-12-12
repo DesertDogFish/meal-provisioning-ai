@@ -601,3 +601,4 @@
 {"kind":"start","ts":"2026-12-12T06:20:23.078Z","card":"k1676","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":61,"brief_bytes":8997,"estimate_min":null,"note":""}
 {"kind":"finish","ts":"2026-12-12T06:24:43.799Z","card":"k1676","role":"coder","agent":"coder-b2","start_lag_min":null,"work_min":null,"total_min":4.3,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","estimate_min":30,"complexity":3,"delta_min":-25.7,"outcome":"k1676: шторка категорий на мобиле, веб-дропдаун; parity 0/0/0, 2127"}
 {"kind":"start","ts":"2026-12-12T06:30:15.714Z","card":"k1676","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":61,"brief_bytes":8993,"estimate_min":null,"note":""}
+{"kind":"stage","ts":"2026-12-12T06:34:22.833Z","agent":"coder-b2","name":"implement","sec":900,"note":"k1676 п.5 закрыт, продолжаю следующий пункт"}

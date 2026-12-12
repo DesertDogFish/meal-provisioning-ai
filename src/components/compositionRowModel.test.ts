@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { badgeOf, effectiveAmountOf, fmtQty, ratioFromAmount } from './compositionRowModel';
+import { badgeOf, compositionTotals, effectiveAmountOf, fmtQty, ratioFromAmount } from './compositionRowModel';
 import type { DraftRow } from './compositionRowModel';
 
 /**
@@ -62,6 +62,36 @@ describe('badgeOf: бейдж состояния строки', () => {
   it('строка-замена показывает «замена», а не направление', () => {
     // В макете направление не печатается: «заменён → X» читалось наоборот.
     expect(badgeOf(row({ substitutedFrom: 'i0' })).text).toBe('замена');
+  });
+});
+
+describe('compositionTotals: итог пересчитывается черновиком (k1676 п.6)', () => {
+  const kg = (over: Partial<DraftRow> = {}) =>
+    row({ unit: 'KG', effectiveAmount: 0.2, derivedAmount: 0.2, kcalPer100g: 350, ...over });
+
+  it('базовая строка: ккал по весу и вес в граммах', () => {
+    expect(compositionTotals([kg()])).toEqual({ kcal: 700, weightGrams: 200 });
+  });
+
+  it('исключение убирает строку из итога', () => {
+    const before = compositionTotals([kg()]);
+    const after = compositionTotals([kg({ draft: { state: 'EXCLUDED' } })]);
+    expect(before.kcal).toBe(700);
+    expect(after).toEqual({ kcal: 0, weightGrams: 0 });
+  });
+
+  it('замена (SCALED) меняет итог на новое количество', () => {
+    expect(compositionTotals([kg({ draft: { state: 'SCALED', amount: 0.1 } })])).toEqual({ kcal: 350, weightGrams: 100 });
+  });
+
+  it('штучное: вес по pieceWeightG, ккал по нему же', () => {
+    const pcs = row({ unit: 'PCS', effectiveAmount: 2, pieceWeightG: 30, kcalPer100g: 100 });
+    expect(compositionTotals([pcs])).toEqual({ kcal: 60, weightGrams: 60 });
+  });
+
+  it('литры: ккал по 1000 г/л, но вес не добавляется', () => {
+    const l = row({ unit: 'L', effectiveAmount: 0.5, kcalPer100g: 40 });
+    expect(compositionTotals([l])).toEqual({ kcal: 200, weightGrams: 0 });
   });
 });
 

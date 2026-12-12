@@ -61,6 +61,7 @@ import {
   fmtQty,
   ratioFromAmount,
   effectiveAmountOf,
+  compositionTotals,
   badgeOf,
   type DraftState,
   type RowDraft,
@@ -660,19 +661,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   });
   const liveTotals = useMemo(() => {
     if (!server) return null;
-    let kcal = 0, weightGrams = 0;
-    for (const row of rows) {
-      const qty = effOf(row);
-      if (qty <= 0) continue;
-      if (row.kcalPer100g != null) {
-        const grams = row.unit === 'KG' ? qty * 1000
-          : row.unit === 'PCS' || row.unit === 'PACK' ? qty * Number(row.pieceWeightG ?? 0)
-          : qty * 1000; // L ≈ вода
-        kcal += (grams / 100) * Number(row.kcalPer100g);
-      }
-      if (row.unit === 'KG') weightGrams += qty * 1000;
-      else if (row.unit === 'PCS' || row.unit === 'PACK') weightGrams += qty * Number(row.pieceWeightG ?? 0);
-    }
+    const { kcal, weightGrams } = compositionTotals(rows);
     // k581: план пересчитан по прайсам похода — тогда число живое. Прайсов нет:
     // число серверное, и честная пометка рядом — «может быть устаревшим».
     // количество — по черновику (как ккал выше): план живой ещё ДО сохранения.
@@ -684,7 +673,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     const planLive = prices.length > 0 && plan.covered;
     const plannedCost = planLive ? plan.plannedCost : server.totals.plannedCost;
     return {
-      kcal: Math.round(kcal),
+      kcal,
       weightGrams,
       planUnknown: !planLive,
       plannedCost,

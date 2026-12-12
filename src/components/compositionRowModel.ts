@@ -56,6 +56,29 @@ export function effectiveAmountOf(row: DraftRow): number {
   return row.effectiveAmount;
 }
 
+/**
+ * Итоги состава по строкам с черновиками (k1676, подзадача 6): ккал и вес.
+ * Исключённые/удалённые строки дают effectiveAmountOf = 0 и в итог не идут,
+ * поэтому «Исключить» и «Заменить» пересчитывают итог до сохранения.
+ */
+export function compositionTotals(rows: DraftRow[]): { kcal: number; weightGrams: number } {
+  let kcal = 0;
+  let weightGrams = 0;
+  for (const row of rows) {
+    const qty = effectiveAmountOf(row);
+    if (qty <= 0) continue;
+    if (row.kcalPer100g != null) {
+      const grams = row.unit === 'KG' ? qty * 1000
+        : row.unit === 'PCS' || row.unit === 'PACK' ? qty * Number(row.pieceWeightG ?? 0)
+        : qty * 1000; // L ≈ вода
+      kcal += (grams / 100) * Number(row.kcalPer100g);
+    }
+    if (row.unit === 'KG') weightGrams += qty * 1000;
+    else if (row.unit === 'PCS' || row.unit === 'PACK') weightGrams += qty * Number(row.pieceWeightG ?? 0);
+  }
+  return { kcal: Math.round(kcal), weightGrams };
+}
+
 /** Бейдж состояния строки: текст и цвет токена (hex в разметку не попадает). */
 export function badgeOf(row: DraftRow): { text: string; tone: string } {
   const d = row.draft;
