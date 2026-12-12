@@ -639,3 +639,4 @@
 {"kind":"stage","ts":"2026-12-12T08:34:22.667Z","agent":"coder-b2","name":"implement","sec":500,"note":"k1726 OFFLINE-01/02 зелёные, локаторы исправлены"}
 {"kind":"finish","ts":"2026-12-12T08:34:48.980Z","card":"k1726","role":"coder","agent":"coder-b2","start_lag_min":2.9,"work_min":0.4,"total_min":3.4,"stage_min":{"implement":8.3},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-a.md","estimate_min":30,"complexity":3,"delta_min":-26.6,"outcome":"k1726: OFFLINE-01/02 зелёные (локаторы), карточка возвращена в Todo до раскладки общего файла"}
 {"kind":"start","ts":"2026-12-12T08:40:22.667Z","card":"k1677","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":64,"brief_bytes":9302,"estimate_min":null,"note":""}
+{"kind":"stage","ts":"2026-12-12T08:44:35.402Z","agent":"coder-b2","name":"implement","sec":700,"note":"k1677 Итог замерен, иду на следующий экран"}
