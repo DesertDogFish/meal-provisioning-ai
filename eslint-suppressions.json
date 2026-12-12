@@ -204,6 +204,11 @@
       "count": 3
     }
   },
+  "src/components/AddMealModal.tsx": {
+    "boundaries/dependencies": {
+      "count": 2
+    }
+  },
   "src/components/AuthProvider.offline.test.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 6
@@ -214,8 +219,23 @@
       "count": 4
     }
   },
+  "src/components/AuthProvider.tsx": {
+    "boundaries/dependencies": {
+      "count": 3
+    }
+  },
+  "src/components/FreeProductCreate.tsx": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
   "src/components/Layout.test.tsx": {
     "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/components/Layout.tsx": {
+    "boundaries/dependencies": {
       "count": 2
     }
   },
@@ -224,9 +244,24 @@
       "count": 1
     }
   },
+  "src/components/ManualItemsModal.tsx": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/components/NetworkStatus.tsx": {
+    "boundaries/dependencies": {
+      "count": 2
+    }
+  },
   "src/components/OfflineReadinessBanner.test.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 7
+    }
+  },
+  "src/components/OfflineReadinessBanner.tsx": {
+    "boundaries/dependencies": {
+      "count": 1
     }
   },
   "src/components/ProductFormModal.test.tsx": {
@@ -252,8 +287,36 @@
       "count": 2
     }
   },
+  "src/components/TripSyncBanner.tsx": {
+    "boundaries/dependencies": {
+      "count": 2
+    }
+  },
+  "src/components/mealCompositionOffline.ts": {
+    "boundaries/dependencies": {
+      "count": 6
+    }
+  },
+  "src/components/recipes/sendRecipesToMeal.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
   "src/components/useMealCompositionModal.tsx": {
+    "boundaries/dependencies": {
+      "count": 1
+    },
     "max-lines": {
+      "count": 1
+    }
+  },
+  "src/data/mockRecipeCategories.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/db/indexedDb.ts": {
+    "boundaries/dependencies": {
       "count": 1
     }
   },
@@ -264,6 +327,16 @@
   },
   "src/pages/LoginPage.test.tsx": {
     "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/pages/LoginPage.tsx": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/pages/MorePage.tsx": {
+    "boundaries/dependencies": {
       "count": 1
     }
   },
@@ -282,9 +355,39 @@
       "count": 1
     }
   },
+  "src/pages/TripDetailPage.tsx": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/pages/mobile/settings/useCacheInfo.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/pages/resolution/useResolutionPage.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/pages/sync/syncQueueModel.ts": {
+    "boundaries/dependencies": {
+      "count": 3
+    }
+  },
+  "src/pages/sync/useSyncQueuePage.ts": {
+    "boundaries/dependencies": {
+      "count": 6
+    }
+  },
   "src/pages/useRecipesPage.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
+    }
+  },
+  "src/pages/useSettingsPage.tsx": {
+    "boundaries/dependencies": {
+      "count": 3
     }
   },
   "src/pages/useTripDetail.tsx": {
@@ -292,8 +395,58 @@
       "count": 1
     }
   },
+  "src/repositories/ChecklistStore.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/repositories/OfflineProductRepository.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/repositories/OfflineRecipeRepository.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/repositories/OfflineTripRepository.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/repositories/OnlineProductRepository.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/repositories/OnlineRecipeRepository.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/repositories/OnlineTripRepository.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/repositories/RepositoryFactory.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
   "src/sync/SyncManager.test.ts": {
     "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/sync/pendingCount.ts": {
+    "boundaries/dependencies": {
+      "count": 2
+    }
+  },
+  "src/sync/replayChecklist.ts": {
+    "boundaries/dependencies": {
       "count": 1
     }
   },
@@ -318,6 +471,9 @@
     }
   },
   "src/utils/calculations.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    },
     "max-params": {
       "count": 1
     }
@@ -325,6 +481,21 @@
   "src/utils/checkExport.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
+    }
+  },
+  "src/utils/manualItems.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/utils/mediaUrl.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/utils/printModel.ts": {
+    "boundaries/dependencies": {
+      "count": 1
     }
   },
   "src/utils/recipeEdits.test.ts": {
@@ -342,9 +513,34 @@
       "count": 3
     }
   },
+  "src/utils/recipesMarketplace.ts": {
+    "boundaries/dependencies": {
+      "count": 5
+    }
+  },
   "src/utils/tripDerived.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
+    }
+  },
+  "src/utils/tripDerived.ts": {
+    "boundaries/dependencies": {
+      "count": 3
+    }
+  },
+  "src/utils/tripLoader.ts": {
+    "boundaries/dependencies": {
+      "count": 7
+    }
+  },
+  "src/utils/tripStage.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
+  "src/utils/tripStaging.ts": {
+    "boundaries/dependencies": {
+      "count": 11
     }
   },
   "vitest.config.ts": {
