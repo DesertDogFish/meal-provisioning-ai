@@ -319,8 +319,10 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
     const touched = new Map();
     for (const it of window) for (const id of byIter.get(it)) if (openIds.has(id)) touched.set(id, (touched.get(id) || 0) + 1);
     const total = window.length;
-    // одиночная гипотеза, забравшая > половины раундов — монополия
-    const monopolist = [...touched.entries()].filter(([, n]) => total >= 3 && n > total / 2);
+    // одиночная гипотеза, забравшая > половины раундов — монополия.
+    // Только при 3+ открытых: при двух чередование и есть максимальная ротация,
+    // и любое пятое наблюдение неизбежно «монопольно» (реальный блок на итерации 64, 12.12.2026).
+    const monopolist = openIds.size >= 3 ? [...touched.entries()].filter(([, n]) => total >= 3 && n > total / 2) : [];
     const neverTouched = [...openIds].filter((id) => !touched.has(id));
     if (monopolist.length) {
       add(
