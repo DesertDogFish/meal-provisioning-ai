@@ -1,6 +1,6 @@
 # Задача: дизайн v2 — перенести макеты design-lab в приложение
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-08
 Closed:
 
@@ -33,6 +33,17 @@ Closed:
 - Правки не закоммичены: ждём прямой просьбы (золотое правило 1).
 
 ## Результаты (заполнить при закрытии)
+
+### 12.12.2026 — инвентарь гейта и следующий экран
+- Под гейтом паритета **31 экран** (`scripts/parity/selector-map.json`): web `login, products, recipes, market, trips,
+  resolution, settings, sync, integrations` + `trip-menu/trip-shop/trip-sostav/trip-checks/trip-itog`; mobile
+  `m-login, m-trips, m-recipes, m-products, m-more`, `m-trip-*`, `settings-m*`, `resolution-m*`, `integrations-m*`.
+- Не под гейтом из макетов design-lab остаются, в частности, **`cook`** (`recipes-cook-web.html`) и **`print`**
+  (`print-web.html`) — у обоих есть живые страницы приложения.
+- Следующий срез: `cook` — добавить slug в карту, снять baseline `full-diff --screen cook` и гонять до 0
+  по образцу `m-products`/`m-recipes`.
+- Этот переход **не выполнен в этом заходе**: контекст исчерпан; недоделанный экран хуже честной остановки.
+  Продолжать с нового контекста по этому плану.
 
 ## [BOARD] Отчёт (k743) — 08.12.2026
 
