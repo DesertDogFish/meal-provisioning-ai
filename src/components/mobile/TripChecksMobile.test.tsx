@@ -79,6 +79,40 @@ describe('TripChecksMobile — k1676 п.15: два режима ввода', () 
   });
 });
 
+describe('TripChecksMobile — k1676 п.16: нота блокировки', () => {
+  it('неполная закупка: поля disabled, текст и «К магазину»; полная — открыты', () => {
+    const view = deriveTripView(viewInput());
+    const onStage = vi.fn();
+    const first = render(
+      <TripChecksMobile view={view} boughtSet={new Set()}
+                         onCommitActualTotal={vi.fn(async () => true)} onStage={onStage} />,
+    );
+    expect(screen.getByTestId('checks-lock').textContent).toMatch(/Чеки пока закрыты/);
+    expect(screen.getByTestId('checks-lock').textContent).toMatch(/в магазине ещё ничего не отмечено/);
+    expect((screen.getByLabelText('Сумма: Гречка') as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'К магазину' }));
+    expect(onStage).toHaveBeenCalledWith('store');
+    first.unmount();
+
+    // частично отмечено: «отмечено N из M, осталось K»
+    const all = [...boughtAll(view)];
+    const partial = render(
+      <TripChecksMobile view={view} boughtSet={new Set(all.slice(0, 1))}
+                         onCommitActualTotal={vi.fn(async () => true)} onStage={vi.fn()} />,
+    );
+    expect(screen.getByTestId('checks-lock').textContent)
+      .toMatch(new RegExp('отмечено 1 из ' + all.length + ', осталось ' + (all.length - 1)));
+    partial.unmount();
+
+    render(
+      <TripChecksMobile view={view} boughtSet={boughtAll(view)}
+                         onCommitActualTotal={vi.fn(async () => true)} onStage={vi.fn()} />,
+    );
+    expect(screen.queryByTestId('checks-lock')).toBeNull();
+    expect((screen.getByLabelText('Сумма: Гречка') as HTMLInputElement).disabled).toBe(false);
+  });
+});
+
 describe('TripChecksMobile — k1714: откат поля после 409', () => {
   it('отклонённый сервером ввод не остаётся в поле и не попадает в «Итого по чекам»', async () => {
     const view = deriveTripView(viewInput());
