@@ -1,6 +1,7 @@
 # Задача: дизайн v2 — перенести макеты design-lab в приложение
 
-Status: IN_PROGRESS
+Status: DONE
+Closed: 2026-12-12
 Created: 2026-12-08
 Closed:
 
