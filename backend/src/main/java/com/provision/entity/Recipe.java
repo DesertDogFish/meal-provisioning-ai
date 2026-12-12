@@ -94,7 +94,7 @@ public class Recipe {
     /** k2112: сложность 1..10 (в UI не выводится). */
     @Column(nullable = false)
     @Builder.Default
-    private Integer complexity = 1;
+    private Short complexity = (short) 1;
 
     /** k2112: походное блюдо - в списках подписывается «Имя (поход)». */
     @Column(name = "is_trip", nullable = false)

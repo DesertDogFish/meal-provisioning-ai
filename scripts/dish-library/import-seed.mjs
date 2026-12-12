@@ -7,6 +7,7 @@
  * неизвестная единица - явная ошибка, а не молчаливая запись.
  */
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 import { norm, validateSeed } from './seed-schema.mjs';
 
@@ -68,7 +69,7 @@ export async function importSeed({ seed, catalog, api, createMissingProducts = f
 
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : undefined; };
-if (import.meta.url === 'file://' + process.argv[1]?.replace(/\\/g, '/')) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const seedPath = opt('seed');
   const catalogPath = opt('catalog');
   const apply = args.includes('--apply');
@@ -106,7 +107,7 @@ if (import.meta.url === 'file://' + process.argv[1]?.replace(/\\/g, '/')) {
       return created.id;
     },
     async createRecipe(recipe, resolved) {
-      return fetchJson('/recipes', {
+      return fetchJson('/admin/recipes', {
         method: 'POST',
         body: JSON.stringify({
           name: recipe.name,
