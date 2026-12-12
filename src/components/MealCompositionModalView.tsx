@@ -247,12 +247,11 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
                   const shown = u === 'KG' || u === 'L' ? Math.round(amt * 1000) : amt;
                   return `уже в составе: ${shown} ${u === 'KG' ? 'г' : u === 'L' ? 'мл' : UNIT_LABELS[u] ?? ''}`;
                 })()}
-                unitLabel={UNIT_LABELS[products.find((p) => String(p.id) === addSelected)?.unit ?? 'PCS'] ?? 'шт'}
-                amount={addAmount == null ? '' : String(addAmount)}
+                unit={products.find((p) => String(p.id) === addSelected)?.unit ?? 'PCS'}
+                amount={addAmount}
                 onSelect={(id) => { setAddSelected(id); setMergeAsk(null); }}
                 onAmount={(v) => {
-                  const n = Number(String(v).replace(',', '.'));
-                  setAddAmount(Number.isFinite(n) && n > 0 ? n : null);
+                  setAddAmount(v > 0 ? v : null);
                   setMergeAsk(null);
                 }}
                 onAdd={() => { addProduct(false); setAddPanelOpen(false); }}

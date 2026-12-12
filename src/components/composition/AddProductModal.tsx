@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 
+import AmountInput from '../AmountInput';
 import Modal from '../Modal';
 import { Button } from '../Button';
 import PickProductList, { type PickOption } from './PickProductList';
@@ -12,12 +13,14 @@ export interface AddProductModalProps {
   options: PickOption[];
   /** Выбранный продукт. */
   value: string;
-  unitLabel: string;
-  amount: string;
+  /** Базовая единица продукта (KG/L/PCS/PACK) — AmountInput сам даёт г↔кг и UnitChip. */
+  unit: string;
+  /** Количество в базовых единицах. */
+  amount: number | null;
   /** Сколько этого продукта уже в составе — для подсказки «уже есть: X». */
   existingHint?: string | null;
   onSelect: (id: string) => void;
-  onAmount: (value: string) => void;
+  onAmount: (baseValue: number) => void;
   onAdd: () => void;
   onClose: () => void;
 }
@@ -27,7 +30,7 @@ export interface AddProductModalProps {
  * список выбора, подвал «Отмена / Добавить».
  */
 export default function AddProductModal({
-  mealLabel, options, value, unitLabel, amount, existingHint,
+  mealLabel, options, value, unit, amount, existingHint,
   onSelect, onAmount, onAdd, onClose,
 }: AddProductModalProps) {
   const [query, setQuery] = useState('');
@@ -67,13 +70,13 @@ export default function AddProductModal({
                 Количество
                 {existingHint ? <span className="m-sec-hint">{existingHint}</span> : null}
               </div>
-              <div className="ap-amount">
-                <span className="num">
-                  <input inputMode="decimal" value={amount} aria-label="Количество добавляемого продукта"
-                    onChange={(e) => onAmount(e.target.value)} />
-                  <button type="button" tabIndex={-1} aria-hidden>{unitLabel}</button>
-                </span>
-              </div>
+              <AmountInput
+                value={amount}
+                unit={unit}
+                onChange={onAmount}
+                ariaLabel="Количество добавляемого продукта"
+                testId="add-product-amount"
+              />
             </div>
           )}
         </div>
