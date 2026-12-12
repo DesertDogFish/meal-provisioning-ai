@@ -81,18 +81,22 @@ test('S-3 @smoke открытие сид-похода по карточке', as
   await expect(page).toHaveURL(/\/trips\/trip1(\?|$)/, { timeout: 15_000 });
 });
 
-test('S-4 @smoke навигация по этапам: ?stage= и CTA «Далее»', async ({ page }) => {
+test('S-4 @smoke навигация по этапам: ?stage= и таб-бар этапов', async ({ page }) => {
+  // Таб-бар этапов - мобильная навигация: на десктопе его нет (проверено прогоном 12.12).
+  await page.setViewportSize({ width: 390, height: 844 });
   await login(page, USER);
   await page.goto('/trips/trip1?stage=menu');
   // этап ① собран → CTA ведёт на ② и ③; дальше идут SPA-переходы кликом
   // (page.goto сбросил бы in-memory mock вместе с данными страницы — navigation N-5)
-  const cta = page.getByTestId('stage-next-cta');
-  await expect(cta).toHaveText(/К проверке ②/, { timeout: 15_000 });
-  await cta.click();
+  // CTA «Далее» удалён вместе с мёртвыми CTA (dcaf4598): навигация - таб-бар этапов,
+  // на десктопе он тоже виден (web-shell.css: @media min-width 1024px).
+  await expect(page.getByTestId('stage-bar-menu')).toHaveAttribute('aria-current', 'step', { timeout: 15_000 });
+  await page.getByTestId('stage-bar-shopping').click();
   await expect(page).toHaveURL(/stage=shopping/);
-  await expect(cta).toHaveText(/К списку в магазине ③/, { timeout: 10_000 });
-  await cta.click();
+  await page.getByTestId('stage-bar-store').click();
   await expect(page).toHaveURL(/stage=store/);
+  await page.getByTestId('stage-bar-checks').click();
+  await expect(page).toHaveURL(/stage=checks/);
 });
 
 test('S-5 @smoke опечатка в URL: вне сессии — логин, в сессии — 404 (BL-66)', async ({ page }) => {
