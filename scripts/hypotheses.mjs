@@ -39,14 +39,29 @@ const lastIter = Math.max(...[...retro.matchAll(/^## Итерация (\d+)/gm)]
 // Реестр: строки таблицы «| Hn | дата | гипотеза | предсказание | статус |».
 // ВАЖНО: строка может содержать лишние «|» внутри предсказания (дроби, перечни), поэтому
 // индекс «последняя минус два» неверен. Статус — последняя НЕПУСТАЯ ячейка строки.
+// k2042: статус читается из СВОЕЙ колонки (по шапке таблицы), а не «последняя ячейка»:
+// в новом формате последняя колонка - доказательство. Старый формат без шапки со
+// «статусом» читается как раньше (последняя непустая ячейка) - история совместима.
+let statusCol = -1;
+let headerCells = 0;
+for (const line of cycle.split(/\r?\n/)) {
+  if (!/^\|\s*#\s*\|/.test(line)) continue;
+  const cells = line.split('|').map((c) => c.trim());
+  const i = cells.findIndex((c, n) => n > 0 && /^статус/i.test(c));
+  if (i > 0) { statusCol = i; headerCells = cells.length; }
+  break;
+}
 const registry = [];
 for (const line of cycle.split(/\r?\n/)) {
   const m = line.match(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/);
   if (!m) continue;
-  const cells = line.split('|').map((c) => c.trim()).filter((c, i, arr) => i > 0 && i < arr.length - 1 || c !== '');
+  const cells = line.split('|').map((c) => c.trim());
   const nonEmpty = cells.filter(Boolean);
-  const status = (nonEmpty[nonEmpty.length - 1] || '').trim();
-  const text = (nonEmpty[2] || '').trim().slice(0, 70);
+  // Колонке верим, только если ячеек ровно столько же, сколько в шапке: строка
+  // со «|» внутри предсказания (старый формат) сдвигает колонки - тогда последняя непустая.
+  const byColumn = statusCol > 0 && cells.length === headerCells;
+  const status = (byColumn ? cells[statusCol] : nonEmpty[nonEmpty.length - 1] || '').trim();
+  const text = (byColumn ? cells[3] : nonEmpty[2] || '').trim().slice(0, 70);
   registry.push({ id: m[1], date: m[2], text, status });
 }
 

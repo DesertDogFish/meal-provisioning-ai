@@ -133,6 +133,12 @@ try {
 if (fs.existsSync(cyc)) {
   const t = fs.readFileSync(cyc, 'utf8');
   const registry = new Set([...t.matchAll(/^\|\s*(H\d+)\s*\|/gm)].map((m) => m[1]));
+  // k2042: итоговые H живут в архиве, но упоминаться в живом файле не перестают -
+  // без этого guard требовал вернуть их строки обратно после каждой чистки.
+  try {
+    const arch = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
+    for (const m of arch.matchAll(/^\|\s*(H\d+)\s*\|/gm)) registry.add(m[1]);
+  } catch { /* архива нет - только живой реестр */ }
   const mentioned = new Set([...t.matchAll(/H(\d+)/g)].map((m) => 'H' + m[1]));
   const outside = [...mentioned].filter((h) => !registry.has(h));
   if (outside.length) add('гипотезы', `упоминаются, но не в реестре: ${outside.join(', ')}`, `добавить строку в реестр ${cyc}`);

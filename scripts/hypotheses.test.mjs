@@ -15,14 +15,13 @@ const ROW = (id, status, hyp = 'гипотеза', pred = 'предсказан�
 const ITER = (n) => `## Итерация ${n} · k1\ntext\n\n`;
 const OBS = (id, n) => `- Наблюдение по ${id} (итерация ${n}): наблюдение\n`;
 
-function makeProject({ rows, retro, observations = [] }) {
+function makeProject({ rows, retro, observations = [], header = ['| # | дата | гипотеза | предсказание | статус |', '|---|---|---|---|---|'] }) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyp-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'hypotheses.mjs'), path.join(dir, 'scripts', 'hypotheses.mjs'));
   const cycle = [
-    '| # | дата | гипотеза | предсказание | статус |',
-    '|---|---|---|---|---|',
+    ...header,
     ...rows.map((r) => (typeof r === 'string' ? r : ROW(r.id, r.status, r.hyp, r.pred))),
     '',
     ...observations,
@@ -79,6 +78,20 @@ describe('hypotheses.mjs', () => {
     makeProject({ rows: [bad], retro: ITER(3) });
     const j = JSON.parse(run().out);
     expect(j.dead).toContain('H7');
+  });
+
+  it('новый формат: статус из колонки «статус», а не из последней (доказательство)', () => {
+    // k2042: после нормализации таблицы последняя колонка - доказательство. Если читать её
+    // как статус, открытая H станет «вердиктом», а закрытая - «мёртвой».
+    const header = ['| # | дата | гипотеза | предсказание | метрика | статус | доказательство |', '|---|---|---|---|---|---|---|'];
+    const rows = [
+      '| H1 | 12.12 | гипотеза | предсказание | t_code | проверяется | 10 мин без причины |',
+      '| H2 | 12.12 | гипотеза | предсказание | t_code | подтверждена | n=4 |',
+    ];
+    makeProject({ header, rows, retro: ITER(5), observations: [OBS('H1', 5)] });
+    const j = JSON.parse(run().out);
+    expect(j.open.map((o) => o.id)).toEqual(['H1']);
+    expect(j.moving).toContain('H1');
   });
 
   it('закрытая с вердиктом не попадает в открытые', () => {
