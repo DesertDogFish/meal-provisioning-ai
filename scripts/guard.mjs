@@ -438,21 +438,16 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
 if (fs.existsSync('scripts/hypotheses.mjs')) {
   try {
     const h = JSON.parse(execSync('node scripts/hypotheses.mjs --json', { encoding: 'utf8' }));
-    let frozen = false;
-    if (fs.existsSync('tasks/retro-log.md')) {
-      const retroText = fs.readFileSync('tasks/retro-log.md', 'utf8');
-      const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
-      frozen = /цикл заморожен/i.test(lastEntry);
-    }
+    // k2042: обход «цикл заморожен» убран - он отключал правило простым текстом в ретро.
     const dead = (h.dead || []).filter((x) => !freshH.has(x));
-    if (!frozen && dead.length) {
+    if (dead.length) {
       add('гипотезы', `мёртвые открытые гипотезы (нет наблюдений): ${dead.join(', ')}`, 'записать наблюдение или снять гипотезу в реестре; либо строка «цикл заморожен: <причина>» в последнем ретро');
     }
-    if (!frozen && h.stuck && h.stuck.length) {
+    if (h.stuck && h.stuck.length) {
       add('гипотезы', `буксуют без движения ${h.staleAfter}+ итераций: ${h.stuck.join(', ')}`, 'node scripts/hypotheses.mjs — покажет, что мешает; дать наблюдение или вердикт, либо «цикл заморожен: <причина>»');
     }
-    if ((frozen || ((h.dead || []).length === 0 && (h.stuck || []).length === 0)) && (h.moving || []).length) {
-      ok.push(`гипотезы: движется ${h.moving.length}, мёртвых ${(h.dead || []).length}, буксует ${(h.stuck || []).length}${frozen ? ' (цикл заморожен)' : ''}`);
+    if ((h.dead || []).length === 0 && (h.stuck || []).length === 0 && (h.moving || []).length) {
+      ok.push(`гипотезы: движется ${h.moving.length}, мёртвых 0, буксует 0`);
     }
   } catch {
     /* скрипт недоступен - не блокируем остальные проверки */
@@ -770,7 +765,11 @@ if (!problems.length) {
   printPassed();
   process.exit(0);
 }
-console.log(`Проблемы: ${problems.length} ${plural(problems.length, 'штука', 'штуки', 'штук')}.`);
+// k2042: сразу видно, какие правила горят и сколько раз, а не только общее число.
+const ruleCounts = [...problems.reduce((m, p) => m.set(p.rule, (m.get(p.rule) || 0) + 1), new Map())]
+  .map(([rule, n]) => `${rule} ${n}`)
+  .join(' · ');
+console.log(`Проблемы: ${problems.length} ${plural(problems.length, 'штука', 'штуки', 'штук')} [${ruleCounts}].`);
 console.log('');
 for (const p of problems) {
   // Текст правила — первым: человек читает условие, а не код.

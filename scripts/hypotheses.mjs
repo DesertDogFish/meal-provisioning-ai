@@ -106,7 +106,7 @@ for (const line of cycle.split(/\r?\n/)) {
   if (i > 0) { statusCol = i; headerCells = cells.length; }
   break;
 }
-const registry = [];
+const mdRegistry = [];
 for (const line of cycle.split(/\r?\n/)) {
   const m = line.match(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/);
   if (!m) continue;
@@ -117,8 +117,26 @@ for (const line of cycle.split(/\r?\n/)) {
   const byColumn = statusCol > 0 && cells.length === headerCells;
   const status = (byColumn ? cells[statusCol] : nonEmpty[nonEmpty.length - 1] || '').trim();
   const text = (byColumn ? cells[3] : nonEmpty[2] || '').trim().slice(0, 70);
-  registry.push({ id: m[1], date: m[2], text, status });
+  mdRegistry.push({ id: m[1], date: m[2], text, status });
 }
+
+// k2042: машинный реестр. Markdown остаётся источником для человека и правок,
+// JSON - быстрый машинный снимок: предпочитаем его, только если он не старше MD.
+const REGISTRY_JSON = 'tasks/improvement-cycle.json';
+if (has('sync')) {
+  fs.writeFileSync(REGISTRY_JSON, JSON.stringify({ generatedAt: new Date().toISOString(), source: CYCLE, hypotheses: mdRegistry }, null, 2) + '\n');
+  console.log(`реестр синхронизирован: ${REGISTRY_JSON} · H ${mdRegistry.length}`);
+  process.exit(0);
+}
+let registry = mdRegistry;
+let registrySource = 'markdown';
+try {
+  const j = JSON.parse(fs.readFileSync(REGISTRY_JSON, 'utf8'));
+  if (fs.statSync(REGISTRY_JSON).mtimeMs >= fs.statSync(CYCLE).mtimeMs && Array.isArray(j.hypotheses)) {
+    registry = j.hypotheses;
+    registrySource = 'json';
+  }
+} catch { /* машинного реестра нет - читаем Markdown */ }
 
 // Наблюдения: «Наблюдение по Hn (итерация N)».
 const obs = new Map();
@@ -168,7 +186,7 @@ const fresh = rows.filter((r) => r.state === 'новая');
 const noData = rows.filter((r) => r.state === 'нет данных');
 
 if (has('json')) {
-  process.stdout.write(JSON.stringify({ lastIter, staleAfter: STALE, open, dead: dead.map((d) => d.id), fresh: fresh.map((f) => f.id), stuck: stuck.map((s) => s.id), moving: moving.map((m) => m.id), noData: noData.map((x) => x.id) }) + '\n');
+  process.stdout.write(JSON.stringify({ lastIter, registrySource, staleAfter: STALE, open, dead: dead.map((d) => d.id), fresh: fresh.map((f) => f.id), stuck: stuck.map((s) => s.id), moving: moving.map((m) => m.id), noData: noData.map((x) => x.id) }) + '\n');
   process.exit(0);
 }
 

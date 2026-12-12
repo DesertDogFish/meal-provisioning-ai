@@ -167,6 +167,27 @@ describe('guard.mjs: доска и WIP', () => {
     expect(r.out).not.toMatch(/ротация нарушена/);
   });
 
+  it('строка «цикл заморожен» больше не отключает правило мёртвых H', () => {
+    const cycle = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n| H1 | 01.01 | старая | p | проверяется |\n';
+    makeProject({
+      cards: [CARD('k1', 'c1')],
+      taskFiles: { 't.md': 'Status: READY\n' },
+      cycle,
+      retro: '## Итерация 1 · k1\nцикл заморожен: ждём владельца\n',
+    });
+    const r = guard();
+    expect(r.out).toMatch(/мёртвые открытые гипотезы/);
+  });
+
+  it('в шапке проблем видно, какие правила горят', () => {
+    makeProject({
+      cards: [CARD('k1', 'c1'), CARD('k2', 'c2'), CARD('k3', 'c2'), CARD('k4', 'c2')],
+      taskFiles: { 't.md': 'Status: READY\n', 'k2.md': 'Status: IN_PROGRESS\n', 'k3.md': 'Status: IN_PROGRESS\n', 'k4.md': 'Status: IN_PROGRESS\n' },
+    });
+    const r = guard();
+    expect(r.out).toMatch(/Проблемы: \d+ штук[а-я]* \[[^\]]*WIP/);
+  });
+
   it('--strict даёт exit 1 при косяках и 0 без них', () => {
     // Чистое состояние: карточка в Todo → правило простоя требует обоснования в последнем ретро.
     // Формат обоснования (решение владельца): «простой обоснован до <ISO-время>` — с TTL, чтобы

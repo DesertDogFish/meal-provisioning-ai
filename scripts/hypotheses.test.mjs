@@ -155,6 +155,28 @@ describe('hypotheses.mjs', () => {
     expect(r.out).toMatch(/--evidence/);
   });
 
+  it('--sync пишет машинный реестр из Markdown', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5) });
+    const r = run(['--sync']);
+    expect(r.code).toBe(0);
+    const j = JSON.parse(fs.readFileSync(path.join(dir, 'tasks', 'improvement-cycle.json'), 'utf8'));
+    expect(j.hypotheses.map((x) => x.id)).toEqual(['H1']);
+  });
+
+  it('свежий JSON-реестр - источник, устаревший игнорируется', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5) });
+    const jsonPath = path.join(dir, 'tasks', 'improvement-cycle.json');
+    fs.writeFileSync(jsonPath, JSON.stringify({ hypotheses: [{ id: 'H9', date: '12.12', text: 'из json', status: 'проверяется' }] }), 'utf8');
+    fs.utimesSync(jsonPath, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
+    const fresh = JSON.parse(run().out);
+    expect(fresh.registrySource).toBe('json');
+    expect(fresh.open.map((o) => o.id)).toContain('H9');
+    fs.utimesSync(jsonPath, new Date(Date.now() - 5000), new Date(Date.now() - 5000));
+    const stale = JSON.parse(run().out);
+    expect(stale.registrySource).toBe('markdown');
+    expect(stale.open.map((o) => o.id)).toContain('H1');
+  });
+
   it('закрытая с вердиктом не попадает в открытые', () => {
     makeProject({ rows: [{ id: 'H1', status: 'подтверждена: n=4' }], retro: ITER(5) });
     const j = JSON.parse(run().out);
