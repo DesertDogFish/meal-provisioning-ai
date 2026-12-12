@@ -1,6 +1,6 @@
 # Задача: структурный перенос экранов по макетам design-lab
 
-Status: IN_PROGRESS
+Status: REVIEW
 Created: 2026-12-08
 Closed:
 

@@ -1,6 +1,7 @@
 # Задача: фронт-перф остаток (виртуализация, пагинация рецептов)
 
-Status: IN_PROGRESS
+Status: DONE
+Closed: 2026-12-12
 Created: 2026-12-08
 Closed:
 Источник: `tasks/done/2026-12/audit-2026-12-performance.md` (пункты 5, 13), `tasks/audit-round-2.md`.
