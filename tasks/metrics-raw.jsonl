@@ -461,3 +461,10 @@
 {"kind":"finish","ts":"2026-12-12T01:33:00.510Z","card":"k1736","role":"reviewer","agent":"reviewer-1","start_lag_min":5.1,"work_min":14,"total_min":19.1,"stage_min":{"study":15,"interactive":7,"gates":5,"report":5},"model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-1.md","estimate_min":30,"complexity":3,"delta_min":-10.9,"outcome":"k1736: аудит витрины, 13 расхождений, P0 шапка и list-режим; гейт паритета не запустился - Docker"}
 {"kind":"start","ts":"2026-12-12T01:33:00.959Z","card":"k1736","role":"coder","agent":"coder-a","model":"cheapest-pin/deepseek/deepseek-v4.1-flash-1017","brief":"tmp/brief-coder-a.md","brief_lines":61,"brief_bytes":8577,"estimate_min":null,"note":""}
 {"kind":"estimate","ts":"2026-12-12T01:33:01.154Z","agent":"coder-a","min":25,"complexity":3,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:53:13.740Z","agent":"coder-b","name":"gates","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:53:17.869Z","agent":"coder-b","name":"study","sec":150,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:53:18.085Z","agent":"coder-b","name":"data","sec":120,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:53:18.294Z","agent":"coder-b","name":"implement","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:53:18.535Z","agent":"coder-b","name":"tests","sec":360,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:53:18.757Z","agent":"coder-b","name":"gates","sec":300,"note":""}
+{"kind":"stage","ts":"2026-12-12T01:53:18.983Z","agent":"coder-b","name":"report","sec":120,"note":""}

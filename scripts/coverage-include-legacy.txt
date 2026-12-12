@@ -143,8 +143,6 @@ src/utils/checkUnits.test.ts
 src/utils/checklist.test.ts
 src/utils/dateInput.test.ts
 src/utils/dropdownPos.test.ts
-src/utils/errorHandler.ts
-src/utils/errors.ts
 src/utils/format.test.ts
 src/utils/formatRub.ts
 src/utils/getTripCover.test.ts
@@ -165,7 +163,6 @@ src/utils/tripStaging.mockMode.test.ts
 src/utils/tripStaging.server.test.ts
 src/utils/tripStaging.test.ts
 src/utils/tripStaging.ts
-src/utils/validation.ts
 src/utils/validationMessages.test.ts
 src/components/recipeEditorHelpers.ts
 src/components/ProductFormModal.test.tsx
