@@ -86,6 +86,79 @@
 }
 .rm-search-clear:hover { background: var(--bg-2); color: var(--text-1); }
 
+/* ---------- k1736 (S3): веб-тулбар макета recipes-web.html:37-44 ----------
+   Геометрия снята с макета (web-app.css: .toolbar — flex, gap 10, margin 16px 0;
+   .dd-btn — высота 44, padding 0 14, r10, bg-1, рамка --line; .search — 44, r12,
+   padding 0 12/+38 слева под лупу; .btn-sm «Сбросить» — min-height 44 в самом
+   макете через inline style). Строка одна, как в макете; кнопка «Сбросить» —
+   ghost 89×44, дропдаун «Категория: все» — 150×44, поиск забирает остаток.
+   Внизу — правила для узких экранов: под мобильную шапку строка не лезет,
+   поэтому контролы переносятся, а не сжимаются до нечитаемого. */
+.rm-toolbar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 16px 0 20px; min-width: 0;
+}
+.rm-toolbar .dd { position: relative; display: inline-block; flex: 0 0 auto; }
+.rm-toolbar .dd-btn {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 44px; min-height: 44px; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1);
+  color: var(--text-1); font: 400 14px/1 var(--font-body); cursor: pointer;
+}
+.rm-toolbar .dd-btn:hover { border-color: var(--line-strong); }
+.rm-toolbar .dd-btn:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+.rm-toolbar .dd-menu {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; min-width: 100%;
+  padding: 6px; border: 1px solid var(--line-strong); border-radius: 12px;
+  background: var(--bg-1); box-shadow: var(--shadow-1); max-height: 300px; overflow: auto;
+}
+.rm-toolbar .dd-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 44px; padding: 9px 10px;
+  border: 0; border-radius: 8px; background: transparent;
+  color: var(--text-1); font: 400 13.5px/1.2 var(--font-body); text-align: left; cursor: pointer;
+}
+.rm-toolbar .dd-item:hover { background: var(--bg-2); }
+.rm-toolbar .dd-item[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent); }
+.rm-toolbar .dd-count { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+/* «Сбросить» — ghost-кнопка макета 89×44; .btn-sm приложения 32 px, поднимаем. */
+.rm-toolbar .rm-reset {
+  flex: 0 0 auto; min-height: 44px; height: 44px; padding: 0 12px;
+  /* .btn-ghost макета (web-app.css:28): рамка --line-strong, текст --text-1. */
+  border: 1px solid var(--line-strong); border-radius: 10px; background: transparent;
+  color: var(--text-1); font: 600 13px/1 var(--font-body); cursor: pointer;
+}
+.rm-toolbar .rm-reset:hover { background: var(--bg-2); color: var(--text-1); }
+.rm-toolbar .rm-reset:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+/* Поле поиска в строке тулбара: рамку держит обёртка .search-wrap (как .search макета). */
+/* .search-wrap макета НЕ тянется (web-app.css:36 — только position/display/flex-align,
+   без flex:1): поле 213×44 — это его естественная ширина под плейсхолдер, а не
+   «остаток строки». Поэтому flex-grow здесь не задаём. */
+.rm-toolbar .search-wrap { position: relative; display: flex; align-items: center; flex: 0 0 auto; min-width: 0; }
+.rm-toolbar .search-wrap > svg { position: absolute; left: 12px; color: var(--text-3); pointer-events: none; }
+.rm-toolbar .search-wrap .search,
+.rm-toolbar .search-wrap input:not([type="checkbox"]):not([type="radio"]) {
+  width: 213px; height: 44px; min-height: 44px; margin: 0; padding: 0 12px 0 38px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2);
+  color: var(--text-1); font: 400 14px/1.2 var(--font-body); outline: none;
+}
+.rm-toolbar .search-wrap .search:focus { border-color: var(--line-strong); background: var(--bg-1); }
+.rm-toolbar .search-wrap .search::placeholder { color: var(--text-3); }
+.rm-toolbar .search-clear {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  width: 28px; height: 28px; display: grid; place-items: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text-3); cursor: pointer;
+}
+.rm-toolbar .search-clear:hover { background: var(--bg-3); color: var(--text-1); }
+/* На узком экране строка макета не влезает в один ряд: поле уходит на всю ширину. */
+@media (max-width: 767px) {
+  .rm-toolbar { gap: 8px; margin: 12px 0 16px; }
+  .rm-toolbar .search-wrap { flex: 1 1 100%; }
+  .rm-toolbar .search-wrap .search,
+  .rm-toolbar .search-wrap input:not([type="checkbox"]):not([type="radio"]) { width: 100%; }
+}
+
+
 /* ---------- Плитки категорий ---------- */
 .rm-tiles { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .rm-cat {

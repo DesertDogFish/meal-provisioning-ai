@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Search, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, Search, X } from 'lucide-react';
 
 import type { RecipeCategory } from '../../types';
 import { categoriesWord, dishesWord } from '../../utils/text';
@@ -8,7 +8,7 @@ import { showCategorySegment, type MarketView } from '../../utils/recipesMarketV
 
 import DishGrid from './DishGrid';
 import type { DishCardModel } from './DishCard';
-import { RecipeCategoryArt, categoryArt } from './RecipeCategoryArt';
+import { RecipeCategoryArt, categoryArt, categorySlug } from './RecipeCategoryArt';
 import RecipeCategorySegment from './RecipeCategorySegment';
 import RecipeCategoryTile from './RecipeCategoryTile';
 
@@ -22,7 +22,8 @@ import RecipeCategoryTile from './RecipeCategoryTile';
  */
 export default function RecipeCategoriesScreen({
   categories, query, onQuery, matches, totalDishes, loading, error, onRetry, onHome,
-  isSelected, onToggle, selecting, headSub, view = 'tiles', onCreate,
+  isSelected, onToggle, selecting, headSub, view = 'tiles', onCreate, toolbar = false, onCategory, onReset,
+  activeSlug = null,
 }: {
   categories: RecipeCategory[];
   query: string;
@@ -53,6 +54,18 @@ export default function RecipeCategoriesScreen({
   view?: 'tiles' | 'list';
   /** Пустой каталог: кнопка «Создать блюдо» (макет: «…создайте блюдо кнопкой…»). */
   onCreate?: () => void;
+  /**
+   * k1736 (S3): веб-тулбар макета recipes-web.html:37-44 — «Категория: все ⌄»,
+   * «Сбросить» и поиск с плейсхолдером «Найти блюдо по названию…» в ОДНОЙ строке.
+   * Не задан (тесты, мобильный вид) — экран рисует прежний одиночный .rm-search.
+   */
+  toolbar?: boolean;
+  /** Выбор категории из дропдауна: уходит в адрес (?category=slug), slug=null — «все». */
+  onCategory?: (slug: string | null) => void;
+  /** «Сбросить» макета: чистит и поиск, и категорию. */
+  onReset?: () => void;
+  /** Текущая категория (слаг из адреса) — подпись «Категория: <имя>» и галочка в списке. */
+  activeSlug?: string | null;
 }) {
   const dishes = totalDishes ?? categories.reduce((sum, c) => sum + (c.dishCount ?? 0), 0);
   const summary = `${categories.length} ${categoriesWord(categories.length)} · ${dishes} ${dishesWord(dishes)}`;
@@ -70,6 +83,19 @@ export default function RecipeCategoriesScreen({
     && showCategorySegment(view, false)
     && !loading && !error && categories.length > 0;
 
+  /** k1736 (S3): открыт ли дропдаун «Категория» веб-тулбара макета. */
+  const [ddOpen, setDdOpen] = useState(false);
+  const ddRef = useRef<HTMLDivElement>(null);
+  /** Закрытие по щелчку мимо — как closeDD() в макете recipes-web.html. */
+  useEffect(() => {
+    if (!ddOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (ddRef.current && !ddRef.current.contains(e.target as Node)) setDdOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [ddOpen]);
+
   /**
    * Подпись отдаётся наверх (в шапку страницы) только ПОСЛЕ монтирования: пока
    * колбэка нет, строка живёт в экране. Иначе первый же рендер с headSub уносил
@@ -85,6 +111,12 @@ export default function RecipeCategoriesScreen({
   }, [headSub, subText]);
   const hasHeadSub = lifted && headSub != null;
 
+  /** k1736 (S3): «Категория: все / <имя>» — как подпись .dd-btn макета (:39). */
+  const activeCategory = activeSlug
+    ? categories.find((c) => categorySlug(c) === activeSlug) ?? null
+    : null;
+  const activeLabel = activeCategory ? activeCategory.name.toLowerCase() : 'все';
+
   return (
     <section className="rm-screen" data-testid="recipe-categories" data-state={loading ? 'loading' : 'ready'}>
       {!hasHeadSub && (
@@ -93,21 +125,83 @@ export default function RecipeCategoriesScreen({
         </p>
       )}
 
-      <div className="rm-search">
-        <Search size={18} aria-hidden />
-        <input
-          className="rm-search-input"
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          placeholder="Найти блюдо…"
-          aria-label="Найти блюдо"
-          type="search"
-        />
-        {searching && (
-          <button type="button" className="rm-search-clear" onClick={() => onQuery('')} aria-label="Очистить поиск">
-            <X size={16} aria-hidden />
+      {/* k1736 (S3): веб-тулбар макета recipes-web.html:37-44 — «Категория: все ⌄»,
+          «Сбросить» и поиск в ОДНОЙ строке (.toolbar). Порядок и подписи — как в макете.
+          Без `toolbar` (мобильный вид, изолированный рендер тестов) остаётся прежний
+          одиночный .rm-search: строку .toolbar макета рисует только веб. */}
+      <div className={toolbar ? 'rm-toolbar' : 'rm-search'}>
+        {toolbar && (
+          <div className="dd" ref={ddRef}>
+            <button
+              type="button"
+              className="dd-btn"
+              aria-expanded={ddOpen}
+              aria-haspopup="listbox"
+              data-testid="recipes-category-dd"
+              onClick={() => setDdOpen((v) => !v)}
+            >
+              <span data-testid="recipes-category-label">Категория: {activeLabel}</span>
+              <ChevronDown size={12} aria-hidden />
+            </button>
+            {ddOpen && (
+              <div className="dd-menu" role="listbox" aria-label="Категория">
+                <button
+                  type="button"
+                  className="dd-item"
+                  role="option"
+                  aria-selected={activeSlug == null}
+                  data-testid="recipes-category-all"
+                  onClick={() => { setDdOpen(false); onCategory?.(null); }}
+                >
+                  <span>все</span>
+                  <span className="dd-count">{dishes}</span>
+                </button>
+                {categories.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="dd-item"
+                    role="option"
+                    aria-selected={activeSlug === categorySlug(c)}
+                    data-testid={'recipes-category-' + c.id}
+                    onClick={() => { setDdOpen(false); onCategory?.(categorySlug(c)); }}
+                  >
+                    <span>{c.name.toLowerCase()}</span>
+                    <span className="dd-count">{c.dishCount ?? 0}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {toolbar && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm rm-reset"
+            data-testid="recipes-reset"
+            onClick={() => { onQuery(''); onReset?.(); }}
+          >
+            Сбросить
           </button>
         )}
+        <div className={toolbar ? 'search-wrap' : 'rm-search'}>
+          <Search size={toolbar ? 16 : 18} aria-hidden />
+          <input
+            className={toolbar ? 'search' : 'rm-search-input'}
+            value={query}
+            onChange={(e) => onQuery(e.target.value)}
+            placeholder={toolbar ? 'Найти блюдо по названию…' : 'Найти блюдо…'}
+            /* aria-label стабилен: это a11y-контракт (тесты и скринридер), не
+               визуальный паритет — в макете подписи нет вовсе. */
+            aria-label="Найти блюдо"
+            data-testid="dish-search"
+          />
+          {searching && (
+            <button type="button" className="search-clear" onClick={() => onQuery('')} aria-label="Очистить поиск">
+              <X size={16} aria-hidden />
+            </button>
+          )}
+        </div>
       </div>
 
       {segment && (

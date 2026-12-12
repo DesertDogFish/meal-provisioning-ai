@@ -186,6 +186,7 @@ export default function RecipesPage() {
         onRetry={loadRecipes}
         headSub={setMarketSub}
         headerView
+        mobile={isMobile}
         onCreate={vm.openCreate}
       />
       {vm.selected && (

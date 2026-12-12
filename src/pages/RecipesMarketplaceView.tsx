@@ -50,7 +50,7 @@ import '../styles/recipes-market.css';
  * здесь — только вид, выбор и отправка.
  */
 export default function RecipesMarketplaceView({
-  recipes, categories, loading, error, onRetry, headSub, headerView = false, onCreate,
+  recipes, categories, loading, error, onRetry, headSub, headerView = false, onCreate, mobile = false,
 }: {
   recipes: PageRecipe[];
   categories: RecipeCategory[];
@@ -72,6 +72,8 @@ export default function RecipesMarketplaceView({
   headerView?: boolean;
   /** «Создать блюдо» из пустого каталога — открывает редактор (владеет страница). */
   onCreate?: () => void;
+  /** k1736 (S3): мобильная раскладка — веб-тулбар макета (.toolbar) не рисуем. */
+  mobile?: boolean;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { showSuccess, showInfo } = useToast();
@@ -419,6 +421,13 @@ export default function RecipesMarketplaceView({
         headSub={headSub}
         view={view === 'list' ? 'list' : 'tiles'}
         onCreate={onCreate}
+        /* k1736 (S3): веб-тулбар макета recipes-web.html — «Категория: все ⌄»,
+           «Сбросить», поиск. Только на вебе и не в «списке» (list-режим не трогаем:
+           у него свой сегмент категорий и своя строка «Все блюда · N»). */
+        toolbar={!mobile}
+        activeSlug={slugParam}
+        onCategory={(slug) => patchParams({ category: slug })}
+        onReset={() => patchParams({ q: null, category: null })}
         {...selectionProps}
       />
       {basket}
