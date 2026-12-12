@@ -162,3 +162,8 @@ src/components/DatePicker.css, tasks/design-parity-v2.md.
 - `recipes` — исправлен `row`: pad 12/16 → 12/20 (`.rm-dish-row`, recipes-only). Ширина `head`/`toolbar`
   1100↔900 остаётся: `.rm-page`/`--rm-w` общий с экраном `market` (там 0 расхождений, макет 900) —
   нужен scoped-проп для «Блюд», отдельный срез.
+- Попытка scoped-пропа (12.12.2026): `--rm-w: 1100px` через класс `rm-list-page` на `RecipesPage` при ≥1024px.
+  Результат: `recipes` расхождений 2→1 (остался `head` h 65→63), но `market` сломался — **5 расхождений**
+  (`page`/`head`/`search`/`tiles` 900→1100, `tile` 292→359): витрина рендерится тем же `RecipesPage`/
+  `RecipesMarketplaceView`, класс режимы не различает. **Остановился и откатил** (market снова 0).
+  Нужен проп в `RecipesMarketplaceView` (режим «список» vs «витрина») или разделение страниц.
