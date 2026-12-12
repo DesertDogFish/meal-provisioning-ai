@@ -32,3 +32,56 @@ export function checkMealTypes(mock = [], app = []) {
   const canonical = (list) => list.length === expected.length && list.every((x, i) => x === expected[i]);
   return { ok: canonical(mock) && canonical(app), expected, mock, app };
 }
+
+/* --------------------------------------------------------- вид, маршрут, цель */
+
+export const WEB_WIDTH = 1440;
+export const MOBILE_WIDTH = 390;
+
+/** Ширина по виду: явная --width важнее, иначе mobile 390 / web 1440. */
+export function resolveWidth(view = 'web', width) {
+  const n = Number(width);
+  if (Number.isFinite(n) && n > 0) return n;
+  return view === 'mobile' ? MOBILE_WIDTH : WEB_WIDTH;
+}
+
+/** Нужен ли поход для маршрута: в шаблоне есть :id. */
+export function routeNeedsTrip(route = '') {
+  return /:id\b/.test(String(route));
+}
+
+/** Маршрут приложения с подставленным id похода: :id -> 37; без id шаблон не трогаем. */
+export function fillTripId(route = '', tripId) {
+  if (tripId == null || tripId === '') return route;
+  return String(route).replace(/:id\b/g, String(tripId));
+}
+
+/**
+ * Файл макета из --mock: имя без слэшей ищется в design-lab, путь со слэшами -
+ * от корня проекта, абсолютный остаётся как есть.
+ */
+export function resolveMockFile(mock = '', designDir = 'provisions/design-lab') {
+  const raw = String(mock || '').trim();
+  if (!raw) return '';
+  const slashed = raw.replace(/\\/g, '/');
+  if (/^([A-Za-z]:\/|\/)/.test(slashed)) return slashed;
+  if (slashed.includes('/')) return slashed;
+  return designDir.replace(/\/+$/, '') + '/' + slashed;
+}
+
+/**
+ * Экран из --screen или разовый из --mock + --path.
+ * Возвращает { screenName, mock, appPath, cfg } либо { error }.
+ */
+export function resolveScreen({ screen = '', mock = '', appPath = '', screens = {} } = {}) {
+  if (screen && !screens[screen]) {
+    return { error: 'Неизвестный экран: ' + screen + '. Доступны: ' + Object.keys(screens).join(', ') };
+  }
+  const base = screens[screen] || {};
+  const mockFile = mock || base.mock;
+  const route = appPath || base.appPath;
+  if (!mockFile || !route) return { error: 'Нужны --mock и --path (или известный --screen).' };
+  const cfg = { gate: { heads: true, tabs: true, buttons: true }, ...base, mock: mockFile, appPath: route };
+  return { screenName: screen || 'custom', mock: mockFile, appPath: route, cfg };
+}
+

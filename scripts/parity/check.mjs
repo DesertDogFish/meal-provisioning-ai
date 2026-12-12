@@ -3,19 +3,24 @@
  * Машинная сверка структуры макета и приложения (k-parity).
  *
  * Запуск:
- *   node scripts/parity/check.mjs --screen trip --view web [--width 1440]
+ *   node scripts/parity/check.mjs --screen trip --view web
  *   node scripts/parity/check.mjs --screen add-meal --view web
+ *   node scripts/parity/check.mjs --mock m-trips.html --path /trips --view mobile
+ *   node scripts/parity/check.mjs --mock products-web.html --path /products
  *
  * Сравнивает НАБОРЫ заголовков, табов и кнопок (DOM-порядок) макета
  * provisions/design-lab/<mock>.html и приложения на localhost:5173.
  * Плюс печатает размеры/отступы ключевых элементов обеих сторон.
+ * --mock/--path задают экран без записи в SCREENS; --view mobile = ширина 390.
  * exit 1 — если разошлись гейтуемые наборы экрана; 0 — совпали.
  */
 import { chromium } from '@playwright/test';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 
-import { checkMealTypes, fieldKey, setDiff } from './lib/check-core.mjs';
+import {
+  checkMealTypes, fieldKey, fillTripId, resolveMockFile, resolveScreen, resolveWidth, routeNeedsTrip, setDiff,
+} from './lib/check-core.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -24,11 +29,11 @@ const opt = (name, def) => {
 };
 const SCREENS = {
   trip: {
-    mock: 'trip-web.html', appPath: '/trips', mockScope: null, appScope: null, width: 1440,
+    mock: 'trip-web.html', appPath: '/trips/:id?stage=menu', mockScope: null, appScope: null,
     gate: { heads: true, tabs: true, buttons: true },
   },
   'add-meal': {
-    mock: 'trip-web.html', appPath: '/trips', width: 1440, openMeal: true,
+    mock: 'trip-web.html', appPath: '/trips/:id?stage=menu', openMeal: true,
     // Сверяем модалку, а не страницу под ней: макет #ov-meal .modal, приложение .add-meal-modal.
     mockScope: '#ov-meal .modal', appScope: '.add-meal-modal',
     // Макет наполняет модалку своим openAddMeal(): от одного is-open типы и список блюд пусты.
@@ -39,14 +44,23 @@ const SCREENS = {
     gate: { heads: true, tabs: true, types: true, fields: true, actions: true },
   },
 };
-const screenName = opt('screen', 'trip');
-const cfg = SCREENS[screenName];
-if (!cfg) {
-  console.error('Неизвестный экран: ' + screenName + '. Доступны: ' + Object.keys(SCREENS).join(', '));
+const screenArg = opt('screen', '');
+const mockArg = opt('mock', '');
+const pathArg = opt('path', '');
+// Без --screen, но с --mock/--path — разовый экран; совсем без аргументов — trip.
+const target = resolveScreen({
+  screen: screenArg || (!mockArg && !pathArg ? 'trip' : ''),
+  mock: mockArg,
+  appPath: pathArg,
+  screens: SCREENS,
+});
+if (target.error) {
+  console.error(target.error);
   process.exit(2);
 }
+const { screenName, cfg } = target;
 const view = opt('view', 'web');
-const width = Number(opt('width', cfg.width));
+const width = resolveWidth(view, opt('width', ''));
 const APP = 'http://localhost:5173';
 
 const signature = async (page, scope, opts = {}) => page.evaluate(({ sel, noise }) => {
@@ -140,7 +154,7 @@ const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ viewport: { width, height: 900 } });
   const page = await context.newPage();
-  const mockUrl = pathToFileURL(path.resolve('provisions/design-lab', cfg.mock)).href;
+  const mockUrl = pathToFileURL(path.resolve(resolveMockFile(cfg.mock))).href;
   await page.goto(mockUrl, { waitUntil: 'domcontentloaded' });
   if (cfg.mockOpen) {
     // Макет наполняет модалку своим openAddMeal(): просто is-open оставляет типы и список пустыми.
@@ -155,32 +169,35 @@ try {
   }
   const mock = await signature(page, cfg.mockScope, { noise: cfg.noise });
 
-  // Приложение: логин ревьюером, затем поход и (для add-meal) модалка.
+  // Приложение: логин ревьюером, затем маршрут (--path / appPath); :id заменяется id похода.
   await page.goto(APP + '/login', { waitUntil: 'domcontentloaded' });
   await page.fill('#login-email', process.env.REVIEW_EMAIL || 'review@provision.app');
   await page.fill('#login-password', process.env.REVIEW_PASSWORD || 'review12345');
   await page.getByRole('button', { name: 'Войти' }).click();
   await page.waitForURL(/\/trips/, { timeout: 15_000 }).catch(() => {});
-  // Поход берём через API: у ревьюера список может быть пуст, а сверяем детальную.
-  // Токен читаем из IndexedDB страницы, а HTTP делаем из Node (context.request):
-  // прямой fetch из страницы :5173 на :8080 падал «Failed to fetch» (CORS/origin).
-  const API = (process.env.API_BASE || 'http://localhost:8080/api/v1').replace(/\/$/, '');
-  const token = await page.evaluate(() => new Promise((res) => {
-    const r = indexedDB.open('ProvisionDB');
-    r.onsuccess = () => {
-      const g = r.result.transaction('auth', 'readonly').objectStore('auth').get('tokens');
-      g.onsuccess = () => res(g.result ? g.result.accessToken : null);
-    };
-    r.onerror = () => res(null);
-  }));
-  const tripsRes = token ? await context.request.get(API + '/trips', { headers: { Authorization: 'Bearer ' + token } }) : null;
-  const trips = tripsRes && tripsRes.ok() ? await tripsRes.json() : [];
-  const tripId = Array.isArray(trips) && trips.length ? String(trips[0].id) : null;
-  if (!tripId) {
-    console.error('Нет ни одного похода у ревьюера — создайте поход (POST /api/v1/trips) и повторите.');
-    process.exit(2);
+  let tripId = null;
+  if (routeNeedsTrip(cfg.appPath)) {
+    // Поход берём через API: у ревьюера список может быть пуст, а сверяем детальную.
+    // Токен читаем из IndexedDB страницы, а HTTP делаем из Node (context.request):
+    // прямой fetch из страницы :5173 на :8080 падал «Failed to fetch» (CORS/origin).
+    const API = (process.env.API_BASE || 'http://localhost:8080/api/v1').replace(/\/$/, '');
+    const token = await page.evaluate(() => new Promise((res) => {
+      const r = indexedDB.open('ProvisionDB');
+      r.onsuccess = () => {
+        const g = r.result.transaction('auth', 'readonly').objectStore('auth').get('tokens');
+        g.onsuccess = () => res(g.result ? g.result.accessToken : null);
+      };
+      r.onerror = () => res(null);
+    }));
+    const tripsRes = token ? await context.request.get(API + '/trips', { headers: { Authorization: 'Bearer ' + token } }) : null;
+    const trips = tripsRes && tripsRes.ok() ? await tripsRes.json() : [];
+    tripId = Array.isArray(trips) && trips.length ? String(trips[0].id) : null;
+    if (!tripId) {
+      console.error('Нет ни одного похода у ревьюера — создайте поход (POST /api/v1/trips) и повторите.');
+      process.exit(2);
+    }
   }
-  await page.goto(APP + '/trips/' + tripId + '?stage=menu', { waitUntil: 'domcontentloaded' });
+  await page.goto(APP + fillTripId(cfg.appPath, tripId), { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(2000);
   if (cfg.openMeal) {
     const add = page.getByRole('button', { name: /Добавить блюдо/ }).first();
@@ -188,6 +205,10 @@ try {
     await page.waitForTimeout(1200);
   }
   const appSig = await signature(page, cfg.appScope, { noise: cfg.noise });
+  if (mock.missingScope || appSig.missingScope) {
+    console.error('Не найден скоуп: ' + (mock.missingScope || appSig.missingScope));
+    process.exit(2);
+  }
   // Гейт по экрану: trip — заголовки/табы/кнопки; add-meal — модалка (типы приёма отдельно,
   // действия шапки/подвала отдельно, список блюд и меню категорий исключены как данные).
   const bad = report(screenName, mock, appSig, cfg.gate);
