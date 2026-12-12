@@ -644,3 +644,4 @@
 {"kind":"start","ts":"2026-12-12T09:10:36.918Z","card":"k1695","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":61,"brief_bytes":9202,"estimate_min":null,"note":""}
 {"kind":"stage","ts":"2026-12-12T09:13:38.760Z","agent":"coder-b2","name":"implement","sec":600,"note":"k1695 срез готов, собираю итог"}
 {"kind":"finish","ts":"2026-12-12T09:15:09.740Z","card":"k1695","role":"coder","agent":"coder-b2","start_lag_min":3,"work_min":1.5,"total_min":4.5,"stage_min":{"implement":10},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","estimate_min":30,"complexity":3,"delta_min":-25.5,"outcome":"k1695: импорт по URL принят, набор 2158"}
+{"kind":"start","ts":"2026-12-12T09:30:21.504Z","card":"k1699","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":62,"brief_bytes":9002,"estimate_min":null,"note":""}

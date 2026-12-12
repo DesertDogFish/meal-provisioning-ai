@@ -97,6 +97,9 @@ export default defineConfig({
         'src/utils/checkUnits.ts',
         'src/components/FreeAmountInput.tsx',
         'src/components/ConfirmDialog.tsx',
+      'src/components/ScreenStateViews.tsx',
+      'src/components/ScreenState.ts',
+      'src/components/compositionRowModel.ts',
         // Fix-7 (список 26.10, итерация 7): портал-позиция дропдаунов, кнопка «наверх»
         'src/utils/dropdownPos.ts',
         'src/components/ScrollTopButton.tsx',
