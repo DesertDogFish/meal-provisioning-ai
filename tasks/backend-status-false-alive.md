@@ -1,6 +1,6 @@
 # Задача: backend.mjs status врёт о живости стенда
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-12
 Closed:
 
