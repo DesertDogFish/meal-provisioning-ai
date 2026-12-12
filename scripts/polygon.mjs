@@ -14,12 +14,18 @@
  * Походы владельца скрипт не трогает: id жёстко задан, чужие id не принимаются.
  */
 
+import { invariantDiff, polygonTripId } from './polygon-invariant.mjs';
+
 const API = process.env.POLYGON_API || 'http://localhost:8080/api/v1';
 const EMAIL = process.env.POLYGON_EMAIL || 'review@provision.app';
 const PASSWORD = process.env.POLYGON_PASSWORD || 'review12345';
-const TRIP = process.env.POLYGON_TRIP || '37';
-
-const ETALON = { stage: 'shopping', meals: 1, checklistTotal: 4, facts: 0, totalCost: 266.12 };
+let TRIP;
+try {
+  TRIP = polygonTripId(process.env.POLYGON_TRIP);
+} catch (e) {
+  console.error(e.message);
+  process.exit(2);
+}
 
 const args = process.argv.slice(2);
 const RESET = args.includes('--reset');
@@ -144,14 +150,14 @@ async function main() {
     checksGrandTotal: trip2?.checksGrandTotal ?? null,
     progress: trip2?.progress,
   };
-  state.etalonOk = Boolean(
-    trip2?.progress &&
-      trip2.progress.stage === ETALON.stage &&
-      trip2.progress.meals === ETALON.meals &&
-      trip2.progress.checklistTotal === ETALON.checklistTotal &&
-      trip2.progress.facts === ETALON.facts &&
-      state.mealsEtalon,
+  // Инвариант - общим кодом с тестами (k2040): не только progress, но и чеки,
+  // отметки, исключения, ручные позиции, общая сумма, дни и блюда эталона.
+  const deviations = invariantDiff(
+    { ...state.after, days: daysAfter },
+    { meals: Object.fromEntries(ETALON_MEALS) },
   );
+  state.deviations = deviations;
+  state.etalonOk = deviations.length === 0;
 
   if (JSON_OUT) {
     console.log(JSON.stringify(state, null, 2));
@@ -163,7 +169,7 @@ async function main() {
       const m = state.mealsClear || { removed: 0, failed: [] };
       console.log(`блюда: удалено своих ${m.removed}, провалов ${m.failed.length}${m.failed.length ? ' ' + JSON.stringify(m.failed) : ''} · набор эталона: ${state.mealsEtalon ? 'ДА' : 'НЕТ'}`);
     }
-    console.log(state.etalonOk ? 'эталон: ДА' : `эталон: НЕТ (ожидалось ${JSON.stringify(ETALON)} + блюда эталона)`);
+    console.log(state.etalonOk ? 'эталон: ДА' : 'эталон: НЕТ (' + deviations.length + '):\n  - ' + deviations.join('\n  - '));
   }
   if (!state.etalonOk) process.exitCode = 1;
 }
