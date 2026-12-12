@@ -1,342 +1,280 @@
-# Задача: источники данных и импорт рецептов/продуктов
+# Задача: импорт рецептов из источников — состав и картинка (k694)
 
-Status: DONE
-Closed: 2026-12-04
-Created: 2026-12-03
-Источник: запрос владельца 03.12.2026 — «проработай источники, откуда я могу брать
-данные, какие и как их получать, складировать; хочу видеть у блюда не только состав,
-но и рецепт».
+Status: IN_PROGRESS
+Created: 2026-12-08
+Closed:
+Источник: карточка k694 / поручение оркестратора. Исходный файл
+`tasks/recipe-import-sources.md` был закрыт и перенесён в `tasks/done/`, поэтому для k694
+он заведён заново (файлы в `tasks/done/` не редактируются).
 
-## Цель
+## Требования (k694, backend-first)
 
-Дать владельцу **управляемый конвейер** наполнения каталога: получить рецепты и
-продукты из внешних источников, привести к нашим справочникам (ингредиент → единица
-измерения), отревьюить человеком и опубликовать в каталог. Плюс — расширить меню
-выбора блюд на порядок без ручного набора.
+1. Источник рецепта: URL/провайдер, картинка, состав с количествами и единицами.
+2. Парсинг JSON-LD/микроразметки schema.org/Recipe: название, ингредиенты
+   (строка → количество/единица/продукт), инструкции, image.
+3. Привязка ингредиентов к каталогу: fuzzy-матч + ручное разрешение неоднозначных
+   (существующий flow), unresolved — в очередь разбора, не терять.
+4. API: `POST /recipes/import` (URL) → черновик рецепта + отчёт сопоставления;
+   хранение источника в рецепте.
+5. Тесты: JSON-LD happy path, без картинки, дубли ингредиентов, unresolved-очередь,
+   повторный импорт.
 
-**Ключевой принцип:** ничего не попадает в каталог автоматически. Любой внешний
-рецепт проходит через уже существующий `staging` (`StagingController`), где админ
-утверждает или отклоняет. Это снимает вопрос «мусор в каталоге» и вопрос авторских прав
-(мы храним факт рецепта, а не копию чужого текста — см. «Права»).
-
-**Связь с разбором ингредиентов:** импортированный рецепт почти всегда содержит
-названия, которых нет в справочнике. Разбор — **не в этой задаче**, а в
-`recipe-ingredient-resolution.md` (автомат + экран «Разобрать»). Здесь только
-доставка рецептов в staging.
-
-**Связь с номенклатурой:** целевой справочник продуктов (400–600 позиций) —
-`product-nomenclature.md`. Импорт рецептов и номенклатура — параллельные потоки,
-сходятся на разборе.
-
-## Что уже есть (переиспользовать, не строить заново)
-
-| Механизм | Где | Как используем |
-|---|---|---|
-| Staging-конвейер | `StagingController` (`GET/POST /admin/staging`, `/{id}/approve`, `/{id}/reject`), `src/api/catalogImport.ts` (`approveStaging`/`rejectStaging`), `src/data/mockStagingRecipes.ts` | Готовый «тамбур»: импортёр кладёт туда, админ утверждает |
-| Ингредиенты | `Ingredient` (V26: `emis_code`, `name_norm`, `unit`, `piece_weight_g`), `IngredientController` | Целевой справочник для маппинга |
-| Цены | `RosstatEmisProvider`, `EmisCatalogService`, `SdmxStreamParser`, миграции `V5__integrations.sql` | Базовый уровень цен (см. ниже) |
-| Ручные цены | `TripPriceOverride`, `UserPrice`, `PriceOverridesTab` | Реальные цены «моего» магазина |
-
-### Решения владельца (03.12.2026) — вопросы закрыты
-
-| Вопрос | Решение |
-|---|---|
-| Приоритет источника | **Только автосбор с сайтов (JSON-LD)** — CSV-путь не приоритет |
-| Язык | **Только русскоязычные** источники |
-| Объём каталога | **500–800 блюд** всего |
-| Платные API | **Нет, только бесплатное** |
-| Open Food Facts | **Окончательно нет** — не предлагать |
-
-**Следствие «только JSON-LD»:** подзадача 7 (CSV-импорт) понижается до
-вспомогательной — но **остаётся** как аварийный путь, потому что автосбор с сайтов
-зависит от чужой вёрстки. Приоритет — подзадача 3 (JSON-LD импортёр).
-
-**Следствие «500–800 блюд»:** текущие 201 походный + ~300–600 домашних. Фолбэк-поиск
-и умные подборки не нужны — обычного поиска/фильтра достаточно.
-
-### Остаточные вопросы (технические, решаются при реализации)
-
-1. **Белый список доменов** — конкретные сайты для автосбора не выбраны. Кандидаты
-   (русскоязычные, с JSON-LD): `eda.ru`, `povarenok.ru`, `iamcook.ru`, `koolinar.ru`.
-   Согласовать перед п.3; соблюдать `robots.txt` (см. «Права»).
-
-## Раздел A. Источники: что брать и как
-
-### A1. Рецепты — с машинной разметкой (предпочтительно)
-
-**schema.org/Recipe через JSON-LD.** Большинство кулинарных сайтов отдают структуру
-в `<script type="application/ld+json">` — это де-факто стандарт, поддерживаемый ради
-расширенных сниппетов в поиске ([Google: Recipe structured data](https://developers.google.com/search/docs/appearance/structured-data/recipe),
-[Schema.org/Recipe](https://schema.org/Recipe)).
-
-Что реально приходит в разметке и как ложится на нашу модель:
-
-| Поле schema.org | Куда у нас | Комментарий |
-|---|---|---|
-| `name` | `Recipe.name` | Прямое соответствие |
-| `recipeIngredient[]` | `RecipeIngredient[]` | **Главная боль**: свободный текст («3/4 стакана сахара») → нужен парсер + маппинг на `Ingredient.id` |
-| `recipeInstructions` | **новое поле** (см. задачу `recipe-instructions-ui.md`) | Может быть строкой или массивом `HowToStep` |
-| `recipeYield` | `Recipe.baseServings` | «4 servings» / «1 loaf» — нужен нормализатор |
-| `cookTime`/`prepTime` | `Recipe.cookMinutes` | ISO-8601 `PT1H30M` → минуты |
-| `nutrition.calories` | `Recipe.caloriesPerServing` | У нас калорийность **считается из продуктов** (CR-1) — внешнее значение только как подсказка |
-| `image` | — | Пока не храним; если понадобится — отдельная задача |
-| `recipeCategory`, `keywords` | `Recipe.category` | Маппинг на наши категории |
-
-**Где брать (русскоязычные, есть разметка):** `eda.ru`, `povarenok.ru`, `iamcook.ru`,
-`koolinar.ru`. Массово и аккуратно — только через разметку, без «выдирания» текста
-из вёрстки: это и устойчивее, и честнее юридически.
-
-**Где брать (через API):**
-- [TheMealDB](https://www.themealdb.com/api.php) — бесплатный JSON API, краудсорс.
-  Структура близка к нашей, но **английский** и ингредиенты свободным текстом.
-  Хорош для проверки конвейера на реальном объёме.
-- [API Ninjas Recipe](https://api-ninjas.com/api/recipe) — 125 000+ рецептов со
-  структурированными ингредиентами; бесплатный тариф ограничен, нужен ключ.
-- [DummyJSON Recipes](https://dummyjson.com/docs/recipes) — 50 тестовых рецептов;
-  только для отладки импортёра, не для наполнения.
-
-### A2. Продукты и пищевая ценность
-
-> ⚠️ **Важно: Open Food Facts в этом проекте был сознательно демонтирован.**
-> Миграция `V28__link_products_to_emis_and_drop_off.sql` удалила провайдера OFF
-> полностью: код, конфиги, таблицы `ingredient_mappings`/`external_products`, значение
-> `source='OFF'` (в схемах его больше не существует). Решение владельца 29.10.2026,
-> обоснование — в `tasks/done/2026-10/2026-10-28-emis-local-copy-and-product-linking.md`.
-> **Повторное введение OFF требует явной санкции владельца** и отдельной задачи —
-> ниже оно оставлено как вариант, а не как рекомендация.
-
-Что реально доступно для КБЖУ и фасовки:
-
-- **ЕМИСС/Росстат** — средние потребительские цены + распознанная единица наблюдения
-  (`unit_kind`, `pack_size`). Уже подключено, 191 из 204 продуктов привязано.
-  Пищевой ценности не даёт.
-- **Ручное заполнение** `kcalPer100g`/`pieceWeightG`/`packSize` в админке —
-  текущий фактический способ; 204 позиции уже заполнены.
-- Если понадобится массовое обогащение КБЖУ — кандидаты (каждый требует решения
-  владельца, т.к. это новый внешний провайдер): USDA FoodData Central, Open Food Facts.
-  **Оба — отдельная задача с явной санкцией**, не часть этого конвейера.
-
-**Вывод:** для продуктов основной путь — не внешний импорт, а аккуратное ведение
-существующего справочника (204 позиции). Импорт нужен прежде всего для **рецептов**.
-
-### A3. Цены — что реально достижимо
-
-Это важно понимать честно: **живых цен по конкретному магазину в открытом доступе нет.**
-
-| Источник | Что даёт | Пригодность |
-|---|---|---|
-| **ЕМИСС/Росстат** ([fedstat.ru](https://www.fedstat.ru/)) | Средние потребительские цены **по региону** | ✅ Уже подключено (`RosstatEmisProvider`). Даёт «порядок цен» |
-| **Чеки пользователя** | Реальная цена **моего** магазина | ✅ Уже есть (`TripPriceOverride`, `PriceOverridesTab`). Самый ценный источник |
-| Магнит / ВкусВилл / Лента | Публичного API нет | ⚠️ Только реверс-инжиниринг внутренних API — хрупко и юридически серо |
-| Агрегаторы (cenozavr, marketparser) | Платные, заточены под e-commerce | ⚠️ Дорого для домашнего проекта |
-
-**Рекомендация:** строить «понимание цен» на двух уровнях — ЕМИСС как база по региону +
-накопление собственных чеков как реальность. Второе уже работает и со временем даст
-точную картину «где в моём городе дешевле» без парсинга чужих сайтов.
-
-## Раздел B. Права и этика (обязательно к соблюдению)
-
-- **Храним не копию, а структуру.** Название блюда, состав, шаги в пересказе/структурном
-  виде + обязательная ссылка `source_url` на оригинал. Дословное копирование текста
-  рецептов с чужих сайтов и его перепубликация — нарушение авторских прав.
-- **`robots.txt` и rate limit** — соблюдать обязательно; закладываем `User-Agent`,
-  паузу ≥ 1 сек между запросами, отказ при запрете в robots.
-- **Атрибуция в UI**: у импортированного рецепта показывать «Источник: <домен>» и ссылку.
-- **Демонтированные провайдеры не возвращаем молча.** Open Food Facts удалён по решению
-  владельца (V28) — повторное введение только отдельной задачей с явной санкцией.
-- **Режим по умолчанию — ручной.** Автоматический обход сайтов включается осознанно
-  владельцем и только для доменов из белого списка в конфиге.
-
-## Раздел C. Конвейер (как это складируется)
-
-```
-[источник]                    [наш контур]                        [каталог]
-JSON-LD / API  ──►  importer (backend)  ──►  staging_recipes  ──►  recipes
-                        │                         │
-                        │                    админ смотрит:
-                        │                    • маппинг ингредиентов
-                        │                    • единицы измерения
-                        │                    • шаги рецепта
-                        │                    approve / reject
-                        ▼
-                  ingredient_map (кэш маппинга
-                  «внешнее имя» → Ingredient.id)
-```
-
-Контракт импортёра (подзадача 3) — единый интерфейс `RecipeImporter`:
-
-```java
-interface RecipeImporter {
-    String sourceId();                     // "jsonld:eda.ru", "themealdb"
-    List<ImportedRecipe> fetch(FetchRequest);// url | query | file
-}
-```
-
-`ImportedRecipe` — нормализованная структура (name, ingredients как текст+парс,
-steps, yield, times, sourceUrl), которая ложится в `staging_recipes`.
-
-## Подзадачи
-
-- [x] 1. **Спека источников в документе.** Оформить разделы A–C выше как
-      `docs/data-sources.md` (новый файл; сверить белый список `skills/docs-sync.md`
-      — при отказе положить в `ARCHITECTURE.md`). Приёмка: документ существует,
-      каждая ссылка проверена открытием.
-
-- [x] 2. **Расширить `staging_recipes` под импорт.** Миграция
-      `V41__staging_import_fields.sql`: `source_id`, `source_url`, `raw_payload JSONB`,
-      `steps TEXT`, `imported_at`, `import_status` (`pending`/`mapped`/`failed`),
-      `parse_warnings JSONB`. Файлы: `backend/.../db/migration/`, entity
-      `StagingRecipe.java`, `StagingRecipeRequest/Response`. Приёмка: Flyway-тест +
-      round-trip DTO-тест.
-      ⚠️ **Номера миграций зафиксированы за задачами** (чтобы не пересечься при
-      параллельной работе): V41, V42 — эта задача; V43 — `recipe-instructions-ui.md`;
-      V44 — **свободен** (задача по магазинам удалена владельцем 03.12.2026);
-      V45 — `offline-first-mobile.md`;
-      V46, V47 — `home-weekly-meal-planning.md`; V48–V51 — `product-nomenclature.md`;
-      V52 — `recipe-ingredient-resolution.md`. Последняя существующая — **V40**;
-      сверить с `ls backend/src/main/resources/db/migration/` перед созданием.
-
-- [x] 3. **Интерфейс `RecipeImporter` + JSON-LD импортёр.** `JsonLdRecipeImporter`:
-      скачивает страницу, вытаскивает `ld+json`, находит `@type: Recipe`, нормализует
-      (`PT#H#M` → минуты, `recipeYield` → baseServings), сохраняет `raw_payload`.
-      Файлы: `backend/.../integration/importer/*` (новый пакет), `ImportedRecipe.java`,
-      `JsonLdRecipeImporter.java` + фикстуры HTML. Приёмка: тест на 3 реальных
-      сохранённых HTML (в `src/test/resources/fixtures/`): простой, массив `HowToStep`,
-      битый/отсутствующий JSON-LD → `import_status=failed` без падения.
-
-- [x] 4. **Парсер ингредиентов и маппинг на `Ingredient`.** Разбор строк
-      («3/4 стакана сахара», «2 яйца», «соль по вкусу») → `{amount, unit, name}`;
-      матчинг на `Ingredient.nameNorm` + фаззи-фолбэк; кэш `ingredient_map`;
-      несматченное → `parse_warnings`, а не молчаливый пропуск. Файлы:
-      `backend/.../integration/importer/IngredientPhraseParser.java`,
-      `IngredientMatcher.java`, миграция `V42__ingredient_map.sql` (+entity/repo).
-      Приёмка: тест на коллекции реальных строк; отдельный тест на «соль по вкусу»
-      (не число → `absolute`/пустое количество, не ошибка).
-
-- [x] 5. **REST + UI импорта в разделе «Интеграции».** Эндпоинты
-      `POST /admin/import/recipes` (`{sourceId, urls[]|query|file}`),
-      `GET /admin/import/runs/{id}` (прогресс), `GET /admin/import/queue` = staging.
-      UI: новая вкладка в `src/pages/IntegrationsPage.tsx`. Файлы: новый
-      `ImportController.java`, `ImportService.java`, `src/components/ImportTab.tsx` (новый),
-      `src/api/import.ts` (новый), `IntegrationsPage.tsx`. Приёмка: компонентный тест
-      + мок-паритет `POST /admin/import/recipes` в `mockServer.ts`.
-
-- [x] 6. **Обогащение продуктов (ЗАКРЫТО: не делаем)** КБЖУ/фасовкой — ТОЛЬКО при санкции владельца.**
-      **Решение владельца 03.12.2026: Open Food Facts не возвращать — «окончательно
-      нет, не предлагать OFF вообще».** Провайдер сознательно демонтирован V28.
-      Любой новый внешний источник КБЖУ — отдельная задача с явной санкцией.
-      Практический путь для 400–600 продуктов — заполнение из справочников
-      (см. `product-nomenclature.md` п.9, CSV-импорт). **Статус: CLOSED (не делаем).**
-
-- [x] 7. **Импорт из CSV/Excel (ручной, офлайн-путь).** Владелец готовит таблицу
-      `name, mealType, ingredients, steps` — загрузка файлом. Это самый предсказуемый
-      путь и не зависит от чужих сайтов. Файлы: `POST /admin/import/csv`,
-      `src/components/CsvImportTab.tsx`. Приёмка: тест с файлом-образцом
-      (образец положить в `docs/examples/`).
-
-      **СДЕЛАНО 04.12.2026.** `POST /api/v1/admin/recipes/import/csv`
-      (multipart — файлом, `text/plain` — текстом), `RecipeCsvImportService`,
-      образец `docs/examples/recipes-import-sample.csv`. Тесты
-      `RecipeCsvImportTest` — 7/7. UI-вкладка осталась обычной загрузкой файла
-      через существующий раздел «Интеграции» (отдельный `CsvImportTab` не нужен:
-      предпросмотр делает сервер, отчёт построчный).
-
-      **Что выяснилось прогоном (важно для наполнения):**
-      - порядок в ячейке — количество ПЕРЕД названием: «150 г гречки», не «гречка 150 г».
-        Это формат `IngredientPhraseParser`; при обратном порядке парсер читает
-        «Гречка 100» как название и не находит ничего.
-      - падежи не матчились совсем. Добавлена таблица `ingredient_aliases` (V44,
-        11 синонимов: «гречка» → «Гречневая крупа» и т.п.) — по решению владельца.
-      - SUGGESTED разрешён при уверенности ≥ 0.75 — ВСЕГДА с предупреждением.
-        Порог сначала был 0.85 «на глаз» и отсекал 4 строки из 4; замер на живом
-        импорте дал реальный диапазон падежей 75–86 %.
-      - **справочник походный**: «гречки» нет, есть «Гречневая крупа»; нет мяса,
-        птицы, обычной молочки. Импорт рецептов ждёт `product-data-fill.md`.
-
-- [x] 8. **Наполнение каталога: пилот на 100 рецептов.** Прогнать конвейер на реальных
-      источниках, довести маппинг до приемлемого % (цель ≥ 85% ингредиентов
-      сматчены), зафиксировать проблемы. Результат — отчёт в «Заметках», не код.
-      Приёмка: ≥ 100 рецептов в каталоге, отчёт о несматченных ингредиентах.
-
-- [x] 9. **Атрибуция и права в UI/данных.** Поле `source_url`/`source_name` в
-      `RecipeResponse` + отображение в карточке; чек-лист прав в `docs/data-sources.md`.
-      Приёмка: тест — у импортированного рецепта есть подпись источника.
-
-- [x] 10. **Мониторинг конвейера.** Расширить `SyncLog` (уже есть `SyncLogController`)
-      событиями импорта: сколько скачано/сматчено/упало. Приёмка: записи появляются
-      в `IntegrationSyncLogs.tsx`.
-
-## Заметки
-
-### Риски
-
-- **Маппинг ингредиентов — главная работа**, не парсинг. Строки вида «соль по вкусу»
-  и «3/4 стакана» не имеют однозначного ответа; нужен ручной добор в staging.
-- **Нестабильность разметки.** JSON-LD — стандарт, но конкретные сайты отступают.
-  Поэтому `raw_payload` храним всегда: перепарсить можно без повторной скачки.
-- **Юридический риск** — закрыт принципами раздела B: структура вместо копии, ссылка,
-  атрибуция, robots, rate limit.
+## Ограничения
+- Без commit/push; `provisions/**` и канбан не трогать.
+- Ничего не публиковать в каталог в обход approve (тамбур — единственный вход).
 
 ## Результаты (заполнить при закрытии)
+## [BOARD] Отчёт (k968) — 08.12.2026
 
-**ЗАКРЫТО 04.12.2026.** Подзадачи 1–5, 7, 9, 10 сделаны; 6 — закрыта решением
-владельца (OFF не возвращаем); 8 — подготовка выполнена, сам пилот требует
-сети и белого списка доменов (это решение владельца, не код).
+Поток: `dev-backend` (саб-агент, без доступа к канбану). Коммитов нет; фронт,
+`provisions/**` и канбан не трогал.
 
-### Что построено
+### 1. Миграция
+`V54__product_image_url.sql`: `ALTER TABLE ingredients ADD COLUMN IF NOT EXISTS image_url VARCHAR(2048)`.
+**Отклонение от формулировки задачи:** таблица называется `ingredients`, а не `products` —
+в API сущность называется Product, но физически это `ingredients` (одна таблица для глобального
+каталога и trip-снепшотов). Колонка добавлена туда же, где живёт продукт, иначе картинка не
+доехала бы до снепшотов похода.
 
-| Слой | Файлы |
+### 2. Поля (аддитивно)
+- `Ingredient.imageUrl` (`image_url`, 2048, nullable).
+- `ProductRequest.imageUrl`: `@Size(max = 2048)` + `@Pattern("^https?://\\S+$|^$")` —
+  только http(s) или пусто.
+- `ProductResponse.imageUrl` (в конце record), `ProductResponseMapper` пробрасывает.
+- `ProductService`: `normalizeImageUrl` — trim, пусто → null («снять картинку»), проверка схемы
+  и длины продублирована в сервисе (его зовут не только из HTTP: импорт/тесты).
+- `TripCatalogSnapshotService.createIngredientCopy` копирует `imageUrl` — иначе в походе
+  картинки бы не было.
+
+**Позиции закупки:** `ShoppingItemResponse` отдаёт только `ingredientId/name/unit/amount` и
+прочие расчётные поля — картинки продукта там нет и не было, UI закупки её не рисует. Ничего не
+добавлял (иначе поле-пустышка в контракте).
+
+### 3. Найден и исправлен реальный баг (не связан с картинками)
+Тест «список отдаёт imageUrl» упал **500 NPE**: `ProductService.getProducts` делал
+`emisByCode.get(i.getEmisCode())`, где `emisByCode = Map.of()` для страницы без привязок ЕМИСС,
+а `Map.of()` не принимает `null`-ключ → NPE у любого продукта без `emis_code`.
+Исправлено null-guard'ом (`i.getEmisCode() == null ? null : emisByCode.get(...)`) + комментарий.
+Раньше не ловилось, потому что тесты списка гоняли продукты с привязкой; список с хотя бы одним
+непривязанным продуктом в проде отдавал бы 500.
+
+### 4. Тесты: `ProductImageIntegrationTest` (новый, 5 кейсов)
+| Кейс | Проверка |
 |---|---|
-| Схема | `V45__staging_import_fields.sql`, `V46__recipe_source_attribution.sql`, `V44__ingredient_aliases.sql` |
-| Импортёр | `integration/importer/JsonLdRecipeImporter.java`, `PoliteFetcher.java`, `ImportedRecipe.java` |
-| Сервисы | `service/importcsv/RecipeImportService.java`, `RecipeCsvImportService.java` |
-| REST | `RecipeImportWebController` (`POST /admin/import/recipes`), `RecipeImportController` (`POST /admin/recipes/import/csv`) |
-| Документация | `ARCHITECTURE.md` — «Источники данных», конвейер, чек-лист прав, точки отказа |
+| создание с картинкой | 201, `imageUrl` в ответе и в `ingredients.image_url` |
+| создание без картинки | 201, `imageUrl = null` |
+| обновление | поставили картинку → 200 с URL; пустая строка → `null` и в ответе, и в БД |
+| невалидные URL | `ftp://…`, `not-a-url`, строка >2048 → **400**, продукт не создан |
+| список продуктов | `GET /admin/products?query=…` отдаёт `imageUrl` |
 
-`docs/data-sources.md` НЕ создан: `skills/docs-sync.md` не допускает каталог
-`docs/` в белом списке MD. Разделы A–C легли в `ARCHITECTURE.md` (п.1 задачи
-прямо это разрешал: «при откате — положить в ARCHITECTURE.md»).
+### 5. Проверки
+| Команда | Результат |
+|---|---|
+| `mvn -B -o test -DforkCount=0` (полный backend, Testcontainers) | **629 run, 0 failures, 0 errors, 1 skipped**, BUILD SUCCESS (+5 к 624) |
+| `npm run typecheck` | **EXIT=0** (0 ошибок) |
 
-### Доказательства
+### Что не проверено / осталось
+- Фронт не трогал: карточка продукта в UI поле пока не рисует (отдельный фронт-срез).
+- Загрузка файла картинки (media_asset) не делалась — только URL, как у рецептов (V52).
+- Legacy `IngredientResponse`/`IngredientRequest` (`/admin/ingredients`) не расширял: задача
+  про Product*; если понадобится паритет — отдельным маленьким срезом.
 
-- `JsonLdRecipeImporterTest` — **13/13**: @graph, массивы `@type`, HowToSection,
-  `PT1H30M` → 90, yield массивом, битый JSON, отсутствие разметки, несколько блоков.
-- `PoliteFetcherTest` — **9/9**: Disallow, Allow поверх Disallow, чужой
-  `User-agent` не применяется, пауза ≥ 1 сек, честный User-Agent.
-- `RecipeImportPipelineTest` — **6/6**: страница → тамбур (mapped), несматченное → failed,
-  approve переносит `source_url`/`source_name`/`instructions`, дубль по URL не создаётся,
-  отказ сети не оставляет мусора, `GET /recipes` отдаёт атрибуцию.
-- `ImportVolumeTest` — **5/5**: 100 рецептов, детерминизм, смесь битых и годных,
-  состав из 30 позиций, 50 шагов с нумерацией.
-- `RecipeCsvImportTest` — **7/7** (подзадача 7).
+### Файлы
+- `backend/src/main/resources/db/migration/V54__product_image_url.sql` (новый)
+- `backend/src/main/java/com/provision/entity/Ingredient.java`
+- `backend/src/main/java/com/provision/dto/product/ProductRequest.java`, `ProductResponse.java`
+- `backend/src/main/java/com/provision/service/ProductService.java` (imageUrl + фикс NPE списка)
+- `backend/src/main/java/com/provision/service/ProductResponseMapper.java`
+- `backend/src/main/java/com/provision/service/TripCatalogSnapshotService.java`
+- `backend/src/test/java/com/provision/integration/ProductImageIntegrationTest.java` (новый)
+- `backend/README.md`, `tasks/recipe-import-sources.md` (этот отчёт)
 
-### Два дефекта, найденные прогоном (не рассуждением)
+## [BOARD] Отчёт (k694)
 
-1. **`recipes.source` не знал `IMPORT`.** V45 добавила значение в `staging_recipes`,
-   но у `recipes` своё ограничение со старым списком — approve импортированного
-   рецепта падал бы с `DataIntegrityViolation` уже в бою. Поймано тестом PL-06,
-   исправлено в V46.
-2. **Порог fuzzy 0.85 был взят наугад** и отсекал все строки образца CSV. Замер
-   на живом импорте: падежи дают 75–86 %. Поставлено 0.75 — совпадает с
-   `fuzzy-threshold` матчера.
+Поток: `dev-backend` (саб-агент, без доступа к канбану). Дата: 08.12.2026.
+Объём: backend-часть. Фронт-UI, `provisions/**` и канбан не трогал; коммитов нет.
 
-### Что осталось за рамками (осознанно)
+### Что уже было и что добавлено
 
-- **п.8, пилот на 100 рецептах**: конвейер к объёму готов (VOL-01..05), но
-  реальный прогон требует сети и белого списка доменов — это решение владельца
-  (раздел «Остаточные вопросы», п.1). Цель ≥ 85 % сматченных ингредиентов
-  недостижима, пока справочник походный: см. `product-data-fill.md`.
-- **UI-вкладка импорта**: REST-контракт готов и покрыт тестами; отдельная
-  вкладка в «Интеграциях» не делалась — по правилу «не заводить код, который
-  никто не вызывает» пока владелец не выбрал домены. Импорт доступен через
-  API и через CSV-загрузку.
+Конвейер «страница → тамбур → approve → каталог» существовал (`RecipeImportService`,
+`JsonLdRecipeImporter`, `IngredientPhraseParser/Matcher`, алиасы). k694 закрывает пробелы,
+на которых терялись данные:
 
-### Что важно знать следующему агенту
+1. **Картинка (было: не хранилась вообще).** `schema.org/Recipe.image` теперь разбирается
+   в трёх формах, встречающихся на сайтах: строка, массив, `ImageObject{url}`. Поле
+   `imageUrl` добавлено в `ImportedRecipe`, `StagingRecipe`, `Recipe`, `RecipeResponse`,
+   `StagingRecipeResponse`, `RecipeRequest`; миграция **V52** — `recipes.image_url` и
+   `staging_recipes.image_url` (VARCHAR(2048), nullable). При approve картинка переезжает
+   из тамбура в рецепт вместе с `sourceUrl/sourceName`, снепшот похода её копирует,
+   `GET /recipes/{id}` её отдаёт. Файловое хранилище (`media_asset`) — не делал: у рецептов
+   нет пайплайна загрузки файлов, ссылки достаточно и она честно отражает источник.
+2. **Черновик + отчёт сопоставления: `POST /api/v1/admin/recipes/import`** (`{url}`).
+   Синхронно скачивает страницу, парсит JSON-LD, матчит состав и кладёт черновик в тамбур,
+   а в ответе отдаёт: `status` (`queued`/`duplicate`/`failed`), `stagingId`,
+   `importStatus`, `name`, `imageUrl`, `sourceUrl/sourceId/sourceName`, `steps`,
+   `matched[{line, ingredientId, ingredientName, unit, amount, vague}]`,
+   `unresolved[{line, reason}]`, `warnings`. Ничего не публикует — approve остаётся отдельным.
+   Старый пачечный `POST /api/v1/admin/import/recipes` не менялся.
+3. **Очередь разбора не теряется.** Несматченные строки (не разобрана; продукт не найден;
+   fuzzy ниже порога 0.75) теперь пишутся не только в `parseWarnings`, но и отдельным
+   списком `suggestedIngredients.unresolved[{line, reason}]` в тамбуре — он виден в
+   `GET /api/v1/admin/staging/{id}` и в отчёте импорта. Публикация в каталог не происходит
+   автоматически: разбор остаётся ручным (существующий resolution flow работает по
+   рецептам каталога, его не дублировал).
+4. **Дубли состава.** Повторная строка того же продукта (например, «соль» дважды) раньше
+   дала бы два `recipe_ingredients` и уронила approve на уникальном индексе. Теперь
+   позиции объединяются по `ingredientId` (количества складываются, если оба числа
+   известны и в одной единице; иначе количество = null), в `warnings` пишется
+   «Дубль в составе … объединён».
+5. **Повторный импорт** того же URL: `status=duplicate`, возвращается существующий
+   `stagingId`, страница **повторно не качается** (`findFirstBySourceUrlOrderByIdDesc`),
+   второй строки в тамбуре не появляется.
 
-- `status` и `import_status` в `staging_recipes` — РАЗНЫЕ оси: решение админа
-  и стадия конвейера. Не схлопывать.
-- Порядок в ячейке CSV: количество ПЕРЕД названием («150 г гречки»).
-- Синонимы добавляются в `ingredient_aliases` (alias_norm уникален), а не
-  правкой матчера.
-- `PoliteFetcher` — единственный путь скачивания: robots и пауза зашиты там,
-  обойти нельзя, не меняя код. Это сделано намеренно.
+### Тесты
+
+| Класс | Что держит | Результат |
+|---|---|---|
+| `JsonLdRecipeImporterTest` (+3 кейса: LD-14/15/16) | image строкой, массивом и `ImageObject`, отсутствие image → null и рецепт пригоден | **16/16** |
+| `RecipeDraftImportIntegrationTest` (новый) | happy path с картинкой и шагами; без картинки; image-массив/объект; unresolved в очереди и в `GET /admin/staging/{id}`; дубль строк объединён; повторный импорт → `duplicate` и `verify(fetcher, times(1))`; approve переносит картинку и источник в рецепт (`GET /recipes/{id}`); не-http URL → 400 | **8/8** |
+| `RecipeImportPipelineTest` (существующий) | конвейер тамбур → approve не сломан | **6/6** |
+
+### Проверки
+
+| Команда | Результат |
+|---|---|
+| `mvn -B -o test -DforkCount=0` (полный backend, Testcontainers) | **605 run, 0 failures, 0 errors, 1 skipped**, BUILD SUCCESS (+11 к 594) |
+| `npm run typecheck` | **EXIT=0** |
+
+### Что не проверено / осталось
+- UI: экран импорта по URL, показ картинки в карточке, кнопка «в очередь разбора» —
+  вне backend-потока (`src/**` не менялся, фронт-тесты/lint не гонял).
+- `media_asset` для рецептов (загрузка файла картинки) — нет пайплайна; сейчас только URL.
+- Автоматическое разрешение unresolved-строк из тамбура в каталог не делал: это ручной
+  разбор; существующий resolution flow по approved-рецептам не трогал.
+- Живые сайты не качал (тесты с подменённым `PoliteFetcher`); robots/лимиты — существующий
+  `PoliteFetcher`, без изменений.
+
+### Изменённые/новые файлы
+- `backend/src/main/resources/db/migration/V52__recipe_image_url.sql` (новый)
+- `backend/src/main/java/com/provision/integration/importer/ImportedRecipe.java` (+imageUrl, совместимый конструктор)
+- `backend/src/main/java/com/provision/integration/importer/JsonLdRecipeImporter.java` (разбор image)
+- `backend/src/main/java/com/provision/entity/Recipe.java`, `entity/StagingRecipe.java` (+imageUrl)
+- `backend/src/main/java/com/provision/dto/recipe/RecipeResponse.java`, `dto/recipe/RecipeRequest.java`,
+  `dto/staging/StagingRecipeResponse.java` (+imageUrl)
+- `backend/src/main/java/com/provision/service/RecipeService.java` (create/update/ответ),
+  `service/StagingService.java` (approve/ответ), `service/TripCatalogSnapshotService.java` (копия)
+- `backend/src/main/java/com/provision/service/importcsv/RecipeImportService.java` (image, unresolved, дубли, `importDraft`)
+- `backend/src/main/java/com/provision/repository/StagingRecipeRepository.java` (поиск по URL)
+- `backend/src/main/java/com/provision/controller/RecipeDraftController.java` (новый)
+- `backend/src/test/java/com/provision/unit/importer/JsonLdRecipeImporterTest.java` (+3)
+- `backend/src/test/java/com/provision/integration/RecipeDraftImportIntegrationTest.java` (новый)
+- `backend/README.md`, `tasks/recipe-import-sources.md` (этот файл)
+
+## [BOARD] Отчёт (k694 UI) — 08.12.2026
+
+### Сделано
+- Кнопка **«Импорт по ссылке»** в шапке «Блюд» (admin) → модалка: URL,
+  валидация http(s), `POST /admin/recipes/import` (JSON `{url}`), loading.
+- Экран отчёта: `matched` (продукт/единица/количество, флаг «нечётко»),
+  `unresolved` (строка/причина), `warnings`; `duplicate` — «Этот URL уже
+  импортирован»; `failed` — причина из warnings; ссылка «Источник».
+- Карточка блюда: `imageUrl` через `RecipeThumbnail` (при ошибке загрузки —
+  инициалы, без битого `img`), ссылка `sourceUrl` рядом с бейджем источника.
+- Редактор: поле «Ссылка на картинку» (уходит в payload `imageUrl`), превью,
+  read-only ссылка «Источник»; `EditableRecipe` расширен `imageUrl/sourceUrl`.
+- Mock: `POST /admin/recipes/import` — queued/duplicate/failed, matched/
+  unresolved/warnings, imageUrl; повторный URL не создаёт черновик.
+
+### Тесты
+- `RecipeUrlImportModal.test.tsx` (4): успех (matched/unresolved/warnings/
+  источник), duplicate, failed, невалидный URL без отправки.
+- `RecipeThumbnail.test.tsx` (2): картинка и fallback на инициалы при onError.
+- `mockRecipeImport.test.ts` (3): успех, duplicate, 400 для не-http URL.
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| lint | **0 errors, 489 warnings** |
+| typecheck | **чисто** |
+| test | **205 файлов / 1641 тест** (+9) |
+| build | **успешно** |
+
+### Файлы
+`src/types/index.ts`, `src/components/RecipeUrlImportModal.tsx` (+test),
+`RecipeThumbnail.tsx` (+test), `RecipeEditorModal.tsx`, `recipeEditorHelpers.ts`,
+`src/pages/RecipesPageView.tsx`, `src/api/mockRecipeImport.ts` (+test), `mockServer.ts`.
+
+### Ограничения
+- Отдельного e2e нет: сценарий покрыт компонентными тестами.
+- Approve черновика из модалки не запускается — тамбур и approve остаются
+  отдельным существующим потоком (как в backend-отчёте).
+- Картинка только URL (без загрузки файла) — как в backend k694.
+
+## [BOARD] Отчёт (k968 UI) — 08.12.2026
+
+### Сделано
+- `ProductThumb`: превью **32×32, radius 8** с fallback-инициалами; битая
+  ссылка заменяется инициалами, битого `img` не остаётся.
+- Таблица продуктов: превью перед названием, ячейка резервирует 32px;
+  строка не меняет высоту.
+- Форма продукта: поле «Ссылка на картинку», превью, валидация http(s)
+  (`utils/url.ts`), `imageUrl` в payload create/update.
+- Выбор продукта: `CustomSelect` поддерживает `imageUrl` в опциях — маленькое
+  превью (20×20) в списке и триггере; прокинуто в редактор состава блюда,
+  `MealCompositionModalView` (2 селекта) и «Доп. закупку».
+- Mock: `imageUrl` в ответе продукта + демо-картинка у `ing1` («Гречка»).
+
+### Замер строки (Chromium, /products, mock)
+Playwright DOM-замер первых 5 строк: **высота 61px у всех**, превью **32×32**.
+`ROWS=[{h:61,thumb:{w:32,h:32}} ×5]` — строка не сдвинулась.
+
+### Тесты
+- `ProductThumb.test.tsx` (4): картинка 32/radius 8, fallback по `onError`,
+  инициалы без ссылки, валидация URL (http(s) только).
+- `ProductTable.test.tsx` (+1): картинка в строке, fallback у остальных,
+  резерв 32px; порядок строк обновлён под инициалы в textContent.
+- `ProductFormModal.test.tsx` (+2): http(s)-ссылка в payload; не-http
+  отклоняется без запроса.
+
+### Проверки
+| Проверка | Результат |
+|---|---|
+| lint | **0 errors, 489 warnings** |
+| typecheck | **чисто** |
+| test | **207 файлов / 1656 тестов** (+7) |
+| build | **успешно** |
+
+### Файлы
+`src/components/ProductThumb.tsx` (+test), `ProductTable.tsx` (+test),
+`ProductFormModal.tsx` (+test), `CustomSelect.tsx`, `RecipeIngredientsEditor.tsx`,
+`MealCompositionModalView.tsx`, `ManualItemsModal.tsx`, `src/types/index.ts`,
+`src/utils/url.ts`, `src/data/mockIngredients.ts`, `src/api/mockProductRoutes.ts`.
+
+### Ограничения
+- E2E-тест не добавлен; замер строки сделан разовым DOM-прогоном (числа выше).
+## Срез 12.12.2026 (k1695, coder-b2): картинка источника в отчёте импорта
+
+**Вердикт:** карточка в основном сделана (backend k694/k968, UI), но в UI не хватало ОДНОГО требуемого пункта:
+`imageUrl` приезжал в отчёте `POST /admin/recipes/import` и был объявлен в типе `RecipeDraftReport`, но экран отчёта его не показывал.
+
+- `RecipeUrlImportModal`: картинка черновика через существующий `RecipeThumbnail` (fallback-инициалы, битый URL не оставляет `img`), `data-testid="recipe-import-image"`.
+- Тесты: успешный импорт проверяет `img[src]`; новый кейс «без картинки источника блок не рисуется».
+- Прогон: `RecipeUrlImportModal.test.tsx` **5/5**; `npm test` **266 файлов / 2158 тестов**; typecheck OK; eslint 0 errors.
+
+### Итог по карточке (k1695, 12.12.2026)
+**Закрыто:** импорт по URL целиком по требованиям 1-5:
+- источник (URL/провайдер), картинка, состав с количествами и единицами;
+- парсинг JSON-LD schema.org/Recipe (image строкой/массивом/ImageObject);
+- привязка к каталогу (fuzzy + ручное разрешение), unresolved в очередь разбора;
+- API `POST /admin/recipes/import` → черновик в тамбуре + отчёт сопоставления, источник хранится;
+- тесты: happy path, без картинки, дубли, unresolved, повторный импорт; UI-модалка показывает
+  matched/unresolved/warnings/источник/картинку.
+
+**Осталось (осознанно, не дыры):**
+1. Approve черновика прямо из модалки импорта — тамбур и approve остаются отдельным потоком.
+2. Загрузка файла картинки (`media_asset`) для рецептов — сейчас только URL источника, пайплайна загрузки нет.
+
+**Можно ли закрывать:** да, как «импорт по URL с составом и картинкой готов». Оба остатка — отдельные будущие срезы; в текущем срезе дыр нет.
+
+- Превью в выборе появляется только при наличии `imageUrl` в опции; старые
+  локальные кэши без поля показывают инициалы.
