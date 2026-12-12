@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { errorDetail } from '../utils/apiError';
 
 import { Button } from './Button';
+import { RecipeThumbnail } from './RecipeThumbnail';
 
 export interface ImportMatchedLine { line: string; ingredientId?: string | number; ingredientName?: string; unit?: string; amount?: number | null; vague?: boolean }
 export interface ImportUnresolvedLine { line: string; reason: string }
@@ -83,6 +84,12 @@ export default function RecipeUrlImportModal({ onClose }: { onClose: () => void 
             {report.status === 'duplicate' ? 'Этот URL уже импортирован' : report.status === 'failed' ? 'Импорт не удался' : 'Черновик создан в тамбуре'}
           </div>
           {report.name ? <p className="text-sm" style={{ color: 'var(--text)' }} data-testid="recipe-import-name">{report.name}</p> : null}
+          {/* k694: картинка источника приезжает в отчёте imageUrl — показываем её до approve. */}
+          {report.imageUrl ? (
+            <div data-testid="recipe-import-image">
+              <RecipeThumbnail imageUrl={report.imageUrl} name={report.name ?? 'Блюдо'} size={72} />
+            </div>
+          ) : null}
           {report.status === 'duplicate' ? (
             <p className="text-sm" style={{ color: 'var(--muted)' }}>Черновик уже лежит в тамбуре — откройте его там для approve.</p>
           ) : null}

@@ -28,6 +28,17 @@ describe('RecipeUrlImportModal (k694)', () => {
     expect(screen.getByTestId('recipe-import-unresolved')).toHaveTextContent('Зира');
     expect(screen.getByTestId('recipe-import-warnings')).toHaveTextContent('Дубль объединён');
     expect(screen.getByTestId('recipe-import-source')).toHaveAttribute('href', 'https://x/r');
+    expect(screen.getByTestId('recipe-import-image')).toBeInTheDocument();
+    expect(screen.getByTestId('recipe-image')).toHaveAttribute('src', 'https://x/i.jpg');
+  });
+
+  it('без картинки источника блок не рисуется', async () => {
+    post.mockResolvedValueOnce({ ...success, imageUrl: null });
+    render(<RecipeUrlImportModal onClose={() => {}} />);
+    fireEvent.change(screen.getByTestId('recipe-import-url'), { target: { value: 'https://x/r' } });
+    fireEvent.click(screen.getByTestId('recipe-import-submit'));
+    await screen.findByTestId('recipe-import-report');
+    expect(screen.queryByTestId('recipe-import-image')).toBeNull();
   });
 
   it('дубликат: «уже импортирован», без второго скачивания', async () => {
