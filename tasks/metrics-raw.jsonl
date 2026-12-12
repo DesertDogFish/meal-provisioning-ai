@@ -622,3 +622,5 @@
 {"kind":"stage","ts":"2026-12-12T07:18:52.850Z","agent":"coder-b2","name":"implement","sec":600,"note":"продолжаю k1665: разбор стилей веб-Разбора"}
 {"kind":"stage","ts":"2026-12-12T07:20:33.647Z","agent":"coder-b2","name":"study","sec":300,"note":"сверка остатка k1665"}
 {"kind":"start","ts":"2026-12-12T07:30:25.473Z","card":"k1987","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":57,"brief_bytes":9093,"estimate_min":null,"note":""}
+{"kind":"finish","ts":"2026-12-12T07:33:52.658Z","card":"k1987","role":"coder","agent":"coder-b2","start_lag_min":null,"work_min":null,"total_min":3.5,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","estimate_min":30,"complexity":3,"delta_min":-26.5,"outcome":"k1987: anonymous-контекст в гейте, login 6→1 пропуск; +3 теста"}
+{"kind":"start","ts":"2026-12-12T07:40:30.764Z","card":"k1665","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":63,"brief_bytes":9058,"estimate_min":null,"note":""}
