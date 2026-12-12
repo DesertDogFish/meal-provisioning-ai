@@ -245,6 +245,14 @@
       "overlapMinArea": 4,
       "waitApp": "[data-testid=\"cook-title\"]"
     },
+    "print": {
+      "mock": "print-web.html",
+      "route": "/trips/:id/print",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4,
+      "waitApp": ".print-doc"
+    },
     "market": {
       "mock": "recipes-market-web.html",
       "route": "/recipes",
