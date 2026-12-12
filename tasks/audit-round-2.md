@@ -113,3 +113,15 @@ listener в `useTripDetail.tsx`; удалён вместе с `reloadAfterConfli
 жив: его передаёт `ConflictDialog onReload`).
 Проверки: related vitest `useTripDetail|TripDetailPage|ConflictDialog` — 10 файлов / 31 тест pass;
 `npm run typecheck` exit 0. Риск из аудита (локальная правка остаётся «как серверная») снят вместе с UI.
+
+### Проверен пункт: bundle-size gate (k1656, 12.12.2026)
+
+Замер той же формулой, что в CI (`.github/workflows/ci.yml:448–464`: `zlib.gzipSync` по всем `dist/**/*.js`):
+- `npm run build` exit 0, **58** JS-файлов, сумма **406.42 KB gzip**;
+- baseline в CI **358.17** (пересмотрен 11.12.2026, k1668), лимит +5% = **376.08**;
+- **превышение +30.34 KB → гейт красный.** Пункт не мёртвый: нужна карточка на оптимизацию
+  (крупнейшие чанки: react 68.15, DatePickerLibrary 48.32, index 47.70, TripDetailPage 37.61,
+  indexedDb 31.80, read-excel-file/write-excel-file 15.00+16.14) или обоснованный пересмотр baseline владельцем.
+
+Попутно проверены и «мёртвы» теперь (grep по коду, 0 совпадений):
+- runtime-импорты `utils→components/api` — **0**; `components→db` — **0**; `pages→db` (SettingsPage) — **0**.
