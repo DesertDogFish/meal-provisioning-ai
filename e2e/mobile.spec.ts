@@ -406,23 +406,14 @@ test('M-12 чек одним тапом по строке: «+ стоимост�
   await expectNoHorizontalScroll(page, 'ввод чека');
 });
 
-test('M-13 отчёт: in-app маршрут читается в одну колонку, «Поделиться» даёт текст', async ({ page }) => {
+test('M-13 отчёт ⑤: в одну колонку, «Поделиться итогом» даёт текст', async ({ page }) => {
   await openSeededTrip(page);
-  // redesign п.5 (App.tsx): отдельного отчёта больше нет — `/trips/:id/report`
-  // стал РЕДИРЕКТОМ на этап ⑤ (`?stage=ready`), а сам отчёт живёт в
-  // TripDetailPage (компонент cn/TripReportView с data-testid="trip-report").
-  // Тест же открывал старый маршрут и ждал элементы, которых до редиректа нет.
-  // Идём по актуальному пути пользователя: этап ⑤ вкладкой.
+  // k1728: корень ⑤ - m-trip-itog (trip-report-view/report-menu удалены), кнопка - #btn-share.
   await page.getByTestId('stage-bar-ready').click();
   await expect(page).toHaveURL(/stage=ready/);
-  await expect(page.getByTestId('trip-report-view')).toBeVisible();
-  await expect(page.getByTestId('report-menu')).toBeVisible();
+  await expect(page.getByTestId('m-trip-itog')).toBeVisible();
   await expectNoHorizontalScroll(page, 'отчёт');
-  // фолбэк «Поделиться» — копирование текста итога.
-  // E2E-3 (03.12.2026): `mobile-390` работает в WebKit, где разрешения
-  // `clipboard-write` не существует (`grantPermissions` падает с
-  // «Unknown permission»). В WebKit буфер обмена доступен и без этого
-  // разрешения; в chromium — выдаём оба.
+  // фолбэк «Поделиться» — копирование текста итога (буфер: WebKit/Chromium как раньше).
   const permErrors: string[] = [];
   for (const perm of ['clipboard-read', 'clipboard-write'] as const) {
     try {
@@ -432,7 +423,7 @@ test('M-13 отчёт: in-app маршрут читается в одну кол
     }
   }
   expect(permErrors.length, 'хотя бы одно разрешение буфера должно применяться').toBeLessThan(2);
-  await page.getByTestId('report-share').click();
+  await page.getByRole('button', { name: 'Поделиться итогом' }).click();
   await expect(page.getByText(/Текст итога скопирован/).first()).toBeVisible({ timeout: 8_000 });
 });
 
