@@ -37,7 +37,9 @@ const trips: Trip[] = [
 ];
 
 describe('RecipeBasket — липкая панель «Выбрано N»', () => {
-  it('при выборе: счётчик, «Сбросить», «Добавить в поход»', () => {
+  /* k1736 (S4): подпись кнопки — «В поход» как в макете (recipes-market.js:193
+     .rm-basket-go); «Добавить в поход» — заголовок модалки, а не кнопки. */
+  it('при выборе: счётчик, «Сбросить», «В поход»', () => {
     render(
       <RecipeBasket
         selected={[dish('r1', 'Овсянка'), dish('r3', 'Борщ')]}
@@ -51,7 +53,7 @@ describe('RecipeBasket — липкая панель «Выбрано N»', () =
     expect(bar.hasAttribute('hidden')).toBe(false);
     expect(screen.getByTestId('recipe-basket-count').textContent).toBe('Выбрано 2 блюда');
     expect(screen.getByTestId('recipe-basket-clear').textContent).toBe('Сбросить');
-    expect(screen.getByTestId('recipe-basket-go').textContent).toBe('Добавить в поход');
+    expect(screen.getByTestId('recipe-basket-go').textContent).toBe('В поход');
     expect(screen.getByTestId('recipe-basket-live').textContent).toBe('Выбрано 2 блюда');
   });
 
@@ -64,7 +66,7 @@ describe('RecipeBasket — липкая панель «Выбрано N»', () =
     expect(screen.getByTestId('recipe-basket-live').textContent).toBe('Выберите хотя бы одно блюдо');
   });
 
-  it('«Сбросить» и «Добавить в поход» отдают события', () => {
+  it('«Сбросить» и «В поход» отдают события', () => {
     const onClear = vi.fn();
     const onOpen = vi.fn();
     render(<RecipeBasket selected={[dish('r1', 'Овсянка')]} onClear={onClear} onOpen={onOpen} liveText="Выбрано 1 блюдо" />);

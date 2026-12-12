@@ -99,8 +99,6 @@ export default function RecipesMarketplaceView({
    * слага, а режим — из ?view= (он ещё не перезаписан хуком к моменту рендера
    * сетки: ссылку строим до перехода).
    */
-  // eslint-disable-next-line no-console
-  console.log('VR', String(searchParams), 'view=', view, 'slug=', slugParam);
   const returnHref = useMemo(
     () => marketReturnHref(view === 'list' ? 'tiles' : view, slugParam, query, sort),
     [view, slugParam, query, sort],
@@ -340,21 +338,9 @@ export default function RecipesMarketplaceView({
     return (
       <div className="rm-page">
         {localSwitch && <div className="rm-head-side rm-head-side--local">{localSwitch}</div>}
-        <div className="rm-label rm-label-row">
-          <span>Блюда</span>
-          <label className="rm-sort">
-            <span className="rm-sr-only">Сортировка блюд</span>
-            <select
-              value={sort}
-              onChange={(e) => onSort(e.target.value as DishGridSort)}
-              data-testid="dish-sort"
-            >
-              {DISH_SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
-        </div>
+        {/* k1736 (S5): порядок как в макете recipes-market.js:182-184 — СНАЧАЛА
+            .rm-search, затем .rm-label и .rm-layout (было наоборот: подпись «Блюда»
+            стояла над поиском, из-за чего блоки съезжали на 9-15 px). */}
         <div className="rm-search">
           <Search size={18} aria-hidden />
           <input
@@ -371,6 +357,21 @@ export default function RecipesMarketplaceView({
               <X size={16} aria-hidden />
             </button>
           )}
+        </div>
+        <div className="rm-label rm-label-row">
+          <span>Блюда</span>
+          <label className="rm-sort">
+            <span className="rm-sr-only">Сортировка блюд</span>
+            <select
+              value={sort}
+              onChange={(e) => onSort(e.target.value as DishGridSort)}
+              data-testid="dish-sort"
+            >
+              {DISH_SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
         </div>
         <div className="rm-layout" data-testid="market-rail-layout">
           {/* activeSlug=null — «Все»: категория не выбрана, как в макете (category || 'all'). */}

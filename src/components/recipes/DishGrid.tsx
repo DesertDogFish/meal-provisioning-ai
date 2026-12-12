@@ -27,7 +27,7 @@ export function sortDishes<T extends DishCardModel>(dishes: T[], sort: DishGridS
  */
 export default function DishGrid({
   dishes, loading, error, onRetry, categoryName, returnCategory, returnTo, art, skeletonCount = 6,
-  isSelected, onToggle, selecting,
+  isSelected, onToggle, selecting, emptySearch = false, onCreate,
 }: {
   dishes: DishCardModel[];
   loading?: boolean;
@@ -46,6 +46,13 @@ export default function DishGrid({
   onToggle?: (id: string) => void;
   /** Идёт отправка — кнопки выбора заблокированы. */
   selecting?: boolean;
+  /**
+   * k1736 (S4): поиск не нашёл блюд — макет подсказывает, чем создать:
+   * «Ничего не найдено. Создайте блюдо кнопкой «＋» / справа сверху» и ведёт в редактор.
+   * Без колбэка (тесты, изолированный рендер) — прежняя нейтральная подпись.
+   */
+  emptySearch?: boolean;
+  onCreate?: () => void;
 }) {
   if (loading) {
     return (
@@ -79,13 +86,25 @@ export default function DishGrid({
   }
 
   if (dishes.length === 0) {
+    /* k1736 (S4): пустое состояние поиска — по макету. Веб: «…кнопкой справа сверху»
+       (recipes-web.html:112); телефон: «…кнопкой «＋»» (m-recipes.html:106). Способ
+       создания берём из реального наличия колбэка: нет onCreate — показываем нейтральную
+       подпись, а не обещание несуществующей кнопки. */
+    const searching = emptySearch;
     return (
       <div className="rm-grid-state" data-testid="dish-grid-empty" data-state="empty" role="status">
         <RecipeCategoryArt kind={art ?? 'bowl'} className="rm-state-art" />
-        <b>Пока пусто</b>
+        <b>{searching ? 'Ничего не найдено' : 'Пока пусто'}</b>
         <span className="rm-state-text">
-          {categoryName ? `В категории «${categoryName}» ещё нет блюд.` : 'Подходящих блюд не нашлось.'}
+          {searching
+            ? 'Создайте блюдо кнопкой «＋» справа сверху.'
+            : categoryName ? `В категории «${categoryName}» ещё нет блюд.` : 'Подходящих блюд не нашлось.'}
         </span>
+        {searching && onCreate && (
+          <button type="button" className="rm-primary" onClick={onCreate} data-testid="dish-grid-empty-create">
+            Создать блюдо
+          </button>
+        )}
       </div>
     );
   }

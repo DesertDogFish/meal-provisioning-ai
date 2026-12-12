@@ -227,6 +227,10 @@ export default function RecipeCategoriesScreen({
             isSelected={isSelected}
             onToggle={onToggle}
             selecting={selecting}
+            /* k1736 (S4): пусто от ПОИСКА — подсказка макета + CTA создания.
+               Пусто в списке (asList без поиска) — прежняя нейтральная подпись. */
+            emptySearch={searching}
+            onCreate={onCreate}
           />
           {onHome && searching && (
             <button type="button" className="rm-back" onClick={onHome} data-testid="recipe-categories-back">
