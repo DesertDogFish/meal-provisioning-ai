@@ -116,8 +116,12 @@ describe('TripMenuMobile — ручные позиции (k1687)', () => {
     expect(props.onOpenComposition).toHaveBeenCalledWith('112', 'm1');
     fireEvent.keyDown(meal, { key: 'Enter' });
     expect(props.onOpenComposition).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByLabelText('Убрать Trail mix «Энергия»'));
+    const del = screen.getByLabelText('Убрать Trail mix «Энергия»');
+    // k1676 п.19: крестик приглушён (.meal-del) и НЕ открывает состав блюда.
+    expect(del.className).toContain('meal-del');
+    fireEvent.click(del);
     expect(props.onDeleteMeal).toHaveBeenCalledWith('112', 'm1', 'Trail mix «Энергия»', '2026-12-15');
+    expect(props.onOpenComposition).toHaveBeenCalledTimes(2); // клик/Enter выше, крестик не добавил
   });
 
   it('кнопки «Добавить блюдо/продукт» передают день дальше', () => {
