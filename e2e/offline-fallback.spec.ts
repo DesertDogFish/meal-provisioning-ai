@@ -117,7 +117,9 @@ const RECIPES_ERROR = 'Не удалось загрузить рецепты';
 const PRODUCTS_ERROR = 'Не удалось загрузить данные';
 
 /** Строки списка блюд: у каждой карточки есть кнопка «В меню похода…». */
-const recipeRows = (page: Page) => page.locator('[data-testid^="recipe-to-menu-"]');
+// k1729: per-dish лист `recipe-to-menu-*` удалён (поток через корзину) - на корне
+// «Блюд» видны плитки категорий, они и наполняют кэш каталога.
+const recipeRows = (page: Page) => page.locator('[data-testid^="recipe-category-"]');
 /** Строки таблицы продуктов — data-testid="product-row" (ProductTable.tsx). */
 const productRows = (page: Page) => page.locator('[data-testid="product-row"]');
 /** Карточки походов — data-testid="trip-card-{id}" (TripsPage.tsx). */
@@ -250,7 +252,7 @@ const PAGE_HEADINGS: Record<string, RegExp> = {
   '/trips': /Походы/,
   '/products': /Продукты/,
   '/recipes': /Блюда/,
-  '/resolution': /Разобрать|Названия/,
+  '/resolution': /Разбор|Разобрать|Названия/,
 };
 
 test.beforeAll(async () => {

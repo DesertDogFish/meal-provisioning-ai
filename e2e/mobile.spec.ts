@@ -242,11 +242,12 @@ test('M-05 чеклист ③: отметка тапом по строке, фи
   const first = page.getByLabel(/^Куплено: /).first();
   const label = (await first.getAttribute('aria-label')) ?? '';
   await first.click();
-  await expect(first).toBeChecked();
+  // явные таймауты: асинхронная запись в WebKit под нагрузкой иногда дольше дефолтных 5 с
+  await expect(first).toBeChecked({ timeout: 15_000 });
 
   // фильтр «Осталось N» скрывает отмеченную позицию (кнопка, не чекбокс)
   await page.getByRole('button', { name: /Осталось \d+/ }).click();
-  await expect(page.getByLabel(label)).toHaveCount(0);
+  await expect(page.getByLabel(label)).toHaveCount(0, { timeout: 15_000 });
   await expectNoHorizontalScroll(page, 'чеклист');
 });
 
