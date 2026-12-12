@@ -258,7 +258,11 @@ describe('витрина «Блюда»: мобильная шапка — «К�
     expect(head.querySelector('[data-testid="market-view-switch-mobile"]')).toBeTruthy();
 
     fireEvent.click(link);
-    await screen.findByTestId('recipe-category-kashi');
+    // k1842: полный прогон идёт в несколько воркеров, и рендер после клика по ссылке
+    // (навигация React Router) под нагрузкой выходит за дефолтные 1000 мс findBy*.
+    // Явный бюджет ждём ТОЛЬКО здесь (в изоляции файл 24/24 зелёный): настоящий
+    // регресс элемента по-прежнему упадёт по таймауту, просто позже.
+    await screen.findByTestId('recipe-category-kashi', {}, { timeout: 4000 });
     expect(screen.queryByTestId('recipe-category-screen-kashi')).toBeNull();
   });
 
