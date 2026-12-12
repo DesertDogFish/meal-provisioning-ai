@@ -55,6 +55,30 @@ function viewInput(over: Partial<TripViewInput> = {}): TripViewInput {
 
 afterEach(cleanup);
 
+const boughtAll = (view: ReturnType<typeof deriveTripView>) => new Set(view.visibleShopping.map(i =>
+  checklistRowKey({ ingredientId: String(i.ingredientId), needed: i.totalAmount })));
+
+describe('TripChecksMobile — k1676 п.15: два режима ввода', () => {
+  it('ввод позиции в режиме общей суммы: подтверждение возврата, сумма сбрасывается', async () => {
+    const view = deriveTripView(viewInput());
+    const onCommitGrand = vi.fn(async () => {});
+    render(
+      <TripChecksMobile view={view} boughtSet={boughtAll(view)}
+                         onCommitActualTotal={vi.fn(async () => true)} grandTotal={1000}
+                         onCommitGrand={onCommitGrand} onStage={vi.fn()} />,
+    );
+    expect((screen.getByLabelText('Сумма: Гречка') as HTMLInputElement).readOnly).toBe(true);
+
+    fireEvent.focus(screen.getByLabelText('Сумма: Гречка'));
+    await screen.findByRole('alertdialog', { name: /Вернуться к ценам по позициям/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуться к позициям' }));
+
+    await waitFor(() => expect((screen.getByLabelText('Сумма чека целиком') as HTMLInputElement).value).toBe(''));
+    expect((screen.getByLabelText('Сумма: Гречка') as HTMLInputElement).readOnly).toBe(false);
+    expect(onCommitGrand).toHaveBeenCalledWith(null);
+  });
+});
+
 describe('TripChecksMobile — k1714: откат поля после 409', () => {
   it('отклонённый сервером ввод не остаётся в поле и не попадает в «Итого по чекам»', async () => {
     const view = deriveTripView(viewInput());
