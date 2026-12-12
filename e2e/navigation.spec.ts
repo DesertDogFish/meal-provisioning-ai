@@ -33,60 +33,23 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('apiMode', 'mock'));
 });
 
-test('N-1 блюдо → «В меню похода…» → предвыбор блюда → добавлено (navigation-п.1)', async ({ page }) => {
+test('N-1 блюдо → «В поход» → лист выбора → добавлено (navigation-п.1)', async ({ page }) => {
   await login(page, USER);
   await page.goto('/recipes');
-  // Каталог v2: сначала категории, блюдо выбирается внутри категории. Имя блюда
-  // не фиксируем - оно берётся из модалки приёма после добавления (устойчиво к данным).
+  // Каталог v2: сначала категории, блюдо выбирается внутри категории.
   await page.getByRole('link', { name: /^Каши: / }).click();
-  const firstDish = page.getByRole('button', { name: 'В поход' }).first();
-  await expect(firstDish).toBeVisible({ timeout: 15_000 });
-  await firstDish.click();
-  await expect(page.getByRole('button', { name: 'Выбрано' }).first()).toHaveAttribute('aria-pressed', 'true');
-  // факты замера 13.12.2026: кнопка enabled, выбрано 1 блюдо, лист открывается пустым (нет поездок)
+  await page.getByRole('button', { name: 'В поход' }).first().click();
   await page.locator('.rm-basket-go').click();
-  // гонка: openTarget() открывает лист ДО ответа /trips (trips=null → лист пуст);
-  // ждём загрузки поездок, а не видимости пустого контейнера.
+  // Гонка: лист открывается до ответа /trips - ждём данные, а не пустой контейнер.
   await expect(page.getByTestId('recipe-target-trip-trip1')).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('recipe-target-trip-trip1').click();
   await page.getByTestId(/^recipe-target-day-/).first().click();
   await page.getByTestId(/^recipe-target-meal-/).first().click();
   await page.getByTestId('recipe-target-confirm').click();
-  const sendError = await page.getByTestId('recipe-target-error').innerText({ timeout: 3000 }).catch(() => '');
-  expect(sendError, 'ошибка отправки в листе').toBe('');
-
-  // deep-link: этап ① + модалка приёма; одноразовые параметры чистятся из URL
-  await expect(page).toHaveURL(/\/trips\/trip1\?stage=menu/, { timeout: 15_000 });
-  await expect(page).toHaveURL(/^(?!.*addMeal)(?!.*recipe=).*$/, { timeout: 10_000 });
-
-  // блюдо ПРЕДВЫБРАНО — повторный поиск не нужен (суть бага «рецепт теряется»)
-  const overlay = page.locator('.modal-overlay');
-  await expect(overlay.getByRole('heading', { name: 'Добавить приём пищи' })).toBeVisible();
-  const previewText = await overlay.getByTestId('meal-preview').innerText();
-  const dishName = previewText.split('\n')[0].trim();
-  expect(dishName, 'блюдо предвыбрано, а не пустой поиск').not.toBe('');
-  expect(previewText).not.toMatch(/выберите блюдо/i);
-
-  // KB-29 ЗАКРЫТ (UX-осмотр 31.10, п.13): возвращён КООРДИНАТНЫЙ клик «сырой»
-  // мышью. Раньше здесь был обход `press('Enter')`: в момент фокуса лист модалки
-  // прокручивался (scroll-into-view) и одновременно дорастал при догрузке
-  // предвыбранного блюда — кнопка уезжала на ~30px между pointerdown и
-  // pointerup, click синтезировался на общем предке и commit не срабатывал.
-  // Фикс: focus({preventScroll}) + резерв высоты слота превью + overflow-anchor.
-  // Если сдвиг вернётся, этот клик промахнётся и приём не добавится.
-  const addBtn = overlay.getByRole('button', { name: 'Добавить', exact: true });
-  await expect(addBtn).toBeEnabled({ timeout: 10_000 });
-  const box = await addBtn.boundingBox();
-  expect(box, 'commit-кнопка модалки обязана быть в экране').toBeTruthy();
-  // Подтверждаем сам факт добавления через DOM: свёрнутый день не рендерит приёмы,
-  // поэтому при необходимости разворачиваем его кликом по шапке.
-  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
-  await expect(page.locator('.modal-overlay')).toHaveCount(0, { timeout: 10_000 });
-  const mealLink = page.getByTestId('meal-recipe-link').filter({ hasText: dishName });
-  if ((await mealLink.count()) === 0) {
-    await page.locator('[data-testid^="day-header-"]').first().click();
-  }
-  await expect(mealLink.first()).toBeVisible({ timeout: 10_000 });
+  // Текущий поток НЕ уходит на страницу похода (как старый per-dish лист):
+  // отправка закрывает лист и показывает тост.
+  await expect(page.getByText(/Добавлено 1 — день \d+ похода/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('recipe-target-sheet')).toHaveCount(0);
 });
 
 test('N-2 ① → CTA ② → CTA ③ → всё взято → CTA ④ → чеки → отчёт → Поделиться-фолбэк (navigation-п.2)', async ({ page, context }) => {
