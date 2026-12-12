@@ -8,7 +8,7 @@
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { ToastProvider } from '../components/ToastProvider';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -17,6 +17,9 @@ import { mockServer } from '../api/mockServer';
 import { api } from '../api/client';
 
 import RecipesPage from './RecipesPage';
+
+// k2116: сеть управляется тестом; по умолчанию онлайн.
+vi.mock('../hooks/useOffline', () => ({ useOffline: vi.fn(() => ({ online: true, offlineMode: false })) }));
 
 beforeEach(() => {
   // Долг тестов (03.12.2026). Тест проверяет РЕАЛЬНЫЙ mockServer, поэтому режим
@@ -31,6 +34,26 @@ beforeEach(() => {
   api.setMode('mock');
   localStorage.setItem('apiMode', 'mock');
   localStorage.setItem('accessToken', 'mock-access-token-1');
+});
+
+describe('k2116: офлайн-баннер на «Блюдах»', () => {
+  it('офлайн: баннер виден над страницей', async () => {
+    const { useOffline } = await import('../hooks/useOffline');
+    vi.mocked(useOffline).mockReturnValue({ online: false, offlineMode: true });
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <ErrorBoundary>
+            <ToastProvider>
+              <RecipesPage />
+            </ToastProvider>
+          </ErrorBoundary>
+        </AuthProvider>
+      </MemoryRouter>
+    );
+    expect(await screen.findByTestId('screen-offline')).toBeTruthy();
+    vi.mocked(useOffline).mockReturnValue({ online: true, offlineMode: false });
+  });
 });
 
 describe('RecipesPage — редактирование блюда, используемого в походе', () => {

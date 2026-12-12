@@ -30,11 +30,11 @@ Closed:
 |---|---|---|---|---|---|
 | Походы | ДА: `ScreenStateView offline` в TripsPage | ДА: OfflineTripRepository + staging | ДА: `online`→`forceSync` | НЕТ: `queueKeyOf` + `idempotencyKey` | ок |
 | Поход ①-⑤ | ДА: ①②④⑤ мобилка (TripMenu/TripSostav/TripChecks/TripItog); ③ и веб — НЕТ | ДА: useTripDetail → staging; состав — mealCompositionOffline | ДА: TripSyncBanner → flushPendingStageWrites → forceSync | НЕТ | подключены ①④⑤ (13.12); ③ и веб — дальше |
-| Блюда | НЕТ своего (только глобальный в App) | ДА: OfflineRecipeRepository | ДА (общий) | НЕТ | следующий срез (RecipesPage) |
-| Готовка | НЕТ: 0 упоминаний offline в RecipeCookMobile | НЕ ДОКАЗАНО: 0 | общий (online listener) | ? | нужен срез |
+| Блюда | ДА: `ScreenStateView offline` в RecipesPage (k2116) | ДА: OfflineRecipeRepository | ДА (общий) | НЕТ | ок |
+| Готовка | НЕ НУЖЕН: 0 сетевых вызовов (данные пропсами, шаги в useState) — офлайн работает на кэше | нет записи | нечего досылать | нет | вывод записан; прогресс шагов не сохраняется — отдельная задача |
 | Продукты | ДА: ProductsMobile | ДА: OfflineProductRepository + productDrafts | ДА | НЕТ | ок |
-| Интеграции | НЕТ: 0 упоминаний | НЕТ: экран онлайн-только | — | — | решить: запрет с объяснением |
-| Разбор | ДА: ResolutionMobile | ? useResolutionPage (1 упоминание) | общий | ? | проверить очередь |
+| Интеграции | НЕТ: 0 упоминаний | НЕТ: экран онлайн-только (серверный синк ЕМИСС) | — | — | записано: онлайн-только, не чиним |
+| Разбор | ДА: ResolutionMobile | ДА: IndexedDB pendingDecisions, syncDecisions при загрузке (useResolutionPage:114) | НЕТ автоматически: 0 online-слушателей — досылка только при следующей загрузке экрана | НЕТ (pending/tombstone) | залипает до перезагрузки — отдельный срез |
 | Настройки / Синхронизация | НЕТ своего: OfflineSection + SyncPage/SyncDesktop | ДА: syncManager (pending, forceSync) | ДА: ручной + online | НЕТ | ок |
 
 ## Правила
@@ -50,4 +50,9 @@ Closed:
 
 - 13.12.2026: offline-баннер подключён к ① TripMenuMobile, ④ TripChecksMobile, ⑤ TripItogMobile.
   Тесты: TripMenuMobile 8/8 (+1), TripChecksMobile 5/5 (+1), TripItogMobile 1/1 (новый файл).
-- Осталось: Блюда (RecipesPage), Готовка (решить), Разбор (очередь), Интеграции (записать «онлайн-только»).
+- Блюда: баннер подключён (RecipesPage), тест RecipesPage.editIngredient 2/2 (+1).
+- Готовка: баннер НЕ нужен — 0 сетевых вызовов (0 вхождений api/fetch/syncManager), экран работает на пропсах/кэше;
+  но прогресс шагов живёт только в useState и теряется при уходе — отдельная задача, не офлайн.
+- Разбор: очередь ЕСТЬ (IndexedDB pendingDecisions, tombstone, syncDecisions при загрузке, useResolutionPage:114),
+  но 0 online-слушателей: возврат в онлайн не досылает без повторной загрузки экрана → залипает (следующий срез).
+- Интеграции: онлайн-только (серверный синк ЕМИСС); офлайн-баннер не добавляем, строка записана.

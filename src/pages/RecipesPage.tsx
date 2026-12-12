@@ -13,6 +13,8 @@ import { Button } from '../components/Button';
 import { useIsMobile } from '../components/FilterSheet';
 import { RETURN_PARAM, parseMarketView, viewPatch, type MarketView } from '../utils/recipesMarketView';
 import { resolveScreenState } from '../components/ScreenState';
+import { ScreenStateView } from '../components/ScreenStateViews';
+import { useOffline } from '../hooks/useOffline';
 
 import RecipesMarketplaceView from './RecipesMarketplaceView';
 import { useRecipesPage } from './useRecipesPage';
@@ -28,6 +30,8 @@ export default function RecipesPage() {
   const vm = useRecipesPage();
   const isMobile = useIsMobile();
   const { loading, error, loadRecipes } = vm;
+  // k2116: офлайн-баннер над страницей (как на экранах похода).
+  const { online } = useOffline();
   /**
    * k1736 (S2): подпись витрины («N категорий · M блюд») — часть шапки, как в макете
    * (.rm-sub под h1). Витрина отдаёт её сюда; пока витрина не смонтирована, шапка
@@ -136,6 +140,7 @@ export default function RecipesPage() {
 
   return (
     <div className="space-y-6">
+      <ScreenStateView offline={!online} />
       {isMobile ? (
         <PageHero
           title="Блюда"
