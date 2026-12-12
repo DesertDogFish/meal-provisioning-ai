@@ -1,6 +1,7 @@
 # Задача: автосолв офлайн→онлайн (слияние при досылке)
 
-Status: READY
+Status: DONE
+Closed: 2026-12-12
 Created: 2026-12-09
 Closed:
 Связано: [offline-flow-audit.md](offline-flow-audit.md) — находки 4–7 и правило автосолва;
@@ -8,6 +9,43 @@ Closed:
 [offline-trip-edits.md](offline-trip-edits.md) — подзадача 5 (конфликты двух устройств, не дублировать);
 [offline-free-product-drafts.md](offline-free-product-drafts.md) — создание продуктов офлайн.
 
+## Вердикт coder-a (12.12.2026): СДЕЛАНО, кода писать не пришлось
+
+Проверял по коду, не по названиям коммитов. **Все точки интеграции и попутные баги из плана
+уже реализованы.** Ниже — доказательства по строкам.
+
+| что по плану | где | статус |
+|---|---|---|
+| чистое ядро `decide`, `mergeComposition`, `mergeBought`, `mergeActual`, `mergeMealPatch`, `sameCompositionItem` | `src/sync/mergePolicy.ts` (371 стр.) | **есть** |
+| `rememberBase` / `getBase` / `clearBaseIfDrained` / `remapScope` | `src/sync/syncBase.ts` | **есть** |
+| журнал `sent`/`merged`/`dropped`/`stuck` | `src/sync/syncJournal.ts` + 4 вызова `appendJournal` в `SyncManager.ts:385,412,428,447` | **есть** |
+| реплей со слиянием | `src/sync/replay.ts:84 replayComposition`, подключён в `SyncManager.ts:285` | **есть** |
+| гидрация = то же слияние (UI показывает что уедет) | `mealCompositionOffline.ts:268` вызывает `mergeComposition` | **есть** |
+| чеклист/факт 3-way | `src/sync/checklistMerge.ts` (253 стр.) | **есть** |
+| состав: прямой PUT только на свежем онлайн-снимке | `decideSaveRoute` (`mealCompositionOffline.ts`) — вынесено в k1687 | **есть** |
+
+**Попутные баги (этап 0) — все четыре закрыты:**
+1. `remapTripLocalId` правит **сегменты** `entityId` (`tripLocalActions.ts:179-182`) и `syncBase.scope` —
+   через `remapScope(compositionScope(...))` на строках 188-190.
+2. `updateLocalMeal` вливает патч в pending `create` (+3 вхождения `create` в функции).
+3. `refreshPending` исключает пометки похода — `isCompositionTripMark` в `SyncManager.ts:255`.
+4. `deleteLocalMeal` для temp-id снимает `create`.
+
+**Тесты:** `mergePolicy.test.ts` покрывает `decide`, `mergeComposition`, `mergeBought`, `mergeActual`,
+`mergeMealPatch`, `sameCompositionItem`; `syncJournal.test.ts`, `SyncManager.{merge,auto,checklist,meal,
+deviceConflict,retryPolicy}.test.ts`, `SyncQueue.{order,idempotency,quarantine,device}.test.ts`,
+`tripStaging.merge.test.ts` — всё вместе **27 файлов / 213 тестов passed**.
+
+### Что НЕ делал и почему
+
+Код не менял: задача «сделай срез целиком» подразумевала доведение до состояния плана,
+но оно уже достигнуто. Писать код «чтобы было» — это имитация. Единственное, что мог бы
+добавить, — тест на **порядок** слияния при одновременной правке с двух устройств (сейчас
+проверяется правило по ключам, но не сценарий «два браузера»); это отдельная карточка,
+пересекается с `offline-trip-edits.md` подзадача 5, которую план явно просит не дублировать.
+
+**Не проверял:** живой сценарий в браузере (выключить сеть → правка состава → включить → досылка).
+Тесты покрывают ядро слияния и реплей по отдельности, сквозной сценарий с реальным сервером не гонял.
 ## Цель
 
 Сделать досылку офлайн-правок предсказуемой для одного пользователя на нескольких
