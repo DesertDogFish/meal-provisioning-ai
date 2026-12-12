@@ -14,6 +14,9 @@ import TripMenuMobile, { type TripMenuMobileProps } from './TripMenuMobile';
  * (API `GET /trips/{id}/manual-items`); без позиций блока нет.
  */
 
+// k2116: сеть управляется тестом; по умолчанию онлайн.
+vi.mock('../hooks/useOffline', () => ({ useOffline: vi.fn(() => ({ online: true, offlineMode: false })) }));
+
 afterEach(cleanup);
 
 const DAY_ID = '112';
@@ -62,6 +65,17 @@ function setup(manualItems: TripManualItem[] = [], tripOverride?: Trip) {
   const view = render(<TripMenuMobile {...props} />);
   return { ...view, props, onDeleteManual };
 }
+
+describe('k2116: офлайн-баннер на ①', () => {
+  it('офлайн: баннер виден, меню продолжает работать', async () => {
+    const { useOffline } = await import('../hooks/useOffline');
+    vi.mocked(useOffline).mockReturnValue({ online: false, offlineMode: true });
+    setup([]);
+    expect(screen.getByTestId('screen-offline')).toBeTruthy();
+    expect(screen.getByTestId('m-trip-menu')).toBeTruthy();
+    vi.mocked(useOffline).mockReturnValue({ online: true, offlineMode: false });
+  });
+});
 
 describe('TripMenuMobile — ручные позиции (k1687)', () => {
   it('позиция дня рисует блок «Добавлено к дню» с названием, количеством и удалением', () => {

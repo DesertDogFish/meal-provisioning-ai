@@ -20,7 +20,7 @@ Closed:
 Числа и точки правды:
 - Глобально на всех экранах: `OfflineReadinessBanner` в `App.tsx:125` (data-state empty/stale/ready) и `NetworkStatus` в Layout;
   офлайн-возврат: `SyncManager.ts:588` (`online` → `forceSync`), автозапуск `startAutoSync` (App.tsx:109).
-- Свой offline-баннер (`ScreenStateView offline`) есть ровно у 5 экранов: TripsPage, TripChecksMobile, TripSostavMobile, ProductsMobile, ResolutionMobile.
+- Уточнено 13.12.2026 при подключении: `ScreenStateView offline` до среза был ТОЛЬКО у ② TripSostavMobile (+ витрина рынка RecipesMarketplaceView, 3 вызова); TripsPage/ProductsMobile/ResolutionMobile/TripChecksMobile используют ScreenStateView для empty/error, не offline.
 - Очередь: `SyncQueue` + `SyncManager`; схлопывание по `queueKeyOf` (entityType+entityId+action), `idempotencyKey` переиспользуется для create (SyncQueue.ts:124) и новый для update/delete (:138) — дублей нет.
 - 0 упоминаний offline: Готовка (`RecipeCookMobile`), Интеграции (`IntegrationsMobile`/`IntegrationsWebView`).
 - Прогон 13.12.2026: `e2e/offline-banner.spec.ts` (chromium) —   1 passed (4.3s).
@@ -29,8 +29,8 @@ Closed:
 | экран | offline-баннер | очередь | возврат в онлайн | дубли | итог |
 |---|---|---|---|---|---|
 | Походы | ДА: `ScreenStateView offline` в TripsPage | ДА: OfflineTripRepository + staging | ДА: `online`→`forceSync` | НЕТ: `queueKeyOf` + `idempotencyKey` | ок |
-| Поход ①-⑤ | ЧАСТИЧНО: ②③ мобилка (TripChecks/TripSostav), ①④⑤ и веб — НЕТ | ДА: useTripDetail → tripEditStaging/tripEditsOffline; состав — mealCompositionOffline | ДА: TripSyncBanner → flushPendingStageWrites → forceSync | НЕТ | доделать баннеры ①④⑤ |
-| Блюда | НЕТ своего (только глобальный в App) | ДА: OfflineRecipeRepository | ДА (общий) | НЕТ | нужен баннер |
+| Поход ①-⑤ | ДА: ①②④⑤ мобилка (TripMenu/TripSostav/TripChecks/TripItog); ③ и веб — НЕТ | ДА: useTripDetail → staging; состав — mealCompositionOffline | ДА: TripSyncBanner → flushPendingStageWrites → forceSync | НЕТ | подключены ①④⑤ (13.12); ③ и веб — дальше |
+| Блюда | НЕТ своего (только глобальный в App) | ДА: OfflineRecipeRepository | ДА (общий) | НЕТ | следующий срез (RecipesPage) |
 | Готовка | НЕТ: 0 упоминаний offline в RecipeCookMobile | НЕ ДОКАЗАНО: 0 | общий (online listener) | ? | нужен срез |
 | Продукты | ДА: ProductsMobile | ДА: OfflineProductRepository + productDrafts | ДА | НЕТ | ок |
 | Интеграции | НЕТ: 0 упоминаний | НЕТ: экран онлайн-только | — | — | решить: запрет с объяснением |
@@ -46,4 +46,8 @@ Closed:
 - Связано: k1685 (экран синхронизации), k1644, k1684 (автосолв), k1997 (контракт состояний).
 - Карточка: k2116
 
-## Результаты (заполнить при закрытии)
+## Результаты
+
+- 13.12.2026: offline-баннер подключён к ① TripMenuMobile, ④ TripChecksMobile, ⑤ TripItogMobile.
+  Тесты: TripMenuMobile 8/8 (+1), TripChecksMobile 5/5 (+1), TripItogMobile 1/1 (новый файл).
+- Осталось: Блюда (RecipesPage), Готовка (решить), Разбор (очередь), Интеграции (записать «онлайн-только»).

@@ -5,6 +5,8 @@ import { manualForDay, manualForTrip } from '../utils/manualItems';
 import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
 import { unitShortLabel } from '../utils/format';
+import { ScreenStateView } from './ScreenStateViews';
+import { useOffline } from '../hooks/useOffline';
 
 export interface TripMenuMobileProps {
   trip: Trip;
@@ -66,6 +68,8 @@ function manualAmount(amount: number, unit: string): string {
  */
 export default function TripMenuMobile(props: TripMenuMobileProps) {
   const { trip, menuByDays, manualItems, onAddMeal, onAddDayProduct, onOpenComposition, onDeleteMeal, onDeleteManual } = props;
+  // k2116: офлайн-баннер над работающим экраном.
+  const { online } = useOffline();
   const tripManual = manualForTrip(manualItems);
 
   const manualRows = (items: TripManualItem[]) => items.map(mi => (
@@ -84,6 +88,7 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
 
   return (
     <div className="m-trip m-trip-menu" data-testid="m-trip-menu">
+      <ScreenStateView offline={!online} />
       <div className="m-days">
         {menuByDays.map((day, idx) => {
           const tripDay = trip.days?.[idx];

@@ -14,6 +14,9 @@ import TripChecksMobile from './TripChecksMobile';
  * вернуться к серверному значению, а не показывать отклонённый ввод.
  */
 
+// k2116: сеть управляется тестом; по умолчанию онлайн.
+vi.mock('../../hooks/useOffline', () => ({ useOffline: vi.fn(() => ({ online: true, offlineMode: false })) }));
+
 const trip: Trip = {
   id: 't1', userId: 'u1', name: 'Тестовый поход',
   startDate: '2026-07-01', endDate: '2026-07-01', defaultPeople: 2,
@@ -76,6 +79,21 @@ describe('TripChecksMobile — k1676 п.15: два режима ввода', () 
     await waitFor(() => expect((screen.getByLabelText('Сумма чека целиком') as HTMLInputElement).value).toBe(''));
     expect((screen.getByLabelText('Сумма: Гречка') as HTMLInputElement).readOnly).toBe(false);
     expect(onCommitGrand).toHaveBeenCalledWith(null);
+  });
+});
+
+describe('k2116: офлайн-баннер на ④', () => {
+  it('офлайн: баннер виден, экран продолжает работать', async () => {
+    const { useOffline } = await import('../../hooks/useOffline');
+    vi.mocked(useOffline).mockReturnValue({ online: false, offlineMode: true });
+    const view = deriveTripView(viewInput());
+    render(
+      <TripChecksMobile view={view} boughtSet={boughtAll(view)}
+                         onCommitActualTotal={vi.fn(async () => true)} onCommitGrand={vi.fn()} onStage={vi.fn()} />,
+    );
+    expect(screen.getByTestId('screen-offline')).toBeTruthy();
+    expect(screen.getByTestId('m-trip-checks')).toBeTruthy();
+    vi.mocked(useOffline).mockReturnValue({ online: true, offlineMode: false });
   });
 });
 

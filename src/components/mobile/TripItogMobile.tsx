@@ -5,6 +5,8 @@ import type { TripView } from '../../utils/tripDerived';
 import { buildItogModel, itogShopRows, type ItogTab } from '../../utils/itogModel';
 
 import { ItogMenu, ItogShares, ItogShop, ItogSummary } from './TripItogSections';
+import { ScreenStateView } from '../ScreenStateViews';
+import { useOffline } from '../../hooks/useOffline';
 
 export interface TripItogMobileProps {
   trip: Trip;
@@ -36,12 +38,15 @@ const TABS: ReadonlyArray<readonly [ItogTab, string]> = [
  * Состояние таба — как S.rt в макете: живёт в компоненте (серверного поля нет).
  */
 export default function TripItogMobile({ trip, view, boughtSet, onShare, onPrint }: TripItogMobileProps) {
+  // k2116: офлайн-баннер над работающим экраном.
+  const { online } = useOffline();
   const [tab, setTab] = useState<ItogTab>('summary');
   const model = useMemo(() => buildItogModel(trip, view), [trip, view]);
   const shopRows = useMemo(() => itogShopRows(view, boughtSet), [view, boughtSet]);
 
   return (
     <div className="m-trip m-itog" data-testid="m-trip-itog">
+      <ScreenStateView offline={!online} />
       {/* макет #v-ready: style="position:relative" + арт camp-ready.webp под контентом */}
       <div className="view" style={{ position: 'relative' }}>
         <div className="stage-ready-art" aria-hidden />

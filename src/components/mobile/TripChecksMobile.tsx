@@ -9,6 +9,7 @@ import { useConfirm } from '../ConfirmDialog';
 import { checkMoneyTotals, money, APPROX_HINT_SHORT } from '../../utils/itogModel';
 import { pluralize } from '../../utils/pluralize';
 import { ScreenStateView } from '../ScreenStateViews';
+import { useOffline } from '../../hooks/useOffline';
 
 import TripCheckRow from './TripCheckRow';
 
@@ -47,6 +48,8 @@ const totalText = (v: number | null) => (v == null ? '' : String(v).replace('.',
  * цены примерные, «нет данных» когда считать нечего).
  */
 export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal, grandTotal, onCommitGrand, onStage }: TripChecksMobileProps) {
+  // k2116: офлайн-баннер над работающим экраном (как ② в TripSostavMobile).
+  const { online } = useOffline();
   const [query, setQuery] = useState('');
   // Режим «общая сумма чека» — как S.grand/S.priceMode в макете. k1679: сумма
   // теперь СОХРАНЯЕТСЯ в походе (checksGrandTotal), поле инициализируется ею.
@@ -206,6 +209,7 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
 
   return (
     <div className="m-trip m-checks" data-testid="m-trip-checks">
+      <ScreenStateView offline={!online} />
       <div className="view">
         <div className="searchbar">
           <div className="search-wrap">
