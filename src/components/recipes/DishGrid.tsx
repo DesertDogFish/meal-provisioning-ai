@@ -105,9 +105,10 @@ export default function DishGrid({
             ? 'Создайте блюдо кнопкой «＋» справа сверху.'
             : categoryName ? `В категории «${categoryName}» ещё нет блюд.` : 'Подходящих блюд не нашлось.'}
         </span>
-        {searching && onCreate && (
+        {/* k1699 п.4: действие есть у ЛЮБОГО пустого вида, а не только у поиска. */}
+        {onCreate && (
           <button type="button" className="rm-primary" onClick={onCreate} data-testid="dish-grid-empty-create">
-            Создать блюдо
+            {searching ? 'Создать блюдо' : 'Добавить блюдо'}
           </button>
         )}
       </div>

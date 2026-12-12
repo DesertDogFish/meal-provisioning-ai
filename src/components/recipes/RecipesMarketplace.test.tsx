@@ -144,6 +144,10 @@ describe('DishGrid — четыре состояния', () => {
     expect(screen.queryByTestId('dish-grid-empty')).toBeNull();
     rerender(<MemoryRouter><DishGrid {...base} /></MemoryRouter>);
     expect(screen.getByTestId('dish-grid-empty').getAttribute('data-state')).toBe('empty');
+    expect(screen.queryByTestId('dish-grid-empty-create'), 'без onCreate нет мёртвой кнопки').toBeNull();
+    // k1699 п.4: с onCreate пустое состояние даёт основное действие
+    rerender(<MemoryRouter><DishGrid {...base} onCreate={() => {}} /></MemoryRouter>);
+    expect(screen.getByTestId('dish-grid-empty-create')).toBeTruthy();
     rerender(<MemoryRouter><DishGrid {...base} error="boom" /></MemoryRouter>);
     expect(screen.getByTestId('dish-grid-error').getAttribute('data-state')).toBe('error');
     expect(screen.queryByRole('button', { name: 'Повторить' })).toBeNull();
