@@ -33,7 +33,7 @@ export default function TripDetailModals({ d, trip, view }: TripDetailModalsProp
             trip.days?.find(dd => dd.id === d.addMealCtx?.dayId)?.peopleOverride ?? trip.defaultPeople
           }
           day={{ dayId: d.addMealCtx.dayId, dayDate: d.addMealCtx.dayDate, dayIndex: d.addMealCtx.dayIndex }}
-          initialMealType={d.addMealCtx.mealType ?? 'LUNCH'}
+          initialMealType={d.addMealCtx.mealType}
           initialRecipeId={d.addMealCtx.recipeId}
           onClose={() => d.setAddMealCtx(null)}
           onAdded={d.handleMealAdded}

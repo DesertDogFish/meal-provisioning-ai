@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { api, getRecipes } from '../api/client';
-import AddMealModal from './AddMealModal';
+import AddMealModal, { mealTypeByTime } from './AddMealModal';
 import { ToastProvider } from './ToastProvider';
 
 vi.mock('../api/client', () => ({
@@ -12,6 +12,13 @@ vi.mock('../api/client', () => ({
 }));
 vi.mock('../offline/localCatalog', () => ({ readLocalRecipes: vi.fn() }));
 vi.mock('../offline/tripLocalActions', () => ({ createLocalMeal: vi.fn(), isNetworkError: () => false }));
+
+// Типизированные моки вместо (x as any): правило no-explicit-any в src.
+const getRecipesMock = getRecipes as unknown as { mockResolvedValue: (v: unknown) => void };
+const apiPostMock = api.post as unknown as {
+  mockResolvedValue: (v: unknown) => void;
+  mock: { calls: [unknown, unknown][] };
+};
 
 const DAY = { dayId: 'd1', dayDate: '2026-05-01', dayIndex: 1 };
 const RECIPES = [
@@ -30,8 +37,8 @@ function renderModal() {
 describe('AddMealModal — макет trip-web.html (k1139)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (getRecipes as any).mockResolvedValue(RECIPES);
-    (api.post as any).mockResolvedValue({ id: 'm1' });
+    getRecipesMock.mockResolvedValue(RECIPES);
+    apiPostMock.mockResolvedValue({ id: 'm1' });
   });
 
   it('заголовок, подзаголовок дня, поиск и дропдаун категорий', async () => {
@@ -68,8 +75,37 @@ describe('AddMealModal — макет trip-web.html (k1139)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Обед' }));
     fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
-    const [url, body] = (api.post as any).mock.calls[0];
+    const [url, body] = apiPostMock.mock.calls[0];
     expect(String(url)).toContain('/trips/t1/days/d1/meals');
     expect(body).toEqual({ mealType: 'LUNCH', recipeId: 'r1' });
+  });
+
+  it('фильтр по категории оставляет только блюда этой категории', async () => {
+    renderModal();
+    await screen.findByText('Гречка с тушёнкой');
+    fireEvent.click(screen.getByLabelText('Все категории'));
+    fireEvent.click(await screen.findByRole('option', { name: 'каши' }));
+    expect(screen.getByText('Овсянка')).toBeTruthy();
+    expect(screen.queryByText('Гречка с тушёнкой')).toBeNull();
+  });
+
+  it('лимит выдачи: 60 строк, «Показать ещё» добавляет остаток', async () => {
+    const many = Array.from({ length: 61 }, (_, i) => ({
+      id: `r${i}`, name: `Блюдо ${i}`, mealType: 'LUNCH', category: 'второе', cookMinutes: 5, ingredients: [],
+    }));
+    getRecipesMock.mockResolvedValue(many);
+    renderModal();
+    await screen.findByText('Блюдо 0');
+    expect(screen.getAllByRole('option')).toHaveLength(60);
+    fireEvent.click(screen.getByRole('button', { name: /Показать ещё 1/ }));
+    expect(screen.getAllByRole('option')).toHaveLength(61);
+  });
+
+  it('mealTypeByTime: приём по времени суток', () => {
+    const at = (h: number) => mealTypeByTime(new Date(2026, 11, 12, h, 0, 0));
+    expect(at(8)).toBe('BREAKFAST');
+    expect(at(12)).toBe('LUNCH');
+    expect(at(18)).toBe('DINNER');
+    expect(at(23)).toBe('SNACK');
   });
 });

@@ -42,6 +42,18 @@ const MEAL_TYPES: Array<{ value: MealType; label: string }> = [
 
 const PAGE = 60;
 
+/**
+ * k1676 (подзадача 4): приём по времени суток, когда переход не задал тип.
+ * Пороги бытовые: до 11 — завтрак, до 16 — обед, до 22 — ужин, позже — перекус.
+ */
+export function mealTypeByTime(date: Date = new Date()): MealType {
+  const h = date.getHours();
+  if (h < 11) return 'BREAKFAST';
+  if (h < 16) return 'LUNCH';
+  if (h < 22) return 'DINNER';
+  return 'SNACK';
+}
+
 /** Число с плавающей точкой из ввода пользователя («0,18» → 0.18). */
 export function parseAmount(value: string): number | null {
   const n = Number(String(value).replace(',', '.'));
@@ -49,7 +61,7 @@ export function parseAmount(value: string): number | null {
 }
 
 export default function AddMealModal({
-  tripId, defaultPeople, day, dayPeople, initialMealType = 'LUNCH', initialRecipeId, onClose, onAdded,
+  tripId, defaultPeople, day, dayPeople, initialMealType = mealTypeByTime(), initialRecipeId, onClose, onAdded,
 }: Props) {
   const { showError, showInfo } = useToast();
   const [mealType, setMealType] = useState<MealType>(initialMealType);
@@ -180,6 +192,8 @@ export default function AddMealModal({
                 <button type="button" className="cat-trigger" id="m-cat-btn" aria-label="Все категории"
                   aria-expanded={catOpen} onClick={() => setCatOpen((v) => !v)}>
                   <span id="m-cat-name">{category || 'Все категории'}</span>
+                  {/* Макет trip2.html #m-cat-cnt есть; на вебе (trip-web.html) его нет — прячет CSS. */}
+                  <span className="cat-cnt" id="m-cat-cnt">{category ? '' : String(categories.length)}</span>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                     <path d="M6 9l6 6 6-6" />
                   </svg>

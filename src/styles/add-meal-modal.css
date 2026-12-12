@@ -66,4 +66,7 @@
   }
   .add-meal-modal .pick-list { max-height: 260px; overflow: auto; }
   .add-meal-modal .seg { width: 100%; height: 46px; }
+  /* Счётчик категорий есть в мобильном макете (trip2.html #m-cat-cnt), в веб-макете
+     (trip-web.html) его нет — на вебе скрыт, ширину триггера не раздувает. */
+  .add-meal-modal #m-cat-cnt { display: none; }
 }
