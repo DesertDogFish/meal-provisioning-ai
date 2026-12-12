@@ -7,7 +7,8 @@ import { loginViaUi } from './helpers/auth';
  *
  * Критерии приёмки (решения оркестратора 05.12.2026):
  *  1. нет горизонтального скролла страницы;
- *  2. все кнопки (кроме скрытых) не меньше 44×44;
+ *  2. все кнопки (кроме скрытых) не меньше 44×44 на телефоне и 32×32 на вебе
+ *     (решение владельца 12.12.2026: на вебе — как в макете, .btn-sm 32);
  *  3. тексты не обрезаны посреди слова (нет ellipsis/обрезки в измеряемых
  *     элементах экрана — заголовок карточки и подписи).
  *
@@ -84,9 +85,16 @@ for (const vp of VIEWPORTS) {
       });
       return out;
     });
-    const tooSmall = buttons.filter((b) => b.w < 44 || b.h < 44);
-    console.warn(`[${vp.name}] buttons=${buttons.length} smallest=${JSON.stringify(buttons.sort((a, b) => a.h - b.h)[0])} tooSmall=${JSON.stringify(tooSmall)}`);
-    expect(tooSmall, 'все кнопки экрана ≥44×44').toEqual([]);
+    /* k1855/k1614: порог зависит от размера экрана — решение владельца 12.12.2026
+       «всё по макету». На ТЕЛЕФОНЕ действует WCAG 2.5.5: зона нажатия ≥44×44,
+       и правила разбора поднимают вкладки и кнопки строк до 44 (resolution.css).
+       На ВЕБЕ мышь, точность не грубая — размеры макетные: .seg-btn 36,
+       .btn-sm 32 (web-app.css:30). Требовать 44 на 1440 значило бы требовать
+       отклонения от макета, которое владелец не принял. */
+    const minTarget = vp.width <= 767 ? 44 : 32;
+    const tooSmall = buttons.filter((b) => b.w < minTarget || b.h < minTarget);
+    console.warn(`[${vp.name}] buttons=${buttons.length} min=${minTarget} smallest=${JSON.stringify(buttons.sort((a, b) => a.h - b.h)[0])} tooSmall=${JSON.stringify(tooSmall)}`);
+    expect(tooSmall, `кнопки экрана ≥${minTarget}×${minTarget} (${vp.width <= 767 ? 'телефон: WCAG' : 'веб: макет'})`).toEqual([]);
 
     // --- 3. тексты не обрезаны посреди слова
     const clipped = await page.evaluate(() => {

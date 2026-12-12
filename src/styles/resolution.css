@@ -14,15 +14,31 @@
   --res-touch: 44px;
 }
 
-/* k1727: замер 12.12.2026 на 1440×900 показал кнопки 32–36 px при требовании
-   ≥44×44: вкладки .subtabs (36) и действия строк .rowitem .btn-sm (32).
-   Правило экранное, а не глобальное: .btn-sm = 32 px дизайн-системы, но здесь
-   каждое действие должно ловиться пальцем. min-height перебивает height,
-   поэтому 44 держится даже поверх .btn-sm/.seg-btn-height. */
+/* k1727: тач-таргет 44×44 — ТОЛЬКО на телефоне (≤767px). WCAG 2.5.5 требует
+   минимальную зону нажатия для указателей с грубой точностью; на вебе мышь,
+   и владелец 12.12.2026 решил: «всё по макету» — .btn-sm там 32 px (web-app.css:30).
+
+   История: правка k1727 поднимала вкладки (36) и кнопки строк (32) до 44 на ОБОИХ
+   размерах. Это закрывало UX-дефект на телефоне, но на вебе расходилось с макетом
+   и растягивало строку: кнопка 44 → строка 69 вместо макетных 65 (k1855).
+   Теперь 44 живёт в медиазапросе телефона, а на вебе остаются макетные размеры. */
 .resolution-page .subtabs button,
 .resolution-page .rowitem .btn {
-  min-height: var(--res-touch);
-  min-width: var(--res-touch);
+  /* Макетные значения дизайн-системы: .seg-btn 36, .btn-sm 32 (kit.css/web-app.css). */
+  min-height: var(--seg-btn-height, 36px);
+  min-width: 0;
+}
+
+.resolution-page .rowitem .btn {
+  min-height: var(--btn-height-sm, 32px);
+}
+
+@media (max-width: 767px) {
+  .resolution-page .subtabs button,
+  .resolution-page .rowitem .btn {
+    min-height: var(--res-touch);
+    min-width: var(--res-touch);
+  }
 }
 
 .resolution-body {
@@ -585,4 +601,84 @@
 @media (max-width: 380px) {
   .resolution-tab__label { overflow-wrap: anywhere; }
   .resolution-card__actions > button { font-size: 14px; }
+}
+
+
+/* ============================================================
+   k1855: строка разбора получает стили от ВЛАДЕЛЬЦА экрана.
+
+   Симптом (нашёл гейт k1614): на /resolution .rowitem падал в браузерные
+   умолчания — padding 0 и font-size 16px вместо макетных 12/20 и 14px.
+   Причина: единственные БЕЗСКОУПОВЫЕ правила .rowitem жили в recipes-web.css:42,
+   а его импортирует только RecipesWebView.tsx — компонент без маршрута.
+
+   Почему копия, а не перенос: .rowitem в recipes-web.css — ДРУГАЯ геометрия
+   (grid 1fr/auto/28px, pad 10/16, min-height 65) для экрана «Блюда».
+   Перенос сломал бы «Блюда». Поэтому правила разбора живут у разбора, со
+   скоупом .resolution-page — как уже сделано у .integrations-page,
+   .trip-manual-modal и [data-testid=trip-itog]. Прочие экраны не затрагиваются.
+
+   Значения — из макета provisions/design-lab/web-app.css:87 (.rowitem)
+   и :79 (.section-label), сверены гейтом --screen resolution.
+   ============================================================ */
+
+.resolution-page .rowitem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  /* макет: min-height 52; контент (имя + подсказка) даёт 65 естественно */
+  min-height: 52px;
+}
+
+/* Название + подсказка: первая колонка тянется, действия справа по контенту. */
+.resolution-page .rowitem > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.resolution-page .rowitem > .badge,
+.resolution-page .rowitem > button,
+.resolution-page .rowitem > a,
+.resolution-page .rowitem > .res-acts,
+.resolution-page .rowitem > .res-result {
+  flex: 0 0 auto;
+}
+
+.resolution-page .rowitem:last-child {
+  border-bottom: 0;
+}
+
+.resolution-page .rowitem:hover {
+  background: var(--bg-2);
+}
+
+.resolution-page .rowitem b {
+  font-weight: 600;
+}
+
+/* Подсказка под названием — макет web-app.css:93 (.rowitem small). */
+.resolution-page .rowitem small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+/* Подпись списка под вкладками — макет web-app.css:79. В resolution.css её
+   не было вовсе: строка шла с умолчаниями браузера (16px, вес 400). */
+.resolution-page .section-label {
+  margin: 20px 0 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.resolution-page .section-label:first-child {
+  margin-top: 0;
 }
