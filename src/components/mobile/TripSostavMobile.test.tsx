@@ -35,6 +35,23 @@ function renderSostav(over: Partial<Parameters<typeof TripSostavMobile>[0]> = {}
 }
 
 describe('TripSostavMobile — k1681', () => {
+  it('k1676 п.12: группы и строки по алфавиту, заголовок не сворачивается', () => {
+    renderSostav({
+      allRows: [
+        { ingredientId: 'i1', name: 'Яблоко', unit: 'KG', needed: 1, category: 'Фрукты', excluded: false },
+        { ingredientId: 'i2', name: 'Арбуз', unit: 'KG', needed: 1, category: 'Овощи', excluded: false },
+        { ingredientId: 'i3', name: 'Банан', unit: 'KG', needed: 1, category: 'Фрукты', excluded: false },
+      ],
+    });
+    const heads = [...document.querySelectorAll('.grp-h span:first-child')].map((e) => e.textContent);
+    expect(heads).toEqual(['Овощи', 'Фрукты']);
+    const text = document.body.textContent ?? '';
+    expect(text.indexOf('Арбуз')).toBeLessThan(text.indexOf('Банан'));
+    expect(text.indexOf('Банан')).toBeLessThan(text.indexOf('Яблоко'));
+    // без сворачивания: в заголовке группы нет управляющих кнопок
+    expect(document.querySelectorAll('.grp-h button')).toHaveLength(0);
+  });
+
   it('показывает количество, ввод сохраняет его через onQtyCommit', () => {
     const onQtyCommit = vi.fn();
     renderSostav({ onQtyCommit });

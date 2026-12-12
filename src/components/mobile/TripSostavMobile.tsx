@@ -3,6 +3,7 @@ import type { ChecklistGroup } from '../../utils/checklist';
 import type { TripManualItem } from '../../api/tripManualItems';
 
 import { formatNum } from '../../utils/format';
+import { compareRu } from '../../utils/rowSort';
 
 import TripSostavRow from './TripSostavRow';
 
@@ -66,6 +67,11 @@ export default function TripSostavMobile(props: TripSostavMobileProps) {
     const cat = row.category || 'Прочее';
     groups.set(cat, [...(groups.get(cat) ?? []), row]);
   }
+  // k1676 п.12 (ux-rules 8.2/8.7): жёсткий порядок без кнопок сортировки и сворачивания —
+  // категории по алфавиту, внутри категории по алфавиту (как checklist.ts для ③④).
+  const sortedGroups = [...groups.entries()]
+    .sort(([a], [b]) => compareRu(a, b))
+    .map(([category, catRows]) => [category, [...catRows].sort((x, y) => compareRu(x.name, y.name))] as const);
 
   return (
     <div className="m-trip m-sostav" data-testid="m-trip-sostav">
@@ -90,7 +96,7 @@ export default function TripSostavMobile(props: TripSostavMobileProps) {
 
       {groups.size === 0 && <div className="empty">Ничего не найдено</div>}
 
-      {[...groups.entries()].map(([category, rows]) => (
+      {sortedGroups.map(([category, rows]) => (
         <div key={category}>
           <div className="grp-h"><span>{category}</span><span className="manual-cnt">{rows.length}</span></div>
           {rows.map(row => (

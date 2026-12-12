@@ -4274,7 +4274,6 @@
       "mock": ".grp-h .manual-cnt",
       "app": "[data-testid=\"m-trip-sostav\"] .grp-h .manual-cnt",
       "props": [
-        "box",
         "font",
         "pad",
         "radius",
