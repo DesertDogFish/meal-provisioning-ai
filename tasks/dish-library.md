@@ -118,3 +118,7 @@ Closed:
 - 17 рецептов, complexity 1..10 (все значения), походных 5, кухонь 12; валидатор 17/17.
 - dry-run: created 17 / skipped 0 / rejected 0.
 - --apply: created 17 / skipped 0 / rejected 0.
+### Партия 6 (13.12.2026)
+- 18 рецептов, вся шкала сложности, походных 5, кухонь 13; валидатор 18/18 (после починки 1 имени продукта).
+- dry-run: created 17 / skipped 1 / rejected 0.
+- --apply: created 17 / skipped 1 / rejected 0.
