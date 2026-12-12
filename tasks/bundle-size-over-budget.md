@@ -1,6 +1,6 @@
 # Задача: бандл больше бюджета
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-12
 Closed:
 Источник: k1656, аудит (12.12.2026), проверка гейта `.github/workflows/ci.yml:448-464`.
@@ -33,4 +33,15 @@ Closed:
 - `tmp/measure-bundle.mjs` записывает отчёт в `tmp/bundle-report.txt`.
 - Карточка: k2034
 
-## Результаты (заполнить при закрытии)
+## Результаты (12.12.2026)
+
+- Замер до: `npm run build` exit 0, `node scripts/bundle-size.mjs` → приложение **386.9 KB gzip (55 файлов)**,
+  PWA 19.77 отдельно, лимит 376.08 → превышение **+10.82 KB**.
+- Проба 1 (DatePickerLibrary): прямой импорт локали `date-fns/locale/ru` вместо барреля
+  `date-fns/locale` → **386.93 KB** (хуже на 0.03), откатил. Tree-shaking уже был корректным.
+- Разбор DatePickerLibrary: компонент уже ленивый (отдельный чанк, `React.lazy` в DatePicker.tsx);
+  `react-datepicker@9.1.0` тянет `@floating-ui/react`, `clsx`, `date-fns ^4.1.0` — date-fns один
+  (проект на ^4.4.0, npm дедуплицирует), второй копии нет. Локально вырезать нечего без замены библиотеки.
+- Вывод: −10.82 KB безопасной локальной правкой не убираются. Нужно решение: заменить `react-datepicker`
+  на существующий `NativeInput` + свой лёгкий календарь (отдельная карточка, меняет UX) или пересмотреть
+  baseline владельцем. Baseline не поднимал.
