@@ -1033,9 +1033,9 @@ document.addEventListener("click",function(ev){
   else if(a==="add-product-trip") openProd("trip");
   else if(a==="edit") toast("success","Открывается редактирование похода");
   else if(a==="del-trip") toast("success","Удалить поход — с подтверждением");
-  else if(a==="report") window.location.href="print-web.html";
+  else if(a==="report") window.location.href="print-web.html?from=mobile";
   else if(a==="share") toast("success","Итог скопирован");
-  else if(a==="print") window.location.href="print-web.html";
+  else if(a==="print") window.location.href="print-web.html?from=mobile";
   else if(a==="manual"){ showManual(); }
   else if(a==="trips") window.location.href="m-trips.html";
   return;
@@ -1269,7 +1269,7 @@ $("shop-list").addEventListener("focusout",function(ev){
 document.addEventListener("click",function(ev){
  var t=ev.target; if(!t.closest)return;
  if(t.closest("#btn-share")){ toast("success","Текст итога скопирован — вставьте в мессенджер"); }
- if(t.closest("#btn-print")){ window.location.href="print-web.html"; }
+ if(t.closest("#btn-print")){ window.location.href="print-web.html?from=mobile"; }
 });
 $("btn-back").addEventListener("click",function(){window.location.href="m-trips.html";});
 

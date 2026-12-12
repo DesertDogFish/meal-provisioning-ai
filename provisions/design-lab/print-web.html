@@ -19,8 +19,9 @@
   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:2px solid #10202b;padding-bottom:12px">
     <div><div style="font-family:Unbounded,sans-serif;font-size:24px;font-weight:700">Ладога 2026</div>
       <div style="font-size:13px;color:#456">1 мая — 4 мая · людей: 4 · дней: 4 · приёмов пищи (с людьми): 9</div></div>
-    <span style="display:flex;gap:8px"><a href="trip-web.html" style="padding:10px 16px;border:1px solid #10202b;background:#fff;color:#10202b;border-radius:8px;text-decoration:none;font-size:14px">← К походу</a><button onclick="window.print()" style="padding:10px 16px;border:1px solid #10202b;background:#fff;border-radius:8px;font:inherit;cursor:pointer">Печать</button>
+    <span style="display:flex;gap:8px"><a id="back-link" href="trip-web.html" style="padding:10px 16px;border:1px solid #10202b;background:#fff;color:#10202b;border-radius:8px;text-decoration:none;font-size:14px">← К походу</a><button onclick="window.print()" style="padding:10px 16px;border:1px solid #10202b;background:#fff;border-radius:8px;font:inherit;cursor:pointer">Печать</button>
   </div>
+  <script>/* общий печатный лист: возврат в ту версию, откуда пришли */ try { if (new URLSearchParams(location.search).get('from') === 'mobile') document.getElementById('back-link').href = 'trip2.html'; } catch (e) {}</script>
   <h2 style="font-family:Unbounded,sans-serif;font-size:16px;margin:22px 0 8px">Меню по дням</h2>
   <div id="menu"></div>
   <h2 style="font-family:Unbounded,sans-serif;font-size:16px;margin:22px 0 8px">Закупка: продукты и деньги</h2>
