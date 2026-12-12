@@ -1,6 +1,7 @@
 # Задача: скрипт живой офлайн-проверки Android (CDP)
 
-Status: REVIEW
+Status: DONE
+Closed: 2026-12-12
 Created: 2026-12-08
 Closed:
 
