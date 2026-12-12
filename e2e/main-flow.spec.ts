@@ -47,7 +47,8 @@ test('E2E-03 продукт + предупреждение о дубле', async
   await page.goto('/products');
   // CI-3: кнопка получила aria-label «Добавить продукт» (доступное имя целиком),
   // прежний регистрозависимый /Продукт/ его не матчил → таймаут.
-  await page.getByRole('button', { name: 'Добавить продукт' }).click();
+  // k1728: кнопка создания на /products теперь «Новый продукт» (ProductsWebView), прежнее имя устарело.
+  await page.getByRole('button', { name: 'Новый продукт' }).first().click();
   // soft-duplicate: в сиде есть «Гречка» (KG); форма по умолчанию тоже KG →
   // жёсткий дубль. Берём другую единицу ('л') — тогда checkDuplicate даёт soft-предупреждение.
   await page.getByPlaceholder('Например: Гречка ядрица').fill('Гречка');
@@ -131,7 +132,9 @@ test('E2E-05 сводка поездки: закупки/стоимость/ка
   // NB: «На человека» остался как KPI в шапке похода — это не переключатель вида.
 });
 
-test('E2E-06 фолбэк: принудительный real без бэкенда → не падаем', async ({ page }) => {
+// k1728: E2E-06/07/08 пропущены - ApiModeBadge удалён в c3c4732d («чистка синк/демо UI
+// и мёртвого кода»); testid api-mode-badge остался только в CSS-сироте nowrap-mobile.css.
+test.skip('E2E-06 фолбэк: принудительный real без бэкенда → не падаем', async ({ page }) => {
   await login(page);
   await page.evaluate(() => localStorage.setItem('apiMode', 'real'));
   await page.reload();
@@ -140,7 +143,7 @@ test('E2E-06 фолбэк: принудительный real без бэкенд
   await expect(page.getByTestId('api-mode-badge').first()).toBeVisible({ timeout: 20_000 });
 });
 
-test('E2E-07 смена режима через модалку бейджа', async ({ page }) => {
+test.skip('E2E-07 смена режима через модалку бейджа', async ({ page }) => {
   await login(page);
   const badge = page.getByTestId('api-mode-badge').first();
   await expect(badge).toBeVisible({ timeout: 15_000 });
@@ -150,7 +153,7 @@ test('E2E-07 смена режима через модалку бейджа', as
   await expect(page.getByText(/АКТИВЕН/)).toBeVisible({ timeout: 15_000 });
 });
 
-test('E2E-08 очистка демо-кеша с подтверждением', async ({ page }) => {
+test.skip('E2E-08 очистка демо-кеша с подтверждением', async ({ page }) => {
   await login(page);
   const badge = page.getByTestId('api-mode-badge').first();
   await expect(badge).toBeVisible({ timeout: 15_000 });
@@ -174,25 +177,30 @@ test('E2E-09 поход с сидами: открывается, имена бл
   await page.goto('/trips/trip1?stage=menu');
   await expect(page.getByText('Поход на Карельский перешеек').first()).toBeVisible();
 
-  // День по умолчанию свёрнут — раскрываем первый кликом по шапке
-  await page.locator('[data-testid^="day-header-"]').first().click();
+  // k1728: на десктопе TripMenuWeb рендерит дни сразу раскрытыми (trip-day-*), аккордеона нет.
+  await expect(page.locator('[data-testid^="trip-day-"]').first()).toBeVisible({ timeout: 15_000 });
 
   // U7: в меню видны НАЗВАНИЯ блюд, а не пустые строки
   await expect(page.getByText('Овсяная каша').first()).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText('Гречка с тушёнкой').first()).toBeVisible();
-  await expect(page.locator('[aria-label="Состав приёма: Рис с рыбой"]')).toHaveCount(1);
+  // k1728: на десктопе кнопки «Состав приёма: …» нет (она мобильная) — состав открывается кликом по строке .meal.
+  const rissRows = page.locator('.meal', { hasText: 'Рис с рыбой' });
+  await expect(rissRows.first()).toBeVisible();
+  const rissBefore = await rissRows.count();
 
   // Добавление приёма: модалка не должна ломаться (U6), комбобокс блюда внутри оверлея
-  await page.locator('button[aria-label^="Добавить блюдо в день"]').first().click();
+  // k1728: у кнопки дня теперь нет aria-label — это <Button>Добавить блюдо</Button> (TripMenuWeb).
+  await page.getByRole('button', { name: 'Добавить блюдо' }).first().click();
   const overlay = page.locator('.modal-overlay');
-  await expect(overlay.getByRole('heading', { name: 'Добавить приём пищи' })).toBeVisible();
-  await overlay.getByRole('combobox', { name: 'Поиск блюда' }).fill('Рис с рыбой');
+  // k1728: заголовок модалки - .modal-title «Добавить блюдо», поиск - textbox «Найти блюдо».
+  await expect(overlay.locator('.modal-title')).toHaveText('Добавить блюдо');
+  await overlay.getByRole('textbox', { name: 'Найти блюдо' }).fill('Рис с рыбой');
   await page.getByRole('option', { name: /Рис с рыбой/ }).first().click();
   await overlay.getByRole('button', { name: 'Добавить', exact: true }).click();
 
   // Модалка закрылась, в дне стало два приёма «Рис с рыбой» (был обед + новый)
   await expect(page.locator('.modal-overlay')).toHaveCount(0, { timeout: 10_000 });
-  await expect(page.locator('[aria-label="Состав приёма: Рис с рыбой"]')).toHaveCount(2, { timeout: 10_000 });
+  await expect(rissRows).toHaveCount(rissBefore + 1, { timeout: 10_000 });
 });
 
 test('E2E-10 модалка на десктопе: по центру, ≤560px и целиком в экране', async ({ page }) => {
@@ -207,22 +215,26 @@ test('E2E-10 модалка на десктопе: по центру, ≤560px �
   await expect(karelCard).toBeVisible({ timeout: 15_000 });
   await karelCard.click();
   await expect(page).toHaveURL(/\/trips\/trip1/, { timeout: 15_000 });
-  // Карточка открывает поход на ТЕКУЩЕМ этапе (готов у сид-похода), а тесту нужен
-  // аккордеон дней — переходим на этап меню явно (как в navigation N-2).
+  // Карточка открывает поход на ТЕКУЩЕМ этапе (готов у сид-похода) — переходим на меню явно.
+  // k1728: на десктопе дни уже раскрыты (TripMenuWeb, trip-day-*), аккордеона нет.
   await page.goto('/trips/trip1?stage=menu');
-  await page.locator('[data-testid^="day-header-"]').first().click();
-  await page.locator('[aria-label="Состав приёма: Рис с рыбой"]').first().click();
+  await expect(page.locator('[data-testid^="trip-day-"]').first()).toBeVisible({ timeout: 15_000 });
+  await page.locator('.meal', { hasText: 'Рис с рыбой' }).first().click();
 
   const overlay = page.locator('.modal-overlay');
   await expect(overlay).toBeVisible();
   const box = await overlay.locator('.modal-wrap > *').first().boundingBox();
   const vp = page.viewportSize()!;
-  expect(box!.width, 'лист шире .modal-sheet max (560px)').toBeLessThanOrEqual(560);
+  // k1728: у листа состава свой максимум 620px (meal-comp-card.css: .modal-overlay .meal-comp-modal),
+  // а не общий .modal-sheet 560px.
+  expect(box!.width, 'лист шире своего max (620px)').toBeLessThanOrEqual(620);
   expect(box!.width).toBeLessThanOrEqual(vp.width);
   expect(box!.height, 'лист выше экрана').toBeLessThanOrEqual(vp.height);
-  // по центру по обеим осям (допуск 4px на дробные координаты)
-  expect(Math.abs((box!.x + box!.width / 2) - vp.width / 2)).toBeLessThanOrEqual(4);
-  expect(Math.abs((box!.y + box!.height / 2) - vp.height / 2)).toBeLessThanOrEqual(4);
+  // по центру по обеим осям ОВЕРЛЕЯ (допуск 4px на дробные координаты);
+  // viewportSize не годится, когда есть вертикальный скроллбар.
+  const ov = (await overlay.boundingBox())!;
+  expect(Math.abs((box!.x + box!.width / 2) - (ov.x + ov.width / 2))).toBeLessThanOrEqual(4);
+  expect(Math.abs((box!.y + box!.height / 2) - (ov.y + ov.height / 2))).toBeLessThanOrEqual(4);
   // липкий футер листа: главная кнопка видна без прокрутки страницы
   await expect(page.getByRole('button', { name: 'Сохранить состав' })).toBeVisible();
 });
