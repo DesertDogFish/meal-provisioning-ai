@@ -66,6 +66,19 @@ y 0→26; `head` h 65→63; `tabs` w 283→853; `tab-first` цвет. Причи
 размеры общего веб-шелла/сайдбара (`tasks/done/2026-12/design-parity-audit.md:59-60`).
 Стили веб-«Разбора» приходят из `src/index.css:60` (`@import "./styles/resolution.css"`), не из мобильного компонента.
 Менять CSS под эти 4 пункта = ломать общий шелл или откатывать решение k1697, поэтому не трогал.
+
+### Финальная сверка гейтов (12.12.2026, coder-b2)
+**Зелёные 0/0/0:** trips, products, market, settings, sync, integrations, integrations-m, resolution-m,
+settings-m-sync, settings-m-password, m-trips, m-trip-menu, m-more, settings-m, m-products, m-recipes,
+trip-menu, trip-itog, trip-checks, m-trip-itog, m-trip-checks, m-trip-sostav, m-trip-shop,
+trip-menu --open addmealweb, m-trip-menu --open addmeal.
+**Красные (все с причиной):** recipes (веб) — 3 предсуществующих; resolution — 4 объяснённых (k1697 + шелл);
+login/m-login — 6 ролей, состояние «Вы вошли как…».
+
+**Остатки → отдельными карточками:**
+1. login/m-login: анонимный контекст в гейте (не вёрстка).
+2. recipes (веб): 3 предсуществующих расхождения (head/toolbar 1100→900, row pad 12/20→12/16).
+3. Подзадача 5: финальный проход состояний loading/empty/error/offline по экранам.
       → 12.12.2026: «Продукты» и «Блюда» подключены к машинному гейту паритета
       (`m-products` и `m-recipes`, по 10 ролей, оба 0/0/0); «Ещё» (`m-more`) и «Настройки»
       (`settings-m`) были в карте раньше. Осталось проверить их текущее состояние и добить детали.

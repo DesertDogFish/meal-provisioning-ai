@@ -620,3 +620,4 @@
 {"kind":"stage","ts":"2026-12-12T07:09:22.838Z","agent":"coder-b2","name":"implement","sec":700,"note":"k1665 m-recipes закрыт, продолжаю следующий экран"}
 {"kind":"stage","ts":"2026-12-12T07:13:47.646Z","agent":"coder-b2","name":"study","sec":400,"note":"проверка гейтов, решения записаны"}
 {"kind":"stage","ts":"2026-12-12T07:18:52.850Z","agent":"coder-b2","name":"implement","sec":600,"note":"продолжаю k1665: разбор стилей веб-Разбора"}
+{"kind":"stage","ts":"2026-12-12T07:20:33.647Z","agent":"coder-b2","name":"study","sec":300,"note":"сверка остатка k1665"}
