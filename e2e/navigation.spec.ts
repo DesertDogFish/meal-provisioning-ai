@@ -43,6 +43,7 @@ test('N-1 блюдо → «В меню похода…» → предвыбор 
   await expect(firstDish).toBeVisible({ timeout: 15_000 });
   await firstDish.click();
   await expect(page.getByRole('button', { name: 'Выбрано' }).first()).toHaveAttribute('aria-pressed', 'true');
+  // факты замера 13.12.2026: кнопка enabled, выбрано 1 блюдо, лист открывается пустым (нет поездок)
   await page.locator('.rm-basket-go').click();
   const sheet = page.getByTestId('recipe-target-sheet');
   await expect(sheet).toBeVisible();
