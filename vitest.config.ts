@@ -232,6 +232,13 @@ export default defineConfig({
         'src/components/recipes/sendRecipesToMeal.ts',
         'src/components/recipes/useRecipeSelection.ts',
         'src/components/TripChecksWeb.tsx',
+        // k1668 (12.12.2026): новые файлы витрины/категорий рецептов (k1692/k1736)
+        // не были в гейте include. Порог perFile 80% проверяется прогоном coverage.
+        'src/utils/recipesMarketView.ts',
+        'src/components/recipes/MarketViewSwitch.tsx',
+        'src/components/recipes/RecipeCategoryRail.tsx',
+        'src/components/recipes/RecipeCategorySegment.tsx',
+        'src/components/recipes/RecipesCategoriesLink.tsx',
       ],
     },
   },
