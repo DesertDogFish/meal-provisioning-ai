@@ -114,3 +114,7 @@ Closed:
 ### Импорт (13.12.2026, --apply, 66 рецептов)
 - created 62 / skipped 4 / rejected 0 / productsCreated 0
 - отклонённые: нет
+### Партия 5 (13.12.2026)
+- 17 рецептов, complexity 1..10 (все значения), походных 5, кухонь 12; валидатор 17/17.
+- dry-run: created 17 / skipped 0 / rejected 0.
+- --apply: created 17 / skipped 0 / rejected 0.
