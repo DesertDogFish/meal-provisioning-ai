@@ -26,6 +26,10 @@ export default function TripShopMobile(props: TripShopMobileProps) {
   const [query, setQuery] = useState('');
   const [onlyLeft, setOnlyLeft] = useState(false);
   const [ask, setAsk] = useState(false);
+  // k1676 п.14: баннер-подсказка живёт до первого действия (галочка/правка/поиск)
+  // и возвращается при новом входе (компонент монтируется заново).
+  const [hintShown, setHintShown] = useState(true);
+  const done = () => setHintShown(false);
 
   const keyOf = (row: { ingredientId: string | number; needed: number }) => checklistRowKey({ ingredientId: String(row.ingredientId), needed: row.needed });
   const all = groups.flatMap(g => g.rows);
@@ -42,7 +46,7 @@ export default function TripShopMobile(props: TripShopMobileProps) {
       <div className="view">
         <div className="searchbar">
           <div className="search-wrap">
-            <input className="inp" value={query} onChange={(e) => setQuery(e.target.value)}
+            <input className="inp" value={query} onChange={(e) => { setQuery(e.target.value); done(); }}
                    placeholder="Найти продукт…" aria-label="Найти продукт" />
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
               <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
@@ -50,9 +54,11 @@ export default function TripShopMobile(props: TripShopMobileProps) {
           </div>
         </div>
 
-        <div className="page-hint">
-          Чек-лист для закупки. Отмечайте, что взяли — отмеченное меркнет. Количество можно поправить, нажав на него.
-        </div>
+        {hintShown && (
+          <div className="page-hint">
+            Чек-лист для закупки. Отмечайте, что взяли — отмеченное меркнет. Количество можно поправить, нажав на него.
+          </div>
+        )}
 
         <div className="tools">
           <button type="button" className={'btn btn-sm ' + (onlyLeft ? 'btn-primary' : 'btn-ghost')}
@@ -86,8 +92,8 @@ export default function TripShopMobile(props: TripShopMobileProps) {
                 <TripShopRow key={key}
                   row={{ ...row, actual: actualQty?.[key] ?? null }}
                   bought={bought.has(key)}
-                  onToggle={() => onToggleRow(key)}
-                  onQtyCommit={onQtyCommit} />
+                  onToggle={() => { done(); onToggleRow(key); }}
+                  onQtyCommit={(id, v) => { done(); onQtyCommit?.(id, v); }} />
               );
             })}
           </div>

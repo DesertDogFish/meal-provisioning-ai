@@ -1,0 +1,52 @@
+/// <reference types="vitest/globals" />
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { ChecklistGroup } from '../../utils/checklist';
+
+import TripShopMobile from './TripShopMobile';
+
+afterEach(cleanup);
+
+const groups: ChecklistGroup[] = [
+  {
+    category: 'Крупы',
+    rows: [{
+      ingredientId: 'i1', name: 'Гречка', unit: 'KG', needed: 1, packSize: null,
+      packsToBuy: null, buyAmount: 1, leftover: 0, category: 'Крупы', pieceWeightG: null,
+    }],
+  },
+];
+
+const setup = () => render(
+  <TripShopMobile groups={groups} bought={new Set()} onToggleRow={vi.fn()} onSetAll={vi.fn()} />,
+);
+
+const HINT = /Чек-лист для закупки/;
+
+describe('TripShopMobile — k1676 п.14: подсказка-баннер', () => {
+  it('виден при входе и исчезает после отметки покупки', () => {
+    setup();
+    expect(screen.getByText(HINT)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Куплено: Гречка'));
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+
+  it('исчезает после правки количества в строке', () => {
+    setup();
+    fireEvent.click(screen.getByLabelText('Изменить количество: Гречка'));
+    const field = screen.getByLabelText('Фактически беру: Гречка');
+    fireEvent.change(field, { target: { value: '5' } });
+    fireEvent.blur(field);
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+
+  it('исчезает после поиска и возвращается при новом входе', () => {
+    const first = setup();
+    fireEvent.change(screen.getByLabelText('Найти продукт'), { target: { value: 'гр' } });
+    expect(screen.queryByText(HINT)).toBeNull();
+    first.unmount();
+    setup();
+    expect(screen.getByText(HINT)).toBeTruthy();
+  });
+});
