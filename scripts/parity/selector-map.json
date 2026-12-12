@@ -234,6 +234,14 @@
       "auth": true,
       "overlapMinArea": 4,
       "waitApp": "[data-testid=\"resolution-list\"], [data-testid=\"resolution-empty\"]"
+    },
+    "market": {
+      "mock": "recipes-market-web.html",
+      "route": "/recipes",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4,
+      "waitApp": "[data-testid=\"recipe-categories\"] .rm-tiles, [data-testid=\"recipe-categories\"] .rm-grid"
     }
   },
   "map": [
@@ -6370,6 +6378,111 @@
         "pad",
         "font",
         "color"
+      ]
+    },
+    {
+      "screen": "market",
+      "role": "page",
+      "mock": ".rm-page",
+      "app": ".rm-page",
+      "props": [
+        "width"
+      ]
+    },
+    {
+      "screen": "market",
+      "role": "head",
+      "mock": ".rm-head",
+      "app": "[data-testid=\"recipes-page-head\"]",
+      "props": [
+        "box",
+        "pad"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "market",
+      "role": "title",
+      "mock": ".rm-title",
+      "app": "[data-testid=\"recipes-page-head\"] h1",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "market",
+      "role": "sub",
+      "mock": ".rm-sub",
+      "app": ".rm-sub",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "market",
+      "role": "switch",
+      "mock": ".rm-switch",
+      "app": ".rm-switch",
+      "props": [
+        "width",
+        "gap"
+      ]
+    },
+    {
+      "screen": "market",
+      "role": "switch-btn",
+      "mock": ".rm-switch button",
+      "app": ".rm-switch button",
+      "props": [
+        "pad",
+        "radius",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "market",
+      "role": "search",
+      "mock": ".rm-search",
+      "app": ".rm-toolbar",
+      "props": [
+        "width"
+      ]
+    },
+    {
+      "screen": "market",
+      "role": "label",
+      "mock": ".rm-label",
+      "app": ".rm-label",
+      "props": [
+        "width",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "market",
+      "role": "tiles",
+      "mock": ".rm-tiles",
+      "app": ".rm-tiles",
+      "props": [
+        "width"
+      ]
+    },
+    {
+      "screen": "market",
+      "role": "tile",
+      "mock": ".rm-cat",
+      "app": ".rm-cat",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border"
       ]
     }
   ],
