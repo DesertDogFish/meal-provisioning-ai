@@ -4,6 +4,7 @@ import type { TripManualItem } from '../../api/tripManualItems';
 import { formatNum } from '../../utils/format';
 import { compareRu } from '../../utils/rowSort';
 import { ScreenStateView } from '../ScreenStateViews';
+import { useOffline } from '../../hooks/useOffline';
 
 import TripSostavRow from './TripSostavRow';
 
@@ -46,6 +47,8 @@ export interface TripSostavMobileProps {
  */
 export default function TripSostavMobile(props: TripSostavMobileProps) {
   const { checklist, allRows, query, onQuery, excluded, manualItems, onToggle, onQtyCommit, overridden, onQtyReset } = props;
+  // k1699: реальный признак сети (networkMonitor через useOffline): баннер над контентом, экран работает.
+  const { online } = useOffline();
   const q = query.trim().toLowerCase();
 
   // Источник строк: полный список (с исключёнными) либо чеклист как фолбэк.
@@ -94,6 +97,7 @@ export default function TripSostavMobile(props: TripSostavMobileProps) {
         <span className="list-counter" data-testid="sostav-counter">{kept} из {total} в закупке</span>
       </div>
 
+      <ScreenStateView offline={!online} />
       <ScreenStateView
         empty={groups.size === 0}
         emptyNode={(

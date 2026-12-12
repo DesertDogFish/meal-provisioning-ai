@@ -12,6 +12,9 @@ import TripSostavMobile, { type SostavRowSource } from './TripSostavMobile';
 
 afterEach(cleanup);
 
+// Сеть управляется тестом: по умолчанию онлайн, офлайн-кейс переопределяет.
+vi.mock('../../hooks/useOffline', () => ({ useOffline: vi.fn(() => ({ online: true, offlineMode: false })) }));
+
 const rows: SostavRowSource[] = [
   { ingredientId: 'i1', name: 'Гречка', unit: 'KG', needed: 3, category: 'Крупы', excluded: false },
 ];
@@ -46,6 +49,16 @@ describe('TripSostavMobile — k1681', () => {
     renderSostav({ allRows: [], query: 'гречка', onQuery });
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить поиск' }));
     expect(onQuery).toHaveBeenCalledWith('');
+  });
+
+  it('k1699: офлайн-баннер над работающим контентом', async () => {
+    const { useOffline } = await import('../../hooks/useOffline');
+    const mocked = vi.mocked(useOffline);
+    mocked.mockReturnValue({ online: false, offlineMode: true });
+    renderSostav();
+    expect(screen.getByTestId('screen-offline')).toBeTruthy();
+    expect(screen.getByText('Гречка')).toBeTruthy();
+    mocked.mockReturnValue({ online: true, offlineMode: false });
   });
 
   it('k1676 п.12: группы и строки по алфавиту, заголовок не сворачивается', () => {
