@@ -52,6 +52,8 @@ test('N-1 блюдо → «В меню похода…» → предвыбор 
   await page.getByTestId(/^recipe-target-day-/).first().click();
   await page.getByTestId(/^recipe-target-meal-/).first().click();
   await page.getByTestId('recipe-target-confirm').click();
+  const sendError = await page.getByTestId('recipe-target-error').innerText({ timeout: 3000 }).catch(() => '');
+  expect(sendError, 'ошибка отправки в листе').toBe('');
 
   // deep-link: этап ① + модалка приёма; одноразовые параметры чистятся из URL
   await expect(page).toHaveURL(/\/trips\/trip1\?stage=menu/, { timeout: 15_000 });
