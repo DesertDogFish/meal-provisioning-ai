@@ -1,6 +1,7 @@
 # «Состав блюда»: привести модалку к макету #ov-comp
 
-Status: REVIEW
+Status: DONE
+Closed: 2026-12-12
 Owner: lead
 Дата: 2026-12-09
 

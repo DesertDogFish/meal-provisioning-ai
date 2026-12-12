@@ -1,6 +1,7 @@
 # Чеки: остатки общей суммы чека
 
-Status: REVIEW
+Status: DONE
+Closed: 2026-12-12
 
 Из приёмки k1659 (коммит `01dff7fc`, файл-родитель `tasks/done/2026-12/checks-grand-total.md`), 11.12.2026.
 

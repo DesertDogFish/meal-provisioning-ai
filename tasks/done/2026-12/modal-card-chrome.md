@@ -1,6 +1,7 @@
 # Модалки: вернуть базовую карточку `.modal`
 
-Status: REVIEW
+Status: DONE
+Closed: 2026-12-12
 Owner: lead
 Дата: 2026-12-09
 
