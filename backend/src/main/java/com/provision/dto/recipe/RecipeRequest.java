@@ -51,7 +51,13 @@ public record RecipeRequest(
     Long categoryId,
 
     /** k694: картинка блюда (ссылка); null — без картинки. */
-    String imageUrl
+    String imageUrl,
+
+    /** k2112: сложность 1..10 (в UI не выводится); null - 1. */
+    Short complexity,
+
+    /** k2112: походное блюдо - в списках подписано «Имя (поход)»; null - false. */
+    Boolean isTrip
 ) {
     /**
      * Совместимый конструктор без текста рецепта (V41).
@@ -71,7 +77,7 @@ public record RecipeRequest(
             Integer caloriesPerServing,
             List<RecipeIngredientItem> ingredients) {
         this(name, mealType, category, cookMinutes, baseServings, caloriesPerServing,
-                null, null, ingredients, null, null);
+                null, null, ingredients, null, null, null, null);
     }
 
     /**
@@ -89,7 +95,7 @@ public record RecipeRequest(
             String instructions,
             List<RecipeIngredientItem> ingredients) {
         this(name, mealType, category, cookMinutes, baseServings, caloriesPerServing,
-                description, instructions, ingredients, null, null);
+                description, instructions, ingredients, null, null, null, null);
     }
 
     public record RecipeIngredientItem(

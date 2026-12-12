@@ -82,6 +82,20 @@ test('битый сид не импортируется вовсе', async () =>
   assert.equal(api.db.size, 0);
 });
 
+test('complexity/isTrip доезжают до API создания', async () => {
+  const seen = [];
+  const api = {
+    async findRecipe() { return null; },
+    async createRecipe(recipe) { seen.push(recipe); },
+    async ensureProduct() { return 1; },
+  };
+  await importSeed({ seed: { recipes: [good()] }, catalog: CATALOG, api });
+
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].complexity, 2);
+  assert.equal(seen[0].isTrip, true);
+});
+
 test('единицы сида покрыты UNIT_MAP', () => {
   for (const u of ['g', 'kg', 'ml', 'l', 'шт', 'ст.л.', 'ч.л.', 'стакан', 'щепотка']) assert.ok(UNIT_MAP[u], u);
 });

@@ -242,6 +242,9 @@ public class RecipeService {
         recipe.setCookMinutes(request.cookMinutes() != null ? request.cookMinutes() : 0);
         recipe.setBaseServings(request.baseServings());
         recipe.setCaloriesPerServing(request.caloriesPerServing());
+        // k2112: null - не трогаем (на создании работают дефолты entity 1/false).
+        if (request.complexity() != null) recipe.setComplexity(request.complexity());
+        if (request.isTrip() != null) recipe.setIsTrip(request.isTrip());
 
         // V41 (recipe-instructions-ui): текст рецепта и описание.
         // Правка снепшота (trip_id != null) разрешена осознанно — решение владельца:

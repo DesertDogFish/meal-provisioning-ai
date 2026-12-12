@@ -117,6 +117,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
           baseServings: recipe.servings,
           description: recipe.cuisine,
           instructions: recipe.steps.join('\n\n'),
+          complexity: recipe.complexity,
+          isTrip: recipe.isTrip,
           ingredients: resolved.map((i) => ({ ingredientId: i.productId, amount: i.amount, unit: i.unit })),
         }),
       });
