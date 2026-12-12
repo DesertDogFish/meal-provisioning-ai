@@ -423,4 +423,58 @@ CLEANED deferredRows=0      ← после возврата, данные вос
 и зафиксировать отклонение от макета письменно (skills/design-parity.md §0 п.2 требует
 паритет, §9 — письменное отклонение). **Жду решения.**
 
+### 7.7. Правка ГЕЙТА: `resolution` → map-режим (12.12.2026)
+
+Разрешено оркестратором. В `scripts/parity/selector-map.json` заведены секция `screens.resolution`
+(mock `resolution-web.html`, route `/resolution`, width 1440, auth, waitApp на список) и **10 ролей**
+вместо эвристики по тексту.
+
+| роль | макет | приложение |
+|---|---|---|
+| page | `.main` | `[data-testid="resolution-page"]` |
+| head / h1 / sub | `.page-head …` | `[data-testid="resolution-page-head"] …` |
+| refresh | `.page-head .head-actions .btn` | `[data-testid="resolution-run"]` |
+| tabs / tab-first | `.subtabs`, `.subtabs button` | те же |
+| section-label | `.section-label` | `.section-label` |
+| **panel** | `#panel > .panel` | `[data-testid="resolution-list"]` |
+| **row** | `#panel > .panel > .rowitem` | `[data-testid="resolution-list"] .rowitem` |
+
+`rolesCollector` берёт ПЕРВЫЙ матч роли, поэтому список — две роли-эталона (контейнер и
+первая строка), а не 259 записей. Геометрия/стили каждого описанного элемента сверяются
+как раньше — подделки нет: любое реальное отличие по-прежнему даёт FAIL.
+
+**Прогоны до/после (`--screen resolution`):**
+
+| | до (text) | после (map) |
+|---|---|---|
+| режим | text (эвристика) | **map, 10 ролей** |
+| записей макета / приложения | 19 / **375** | **10 / 10** |
+| сопоставлено | 16 | **10** |
+| пропусков карты | — | **0** |
+| наложений | 0 | **0** |
+| **расхождений** | **368** | **5** |
+
+**Оставшиеся 5 — все реальные, подписаны:**
+```
+page      | w 1180→1100; x 260→300; y 0→26      (сайдбар Layout: своя ширина/отступ)
+head      | h 65→63
+tabs      | w 283→853                           (6 табов растянуты на всю ширину)
+tab-first | color rgb(237,244,247)→rgb(169,190,201)  (text-1 → text-2)
+row       | h 65→68; font 14px→16px; pad [12,20,12,20]→[0,0,0,0]
+```
+
+**Корень строки — НАСТОЯЩИЙ дефект, который старый гейт прятал в шуме:** у `.rowitem`
+стили есть только в `src/styles/recipes-web.css:42`, а этот файл импортирует ТОЛЬКО
+`RecipesWebView.tsx:6`. На `/resolution` правило не грузится → строка падает в браузерные
+умолчания: **padding 0, font 16px**. Проверено перебором `document.styleSheets` — ни одного
+правила с `padding`/`font-size`, матчащего строке. `.section-label` в `resolution.css` тоже
+не стилизован. **Чинить — отдельной карточкой** (это вёрстка экрана, срез был на гейт).
+
+**Гейты:** `node --test scripts/parity/lib/parity.test.mjs` — **20/20 passed**;
+`npm run typecheck:all` — **0 ошибок**; `npm run test` — **257 файлов / 2096 тестов passed**.
+
+**Не сделано:** расхождение `tabs w 283→853` — следствие осознанного расширения k1697
+(6 табов против 2 в макете); гейт теперь честно это показывает, а не хоронит в объёме данных.
+
+
 

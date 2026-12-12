@@ -226,6 +226,14 @@
       "width": 1440,
       "auth": true,
       "overlapMinArea": 4
+    },
+    "resolution": {
+      "mock": "resolution-web.html",
+      "route": "/resolution",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4,
+      "waitApp": "[data-testid=\"resolution-list\"], [data-testid=\"resolution-empty\"]"
     }
   },
   "map": [
@@ -6252,6 +6260,117 @@
         "color"
       ],
       "optional": true
+    },
+    {
+      "screen": "resolution",
+      "role": "page",
+      "mock": ".main",
+      "app": "[data-testid=\"resolution-page\"]",
+      "props": [
+        "width",
+        "pos"
+      ]
+    },
+    {
+      "screen": "resolution",
+      "role": "head",
+      "mock": ".page-head",
+      "app": "[data-testid=\"resolution-page-head\"]",
+      "props": [
+        "box",
+        "pad"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "resolution",
+      "role": "h1",
+      "mock": ".page-head h1",
+      "app": "[data-testid=\"resolution-page-head\"] h1",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "resolution",
+      "role": "sub",
+      "mock": ".page-head .head-sub",
+      "app": "[data-testid=\"resolution-page-head\"] .head-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "overlapGroup": "head"
+    },
+    {
+      "screen": "resolution",
+      "role": "refresh",
+      "mock": ".page-head .head-actions .btn",
+      "app": "[data-testid=\"resolution-run\"]",
+      "props": [
+        "width",
+        "pad",
+        "radius",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "resolution",
+      "role": "tabs",
+      "mock": ".subtabs",
+      "app": ".subtabs",
+      "props": [
+        "width",
+        "pad",
+        "gap"
+      ]
+    },
+    {
+      "screen": "resolution",
+      "role": "tab-first",
+      "mock": ".subtabs button",
+      "app": ".subtabs button",
+      "props": [
+        "pad",
+        "radius",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "resolution",
+      "role": "section-label",
+      "mock": ".section-label",
+      "app": ".section-label",
+      "props": [
+        "width",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "resolution",
+      "role": "panel",
+      "mock": "#panel > .panel",
+      "app": "[data-testid=\"resolution-list\"]",
+      "props": [
+        "width"
+      ]
+    },
+    {
+      "screen": "resolution",
+      "role": "row",
+      "mock": "#panel > .panel > .rowitem",
+      "app": "[data-testid=\"resolution-list\"] .rowitem",
+      "props": [
+        "box",
+        "pad",
+        "font",
+        "color"
+      ]
     }
   ],
   "fixtureTrip": {
