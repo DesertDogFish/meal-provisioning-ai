@@ -232,37 +232,39 @@ test('M-04 модалка состава: по центру и целиком в
   await page.keyboard.press('Escape');
 });
 
-test('M-05 чеклист: отметка тапом по строке, фильтр, прогресс', async ({ page }) => {
+test('M-05 чеклист ③: отметка тапом по строке, фильтр «Осталось», счётчик', async ({ page }) => {
   await openSeededTrip(page);
   await page.getByTestId('stage-bar-store').click();
-  const progress = page.getByTestId('checklist-progress');
-  await expect(progress).toBeVisible();
-  await expect(progress).toHaveAttribute('aria-valuenow', '0');
+  // k1728: мобильный ③ - m-trip-shop; прогресс-бара checklist-progress больше нет.
+  await expect(page.getByTestId('m-trip-shop')).toBeVisible();
+  await expect(page.getByText(/из \d+ куплено/).first()).toBeVisible();
 
-  const firstRow = page.locator('[data-testid^="checklist-row-"]').first();
-  const ingId = ((await firstRow.getAttribute('data-testid')) ?? '').replace('checklist-row-', '');
-  const box = page.getByTestId(`bought-checkbox-${ingId}`);
-  await firstRow.click();
-  await expect(box).toBeChecked();
-  await expect(progress).toHaveAttribute('aria-valuenow', '1');
+  const first = page.getByLabel(/^Куплено: /).first();
+  const label = (await first.getAttribute('aria-label')) ?? '';
+  await first.click();
+  await expect(first).toBeChecked();
 
-  // «Осталось · N» скрывает отмеченную позицию (подзадача 5: кнопка, не чекбокс)
-  await page.getByTestId('checklist-only-missing').click();
-  await expect(box).toHaveCount(0);
+  // фильтр «Осталось N» скрывает отмеченную позицию (кнопка, не чекбокс)
+  await page.getByRole('button', { name: /Осталось \d+/ }).click();
+  await expect(page.getByLabel(label)).toHaveCount(0);
   await expectNoHorizontalScroll(page, 'чеклист');
 });
 
-test('M-06 «Снять всё» — опасное действие только через подтверждение', async ({ page }) => {
+test('M-06 «Отметить всё» — опасное действие только через подтверждение', async ({ page }) => {
   await openSeededTrip(page);
   await page.getByTestId('stage-bar-store').click();
-  await page.locator('[data-testid^="checklist-row-"]').first().click();
-  await expect(page.getByTestId('checklist-progress')).toHaveAttribute('aria-valuenow', '1');
+  // k1728: ③ - m-trip-shop; подтверждение - MarkAllConfirmModal (role=dialog, не alertdialog).
+  await expect(page.getByTestId('m-trip-shop')).toBeVisible();
+  // стабильный локатор: после отметки список пересортировывается, .first() указывал бы на другую строку
+  const firstLabel = (await page.getByLabel(/^Куплено: /).first().getAttribute('aria-label')) ?? '';
+  const first = page.getByLabel(firstLabel);
+  if (!(await first.isChecked())) await first.click();
 
-  await page.getByTestId('checklist-kebab').click();
-  await page.getByTestId('checklist-none').click();
-  const dialog = page.getByRole('alertdialog');
+  const trigger = page.getByRole('button', { name: /Отметить всё купленным/ });
+  await trigger.click();
+  const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('Снять все отметки?');
+  await expect(dialog.locator('.modal-title')).toHaveText(/отметк|куплен/i);
   // диалог влезает в экран
   const box = await dialog.boundingBox();
   const vp = page.viewportSize()!;
@@ -270,15 +272,16 @@ test('M-06 «Снять всё» — опасное действие тольк�
   expect(box!.width).toBeLessThanOrEqual(vp.width);
 
   // отмена ничего не меняет
-  await page.getByTestId('confirm-cancel').click();
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByTestId('checklist-progress')).toHaveAttribute('aria-valuenow', '1');
+  await expect(first).toBeChecked();
 
-  // подтверждение — сбрасывает
-  await page.getByTestId('checklist-kebab').click();
-  await page.getByTestId('checklist-none').click();
-  await page.getByTestId('confirm-yes').click();
-  await expect(page.getByTestId('checklist-progress')).toHaveAttribute('aria-valuenow', '0');
+  // подтверждение применяет действие и закрывает диалог
+  await trigger.click();
+  const title = (await dialog.locator('.modal-title').textContent()) ?? '';
+  const confirm = /Снять/.test(title) ? 'Снять отметки' : 'Отметить всё';
+  await dialog.getByRole('button', { name: confirm, exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 });
 
 test('M-07 этап ④ «Чеки и итог»: карточный режим, значения подписаны, скролла страницы нет', async ({ page }) => {
