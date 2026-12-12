@@ -8,6 +8,7 @@ import ScrollTopButton from '../../components/mobile/ScrollTopButton';
 import { formatDateInput } from '../../utils/dateInput';
 import type { useProductsPage } from '../useProductsPage';
 
+import { resolveScreenState } from '../../components/ScreenState';
 import ProductListRow, { type ProductRowModel } from './ProductListRow';
 
 type Vm = ReturnType<typeof useProductsPage>;
@@ -139,8 +140,8 @@ export default function ProductsMobile({ vm }: { vm: Vm }) {
       </div>
 
       <div className="view">
-        {loading && <div className="empty">Загрузка каталога…</div>}
-        {!loading && rows.length === 0 && (
+        {resolveScreenState({ loading, empty: rows.length === 0 }) === 'loading' && <div className="empty">Загрузка каталога…</div>}
+        {resolveScreenState({ loading, empty: rows.length === 0 }) === 'empty' && (
           <div className="empty">Ничего не найдено. Измените запрос или категорию.</div>
         )}
         {!loading && rows.length > 0 && (
