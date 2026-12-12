@@ -1,0 +1,195 @@
+// Единственный безопасный писатель доски .dsh-kanban.json.
+//
+// Почему он нужен: доска «ломается» не мистически. Её писали из нескольких мест по-разному:
+//   - scripts/kanban.mjs  — с блокировкой и атомарной записью (tmp + rename);
+//   - scripts/spawn-guard.mjs — ПРЯМЫМ fs.writeFileSync, без блокировки, без проверки и без копии.
+// Если два процесса пишут одновременно (панель + скрипт), или процесс умирает посреди записи,
+// файл обрезается и его приходится восстанавливать ребутом харнесса.
+//
+// Правила этого модуля:
+//   1. одна блокировка на файл (каталог <файл>.cli-lock, TTL — на случай падения);
+//   2. НИКОГДА не писать невалидную доску (сначала проверка схемы);
+//   3. копия предыдущей валидной версии в <файл>.bak перед каждой записью;
+//   4. атомарная замена через tmp + rename;
+//   5. хранить снимок «последней хорошей» (<файл>.last-good) и уметь сказать,
+//      что текущая доска меньше него (признак перезаписи устаревшей копией панели).
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const LOCK_TTL_MS = 10_000;
+const LOCK_WAIT_TRIES = 40;
+const BAK = '.bak';
+const LAST_GOOD = '.last-good';
+
+export const boardPath = (file) =>
+  file ? path.resolve(file) : process.env.KANBAN_BOARD_FILE ? path.resolve(process.env.KANBAN_BOARD_FILE) : path.resolve(process.cwd(), '.dsh-kanban.json');
+
+const sleepSync = (ms) => {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    /* синхронная пауза: CLI короткий, держать блокировку дольше нельзя */
+  }
+};
+
+/**
+ * Схема доски. Возвращает список проблем (пусто = доска годная).
+ * Проверяем ровно то, на чём падала панель: cards, уникальные id, объявленные колонки и метки.
+ */
+export function validate(board) {
+  const problems = [];
+  if (!board || typeof board !== 'object') return ['доска не объект'];
+  if (!Array.isArray(board.cards)) return ['нет массива cards'];
+  const ids = new Set();
+  board.cards.forEach((c, i) => {
+    if (!c || typeof c !== 'object') return problems.push(`карточка #${i}: не объект`);
+    if (!c.id) problems.push(`карточка #${i}: нет id`);
+    else if (ids.has(c.id)) problems.push(`дубль id ${c.id}`);
+    else ids.add(c.id);
+    if (!c.columnId) problems.push(`${c.id || '#' + i}: нет columnId`);
+    if (c.comments !== undefined && !Array.isArray(c.comments)) problems.push(`${c.id}: comments не массив`);
+  });
+  const cols = new Set((board.columns || []).map((c) => c && c.id).filter(Boolean));
+  if (cols.size) for (const c of board.cards) if (c.columnId && !cols.has(c.columnId)) problems.push(`${c.id}: колонка ${c.columnId} не объявлена`);
+  const labels = new Set((board.labels || []).map((l) => l && l.name).filter(Boolean));
+  if (labels.size) for (const c of board.cards) if (c.label && !labels.has(c.label)) problems.push(`${c.id}: метка ${c.label} не объявлена`);
+  return problems;
+}
+
+export function readBoard(file) {
+  const p = boardPath(file);
+  const raw = fs.readFileSync(p, 'utf8');
+  return JSON.parse(raw);
+}
+
+/** Валидная доска или null (с причиной). Никогда не бросает на битом файле. */
+export function readBoardSafe(file) {
+  const p = boardPath(file);
+  try {
+    const board = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const problems = validate(board);
+    return problems.length ? { board: null, problems, path: p } : { board, problems: [], path: p };
+  } catch (e) {
+    return { board: null, problems: [e.message], path: p };
+  }
+}
+
+function acquire(p) {
+  const lockDir = p + '.cli-lock';
+  for (let attempt = 0; attempt < LOCK_WAIT_TRIES; attempt++) {
+    try {
+      fs.mkdirSync(lockDir);
+      return lockDir;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw new Error('не удалось взять блокировку доски: ' + err.message);
+      try {
+        if (Date.now() - fs.statSync(lockDir).mtimeMs > LOCK_TTL_MS) {
+          fs.rmSync(lockDir, { recursive: true, force: true });
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      sleepSync(20 + attempt * 10);
+    }
+  }
+  throw new Error('доска занята другим процессом дольше ожидаемого: ' + lockDir);
+}
+
+function release(lockDir) {
+  try {
+    fs.rmSync(lockDir, { recursive: true, force: true });
+  } catch {
+    /* снимется по TTL */
+  }
+}
+
+function writeAtomic(p, board) {
+  const payload = JSON.stringify(board, null, 2) + '\n';
+  const tmp = `${p}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, payload, 'utf8');
+  fs.renameSync(tmp, p);
+}
+
+/**
+ * Единственный путь изменения доски.
+ *   mutator(board) -> результат мутации (может вернуть undefined)
+ * Возвращает результат mutator. Если после мутации доска невалидна — НЕ пишет и бросает.
+ */
+export function withBoard(mutator, { file } = {}) {
+  const p = boardPath(file);
+  if (!fs.existsSync(p)) throw new Error('файл доски не найден: ' + p);
+  const lockDir = acquire(p);
+  try {
+    const before = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const result = mutator(before);
+    const problems = validate(before);
+    if (problems.length) {
+      // Записывать «полувалидную» доску нельзя: лучше отказ с причиной, чем порча.
+      throw new Error('доска НЕ записана, она невалидна: ' + problems.slice(0, 5).join('; '));
+    }
+    // резервная копия предыдущей версии (для восстановления, если что-то пойдёт не так позже)
+    try {
+      fs.copyFileSync(p, p + BAK);
+    } catch {
+      /* копия не критична для записи */
+    }
+    writeAtomic(p, before);
+    try {
+      fs.copyFileSync(p, p + LAST_GOOD);
+    } catch {
+      /* снимок не критичен */
+    }
+    return result;
+  } finally {
+    release(lockDir);
+  }
+}
+
+/**
+ * Признаки «доску перетёрли устаревшей копией»: карточек меньше, чем в снимке last-good,
+ * или пропали id, которые там были. Панель держит доску в памяти и может записать старую копию.
+ */
+export function detectLoss(file) {
+  const p = boardPath(file);
+  const cur = readBoardSafe(p);
+  if (!cur.board) return { ok: false, reason: 'доска не читается: ' + cur.problems.slice(0, 3).join('; '), lost: [] };
+  let good = null;
+  try {
+    good = JSON.parse(fs.readFileSync(p + LAST_GOOD, 'utf8'));
+  } catch {
+    return { ok: true, reason: 'снимка прошлой версии нет — сравнивать не с чем', lost: [] };
+  }
+  const goodIds = new Set((good.cards || []).map((c) => c.id));
+  const curIds = new Set(cur.board.cards.map((c) => c.id));
+  const lost = [...goodIds].filter((id) => !curIds.has(id));
+  if (lost.length) {
+    return {
+      ok: false,
+      reason: `потеряны карточки: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''} (было ${goodIds.size}, стало ${curIds.size})`,
+      lost,
+    };
+  }
+  return { ok: true, reason: `карточек ${curIds.size}, потерянных нет`, lost: [] };
+}
+
+/**
+ * Восстановление из <.bak> (или из <.last-good>), если текущая доска невалидна.
+ * Делает копию испорченной версии в <файл>.corrupt-<время> и НИЧЕГО не удаляет.
+ */
+export function repairBoard(file) {
+  const p = boardPath(file);
+  const cur = readBoardSafe(p);
+  if (cur.board) return { repaired: false, reason: 'доска валидна — чинить нечего' };
+  for (const src of [p + BAK, p + LAST_GOOD]) {
+    if (!fs.existsSync(src)) continue;
+    const cand = readBoardSafe(src);
+    if (!cand.board) continue;
+    if (fs.existsSync(p)) {
+      fs.copyFileSync(p, `${p}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    }
+    fs.copyFileSync(src, p);
+    return { repaired: true, from: src, cards: cand.board.cards.length };
+  }
+  return { repaired: false, reason: 'нет валидной копии (.bak / .last-good) — нужно восстановление из git' };
+}

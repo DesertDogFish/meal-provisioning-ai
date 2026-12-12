@@ -61,6 +61,25 @@ if (board) {
     add('доска', `карточки ссылаются на несуществующие метки: ${badLabels.map((c) => `${c.id}(${c.label})`).join(', ')}`, 'добавить метку в labels или снять с карточки — иначе панель покажет «доска испорчена»');
   }
   if (board.schemaVersion !== 6) add('доска', 'schemaVersion не 6: ' + board.schemaVersion, 'перечитать файл плагином');
+  // 1а) потеря карточек против снимка прошлой валидной версии: так выглядит перезапись
+  // доски устаревшей копией панели (её память), из-за которой и приходится ребутать харнесс.
+  try {
+    const lastGoodPath = BOARD + '.last-good';
+    if (fs.existsSync(lastGoodPath)) {
+      const good = JSON.parse(fs.readFileSync(lastGoodPath, 'utf8'));
+      const curIds = new Set(board.cards.map((c) => c.id));
+      const lost = (good.cards || []).map((c) => c.id).filter((id) => !curIds.has(id));
+      if (lost.length) {
+        add(
+          'доска',
+          `доска потеряла ${lost.length} карточек против снимка прошлой версии: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''}`,
+          `похоже на перезапись устаревшей копией панели. Сверь: node scripts/kanban.mjs verify · восстанови: node scripts/kanban.mjs repair --force`,
+        );
+      }
+    }
+  } catch {
+    /* снимок недоступен - пропускаем */
+  }
   if (!problems.some((p) => p.rule === 'доска')) ok.push(`доска: ${board.cards.length} карточек, все с файлами задач, In Progress ${inProgress.length}`);
 }
 

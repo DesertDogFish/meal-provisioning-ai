@@ -23,9 +23,11 @@ const BOARD_CARD = { id: 'k1', columnId: 'c1', title: 't', note: 'Задача: 
 /** Мини-проект: пустая доска, свежие журналы, инжект без маркеров, чистый git. */
 function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sguard-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   for (const f of ['spawn-guard.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  // spawn-guard импортирует lib/board.mjs (безопасная запись доски)
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '# инжект без маркеров\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n', 'utf8');

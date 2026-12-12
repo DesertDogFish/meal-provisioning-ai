@@ -15,6 +15,7 @@
 
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
+import { withBoard } from './lib/board.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -146,14 +147,18 @@ if (fails.length) {
 }
 // разрешение запуска = взятие в работу: доску правим здесь, а не памятью оркестратора
 try {
-  const bp = '.dsh-kanban.json';
-  const bd = JSON.parse(fs.readFileSync(bp, 'utf8'));
-  const target = bd.cards.find((x) => x.id === card);
-  if (target && target.columnId !== 'c2' && !/^review/i.test(agent)) {
-    target.columnId = 'c2';
-    fs.writeFileSync(bp, JSON.stringify(bd, null, 2) + '\n');
-    console.log(`карточка ${card} переведена в In Progress`);
-  }
+  // Через scripts/lib/board.mjs: блокировка + атомарная запись + проверка схемы + копия.
+  // Прямой fs.writeFileSync мог затереть доску, пока её писала панель или kanban.mjs.
+  const moved = withBoard(
+    (bd) => {
+      const target = bd.cards.find((x) => x.id === card);
+      if (!target || target.columnId === 'c2' || /^review/i.test(agent)) return false;
+      target.columnId = 'c2';
+      return true;
+    },
+    { file: '.dsh-kanban.json' },
+  );
+  if (moved) console.log(`карточка ${card} переведена в In Progress`);
 } catch (e) {
   console.error('не удалось перевести карточку в In Progress: ' + e.message);
 }

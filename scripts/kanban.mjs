@@ -23,6 +23,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { boardPath, detectLoss, readBoardSafe, repairBoard } from './lib/board.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_BOARD_FILE = path.resolve(SCRIPT_DIR, '..', '.dsh-kanban.json');
@@ -606,7 +607,35 @@ function usage() {
     '  note <id> --note "..." | --note @file     обновить note карточки (после переноса файла в done/)',
   '  normalize                                привести доску к схеме плагина (source human|agent, id, поля)',
   '  new --title "..." [--note @file]         создать тикет в c1, вывести id',
+  '  verify                                   проверить доску: схема, потеря карточек против снимка, битые id',
+  '  repair [--force]                         восстановить доску из .bak/.last-good, если она невалидна',
   ].join('\n');
+}
+
+/** Проверка доски: годится ли она, не потерялись ли карточки против прошлого снимка. */
+function cmdVerify() {
+  const cur = readBoardSafe();
+  const loss = detectLoss();
+  const result = {
+    command: 'verify',
+    file: boardPath(),
+    valid: Boolean(cur.board),
+    problems: cur.problems,
+    cards: cur.board ? cur.board.cards.length : null,
+    loss: { ok: loss.ok, reason: loss.reason, lost: loss.lost.slice(0, 20) },
+  };
+  if (!cur.board) throw new CliError('доска невалидна: ' + cur.problems.slice(0, 5).join('; ') + '\n  восстановить: node scripts/kanban.mjs repair');
+  if (!loss.ok) throw new CliError('доска валидна, но подозрение на потерю: ' + loss.reason + '\n  снимок прошлой версии: ' + boardPath() + '.last-good');
+  return result;
+}
+
+/** Восстановление: только если текущая доска невалидна (или явно --force). Испорченная копия сохраняется. */
+function cmdRepair(flags) {
+  const force = flags.force === true;
+  const cur = readBoardSafe();
+  if (cur.board && !force) return { command: 'repair', repaired: false, reason: 'доска валидна — чинить нечего (--force перезапишет из копии)' };
+  const r = repairBoard();
+  return { command: 'repair', file: boardPath(), ...r };
 }
 
 async function main(argv) {
@@ -633,6 +662,10 @@ async function main(argv) {
       return await cmdDone(positional, flags);
     case 'new':
       return await cmdNew(flags);
+    case 'verify':
+      return cmdVerify();
+    case 'repair':
+      return cmdRepair(flags);
     case undefined:
     case 'help':
     case '--help':
