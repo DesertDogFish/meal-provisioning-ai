@@ -159,4 +159,13 @@ Created: 2026-12-03
 - `src/utils/weeklyShopping.test.ts`: **6 кейсов** (сумма, разные единицы, порядок и слияние, null/неизвестные,
   пусто, округление).
 - Прогоны: `npx vitest run src/utils/weeklyShopping.test.ts` → **6/6 passed**; `npm run typecheck:all` → **exit 0**
-  (после обоих модулей daily/weekly).
+  (после обоих модулей weeklyMenu/weeklyShopping).
+
+### Срез: панель «Меню на неделю / Список закупки»
+- `src/components/home/HomeWeekPanel.tsx`: сегмент из двух вкладок; меню из `planWeeklyMenu` (7 дней × 4 приёма),
+  закупка из `aggregateShopping` по ингредиентам блюд меню; пустой каталог → пустое состояние.
+  Каталог приходит пропсами — панель не дублирует загрузку данных.
+- `src/components/home/HomeWeekPanel.test.tsx`: **3 кейса** (28 слотов меню, переключение и агрегация, пустой каталог).
+- **НЕ подключено к маршруту/навигации**: экрану нужен `kind=HOME` (п.1–3) и решение, где он живёт в приложении.
+  Панель готова к вставке.
+- Прогоны: `npx vitest run src/components/home/HomeWeekPanel.test.tsx` → **3/3 passed**; `npm run typecheck:all` → **exit 0**.
