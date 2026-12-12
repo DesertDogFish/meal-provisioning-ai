@@ -144,3 +144,16 @@ listener в `useTripDetail.tsx`; удалён вместе с `reloadAfterConfli
   toolbar-дропдаун и клик мимо, активная категория, loading/error/empty, headSub).
 - Покрытие файла после: **96.96% lines / 97.61% stmts / 94.8% branch / 94.11% funcs**.
 - После: `npm run test:coverage` → **exit 0**; `npm run typecheck` → **exit 0**.
+
+### Проверен пункт: зависимости / npm audit (k1656, 12.12.2026)
+
+- `npm audit --omit=dev` → **exit 1, 4 moderate** (в отчёте 08.12 было «чист»): цепочки
+  `write-excel-file@4.1.13 → archiver-node@8.0.9 → minimatch@10.2.6` и
+  `readdir-glob@3.0.0 → minimatch@10.2.6`; advisories GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4
+  (minimatch 7.0.0–11.0.7: DoS через globparts, неверный escape).
+- Полный `npm audit` → **5 moderate** (+ `depcheck@1.4.7 → minimatch@7.4.9`, dev).
+- Автофикса нет: `npm audit fix` без `--force` ничего не меняет; `--force` откатывает
+  `write-excel-file` 4.1.13 → 4.1.1 и `depcheck` 1.4.7 → 1.4.6 (breaking) — не применял.
+- Возможный путь: `overrides` на `minimatch@^11.0.8` для `archiver-node`/`readdir-glob` + прогон
+  Excel-экспорта. Это решение по зависимости, нужно согласие владельца. Практический риск —
+  DoS на именах файлов внутри архива, которые генерирует само приложение.
