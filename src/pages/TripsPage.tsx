@@ -381,7 +381,7 @@ export default function TripsPage() {
         <EmptyState
           title="Походов нет"
           hint="Создайте первый поход"
-          ctaLabel="Новый поход"
+          ctaLabel="Создать поход"
           onCta={() => setShowCreate(true)}
           testId="trips-empty"
         />
