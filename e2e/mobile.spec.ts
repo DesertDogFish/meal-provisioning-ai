@@ -86,6 +86,30 @@ async function expectNoHorizontalScroll(page: Page, where: string) {
   ).toBeLessThanOrEqual(layoutWidth + 1);
 }
 
+/**
+ * Ждёт стабильного состояния после записи: DOM не меняется quietMs подряд
+ * (или истёк maxMs). Снимает гонку «кликнул → ассерт раньше перерисовки»,
+ * из-за которой mobile-набор флейковал (~10% повторов, k1728).
+ */
+async function waitForStableDom(page: Page, quietMs = 400, maxMs = 10_000): Promise<void> {
+  await page.evaluate(({ quiet, max }) => new Promise<void>((resolve) => {
+    let timer = window.setTimeout(done, quiet);
+    const hard = window.setTimeout(done, max);
+    const obs = new MutationObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(done, quiet);
+    });
+    obs.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    function done() {
+      obs.disconnect();
+      window.clearTimeout(timer);
+      window.clearTimeout(hard);
+      resolve();
+    }
+  }), { quiet: quietMs, max: maxMs });
+}
+
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('apiMode', 'mock'));
 });
@@ -242,11 +266,13 @@ test('M-05 чеклист ③: отметка тапом по строке, фи
   const first = page.getByLabel(/^Куплено: /).first();
   const label = (await first.getAttribute('aria-label')) ?? '';
   await first.click();
+  await waitForStableDom(page);
   // явные таймауты: асинхронная запись в WebKit под нагрузкой иногда дольше дефолтных 5 с
   await expect(first).toBeChecked({ timeout: 15_000 });
 
   // фильтр «Осталось N» скрывает отмеченную позицию (кнопка, не чекбокс)
   await page.getByRole('button', { name: /Осталось \d+/ }).click();
+  await waitForStableDom(page);
   await expect(page.getByLabel(label)).toHaveCount(0, { timeout: 15_000 });
   await expectNoHorizontalScroll(page, 'чеклист');
 });
@@ -398,6 +424,7 @@ test('M-12 чек одним тапом по строке: ввод суммы �
   const label = (await input.getAttribute('aria-label')) ?? '';
   await input.fill('100');
   await input.press('Enter');
+  await waitForStableDom(page);
   await expect(page.getByLabel(label)).toHaveValue('100');
   await expectNoHorizontalScroll(page, 'ввод чека');
 });
@@ -537,9 +564,11 @@ test('M-15 поиск в ③: фильтрует список и объясня�
   const qty = page.getByRole('button', { name: /^Изменить количество: / }).first();
   const name = ((await qty.getAttribute('aria-label')) ?? '').replace('Изменить количество: ', '');
   await input.fill(name);
+  await waitForStableDom(page);
   await expect(page.getByRole('button', { name: 'Изменить количество: ' + name }).first()).toBeVisible();
 
   // (в) промах — явная индикация
   await input.fill('zzz-такого-нет');
+  await waitForStableDom(page);
   await expect(page.getByText(/ничего не найдено|не найдено/i).first()).toBeVisible();
 });

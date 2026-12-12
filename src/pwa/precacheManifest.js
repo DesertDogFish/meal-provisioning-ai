@@ -61,11 +61,31 @@ export function collectRouteChunks(outDir) {
   }
 }
 
+/** Картинки из public/ копируются в dist как есть (без хэша) и раньше не попадали в precache. */
+const PUBLIC_IMAGE_EXTENSIONS = ['.webp', '.png', '.svg', '.jpg', '.ico'];
+
+/**
+ * k1729: офлайн-перезагрузка /trips падала с net::ERR_FAILED на /img/*.webp —
+ * статичные картинки public/ не были в манифесте. Кладём их в тот же поштучный
+ * precache (allSettled переживёт отсутствующий файл).
+ */
+export function collectPublicImages(outDir) {
+  try {
+    return readdirSync(join(outDir, 'img'))
+      .filter((name) => PUBLIC_IMAGE_EXTENSIONS.some((ext) => name.endsWith(ext)))
+      .sort()
+      .map((name) => '/img/' + name);
+  } catch {
+    return []; // каталога нет — работаем без картинок public/
+  }
+}
+
 export function writePrecacheManifest(outDir) {
   const indexHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
   const urls = sanitizePrecacheList([
     ...buildPrecacheList(indexHtml),
     ...collectRouteChunks(outDir),
+    ...collectPublicImages(outDir),
   ]);
   const file = join(outDir, PRECACHE_MANIFEST_FILE);
   writeFileSync(
