@@ -3,6 +3,7 @@
 //   node scripts/agent-timer.mjs start  --card k1693 --role coder --agent coder-manual
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name bootstrap --sec 120
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name gates --sec 240 --note "m-trip-menu ×2"
+//   node scripts/agent-timer.mjs stage  --agent coder-manual --name implement --sec 600 --mode code,tests
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name blocked --reason docker --sec 300 --note "pg не поднялся"
 //   node scripts/agent-timer.mjs finish --agent coder-manual --outcome PASS
 //   node scripts/agent-timer.mjs report [--last 20] [--card k1693]
@@ -130,7 +131,10 @@ if (cmd === 'start') {
     console.error(`--reason имеет смысл только для этапа blocked (получено: ${name} / ${reason})`);
     process.exit(2);
   }
-  const rec = { kind: 'stage', ts: now().toISOString(), agent: get('agent') || '', name, sec, note: get('note') || '' };
+  // k2099: режимы среза из брифа (code,tests,...) - массивом; без --mode поля нет,
+  // поэтому старые записи и записи без режима остаются валидными.
+  const mode = (get('mode') || '').split(',').map((m) => m.trim()).filter(Boolean);
+  const rec = { kind: 'stage', ts: now().toISOString(), agent: get('agent') || '', name, sec, note: get('note') || '', ...(mode.length ? { mode } : {}) };
   if (name === 'blocked') rec.reason = reason;
   append(rec);
   console.log(`этап ${name}: ${Math.round((sec / 60) * 10) / 10} мин${reason ? ' · причина ' + reason : ''}${get('note') ? ' — ' + get('note') : ''}`);

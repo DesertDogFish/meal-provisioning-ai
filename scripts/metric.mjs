@@ -75,6 +75,8 @@ function stageTotalsForCard(target) {
   for (const list of startsByAgent.values()) list.sort((a, b) => a.ts - b.ts);
   const secByName = {};
   const secByReason = {};
+  // k2099: минуты по режимам среза (mode из брифа).
+  const secByMode = {};
   let totalSec = 0;
   let blockedSec = 0;
   for (const r of records) {
@@ -87,6 +89,12 @@ function stageTotalsForCard(target) {
     if (!owner || owner.card !== target) continue;
     secByName[r.name] = (secByName[r.name] || 0) + sec;
     totalSec += sec;
+    // k2099: mode - строка или массив токенов брифа. Массив делит время поровну;
+    // записи без mode читаются как "unknown" (старый формат не теряется).
+    const modes = (Array.isArray(r.mode) ? r.mode : String(r.mode ?? '').split(/[,\s]+/))
+      .map((m) => String(m).trim()).filter(Boolean);
+    if (modes.length) for (const m of modes) secByMode[m] = (secByMode[m] || 0) + sec / modes.length;
+    else secByMode.unknown = (secByMode.unknown || 0) + sec;
     if (r.name === 'blocked') {
       // старые записи без причины не теряются: читаются как «категория не указана»
       const reason = String(r.reason || '').trim() || 'не указана';
@@ -111,6 +119,13 @@ function stageTotalsForCard(target) {
           byReason: reasons.map(([reason, sec]) => ({ reason, min: min(sec) })),
         }
       : null,
+    // k2099: минуты по режимам и их доля от общего времени карточки.
+    modes: {
+      total: min(totalSec),
+      byMode: Object.entries(secByMode)
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([mode, sec]) => ({ mode, min: min(sec), share: Math.round((sec / totalSec) * 100) })),
+    },
   };
 }
 
@@ -148,6 +163,10 @@ const row = {
       ? `[блокеры: всего ${stages.blocked.total} мин из ${stages.total} (${stages.blocked.share}%)` +
         stages.blocked.byReason.map((r) => ` · ${r.reason} ${r.min}`).join('') + ']'
       : '',
+    // k2099: режимы среза в заметке: «[режимы: code 25 · tests 10]».
+    stages?.modes?.byMode.length
+      ? `[режимы: ${stages.modes.byMode.map((m) => `${m.mode} ${m.min}`).join(' · ')}]`
+      : stagesNa ? '[режимы: не применимо]' : '',
     get('model') ? `[модель: ${get('model')}]` : '',
     get('kind') ? `[тип: ${get('kind')}]` : '',
     get('lines') ? `[объём: ${get('lines')} строк]` : '',
