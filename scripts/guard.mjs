@@ -148,6 +148,8 @@ if (fs.existsSync(cyc)) {
 }
 
 // ---------------------------------------------------------------- 4) агенты
+import { modeFindings } from './mode-guard.mjs';
+
 const rawFile = 'tasks/metrics-raw.jsonl';
 if (fs.existsSync(rawFile)) {
   const raw = fs.readFileSync(rawFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
@@ -371,6 +373,24 @@ if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
     );
   } else if (blockedMin > 15) {
     ok.push(`метрика: ${closingCard} blocked ${Math.round(blockedMin * 10) / 10} мин с причинами`);
+  }
+  // 7у) k2099: режимы среза. Сумма [режимы: …] сходится с итогом этапов (±10%),
+  // а при объявленных в брифе режимах каждый stage несёт mode из брифа.
+  {
+    let modeRecords = [];
+    try {
+      modeRecords = fs.readFileSync(rawFile, 'utf8').split('\n').filter(Boolean)
+        .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    } catch { modeRecords = []; }
+    const lastStart = [...modeRecords].reverse().find((r) => r.kind === 'start' && r.brief);
+    let briefText = '';
+    if (lastStart?.brief) { try { briefText = fs.readFileSync(lastStart.brief, 'utf8'); } catch { briefText = ''; } }
+    const modeIssues = modeFindings({ records: modeRecords, briefText, logLine: lines[lines.length - 1] || '' });
+    if (modeIssues.length) {
+      add('метрика', `режимы среза: ${modeIssues.join('; ')}`, 'stage писать с --mode из брифа: node scripts/agent-timer.mjs stage --name <этап> --mode code,tests --sec <секунды>');
+    } else {
+      ok.push('метрика: режимы среза сходятся');
+    }
   }
 }
 
