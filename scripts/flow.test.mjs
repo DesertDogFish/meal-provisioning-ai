@@ -1,0 +1,215 @@
+// Тесты scripts/flow.mjs: порядок план → апрув → отчёт → тесты.
+// Смысл скрипта в том, что порядок НЕ держится на памяти оркестратора, поэтому проверяем
+// прежде всего ЗАПРЕТЫ: нельзя апрувить без плана, нельзя сдать отчёт без чисел прогонов,
+// у бага нет отдельной фазы тестов, план обязан содержать обязательные разделы.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const ROOT = process.cwd();
+let dir = null;
+
+function makeProject({ cards = [] } = {}) {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-'));
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'flow.mjs'), path.join(dir, 'scripts', 'flow.mjs'));
+  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards }), 'utf8');
+  return dir;
+}
+
+function run(args) {
+  let out = '';
+  let code = 0;
+  try {
+    out = execFileSync('node', ['scripts/flow.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+  } catch (e) {
+    code = e.status ?? 1;
+    out = `${e.stdout || ''}${e.stderr || ''}`;
+  }
+  return { code, out };
+}
+
+const state = (card) => JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'flow', `${card}.json`), 'utf8'));
+
+/** Полноценный план: файлы, шаги, риски, проверки. */
+function goodPlan() {
+  const f = path.join(dir, 'plan.md');
+  fs.writeFileSync(f, 'План\n\nФайлы: src/a.ts\nШаги: 1) поправить 2) проверить\nРиски: чужие экраны\nПроверки: npm run typecheck, eslint\n', 'utf8');
+  return f;
+}
+
+function goodReport() {
+  const f = path.join(dir, 'report.md');
+  // минимум 80 символов: скрипт отбрасывает короткие отчёты как формальные
+  fs.writeFileSync(f, 'Отчёт реализации: правка в src/a.ts (строки 10-20), поведение подтверждено. typecheck 0 ошибок, тесты 12/12 прошли, гейты 3 прогона зелёные, eslint 0.\n', 'utf8');
+  return f;
+}
+
+function goodTests() {
+  const f = path.join(dir, 'tests.md');
+  fs.writeFileSync(f, 'Отчёт по тестам: новый набор 8/8 прошёл, полный набор 250/2010 прошёл, покрытие ok, гейты зелёные, регрессов нет.\n', 'utf8');
+  return f;
+}
+
+const CARD_FEATURE = { id: 'k10', columnId: 'c1', title: 'новая функция', note: 'Задача: tasks/t.md', label: 'New Feature' };
+const CARD_BUG = { id: 'k11', columnId: 'c1', title: 'баг: не работает кнопка', note: 'Задача: tasks/t.md', label: 'bug' };
+const CARD_LITE = { id: 'k12', columnId: 'c1', title: 'поправить отступ и радиус', note: 'Задача: tasks/t.md' };
+
+describe('flow.mjs: флоу и запреты', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('без --card → exit 2', () => {
+    makeProject();
+    expect(run(['start']).code).toBe(2);
+  });
+
+  it('start создаёт состояние и печатает запрос плана', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    const r = run(['start', '--card', 'k10', '--agent', 'coder-x']);
+    expect(r.code).toBe(0);
+    expect(state('k10').phase).toBe('plan_requested');
+    expect(r.out).toMatch(/Требования к плану/);
+  });
+
+  it('план без --file не принимается', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    const r = run(['plan', '--card', 'k10']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/нужен --file/);
+  });
+
+  it('слишком короткий план не принимается', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    const f = path.join(dir, 'short.md');
+    fs.writeFileSync(f, 'коротко\n', 'utf8');
+    const r = run(['plan', '--card', 'k10', '--file', f]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/слишком короткий/);
+  });
+
+  it('план без обязательных разделов отвергается с перечнем', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    const f = path.join(dir, 'bad.md');
+    fs.writeFileSync(f, 'Длинный текст без нужных слов. '.repeat(5), 'utf8');
+    const r = run(['plan', '--card', 'k10', '--file', f]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/в плане нет:/);
+    expect(r.out).toMatch(/какие файлы изменишь/);
+    expect(r.out).toMatch(/риски/);
+  });
+
+  it('полный план принимается → plan_submitted, затем апрув → plan_approved', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    expect(run(['plan', '--card', 'k10', '--file', goodPlan()]).code).toBe(0);
+    expect(state('k10').phase).toBe('plan_submitted');
+    expect(run(['approve', '--card', 'k10']).code).toBe(0);
+    expect(state('k10').phase).toBe('plan_approved');
+  });
+
+  it('апрув без плана запрещён', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    const r = run(['approve', '--card', 'k10']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/нет плана на рассмотрении/);
+  });
+
+  it('отчёт без апрува запрещён', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    run(['plan', '--card', 'k10', '--file', goodPlan()]);
+    const r = run(['report', '--card', 'k10', '--file', goodReport()]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/сначала апрув плана/);
+  });
+
+  it('отчёт без чисел прогонов не принимается', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    run(['plan', '--card', 'k10', '--file', goodPlan()]);
+    run(['approve', '--card', 'k10']);
+    const f = path.join(dir, 'nonums.md');
+    fs.writeFileSync(f, 'Сделал правку в src/a.ts, всё работает, тесты прошли, гейты зелёные, проверено вручную.\n', 'utf8');
+    const r = run(['report', '--card', 'k10', '--file', f]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/нет чисел прогонов/);
+  });
+
+  it('отчёт фичи → implemented и запрос тестов', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    run(['plan', '--card', 'k10', '--file', goodPlan()]);
+    run(['approve', '--card', 'k10']);
+    const r = run(['report', '--card', 'k10', '--file', goodReport()]);
+    expect(r.code).toBe(0);
+    expect(state('k10').phase).toBe('implemented');
+    expect(r.out).toMatch(/запрос ТЕСТОВ/);
+  });
+
+  it('у бага нет фазы тестов: отчёт сразу закрывает карточку', () => {
+    makeProject({ cards: [CARD_BUG] });
+    run(['start', '--card', 'k11']);
+    run(['plan', '--card', 'k11', '--file', goodPlan()]);
+    run(['approve', '--card', 'k11']);
+    const r = run(['report', '--card', 'k11', '--file', goodReport()]);
+    expect(r.code).toBe(0);
+    expect(state('k11').phase).toBe('done');
+    expect(r.out).toMatch(/ГОТОВО \(баг\)/);
+    // и отдельная фаза тестов после этого запрещена
+    const t = run(['tests', '--card', 'k11', '--file', goodTests()]);
+    expect(t.code).toBe(1);
+    expect(t.out).toMatch(/нет фазы тестов/);
+  });
+
+  it('тесты принимаются только после отчёта реализации', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    const r = run(['tests', '--card', 'k10', '--file', goodTests()]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/сначала отчёт реализации/);
+  });
+
+  it('полный путь фичи: план → апрув → отчёт → тесты → done', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10']);
+    run(['plan', '--card', 'k10', '--file', goodPlan()]);
+    run(['approve', '--card', 'k10']);
+    run(['report', '--card', 'k10', '--file', goodReport()]);
+    const r = run(['tests', '--card', 'k10', '--file', goodTests()]);
+    expect(r.code).toBe(0);
+    expect(state('k10').phase).toBe('done');
+  });
+
+  it('режим по карточке: lite для косметики, quick для бага, full для крупного', () => {
+    makeProject({ cards: [CARD_FEATURE, CARD_BUG, CARD_LITE] });
+    // lite: start сразу говорит про дешёвые проверки (без плана)
+    const lite = run(['start', '--card', 'k12', '--agent', 'a']);
+    expect(lite.out).toMatch(/lite|дешёв|без плана/i);
+    // quick: баг идёт RED → GREEN
+    const quick = run(['start', '--card', 'k11', '--agent', 'a']);
+    expect(quick.out).toMatch(/RED|GREEN|reproduce|воспроизв/i);
+    // full: функция получает требования к плану
+    const full = run(['start', '--card', 'k10', '--agent', 'a']);
+    expect(full.out).toMatch(/Требования к плану/);
+  });
+
+  it('status печатает фазу и не падает без состояния', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    const r = run(['status', '--card', 'k10']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/нет|не начат|флоу/i);
+  });
+});
