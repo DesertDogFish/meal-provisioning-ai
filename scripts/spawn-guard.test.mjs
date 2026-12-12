@@ -25,7 +25,7 @@ function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sguard-'));
   fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  for (const f of ['spawn-guard.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  for (const f of ['spawn-guard.mjs', 'coder-pool.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   // spawn-guard импортирует lib/board.mjs (безопасная запись доски)
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
@@ -79,6 +79,11 @@ function run({ agent = 'coder-x', card = 'k1', brief, extraArgs = [] } = {}) {
     out = `${e.stdout || ''}${e.stderr || ''}`;
   }
   return { code, out };
+}
+
+function writePool(data) {
+  fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify(data), 'utf8');
 }
 
 function startTimer(agent = 'coder-x', card = 'k1') {
@@ -165,5 +170,38 @@ describe('spawn-guard.mjs', () => {
     const r = run({ brief: b });
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/разрешён/);
+  });
+
+  it('пул не объявлен: печатается дефолт 2, пул сам по себе не блокирует', () => {
+    makeProject();
+    startTimer('coder-x');
+    const b = writeBrief(GOOD_BRIEF);
+    const r = run({ brief: b });
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/пул: пул 2 по умолчанию/);
+  });
+
+  it('объявленный пул 1: второй кодер с карточкой в работе блокируется', () => {
+    makeProject({
+      cards: [BOARD_CARD, { id: 'k2', columnId: 'c2', title: 't2', note: 'Задача: tasks/t.md' }],
+    });
+    writePool({ size: 1, members: ['coder-x'], reviewer: 1, approvedBy: 'owner', date: '2026-12-12', worktreePolicy: 'all-coders' });
+    startTimer('coder-x', 'k1');
+    startTimer('coder-y', 'k2');
+    const b = writeBrief(GOOD_BRIEF);
+    const r = run({ brief: b });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/лимит 1 кодера/);
+  });
+
+  it('карточка In Progress без замера блокирует новый старт (владелец: красное = exit 1)', () => {
+    makeProject({
+      cards: [BOARD_CARD, { id: 'k2', columnId: 'c2', title: 't2', note: 'Задача: tasks/t.md' }],
+    });
+    startTimer('coder-x', 'k1');
+    const b = writeBrief(GOOD_BRIEF);
+    const r = run({ brief: b });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/In Progress без открытого замера: k2/);
   });
 });

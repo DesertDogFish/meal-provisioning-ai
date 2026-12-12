@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+
+import { DEFAULT_POOL, MAX_POOL, parsePool, poolLine, poolShortfall, shortfallJustification } from './coder-pool.mjs';
+
+const NOW = new Date('2026-12-12T12:00:00Z');
+const valid = JSON.stringify({ size: 2, members: ['coder-a', 'coder-b'], reviewer: 1, approvedBy: 'владелец', date: '2026-12-12', worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } });
+
+describe('coder-pool: пул кодеров как файл сессии', () => {
+  it('файла нет: дефолт 2, «не объявлен», без проблем', () => {
+    for (const text of [null, '', '   ']) {
+      const r = parsePool(text);
+      expect(r.declared).toBe(false);
+      expect(r.pool.size).toBe(DEFAULT_POOL.size);
+      expect(r.problems).toEqual([]);
+    }
+  });
+
+  it('кривой JSON: дефолт 2 и причина, а не падение', () => {
+    const r = parsePool('{oops');
+    expect(r.declared).toBe(false);
+    expect(r.pool.size).toBe(2);
+    expect(r.problems[0]).toMatch(/не разобран/);
+  });
+
+  it('валидный файл: состав и автор прочитаны', () => {
+    const r = parsePool(valid);
+    expect(r.declared).toBe(true);
+    expect(r.pool).toMatchObject({ size: 2, members: ['coder-a', 'coder-b'], approvedBy: 'владелец', date: '2026-12-12' });
+    expect(r.problems).toEqual([]);
+  });
+
+  it('size вне 1..MAX: замечание, размер зажимается', () => {
+    const big = parsePool(JSON.stringify({ ...JSON.parse(valid), size: 9 }));
+    expect(big.pool.size).toBe(MAX_POOL);
+    expect(big.problems.join(' ')).toMatch(/лимита платформы/);
+    const zero = parsePool(JSON.stringify({ ...JSON.parse(valid), size: 0 }));
+    expect(zero.pool.size).toBe(2);
+    expect(zero.problems.join(' ')).toMatch(/>= 1/);
+  });
+
+  it('нет members/approvedBy/date/worktreePolicy: четыре замечания', () => {
+    const r = parsePool(JSON.stringify({ size: 2 }));
+    expect(r.problems).toHaveLength(4);
+    expect(r.problems.join(' ')).toMatch(/members/);
+    expect(r.problems.join(' ')).toMatch(/approvedBy/);
+    expect(r.problems.join(' ')).toMatch(/date/);
+    expect(r.problems.join(' ')).toMatch(/worktreePolicy/);
+  });
+
+  it('нехватка кодеров: без обоснования - замечание, с будущим обоснованием - снято', () => {
+    const base = { pool: { ...DEFAULT_POOL, size: 2 }, activeCoders: 1, now: NOW };
+    expect(poolShortfall(base)).toMatchObject({ short: true, justified: false });
+    const justified = poolShortfall({ ...base, retroText: '## Итерация 9 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: ждём ответа владельца\n' });
+    expect(justified).toMatchObject({ short: true, justified: true, reason: 'ждём ответа владельца' });
+    const expired = poolShortfall({ ...base, retroText: '## Итерация 9 · k1\nпростой обоснован до 2026-01-01T00:00:00Z: старое\n' });
+    expect(expired.justified).toBe(false);
+    expect(poolShortfall({ ...base, activeCoders: 2 })).toMatchObject({ short: false });
+  });
+
+  it('обоснование читается только из последней итерации', () => {
+    const retro = '## Итерация 8 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: старое\n## Итерация 9 · k2\nвсё хорошо\n';
+    expect(shortfallJustification(retro, NOW).justified).toBe(false);
+  });
+
+  it('строка отчёта: объявленный пул с составом, дефолт - с предупреждением', () => {
+    expect(poolLine({ pool: { ...DEFAULT_POOL, members: ['a', 'b'] }, declared: true })).toContain('(a, b)');
+    expect(poolLine({})).toMatch(/не объявлен/);
+  });
+
+  it('смена состава посреди сессии: только с отметкой согласования владельца', () => {
+    const approved = parsePool(valid);
+    expect(approved.problems).toEqual([]);
+    expect(approved.pool.midSessionChange).toMatchObject({ allowed: true, requiresApproval: 'owner' });
+    expect(poolLine(approved)).toContain('смена состава: owner');
+    const noMark = parsePool(JSON.stringify({ size: 2, members: ['a'], worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } }));
+    expect(noMark.problems.join(' ')).toMatch(/midSessionChange.*без отметки согласования/);
+    const wrongApprover = parsePool(JSON.stringify({ ...JSON.parse(valid), midSessionChange: { allowed: true, requiresApproval: 'orchestrator' } }));
+    expect(wrongApprover.problems.join(' ')).toMatch(/только owner/);
+  });
+});

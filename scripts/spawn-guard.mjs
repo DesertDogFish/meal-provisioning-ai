@@ -16,6 +16,7 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { withBoard } from './lib/board.mjs';
+import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -27,6 +28,12 @@ const agent = arg('agent');
 const card = arg('card');
 const briefFile = arg('brief');
 const fails = [];
+
+// k2089: пул кодеров - ОДИН файл на сессию (tmp/coder-pool.json); без него безопасный дефолт 2.
+const poolInfo = parsePool(fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null);
+console.log('пул: ' + poolLine(poolInfo));
+if (!poolInfo.declared) console.error('предупреждение: пул не объявлен (' + POOL_FILE + ') - дефолт ' + poolInfo.pool.size + ' кодера');
+for (const p of poolInfo.problems) console.error('предупреждение: файл пула: ' + p);
 
 // 1) карточка и её файл задачи
 let board = null;
@@ -41,7 +48,7 @@ if (board) {
   else if (!/tasks\/[A-Za-z0-9_.-]+\.md/.test(c.note || '')) fails.push(`у карточки ${card} нет ссылки на файл задачи в note`);
   const wip = board.cards.filter((x) => x.columnId === 'c2' && x.id !== card);
   // Ревьюер - третий слот (2 кодера + ревьюер), его запуск лимит кодеров не блокирует.
-  if (wip.length > 1 && !/^review/i.test(agent)) fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит два кодера`);
+  if (wip.length >= poolInfo.pool.size && !/^review/i.test(agent)) fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит ${poolInfo.pool.size} кодера (пул)`);
 }
 
 // 2) журналы свежее кода (дополнение к уже закрытой карточке не требует новой итерации:
@@ -127,6 +134,12 @@ if (agent) {
         if (r.kind === 'start' && r.agent) open.set(r.agent, r);
         if (r.kind === 'finish' && r.agent) open.delete(r.agent);
         if (r.kind === 'estimate' && r.agent) estimates.set(r.agent, r);
+      }
+      // k2089 (владелец): при красном цикле старт БЛОКИРУЕТСЯ. Карточка In Progress без замера - красное.
+      if (board) {
+        const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);
+        const without = inProg.filter((id) => ![...open.values()].some((r) => r.card === id));
+        if (without.length) fails.push(`карточки In Progress без открытого замера: ${without.join(', ')} - сначала node scripts/agent-timer.mjs start`);
       }
       const mine = open.get(agent);
       if (!mine) {

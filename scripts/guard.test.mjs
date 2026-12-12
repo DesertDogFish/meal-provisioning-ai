@@ -19,7 +19,7 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  for (const f of ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs']) {
+  for (const f of ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'coder-pool.mjs', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs']) {
     const src = path.join(ROOT, 'scripts', f);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, 'scripts', f));
   }
@@ -330,3 +330,55 @@ describe('guard.mjs: blocked без причины у закрываемой к�
     expect(r.out).toMatch(/15 мин без причины/);
   });
 });
+
+describe('guard.mjs: пул кодеров (k2089)', () => {
+  beforeEach(() => { dir = null; });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  const startAgent = (agent = 'coder-x', card = 'k1') => {
+    const line = JSON.stringify({
+      kind: 'start', ts: new Date().toISOString(), card, role: 'coder', agent,
+      model: 'test/model', brief: 'tmp/b.md', estimate_min: 10, complexity: 2,
+    });
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), line + '\n', 'utf8');
+  };
+  const writePool = (data) => {
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify(data), 'utf8');
+  };
+  const POOL = { size: 2, members: ['coder-1', 'coder-2'], reviewer: 1, approvedBy: 'owner', date: '2026-12-12', worktreePolicy: 'all-coders' };
+
+  it('кодер запущен без объявленного пула → замечание', () => {
+    makeProject({ cards: [CARD('k1', 'c2'), CARD('k2', 'c1')], taskFiles: { 't.md': 'Status: IN_PROGRESS\n' } });
+    startAgent();
+    const r = guard();
+    expect(r.out).toMatch(/пул не объявлен/);
+    expect(r.out).toMatch(/< пул 2/);
+  });
+
+  it('объявленный пул 1 и один активный кодер → нехватки нет', () => {
+    makeProject({ cards: [CARD('k1', 'c2'), CARD('k2', 'c1')], taskFiles: { 't.md': 'Status: IN_PROGRESS\n' } });
+    writePool({ ...POOL, size: 1, members: ['coder-x'] });
+    startAgent();
+    const r = guard();
+    expect(r.out).not.toMatch(/< пул 1/);
+    expect(r.out).toMatch(/пул: пул 1/);
+  });
+
+  it('нехватка кодеров с обоснованием в ретро → замечания нет', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2'), CARD('k2', 'c1')],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n' },
+      retro: '## Итерация 1 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: ждём ответа владельца\n',
+    });
+    writePool(POOL);
+    startAgent();
+    const r = guard();
+    expect(r.out).not.toMatch(/< пул 2/);
+    expect(r.out).toMatch(/простой обоснован/);
+  });
+});
+

@@ -16,6 +16,7 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
+import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
 
 const strict = process.argv.includes('--strict');
 // k1893: карточка, которую прямо сейчас закрывает iteration-close. Только для неё
@@ -206,9 +207,21 @@ if (fs.existsSync(rawFile)) {
       justifyReason = _j ? _j[2].trim() : '';
     }
     const activeCoders = active.filter(([, r]) => (r.role || 'coder') === 'coder').length;
-    // Владелец (12.12.2026): пока в Todo есть карточки, должны работать ДВА кодера; ревьюер - отдельный слот.
-    if (todoCount > 0 && activeCoders < 2 && !justified) {
-      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< 2)`, 'запусти второго кодера (второй - в изолированном worktree: node scripts/worktree.mjs add <имя>) или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
+    // k2089: размер пула - из файла сессии (tmp/coder-pool.json), дефолт 2; ревьюер - отдельный слот.
+    const poolText = fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null;
+    const poolInfo = parsePool(poolText);
+    if (poolInfo.problems.length) {
+      add('пул', 'файл пула: ' + poolInfo.problems.join('; '), 'исправь ' + POOL_FILE + ': {size, members, approvedBy, date}');
+    }
+    if (!poolInfo.declared && activeCoders > 0) {
+      add('пул', 'кодеров запущено ' + activeCoders + ', а пул не объявлен (' + POOL_FILE + ')', 'создай файл пула: {size, members, approvedBy, date} - иначе лимит держится на дефолте 2 из кода');
+    } else if (!poolInfo.declared) {
+      ok.push('пул: не объявлен - дефолт ' + poolInfo.pool.size + ' (' + POOL_FILE + ')');
+    } else if (!poolInfo.problems.length) {
+      ok.push('пул: ' + poolLine(poolInfo));
+    }
+    if (todoCount > 0 && activeCoders < poolInfo.pool.size && !justified) {
+      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})`, 'запусти кодера (пул: ' + POOL_FILE + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: причина»');
     }
     if (justified) ok.push(`агенты: простой обоснован: ${justifyReason.slice(0, 120) || '(причина не указана)'}`);
     if (reviewCount > 0 && activeReviewers < 1 && !justified) {
