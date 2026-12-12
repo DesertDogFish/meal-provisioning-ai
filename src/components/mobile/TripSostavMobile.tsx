@@ -1,11 +1,10 @@
 import type { Trip } from '../../types/tripDetail';
 import type { ChecklistGroup } from '../../utils/checklist';
 import type { TripManualItem } from '../../api/tripManualItems';
-
 import { formatNum } from '../../utils/format';
 import { compareRu } from '../../utils/rowSort';
+import { ScreenStateView } from '../ScreenStateViews';
 
-import { resolveScreenState } from '../ScreenState';
 import TripSostavRow from './TripSostavRow';
 
 /** Строка «Состава» после сборки: включает и исключённые позиции (как в макете). */
@@ -95,7 +94,7 @@ export default function TripSostavMobile(props: TripSostavMobileProps) {
         <span className="list-counter" data-testid="sostav-counter">{kept} из {total} в закупке</span>
       </div>
 
-      {resolveScreenState({ empty: groups.size === 0 }) === 'empty' && <div className="empty">Ничего не найдено</div>}
+      <ScreenStateView empty={groups.size === 0} emptyNode={<div className="empty">Ничего не найдено</div>} />
 
       {sortedGroups.map(([category, rows]) => (
         <div key={category}>

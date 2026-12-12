@@ -8,8 +8,8 @@ import { buildCheckRows, groupCheckRows, type CheckRow } from '../ChecksModel';
 import { useConfirm } from '../ConfirmDialog';
 import { checkMoneyTotals, money, APPROX_HINT_SHORT } from '../../utils/itogModel';
 import { pluralize } from '../../utils/pluralize';
+import { ScreenStateView } from '../ScreenStateViews';
 
-import { resolveScreenState } from '../ScreenState';
 import TripCheckRow from './TripCheckRow';
 
 export interface TripChecksMobileProps {
@@ -267,7 +267,7 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
               ))}
             </div>
           ))}
-          {resolveScreenState({ empty: rows.length === 0 }) === 'empty' && <div className="empty">Нет позиций для чека</div>}
+          <ScreenStateView empty={rows.length === 0} emptyNode={<div className="empty">Нет позиций для чека</div>} />
         </div>
 
         <div className="sum"><span>Итого по чекам</span><span data-testid="checks-total">{totalLabel}</span></div>

@@ -35,6 +35,11 @@ function renderSostav(over: Partial<Parameters<typeof TripSostavMobile>[0]> = {}
 }
 
 describe('TripSostavMobile — k1681', () => {
+  it('k1699: пустой список — «Ничего не найдено» через ScreenStateView', () => {
+    renderSostav({ allRows: [] });
+    expect(screen.getByText('Ничего не найдено')).toBeTruthy();
+  });
+
   it('k1676 п.12: группы и строки по алфавиту, заголовок не сворачивается', () => {
     renderSostav({
       allRows: [

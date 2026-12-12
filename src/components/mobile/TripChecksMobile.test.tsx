@@ -79,6 +79,17 @@ describe('TripChecksMobile — k1676 п.15: два режима ввода', () 
   });
 });
 
+describe('TripChecksMobile — k1699: пустые чеки', () => {
+  it('все позиции исключены — «Нет позиций для чека» через ScreenStateView', () => {
+    const base = deriveTripView(viewInput());
+    const empty = deriveTripView(viewInput({
+      shoppingExcluded: new Set(base.includedShoppingFinal.map(i => String(i.ingredientId))),
+    }));
+    render(<TripChecksMobile view={empty} boughtSet={new Set()} onCommitActualTotal={vi.fn(async () => true)} onStage={vi.fn()} />);
+    expect(screen.getByText('Нет позиций для чека')).toBeTruthy();
+  });
+});
+
 describe('TripChecksMobile — k1676 п.16: нота блокировки', () => {
   it('неполная закупка: поля disabled, текст и «К магазину»; полная — открыты', () => {
     const view = deriveTripView(viewInput());
