@@ -570,3 +570,9 @@ k1677: матрица 30 прогонов (5 экранов похода × 375/
 k1699: общие компоненты четырёх состояний (Skeleton/ErrorState/OfflineBanner/ScreenStateView + errorNode), подключены ②④, Products, Resolution, Trips; набор 2166, typecheck 0, eslint 0, check:coverage-include OK, полигон эталон. Предсуществующее: RecipeCategoriesScreen 72.72% < 80. Карточка в Review. цикл бьёт по implement: состояния через общий контракт.
 
 простой обоснован до 2026-12-13T23:00:00.000Z: карточка в Review, кодеры свободны.
+
+## Итерация 106 · k1688
+
+k1688: харнесс паритета доведён - check.mjs приводит макет в то же состояние (openAddMeal), сверяет только модалку, шум исключён, есть --mock/--path/--view mobile, ядро resolve* в check-core с 7 тестами; add-meal 5/5 exit 0, m-trips 390 и products-web 1440 по 3/3; контроль trip/add-meal идентичен (42/44 строки). H39 подтверждена: data-зависимые роли исключаются из box явно. цикл бьёт по implement: сверка по живому DOM.
+
+простой обоснован до 2026-12-14T00:00:00.000Z: кодеры свободны, следующие карточки из Todo.
