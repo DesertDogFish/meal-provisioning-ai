@@ -108,7 +108,17 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
           </div>
 
           <div className="view" id="panel">
-            <ScreenStateView empty={items.length === 0} emptyNode={<div className="empty" data-testid="resolution-empty">{EMPTY_TEXT[tab]}</div>}>
+            <ScreenStateView
+              empty={items.length === 0}
+              emptyNode={(
+                <div className="empty" data-testid="resolution-empty">
+                  {EMPTY_TEXT[tab]}
+                  <button type="button" className="btn btn-soft btn-sm" onClick={() => void vm.runAgain('Проверяем названия заново…')}>
+                    Проверить снова
+                  </button>
+                </div>
+              )}
+            >
               <div className="card" data-testid="resolution-list">
                 {items.map((item) => (
                   <ResolutionRow

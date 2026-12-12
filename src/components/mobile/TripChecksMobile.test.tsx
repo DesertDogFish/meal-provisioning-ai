@@ -80,13 +80,18 @@ describe('TripChecksMobile — k1676 п.15: два режима ввода', () 
 });
 
 describe('TripChecksMobile — k1699: пустые чеки', () => {
-  it('все позиции исключены — «Нет позиций для чека» через ScreenStateView', () => {
+  it('все позиции исключены — пусто с действием «К магазину»', () => {
     const base = deriveTripView(viewInput());
     const empty = deriveTripView(viewInput({
       shoppingExcluded: new Set(base.includedShoppingFinal.map(i => String(i.ingredientId))),
     }));
-    render(<TripChecksMobile view={empty} boughtSet={new Set()} onCommitActualTotal={vi.fn(async () => true)} onStage={vi.fn()} />);
-    expect(screen.getByText('Нет позиций для чека')).toBeTruthy();
+    const onStage = vi.fn();
+    render(<TripChecksMobile view={empty} boughtSet={new Set()} onCommitActualTotal={vi.fn(async () => true)} onStage={onStage} />);
+    expect(screen.getByText('Нет позиций для чека.')).toBeTruthy();
+    // при закрытых чеках рядом есть ещё «К магазину» в ноте блокировки — жмём последнюю
+    const buttons = screen.getAllByRole('button', { name: 'К магазину' });
+    fireEvent.click(buttons[buttons.length - 1]);
+    expect(onStage).toHaveBeenCalledWith('store');
   });
 });
 

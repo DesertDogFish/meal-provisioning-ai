@@ -94,7 +94,17 @@ export default function TripSostavMobile(props: TripSostavMobileProps) {
         <span className="list-counter" data-testid="sostav-counter">{kept} из {total} в закупке</span>
       </div>
 
-      <ScreenStateView empty={groups.size === 0} emptyNode={<div className="empty">Ничего не найдено</div>} />
+      <ScreenStateView
+        empty={groups.size === 0}
+        emptyNode={(
+          <div className="empty">
+            {query ? 'Ничего не найдено по запросу.' : 'В составе пока пусто.'}
+            <button type="button" className="btn btn-soft btn-sm" onClick={() => (query ? onQuery('') : props.onStage('menu'))}>
+              {query ? 'Сбросить поиск' : 'Вернуться в меню'}
+            </button>
+          </div>
+        )}
+      />
 
       {sortedGroups.map(([category, rows]) => (
         <div key={category}>

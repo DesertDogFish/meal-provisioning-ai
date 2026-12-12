@@ -700,3 +700,4 @@
 {"kind":"finish","ts":"2026-12-12T13:20:08.288Z","card":"k2042","role":"coder","agent":"coder-b2b","start_lag_min":null,"work_min":null,"total_min":29.6,"stage_min":{"implement":11.7},"outcome":"закрыто итерацией (просроченный замер)"}
 {"kind":"start","ts":"2026-12-12T13:21:58.634Z","card":"k1699","role":"coder","agent":"reviewer-1","model":"sub/subq-savant-1.4","brief":"tmp/brief-reviewer-1.md","brief_lines":4,"brief_bytes":859,"estimate_min":null,"note":""}
 {"kind":"start","ts":"2026-12-12T13:29:47.864Z","card":"k1699","role":"coder","agent":"coder-a2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-a2.md","brief_lines":70,"brief_bytes":10732,"estimate_min":null,"note":""}
+{"kind":"stage","ts":"2026-12-12T13:43:25.215Z","agent":"coder-a2","name":"implement","sec":800,"note":"P0/P1 закрыты, остаток k1699"}

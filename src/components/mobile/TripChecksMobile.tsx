@@ -267,7 +267,15 @@ export default function TripChecksMobile({ view, boughtSet, onCommitActualTotal,
               ))}
             </div>
           ))}
-          <ScreenStateView empty={rows.length === 0} emptyNode={<div className="empty">Нет позиций для чека</div>} />
+          <ScreenStateView
+            empty={rows.length === 0}
+            emptyNode={(
+              <div className="empty">
+                {locked ? 'Чеки закрыты: сначала отметьте покупки.' : 'Нет позиций для чека.'}
+                <button type="button" className="btn btn-soft btn-sm" onClick={() => onStage('store')}>К магазину</button>
+              </div>
+            )}
+          />
         </div>
 
         <div className="sum"><span>Итого по чекам</span><span data-testid="checks-total">{totalLabel}</span></div>
