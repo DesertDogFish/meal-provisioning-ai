@@ -267,3 +267,45 @@ describe('guard.mjs: этапы в метрике закрываемой ите�
     expect(has(r.out, 'метрика')).toBe(false);
   });
 });
+
+describe('guard.mjs: blocked без причины у закрываемой карточки (k2022)', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  const metricRow = (marker = '') => `| 2026-12-12 | k1 | 20 | 5 | 1 | 2 | 0 | 5 | 10 | PASS | проверка ${marker} |`;
+  const appendMetric = (line) => fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), line + '\n', 'utf8');
+
+  it('blocked > 15 мин без причины → замечание', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow('[этапы: study 2 · blocked 20 · итого 22]'));
+    const r = guard(['--closing-card', 'k1']);
+    expect(has(r.out, 'метрика')).toBe(true);
+    expect(r.out).toMatch(/20 мин без причины/);
+  });
+
+  it('blocked > 15 мин с причиной → замечания нет', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow('[этапы: study 2 · blocked 20 · итого 22] [блокеры: всего 20 мин из 22 (91%) · docker 20]'));
+    const r = guard(['--closing-card', 'k1']);
+    expect(r.out).not.toMatch(/без причины/);
+  });
+
+  it('blocked ≤ 15 мин без причины → замечания нет (порог)', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow('[этапы: study 2 · blocked 10 · итого 12]'));
+    const r = guard(['--closing-card', 'k1']);
+    expect(r.out).not.toMatch(/без причины/);
+  });
+
+  it('часть blocked без причины → замечание с недостающими минутами', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow('[этапы: study 2 · blocked 20 · итого 22] [блокеры: всего 20 мин из 22 (91%) · docker 5]'));
+    const r = guard(['--closing-card', 'k1']);
+    expect(r.out).toMatch(/15 мин без причины/);
+  });
+});

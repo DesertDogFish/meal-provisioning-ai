@@ -673,3 +673,5 @@
 {"kind":"estimate","ts":"2026-12-12T10:47:58.371Z","agent":"coder-b2b","min":25,"complexity":3,"note":""}
 {"kind":"stage","ts":"2026-12-12T10:52:13.303Z","agent":"coder-b2b","name":"implement","sec":800,"note":"k2022 подзадачи 1-2 готовы, иду на 3-4"}
 {"kind":"stage","ts":"2026-12-12T11:00:32.106Z","agent":"coder-b2b","name":"implement","sec":900,"note":"k2022 подзадачи 3-4 готовы, иду на 5-6"}
+{"kind":"stage","ts":"2026-12-12T11:01:52.323Z","agent":"coder-a2","name":"implement","sec":800,"note":"k1688 --mock/--path/mobile готовы"}
+{"kind":"finish","ts":"2026-12-12T11:04:08.711Z","card":"k1688","role":"coder","agent":"coder-a2","start_lag_min":23.1,"work_min":5.2,"total_min":28.3,"stage_min":{"implement":13.3},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-a2.md","estimate_min":30,"complexity":3,"delta_min":-1.7,"outcome":"k1688: харнесс закрыт - подписи, diff, --mock/--path, mobile; 7 тестов, 3/3"}

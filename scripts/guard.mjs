@@ -307,6 +307,40 @@ if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
   } else {
     ok.push(`метрика: ${closingCard} — этапы не применимы (явно)`);
   }
+  // 7т) k2022: blocked > 15 мин без причины - замечание. Причины живут в маркере
+  // [блокеры: …] строки metric.mjs; старые строки без него = «причина не указана».
+  const minsOf = (line, name) => {
+    const m = line.match(/\[этапы:\s*([^\]]+)\]/);
+    if (!m) return 0;
+    let sum = 0;
+    for (const part of m[1].split('·')) {
+      const p = part.trim().match(/^([A-Za-z_А-Яа-яЁё\s]+?)\s+(-?\d+(?:\.\d+)?)$/);
+      if (!p) continue;
+      const key = p[1].trim();
+      if (key === name || (name === 'blocked' && key === 'блокировка')) sum += Number(p[2]);
+    }
+    return sum;
+  };
+  const blockedMin = lines.reduce((s, l) => s + minsOf(l, 'blocked'), 0);
+  const explainedMin = lines.reduce((s, l) => {
+    const m = l.match(/\[блокеры:\s*([^\]]+)\]/);
+    if (!m) return s;
+    for (const part of m[1].split('·').slice(1)) {
+      const p = part.trim().match(/^(.+?)\s+(-?\d+(?:\.\d+)?)$/);
+      if (p && p[1].trim() !== 'не указана') s += Number(p[2]);
+    }
+    return s;
+  }, 0);
+  // 0.5 мин - допуск на округление минут по каждому этапу/причине
+  if (blockedMin > 15 && blockedMin - explainedMin > 0.5) {
+    add(
+      'метрика',
+      `у закрываемой ${closingCard} blocked ${Math.round(blockedMin * 10) / 10} мин, причина указана для ${Math.round(explainedMin * 10) / 10} мин (${Math.round((blockedMin - explainedMin) * 10) / 10} мин без причины)`,
+      'записать причину: node scripts/agent-timer.mjs stage --name blocked --reason <категория> --sec <секунды> … (категории: env/docker/lock/provider/sandbox/wait/unknown) или --stages-na, если замеров не было',
+    );
+  } else if (blockedMin > 15) {
+    ok.push(`метрика: ${closingCard} blocked ${Math.round(blockedMin * 10) / 10} мин с причинами`);
+  }
 }
 
 // 7п) ПРАВИЛО ВЛАДЕЛЬЦА (12.12.2026): каждая итерация приносит новую гипотезу или проверку.
