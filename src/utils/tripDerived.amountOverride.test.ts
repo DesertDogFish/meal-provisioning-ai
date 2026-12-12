@@ -85,6 +85,17 @@ describe('k1681: оверрайд количества в закупке', () =>
     const view = deriveTripView(input({ amountOverrides: { i1: 3 } }));
     expect(view.amountOverrides).toEqual({ i1: 3 });
   });
+
+  it('приёмка п.13: правка 1,8 → 1,5 видна в чеклисте, сброс возвращает расчётное', () => {
+    const edited = deriveTripView(input({ amountOverrides: { i1: 1.5 } }));
+    expect(rowOf(edited, 'i1')?.totalAmount).toBe(1.5);
+    expect(edited.checklist.flatMap(g => g.rows).find(r => String(r.ingredientId) === 'i1')?.needed).toBe(1.5);
+
+    // «Сбросить к расчёту» = оверрайд снят: возвращается расчётное значение рецепта.
+    const reset = deriveTripView(input({ amountOverrides: {} }));
+    expect(rowOf(reset, 'i1')?.totalAmount).toBe(1);
+    expect(reset.checklist.flatMap(g => g.rows).find(r => String(r.ingredientId) === 'i1')?.needed).toBe(1);
+  });
 });
 
 describe('k1679/offline: локальная общая сумма чека главнее расчёта', () => {
