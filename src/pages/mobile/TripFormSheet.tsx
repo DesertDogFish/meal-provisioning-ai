@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 import { lockBodyScroll, unlockBodyScroll } from '../../components/Modal';
-import type { TripFormData } from '../../components/TripForm';
+import { homeDefaults, type TripFormData } from '../../components/TripForm';
 import type { FieldError } from '../../types/errors';
 import { humanizeFieldError } from '../../utils/validationMessages';
 import { validateTrip } from '../../utils/validation';
@@ -75,6 +75,15 @@ export default function TripFormSheet({
   const [startDate, setStartDate] = useState(defaults.start);
   const [endDate, setEndDate] = useState(defaults.end);
   const [people, setPeople] = useState(initial?.defaultPeople ?? 4);
+  // k1672: режим похода - как в веб-форме; undefined = HIKE.
+  const [kind, setKind] = useState<TripFormData['kind']>(initial?.kind);
+  const applyHome = () => {
+    const d = homeDefaults();
+    setKind(d.kind);
+    if (d.defaultPeople != null) setPeople(d.defaultPeople);
+    if (d.startDate) setStartDate(d.startDate);
+    if (d.endDate) setEndDate(d.endDate);
+  };
   const [notes] = useState(initial?.notes ?? '');
   const [formErrors, setFormErrors] = useState<FieldError[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -95,7 +104,7 @@ export default function TripFormSheet({
   const errorFor = (field: string) => errors.find(e => e.field === field);
 
   const submit = async () => {
-    const data: TripFormData = { name: name.trim(), startDate, endDate, defaultPeople: people, notes };
+    const data: TripFormData = { name: name.trim(), startDate, endDate, defaultPeople: people, notes, kind };
     const found = validateTrip(data);
     if (found.length > 0) { setFormErrors(found); return; }
     setFormErrors([]);
@@ -145,6 +154,14 @@ export default function TripFormSheet({
                 placeholder="Например, Ладога 2026"
                 aria-invalid={Boolean(errorFor('name'))}
               />
+            </div>
+
+            <div className="field">
+              <label>Режим</label>
+              <div className="seg" role="group" aria-label="Режим похода">
+                <button type="button" aria-pressed={(kind ?? 'HIKE') === 'HIKE'} onClick={() => setKind('HIKE')}>Поход</button>
+                <button type="button" aria-pressed={kind === 'HOME'} onClick={applyHome}>Дом</button>
+              </div>
             </div>
 
             <div className="field">
