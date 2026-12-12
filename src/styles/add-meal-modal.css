@@ -33,3 +33,37 @@
 .add-meal-modal .seg-btn.active { background: var(--bg-1); color: var(--text-1); }
 
 .add-meal-modal .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
+
+/*
+ * k1664: веб-замер против trip-web.html #ov-meal (1440, гейт trip-menu --open addmealweb).
+ * Разметка модалки использует .inp/.cat-trigger/.pick-list (их стилизуют мобильные
+ * правила в trip-mobile-modals.css), поэтому на вебе поля были «сырыми»:
+ * поиск 163 вместо 518, категория 38/r0/без фона, список без ограничения высоты.
+ * Правки ТОЛЬКО для веба: мобильный гейт m-trip-menu остаётся как был.
+ */
+@media (min-width: 768px) {
+  .add-meal-modal .search-wrap .inp {
+    width: 100%;
+    padding: 0 14px 0 40px;
+    /* !important: поле в фокусе (autoFocus) перебивается базовым правилом оболочки;
+       макет #ov-meal: radius 10, border rgba(148,199,214,.14) = var(--line). */
+    --r-input: 10px; /* глобальный input:not(...) ставит радиус через эту переменную */
+    border-color: var(--line) !important;
+    border-radius: 10px !important;
+  }
+  .add-meal-modal .cat-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg-1);
+    color: var(--text-1);
+    font: 400 14px/1.2 var(--font-body);
+    cursor: pointer;
+  }
+  .add-meal-modal .pick-list { max-height: 260px; overflow: auto; }
+  .add-meal-modal .seg { width: 100%; height: 46px; }
+}

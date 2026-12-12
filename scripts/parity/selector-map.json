@@ -1865,6 +1865,110 @@
       ]
     },
     {
+      "screen": "trip-menu",
+      "role": "addmeal-title",
+      "mock": "#ov-meal .modal-title",
+      "app": ".add-meal-modal #m-title",
+      "props": [
+        "font",
+        "color"
+      ],
+      "modal": "addmealweb"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "addmeal-sub",
+      "mock": "#ov-meal #m-sub",
+      "app": ".add-meal-modal #m-sub",
+      "props": [
+        "font",
+        "color"
+      ],
+      "modal": "addmealweb"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "addmeal-search",
+      "mock": "#ov-meal #m-q",
+      "app": ".add-meal-modal #m-rec",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "border",
+        "bg"
+      ],
+      "modal": "addmealweb"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "addmeal-cat",
+      "mock": "#ov-meal #m-cat-dd .dd-btn",
+      "app": ".add-meal-modal #m-cat-btn",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "bg",
+        "border"
+      ],
+      "modal": "addmealweb"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "addmeal-list",
+      "mock": "#ov-meal #m-list",
+      "app": ".add-meal-modal #m-list",
+      "props": [
+        "box"
+      ],
+      "modal": "addmealweb"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "addmeal-type",
+      "mock": "#ov-meal #m-type",
+      "app": ".add-meal-modal #m-type",
+      "props": [
+        "box"
+      ],
+      "modal": "addmealweb"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "addmeal-cancel",
+      "mock": "#ov-meal .modal-foot .btn-soft",
+      "app": ".add-meal-modal > .modal-foot .btn-soft",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "modal": "addmealweb"
+    },
+    {
+      "screen": "trip-menu",
+      "role": "addmeal-confirm",
+      "mock": "#ov-meal #m-add",
+      "app": ".add-meal-modal > .modal-foot #m-add",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color",
+        "bg",
+        "border"
+      ],
+      "modal": "addmealweb"
+    },
+    {
       "screen": "trip-checks",
       "role": "content",
       "mock": ".page-head",

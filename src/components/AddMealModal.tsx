@@ -180,7 +180,6 @@ export default function AddMealModal({
                 <button type="button" className="cat-trigger" id="m-cat-btn" aria-label="Все категории"
                   aria-expanded={catOpen} onClick={() => setCatOpen((v) => !v)}>
                   <span id="m-cat-name">{category || 'Все категории'}</span>
-                  <span className="cat-cnt" id="m-cat-cnt">{category ? '' : String(categories.length)}</span>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                     <path d="M6 9l6 6 6-6" />
                   </svg>

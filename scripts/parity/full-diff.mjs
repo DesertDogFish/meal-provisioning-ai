@@ -131,6 +131,8 @@ const openOpt = opt('open', null); // addmeal|addprod: открыть модал
 /** Открывает нужную модалку и в макете, и в приложении — затем меряем её роли. */
 const OPEN_STEPS = {
   addmeal: [{ mock: '[data-addmeal]', app: '.m-trip-menu .add-row:first-child' }],
+  // k1664: та же модалка на ВЕБЕ (trip-web.html #ov-meal) — кнопка в футере дня.
+  addmealweb: [{ mock: '[data-addmeal]', app: '.days .day .day-foot-acts button:nth-child(1)' }],
   addprod: [{ mock: '[data-addprodd]', app: '.m-trip-menu .add-row:last-child' }],
   // k1237: мобильные «Походы» — лист создания и вложенный календарь.
   newtrip: [{ mock: '#new', app: '[data-testid="m-trips-head"] .icon-btn.primary' }],
