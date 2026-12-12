@@ -25,7 +25,7 @@ function makeProject({ retro = '', cycle = '', inject = '', metrics = '', board 
 }
 
 function run(args = ['--json']) {
-  let out = '';
+  let out;
   let code = 0;
   try {
     out = execFileSync('node', ['scripts/drift.mjs', ...args], { cwd: dir, encoding: 'utf8' });

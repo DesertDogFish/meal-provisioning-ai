@@ -103,7 +103,6 @@ const card = arg('card');
 let scope = changedFiles();
 let source = 'git diff (свой срез)';
 let cardNote = null;
-let cardNoPaths = false;
 if (card) {
   const info = cardFiles(card);
   if (info) {
@@ -112,7 +111,6 @@ if (card) {
     if (!mine.size) {
       // В файле задачи нет путей src/… — сузить по карточке нечем. Не притворяемся, что сузили:
       // остаёмся на git diff, но говорим об этом прямо, иначе «свой срез» окажется всем деревом.
-      cardNoPaths = true;
       source = `git diff (в ${info.task} нет путей файлов — сузить по карточке нечем)`;
     } else {
       // своё = изменённые файлы, которые упомянуты в задаче
@@ -126,7 +124,7 @@ if (has('all')) {
   // «Весь проект» — это ровно npm run typecheck, а не временный конфиг: при include-сборке
   // временный tsconfig терял файлы (найдено при проверке: 1 ошибка из 2).
   let ok = true;
-  let output = '';
+  let output;
   try {
     output = execFileSync('npx', ['tsc', '--noEmit'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: true });
   } catch (e) {

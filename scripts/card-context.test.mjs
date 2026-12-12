@@ -31,7 +31,7 @@ function makeProject({ cards, taskFiles = {}, codeFiles = {} }) {
 }
 
 function run(args) {
-  let out = '';
+  let out;
   let code = 0;
   try {
     out = execFileSync('node', ['scripts/card-context.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });

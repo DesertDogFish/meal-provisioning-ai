@@ -81,7 +81,7 @@ function acquire(p) {
       fs.mkdirSync(lockDir);
       return lockDir;
     } catch (err) {
-      if (err.code !== 'EEXIST') throw new Error('не удалось взять блокировку доски: ' + err.message);
+      if (err.code !== 'EEXIST') throw new Error('не удалось взять блокировку доски: ' + err.message, { cause: err });
       try {
         if (Date.now() - fs.statSync(lockDir).mtimeMs > LOCK_TTL_MS) {
           fs.rmSync(lockDir, { recursive: true, force: true });
@@ -154,7 +154,7 @@ export function detectLoss(file) {
   const p = boardPath(file);
   const cur = readBoardSafe(p);
   if (!cur.board) return { ok: false, reason: 'доска не читается: ' + cur.problems.slice(0, 3).join('; '), lost: [] };
-  let good = null;
+  let good;
   try {
     good = JSON.parse(fs.readFileSync(p + LAST_GOOD, 'utf8'));
   } catch {

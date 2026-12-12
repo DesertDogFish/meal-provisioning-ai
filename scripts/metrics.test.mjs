@@ -37,7 +37,7 @@ function makeBoard(cards) {
 }
 
 function run(args = ['--json']) {
-  let out = '';
+  let out;
   let code = 0;
   try {
     out = execFileSync('node', ['scripts/metrics.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });

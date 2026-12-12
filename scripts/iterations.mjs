@@ -18,7 +18,6 @@
 import fs from 'node:fs';
 
 const RETRO = 'tasks/retro-log.md';
-const CYCLE = 'tasks/improvement-cycle.md';
 const METRICS = 'tasks/metrics-log.md';
 
 const argv = process.argv.slice(2);

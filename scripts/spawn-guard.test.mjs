@@ -70,7 +70,7 @@ function run({ agent = 'coder-x', card = 'k1', brief, extraArgs = [] } = {}) {
   if (brief) args.push('--brief', brief);
   args.push(...extraArgs);
   // Замер не нужен тем кейсам, где проверка падает раньше; для «проходит» создаём старт.
-  let out = '';
+  let out;
   let code = 0;
   try {
     out = execFileSync('node', args, { cwd: dir, encoding: 'utf8', timeout: 60000 });

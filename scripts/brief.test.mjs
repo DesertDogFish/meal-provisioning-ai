@@ -50,7 +50,7 @@ const REGISTRY = '| # | дата | гипотеза | предсказание |
 const DEFAULT_CYCLE = REGISTRY + '| H1 | 12.12 | базовая | p | проверяется |\n- Наблюдение по H1 (итерация 9): x\n';
 
 function runBrief({ card = 'k1', args = [] } = {}) {
-  let out = '';
+  let out;
   let code = 0;
   const outPath = path.join(dir, 'brief.md');
   try {

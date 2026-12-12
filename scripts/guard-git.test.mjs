@@ -52,7 +52,7 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
 }
 
 function guard(args = []) {
-  let out = '';
+  let out;
   let code = 0;
   try {
     out = execFileSync('node', ['scripts/guard.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });

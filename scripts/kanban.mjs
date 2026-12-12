@@ -499,35 +499,6 @@ async function cmdAlign(flags) {
   };
 }
 
-/** Резюме задачи из файла: строка «Цель:» или первый содержательный абзац. */
-function summaryOf(text) {
-  const lines = String(text).split(/\r?\n/);
-  const KEY = /^\**\s*(Цель|Задача|Тема)\s*\**\s*:\s*/i;
-  const LABEL = /^\**\s*[A-ZА-Я][\w \-()/.]{0,24}\s*\**\s*:/;
-  const META = LABEL;
-  const take = (i, first) => {
-    const rest = [];
-    for (let j = i + 1; j < lines.length && rest.length < 2; j++) {
-      const l = lines[j].trim();
-      if (!l || META.test(l) || /^#/.test(l)) break;
-      rest.push(l);
-    }
-    return [first, ...rest].filter(Boolean).join(' ').trim();
-  };
-  const ki = lines.findIndex((l) => KEY.test(l.trim()));
-  if (ki >= 0) {
-    const out = take(ki, lines[ki].trim().replace(KEY, '')).trim();
-    if (out) return out.slice(0, 400);
-  }
-  return lines
-    .map((l) => l.trim())
-    .slice(0, 40)
-    .filter((l) => l && !META.test(l) && !/^#/.test(l) && !/^[-*|]/.test(l) && l.length > 40)
-    .slice(0, 2)
-    .join(' ')
-    .slice(0, 400);
-}
-
 /** Дописать в note строку «Кратко: …» под путём файла задачи. */
 async function cmdSummarize(flags) {
   const apply = flags.apply === true || flags.apply === 'true';

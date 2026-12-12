@@ -38,7 +38,7 @@ const readBoard = () => JSON.parse(fs.readFileSync(board, 'utf8'));
 const cardOf = (id) => readBoard().cards.find((c) => c.id === id);
 
 function run(args) {
-  let out = '';
+  let out;
   let code = 0;
   try {
     out = execFileSync('node', ['scripts/kanban.mjs', ...args], {

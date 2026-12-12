@@ -34,7 +34,7 @@ function makeProject({ feedbackRows, files }) {
 
 /** Возвращает {code, json|null, raw} — json=null, если вывод не JSON (тогда raw содержит ошибку). */
 function run(args = ['--json']) {
-  let out = '';
+  let out;
   let code = 0;
   try {
     out = execFileSync('node', ['scripts/feedback-verify.mjs', ...args], { cwd: dir, encoding: 'utf8' });

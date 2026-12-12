@@ -25,7 +25,7 @@ function makeRepo() {
 }
 
 function run(args) {
-  let out = '';
+  let out;
   let code = 0;
   try {
     out = execFileSync('node', ['scripts/worktree.mjs', ...args], { cwd: repo, encoding: 'utf8', timeout: 90000 });
