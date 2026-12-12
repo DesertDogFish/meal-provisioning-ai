@@ -140,6 +140,16 @@ if (cmd === 'start') {
   console.log(`этап ${name}: ${Math.round((sec / 60) * 10) / 10} мин${reason ? ' · причина ' + reason : ''}${get('note') ? ' — ' + get('note') : ''}`);
 } else if (cmd === 'estimate') {
   // Оценка до старта и сверка с фактом после: без этого «сколько займёт» остаётся ощущением.
+  // k2099: прогноз по истории режимов вместо ручной оценки.
+  if (args.includes('--from-history')) {
+    const { estimateModes, readModeEntries } = await import('./mode-stats.mjs');
+    const wanted = (get('modes') || '').split(',').map((m) => m.trim()).filter(Boolean);
+    const est = estimateModes(readModeEntries(), wanted);
+    console.log(`прогноз по истории: ${est.totalMedian} мин (p25-p75 ${est.p25}-${est.p75}, n=${est.n} карточек)`);
+    console.log('  по режимам: ' + est.perMode.map((m) => `${m.mode} ${m.median} (n=${m.n})`).join(' · '));
+    if (est.lowData.length) console.log(`  мало данных (<3): ${est.lowData.join(', ')}`);
+    process.exit(0);
+  }
   const min = Number(get('min') || 0);
   if (!min) {
     console.error('нужно --min <минуты>');

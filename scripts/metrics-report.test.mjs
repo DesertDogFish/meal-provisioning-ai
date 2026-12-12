@@ -19,6 +19,7 @@ function makeProject({ rows = [], stages = [] }) {
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'metrics-report.mjs'), path.join(dir, 'scripts', 'metrics-report.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'mode-stats.mjs'), path.join(dir, 'scripts', 'mode-stats.mjs'));
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), [HEADER, ...rows].join('\n'), 'utf8');
   const raw = stages.map((s) => JSON.stringify({ kind: 'stage', name: s.name, agent: 'a', sec: s.sec, ...(s.reason ? { reason: s.reason } : {}) }));
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.join('\n'), 'utf8');
@@ -164,6 +165,7 @@ describe('metrics-report.mjs', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mrep-empty-'));
     fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'scripts', 'metrics-report.mjs'), path.join(dir, 'scripts', 'metrics-report.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'mode-stats.mjs'), path.join(dir, 'scripts', 'mode-stats.mjs'));
     const r = run();
     expect(r.code).toBe(0);
     expect(JSON.parse(r.out).rows).toBe(0);

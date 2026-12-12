@@ -367,3 +367,22 @@ if (report.blockers.trend) {
 }
 console.log(`  interactive (ожидание руками, НЕ блокер): ${report.blockers.interactive.min} мин (${report.blockers.interactive.pct}%)`);
 console.log(`СЛЕДУЮЩИЙ ЦИКЛ ДОЛЖЕН БИТЬ ПО: ${report.top2.join(' и ')}`);
+
+// k2099: режимы среза из stage-записей metrics-raw: медиана/среднее/n/p25-p75, тренд, комбинации.
+const { modeCombinations, modeStats, modeTrend, readModeEntries } = await import('./mode-stats.mjs');
+const modeEntries = readModeEntries();
+const modeRows = modeStats(modeEntries);
+console.log('режимы среза:');
+if (modeRows.length) {
+  for (const m of modeRows.slice(0, 8)) {
+    console.log(`  ${m.mode}: медиана ${m.median} · среднее ${m.mean} · n=${m.n} · p25-p75 ${m.p25}-${m.p75}`);
+  }
+  const trend = modeTrend(modeEntries);
+  if (trend.prevCard) {
+    console.log(`  тренд (${trend.prevCard} → ${trend.card}): ` + (trend.moved.map((t) => `${t.mode} ${t.prevMedian}→${t.median}`).join(', ') || 'без изменений'));
+  }
+  const combos = modeCombinations(modeEntries);
+  if (combos.length) console.log('  комбинации: ' + combos.slice(0, 3).map((c) => `${c.key} ×${c.count} (${c.min} мин)`).join(' · '));
+} else {
+  console.log('  mode в stage-записях нет (старый формат журнала)');
+}
