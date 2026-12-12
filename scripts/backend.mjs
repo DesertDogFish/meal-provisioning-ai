@@ -9,6 +9,7 @@
  *   node scripts/backend.mjs status   # слушает ли :8080, отвечает ли API
  *                                     # жив = 2xx/401/403/404; 503/таймаут = стенд НЕ готов (k1807)
  *   node scripts/backend.mjs up       # запустить отдельным процессом (переживает сессию), лог tmp/backend.log
+ *                                     # сначала свежий jar (java -jar), иначе сборка jar; mvn spring-boot:run — последний fallback
  *   node scripts/backend.mjs down     # остановить процесс на :8080
  *   node scripts/backend.mjs wait     # ждать готовности до 120 с
  *   node scripts/backend.mjs doctor   # ПОЧЕМУ не поднимается: порт, БД, .env, лог, причина падения
@@ -31,7 +32,14 @@ const PORT = Number(process.env.BACKEND_PORT || 8080);
 const API = `http://localhost:${PORT}/api/v1`;
 // BACKEND_LOG: переопределение для проверок, чтобы не затирать живой лог работающего стенда
 const LOG = process.env.BACKEND_LOG ? path.resolve(process.env.BACKEND_LOG) : path.join(ROOT, 'tmp', 'backend.log');
+const BACKEND_DIR = path.join(ROOT, 'backend');
+const TARGET = path.join(BACKEND_DIR, 'target');
+// jar собирается с фиксированной меткой (reproducible build, mtime 1980) — свежесть
+// определяем по штампу, который ставим сами после успешной сборки.
+const JAR_STAMP = path.join(TARGET, '.backend-jar.stamp');
 const cmd = process.argv[2] || 'status';
+// --dry-run: показать выбранный путь запуска и ничего не поднимать (так проверяется выбор jar/maven).
+const DRY_RUN = process.env.BACKEND_DRY_RUN === '1' || process.argv.includes('--dry-run');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -80,6 +88,65 @@ async function status(quiet = false) {
   return { pid, alive, http: probe.http };
 }
 
+/** Собранные Spring Boot jar: без sources/javadoc/.original, свежие первыми. */
+function findJars() {
+  try {
+    return fs.readdirSync(TARGET)
+      .filter((f) => f.endsWith('.jar') && !/-(sources|javadoc)\.jar$/.test(f) && !f.endsWith('.original'))
+      .map((f) => ({ path: path.join(TARGET, f), mtimeMs: fs.statSync(path.join(TARGET, f)).mtimeMs }))
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+  } catch {
+    return [];
+  }
+}
+
+/** Самая свежая метка кода/ресурсов/pom: если jar старше — он устарел. */
+function newestSourceMs() {
+  let newest = 0;
+  const mark = (p) => { try { newest = Math.max(newest, fs.statSync(p).mtimeMs); } catch { /* нет файла */ } };
+  const walk = (dir) => {
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else mark(p);
+    }
+  };
+  walk(path.join(BACKEND_DIR, 'src'));
+  mark(path.join(BACKEND_DIR, 'pom.xml'));
+  return newest;
+}
+
+/**
+ * Как стартовать: готовый свежий jar (секунды) или сборка jar (долго).
+ * Решение вынесено отдельной функцией, чтобы его проверяли тесты, а не только живой запуск.
+ */
+function launchPlan() {
+  const jar = findJars()[0];
+  if (!jar) return { mode: 'build+jar', why: 'jar не собран' };
+  let stamp = null;
+  try { stamp = JSON.parse(fs.readFileSync(JAR_STAMP, 'utf8')); } catch { /* штампа нет */ }
+  if (!stamp || !stamp.at) return { mode: 'build+jar', why: 'jar собран не нами — нет штампа свежести' };
+  // размер — дешёвый отпечаток: неудачная сборка могла перезаписать jar, а штамп остаться
+  let size = 0;
+  try { size = fs.statSync(jar.path).size; } catch { /* jar исчез */ }
+  if (stamp.size !== size) return { mode: 'build+jar', why: 'jar изменился после сборки' };
+  const newest = newestSourceMs();
+  if (newest && Date.parse(stamp.at) < newest) return { mode: 'build+jar', why: 'jar старше исходников' };
+  return { mode: 'jar', jar };
+}
+
+/** java из JAVA_HOME, если он там есть: mvn находит JVM сам, а spawn('java') может не найти. */
+function javaCmd() {
+  const home = process.env.JAVA_HOME;
+  if (home) {
+    const exe = path.join(home, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
+    if (fs.existsSync(exe)) return exe;
+  }
+  return 'java';
+}
+
 async function up() {
   const { pid, alive } = await status(true);
   if (alive) {
@@ -93,6 +160,11 @@ async function up() {
     down();
     await sleep(1500);
   }
+  const plan = launchPlan();
+  if (DRY_RUN) {
+    console.log(`план запуска: ${plan.mode}${plan.jar ? ' · ' + path.relative(ROOT, plan.jar.path) : ''}${plan.why ? ' · ' + plan.why : ''}`);
+    return;
+  }
   fs.mkdirSync(path.dirname(LOG), { recursive: true });
   // .env читаем в Node и передаём в окружение: парсинг внутри cmd-строки ломался
   // (бэкенд не стартовал, лог не обновлялся).
@@ -105,14 +177,35 @@ async function up() {
     }
   }
   const out = fs.openSync(LOG, 'w');
-  const child = spawn('cmd.exe', ['/c', 'mvn -o -q spring-boot:run'], {
-    cwd: path.join(ROOT, 'backend'),
-    env,
-    detached: true,
-    stdio: ['ignore', out, out],
-    windowsHide: true,
-  });
-  child.unref();
+  const spawnDetached = (file, argv) => {
+    const child = spawn(file, argv, { cwd: BACKEND_DIR, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+    child.unref();
+    return child;
+  };
+  let child;
+  if (plan.mode === 'jar') {
+    child = spawnDetached(javaCmd(), ['-jar', plan.jar.path]);
+  } else {
+    console.log(`нет свежего jar (${plan.why}) — собираю, это долго`);
+    let built = false;
+    try {
+      execSync('cmd.exe /c "mvn -o -q -DskipTests package"', { cwd: BACKEND_DIR, env, stdio: 'inherit' });
+      built = true;
+    } catch {
+      built = false;
+    }
+    const jar = findJars()[0];
+    if (built && jar) {
+      // штамп свежести: следующий up не будет пересобирать jar без нужды
+      try {
+        fs.writeFileSync(JAR_STAMP, JSON.stringify({ jar: path.basename(jar.path), size: fs.statSync(jar.path).size, at: new Date().toISOString() }));
+      } catch { /* не критично */ }
+      child = spawnDetached(javaCmd(), ['-jar', jar.path]);
+    } else {
+      console.log('собранный jar не появился — запускаю старый путь (mvn spring-boot:run)');
+      child = spawnDetached('cmd.exe', ['/c', 'mvn -o -q spring-boot:run']);
+    }
+  }
   console.log('запускаю бэкенд отдельным процессом, лог: tmp/backend.log');
   await wait(120, child);
 }
