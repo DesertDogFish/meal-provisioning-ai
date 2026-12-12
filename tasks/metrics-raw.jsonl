@@ -618,3 +618,4 @@
 {"kind":"finish","ts":"2026-12-12T07:02:36.214Z","card":"k1676","role":"coder","agent":"coder-b2","start_lag_min":20.8,"work_min":11.5,"total_min":32.3,"stage_min":{"implement":7.5},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","estimate_min":30,"complexity":3,"delta_min":2.3,"outcome":"k1676: разрешённые пункты закрыты; 8-11 ждут владельца, 18 вынесен"}
 {"kind":"start","ts":"2026-12-12T07:02:52.518Z","card":"k1665","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":63,"brief_bytes":9082,"estimate_min":null,"note":""}
 {"kind":"stage","ts":"2026-12-12T07:09:22.838Z","agent":"coder-b2","name":"implement","sec":700,"note":"k1665 m-recipes закрыт, продолжаю следующий экран"}
+{"kind":"stage","ts":"2026-12-12T07:13:47.646Z","agent":"coder-b2","name":"study","sec":400,"note":"проверка гейтов, решения записаны"}
