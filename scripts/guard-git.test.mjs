@@ -21,7 +21,7 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  for (const f of ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs']) {
+  for (const f of ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs']) {
     const src = path.join(ROOT, 'scripts', f);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, 'scripts', f));
   }
