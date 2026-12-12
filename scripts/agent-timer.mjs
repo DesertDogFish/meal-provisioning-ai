@@ -3,6 +3,7 @@
 //   node scripts/agent-timer.mjs start  --card k1693 --role coder --agent coder-manual
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name bootstrap --sec 120
 //   node scripts/agent-timer.mjs stage  --agent coder-manual --name gates --sec 240 --note "m-trip-menu ×2"
+//   node scripts/agent-timer.mjs stage  --agent coder-manual --name blocked --reason docker --sec 300 --note "pg не поднялся"
 //   node scripts/agent-timer.mjs finish --agent coder-manual --outcome PASS
 //   node scripts/agent-timer.mjs report [--last 20] [--card k1693]
 //
@@ -16,6 +17,7 @@
 //   interactive — живые проверки (браузер, API, скриншоты)
 //   report      — файл задачи, отчёт, числа
 //   blocked     — вынужденные простои: служба не поднимается, ждал освобождения файлов, повторял флейки
+//                 причина обязательна: --reason <категория> (см. scripts/blocked-reasons.mjs)
 //   other       — всё прочее (уточнить в note)
 //
 // Данные: tasks/metrics-raw.jsonl (append-only, в git).
@@ -23,6 +25,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
+import { BLOCKED_REASONS, blockedReasonsHelp, isValidBlockedReason } from './blocked-reasons.mjs';
 
 const RAW = path.join(process.cwd(), 'tasks', 'metrics-raw.jsonl');
 const STAGES = ['bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other'];
@@ -101,6 +104,7 @@ if (cmd === 'start') {
 } else if (cmd === 'stage') {
   const name = get('name');
   const sec = Number(get('sec') || 0);
+  const reason = (get('reason') || '').trim();
   if (!STAGES.includes(name)) {
     console.error('неизвестный этап. допустимые: ' + STAGES.join(', '));
     process.exit(2);
@@ -109,8 +113,24 @@ if (cmd === 'start') {
     console.error('нужно --sec <секунды>');
     process.exit(2);
   }
-  append({ kind: 'stage', ts: now().toISOString(), agent: get('agent') || '', name, sec, note: get('note') || '' });
-  console.log(`этап ${name}: ${Math.round((sec / 60) * 10) / 10} мин${get('note') ? ' — ' + get('note') : ''}`);
+  // blocked без причины бесполезен: метрика не ответит, ЧТО блокировало и сколько.
+  if (name === 'blocked') {
+    if (!reason) {
+      console.error('для этапа blocked нужна причина: --reason <категория>. допустимые: ' + blockedReasonsHelp());
+      process.exit(2);
+    }
+    if (!isValidBlockedReason(reason)) {
+      console.error(`неизвестная причина блокировки «${reason}». допустимые: ` + blockedReasonsHelp());
+      process.exit(2);
+    }
+  } else if (reason) {
+    console.error(`--reason имеет смысл только для этапа blocked (получено: ${name} / ${reason})`);
+    process.exit(2);
+  }
+  const rec = { kind: 'stage', ts: now().toISOString(), agent: get('agent') || '', name, sec, note: get('note') || '' };
+  if (name === 'blocked') rec.reason = reason;
+  append(rec);
+  console.log(`этап ${name}: ${Math.round((sec / 60) * 10) / 10} мин${reason ? ' · причина ' + reason : ''}${get('note') ? ' — ' + get('note') : ''}`);
 } else if (cmd === 'estimate') {
   // Оценка до старта и сверка с фактом после: без этого «сколько займёт» остаётся ощущением.
   const min = Number(get('min') || 0);
@@ -266,4 +286,6 @@ if (cmd === 'start') {
 } else {
   console.log('использование: start | stage | finish | report | diagnose');
   console.log('этапы: ' + STAGES.join(', '));
+  console.log('blocked: stage --name blocked --reason <категория> --sec <секунды> --note "<что именно>"');
+  console.log('категории блокировки: ' + BLOCKED_REASONS.join(', '));
 }

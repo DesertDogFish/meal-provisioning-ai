@@ -667,3 +667,7 @@
 {"kind":"finish","ts":"2026-12-12T10:36:30.548Z","card":"k1688","role":"coder","agent":"coder-b2","start_lag_min":10.6,"work_min":5.4,"total_min":15.9,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","estimate_min":30,"complexity":3,"delta_min":-14.1,"outcome":"k1688 передана coder-a2 (sub)"}
 {"kind":"estimate","ts":"2026-12-12T10:36:30.741Z","agent":"coder-a2","min":30,"complexity":3,"note":""}
 {"kind":"start","ts":"2026-12-12T10:40:18.461Z","card":"k2022","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":62,"brief_bytes":9002,"estimate_min":null,"note":""}
+{"kind":"stage","ts":"2026-12-12T10:46:01.750Z","agent":"coder-a2","name":"implement","sec":900,"note":"k1688 срез 1 готов, продолжаю --mock/--path и mobile"}
+{"kind":"finish","ts":"2026-12-12T10:47:37.695Z","card":"k2022","role":"coder","agent":"coder-b2","start_lag_min":5.7,"work_min":1.6,"total_min":7.3,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","estimate_min":30,"complexity":3,"delta_min":-22.7,"outcome":"прерван: завис, работа передана новому агенту"}
+{"kind":"start","ts":"2026-12-12T10:47:58.190Z","card":"k2022","role":"coder","agent":"coder-b2b","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2b.md","brief_lines":5,"brief_bytes":731,"estimate_min":null,"note":""}
+{"kind":"estimate","ts":"2026-12-12T10:47:58.371Z","agent":"coder-b2b","min":25,"complexity":3,"note":""}

@@ -10,6 +10,7 @@
 
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
+import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from './blocked-reasons.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -159,6 +160,9 @@ if (!dirtyQ.ok) {
 }
 
 const minimal = argv.includes('--minimal');
+// Категории простоев: список приходит из одной точки правды (scripts/blocked-reasons.mjs),
+// чтобы бриф и валидация agent-timer не разъезжались.
+const blockedCategories = BLOCKED_REASONS.map((r) => `\`${r}\` (${BLOCKED_REASON_HINTS[r]})`).join(', ');
 const brief = `# Бриф: ${agent} (карточка ${cardId})${minimal ? ' · минимальный' : ''}
 
 ## Задание
@@ -185,6 +189,12 @@ ${minimal ? '' : `## Прочитать скилы (обязательно дл�
 - гейты паритета: \`node scripts/parity/full-diff.mjs --screen <slug>\` (фикстура 50 для экранов похода)
 - интерактив по сценарию задачи (обязателен, если карточка меняет поведение UI)
 - в конце: \`node scripts/polygon.mjs --reset\` → «эталон: ДА»
+
+## Блокеры (этап blocked)
+- ждёшь, перезапускаешь или разбираешься с окружением → запиши простой с причиной и минутами:
+  \`node scripts/agent-timer.mjs stage --agent ${agent} --name blocked --reason <категория> --sec <секунды> --note "<что именно>"\`
+- просто работал → ничего не пиши: blocked только про вынужденный простой.
+- категории: ${blockedCategories}
 
 ## Отчёт
 - что изменено (файл:строка), числа прогонов, что «не применимо»/«не проверял»

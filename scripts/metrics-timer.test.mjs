@@ -14,7 +14,7 @@ function makeProject() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'metrics-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  for (const f of ['metric.mjs', 'agent-timer.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  for (const f of ['metric.mjs', 'agent-timer.mjs', 'blocked-reasons.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   return dir;
 }
 
@@ -120,6 +120,41 @@ describe('agent-timer.mjs', () => {
     expect(stage).toBeTruthy();
     expect(stage.name).toBe('implement');
     expect(stage.sec).toBe(120);
+    expect(stage.reason).toBeUndefined();
+  });
+
+  it('stage blocked без --reason не пишется (exit 2)', () => {
+    makeProject();
+    const r = run('agent-timer.mjs', ['stage', '--agent', 'coder-x', '--name', 'blocked', '--sec', '300']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/--reason/);
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'))).toBe(false);
+  });
+
+  it('stage blocked с неизвестной категорией не пишется (exit 2)', () => {
+    makeProject();
+    const r = run('agent-timer.mjs', ['stage', '--agent', 'coder-x', '--name', 'blocked', '--reason', 'coffee', '--sec', '300']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/неизвестная причина/);
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'))).toBe(false);
+  });
+
+  it('stage blocked пишет категорию, минуты и что именно', () => {
+    makeProject();
+    const r = run('agent-timer.mjs', ['stage', '--agent', 'coder-x', '--name', 'blocked', '--reason', 'docker', '--sec', '300', '--note', 'pg не поднялся']);
+    expect(r.code).toBe(0);
+    const stage = rawLines().find((l) => l.kind === 'stage');
+    expect(stage.name).toBe('blocked');
+    expect(stage.reason).toBe('docker');
+    expect(stage.sec).toBe(300);
+    expect(stage.note).toBe('pg не поднялся');
+  });
+
+  it('--reason на обычном этапе отклоняется (не выдаёт работу за простой)', () => {
+    makeProject();
+    const r = run('agent-timer.mjs', ['stage', '--agent', 'coder-x', '--name', 'implement', '--reason', 'docker', '--sec', '60']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/только для этапа blocked/);
   });
 
   it('finish закрывает замер (start больше не открыт)', () => {
