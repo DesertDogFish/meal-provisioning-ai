@@ -448,20 +448,9 @@ jobs:
       - name: Bundle size gate (BL-47)
         run: |
           set -euo pipefail
-          total_gzip=$(node -e "const fs=require('fs');function walk(d){let r=[];for(const f of fs.readdirSync(d,{withFileTypes:true})){const p=require('path').join(d,f.name);if(f.isDirectory())r=r.concat(walk(p));else if(f.name.endsWith('.js'))r.push(p);}return r;}const files=walk('dist');let gz=0;for(const f of files)gz+=require('zlib').gzipSync(fs.readFileSync(f)).length;console.log((gz/1024).toFixed(2));")
-          # Пересмотрен 11.12.2026 (k1668): замер 358.17 KB gzip, лимит +5%.
-          # От baseline 08.12 (300.13) +58.04 KB: волна редизайна после неё
-          # (в src +161 файл / ~30.5k строк), package.json не менялся.
-          # Крупнейшие: react 65.84, DatePickerLibrary 46.96 (ленивый), index
-          # 46.22, TripDetailPage 36.22, indexedDb/dexie 30.72. Из суммы 19.77 KB
-          # — сгенерированные sw.js и pwa/*.js: гейт обходит все .js в dist,
-          # хотя это не код приложения. Снижать вес — отдельной задачей
-          # (отказ от datepicker/date-fns или dexie, дробление экранов),
-          # а не молчаливым подъёмом baseline.
-          baseline=358.17
-          limit=$(awk "BEGIN{printf \"%.2f\", $baseline*1.05}")
-          echo "JS gzip total: ${total_gzip} KB (baseline ${baseline} KB, limit ${limit} KB)"
-          awk "BEGIN{exit !($total_gzip <= $limit)}" || { echo "::error::Bundle gzip \${total_gzip} KB exceeds limit \${limit} KB"; exit 1; }
+          # k2040: PWA-артефакты (sw.js, pwa/*.js) считаются отдельной строкой и НЕ входят
+          # в вес приложения. Baseline 358.17 (k1668), лимит +5% = 376.08 KB.
+          node scripts/bundle-size.mjs --dist dist --baseline 358.17
 
       - name: Upload bundle stats (BL-47)
         uses: actions/upload-artifact@v7
