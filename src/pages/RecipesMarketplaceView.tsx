@@ -407,7 +407,7 @@ export default function RecipesMarketplaceView({
   }
 
   return (
-    <div className="rm-page">
+    <div className={`rm-page${view === 'list' ? ' rm-page--list' : ''}`}>
       {localSwitch && <div className="rm-head-side rm-head-side--local">{localSwitch}</div>}
       <RecipeCategoriesScreen
         categories={showcaseCategories}

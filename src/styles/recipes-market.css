@@ -13,6 +13,13 @@
 @media (max-width: 1023px) {
   .rm-page { max-width: none; }
 }
+/* k1663: список блюд шире витрины (макет recipes-web.html: 1100), витрина остаётся 900.
+   Скоуп по режиму list, а не по странице: market рендерит тот же компонент.
+   Шапка — сосед .rm-page, поэтому её ширина привязана к нему через :has(+ …). */
+@media (min-width: 1024px) {
+  .rm-page--list { --rm-w: 1100px; }
+  [data-testid="recipes-page-head"]:has(+ .rm-page--list) { --rm-w: 1100px; }
+}
 
 /* k1881: шапка витрины — в ширину КОЛОНКИ, а не <main>.
    В макете .rm-head лежит ВНУТРИ .rm-page (recipes-market.css:9), поэтому она 900.

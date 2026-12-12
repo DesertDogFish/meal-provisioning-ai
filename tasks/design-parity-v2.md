@@ -167,3 +167,7 @@ src/components/DatePicker.css, tasks/design-parity-v2.md.
   (`page`/`head`/`search`/`tiles` 900→1100, `tile` 292→359): витрина рендерится тем же `RecipesPage`/
   `RecipesMarketplaceView`, класс режимы не различает. **Остановился и откатил** (market снова 0).
   Нужен проп в `RecipesMarketplaceView` (режим «список» vs «витрина») или разделение страниц.
+- **Решено (12.12.2026):** класс `rm-page--list` ставится на `.rm-page` только при `view==='list'`;
+  `@media (min-width:1024px)` даёт `--rm-w:1100px` самому `.rm-page--list` и шапке через
+  `[data-testid="recipes-page-head"]:has(+ .rm-page--list)`. Гейт: `recipes` **1** (только `head` h 65→63),
+  `market` **0/0/0**, `trips` **0/0/0**. Typecheck exit 0; тесты **275 файлов / 2196 passed**.
