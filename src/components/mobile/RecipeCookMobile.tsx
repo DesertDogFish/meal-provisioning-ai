@@ -60,7 +60,10 @@ export default function RecipeCookMobile({ recipe, steps, people, scale, fontSca
           ))}
         </div>
       ) : (
-        <div className="empty" style={{ padding: 24 }}>Рецепт не заполнен — добавьте текст в каталоге блюд.</div>
+        <div className="empty" style={{ padding: 24 }}>
+          Рецепт не заполнен — добавьте текст в каталоге блюд.
+          <button type="button" className="btn btn-soft btn-sm" onClick={onBack}>К списку блюд</button>
+        </div>
       )}
 
       {recipe.ingredients?.length ? (

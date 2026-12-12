@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { logBadge, logMessage, logTime } from './LogsCard';
+import LogsCard, { logBadge, logMessage, logTime } from './LogsCard';
+
+afterEach(cleanup);
 
 /**
  * k1239: статусы журнала. Реальный отказ бэкенда — `FAILED`
@@ -57,4 +60,19 @@ describe('LogsCard: статусы', () => {
     expect(logTime(entry('SUCCESS', { startedAt }) as never)).toBe('сегодня 09:12');
     expect(logTime(entry('SUCCESS', { startedAt: null }) as never)).toBe('');
   });
+
+describe('LogsCard: пустой журнал с действием (k1699 п.4)', () => {
+  it('пусто: подсказка и «Запустить синхронизацию»', () => {
+    const onSync = vi.fn();
+    render(<LogsCard logs={[]} onSync={onSync} />);
+    expect(screen.getByTestId('sync-logs-empty')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Запустить синхронизацию' }));
+    expect(onSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('пусто без колбэка: кнопки нет (не мёртвая)', () => {
+    render(<LogsCard logs={[]} />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});
 });

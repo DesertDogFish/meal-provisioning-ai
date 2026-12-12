@@ -104,7 +104,12 @@ export default function IntegrationsMobile({ vm }: { vm: Vm }) {
           </>
         )}
 
-        {vm.tab === 'logs' && <LogsCard logs={vm.syncLogs} />}
+        {vm.tab === 'logs' && (
+          <LogsCard
+            logs={vm.syncLogs}
+            onSync={vm.hasRunningSync ? undefined : () => void vm.handleSyncPrices('Синхронизация запущена')}
+          />
+        )}
 
         {vm.tab === 'import' && <ImportCard />}
       </div>

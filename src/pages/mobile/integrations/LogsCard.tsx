@@ -49,6 +49,8 @@ export const logTime = (log: LogEntry): string => formatSyncTime(log.startedAt ?
 
 export interface LogsCardProps {
   logs: LogEntry[];
+  /** Действие пустого журнала: запустить синхронизацию (нет, если она уже идёт). */
+  onSync?: () => void;
 }
 
 /**
@@ -58,11 +60,16 @@ export interface LogsCardProps {
  * Пустого состояния в макете нет — ветка минимальная (текст из прежней панели),
  * роль в гейте помечена `optional`, т.к. при живом журнале её нет ни с одной стороны.
  */
-export default function LogsCard({ logs }: LogsCardProps) {
+export default function LogsCard({ logs, onSync }: LogsCardProps) {
   if (logs.length === 0) {
     return (
       <div className="card" data-testid="sync-logs-empty">
-        <div className="empty">Журнал синков пуст</div>
+        <div className="empty">
+          Журнал синков пуст
+          {onSync && (
+            <button type="button" className="btn btn-soft btn-sm" onClick={onSync}>Запустить синхронизацию</button>
+          )}
+        </div>
       </div>
     );
   }
