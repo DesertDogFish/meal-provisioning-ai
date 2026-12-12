@@ -76,7 +76,17 @@ export default function ProductsWebView(props: ProductsWebViewProps) {
           <span className="ptable-hnum">В рецептах</span><span />
         </div>
         {visible.length === 0 ? (
-          <div className="empty">Ничего не найдено. Сбросьте фильтры.</div>
+          <div className="empty">
+            {query || selectedCategories.length ? 'Ничего не найдено по фильтрам.' : 'Каталог пуст.'}
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              data-testid="products-empty-cta"
+              onClick={() => (query || selectedCategories.length ? onReset() : onCreate())}
+            >
+              {query || selectedCategories.length ? 'Сбросить фильтры' : 'Новый продукт'}
+            </button>
+          </div>
         ) : visible.map(p => (
           <div className="ptable-row" key={p.id} data-testid="product-row">
             <div className="ptable-name"><b>{p.name}</b></div>

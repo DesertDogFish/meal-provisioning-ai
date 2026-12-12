@@ -20,6 +20,7 @@ import { pluralize } from '../utils/pluralize'; // ревизия скриншо
 import { mealsCountLabel, daysCountLabel } from '../utils/text';
 import { formatRub, formatDateRange } from '../utils/format';
 import { Button } from '../components/Button';
+import { EmptyState } from '../components/EmptyState';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: без своего /auth/me
 import PageLoader from '../components/PageLoader';
 import '../styles/m-trips.css'; // k1221: мобильная ветка списка походов (m-trips.html)
@@ -375,7 +376,13 @@ export default function TripsPage() {
   }
 
   const tripsList = myTrips.length === 0 ? (
-        <div className="empty">Походов нет. Создайте первый — кнопка «＋».</div>
+        <EmptyState
+          title="Походов нет"
+          hint="Создайте первый поход"
+          ctaLabel="Новый поход"
+          onCta={() => setShowCreate(true)}
+          testId="trips-empty"
+        />
       ) : (
         <div className={isMobile ? 'view' : 'cards'}>
           {myTrips.filter((trip) => {
