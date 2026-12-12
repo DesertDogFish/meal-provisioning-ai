@@ -726,3 +726,4 @@
 {"kind":"start","ts":"2026-12-12T19:20:17.290Z","card":"k1666","role":"coder","agent":"coder-b2b","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2b.md","brief_lines":5,"brief_bytes":731,"estimate_min":null,"note":""}
 {"kind":"finish","ts":"2026-12-12T19:40:10.387Z","card":"k1666","role":"coder","agent":"coder-b2b","start_lag_min":19.6,"work_min":0.3,"total_min":19.9,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2b.md","estimate_min":25,"complexity":3,"delta_min":-5.1,"outcome":"k1666: 22 макета под гейтом + recipe-cook 16→0 и print 0; остаток в k2080"}
 {"kind":"start","ts":"2026-12-12T19:40:35.276Z","card":"k2080","role":"coder","agent":"coder-b2b","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2b.md","brief_lines":5,"brief_bytes":731,"estimate_min":null,"note":""}
+{"kind":"stage","ts":"2026-12-12T19:44:48.991Z","agent":"coder-b2b","name":"implement","sec":700,"note":"k2080: m-recipes-market - дамп DOM шапки на 390"}

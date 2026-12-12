@@ -16,6 +16,9 @@ import { MARKET_VIEWS, MARKET_VIEW_LABELS, type MarketView } from '../../utils/r
  * a11y: группа подписана («Вид каталога»), у иконок есть aria-label с подписью
  * режима, поэтому скринридер читает «плитки/рейка/список», а не «кнопка».
  */
+/** Мобильный макет подписывает иконки с заглавной («Плитки»), десктопный текст — как в MARKET_VIEW_LABELS. */
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 const ICONS: Record<MarketView, typeof LayoutGrid> = {
   tiles: LayoutGrid,
   rail: Rows3,
@@ -48,8 +51,8 @@ export default function MarketViewSwitch({
             type="button"
             className={on ? 'is-on' : undefined}
             aria-pressed={on}
-            aria-label={mobile ? label : undefined}
-            title={mobile ? label : undefined}
+            aria-label={mobile ? cap(label) : undefined}
+            title={mobile ? cap(label) : undefined}
             onClick={() => onChange(item)}
             data-testid={'market-view-' + item}
           >
