@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from './blocked-reasons.mjs';
+import { renderEnvironmentBlock } from './brief-env.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -145,6 +146,8 @@ const standVerdict = (() => {
     ? `НЕ поднят (${standText.slice(0, 60)}) — node scripts/backend.mjs ensure`
     : `поднят (${standText.slice(0, 50)})`;
 })();
+const standStatus = !standQ.ok ? 'состояние не определено' : (standText.split('\n').find((l) => l.trim()) || '').slice(0, 120);
+const envBlock = renderEnvironmentBlock({ stand: standVerdict, standStatus });
 const dirtyQ = sh('git status --porcelain=v1');
 let treeVerdict;
 if (!dirtyQ.ok) {
@@ -178,13 +181,14 @@ ${card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : ''}
 - последний коммит кода: ${lastCommit}
 - дерево: ${treeVerdict}
 
+${envBlock}
+
 ## Правила (обязательный инжект)
 ${markers.map((m) => m.trim()).join('\n')}
 
 ${minimal ? '' : `## Прочитать скилы (обязательно для этой карточки)\n${[...skills].map((s) => `- ${s}`).join('\n')}`}
 
 ## Проверки
-- стенд: \`node scripts/backend.mjs status\` (:8080), фронт :5173
 - код: \`npm run test\`, \`npm run typecheck:all\`, \`npx eslint\` по изменённым файлам
 - гейты паритета: \`node scripts/parity/full-diff.mjs --screen <slug>\` (фикстура 50 для экранов похода)
 - интерактив по сценарию задачи (обязателен, если карточка меняет поведение UI)

@@ -29,7 +29,7 @@ function makeProject({ cards = [CARD('k1')], cycle = DEFAULT_CYCLE, inject = '[�
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brief-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  for (const f of ['brief.mjs', 'hypotheses.mjs', 'blocked-reasons.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  for (const f of ['brief.mjs', 'brief-env.mjs', 'hypotheses.mjs', 'blocked-reasons.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
@@ -130,5 +130,15 @@ describe('brief.mjs', () => {
     const { brief } = runBrief();
     expect(brief).toContain('[правило-один]');
     expect(brief).toContain('[правило-два]');
+  });
+
+  it('блок «Окружение» даёт стенд, фронт, лог, креды и команды', () => {
+    makeProject();
+    const { brief } = runBrief();
+    expect(brief).toMatch(/## Окружение/);
+    expect(brief).toContain('http://localhost:5173');
+    expect(brief).toContain('tmp/backend.log');
+    expect(brief).toContain('ADMIN_PASSWORD');
+    expect(brief).toContain('node scripts/polygon.mjs --reset');
   });
 });

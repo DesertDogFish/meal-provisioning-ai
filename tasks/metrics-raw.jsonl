@@ -686,3 +686,8 @@
 {"kind":"stage","ts":"2026-12-12T11:32:08.650Z","agent":"coder-a2","name":"implement","sec":600,"note":"coverage-гейт закрыт, следующий пункт"}
 {"kind":"stage","ts":"2026-12-12T11:33:51.130Z","agent":"coder-b2b","name":"implement","sec":600,"note":"k1667 шрифт готовки, продолжаю"}
 {"kind":"stage","ts":"2026-12-12T11:36:47.594Z","agent":"coder-a2","name":"implement","sec":500,"note":"npm audit задокументирован, следующий пункт"}
+{"kind":"stage","ts":"2026-12-12T11:38:50.668Z","agent":"coder-b2b","name":"implement","sec":550,"note":"k1667 возврат из печати, продолжаю"}
+{"kind":"stage","ts":"2026-12-12T11:40:27.136Z","agent":"coder-a2","name":"implement","sec":500,"note":"индекс skills закрыт, следующий пункт"}
+{"kind":"stage","ts":"2026-12-12T11:43:24.662Z","agent":"coder-b2b","name":"implement","sec":500,"note":"док задокументирован, следующий пункт"}
+{"kind":"start","ts":"2026-12-12T11:55:04.915Z","card":"k2036","role":"coder","agent":"coder-b2b","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2b.md","brief_lines":5,"brief_bytes":731,"estimate_min":null,"note":""}
+{"kind":"start","ts":"2026-12-12T12:11:03.783Z","card":"k2040","role":"coder","agent":"coder-a2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-a2.md","brief_lines":5,"brief_bytes":598,"estimate_min":null,"note":""}
