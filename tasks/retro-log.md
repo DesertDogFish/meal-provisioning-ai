@@ -546,3 +546,9 @@ k1676: шторка категорий на мобиле (#ov-cats), веб-др
 k1987: anonymous-контекст в гейте, login/m-login 6→1 пропуск (hint намеренно), +3 теста session.test, набор 2144, typecheck 0, полигон эталон. H38 подтверждена: map-режим отделяет шум от намеренных отличий (trip-itog 27→0, recipes 24→3, login 6→1). цикл бьёт по implement.
 
 простой обоснован до 2026-12-13T18:00:00.000Z: кодеры свободны, k1665 в Review, следующие из Todo.
+
+## Итерация 102 · k1997
+
+k1997: контракт состояний ScreenState (тип + resolveScreenState с приоритетом error→offline→loading→empty→ready), 5 тестов, применён на 6 экранах без изменения поведения: ProductsMobile, TripSostavMobile, TripChecksMobile (loading/empty), LoginPage, RecipesPage (error), SyncContent (loading/error/empty). Локальных веток offline нет нигде - офлайн ведёт очередь/родитель. Набор 2149, typecheck 0, паритет пилотов 0/0/0, полигон эталон. цикл бьёт по implement.
+
+простой обоснован до 2026-12-13T19:00:00.000Z: кодеры свободны, следующие карточки из Todo.
