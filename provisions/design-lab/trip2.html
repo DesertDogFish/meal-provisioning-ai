@@ -1269,7 +1269,7 @@ $("shop-list").addEventListener("focusout",function(ev){
 document.addEventListener("click",function(ev){
  var t=ev.target; if(!t.closest)return;
  if(t.closest("#btn-share")){ toast("success","Текст итога скопирован — вставьте в мессенджер"); }
- if(t.closest("#btn-print")){ toast("success","Открывается PDF-отчёт похода (текущая страница печати)"); }
+ if(t.closest("#btn-print")){ window.location.href="print-web.html"; }
 });
 $("btn-back").addEventListener("click",function(){window.location.href="m-trips.html";});
 
