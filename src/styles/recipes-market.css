@@ -438,6 +438,9 @@
 /* Шапка страницы — .head-actions: переключатель и «Новое блюдо» в одну строку,
    как .rm-head-side макета (display:flex; gap:10px; .btn-primary margin-left:10px). */
 .head-actions .rm-switch { margin-right: 0; }
+/* k2080: мобильная шапка «Блюд» по m-recipes-market.html: h1 тянется, у «＋» padding макета. */
+[data-testid="recipes-page-head"] h1 { flex: 1; min-width: 0; line-height: 1.5; }
+#root [data-testid="recipes-page-head"] .rm-new-btn { padding: 1px 6px; }
 /* Без слота шапки (изолированный рендер) переключатель стоит первой строкой экрана. */
 .rm-head-side--local { display: flex; justify-content: flex-end; margin: 0 0 8px; }
 

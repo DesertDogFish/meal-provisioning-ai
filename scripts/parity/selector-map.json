@@ -6553,6 +6553,41 @@
       ]
     },
     {
+      "screen": "m-recipes-market",
+      "role": "title",
+      "mock": "h1",
+      "app": ".page-hero h1",
+      "props": ["box", "font"]
+    },
+    {
+      "screen": "m-recipes-market",
+      "role": "new",
+      "mock": "#rmNew",
+      "app": ".rm-new-btn",
+      "props": ["box", "pad"]
+    },
+    {
+      "screen": "m-recipes-market",
+      "role": "tiles",
+      "mock": ".rm-top-switch [data-pos=\"tiles\"]",
+      "app": "[data-testid=\"market-view-tiles\"]",
+      "props": ["box", "font"]
+    },
+    {
+      "screen": "m-recipes-market",
+      "role": "rail",
+      "mock": ".rm-top-switch [data-pos=\"rail\"]",
+      "app": "[data-testid=\"market-view-rail\"]",
+      "props": ["box", "font"]
+    },
+    {
+      "screen": "m-recipes-market",
+      "role": "list",
+      "mock": ".rm-top-switch [data-pos=\"list\"]",
+      "app": "[data-testid=\"market-view-list\"]",
+      "props": ["box", "font"]
+    },
+    {
       "screen": "recipe-cook",
       "role": "title",
       "mock": "h1",
