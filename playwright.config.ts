@@ -48,5 +48,8 @@ export default defineConfig({
     url: 'http://localhost:5173',
     reuseExistingServer: true,
     timeout: 60_000,
+    // k2116: e2e-проект включает offline-репозитории (тестовое окружение, прод не меняется).
+    // Важно: при reuseExistingServer уже поднятый dev-сервер этого env не получит.
+    env: { VITE_OFFLINE_ENABLED: 'true' },
   },
 });

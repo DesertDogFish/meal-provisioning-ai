@@ -53,3 +53,51 @@ test('② Состав: офлайн-баннер виден, контент н�
   await setNetwork(page, context, false);
   await expect(page.getByTestId('screen-offline')).toHaveCount(0);
 });
+
+test('② очередь: офлайн-правка досылается при возврате сети без reload', async ({ page, context }) => {
+  const queueCount = () => page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('ProvisionDB');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return new Promise<number>((resolve, reject) => {
+      const tx = db.transaction('syncQueue', 'readonly');
+      const count = tx.objectStore('syncQueue').count();
+      count.onsuccess = () => resolve(count.result);
+      count.onerror = () => reject(count.error);
+    });
+  });
+
+  await login(page);
+  await page.goto('/trips/' + TRIP + '?stage=shopping');
+  await expect(page.getByTestId('m-trip-sostav')).toBeVisible({ timeout: 15_000 });
+  // маркер переживёт досылку, но не перезагрузку страницы
+  await page.evaluate(() => { (window as any).__e2eNoReload = 'marker'; });
+
+  await setNetwork(page, context, true);
+  await expect(page.getByTestId('screen-offline')).toBeVisible();
+
+  const first = page.locator('[aria-label^="В закупке:"]').first();
+  await expect(first).toBeChecked();
+  await first.click();
+  await expect(first).not.toBeChecked();
+
+  const pendingOffline = await queueCount();
+  console.log('QUEUE офлайн: ' + pendingOffline);
+
+  await setNetwork(page, context, false);
+
+  let pendingOnline = pendingOffline;
+  for (let i = 0; i < 30 && pendingOnline > 0; i++) {
+    await page.waitForTimeout(500);
+    pendingOnline = await queueCount();
+  }
+  console.log('QUEUE после онлайна: ' + pendingOnline);
+  expect(pendingOnline, 'очередь дослана автоматически').toBe(0);
+
+  // без reload: маркер и локальная правка на месте
+  expect(await page.evaluate(() => (window as any).__e2eNoReload)).toBe('marker');
+  await expect(first).not.toBeChecked();
+});
+

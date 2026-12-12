@@ -25,6 +25,8 @@ import { pluralize } from '../../utils/pluralize';
 import { api } from '../../api/client';
 import type { Trip } from '../../types';
 import type { useTripDetail } from '../useTripDetail';
+import { ScreenStateView } from '../../components/ScreenStateViews';
+import { useOffline } from '../../hooks/useOffline';
 type D = ReturnType<typeof useTripDetail>;
 export interface TripDetailBodyProps {
   d: D;
@@ -38,6 +40,8 @@ export interface TripDetailBodyProps {
 /** k1303: все рендер-ветки этапов похода (desktop/mobile). */
 export default function TripDetailBody({ d, trip, view, stage, done, isMobile, shareTripSummary }: TripDetailBodyProps) {
   const navigate = useNavigate();
+  // k2116: офлайн-баннер для веб-этапов (мобильные рисуют свои в m-* компонентах).
+  const { online } = useOffline();
   const [manualListOpen, setManualListOpen] = useState(false);
   const setActiveTab = d.setActiveTab;
   const [sostavQuery, setSostavQuery] = useState('');
@@ -150,6 +154,7 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           категории со счётчиком и строки-чекбоксы с полем количества. */}
       {stage === 'shopping' && !isMobile && (
         <div data-testid="trip-sostav">
+          <ScreenStateView offline={!online} />
           <div className="toolbar" style={{ margin: '0 0 12px' }}>
             <div className="search-wrap">
               <Search size={16} aria-hidden />

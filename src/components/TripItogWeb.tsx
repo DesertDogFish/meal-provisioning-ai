@@ -5,6 +5,8 @@ import type { TripView } from '../utils/tripDerived';
 import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
 import { itogShopRowView, itogShopRows, money, APPROX_HINT } from '../utils/itogModel';
+import { ScreenStateView } from './ScreenStateViews';
+import { useOffline } from '../hooks/useOffline';
 
 type Tab = 'summary' | 'menu' | 'shop' | 'shares';
 
@@ -24,6 +26,8 @@ export interface TripItogWebProps {
  * примерная оценка и все деньги идут с префиксом «≈» (макет trip-web.html:807).
  */
 export function TripItogWeb({ trip, view, boughtSet, onOpenComposition }: TripItogWebProps) {
+  // k2116: офлайн-баннер над работающим экраном.
+  const { online } = useOffline();
   const [tab, setTab] = useState<Tab>('summary');
   const people = Math.max(1, Math.round(view.realPeople));
   const peopleWord = pluralize(people, ['человек', 'человека', 'человек']);
@@ -46,6 +50,7 @@ export function TripItogWeb({ trip, view, boughtSet, onOpenComposition }: TripIt
 
   return (
     <section className="stage-ready" data-testid="trip-itog" style={{ position: 'relative' }}>
+      <ScreenStateView offline={!online} />
       <div className="stage-ready-art" aria-hidden />
       <div className="stage-ready-veil" aria-hidden />
       <div className="stage-ready-in">

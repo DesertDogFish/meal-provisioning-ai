@@ -1,9 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { checklistRowKey, toChecklistRow } from '../utils/checklist';
 
 import { TripShopTab } from './TripShopTab';
+
+// k2116: сеть управляется тестом; по умолчанию онлайн.
+vi.mock('../hooks/useOffline', () => ({ useOffline: vi.fn(() => ({ online: true, offlineMode: false })) }));
 
 const rowA = toChecklistRow({ ingredientId: '1', ingredientName: 'Лук', unit: 'г', totalAmount: 100 });
 const rowB = toChecklistRow({ ingredientId: '2', ingredientName: 'Морковь', unit: 'г', totalAmount: 50 });
@@ -15,6 +18,17 @@ const baseProps = {
   onCommitActualQty: () => {},
   onSetAll: () => {},
 };
+
+describe('k2116: офлайн-баннер на ③', () => {
+  it('офлайн: баннер виден, магазин на месте', async () => {
+    const { useOffline } = await import('../hooks/useOffline');
+    vi.mocked(useOffline).mockReturnValue({ online: false, offlineMode: true });
+    render(<TripShopTab {...baseProps} bought={new Set()} />);
+    expect(screen.getByTestId('screen-offline')).toBeTruthy();
+    expect(screen.getByTestId('trip-shop')).toBeTruthy();
+    vi.mocked(useOffline).mockReturnValue({ online: true, offlineMode: false });
+  });
+});
 
 describe('TripShopTab: фильтр «Осталось»', () => {
   it('включили фильтр — остались только неотмеченные', () => {

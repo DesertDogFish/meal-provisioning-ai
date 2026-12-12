@@ -96,4 +96,12 @@ describe('SyncManager — автосинк по расписанию (п.14)', (
     vi.advanceTimersByTime(60 * 60 * 1000);
     expect(spy).not.toHaveBeenCalled(); // таймер снят
   });
+
+  it('событие online дёргает forceSync синглтона: возврат сети без перезагрузки', async () => {
+    const { syncManager } = await import('./SyncManager');
+    const spy = vi.spyOn(syncManager, 'forceSync').mockResolvedValue({} as never);
+    window.dispatchEvent(new Event('online'));
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
 });

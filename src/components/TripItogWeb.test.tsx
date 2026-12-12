@@ -6,7 +6,7 @@
  * потому что статус брался из цены (`price > 0 ? … : 'не куплено'`), а отметка
  * не читалась. GREEN после: «куплено · …», цена отдельно, расчётная с «≈».
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import type { Price, Recipe, Trip } from '../types/tripDetail';
@@ -14,6 +14,9 @@ import { checklistRowKey } from '../utils/checklist';
 import { deriveTripView, type TripViewInput } from '../utils/tripDerived';
 
 import TripItogWeb from './TripItogWeb';
+
+// k2116: сеть управляется тестом; по умолчанию онлайн.
+vi.mock('../hooks/useOffline', () => ({ useOffline: vi.fn(() => ({ online: true, offlineMode: false })) }));
 
 const TRIP_ID = 't1';
 const GREETS = 'Гречка';
@@ -123,3 +126,21 @@ describe('TripItogWeb → «Закупка» (k1720)', () => {
     expect(rowText(GREETS)).toContain('≈');
   });
 });
+
+describe('k2116: офлайн-баннер на веб-⑤', () => {
+  it('офлайн: баннер виден, итог на месте', async () => {
+    const { useOffline } = await import('../hooks/useOffline');
+    vi.mocked(useOffline).mockReturnValue({ online: false, offlineMode: true });
+    const t = tripFixture();
+    const view = deriveTripView({
+      trip: t, recipes, tripRecipes: [], recipesMap: new Map(recipes.map((r) => [r.id, r])), tripEdits: [], prices: [],
+      manualItems: [], products: [], draftOverrides: {}, shoppingExcluded: new Set(),
+      checklistBought: new Set(), sortSpec: { field: 'ingredientName', dir: 'asc' },
+    });
+    render(<TripItogWeb trip={t} view={view} boughtSet={new Set()} onOpenComposition={vi.fn()} />);
+    expect(screen.getByTestId('screen-offline')).toBeTruthy();
+    expect(screen.getByTestId('trip-itog')).toBeTruthy();
+    vi.mocked(useOffline).mockReturnValue({ online: true, offlineMode: false });
+  });
+});
+

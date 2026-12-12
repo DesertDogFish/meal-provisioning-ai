@@ -10,6 +10,8 @@ import { APPROX_HINT, checkMoneyTotals, money } from '../utils/itogModel';
 
 import type { CheckRow } from './ChecksModel';
 import { buildCheckRows, groupCheckRows } from './ChecksModel';
+import { ScreenStateView } from './ScreenStateViews';
+import { useOffline } from '../hooks/useOffline';
 
 /** Сумма в текст поля: «5 000» без хвостов float, запятая как в макете. */
 const grandToText = (v: number | null | undefined): string =>
@@ -34,6 +36,8 @@ export interface TripChecksWebProps {
 }
 
 export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal, onCommitGrand }: TripChecksWebProps) {
+  // k2116: офлайн-баннер над работающим экраном.
+  const { online } = useOffline();
   const [query, setQuery] = useState('');
   // Общая сумма чека — оверрайд всех позиций одним полем (как S.grand в макете).
   // k1679: инициализируется СОХРАНЁННЫМ значением похода и сохраняется на сервер.
@@ -143,6 +147,7 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal
 
   return (
     <div data-testid="trip-checks">
+      <ScreenStateView offline={!online} />
       <div className="toolbar" style={{ margin: '0 0 12px' }}>
         <div className="search-wrap">
           <Search size={16} aria-hidden />

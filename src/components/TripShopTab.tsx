@@ -8,6 +8,8 @@ import type { ChecklistActual } from '../utils/tripStaging';
 
 import { Button } from './Button';
 import MarkAllConfirmModal from './MarkAllConfirmModal';
+import { ScreenStateView } from './ScreenStateViews';
+import { useOffline } from '../hooks/useOffline';
 
 /** k1179: вкладка «Магазин» по trip-web.html (renderShop). */
 export interface TripShopTabProps {
@@ -24,6 +26,8 @@ export interface TripShopTabProps {
 export function TripShopTab({
   groups, bought, actualQty, manualIngredientIds, onToggleRow, onCommitActualQty, onSetAll,
 }: TripShopTabProps) {
+  // k2116: офлайн-баннер над работающим экраном.
+  const { online } = useOffline();
   const [onlyLeft, setOnlyLeft] = useState(false);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
@@ -60,6 +64,7 @@ export function TripShopTab({
 
   return (
     <div data-testid="trip-shop">
+      <ScreenStateView offline={!online} />
       <div className="toolbar" style={{ margin: '0 0 12px' }}>
         <Button variant={onlyLeft ? 'soft' : 'ghost'} size="sm" disabled={left === 0 && !onlyLeft}
                 onClick={() => setOnlyLeft(v => !v)}>Осталось {left}</Button>

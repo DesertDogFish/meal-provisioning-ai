@@ -7,6 +7,9 @@ import type { Trip, Recipe, Price } from '../types/tripDetail';
 
 import { TripChecksWeb } from './TripChecksWeb';
 
+// k2116: сеть управляется тестом; по умолчанию онлайн.
+vi.mock('../hooks/useOffline', () => ({ useOffline: vi.fn(() => ({ online: true, offlineMode: false })) }));
+
 /**
  * k1679 (10.12.2026): «ввёл общую сумму чека — в „Итоге“ план, словно не вводил».
  * Поле общей суммы теперь инициализируется сохранённым значением похода,
@@ -179,3 +182,21 @@ describe('TripChecksWeb — k1679: сохранённая общая сумма 
     expect(onCommitGrand).toHaveBeenLastCalledWith(null);
   });
 });
+
+describe('k2116: офлайн-баннер на веб-④', () => {
+  it('офлайн: баннер виден, чеки на месте', async () => {
+    const { useOffline } = await import('../hooks/useOffline');
+    vi.mocked(useOffline).mockReturnValue({ online: false, offlineMode: true });
+    const t = { id: 't1', userId: 'u1', name: 'T', startDate: '2026-07-01', endDate: '2026-07-01', defaultPeople: 2, days: [] } as unknown as Trip;
+    const view = deriveTripView({
+      trip: t, recipes: [], tripRecipes: [], recipesMap: new Map(), tripEdits: [], prices: [],
+      manualItems: [], products: [], draftOverrides: {}, shoppingExcluded: new Set(),
+      checklistBought: new Set(), sortSpec: { field: 'ingredientName', dir: 'asc' },
+    });
+    render(<TripChecksWeb view={view} boughtSet={new Set()} onCommitActualTotal={vi.fn()} />);
+    expect(screen.getByTestId('screen-offline')).toBeTruthy();
+    expect(screen.getByTestId('trip-checks')).toBeTruthy();
+    vi.mocked(useOffline).mockReturnValue({ online: true, offlineMode: false });
+  });
+});
+
