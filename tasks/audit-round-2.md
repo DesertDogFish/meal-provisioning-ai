@@ -134,3 +134,13 @@ listener в `useTripDetail.tsx`; удалён вместе с `reloadAfterConfli
 - Фикс: `npx eslint . --ext ts,tsx --prune-suppressions` (файл **546 → 541** строк), затем ratchet
   `--max-warnings 489 → 192` в `package.json`.
 - После: `npm run lint` → **exit 0**, **192** warnings (0 errors), запас 0.
+
+### Проверен пункт: coverage-гейт (k1656, 12.12.2026)
+
+- До правки `npm run test:coverage` → **exit 1**: `src/components/recipes/RecipeCategoriesScreen.tsx`
+  **72.72% lines** при perFile-пороге 80% (у файла не было ни одного теста).
+- `CustomMultiSelect.tsx` по строкам **80.64%** — порог проходит (77.27% было по statements, не по lines).
+- Фикс: `src/components/recipes/RecipeCategoriesScreen.test.tsx` — **10 тестов** (плитки, список, поиск,
+  toolbar-дропдаун и клик мимо, активная категория, loading/error/empty, headSub).
+- Покрытие файла после: **96.96% lines / 97.61% stmts / 94.8% branch / 94.11% funcs**.
+- После: `npm run test:coverage` → **exit 0**; `npm run typecheck` → **exit 0**.
