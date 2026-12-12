@@ -1,11 +1,12 @@
 /// <reference types="vitest/globals" />
 import { describe, it, expect } from 'vitest';
 
+import { buildCheckRows } from '../components/ChecksModel';
 import type { Trip, Recipe, Price } from '../types/tripDetail';
 
-import { deriveTripView, type TripViewInput } from './tripDerived';
 import { formatRub } from './format';
-import { buildItogModel, itogShopRowView, itogShopRows, itogTotals, itogTotalsFromItems, money } from './itogModel';
+import { buildItogModel, checkMoneyTotals, itogShopRowView, itogShopRows, itogTotals, itogTotalsFromItems, money } from './itogModel';
+import { deriveTripView, type TripViewInput } from './tripDerived';
 
 /**
  * БЛОКЕР ревью 10.12.2026: «Итог» выдавал план за факт на ЧАСТИЧНОМ состоянии
@@ -229,6 +230,23 @@ describe('k1679: общая сумма чека главнее построчн�
     expect(itogTotals(view, 5000).total).toBe(5000);
     // и в обратную сторону: без grand сумма считается по позициям
     expect(itogTotalsFromItems(view.includedShoppingFinal, null).total).toBe(350);
+  });
+
+  it('приёмка п.17: сумма на ⑤ совпадает с ④ (общая сумма перекрывает построчные)', () => {
+    const withGrand: Trip = { ...trip, checksGrandTotal: 5000 };
+    const view = deriveTripView(viewInput({
+      trip: withGrand,
+      draftOverrides: { i1: { price: 350, total: 350 } },
+    }));
+    // ④ «Чеки»: checkMoneyTotals(строки, черновики, общая сумма)
+    const checks = buildCheckRows(view).filter(r => !r.excluded);
+    const shopTotal = checkMoneyTotals(checks, {}, 5000).total;
+    // ⑤ «Готов»: сводка модели
+    const readyTotal = buildItogModel(withGrand, view).total;
+    expect(shopTotal).toBe(5000);
+    expect(readyTotal).toBe(shopTotal);
+    // построчная цена не прибавляется ни там, ни там
+    expect(shopTotal).not.toBe(5350);
   });
 });
 
