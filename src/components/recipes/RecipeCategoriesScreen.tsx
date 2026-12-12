@@ -231,6 +231,8 @@ export default function RecipeCategoriesScreen({
                Пусто в списке (asList без поиска) — прежняя нейтральная подпись. */
             emptySearch={searching}
             onCreate={onCreate}
+            /* k1736 (S2): режим «список» — компактные строки в одну колонку. */
+            variant={asList ? 'list' : 'grid'}
           />
           {onHome && searching && (
             <button type="button" className="rm-back" onClick={onHome} data-testid="recipe-categories-back">

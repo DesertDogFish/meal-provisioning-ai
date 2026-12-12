@@ -27,7 +27,7 @@ export function sortDishes<T extends DishCardModel>(dishes: T[], sort: DishGridS
  */
 export default function DishGrid({
   dishes, loading, error, onRetry, categoryName, returnCategory, returnTo, art, skeletonCount = 6,
-  isSelected, onToggle, selecting, emptySearch = false, onCreate,
+  isSelected, onToggle, selecting, emptySearch = false, onCreate, variant = 'grid',
 }: {
   dishes: DishCardModel[];
   loading?: boolean;
@@ -53,6 +53,11 @@ export default function DishGrid({
    */
   emptySearch?: boolean;
   onCreate?: () => void;
+  /**
+   * k1736 (S2): режим «список» — одна колонка компактных строк вместо сетки карточек
+   * (макеты: recipes-web.html:107 `.rowitem` 938×65, m-recipes.html:105 `.row` 362×68).
+   */
+  variant?: 'grid' | 'list';
 }) {
   if (loading) {
     return (
@@ -110,10 +115,16 @@ export default function DishGrid({
   }
 
   return (
-    <div className="rm-grid" data-testid="dish-grid" data-state="ready">
+    <div
+      className={variant === 'list' ? 'rm-grid rm-grid--list' : 'rm-grid'}
+      data-testid="dish-grid"
+      data-state="ready"
+      data-variant={variant}
+    >
       {dishes.map((dish) => (
         <DishCard
           key={dish.id}
+          variant={variant === 'list' ? 'list' : 'card'}
           dish={dish}
           categoryName={categoryName}
           returnCategory={returnCategory}

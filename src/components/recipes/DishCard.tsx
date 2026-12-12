@@ -34,6 +34,7 @@ export type DishCardModel = Pick<
  */
 export default function DishCard({
   dish, categoryName, art = 'main', returnCategory, returnTo, selected = false, onToggle, selecting = false,
+  variant = 'card',
 }: {
   dish: DishCardModel;
   /** Подпись категории: имя выбранной плитки (плитка знает своё имя даже в fallback). */
@@ -50,6 +51,12 @@ export default function DishCard({
   onToggle?: (id: string) => void;
   /** Идёт отправка: двойной клик не должен слать вторую пачку. */
   selecting?: boolean;
+  /**
+   * k1736 (S2): карточка (сетка плиток/рейки) или компактная СТРОКА режима «список».
+   * В макетах «список» — одна колонка строк: recipes-web.html:107 (`.rowitem`,
+   * 938×65, бейдж времени, шеврон) и m-recipes.html:105 (`.row` в `.card`, 362×68).
+   */
+  variant?: 'card' | 'list';
 }) {
   const [imageFailed, setImageFailed] = useState(false);
   const time = dish.cookMinutes === 0 ? 'без готовки' : dish.cookMinutes ? `${dish.cookMinutes} мин` : null;
@@ -65,11 +72,47 @@ export default function DishCard({
   const hasImage = Boolean(imageSrc) && !imageFailed;
   const imageFailedNow = Boolean(imageSrc) && imageFailed;
 
+  /* k1736 (S2): строка «списка» — та же модель, другой слепок (макет: .rowitem /
+     .row). Картинка в строке не нужна: макет её не рисует, а 150px-арт растягивал
+     строку до 281px на телефоне. Остаются имя, мета и бейдж времени справа. */
+  if (variant === 'list') {
+    return (
+      <div
+        className={`rm-dish-row${selected ? ' is-selected' : ''}`}
+        data-testid={`dish-card-${dish.id}`}
+        data-variant="list"
+        data-selected={selected ? 'true' : 'false'}
+      >
+        <Link to={to} className="rm-dish-row-main" aria-label={`Подробнее о блюде «${dish.name}»`}>
+          <span className="rm-dish-row-name" data-testid={`dish-card-name-${dish.id}`}>{dish.name}</span>
+          <small className="rm-dish-row-meta">{meta}</small>
+        </Link>
+        {time && <span className="rm-dish-row-badge">{time}</span>}
+        <span className="rm-dish-row-acts">
+          {onToggle && (
+            <button
+              type="button"
+              className={`rm-dish-row-select${selected ? ' is-on' : ''}`}
+              aria-pressed={selected}
+              disabled={selecting}
+              onClick={() => onToggle(String(dish.id))}
+              data-testid={`dish-select-${dish.id}`}
+            >
+              {selected ? 'Выбрано' : 'В поход'}
+            </button>
+          )}
+          <Link to={to} className="rm-dish-row-chev" aria-hidden tabIndex={-1}>›</Link>
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`rm-dish${selected ? ' is-selected' : ''}`}
       data-testid={`dish-card-${dish.id}`}
       data-art={art}
+      data-variant="card"
       data-selected={selected ? 'true' : 'false'}
     >
       <Link to={to} className="rm-dish-art" aria-label={`Подробнее о блюде «${dish.name}»`}>
