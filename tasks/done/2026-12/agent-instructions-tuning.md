@@ -1,6 +1,7 @@
 # Задача: точность инструкций для агентов (AGENTS/skills/docs)
 
-Status: READY
+Status: DONE
+Closed: 2026-12-12
 Created: 2026-12-08
 Closed:
 Источник: `tasks/audit-round-2.md` (глубокий разбор инструкций 08.12.2026).
@@ -45,6 +46,27 @@ Closed:
 
 ## Результаты (заполнить при закрытии)
 
+### k1652, coder-b2, 12.12.2026 (фаза 9)
+
+**Вердикт: ЧАСТИЧНО было → СДЕЛАНО.** Фазы 1-8 были закрыты раньше; фаза 9 («ссылки на ArchUnit/boundaries из coding-rules») была открыта, пока не закрылась k1655. Теперь оба исполняемых правила существуют в коде:
+- бэкенд: `backend/src/test/java/com/provision/ArchitectureBoundariesTest.java` (ADR 18 в `ARCHITECTURE.md`);
+- фронт: `boundaries/dependencies` в `eslint.config.js` + baseline `eslint-suppressions.json` (k1655).
+
+**Изменено**
+- `skills/coding-rules.md` (строка «Границы слоёв» и пункт «Границы» блока SOLID): вместо ссылки только на бэкенд/ArchUnit — обе машинные границы, кто их исполняет (`ArchitectureBoundariesTest`, `npm run lint`) и правило ratchet: подавлять новое нельзя, старый долг фронта только уменьшается (`--prune-suppressions`).
+
+**Проверки**
+| Проверка | Результат |
+|---|---|
+| `npm test` | **260 файлов / 2123 теста passed**, exit 0 |
+| `npm run typecheck:all` | **exit 0** |
+| `npx eslint` по изменённым | не применимо: изменён только `.md` |
+| MD whitelist (CI-шаг) | **предсуществующее красное**: 2 файла вне белого списка (`scripts/inject-template.md`, `scripts/review/README.md`); мой файл в списке |
+| MD internal links (CI-шаг) | **предсуществующее красное**: 25 битых ссылок в старых `tasks/**`; в `skills/coding-rules.md` новых ссылок нет |
+| стенд / полигон | `:8080` pid 7756 отвечает / `--reset` → эталон ДА |
+
+**Не проверял**: прогон MD-гейтов в GitHub Actions (локально те же команды); ссылочная проверка красная не по моей правке.
+
 ## План перестройки (08.12.2026)
 Принцип: один факт — одно место; правила, которые агент обязан соблюдать, должны быть либо короткими, либо исполняемыми.
 
@@ -76,8 +98,10 @@ Closed:
 - Фаза 4 (белый список MD и карта папок) — сделана 08.12.2026: docs/**.md в docs-sync; docs/, scripts/, public/, .github/ в карте AGENTS.
 - Фазы 5-7 сделаны 08.12.2026: мобильный репозиторий и его контракт в AGENTS; старшинство AGENTS → skills → task; новый skills/subagent-brief.md + строка в таблице.
 - Фаза 8 решена: path-based чтение скиллов, без discovery-дублей.
-- Фаза 9 (ссылки на ArchUnit/boundaries) ждёт `tasks/architecture-boundaries.md`.
-- [BOARD] Статус: все правки инструкций выполнены, файл готов к ревью владельца.
+- Фаза 9 (ссылки на ArchUnit/boundaries) — **сделана 12.12.2026**: `skills/coding-rules.md` ссылается
+  на оба исполняемых гейта (ArchUnit-тест бэкенда и `boundaries/dependencies` фронта из k1655),
+  с правилом ratchet для `eslint-suppressions.json`.
+- [BOARD] Статус: все фазы 1-9 выполнены, файл готов к ревью владельца.
 - MD-гейты CI проверены локально (08.12.2026): whitelist 0 нарушений, битых ссылок 0. Whitelist расширен на docs/ и provisions/design-lab; починены 3 ссылки в tasks/mobile-menu-ui-port.md и tasks/offline-trip-edits.md.
 - README/ARCHITECTURE актуализированы 08.12.2026: React 18 → 19, ссылки на перенесённые задачи (docker-nginx-hardening, ux-behavior), ADR про мажоры.
 - **KANBAN.json устарел:** tracked-снапшот от 05.12 (21 карточка, без schemaVersion/колонок) рядом с актуальным .dsh-kanban.json (137 карточек, schema 6). Решить: удалить или явно задокументировать как архив.

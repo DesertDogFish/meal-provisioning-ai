@@ -13,8 +13,10 @@
 - **R10.** Логирование: по логу видно кто/кого/с чем вызвал и какую ошибку получил.
 - **R11.** Документация обновляется вместе с кодом — карта в `skills/docs-sync.md`.
 - **R12.** Миграции — только `skills/migrations.md` (новый номер, rerun-safe, validate).
-- **Границы слоёв бэкенда:** ADR 18 в `ARCHITECTURE.md`; исполняет
-  `backend/src/test/java/com/provision/ArchitectureBoundariesTest.java` (одна точка правды).
+- **Границы слоёв — исполняемые правила, а не проза:** бэкенд — ADR 18 в `ARCHITECTURE.md`,
+  исполняет `backend/src/test/java/com/provision/ArchitectureBoundariesTest.java`; фронт — карта
+  слоёв в `eslint.config.js` (`boundaries/dependencies`, k1655), исполняет `npm run lint`.
+  Старый долг фронта — `eslint-suppressions.json`, ratchet: только уменьшается.
 
 ## SOLID и чистота кода: проверяемые правила (не буквы)
 
@@ -34,10 +36,12 @@
   HTTP и статического состояния; тестируются без Spring.
 - **Зависимости.** Внедрение через конструктор; `@Autowired` на поле и `new` инфраструктуры
   внутри бизнес-метода — дефект. Цикл сервисов — дефект.
-- **Границы.** Слои — ADR 18/ArchUnit; DTO на границе, entity не возвращается из контроллера.
-  Нарушение жёстких правил и новых («замороженных») правил валит `ArchitectureBoundariesTest`;
-  обходить refreeze'ом нельзя — baseline (`archunit_store`) только уменьшается, правка store
-  видна в диффе и требует ревью.
+- **Границы.** Слои — ADR 18/ArchUnit (бэкенд) и `eslint.config.js` (фронт); DTO на границе,
+  entity не возвращается из контроллера. Нарушение жёстких правил и новых («замороженных»)
+  правил валит `ArchitectureBoundariesTest`; обходить refreeze'ом нельзя — baseline
+  (`archunit_store`) только уменьшается, правка store видна в диффе и требует ревью.
+  Фронт: нарушение слоёв валит `npm run lint`; подавлять новое нельзя, старый долг в
+  `eslint-suppressions.json` чистится `--prune-suppressions` (только вниз).
 - **Дубли.** Третья копия правила — менять систему, а не место (принцип 5 в `principles.md`).
 - **Имена.** Метод называет результат, а не процесс; `processData`, `handleStuff`, класс `Utils` —
   вернуть на переименование.
