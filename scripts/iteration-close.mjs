@@ -39,6 +39,18 @@ if (!card || !retro) {
 
 const run = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
 const dry = flag('dry-run');
+// Снимок журналов ДО записей: если финальный guard не чист, всё откатывается. Иначе совет
+// «повтори» после провала создаёт дубль итерации (случилось на итерации 61, 12.12.2026).
+const snapshot = new Map();
+if (!dry) {
+  for (const f of [...Object.values(FILES), 'tasks/metrics-raw.jsonl']) {
+    try {
+      snapshot.set(f, fs.readFileSync(f));
+    } catch {
+      snapshot.set(f, null);
+    }
+  }
+}
 const countMetrics = () => fs.readFileSync(FILES.metrics, 'utf8').split('\n').filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|\s*k\d+/.test(l)).length;
 const countRetro = () => (fs.readFileSync(FILES.retro, 'utf8').match(/^## Итерация \d+/gm) || []).length;
 // Номер итерации: единый источник — scripts/iterations.mjs (он умеет суффиксы 13b/14b и
@@ -241,6 +253,12 @@ try {
   console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода; guard --strict чист${first ? ' (' + first + ')' : ''}`);
 } catch (e) {
   const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
-  console.error('guard НЕ чист — итерация НЕ закрыта. Разберись с замечаниями и повтори:\n' + out.trim().slice(-2000));
+  for (const [f, buf] of snapshot) {
+    try {
+      if (buf === null) fs.unlinkSync(f);
+      else fs.writeFileSync(f, buf);
+    } catch { /* откат не должен скрывать исходную причину */ }
+  }
+  console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + out.trim().slice(-2000));
   process.exit(1);
 }

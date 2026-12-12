@@ -86,6 +86,15 @@ describe('guard.mjs: доска и WIP', () => {
     expect(r.out).toMatch(/файлов задач без карточки/);
   });
 
+  it('Done-карточка ссылается на файл, перенесённый в tasks/done/ → не сирота', () => {
+    // случай k1669 (12.12): файл задачи уже в done/, note ещё на старый путь
+    makeProject({ cards: [CARD('k1', 'c4')], taskFiles: {} });
+    fs.mkdirSync(path.join(dir, 'tasks', 'done', '2026-12'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 'done', '2026-12', 't.md'), 'Status: DONE\n', 'utf8');
+    const r = guard();
+    expect(r.out).not.toMatch(/карточек без файла задачи/);
+  });
+
   it('больше двух In Progress → косяк WIP', () => {
     makeProject({
       cards: [CARD('k1', 'c2'), CARD('k2', 'c2', 'Задача: tasks/u.md'), CARD('k3', 'c2', 'Задача: tasks/v.md')],

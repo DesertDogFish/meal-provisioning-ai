@@ -101,4 +101,16 @@ describe('iteration-close.mjs: правило гипотез', () => {
     expect(r.out).toMatch(/Наблюдение по H1/);
     expect(r.out).toMatch(/явно/);
   });
+
+  it('guard не чист после записей → записи откатаны, повтор не даст дубль', () => {
+    // в фикстуре карточка в Todo без обоснования простоя → guard --strict красный
+    makeProject();
+    const before = snapshot();
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--observation', 'x']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/откатаны/);
+    expect(snapshot().retro).toBe(before.retro);
+    expect(snapshot().cycle).toBe(before.cycle);
+    expect(snapshot().metrics).toBe(before.metrics);
+  });
 });

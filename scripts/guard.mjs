@@ -30,13 +30,22 @@ try {
   add('доска', 'файл доски не читается: ' + e.message, 'восстановить из tmp/kanban-valid-backup.json');
 }
 const taskFiles = new Set(fs.readdirSync('tasks').filter((f) => f.endsWith('.md')));
+// Файлы задач, уже перенесённые в tasks/done/<месяц>/: карточка в Done может ссылаться на
+// старый путь tasks/<файл>.md, пока note не обновлён, и это НЕ сирота (случай k1669, 12.12).
+const doneTaskFiles = new Set();
+try {
+  for (const f of fs.readdirSync('tasks/done', { recursive: true })) {
+    const s = String(f);
+    if (s.endsWith('.md')) doneTaskFiles.add(s.split(/[\\/]/).pop());
+  }
+} catch { /* нет tasks/done - нечего учитывать */ }
 if (board) {
   const refOf = (c) => {
     // ссылка может быть на активный файл или на перенесённый в tasks/done/<месяц>/
     const m = (c.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
     if (!m) return null;
     const base = m[1].split('/').pop();
-    return m[1].includes('/') || taskFiles.has(base) ? base : null;
+    return m[1].includes('/') || taskFiles.has(base) || doneTaskFiles.has(base) ? base : null;
   };
   const orphans = board.cards.filter((c) => !refOf(c));
   if (orphans.length) {
@@ -450,7 +459,13 @@ if (board) {
   else ok.push('доска: у каждой открытой карточки свой файл задачи');
 
   // 7б) карточка не в Done, а файл задачи уже перенесён в tasks/done/
-  const staleDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && /tasks\/done\//.test(c.note || ''));
+  const staleDone = board.cards.filter((c) => {
+    if (c.columnId === board.completedColumnId) return false;
+    if (/tasks\/done\//.test(c.note || '')) return true;
+    // note ещё на старый путь, а файл уже в done/ - тоже несведённая карточка
+    const m = (c.note || '').match(/tasks\/([A-Za-z0-9_.-]+\.md)/);
+    return Boolean(m) && !taskFiles.has(m[1]) && doneTaskFiles.has(m[1]);
+  });
   if (staleDone.length) add('доска', `карточки не в Done, а файл задачи в tasks/done/: ${staleDone.map((c) => c.id).join(', ')}`, 'node scripts/kanban.mjs done <id> или вернуть файл из done');
 
   // 7в) свежая Done-карточка без комментария-доказательства (H21: закрытие с трекингом)
