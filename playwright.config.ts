@@ -36,10 +36,12 @@ export default defineConfig({
        `mobile-390` — iPhone 12 (390×844, hasTouch/isMobile), `mobile-360` — узкий
        Android (360×640): на этой ширине ловятся горизонтальный скролл и разрывы
        смысловых связок. Оба прогоняют только e2e/mobile.spec.ts. */
-    { name: 'mobile-390', use: { ...devices['iPhone 12'] }, testMatch: /mobile\.spec\.ts/ },
+    // trace off: копирование trace-артефактов в WebKit на Windows даёт ENOENT и красит тест,
+    // даже когда он прошёл (k1728: подтверждено прогонами с --trace=off).
+    { name: 'mobile-390', use: { ...devices['iPhone 12'], trace: 'off' }, testMatch: /mobile\.spec\.ts/ },
     {
       name: 'mobile-360',
-      use: { ...devices['Pixel 5'], viewport: { width: 360, height: 640 } },
+      use: { ...devices['Pixel 5'], viewport: { width: 360, height: 640 }, trace: 'off' },
       testMatch: /mobile\.spec\.ts/,
     },
   ],
