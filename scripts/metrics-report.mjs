@@ -16,10 +16,6 @@ const RAW = 'tasks/metrics-raw.jsonl';
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes('--' + f);
-const arg = (n, d) => {
-  const i = argv.indexOf('--' + n);
-  return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
-};
 
 const readIf = (p) => {
   try {
@@ -50,13 +46,35 @@ const num = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 
+/**
+ * k1893: этапы из строки метрики, которую пишет metric.mjs:
+ * «[этапы: study 4 · implement 12 · итого 16]» или «[этапы: не применимо]».
+ * Старые строки маркера не имеют → null: это «~», а не нули, парсер не ломается.
+ */
+const parseStages = (note) => {
+  const m = String(note || '').match(/\[этапы:\s*([^\]]+)\]/);
+  if (!m) return null;
+  if (/не\s+применимо/i.test(m[1])) return { na: true, stages: [], total: 0 };
+  const stages = [];
+  let total = 0;
+  for (const part of m[1].split('·')) {
+    const p = part.trim().match(/^([A-Za-z_]+)\s+(-?\d+(?:\.\d+)?)$/);
+    if (!p) continue;
+    if (p[1].toLowerCase() === 'итого') total = Number(p[2]);
+    else stages.push({ name: p[1], min: Number(p[2]) });
+  }
+  return { na: false, stages, total: total || stages.reduce((s, x) => s + x.min, 0) };
+};
+
 // ----- строки журнала метрик (построчно)
 const rows = [];
 const text = readIf(METRICS) || '';
 for (const line of text.split(/\r?\n/)) {
   if (!/^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(line)) continue;
   const c = line.split('|').map((x) => x.trim());
-  rows.push({ date: c[1], card: c[2], tCode: num(c[3]), tReview: num(c[4]), files: num(c[7]), tree: num(c[8]), note: c[10] || '' });
+  // Раскладка строки metric.mjs: | дата | карточка | t_code | t_review | раунды | гейтов | флейки | файлов | дерево | итог | заметка |
+  // (до k1893 читались c[7]/c[8]/c[10] — со сдвигом на колонку: files=флейки, tree=файлы, note=итог.)
+  rows.push({ date: c[1], card: c[2], tCode: num(c[3]), tReview: num(c[4]), files: num(c[8]), tree: num(c[9]), note: c[11] || '', stages: parseStages(c[11] || '') });
 }
 
 // ----- агрегат по карточке: берём максимум по файлам, медиану по t_code (карточка = несколько строк)
@@ -79,6 +97,36 @@ const cards = [...byCard.values()].map((e) => ({
   files: e.files.length ? Math.max(...e.files) : null,
   ci: e.note.match(/\[тип:\s*([^\]]+)\]/)?.[1] || '—',
 }));
+
+// ----- этапы по карточке: сумма строк карточки (каждая строка = итерация этой карточки)
+const round1 = (v) => Math.round(v * 10) / 10;
+const stageByCard = new Map();
+for (const r of rows) {
+  if (!r.stages || r.stages.na) continue;
+  const e = stageByCard.get(r.card) || { card: r.card, mins: {}, total: 0 };
+  for (const s of r.stages.stages) e.mins[s.name] = (e.mins[s.name] || 0) + s.min;
+  e.total += r.stages.total;
+  stageByCard.set(r.card, e);
+}
+const stagesByCard = [...stageByCard.values()].map((e) => {
+  const total = round1(e.total);
+  const stages = Object.entries(e.mins)
+    .map(([name, min]) => ({ name, min: round1(min), pct: total ? Math.round((min / total) * 100) : 0 }))
+    .sort((a, b) => b.min - a.min);
+  return { card: e.card, total, stages, top2: stages.slice(0, 2).map((s) => s.name) };
+});
+// тренд «этап → доля» между последними двумя карточками с этапами: что выросло, что упало
+const stageTrend = (() => {
+  const [prev, cur] = stagesByCard.slice(-2);
+  if (!prev || !cur) return [];
+  const share = (c, name) => c.stages.find((s) => s.name === name)?.pct ?? 0;
+  const names = [...new Set([...prev.stages.map((s) => s.name), ...cur.stages.map((s) => s.name)])];
+  return names
+    .map((name) => ({ stage: name, prevPct: share(prev, name), pct: share(cur, name), delta: share(cur, name) - share(prev, name) }))
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+})();
+const stageMarked = rows.filter((r) => r.stages).length;
+const stageNa = rows.filter((r) => r.stages?.na).length;
 
 // ----- этапы из сырого журнала
 const stageSec = {};
@@ -136,6 +184,11 @@ const report = {
   },
   stages,
   top2,
+  // k1893: полный след этапов по карточкам + тренд долей между последними итерациями
+  stagesByCard,
+  stageTrend,
+  stageMarked,
+  stageNa,
   emptyRuns,
   multiLineCards: cards.filter((c) => c.lines > 1).map((c) => `${c.card}×${c.lines}`),
 };
@@ -155,4 +208,17 @@ if (report.tReview.reliable) {
 console.log(`строк с нулевым объёмом (files=0, tree=0): ${report.emptyRuns} — в средние их тянуть нельзя`);
 console.log('этапы по времени:');
 for (const s of report.stages) console.log(`  ${s.name.padEnd(12)} ${String(s.min).padStart(5)} мин  ${String(s.pct).padStart(3)}%`);
+if (stagesByCard.length) {
+  console.log('этапы по карточкам (из строк метрики):');
+  for (const c of stagesByCard.slice(-5)) {
+    console.log(`  ${c.card}: ${c.total} мин — ${c.stages.map((s) => `${s.name} ${s.min} (${s.pct}%)`).join(' · ')}`);
+  }
+  const moved = stageTrend.filter((t) => t.delta !== 0).slice(0, 4);
+  const [prev, cur] = stagesByCard.slice(-2);
+  if (moved.length && prev && cur) {
+    console.log(`тренд этапов (${prev.card} → ${cur.card}): ` + moved.map((t) => `${t.stage} ${t.prevPct}%→${t.pct}%`).join(', '));
+  }
+} else {
+  console.log('этапы по карточкам: строк с этапами нет (метрика без [этапы: …])');
+}
 console.log(`СЛЕДУЮЩИЙ ЦИКЛ ДОЛЖЕН БИТЬ ПО: ${report.top2.join(' и ')}`);

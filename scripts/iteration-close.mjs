@@ -121,7 +121,7 @@ if (get('new-hypothesis') && !get('prediction')) {
 const metricArgs = ['card', 't-code', 't-review', 'rounds', 'gates', 'flakes', 'files', 'lines', 'tree', 'outcome', 'note', 'model', 'kind']
   .filter((k) => get(k))
   .map((k) => `--${k} "${get(k)}"`)
-  .join(' ');
+  .join(' ') + (args.includes('--stages-na') ? ' --stages-na' : '');
 if (dry) console.log(`[dry-run] node scripts/metric.mjs ${metricArgs}`);
 else run(`node scripts/metric.mjs ${metricArgs}`);
 
@@ -248,7 +248,8 @@ try {
 // Причина правила: guard гонялся «периодически» и на последних итерациях его забывали -
 // теперь забыть нельзя, потому что закрытие без него падает.
 try {
-  const g = execSync('node scripts/guard.mjs --strict', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  // --closing-card: guard проверит, что у закрываемой итерации есть этапы (k1893).
+  const g = execSync(`node scripts/guard.mjs --strict --closing-card ${card}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const first = String(g || '').trim().split('\n')[0];
   console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода; guard --strict чист${first ? ' (' + first + ')' : ''}`);
 } catch (e) {

@@ -89,6 +89,22 @@ describe('metrics-report.mjs', () => {
     expect(j.stages[0].pct).toBeGreaterThan(70);
   });
 
+  it('разбивка этапов по карточке и тренд долей между итерациями', () => {
+    makeProject({
+      rows: [
+        ROW('2026-12-12', 'k1', '20', '5', 5, 10, '[этапы: study 2 · implement 10 · итого 12]'),
+        ROW('2026-12-12', 'k2', '30', '5', 5, 10, '[этапы: study 8 · implement 2 · итого 10]'),
+        ROW('2026-12-12', 'k3', '10', '5'), // старая строка без этапов не ломает
+      ],
+    });
+    const j = JSON.parse(run().out);
+    expect(j.stagesByCard).toHaveLength(2);
+    expect(j.stagesByCard[0]).toMatchObject({ card: 'k1', total: 12, top2: ['implement', 'study'] });
+    expect(j.stagesByCard[0].stages[0]).toEqual({ name: 'implement', min: 10, pct: 83 });
+    const study = j.stageTrend.find((t) => t.stage === 'study');
+    expect(study).toMatchObject({ prevPct: 17, pct: 80, delta: 63 });
+  });
+
   it('нет файлов вообще — отчёт не падает', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mrep-empty-'));
     fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });

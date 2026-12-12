@@ -51,7 +51,7 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
 }
 
 function guard(args = []) {
-  let out = '';
+  let out;
   let code = 0;
   try {
     out = execFileSync('node', ['scripts/guard.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
@@ -216,5 +216,47 @@ describe('guard.mjs: задачи и фидбек', () => {
     makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, feedback: fb });
     const r = guard();
     expect(r.out).toMatch(/не отсортирован по частоте/);
+  });
+});
+
+describe('guard.mjs: этапы в метрике закрываемой итерации (k1893)', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  const metricRow = (marker = '') => `| 2026-12-12 | k1 | 20 | 5 | 1 | 2 | 0 | 5 | 10 | PASS | проверка ${marker} |`;
+  const appendMetric = (line) => fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), line + '\n', 'utf8');
+
+  it('закрываемая карточка без этапов → косяк', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow());
+    const r = guard(['--closing-card', 'k1']);
+    expect(has(r.out, 'метрика')).toBe(true);
+    expect(r.out).toMatch(/нет этапов/);
+  });
+
+  it('этапы записаны → косяка нет', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow('[этапы: study 2 · итого 2]'));
+    const r = guard(['--closing-card', 'k1']);
+    expect(has(r.out, 'метрика')).toBe(false);
+  });
+
+  it('явное «не применимо» → косяка нет', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow('[этапы: не применимо]'));
+    const r = guard(['--closing-card', 'k1']);
+    expect(has(r.out, 'метрика')).toBe(false);
+  });
+
+  it('без --closing-card правило молчит (старые строки не блокируют)', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    appendMetric(metricRow());
+    const r = guard();
+    expect(has(r.out, 'метрика')).toBe(false);
   });
 });

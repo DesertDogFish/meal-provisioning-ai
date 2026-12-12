@@ -16,6 +16,12 @@ import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 
 const strict = process.argv.includes('--strict');
+// k1893: карточка, которую прямо сейчас закрывает iteration-close. Только для неё
+// требуем этапы в строке метрики: старые строки журнала не должны блокировать коммиты.
+const closingCard = (() => {
+  const i = process.argv.indexOf('--closing-card');
+  return i >= 0 ? process.argv[i + 1] || '' : '';
+})();
 const problems = []; // { rule, text, fix }
 const ok = [];
 
@@ -280,6 +286,26 @@ if (fs.existsSync('scripts/metrics-report.mjs') && fs.existsSync('tasks/retro-lo
     }
   } catch {
     /* скрипт недоступен - не блокируем */
+  }
+}
+
+// 7с) k1893: закрываемая итерация должна принести этапы, а не только t_code/t_review.
+// Правило включается только с --closing-card (его передаёт iteration-close.mjs): иначе
+// история без этапов красила бы каждый запуск guard.
+if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
+  const esc = closingCard.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rowRe = new RegExp(`^\\|\\s*\\d{4}-\\d{2}-\\d{2}\\s*\\|\\s*${esc}\\s*\\|`);
+  const lines = fs.readFileSync('tasks/metrics-log.md', 'utf8').split(/\r?\n/).filter((l) => rowRe.test(l));
+  const measured = lines.filter((l) => /\[этапы:\s*[^\]]+\]/.test(l) && !/\[этапы:\s*не применимо\]/i.test(l));
+  const na = lines.some((l) => /\[этапы:\s*не применимо\]/i.test(l));
+  if (!lines.length) {
+    add('метрика', `нет строки метрики для закрываемой ${closingCard}`, `node scripts/metric.mjs --card ${closingCard} …`);
+  } else if (!measured.length && !na) {
+    add('метрика', `у закрываемой ${closingCard} в строке метрики нет этапов (только t_code/t_review)`, 'записать этапы: node scripts/agent-timer.mjs stage … (или --stages-na, если замеров не было)');
+  } else if (measured.length) {
+    ok.push(`метрика: ${closingCard} с этапами`);
+  } else {
+    ok.push(`метрика: ${closingCard} — этапы не применимы (явно)`);
   }
 }
 

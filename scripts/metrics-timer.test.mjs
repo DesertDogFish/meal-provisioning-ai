@@ -19,7 +19,7 @@ function makeProject() {
 }
 
 function run(script, args) {
-  let out = '';
+  let out;
   let code = 0;
   try {
     out = execFileSync('node', [`scripts/${script}`, ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
@@ -60,6 +60,35 @@ describe('metric.mjs', () => {
     const t = metricsText();
     expect((t.match(/k1/g) || []).length).toBeGreaterThan(0);
     expect((t.match(/k2/g) || []).length).toBeGreaterThan(0);
+  });
+
+  it('этапы из metrics-raw.jsonl попадают в строку метрики (по агенту и карточке)', () => {
+    makeProject();
+    const raw = [
+      { kind: 'start', ts: '2026-12-12T10:00:00.000Z', card: 'k1', role: 'coder', agent: 'a' },
+      { kind: 'stage', ts: '2026-12-12T10:05:00.000Z', agent: 'a', name: 'study', sec: 120 },
+      { kind: 'stage', ts: '2026-12-12T10:20:00.000Z', agent: 'a', name: 'implement', sec: 600 },
+      { kind: 'start', ts: '2026-12-12T11:00:00.000Z', card: 'k2', role: 'coder', agent: 'a' },
+      { kind: 'stage', ts: '2026-12-12T11:10:00.000Z', agent: 'a', name: 'tests', sec: 300 },
+    ];
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    run('metric.mjs', ['--card', 'k1', '--t-code', '20', '--outcome', 'PASS']);
+    const t = metricsText();
+    expect(t).toContain('[этапы: study 2 · implement 10 · итого 12]');
+    // этап второго захода (другая карточка) не подмешан
+    expect(t).not.toContain('tests 5');
+  });
+
+  it('--stages-na пишет явное «не применимо», если замеров не было', () => {
+    makeProject();
+    run('metric.mjs', ['--card', 'k1', '--outcome', 'PASS', '--stages-na']);
+    expect(metricsText()).toContain('[этапы: не применимо]');
+  });
+
+  it('без замеров и без --stages-na маркера этапов нет (guard это ловит)', () => {
+    makeProject();
+    run('metric.mjs', ['--card', 'k1', '--outcome', 'PASS']);
+    expect(metricsText()).not.toContain('[этапы:');
   });
 });
 
