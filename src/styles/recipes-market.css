@@ -19,6 +19,9 @@
 @media (min-width: 1024px) {
   .rm-page--list { --rm-w: 1100px; }
   [data-testid="recipes-page-head"]:has(+ .rm-page--list) { --rm-w: 1100px; }
+  /* 2px высоты шапки: у макета recipes-web.html подпись отбита 6px, у приложения 4px
+     (.head-sub margin-top). Правим только list-режим «Блюд». */
+  [data-testid="recipes-page-head"]:has(+ .rm-page--list) .head-sub { margin-top: 6px; }
 }
 
 /* k1881: шапка витрины — в ширину КОЛОНКИ, а не <main>.

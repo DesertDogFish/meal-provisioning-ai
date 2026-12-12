@@ -171,3 +171,7 @@ src/components/DatePicker.css, tasks/design-parity-v2.md.
   `@media (min-width:1024px)` даёт `--rm-w:1100px` самому `.rm-page--list` и шапке через
   `[data-testid="recipes-page-head"]:has(+ .rm-page--list)`. Гейт: `recipes` **1** (только `head` h 65→63),
   `market` **0/0/0**, `trips` **0/0/0**. Typecheck exit 0; тесты **275 файлов / 2196 passed**.
+- **Последние 2px (`head` h 65→63):** источник найден замером макета: h1 39px + подпись 20px + margin-top **6px** = 65;
+  в приложении `.head-sub` margin-top **4px** (web-shell.css:432) = 63. Исправлено только для list-режима:
+  `[data-testid="recipes-page-head"]:has(+ .rm-page--list) .head-sub { margin-top: 6px }`.
+  Итог: `recipes` **0/0/0**, `market` **0/0/0**, `trips` **0/0/0**; typecheck exit 0; тесты **275 файлов / 2196 passed**.
