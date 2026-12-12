@@ -122,3 +122,8 @@ Closed:
 - 18 рецептов, вся шкала сложности, походных 5, кухонь 13; валидатор 18/18 (после починки 1 имени продукта).
 - dry-run: created 17 / skipped 1 / rejected 0.
 - --apply: created 17 / skipped 1 / rejected 0.
+### Партия 7 (13.12.2026)
+- 15 рецептов, вся шкала сложности, походных 4; валидатор 15/15 (починка имён: FIXED 0 UNKNOWN []).
+- dry-run: created 15 / skipped 0 / rejected 0.
+- --apply: created 15 / skipped 0 / rejected 0.
+- Итог библиотеки: 101 + 15 = 116 рецептов (сид-файлы в scripts/dish-library/).
