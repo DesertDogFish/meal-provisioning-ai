@@ -679,3 +679,5 @@
 {"kind":"start","ts":"2026-12-12T11:07:45.032Z","card":"k1656","role":"coder","agent":"coder-a2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-a2.md","brief_lines":5,"brief_bytes":598,"estimate_min":null,"note":""}
 {"kind":"start","ts":"2026-12-12T11:10:22.084Z","card":"k1667","role":"coder","agent":"coder-b2b","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2b.md","brief_lines":5,"brief_bytes":731,"estimate_min":null,"note":""}
 {"kind":"stage","ts":"2026-12-12T11:14:25.723Z","agent":"coder-a2","name":"implement","sec":700,"note":"k1656 пункт закрыт, беру следующий"}
+{"kind":"stage","ts":"2026-12-12T11:17:52.978Z","agent":"coder-b2b","name":"implement","sec":600,"note":"k1667 PDF-кнопка, продолжаю следующее расхождение"}
+{"kind":"stage","ts":"2026-12-12T11:20:47.156Z","agent":"coder-a2","name":"implement","sec":700,"note":"k1656: продолжаю следующий пункт аудита"}

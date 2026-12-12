@@ -125,3 +125,12 @@ listener в `useTripDetail.tsx`; удалён вместе с `reloadAfterConfli
 
 Попутно проверены и «мёртвы» теперь (grep по коду, 0 совпадений):
 - runtime-импорты `utils→components/api` — **0**; `components→db` — **0**; `pages→db` (SettingsPage) — **0**.
+
+### Проверен пункт: lint-долг (k1656, 12.12.2026)
+
+- До правки `npm run lint` → **exit 2**: 192 предупреждения при лимите 489, но ESLint падал на
+  неактуальных suppressions («suppressions left that do not occur anymore») — гейт был красным
+  не из-за долга, а из-за устаревшего `eslint-suppressions.json`.
+- Фикс: `npx eslint . --ext ts,tsx --prune-suppressions` (файл **546 → 541** строк), затем ratchet
+  `--max-warnings 489 → 192` в `package.json`.
+- После: `npm run lint` → **exit 0**, **192** warnings (0 errors), запас 0.
