@@ -243,6 +243,14 @@
       "overlapMinArea": 4,
       "waitApp": "[data-testid=\"recipe-categories\"] .rm-tiles, [data-testid=\"recipe-categories\"] .rm-grid"
     },
+    "m-products": {
+      "mock": "m-products.html",
+      "route": "/products",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4,
+      "waitApp": "[data-testid=\"m-products\"]"
+    },
     "integrations": {
       "mock": "integrations-web.html",
       "route": "/integrations",
@@ -6778,6 +6786,105 @@
         "radius",
         "bg",
         "border"
+      ]
+    },
+    {
+      "screen": "m-products",
+      "role": "topbar",
+      "mock": ".topbar",
+      "app": ".m-products .topbar",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "m-products",
+      "role": "title",
+      "mock": ".topbar h1",
+      "app": ".m-products .topbar h1",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-products",
+      "role": "new",
+      "mock": "#new",
+      "app": ".m-products .topbar .icon-btn.primary",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "m-products",
+      "role": "search",
+      "mock": "#q",
+      "app": ".m-products .searchbar .inp",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-products",
+      "role": "card",
+      "mock": "#list .card",
+      "app": ".m-products .view .card",
+      "props": [
+        "radius",
+        "bg",
+        "border"
+      ]
+    },
+    {
+      "screen": "m-products",
+      "role": "row",
+      "mock": "#list .row",
+      "app": ".m-products .view .card [data-testid=\"product-row\"]",
+      "props": [
+        "pad"
+      ]
+    },
+    {
+      "screen": "m-products",
+      "role": "row-name",
+      "mock": "#list .row .row-name",
+      "app": ".m-products .view .card [data-testid=\"product-row\"] .row-name",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-products",
+      "role": "row-val",
+      "mock": "#list .row .row-val",
+      "app": ".m-products .view .card [data-testid=\"product-row\"] .row-val",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-products",
+      "role": "row-edit",
+      "mock": "#list .row [data-edit]",
+      "app": ".m-products .view .card [data-testid=\"product-row\"] .row-act",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "m-products",
+      "role": "row-delete",
+      "mock": "#list .row [data-del]",
+      "app": ".m-products .view .card [data-testid=\"product-row\"] .row-act--danger",
+      "props": [
+        "box"
       ]
     }
   ],

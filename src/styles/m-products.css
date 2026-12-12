@@ -187,9 +187,8 @@
 }
 
 .m-products .row-meta {
+  /* k1665: макет mobile-app.css:41-42 без weight/line-height; с ними строка была 128 вместо 88. */
   font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
   color: var(--text-2);
   margin-top: 2px;
 }
