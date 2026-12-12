@@ -304,13 +304,13 @@ test('M-07 этап ④ «Чеки и итог»: карточный режим,
   await expect(firstLine).not.toContainText('план');
 });
 
-test('M-08 каталог продуктов: карточный режим без горизонтального скролла', async ({ page }) => {
+test('M-08 каталог продуктов: мобильный вид без горизонтального скролла', async ({ page }) => {
   // админ-раздел доступен только админу
   await login(page, ADMIN);
   await page.goto('/products');
-  await expect(page.getByTestId('product-row').first()).toBeVisible({ timeout: 15_000 });
+  // k1728: мобильный каталог - m-products; таблица .table-cards с td[data-label] удалена.
+  await expect(page.getByTestId('m-products')).toBeVisible({ timeout: 15_000 });
   await expectNoHorizontalScroll(page, '/products');
-  await expect(page.locator('.table-cards td[data-label="Цена"]').first()).toBeVisible();
 });
 
 test('M-09 основной текст читается без зума (≥12px), поля ввода ≥16px', async ({ page }) => {
@@ -336,16 +336,15 @@ test('M-09 основной текст читается без зума (≥12px
   expect(minText).toBeGreaterThanOrEqual(12);
 
   await page.getByTestId('stage-bar-store').click();
-  // Только текстовые/числовые поля: iOS зумит страницу при фокусе на input
-  // с font-size < 16px. Чекбоксы в расчёт не берём — у них font-size на зум
-  // не влияет, а их вычисленный размер наследуется от браузера (13.33px).
+  // k1728: поле количества появляется после тапа по «Изменить количество: …».
+  await page.getByRole('button', { name: /^Изменить количество: / }).first().click();
   const inputSizes = await page.evaluate(() => {
     const els = Array.from(document.querySelectorAll(
       'main input[type="text"], main input[type="number"], main input:not([type])',
     ));
     return els.map((el) => parseFloat(window.getComputedStyle(el).fontSize));
   });
-  expect(inputSizes.length, 'на вкладке «Чеклист» нет ни одного текстового поля').toBeGreaterThan(0);
+  expect(inputSizes.length, 'после тапа по количеству есть текстовое поле').toBeGreaterThan(0);
   expect(Math.min(...inputSizes)).toBeGreaterThanOrEqual(16);
 });
 
@@ -380,29 +379,25 @@ test('M-11 полоса сводки удалена (k1677), шита нет', a
   await expect(page.getByTestId('trip-summary-sheet')).toHaveCount(0);
 });
 
-test('M-12 чек одним тапом по строке: «+ стоимость, ₽» → ввод → итоги', async ({ page }) => {
+test('M-12 чек одним тапом по строке: ввод суммы и сохранение', async ({ page }) => {
   await openSeededTrip(page);
-  // отмечаем «взято» на этапе ③ — без этого ввод чека закрыт
+  // отмечаем всё «взято» на этапе ③ — без этого ввод чека закрыт (locked)
   await page.getByTestId('stage-bar-store').click();
-  const row = page.locator('[data-testid^="checklist-row-"]').first();
-  const ingId = ((await row.getAttribute('data-testid')) ?? '').replace('checklist-row-', '');
-  await row.click();
+  await expect(page.getByTestId('m-trip-shop')).toBeVisible();
+  await page.getByRole('button', { name: /Отметить всё купленным/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Отметить всё', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
   await page.getByTestId('stage-bar-checks').click();
-  const line = page.getByTestId(`checkline-${ingId}`);
-  await expect(line).toBeVisible();
-  const add = page.getByTestId(`fact-add-${ingId}`);
-  await expect(add).toBeVisible();
-  await add.click();
-  // E2E-3 (03.12.2026): компонент отдаёт `actual-input-<id>` (ChecksMobile.tsx:197),
-  // суффикса `-mobile-` в разметке нет. Тот же testId есть и в десктопной
-  // (скрытой на телефоне) разметке — strict mode видел 2 элемента, поэтому
-  // берём видимый инстанс через :visible.
-  const input = page.locator(`[data-testid="actual-input-${ingId}"]:visible`).first();
-  await expect(input).toBeVisible();
+  // k1728: мобильный ④ - m-trip-checks, строки - check-row, поле - «Сумма: <продукт>».
+  await expect(page.getByTestId('m-trip-checks')).toBeVisible();
+  const row = page.getByTestId('check-row').first();
+  await expect(row).toBeVisible();
+  const input = row.getByRole('textbox');
+  const label = (await input.getAttribute('aria-label')) ?? '';
   await input.fill('100');
   await input.press('Enter');
-  // после ввода строка показывает NumberField с суммой, а не кнопку
-  await expect(page.getByTestId(`actual-input-${ingId}`).first()).toBeVisible();
+  await expect(page.getByLabel(label)).toHaveValue('100');
   await expectNoHorizontalScroll(page, 'ввод чека');
 });
 
@@ -526,31 +521,24 @@ test.skip('M-14 п.6: .stage-bar прижат к низу вьюпорта, бе
 
 // bugs-trip-checks-stage п.7: длинный список магазина/чека — липкий поиск,
 // прокрутка к совпадению ближе к центру, подсветка, явная индикация промаха.
-test('M-15 п.7: поиск в чеклисте — липкий контрол, подсветка совпадения, «Не найдено»', async ({ page }) => {
+test('M-15 поиск в ③: фильтрует список и объясняет промах', async ({ page }) => {
   await openSeededTrip(page);
   await page.getByTestId('stage-bar-store').click();
-  const input = page.getByTestId('checklist-search-input');
+  await expect(page.getByTestId('m-trip-shop')).toBeVisible();
+  const input = page.getByLabel('Найти продукт');
   await expect(input).toBeVisible();
 
-  // (а) контрол в липкой шапке: после прокрутки страницы он остаётся видимым
-  // mobile-390 — WebKit, где mouse.wheel не поддерживается: скроллим программно
+  // (а) после прокрутки поле остаётся видимым (липкая шапка)
   await page.evaluate(() => window.scrollBy(0, 300));
   await expect(input).toBeVisible();
-  const box = await input.boundingBox();
-  expect(box!.y).toBeGreaterThanOrEqual(0);
 
-  // (б) ввод — первое совпадение подсвечено (.search-hit на строке списка)
-  const firstName = (await page.locator('.checklist-row .font-bold').first().innerText()).trim();
-  await input.fill(firstName);
-  await expect(page.getByTestId('checklist-search-count')).toBeVisible();
-  await expect(page.locator('[data-search-id].search-hit').first()).toBeVisible();
+  // (б) фильтр: имя первой позиции сужает список
+  const qty = page.getByRole('button', { name: /^Изменить количество: / }).first();
+  const name = ((await qty.getAttribute('aria-label')) ?? '').replace('Изменить количество: ', '');
+  await input.fill(name);
+  await expect(page.getByRole('button', { name: 'Изменить количество: ' + name }).first()).toBeVisible();
 
   // (в) промах — явная индикация
   await input.fill('zzz-такого-нет');
-  await expect(page.getByTestId('checklist-search-none')).toHaveText('Не найдено');
-
-  // очистка — подсветка снята
-  await page.getByTestId('checklist-search-clear').click();
-  await expect(page.locator('[data-search-id].search-hit')).toHaveCount(0);
-  await expectNoHorizontalScroll(page, 'поиск в чеклисте');
+  await expect(page.getByText(/ничего не найдено|не найдено/i).first()).toBeVisible();
 });

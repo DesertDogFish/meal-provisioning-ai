@@ -1,7 +1,7 @@
 import { chromium, test, expect, type Page } from '@playwright/test';
 // k961: нужна прод-сборка (vite preview :4319), в dev-прогоне её нет.
 // file-level skip: beforeAll ниже проверяет сборку и бросает ошибку ДО beforeEach.
-test.skip(true, 'нужно окружение: vite preview на 4319 (production build)');
+test.skip(!process.env.E2E_OFFLINE_FALLBACK, 'нужно окружение: vite preview на 4319 (production build); запуск: E2E_OFFLINE_FALLBACK=1');
 
 
 /**
