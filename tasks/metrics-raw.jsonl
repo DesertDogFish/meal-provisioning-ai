@@ -627,3 +627,4 @@
 {"kind":"finish","ts":"2026-12-12T07:42:35.172Z","card":"k1665","role":"coder","agent":"coder-b2","start_lag_min":null,"work_min":null,"total_min":2.1,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","estimate_min":30,"complexity":3,"delta_min":-27.9,"outcome":"k1665 подзадача 5: аудит состояний 12 экранов, отсутствий не доказано"}
 {"kind":"start","ts":"2026-12-12T08:00:11.010Z","card":"k1997","role":"coder","agent":"coder-b2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-b2.md","brief_lines":55,"brief_bytes":9007,"estimate_min":null,"note":""}
 {"kind":"stage","ts":"2026-12-12T08:04:41.078Z","agent":"coder-b2","name":"implement","sec":800,"note":"k1997 пилот готов, расширяю на error/offline"}
+{"kind":"stage","ts":"2026-12-12T08:07:59.279Z","agent":"coder-b2","name":"implement","sec":500,"note":"k1997 срез 2, иду на offline в SyncContent"}

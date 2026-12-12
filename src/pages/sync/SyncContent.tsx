@@ -1,3 +1,4 @@
+import { resolveScreenState } from '../../components/ScreenState';
 import SyncHelpSection from '../mobile/sync/SyncHelpSection';
 import SyncHero from '../mobile/sync/SyncHero';
 import SyncJournalSection from '../mobile/sync/SyncJournalSection';
@@ -23,15 +24,20 @@ export default function SyncContent({ vm, view }: { vm: Vm; view: 'desktop' | 'm
     hero, groups, journal, journalOpen, expanded, syncSettings, loading, error, reloadPage,
   } = vm;
   const queueIsEmpty = groups.stuck.length === 0 && groups.pending.length === 0;
+  // k1997: состояния экрана через единый контракт (ScreenState). Каждое — по одному
+  // входу, чтобы поведение осталось ровно прежним; приоритет описан в контракте.
+  const loadingState = resolveScreenState({ loading });
+  const errorState = resolveScreenState({ error });
+  const emptyState = resolveScreenState({ empty: queueIsEmpty });
 
   return (
     <div className="sync-page" data-view={view} data-testid="sync-page">
       <SyncHero hero={hero} onAct={() => { void vm.runSync(); }} />
 
-      {loading && (
+      {loadingState === 'loading' && (
         <div className="sync-loading" data-testid="sync-loading" role="status">Загружаем очередь…</div>
       )}
-      {error && (
+      {errorState === 'error' && (
         <div className="sync-load-error" data-testid="sync-error" role="alert">
           <p className="sync-err">{error}</p>
           <button type="button" className="sync-tbtn" onClick={() => { void reloadPage(); }} data-testid="sync-error-retry">
@@ -40,7 +46,7 @@ export default function SyncContent({ vm, view }: { vm: Vm; view: 'desktop' | 'm
         </div>
       )}
 
-      <div id="syncLists" data-testid={queueIsEmpty ? 'sync-empty' : undefined}>
+      <div id="syncLists" data-testid={emptyState === 'empty' ? 'sync-empty' : undefined}>
         <SyncQueueSection
           title="Не отправлено"
           rows={groups.stuck}
