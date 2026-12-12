@@ -196,3 +196,58 @@
     }
   };
 })();
+
+/* k1699 п.2: переключатель состояний макетов (?state=loading|empty|error|offline).
+   Разметку состояний не дублируем в каждом макете: панель показывает 4 состояния
+   поверх экрана, а сам макет в ready не меняется (паритет с приложением цел). */
+(function () {
+  var STATES = [['ready', 'Готово'], ['loading', 'Загрузка'], ['empty', 'Пусто'], ['error', 'Ошибка'], ['offline', 'Офлайн']];
+  var params = new URLSearchParams(location.search);
+  var state = params.get('state') || 'ready';
+  if (!STATES.some(function (s) { return s[0] === state; })) state = 'ready';
+  document.documentElement.setAttribute('data-state', state);
+  var style = document.createElement('style');
+  style.textContent = [
+    '.state-switch{position:fixed;right:8px;bottom:8px;z-index:99999;display:flex;gap:4px;padding:4px;border-radius:10px;background:rgba(8,16,22,.82);border:1px solid rgba(255,255,255,.14);font:11px/1 system-ui,sans-serif}',
+    '.state-switch button{border:0;border-radius:7px;padding:5px 7px;background:transparent;color:#a9bec9;cursor:pointer}',
+    '.state-switch button[aria-pressed="true"]{background:#edf4f7;color:#10202b;font-weight:700}',
+    '.state-demo{position:fixed;inset:0;z-index:99998;display:none;place-items:center;padding:20px;background:rgba(8,16,22,.55);font:14px/1.4 system-ui,sans-serif;color:#edf4f7}',
+    'html[data-state="loading"] .state-demo,html[data-state="empty"] .state-demo,html[data-state="error"] .state-demo,html[data-state="offline"] .state-demo{display:grid}',
+    '.state-demo__card{max-width:320px;width:100%;padding:18px;border-radius:16px;background:#10202b;border:1px solid rgba(148,199,214,.28)}',
+    '.state-demo__card b{display:block;margin-bottom:6px;font-size:15px}',
+    '.state-demo__card p{margin:0 0 12px;color:#a9bec9}',
+    '.state-demo__card .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:12px;border:0;background:#edf4f7;color:#10202b;font-weight:700;cursor:pointer}',
+    '.state-demo__skel{height:12px;border-radius:6px;background:rgba(255,255,255,.16);margin:8px 0}',
+    '.state-demo__skel:nth-child(3){width:80%}.state-demo__skel:nth-child(4){width:60%}',
+    '.state-demo__off{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:rgba(255,181,71,.14);color:#ffd79a;margin-bottom:10px}',
+  ].join('');
+  document.head.appendChild(style);
+  var cards = {
+    loading: '<div class="state-demo__card"><b>Загрузка</b><div class="state-demo__skel"></div><div class="state-demo__skel"></div><div class="state-demo__skel"></div></div>',
+    empty: '<div class="state-demo__card"><b>Пока пусто</b><p>Добавьте первую запись</p><button class="btn" type="button">Добавить</button></div>',
+    error: '<div class="state-demo__card"><b>Не удалось загрузить</b><p>Проверьте связь и повторите</p><button class="btn" type="button">Повторить</button></div>',
+    offline: '<div class="state-demo__card"><div class="state-demo__off">● Нет связи · изменения сохранены локально</div><p>Экран продолжает работать</p><button class="btn" type="button">Продолжить</button></div>',
+  };
+  var demo = document.createElement('div');
+  demo.className = 'state-demo';
+  demo.setAttribute('data-testid', 'state-demo');
+  demo.innerHTML = cards[state] || '';
+  document.body.appendChild(demo);
+  var bar = document.createElement('div');
+  bar.className = 'state-switch';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Состояние макета');
+  STATES.forEach(function (pair) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = pair[1];
+    btn.setAttribute('aria-pressed', String(pair[0] === state));
+    btn.addEventListener('click', function () {
+      var url = new URL(location.href);
+      if (pair[0] === 'ready') url.searchParams.delete('state'); else url.searchParams.set('state', pair[0]);
+      location.href = url.toString();
+    });
+    bar.appendChild(btn);
+  });
+  document.body.appendChild(bar);
+})();
