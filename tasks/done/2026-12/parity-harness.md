@@ -1,6 +1,7 @@
 # Задача: машинная сверка структуры с макетами (parity harness)
 
-Status: IN_PROGRESS
+Status: DONE
+Closed: 2026-12-12
 Created: 2026-12-08
 Closed:
 
