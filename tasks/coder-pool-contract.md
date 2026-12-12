@@ -38,7 +38,7 @@ Closed:
 - [x] 5. Ревьюер: ветка/worktree ревьюемого в замере.
 - [x] 6. Декомпозиция при общем стенде: режимы «кодит+тестит» / «исследует+план» в брифе.
 - [x] 7. Замок стенда для E2E/гейтов.
-- [ ] 8. Обновить skills/orchestrator.md и AGENTS-правило.
+- [x] 8. Обновить skills/orchestrator.md и AGENTS-правило.
 
 ## Заметки
 - Карточка: k2089
@@ -57,5 +57,7 @@ Closed:
   в замере - `agent-timer start/finish` (2/2 теста). Режимы среза расширены: research/plan/code/
   tests/checks/parity/review/docs/backfill/fix + пресеты full/audit/port/review; неизвестный токен -
   предупреждение и учёт как code (brief-наборы 21/21).
+- 12.12.2026, срез 4: docs - `skills/orchestrator.md` (пул, worktree, блокировки, смена состава, guard не ослабляется)
+  и раздел `AGENTS.md` «Пул кодеров и стенд».
 
 ## Результаты (заполнить при закрытии)
