@@ -38,21 +38,20 @@
   </div>
 </div>
 <script>
-var P=4, BASE=[["Свёкла",350],["Капуста",200],["Картофель",300],["Тушёнка",400]];
+var P=4, FONT="m", BASE=[["Свёкла",350],["Капуста",200],["Картофель",300],["Тушёнка",400]];
 var STEPS=["Подготовить продукты и налить воду.","Обжарить лук и морковь.","Заложить овощи, варить 15 минут.","Добавить тушёнку и специи, варить ещё 10 минут.","Дать настояться под крышкой 5 минут."];
 function $(id){return document.getElementById(id);}
 function render(){
  var k=P/4;
  $("port").textContent=P; $("port2").textContent=P; $("port3").textContent=P;
  $("ings").innerHTML=BASE.map(function(x){return "<div class='kv'><span>"+x[0]+"</span><b>"+Math.round(x[1]*k)+" г</b></div>";}).join("");
- $("steps").innerHTML=STEPS.map(function(s,i){return "<div class='rowitem' style='grid-template-columns:30px 1fr;padding:12px 16px'><span class='badge'>"+(i+1)+"</span><span style='font-size:15px;line-height:1.5'>"+s+"</span></div>";}).join("");
+ $("steps").innerHTML=STEPS.map(function(s,i){return "<div class='rowitem' style='grid-template-columns:30px 1fr;padding:12px 16px'><span class='badge'>"+(i+1)+"</span><span style='font-size:"+(FONT==="l"?"17px":FONT==="s"?"13px":"15px")+";line-height:1.5'>"+s+"</span></div>";}).join("");
 }
 $("portions").addEventListener("click",function(ev){var b=ev.target.closest("[data-p]");if(!b)return;P=Math.max(1,Math.min(20,P+Number(b.getAttribute("data-p"))));render();});
 $("font").addEventListener("click",function(ev){
  var b=ev.target.closest("[data-f]");if(!b)return;
  Array.prototype.forEach.call(this.children,function(x){x.setAttribute("aria-selected",String(x===b));});
- var size=b.getAttribute("data-f")==="l"?"17px":b.getAttribute("data-f")==="s"?"13px":"15px";
- $("steps").style.fontSize=size;
+ FONT=b.getAttribute("data-f"); render();
 });
 render();
 </script>
