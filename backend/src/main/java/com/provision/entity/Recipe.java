@@ -91,6 +91,16 @@ public class Recipe {
     @Column(name = "snapshot_of")
     private Long snapshotOf;
 
+    /** k2112: сложность 1..10 (в UI не выводится). */
+    @Column(nullable = false)
+    @Builder.Default
+    private Integer complexity = 1;
+
+    /** k2112: походное блюдо - в списках подписывается «Имя (поход)». */
+    @Column(name = "is_trip", nullable = false)
+    @Builder.Default
+    private Boolean isTrip = false;
+
     @OneToMany(mappedBy = "recipe", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<RecipeIngredient> ingredients = new ArrayList<>();

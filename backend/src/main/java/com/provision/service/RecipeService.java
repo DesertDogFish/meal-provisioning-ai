@@ -381,7 +381,10 @@ public class RecipeService {
                 // ассета ниже — для ВСЕХ ролей (байты публичны по /api/v1/media/{id}).
                 isAdmin ? recipe.getImageUrl() : null,
                 recipe.getImageAsset() == null ? null : recipe.getImageAsset().getId(),
-                recipe.getImageAsset() != null
+                recipe.getImageAsset() != null,
+                // k2112: сложность и признак походного блюда
+                recipe.getComplexity(),
+                recipe.getIsTrip()
         );
     }
 }

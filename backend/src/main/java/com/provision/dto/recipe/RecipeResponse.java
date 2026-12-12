@@ -43,7 +43,11 @@ public record RecipeResponse(
      */
     Long imageAssetId,
     /** k1735: картинка загружена и доступна по /api/v1/media/{imageAssetId} — для всех ролей. */
-    Boolean imageReady
+    Boolean imageReady,
+    /** k2112: сложность 1..10 (в UI не выводится). */
+    Integer complexity,
+    /** k2112: походное блюдо - в списках подписано «Имя (поход)». */
+    Boolean isTrip
 ) {
     public record RecipeIngredientResponse(
         Long ingredientId,

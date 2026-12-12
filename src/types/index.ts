@@ -159,6 +159,10 @@ export interface Recipe {
   instructions?: string | null;
   /** V41: короткое описание/заметка к блюду; показывается в карточке. */
   description?: string | null;
+  /** k2112: походное блюдо - в списках подписывается «Имя (поход)». */
+  isTrip?: boolean;
+  /** k2112: сложность 1..10 (в UI не выводится). */
+  complexity?: number;
   ingredients: RecipeIngredient[];
   /** k694: ссылка на оригинал и картинка из источника. */
   sourceUrl?: string | null;

@@ -154,4 +154,9 @@ describe('DishGrid — четыре состояния', () => {
     rerender(<MemoryRouter><DishGrid dishes={[{ id: 'x', name: 'Чай', ingredients: [] }]} /></MemoryRouter>);
     expect(screen.getByTestId('dish-grid').getAttribute('data-state')).toBe('ready');
   });
+  it('k2112: походное блюдо подписано «Имя (поход)» в сетке', () => {
+    render(<MemoryRouter><DishGrid dishes={[{ id: 't1', name: 'Овсяная каша', isTrip: true, ingredients: [] } as never]} /></MemoryRouter>);
+    expect(screen.getByTestId('dish-card-name-t1').textContent).toBe('Овсяная каша (поход)');
+  });
+
 });

@@ -15,7 +15,7 @@ import { RecipeCategoryArt, type RecipeArtKind } from './RecipeCategoryArt';
  */
 export type DishCardModel = Pick<
   Recipe,
-  'id' | 'name' | 'cookMinutes' | 'category' | 'categoryName' | 'imageUrl' | 'ingredients'
+  'id' | 'name' | 'cookMinutes' | 'category' | 'categoryName' | 'imageUrl' | 'ingredients' | 'isTrip'
 > & { imageAssetId?: number | null };
 
 /**
@@ -84,7 +84,7 @@ export default function DishCard({
         data-selected={selected ? 'true' : 'false'}
       >
         <Link to={to} className="rm-dish-row-main" aria-label={`Подробнее о блюде «${dish.name}»`}>
-          <span className="rm-dish-row-name" data-testid={`dish-card-name-${dish.id}`}>{dish.name}</span>
+          <span className="rm-dish-row-name" data-testid={`dish-card-name-${dish.id}`}>{dish.name}{dish.isTrip ? ' (поход)' : ''}</span>
           <small className="rm-dish-row-meta">{meta}</small>
         </Link>
         {time && <span className="rm-dish-row-badge">{time}</span>}
@@ -136,7 +136,7 @@ export default function DishCard({
         )}
       </Link>
       <div className="rm-dish-body">
-        <Link to={to} className="rm-dish-name" data-testid={`dish-card-name-${dish.id}`}>{dish.name}</Link>
+        <Link to={to} className="rm-dish-name" data-testid={`dish-card-name-${dish.id}`}>{dish.name}{dish.isTrip ? ' (поход)' : ''}</Link>
         <span className="rm-dish-meta">{meta}</span>
         <span className="rm-dish-acts">
           <Link to={to} className="rm-dish-act">Подробнее</Link>
