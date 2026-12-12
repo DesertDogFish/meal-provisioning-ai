@@ -5,11 +5,15 @@
 //  - пустой лог при ЖИВОМ бэкенде — не дефект.
 // Проверяем только то, что не требует запущенного Postgres: когда порт не слушается,
 // doctor не доходит до сетевой проверки пароля.
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const execFileAsync = promisify(execFile);
 
 const ROOT = process.cwd();
 let dir = null;
@@ -27,7 +31,7 @@ function makeProject({ env = null, yml = null, log = null } = {}) {
 }
 
 function doctor(extra = []) {
-  let out = '';
+  let out;
   let code = 0;
   try {
     // BACKEND_PORT на заведомо свободный порт: иначе doctor увидит ЖИВОЙ стенд проекта
@@ -95,4 +99,74 @@ describe('backend.mjs doctor', () => {
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/НАЙДЕНО причин|явных причин не найдено/);
   });
+});
+
+/**
+ * k1807: status не должен выдавать зависший процесс за живой стенд.
+ * Двойник API поднимается в этом же процессе, поэтому дочерний скрипт запускаем
+ * асинхронно (execFile), а не execFileSync: иначе сервер не может ответить, пока
+ * событийный цикл заблокирован.
+ */
+describe('backend.mjs status: живость API по ответу, а не по факту HTTP', () => {
+  /** response: код статуса или 'hang' — соединение принимается, ответа нет. */
+  function fakeApi(response) {
+    return new Promise((resolve) => {
+      const server = http.createServer((req, res) => {
+        if (response === 'hang') return;
+        res.writeHead(response, { 'Content-Type': 'application/json' }).end('{}');
+      });
+      server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
+    });
+  }
+
+  async function statusOf(port) {
+    try {
+      const { stdout } = await execFileAsync('node', ['scripts/backend.mjs', 'status'], {
+        cwd: dir,
+        encoding: 'utf8',
+        timeout: 30000,
+        env: { ...process.env, BACKEND_PORT: String(port) },
+      });
+      return stdout;
+    } catch (e) {
+      return `${e.stdout || ''}${e.stderr || ''}`;
+    }
+  }
+
+  async function withFakeApi(response, check) {
+    makeProject();
+    const { server, port } = await fakeApi(response);
+    try {
+      await check(port);
+    } finally {
+      server.closeAllConnections?.();
+      server.close();
+    }
+  }
+
+  it('503 от API — не жив: отдельное состояние «порт слушает, API не отвечает»', async () => {
+    await withFakeApi(503, async (port) => {
+      const out = await statusOf(port);
+      expect(out).toMatch(/API: не отвечает/);
+      expect(out).toContain('503');
+      expect(out).toMatch(/НЕ готов/);
+    });
+  });
+
+  it('таймаут API (порт слушает, ответа нет) — не жив', async () => {
+    await withFakeApi('hang', async (port) => {
+      const out = await statusOf(port);
+      expect(out).toMatch(/API: не отвечает/);
+      expect(out).toMatch(/таймаут/);
+    });
+  });
+
+  for (const code of [200, 401, 403, 404]) {
+    it(`HTTP ${code} от API — жив`, async () => {
+      await withFakeApi(code, async (port) => {
+        const out = await statusOf(port);
+        expect(out).toMatch(/API: отвечает/);
+      });
+    });
+  }
 });

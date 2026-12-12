@@ -7,6 +7,7 @@
  *
  * Использование:
  *   node scripts/backend.mjs status   # слушает ли :8080, отвечает ли API
+ *                                     # жив = 2xx/401/403/404; 503/таймаут = стенд НЕ готов (k1807)
  *   node scripts/backend.mjs up       # запустить отдельным процессом (переживает сессию), лог tmp/backend.log
  *   node scripts/backend.mjs down     # остановить процесс на :8080
  *   node scripts/backend.mjs wait     # ждать готовности до 120 с
@@ -34,13 +35,24 @@ const cmd = process.argv[2] || 'status';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function apiAlive() {
+/**
+ * Проба API: жив ли стенд. k1807: «жив» = приложение отвечает по HTTP осмысленно
+ * (2xx; 401/403 — защищённый эндпоинт; 404 — маршрута/ресурса нет), а НЕ «на порт
+ * что-то ответило»: зависший бэкенд отдаёт 503 или не отвечает вовсе, и это должно
+ * быть видно как «стенд не готов», а не «API отвечает».
+ */
+async function apiProbe() {
   try {
     const r = await fetch(API + '/auth/me', { signal: AbortSignal.timeout(2500) });
-    return r.status === 401 || r.ok;
-  } catch {
-    return false;
+    const alive = r.ok || r.status === 401 || r.status === 403 || r.status === 404;
+    return { alive, http: r.status };
+  } catch (e) {
+    return { alive: false, http: null, timeout: e?.name === 'TimeoutError' };
   }
+}
+
+async function apiAlive() {
+  return (await apiProbe()).alive;
 }
 
 function portPid() {
@@ -55,18 +67,31 @@ function portPid() {
 
 async function status(quiet = false) {
   const pid = portPid();
-  const alive = await apiAlive();
+  const probe = await apiProbe();
+  const alive = probe.alive;
   if (!quiet) {
-    console.log(`порт ${PORT}: ${pid ? `pid ${pid}` : 'не слушает'} | API: ${alive ? 'отвечает' : 'не отвечает'}`);
+    // k1807: «порт слушает» и «API жив» — разные факты. Зависший процесс печатается
+    // отдельным состоянием с причиной (503/таймаут), чтобы не было ложного «живой».
+    const port = pid ? `pid ${pid}${alive ? '' : ' слушает'}` : 'не слушает';
+    const reason = probe.http ? `HTTP ${probe.http}` : probe.timeout ? 'таймаут' : 'нет ответа';
+    const api = alive ? 'отвечает' : `не отвечает (${reason})`;
+    console.log(`порт ${PORT}: ${port} | API: ${api}${pid && !alive ? ' | стенд НЕ готов' : ''}`);
   }
-  return { pid, alive };
+  return { pid, alive, http: probe.http };
 }
 
 async function up() {
-  const { alive } = await status(true);
+  const { pid, alive } = await status(true);
   if (alive) {
     console.log('бэкенд уже работает');
     return;
+  }
+  if (pid) {
+    // k1807: занятый порт с мёртвым API (503/таймаут) — не «готов», и второй maven
+    // на этот порт не встанет. Останавливаем зависший процесс штатным down().
+    console.log(`порт ${PORT} занят pid ${pid}, но API не отвечает — останавливаю перед запуском`);
+    down();
+    await sleep(1500);
   }
   fs.mkdirSync(path.dirname(LOG), { recursive: true });
   // .env читаем в Node и передаём в окружение: парсинг внутри cmd-строки ломался
@@ -223,9 +248,6 @@ async function ensure() {
     console.log(`стенд уже работает (pid ${pid}) — можно проверять`);
     return 0;
   }
-  if (pid && !(await apiAlive())) {
-    console.log(`порт ${PORT} занят pid ${pid}, но API не отвечает — пробую поднять заново`);
-  }
   await up();
   if (await apiAlive()) {
     console.log('стенд поднят и отвечает — можно проверять');
@@ -380,7 +402,6 @@ async function doctor() {
     hint('контейнеров docker нет — PostgreSQL не запущен', 'docker compose up -d db');
   } else if (target) {
     const portListening = await portOpen(target.port);
-    const containerForPort = ps.find((c) => c.ports.includes(`:${target.port}->`));
     const pgLike = ps.filter((c) => /postgres|pg/i.test(`${c.name} ${c.ports}5432`));
     if (!portListening) {
       const offered = pgLike.map((c) => `${c.name}: ${c.ports || 'нет портов'}`).join('; ') || ps.map((c) => `${c.name}: ${c.ports}`).join('; ');
