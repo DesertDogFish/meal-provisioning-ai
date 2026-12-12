@@ -468,3 +468,91 @@
   .rm-cats-link { width: 32px; height: 32px; border-radius: 10px; }
 }
 
+
+/* ============================================================
+   k1736 S1 (P0): мобильная шапка «Блюд» — заголовок и подзаголовок видны целиком.
+
+   Замер ДО правки (390×844, /recipes): h1 w=21 при scrollWidth=74 (обрезан
+   ellipsis), .page-hero__sub display:none, «Новое блюдо» 127×44.
+   Причина обрезки — не ширина заголовка, а строка шапки: слот действий
+   (категории 44 + переключатель вида 102 + текстовая кнопка 127 = 273 из 366)
+   оставлял заголовку 21 px. Макет m-recipes.html:19 держит в шапке только
+   h1 + иконку «Категории» + ИКОНКУ «＋» 36×36 (mobile-app.css:86-88).
+
+   Скоуп — только мобильная шапка (.page-hero в @media max-width:767px):
+   десктопный .page-head и остальные режимы/контролы не затрагиваются,
+   переключатель вида остаётся на экране и работает.
+   ============================================================ */
+@media (max-width: 767px) {
+  /* «Новое блюдо» — иконка 36×36 как .icon-btn.primary макета (mobile-app.css:86).
+     Зона нажатия 44×44 добирается ::after с inset -4 (mobile-app.css:87).
+     min-width/min-height НЕ ставим: они увели бы саму коробку до 44 и снова
+     отжали бы заголовок. */
+  .page-hero .rm-new-btn {
+    position: relative;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    display: inline-grid;
+    place-items: center;
+    border: 0;
+    border-radius: 11px;
+    background: var(--accent-quiet);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+    cursor: pointer;
+  }
+  .page-hero .rm-new-btn::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 14px;
+  }
+  .page-hero .rm-new-btn:hover {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    filter: none;
+  }
+  .page-hero .rm-new-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* Строка шапки: заголовку — первая строка целиком, действия — второй строкой.
+     Так заголовок получает 366 px вместо 122, а обрезать его больше не нужно.
+     Порядок: слева «меню + Блюда», справа три действия в один ряд. */
+  .page-hero__in > .flex.items-center.justify-between {
+    flex-wrap: wrap;
+  }
+  .page-hero__in > .flex.items-center.justify-between > .flex.items-center.gap-2 {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    row-gap: var(--sp-2, 8px);
+  }
+  .page-hero__in > .flex.items-center.justify-between > .flex.items-center.gap-1 {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* «Категории»: на телефоне рабочая цель макета — 32×32 (см. @media hover:none
+     выше), фиксируем тот же размер в шапке, чтобы слот не занимал 44. */
+  .page-hero .rm-cats-link {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  /* Подзаголовок «7 категорий · 65 блюд»: на /recipes он НЕ дублирует название
+     экрана (в отличие от k326, где подпись повторяла пункт меню «Блюда») —
+     это счётчик содержимого под заголовком. Показываем. Глобальное
+     display:none из mobile-shell.css:116 оставлено для остальных экранов. */
+  .page-hero .page-hero__sub {
+    display: block;
+    margin-top: 2px;
+    min-height: 18px;
+    line-height: 1.4;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+}
+

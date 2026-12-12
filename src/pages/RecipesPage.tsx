@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Plus } from 'lucide-react';
 
 import RecipeToMenuSheet from '../components/recipes/RecipeToMenuSheet';
 import RecipeDetailsModal from '../components/recipes/RecipeDetailsModal';
@@ -149,7 +150,21 @@ export default function RecipesPage() {
             <>
               <RecipesCategoriesLink />
               {mobileViewSwitch}
-              <Button variant="primary" onClick={vm.openCreate}>Новое блюдо</Button>
+              {/* k1736 S1: в макете (m-recipes.html:19) «Новое блюдо» — ИКОНКА
+                  .icon-btn.primary 36×36 с плюсом, а не текстовая кнопка: текстовая
+                  съедала 127px слота действий и оставляла заголовку 21px из 390
+                  (h1 обрезался ellipsis). Зона нажатия добирается ::after
+                  (inset -4 → 44×44), как в mobile-app.css:87 у макета. */}
+              <button
+                type="button"
+                className="rm-new-btn"
+                onClick={vm.openCreate}
+                aria-label="Новое блюдо"
+                title="Новое блюдо"
+                data-testid="recipes-new"
+              >
+                <Plus size={18} aria-hidden />
+              </button>
             </>
           )}
           testId="recipes-page-head"
