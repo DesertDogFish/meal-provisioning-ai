@@ -18,6 +18,11 @@ export interface ResolutionListPanelProps {
   /** Какие пометки уже стоят (по nameNorm) — для подписи «Вернуть». */
   isTaste?: (norm: string) => boolean;
   isDeferred?: (norm: string) => boolean;
+  /**
+   * k1614: открыть «Связать название» — поиск по всему справочнику.
+   * Без колбэка (изолированный рендер) кнопка не рисуется: вести ей некуда.
+   */
+  onOpenLink?: (item: ResolutionItem) => void;
 }
 
 /**
@@ -27,7 +32,7 @@ export interface ResolutionListPanelProps {
  */
 export default function ResolutionListPanel({
   items, onPick, onCreate, onConfirm, onReject, onUndoReject,
-  onToggleTaste, onToggleDefer, isTaste, isDeferred,
+  onToggleTaste, onToggleDefer, isTaste, isDeferred, onOpenLink,
 }: ResolutionListPanelProps) {
   return (
     <div className="panel" data-testid="resolution-list">
@@ -87,7 +92,16 @@ export default function ResolutionListPanel({
                     Связать с «{c.name}»
                   </button>
                 ) : null)}
-                {candidates.length === 0 ? (
+                {/* k1614: было disabled-«Связать», которое нечем нажать. Теперь —
+                    вход в поиск по справочнику: кандидаты покрывают лишь 3 похожих,
+                    а связать надо любой из 443 продуктов. */}
+                {onOpenLink ? (
+                  <button type="button" className="btn btn-primary btn-sm"
+                    onClick={() => onOpenLink(item)}
+                    data-testid={`resolution-link-open-${item.nameNorm}`}>
+                    Связать…
+                  </button>
+                ) : candidates.length === 0 ? (
                   <button type="button" className="btn btn-primary btn-sm" disabled>Связать</button>
                 ) : null}
               </span>

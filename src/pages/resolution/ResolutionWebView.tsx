@@ -1,3 +1,6 @@
+import { useState } from 'react';
+
+import type { ResolutionItem } from '../../types/resolution';
 import { useIsMobile } from '../../components/FilterSheet';
 import PageHero from '../../components/PageHero';
 import ProductFormModal from '../../components/ProductFormModal';
@@ -6,6 +9,7 @@ import { Button } from '../../components/Button';
 import ResolutionTabs from './ResolutionTabs';
 import ResolutionListPanel from './ResolutionListPanel';
 import ResolutionEmpty from './ResolutionEmpty';
+import ResolutionLinkDialog from './ResolutionLinkDialog';
 import type { useResolutionPage } from './useResolutionPage';
 
 type Vm = ReturnType<typeof useResolutionPage>;
@@ -23,6 +27,8 @@ const SECTION_LABEL: Record<string, string> = {
 /** k1193: разметка «Разбора» по resolution-web.html. */
 export default function ResolutionWebView({ vm }: { vm: Vm }) {
   const isMobile = useIsMobile();
+  /** k1614: строка, для которой открыт поиск продукта («Связать название»). */
+  const [linkFor, setLinkFor] = useState<ResolutionItem | null>(null);
   const wait = vm.counts.waiting;
   const sub = wait > 0 ? `${wait} названий ждут решения` : 'Всё разобрано';
 
@@ -66,8 +72,22 @@ export default function ResolutionWebView({ vm }: { vm: Vm }) {
             onToggleDefer={vm.handleToggleDefer}
             isTaste={(n) => vm.decisionSets.TASTE.has(n)}
             isDeferred={(n) => vm.decisionSets.DEFERRED.has(n)}
+            /* k1614: поиск по всему справочнику вместо трёх кандидатов. */
+            onOpenLink={setLinkFor}
           />
         )}
+
+      {/* k1614: «Связать название» с поиском (веб-аналог мобильного листа). */}
+      {linkFor ? (
+        <ResolutionLinkDialog
+          item={linkFor}
+          products={vm.products}
+          busy={vm.busy}
+          onPick={(it, id) => { setLinkFor(null); void vm.handlePick(it, id); }}
+          onCreate={(it) => { setLinkFor(null); vm.setCreateFor(it); }}
+          onClose={() => setLinkFor(null)}
+        />
+      ) : null}
 
       {vm.createFor ? (
         <ProductFormModal open initialProduct={{ name: vm.createFor.displayName }}

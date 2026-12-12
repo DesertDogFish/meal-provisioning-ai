@@ -1,6 +1,7 @@
 # Задача: тесты на непокрытые файлы src/utils
 
-Status: IN_PROGRESS
+Status: DONE
+Closed: 2026-12-12
 Created: 2026-12-12
 Closed:
 

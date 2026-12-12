@@ -1,6 +1,7 @@
 # Задача: стили .rowitem на экране разбора
 
-Status: IN_PROGRESS
+Status: DONE
+Closed: 2026-12-12
 Created: 2026-12-12
 Closed:
 Источник: coder-a при правке гейта k1614 (12.12.2026).
