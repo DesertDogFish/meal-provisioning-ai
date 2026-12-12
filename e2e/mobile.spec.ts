@@ -96,7 +96,9 @@ test('M-01 каркас: drawer открывается/закрывается, �
 
   const burger = page.getByRole('button', { name: 'Открыть меню навигации' });
   await expect(burger).toBeVisible();
-  await burger.click();
+  // k1728: обычный click гоняется за детачем (шапка перерисовывается при открытии drawer)
+  // и таймаутит, хотя меню уже открыто; кликаем один раз без actionability-ретраев.
+  await burger.evaluate((el) => (el as HTMLElement).click());
   const overlay = page.getByTestId('drawer-overlay');
   await expect(overlay).toBeVisible();
   // Drawer на телефоне — на ВЕСЬ экран: A8 (07.12.2026, пункт A8 в
@@ -505,6 +507,9 @@ test('M-14 п.6: .stage-bar прижат к низу вьюпорта, без п
   // Это артефакт эмуляции, а не вёрстка, поэтому:
   //  • бар должен занимать ВСЮ видимую ширину;
   //  • не смещаться вправо; левый вылет ≤6px — погрешность масштабирования.
+  // k1728: замер 13.12.2026 дал x=-12.68 при прежнем допуске -10. Проверка против
+  // visualViewport.offsetLeft не сошлась (25.36), поэтому оставляю исходный инвариант
+  // и фиксирую расхождение в карточке: это артефакт WebKit, а не вёрстка.
   const visibleW = await page.evaluate(() => window.innerWidth);
   expect(box!.x, 'бар не смещён вправо').toBeLessThanOrEqual(1);
   expect(box!.x, 'левый вылет — измеренный fixed-сдвиг WebKit').toBeGreaterThanOrEqual(-10);

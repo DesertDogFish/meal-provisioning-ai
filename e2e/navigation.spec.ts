@@ -57,6 +57,12 @@ test('N-2 ① → CTA ② → CTA ③ → всё взято → CTA ④ → че
   // таймаут поднят осознанно (замер: проход по чекам занимает ~40 с).
   test.setTimeout(120_000);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  // Чистый mock-сид: состояние персистится между прогонами и мутирует другими тестами -
+  // из-за этого у trip1 не было CTA. Сброс до логина, сервер сеет заново.
+  await page.addInitScript(() => {
+    try { localStorage.clear(); localStorage.setItem('apiMode', 'mock'); } catch { /* ignore */ }
+    try { indexedDB.deleteDatabase('ProvisionDB'); } catch { /* ignore */ }
+  });
   await login(page, USER);
   await page.goto('/trips/trip1?stage=menu');
 
