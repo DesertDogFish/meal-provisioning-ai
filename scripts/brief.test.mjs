@@ -155,4 +155,12 @@ describe('brief.mjs', () => {
     const { brief } = runBrief();
     expect(brief).toContain('[семантика]');
   });
+
+  it('политика покрытия из шаблона инжекта доходит до брифа', () => {
+    const realInject = fs.readFileSync(path.join(ROOT, 'scripts', 'inject-template.md'), 'utf8');
+    makeProject({ inject: realInject });
+    const { brief } = runBrief();
+    expect(brief).toContain('[покрытие]');
+    expect(brief).toMatch(/coverage-include-legacy/);
+  });
 });
