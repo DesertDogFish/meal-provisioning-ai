@@ -45,8 +45,9 @@ test('N-1 блюдо → «В меню похода…» → предвыбор 
   await expect(page.getByRole('button', { name: 'Выбрано' }).first()).toHaveAttribute('aria-pressed', 'true');
   // факты замера 13.12.2026: кнопка enabled, выбрано 1 блюдо, лист открывается пустым (нет поездок)
   await page.locator('.rm-basket-go').click();
-  const sheet = page.getByTestId('recipe-target-sheet');
-  await expect(sheet).toBeVisible();
+  // гонка: openTarget() открывает лист ДО ответа /trips (trips=null → лист пуст);
+  // ждём загрузки поездок, а не видимости пустого контейнера.
+  await expect(page.getByTestId('recipe-target-trip-trip1')).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('recipe-target-trip-trip1').click();
   await page.getByTestId(/^recipe-target-day-/).first().click();
   await page.getByTestId(/^recipe-target-meal-/).first().click();
