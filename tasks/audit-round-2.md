@@ -1,6 +1,6 @@
 # Задача: аудит проекта 2026-12 — второй раунд
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-08
 Closed:
 Карточка: k1017
@@ -104,3 +104,12 @@ Jackson 3, офлайн-конфликты и идемпотентность, CS
 - Задачи: `frontend-ci-gates`, `frontend-lint-debt-2`, `frontend-perf-remainder`, `architecture-boundaries`, `mock-isolation`, `agent-instructions-tuning`.
 - Не проверено: живые Android-устройства, HTTPS-энфорс HSTS, прод-нагрузка.
 - Доска: карточки создавались, но UI владельца их перетирает; статусы ведутся в файлах с пометкой `[BOARD]`.
+
+### Закрыт пункт: «Принять серверное» офлайн (k1656, 12.12.2026)
+
+Проверка по коду: `TripSyncBadge` с кнопкой отката удалён в `c3c4732d` («чистка синк/демо UI
+и мёртвого кода»), диспетчера `trip:rollback` в репозитории нет (grep 0). Остаток — мёртвый
+listener в `useTripDetail.tsx`; удалён вместе с `reloadAfterConflictRef` (сам `reloadAfterConflict`
+жив: его передаёт `ConflictDialog onReload`).
+Проверки: related vitest `useTripDetail|TripDetailPage|ConflictDialog` — 10 файлов / 31 тест pass;
+`npm run typecheck` exit 0. Риск из аудита (локальная правка остаётся «как серверная») снят вместе с UI.

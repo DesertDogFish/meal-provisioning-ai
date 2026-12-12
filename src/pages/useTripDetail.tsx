@@ -860,15 +860,8 @@ export function useTripDetail() {
     setActualQtyState(qty);
   };
 
-  // k943: «Принять серверное» в бейдже снимает локальную правку и просит
-  // перечитать серверное состояние (включая вне-бандловые наборы).
-  const reloadAfterConflictRef = useRef(reloadAfterConflict);
-  reloadAfterConflictRef.current = reloadAfterConflict;
-  useEffect(() => {
-    const onRollback = () => { void reloadAfterConflictRef.current(); };
-    window.addEventListener('trip:rollback', onRollback);
-    return () => window.removeEventListener('trip:rollback', onRollback);
-  }, []);
+  // k943: «Принять серверное» теперь живёт в ConflictDialog (onReload); событие
+  // trip:rollback удалено вместе с TripSyncBadge в c3c4732d.
 
   return {
     id, trip, loading, error,
