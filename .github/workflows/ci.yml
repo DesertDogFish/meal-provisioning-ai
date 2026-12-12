@@ -439,6 +439,12 @@ jobs:
       
       - run: npm run build
 
+      # k1678: mock-слой не должен отгружаться пользователям ни в dist, ни в precache.
+      # Проверяется факт артефакта: при нестатически мёртвой ветке импорта или сборке
+      # с VITE_ENABLE_MOCK=true в dist появятся mockServer/mockPersistence.
+      - name: Mock isolation (no mock in dist/precache)
+        run: node scripts/check-mock-isolation.mjs
+
       - name: Bundle size gate (BL-47)
         run: |
           set -euo pipefail
