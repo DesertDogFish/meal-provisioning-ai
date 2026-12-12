@@ -23,8 +23,6 @@ import { useRecipesPage } from './useRecipesPage';
  * Мобильная шапка — PageHero, как у «Походов»: веб-разметка .page-head на узком экране
  * не рассчитана и переносилась в три строки.
  */
-export type RecipesPageVm = ReturnType<typeof useRecipesPage>;
-
 export default function RecipesPage() {
   const vm = useRecipesPage();
   const isMobile = useIsMobile();
