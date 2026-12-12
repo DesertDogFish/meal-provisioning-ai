@@ -141,4 +141,18 @@ describe('brief.mjs', () => {
     expect(brief).toContain('ADMIN_PASSWORD');
     expect(brief).toContain('node scripts/polygon.mjs --reset');
   });
+
+  it('typecheck по своему срезу подсказан в брифе', () => {
+    makeProject();
+    const { brief } = runBrief();
+    expect(brief).toContain('typecheck-scope.mjs');
+    expect(brief).toMatch(/--all/);
+  });
+
+  it('семантика-инвариант из шаблона инжекта доходит до брифа', () => {
+    const realInject = fs.readFileSync(path.join(ROOT, 'scripts', 'inject-template.md'), 'utf8');
+    makeProject({ inject: realInject });
+    const { brief } = runBrief();
+    expect(brief).toContain('[семантика]');
+  });
 });

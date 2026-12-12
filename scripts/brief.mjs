@@ -190,6 +190,7 @@ ${minimal ? '' : `## Прочитать скилы (обязательно дл�
 
 ## Проверки
 - код: \`npm run test\`, \`npm run typecheck:all\`, \`npx eslint\` по изменённым файлам
+- typecheck своего среза: \`node scripts/typecheck-scope.mjs\` (не краснеть из-за чужих файлов; \`--all\` — весь проект)
 - гейты паритета: \`node scripts/parity/full-diff.mjs --screen <slug>\` (фикстура 50 для экранов похода)
 - интерактив по сценарию задачи (обязателен, если карточка меняет поведение UI)
 - в конце: \`node scripts/polygon.mjs --reset\` → «эталон: ДА»
