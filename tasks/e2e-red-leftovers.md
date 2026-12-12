@@ -9,7 +9,9 @@
 
 ## 2. Нет баннера «Вы офлайн»
 
-- `api-offline` OFFLINE-01/02 · `offline.spec.ts` (пин мока не помог, правка откатана).
+- [x] `api-offline` OFFLINE-01/02 · `api-offline.spec.ts` → 12.12.2026 (coder-b2): баннер НЕ потерян,
+  он переименован в k1553 («Нет связи · изменения сохранятся», mock net.css). Спека искала старый текст
+  «Вы офлайн». Локаторы переведены на `network-status` + `data-state="offline"`; прогон — 4 passed.
 
 ## 3. `resolution-measure`
 
