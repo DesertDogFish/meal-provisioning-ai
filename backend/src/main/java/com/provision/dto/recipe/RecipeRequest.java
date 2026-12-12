@@ -60,6 +60,26 @@ public record RecipeRequest(
     Boolean isTrip
 ) {
     /**
+     * k2112: прежняя каноническая форма (11 полей) — complexity/isTrip по умолчанию.
+     * Нужна старым вызовам (тесты, импортёры) без правки каждого места.
+     */
+    public RecipeRequest(
+            String name,
+            com.provision.entity.MealType mealType,
+            String category,
+            Integer cookMinutes,
+            Integer baseServings,
+            Integer caloriesPerServing,
+            String description,
+            String instructions,
+            List<RecipeIngredientItem> ingredients,
+            Long categoryId,
+            String imageUrl) {
+        this(name, mealType, category, cookMinutes, baseServings, caloriesPerServing,
+                description, instructions, ingredients, categoryId, imageUrl, null, null);
+    }
+
+    /**
      * Совместимый конструктор без текста рецепта (V41).
      *
      * Поля {@code description}/{@code instructions} добавлены в контракт, но для

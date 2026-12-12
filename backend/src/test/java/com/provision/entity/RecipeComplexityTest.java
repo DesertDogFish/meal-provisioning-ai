@@ -11,15 +11,15 @@ class RecipeComplexityTest {
     void defaultsAreOneAndFalse() {
         Recipe recipe = Recipe.builder().build();
 
-        assertEquals(1, recipe.getComplexity());
+        assertEquals((short) 1, recipe.getComplexity());
         assertEquals(false, recipe.getIsTrip());
     }
 
     @Test
     void builderKeepsExplicitValues() {
-        Recipe recipe = Recipe.builder().complexity(7).isTrip(true).build();
+        Recipe recipe = Recipe.builder().complexity((short) 7).isTrip(true).build();
 
-        assertEquals(7, recipe.getComplexity());
+        assertEquals((short) 7, recipe.getComplexity());
         assertEquals(true, recipe.getIsTrip());
     }
 }
