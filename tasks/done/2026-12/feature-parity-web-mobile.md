@@ -1,6 +1,7 @@
 # Задача: паритет фич веб ↔ мобильная версия
 
-Status: IN_PROGRESS
+Status: DONE
+Closed: 2026-12-12
 Created: 2026-12-07
 Closed:
 Матрица-источник: `provisions/design-pack/feature-parity.md`.
