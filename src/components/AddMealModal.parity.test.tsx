@@ -1,6 +1,6 @@
 /// <reference types="vitest/globals" />
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 import { api, getRecipes } from '../api/client';
 import AddMealModal, { mealTypeByTime } from './AddMealModal';
@@ -20,6 +20,18 @@ const apiPostMock = api.post as unknown as {
   mock: { calls: [unknown, unknown][] };
 };
 
+/** matchMedia-заглушка: happy-dom по умолчанию отдаёт matches=true на любой запрос. */
+const mediaMatch = (matches: boolean) => (query: string) => ({
+  matches,
+  media: query,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+});
+
 const DAY = { dayId: 'd1', dayDate: '2026-05-01', dayIndex: 1 };
 const RECIPES = [
   { id: 'r1', name: 'Гречка с тушёнкой', mealType: 'LUNCH', category: 'второе', cookMinutes: 25, ingredients: [] },
@@ -37,8 +49,14 @@ function renderModal() {
 describe('AddMealModal — макет trip-web.html (k1139)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // По умолчанию веб (дропдаун); тест шторки переопределяет на телефон.
+    vi.stubGlobal('matchMedia', mediaMatch(false));
     getRecipesMock.mockResolvedValue(RECIPES);
     apiPostMock.mockResolvedValue({ id: 'm1' });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('заголовок, подзаголовок дня, поиск и дропдаун категорий', async () => {
@@ -107,5 +125,24 @@ describe('AddMealModal — макет trip-web.html (k1139)', () => {
     expect(at(12)).toBe('LUNCH');
     expect(at(18)).toBe('DINNER');
     expect(at(23)).toBe('SNACK');
+  });
+
+  it('на телефоне категории открываются шторкой: поиск, выбор, закрытие', async () => {
+    vi.stubGlobal('matchMedia', mediaMatch(true));
+    renderModal();
+    await screen.findByText('Гречка с тушёнкой');
+
+    fireEvent.click(screen.getByLabelText('Все категории'));
+    const sheet = await screen.findByTestId('add-meal-categories');
+    expect(within(sheet).getByText('Категории')).toBeTruthy();
+
+    fireEvent.change(within(sheet).getByLabelText('Найти категорию'), { target: { value: 'каш' } });
+    expect(within(sheet).queryByRole('option', { name: 'второе' })).toBeNull();
+    fireEvent.click(within(sheet).getByRole('option', { name: 'каши' }));
+
+    expect(screen.queryByTestId('add-meal-categories')).toBeNull();
+    expect(screen.getByLabelText('Все категории').textContent).toContain('каши');
+    expect(screen.getByText('Овсянка')).toBeTruthy();
+    expect(screen.queryByText('Гречка с тушёнкой')).toBeNull();
   });
 });

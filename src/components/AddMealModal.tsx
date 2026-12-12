@@ -6,6 +6,8 @@ import { readLocalRecipes } from '../offline/localCatalog';
 import type { MealType, Recipe } from '../types';
 import { errorDetail } from '../utils/apiError';
 
+import BottomSheet from './BottomSheet';
+import { useIsMobile } from './FilterSheet';
 import Modal from './Modal';
 import { useToast } from './ToastProvider';
 import '../styles/add-meal-modal.css';
@@ -69,6 +71,10 @@ export default function AddMealModal({
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [catOpen, setCatOpen] = useState(false);
+  /** k1676 (подзадача 4): на телефоне категории — шторка-оверлей (#ov-cats), не дропдаун. */
+  const [catSheet, setCatSheet] = useState(false);
+  const [catQuery, setCatQuery] = useState('');
+  const isMobile = useIsMobile();
   const [favOnly, setFavOnly] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const [results, setResults] = useState<Recipe[] | null>(null);
@@ -190,7 +196,8 @@ export default function AddMealModal({
             <div className="cat-left">
               <div className="dd" ref={ddRef} data-open={catOpen ? 'true' : 'false'}>
                 <button type="button" className="cat-trigger" id="m-cat-btn" aria-label="Все категории"
-                  aria-expanded={catOpen} onClick={() => setCatOpen((v) => !v)}>
+                  aria-expanded={catOpen || catSheet}
+                  onClick={() => (isMobile ? setCatSheet(true) : setCatOpen((v) => !v))}>
                   <span id="m-cat-name">{category || 'Все категории'}</span>
                   {/* Макет trip2.html #m-cat-cnt есть; на вебе (trip-web.html) его нет — прячет CSS. */}
                   <span className="cat-cnt" id="m-cat-cnt">{category ? '' : String(categories.length)}</span>
@@ -260,6 +267,38 @@ export default function AddMealModal({
             </div>
           </div>
         </div>
+
+        {isMobile && catSheet && (
+          <BottomSheet title="Категории" onClose={() => setCatSheet(false)} testId="add-meal-categories">
+            <div className="search-wrap" style={{ marginBottom: 8 }}>
+              <input
+                className="inp"
+                value={catQuery}
+                onChange={(e) => setCatQuery(e.target.value)}
+                placeholder="Найти категорию…"
+                aria-label="Найти категорию"
+                autoComplete="off"
+              />
+            </div>
+            <div className="pick-list" role="listbox" aria-label="Категории блюд">
+              {['', ...categories.filter((c) => c.toLowerCase().includes(catQuery.trim().toLowerCase()))].map((c) => (
+                <button
+                  key={c || 'all'}
+                  type="button"
+                  role="option"
+                  aria-selected={(category || '') === c}
+                  className="dd-item"
+                  onClick={() => { setCategory(c); setShown(PAGE); setCatSheet(false); setCatQuery(''); }}
+                >
+                  {c || 'Все категории'}
+                </button>
+              ))}
+            </div>
+            <div className="modal-foot">
+              <button type="button" className="btn btn-soft" onClick={() => setCatSheet(false)}>Готово</button>
+            </div>
+          </BottomSheet>
+        )}
 
         <div className="modal-foot" style={{ gap: 8 }}>
           <button type="button" className="btn btn-soft" onClick={onClose} aria-label="Отмена">Отмена</button>
