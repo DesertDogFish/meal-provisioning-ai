@@ -61,7 +61,7 @@ export function TripShopTab({
   return (
     <div data-testid="trip-shop">
       <div className="toolbar" style={{ margin: '0 0 12px' }}>
-        <Button variant={onlyLeft ? 'soft' : 'ghost'} size="sm" disabled={left === 0}
+        <Button variant={onlyLeft ? 'soft' : 'ghost'} size="sm" disabled={left === 0 && !onlyLeft}
                 onClick={() => setOnlyLeft(v => !v)}>Осталось {left}</Button>
         <Button variant="ghost" size="sm" onClick={() => setMarkAllOpen(true)}>
           {total > 0 && boughtCount === total ? 'Снять все отметки' : 'Отметить всё купленным'}
@@ -128,7 +128,16 @@ export function TripShopTab({
           </div>
         ))}
         {visible.length === 0 && (
-          <div className="empty" style={{ padding: 18 }}>В закупке нет позиций</div>
+          onlyLeft && total > 0 && left === 0 ? (
+            <div className="empty" style={{ padding: 18 }}>
+              Всё куплено
+              <div style={{ marginTop: 10 }}>
+                <Button variant="ghost" size="sm" onClick={() => setOnlyLeft(false)}>Показать весь список</Button>
+              </div>
+            </div>
+          ) : (
+            <div className="empty" style={{ padding: 18 }}>В закупке нет позиций</div>
+          )
         )}
       </div>
       {markAllOpen && (

@@ -447,3 +447,6 @@
 {"kind":"start","ts":"2026-12-12T01:15:15.252Z","card":"k1789","role":"coder","agent":"lead","model":"subq/savant-1.4","brief":"tmp/brief-lead.md","brief_lines":54,"brief_bytes":8024,"estimate_min":null,"note":""}
 {"kind":"estimate","ts":"2026-12-12T01:15:15.437Z","agent":"lead","min":10,"complexity":2,"note":""}
 {"kind":"finish","ts":"2026-12-12T01:16:19.850Z","card":"k1789","role":"coder","agent":"lead","start_lag_min":0,"work_min":1.1,"total_min":1.1,"stage_min":{},"model":"subq/savant-1.4","brief":"tmp/brief-lead.md","estimate_min":10,"complexity":2,"delta_min":-8.9,"outcome":"k1789: freshH исключена из мёртвых/ротации, тесты 15/15"}
+{"kind":"start","ts":"2026-12-12T01:21:11.956Z","card":"k1701","role":"coder","agent":"lead","model":"subq/savant-1.4","brief":"tmp/brief-lead.md","brief_lines":54,"brief_bytes":8024,"estimate_min":null,"note":""}
+{"kind":"estimate","ts":"2026-12-12T01:21:12.147Z","agent":"lead","min":25,"complexity":3,"note":""}
+{"kind":"finish","ts":"2026-12-12T01:22:09.147Z","card":"k1701","role":"coder","agent":"lead","start_lag_min":0,"work_min":0.9,"total_min":1,"stage_min":{},"model":"subq/savant-1.4","brief":"tmp/brief-lead.md","estimate_min":25,"complexity":3,"delta_min":-24,"outcome":"k1701: пустое состояние фильтра + тест 2/2"}

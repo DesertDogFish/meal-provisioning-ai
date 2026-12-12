@@ -64,7 +64,18 @@ export default function TripShopMobile(props: TripShopMobileProps) {
           <span className="list-counter">{boughtCount} из {inShop} куплено</span>
         </div>
 
-        {visible.length === 0 && <div className="empty">Ничего не найдено</div>}
+        {visible.length === 0 && (
+          onlyLeft && inShop > 0 && allBought ? (
+            <div className="empty">
+              Всё куплено
+              <div style={{ marginTop: 10 }}>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOnlyLeft(false)}>Показать весь список</button>
+              </div>
+            </div>
+          ) : (
+            <div className="empty">Ничего не найдено</div>
+          )
+        )}
 
         {visible.map(group => (
           <div key={group.category}>
