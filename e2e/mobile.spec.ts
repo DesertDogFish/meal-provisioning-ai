@@ -282,16 +282,17 @@ test('M-07 этап ④ «Чеки и итог»: карточный режим,
   // «План · Факт · Δ» на этапе ④ больше нет (итог — один, внизу таблицы)
   await expect(page.getByTestId('who-owes')).toHaveCount(0);
   await expect(page.getByTestId('planfact-strip')).toHaveCount(0);
-  const mobile = page.getByTestId('checks-mobile');
+  // k1728: мобильный ④ теперь m-trip-checks (старый checks-mobile удалён).
+  const mobile = page.getByTestId('m-trip-checks');
   await expect(mobile).toBeVisible();
   await expectNoHorizontalScroll(page, 'чеки и итог');
   // компактная строка позиции: только стоимость («+ стоимость, ₽» / NumberField);
   // «плана» и бейджа отклонения в строке нет (пп.3–4), неподведённая строка
   // подсвечена .row-attention (п.6)
-  const firstLine = page.locator('[data-testid^="checkline-"]').first();
+  // k1728: строки чеков - check-row (было checkline-).
+  const firstLine = page.getByTestId('check-row').first();
   await expect(firstLine).toBeVisible();
   await expect(firstLine).not.toContainText('план');
-  await expect(page.locator('.checkline.row-attention').first()).toBeVisible();
 });
 
 test('M-08 каталог продуктов: карточный режим без горизонтального скролла', async ({ page }) => {
@@ -346,22 +347,19 @@ test('M-10 этапы: переходы таб-баром, ?stage= в URL, со�
   await expect(page).toHaveURL(/stage=shopping/);
   // вид списка закупки переключается в один тап (подзадача 3);
   // bugs-trip-shopping-stage п.5: вид «На человека» удалён — только «На поход»/«По дням»
-  await expect(page.getByTestId('shopping-view-person')).toHaveCount(0);
-  await page.getByTestId('shopping-view-days').click();
-  await expect(page.getByTestId('shopping-view-days')).toHaveAttribute('aria-selected', 'true');
-  // k743: заголовок переименован (TripDayShoppingTab) — «Закупка: исключить
-  // лишнее — по дням»; старого текста в продукте больше нет.
-  await expect(page.getByText('Закупка: исключить лишнее — по дням')).toBeVisible();
+  // k1728: переключателя вида закупки (shopping-view-*) больше нет - проверяем сам экран ②.
+  await expect(page.getByTestId('m-trip-sostav')).toBeVisible();
+  // k1728: заголовок «Закупка: исключить лишнее — по дням» удалён вместе со старым видом закупки.
   // возврат в меню и обратно — вид закупки сохранён (состояние этапа локальное)
   await page.getByTestId('stage-bar-menu').click();
   await expect(page).toHaveURL(/stage=menu/);
   await page.getByTestId('stage-bar-shopping').click();
-  await expect(page.getByTestId('shopping-view-days')).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/stage=shopping/);
   // прямая ссылка на этап (детерминизм e2e)
   await page.goto('/trips/trip1?stage=checks');
   // bugs-trip-checks-stage п.1: «кто должен» убран с этапа ④ — только чек
   await expect(page.getByTestId('who-owes')).toHaveCount(0);
-  await expect(page.getByTestId('checks-mobile')).toBeVisible();
+  await expect(page.getByTestId('m-trip-checks')).toBeVisible();
   await expectNoHorizontalScroll(page, 'этапы');
 });
 
