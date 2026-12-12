@@ -5,6 +5,7 @@ import type { ProductImportServiceReport } from '../../api/mockProductImportType
 import { errorDetail } from '../../utils/apiError';
 import { formatFileSize } from '../../utils/fileSize';
 import { pluralize } from '../../utils/pluralize';
+import { downloadTemplateXlsx, importFileKind, IMPORT_ACCEPT, toImportCsv } from '../../utils/productImportFile';
 import CatalogImportTab from '../CatalogImportTab';
 import { Button } from '../Button';
 import { useToast } from '../ToastProvider';
@@ -13,6 +14,7 @@ import { useToast } from '../ToastProvider';
 
 /** Контракт шаблона (k1657): единственный источник — ProductImportService.TEMPLATE_FILENAME. */
 const TEMPLATE_FILENAME = 'products-import-template.csv';
+const TEMPLATE_XLSX_FILENAME = 'products-import-template.xlsx';
 const TEMPLATE_COLUMNS = 'name · category · unit · price · pieceWeightG · emis_code';
 /** Лимит бэкенда: файл > 5 МБ → 413. Проверяем до отправки, чтобы не гонять мегабайты зря. */
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -23,7 +25,7 @@ const ROW_WORDS: [string, string, string] = ['строка', 'строки', 'с
 const ERROR_WORDS: [string, string, string] = ['ошибка', 'ошибки', 'ошибок'];
 const WARN_WORDS: [string, string, string] = ['предупреждение', 'предупреждения', 'предупреждений'];
 
-/** Блок «Импорт товаров файлом»: скачать шаблон → выбрать CSV → импортировать → отчёт. */
+/** Блок «Импорт товаров файлом»: скачать шаблон → выбрать CSV/XLSX или перетащить → импортировать → отчёт. */
 export function ProductImportSection() {
   const { showError, showSuccess, showInfo } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -32,6 +34,8 @@ export function ProductImportSection() {
   const [status, setStatus] = useState('');
   const [statusError, setStatusError] = useState(false);
   const [report, setReport] = useState<ProductImportServiceReport | null>(null);
+  /** k1828: файл над drop-зоной — подсветка, при уходе/дропе откатывается. */
+  const [dragging, setDragging] = useState(false);
 
   const downloadTemplate = async () => {
     try {
@@ -51,20 +55,49 @@ export function ProductImportSection() {
     }
   };
 
-  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const next = e.target.files?.[0] ?? null;
+  /** XLSX-шаблон: тот же CSV-шаблон бэкенда, только в Excel (колонки не дублируются). */
+  const downloadXlsxTemplate = async () => {
+    try {
+      const blob = await api.getBlob('/admin/products/import-template');
+      await downloadTemplateXlsx(await blob.text(), TEMPLATE_XLSX_FILENAME);
+      showSuccess('Шаблон XLSX скачан');
+    } catch (err) {
+      console.error('Failed to download XLSX import template:', err);
+      showError(errorDetail(err) ?? 'Не удалось скачать шаблон XLSX');
+    }
+  };
+
+  /** Общий вход выбора и drag&drop: формат и размер проверяются ДО отправки. */
+  const handlePicked = (next: File | null) => {
     setFile(next);
     setStatus('');
     setStatusError(false);
     setReport(null);
-    // Формат и размер — до отправки: иначе пользователь ждёт ответа сервера ради 413.
-    if (next && !next.name.toLowerCase().endsWith('.csv')) {
-      setStatus('Нужен файл CSV — шаблон скачивается кнопкой выше');
+    if (!next) return;
+    if (!importFileKind(next.name)) {
+      setStatus('Нужен файл CSV или XLSX — шаблон скачивается кнопкой выше');
       setStatusError(true);
-    } else if (next && next.size > MAX_FILE_BYTES) {
+    } else if (next.size > MAX_FILE_BYTES) {
       setStatus(`Файл больше 5 МБ (${formatFileSize(next.size)}) — разделите его на части`);
       setStatusError(true);
     }
+  };
+
+  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => handlePicked(e.target.files?.[0] ?? null);
+
+  /** k1828: drop-зона. Подсветка включается над файлом и ОТКАТЫВАЕТСЯ при уходе или дропе. */
+  const onDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (!dragging) setDragging(true);
+  };
+  const onDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+  };
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    handlePicked(e.dataTransfer?.files?.[0] ?? null);
   };
 
   const runImport = async () => {
@@ -79,7 +112,24 @@ export function ProductImportSection() {
     setStatusError(false);
     setReport(null);
     try {
-      const result = await api.postFile<ProductImportServiceReport>('/admin/products/import', file);
+      // XLSX → CSV: серверный контракт один (CsvParser + маркер версии), бэкенд не знает про Excel.
+      let csv: File;
+      try {
+        csv = await toImportCsv(file);
+      } catch (err) {
+        console.error('Failed to parse import file:', err);
+        const msg = 'Не удалось прочитать файл — нужен CSV или XLSX из шаблона';
+        setStatus(msg);
+        setStatusError(true);
+        showError(msg);
+        return;
+      }
+      if (csv.size > MAX_FILE_BYTES) {
+        setStatus(`Файл больше 5 МБ после разбора (${formatFileSize(csv.size)}) — разделите его на части`);
+        setStatusError(true);
+        return;
+      }
+      const result = await api.postFile<ProductImportServiceReport>('/admin/products/import', csv);
       setReport(result);
       const rows = pluralize(result.totalRows, ROW_WORDS);
       // Числа как в моках макета («1 842»), не «1842».
@@ -112,24 +162,36 @@ export function ProductImportSection() {
   return (
     <section
       className="rounded-xl p-4 mb-4"
-      style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
+      style={{
+        background: dragging ? 'color-mix(in srgb, var(--accent) 8%, var(--surface))' : 'var(--surface)',
+        border: dragging ? '1px dashed var(--accent)' : '1px solid var(--border)',
+      }}
       data-testid="product-import-section"
+      data-dragover={dragging ? 'true' : 'false'}
+      onDragOver={onDragOver}
+      onDragEnter={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
     >
       <h3 className="font-semibold mb-1">Импорт товаров файлом</h3>
       <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
-        Колонки шаблона: {TEMPLATE_COLUMNS}. Этот же шаблон — формат для автоматической загрузки.
+        Колонки шаблона: {TEMPLATE_COLUMNS}. Перетащите CSV/XLSX в эту зону или выберите файл.
+        Этот же шаблон — формат для автоматической загрузки.
       </p>
 
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <Button variant="soft" onClick={() => void downloadTemplate()} data-testid="product-import-template">
-          Скачать шаблон
+          Скачать шаблон CSV
+        </Button>
+        <Button variant="soft" onClick={() => void downloadXlsxTemplate()} data-testid="product-import-template-xlsx">
+          Скачать шаблон XLSX
         </Button>
         <input
           type="file"
           ref={inputRef}
-          accept=".csv,text/csv"
+          accept={IMPORT_ACCEPT}
           hidden
-          aria-label="Файл товаров для импорта (CSV)"
+          aria-label="Файл товаров для импорта (CSV или XLSX)"
           onChange={onFileChange}
           data-testid="product-import-file"
         />

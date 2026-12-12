@@ -60,6 +60,8 @@ export default defineConfig({
         'src/utils/calculations.ts',
         // Release-1.0 (UI-consistency): единый формат чисел/единиц — зона изменения
         'src/utils/format.ts',
+        // k1828: импорт товаров файлом (CSV/XLSX) — зона изменения
+        'src/utils/productImportFile.ts',
         // новые компоненты, выделенные в Фазе 10
         'src/components/ProductTable.tsx',
         // BL-16: extracted product create/edit modal
