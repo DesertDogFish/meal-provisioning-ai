@@ -434,3 +434,6 @@
 {"kind":"start","ts":"2026-12-12T00:36:04.614Z","card":"k1753","role":"coder","agent":"lead","model":"subq/savant-1.4","brief":"tmp/brief-lead.md","brief_lines":15,"brief_bytes":599,"estimate_min":null,"note":""}
 {"kind":"estimate","ts":"2026-12-12T00:36:04.805Z","agent":"lead","min":25,"complexity":3,"note":""}
 {"kind":"finish","ts":"2026-12-12T00:47:59.793Z","card":"k1753","role":"coder","agent":"lead","start_lag_min":0,"work_min":11.9,"total_min":11.9,"stage_min":{},"model":"subq/savant-1.4","brief":"tmp/brief-lead.md","estimate_min":25,"complexity":3,"delta_min":-13.1,"outcome":"k1753: guard понимает tasks/done/, iteration-close откатывает журналы; тесты 18/18"}
+{"kind":"start","ts":"2026-12-12T00:49:49.647Z","card":"k1756","role":"coder","agent":"lead","model":"subq/savant-1.4","brief":"tmp/brief-lead.md","brief_lines":16,"brief_bytes":697,"estimate_min":null,"note":""}
+{"kind":"estimate","ts":"2026-12-12T00:49:49.836Z","agent":"lead","min":20,"complexity":3,"note":""}
+{"kind":"finish","ts":"2026-12-12T00:55:46.123Z","card":"k1756","role":"coder","agent":"lead","start_lag_min":0,"work_min":5.9,"total_min":5.9,"stage_min":{},"model":"subq/savant-1.4","brief":"tmp/brief-lead.md","estimate_min":20,"complexity":3,"delta_min":-14.1,"outcome":"k1756: fail-fast wait, хвост лога, BACKEND_LOG; detached теряет вывод Java"}

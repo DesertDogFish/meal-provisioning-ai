@@ -28,7 +28,8 @@ const ROOT = process.cwd();
 // иначе doctor в изоляции сразу говорит «бэкенд работает» и ничего не проверяет.
 const PORT = Number(process.env.BACKEND_PORT || 8080);
 const API = `http://localhost:${PORT}/api/v1`;
-const LOG = path.join(ROOT, 'tmp', 'backend.log');
+// BACKEND_LOG: переопределение для проверок, чтобы не затирать живой лог работающего стенда
+const LOG = process.env.BACKEND_LOG ? path.resolve(process.env.BACKEND_LOG) : path.join(ROOT, 'tmp', 'backend.log');
 const cmd = process.argv[2] || 'status';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -88,7 +89,18 @@ async function up() {
   });
   child.unref();
   console.log('запускаю бэкенд отдельным процессом, лог: tmp/backend.log');
-  await wait();
+  await wait(120, child);
+}
+
+/** Последние n строк лога: причина вместо «смотри сам». */
+function logTail(n = 15) {
+  try {
+    const text = fs.readFileSync(LOG, 'utf8').trim();
+    if (!text) return '(лог пуст)';
+    return text.split(/\r?\n/).slice(-n).join('\n');
+  } catch {
+    return '(лога нет)';
+  }
 }
 
 /**
@@ -224,15 +236,32 @@ async function ensure() {
   return 1;
 }
 
-async function wait(limitSec = 120) {
-  for (let i = 0; i < limitSec / 3; i += 1) {
+async function wait(limitSec = 120, child = null) {
+  const started = Date.now();
+  const elapsed = () => Math.round((Date.now() - started) / 1000);
+  let nextReport = 15;
+  for (;;) {
+    const sec = elapsed();
+    if (sec >= limitSec) break;
+    // ранняя смерть дочернего Maven: ждать нечего, показываем причину сразу
+    if (child && child.exitCode !== null) {
+      console.log(`бэкенд завершился с кодом ${child.exitCode} за ${sec} с. Последние строки лога:`);
+      console.log(logTail());
+      process.exitCode = 1;
+      return false;
+    }
     await sleep(3000);
     if (await apiAlive()) {
-      console.log(`бэкенд готов (${(i + 1) * 3} с)`);
+      console.log(`бэкенд готов (${elapsed()} с)`);
       return true;
     }
+    if (elapsed() >= nextReport) {
+      console.log(`… жду бэкенд ${elapsed()} с из ${limitSec}`);
+      nextReport += 15;
+    }
   }
-  console.log('бэкенд не поднялся за ' + limitSec + ' с — смотри tmp/backend.log');
+  console.log(`бэкенд не поднялся за ${limitSec} с. Последние строки лога:`);
+  console.log(logTail());
   process.exitCode = 1;
   return false;
 }
