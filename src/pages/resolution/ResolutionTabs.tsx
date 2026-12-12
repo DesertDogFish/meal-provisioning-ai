@@ -8,9 +8,20 @@ import { countForTab, type ResolutionTab } from '../../utils/resolutionView';
  * («подтверди или отклони»), затем всё, что ждёт решения, затем отклонённое
  * (вернуть) и связанное (итог).
  */
+/**
+ * k1614 (шаг 3): вкладки веба.
+ *
+ * Шесть рабочих списков: три решения (автомат / ждут / отклонено), итог (связано)
+ * и два СТАТУСА КЛИЕНТА — «По вкусу» и «Отложенные». Обработчики
+ * (handleToggleTaste/handleToggleDefer) и хелперы (itemsForTab/countForTab) были
+ * готовы с k1193, но ни один вид их не звал: у строки не было кнопки, а у этих
+ * списков — таба. Теперь до них можно дойти.
+ */
 const TABS: Array<{ id: ResolutionTab; label: string }> = [
   { id: 'auto', label: 'Предложено автоматически' },
   { id: 'waiting', label: 'Ждут решения' },
+  { id: 'taste', label: 'По вкусу' },
+  { id: 'deferred', label: 'Отложенные' },
   { id: 'rejected', label: 'Отклонено' },
   { id: 'linked', label: 'Связано' },
 ];

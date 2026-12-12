@@ -11,6 +11,13 @@ export interface ResolutionListPanelProps {
   onReject: (item: ResolutionItem) => void;
   /** k1697: вернуть отклонённое в работу. */
   onUndoReject: (item: ResolutionItem) => void;
+  /** k1614 (шаг 3): «по вкусу» — продукт в покупке, граммов нет. */
+  onToggleTaste: (item: ResolutionItem) => void;
+  /** k1614 (шаг 3): «Отложить» — убрать из работы, не теряя название. */
+  onToggleDefer: (item: ResolutionItem) => void;
+  /** Какие пометки уже стоят (по nameNorm) — для подписи «Вернуть». */
+  isTaste?: (norm: string) => boolean;
+  isDeferred?: (norm: string) => boolean;
 }
 
 /**
@@ -20,6 +27,7 @@ export interface ResolutionListPanelProps {
  */
 export default function ResolutionListPanel({
   items, onPick, onCreate, onConfirm, onReject, onUndoReject,
+  onToggleTaste, onToggleDefer, isTaste, isDeferred,
 }: ResolutionListPanelProps) {
   return (
     <div className="panel" data-testid="resolution-list">
@@ -58,6 +66,21 @@ export default function ResolutionListPanel({
             ) : (
               <span className="res-acts">
                 <button type="button" className="btn btn-soft btn-sm" onClick={() => onCreate(item)}>Создать продукт</button>
+                {/* k1614 (шаг 3): вход в статусы клиента. Раньше обработчики
+                    «по вкусу»/«Отложить» существовали, но кнопок не было ни в
+                    одном виде — до «По вкусу»/«Отложенные» нельзя было дойти. */}
+                <button type="button" className="btn btn-ghost btn-sm"
+                  aria-pressed={isTaste?.(item.nameNorm) ?? false}
+                  onClick={() => onToggleTaste(item)}
+                  data-testid={`resolution-taste-${item.nameNorm}`}>
+                  {isTaste?.(item.nameNorm) ? 'Вернуть из «по вкусу»' : 'По вкусу'}
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm"
+                  aria-pressed={isDeferred?.(item.nameNorm) ?? false}
+                  onClick={() => onToggleDefer(item)}
+                  data-testid={`resolution-defer-${item.nameNorm}`}>
+                  {isDeferred?.(item.nameNorm) ? 'Вернуть из отложенных' : 'Отложить'}
+                </button>
                 {candidates.slice(0, 3).map((c) => c.id != null ? (
                   <button key={String(c.id)} type="button" className="btn btn-primary btn-sm"
                     onClick={() => onPick(item, c.id!)}>

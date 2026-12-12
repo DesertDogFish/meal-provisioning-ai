@@ -10,10 +10,12 @@ import type { useResolutionPage } from './useResolutionPage';
 
 type Vm = ReturnType<typeof useResolutionPage>;
 
-/** Подпись списка под вкладками (k1697: четыре рабочих списка). */
+/** Подпись списка под вкладками (k1697: рабочие списки; k1614: +2 статуса клиента). */
 const SECTION_LABEL: Record<string, string> = {
   auto: 'Предложено автоматически',
   waiting: 'Ждут решения',
+  taste: 'По вкусу',
+  deferred: 'Отложенные',
   rejected: 'Отклонено',
   linked: 'Связано',
 };
@@ -58,6 +60,12 @@ export default function ResolutionWebView({ vm }: { vm: Vm }) {
             onConfirm={vm.handleConfirm}
             onReject={vm.handleReject}
             onUndoReject={(it) => void vm.handleUndoReject(it)}
+            /* k1614 (шаг 3): статусы клиента — кнопки на строке ведут в списки
+               «По вкусу»/«Отложенные» (и обратно). */
+            onToggleTaste={vm.handleToggleTaste}
+            onToggleDefer={vm.handleToggleDefer}
+            isTaste={(n) => vm.decisionSets.TASTE.has(n)}
+            isDeferred={(n) => vm.decisionSets.DEFERRED.has(n)}
           />
         )}
 
