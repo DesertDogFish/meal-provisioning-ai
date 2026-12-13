@@ -4510,7 +4510,14 @@
       "dueDate": null,
       "createdAt": "2026-12-13T07:33:41.632Z",
       "createdBy": "agent",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m2531",
+          "content": "Первый срез coder-24: 8 проб (menu, sostav, trips, recipes, products, settings, sync, login) + общий screen-probe.mjs. Свип 90/91 (sostav 9/10 - флак гонки UI, чинится ожиданием). Находки: (1) DELETE похода с блюдом → 409 DATA_CONFLICT (recipe_ingredients держит trip-снапшот); (2) пустой поиск в категории «Блюд» пишет «В категории … ещё нет блюд» и без действия, хотя в категории 16 блюд - кандидат на баг-карточку; (3) «Вход» в гейте уже анонимный (k1987), проба 15/16 ролей, остаток hint (намеренно) + eye w 70→73.",
+          "source": "agent",
+          "createdAt": "2026-12-13T20:07:38.387Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -4544,6 +4551,34 @@
       "priority": "medium",
       "dueDate": null,
       "createdAt": "2026-12-13T17:21:38.051Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2529",
+      "columnId": "c1",
+      "title": "Guard: свободный слот пула при работе в Todo - нарушение, а не обоснованный простой",
+      "note": "Задача: tasks/pool-max-guard.md\nКратко: правило «пул по максимуму» записано в AGENTS/skills/инжект; guard должен краснеть при Todo>0 и activeCoders<pool.size, обоснование только для «нет подходящей карточки», плюс строка «пул: занято X из Y» в дашборде.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T20:05:37.189Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2533",
+      "columnId": "c1",
+      "title": "«Итог» похода: новая сводка (веб + мобильный) без изменения расчётов",
+      "note": "Задача: tasks/trip-itog-redesign.md\nКратко: «Итог» похода переделать в сводку — одна главная цифра, цена на человека и на человека в день, полоса «куплено N из M»; остальные подвкладки — с заголовком снаружи карточки. Веб + мобильный. **Математику в `itogModel.ts` не трогать.**\n\nИдея: экран отвечает «сколько стоит и насколько готовы», а не перечисляет статы (они уже в шапке страницы — поэтому из сводки убраны дубли: даты, участники, дни, блюда).\n\nЧто в проде: `src/utils/itogModel.ts` — единственный источник правды (`checkMoneyTotals`, `money`, `APPROX_HINT`, `itogShopRows`); `TripItogWeb.tsx`, `TripItogMobile.tsx`/`TripItogSections.tsx` — представление. Тесты: `itogModel.test.ts`, `TripItogWeb.test.tsx`, `TripItogMobile.test.tsx`.\n\nНельзя трогать: формулы и флаги `approx`/`unpriced`, смысл «план ≠ факт», `APPROX_HINT`, «Без цены» только при `unpriced>0 && !approx`, `data-testid` (`trip-itog`, `m-trip-itog`, `itog-approx-hint`), потребителей модели (`TripChecksWeb/Mobile`, `PrintDocumentView`). Новая цифра «на человека в день» — отдельной функцией в модели + unit-тест (включая `days = 0`).\n\nВ задаче: идея экрана, разбор прода, таблица элементов и стилей, сценарий тыканья (9 шагов, включая 1 чек из 7 = 350 ₽, общую сумму чека, поход без дней), разделение стилей `trip-itog-web.css`/`-mobile.css` со скоупами и проверкой грепом, приёмка с паритетом.",
+      "label": "mock-port",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T20:11:30.307Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -23827,7 +23862,45 @@
       "meta": {
         "title": "Перенос 404 в приложение: веб + мобильный, стили раздельно"
       }
+    },
+    {
+      "id": "e2530",
+      "ts": "2026-12-13T20:05:37.189Z",
+      "cardId": "k2529",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Guard: свободный слот пула при работе в Todo - нарушение, а не обоснованный простой",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2532",
+      "ts": "2026-12-13T20:07:38.387Z",
+      "cardId": "k2220",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "пробы для 9 экранов без review-покрытия + анонимный контекст в гейте (Вход)"
+      }
+    },
+    {
+      "id": "e2534",
+      "ts": "2026-12-13T20:11:30.307Z",
+      "cardId": "k2533",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "«Итог» похода: новая сводка (веб + мобильный) без изменения расчётов",
+        "column": "Todo",
+        "label": "mock-port",
+        "priority": "high",
+        "dueDate": null
+      }
     }
   ],
-  "revision": 2
+  "revision": 1
 }
