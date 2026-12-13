@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шаблоны · Провиант</title>
+<meta name="dsh-design" content="web">
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg-0);
+    color: var(--text-1);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--grad-dusk);
+    pointer-events: none;
+  }
+
+  ::selection { background: rgba(255, 158, 44, .28); }
+
+  /* ── Шапка ─────────────────────────────────────────────── */
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px clamp(16px, 4vw, 48px);
+    background: color-mix(in srgb, var(--bg-0) 78%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-1);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: .01em;
+  }
+  .brand img { width: 26px; height: 26px; display: block; }
+  .brand b { font-weight: 600; }
+
+  .jump { display: flex; align-items: center; gap: 8px; }
+  .jump a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 13px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-pill);
+    color: var(--text-2);
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 600;
+    transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+  }
+  .jump a:hover { color: var(--text-1); border-color: var(--line-strong); background: var(--bg-1); }
+  .jump a span {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    color: var(--amber-300);
+    background: rgba(255, 158, 44, .12);
+    border-radius: var(--r-pill);
+    padding: 1px 7px;
+  }
+  .jump a.water span { color: var(--wave-300); background: rgba(87, 199, 184, .12); }
+
+  /* ── Обложка ───────────────────────────────────────────── */
+  main { padding: 0 clamp(16px, 4vw, 48px) 72px; }
+
+  .hero { max-width: 1400px; margin: 0 auto; padding: clamp(40px, 7vw, 84px) 0 clamp(28px, 4vw, 44px); }
+
+  .eyebrow {
+    margin: 0 0 18px;
+    color: var(--text-3);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+  }
+  .eyebrow i { font-style: normal; color: var(--amber-300); }
+
+  h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(32px, 5.4vw, 60px);
+    font-weight: 600;
+    line-height: 1.04;
+    letter-spacing: -.025em;
+    text-wrap: balance;
+  }
+  h1 .fire {
+    background: var(--grad-brand);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  h1 .water { color: var(--wave-300); }
+
+  .lead {
+    max-width: 62ch;
+    margin: 20px 0 0;
+    color: var(--text-2);
+    font-size: 16px;
+  }
+  .lead b { color: var(--text-1); font-weight: 600; }
+
+  /* ── Группы ────────────────────────────────────────────── */
+  .group { max-width: 1400px; margin: 0 auto; }
+  .group + .group { margin-top: clamp(48px, 6vw, 76px); }
+
+  .group-head {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    padding-bottom: 14px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid var(--line);
+  }
+  .group-head .num {
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--amber-300);
+    letter-spacing: .08em;
+  }
+  .group-head.water .num { color: var(--wave-300); }
+  .group-head h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(19px, 2.2vw, 24px);
+    font-weight: 600;
+    letter-spacing: -.01em;
+  }
+  .group-head .count {
+    margin-left: auto;
+    color: var(--text-3);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* ── Сетки ────────────────────────────────────────────── */
+  .grid { display: grid; gap: 26px 24px; }
+  .web-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); }
+  .app-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 30px 20px; }
+
+  /* ── Карточка ─────────────────────────────────────────── */
+  .shot { margin: 0; min-width: 0; }
+
+  .surface {
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    overflow: hidden;
+    box-shadow: 0 22px 48px rgba(3, 10, 16, .38), inset 0 1px 0 rgba(255, 255, 255, .035);
+    transition: border-color var(--t-base) var(--ease), transform var(--t-base) var(--ease);
+  }
+  .shot:hover .surface { border-color: var(--line-strong); }
+
+  /* браузерная полоса */
+  .chrome {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .dots { display: flex; gap: 5px; flex: none; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+  .dots i:nth-child(1) { background: var(--flame-600); }
+  .dots i:nth-child(2) { background: var(--amber-500); }
+  .dots i:nth-child(3) { background: var(--wave-400); }
+
+  .url {
+    flex: 1;
+    min-width: 0;
+    padding: 3px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-pill);
+    background: var(--bg-0);
+    color: var(--text-3);
+    font-family: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+    font-size: 12px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* телефонная рамка */
+  .phone {
+    padding: 6px;
+    border-radius: 30px;
+    background: #050a0e;
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 26px 56px rgba(3, 10, 16, .5), inset 0 1px 0 rgba(255, 255, 255, .04);
+  }
+  .phone .viewport { border-radius: 24px; }
+  .phone::before {
+    content: "";
+    display: block;
+    width: 46px;
+    height: 4px;
+    margin: 2px auto 5px;
+    border-radius: var(--r-pill);
+    background: var(--bg-3);
+  }
+
+  .viewport {
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-2);
+  }
+  .viewport iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--w, 1280px);
+    height: var(--h, 800px);
+    border: 0;
+    background: var(--bg-1);
+    transform-origin: 0 0;
+    transform: scale(var(--s, .5));
+  }
+
+  .cap {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 3px 0;
+  }
+  .cap .meta { min-width: 0; }
+  .cap .name {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cap .file {
+    display: block;
+    margin-top: 1px;
+    color: var(--text-3);
+    font-family: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cap .open {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 8px;
+    margin-right: -8px;
+    color: var(--amber-300);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+    transition: border-color var(--t-fast) var(--ease);
+  }
+  .cap .open:hover { border-color: currentColor; }
+  .cap .tag {
+    flex: none;
+    padding: 1px 8px;
+    border-radius: var(--r-pill);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--wave-300);
+    background: rgba(87, 199, 184, .12);
+    margin-right: 8px;
+  }
+  .cap .tag.fire { color: var(--amber-300); background: rgba(255, 158, 44, .12); }
+
+  /* ── Подвал ───────────────────────────────────────────── */
+  .foot {
+    max-width: 1400px;
+    margin: 64px auto 0;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--text-3);
+    font-size: 12px;
+  }
+  .foot a { color: var(--text-2); text-decoration: none; border-bottom: 1px solid var(--line-strong); display: inline-block; padding: 4px 6px; margin: -4px -6px; }
+  .foot a:hover { color: var(--text-1); }
+
+  @media (max-width: 560px) {
+    .jump a { padding: 6px 10px; }
+    .jump a .lbl { display: none; }
+    .cap .open { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#top"><img src="assets/mark.svg" alt=""><b>Провиант</b></a>
+  <nav class="jump" aria-label="Разделы">
+    <a href="#web"><span>15</span><span class="lbl">Веб</span></a>
+    <a class="water" href="#mobile"><span>14</span><span class="lbl">Мобильный</span></a>
+  </nav>
+</header>
+
+<main id="top">
+
+  <section class="hero">
+    <p class="eyebrow">Дизайн-лаборатория · <i>29 экранов</i> · статичные макеты</p>
+    <h1>Шаблоны <span class="fire">веб</span> и <span class="water">мобильный</span></h1>
+    <p class="lead">Все экраны «Провианта» в одном месте: <b>веб</b> в браузерной рамке и <b>мобильные</b> в телефонной. Внутри рамки видно верх экрана целиком в масштабе, а по ссылке «открыть» макет откроется в полный размер и оживёт.</p>
+  </section>
+
+  <section class="group" id="web">
+    <div class="group-head">
+      <span class="num">01</span>
+      <h2>Веб</h2>
+      <span class="count">15 экранов · 1280 × 800</span>
+    </div>
+    <div class="grid web-grid">
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">trips-web.html</span></div>
+          <div class="viewport"><iframe src="trips-web.html" title="Походы — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Походы <span class="tag fire">вход</span></span><span class="file">trips-web.html</span></span><a class="open" href="trips-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">trip-web.html</span></div>
+          <div class="viewport"><iframe src="trip-web.html" title="Поход — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Поход</span><span class="file">trip-web.html</span></span><a class="open" href="trip-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">recipes-web.html</span></div>
+          <div class="viewport"><iframe src="recipes-web.html" title="Блюда — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Блюда</span><span class="file">recipes-web.html</span></span><a class="open" href="recipes-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">recipes-cook-web.html</span></div>
+          <div class="viewport"><iframe src="recipes-cook-web.html" title="Готовка блюда — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Готовка блюда</span><span class="file">recipes-cook-web.html</span></span><a class="open" href="recipes-cook-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">recipes-market-web.html</span></div>
+          <div class="viewport"><iframe src="recipes-market-web.html" title="Блюда, рынок — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Блюда · рынок <span class="tag">макет</span></span><span class="file">recipes-market-web.html</span></span><a class="open" href="recipes-market-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">products-web.html</span></div>
+          <div class="viewport"><iframe src="products-web.html" title="Продукты — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Продукты</span><span class="file">products-web.html</span></span><a class="open" href="products-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">settings-web.html</span></div>
+          <div class="viewport"><iframe src="settings-web.html" title="Настройки — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Настройки</span><span class="file">settings-web.html</span></span><a class="open" href="settings-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">sync-web.html</span></div>
+          <div class="viewport"><iframe src="sync-web.html" title="Синхронизация — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Синхронизация</span><span class="file">sync-web.html</span></span><a class="open" href="sync-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">integrations-web.html</span></div>
+          <div class="viewport"><iframe src="integrations-web.html" title="Интеграции — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Интеграции</span><span class="file">integrations-web.html</span></span><a class="open" href="integrations-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">resolution-web.html</span></div>
+          <div class="viewport"><iframe src="resolution-web.html" title="Разбор названий — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Разбор названий</span><span class="file">resolution-web.html</span></span><a class="open" href="resolution-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">print-web.html</span></div>
+          <div class="viewport"><iframe src="print-web.html" title="Печать похода — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Печать похода</span><span class="file">print-web.html</span></span><a class="open" href="print-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">recipe-editor-web.html</span></div>
+          <div class="viewport"><iframe src="recipe-editor-web.html" title="Редактор блюда — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Редактор блюда <span class="tag">новое</span></span><span class="file">recipe-editor-web.html</span></span><a class="open" href="recipe-editor-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">login-web.html</span></div>
+          <div class="viewport"><iframe src="login-web.html" title="Вход — веб" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Вход</span><span class="file">login-web.html</span></span><a class="open" href="login-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">not-found-web.html</span></div>
+          <div class="viewport"><iframe src="not-found-web.html" title="Страница не найдена" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Страница не найдена <span class="tag">новое</span></span><span class="file">not-found-web.html</span></span><a class="open" href="not-found-web.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="1280" data-h="800">
+        <div class="surface">
+          <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url">stage-states.html</span></div>
+          <div class="viewport"><iframe src="stage-states.html" title="Состояния полосы этапов" loading="lazy" scrolling="no" style="--w:1280px;--h:800px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Состояния этапов</span><span class="file">stage-states.html</span></span><a class="open" href="stage-states.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+    </div>
+  </section>
+
+  <section class="group" id="mobile">
+    <div class="group-head water">
+      <span class="num">02</span>
+      <h2>Мобильный</h2>
+      <span class="count">14 экранов · 390 × 844</span>
+    </div>
+    <div class="grid app-grid">
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-trips.html" title="Походы — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Походы <span class="tag fire">вход</span></span><span class="file">m-trips.html</span></span><a class="open" href="m-trips.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="trip2.html" title="Поход, Ладога — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Поход · Ладога</span><span class="file">trip2.html</span></span><a class="open" href="trip2.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-recipes.html" title="Блюда — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Блюда</span><span class="file">m-recipes.html</span></span><a class="open" href="m-recipes.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-recipes-market.html" title="Блюда, рынок — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Блюда · рынок <span class="tag">макет</span></span><span class="file">m-recipes-market.html</span></span><a class="open" href="m-recipes-market.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-products.html" title="Продукты — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Продукты</span><span class="file">m-products.html</span></span><a class="open" href="m-products.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-cook.html" title="Готовка — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Готовка</span><span class="file">m-cook.html</span></span><a class="open" href="m-cook.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-settings.html" title="Настройки — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Настройки</span><span class="file">m-settings.html</span></span><a class="open" href="m-settings.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-integrations.html" title="Интеграции — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Интеграции</span><span class="file">m-integrations.html</span></span><a class="open" href="m-integrations.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-resolution.html" title="Разбор названий — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Разбор названий</span><span class="file">m-resolution.html</span></span><a class="open" href="m-resolution.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-more.html" title="Ещё — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Ещё</span><span class="file">m-more.html</span></span><a class="open" href="m-more.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-sync.html" title="Синхронизация — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Синхронизация</span><span class="file">m-sync.html</span></span><a class="open" href="m-sync.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-recipe-editor.html" title="Редактор блюда — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Редактор блюда <span class="tag">новое</span></span><span class="file">m-recipe-editor.html</span></span><a class="open" href="m-recipe-editor.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-not-found.html" title="Страница не найдена — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Страница не найдена <span class="tag">новое</span></span><span class="file">m-not-found.html</span></span><a class="open" href="m-not-found.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+      <figure class="shot" data-w="390" data-h="844">
+        <div class="phone">
+          <div class="viewport"><iframe src="m-login.html" title="Вход — мобильный" loading="lazy" scrolling="no" style="--w:390px;--h:844px"></iframe></div>
+        </div>
+        <figcaption class="cap"><span class="meta"><span class="name">Вход</span><span class="file">m-login.html</span></span><a class="open" href="m-login.html" target="_blank" rel="noopener">открыть ↗</a></figcaption>
+      </figure>
+
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>Провиант · дизайн-лаборатория · статичные макеты без сборки</span>
+    <span><a href="#top">наверх ↑</a></span>
+  </footer>
+
+</main>
+
+<script>
+  (() => {
+    const shots = Array.from(document.querySelectorAll('.shot'));
+    let timer = 0;
+    function fit() {
+      for (const el of shots) {
+        const vp = el.querySelector('.viewport');
+        if (!vp) continue;
+        const w = Number(el.dataset.w) || 1280;
+        const h = Number(el.dataset.h) || 800;
+        const s = vp.clientWidth / w;
+        vp.style.setProperty('--s', String(s));
+        vp.style.height = Math.round(h * s) + 'px';
+      }
+    }
+    addEventListener('resize', () => {
+      clearTimeout(timer);
+      timer = setTimeout(fit, 120);
+    });
+    if (document.readyState === 'loading') addEventListener('DOMContentLoaded', fit);
+    else fit();
+    document.fonts && document.fonts.ready.then(fit);
+  })();
+</script>
+
+</body>
+</html>

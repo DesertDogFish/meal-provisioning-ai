@@ -38,8 +38,11 @@ describe('resolutionRows — тексты макета', () => {
       .toBe('нет однозначного совпадения');
   });
 
-  it('подсказка «по вкусу» — как в макете', () => {
-    expect(rowHint({ ...base, vagueness: 'TO_TASTE' })).toBe('без количества — можно создать как 0');
+  it('k2457: «по вкусу» не состояние — подсказка обычная, количество показывает строка', () => {
+    // Кандидат есть → подсказка про совпадение, а не про «по вкусу».
+    expect(rowHint({ ...base, vagueness: 'TO_TASTE' })).toBe('похоже на «Масло сливочное»');
+    // Пусто → честное «нет совпадения»; отдельного состояния «по вкусу» нет.
+    expect(rowHint({ ...base, vagueness: 'TO_TASTE', similar: [] })).toBe('нет однозначного совпадения');
   });
 
   it('итог решённой строки: с именем продукта и без него', () => {
@@ -85,7 +88,7 @@ describe('resolutionRows — состав и порядок табов', () => {
     expect(rowHint({ ...base, status: 'REJECTED' })).toBe('отклонено админом');
     expect(rowResult({ ...base, status: 'REJECTED' })).toBe('отклонено');
     expect(rowHint({ ...base, status: 'AUTO_LINKED', confidence: 0.97, suggestedIngredientName: 'Масло' }))
-      .toBe('предложено автоматически · 97%');
+      .toBe('предложено: «Масло» · 97%');
   });
 });
 

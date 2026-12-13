@@ -169,6 +169,24 @@
         "kind": "app",
         "size": "390x844"
       }
+    },
+    "m-recipes-market.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "m-sync.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "sync-web.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
     }
   },
   "format": "dsh-design-studio/page-settings@1"

@@ -15,16 +15,18 @@ export type ResTab = 'wait' | 'done';
 /**
  * Подсказка под названием в строке «ждут» (макет, `DATA.wait[].hint`):
  *   • есть похожий продукт → «похоже на «X»»;
- *   • «по вкусу» → «без количества — можно создать как 0»;
  *   • иначе → «нет однозначного совпадения».
+ *
+ * k2457: «по вкусу» больше не подсказка-состояние. Количество показывает
+ * amountSummary («0 · по вкусу»), а строка остаётся обычной рабочей: продукт
+ * присутствует, его надо связать.
  */
 export function rowHint(item: ResolutionItem): string {
   if (item.status === 'REJECTED') return 'отклонено админом';
   if (item.status === 'DEFERRED') return 'отложено';
   if (item.status === 'AUTO_LINKED' && item.suggestedIngredientName) {
-    return `предложено автоматически · ${Math.round(item.confidence * 100)}%`;
+    return `предложено: «${item.suggestedIngredientName}» · ${Math.round(item.confidence * 100)}%`;
   }
-  if (item.vagueness === 'TO_TASTE') return 'без количества — можно создать как 0';
   const candidate = similarCandidates(item)[0];
   // k2447: одинаковое имя не повторяем — подпись добавит отличие (единицу).
   if (candidate) return `похоже на ${candidateLabel(item, candidate)}`;

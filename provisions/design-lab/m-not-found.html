@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Страница не найдена</title>
+<meta name="dsh-design" content="app">
+<link rel="stylesheet" href="proj-tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="showcase.css">
+<link rel="stylesheet" href="proj-fonts.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="mobile-app.css">
+<link rel="stylesheet" href="net.css">
+<link rel="stylesheet" href="loader.css">
+  <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+<style>
+  /* 404 на телефоне — та же мысль, что в вебе (not-found-web.html), но без сайдбара:
+     навигацию держит док, поэтому подсказку «часто нужно» не дублируем.
+     Контент по центру экрана: экран-тупик не должен начинаться с пустоты сверху. */
+  .phone{display:flex;flex-direction:column}
+  .nf{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;
+      padding:calc(24px + max(16px, env(safe-area-inset-top, 0px))) 20px 24px;min-height:calc(100vh - 96px)}
+  .nf-code{font-family:var(--font-display);font-size:104px;font-weight:600;line-height:1;letter-spacing:-.05em;
+           color:transparent;-webkit-text-stroke:1.5px var(--line-strong);user-select:none}
+  .nf-eyebrow{display:inline-flex;align-items:center;gap:7px;margin:10px 0 12px;padding:5px 11px 5px 9px;
+              border:1px solid var(--line);border-radius:var(--r-pill);color:var(--text-2);font-size:12px;font-weight:600}
+  .nf-eyebrow svg{width:14px;height:14px;color:var(--amber-300)}
+  .nf h1{margin:0;font-family:var(--font-display);font-size:22px;font-weight:600;line-height:1.2;letter-spacing:-.01em}
+  .nf p{margin:10px 0 0;max-width:30ch;color:var(--text-2);font-size:14px;line-height:1.55}
+  .nf-url{display:flex;align-items:center;gap:8px;max-width:100%;margin-top:16px;padding:9px 12px;
+          border:1px solid var(--line);border-radius:10px;background:var(--bg-1);color:var(--text-2);
+          font-family:ui-monospace,"Cascadia Mono","SF Mono",Consolas,monospace;font-size:12px;overflow:hidden}
+  .nf-url b{color:var(--danger);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nf-actions{width:100%;max-width:320px;margin-top:22px;display:flex;flex-direction:column;align-items:center;gap:14px}
+  .nf-actions .btn{width:100%}
+  .nf-back{display:inline-flex;align-items:center;min-height:44px;color:var(--text-2);font-size:14px;font-weight:600;text-decoration:none}
+  .nf-back:hover{color:var(--text-1)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="nf">
+    <div class="nf-code" aria-hidden="true">404</div>
+    <span class="nf-eyebrow">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11Z"/><path d="M3 3l18 18"/></svg>
+      Ошибка 404
+    </span>
+    <h1>Такой страницы нет</h1>
+    <p>Адрес скопирован с ошибкой или страница переехала.</p>
+    <div class="nf-url" title="Адрес, по которому пришли">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
+      <b>/trips/osen-2026/plan?tab=wrong</b>
+    </div>
+    <div class="nf-actions">
+      <a class="btn btn-primary" href="m-trips.html">К походам</a>
+      <a class="nf-back" href="m-trips.html">Вернуться назад</a>
+    </div>
+  </div>
+
+  <div class="dock">
+    <a href="m-trips.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Походы</b></a>
+    <a href="m-recipes-market.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Блюда</b></a>
+    <a href="m-products.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M3 4h2l2.6 11h11L21 7H6"/></svg>Продукты</b></a>
+    <a href="m-more.html"><b data-cur="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>Ещё</b></a>
+  </div>
+</div>
+</body>
+</html>

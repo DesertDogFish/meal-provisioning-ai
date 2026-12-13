@@ -396,4 +396,39 @@
     font-size: 14px;
     line-height: 1.5;
   }
+
+  /* === k2457: пачка блюд на телефоне ====================================
+     Базовая сетка карточек — в resolution.css; здесь только мобильные
+     размеры по макету: карточка r16, шапка блюда 13/600, строка 44-зоны. */
+  .res-m .res-dishes { gap: 12px; }
+
+  .res-m .res-dish {
+    border-radius: 16px;
+  }
+
+  .res-m .res-dish__head {
+    padding: 12px 14px;
+  }
+
+  .res-m .res-dish__title {
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .res-m .res-dish__meta { font-size: 12px; }
+
+  .res-m .res-row {
+    gap: 8px;
+    padding: 12px 14px;
+  }
+
+  .res-m .res-row__name { font-size: 15px; }
+
+  .res-m .res-row__act > .btn:not(.kebab-trigger) { flex: 1 1 auto; }
+
+  .res-m .kebab-trigger {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

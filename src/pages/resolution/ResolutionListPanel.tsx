@@ -1,8 +1,12 @@
 import type { ResolutionItem } from '../../types/resolution';
-import { candidateLabel, similarCandidates } from '../../utils/resolutionView';
+import {
+  amountSummary, dishSourcesLabel, groupByDish, similarCandidates,
+} from '../../utils/resolutionView';
+import { productsWord } from '../../utils/text';
+import KebabMenu, { type KebabItem } from '../../components/KebabMenu';
+import { rowHint, rowResult } from '../mobile/resolution/resolutionRows';
 
-export interface ResolutionListPanelProps {
-  items: ResolutionItem[];
+export interface ResolutionListActions {
   onPick: (item: ResolutionItem, productId: string | number) => void;
   onCreate: (item: ResolutionItem) => void;
   /** k1697: подтвердить высокоуверенное предложение автомата. */
@@ -11,104 +15,157 @@ export interface ResolutionListPanelProps {
   onReject: (item: ResolutionItem) => void;
   /** k1697: вернуть отклонённое в работу. */
   onUndoReject: (item: ResolutionItem) => void;
-  /** k1614 (шаг 3): «по вкусу» — продукт в покупке, граммов нет. */
-  onToggleTaste: (item: ResolutionItem) => void;
-  /** k1614 (шаг 3): «Отложить» — убрать из работы, не теряя название. */
+  /** Отложить / вернуть из отложенных. */
   onToggleDefer: (item: ResolutionItem) => void;
   /** Какие пометки уже стоят (по nameNorm) — для подписи «Вернуть». */
-  isTaste?: (norm: string) => boolean;
   isDeferred?: (norm: string) => boolean;
   /**
-   * k1614: открыть «Связать название» — поиск по всему справочнику.
-   * Без колбэка (изолированный рендер) кнопка не рисуется: вести ей некуда.
+   * Открыть «Связать название» — поиск по всему справочнику.
+   * Без колбэка (изолированный рендер) главная кнопка «Связать» недоступна:
+   * вести ей некуда.
    */
   onOpenLink?: (item: ResolutionItem) => void;
 }
 
+export interface ResolutionListPanelProps extends ResolutionListActions {
+  items: ResolutionItem[];
+  /** 'wait' — рабочие строки, 'done' — итог (мобильный таб «Решённые»). */
+  mode?: 'wait' | 'done';
+}
+
 /**
- * k1193: строки незнакомых названий. k1697: у строки теперь есть действие по
- * статусу — подтвердить/отклонить предложенное автоматом, вернуть отклонённое,
- * связать с любым из похожих продуктов или создать новый.
+ * k2457: список «Разбора» = пачка блюд.
+ *
+ * Решение владельца: разбираем не безымянные названия, а блюда, в которых они
+ * встретились. Поэтому карточка — блюдо (рецепт), а внутри строки продуктов:
+ * количество из рецепта, подсказка по совпадению и ОДНА главная кнопка.
+ * Второстепенные действия (создать, связать с похожим, отложить, отклонить)
+ * живут в меню ⋮, чтобы ряд кнопок не расползался.
+ *
+ * Название, встретившееся в нескольких блюдах, показывается в первом из них,
+ * а остальные блюда идут подписью «в N блюдах»: связывание решает название
+ * целиком, дублировать одну задачу по каждому рецепту — шум.
  */
 export default function ResolutionListPanel({
-  items, onPick, onCreate, onConfirm, onReject, onUndoReject,
-  onToggleTaste, onToggleDefer, isTaste, isDeferred, onOpenLink,
+  items, mode = 'wait',
+  onPick, onCreate, onConfirm, onReject, onUndoReject, onToggleDefer,
+  isDeferred, onOpenLink,
 }: ResolutionListPanelProps) {
+  const groups = groupByDish(items);
+
+  const primaryFor = (item: ResolutionItem) => {
+    if (mode === 'done') {
+      return item.status === 'REJECTED' ? (
+        <button type="button" className="btn btn-soft btn-sm"
+          onClick={() => onUndoReject(item)}>Вернуть</button>
+      ) : null;
+    }
+    if (item.status === 'REJECTED') {
+      return (
+        <button type="button" className="btn btn-soft btn-sm"
+          onClick={() => onUndoReject(item)}>Вернуть в работу</button>
+      );
+    }
+    if (item.status === 'AUTO_LINKED') {
+      return (
+        <button type="button" className="btn btn-primary btn-sm"
+          disabled={item.suggestedIngredientId == null}
+          onClick={() => onConfirm(item)}
+          data-testid={`resolution-primary-${item.nameNorm}`}>Подтвердить</button>
+      );
+    }
+    return (
+      <button type="button" className="btn btn-primary btn-sm"
+        disabled={!onOpenLink}
+        onClick={() => onOpenLink?.(item)}
+        data-testid={`resolution-primary-${item.nameNorm}`}>Связать</button>
+    );
+  };
+
+  const menuFor = (item: ResolutionItem): KebabItem[] => {
+    if (mode === 'done' || item.status === 'REJECTED') return [];
+    const menu: KebabItem[] = [];
+    if (item.status === 'AUTO_LINKED') {
+      if (onOpenLink) {
+        menu.push({ id: 'link', label: 'Другой продукт', onSelect: () => onOpenLink(item) });
+      }
+      menu.push({ id: 'reject', label: 'Отклонить', danger: true, onSelect: () => onReject(item) });
+    } else {
+      menu.push({ id: 'create', label: 'Создать продукт', onSelect: () => onCreate(item) });
+      if (onOpenLink) {
+        menu.push({ id: 'link', label: 'Связать с другим…', onSelect: () => onOpenLink(item) });
+      }
+      for (const candidate of similarCandidates(item).slice(0, 3)) {
+        if (candidate.id == null) continue;
+        menu.push({
+          id: `pick-${candidate.id}`,
+          label: `Связать с «${candidate.name}»`,
+          onSelect: () => onPick(item, candidate.id!),
+        });
+      }
+    }
+    menu.push({
+      id: 'defer',
+      label: isDeferred?.(item.nameNorm) ? 'Вернуть из отложенных' : 'Отложить',
+      onSelect: () => onToggleDefer(item),
+    });
+    return menu;
+  };
+
+  if (groups.length === 0) return null;
+
   return (
-    <div className="panel" data-testid="resolution-list">
-      {items.map((item) => {
-        const done = item.status === 'RESOLVED';
-        const rejected = item.status === 'REJECTED';
-        const auto = item.status === 'AUTO_LINKED';
-        const candidates = similarCandidates(item);
-        const recipe = item.occurrences?.[0]?.recipeName;
-        return (
-          <div className="rowitem" key={item.nameNorm} data-status={item.status}>
-            <div>
-              {item.displayName}
-              <small>
-                {recipe ? `из рецепта «${recipe}»` : 'незнакомое название'}
-                {auto && item.suggestedIngredientName
-                  ? ` · предложено: «${item.suggestedIngredientName}» (${Math.round(item.confidence * 100)}%)`
-                  : candidates[0] ? ` · похоже на ${candidateLabel(item, candidates[0])}` : ''}
-              </small>
-            </div>
-            {done ? (
-              <span className="res-result">связано</span>
-            ) : rejected ? (
-              <span className="res-acts">
-                <button type="button" className="btn btn-soft btn-sm"
-                  onClick={() => onUndoReject(item)}>Вернуть в работу</button>
-              </span>
-            ) : auto ? (
-              <span className="res-acts">
-                <button type="button" className="btn btn-primary btn-sm"
-                  disabled={item.suggestedIngredientId == null}
-                  onClick={() => onConfirm(item)}>Подтвердить</button>
-                <button type="button" className="btn btn-ghost btn-sm"
-                  onClick={() => onReject(item)}>Отклонить</button>
-              </span>
-            ) : (
-              <span className="res-acts">
-                <button type="button" className="btn btn-soft btn-sm" onClick={() => onCreate(item)}>Создать продукт</button>
-                {/* k1614 (шаг 3): вход в статусы клиента. Раньше обработчики
-                    «по вкусу»/«Отложить» существовали, но кнопок не было ни в
-                    одном виде — до «По вкусу»/«Отложенные» нельзя было дойти. */}
-                <button type="button" className="btn btn-ghost btn-sm"
-                  aria-pressed={isTaste?.(item.nameNorm) ?? false}
-                  onClick={() => onToggleTaste(item)}
-                  data-testid={`resolution-taste-${item.nameNorm}`}>
-                  {isTaste?.(item.nameNorm) ? 'Вернуть из «по вкусу»' : 'По вкусу'}
-                </button>
-                <button type="button" className="btn btn-ghost btn-sm"
-                  aria-pressed={isDeferred?.(item.nameNorm) ?? false}
-                  onClick={() => onToggleDefer(item)}
-                  data-testid={`resolution-defer-${item.nameNorm}`}>
-                  {isDeferred?.(item.nameNorm) ? 'Вернуть из отложенных' : 'Отложить'}
-                </button>
-                {candidates.slice(0, 3).map((c) => c.id != null ? (
-                  <button key={String(c.id)} type="button" className="btn btn-primary btn-sm"
-                    onClick={() => onPick(item, c.id!)}>
-                    Связать с «{c.name}»
-                  </button>
-                ) : null)}
-                {/* k1614: было disabled-«Связать», которое нечем нажать. Теперь —
-                    вход в поиск по справочнику: кандидаты покрывают лишь 3 похожих,
-                    а связать надо любой из 443 продуктов. */}
-                {onOpenLink ? (
-                  <button type="button" className="btn btn-primary btn-sm"
-                    onClick={() => onOpenLink(item)}
-                    data-testid={`resolution-link-open-${item.nameNorm}`}>
-                    Связать…
-                  </button>
-                ) : candidates.length === 0 ? (
-                  <button type="button" className="btn btn-primary btn-sm" disabled>Связать</button>
-                ) : null}
-              </span>
-            )}
+    <div className="res-dishes" data-testid="resolution-list">
+      {groups.map((group) => (
+        <section
+          key={group.recipeId != null ? String(group.recipeId) : 'no-dish'}
+          className="res-dish"
+          data-testid={`resolution-dish-${group.recipeId ?? 'none'}`}
+        >
+          <header className="res-dish__head">
+            <h2 className="res-dish__title">{group.recipeName ?? 'Без блюда'}</h2>
+            <span className="res-dish__meta">
+              {group.items.length} {productsWord(group.items.length)}
+            </span>
+          </header>
+          <div className="res-dish__items">
+            {group.items.map((item) => {
+              const hint = mode === 'done' ? '' : rowHint(item);
+              const menu = menuFor(item);
+              return (
+                <article
+                  className="res-row"
+                  key={item.nameNorm}
+                  data-status={item.status}
+                  data-name-norm={item.nameNorm}
+                >
+                  <div className="res-row__main">
+                    <div className="res-row__name">{item.displayName}</div>
+                    <div className="res-row__meta">
+                      {[amountSummary(item), dishSourcesLabel(item)].filter(Boolean).join(' · ')}
+                    </div>
+                    {mode === 'done' ? (
+                      <div className="res-row__hint">{rowResult(item)}</div>
+                    ) : hint ? (
+                      <div className="res-row__hint">{hint}</div>
+                    ) : null}
+                  </div>
+                  <div className="res-row__act">
+                    {primaryFor(item)}
+                    {menu.length > 0 ? (
+                      <KebabMenu
+                        label={`Действия: ${item.displayName}`}
+                        items={menu}
+                        testId={`resolution-menu-${item.nameNorm}`}
+                      />
+                    ) : null}
+                  </div>
+                </article>
+              );
+            })}
           </div>
-        );
-      })}
+        </section>
+      ))}
     </div>
   );
 }

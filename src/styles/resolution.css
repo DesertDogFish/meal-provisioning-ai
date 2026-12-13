@@ -622,52 +622,6 @@
    и :79 (.section-label), сверены гейтом --screen resolution.
    ============================================================ */
 
-.resolution-page .rowitem {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--line);
-  font-size: 14px;
-  /* макет: min-height 52; контент (имя + подсказка) даёт 65 естественно */
-  min-height: 52px;
-}
-
-/* Название + подсказка: первая колонка тянется, действия справа по контенту. */
-.resolution-page .rowitem > div:first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.resolution-page .rowitem > .badge,
-.resolution-page .rowitem > button,
-.resolution-page .rowitem > a,
-.resolution-page .rowitem > .res-acts,
-.resolution-page .rowitem > .res-result {
-  flex: 0 0 auto;
-}
-
-.resolution-page .rowitem:last-child {
-  border-bottom: 0;
-}
-
-.resolution-page .rowitem:hover {
-  background: var(--bg-2);
-}
-
-.resolution-page .rowitem b {
-  font-weight: 600;
-}
-
-/* Подсказка под названием — макет web-app.css:93 (.rowitem small). */
-.resolution-page .rowitem small {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--text-2);
-}
-
 /* Подпись списка под вкладками — макет web-app.css:79. В resolution.css её
    не было вовсе: строка шла с умолчаниями браузера (16px, вес 400). */
 .resolution-page .section-label {
@@ -792,3 +746,134 @@
   padding: 12px 20px 16px;
   border-top: 1px solid var(--line);
 }
+
+/* ============================================================
+   k2457: «Разбор» как пачка блюд.
+
+   Решение владельца: карточка — блюдо (рецепт), внутри строки продуктов,
+   которые надо разрешить. У строки ОДНА главная кнопка, второстепенные
+   действия уходят в меню ⋮ (KebabMenu), поэтому ряд кнопок не расползается.
+
+   Сетка и отступы — токены (--sp-*, --panel-radius, --dd-menu-radius, --line,
+   --bg-1/2/3, --text-1/2/3). Тач-зоны 44×44 на телефоне даёт медиазапрос
+   ниже (правило k1727: на вебе макетные 32, на телефоне 44).
+   ============================================================ */
+
+.res-dishes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3, 12px);
+  min-width: 0;
+}
+
+.res-dish {
+  min-width: 0;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  overflow: hidden;
+}
+
+.res-dish__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2, 8px);
+  padding: var(--sp-3, 12px) var(--sp-4, 16px);
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.res-dish__title {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.res-dish__meta {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.res-dish__items {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.res-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3, 12px);
+  padding: var(--sp-3, 12px) var(--sp-4, 16px);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.res-row:last-child { border-bottom: 0; }
+.res-row:hover { background: var(--bg-2); }
+
+.res-row__main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.res-row__name {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.res-row__meta {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.res-row__hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.res-row__act {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2, 8px);
+}
+
+.res-row[data-status='DEFERRED'] { opacity: .82; }
+
+@media (max-width: 767px) {
+  /* На телефоне главная кнопка и меню встают отдельной строкой во всю ширину:
+     узкая колонка имени не должна сжиматься до «Свя…». Зоны 44×44. */
+  .res-row { flex-wrap: wrap; }
+  .res-row__act {
+    width: 100%;
+    margin-left: 0;
+  }
+  .res-row__act > .btn:not(.kebab-trigger) { flex: 1 1 auto; }
+  .res-row__act .kebab-trigger {
+    min-width: var(--res-touch, 44px);
+    min-height: var(--res-touch, 44px);
+  }
+}
+

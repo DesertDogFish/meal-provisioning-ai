@@ -2,21 +2,24 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import ProductFormModal from '../../components/ProductFormModal';
+import { ScreenStateView } from '../../components/ScreenStateViews';
 import type { ResolutionItem } from '../../types/resolution';
 import type { useResolutionPage } from '../resolution/useResolutionPage';
+import ResolutionListPanel from '../resolution/ResolutionListPanel';
 
 import ResolutionLinkSheet from './resolution/ResolutionLinkSheet';
-import ResolutionRow from './resolution/ResolutionRow';
 import { EMPTY_TEXT, doneItems, tabLabels, waitItems, type ResTab } from './resolution/resolutionRows';
 
 import '../../styles/resolution-mobile.css';
-import { ScreenStateView } from '../../components/ScreenStateViews';
 
 type Vm = ReturnType<typeof useResolutionPage>;
 
 /**
  * k1614: мобильный «Разбор названий» — 1:1 `provisions/design-lab/m-resolution.html`
- * (`.topbar` → `.seg#tabs` → `.view#panel` → `.card` со строками `.row`).
+ * (`.topbar` → `.seg#tabs` → `.view#panel` → карточка блюда со строками).
+ *
+ * k2457: карточки сгруппированы по блюдам общим списком (ResolutionListPanel):
+ * у продукта одна главная кнопка, второстепенные действия — в меню ⋮.
  *
  * Таб — из адреса (`?tab=done`), поэтому состояние переживает reload и подэкран
  * «Решённые» можно проверить гейтом (`resolution-m-done`, клик по табу макета).
@@ -48,6 +51,11 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
   const handleCreateFromSheet = (item: ResolutionItem) => {
     setLinkFor(null);
     vm.setCreateFor(item);
+  };
+  /** Строка списка знает только id продукта: имя нужно для тоста «X → Y». */
+  const pickFromList = (item: ResolutionItem, ingredientId: string | number) => {
+    const product = vm.products.find((p) => String(p.id) === String(ingredientId));
+    handlePick(item, ingredientId, product?.name ?? '');
   };
 
   return (
@@ -121,21 +129,18 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
                 </div>
               )}
             >
-              <div className="card" data-testid="resolution-list">
-                {items.map((item) => (
-                  <ResolutionRow
-                    key={item.nameNorm}
-                    item={item}
-                    done={tab === 'done'}
-                    busy={vm.busy}
-                    onCreate={vm.setCreateFor}
-                    onLink={setLinkFor}
-                    onConfirm={vm.handleConfirm}
-                    onReject={vm.handleReject}
-                    onUndoReject={(it) => void vm.handleUndoReject(it)}
-                  />
-                ))}
-              </div>
+              <ResolutionListPanel
+                items={items}
+                mode={tab === 'done' ? 'done' : 'wait'}
+                onPick={pickFromList}
+                onCreate={vm.setCreateFor}
+                onConfirm={vm.handleConfirm}
+                onReject={vm.handleReject}
+                onUndoReject={(it) => void vm.handleUndoReject(it)}
+                onToggleDefer={vm.handleToggleDefer}
+                isDeferred={(n) => vm.decisionSets.DEFERRED.has(n)}
+                onOpenLink={setLinkFor}
+              />
             </ScreenStateView>
           </div>
         </>

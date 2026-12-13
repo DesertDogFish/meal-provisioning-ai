@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark" data-state="default">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Редактор блюда</title>
+<meta name="dsh-design" content="web">
+<meta name="dsh-states" content="default:Заполнено, add:Добавляем продукт, cat:Категория">
+<link rel="stylesheet" href="proj-tokens.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="showcase.css"><link rel="stylesheet" href="proj-fonts.css"><link rel="stylesheet" href="kit.css"><link rel="stylesheet" href="web-app.css">
+<link rel="stylesheet" href="side.css"><link rel="stylesheet" href="net.css"><link rel="stylesheet" href="loader.css">
+<script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+<style>
+  /* Редактор блюда.
+     ПОЧЕМУ ДВЕ КОЛОНКИ: в проде это одна длинная колонка ~700 px, и «Отмена /
+     Сохранить» уезжают за экран (в коде даже стоит заплатка — textarea урезана до
+     5 строк). Две колонки решают это структурно: слева «что это за блюдо»,
+     справа «из чего и как» — и подвал всегда на месте.
+     Нативных <select> и <input type=number> нет: первый выпадает системным
+     списком мимо дизайна, у второго системные стрелки. Категория — .dd из
+     дизайн-системы, числа — степпер с кнопками − / +. */
+  .overlay{z-index:120}
+
+  /* ширина: kit.css держит .modal max-width 440, web-app.css — 560.
+     Для редактора нужен широкий диалог, поэтому перебиваем оба. */
+  .modal.re{width:min(1040px,100%);max-width:1040px;max-height:88vh}
+  .re .modal-head{padding:18px 24px}
+  .re-body{display:grid;grid-template-columns:minmax(0,352px) minmax(0,1fr);gap:0;padding:0;align-items:stretch;min-height:0}
+  .re-col{display:flex;flex-direction:column;gap:16px;padding:20px 24px;min-width:0;min-height:0}
+  .re-col--info{border-right:1px solid var(--line);background:var(--bg-1);overflow:auto}
+  .re-col--content{overflow:auto;padding-bottom:24px}
+
+  .re-sec{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .re-label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--text-2);white-space:nowrap}
+  .re-label .req{color:var(--amber-300);font-weight:700}
+  .re-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .re-hint{margin:0;color:var(--text-3);font-size:12px;line-height:1.45}
+
+  /* кастомный дропдаун категории (как .dd на «Продуктах») */
+  .dd{position:relative;display:block}
+  .dd-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:44px;padding:0 12px;
+          border:1px solid var(--line);border-radius:10px;background:var(--bg-1);color:var(--text-1);
+          font-family:inherit;font-size:14px;cursor:pointer;transition:border-color var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+  .dd-btn:hover{border-color:var(--line-strong);background:var(--bg-2)}
+  .dd-btn:focus-visible{outline:2px solid var(--amber-500);outline-offset:2px}
+  .dd-btn svg{color:var(--text-3);flex:none}
+  .dd-menu{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:60;padding:6px;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg-1);box-shadow:var(--shadow-1)}
+  .dd-menu[hidden]{display:none}
+  .dd-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;height:38px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--text-1);font-family:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+  .dd-item:hover{background:var(--bg-2)}
+  .dd-item[aria-selected="true"]{background:var(--accent-quiet);color:var(--accent)}
+
+  /* степпер вместо системных стрелок number-инпута */
+  .re-stepper{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--bg-1);overflow:hidden}
+  .re-stepper button{width:32px;height:42px;flex:none;display:grid;place-items:center;border:0;background:transparent;color:var(--text-2);font-size:17px;font-weight:600;line-height:1;cursor:pointer;transition:background var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}
+  .re-stepper button:hover{background:var(--bg-2);color:var(--text-1)}
+  .re-stepper button:focus-visible{outline:2px solid var(--amber-500);outline-offset:-2px}
+  .re-stepper input{flex:1;min-width:0;height:42px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);background:transparent;color:var(--text-1);font-family:inherit;font-size:14px;text-align:center;outline:none;font-variant-numeric:tabular-nums}
+  .re-stepper input::-webkit-outer-spin-button,.re-stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .re-stepper input[type="number"]{-moz-appearance:textfield;appearance:textfield}
+
+  /* превью картинки: тайл 64 + поле ссылки рядом */
+  .re-img{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:start}
+  .re-img .tile{width:64px;height:64px;border-radius:12px;border:1px solid var(--line);background:var(--bg-2) center/cover no-repeat;position:relative;overflow:hidden}
+  .re-img .tile::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 1px rgb(255 255 255 / .05);border-radius:inherit}
+
+  /* состав */
+  .re-ing-head{order:-3;display:flex;align-items:center;gap:10px}
+  .re-sub{color:var(--text-3);font-size:12px;white-space:nowrap}
+  .re-kcal{order:-2;color:var(--text-2)}
+  .re-ing-head .re-label{margin:0}
+  .re-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:var(--r-pill);background:var(--bg-2);color:var(--text-2);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .re-add{margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:1px solid var(--line-strong);border-radius:9px;background:transparent;color:var(--text-1);
+          font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;
+          transition:background var(--t-fast) var(--ease),color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease)}
+  .re-add:hover{background:var(--bg-2);color:var(--accent)}
+  .re-add:active{transform:scale(.97)}
+
+  .re-rows{display:flex;flex-direction:column;gap:6px}
+  .re-row{display:grid;grid-template-columns:minmax(0,1fr) 118px 32px;gap:8px;align-items:center}
+
+  /* продукт — не свободный текст, а поиск-пикер: шеврон справа намекает на список
+     продуктов, свободный текст нужен только чтобы искать и создать новый */
+  .re-pick{position:relative;min-width:0}
+  .re-pick input{width:100%;height:38px;padding:0 30px 0 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg-2);color:var(--text-1);font-family:inherit;font-size:13px;outline:none;
+                 transition:border-color var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+  .re-pick input:hover{border-color:var(--line-strong)}
+  .re-pick input:focus{border-color:var(--accent);background:var(--bg-1)}
+  .re-pick input::placeholder{color:var(--text-3)}
+  .re-pick .chev{position:absolute;right:9px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none}
+  .re-pick .mag{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none}
+
+  .re-amt{display:flex;align-items:center;height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg-2);transition:border-color var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+  .re-amt:hover{border-color:var(--line-strong)}
+  .re-amt:focus-within{border-color:var(--accent);background:var(--bg-1)}
+  .re-amt input.qty{height:36px;flex:1;min-width:0;padding:0 2px 0 10px;border:0;background:transparent;color:var(--text-1);font-family:inherit;font-size:13px;text-align:right;outline:none;font-variant-numeric:tabular-nums}
+  .re-amt span{flex:none;padding-right:9px;color:var(--text-2);font-size:12px;font-weight:600;white-space:nowrap}
+  .re-row select{height:38px;width:100%;padding:0 6px;border:1px solid var(--line);border-radius:9px;background:var(--bg-2);color:var(--text-1);font-family:inherit;font-size:13px;cursor:pointer;outline:none;
+                 -webkit-appearance:none;appearance:none;text-align:center}
+  .re-del{width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--text-3);cursor:pointer;
+          transition:background var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}
+  .re-del:hover{background:var(--danger-soft);color:var(--danger)}
+
+  /* шаги */
+  .re-steps{display:flex;flex-direction:column;gap:8px}
+  .re-steps textarea{width:100%;min-height:120px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-2);color:var(--text-1);font-family:inherit;font-size:13px;line-height:1.6;outline:none;resize:vertical;transition:border-color var(--t-fast) var(--ease)}
+  .re-steps textarea:focus{border-color:var(--accent);background:var(--bg-1)}
+
+  /* ── Переходы и состояния ────────────────────────────────────────────
+     Экран не уводит в другие разделы, он их «включает»: открыть список
+     продуктов, открыть категорию. Поэтому всё, что меняет вид, — это
+     состояния одной и той же формы:
+       default → add   («+ продукт»)
+       default → cat   (кнопка категории)
+     Выход один, как в проде: «✕», «Отмена» и «Сохранить блюдо» ведут в список
+     блюд (recipes-web.html). Никаких подтверждений и черновиков не выдумываем —
+     такого поведения в продукте нет. */
+  .re .dd-menu{display:none;flex-direction:column}
+  html[data-state="cat"] .re .dd-menu{display:flex}
+
+  /* добавление строки состава — состояние экрана, а не отдельный экран:
+     «+ продукт» открывает ?state=add, где внизу состава появляется пустая строка
+     и сразу раскрыт короткий список продуктов. Список НЕ «миллион позиций»:
+     сверху несколько совпадений, ниже — «создать своё», и он сужается по мере
+     ввода. */
+  /* добавление продукта — постоянное поле сверху состава: ищешь и добавляешь
+     в одном месте, не бегая от кнопки к концу списка */
+  .re-new{order:-1;display:flex;flex-direction:column;gap:6px}
+  .re-new .re-row{grid-template-columns:minmax(0,1fr);gap:0}
+  .re-new .re-row>:not(.re-pick){display:none}
+  .re-new .re-sug{display:none}
+  html[data-state="add"] .re-new .re-sug{display:flex}
+  .re-sug{display:flex;flex-direction:column;padding:4px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-1);box-shadow:var(--shadow-1)}
+  .re-sug-head{padding:6px 8px 4px;color:var(--text-3);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+  .re-sug-item{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--text-1);font-family:inherit;font-size:13px;text-align:left;cursor:pointer;transition:background var(--t-fast) var(--ease)}
+  .re-sug-item:hover{background:var(--bg-2)}
+  .re-sug-item small{color:var(--text-3);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .re-sug-new{color:var(--accent);font-weight:600}
+  .re-sug-foot{padding:6px 8px 2px;color:var(--text-3);font-size:11.5px;line-height:1.4}
+
+  .re-foot{justify-content:space-between;gap:16px;padding:14px 24px}
+  .re-sum{display:flex;align-items:center;gap:0;color:var(--text-2);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .re-sum span{padding:0 12px;border-left:1px solid var(--line)}
+  .re-sum span:first-child{padding-left:0;border-left:0}
+  .re-sum b{color:var(--text-1);font-weight:600}
+  .re-foot-actions{display:flex;gap:8px;flex:none}
+  /* .modal-foot .btn{flex:1 1 0} из web-app.css растягивал кнопки — вернул по содержимому */
+  .re-foot-actions .btn{flex:0 0 auto;max-width:none;padding:0 18px;white-space:nowrap;transition:filter var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+  .re-foot-actions .btn:active{transform:scale(.98)}
+
+  @media (max-width:900px){
+    .re-body{grid-template-columns:minmax(0,1fr)}
+    .re-col--info{border-right:0;border-bottom:1px solid var(--line)}
+  }
+  /* Превью картинки: навёл — выросло, чтобы рассмотреть. Сам тайл слегка
+     приподнимается, а увеличенная копия показывается отдельным слоем
+     (position: fixed), иначе её обрезал бы скролл колонки. */
+  .re-img .tile{cursor:zoom-in;transition:transform var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
+  .re-img .tile:hover,.re-img .tile:focus-visible{transform:scale(1.06);border-color:var(--line-strong);box-shadow:var(--shadow-1);outline:none}
+  .re-img-zoom{position:fixed;z-index:200;width:264px;height:180px;border-radius:14px;border:1px solid var(--line-strong);
+               background:var(--bg-2) center/cover no-repeat;box-shadow:var(--shadow-1);
+               opacity:0;transform:scale(.96);pointer-events:none;
+               transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+  .re-img-zoom.is-on{opacity:1;transform:scale(1)}
+  @media (prefers-reduced-motion:reduce){.re-img-zoom,.re-img .tile{transition:none}}</style>
+<script>/* dsh-state-boot: ?state=… → data-state, чтобы файл работал и открытый напрямую */ (function(){var m=/[?&]state=([a-z]+)/.exec(location.search);if(m)document.documentElement.setAttribute("data-state",m[1]);})();</script>
+</head>
+<body>
+<div class="shell" aria-hidden="true">
+  <aside class="side">
+    <a class="side-brand" href="trips-web.html"><span class="side-mark" aria-hidden="true"><img class="side-logo side-logo--dark" src="assets/mark.svg" alt="" draggable="false"><img class="side-logo side-logo--light" src="assets/mark-light.svg" alt="" draggable="false"><i class="side-status"></i></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
+    <div class="side-sec">Основное</div>
+    <a class="side-item" href="trips-web.html">Походы<small>список и создание</small></a>
+    <a class="side-item is-active" href="recipes-web.html" aria-current="page">Блюда<small>каталог и рецепты</small></a>
+    <a class="side-item" href="products-web.html">Продукты<small>каталог и цены</small></a>
+    <div class="side-sec">Сервис</div>
+    <a class="side-item" href="integrations-web.html" data-admin>Интеграции<small>импорт и журнал</small></a>
+    <a class="side-item" href="settings-web.html">Настройки<small>профиль и синхронизация</small></a>
+    <div class="side-foot">Провиант · веб-версия</div>
+  </aside>
+
+  <main class="main">
+    <div class="page-head">
+      <div><h1>Блюда</h1><div class="head-sub">435 блюд в каталоге</div></div>
+      <div class="head-actions"><a class="btn btn-primary" href="recipe-editor-web.html">Новое блюдо</a></div>
+    </div>
+    <div class="toolbar">
+      <div class="dd"><button class="dd-btn" aria-expanded="false" style="width:auto"><span>Категория: все</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button></div>
+      <div class="search-wrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input class="search" placeholder="Найти блюдо по названию…"></div>
+    </div>
+    <div class="section-label">Каталог блюд</div>
+    <div class="panel">
+      <div class="rowitem"><div><b>Уха из сайры по-походному</b><div class="panel-sub">супы · 25 мин · 4 порции</div></div></div>
+      <div class="rowitem"><div><b>Гречка с тушёнкой</b><div class="panel-sub">второе · 25 мин · 3 порции</div></div></div>
+      <div class="rowitem"><div><b>Овсянка с сухофруктами</b><div class="panel-sub">каши · 10 мин · 2 порции</div></div></div>
+      <div class="rowitem"><div><b>Гренки с яйцом и сыром</b><div class="panel-sub">выпечка · 10 мин · 2 порции</div></div></div>
+    </div>
+  </main>
+</div>
+
+<!-- ── Редактор блюда ─────────────────────────────────────────────────── -->
+<div class="overlay is-open" id="ov-editor">
+  <div class="modal re" role="dialog" aria-modal="true" aria-labelledby="re-title">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" id="re-title">Новое блюдо</div>
+        <div class="modal-sub">Состав обязателен — без него блюдо не сохранится. Рецепт можно дописать позже</div>
+      </div>
+      <a class="btn btn-icon btn-sm btn-ghost" href="recipes-web.html" data-back aria-label="Закрыть редактор">✕</a>
+    </div>
+
+    <div class="modal-body re-body">
+
+      <!-- левая колонка: что это за блюдо -->
+      <div class="re-col re-col--info">
+        <div class="re-sec">
+          <label class="re-label" for="re-name">Название <span class="req" aria-hidden="true">*</span></label>
+          <input id="re-name" class="inp" value="Уха из сайры по-походному" placeholder="Например, Уха из рыбных консервов">
+          <p class="re-hint">Так блюдо будет видно в каталоге и в меню похода.</p>
+        </div>
+
+        <div class="re-sec">
+          <span class="re-label">Тип приёма</span>
+          <div class="seg" role="group" aria-label="Тип приёма">
+            <button type="button" aria-selected="false">Завтрак</button>
+            <button type="button" aria-selected="true">Обед</button>
+            <button type="button" aria-selected="false">Ужин</button>
+            <button type="button" aria-selected="false">Перекус</button>
+          </div>
+        </div>
+
+        <div class="re-sec">
+          <span class="re-label" id="re-cat-label">Категория</span>
+          <div class="dd">
+            <button class="dd-btn" type="button" aria-labelledby="re-cat-label" aria-haspopup="listbox" aria-expanded="false">
+              <span>Супы</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="dd-menu" role="listbox" aria-label="Категории блюда">
+              <a class="dd-item" href="?state=default" aria-selected="true">Супы</a>
+              <a class="dd-item" href="?state=default">Каши</a>
+              <a class="dd-item" href="?state=default">Второе</a>
+              <a class="dd-item" href="?state=default">Выпечка</a>
+              <a class="dd-item" href="?state=default">Перекусы</a>
+              <a class="dd-item" href="?state=default">Без категории</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="re-grid">
+          <div class="re-sec">
+            <label class="re-label" for="re-time">Готовка, мин</label>
+            <div class="re-stepper">
+              <button type="button" aria-label="Меньше минут">−</button>
+              <input id="re-time" type="number" value="25" min="0">
+              <button type="button" aria-label="Больше минут">+</button>
+            </div>
+          </div>
+          <div class="re-sec">
+            <label class="re-label" for="re-serv">Порций</label>
+            <div class="re-stepper">
+              <button type="button" aria-label="Меньше порций">−</button>
+              <input id="re-serv" type="number" value="4" min="1">
+              <button type="button" aria-label="Больше порций">+</button>
+            </div>
+          </div>
+        </div>
+        <p class="re-hint" style="margin-top:-8px">0 минут = блюдо без огня. Порции — база, от неё считается состав.</p>
+
+        <div class="re-sec">
+          <label class="re-label" for="re-desc">Описание</label>
+          <input id="re-desc" class="inp" value="Сытный суп из трёх банок сайры — варится в одном котле" placeholder="Короткая заметка о блюде">
+        </div>
+
+        <div class="re-sec">
+          <label class="re-label" for="re-img">Картинка</label>
+          <div class="re-img">
+            <span class="tile" style="background-image:url('assets/camp-ready.webp')" aria-hidden="true"></span>
+            <div class="re-sec" style="gap:6px">
+              <input id="re-img" class="inp" value="https://provision.app/media/ukha.jpg" aria-describedby="re-img-hint">
+              <p class="re-hint" id="re-img-hint">http или https, до 5 МБ. Пустое поле убирает картинку.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- правая колонка: из чего и как -->
+      <div class="re-col re-col--content">
+        <div class="re-sec">
+          <div class="re-ing-head">
+            <span class="re-label">Состав</span>
+            <span class="re-count" aria-label="6 позиций">6</span><span class="re-sub">на 4 порции</span>
+          </div>
+          <p class="re-hint re-kcal">≈ 320 ккал/порция · 480 г/порция — расчёт из продуктов</p>
+          <div class="re-rows">
+            <div class="re-row">
+              <div class="re-pick"><input value="Сайра в масле (консервы)" aria-label="Продукт" aria-haspopup="listbox" aria-expanded="false" placeholder="Найти продукт…"><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></div>
+              <label class="re-amt"><input class="qty" value="3" aria-label="Количество"><span>шт</span></label>
+              <button class="re-del" aria-label="Удалить строку"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
+            </div>
+            <div class="re-row">
+              <div class="re-pick"><input value="Картофель" aria-label="Продукт" aria-haspopup="listbox" aria-expanded="false" placeholder="Найти продукт…"><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></div>
+              <label class="re-amt"><input class="qty" value="600" aria-label="Количество"><span>г</span></label>
+              <button class="re-del" aria-label="Удалить строку"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
+            </div>
+            <div class="re-row">
+              <div class="re-pick"><input value="Лук репчатый" aria-label="Продукт" aria-haspopup="listbox" aria-expanded="false" placeholder="Найти продукт…"><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></div>
+              <label class="re-amt"><input class="qty" value="1" aria-label="Количество"><span>шт</span></label>
+              <button class="re-del" aria-label="Удалить строку"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
+            </div>
+            <div class="re-row">
+              <div class="re-pick"><input value="Морковь" aria-label="Продукт" aria-haspopup="listbox" aria-expanded="false" placeholder="Найти продукт…"><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></div>
+              <label class="re-amt"><input class="qty" value="1" aria-label="Количество"><span>шт</span></label>
+              <button class="re-del" aria-label="Удалить строку"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
+            </div>
+            <div class="re-row">
+              <div class="re-pick"><input value="Пшено" aria-label="Продукт" aria-haspopup="listbox" aria-expanded="false" placeholder="Найти продукт…"><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></div>
+              <label class="re-amt"><input class="qty" value="80" aria-label="Количество"><span>г</span></label>
+              <button class="re-del" aria-label="Удалить строку"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
+            </div>
+            <div class="re-row">
+              <div class="re-pick"><input value="Соль" aria-label="Продукт" aria-haspopup="listbox" aria-expanded="false" placeholder="Найти продукт…"><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></div>
+              <label class="re-amt"><input class="qty" value="10" aria-label="Количество"><span>г</span></label>
+              <button class="re-del" aria-label="Удалить строку"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
+            </div>
+          </div>
+
+          <!-- состояние ?state=add: новая строка + короткий список продуктов -->
+          <div class="re-new">
+            <div class="re-row">
+              <div class="re-pick"><svg class="mag" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input placeholder="Добавить продукт — начните печатать название" aria-label="Найти и добавить продукт" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
+              <label class="re-amt"><input class="qty" placeholder="—" aria-label="Количество"><span>г</span></label>
+              <button class="re-del" aria-label="Убрать строку"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button>
+            </div>
+            <div class="re-sug" role="listbox" aria-label="Подходящие продукты">
+              <div class="re-sug-head">Совпадения</div>
+              <button class="re-sug-item" role="option"><span>Сайра в масле (консервы)</span><small>190 ккал/100 г</small></button>
+              <button class="re-sug-item" role="option"><span>Скумбрия в масле</span><small>280 ккал/100 г</small></button>
+              <button class="re-sug-item" role="option"><span>Сардина в масле</span><small>220 ккал/100 г</small></button>
+              <button class="re-sug-item re-sug-new" role="option"><span>Создать «Сайра в масле»</span><small>новый продукт</small></button>
+              <div class="re-sug-foot">Начните печатать — список сузится до 2–3 позиций</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="re-sec re-steps">
+          <label class="re-label" for="re-steps">Рецепт <span class="re-count" style="margin-left:2px">4 шага</span></label>
+          <textarea id="re-steps" spellcheck="false">Картофель нарезать кубиком, лук и морковь — мелко.
+В котле обжарить лук с морковью 5 минут.
+Добавить картофель и пшено, залить водой, варить 15 минут.
+Сайру размять вилкой вместе с маслом, добавить в котёл, посолить, варить 5 минут.</textarea>
+          <p class="re-hint">Каждый шаг с новой строки — в режиме «Готовим» они пронумеруются сами.</p>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="modal-foot re-foot">
+      <div class="re-sum"><span><b>6</b> позиций</span><span><b>25</b> мин</span><span><b>4</b> порции</span></div>
+      <div class="re-foot-actions">
+        <a class="btn btn-soft" href="recipes-web.html" data-back>Отмена</a>
+        <a class="btn btn-primary" href="recipes-web.html">Сохранить блюдо</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="recipe-editor.js"></script>
+</body>
+</html>

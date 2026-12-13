@@ -4235,20 +4235,6 @@
       "completedAt": "2026-12-13T16:39:19.477Z"
     },
     {
-      "id": "k2443",
-      "columnId": "c1",
-      "title": "vitest.scripts.config.ts не включает scripts/lib/*.test.mjs",
-      "note": "Задача: tasks/vitest-scripts-lib-include.md\nКратко: тесты модулей scripts/lib не прогоняются; расширить include и проверить числа.",
-      "label": "tech",
-      "priority": "low",
-      "dueDate": null,
-      "createdAt": "2026-12-13T16:40:31.065Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2445",
       "columnId": "c1",
       "title": "lint-budget: ложный зелёный без eslint-конфига",
@@ -4257,20 +4243,6 @@
       "priority": "low",
       "dueDate": null,
       "createdAt": "2026-12-13T16:40:31.083Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
-      "id": "k2457",
-      "columnId": "c1",
-      "title": "UX формы «Разбор»: переделать по макету - одна главная кнопка, состояния, отступы (BUG-4 из k2447)",
-      "note": "Задача: tasks/bugs-resolution-form-ux.md\nКратко: BUG-4 из k2447. Разметка «всё налеплено, куча кнопок в ряд, не в стиле приложения» - привести к макетам design-pack, 4 состояния, тач-зоны 44, скрины до/после.",
-      "label": "bug",
-      "priority": "medium",
-      "dueDate": null,
-      "createdAt": "2026-12-13T16:57:55.404Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -4389,14 +4361,77 @@
       "completedAt": "2026-12-13T17:34:34.995Z"
     },
     {
+      "id": "k2479",
+      "columnId": "c1",
+      "title": "Редактор блюда: перенос в приложение, веб + мобильный, стили раздельно",
+      "note": "Задача: tasks/recipe-editor-port.md\nКратко: перенести редактор блюда в приложение — веб и мобильный, стили раздельно. В проде одна длинная колонка ~700 px, «Отмена / Сохранить» уезжают за экран (в коде уже заплатка: textarea урезана до 5 строк).\n\nМакеты: `provisions/design-lab/recipe-editor-web.html`, `m-recipe-editor.html` — интерактивный прототип (`recipe-editor.js`): поиск и добавление продуктов, количество, удаление, категория, степперы, шаги, зум картинки.\n\n**Бэк проверен — доработок не нужно** (в задаче таблица «что нужно → что есть»). Ограничения, которые форма обязана соблюсти: состав НЕПУСТОЙ (`@NotEmpty ingredients`), `amount` в базовых единицах (кг/л/шт/уп), `caloriesPerServing` не отправлять, `imageUrl` только админ, создание/правка только ADMIN. Исправлено расхождение: в макете было «блюдо сохранится без состава» — неверно, состав обязателен.\n\nКлючевые решения:\n- состав: поиск продукта — постоянное поле СВЕРХУ, «+ продукт» убран; выбор добавляет строку вниз, поле очищается и держит фокус;\n- единица НЕ выбирается в строке — приходит от продукта, показывается суффиксом в поле количества;\n- веб: две колонки, ширина 1040, сводка «N позиций · M мин · K порций»; мобильный: отдельный экран, стрелка «‹» назад слева (крестика нет — как на остальных подэкранах), одна кнопка «Сохранить блюдо»;\n- картинка: наведение/тап → превью по центру экрана (520×340 / мобильный ~вся ширина);\n- стили: `src/styles/recipe-editor-web.css` (скоуп `#recipe-editor`) и `recipe-editor-mobile.css` (скоуп `[data-recipe-editor]`), префиксы `re-`/`rem-`, без `!important` и переопределения глобальных `.dd/.seg/.inp/.btn/.modal`;\n- гейт паритета: завести `recipe-editor` (1440) и `recipe-editor-m` (390) в `scripts/parity/selector-map.json` → 0/0/0.\n\nВне задачи: подтверждение выхода, черновики, тосты — такого в продукте нет, не выдумываем.",
+      "label": "mock-port",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T17:42:47.786Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
       "id": "k2455",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "Дашборд: сделать читаемую статистику/презентацию среза с полной информацией у каждой метрики",
       "note": "Задача: tasks/bugs-dashboard-readable.md\nКратко: дашборд не читается - скудные заголовки, обрубки, одна цифра названа метрикой. Нужна полная подача: значение, единица, период, источник, как читать, тренд; структура как презентация среза.",
       "label": "bug",
       "priority": "medium",
       "dueDate": null,
       "createdAt": "2026-12-13T16:48:16.696Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2482",
+          "content": "Доказательство: scripts-сьют в main → 50 файлов / 514 тестов / 0 падений; дашборд пересобран в main: «Обновлён: 2026-12-13 21:03 (МСК)», 304 строки, у каждой метрики источник/как читать/тренд. Ревью lead: approve.",
+          "source": "agent",
+          "createdAt": "2026-12-13T18:04:49.838Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T18:04:29.339Z"
+    },
+    {
+      "id": "k2484",
+      "columnId": "c1",
+      "title": "«По вкусу» = 0, продукт присутствует: убрать TASTE из контракта и бэкенда",
+      "note": "Задача: tasks/taste-semantics-zero.md\nКратко: решение владельца - «по вкусу» не состояние: amount 0, продукт есть, не путать с отсутствием. Убрать TO_TASTE/TASTE из парсера, DTO и решений; старые данные читать как 0.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T18:06:58.667Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2457",
+      "columnId": "c2",
+      "title": "UX формы «Разбор»: переделать по макету - одна главная кнопка, состояния, отступы (BUG-4 из k2447)",
+      "note": "Задача: tasks/bugs-resolution-form-ux.md\nКратко: BUG-4 из k2447. Разметка «всё налеплено, куча кнопок в ряд, не в стиле приложения» - привести к макетам design-pack, 4 состояния, тач-зоны 44, скрины до/после.",
+      "label": "bug",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T16:57:55.404Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2443",
+      "columnId": "c2",
+      "title": "vitest.scripts.config.ts не включает scripts/lib/*.test.mjs",
+      "note": "Задача: tasks/vitest-scripts-lib-include.md\nКратко: тесты модулей scripts/lib не прогоняются; расширить include и проверить числа.",
+      "label": "tech",
+      "priority": "low",
+      "dueDate": null,
+      "createdAt": "2026-12-13T16:40:31.065Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -23258,6 +23293,91 @@
       "to": "In Progress",
       "meta": {
         "title": "Дашборд: сделать читаемую статистику/презентацию среза с полной информацией у каждой метрики"
+      }
+    },
+    {
+      "id": "e2480",
+      "ts": "2026-12-13T17:42:47.786Z",
+      "cardId": "k2479",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Редактор блюда: перенос в приложение, веб + мобильный, стили раздельно",
+        "column": "Todo",
+        "label": "mock-port",
+        "priority": "medium",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2481",
+      "ts": "2026-12-13T18:04:29.339Z",
+      "cardId": "k2455",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Дашборд: сделать читаемую статистику/презентацию среза с полной информацией у каждой метрики"
+      }
+    },
+    {
+      "id": "e2483",
+      "ts": "2026-12-13T18:04:49.838Z",
+      "cardId": "k2455",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Дашборд: сделать читаемую статистику/презентацию среза с полной информацией у каждой метрики"
+      }
+    },
+    {
+      "id": "e2485",
+      "ts": "2026-12-13T18:06:58.667Z",
+      "cardId": "k2484",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "«По вкусу» = 0, продукт присутствует: убрать TASTE из контракта и бэкенда",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2486",
+      "ts": "2026-12-13T18:07:22.025Z",
+      "cardId": "k2457",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "UX формы «Разбор»: переделать по макету - одна главная кнопка, состояния, отступы (BUG-4 из k2447)"
+      }
+    },
+    {
+      "id": "e2487",
+      "ts": "2026-12-13T18:26:23.454Z",
+      "cardId": "k2479",
+      "type": "card_note_changed",
+      "source": "agent",
+      "field": "note"
+    },
+    {
+      "id": "e2488",
+      "ts": "2026-12-13T18:26:56.988Z",
+      "cardId": "k2443",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "vitest.scripts.config.ts не включает scripts/lib/*.test.mjs"
       }
     }
   ],

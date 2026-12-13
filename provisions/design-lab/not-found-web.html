@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru" data-skin="prov" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Страница не найдена</title>
+<meta name="dsh-design" content="web">
+<link rel="stylesheet" href="proj-tokens.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="showcase.css"><link rel="stylesheet" href="proj-fonts.css"><link rel="stylesheet" href="kit.css"><link rel="stylesheet" href="web-app.css">
+<link rel="stylesheet" href="side.css"><link rel="stylesheet" href="net.css"><link rel="stylesheet" href="loader.css">
+<script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+<style>
+  /* 404: одна мысль — «адреса нет», один выход. Никаких карточек в карточках:
+     цифра-контур как типографический якорь, текст рядом, ссылка на раздел — ниже.
+     Колонка .main — флекс на всю высоту, чтобы блок стоял по центру, а не липнул к верху. */
+  .main{display:flex;flex-direction:column;min-height:100vh}
+  .nf{flex:1;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:clamp(24px,4vw,56px);padding:24px 0}
+  .nf-code{font-family:var(--font-display);font-size:clamp(80px,11vw,132px);font-weight:600;line-height:1;letter-spacing:-.05em;color:transparent;-webkit-text-stroke:1.5px var(--line-strong);user-select:none}
+  .nf-body{max-width:52ch}
+  .nf-eyebrow{display:inline-flex;align-items:center;gap:8px;margin-bottom:14px;padding:5px 11px 5px 9px;border:1px solid var(--line);border-radius:var(--r-pill);color:var(--text-2);font-size:12px;font-weight:600;letter-spacing:.02em}
+  .nf-eyebrow svg{width:15px;height:15px;color:var(--amber-300)}
+  .nf-body h1{margin:0;font-family:var(--font-display);font-size:clamp(26px,3.4vw,38px);font-weight:600;line-height:1.1;letter-spacing:-.02em}
+  .nf-body p{margin:14px 0 0;color:var(--text-2);font-size:16px;line-height:1.6}
+  .nf-url{display:inline-flex;align-items:center;gap:10px;max-width:100%;margin-top:18px;padding:9px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-1);color:var(--text-2);font-family:ui-monospace,"Cascadia Mono","SF Mono",Consolas,monospace;font-size:13px;overflow:hidden}
+  .nf-url b{color:var(--danger);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nf-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:26px}
+  .nf-back{display:inline-flex;align-items:center;min-height:24px;color:var(--text-2);font-size:14px;font-weight:600;text-decoration:none;border-bottom:1px solid var(--line-strong)}
+  .nf-back:hover{color:var(--text-1);border-color:currentColor}
+
+  .nf-hint{padding:20px 0 8px;border-top:1px solid var(--line);display:flex;align-items:baseline;gap:8px 18px;flex-wrap:wrap}
+  .nf-hint span{color:var(--text-3);font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+  .nf-hint a{color:var(--text-2);font-size:14px;text-decoration:none;padding:6px 0;border-bottom:1px solid transparent}
+  .nf-hint a:hover{color:var(--text-1);border-color:var(--line-strong)}
+
+  @media (max-width:860px){
+    .nf{grid-template-columns:minmax(0,1fr);gap:18px;padding-top:40px}
+    .nf-code{font-size:clamp(88px,26vw,132px)}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <a class="side-brand" href="trips-web.html"><span class="side-mark" aria-hidden="true"><img class="side-logo side-logo--dark" src="assets/mark.svg" alt="" draggable="false"><img class="side-logo side-logo--light" src="assets/mark-light.svg" alt="" draggable="false"><i class="side-status"></i></span><span><b>Провиант</b><small>планировщик питания</small></span></a>
+    <div class="side-sec">Основное</div>
+    <a class="side-item" href="trips-web.html">Походы<small>список и создание</small></a>
+    <a class="side-item" href="recipes-market-web.html">Блюда<small>категории и витрина</small></a>
+    <a class="side-item" href="products-web.html">Продукты<small>каталог и цены</small></a>
+    <div class="side-sec">Сервис</div>
+    <a class="side-item" href="integrations-web.html" data-admin>Интеграции<small>импорт и журнал</small></a>
+    <a class="side-item" href="resolution-web.html" data-admin>Разбор<small>незнакомые названия</small></a>
+    <a class="side-item" href="settings-web.html">Настройки<small>профиль и синхронизация</small></a>
+    <a class="side-item" href="sync-web.html">Синхронизация<small>3 ждут · 1 застряла</small></a>
+    <div class="side-foot">Провиант · веб-версия</div>
+  </aside>
+
+  <main class="main">
+    <div class="nf">
+      <div class="nf-code" aria-hidden="true">404</div>
+      <div class="nf-body">
+        <span class="nf-eyebrow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11Z"/><path d="M3 3l18 18"/></svg>
+          Ошибка 404
+        </span>
+        <h1>Такой страницы нет</h1>
+        <p>Адрес скопирован с ошибкой или страница переехала. Походы, блюда и каталог на месте — начните оттуда.</p>
+        <div class="nf-url" title="Адрес, по которому пришли"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg><b>/trips/osen-2026/plan?tab=wrong</b></div>
+        <div class="nf-actions">
+          <a class="btn btn-primary" href="trips-web.html">К списку походов</a>
+          <a class="nf-back" href="trips-web.html">Вернуться назад</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="nf-hint">
+      <span>Часто нужно</span>
+      <a href="trips-web.html">Походы</a>
+      <a href="recipes-market-web.html">Блюда</a>
+      <a href="products-web.html">Продукты</a>
+      <a href="settings-web.html">Настройки</a>
+    </div>
+  </main>
+</div>
+</body>
+</html>

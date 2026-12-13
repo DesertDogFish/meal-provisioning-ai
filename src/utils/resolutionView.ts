@@ -111,10 +111,15 @@ export function isToTaste(item: ResolutionItem): boolean {
   return item.vagueness === 'TO_TASTE' && item.status !== 'RESOLVED';
 }
 
-/** Нужна ли ручная работа по названию. */
+/**
+ * Нужна ли ручная работа по названию.
+ *
+ * k2457: «по вкусу» больше не отдельное состояние (решение владельца): в рецепте
+ * было «по вкусу» — значит количество 0, а продукт ПРИСУТСТВУЕТ и его всё равно
+ * надо связать со справочником. Поэтому isToTaste не исключает строку из работы.
+ */
 export function isActionable(item: ResolutionItem): boolean {
-  if (item.status === 'RESOLVED' || item.status === 'DEFERRED' || item.status === 'REJECTED') return false;
-  return !isToTaste(item);
+  return item.status !== 'RESOLVED' && item.status !== 'DEFERRED' && item.status !== 'REJECTED';
 }
 
 /** Счётчики вкладок: одна и та же разметка для бейджей и для фильтрации. */
@@ -310,4 +315,138 @@ export function dishesLabel(count: number): string {
   // «в 1 блюде / в 2 блюдах / в 5 блюдах» — предложный падеж
   const word = n % 10 === 1 && n % 100 !== 11 ? 'блюде' : 'блюдах';
   return `в ${n} ${word}`;
+}
+
+// ---------- k2457: «пачка блюд» ----------
+
+/**
+ * Блюдо (рецепт) и продукты, которые в нём нужно разобрать.
+ *
+ * k2457: решение владельца — «Разбор» это пачка блюд, а не безымянные карточки
+ * названий. Блюдо — заголовок, внутри строки продуктов.
+ */
+export interface ResolutionDishGroup {
+  /** id блюда-источника; null — у названия нет упоминаний в рецептах */
+  recipeId: string | number | null;
+  /** показанное имя блюда; null для группы «без блюда» */
+  recipeName: string | null;
+  items: ResolutionItem[];
+}
+
+/**
+ * Ключ блюда для группировки.
+ *
+ * Имя рецепта важнее id: человек видит блюдо по названию, и демо/мок-данные
+ * дают одному блюду разные id строк состава. Два разных рецепта с одинаковым
+ * именем сольются в одну карточку — для разбора это безвредно (продукты те же),
+ * а вот разорванное на три карточки одно блюдо выглядит как ошибка.
+ */
+const dishKey = (o: ResolutionItem['occurrences'][number]): string => {
+  const name = (o.recipeName ?? '').trim().toLowerCase();
+  if (name) return `name:${name}`;
+  return o.recipeId != null ? `id:${o.recipeId}` : 'none';
+};
+
+/** Сколько РАЗНЫХ блюд используют название (одно блюдо с двумя строками — одно). */
+export function dishCount(item: ResolutionItem): number {
+  const keys = new Set((item.occurrences ?? []).map(dishKey));
+  return keys.size;
+}
+
+/**
+ * Названия блюд, кроме первого (основного).
+ *
+ * Строка живёт в карточке СВОЕГО первого блюда, остальные показываются подписью
+ * «ещё в N блюдах»: дублировать одну задачу по всем рецептам — шум, а решается
+ * название один раз на весь справочник.
+ */
+export function otherDishNames(item: ResolutionItem): string[] {
+  const occ = item.occurrences ?? [];
+  if (occ.length <= 1) return [];
+  const seen = new Set<string>([dishKey(occ[0])]);
+  const names: string[] = [];
+  for (const o of occ.slice(1)) {
+    const key = dishKey(o);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const name = (o.recipeName ?? '').trim();
+    if (name) names.push(name);
+  }
+  return names;
+}
+
+/** Порядок строк: от чего зависит больше блюд, то выше (поле контракта usageCount). */
+const byImpact = (a: ResolutionItem, b: ResolutionItem): number =>
+  b.usageCount - a.usageCount || a.displayName.localeCompare(b.displayName, 'ru');
+
+/**
+ * Собрать «пачку блюд»: каждый продукт попадает в карточку своего первого блюда.
+ *
+ * Порядок блюд: сначала те, где больше продуктов (там больше работы), затем по
+ * имени; группа без блюда — последняя. Внутри блюда строки по убыванию влияния.
+ */
+export function groupByDish(items: ResolutionItem[]): ResolutionDishGroup[] {
+  const groups = new Map<string, ResolutionDishGroup>();
+  for (const item of items) {
+    const occ = item.occurrences?.[0];
+    const key = occ ? dishKey(occ) : 'none';
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        recipeId: occ?.recipeId ?? null,
+        recipeName: (occ?.recipeName ?? '').trim() || null,
+        items: [],
+      };
+      groups.set(key, group);
+    }
+    group.items.push(item);
+  }
+  const list = [...groups.values()];
+  for (const group of list) group.items.sort(byImpact);
+  return list.sort((a, b) =>
+    b.items.length - a.items.length
+    || (a.recipeId == null ? 1 : 0) - (b.recipeId == null ? 1 : 0)
+    || (a.recipeName ?? '').localeCompare(b.recipeName ?? '', 'ru'));
+}
+
+/** Число без хвоста: 150 → «150», 0.5 → «0,5» (русская запятая). */
+const amountNumber = (n: number): string => String(Math.round(n * 1000) / 1000).replace('.', ',');
+
+/**
+ * Количество строкой для одного упоминания.
+ *
+ * k2457: «по вкусу» показывается как 0 — продукт есть, граммов нет. Это не
+ * «нет продукта» и не отдельная вкладка: строка остаётся рабочей.
+ */
+export function amountLabel(occurrence: ResolutionItem['occurrences'][number], item: ResolutionItem): string {
+  const amount = Number(occurrence.amount);
+  if (Number.isFinite(amount) && amount > 0) {
+    const unit = (occurrence.unit ?? '').trim();
+    return unit ? `${amountNumber(amount)} ${unit}` : amountNumber(amount);
+  }
+  if (isToTaste(item)) return '0 · по вкусу';
+  return '0';
+}
+
+/** Количество по всем упоминаниям (до двух разных, остальные числом). */
+export function amountSummary(item: ResolutionItem): string {
+  const labels = [...new Set((item.occurrences ?? []).map((o) => amountLabel(o, item)))];
+  const head = labels.slice(0, 2).join(' · ');
+  const rest = labels.length > 2 ? ` · +${labels.length - 2}` : '';
+  return head + rest;
+}
+
+/**
+ * «в N блюдах: «Суп», «Плов»» — где ещё встречается название.
+ *
+ * Основное блюдо уже заголовок карточки, поэтому здесь только остальные: так
+ * видно, почему продукт лежит именно под этим блюдом, и не теряется остальное.
+ */
+export function dishSourcesLabel(item: ResolutionItem): string {
+  const count = dishCount(item);
+  if (count <= 1) return '';
+  const others = otherDishNames(item);
+  const shown = others.slice(0, 2).map((name) => `«${name}»`).join(', ');
+  const rest = others.length > 2 ? ` +${others.length - 2}` : '';
+  return `${dishesLabel(count)}${shown ? `: ${shown}${rest}` : ''}`;
 }

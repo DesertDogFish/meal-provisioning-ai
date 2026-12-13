@@ -1,6 +1,6 @@
 # Задача: vitest.scripts.config.ts не включает scripts/lib/*.test.mjs
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-13
 Closed:
 Источник: отчёт coder-12 по k2143 (13.12.2026).
