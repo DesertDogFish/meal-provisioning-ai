@@ -22,3 +22,7 @@ Closed:
 - Родственные: k1687 (декомпозиция oversized-файлов), k2143 (правила по режимам), k2175 (единый модуль правил).
 
 ## Результаты
+## Результаты (13.12.2026)
+- Фронт-замер: полный `npm run test:coverage` → **2248 тестов**, строки **95.14%**; baseline: components **95.8**, pages **100**.
+- Бэкенд: `jacocoLines(xml)` добавлен в `coverage-gate.mjs` (итоговый LINE-счётчик), тесты **11/11**. Отчёта `backend/target/site/jacoco/jacoco.xml` пока нет.
+- Maven-прогон оставлен отдельным срезом (дорого): `cd backend && set -a; . ../.env; set +a; cmd.exe /c "mvn -B -o test jacoco:report"`, затем `node scripts/coverage-gate.mjs --update`.

@@ -29,6 +29,16 @@ export function moduleLines(summary, prefix) {
   return total ? Math.round((covered / total) * 1000) / 10 : null;
 }
 
+/** k2209: JaCoCo XML бэкенда - строки из итогового <counter type="LINE">. */
+export function jacocoLines(xml) {
+  const counters = String(xml).match(/<counter type="LINE" missed="(\d+)" covered="(\d+)"\/>/g) ?? [];
+  const last = counters[counters.length - 1];
+  if (!last) return null;
+  const [, missed, covered] = last.match(/missed="(\d+)" covered="(\d+)"/);
+  const total = Number(missed) + Number(covered);
+  return total ? Math.round((Number(covered) / total) * 1000) / 10 : null;
+}
+
 export function measure(summary, modules = MODULES) {
   const out = {};
   for (const [name, prefix] of Object.entries(modules)) out[name] = moduleLines(summary, prefix);
@@ -71,6 +81,12 @@ if (isMain) {
   const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
   const baseline = fs.existsSync(BASELINE_FILE) ? JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')).modules || {} : {};
   const actual = measure(summary);
+  // бэкенд (JaCoCo) - если отчёт есть: mvn -B test jacoco:report в backend/
+  const jacocoPath = arg('jacoco', 'backend/target/site/jacoco/jacoco.xml');
+  if (fs.existsSync(jacocoPath)) {
+    actual.backend = jacocoLines(fs.readFileSync(jacocoPath, 'utf8'));
+    baseline.backend = baseline.backend ?? null;
+  }
   console.log('факт: ' + JSON.stringify(actual));
   console.log('baseline: ' + JSON.stringify(baseline));
   const allowDrop = arg('allow-drop');

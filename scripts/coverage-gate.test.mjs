@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { compare, measure, moduleLines, nextBaseline } from './coverage-gate.mjs';
+import { compare, jacocoLines, measure, moduleLines, nextBaseline } from './coverage-gate.mjs';
 
 const SUMMARY = {
   total: { lines: { covered: 1, total: 2 } },
@@ -45,4 +45,18 @@ test('падение без разрешения не меняет baseline', ()
 
 test('падение с разрешением опускает baseline', () => {
   assert.deepEqual(nextBaseline({ components: 50 }, { components: 60 }, { allowDrop: 'рефакторинг' }), { components: 50 });
+});
+
+test('JaCoCo: берётся итоговый LINE-счётчик', () => {
+  const xml = [
+    '<report name="backend">',
+    '<package name="com/provision/service"><counter type="LINE" missed="10" covered="30"/></package>',
+    '<counter type="LINE" missed="40" covered="160"/>',
+    '</report>',
+  ].join('\n');
+  assert.equal(jacocoLines(xml), 80);
+});
+
+test('JaCoCo: пустой отчёт - null', () => {
+  assert.equal(jacocoLines('<report></report>'), null);
 });
