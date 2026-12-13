@@ -74,6 +74,21 @@ if (fs.existsSync('e2e/flakes.json')) {
     }
   }
 }
+// k2300: задание ушло агенту в обход spawn-guard - dispatch-запись старше брифа или про карточку не с доски.
+try {
+  for (const f of fs.readdirSync('tmp').filter((f) => /^dispatch-.*\.json$/.test(f))) {
+    const rec = JSON.parse(fs.readFileSync('tmp/' + f, 'utf8'));
+    const briefPath = String(rec.brief || '');
+    const briefMtime = briefPath && fs.existsSync(briefPath) ? fs.statSync(briefPath).mtimeMs : 0;
+    const at = Date.parse(rec.at) || 0;
+    if (briefMtime && at < briefMtime) {
+      add('диспетч', `${f}: запись старше брифа ${briefPath} - бриф переписан после отправки (задание ушло в обход spawn-guard)`, 'перезапусти: node scripts/dispatch.mjs --agent <agent> --card <card> --brief <бриф>');
+    }
+    if (rec.card && board && !(board.cards || []).some((c) => c.id === rec.card)) {
+      add('диспетч', `${f}: карточки ${rec.card} нет на доске`, 'удали запись или создай карточку');
+    }
+  }
+} catch { /* нет tmp или битая запись */ }
 // k2277: сначала ревью - Review переполнен, а в работе есть карточка.
 if (board) {
   const reviewColId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;

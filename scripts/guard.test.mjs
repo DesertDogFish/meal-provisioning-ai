@@ -436,6 +436,26 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(out).not.toMatch(/TypeError/);
     expect(out).toMatch(/Правило: флейки/);
   });
+
+  it('k2300: dispatch старше брифа - замечание', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    const brief = path.join(dir, 'tmp', 'brief-coder-x.md');
+    fs.writeFileSync(brief, '# бриф\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'tmp', 'dispatch-coder-x.json'), JSON.stringify({ at: '2020-01-01T00:00:00.000Z', agent: 'coder-x', card: 'k1', brief: 'tmp/brief-coder-x.md' }), 'utf8');
+    expect(guard([]).out).toMatch(/в обход spawn-guard/);
+  });
+
+  it('k2300: свежий dispatch - чисто', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    const brief = path.join(dir, 'tmp', 'brief-coder-x.md');
+    fs.writeFileSync(brief, '# бриф\n', 'utf8');
+    const past = new Date(Date.now() - 60000);
+    fs.utimesSync(brief, past, past);
+    fs.writeFileSync(path.join(dir, 'tmp', 'dispatch-coder-x.json'), JSON.stringify({ at: new Date().toISOString(), agent: 'coder-x', card: 'k1', brief: 'tmp/brief-coder-x.md' }), 'utf8');
+    expect(guard([]).out).not.toMatch(/в обход spawn-guard/);
+  });
 });
 
 describe('k2153: простой из пула и живых агентов', () => {
