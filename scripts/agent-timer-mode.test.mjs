@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
@@ -12,9 +13,7 @@ function project() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atm-'));
   fs.mkdirSync(path.join(dir, 'scripts'));
   fs.mkdirSync(path.join(dir, 'tasks'));
-  for (const f of ['agent-timer.mjs', 'blocked-reasons.mjs']) {
-    fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
-  }
+  copyScriptsFixture(dir, ['agent-timer.mjs', 'blocked-reasons.mjs']);
 }
 
 const run = (args) => execFileSync('node', ['scripts/agent-timer.mjs', ...args], { cwd: dir, encoding: 'utf8' });

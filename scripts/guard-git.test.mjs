@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
@@ -21,10 +22,7 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  for (const f of ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs']) {
-    const src = path.join(ROOT, 'scripts', f);
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, 'scripts', f));
-  }
+  copyScriptsFixture(dir, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs']);
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels: [], cards }), 'utf8');
   for (const c of cards) fs.writeFileSync(path.join(dir, 'tasks', `${c.id}.md`), 'Status: READY\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
@@ -72,24 +70,25 @@ describe('guard.mjs: git-правила', () => {
     dir = null;
   });
 
-  it('журналы старше последнего коммита кода → косяк «журналы»', () => {
-    makeProject({ journalAfter: false });
+  it('Done-карточка без записи в журнале метрик → косяк «итерации» (k2157: сверка по Done, не по mtime)', () => {
+    // k2157: правило «журналы старше коммита» снято - mtime журналов больше ничего не решает,
+    // guard требует итерацию у Done-карточки. completedAt - сегодня, иначе карточка уйдёт
+    // в legacy (граница правила 13.12.2026) и проверка станет пустой.
+    makeProject({ cards: [{ ...CARD('k1', 'c4'), completedAt: new Date().toISOString() }] });
+    const past = new Date(Date.now() - 120_000);
+    fs.utimesSync(path.join(dir, 'tasks', 'retro-log.md'), past, past);
+    fs.utimesSync(path.join(dir, 'tasks', 'metrics-log.md'), past, past);
     const r = guard();
-    // k1908: guard печатает «Правило: журналы» вместо «[журналы]».
-    expect(r.out).toMatch(/Правило:\s*журналы/);
-    expect(r.out).toMatch(/старше последнего коммита кода/);
+    expect(r.out).toMatch(/Правило:\s*итерации/);
+    expect(r.out).toMatch(/Done без итерации/);
   });
 
-  it('дополнение к уже закрытой карточке (k-id есть в метриках) не считается отставанием', () => {
-    // supplement: если последний коммит кода содержит k-id, который уже есть в metrics-log,
-    // журналы не обязаны быть новее — иначе каждое дополнение блокируется зря.
-    makeProject({ journalAfter: false, commitMsg: 'k1: дополнение' });
+  it('Done-карточка с записью в журнале метрик → косяка «итерации» нет', () => {
+    // Пара к предыдущему: итерация закрыта (k-id в metrics-log) - правило «итерации» молчит.
+    makeProject({ cards: [{ ...CARD('k1', 'c4'), completedAt: new Date().toISOString() }] });
     fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-12 | k1 | 10 |\n', 'utf8');
-    const t = new Date(Date.now() - 60_000);
-    fs.utimesSync(path.join(dir, 'tasks', 'retro-log.md'), t, t);
-    fs.utimesSync(path.join(dir, 'tasks', 'metrics-log.md'), new Date(Date.now() + 60_000), new Date(Date.now() + 60_000));
     const r = guard();
-    expect(r.out).not.toMatch(/retro-log\.md старше/);
+    expect(r.out).not.toMatch(/Правило:\s*итерации/);
   });
 
   it('последний коммит кода без номера карточки → косяк', () => {

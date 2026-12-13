@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
@@ -13,7 +14,7 @@ let dir = null;
 function makeRepo() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'install-hooks.mjs'), path.join(dir, 'scripts', 'install-hooks.mjs'));
+  copyScriptsFixture(dir, ['install-hooks.mjs']);
   execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t'], { cwd: dir, encoding: 'utf8' });
   return dir;
 }

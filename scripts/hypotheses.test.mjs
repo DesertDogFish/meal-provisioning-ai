@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
@@ -20,7 +21,7 @@ function makeProject({ rows, retro, observations = [], header = ['| # | дата
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyp-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'hypotheses.mjs'), path.join(dir, 'scripts', 'hypotheses.mjs'));
+  copyScriptsFixture(dir, ['hypotheses.mjs']);
   const cycle = [
     ...header,
     ...rows.map((r) => (typeof r === 'string' ? r : ROW(r.id, r.status, r.hyp, r.pred, r.date))),

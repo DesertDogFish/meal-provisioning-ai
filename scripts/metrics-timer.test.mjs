@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
@@ -14,7 +15,7 @@ function makeProject() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'metrics-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  for (const f of ['metric.mjs', 'agent-timer.mjs', 'blocked-reasons.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  copyScriptsFixture(dir, ['metric.mjs', 'agent-timer.mjs', 'blocked-reasons.mjs']);
   return dir;
 }
 

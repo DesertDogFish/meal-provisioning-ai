@@ -3229,19 +3229,6 @@
       "completedAt": "2026-12-13T06:08:13.405Z"
     },
     {
-      "id": "k1830",
-      "columnId": "c3",
-      "title": "Android CDP: детерминированный триггер синка после офлайн-правки",
-      "note": "Задача: tasks/android-sync-trigger.md\nКратко: в verify-offline.mjs после возврата сети PUT уходит позже 120 с (автосинк/резюм), из-за чего шаг «сервер == UI» честно FAIL. Нужен явный триггер синка перед сверкой.",
-      "priority": "low",
-      "dueDate": null,
-      "createdAt": "2026-12-12T02:07:04.146Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2143",
       "columnId": "c1",
       "title": "правила качества по режимам среза: общий контракт + профильный слой в бриф и отчёт",
@@ -3572,6 +3559,12 @@
           "content": "План следующего среза (ревью block efd1095e): mealCompositionModel.ts 60% и tripStagingLocal.ts 75% ниже per-file 80%, components 93.2% < baseline 95.8% (следствие расширения coverage.include на 13 файлов k1687). Решение: НЕ записывать allow-drop, а написать юнит-тесты на непокрытые ветки двух чистых модулей. Backend-гейт - после k2312.",
           "source": "agent",
           "createdAt": "2026-12-13T10:53:21.623Z"
+        },
+        {
+          "id": "m2364",
+          "content": "[agent] Ревью (lead, 54bfff33): фронт-гейт PASS — coverage-gate exit 0 (components 96 ≥ 95.8, pages 100), check:coverage-include exit 0, 34/34 теста. Backend-baseline остаётся за k2312; guard --strict красный только по общему долгу итераций (k2230).",
+          "source": "agent",
+          "createdAt": "2026-12-13T12:28:31.422Z"
         }
       ],
       "images": [],
@@ -3975,8 +3968,62 @@
       "completedAt": "2026-12-13T11:27:14.780Z"
     },
     {
+      "id": "k1830",
+      "columnId": "c1",
+      "title": "Android CDP: детерминированный триггер синка после офлайн-правки",
+      "note": "Задача: tasks/android-sync-trigger.md\nКратко: в verify-offline.mjs после возврата сети PUT уходит позже 120 с (автосинк/резюм), из-за чего шаг «сервер == UI» честно FAIL. Нужен явный триггер синка перед сверкой.",
+      "priority": "low",
+      "dueDate": null,
+      "createdAt": "2026-12-12T02:07:04.146Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2366",
+          "content": "[agent] Ревью (lead, e09ff4ea): BLOCK для полного закрытия. PASS: node --check 0, 8/8 тестов хелперов, без adb корректный FAIL с подсказкой. Не закрыто: п.2 (WebView+CDP) и п.4 (живой прогон) — нужен эмулятор/устройство.",
+          "source": "agent",
+          "createdAt": "2026-12-13T12:28:31.438Z"
+        },
+        {
+          "id": "m2371",
+          "content": "[agent] Ревью записано (lead, e09ff4ea): block. Доступная часть PASS (node --check 0, 8/8 тестов, без adb корректный FAIL), но п.2 (WebView+CDP) и п.4 (живой прогон) без эмулятора не закрыть. Вернул в Todo, чтобы не держать Review-очередь и не блокировать старт кодеров; поднимать, когда есть устройство.",
+          "source": "agent",
+          "createdAt": "2026-12-13T12:33:33.132Z"
+        }
+      ],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2373",
+      "columnId": "c1",
+      "title": "Режим оркестратора для DSH: все практики прошлого чата в один режим",
+      "note": "Задача: tasks/dsh-orchestrator-mode.md\nКратко: собрать agent preset/mode DeepSeek Harness с практиками чата «Оркестратор проекта»: доска, пул, worktree, flow, guard/spawn-guard, dispatch, iteration-close, ревью, метрики и ретро.",
+      "label": "New Feature",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T12:37:04.739Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2377",
+      "columnId": "c1",
+      "title": "CSV-импорт рецептов: self-invocation обходит @Transactional → lazy ProductCategory без сессии",
+      "note": "Задача: tasks/backend-csv-import-lazy.md\nКратко: остаток k2312. RecipeService.createRecipe(request) вызывает this.createRecipe(request,true) → @Transactional не применяется; toResponse трогает LAZY category без сессии. csv01 failed=4, csv05/06 created=0.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T12:45:54.221Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
       "id": "k2312",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "бэкенд-набор красный: 14 падений в 9 классах (экономика, CSV, снимки)",
       "note": "Задача: tasks/backend-red-suite.md\nКратко: mvn test - 764 run, 13 failures, 1 error; jacoco.xml нет, поэтому backend-гейт k2209 заблокирован.",
       "priority": "high",
@@ -3995,8 +4042,63 @@
           "content": "[agent] Передача оркестратора: старый кодер остановлен без отчёта, карточка возвращена в очередь на закрытие итерации 123; сразу после неё возобновляю с новым кодером и замером.",
           "source": "agent",
           "createdAt": "2026-12-13T12:24:42.974Z"
+        },
+        {
+          "id": "m2379",
+          "content": "[agent] coder-2 отчитался: корень дубля trip_meals найден и починен (TripService.addMealsBatch: убран save(day) перед saveAndFlush; merge каскадил MERGE в meals). Мой независимый прогон: EconomicConsistencyMenuTest + SnapshotIsolationIntegrationTest = 4 теста, 0 падений, BUILD SUCCESS. Остаток CSV вынесен в отдельную карточку (self-invocation @Transactional + lazy category). Жду разрешения на коммит фикса.",
+          "source": "agent",
+          "createdAt": "2026-12-13T12:45:54.236Z"
         }
       ],
+      "images": [],
+      "completedAt": "2026-12-13T13:12:11.263Z"
+    },
+    {
+      "id": "k2384",
+      "columnId": "c1",
+      "title": "TripDay.meals: проверить, можно ли убрать CascadeType.ALL (наследство k2312)",
+      "note": "Задача: tasks/tripday-meals-cascade.md\nКратко: остановленная сессия оставила правку TripDay.java (убран cascade у meals). Основной фикс k2312 уже принят без неё; нужно проверить, есть ли зависимость от cascade, прогнать Trip*/SnapshotIsolation и применить или откатить.",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T13:26:35.883Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2362",
+      "columnId": "c4",
+      "title": "Незакоммиченные остатки закрытых карточек: productFormSave.ts и ResolutionPage",
+      "note": "Задача: tasks/bug-uncommitted-leftovers.md\nКратко: HEAD ссылается на productFormSave.ts, которого нет в git, а ProductFormModal в HEAD 532 строки > 500. Сверить остатки k1687 срез 17 и k1699, прогнать проверки, закоммитить или откатить.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T12:27:08.118Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2368",
+          "content": "[agent] Работа выполнена: коммит 2bd7acaa. Проверки: ResolutionPage 2/2, ProductFormModal 33/33, typecheck exit 0, скан R8 0 файлов > 500 из 1092. Остаток: закрытие карточки и iteration-close сделаю после завершения k2312 (нельзя держать две карточки In Progress и открытый замер).",
+          "source": "agent",
+          "createdAt": "2026-12-13T12:31:58.809Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T13:27:36.995Z"
+    },
+    {
+      "id": "k2381",
+      "columnId": "c2",
+      "title": "Красный scripts-сьют: 8 файлов / 40 тестов (agent-timer, flow-mode, guard-git, hypotheses, install-hooks, metrics-timer,",
+      "note": "Файл задачи: tasks/scripts-suite-red.md\nКратко: npm run test:scripts даёт 8 failed / 41 passed; упавшие файлы: agent-timer, agent-timer-mode, flow-mode, guard-git, hypotheses, install-hooks, metrics-timer, review-record. Классика этой сессии: фикстуры копируют фиксированный список скриптов и отстают от импорт-графа. Починить базу набора, потом смотреть настоящие падения.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T13:10:23.590Z",
+      "createdBy": "agent",
+      "comments": [],
       "images": [],
       "completedAt": null
     }
@@ -21904,6 +22006,204 @@
       "to": "In Progress",
       "meta": {
         "title": "бэкенд-набор красный: 14 падений в 9 классах (экономика, CSV, снимки)"
+      }
+    },
+    {
+      "id": "e2363",
+      "ts": "2026-12-13T12:27:08.118Z",
+      "cardId": "k2362",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Незакоммиченные остатки закрытых карточек: productFormSave.ts и ResolutionPage",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2365",
+      "ts": "2026-12-13T12:28:31.422Z",
+      "cardId": "k2209",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "порог покрытия по модулям с baseline вместо нулевого требования"
+      }
+    },
+    {
+      "id": "e2367",
+      "ts": "2026-12-13T12:28:31.438Z",
+      "cardId": "k1830",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Android CDP: детерминированный триггер синка после офлайн-правки"
+      }
+    },
+    {
+      "id": "e2369",
+      "ts": "2026-12-13T12:31:58.809Z",
+      "cardId": "k2362",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Незакоммиченные остатки закрытых карточек: productFormSave.ts и ResolutionPage"
+      }
+    },
+    {
+      "id": "e2370",
+      "ts": "2026-12-13T12:33:33.087Z",
+      "cardId": "k1830",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Review",
+      "to": "Todo",
+      "meta": {
+        "title": "Android CDP: детерминированный триггер синка после офлайн-правки"
+      }
+    },
+    {
+      "id": "e2372",
+      "ts": "2026-12-13T12:33:33.132Z",
+      "cardId": "k1830",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Android CDP: детерминированный триггер синка после офлайн-правки"
+      }
+    },
+    {
+      "id": "e2374",
+      "ts": "2026-12-13T12:37:04.739Z",
+      "cardId": "k2373",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Режим оркестратора для DSH: все практики прошлого чата в один режим",
+        "column": "Todo",
+        "label": "New Feature",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2375",
+      "ts": "2026-12-13T12:40:07.713Z",
+      "cardId": "k2312",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Todo",
+      "meta": {
+        "title": "бэкенд-набор красный: 14 падений в 9 классах (экономика, CSV, снимки)"
+      }
+    },
+    {
+      "id": "e2376",
+      "ts": "2026-12-13T12:40:33.009Z",
+      "cardId": "k2312",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "бэкенд-набор красный: 14 падений в 9 классах (экономика, CSV, снимки)"
+      }
+    },
+    {
+      "id": "e2378",
+      "ts": "2026-12-13T12:45:54.221Z",
+      "cardId": "k2377",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "CSV-импорт рецептов: self-invocation обходит @Transactional → lazy ProductCategory без сессии",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2380",
+      "ts": "2026-12-13T12:45:54.236Z",
+      "cardId": "k2312",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "бэкенд-набор красный: 14 падений в 9 классах (экономика, CSV, снимки)"
+      }
+    },
+    {
+      "id": "e2382",
+      "ts": "2026-12-13T13:10:23.590Z",
+      "cardId": "k2381",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Красный scripts-сьют: 8 файлов / 40 тестов (agent-timer, flow-mode, guard-git, hypotheses, install-hooks, metrics-timer,",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2383",
+      "ts": "2026-12-13T13:12:11.263Z",
+      "cardId": "k2312",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "бэкенд-набор красный: 14 падений в 9 классах (экономика, CSV, снимки)"
+      }
+    },
+    {
+      "id": "e2385",
+      "ts": "2026-12-13T13:26:35.883Z",
+      "cardId": "k2384",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "TripDay.meals: проверить, можно ли убрать CascadeType.ALL (наследство k2312)",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "medium",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2386",
+      "ts": "2026-12-13T13:27:36.995Z",
+      "cardId": "k2362",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "Done",
+      "meta": {
+        "title": "Незакоммиченные остатки закрытых карточек: productFormSave.ts и ResolutionPage"
+      }
+    },
+    {
+      "id": "e2387",
+      "ts": "2026-12-13T13:28:09.552Z",
+      "cardId": "k2381",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Красный scripts-сьют: 8 файлов / 40 тестов (agent-timer, flow-mode, guard-git, hypotheses, install-hooks, metrics-timer,"
       }
     }
   ]

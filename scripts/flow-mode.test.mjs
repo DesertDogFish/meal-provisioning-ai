@@ -9,7 +9,10 @@ describe('flow-mode: micro-режим (k2159)', () => {
   it('micro проходит: 1-2 файла без миграций', () => {
     const c = card({ title: 'правка', note: 'меняем src/utils/a.ts и scripts/b.mjs' });
     expect(mentionedFiles(c.note)).toHaveLength(2);
-    expect(modeOfCard(c)).toBe('micro');
+    // 8a255b9d: micro стал opt-in - обычная карточка с 1-2 файлами остаётся full,
+    // micro только с явной пометкой в карточке.
+    expect(modeOfCard(c)).toBe('full');
+    expect(modeOfCard(card({ title: 'правка [micro]', note: 'src/utils/a.ts scripts/b.mjs' }))).toBe('micro');
   });
 
   it('отказ: 3 файла - full', () => {
