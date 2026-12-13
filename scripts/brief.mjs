@@ -192,6 +192,8 @@ const brief = `сгенерировано brief.mjs
 ${card.title}
 
 Файл задачи: ${taskFile}
+
+Правило: флейк не перезапускается «просто так» - причина и число повторов пишутся в e2e/flakes.json.
 ${card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : ''}
 
 Гипотеза цикла: ${hypothesis}${hypothesisWhy ? ` (${hypothesisWhy})` : ''}

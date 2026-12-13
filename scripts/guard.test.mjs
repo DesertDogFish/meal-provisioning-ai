@@ -385,6 +385,27 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(r.out).not.toMatch(/< пул 2/);
     expect(r.out).toMatch(/простой обоснован/);
   });
+
+  it('k2167: флейк без причины - замечание', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine: [{ test: 'M-05', reason: '', date: '2026-12-13' }] }), 'utf8');
+    expect(guard([]).out).toMatch(/Правило: флейки/);
+  });
+
+  it('k2167: старый флейк - замечание', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine: [{ test: 'M-12', reason: 'флейк', date: '2025-01-01' }] }), 'utf8');
+    expect(guard([]).out).toMatch(/Правило: флейки/);
+  });
+
+  it('k2167: с причиной и свежей датой - чисто', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine: [{ test: 'M-13', reason: 'флейк', date: new Date().toISOString().slice(0, 10) }] }), 'utf8');
+    expect(guard([]).out).not.toMatch(/Правило: флейки/);
+  });
 });
 
 describe('k2153: простой из пула и живых агентов', () => {

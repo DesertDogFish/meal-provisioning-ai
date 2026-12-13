@@ -43,6 +43,17 @@ try {
   add('доска', 'файл доски не читается: ' + e.message, 'восстановить из tmp/kanban-valid-backup.json');
 }
 const taskFiles = new Set(fs.readdirSync('tasks').filter((f) => f.endsWith('.md')));
+// k2167: карантин флейков - у каждого теста причина и свежая дата.
+try {
+  const flakes = JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8'));
+  const MAX_DAYS = 30;
+  const bad = (flakes.quarantine || []).filter((f) => !f.reason || !f.date || (Date.now() - new Date(f.date).getTime()) / 86400000 > MAX_DAYS);
+  if (bad.length) {
+    add('флейки', `в карантине без причины или старше ${MAX_DAYS} дней: ${bad.map((f) => f.test).join(', ')}`, 'укажи причину и дату заново или почини тест: e2e/flakes.json');
+  } else {
+    ok.push(`флейки: в карантине ${(flakes.quarantine || []).length}, у всех причина и свежая дата`);
+  }
+} catch { /* файла нет - нечего проверять */ }
 // k2277: сначала ревью - Review переполнен, а в работе есть карточка.
 if (board) {
   const reviewColId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
