@@ -54,6 +54,18 @@ if (board) {
     add('ревью-первым', `в Review ${reviewCount} > лимита ${reviewLimit}, а в работе ${working.map((x) => x.id).join(', ')}`, 'сначала ревью: возьми карточку из Review или подними reviewWipLimit в tmp/worker-settings.json');
   }
 }
+// k2291 (в): бриф сгенерирован, но не передан - инжект до агента не дошёл.
+try {
+  const briefFiles = fs.readdirSync('tmp').filter((f) => /^brief-.*\.md$/.test(f));
+  if (briefFiles.length) {
+    const raw = fs.existsSync('tasks/metrics-raw.jsonl') ? fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8').split('\n').filter(Boolean) : [];
+    const starts = raw.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x && x.kind === 'start');
+    const last = starts[starts.length - 1];
+    if (!last || !last.brief) {
+      add('инжект', `есть ${briefFiles.join(', ')}, но в последнем замере нет --brief`, 'передай бриф в старт замера: node scripts/agent-timer.mjs start ... --brief tmp/brief-<agent>.md');
+    }
+  }
+} catch { /* нет tmp */ }
 // Файлы задач, уже перенесённые в tasks/done/<месяц>/: карточка в Done может ссылаться на
 // старый путь tasks/<файл>.md, пока note не обновлён, и это НЕ сирота (случай k1669, 12.12).
 const doneTaskFiles = new Set();

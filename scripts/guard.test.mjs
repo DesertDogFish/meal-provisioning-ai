@@ -409,5 +409,24 @@ describe('k2153: простой из пула и живых агентов', () 
   });
 });
 
+describe('k2291: инжект доходит до агента', () => {
+  it('tmp/brief-*.md есть, а в последнем старте нет brief - замечание', () => {
+    makeProject({ cards: [CARD('k1', 'c2')], taskFiles: { 't.md': 'Status: IN_PROGRESS\n' } });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'brief-x.md'), 'бриф', 'utf8');
+    const r = guard();
+    expect(r.out, 'OUT: ' + r.out.replace(/\n/g, ' | ')).toMatch(/замере нет/);
+  });
+
+  it('brief передан в старт - замечания нет', () => {
+    makeProject({ cards: [CARD('k1', 'c2')], taskFiles: { 't.md': 'Status: IN_PROGRESS\n' } });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'brief-x.md'), 'бриф', 'utf8');
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({ kind: 'start', agent: 'coder-x', card: 'k1', brief: 'tmp/brief-x.md' }) + '\n', 'utf8');
+    const r = guard();
+    expect(r.out).not.toMatch(/замере нет/);
+  });
+});
+
 
 
