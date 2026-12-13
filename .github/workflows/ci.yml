@@ -449,8 +449,8 @@ jobs:
         run: |
           set -euo pipefail
           # k2040: PWA-артефакты (sw.js, pwa/*.js) считаются отдельной строкой и НЕ входят
-          # в вес приложения. Baseline 358.17 (k1668), лимит +5% = 376.08 KB.
-          node scripts/bundle-size.mjs --dist dist --baseline 358.17
+          # в вес приложения. Baseline 400 (k2034, решение владельца B), лимит +5% = 420 KB.
+          node scripts/bundle-size.mjs --dist dist --baseline 400
 
       - name: Upload bundle stats (BL-47)
         uses: actions/upload-artifact@v7

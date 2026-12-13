@@ -6,7 +6,7 @@
  * baseline и прятал реальный размер фронта. Теперь приложение считается
  * отдельно, PWA печатается отдельной строкой с пояснением.
  *
- *   node scripts/bundle-size.mjs [--dist dist] [--baseline 358.17] [--json]
+ *   node scripts/bundle-size.mjs [--dist dist] [--baseline 400] [--json]
  * exit 1 - если код приложения тяжелее baseline*1.05 (вес PWA не влияет).
  */
 import fs from 'node:fs';
@@ -14,7 +14,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 
 export const LIMIT_FACTOR = 1.05;
-export const DEFAULT_BASELINE = 358.17;
+// k2034: решение владельца B (13.12.2026) - baseline 400, лимит +5% = 420. После k1665 прижмём к факту.
+export const DEFAULT_BASELINE = 400;
 
 /**
  * PWA-артефакты: service worker (sw.js), его рантайм (pwa/*.js, workbox-*.js,
