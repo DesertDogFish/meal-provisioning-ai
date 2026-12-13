@@ -1,4 +1,7 @@
 /// <reference types="vitest/globals" />
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 
@@ -93,11 +96,26 @@ describe('StageTabBar — redesign п.5: пятый этап', () => {
     expect(screen.getByTestId('stage-bar-ready').getAttribute('aria-current')).toBe('step');
   });
 
-  it('активный + пройденный: оба класса, done не теряется', () => {
+  it('k2450: у активного этапа нет класса done — «здесь» и «пройдено» не совмещаются', () => {
     render(<StageTabBar stage="ready" onStage={() => {}} done={done(true)} />);
     const btn = screen.getByTestId('stage-bar-ready');
     expect(btn.className).toContain('active');
-    expect(btn.className).toContain('done');
+    expect(btn.className).not.toContain('done');
+    // пройденные неактивные этапы статус сохраняют
+    expect(screen.getByTestId('stage-bar-checks').className).toContain('done');
+  });
+
+  it('k2450: у подтверждённого этапа в мобильном доке только color — без фона, рамки и черты', () => {
+    const raw = readFileSync(resolve(process.cwd(), 'src/styles/trip-mobile-a.css'), 'utf8');
+    const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map(([, sel, body]) => ({ sel: sel.trim(), body }))
+      .filter((r) => /\.stage-bar__btn/.test(r.sel) && /\.done/.test(r.sel));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const r of rules) {
+      expect(r.sel, `псевдоэлемент у ${r.sel}`).not.toContain('::after');
+      expect(r.body, `фон/рамка у ${r.sel}`).not.toMatch(/(^|[;\s])(background|border(-(top|bottom|left|right))?)\s*:/);
+    }
   });
 
   it('parseStage("ready") → ready; прежние маппинги сохранены', () => {

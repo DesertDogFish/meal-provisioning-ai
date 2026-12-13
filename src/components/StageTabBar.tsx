@@ -81,7 +81,9 @@ export function StageTabBar({ stage, onStage, done, testId }: StageTabBarProps) 
           <button
             key={s.id}
             type="button"
-            className={`stage-bar__btn ${stage === s.id ? 'active' : ''} ${done[s.id] ? 'done' : ''}`}
+            // k2450: у текущего этапа только «здесь» — макет (trip2.html:101–106) не совмещает
+            // data-cur и data-done; подтверждённость показывает цвет у остальных этапов.
+            className={`stage-bar__btn ${stage === s.id ? 'active' : ''} ${done[s.id] && stage !== s.id ? 'done' : ''}`}
             // Активный этап: класс `.active` (цвет/фон — макет .dock b[data-cur="1"])
             // + aria-current="step" — это шаг линейного воркфлоу, а не «страница».
             aria-current={stage === s.id ? 'step' : undefined}

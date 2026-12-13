@@ -113,16 +113,22 @@ img,svg{display:block}
 .tbl .num-r,.num-r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tbl b{font-weight:600}
 
-/* каталог продуктов сеткой */
-.ptable{padding:0;overflow:hidden}
-.ptable-head,.ptable-row{display:grid;grid-template-columns:minmax(0,1fr) 130px 64px 132px 96px 104px 104px;gap:12px;align-items:center}
-.ptable-head{padding:11px 20px;background:var(--bg-2);border-bottom:1px solid var(--line);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+/* каталог продуктов сеткой.
+   Ширины колонок подобраны под содержимое: «кг»/«л» — 44px (было 64, пустовало),
+   «В рецептах» — под самую длинную подпись. Контейнер — сама таблица, поэтому
+   колонки второго плана уходят по её реальной ширине, а не по ширине окна:
+   иначе при узком окне первая колонка схлопывалась в 0 и «Продукт» наползал на
+   «Категорию». */
+.ptable{padding:0;overflow:hidden;container-type:inline-size}
+.ptable-head,.ptable-row{display:grid;grid-template-columns:minmax(0,1fr) 118px 44px 112px 84px 92px 88px;gap:12px;align-items:center}
+.ptable-head{padding:11px 20px;background:var(--bg-2);border-bottom:1px solid var(--line);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
 .ptable-row{padding:8px 20px;border-bottom:1px solid var(--line);min-height:60px}
 .ptable-row:last-child{border-bottom:0}
 .ptable-row:hover{background:var(--bg-2)}
+.ptable-head>:first-child,.ptable-name{min-width:0}
 .ptable-name b{font-weight:600}
-.ptable-cat,.ptable-unit{font-size:13px;color:var(--text-2)}
-.ptable-price{display:flex;align-items:baseline;justify-content:flex-end;gap:4px}
+.ptable-cat,.ptable-unit{font-size:13px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ptable-price{display:flex;align-items:baseline;justify-content:flex-end;gap:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ptable-price b{font-weight:600}
 .ptable-price small{font-size:11px;color:var(--text-3)}
 .ptable-sync,.ptable-use{display:flex;justify-content:flex-end}
@@ -130,6 +136,24 @@ img,svg{display:block}
 .ptable-acts .icon-act{opacity:.5}
 .ptable-row:hover .ptable-acts .icon-act{opacity:1}
 .ptable-none{color:var(--text-3)}
+
+/* Узкая таблица: сначала уходит «Синхр.» (иконка-ссылка), потом «В рецептах»;
+   когда и это не влезает — строка становится карточкой в две полосы. */
+@container (max-width: 760px){
+  .ptable-head>:nth-child(5),.ptable-row>:nth-child(5){display:none}
+  .ptable-head,.ptable-row{grid-template-columns:minmax(0,1fr) 112px 44px 108px 92px 88px}
+}
+@container (max-width: 600px){
+  .ptable-head>:nth-child(6),.ptable-row>:nth-child(6){display:none}
+  .ptable-head,.ptable-row{grid-template-columns:minmax(0,1fr) 104px 40px 104px 88px}
+}
+@container (max-width: 460px){
+  .ptable-head{display:none}
+  .ptable-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 16px;min-height:0}
+  .ptable-name{flex:1 1 100%}
+  .ptable-price{margin-left:auto}
+  .ptable-cat,.ptable-unit{color:var(--text-3)}
+}
 
 /* строки закупки */
 .prow{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:6px 16px 6px 6px;border-top:1px solid var(--line)}

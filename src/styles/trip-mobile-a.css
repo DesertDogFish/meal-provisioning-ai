@@ -66,22 +66,18 @@
    Специфичность (0,5,1) выше общего .stage-bar .stage-bar__btn.active (0,4,1),
    поэтому результат не зависит от порядка импортов.
    trip2.html:101-106: активный — янтарная подложка (data-cur), пройденный — зелёный
-   текст (data-done), заливки и черты у дока нет. «Здесь и закрыт» = янтарная подложка +
-   янтарный текст (stage-states.html, вариант C: активный всегда янтарь) + зелёная черта.
+   текст (data-done), заливки и черты у дока нет.
    Контраст в светлой теме 2.74 (amber-300 на accent-quiet) ниже AA 4.5 — найденное
    вынесено отдельной задачей (см. tasks/stage-done-highlight.md).
    k1719: текст на подложке берёт --accent-on-quiet (тёмная 8.35 без изменений,
-   светлая --amber-700 = 5.36), оттенок янтаря сохранён. */
+   светлая --amber-700 = 5.36), оттенок янтаря сохранён.
+   k2450 (13.12.2026, владелец): на подтверждённом этапе меняется ТОЛЬКО цвет иконки.
+   Совмещённого «здесь и закрыт» в мобильном доке больше нет: StageTabBar не ставит
+   done активному этапу (в макете data-cur и data-done взаимоисключающие), зелёная
+   черта ::after (k1690, перенос варианта C с веба) удалена. Веб-полоса (nav.stages,
+   web-shell.css) вариант C сохраняет. */
 body:has([data-trip-shell="mobile"]) .stage-bar .stage-bar__btn.done:not(.active) {
   color: var(--success) !important;
-}
-body:has([data-trip-shell="mobile"]) .stage-bar .stage-bar__btn.active.done {
-  color: var(--accent-on-quiet) !important;
-}
-/* k1690: «здесь и закрыт» — та же зелёная черта, что у веб-полосы (mock вариант C). */
-.stage-bar__btn.active.done::after {
-  content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 2px;
-  border-radius: 2px; background: var(--success); opacity: .8;
 }
 .stage-bar__badge {
   position: absolute;
