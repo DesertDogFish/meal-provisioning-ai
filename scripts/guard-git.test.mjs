@@ -16,19 +16,28 @@ function sh(cmd) {
 }
 
 const CARD = (id, columnId = 'c1') => ({ id, columnId, title: id, note: `Задача: tasks/${id}.md`, comments: [], images: [] });
+const START = (card, agent, extra = {}) => ({
+  kind: 'start', ts: new Date().toISOString(), card, agent, role: 'coder',
+  model: 'provider/model', brief: 'tmp/brief-' + agent + '.md', estimate_min: 10, complexity: 2, ...extra,
+});
+const POOL = { size: 2, members: ['coder-1', 'coder-2'], approvedBy: 'owner', date: '2026-12-13', worktreePolicy: 'all-coders' };
 
-function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles = {}, journalAfter = true, cycle = '', inject = '', retro = '## Итерация 1 · k1\nx\n' } = {}) {
+function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles = {}, journalAfter = true, cycle = '', inject = '', retro = '## Итерация 1 · k1\nx\n', raw = [], pool = null, statuses = {} } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gguard-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   copyScriptsFixture(dir, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs']);
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels: [], cards }), 'utf8');
-  for (const c of cards) fs.writeFileSync(path.join(dir, 'tasks', `${c.id}.md`), 'Status: READY\n', 'utf8');
+  for (const c of cards) fs.writeFileSync(path.join(dir, 'tasks', `${c.id}.md`), `Status: ${statuses[c.id] ?? 'READY'}\n`, 'utf8');
+  if (pool) {
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify(pool), 'utf8');
+  }
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка |\n|---|---|\n', 'utf8');
-  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), '', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + (raw.length ? '\n' : ''), 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), inject || 'Ревизия инжекта после итерации: 1\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
   for (const [rel, body] of Object.entries(extraFiles)) {
@@ -159,5 +168,77 @@ describe('guard.mjs: перегрузка дерева', () => {
     const r = guard();
     // untracked countится только с «??» в фильтре — регресс, который уже исправлен
     expect(r.out).toMatch(/незакоммиченных файлов кода/);
+  });
+});
+
+describe('k2230: у каждого кодера своя итерация', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  // Два агента: чужой держит открытый замер на k2, закрываем k1.
+  const twoAgents = () =>
+    makeProject({
+      cards: [CARD('k1', 'c3'), CARD('k2', 'c2')],
+      statuses: { k1: 'REVIEW', k2: 'IN_PROGRESS' },
+      raw: [START('k2', 'alien')],
+      pool: POOL,
+      retro: '## Итерация 1 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n',
+    });
+
+  it('открытый замер чужого агента на другой карточке не даёт drift-проблему при закрытии k1', () => {
+    twoAgents();
+    const r = guard(['--closing-card', 'k1']);
+    expect(r.out).not.toMatch(/Правило:\s*дрейф/);
+    expect(r.out).not.toMatch(/открытых стартов/);
+  });
+
+  it('без --closing-card тот же открытый замер по-прежнему виден (правило не ослаблено)', () => {
+    twoAgents();
+    const r = guard();
+    expect(r.out).toMatch(/Правило:\s*дрейф/);
+    expect(r.out).toMatch(/открытых стартов: 1/);
+  });
+
+  it('открытый замер на ЗАКРЫВАЕМОЙ карточке всё ещё замечание', () => {
+    twoAgents();
+    const r = guard(['--closing-card', 'k2']);
+    expect(r.out).toMatch(/Правило:\s*дрейф/);
+    expect(r.out).toMatch(/открытых стартов: 1/);
+  });
+
+  it('просроченный чужой замер не блокирует закрытие, но виден обычному guard', () => {
+    makeProject({
+      cards: [CARD('k1', 'c3'), CARD('k2', 'c2')],
+      statuses: { k1: 'REVIEW', k2: 'IN_PROGRESS' },
+      raw: [START('k2', 'alien', { ts: new Date(Date.now() - 40 * 60000).toISOString() })],
+      pool: POOL,
+      retro: '## Итерация 1 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n',
+    });
+    const closing = guard(['--closing-card', 'k1']);
+    expect(closing.out).not.toMatch(/замеры без движения/);
+    const normal = guard();
+    expect(normal.out).toMatch(/замеры без движения[^\n]*alien/);
+  });
+});
+
+describe('k2230: итерация без гипотезы с причиной', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('«Без гипотезы: причина» в ретро снимает правило «каждая итерация даёт новое»', () => {
+    makeProject({ cycle: '', retro: '## Итерация 1 · k1\nБез гипотезы: пул исчерпан, новые H только после вердикта\n' });
+    const r = guard();
+    expect(r.out).not.toMatch(/итерация 1 закрыта, а новой гипотезы или наблюдения по H нет/);
+    expect(r.out).toMatch(/без гипотезы с причиной/);
   });
 });

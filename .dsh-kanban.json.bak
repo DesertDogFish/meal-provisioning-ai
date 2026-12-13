@@ -3237,7 +3237,14 @@
       "dueDate": null,
       "createdAt": "2026-12-13T06:24:25.912Z",
       "createdBy": "agent",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m2391",
+          "content": "[agent] Линт-бюджет (k2207) сейчас превышен: complexity 96 > бюджета 94. Файлы-кандидаты после среза k1687: src/components/productFormSave.ts:36 (31), src/components/ProductFormModal.tsx:113 (25). Бюджет можно только уменьшать, поэтому нужен либо рефакторинг этих функций, либо осознанный --update после снижения факта.",
+          "source": "agent",
+          "createdAt": "2026-12-13T13:40:05.237Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -3479,19 +3486,6 @@
       "completedAt": "2026-12-13T07:38:48.226Z"
     },
     {
-      "id": "k2227",
-      "columnId": "c1",
-      "title": "СРОЧНО: разобраться, почему падает DSH",
-      "note": "Задача: tasks/dsh-crashes.md\nКратко: собрать логи падений DSH, найти причину и отчёт с числами; гипотезы - память, размер контекста, падение воркера, провайдер сабагентов.",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T07:37:02.610Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2220",
       "columnId": "c1",
       "title": "пробы для 9 экранов без review-покрытия + анонимный контекст в гейте (Вход)",
@@ -3501,26 +3495,6 @@
       "createdAt": "2026-12-13T07:33:41.632Z",
       "createdBy": "agent",
       "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
-      "id": "k2230",
-      "columnId": "c1",
-      "title": "долг итераций не закрывается: iteration-close блокируется собственным долгом",
-      "note": "Задача: tasks/iteration-debt-cycle.md\nКратко: guard красный из-за 41 Done-карточки без итерации, а iteration-close отказывается закрывать при красном guard - замкнутый круг.",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T07:39:44.839Z",
-      "createdBy": "agent",
-      "comments": [
-        {
-          "id": "m2239",
-          "content": "Закрыто 13.12 (coder-b2b): onlyIterationDebt - iteration-close не откатывается, если guard красный только из-за долга итераций; 3/3 теста хелпера. Коммит 7b1a320e.",
-          "source": "agent",
-          "createdAt": "2026-12-13T07:41:45.016Z"
-        }
-      ],
       "images": [],
       "completedAt": null
     },
@@ -4090,7 +4064,7 @@
     },
     {
       "id": "k2381",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "Красный scripts-сьют: 8 файлов / 40 тестов (agent-timer, flow-mode, guard-git, hypotheses, install-hooks, metrics-timer,",
       "note": "Файл задачи: tasks/scripts-suite-red.md\nКратко: npm run test:scripts даёт 8 failed / 41 passed; упавшие файлы: agent-timer, agent-timer-mode, flow-mode, guard-git, hypotheses, install-hooks, metrics-timer, review-record. Классика этой сессии: фикстуры копируют фиксированный список скриптов и отстают от импорт-графа. Починить базу набора, потом смотреть настоящие падения.",
       "label": "bug",
@@ -4098,7 +4072,53 @@
       "dueDate": null,
       "createdAt": "2026-12-13T13:10:23.590Z",
       "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2389",
+          "content": "Доказательство: npm run test:scripts → 49 файлов / 423 теста / 0 падений (main, после переноса из wt-coder-3); guard-git 9/9; коммит aa57a7bf. Ревью lead: approve.",
+          "source": "agent",
+          "createdAt": "2026-12-13T13:37:34.892Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T13:37:05.808Z"
+    },
+    {
+      "id": "k2227",
+      "columnId": "c2",
+      "title": "СРОЧНО: разобраться, почему падает DSH",
+      "note": "Задача: tasks/dsh-crashes.md\nКратко: собрать логи падений DSH, найти причину и отчёт с числами; гипотезы - память, размер контекста, падение воркера, провайдер сабагентов.",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T07:37:02.610Z",
+      "createdBy": "agent",
       "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2230",
+      "columnId": "c2",
+      "title": "долг итераций не закрывается: iteration-close блокируется собственным долгом",
+      "note": "Задача: tasks/iteration-debt-cycle.md\nКратко: guard красный из-за 41 Done-карточки без итерации, а iteration-close отказывается закрывать при красном guard - замкнутый круг.",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T07:39:44.839Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2239",
+          "content": "Закрыто 13.12 (coder-b2b): onlyIterationDebt - iteration-close не откатывается, если guard красный только из-за долга итераций; 3/3 теста хелпера. Коммит 7b1a320e.",
+          "source": "agent",
+          "createdAt": "2026-12-13T07:41:45.016Z"
+        },
+        {
+          "id": "m2394",
+          "content": "[agent] Владелец 13.12.2026: переделать на «у каждого кодера своя итерация». Причина блокировки: drift в guard считает открытые старты глобально, а iteration-close принимает только класс «итерации». План и критерии приёмки записаны в tasks/iteration-debt-cycle.md. Карточка ставится следующей после k2227.",
+          "source": "agent",
+          "createdAt": "2026-12-13T13:46:05.835Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     }
@@ -22204,6 +22224,75 @@
       "to": "In Progress",
       "meta": {
         "title": "Красный scripts-сьют: 8 файлов / 40 тестов (agent-timer, flow-mode, guard-git, hypotheses, install-hooks, metrics-timer,"
+      }
+    },
+    {
+      "id": "e2388",
+      "ts": "2026-12-13T13:37:05.808Z",
+      "cardId": "k2381",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Красный scripts-сьют: 8 файлов / 40 тестов (agent-timer, flow-mode, guard-git, hypotheses, install-hooks, metrics-timer,"
+      }
+    },
+    {
+      "id": "e2390",
+      "ts": "2026-12-13T13:37:34.892Z",
+      "cardId": "k2381",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Красный scripts-сьют: 8 файлов / 40 тестов (agent-timer, flow-mode, guard-git, hypotheses, install-hooks, metrics-timer,"
+      }
+    },
+    {
+      "id": "e2392",
+      "ts": "2026-12-13T13:40:05.237Z",
+      "cardId": "k2143",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "правила качества по режимам среза: общий контракт + профильный слой в бриф и отчёт"
+      }
+    },
+    {
+      "id": "e2393",
+      "ts": "2026-12-13T13:41:02.575Z",
+      "cardId": "k2227",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "СРОЧНО: разобраться, почему падает DSH"
+      }
+    },
+    {
+      "id": "e2395",
+      "ts": "2026-12-13T13:46:05.835Z",
+      "cardId": "k2230",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "долг итераций не закрывается: iteration-close блокируется собственным долгом"
+      }
+    },
+    {
+      "id": "e2396",
+      "ts": "2026-12-13T13:48:01.607Z",
+      "cardId": "k2230",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "долг итераций не закрывается: iteration-close блокируется собственным долгом"
       }
     }
   ]

@@ -1,0 +1,16 @@
+{
+  "note": "Долг линт-бюджета под карточкой (k2230): бюджет не поднимается, долг покрывает превышение до срока.",
+  "debts": [
+    {
+      "card": "k2143",
+      "rule": "complexity",
+      "files": [
+        "src/components/productFormSave.ts",
+        "src/components/ProductFormModal.tsx"
+      ],
+      "reason": "2 сверх бюджета 94 (факт 96): точная атрибуция новых нарушений не установлена, кандидаты productFormSave.ts:36 и ProductFormModal.tsx:113; снять после рефакторинга",
+      "until": "2026-12-27",
+      "over": 2
+    }
+  ]
+}

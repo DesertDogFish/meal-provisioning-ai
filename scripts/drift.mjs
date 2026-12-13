@@ -140,6 +140,10 @@ function driftMetrics() {
   const raw = readIf('tasks/metrics-raw.jsonl');
   let starts = 0;
   let finishes = 0;
+  // k2230: открытые старты нужны не только числом: при закрытии итерации чужой замер
+  // не должен блокировать свою карточку. Ведём незакрытые старты по агентам, потом группируем по карточкам.
+  const openByAgent = new Map();
+  const anonymousOpen = [];
   if (raw) {
     for (const line of raw.split('\n').filter(Boolean)) {
       let r;
@@ -148,11 +152,31 @@ function driftMetrics() {
       } catch {
         continue;
       }
-      if (r.kind === 'start') starts++;
-      if (r.kind === 'finish') finishes++;
+      if (r.kind === 'start') {
+        starts++;
+        if (r.agent) {
+          const list = openByAgent.get(r.agent) || [];
+          list.push(r);
+          openByAgent.set(r.agent, list);
+        } else anonymousOpen.push(r);
+      }
+      if (r.kind === 'finish') {
+        finishes++;
+        if (r.agent) {
+          const list = openByAgent.get(r.agent) || [];
+          list.pop(); // finish закрывает последний старт этого агента
+          if (list.length) openByAgent.set(r.agent, list);
+          else openByAgent.delete(r.agent);
+        }
+      }
     }
   }
-  return { rows: rows.length, approximate, starts, finishes, open: Math.max(0, starts - finishes) };
+  const openByCard = {};
+  for (const r of [...[...openByAgent.values()].flat(), ...anonymousOpen]) {
+    const key = r.card || '';
+    openByCard[key] = (openByCard[key] || 0) + 1;
+  }
+  return { rows: rows.length, approximate, starts, finishes, open: Math.max(0, starts - finishes), openByCard };
 }
 
 const report = {

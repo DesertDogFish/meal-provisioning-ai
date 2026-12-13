@@ -21,6 +21,7 @@ import { guardFailureExcerpt, runIterationTail } from './lib/iteration-tail.mjs'
 
 import { scanCommits } from './lib/git-scan.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
+import { freshnessProblems } from './lib/iteration-freshness.mjs';
 
 const args = process.argv.slice(2);
 const get = (k, def = '') => {
@@ -109,11 +110,23 @@ if (needBig && !bigRetro) {
 
 // 0) ПРАВИЛО ВЛАДЕЛЬЦА (12.12.2026): каждая итерация приносит либо НОВУЮ гипотезу,
 // либо проверку (наблюдение) по гипотезе, которая в этом раунде ещё не проверялась.
+// k2230: если проверять нечего (пул исчерпан) - явный режим --no-hypothesis с причиной,
+// а не формальное наблюдение, надувающее n.
 // Проверяем ДО любых записей: иначе метрика и ретро уже дописаны, и «отказ» ничего не значит.
-if (!get('new-hypothesis') && !get('observation')) {
+const noHypothesis = get('no-hypothesis');
+if (flag('no-hypothesis') && !noHypothesis) {
+  console.error('--no-hypothesis требует причину: --no-hypothesis "почему проверять нечего" (причина попадёт в ретро)');
+  process.exit(4);
+}
+if (noHypothesis && (get('new-hypothesis') || get('observation'))) {
+  console.error('--no-hypothesis не сочетается с --new-hypothesis/--observation: это режим «проверять нечего»');
+  process.exit(4);
+}
+if (!get('new-hypothesis') && !get('observation') && !noHypothesis) {
   console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: нужна новая гипотеза или наблюдение (правило владельца 12.12.2026).');
   console.error('  new H:    --new-hypothesis "…" --prediction "…"');
   console.error('  проверка: --observation "…"   (гипотеза выберется сама — та, что давно не проверялась)');
+  console.error('  нечего проверять: --no-hypothesis "причина" (пул исчерпан - причина уйдёт в ретро)');
   console.error('  посмотреть, что открыто: node scripts/hypotheses.mjs');
   process.exit(6);
 }
@@ -126,12 +139,22 @@ if (get('new-hypothesis') && !get('prediction')) {
 if (!get('new-hypothesis') && get('observation')) {
   const forced = get('hypothesis');
   const picked = forced ? { id: forced } : pickHypothesis(null);
+  // k2230: наблюдение засчитывается, только если гипотеза реально открыта.
+  if (!picked?.id) {
+    console.error('наблюдение не засчитано: открытых гипотез для проверки нет - заведи новую (--new-hypothesis) или закрой итерацию явно: --no-hypothesis "<причина>"');
+    process.exit(6);
+  }
   let n = null;
-  if (picked?.id) {
-    try {
-      const h = JSON.parse(run('node scripts/hypotheses.mjs --json'));
-      n = (h.open || []).find((o) => o.id === picked.id)?.n ?? null;
-    } catch { /* нет прибора - не блокируем */ }
+  let known = null;
+  try {
+    const h = JSON.parse(run('node scripts/hypotheses.mjs --json'));
+    const found = (h.open || []).find((o) => o.id === picked.id);
+    n = found?.n ?? null;
+    known = Boolean(found);
+  } catch { /* нет прибора - не блокируем */ }
+  if (forced && known === false) {
+    console.error(`наблюдение не засчитано: ${forced} нет среди открытых гипотез - формальная запись не проверяет ничего`);
+    process.exit(6);
   }
   if (n !== null && n >= 4) {
     console.error(`ИТЕРАЦИЯ НЕ ЗАКРЫТА: у ${picked.id} n=${n} - пора вердикт, а не 5-е наблюдение.`);
@@ -152,7 +175,7 @@ if (dry) console.log(`[dry-run] node scripts/metric.mjs ${metricArgs}`);
 else run(`node scripts/metric.mjs ${metricArgs}`);
 
 // 2) мини-ретро
-const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.trim()}\n`;
+const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.trim()}\n` + (noHypothesis ? `\n- Без гипотезы: ${noHypothesis.trim()}\n` : '');
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
 else fs.appendFileSync(FILES.retro, retroBlock);
 
@@ -218,11 +241,17 @@ if (observation && hypothesis) {
 }
 
 // Главное правило уже проверено в шаге 0 (до записей); здесь только финальное напоминание.
-if (!addedH && !observation) {
+// k2230: наблюдение без записанной гипотезы - формальное, оно НЕ засчитывает итерацию.
+if (!addedH && !(observation && hypothesis) && !noHypothesis) {
   console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: нужна новая гипотеза или наблюдение (правило владельца 12.12.2026).');
   process.exitCode = 6;
-} else if (observation && !hypothesis && !addedH) {
-  console.warn('наблюдение не записано: открытых гипотез для проверки нет — заведи новую через --new-hypothesis');
+}
+if (observation && !hypothesis && !addedH) {
+  console.error('наблюдение не засчитано: открытых гипотез для проверки нет - заведи новую (--new-hypothesis) или закрой итерацию явно: --no-hypothesis "<причина>"');
+  process.exitCode = 6;
+}
+if (noHypothesis) {
+  console.warn('итерация закрывается без гипотезы, причина записана в ретро: ' + noHypothesis.trim());
 }
 if (needBig) {
   const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;
@@ -258,21 +287,30 @@ if (needBig) {
 
 
 
-// 4) проверка свежести: журналы должны быть новее последнего коммита кода
+// 4) проверка свежести. k2230: свежесть подтверждается записью итерации (k-id коммита есть в
+// журнале метрик), а не mtime против коммита: коммит закрытия не должен блокировать сам себя.
 function lastCodeCommit() {
   try {
-    return Number(run('git log -1 --format=%ct -- src backend scripts').trim()) * 1000;
+    return {
+      ms: Number(run('git log -1 --format=%ct -- src backend scripts').trim()) * 1000,
+      message: run('git log -1 --format=%s -- src backend scripts').trim(),
+    };
   } catch {
-    return 0;
+    return { ms: 0, message: '' };
   }
 }
-const commitMs = lastCodeCommit();
-const stale = [];
+const lastCommit = lastCodeCommit();
+const filesForFreshness = {};
 for (const [name, file] of Object.entries(FILES)) {
   if (name === 'cycle' && !needBig) continue;
-  const mtime = fs.statSync(file).mtimeMs;
-  if (commitMs && mtime < commitMs) stale.push(`${file} (старше последнего коммита кода)`);
+  try { filesForFreshness[file] = fs.statSync(file).mtimeMs; } catch { /* файла нет - другой шаг скажет */ }
 }
+const stale = freshnessProblems({
+  metricsText: fs.readFileSync(FILES.metrics, 'utf8'),
+  lastCommitMessage: lastCommit.message,
+  lastCommitMs: lastCommit.ms,
+  files: filesForFreshness,
+});
 if (stale.length) {
   console.error('ЗАБЫТО:\n  ' + stale.join('\n  '));
   process.exit(1);

@@ -30,6 +30,8 @@ function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   // k2288: правило «ревью-первым» - общий модуль guard и spawn-guard.
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'review-first.mjs'), path.join(dir, 'scripts', 'lib', 'review-first.mjs'));
+  // k2230: общий разбор свежести журналов (spawn-guard и iteration-close).
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'iteration-freshness.mjs'), path.join(dir, 'scripts', 'lib', 'iteration-freshness.mjs'));
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '# инжект без маркеров\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n', 'utf8');
@@ -241,6 +243,13 @@ describe('k2147: Review без approve', () => {
     const r = run({ brief: writeBrief(GOOD_BRIEF) });
     expect(r.out).not.toMatch(/Review без approve/);
   });
+
+  it('ревьюер стартует на Review-карточке без approve: approve выдаёт он сам (k2230)', () => {
+    makeProject({ cards: [{ ...BOARD_CARD, columnId: 'c3' }] });
+    startTimer('review-1', 'k1');
+    const r = run({ agent: 'review-1', brief: writeBrief(GOOD_BRIEF) });
+    expect(r.out).not.toMatch(/Review без approve/);
+  });
 });
 
 describe('k2187: сбой доски - fail-closed', () => {
@@ -314,3 +323,32 @@ describe('k2277: ревью-первым - при Review больше лимит
 });
 
 
+
+describe('k2230: свежесть журналов подтверждается записью итерации', () => {
+  it('коммит кода после журналов, но итерация записана - mtime не блокирует', () => {
+    makeProject();
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-13 | k1 | 10 |\n', 'utf8');
+    fs.appendFileSync(path.join(dir, 'src', 'a.ts'), '// k1\n', 'utf8');
+    sh('git add -A && git commit -q -m "k1: код итерации"', dir);
+    // журналы «старше» коммита - именно это раньше давало круг после каждого коммита
+    const past = new Date(Date.now() - 120_000);
+    for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) fs.utimesSync(path.join(dir, f), past, past);
+    startTimer('coder-x');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.out).not.toMatch(/старше последнего коммита кода/);
+    expect(r.code).toBe(0);
+  });
+
+  it('k1 не считается записанной из-за k10: граница id, mtime старше - блок', () => {
+    makeProject();
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-13 | k10 | 10 |\n', 'utf8');
+    fs.appendFileSync(path.join(dir, 'src', 'a.ts'), '// k1\n', 'utf8');
+    sh('git add -A && git commit -q -m "k1: код итерации"', dir);
+    const past = new Date(Date.now() - 120_000);
+    for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) fs.utimesSync(path.join(dir, f), past, past);
+    startTimer('coder-x');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.out).toMatch(/старше последнего коммита кода/);
+    expect(r.code).not.toBe(0);
+  });
+});

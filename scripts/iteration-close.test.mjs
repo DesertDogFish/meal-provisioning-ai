@@ -139,7 +139,7 @@ describe('iteration-close.mjs: правило гипотез', () => {
   });
 
   it('ревизия инжекта обновляется сама, если подтверждённые H не потеряны', () => {
-    const cycle = REGISTRY + '| H1 | 12.12 | база | p | подтверждена: n=4 |\n';
+    const cycle = REGISTRY + '| H1 | 12.12 | база | p | подтверждена: n=4 |\n| H2 | 12.12 | открытая | p | проверяется |\n- Наблюдение по H2 (итерация 3): x\n';
     makeProject({ cycle, retro: '## Итерация 4 · k1\nx\n', inject: 'Гипотезы в инжекте: H1\nРевизия инжекта после итерации: 1\n' });
     const later = new Date(Date.now() + 60_000);
     for (const f of ['metrics-log.md', 'retro-log.md', 'improvement-cycle.md']) fs.utimesSync(path.join(dir, 'tasks', f), later, later);
@@ -148,7 +148,7 @@ describe('iteration-close.mjs: правило гипотез', () => {
   });
 
   it('ревизия инжекта не обновляется, если подтверждённая H потеряна', () => {
-    const cycle = REGISTRY + '| H1 | 12.12 | база | p | подтверждена: n=4 |\n';
+    const cycle = REGISTRY + '| H1 | 12.12 | база | p | подтверждена: n=4 |\n| H2 | 12.12 | открытая | p | проверяется |\n- Наблюдение по H2 (итерация 3): x\n';
     makeProject({ cycle, retro: '## Итерация 4 · k1\nx\n', inject: 'Ревизия инжекта после итерации: 1\n' });
     const later = new Date(Date.now() + 60_000);
     for (const f of ['metrics-log.md', 'retro-log.md', 'improvement-cycle.md']) fs.utimesSync(path.join(dir, 'tasks', f), later, later);
@@ -189,5 +189,106 @@ describe('k2294: откат записей при нечистом guard', () =>
     const r = run(['--card', 'k2', '--retro', 'ретро', '--hypothesis', 'H1', '--observation', 'проверено']);
     expect(r.code).toBe(1);
     expect(metrics()).toBe(before);
+  });
+});
+
+describe('k2230: свежесть журналов по записи итерации', () => {
+  it('коммит кода после журналов, но итерация записана - dry-run не считает журналы забытыми', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-12 | k9 | 10 |\n', 'utf8');
+    execFileSync('bash', ['-lc', 'git add -A && git commit -q -m "k9: код итерации"'], { cwd: dir, encoding: 'utf8' });
+    // журналы «старше» коммита - прежняя проверка mtime давала «ЗАБЫТО»
+    const past = new Date(Date.now() - 120_000);
+    for (const f of ['metrics-log.md', 'retro-log.md']) fs.utimesSync(path.join(dir, 'tasks', f), past, past);
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--observation', 'x', '--dry-run']);
+    expect(r.out).not.toMatch(/ЗАБЫТО/);
+  });
+});
+
+describe('k2230: пул гипотез исчерпан - явный режим', () => {
+  it('--no-hypothesis без причины - отказ (причина обязательна)', () => {
+    makeProject();
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--no-hypothesis', '--dry-run']);
+    expect(r.code).toBe(4);
+    expect(r.out).toMatch(/причин/i);
+  });
+
+  it('--no-hypothesis вместе с наблюдением - отказ (режим исключает формальные наблюдения)', () => {
+    makeProject();
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--no-hypothesis', 'пул исчерпан', '--observation', 'x', '--dry-run']);
+    expect(r.code).toBe(4);
+  });
+
+  it('--no-hypothesis с причиной: причина уходит в ретро, итерация не требует наблюдения', () => {
+    makeProject({ cycle: REGISTRY }); // открытых гипотез нет - проверять нечего
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--no-hypothesis', 'пул исчерпан: новые H только после вердикта', '--dry-run']);
+    expect(r.out).toMatch(/Без гипотезы: пул исчерпан/);
+    expect(r.code).not.toBe(6);
+  });
+
+  it('формальное наблюдение без открытых гипотез не засчитывается', () => {
+    makeProject({ cycle: REGISTRY });
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--observation', 'x', '--dry-run']);
+    expect(r.code).toBe(6);
+    expect(r.out).toMatch(/не засчитано/);
+  });
+});
+
+// k2230: полный сценарий - чужой кодер держит открытый замер на своей карточке,
+// а мы закрываем свою итерацию. Guard обязан не считать это drift-проблемой.
+function makeCleanProject() {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clean-'));
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tasks', 'done', '2026-12'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
+
+  const now = new Date().toISOString();
+  const board = {
+    schemaVersion: 6,
+    completedColumnId: 'c4',
+    columns: [{ id: 'c1', title: 'Todo' }, { id: 'c2', title: 'In Progress' }, { id: 'c3', title: 'Review' }, { id: 'c4', title: 'Done' }],
+    labels: [],
+    cards: [
+      { id: 'k2', columnId: 'c4', title: 'closed', priority: 'low', note: 'Задача: tasks/done/2026-12/k2.md', completedAt: now, comments: [{ id: 'c1', content: 'тесты 3/3', source: 'agent', createdAt: now }], images: [] },
+      { id: 'k9', columnId: 'c2', title: 'other coder', priority: 'low', note: 'Задача: tasks/k9.md', comments: [], images: [] },
+    ],
+  };
+  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify(board), 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'done', '2026-12', 'k2.md'), 'Status: DONE\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'k9.md'), 'Status: IN_PROGRESS\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n| H1 | 12.12 | база | p | проверяется |\n- Наблюдение по H1 (итерация 5): x\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), '## Итерация 5 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка | t_code | t_review | rounds | gates | flakes | files | tree | total | note |\n|---|---|---|---|---|---|---|---|---|---|---|\n| 2026-12-13 | k2 | 5 | 2 | 1 | 2 | 0 | 1 | 1 | 7 | [этапы: code 5] |\n', 'utf8');
+  // чужой агент: открытый замер на k9, без finish
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({ kind: 'start', ts: now, card: 'k9', agent: 'alien', role: 'coder', model: 'p/m', brief: 'tmp/brief-alien.md', estimate_min: 10, complexity: 2 }) + '\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify({ size: 2, members: ['coder-1', 'coder-2'], approvedBy: 'owner', date: '2026-12-13', worktreePolicy: 'all-coders' }), 'utf8');
+  fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), 'Ревизия инжекта после итерации: 5\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
+  execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "k2: итерация"'], { cwd: dir, encoding: 'utf8' });
+  const later = new Date(Date.now() + 60_000);
+  for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) fs.utimesSync(path.join(dir, f), later, later);
+  execFileSync('node', ['scripts/dashboard.mjs', '--write'], { cwd: dir, encoding: 'utf8', timeout: 120000 });
+  return dir;
+}
+
+describe('k2230: закрытие своей итерации при чужом открытом замере', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('открытый замер другого кодера на другой карточке не блокирует iteration-close', () => {
+    makeCleanProject();
+    const r = run(['--card', 'k2', '--retro', 'ретро k2230', '--observation', 'x', '--stages-na']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/guard --strict чист/);
   });
 });

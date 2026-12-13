@@ -57,6 +57,8 @@ describe('install-hooks.mjs', () => {
     expect(body).toMatch(/guard\.mjs/);
     expect(body).toMatch(/--strict/);
     expect(body).toMatch(/--no-verify/);
+    // k2230: обход - не норма, а маршрут: долг под карточкой
+    expect(body).toMatch(/--debt/);
   });
 
   it('идемпотентен: второй запуск не дублирует строки', () => {

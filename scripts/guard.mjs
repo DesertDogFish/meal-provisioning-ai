@@ -267,7 +267,10 @@ if (fs.existsSync(rawFile)) {
   // Иначе мёртвый старт маскирует простой: guard видит «агент работает», хотя его давно нет.
   const STALE_MIN = 15;
   const minutesSinceMove = ([a, r]) => Math.round((Date.now() - new Date(lastMove.get(a) || r.ts).getTime()) / 60000);
-  const stale = [...started.entries()].filter((e) => minutesSinceMove(e) > STALE_MIN);
+  const staleAll = [...started.entries()].filter((e) => minutesSinceMove(e) > STALE_MIN);
+  // k2230: закрытие итерации не блокируется ЧУЖИМ зависшим замером (у каждого кодера своя итерация).
+  // Обычный прогон guard по-прежнему показывает все - следующий прогон его и поймает.
+  const stale = closingCard ? staleAll.filter(([, r]) => r.card === closingCard) : staleAll;
   if (stale.length) {
     add('агенты', `замеры без движения >${STALE_MIN} мин: ${stale.map((e) => e[0] + ' (' + minutesSinceMove(e) + ' мин)').join(', ')}`, 'закрой замер: node scripts/agent-timer.mjs finish --agent <имя> --outcome "..." или перезапусти агента');
   }
@@ -275,7 +278,7 @@ if (fs.existsSync(rawFile)) {
   // Берём ТОЛЬКО последний старт каждого агента: у одного агента их может быть несколько
   // (карточка закрыта, он взял следующую), и старые старты не должны давать ложный косяк.
   if (board) {
-    const active = [...started.entries()].filter(([a]) => !stale.some(([x]) => x === a));
+    const active = [...started.entries()].filter(([a]) => !staleAll.some(([x]) => x === a));
     for (const [agent, st] of active) {
       const card = board.cards.find((x) => x.id === st.card);
       // Ревьюер работает по карточкам из Review, поэтому c3 для него - нормальное место.
@@ -374,8 +377,13 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
     const hasObservation = new RegExp(`\\(итерация ${lastIter}\\)`).test(cycle);
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
     const freshH = [...cycle.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === today).map((m) => m[1]);
-    if (!hasObservation && !freshH.length) {
-      add('гипотезы', `итерация ${lastIter} закрыта, а новой гипотезы или наблюдения по H нет`, 'node scripts/iteration-close.mjs … --hypothesis H14 --observation "…" или добавить новую H в реестр');
+    // k2230: пул исчерпан - законный режим «Без гипотезы: причина» в записи итерации.
+    const lastEntry = retro.slice(Math.max(0, retro.lastIndexOf('## Итерация')));
+    const noHypothesis = /Без гипотезы:\s*\S/.test(lastEntry);
+    if (noHypothesis) {
+      ok.push(`гипотезы: итерация ${lastIter} без гипотезы с причиной`);
+    } else if (!hasObservation && !freshH.length) {
+      add('гипотезы', `итерация ${lastIter} закрыта, а новой гипотезы или наблюдения по H нет`, 'в следующей итерации: --new-hypothesis "…" --prediction "…" или --observation "…" (гипотеза выберется сама); нечего проверять - --no-hypothesis "причина"');
     } else {
       ok.push(`гипотезы: итерация ${lastIter} связана с ${hasObservation ? 'наблюдением' : 'новой H ' + freshH.join(',')}`);
     }
@@ -391,7 +399,12 @@ if (fs.existsSync('scripts/drift.mjs')) {
     // доску↔файлы и дубли итераций уже дают отдельные правила (7з и 4д) — здесь не дублируем,
     // иначе оркестратор видит один и тот же косяк дважды и перестаёт читать список.
     if (d.inject && d.inject.missing && d.inject.missing.length) parts.push(`нет в инжекте: ${d.inject.missing.join(',')}`);
-    if (d.metrics && d.metrics.open) parts.push(`открытых стартов: ${d.metrics.open}`);
+    // k2230: закрытие итерации не блокируется ЧУЖИМ открытым замером - «у каждого кодера своя итерация».
+    // Без --closing-card правило прежнее: видны все открытые старты.
+    const openStarts = closingCard
+      ? Number(d.metrics?.openByCard?.[closingCard] || 0)
+      : Number(d.metrics?.open || 0);
+    if (openStarts) parts.push(`открытых стартов: ${openStarts}`);
     if (parts.length) {
       add('дрейф', parts.join('; '), 'node scripts/drift.mjs — полный отчёт с командами починки по каждому классу');
     } else {

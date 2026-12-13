@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { withBoard } from './lib/board.mjs';
 import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
+import { freshnessProblems } from './lib/iteration-freshness.mjs'; // k2230
 import { pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
 
 const argv = process.argv.slice(2);
@@ -51,7 +52,8 @@ if (board) {
   if (c) {
     const reviewCol = (board.columns || []).find((col) => /review/i.test(col.title || ''));
     const inReview = c.columnId === (reviewCol ? reviewCol.id : 'c3');
-    if (inReview) {
+    // k2230: ревьюер стартует на Review-карточке БЕЗ approve - approve выдаёт он сам.
+    if (inReview && !/^review/i.test(agent)) {
       let approved = false;
       try {
         for (const line of fs.readFileSync('tasks/reviews.jsonl', 'utf8').split('\n')) {
@@ -85,17 +87,15 @@ if (board) {
   if (wip.length >= poolInfo.pool.size && !/^review/i.test(agent)) fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит ${poolInfo.pool.size} кодера (пул)`);
 }
 
-// 2) журналы свежее кода (дополнение к уже закрытой карточке не требует новой итерации:
-//    тот же k-id есть в журнале метрик)
+// 2) журналы свежее кода. k2230: свежесть подтверждается ЗАПИСЬЮ итерации (k-id коммита есть
+//    в журнале метрик), а не mtime против коммита - иначе коммит закрытия блокирует сам себя.
 try {
   const lastCode = Number(execSync('git log -1 --format=%ct -- src backend e2e', { encoding: 'utf8' }).trim()) * 1000;
   const lastMsg = execSync('git log -1 --format=%s -- src backend e2e', { encoding: 'utf8' }).trim();
-  const cardInMsg = (lastMsg.match(/k\d+/) || [])[0];
   const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
-  const supplement = Boolean(cardInMsg) && metricsText.includes(cardInMsg);
-  for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {
-    if (!supplement && fs.existsSync(f) && fs.statSync(f).mtimeMs < lastCode) fails.push(`${f} старше последнего коммита кода — итерация не закрыта (node scripts/iteration-close.mjs ...)`);
-  }
+  const files = {};
+  for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) if (fs.existsSync(f)) files[f] = fs.statSync(f).mtimeMs;
+  for (const p of freshnessProblems({ metricsText, lastCommitMessage: lastMsg, lastCommitMs: lastCode, files })) fails.push(p);
 } catch { /* нет git */ }
 
 // 3) одна открытая гипотеза

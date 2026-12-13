@@ -99,4 +99,18 @@ describe('drift.mjs', () => {
     expect(j.inject.confirmed).toBe(0);
     expect(j.inject.missing).toEqual([]);
   });
+
+  it('открытые старты считаются по карточкам, а не только глобально (k2230)', () => {
+    makeProject({ retro: '## Итерация 1 · a\nx\n' });
+    const now = new Date().toISOString();
+    const raw = [
+      { kind: 'start', ts: now, card: 'k10', agent: 'a', role: 'coder' },
+      { kind: 'start', ts: now, card: 'k11', agent: 'b', role: 'coder' },
+      { kind: 'finish', ts: now, card: 'k11', agent: 'b' },
+    ];
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    const j = run().json;
+    expect(j.metrics.open).toBe(1);
+    expect(j.metrics.openByCard).toEqual({ k10: 1 });
+  });
 });
