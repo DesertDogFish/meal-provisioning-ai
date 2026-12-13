@@ -4509,20 +4509,6 @@
       "completedAt": "2026-12-13T19:50:02.285Z"
     },
     {
-      "id": "k2473",
-      "columnId": "c2",
-      "title": "Перенос 404 в приложение: веб + мобильный, стили раздельно",
-      "note": "Задача: tasks/not-found-port.md\nКратко: перенести экран «Страница не найдена» (404) из макета в приложение — веб и мобильную версии. В проде сейчас Tailwind-карточка на легаси-токенах (`--surface`/`--border`/`--muted`), макета не было вовсе.\n\nИсточники: `provisions/design-lab/not-found-web.html`, `provisions/design-lab/m-not-found.html`.\n\nТребование владельца отдельно: **стили веба и мобилы — раздельные**, чтобы не смешивать поведение и не портить экраны друг другу.\n\nПодзадачи:\n- [ ] веб: разметка по макету, стили в новый `src/styles/not-found-web.css`, только токены design-pack;\n- [ ] мобильный: разметка по `m-not-found.html` (без топбара, кнопка на всю ширину, 44 px), стили в `src/styles/not-found-mobile.css`;\n- [ ] разделение: два файла, два скоупа, ноль общих селекторов; проверить, что правка веба не меняет мобилу и наоборот;\n- [ ] поведение: cold start → /trips, CTA, «назад», реальный адрес из `useLocation` в чипе;\n- [ ] гейт паритета: записи для 404 в `scripts/parity/selector-map.json` сейчас нет — завести `not-found` (1440) и `not-found-m` (390), 0/0/0;\n- [ ] интерактив §5 `port-mock.md`, блок «Интерактивные проверки» в отчёте;\n- [ ] тесты: обновить `NotFoundPage.test.tsx`, сохранив `data-testid=\"not-found-page\"` и `not-found-cta`.\n\nВне задачи: док мобильных макетов не резервирует 34 px home-indicator (в превью `env()` = 0) — отдельно.",
-      "label": "mock-port",
-      "priority": "medium",
-      "dueDate": null,
-      "createdAt": "2026-12-13T17:21:38.051Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2529",
       "columnId": "c1",
       "title": "Guard: свободный слот пула при работе в Todo - нарушение, а не обоснованный простой",
@@ -4604,6 +4590,27 @@
       "comments": [],
       "images": [],
       "completedAt": null
+    },
+    {
+      "id": "k2473",
+      "columnId": "c4",
+      "title": "Перенос 404 в приложение: веб + мобильный, стили раздельно",
+      "note": "Задача: tasks/not-found-port.md\nКратко: перенести экран «Страница не найдена» (404) из макета в приложение — веб и мобильную версии. В проде сейчас Tailwind-карточка на легаси-токенах (`--surface`/`--border`/`--muted`), макета не было вовсе.\n\nИсточники: `provisions/design-lab/not-found-web.html`, `provisions/design-lab/m-not-found.html`.\n\nТребование владельца отдельно: **стили веба и мобилы — раздельные**, чтобы не смешивать поведение и не портить экраны друг другу.\n\nПодзадачи:\n- [ ] веб: разметка по макету, стили в новый `src/styles/not-found-web.css`, только токены design-pack;\n- [ ] мобильный: разметка по `m-not-found.html` (без топбара, кнопка на всю ширину, 44 px), стили в `src/styles/not-found-mobile.css`;\n- [ ] разделение: два файла, два скоупа, ноль общих селекторов; проверить, что правка веба не меняет мобилу и наоборот;\n- [ ] поведение: cold start → /trips, CTA, «назад», реальный адрес из `useLocation` в чипе;\n- [ ] гейт паритета: записи для 404 в `scripts/parity/selector-map.json` сейчас нет — завести `not-found` (1440) и `not-found-m` (390), 0/0/0;\n- [ ] интерактив §5 `port-mock.md`, блок «Интерактивные проверки» в отчёте;\n- [ ] тесты: обновить `NotFoundPage.test.tsx`, сохранив `data-testid=\"not-found-page\"` и `not-found-cta`.\n\nВне задачи: док мобильных макетов не резервирует 34 px home-indicator (в превью `env()` = 0) — отдельно.",
+      "label": "mock-port",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T17:21:38.051Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2544",
+          "content": "Доказательство: коммит 163823fb. Мой прогон в main: NotFoundPage.test.tsx → 9/9 passed. Гейты кодера: not-found 12 ролей 0/0/0, not-found-m 9 ролей 0/0/0; полный npm test 295 файлов / 2341 тест; typecheck 0.",
+          "source": "agent",
+          "createdAt": "2026-12-13T20:36:16.220Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T20:36:01.058Z"
     }
   ],
   "activities": [
@@ -23996,6 +24003,29 @@
       "to": "In Progress",
       "meta": {
         "title": "lint-budget: ложный зелёный без eslint-конфига"
+      }
+    },
+    {
+      "id": "e2543",
+      "ts": "2026-12-13T20:36:01.058Z",
+      "cardId": "k2473",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Перенос 404 в приложение: веб + мобильный, стили раздельно"
+      }
+    },
+    {
+      "id": "e2545",
+      "ts": "2026-12-13T20:36:16.220Z",
+      "cardId": "k2473",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Перенос 404 в приложение: веб + мобильный, стили раздельно"
       }
     }
   ],

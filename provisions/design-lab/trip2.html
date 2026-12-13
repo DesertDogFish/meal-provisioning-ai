@@ -125,7 +125,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .list-counter{font-size:12px;color:var(--text-3)}
 .fav-toggle{width:36px;height:36px;min-width:36px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--line-strong);background:transparent;color:var(--text-3);cursor:pointer}
 .fav-toggle:hover{border-color:var(--accent);color:var(--accent)}
-.fav-toggle[aria-pressed="true"]{background:var(--accent-quiet);border-color:var(--accent);color:var(--accent)}
+.fav-toggle[aria-pressed="true"]{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
 .fav-toggle[aria-pressed="true"] svg{fill:currentColor}
 .pick-list{height:300px;overflow:auto;border:1px solid var(--line);border-radius:14px}
 .pick{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--text-1);text-align:left;cursor:pointer;font-family:inherit}
@@ -368,7 +368,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
   <div class="modal-body" style="gap:8px;padding-bottom:0">
     <div class="search-wrap"><input class="inp" id="m-rec" placeholder="Найти блюдо в каталоге…" autocomplete="off"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div>
     <div class="cat-row"><div class="cat-left"><button class="cat-trigger" id="m-cat-btn"><span id="m-cat-name">Все категории</span><span class="cat-cnt" id="m-cat-cnt">0</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
-      <button class="fav-toggle" id="m-fav" aria-pressed="false" aria-label="Только любимые"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/></svg></button></div>
+      <button class="fav-toggle" id="m-fav" aria-pressed="false" aria-label="Только любимые блюда"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20.3 4.6 13a4.6 4.6 0 0 1 6.5-6.5l.9.9.9-.9A4.6 4.6 0 0 1 19.4 13Z"/></svg></button></div>
       <span class="list-counter" id="m-count"></span></div>
     <div class="pick-list" id="m-list"></div><div class="list-more" id="m-more" hidden></div>
     <div class="m-type-row"><span class="m-type-label">Приём</span><div class="seg seg-sm" id="m-type"><button data-mt="Завтрак" aria-selected="true">Завтрак</button><button data-mt="Обед" aria-selected="false">Обед</button><button data-mt="Ужин" aria-selected="false">Ужин</button><button data-mt="Перекус" aria-selected="false">Перекус</button></div></div>
@@ -391,7 +391,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
       <div class="seg" id="p-scope" style="display:grid;grid-template-columns:1fr 1fr"><button data-scope="trip" aria-selected="true">На весь поход</button><button data-scope="day" aria-selected="false">В день</button></div></div>
     <div class="search-wrap"><input class="inp" id="p-rec" placeholder="Найти продукт…" autocomplete="off"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div>
     <div class="cat-row"><div class="cat-left"><button class="cat-trigger" id="p-cat-btn"><span id="p-cat-name">Все категории</span><span class="cat-cnt" id="p-cat-cnt">0</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
-      <button class="fav-toggle" id="p-fav" aria-pressed="false" aria-label="Только любимые"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/></svg></button></div>
+      <button class="fav-toggle" id="p-fav" aria-pressed="false" aria-label="Только любимые блюда"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20.3 4.6 13a4.6 4.6 0 0 1 6.5-6.5l.9.9.9-.9A4.6 4.6 0 0 1 19.4 13Z"/></svg></button></div>
       <span class="list-counter" id="p-count"></span></div>
     <div class="pick-list" id="p-list"></div><div class="list-more" id="p-more" hidden></div>
     <div class="qty-row" id="p-qty" hidden><span class="m-type-label">Количество</span><div class="qty-right"><span class="qty-hint" id="p-hint"></span><span class="qty-hint" id="p-was"></span>
@@ -909,7 +909,8 @@ function openMeal(day){
  renderPick(); $("ov-meal").classList.add("is-open"); syncScrollLock();
  setTimeout(function(){ $("m-rec").focus(); },80);
 }
-function filtered(){ var q=($("m-rec").value||"").toLowerCase(); return CATALOG.filter(function(r){ if(M.cat&&r.c!==M.cat)return false; if(q&&r.n.toLowerCase().indexOf(q)<0)return false; return true; }); }
+/* любимые блюда: в проде — с бэка, в макете — локальный набор */ var FAV_MEAL={"Овсянка с сухофруктами":1,"Гречка с тушёнкой":1,"Сырники замороженные":1};
+function filtered(){ var q=($("m-rec").value||"").toLowerCase(); var fav=$("m-fav").getAttribute("aria-pressed")==="true"; return CATALOG.filter(function(r){ if(M.cat&&r.c!==M.cat)return false; if(q&&r.n.toLowerCase().indexOf(q)<0)return false; if(fav&&!FAV_MEAL[r.n])return false; return true; }); }
 function renderPick(){
  var all=filtered(); var list=all.slice(0,M.shown);
  $("m-cat-name").textContent=catLabel(M.cat);
@@ -938,7 +939,8 @@ function renderCats(){
 }
 </script>
 <script>
-function filteredP(){ var q=($("p-rec").value||"").toLowerCase(); return PRODUCTS.map(function(pp,i){return {n:pp[0],c:pp[1],u:pp[2],i:i};}).filter(function(pp){ if(MP.cat&&pp.c!==MP.cat)return false; if(q&&pp.n.toLowerCase().indexOf(q)<0)return false; return true; }); }
+/* любимые: в проде — с бэка, в макете — локальный набор */ var FAV_PROD={"Крупа гречневая":1,"Тушёнка говяжья":1,"Молоко сухое":1};
+function filteredP(){ var q=($("p-rec").value||"").toLowerCase(); var fav=$("p-fav").getAttribute("aria-pressed")==="true"; return PRODUCTS.map(function(pp,i){return {n:pp[0],c:pp[1],u:pp[2],i:i};}).filter(function(pp){ if(MP.cat&&pp.c!==MP.cat)return false; if(q&&pp.n.toLowerCase().indexOf(q)<0)return false; if(fav&&!FAV_PROD[pp.n])return false; return true; }); }
 function renderPickP(){
  var all=filteredP(); var list=all.slice(0,MP.shown);
  $("p-cat-name").textContent=MP.cat?MP.cat:"Все категории";
@@ -1123,8 +1125,8 @@ $("m-cat-btn").addEventListener("click",function(){ CATMODE="dish"; $("c-q").val
 $("p-cat-btn").addEventListener("click",function(){ CATMODE="prod"; $("c-q").value=""; renderCats(); $("ov-cats").classList.add("is-open"); syncScrollLock(); });
 $("c-list").addEventListener("click",function(ev){ var b=ev.target.closest("[data-cat-pick]"); if(!b)return; if(CATMODE==="prod"){ MP.cat=b.getAttribute("data-cat-pick"); MP.shown=PAGE; renderPickP(); } else { M.cat=b.getAttribute("data-cat-pick"); M.shown=PAGE; renderPick(); } $("ov-cats").classList.remove("is-open"); syncScrollLock(); });
 $("c-q").addEventListener("input",renderCats);
-$("m-fav").addEventListener("click",function(){ var on=this.getAttribute("aria-pressed")!=="true"; this.setAttribute("aria-pressed",String(on)); toast("success",on?"Только любимые (скоро)":"Все блюда"); });
-$("p-fav").addEventListener("click",function(){ var on=this.getAttribute("aria-pressed")!=="true"; this.setAttribute("aria-pressed",String(on)); toast("success",on?"Только любимые (скоро)":"Все товары"); });
+$("m-fav").addEventListener("click",function(){ var on=this.getAttribute("aria-pressed")!=="true"; this.setAttribute("aria-pressed",String(on)); renderPick(); });
+$("p-fav").addEventListener("click",function(){ var on=this.getAttribute("aria-pressed")!=="true"; this.setAttribute("aria-pressed",String(on)); renderPickP(); });
 
 var mt=null;
 $("m-rec").addEventListener("input",function(){ M.shown=PAGE; clearTimeout(mt); mt=setTimeout(renderPick,160); });

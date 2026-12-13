@@ -169,3 +169,21 @@ body[data-rm-view="mobile"] .rm-basket-go{min-height:44px}
 .rm-dev:focus-visible,.rm-cat:focus-visible,.rm-dish-act:focus-visible,.rm-opt:focus-visible,.rm-primary:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 
 @media (prefers-reduced-motion:reduce){.rm-overlay,.rm-sheet{transition:none}}
+
+/* ── Любимые блюда ──────────────────────────────────────────────────────
+   Сердечко на карточке — пометить; сердечко рядом с поиском — искать только
+   среди любимых. Одна и та же иконка в обоих местах: пометил → фильтр понятен. */
+.rm-search-row{display:flex;align-items:center;gap:8px;margin:14px 0 20px}
+.rm-search-row .rm-search{margin:0;flex:1;min-width:0}
+.rm-favonly{flex:0 0 auto;width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--line);border-radius:12px;
+            background:var(--bg-1);color:var(--text-3);cursor:pointer;
+            transition:border-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+.rm-favonly:hover{border-color:var(--line-strong);color:var(--text-1)}
+.rm-favonly.is-on{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
+.rm-fav{position:absolute;top:8px;right:8px;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:10px;
+        background:color-mix(in srgb,var(--bg-0) 55%,transparent);color:var(--text-2);cursor:pointer;
+        transition:color var(--t-fast) var(--ease),background var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+.rm-fav:hover{color:var(--text-1);background:color-mix(in srgb,var(--bg-0) 75%,transparent)}
+.rm-fav:active{transform:scale(.92)}
+.rm-fav.is-on{color:var(--danger)}
+body[data-rm-view="mobile"] .rm-fav{width:44px;height:44px;top:6px;right:6px}

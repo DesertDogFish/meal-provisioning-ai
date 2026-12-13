@@ -49,6 +49,9 @@
   const DAYS = [{ name: '1 день', meta: '12 дек, пт' }, { name: '2 день', meta: '13 дек, сб' }, { name: '3 день', meta: '14 дек, вс' }];
   const MEALS = [{ name: 'Завтрак' }, { name: 'Обед' }, { name: 'Ужин' }];
 
+  /* Любимые блюда: в проде — с бэка (PUT/DELETE /recipes/{id}/favorite), в макете — локально. */
+  const FAVORITES = new Set(['oat', 'meat']);
+  let favOnly = false;
   let concept = 'tiles';
   let category = null;
   let selected = new Set();
@@ -79,7 +82,8 @@
     return c ? c.name : 'Все блюда';
   }
   function dishesOf(catId) {
-    return catId && catId !== 'all' ? DISHES.filter(function (d) { return d.cat === catId; }) : DISHES;
+    return (catId && catId !== 'all' ? DISHES.filter(function (d) { return d.cat === catId; }) : DISHES)
+      .filter(function (d) { return !favOnly || FAVORITES.has(d.id); });
   }
   function writeFlag(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
   function readFlag(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
@@ -119,6 +123,12 @@
       '</span>';
     return '<article class="rm-dish' + (on ? ' is-selected' : '') + '" data-cat="' + dish.cat + '">' +
       '<span class="rm-dish-art">' + art(iconOf(dish.cat), '') + '</span>' +
+      '<button class="rm-fav' + (FAVORITES.has(dish.id) ? ' is-on' : '') + '" type="button" data-fav="' + dish.id +
+        '" aria-pressed="' + String(FAVORITES.has(dish.id)) + '" aria-label="' +
+        (FAVORITES.has(dish.id) ? 'Убрать из любимых' : 'В любимые') + '">' +
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="' + (FAVORITES.has(dish.id) ? 'currentColor' : 'none') +
+        '" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20.3 4.6 13a4.6 4.6 0 0 1 6.5-6.5l.9.9.9-.9A4.6 4.6 0 0 1 19.4 13Z"/></svg>' +
+      '</button>' +
       '<span class="rm-dish-body">' +
         '<span class="rm-dish-name">' + esc(dish.name) + '</span>' +
         '<span class="rm-dish-meta">' + esc(catName(dish.cat).toLowerCase()) + ' · ' +
@@ -160,7 +170,7 @@
     let body;
 
     if (concept === 'list') {
-      body = '<div class="rm-label">Все блюда · ' + DISHES.length + '</div>' + gridHtml(null);
+      body = '<div class="rm-label">' + (favOnly ? 'Любимые · ' + dishesOf(null).length : 'Все блюда · ' + DISHES.length) + '</div>' + gridHtml(null);
     } else if (rail) {
       body = '<div class="rm-label">Блюда</div><div class="rm-layout">' + railHtml() +
         '<div>' + '<div class="rm-label">' + esc(catName(category || 'all')) + ' · ' +
@@ -176,9 +186,14 @@
       '<div class="rm-head"><div><h1 class="rm-title">Блюда</h1>' +
       '<div class="rm-sub">7 категорий · ' + DISHES.length + ' блюд</div></div>' +
       (mobile ? '' : viewSwitchHtml()) + '</div>' +
-      '<div class="rm-search">' +
+      '<div class="rm-search-row"><div class="rm-search">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>' +
-        '<span>Найти блюдо…</span></div>' + body;
+        '<span>Найти блюдо…</span></div>' +
+        '<button class="rm-favonly' + (favOnly ? ' is-on' : '') + '" type="button" data-favonly aria-pressed="' + String(favOnly) +
+        '" aria-label="Только любимые блюда" title="Только любимые">' +
+        '<svg viewBox="0 0 24 24" width="18" height="18" fill="' + (favOnly ? 'currentColor' : 'none') +
+        '" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20.3 4.6 13a4.6 4.6 0 0 1 6.5-6.5l.9.9.9-.9A4.6 4.6 0 0 1 19.4 13Z"/></svg>' +
+        '</button></div>' + body;
   }
 
   function renderBasket() {
@@ -264,6 +279,21 @@
         closeSheet();
         render();
       }
+      return;
+    }
+
+    const favBtn = event.target.closest('[data-fav]');
+    if (favBtn) {
+      const id = favBtn.getAttribute('data-fav');
+      if (FAVORITES.has(id)) FAVORITES.delete(id); else FAVORITES.add(id);
+      render();
+      toast(FAVORITES.has(id) ? 'Блюдо в любимых' : 'Убрали из любимых');
+      return;
+    }
+
+    if (event.target.closest('[data-favonly]')) {
+      favOnly = !favOnly;
+      render();
       return;
     }
 

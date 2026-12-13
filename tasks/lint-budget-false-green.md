@@ -1,6 +1,6 @@
 # Задача: lint-budget даёт ложный зелёный без eslint-конфига
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-13
 Closed:
 Источник: отчёт coder-12 по k2143 (13.12.2026).
