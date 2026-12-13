@@ -17,6 +17,8 @@ export interface RecipeDetailsModalProps {
 
 /** k1185: модалка деталей рецепта (перенесена из RecipesPageView). */
 export default function RecipeDetailsModal({ recipe, isAdmin, onClose, onEdit, onDelete }: RecipeDetailsModalProps) {
+  // k2479 (просмотр по макету): шаги хранятся текстом, в просмотре нумеруем сами.
+  const steps = (recipe.instructions ?? '').split('\n').map(s => s.trim()).filter(Boolean);
   return (
     <Modal onClose={onClose}>
       <div className="modal-sheet rounded-2xl shadow-xl w-full max-w-lg p-6" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }} role="dialog" aria-modal="true" aria-label={`Блюдо: ${recipe.name}`}>
@@ -67,6 +69,17 @@ export default function RecipeDetailsModal({ recipe, isAdmin, onClose, onEdit, o
             </div>
           ))}
         </div>
+        {recipe.description ? (
+          <p className="mt-4" style={{ color: 'var(--text-2)' }} data-testid="recipe-details-description">{recipe.description}</p>
+        ) : null}
+        {steps.length > 0 ? (
+          <div className="mt-4" data-testid="recipe-details-steps">
+            <h3 className="font-semibold mb-2" style={{ color: 'var(--text)' }}>Рецепт</h3>
+            <ol className="space-y-1 pl-5" style={{ color: 'var(--text)', listStyle: 'decimal' }}>
+              {steps.map((step, i) => <li key={i}>{step}</li>)}
+            </ol>
+          </div>
+        ) : null}
       </div>
     </Modal>
   );

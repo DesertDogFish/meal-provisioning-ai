@@ -4599,27 +4599,6 @@
       "completedAt": "2026-12-13T20:48:13.325Z"
     },
     {
-      "id": "k2479",
-      "columnId": "c2",
-      "title": "Блюда: редактор, просмотр и удаление — перенос в приложение (веб + мобильный, стили раздельно)",
-      "note": "Задача: tasks/recipe-editor-port.md\nКратко: перенести в приложение три экрана блюда — редактор (создание + правка), просмотр и удаление; веб и мобильный, стили раздельно. В проде редактор — одна длинная колонка ~700 px, «Отмена / Сохранить» уезжают за экран.\n\nМакеты: `recipe-editor-web.html` / `m-recipe-editor.html` (редактор, `recipe-editor.js`), `recipe-view-web.html` / `m-recipe-view.html` (просмотр, `recipe-view.js`), вход — витрина `recipes-market-web.html` / `m-recipes-market.html`.\n\nВ задаче: проверка бэка (доработок не нужно), 9 сценариев, пошаговый порядок переноса, таблицы элементов веб и мобильного со значениями, разделение стилей с командами проверки, 10 ловушек, приёмка.\n\nКлючевые решения:\n- состав обязателен (`@NotEmpty`), количество обязательно, единица — от продукта (не выбирается);\n- поиск продукта — постоянное поле сверху состава, «+ продукт» нет; выбор добавляет строку и держит фокус;\n- просмотр = тот же экран на чтение; правка открывает тот же редактор с `editingRecipe`;\n- удаление только из карточки (в витрине корзины нет), подтверждение, 409 если блюдо в походе;\n- стили: `recipe-editor-web.css` (скоуп `#recipe-editor`) и `recipe-editor-mobile.css` (скоуп `[data-recipe-editor]`), префиксы `re-`/`rem-`, без media-query-развилок — ветки выбирает шелл, а не ширина окна;\n- паритет: `recipe-editor`/`recipe-editor-m`, `recipe-view`/`recipe-view-m` → 0/0/0.\n\nВне задачи: подтверждение выхода, черновики, тосты — в продукте этого нет.",
-      "label": "mock-port",
-      "priority": "medium",
-      "dueDate": null,
-      "createdAt": "2026-12-13T17:42:47.786Z",
-      "createdBy": "agent",
-      "comments": [
-        {
-          "id": "m2495",
-          "content": "Макеты просмотра готовы: `recipe-view-web.html` и `m-recipe-view.html` (задача, §9).\n\n- Тот же экран, что редактор, но поля заблокированы (плоские значения, без фокуса и наведения).\n- В шапке две мелкие иконки — изменить (карандаш) и удалить (корзина), только админу; состояние `user` показывает вид без них.\n- Карандаш ведёт в тот же редактор с `?mode=edit`: заголовок «Редактирование блюда», кнопка «Сохранить изменения», данные предзаполнены. Отдельного экрана не заводим — это тот же компонент.\n- Корзина → подтверждение (веб: модалка 420, мобильный: нижний лист), «Оставить» / «Удалить».\n- Текст подтверждения сверен с бэком: `DELETE /admin/recipes/{id}` — soft-delete (`deletedAt`), а если блюдо стоит в меню похода, вернётся 409 (`tripMealRepository.existsByRecipeId`) — в листе это сказано честно, при 409 показывать ошибку, а не закрывать.\n- Мобильная шапка: стрелка «‹» назад + название в две строки + иконки справа; крестика нет (как на остальных подэкранах).\n- Рецепт в просмотре — нумерованный список шагов (в редакторе textarea, в «Готовим» нумеруется автоматически).",
-          "source": "agent",
-          "createdAt": "2026-12-13T18:38:06.893Z"
-        }
-      ],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2548",
       "columnId": "c4",
       "title": "Порядок запуска потока закреплён кодом: dispatch → spawn → ack, guard ловит dispatch без агента",
@@ -4641,14 +4620,175 @@
       "completedAt": "2026-12-13T20:58:12.759Z"
     },
     {
+      "id": "k2560",
+      "columnId": "c1",
+      "title": "Плавный бегунок в этапах похода и подменю «Итога» (веб)",
+      "note": "Задача: tasks/seg-thumb-animation.md\nКратко: плавный бегунок в навигации похода — этапы (`nav.stages`) и подменю «Итога» (`div.subtabs#rtabs`). Заливка активного пункта переезжает за кнопкой (340 мс), текст и цвета не меняются.\n\nГде в проде: `src/pages/trip/TripDetailBody.tsx` (nav.stages), `src/styles/web-shell.css` (631+), `src/components/TripItogWeb.tsx` (div.subtabs#rtabs), `src/styles/components-a.css` (.subtabs).\n\nЧто делать: `<span className=\"seg-thumb\" aria-hidden>` внутрь обоих контейнеров; переход на самом бегунке (не на классе), класс включает только видимость; общий хук `src/hooks/useSegThumb.ts` — пересчёт по смене активного пункта, resize и ResizeObserver; первый кадр без «приезда»; при переносе строк (`is-wrapped`) бегунок прячется и работает обычная заливка; `prefers-reduced-motion` отключает движение.\n\nЛовушки из макета: бегунок не попал в разметку → JS молча выходит и остаётся мгновенная заливка; `requestAnimationFrame` для первого кадра на скрытой вкладке не срабатывает; при живом бегунке у активной кнопки фон должен быть прозрачным, иначе цвет прыгает отдельно от плашки.\n\nМобильный `.seg` не трогаем — общий компонент на других экранах, вынести отдельной карточкой.\n\nВ задаче: разметка, CSS с токенами прода, контракт хука, 6 ловушек, сценарий из 7 шагов, что проверять тестами (jsdom не считает геометрию), приёмка.",
+      "label": "New Feature",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:05:25.051Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2566",
+      "columnId": "c1",
+      "title": "Repo Hygiene: UTF-8 BOM в отслеживаемых файлах - ловить локально, не только в CI",
+      "note": "Задача: tasks/bom-tracked-files.md\nКратко: CI job Repo Hygiene падал на UTF-8 BOM в двух отслеживаемых файлах (стиль + закрытая карточка). BOM снят оркестратором; нужно локальное правило, чтобы это не возвращалось.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:13:49.923Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2568",
+      "columnId": "c1",
+      "title": "CI: Security Scans красный - Semgrep (blocking) валит пуш",
+      "note": "Задача: tasks/semgrep-blocking.md\nКратко: job Security Scans падает на шаге Semgrep (blocking): semgrep scan --config auto --error. Нужно прочитать вывод CI и починить находки или осознанно подавить с причиной.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:13:50.150Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2570",
+      "columnId": "c1",
+      "title": "CI: Migration Upgrade красный - бэкенд не стартует на БД предыдущей версии",
+      "note": "Задача: tasks/migration-upgrade-red.md\nКратко: job Migration Upgrade падает на старте текущего jar против уже мигрированной БД (curl /api/v1/meta не ответил за 300 c). Нужен backend-upgrade.log и локальный репро, чинить корень.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:14:24.949Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2573",
+      "columnId": "c1",
+      "title": "Гипотезный долг: открытые H без наблюдений - дать вердикты или план замера",
+      "note": "Задача: tasks/hypothesis-debt.md\nКратко: guard перечисляет 9+ мёртвых открытых гипотез и ещё несколько без наблюдений. По каждой - наблюдение с числами или вердикт; где данных нет - план замера. Молча не снимать.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:16:48.837Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2577",
+      "columnId": "c1",
+      "title": "CI: E2E (Playwright) красный - упавшие спеки",
+      "note": "Задача: tasks/ci-e2e-red.md\nКратко: job E2E падает на «Run e2e»; nightly E2E тоже красный (#211). Нужно разобрать упавшие спеки: баг, флейк или устаревший селектор.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:17:33.080Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2579",
+      "columnId": "c1",
+      "title": "CI: Backend Tests красный - тесты или гейт покрытия JaCoCo LINE >= 0.60",
+      "note": "Задача: tasks/ci-backend-coverage.md\nКратко: job Backend Tests падает на шаге «Backend tests + coverage gate (JaCoCo LINE >= 0.60)». Нужен хвост лога CI, локальное репро per-class и фикс корня.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:17:47.339Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
       "id": "k2529",
-      "columnId": "c2",
+      "columnId": "c3",
       "title": "Guard: свободный слот пула при работе в Todo - нарушение, а не обоснованный простой",
       "note": "Задача: tasks/pool-max-guard.md\nКратко: правило «пул по максимуму» записано в AGENTS/skills/инжект; guard должен краснеть при Todo>0 и activeCoders<pool.size, обоснование только для «нет подходящей карточки», плюс строка «пул: занято X из Y» в дашборде.",
       "label": "tech",
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-13T20:05:37.189Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2582",
+      "columnId": "c1",
+      "title": "validation.test: «сегодня» в UTC падает ночью (00:00-03:00 МСК) - полный прогон красный",
+      "note": "Задача: tasks/validation-today-utc.md\nКратко: тест futureOrPresent берёт today.toISOString().slice(0,10) - UTC-дату; ночью по МСК это вчера, поэтому полный прогон красный. Нужна локальная дата и явная единица сравнения.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:33:23.988Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2562",
+      "columnId": "c2",
+      "title": "CI: npm run lint красный - 26 ошибок eslint (Frontend Tests не проходит)",
+      "note": "Задача: tasks/ci-lint-errors.md\nКратко: CI job Frontend Tests падает на npm run lint (exit 2, 26 ошибок). Локально pre-commit линт не гоняет, поэтому копятся незамеченными. Починить ошибки и не давать копиться.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:13:49.452Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2479",
+      "columnId": "c3",
+      "title": "Блюда: редактор, просмотр и удаление — перенос в приложение (веб + мобильный, стили раздельно)",
+      "note": "Задача: tasks/recipe-editor-port.md\nКратко: перенести в приложение три экрана блюда — редактор (создание + правка), просмотр и удаление; веб и мобильный, стили раздельно. В проде редактор — одна длинная колонка ~700 px, «Отмена / Сохранить» уезжают за экран.\n\nМакеты: `recipe-editor-web.html` / `m-recipe-editor.html` (редактор, `recipe-editor.js`), `recipe-view-web.html` / `m-recipe-view.html` (просмотр, `recipe-view.js`), вход — витрина `recipes-market-web.html` / `m-recipes-market.html`.\n\nВ задаче: проверка бэка (доработок не нужно), 9 сценариев, пошаговый порядок переноса, таблицы элементов веб и мобильного со значениями, разделение стилей с командами проверки, 10 ловушек, приёмка.\n\nКлючевые решения:\n- состав обязателен (`@NotEmpty`), количество обязательно, единица — от продукта (не выбирается);\n- поиск продукта — постоянное поле сверху состава, «+ продукт» нет; выбор добавляет строку и держит фокус;\n- просмотр = тот же экран на чтение; правка открывает тот же редактор с `editingRecipe`;\n- удаление только из карточки (в витрине корзины нет), подтверждение, 409 если блюдо в походе;\n- стили: `recipe-editor-web.css` (скоуп `#recipe-editor`) и `recipe-editor-mobile.css` (скоуп `[data-recipe-editor]`), префиксы `re-`/`rem-`, без media-query-развилок — ветки выбирает шелл, а не ширина окна;\n- паритет: `recipe-editor`/`recipe-editor-m`, `recipe-view`/`recipe-view-m` → 0/0/0.\n\nВне задачи: подтверждение выхода, черновики, тосты — в продукте этого нет.",
+      "label": "mock-port",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T17:42:47.786Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2495",
+          "content": "Макеты просмотра готовы: `recipe-view-web.html` и `m-recipe-view.html` (задача, §9).\n\n- Тот же экран, что редактор, но поля заблокированы (плоские значения, без фокуса и наведения).\n- В шапке две мелкие иконки — изменить (карандаш) и удалить (корзина), только админу; состояние `user` показывает вид без них.\n- Карандаш ведёт в тот же редактор с `?mode=edit`: заголовок «Редактирование блюда», кнопка «Сохранить изменения», данные предзаполнены. Отдельного экрана не заводим — это тот же компонент.\n- Корзина → подтверждение (веб: модалка 420, мобильный: нижний лист), «Оставить» / «Удалить».\n- Текст подтверждения сверен с бэком: `DELETE /admin/recipes/{id}` — soft-delete (`deletedAt`), а если блюдо стоит в меню похода, вернётся 409 (`tripMealRepository.existsByRecipeId`) — в листе это сказано честно, при 409 показывать ошибку, а не закрывать.\n- Мобильная шапка: стрелка «‹» назад + название в две строки + иконки справа; крестика нет (как на остальных подэкранах).\n- Рецепт в просмотре — нумерованный список шагов (в редакторе textarea, в «Готовим» нумеруется автоматически).",
+          "source": "agent",
+          "createdAt": "2026-12-13T18:38:06.893Z"
+        }
+      ],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2564",
+      "columnId": "c2",
+      "title": "CI: Conventional Commits (BL-39) красный - заголовок последнего коммита не type(scope): subject",
+      "note": "Задача: tasks/conventional-commits.md\nКратко: commitlint job проверяет ТОЛЬКО заголовок последнего коммита и требует type(scope): subject ≤100 символов. Наши заголовки «k2560: …» не проходят, поэтому каждый пуш красный.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:13:49.686Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -24181,6 +24321,206 @@
       "to": "In Progress",
       "meta": {
         "title": "Guard: свободный слот пула при работе в Todo - нарушение, а не обоснованный простой"
+      }
+    },
+    {
+      "id": "e2561",
+      "ts": "2026-12-13T21:05:25.051Z",
+      "cardId": "k2560",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Плавный бегунок в этапах похода и подменю «Итога» (веб)",
+        "column": "Todo",
+        "label": "New Feature",
+        "priority": "medium",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2563",
+      "ts": "2026-12-13T21:13:49.452Z",
+      "cardId": "k2562",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "CI: npm run lint красный - 26 ошибок eslint (Frontend Tests не проходит)",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2565",
+      "ts": "2026-12-13T21:13:49.686Z",
+      "cardId": "k2564",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "CI: Conventional Commits (BL-39) красный - заголовок последнего коммита не type(scope): subject",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2567",
+      "ts": "2026-12-13T21:13:49.923Z",
+      "cardId": "k2566",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Repo Hygiene: UTF-8 BOM в отслеживаемых файлах - ловить локально, не только в CI",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2569",
+      "ts": "2026-12-13T21:13:50.150Z",
+      "cardId": "k2568",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "CI: Security Scans красный - Semgrep (blocking) валит пуш",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2571",
+      "ts": "2026-12-13T21:14:24.949Z",
+      "cardId": "k2570",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "CI: Migration Upgrade красный - бэкенд не стартует на БД предыдущей версии",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2572",
+      "ts": "2026-12-13T21:16:48.811Z",
+      "cardId": "k2566",
+      "type": "card_note_changed",
+      "source": "agent",
+      "field": "note"
+    },
+    {
+      "id": "e2574",
+      "ts": "2026-12-13T21:16:48.837Z",
+      "cardId": "k2573",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Гипотезный долг: открытые H без наблюдений - дать вердикты или план замера",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2578",
+      "ts": "2026-12-13T21:17:33.080Z",
+      "cardId": "k2577",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "CI: E2E (Playwright) красный - упавшие спеки",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2580",
+      "ts": "2026-12-13T21:17:47.339Z",
+      "cardId": "k2579",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "CI: Backend Tests красный - тесты или гейт покрытия JaCoCo LINE >= 0.60",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2581",
+      "ts": "2026-12-13T21:24:30.788Z",
+      "cardId": "k2529",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Review",
+      "meta": {
+        "title": "Guard: свободный слот пула при работе в Todo - нарушение, а не обоснованный простой"
+      }
+    },
+    {
+      "id": "e2583",
+      "ts": "2026-12-13T21:33:23.988Z",
+      "cardId": "k2582",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "validation.test: «сегодня» в UTC падает ночью (00:00-03:00 МСК) - полный прогон красный",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2584",
+      "ts": "2026-12-13T21:33:46.088Z",
+      "cardId": "k2562",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "CI: npm run lint красный - 26 ошибок eslint (Frontend Tests не проходит)"
+      }
+    },
+    {
+      "id": "e2585",
+      "ts": "2026-12-13T21:34:34.314Z",
+      "cardId": "k2479",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Review",
+      "meta": {
+        "title": "Блюда: редактор, просмотр и удаление — перенос в приложение (веб + мобильный, стили раздельно)"
+      }
+    },
+    {
+      "id": "e2586",
+      "ts": "2026-12-13T21:35:03.293Z",
+      "cardId": "k2564",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "CI: Conventional Commits (BL-39) красный - заголовок последнего коммита не type(scope): subject"
       }
     }
   ],

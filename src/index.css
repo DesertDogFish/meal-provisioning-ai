@@ -82,3 +82,7 @@ body {
    overflow с .app-main (.m-trip/.stage-page/.view) вместо копий по экранам;
    импорт ПОСЛЕДНИМ — правило должно бить web-shell.css:907. */
 @import "./styles/mobile-scroller.css";
+/* k2479: редактор блюда — две независимые ветки стилей (веб #recipe-editor,
+   мобильная [data-recipe-editor]); общих селекторов у файлов нет. */
+@import "./styles/recipe-editor-web.css";
+@import "./styles/recipe-editor-mobile.css";

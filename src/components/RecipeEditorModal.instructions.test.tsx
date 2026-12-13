@@ -45,6 +45,15 @@ import RecipeEditorModal from './RecipeEditorModal';
 
 const MULTILINE = '1. Промыть крупу.\n2. Залить водой.\n3. Варить 20 минут.';
 
+/** matchMedia-заглушка: редактор выбирает ветку (веб/мобильный) по ширине. */
+function mediaMatch(matches: boolean) {
+  return (query: string) => ({
+    matches, media: query, onchange: null,
+    addListener: vi.fn(), removeListener: vi.fn(),
+    addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+  }) as unknown as MediaQueryList;
+}
+
 function renderNew() {
   return render(
     <RecipeEditorModal
@@ -72,16 +81,16 @@ function fillRequired() {
 async function addIngredientRow() {
   // ждём, пока каталог продуктов доедет (useEffect + api.get)
   await waitFor(() => expect(screen.queryByText(/Загрузка продуктов/)).toBeNull());
-  fireEvent.click(screen.getByRole('button', { name: /ингредиент/ }));
-  const productInput = screen.getByLabelText('Продукт');
-  fireEvent.focus(productInput);
-  fireEvent.change(productInput, { target: { value: 'греч' } });
-  fireEvent.mouseDown(screen.getByRole('button', { name: /Гречка/ }));
+  const search = screen.getByLabelText('Найти и добавить продукт');
+  fireEvent.focus(search);
+  fireEvent.change(search, { target: { value: 'греч' } });
+  fireEvent.mouseDown(screen.getByRole('option', { name: /Гречка/ }));
   fireEvent.change(screen.getByLabelText('Количество'), { target: { value: '100' } });
 }
 
 describe('RecipeEditorModal — текст рецепта (V41)', () => {
   beforeEach(() => {
+    vi.stubGlobal('matchMedia', mediaMatch(false));
     createRecipe.mockReset();
     updateRecipe.mockReset();
     createRecipe.mockResolvedValue({ id: 'r1' });
@@ -90,6 +99,7 @@ describe('RecipeEditorModal — текст рецепта (V41)', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it('есть поля описания и текста рецепта', () => {
@@ -99,19 +109,17 @@ describe('RecipeEditorModal — текст рецепта (V41)', () => {
   });
 
   /**
-   * k328 (05.12.2026): поле рецепта на 8 строк раздувало форму так, что
-   * «Отмена/Создать блюдо» уходили за экран телефона. Держим фиксированные
-   * 5 строк и растяжение только вниз (resize: vertical).
+   * k2479: прежняя заплатка k328 (textarea на 5 строк, чтобы подвал не уезжал
+   * за экран) больше не нужна — макет решает это структурно: две колонки со
+   * своим скроллом и несжимаемая шапка/подвал. Проверяем именно структуру.
    */
-  it('k328: поле рецепта — 5 строк и растяжение только по вертикали', () => {
+  it('k2479: поле рецепта живёт в скроллящейся колонке, а подвал не сжимается', () => {
     renderNew();
     const ta = screen.getByTestId('recipe-instructions-input') as HTMLTextAreaElement;
-    // jsdom держит rows атрибутом — читаем строкой и нормализуем
-    expect(Number(ta.getAttribute('rows'))).toBe(5);
-    expect(ta.style.resize).toBe('vertical');
-    // модалка — лист .modal-sheet (иначе клавиатура закрывает низ листа)
-    expect(ta.closest('.modal-sheet')).toBeTruthy();
-    expect(ta.closest('.modal-foot')).toBeNull();
+    expect(ta.className).toContain('re-steps-input');
+    expect(ta.closest('.re-col--content')).toBeTruthy();
+    expect(ta.closest('.re-foot')).toBeNull();
+    expect(document.querySelector('#recipe-editor .re-foot')).toBeTruthy();
   });
 
   it('многострочный текст сохраняется с переводами строк', async () => {
@@ -122,7 +130,7 @@ describe('RecipeEditorModal — текст рецепта (V41)', () => {
     fireEvent.change(screen.getByTestId('recipe-instructions-input'), { target: { value: MULTILINE } });
     fireEvent.change(screen.getByTestId('recipe-description-input'), { target: { value: 'Простое блюдо' } });
 
-    fireEvent.click(screen.getByRole('button', { name: /Создать блюдо/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Сохранить блюдо/i }));
 
     await waitFor(() => expect(createRecipe).toHaveBeenCalled());
     const payload = createRecipe.mock.calls[0][1] as {
@@ -139,7 +147,7 @@ describe('RecipeEditorModal — текст рецепта (V41)', () => {
     await waitFor(() => expect(screen.queryByText(/Загрузка продуктов/)).toBeNull());
     fillRequired();
     await addIngredientRow();
-    fireEvent.click(screen.getByRole('button', { name: /Создать блюдо/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Сохранить блюдо/i }));
 
     await waitFor(() => expect(createRecipe).toHaveBeenCalled());
     const payload = createRecipe.mock.calls[0][1] as {

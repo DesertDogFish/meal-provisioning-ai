@@ -1,0 +1,680 @@
+/* ============================================================
+   k2479: редактор блюда — ВЕБ-ветка.
+   Макет: provisions/design-lab/recipe-editor-web.html (скоуп .re в модалке).
+   Скоуп этого файла — только #recipe-editor: вторая (мобильная) ветка живёт в
+   отдельном файле под своим корнем, общих селекторов у файлов нет.
+   Только классы и токены дизайн-системы: без !important, тегов, body/html
+   и без media query-развилок (ветку выбирает шелл, а не ширина окна).
+   Числа контролов вынесены в переменные скоупа, чтобы мобильный файл не тянул
+   их значения.
+   ============================================================ */
+
+#recipe-editor {
+  --re-control-h: 44px;
+  --re-row-h: 38px;
+  --re-radius: 10px;
+
+  display: flex;
+  flex-direction: column;
+  width: min(1040px, 100%);
+  max-width: 1040px;
+  height: 88vh;
+  max-height: 88vh;
+  overflow: hidden;
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow-1);
+  color: var(--text-1);
+}
+
+/* шапка и подвал не сжимаются: модалка — flex-колонка, иначе заголовок
+   наезжает на подзаголовок (поймано на просмотре) */
+#recipe-editor .re-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 18px 24px;
+  position: static;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--line);
+}
+
+#recipe-editor .re-head-text {
+  min-width: 0;
+}
+
+#recipe-editor .modal-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+#recipe-editor .modal-sub {
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+#recipe-editor .re-close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#recipe-editor .re-close:hover {
+  background: var(--bg-2);
+}
+
+/* две колонки, каждая скроллится отдельно */
+#recipe-editor .re-body {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 352px) minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#recipe-editor .re-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+#recipe-editor .re-col--info {
+  border-right: 1px solid var(--line);
+  background: var(--bg-1);
+}
+
+#recipe-editor .re-col--content {
+  padding-bottom: 24px;
+}
+
+#recipe-editor .re-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+#recipe-editor .re-sec--tight {
+  gap: 6px;
+}
+
+#recipe-editor .re-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+#recipe-editor .re-label .req {
+  color: var(--amber-300);
+  font-weight: 700;
+}
+
+#recipe-editor .re-hint {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+#recipe-editor .re-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* ── поля ─────────────────────────────────────────────────────────── */
+
+#recipe-editor .inp {
+  width: 100%;
+  height: var(--re-control-h);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--re-radius);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+#recipe-editor .inp:hover {
+  border-color: var(--line-strong);
+}
+
+#recipe-editor .inp:focus {
+  border-color: var(--accent);
+  background: var(--bg-1);
+}
+
+/* ── сегмент типа приёма ───────────────────────────────────────────── */
+
+#recipe-editor .seg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+#recipe-editor .seg-btn {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#recipe-editor .seg-btn:hover {
+  color: var(--text-1);
+}
+
+#recipe-editor .seg-btn[aria-pressed="true"] {
+  background: var(--accent-quiet);
+  color: var(--accent);
+}
+
+/* ── дропдаун категории ────────────────────────────────────────────── */
+
+#recipe-editor .dd {
+  position: relative;
+  display: block;
+}
+
+#recipe-editor .dd-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: var(--re-control-h);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--re-radius);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+#recipe-editor .dd-btn:hover {
+  border-color: var(--line-strong);
+  background: var(--bg-1);
+}
+
+#recipe-editor .dd-btn:focus-visible {
+  outline: 2px solid var(--amber-500);
+  outline-offset: 2px;
+}
+
+#recipe-editor .dd-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg-1);
+  box-shadow: var(--shadow-1);
+}
+
+#recipe-editor .dd-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+#recipe-editor .dd-item:hover {
+  background: var(--bg-2);
+}
+
+#recipe-editor .dd-item[aria-selected="true"] {
+  background: var(--accent-quiet);
+  color: var(--accent);
+}
+
+/* ── степпер ──────────────────────────────────────────────────────── */
+
+#recipe-editor .re-stepper {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--re-radius);
+  background: var(--bg-2);
+}
+
+#recipe-editor .re-stepper-btn {
+  width: 32px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#recipe-editor .re-stepper-btn:hover {
+  background: var(--bg-1);
+  color: var(--text-1);
+}
+
+#recipe-editor .re-stepper-input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 14px;
+  text-align: center;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+
+#recipe-editor .re-stepper-input::-webkit-outer-spin-button,
+#recipe-editor .re-stepper-input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+/* ── картинка ─────────────────────────────────────────────────────── */
+
+#recipe-editor .re-img {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+#recipe-editor .re-img-tile {
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-2);
+  cursor: zoom-in;
+}
+
+#recipe-editor .re-img-tile:hover,
+#recipe-editor .re-img-tile:focus-visible {
+  border-color: var(--line-strong);
+  outline: none;
+}
+
+#recipe-editor .re-img-zoom {
+  position: fixed;
+  z-index: 200;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 520px;
+  height: 340px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--bg-2) center / cover no-repeat;
+  box-shadow: var(--shadow-1);
+  pointer-events: none;
+}
+
+#recipe-editor .re-source {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--w1);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+/* ── состав ───────────────────────────────────────────────────────── */
+
+#recipe-editor .re-ing-head {
+  order: -3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#recipe-editor .re-sub {
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+#recipe-editor .re-kcal {
+  order: -2;
+  color: var(--text-2);
+}
+
+#recipe-editor .re-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* поле добавления продукта — постоянное, сверху состава */
+#recipe-editor .re-new {
+  order: -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+}
+
+#recipe-editor .re-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#recipe-editor .re-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 118px 32px;
+  gap: 8px;
+  align-items: center;
+}
+
+#recipe-editor .re-pick {
+  position: relative;
+  min-width: 0;
+}
+
+#recipe-editor .re-pick-input {
+  width: 100%;
+  height: var(--re-row-h);
+  padding: 0 10px 0 30px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+#recipe-editor .re-pick-input:hover {
+  border-color: var(--line-strong);
+}
+
+#recipe-editor .re-pick-input:focus {
+  border-color: var(--accent);
+  background: var(--bg-1);
+}
+
+#recipe-editor .re-pick-input::placeholder {
+  color: var(--text-3);
+}
+
+#recipe-editor .re-mag {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+#recipe-editor .re-amt {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+#recipe-editor .re-amt-control {
+  width: 100%;
+  min-width: 0;
+}
+
+#recipe-editor .re-amt-input {
+  width: 100%;
+  min-width: 0;
+}
+
+#recipe-editor .re-del {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+#recipe-editor .re-del:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* список подсказок продуктов */
+#recipe-editor .re-sug {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg-1);
+  box-shadow: var(--shadow-1);
+}
+
+#recipe-editor .re-sug--row {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  max-height: 224px;
+  overflow-y: auto;
+}
+
+#recipe-editor .re-sug-head {
+  padding: 6px 8px 4px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#recipe-editor .re-sug-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+#recipe-editor .re-sug-item:hover {
+  background: var(--bg-2);
+}
+
+#recipe-editor .re-sug-item small {
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#recipe-editor .re-sug-foot {
+  padding: 6px 8px 2px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+/* ── рецепт ───────────────────────────────────────────────────────── */
+
+#recipe-editor .re-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#recipe-editor .re-steps-input {
+  width: 100%;
+  min-height: 120px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  outline: none;
+  resize: vertical;
+}
+
+#recipe-editor .re-steps-input:focus {
+  border-color: var(--accent);
+  background: var(--bg-1);
+}
+
+/* ── ошибки ───────────────────────────────────────────────────────── */
+
+#recipe-editor .re-errors {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px;
+  list-style: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+  font-size: 13px;
+}
+
+/* ── подвал ───────────────────────────────────────────────────────── */
+
+#recipe-editor .re-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  padding: 14px 24px;
+  position: static;
+  background: var(--bg-1);
+  border-top: 1px solid var(--line);
+}
+
+#recipe-editor .re-sum {
+  display: flex;
+  align-items: center;
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#recipe-editor .re-sum span {
+  padding: 0 12px;
+  border-left: 1px solid var(--line);
+}
+
+#recipe-editor .re-sum span:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+#recipe-editor .re-sum b {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+#recipe-editor .re-foot-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+/* .modal-foot .btn тянется (flex:1 1 0) и режет текст — возвращаем по содержимому */
+#recipe-editor .re-foot-actions .btn {
+  flex: 0 0 auto;
+  max-width: none;
+  padding: 0 18px;
+  white-space: nowrap;
+}

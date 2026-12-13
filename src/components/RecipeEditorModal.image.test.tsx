@@ -1,6 +1,6 @@
 /// <reference types="vitest/globals" />
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { api } from '../api/client';
 
@@ -46,11 +46,24 @@ const renderEditor = (props: Record<string, unknown> = {}, current: Record<strin
     </ToastProvider>,
   );
 
+function mediaMatch(matches: boolean) {
+  return (query: string) => ({
+    matches, media: query, onchange: null,
+    addListener: vi.fn(), removeListener: vi.fn(),
+    addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+  }) as unknown as MediaQueryList;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal('matchMedia', mediaMatch(false));
   vi.mocked(api.get).mockResolvedValue({ content: products, totalElements: products.length } as never);
   vi.mocked(api.post).mockResolvedValue({ id: 'r99' } as never);
   vi.mocked(api.put).mockResolvedValue({ id: 'r1' } as never);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('RecipeEditorModal — картинка только админу (k1693)', () => {

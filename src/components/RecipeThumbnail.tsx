@@ -44,7 +44,7 @@ export function RecipeThumbnail({
       data-testid="recipe-image-fallback"
       style={{
         width: size, height: size, borderRadius: 'var(--r-card, 12px)', background: 'var(--elev)',
-        display: 'grid', placeItems: 'center', color: 'var(--muted)', fontWeight: 700, fontSize: size / 4,
+        display: 'grid', placeItems: 'center', color: 'var(--text-2)', fontWeight: 700, fontSize: size / 4,
       }}
     >
       {initials || <Utensils size={size / 3} aria-hidden />}
