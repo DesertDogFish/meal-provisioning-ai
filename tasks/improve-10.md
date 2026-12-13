@@ -1,6 +1,6 @@
 # Задача: micro-режим для одно-двухфайловых правок
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-13
 Closed:
 Источник: владелец 13.12.2026 (пункт 10 из списка улучшений процесса).
@@ -26,3 +26,10 @@ flow.mjs выделяет micro для правки 1-2 файлов без ми
 - Карточка: k2159
 
 ## Результаты
+- 13.12.2026: `scripts/lib/flow-mode.mjs` - `modeOfCard(card)` + `mentionedFiles(text)`;
+  micro = 1-2 уникальных файла в тексте карточки, без миграций (иначе full); баг остаётся quick, косметика - lite.
+  `flow.mjs` использует `modeOfCard`; при micro - ветка без плана/апрува (`phase: code_only`), но с напоминанием
+  про файл задачи, замер и строку ретро; тесты и guard сохраняются.
+- Тесты `scripts/flow-mode.test.mjs`: **5/5** (micro проходит; 3 файла - full; миграция - full; баг - quick;
+  косметика - lite; без файлов micro не включается). `node --check scripts/flow.mjs` - OK.
+- Док: `skills/orchestrator.md` - таблица режимов с micro.

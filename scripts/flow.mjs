@@ -13,6 +13,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { modeOfCard } from './lib/flow-mode.mjs';
+
 /**
  * Режим работы по карточке (решение владельца 11.12.2026):
  *   lite  — P3/однофайловая косметика (радиус, отступ, формат текста, название теста): без плана;
@@ -24,13 +26,7 @@ function modeOf(cardId) {
   try {
     card = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8')).cards.find((x) => x.id === cardId) || null;
   } catch { /* нет доски */ }
-  const text = ((card?.title || '') + ' ' + (card?.note || '')).toLowerCase();
-  const label = String(card?.label || '').toLowerCase();
-  const big = /миграц|деньг|чек|цен[аы]|поход владельц|несколько экранов|гейт паритет|перенос|макет|реплей|слиян|полигон|авторизац|auth/.test(text) || label.includes('mock-port');
-  if (big) return 'full';
-  if (/радиус|отступ|формат|margin|padding|цвет|шрифт|название теста|переименова/.test(text)) return 'lite';
-  if (label.includes('bug') || /баг|дефект|не работает|теряется|врёт/.test(text)) return 'quick';
-  return 'full';
+  return modeOfCard(card);
 }
 
 const argv = process.argv.slice(2);
@@ -134,10 +130,13 @@ const state = readState();
 if (cmd === 'start') {
   const agent = arg('agent', 'coder');
   const mode = modeOf(card);
-  if (mode === 'lite' || mode === 'quick') {
-    // без плана: сразу код (lite) или воспроизведение бага (quick)
+  if (mode === 'lite' || mode === 'quick' || mode === 'micro') {
+    // без плана: micro - код с файлом задачи/замером/ретро, quick - RED→GREEN, lite - код
     writeState({ card, agent, phase: mode === 'quick' ? 'reproduce' : 'code_only', mode, updatedAt: now() });
-    if (mode === 'lite') {
+    if (mode === 'micro') {
+      console.log(`# MICRO-РЕЖИМ · карточка ${card} · 1-2 файла: план и апрув не нужны`);
+      console.log('Обязательно: файл задачи + замер (agent-timer) + одна строка ретро при закрытии. Тесты и guard сохраняются.');
+    } else if (mode === 'lite') {
       console.log(`# ЛЁГКИЙ РЕЖИМ · карточка ${card} · план не нужен (P3/однофайловая)`);
       console.log('Сделай правку сразу, дешёвые проверки: typecheck + один гейт затронутого экрана + замер до/после. Отчёт — файлом, с числами «было → стало».');
     } else {
