@@ -44,6 +44,7 @@ import type { Ingredient } from '../types';
 import { useStageApprovals } from './useStageApprovals'; // k1687 (R8): авто-подтверждение стадий
 import { useTripStage } from './useTripStage'; // k1687 (R8): стадия этапа
 import { useCheckPriceActions } from './tripDetail/useCheckPriceActions'; // k1687 (R8): цены чеков
+import { useChecklistMarks } from './tripDetail/useChecklistMarks'; // k1687 (R8): «взято»/факт
 
 export function useTripDetail() {
   const { showError, showInfo } = useToast();
@@ -513,24 +514,6 @@ export function useTripDetail() {
   const { commitChecksGrand, commitCheckTotal, clearCheckPrice } = useCheckPriceActions({
     id, tripKey, checklistBought, setChecklistBought, setDraftOverrides, setClearedPrices, setGrandLocal, showError, loadData,
   });
-  const toggleBought = (key: string) => {
-    const next = new Set(checklistBought);
-    const wasBought = next.has(key);
-    if (wasBought) next.delete(key); else next.add(key);
-    persistBought(tripKey, next);
-    setChecklistBought(next);
-    // отметку сняли -> цена в «Чеках» слетает (ключ = ingredientId@нужно)
-    if (wasBought) clearCheckPrice(ingredientKeyOf(key));
-  };
-
-  // Fix-8 (п.6): факт «Взяли» НЕ штампуется потребностью — изменение числа
-  // людей/состава не стирает введённые значения закупки (цена за единицу и
-  // фактическое количество продолжают действовать для нового «нужно»).
-  const commitActualQty = (ingredientId: string, value: ActualAmount | null, _needed?: number) => {
-    setActualQty(tripKey, ingredientId, value);
-    setActualQtyState(loadActualQty(tripKey));
-  };
-
   /** U26: клик по заголовку таблицы — то же поле меняет направление, другое — asc. */
   const handleSortField = (field: ShoppingSortField) => {
     setSortSpec(prev => prev.field === field
@@ -593,17 +576,11 @@ export function useTripDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- набор ключей, не массив
   }, [view?.checklistRowIds.join('|')]);
 
-  const setAllBought = (on: boolean, allKeys: string[]) => {
-    // k201: «взять всё» — КУПЛЕНО только то, что есть в этом походе. Раньше набор
-    // собирался из всех переданных ключей, включая устаревшие (позиция со старым
-    // «нужно»): на сервер уезжали отметки по неактуальным количествам.
-    const all = new Set(view?.checklistRowIds ?? []);
-    const next = on ? new Set(allKeys.filter((k) => all.has(k))) : new Set<string>();
-    persistBought(tripKey, next);
-    setChecklistBought(next);
-    // «Снять всё» — снимаем и цены чеков затронутых позиций
-    if (!on) allKeys.forEach((k) => clearCheckPrice(ingredientKeyOf(k)));
-  };
+  // k1687 (R8): отметки «взято» и факт количества вынесены в useChecklistMarks.
+  const { toggleBought, commitActualQty, setAllBought } = useChecklistMarks({
+    tripKey, view, checklistBought, setChecklistBought, setActualQtyState, clearCheckPrice,
+  });
+
 
   useEffect(() => {
     if (!trip || addMealHandled.current) return;

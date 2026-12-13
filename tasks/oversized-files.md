@@ -387,3 +387,15 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 Поведение не менялось: `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
 
 **R8 не достигнут:** 674 > 500. Осталось: канал «взято»/факт (`toggleBought`, `commitActualQty`, `setAllBought`), `loadData`.
+### Срез 6 (coder-a2, 13.12.2026): «взято»/факт из useTripDetail
+
+| файл | было | стало |
+|---|---|---|
+| `src/pages/useTripDetail.tsx` | 674 | **651** |
+| `src/pages/tripDetail/useChecklistMarks.ts` | — | **56** (новый) |
+
+Вынесены `toggleBought`, `commitActualQty`, `setAllBought` в `useChecklistMarks(deps)`
+(перенос отметки по ingredientId — k1681; снятие отметки снимает и цену чека).
+`npm run typecheck:all` — **0 ошибок**, `npm run test` — **288 файлов / 2248 passed**.
+
+**R8 не достигнут:** 651 > 500. Осталось: `loadData` и остальные мутации.
