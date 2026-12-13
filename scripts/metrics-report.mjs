@@ -391,7 +391,9 @@ try {
     ? fs.readFileSync(trendFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean)
     : [];
   const prev = history[history.length - 1] || null;
-  for (const line of formatSection({ stats, worst: worstFiles(entries), delta: trend(prev, stats), coverage: baseline })) console.log(line);
+  const dupBudget = fs.existsSync('scripts/dup-budget.json') ? JSON.parse(fs.readFileSync('scripts/dup-budget.json', 'utf8')) : null;
+  const duplicates = dupBudget ? `${dupBudget.percentage}% (${dupBudget.clones} клонов)` : 'нет jscpd';
+  for (const line of formatSection({ stats, worst: worstFiles(entries), delta: trend(prev, stats), coverage: baseline, duplicates })) console.log(line);
   fs.appendFileSync(trendFile, JSON.stringify({ at: new Date().toISOString(), ...stats }) + '\n');
 } catch (e) {
   console.log('quality: не удалось собрать (' + (e && e.message ? e.message : e) + ')');
