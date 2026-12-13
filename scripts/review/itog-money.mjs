@@ -108,7 +108,8 @@ async function main() {
     await page.waitForTimeout(500);
     const shopTab = await snapItog(page);
     check(`закупка: ${N} строк`, shopTab?.rows.length === N, shopTab?.rows.length);
-    const priced = (shopTab?.rows ?? []).filter((t) => /₽/.test(t));
+    // k1665: «цена» строки - только фактическая (без «≈»); оценка у купленных - отдельное состояние.
+    const priced = (shopTab?.rows ?? []).filter((t) => /₽/.test(t) && !/≈/.test(t));
     check('закупка: цена ровно у одной строки', priced.length === 1, priced.join(' | '));
     check('закупка: цена строки = 350 ₽', priced.length === 1 && /350\s*₽/.test(priced[0]), priced[0]);
     check('закупка: остальные строки «куплено»',
