@@ -8,7 +8,7 @@
  * компоненты получают данные и колбэки только через props.
  */
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { api } from '../api/client';
 import { useToast } from '../components/ToastProvider';
@@ -33,10 +33,9 @@ import {
 import { deriveTripView } from '../utils/tripDerived';
 import { loadTripBundle } from '../utils/tripLoader'; // cleanup-п.6: единый загрузчик
 import { hydrateChecklist } from '../repositories/ChecklistStore'; // k201: «взято»/факт из Dexie
-import { parseStage } from '../components/StageTabBar';
 
 // Стадия этапа: per-trip ключ, приоритет URL, одноразовая миграция старого ключа.
-import { dropLegacyStage, resolveStage, writeSavedStage } from '../utils/tripStage';
+import { writeSavedStage } from '../utils/tripStage';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: роль — из контекста
 import type { AddMealDayContext } from '../components/AddMealModal';
 import type { MealType } from '../types';
@@ -45,6 +44,7 @@ import type { Trip, Recipe, Price, TabType, ShoppingSortField } from '../types/t
 import type { Ingredient } from '../types';
 
 import { useStageApprovals } from './useStageApprovals'; // k1687 (R8): авто-подтверждение стадий
+import { useTripStage } from './useTripStage'; // k1687 (R8): стадия этапа
 
 export function useTripDetail() {
   const { showError, showInfo } = useToast();
@@ -53,86 +53,10 @@ export function useTripDetail() {
   // Plan plans/2026-10-30-mobile-workflow-ux.md (подзадача 2): этап живёт в
   // URL (?stage=) — ссылкой попадаем в нужный этап, e2e детерминированы.
   // Старые значения (dayShopping/person/checklist/overrides) маппятся в этапы.
-  const [searchParams, setSearchParams] = useSearchParams();
-  // подзадача 10 (30.10.2026): deep-link «В меню похода…» из каталога блюд —
-  // ?addMeal=<dayId> открывает модалку приёма на выбранном дне этапа ①
-  const addMealHandled = useRef(false);
-  // Стадия этапа: URL `?stage=` приоритетнее сохранённой; сохранённая — per-trip
-  // (`trip:<id>:lastStage`), иначе открытие другого похода показывало чужую
-  // стадию (владелец 10.12.2026: «дошёл до чеков, вышел — всё скинулось»).
-  // Старое общее значение применяется один раз и удаляется (utils/tripStage).
-  //
-  // Стадия хранится ВМЕСТЕ с походом, которому принадлежит: при смене `:id`
-  // (переход между походами без размонтирования) стадия прежнего похода не
-  // должна записаться в ключ нового (ревью 10.12.2026: `trip:1:lastStage='store'`
-  // затирался на `checks` при переходе на поход 2 и обратно).
-  const [stageState, setStageState] = useState<{ tripId?: string; stage: TabType }>(
-    () => ({ tripId: id, stage: resolveStage(id, searchParams.get('stage')) }),
-  );
-  // Пока принадлежность не сошлась с текущим `:id`, стадию разрешаем заново
-  // (URL → сохранённая этого похода → «Меню»): чужую стадию не отрисовываем
-  // и не сохраняем. Эффект ниже переносит это в state.
-  const activeTab: TabType = stageState.tripId === id
-    ? stageState.stage
-    : resolveStage(id, searchParams.get('stage'));
-  const applyStage = (t: TabType) => {
-    setStageState({ tripId: id, stage: t });
-    writeSavedStage(id, t);
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('stage', t);
-        return next;
-      },
-      { replace: true },
-    );
-  };
-  // Переход между стадиями — ниже, после объявления `trip`: ему нужны флаги
-  // подтверждения из данных похода.
-
-  // Смена похода без размонтирования (внутри /trips/:id): разрешаем стадию для
-  // нового `:id` (URL → его сохранённая стадия) и переносим в state. Объявлен
-  // ДО эффекта записи: на этом рендере stageState ещё принадлежит прошлому
-  // походу, и запись блокируется проверкой `stageState.tripId === id`.
-  useEffect(() => {
-    if (stageState.tripId === id) return;
-    const resolved = resolveStage(id, searchParams.get('stage'));
-    setStageState({ tripId: id, stage: resolved });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-
-  // Миграция: общий ключ `trip:lastStage` применяется только при первом
-  // открытии любого похода (его прочитал resolveStage выше) и удаляется —
-  // иначе стадия продолжала бы «перетекать» между походами.
-  useEffect(() => {
-    dropLegacyStage();
-  }, []);
-
-  // URL всегда главнее и самодостаточен:
-  // - `?stage=` пришёл извне (ссылка, «назад/вперёд» — popstate) → принимаем
-  //   стадию из URL, а не откатываем адрес к своей;
-  // - старый алиас (`?stage=checklist`) → канонизируем в этап;
-  // - стадии в URL нет → дописываем `?stage=<текущая>` (replace, без записи в
-  //   историю): адрес похода можно сохранить/переслать.
-  useEffect(() => {
-    const raw = searchParams.get('stage');
-    if (raw) {
-      const fromUrl = parseStage(raw);
-      if (fromUrl !== activeTab) {
-        setStageState({ tripId: id, stage: fromUrl });
-        return; // канонизацию URL сделает следующий проход, когда state догонит
-      }
-      if (raw === fromUrl) return; // уже канонический адрес
-    }
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('stage', activeTab);
-        return next;
-      },
-      { replace: true },
-    );
-  }, [id, activeTab, searchParams, setSearchParams]);
+  // k1687 (R8): стадия этапа вынесена в useTripStage (URL приоритетнее сохранённой,
+  // стадия принадлежит походу). Старые комментарии - в модуле.
+  const { activeTab, applyStage, searchParams, setSearchParams, stageResolved } = useTripStage(id);
+  const addMealHandled = useRef(false); // deep-link ?addMeal= обрабатывается один раз
 
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
   const [editingDay, setEditingDay] = useState<string | null>(null);
@@ -174,10 +98,10 @@ export function useTripDetail() {
   // текущего `:id` и поход реально загружен: иначе ключ нового похода получал
   // стадию предыдущего, а несуществующий поход создавал мусорный ключ.
   useEffect(() => {
-    if (!id || stageState.tripId !== id) return;
+    if (!id || !stageResolved) return;
     if (!trip || String(trip.id) !== String(id)) return;
     writeSavedStage(id, activeTab);
-  }, [id, trip, activeTab, stageState.tripId]);
+  }, [id, trip, activeTab, stageResolved]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   // navigation-п.5: read-only просмотр блюда из меню (sheet на данных снепшота)
   const [viewRecipeId, setViewRecipeId] = useState<string | null>(null);

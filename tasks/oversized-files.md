@@ -1,6 +1,6 @@
 # Задача: декомпозиция oversized-файлов (R8)
 
-Status: REVIEW
+Status: IN_PROGRESS
 Created: 2026-12-08
 Closed:
 Источник: `tasks/audit-2026-12-quality-tests.md`, пункт 12; правило R8 (`skills/coding-rules.md`).
@@ -362,3 +362,16 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 `service/EmisSnapshotLoader.java` (новый), `service/SyncRunMetrics.java` (новый),
 `test/.../service/ProductServiceTest.java` (DI), `config/AsyncConfig.java`,
 `service/SyncLogService.java` (комментарии).
+### Срез 4 (coder-a2, 13.12.2026): стадия этапа из useTripDetail
+
+| файл | было | стало |
+|---|---|---|
+| `src/pages/useTripDetail.tsx` | 892 | **816** |
+| `src/pages/useTripStage.ts` | — | **71** (новый) |
+
+Вынесен связный блок «стадия этапа» (stageState, activeTab, applyStage, 3 эффекта URL/миграции) в
+`useTripStage(id)`; хук возвращает `activeTab, applyStage, searchParams, setSearchParams, stageResolved`.
+Поведение не менялось: тесты - **288 файлов / 2248 тестов passed**, `npm run typecheck:all` - **0 ошибок**.
+
+**R8 не достигнут:** 816 > 500. Следующие связные блоки: цены чеков (`commitChecksGrand`,
+`commitCheckTotal`, `clearCheckPrice`), канал «взято»/факт (`toggleBought`, `commitActualQty`, `setAllBought`), `loadData`.
