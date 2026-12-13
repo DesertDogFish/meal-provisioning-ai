@@ -1,11 +1,19 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { changedSeedFiles, hookBody } from './hooks.mjs';
+import {
+  COMMIT_TYPES,
+  MAX_SUBJECT_LENGTH,
+  changedSeedFiles,
+  commitMsgHookBody,
+  commitSubject,
+  commitSubjectProblem,
+  hookBody,
+} from './hooks.mjs';
 
 test('в изменённых берутся только сид-файлы библиотеки блюд', () => {
   assert.deepEqual(
@@ -36,4 +44,81 @@ test('плохой сид - валидатор красный', { skip: !catalog
 
 test('хороший сид - валидатор зелёный', { skip: !catalog && 'нет tmp/catalog.json' }, () => {
   assert.match(validate('scripts/dish-library/recipes-batch27.json'), /✓/);
+});
+
+// k2564: формат заголовка коммита - столько же, сколько проверяет CI (BL-39).
+test('заголовок коммита: валидные форматы проходят', () => {
+  for (const ok of [
+    'feat(k2564): проверка заголовка коммита',
+    'fix(k2457): плавный бегунок в этапах похода',
+    'docs: обновить AGENTS.md',
+    'chore(deps)!: поднять зависимости',
+    'ci(workflows): кэш maven',
+    'perf(api/v1): ускорить список',
+    'test(k1): граница длины',
+  ]) {
+    assert.equal(commitSubjectProblem(ok + '\n'), null, ok);
+  }
+});
+
+test('заголовок коммита: невалидные форматы отклоняются с причиной', () => {
+  for (const bad of [
+    'k2560: плавный бегунок',
+    'update: что-то',
+    'feat(K2564): заглавный scope',
+    'feat(k 1): пробел в scope',
+    'feat:',
+    'feat: ',
+    '',
+  ]) {
+    const problem = commitSubjectProblem(bad);
+    assert.ok(problem, JSON.stringify(bad));
+    assert.match(problem, /Conventional Commits|пустое/);
+  }
+  assert.ok(COMMIT_TYPES.includes('fix'));
+});
+
+test('заголовок коммита: граница длины 100 проходит, 101 - отказ', () => {
+  const prefix = 'fix(k1): ';
+  const at100 = prefix + 'a'.repeat(MAX_SUBJECT_LENGTH - prefix.length);
+  assert.equal([...at100].length, MAX_SUBJECT_LENGTH);
+  assert.equal(commitSubjectProblem(at100), null);
+  assert.match(commitSubjectProblem(at100 + 'a'), /длиннее 100/);
+});
+
+test('commit-msg берёт первую содержательную строку: git-комментарии пропускаются', () => {
+  assert.equal(commitSubject('# Please enter the commit message\n\nfix(k1): дело\n\nтело'), 'fix(k1): дело');
+});
+
+test('commit-msg хук вызывает проверку заголовка', () => {
+  const body = commitMsgHookBody();
+  assert.match(body, /check-commit-msg\.mjs/);
+  assert.match(body, /"\$1"/);
+});
+
+test('check-commit-msg.mjs: хороший заголовок - код 0, плохой - отказ с примером', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cmsg-'));
+  const good = join(dir, 'good.txt');
+  const bad = join(dir, 'bad.txt');
+  writeFileSync(good, 'fix(k2564): заголовок в порядке\n', 'utf8');
+  writeFileSync(bad, 'k2564: без типа\n', 'utf8');
+  assert.doesNotThrow(() => execFileSync('node', ['scripts/check-commit-msg.mjs', good], { stdio: 'pipe' }));
+  let err = null;
+  try {
+    execFileSync('node', ['scripts/check-commit-msg.mjs', bad], { stdio: 'pipe' });
+  } catch (e) {
+    err = e;
+  }
+  assert.ok(err, 'плохой заголовок должен быть отклонён');
+  assert.match(String(err.stderr), /Conventional Commits/);
+  assert.match(String(err.stderr), /пример: fix\(k2457\)/);
+});
+
+test('install-hooks ставит pre-commit и commit-msg в git-репозитории', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hooks-'));
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  const out = execFileSync('node', [join(process.cwd(), 'scripts', 'install-hooks.mjs')], { cwd: dir, encoding: 'utf8' });
+  assert.match(out, /pre-commit установлен/);
+  assert.match(out, /commit-msg установлен/);
+  assert.match(readFileSync(join(dir, '.git', 'hooks', 'commit-msg'), 'utf8'), /check-commit-msg\.mjs/);
 });

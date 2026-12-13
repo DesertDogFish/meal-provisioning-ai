@@ -1,5 +1,38 @@
 /** k2169: текст pre-commit хука и его чистые части (для тестов). */
 
+// k2564: формат заголовка коммита - один источник правды для хука, тестов и документов.
+// Типы ровно те же, что в CI-джобе Conventional Commits (BL-39).
+export const COMMIT_TYPES = ['feat', 'fix', 'refactor', 'test', 'docs', 'chore', 'ci', 'perf'];
+export const MAX_SUBJECT_LENGTH = 100;
+// Scope как в CI: [a-z0-9._/-]+ - k-id проходит, заглавные буквы и пробелы нет.
+export const COMMIT_SUBJECT_RE = new RegExp(`^(${COMMIT_TYPES.join('|')})(\\([a-z0-9._/-]+\\))?!?: .+$`);
+export const COMMIT_FORMAT_EXAMPLE = 'fix(k2457): плавный бегунок в этапах похода';
+
+/** Первая содержательная строка сообщения: пустые строки и git-комментарии пропускаются. */
+export function commitSubject(message) {
+  const line = String(message ?? '')
+    .split(/\r?\n/)
+    .find((l) => l.trim() && !l.trimStart().startsWith('#'));
+  return (line ?? '').trim();
+}
+
+/**
+ * k2564: проверка заголовка коммита. null - всё в порядке, иначе текст ошибки с примером.
+ * Длину считаем в code points: «100 символов» в CI, а не UTF-16 единицы.
+ */
+export function commitSubjectProblem(message) {
+  const subject = commitSubject(message);
+  if (!subject) return 'пустое сообщение коммита: нужен заголовок, например ' + COMMIT_FORMAT_EXAMPLE;
+  if (!COMMIT_SUBJECT_RE.test(subject)) {
+    return `Заголовок не соответствует Conventional Commits: "${subject}"`;
+  }
+  const length = [...subject].length;
+  if (length > MAX_SUBJECT_LENGTH) {
+    return `Заголовок длиннее ${MAX_SUBJECT_LENGTH} символов: ${length}`;
+  }
+  return null;
+}
+
 /** Из списка изменённых путей - только сид-файлы библиотеки блюд. */
 export function changedSeedFiles(paths = []) {
   return paths.filter((p) => /^scripts\/dish-library\/recipes-.*\.json$/.test(String(p)));
@@ -48,5 +81,13 @@ if [ -n "$changed_seeds" ]; then
     done
   fi
 fi
+`;
+}
+
+/** k2564: текст commit-msg хука - заголовок проверяется до записи коммита, а не после пуша. */
+export function commitMsgHookBody() {
+  return `#!/bin/sh
+# Установлено scripts/install-hooks.mjs (k2564): заголовок коммита по Conventional Commits.
+node scripts/check-commit-msg.mjs "$1" || exit 1
 `;
 }

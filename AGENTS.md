@@ -131,7 +131,13 @@ node scripts/spawn-guard.mjs --agent <имя> --card <id> --brief <файл бр
 мусорные файлы доски, задачи со `Status: DONE`, не перенесённые в `tasks/done/`, и простой воркеров
 без обоснования в последнем ретро.
 
-`scripts/install-hooks.mjs` ставит git-хук `pre-commit`: коммит при нечистом `guard --strict` невозможен (обход только осознанно, через `--no-verify`).
+`scripts/install-hooks.mjs` ставит git-хуки `pre-commit` и `commit-msg`: коммит при нечистом `guard --strict` невозможен (обход только осознанно, через `--no-verify`), а заголовок не по формату отклоняется до записи.
+
+[коммит] **Заголовок коммита — Conventional Commits** (k2564, BL-39): `type(scope): описание`,
+type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для работы по карточке — `k-id`
+(`fix(k2457): …`), иначе по смыслу (`deps`, `workflows`); длина ≤100 символов. Проверка:
+`node scripts/check-commit-msg.mjs <файл-сообщения>` (её же зовёт `commit-msg` хук); merge/revert/fixup
+пишутся вручную в том же формате.
 
 `spawn-guard.mjs` **не даёт запустить сабагента**, если: карточки нет в доске или у неё нет файла задачи;
 в работе уже другая карточка; итерация не закрыта (журналы старше кода);
