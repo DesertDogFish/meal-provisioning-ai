@@ -89,3 +89,19 @@ export interface StuckFailure {
 export function isQuarantined(item: { stuckAt?: number }): boolean {
   return item.stuckAt != null;
 }
+
+import { errorStatus } from '../utils/apiError';
+import { REPLAY_ATTEMPTS, REPLAY_BACKOFF_MS, sleep } from './replayBackoff';
+
+/** k1687 (R8): повтор запроса с бэкоффом - вынесено из SyncManager. */
+export async function withSyncRetry<T>(call: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await call();
+      } catch (err) {
+        const { kind } = classifyFailure({ status: errorStatus(err), detail: failureText(err) });
+        if (kind !== 'retry' || attempt >= REPLAY_ATTEMPTS - 1) throw err;
+        await sleep(REPLAY_BACKOFF_MS[attempt] ?? 0);
+      }
+    }
+}

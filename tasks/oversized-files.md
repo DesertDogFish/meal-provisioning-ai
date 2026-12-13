@@ -498,3 +498,25 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
 
 **R8 не достигнут:** 569 > 500. Осталось ~69 строк: блоки формы/графика в самом компоненте.
+### Срез 17 (coder-a2, 13.12.2026): ProductFormModal - handleSave (R8 ДОСТИГНУТ)
+
+| файл | было | стало |
+|---|---|---|
+| `src/components/ProductFormModal.tsx` | 569 | **498** (< 500) |
+| `src/components/productFormSave.ts` | — | **116** (новый) |
+
+`createProductSave(deps)` - валидация обязательных полей, PUT/POST продукта, установка цены, тосты.
+`npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
+
+### Срез 18 (coder-a2, 13.12.2026): SyncManager - разбор сбоя и повтор (R8 ДОСТИГНУТ)
+
+| файл | было | стало |
+|---|---|---|
+| `src/sync/SyncManager.ts` | 589 | **494** (< 500) |
+| `src/sync/syncFailure.ts` | — | **115** (новый) |
+| `src/sync/retryPolicy.ts` | 91 | **107** |
+
+Вынесены `handleSyncItemFailure` (+ `recordStuck`, `isGoneError`, `describeFailure`) в `syncFailure.ts`;
+`withSyncRetry` - в `retryPolicy.ts` (там же политика ретраев; `replayBackoff.ts` оставлен чистым
+модулем пауз, чтобы его мок в тестах не ломался). `npm run typecheck:all` - **0 ошибок**,
+`npm run test` - **288 файлов / 2248 passed**.
