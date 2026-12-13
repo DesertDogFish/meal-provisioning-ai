@@ -28,6 +28,8 @@ function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
   for (const f of ['spawn-guard.mjs', 'coder-pool.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   // spawn-guard импортирует lib/board.mjs (безопасная запись доски)
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
+  // k2288: правило «ревью-первым» - общий модуль guard и spawn-guard.
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'review-first.mjs'), path.join(dir, 'scripts', 'lib', 'review-first.mjs'));
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '# инжект без маркеров\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n', 'utf8');

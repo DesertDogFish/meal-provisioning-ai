@@ -21,6 +21,7 @@ import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
+import { reviewFirstIssue } from './lib/review-first.mjs';
 
 const strict = process.argv.includes('--strict');
 // k1893: карточка, которую прямо сейчас закрывает iteration-close. Только для неё
@@ -92,12 +93,14 @@ try {
 // k2277: сначала ревью - Review переполнен, а в работе есть карточка.
 if (board) {
   const reviewColId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
-  const reviewCount = (board.cards || []).filter((x) => x.columnId === reviewColId).length;
-  let reviewLimit = 2;
-  try { reviewLimit = Number(JSON.parse(fs.readFileSync('tmp/worker-settings.json', 'utf8')).reviewWipLimit) || 2; } catch { /* дефолт 2 */ }
+  const reviewCards = (board.cards || []).filter((x) => x.columnId === reviewColId);
   const working = (board.cards || []).filter((x) => x.columnId === 'c2');
-  if (reviewCount > reviewLimit && working.length) {
-    add('ревью-первым', `в Review ${reviewCount} > лимита ${reviewLimit}, а в работе ${working.map((x) => x.id).join(', ')}`, 'сначала ревью: возьми карточку из Review или подними reviewWipLimit в tmp/worker-settings.json');
+  let settings = null;
+  try { settings = JSON.parse(fs.readFileSync('tmp/worker-settings.json', 'utf8')); } catch { /* нет настроек - дефолт */ }
+  // k2288: разбор настроек и подсказку держит один модуль с spawn-guard (лимит 0 не превращается в 2).
+  const issue = reviewFirstIssue({ reviewCards, working, settings, agent: process.env.AGENT_NAME ?? '' });
+  if (issue) {
+    add('ревью-первым', `в Review ${reviewCards.length} > лимита ${issue.limit}, а в работе ${issue.working.join(', ')}`, `сначала ревью: возьми карточку из Review (${issue.hint}) или подними reviewWipLimit в tmp/worker-settings.json`);
   }
 }
 // k2291 (в): бриф сгенерирован, но не передан - инжект до агента не дошёл.

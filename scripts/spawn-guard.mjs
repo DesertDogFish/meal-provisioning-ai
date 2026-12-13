@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { withBoard } from './lib/board.mjs';
 import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
+import { pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -65,20 +66,18 @@ if (board) {
   // k2277: сначала ревью, потом новый код - если Review переполнен, кодер идёт ревьюить.
   const reviewColumnId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
   const reviewCards = board.cards.filter((x) => x.columnId === reviewColumnId);
-  let reviewWipLimit = 2;
-  let reviewFirst = true;
+  let settings = null;
   if (fs.existsSync('tmp/worker-settings.json')) {
-    try {
-      const st = JSON.parse(fs.readFileSync('tmp/worker-settings.json', 'utf8'));
-      if (Number.isInteger(st.reviewWipLimit)) reviewWipLimit = st.reviewWipLimit;
-      reviewFirst = st.reviewFirst !== false;
-    } catch { console.error('предупреждение: tmp/worker-settings.json не читается - дефолт reviewWipLimit 2'); }
+    try { settings = JSON.parse(fs.readFileSync('tmp/worker-settings.json', 'utf8')); }
+    catch { console.error('предупреждение: tmp/worker-settings.json не читается - дефолт reviewWipLimit 2'); }
   } else {
     console.error('предупреждение: нет tmp/worker-settings.json - дефолт reviewWipLimit 2');
   }
+  // k2288: тот же разбор настроек и подсказка, что у guard (один владелец правила).
+  const { limit: reviewWipLimit, enabled: reviewFirst } = reviewSettingsOf(settings);
   const targetInReview = c?.columnId === reviewColumnId;
   if (reviewFirst && reviewCards.length > reviewWipLimit && !targetInReview && !/^review/i.test(agent)) {
-    fails.push(`в Review ${reviewCards.length} карточки > лимита ${reviewWipLimit}: новый код не стартует - возьми ревью: ${reviewCards[0].id} (или подними reviewWipLimit в tmp/worker-settings.json)`);
+    fails.push(`в Review ${reviewCards.length} карточки > лимита ${reviewWipLimit}: новый код не стартует - возьми ревью: ${pickReviewHint(reviewCards, agent)} (или подними reviewWipLimit в tmp/worker-settings.json)`);
   }
 
   const wip = board.cards.filter((x) => x.columnId === 'c2' && x.id !== card);
