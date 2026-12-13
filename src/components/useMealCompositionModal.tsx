@@ -12,7 +12,7 @@ import type { Ingredient, UnitOfMeasure } from '../types';
 import { loadActualPrices, loadBought, loadActualQty, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from '../utils/tripStaging'; // transparency-п.3 + KB-15
 import { pluralize } from '../utils/pluralize';
 import { readCachedTripDetail } from '../offline/tripDetailCache';
-import { buildBaseFromRows as buildBase, buildPutBody as buildPut, deriveRows } from './mealCompositionModel'; // k1687 (R8)
+import { buildBaseFromRows as buildBase, buildPutBody as buildPut, deriveRows, liveTotalsOf } from './mealCompositionModel'; // k1687 (R8)
 
 import { parseAmount } from './AddMealModal';
 import { useConfirm } from './ConfirmDialog'; // Fix-6 (п.7)
@@ -594,27 +594,10 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
    * приёме, тогда и сохранять нечего).
    */
   const buildBaseFromRows = () => buildBase(mealId, rows);
-  const liveTotals = useMemo(() => {
-    if (!server) return null;
-    const { kcal, weightGrams } = compositionTotals(rows);
-    // k581: план пересчитан по прайсам похода — тогда число живое. Прайсов нет:
-    // число серверное, и честная пометка рядом — «может быть устаревшим».
-    // количество — по черновику (как ккал выше): план живой ещё ДО сохранения.
-    const plan = planCostOf(
-      rows.map((r) => ({ ...r, effectiveAmount: effOf(r) })),
-      prices,
-      server.dayDate,
-    );
-    const planLive = prices.length > 0 && plan.covered;
-    const plannedCost = planLive ? plan.plannedCost : server.totals.plannedCost;
-    return {
-      kcal,
-      weightGrams,
-      planUnknown: !planLive,
-      plannedCost,
-    };
-    // k1687: effOf больше не замыкание хука, а константа модуля — в зависимостях не нужна.
-  }, [server, rows, prices]);
+  const liveTotals = useMemo(
+    () => liveTotalsOf({ server, rows, prices }),
+    [server, rows, prices],
+  );
   const hasExtras = rows.some((r) => (r.draft?.state ?? r.state) === 'EXTRA');
   /**
    * k581: рядом с планом — «с сервера, может быть устаревшим». Условие:

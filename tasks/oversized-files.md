@@ -449,3 +449,15 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
 
 **R8 не достигнут:** 628 > 500. Следующие блоки: `liveTotals`, `save` с `resolveFreeRows`/`affectedResetNames`.
+### Срез 11 (coder-a2, 13.12.2026): liveTotals
+
+| файл | было | стало |
+|---|---|---|
+| `src/components/useMealCompositionModal.tsx` | 628 | **611** |
+| `src/components/mealCompositionModel.ts` | 100 | **117** |
+
+`liveTotalsOf({ server, rows, prices })` - в том же модуле модели (переиспользование, не новый файл):
+ккал/вес по черновику, план по прайсам похода или серверный с пометкой planUnknown (k581).
+`npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
+
+**R8 не достигнут:** 611 > 500. Следующий блок: `save` с `resolveFreeRows`/`affectedResetNames`.

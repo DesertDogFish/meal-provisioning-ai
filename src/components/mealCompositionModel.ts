@@ -6,7 +6,9 @@
 import type { CompositionPutRequest, CompositionResponse } from '../api/client';
 import type { CompositionItem } from '../api/client';
 import type { UnitOfMeasure } from '../types';
-import { ratioFromAmount, type DraftRow, type RowDraft } from './compositionRowModel';
+import type { Price } from '../types/tripDetail';
+import { compositionTotals, effectiveAmountOf, ratioFromAmount, type DraftRow, type RowDraft } from './compositionRowModel';
+import { planCostOf } from './mealCompositionOffline';
 
 export interface PutBodyDeps {
   rows: DraftRow[];
@@ -82,6 +84,21 @@ export function deriveRows({ server, drafts, extraRows, substitutes, removedSubs
       });
     }
     return base;
+}
+
+/** Живые итоги состава: ккал/вес по черновику и план по ценам похода (или серверный). */
+export function liveTotalsOf({ server, rows, prices }: { server: CompositionResponse | null; rows: DraftRow[]; prices: Price[] }) {
+  if (!server) return null;
+  const { kcal, weightGrams } = compositionTotals(rows);
+  // k581: план пересчитан по прайсам похода - тогда число живое; иначе серверное с пометкой.
+  const plan = planCostOf(
+    rows.map((r) => ({ ...r, effectiveAmount: effectiveAmountOf(r) })),
+    prices,
+    server.dayDate,
+  );
+  const planLive = prices.length > 0 && plan.covered;
+  const plannedCost = planLive ? plan.plannedCost : server.totals.plannedCost;
+  return { kcal, weightGrams, planUnknown: !planLive, plannedCost };
 }
 
 export function buildBaseFromRows(mealId: string, rows: DraftRow[]): CompositionResponse {
