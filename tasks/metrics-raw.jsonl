@@ -958,3 +958,4 @@
 {"kind":"finish","ts":"2026-12-13T20:13:50.312Z","card":"k2220","role":"coder","branch":"","worktree":"","agent":"coder-24","start_lag_min":10,"work_min":23.5,"total_min":30,"paused_min":3.5,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-24.md","estimate_min":120,"complexity":4,"delta_min":-90,"error_pct":-75,"within30":false,"outcome":"k2220 срез 1: 8 проб + screen-probe, свип 91/91, типы 0, тесты 2336/2336"}
 {"kind":"stage","ts":"2026-12-13T20:07:16.101Z","agent":"coder-24","name":"implement","sec":1800,"note":"","mode":["code","tests"]}
 {"kind":"stage","ts":"2026-12-13T20:07:16.137Z","agent":"coder-24","name":"tests","sec":420,"note":"","mode":["code","tests"]}
+{"kind":"finish","ts":"2026-12-13T20:15:43.395Z","card":"k2220","role":"coder","agent":"coder-a2","start_lag_min":null,"work_min":null,"total_min":761.5,"stage_min":{},"outcome":"закрыто итерацией (просроченный замер)"}
