@@ -15,7 +15,8 @@ function makeProject({ cards = [] } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'flow.mjs'), path.join(dir, 'scripts', 'flow.mjs'));
+  // Копируем весь scripts: flow.mjs импортирует lib/*, которые иначе отсутствуют в temp-проекте
+  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards }), 'utf8');
   return dir;
 }
