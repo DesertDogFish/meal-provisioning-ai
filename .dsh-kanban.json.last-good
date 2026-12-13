@@ -4611,6 +4611,34 @@
       ],
       "images": [],
       "completedAt": "2026-12-13T20:36:01.058Z"
+    },
+    {
+      "id": "k2546",
+      "columnId": "c1",
+      "title": "Любимые блюда: сердце в витрине и фильтр «только любимые» во всех местах поиска",
+      "note": "Задача: tasks/recipe-favorites.md\nКратко: любимые блюда — сердце на карточке в витрине и сердце-фильтр рядом с поиском во всех местах, где ищут блюдо. Звезда в «Добавить блюдо» → сердце. Всё через слой синхронизации, не прямым API.\n\nЧто выяснил: на бэке любимых нет вообще (ни колонки в `Recipe`, ни таблицы, ни фильтра). На фронте `favOnly` в `AddMealModal`/`ManualItemsModal` — заглушка: состояние есть, `pool` его не использует, клик ничего не фильтрует.\n\nПлан: миграция `recipe_favorites(user_id, recipe_id)` + идемпотентные `PUT/DELETE /recipes/{id}/favorite` + `favorite` в ответе + `?favorite=true`; слой синхронизации — маршруты в `syncRoutes.ts`, локальное действие в `src/offline/recipeFavorites.ts` (патч кэша каталога + `syncQueue.enqueue`), журнал, карантин на 404/409; фронт — витрина, обе модалки, карточка блюда; стили `recipe-favorites-web.css` / `-mobile.css` со скоупами.\n\nОтдельным пунктом — даблчек дизайна бэка до кода: пользователи и JWT, пересоздание рецептов импортом, мягкое удаление, нужна ли вторая звёздочка для продуктов, печать/PDF, «Разбор», CORS мобильного приложения.\n\nВ задаче: идея и почему сердце, модель и API, слой синхронизации, таблица экранов, дизайн-спека, даблчек бэка (8 пунктов), сценарий тыканья (9 шагов, включая офлайн и двойной клик), разделение стилей, приёмка, ловушки.",
+      "label": "New Feature",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T20:39:30.500Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2548",
+      "columnId": "c2",
+      "title": "Порядок запуска потока закреплён кодом: dispatch → spawn → ack, guard ловит dispatch без агента",
+      "note": "Задача: tasks/spawn-order-guard.md\nКратко: после случая «dispatch отработал, а сабагента не создали» введён spawn-ack и guard-правило «задание отправлено, но агент не создан»; правило в инжекте [поток] и skills/orchestrator.md.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T20:42:44.999Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
     }
   ],
   "activities": [
@@ -24027,7 +24055,48 @@
       "meta": {
         "title": "Перенос 404 в приложение: веб + мобильный, стили раздельно"
       }
+    },
+    {
+      "id": "e2547",
+      "ts": "2026-12-13T20:39:30.500Z",
+      "cardId": "k2546",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Любимые блюда: сердце в витрине и фильтр «только любимые» во всех местах поиска",
+        "column": "Todo",
+        "label": "New Feature",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2549",
+      "ts": "2026-12-13T20:42:44.999Z",
+      "cardId": "k2548",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Порядок запуска потока закреплён кодом: dispatch → spawn → ack, guard ловит dispatch без агента",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2550",
+      "ts": "2026-12-13T20:42:45.219Z",
+      "cardId": "k2548",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Порядок запуска потока закреплён кодом: dispatch → spawn → ack, guard ловит dispatch без агента"
+      }
     }
   ],
-  "revision": 1
+  "revision": 2
 }

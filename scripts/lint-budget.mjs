@@ -40,6 +40,47 @@ export function collectCounts(report, rules) {
   return counts;
 }
 
+export const ESLINT_CONFIG = 'tmp/eslint.facts.config.mjs';
+
+/**
+ * Факт нарушений из вывода eslint.
+ * k2445: пустой или битый отчёт - ошибка, а не нули: иначе гейт зеленеет, ничего не измерив.
+ */
+export function parseEslintReport(raw, rules) {
+  const text = raw == null ? '' : String(raw);
+  if (!text.trim()) throw new Error('eslint не вернул отчёт (пустой вывод) - факт не измерен');
+  let report;
+  try {
+    report = JSON.parse(text);
+  } catch {
+    throw new Error('eslint вернул не JSON - факт не измерен');
+  }
+  if (!Array.isArray(report)) throw new Error('eslint вернул не массив отчёта - факт не измерен');
+  if (!report.length) throw new Error('eslint не проверил ни одного файла (пустой отчёт) - факт не измерен');
+  return collectCounts(report, rules);
+}
+
+/**
+ * Измерение факта с явными причинами отказа: нет конфига / eslint не отработал / пустой вывод.
+ * k2445: без этого отсутствующий tmp/eslint.facts.config.mjs давал «все нули» = ложный зелёный.
+ */
+export function measureFacts({ rules, configPath = ESLINT_CONFIG, configExists = fs.existsSync, run } = {}) {
+  if (!configExists(configPath)) throw new Error(`нет eslint-конфига ${configPath} - факт не измерен (это не «нарушений 0»)`);
+  if (typeof run !== 'function') throw new Error('measureFacts: нет run - факт не измерен');
+  let raw;
+  try {
+    raw = run();
+  } catch (e) {
+    // eslint выходит с кодом 1, когда нарушения есть: его JSON на stdout - валидный факт.
+    if (!e || e.stdout == null || !String(e.stdout).trim()) {
+      const detail = String((e && (e.stderr || e.message)) || e).trim().split('\n')[0];
+      throw new Error('eslint не отработал' + (detail ? `: ${detail}` : '') + ' - факт не измерен');
+    }
+    raw = String(e.stdout);
+  }
+  return parseEslintReport(raw, rules);
+}
+
 /** Локальная дата YYYY-MM-DD: срок долга - календарный, UTC-срез сдвигал бы ночные записи. */
 export function localDate(now = new Date()) {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -103,14 +144,18 @@ if (isMain) {
   const rules = Object.keys(budget.budgets);
   const eslint = ['node_modules/eslint/bin/eslint.js'];
   const eslintRules = rules.filter((r) => r !== 'todo-without-card');
-  const args = [...eslint, '-c', 'tmp/eslint.facts.config.mjs', 'src', '--format', 'json'];
-  let raw;
+  const args = [...eslint, '-c', ESLINT_CONFIG, 'src', '--format', 'json'];
+  let actual;
   try {
-    raw = execFileSync('node', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    actual = measureFacts({
+      rules: eslintRules,
+      run: () => execFileSync('node', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }),
+    });
   } catch (e) {
-    raw = String(e.stdout || '[]');
+    console.error('ЛИНТ-ФАКТ НЕ ИЗМЕРЕН: ' + e.message);
+    console.error('Это не «нарушений 0»: без отчёта eslint бюджет не с чем сравнить.');
+    process.exit(2);
   }
-  const actual = collectCounts(JSON.parse(raw), eslintRules);
   // TODO без ссылки на карточку считаем здесь, а не ESLint-правилом: встроенного правила
   // «TODO только с k-id» нет, а свой плагин - отдельный файл ради одного счётчика.
   // Счёт живёт рядом с бюджетом, под тем же гейтом и под теми же тестами.

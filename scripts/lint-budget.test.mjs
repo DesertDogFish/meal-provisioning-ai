@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { collectCounts, compareBudgets, debtProblems, evaluateBudget, ratchet } from './lint-budget.mjs';
+import { collectCounts, compareBudgets, debtProblems, evaluateBudget, measureFacts, ratchet } from './lint-budget.mjs';
 
 test('в пределах бюджета - проблем нет', () => {
   assert.deepEqual(compareBudgets({ complexity: 94, 'max-lines': 21 }, { complexity: 94, 'max-lines': 21 }), []);
@@ -70,4 +70,52 @@ test('k2230: долг меньше превышения - остаток не п
   const r = evaluateBudget({ actual: { complexity: 96 }, budgets: BUDGETS, debts: [{ ...DEBT, over: 1 }], today: TODAY, cardIds: CARDS, fileExists: exists });
   assert.equal(r.uncovered.length, 1);
   assert.match(r.uncovered[0], /не покрывает 1/);
+});
+
+// k2445: отсутствующий eslint-конфиг/пустой отчёт не должен выглядеть как «нарушений 0».
+// Причина отказа проверяется на том же шве measureFacts, что использует CLI.
+const HAS_CONFIG = () => true;
+const NO_CONFIG = () => false;
+
+test('k2445: нет eslint-конфига - ошибка с причиной, а не нули', () => {
+  assert.throws(
+    () => measureFacts({ rules: ['complexity'], configExists: NO_CONFIG, run: () => '[]' }),
+    /нет eslint-конфига/
+  );
+});
+
+test('k2445: eslint упал без отчёта - ошибка, а не нули', () => {
+  assert.throws(
+    () => measureFacts({ rules: ['complexity'], configExists: HAS_CONFIG, run: () => { throw new Error('boom'); } }),
+    /eslint не отработал/
+  );
+});
+
+test('k2445: пустой вывод eslint - ошибка, а не нули', () => {
+  assert.throws(
+    () => measureFacts({ rules: ['complexity'], configExists: HAS_CONFIG, run: () => '' }),
+    /пустой вывод/
+  );
+});
+
+test('k2445: пустой отчёт eslint [] - ошибка, а не нули', () => {
+  assert.throws(
+    () => measureFacts({ rules: ['complexity'], configExists: HAS_CONFIG, run: () => '[]' }),
+    /пустой отчёт/
+  );
+});
+
+test('k2445: битый JSON - ошибка, а не нули', () => {
+  assert.throws(
+    () => measureFacts({ rules: ['complexity'], configExists: HAS_CONFIG, run: () => 'not json' }),
+    /не JSON/
+  );
+});
+
+test('k2445: eslint вышел с кодом 1, но дал JSON-отчёт - факт считается', () => {
+  const fail = Object.assign(new Error('exit 1'), { stdout: JSON.stringify([{ messages: [{ ruleId: 'complexity' }] }]) });
+  assert.deepEqual(
+    measureFacts({ rules: ['complexity'], configExists: HAS_CONFIG, run: () => { throw fail; } }),
+    { complexity: 1 }
+  );
 });
