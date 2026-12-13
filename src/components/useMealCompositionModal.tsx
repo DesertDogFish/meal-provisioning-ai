@@ -12,7 +12,7 @@ import type { Ingredient, UnitOfMeasure } from '../types';
 import { loadActualPrices, loadBought, loadActualQty, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from '../utils/tripStaging'; // transparency-п.3 + KB-15
 import { pluralize } from '../utils/pluralize';
 import { readCachedTripDetail } from '../offline/tripDetailCache';
-import { buildBaseFromRows as buildBase, buildPutBody as buildPut } from './mealCompositionModel'; // k1687 (R8)
+import { buildBaseFromRows as buildBase, buildPutBody as buildPut, deriveRows } from './mealCompositionModel'; // k1687 (R8)
 
 import { parseAmount } from './AddMealModal';
 import { useConfirm } from './ConfirmDialog'; // Fix-6 (п.7)
@@ -243,36 +243,10 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       .catch(() => {});
     return () => { cancelled = true; };
   }, [tripId]);
-  const rows = useMemo(() => {
-    // Заменённую исходную позицию не рисуем отдельной строкой: в макете замена
-    // живёт одной строкой (имя меняется), а не двумя с двумя «Отменить замену».
-    const replacedSources = new Set<string>([
-      ...(server?.substitutions ?? [])
-        .filter((s) => !removedSubs.includes(String(s.fromIngredientId)))
-        .map((s) => String(s.fromIngredientId)),
-      ...substitutes.map((s) => String(s.fromIngredientId)),
-    ]);
-    const base: Array<CompositionItem & { draft?: RowDraft }> = (server?.items ?? [])
-      .filter((it) => drafts[String(it.ingredientId)]?.state !== 'REMOVED')
-      .filter((it) => !replacedSources.has(String(it.ingredientId)))
-      .map((it) => ({
-        ...it,
-        draft: drafts[String(it.ingredientId)],
-      }));
-    const known = new Set(base.map((b) => String(b.ingredientId)));
-    for (const e of extraRows) {
-      if (known.has(e.ingredientId)) continue;
-      base.push({
-        ingredientId: e.ingredientId, name: e.name, unit: e.unit,
-        packSize: null, pieceWeightG: null, kcalPer100g: null,
-        baseAmountPerServing: null, derivedAmount: null,
-        effectiveAmount: e.amount, state: 'EXTRA', ratio: null, substitutedFrom: null,
-        kcalTotal: 0,
-        draft: { state: 'EXTRA', extraAmount: e.amount, unit: e.unit },
-      });
-    }
-    return base;
-  }, [server, drafts, extraRows, substitutes, removedSubs]);
+  const rows = useMemo(
+    () => deriveRows({ server, drafts, extraRows, substitutes, removedSubs }),
+    [server, drafts, extraRows, substitutes, removedSubs],
+  );
   // k1687: effOf и badgeOf пришли из compositionRowModel (см. импорт выше).
   const isDirty = Object.keys(drafts).length > 0 || extraRows.length > 0 || substitutes.length > 0;
   const resetDrafts = () => {

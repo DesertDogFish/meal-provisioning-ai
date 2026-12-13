@@ -4,7 +4,9 @@
  * Собирает тело PUT и базовый ответ для локального применения - без React-состояния.
  */
 import type { CompositionPutRequest, CompositionResponse } from '../api/client';
-import { ratioFromAmount, type DraftRow } from './compositionRowModel';
+import type { CompositionItem } from '../api/client';
+import type { UnitOfMeasure } from '../types';
+import { ratioFromAmount, type DraftRow, type RowDraft } from './compositionRowModel';
 
 export interface PutBodyDeps {
   rows: DraftRow[];
@@ -40,6 +42,46 @@ export function buildPutBody({ rows, server, removedSubs, substitutes, idMap }: 
       .map((s) => ({ fromIngredientId: String(s.fromIngredientId), toIngredientId: String(s.toIngredientId), ratio: s.ratio })),
       ...substitutes];
     return { items, substitutions: subs };
+}
+
+/** Строки состава для рендера: серверные позиции + черновики + лишние, без заменённых исходных. */
+export interface RowsDeps {
+  server: CompositionResponse | null;
+  drafts: Record<string, RowDraft>;
+  extraRows: Array<{ ingredientId: string; name: string; unit: UnitOfMeasure; amount: number }>;
+  substitutes: Array<{ fromIngredientId: string; toIngredientId: string; ratio?: number }>;
+  removedSubs: string[];
+}
+
+export function deriveRows({ server, drafts, extraRows, substitutes, removedSubs }: RowsDeps): Array<CompositionItem & { draft?: RowDraft }> {
+    // Заменённую исходную позицию не рисуем отдельной строкой: в макете замена
+    // живёт одной строкой (имя меняется), а не двумя с двумя «Отменить замену».
+    const replacedSources = new Set<string>([
+      ...(server?.substitutions ?? [])
+        .filter((s) => !removedSubs.includes(String(s.fromIngredientId)))
+        .map((s) => String(s.fromIngredientId)),
+      ...substitutes.map((s) => String(s.fromIngredientId)),
+    ]);
+    const base: Array<CompositionItem & { draft?: RowDraft }> = (server?.items ?? [])
+      .filter((it) => drafts[String(it.ingredientId)]?.state !== 'REMOVED')
+      .filter((it) => !replacedSources.has(String(it.ingredientId)))
+      .map((it) => ({
+        ...it,
+        draft: drafts[String(it.ingredientId)],
+      }));
+    const known = new Set(base.map((b) => String(b.ingredientId)));
+    for (const e of extraRows) {
+      if (known.has(e.ingredientId)) continue;
+      base.push({
+        ingredientId: e.ingredientId, name: e.name, unit: e.unit,
+        packSize: null, pieceWeightG: null, kcalPer100g: null,
+        baseAmountPerServing: null, derivedAmount: null,
+        effectiveAmount: e.amount, state: 'EXTRA', ratio: null, substitutedFrom: null,
+        kcalTotal: 0,
+        draft: { state: 'EXTRA', extraAmount: e.amount, unit: e.unit },
+      });
+    }
+    return base;
 }
 
 export function buildBaseFromRows(mealId: string, rows: DraftRow[]): CompositionResponse {

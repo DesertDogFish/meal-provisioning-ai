@@ -437,3 +437,15 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
 
 **R8 не достигнут:** 654 > 500. Следующие блоки: `rows` (derive), `liveTotals`, `save` с `resolveFreeRows`/`affectedResetNames`.
+### Срез 10 (coder-a2, 13.12.2026): rows (derive)
+
+| файл | было | стало |
+|---|---|---|
+| `src/components/useMealCompositionModal.tsx` | 654 | **628** |
+| `src/components/mealCompositionModel.ts` | 58 | **100** |
+
+`deriveRows({ server, drafts, extraRows, substitutes, removedSubs })` добавлен в ТОТ ЖЕ модуль
+(не новый файл - общая модель состава переиспользуется). useMemo в хуке стал одной строкой.
+`npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
+
+**R8 не достигнут:** 628 > 500. Следующие блоки: `liveTotals`, `save` с `resolveFreeRows`/`affectedResetNames`.
