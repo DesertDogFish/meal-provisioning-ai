@@ -425,6 +425,12 @@ jobs:
       - name: Lint budget (ratchet, k2207)
         run: node scripts/lint-budget.mjs
 
+      - name: Coverage gate (k2209)
+        run: |
+          set -euo pipefail
+          npm run test:coverage -- --coverage.reporter=json-summary
+          node scripts/coverage-gate.mjs
+
       # Аудит 2026-12 (security #4): CSP в nginx/index.html/vercel.json не должен разъезжаться.
       - run: npm run check:csp
       

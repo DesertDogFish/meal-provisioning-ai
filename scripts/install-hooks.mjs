@@ -21,6 +21,14 @@ node scripts/lint-budget.mjs || {
   echo "линт-бюджет превышен - коммит запрещён. Бюджет можно только уменьшать."
   exit 1
 }
+# k2209: покрытие проверяем по последнему локальному прогону, если он есть (полный прогон в хуке слишком дорог).
+if [ -f coverage/coverage-summary.json ]; then
+  node scripts/coverage-gate.mjs || {
+    echo ""
+    echo "покрытие ниже baseline - коммит запрещён (npm run test:coverage обновит числа)."
+    exit 1
+  }
+fi
 `;
 fs.writeFileSync(hook, body, 'utf8');
 try { fs.chmodSync(hook, 0o755); } catch { /* Windows не всегда умеет */ }
