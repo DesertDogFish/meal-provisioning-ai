@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.provision.entity.IngredientMapping;
 import com.provision.repository.IngredientMappingRepository;
+import com.provision.service.ingredient.IngredientPhraseParser;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -56,6 +57,20 @@ class RecipeResolutionIntegrationTest {
     private static Long ingredientId;
 
     private String auth(String t) { return "Bearer " + t; }
+
+    /** Прогон без записи в кэш и карточка по нормализованному имени (null - карточки нет). */
+    private JsonNode runAndFind(String nameNorm) throws Exception {
+        MvcResult res = mockMvc.perform(post("/api/v1/admin/resolution/run")
+                        .header("Authorization", auth(adminToken))
+                        .param("writeCache", "false"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode body = objectMapper.readTree(res.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        for (JsonNode it : body.get("items")) {
+            if (nameNorm.equals(it.get("nameNorm").asText())) return it;
+        }
+        return null;
+    }
 
     @BeforeEach
     void setUp() throws Exception {
@@ -386,5 +401,105 @@ class RecipeResolutionIntegrationTest {
                 "select count(*) from ingredient_resolution_decision where decision = ?",
                 Integer.class, "TASTE");
         assertThat(left).isZero();
+    }
+
+    @Test
+    @Order(10)
+    @DisplayName("RES-10: apply (MANUAL) → отчёт RESOLVED, MANUAL важнее RECIPE_TEXT после reload")
+    void res10_manualWinsAfterReload() throws Exception {
+        // near-продукт: имя отличается одной буквой от того, что даёт разбор raw-строки
+        MvcResult near = mockMvc.perform(post("/api/v1/admin/ingredients")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"res-oil-near\","
+                                + "\"name\":\"Масло растительное рафинированное дезодорированно\","
+                                + "\"unit\":\"L\",\"category\":\"Масла\",\"kcalPer100g\":884}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long nearId = objectMapper.readTree(near.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .get("id").asLong();
+
+        String rawName = "Масло растительное рафинированное дезодорированное по вкусу";
+        MvcResult raw = mockMvc.perform(post("/api/v1/admin/ingredients")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"res-oil-raw\",\"name\":\"" + rawName + "\","
+                                + "\"unit\":\"L\",\"category\":\"Масла\",\"kcalPer100g\":884}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long rawId = objectMapper.readTree(raw.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .get("id").asLong();
+
+        mockMvc.perform(post("/api/v1/admin/recipes")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Салат\",\"mealType\":\"LUNCH\",\"baseServings\":2,"
+                                + "\"ingredients\":[{\"ingredientId\":" + rawId + ",\"amount\":0.1}]}"))
+                .andExpect(status().isCreated());
+
+        String key = "масло растительное рафинированное дезодорированное";
+
+        // 1. До подтверждения - предложение (не точное совпадение).
+        JsonNode before = runAndFind(key);
+        assertThat(before).as("карточка есть в отчёте").isNotNull();
+        assertThat(before.get("status").asText()).isIn("AUTO_LINKED", "SUGGESTED");
+
+        // 2. Подтверждаем связь: /apply пишет MANUAL.
+        mockMvc.perform(post("/api/v1/admin/resolution/apply")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"externalName\":\"" + rawName + "\",\"nameNorm\":\"" + key + "\","
+                                + "\"ingredientId\":" + nearId + "}"))
+                .andExpect(status().isOk());
+
+        // 3. После reload (новый прогон) связь остаётся подтверждённой: RESOLVED, а не снова предложение.
+        JsonNode after = runAndFind(key);
+        assertThat(after).isNotNull();
+        assertThat(after.get("status").asText())
+                .as("подтверждённая связь не должна снова становиться AUTO_LINKED/SUGGESTED")
+                .isEqualTo("RESOLVED");
+        assertThat(after.get("suggestedIngredientId").asLong()).isEqualTo(nearId);
+
+        // 4. Приоритет MANUAL: старая автоматическая запись RECIPE_TEXT на другой продукт не перетирает ручную.
+        jdbc.update("insert into ingredient_mapping "
+                        + "(source, external_name, name_norm, ingredient_id, confidence) values (?, ?, ?, ?, ?)",
+                "RECIPE_TEXT", rawName, key, ingredientId, 0.50);
+
+        JsonNode withRecipeText = runAndFind(key);
+        assertThat(withRecipeText).isNotNull();
+        assertThat(withRecipeText.get("status").asText()).isEqualTo("RESOLVED");
+        assertThat(withRecipeText.get("suggestedIngredientId").asLong())
+                .as("MANUAL приоритетнее RECIPE_TEXT")
+                .isEqualTo(nearId);
+    }
+
+    @Test
+    @Order(11)
+    @DisplayName("RES-11: exact по raw - вес в имени продукта не выдёргивается в единицу")
+    void res11_exactRawNameKeepsWeight() throws Exception {
+        // имя с весом, которого нет в сиде (иначе 409 на дубль имени)
+        String rawName = "Тушенка тестовая 325 г";
+        MvcResult created = mockMvc.perform(post("/api/v1/admin/ingredients")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"res-stew\",\"name\":\"" + rawName + "\","
+                                + "\"unit\":\"KG\",\"category\":\"Прочее\",\"kcalPer100g\":200}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long id = objectMapper.readTree(created.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .get("id").asLong();
+
+        mockMvc.perform(post("/api/v1/admin/recipes")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Азу\",\"mealType\":\"DINNER\",\"baseServings\":2,"
+                                + "\"ingredients\":[{\"ingredientId\":" + id + ",\"amount\":0.1}]}"))
+                .andExpect(status().isCreated());
+
+        JsonNode item = runAndFind(IngredientPhraseParser.normalizeName(rawName));
+        assertThat(item).as("карточка по полному raw-имени, а не по обрезанному «тушенка говяжья 325»").isNotNull();
+        assertThat(item.get("status").asText()).isEqualTo("RESOLVED");
+        assertThat(item.get("suggestedIngredientId").asLong()).isEqualTo(id);
+        assertThat(item.get("confidence").asDouble()).isEqualTo(1.0);
     }
 }

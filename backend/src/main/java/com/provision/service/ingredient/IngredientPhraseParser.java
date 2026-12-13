@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -120,6 +121,17 @@ public class IngredientPhraseParser {
      * @return результат; для пустой строки вернёт name="" — вызывающий решает, пропускать или нет
      */
     public ParsedPhrase parse(String raw) {
+        return parse(raw, Set.of());
+    }
+
+    /**
+     * Разобрать строку с подсказкой каталога: какие нормализованные имена уже есть у продуктов.
+     * Если raw-имя точно совпадает с продуктом, хвостовой «вес» (например «325 г») - часть
+     * названия, и выдёргивать его в единицу нельзя: иначе точное совпадение превращается в фаззи.
+     *
+     * @param knownNames нормализованные имена продуктов (пусто - поведение обычного parse)
+     */
+    public ParsedPhrase parse(String raw, Set<String> knownNames) {
         String original = raw == null ? "" : raw.trim();
         String text = original;
         if (text.isEmpty()) {
@@ -210,7 +222,11 @@ public class IngredientPhraseParser {
         // 4) Хвостовая единица: «перец щепотка», «сахар горсть». В рецептах встречается
         //    и такой порядок — единица идёт ПОСЛЕ названия. Забираем последнее слово,
         //    если перед ним остаётся непустое название.
-        if (unitRaw == null && !restTrim.isEmpty()) {
+        // k2459: если raw-имя уже есть у продукта, хвостовая единица - часть названия
+        // («Тушенка говяжья 325 г»), а не вес рецепта: иначе exact превращается в фаззи.
+        boolean rawIsKnown = knownNames != null && !knownNames.isEmpty()
+                && knownNames.contains(normalizeName(original));
+        if (unitRaw == null && !restTrim.isEmpty() && !rawIsKnown) {
             Matcher tail = Pattern.compile("^(.*?)\\s+(\\p{L}+\\.?)$", Pattern.DOTALL).matcher(restTrim);
             if (tail.matches() && isUnit(tail.group(2))) {
                 unitRaw = tail.group(2);

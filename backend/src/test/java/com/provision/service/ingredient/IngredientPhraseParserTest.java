@@ -158,6 +158,23 @@ class IngredientPhraseParserTest {
     }
 
     @Test
+    @DisplayName("exact по raw: если такое имя уже есть у продукта, вес не выдёргивается из названия")
+    void knownRawNameKeepsWeight() {
+        String raw = "Тушенка говяжья 325 г";
+        String norm = IngredientPhraseParser.normalizeName(raw);
+
+        ParsedPhrase p = parser.parse(raw, java.util.Set.of(norm));
+
+        assertThat(p.amount()).isNull();
+        assertThat(p.unitRaw()).as("«325 г» - часть имени продукта, а не единица рецепта").isNull();
+        assertThat(p.name()).isEqualTo(raw);
+        assertThat(p.nameNorm()).isEqualTo(norm);
+
+        // без подсказки каталога (CSV-импорт и т.п.) поведение прежнее: хвостовая «г» уходит в единицу
+        assertThat(parser.parse(raw).unitRaw()).isEqualTo("г");
+    }
+
+    @Test
     @DisplayName("parseAll пропускает пустые строки")
     void parseAllSkipsEmpty() {
         var list = parser.parseAll(List.of("2 яйца", "", "   ", "соль"));

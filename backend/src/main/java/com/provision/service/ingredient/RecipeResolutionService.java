@@ -134,6 +134,14 @@ public class RecipeResolutionService {
         List<Recipe> recipes = recipeRepository.findAllWithIngredients();
         // findAllOrderByname уже фильтрует trip_id IS NULL — берём только глобальный каталог
         List<Ingredient> pool = ingredientRepository.findAllOrderByname();
+        // k2459: имена каталога - подсказка парсеру, чтобы он не выдёргивал вес из имени
+        // продукта («Тушенка говяжья 325 г»): exact по raw важнее разбора на количество/единицу.
+        Set<String> poolNames = new HashSet<>();
+        for (Ingredient ing : pool) {
+            poolNames.add(ing.getNameNorm() != null
+                    ? ing.getNameNorm()
+                    : IngredientPhraseParser.normalizeName(ing.getName()));
+        }
 
         // k1697: отклонённые админом названия не предлагаем снова. Читаем ОДНИМ
         // запросом на прогон: решение человека важнее матчинга, но не должно
@@ -151,7 +159,7 @@ public class RecipeResolutionService {
             for (RecipeIngredient ri : recipe.getIngredients()) {
                 Ingredient ing = ri.getIngredient();
                 String rawName = ing != null && ing.getName() != null ? ing.getName() : "";
-                ParsedPhrase parsed = parser.parse(rawName);
+                ParsedPhrase parsed = parser.parse(rawName, poolNames);
                 String key = parsed.nameNorm().isEmpty()
                         ? rawName.toLowerCase().strip()
                         : parsed.nameNorm();
@@ -194,8 +202,14 @@ public class RecipeResolutionService {
                 continue;
             }
 
-            // Кэш: если это имя уже сопоставлено раньше — берём решение оттуда
-            var cached = mappingRepository.findBySourceAndNameNorm(IngredientMapping.Source.RECIPE_TEXT, key);
+            // Кэш: если это имя уже сопоставлено раньше - берём решение оттуда.
+            // k2459: MANUAL важнее RECIPE_TEXT. /apply пишет MANUAL, а прогон читал только
+            // RECIPE_TEXT - после перезагрузки подтверждённая связь снова становилась
+            // предложением. Ручное решение человека не перетирается автоматикой.
+            var cached = mappingRepository.findBySourceAndNameNorm(IngredientMapping.Source.MANUAL, key);
+            if (cached.isEmpty()) {
+                cached = mappingRepository.findBySourceAndNameNorm(IngredientMapping.Source.RECIPE_TEXT, key);
+            }
             MatchResult result;
             if (cached.isPresent()) {
                 Ingredient ing = cached.get().getIngredient();

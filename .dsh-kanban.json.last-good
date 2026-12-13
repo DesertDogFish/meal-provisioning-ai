@@ -4249,20 +4249,6 @@
       "completedAt": null
     },
     {
-      "id": "k2459",
-      "columnId": "c1",
-      "title": "Разбор: бэкенд-корни - кэш MANUAL после apply и exact-name при разборе веса",
-      "note": "Задача: tasks/resolution-backend-roots.md\nКратко: остатки k2447 на бэкенде: apply пишет MANUAL, а run читает только RECIPE_TEXT (после reload снова AUTO_LINKED); парсер выдёргивает вес из имени, когда продукт с таким именем уже есть.",
-      "label": "bug",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T16:57:55.435Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2447",
       "columnId": "c4",
       "title": "Форма «Разбор»: подтверждение не работает, запись теряется в «Связано», одинаковые пары в очереди, UX формы",
@@ -4363,8 +4349,8 @@
     {
       "id": "k2479",
       "columnId": "c1",
-      "title": "Редактор блюда: перенос в приложение, веб + мобильный, стили раздельно",
-      "note": "Задача: tasks/recipe-editor-port.md\nКратко: перенести редактор блюда в приложение — веб и мобильный, стили раздельно. В проде одна длинная колонка ~700 px, «Отмена / Сохранить» уезжают за экран (в коде уже заплатка: textarea урезана до 5 строк).\n\nМакеты: `provisions/design-lab/recipe-editor-web.html`, `m-recipe-editor.html` — интерактивный прототип (`recipe-editor.js`): поиск и добавление продуктов, количество, удаление, категория, степперы, шаги, зум картинки.\n\n**Бэк проверен — доработок не нужно** (в задаче таблица «что нужно → что есть»). Ограничения, которые форма обязана соблюсти: состав НЕПУСТОЙ (`@NotEmpty ingredients`), `amount` в базовых единицах (кг/л/шт/уп), `caloriesPerServing` не отправлять, `imageUrl` только админ, создание/правка только ADMIN. Исправлено расхождение: в макете было «блюдо сохранится без состава» — неверно, состав обязателен.\n\nКлючевые решения:\n- состав: поиск продукта — постоянное поле СВЕРХУ, «+ продукт» убран; выбор добавляет строку вниз, поле очищается и держит фокус;\n- единица НЕ выбирается в строке — приходит от продукта, показывается суффиксом в поле количества;\n- веб: две колонки, ширина 1040, сводка «N позиций · M мин · K порций»; мобильный: отдельный экран, стрелка «‹» назад слева (крестика нет — как на остальных подэкранах), одна кнопка «Сохранить блюдо»;\n- картинка: наведение/тап → превью по центру экрана (520×340 / мобильный ~вся ширина);\n- стили: `src/styles/recipe-editor-web.css` (скоуп `#recipe-editor`) и `recipe-editor-mobile.css` (скоуп `[data-recipe-editor]`), префиксы `re-`/`rem-`, без `!important` и переопределения глобальных `.dd/.seg/.inp/.btn/.modal`;\n- гейт паритета: завести `recipe-editor` (1440) и `recipe-editor-m` (390) в `scripts/parity/selector-map.json` → 0/0/0.\n\nВне задачи: подтверждение выхода, черновики, тосты — такого в продукте нет, не выдумываем.",
+      "title": "Блюда: редактор, просмотр и удаление — перенос в приложение (веб + мобильный, стили раздельно)",
+      "note": "Задача: tasks/recipe-editor-port.md\nКратко: перенести в приложение три экрана блюда — редактор (создание + правка), просмотр и удаление; веб и мобильный, стили раздельно. В проде редактор — одна длинная колонка ~700 px, «Отмена / Сохранить» уезжают за экран.\n\nМакеты: `recipe-editor-web.html` / `m-recipe-editor.html` (редактор, `recipe-editor.js`), `recipe-view-web.html` / `m-recipe-view.html` (просмотр, `recipe-view.js`), вход — витрина `recipes-market-web.html` / `m-recipes-market.html`.\n\nВ задаче: проверка бэка (доработок не нужно), 9 сценариев, пошаговый порядок переноса, таблицы элементов веб и мобильного со значениями, разделение стилей с командами проверки, 10 ловушек, приёмка.\n\nКлючевые решения:\n- состав обязателен (`@NotEmpty`), количество обязательно, единица — от продукта (не выбирается);\n- поиск продукта — постоянное поле сверху состава, «+ продукт» нет; выбор добавляет строку и держит фокус;\n- просмотр = тот же экран на чтение; правка открывает тот же редактор с `editingRecipe`;\n- удаление только из карточки (в витрине корзины нет), подтверждение, 409 если блюдо в походе;\n- стили: `recipe-editor-web.css` (скоуп `#recipe-editor`) и `recipe-editor-mobile.css` (скоуп `[data-recipe-editor]`), префиксы `re-`/`rem-`, без media-query-развилок — ветки выбирает шелл, а не ширина окна;\n- паритет: `recipe-editor`/`recipe-editor-m`, `recipe-view`/`recipe-view-m` → 0/0/0.\n\nВне задачи: подтверждение выхода, черновики, тосты — в продукте этого нет.",
       "label": "mock-port",
       "priority": "medium",
       "dueDate": null,
@@ -4445,14 +4431,14 @@
       "completedAt": "2026-12-13T18:34:48.082Z"
     },
     {
-      "id": "k2484",
-      "columnId": "c2",
-      "title": "«По вкусу» = 0, продукт присутствует: убрать TASTE из контракта и бэкенда",
-      "note": "Задача: tasks/taste-semantics-zero.md\nКратко: решение владельца - «по вкусу» не состояние: amount 0, продукт есть, не путать с отсутствием. Убрать TO_TASTE/TASTE из парсера, DTO и решений; старые данные читать как 0.",
-      "label": "bug",
+      "id": "k2503",
+      "columnId": "c1",
+      "title": "Оценки: C-сложность и минуты в карточке/дашборде + калибровка (0/18 попаданий в ±30%)",
+      "note": "Задача: tasks/estimate-calibration.md\nКратко: ревью оценок - медиана ошибки 41 мин, 0/18 в ±30%, завышаю в 3.5-7 раз. Показывать оценку и факт в карточке/дашборде, калибровать коэффициенты по фактам (C2 2.3 · C3 4.4 · C4 4.6 · C5 5.7).",
+      "label": "tech",
       "priority": "high",
       "dueDate": null,
-      "createdAt": "2026-12-13T18:06:58.667Z",
+      "createdAt": "2026-12-13T18:46:27.226Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -4460,13 +4446,69 @@
     },
     {
       "id": "k2498",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "Запретить --no-hypothesis без прямого разрешения владельца (и вопроса ему)",
       "note": "Задача: tasks/no-hypothesis-approval.md\nКратко: iteration-close требует --owner-ok с цитатой разрешения владельца; без него exit 4. Guard ловит «Без гипотезы» без «Владелец разрешил».",
       "label": "tech",
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-13T18:42:28.579Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2506",
+          "content": "Доказательство: коммит 05c48c90. Мой прогон в main: iteration-close + guard-git → 39 passed. Полный scripts-сьют кодера: 56 файлов / 549 passed + 2 skipped. Без --owner-ok --no-hypothesis даёт exit 4 до записей (тест).",
+          "source": "agent",
+          "createdAt": "2026-12-13T18:57:19.189Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T18:56:40.965Z"
+    },
+    {
+      "id": "k2484",
+      "columnId": "c4",
+      "title": "«По вкусу» = 0, продукт присутствует: убрать TASTE из контракта и бэкенда",
+      "note": "Задача: tasks/taste-semantics-zero.md\nКратко: решение владельца - «по вкусу» не состояние: amount 0, продукт есть, не путать с отсутствием. Убрать TO_TASTE/TASTE из парсера, DTO и решений; старые данные читать как 0.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T18:06:58.667Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2509",
+          "content": "Доказательство: коммит acb0df0c. Мой прогон: backend parser+matcher+integration+controller → 40 тестов / 0 падений / BUILD SUCCESS; фронт → 295 файлов / 2336 тестов passed, typecheck 0. «По вкусу» = vagueness NONE, amount 0 у матчера, продукт RESOLVED; старый TASTE читается как 0 и чистится.",
+          "source": "agent",
+          "createdAt": "2026-12-13T19:00:15.921Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T18:59:50.585Z"
+    },
+    {
+      "id": "k2501",
+      "columnId": "c2",
+      "title": "Метрики итерации собираются в полном объёме: обязательные поля + автосбор",
+      "note": "Задача: tasks/metrics-completeness.md\nКратко: сейчас в metrics-log только t-code, остальное «—». iteration-close должен требовать t-review, files, lines, rounds, gates, model, kind (или явную причину NA) и собирать их автоматически; дашборд объясняет «нет данных».",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T18:43:55.343Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2459",
+      "columnId": "c2",
+      "title": "Разбор: бэкенд-корни - кэш MANUAL после apply и exact-name при разборе веса",
+      "note": "Задача: tasks/resolution-backend-roots.md\nКратко: остатки k2447 на бэкенде: apply пишет MANUAL, а run читает только RECIPE_TEXT (после reload снова AUTO_LINKED); парсер выдёргивает вес из имени, когда продукт с таким именем уже есть.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T16:57:55.435Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -23509,6 +23551,124 @@
       "to": "In Progress",
       "meta": {
         "title": "Запретить --no-hypothesis без прямого разрешения владельца (и вопроса ему)"
+      }
+    },
+    {
+      "id": "e2502",
+      "ts": "2026-12-13T18:43:55.343Z",
+      "cardId": "k2501",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Метрики итерации собираются в полном объёме: обязательные поля + автосбор",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2504",
+      "ts": "2026-12-13T18:46:27.226Z",
+      "cardId": "k2503",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Оценки: C-сложность и минуты в карточке/дашборде + калибровка (0/18 попаданий в ±30%)",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2505",
+      "ts": "2026-12-13T18:56:40.965Z",
+      "cardId": "k2498",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Запретить --no-hypothesis без прямого разрешения владельца (и вопроса ему)"
+      }
+    },
+    {
+      "id": "e2507",
+      "ts": "2026-12-13T18:57:19.189Z",
+      "cardId": "k2498",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Запретить --no-hypothesis без прямого разрешения владельца (и вопроса ему)"
+      }
+    },
+    {
+      "id": "e2508",
+      "ts": "2026-12-13T18:59:50.585Z",
+      "cardId": "k2484",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "«По вкусу» = 0, продукт присутствует: убрать TASTE из контракта и бэкенда"
+      }
+    },
+    {
+      "id": "e2510",
+      "ts": "2026-12-13T19:00:15.921Z",
+      "cardId": "k2484",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "«По вкусу» = 0, продукт присутствует: убрать TASTE из контракта и бэкенда"
+      }
+    },
+    {
+      "id": "e2511",
+      "ts": "2026-12-13T19:01:55.203Z",
+      "cardId": "k2501",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Метрики итерации собираются в полном объёме: обязательные поля + автосбор"
+      }
+    },
+    {
+      "id": "e2512",
+      "ts": "2026-12-13T19:03:33.550Z",
+      "cardId": "k2479",
+      "type": "card_title_changed",
+      "source": "agent",
+      "field": "title",
+      "from": "Редактор блюда: перенос в приложение, веб + мобильный, стили раздельно",
+      "to": "Блюда: редактор, просмотр и удаление — перенос в приложение (веб + мобильный, стили раздельно)"
+    },
+    {
+      "id": "e2513",
+      "ts": "2026-12-13T19:03:33.550Z",
+      "cardId": "k2479",
+      "type": "card_note_changed",
+      "source": "agent",
+      "field": "note"
+    },
+    {
+      "id": "e2514",
+      "ts": "2026-12-13T19:14:33.236Z",
+      "cardId": "k2459",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Разбор: бэкенд-корни - кэш MANUAL после apply и exact-name при разборе веса"
       }
     }
   ],
