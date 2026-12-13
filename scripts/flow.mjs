@@ -30,6 +30,11 @@ function modeOf(cardId) {
 }
 
 const argv = process.argv.slice(2);
+// k2215: без --card - exit 2 ДО любого обращения к доске/tmp/flow (тест flow.test.mjs:72).
+if (['start', 'plan', 'approve', 'report', 'tests', 'review'].includes(argv[0]) && !argv.includes('--card')) {
+  console.error('нужен --card <id>');
+  process.exit(2);
+}
 const cmd = argv[0] || 'status';
 const arg = (n, d = '') => {
   const i = argv.indexOf('--' + n);
@@ -60,6 +65,7 @@ const cardHigh = (() => {
   try {
     const b = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
     const c = b.cards.find((x) => x.id === card);
+    // k2215: ревью обязательно для medium+ (low не требует).
     return ['high', 'medium'].includes(String(c?.priority || '').toLowerCase());
   } catch (e) {
     // k2187: ошибка доски - fail-closed: уровень неизвестен, значит считаем high.

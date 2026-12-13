@@ -22,3 +22,15 @@ Closed:
 - Родственные: k1687 (декомпозиция oversized-файлов), k2143 (правила по режимам), k2175 (единый модуль правил).
 
 ## Результаты
+## Чеклист ревью по режимам
+
+Ревью обязательно для **medium+** (priority medium/high): approve записывается в `tasks/reviews.jsonl` до закрытия. low/lite/quick/micro - ревью по решению оркестратора.
+
+| режим | что проверяет ревьюер |
+|---|---|
+| lite / micro | дифф узкий, тесты по изменённому, числа в отчёте |
+| quick | RED-тест воспроизводил баг, GREEN его лечит, регрессий нет |
+| full (medium/high) | план и апрув были, инварианты полей (null/0/пусто), тесты на эффект, а не payload, прогон с числами, guard --strict |
+
+- [ ] approve записан: `node scripts/review-record.mjs --card <id> --reviewer <кто> --verdict approve --commit <sha>`
+- [ ] spawn-guard не пускает кодеру в Review без approve (k2147)
