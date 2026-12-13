@@ -67,6 +67,16 @@ function renderPill() {
   );
 }
 
+/**
+ * Обновить состояние сети и уведомить подписчиков. Стор (networkMonitor) —
+ * единственный источник: подписчик обязан увидеть изменившийся снимок, а не
+ * только событие (так сеть меняет и настоящий NetworkMonitor).
+ */
+function setNet(online: boolean) {
+  mocks.state.online = online;
+  act(() => { mocks.netListeners.forEach((cb) => cb(online)); });
+}
+
 /** Обновить состояние синка и уведомить подписчиков. */
 function setSync(patch: Partial<typeof mocks.sync>) {
   Object.assign(mocks.sync, patch);
@@ -110,9 +120,9 @@ describe('NetworkStatus', () => {
   it('reacts to network changes', () => {
     renderPill();
     expect(screen.queryByTestId('network-status')).not.toBeInTheDocument();
-    act(() => { mocks.netListeners.forEach((cb) => cb(false)); });
+    setNet(false);
     expect(screen.getByText(/Нет связи/i)).toBeInTheDocument();
-    act(() => { mocks.netListeners.forEach((cb) => cb(true)); });
+    setNet(true);
     expect(screen.getByText(/Снова на связи/i)).toBeInTheDocument();
   });
 
@@ -141,8 +151,8 @@ describe('NetworkStatus', () => {
   it('fades «Снова на связи» out after the flash window', () => {
     vi.useFakeTimers();
     renderPill();
-    act(() => { mocks.netListeners.forEach((cb) => cb(false)); });
-    act(() => { mocks.netListeners.forEach((cb) => cb(true)); });
+    setNet(false);
+    setNet(true);
     expect(screen.getByText(/Снова на связи/i)).toBeInTheDocument();
     act(() => { vi.advanceTimersByTime(2300); });
     expect(screen.queryByText(/Снова на связи/i)).not.toBeInTheDocument();

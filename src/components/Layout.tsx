@@ -2,8 +2,8 @@ import { NavLink } from 'react-router-dom';
 import { Fragment, useState, useEffect, useRef } from 'react';
 
 import { onOpenAppDrawer } from '../ui/drawerBus'; // подзадача 9: фон не скроллится под открытым drawer
-import { networkMonitor } from '../sync/NetworkMonitor';
-import { syncManager, type SyncState } from '../sync/SyncManager';
+import { syncManager } from '../sync/SyncManager';
+import { BRAND_STATUS_TITLE, useAppStatus } from '../hooks/useAppStatus';
 
 import BrandMark from './BrandMark';
 import AppDock from './AppDock';
@@ -13,18 +13,6 @@ import { lockBodyScroll, unlockBodyScroll } from './Modal';
 import { useToast } from './ToastProvider';
 import { useAuth } from './AuthProvider'; // cleanup-п.7: профиль — из общего контекста
 
-/** Статус точки у знака «Провиант» — 6 состояний макета (sync.js:345-366). */
-type BrandStatus = 'online' | 'pending' | 'syncing' | 'offline' | 'error' | 'auth';
-
-const BRAND_STATUS_TITLE: Record<BrandStatus, string> = {
-  online: 'Синхронизация: всё отправлено',
-  pending: 'Синхронизация: правки ждут отправки',
-  syncing: 'Синхронизация: идёт отправка',
-  offline: 'Синхронизация: нет связи',
-  error: 'Синхронизация: есть проблемы',
-  auth: 'Синхронизация: нужен вход',
-};
-
 export default function Layout({ children }: { children: React.ReactNode }) {
   const { showError } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -33,10 +21,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   // U29: поповер профиля («Выйти» — внутри меню, а не отдельная крайняя кнопка)
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
-  // k1707 (срез C): статус точки у знака — из тех же источников, что у
-  // NetworkStatus: состояние прогона SyncManager + наличие сети.
-  const [syncState, setSyncState] = useState<SyncState>(() => syncManager.getState());
-  const [online, setOnline] = useState(() => networkMonitor.isOnline());
+  // k2453: статус точки у знака и плашка сети считаются ОДНОЙ функцией из
+  // одних подписок (useAppStatus) — раньше каждое место держало свою копию.
+  const { status: brandStatus } = useAppStatus();
 
   useEffect(() => {
     if (!profileOpen) return;
@@ -53,10 +40,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   }, [profileOpen]);
 
   useEffect(() => {
-    const unSync = syncManager.subscribe(setSyncState);
-    const unNet = networkMonitor.subscribe(setOnline);
+    // Счётчик очереди для статуса точки: обновляем при входе в оболочку.
     void syncManager.refreshPending();
-    return () => { unSync(); unNet(); };
   }, []);
 
   /* Владелец 07.11.2026: при прокрутке липкая шапка страницы (и полоса похода)
@@ -172,18 +157,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       ],
     },
   ];
-
-  const brandStatus: BrandStatus = syncState.syncing
-    ? 'syncing'
-    : !online
-      ? 'offline'
-      : syncState.authWaiting > 0
-        ? 'auth'
-        : syncState.stuckCount > 0
-          ? 'error'
-          : syncState.pending > 0
-            ? 'pending'
-            : 'online';
 
   return (
     <div className="min-h-screen flex justify-center" style={{ background: 'var(--bg-0)' }}>

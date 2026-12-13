@@ -245,5 +245,27 @@ describe('Layout — статусный знак синхронизации (k17
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
+
+  it('цвет точки меняется по статусу: у каждого свой токен, не «всегда зелёный»', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/sidebar-shell.css'), 'utf8');
+    // Соответствие из дизайн-пака (components.md 19.4): success / warning /
+    // accent + пульс / text-3 / danger + кольцо / warning + кольцо.
+    const expected: Record<string, string> = {
+      online: '--success',
+      pending: '--warning',
+      syncing: '--accent',
+      offline: '--text-3',
+      error: '--danger',
+      auth: '--warning',
+    };
+    for (const [status, tokenVar] of Object.entries(expected)) {
+      const at = css.indexOf(`[data-sync-status="${status}"]`);
+      expect(at, status).toBeGreaterThanOrEqual(0);
+      expect(css.slice(at, at + 240), status).toContain(`var(${tokenVar})`);
+    }
+    // Не все статусы одинаковы: зелёный — только у online.
+    const tokens = new Set(Object.values(expected));
+    expect(tokens.size).toBeGreaterThanOrEqual(4);
+  });
 });
 

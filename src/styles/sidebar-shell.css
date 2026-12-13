@@ -2,15 +2,25 @@
    .side 231, .side-brand 63, .side-item 53; без абсолютов и наложений. */
 .app-drawer { width: 260px; }
 
-/* Знак в шапке сайдбара — как .side-mark в макете: оранжевый тайл + логотип. */
+/* Знак в шапке сайдбара — как .side-mark в макете (design-lab/side.css:8):
+   НЕЙТРАЛЬНАЯ подложка bg-2 + line, внутри сам знак.
+   k2453 (BUG-1): раньше тайл заливался тем же оранжевым --grad-brand, что и
+   парус знака (контраст паруса к тайлу 1.03–1.65) — владелец: «логотип не
+   виден из-за оранжевого говна». brand.md прямо запрещает ставить знак на
+   пёстрый фон без подложки; огонь --grad-brand остаётся у CTA, не у знака. */
 .app-drawer .side-brand .side-mark {
-  background: var(--grad-brand);
-  border-radius: 9px;
-  box-shadow: var(--shadow-glow);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: none;
+  box-sizing: border-box;
+  padding: 0;
   display: grid;
   place-items: center;
 }
-.app-drawer .side-brand .side-mark svg { display: block; width: 22px; height: 22px; }
+/* Размер знака задаёт BrandMark (32), а не обрезающий svg-правило: было 22 в
+   34-тайле, и логотип терялся внутри подложки. */
+.app-drawer .side-brand .side-mark svg { display: block; width: 100%; height: 100%; }
 
 .app-drawer > .side-brand {
   display: flex;

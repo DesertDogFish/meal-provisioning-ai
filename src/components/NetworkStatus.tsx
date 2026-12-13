@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { networkMonitor } from '../sync/NetworkMonitor';
-import { syncManager, type SyncState } from '../sync/SyncManager';
+import { deriveNetworkPillState, useAppStatus, type NetworkPillState } from '../hooks/useAppStatus';
+import { syncManager } from '../sync/SyncManager';
 
 /**
  * Сетевой статус — плашка из макета (`design-lab/net.css`, `.net`).
@@ -19,9 +19,7 @@ import { syncManager, type SyncState } from '../sync/SyncManager';
  *
  * Источники состояния — существующие: `networkMonitor` и `syncManager`.
  */
-type NetState = 'offline' | 'sync' | 'error' | 'online';
-
-const TEXT: Record<NetState, string> = {
+const TEXT: Record<NetworkPillState, string> = {
   offline: 'Нет связи · изменения сохранятся',
   sync: 'Синхронизируем…',
   error: 'Не удалось отправить · повторить',
@@ -32,13 +30,10 @@ const TEXT: Record<NetState, string> = {
 const ONLINE_FLASH_MS = 2200;
 
 export default function NetworkStatus() {
-  const [online, setOnline] = useState(networkMonitor.isOnline());
-  const [sync, setSync] = useState<SyncState>(syncManager.getState());
+  // k2453: online/sync/status — из одного useAppStatus, что и точка у знака.
+  const { online, sync, status } = useAppStatus();
   const [justReconnected, setJustReconnected] = useState(false);
   const wasOnline = useRef(online);
-
-  useEffect(() => networkMonitor.subscribe(setOnline), []);
-  useEffect(() => syncManager.subscribe(setSync), []);
 
   useEffect(() => {
     const was = wasOnline.current;
@@ -52,11 +47,7 @@ export default function NetworkStatus() {
     return undefined;
   }, [online]);
 
-  let state: NetState | null = null;
-  if (!online) state = 'offline';
-  else if (sync.syncing) state = 'sync';
-  else if (sync.pending > 0 && sync.lastOutcome === 'remaining') state = 'error';
-  else if (justReconnected) state = 'online';
+  const state = deriveNetworkPillState(status, sync, justReconnected);
 
   if (state === null) return null;
 

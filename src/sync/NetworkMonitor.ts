@@ -61,11 +61,11 @@ export class NetworkMonitor {
       // k430: раньше статус при старте писался в поле БЕЗ уведомления подписчиков.
       // Если устройство стартовало «офлайн», а сеть тут же появилась, никто не
       // узнавал об этом: syncManager не досылал очередь, useOffline врал «офлайн».
-      if (status.connected && !this.online) {
-        this.notify(true);
-      } else {
-        this.online = status.connected;
-      }
+      // k2453: будим подписчиков на ЛЮБОЕ расхождение, а не только «стало
+      // онлайн». Раньше переход в офлайн молча писал поле: точка статуса у
+      // знака, плашка сети и баннеры экранов оставались с прежним «онлайн» и
+      // горели зелёным, пока платформа уже знала, что сети нет.
+      if (status.connected !== this.online) this.notify(status.connected);
       Network.addListener('networkStatusChange', (s: { connected: boolean }) => {
         onlineCapabilityKnown = true;
         onlineCapability = s.connected;

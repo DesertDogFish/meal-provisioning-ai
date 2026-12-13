@@ -1,36 +1,28 @@
-import { useState, useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
 
-import { networkMonitor, probeOnline } from '../sync/NetworkMonitor';
 import { isOfflineMode } from '../repositories/RepositoryFactory';
+import { networkMonitor } from '../sync/NetworkMonitor';
 
 /**
- * k430: стартовое значение — синхронная подсказка networkMonitor (navigator.onLine),
- * а не «всегда онлайн»: на устройстве без сети плашка «вы офлайн» должна быть
- * с первого кадра, а не после первого запроса в никуда.
+ * Единственное мнение о сети для UI (k2453, BUG-3).
  *
- * Вдобавок один раз асинхронно уточняем статус (Capacitor/нативная обёртка),
- * если navigator.onLine говорит «онлайн», а платформа — «нет».
+ * Источник правды — `networkMonitor` (navigator.onLine + платформенный
+ * Capacitor-плагин). Раньше хук держал СВОЮ копию online и мог переключить её
+ * подсказкой `probeOnline()` мимо монитора: баннер «вы офлайн» говорил одно,
+ * а точка статуса и плашка сети — другое. Теперь копии нет: хук подписан на
+ * монитор, и все индикаторы/баннеры читают одно и то же значение.
+ *
+ * k430: стартовое значение — синхронная подсказка монитора (navigator.onLine),
+ * а не «всегда онлайн»: на устройстве без сети плашка должна быть с первого
+ * кадра, а не после первого запроса в никуда.
  */
+const subscribe = (onChange: () => void) => networkMonitor.subscribe(onChange);
+const getOnline = () => networkMonitor.isOnline();
+
 export function useOffline() {
-  const [online, setOnline] = useState(networkMonitor.isOnline());
-  const [offlineMode, setOfflineMode] = useState(isOfflineMode());
-
-  useEffect(() => {
-    const unsub = networkMonitor.subscribe((o) => {
-      setOnline(o);
-      setOfflineMode(isOfflineMode());
-    });
-    let cancelled = false;
-    // Без сети — плашка «вы офлайн» сразу; «сеть есть» ждём от networkMonitor
-    // (probeOnline по умолчанию возвращает «допустимо», а не «точно онлайн»).
-    void probeOnline().then((o) => {
-      if (!cancelled && o === false) setOnline(false);
-    });
-    return () => {
-      cancelled = true;
-      unsub();
-    };
-  }, []);
-
+  const online = useSyncExternalStore(subscribe, getOnline, getOnline);
+  // offlineMode выводится из того же online (isOfflineMode читает монитор),
+  // а не хранится второй копией, которая могла разойтись.
+  const offlineMode = isOfflineMode();
   return { online, offlineMode };
 }

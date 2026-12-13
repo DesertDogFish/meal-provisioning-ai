@@ -42,7 +42,27 @@ describe('k430: восстановление сети после офлайн-с
     expect(nm.isOnline()).toBe(true);
   });
 
-  it('Capacitor сообщил «офлайн» на старте → подписчика не будим И isOnline=false', async () => {
+  it('Capacitor сообщил «офлайн» на старте при navigator «онлайн» → подписчики узнают, isOnline=false', async () => {
+    // k2453: раньше это состояние молча писало поле online=false: точка статуса,
+    // плашка и баннеры оставались с «онлайн» (зелёными), пока платформа знала,
+    // что сети нет. Теперь любое расхождение будит подписчиков.
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    (window as unknown as { Capacitor?: unknown }).Capacitor = {
+      Plugins: { Network: {
+        getStatus: () => Promise.resolve({ connected: false }),
+        addListener: () => {},
+      } },
+    };
+    const nm = new NetworkMonitor();
+    const cb = vi.fn();
+    nm.subscribe(cb);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cb).toHaveBeenCalledWith(false);
+    expect(nm.isOnline()).toBe(false);
+  });
+
+  it('Capacitor «офлайн» при уже офлайн-старте → лишнего уведомления нет', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     (window as unknown as { Capacitor?: unknown }).Capacitor = {
       Plugins: { Network: {
         getStatus: () => Promise.resolve({ connected: false }),

@@ -145,6 +145,30 @@
         "kind": "web",
         "size": "1280x800"
       }
+    },
+    "not-found-web.html": {
+      "original": {
+        "kind": "web",
+        "size": "1280x800"
+      }
+    },
+    "m-not-found.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "recipe-editor-web.html": {
+      "original": {
+        "kind": "web",
+        "size": "1280x800"
+      }
+    },
+    "m-recipe-editor.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
     }
   },
   "format": "dsh-design-studio/page-settings@1"
