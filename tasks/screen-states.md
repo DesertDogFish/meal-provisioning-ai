@@ -90,3 +90,7 @@ Closed:
   дочерним компонентам, собственных веток empty/offline нет → строка зафиксирована, кода не менял.
 - **Продукты-веб**: `ProductsPage` при загрузке отдаёт `<ScreenStateView loading />` вместо `<PageLoader />`;
   импорт переключён. Тесты продуктов: **6/6 passed**, `npm run typecheck` **exit 0**.
+### Срез 13.12.2026 (Продукты-веб offline)
+- `ProductsPage`: `error`-ветка уже была (текст + «Повторить»); добавлено offline-состояние:
+  `useOffline()` + `<ScreenStateView offline={!online} />` над контентом. Тесты продуктов: **7/7 passed**,
+  `npm run typecheck` **exit 0**.
