@@ -31,6 +31,8 @@ import { BLOCKED_REASONS, blockedReasonsHelp, isValidBlockedReason } from './blo
 const RAW = path.join(process.cwd(), 'tasks', 'metrics-raw.jsonl');
 const STAGES = ['bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other'];
 
+import { DEFAULT_IDLE_MIN, idleSince, pausedMinutes } from './lib/timer-idle.mjs';
+
 const args = process.argv.slice(2);
 const cmd = args[0];
 const get = (k) => {
@@ -285,7 +287,8 @@ if (cmd === 'start') {
     if (!r.agent) continue;
     if (r.kind === 'start') started.set(r.agent, r);
     if (r.kind === 'finish') started.delete(r.agent);
-    if (r.kind === 'start' || r.kind === 'stage') {
+    // k2151: heartbeat тоже продлевает замер — бездействие считаем по последнему шагу любого вида.
+    if (r.kind === 'start' || r.kind === 'stage' || r.kind === 'heartbeat') {
       const cur = moves.get(r.agent) || [];
       cur.push(r);
       moves.set(r.agent, cur);
@@ -302,6 +305,8 @@ if (cmd === 'start') {
     const stages = list.filter((r) => r.kind === 'stage').map((r) => r.name);
     console.log(`\n${agent} · карточка ${st.card} · модель ${st.model || '—'}`);
     console.log(`  идёт ${Math.round((Date.now() - new Date(st.ts).getTime()) / 60000)} мин, без движения ${idle} мин`);
+    const pause = idleSince(last.ts, new Date().toISOString(), DEFAULT_IDLE_MIN);
+    if (pause.paused) console.log(`  ПАУЗА ${pause.idleMin} мин: нет шагов дольше ${DEFAULT_IDLE_MIN} мин — замер не должен расти (heartbeat или finish)`);
     console.log(`  оценка при старте: ${st.estimate_min || '—'} мин · этапов записано: ${stages.length}${stages.length ? ' (' + stages.join(', ') + ')' : ''}`);
     const bottleneck = stages.length === 0
       ? 'не записано НИ ОДНОГО этапа — либо работает без отчётов, либо не начал'

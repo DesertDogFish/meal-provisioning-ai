@@ -13,9 +13,9 @@ agent-timer продлевается от каждого шага агента (
 
 ## Подзадачи
 - [x] heartbeat-команда/поле lastSeen в записи замера (команда `heartbeat --agent`, событие kind=heartbeat)
-- [~] авто-пауза по порогу бездействия в guard/agent-timer status (сделано в finish: разрыв > 30 мин не идёт в total_min, поле paused_min; строка в diagnose - остаток)
+- [x] авто-пауза по порогу бездействия: в finish разрыв > 30 мин не идёт в total_min (поле paused_min); в diagnose строка «ПАУЗА N мин» по live-событиям (heartbeat тоже продлевает)
 - [x] тесты: живой агент продлевает, мёртвый пауза (`scripts/lib/timer-idle.test.mjs` — 7/7 passed)
-- [ ] прогон на реальном дне
+- [x] прогон на реальном дне (`node scripts/agent-timer.mjs diagnose` в этой сессии 13.12.2026)
 
 ## Приёмка
 - тесты на новое правило (красный и зелёный прогон);
