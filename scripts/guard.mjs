@@ -19,6 +19,7 @@ import { stubReport } from './guard-test-stub.mjs';
 import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
+import { duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 
 const strict = process.argv.includes('--strict');
@@ -134,6 +135,21 @@ if (boardForIter) {
 
 // ---------------------------------------------------------------- 3) гипотезы
 const cyc = 'tasks/improvement-cycle.md';
+// k2163: реестр - машина состояний. Дубль номера = ручная запись, 5-е наблюдение запрещено.
+try {
+  const cycText = fs.readFileSync(cyc, 'utf8');
+  const registered = [...cycText.matchAll(/^\|\s*(H\d+)\s*\|/gm)].map((m) => m[1]);
+  for (const id of duplicateNumbers(registered)) {
+    add('гипотезы', `H-номер задублирован: ${id} - номер выдаёт node scripts/hypotheses.mjs next-id`, 'удалить ручную строку и завести через next-id');
+  }
+  const obsCount = new Map();
+  for (const m of cycText.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)) obsCount.set(m[1], (obsCount.get(m[1]) ?? 0) + 1);
+  for (const [id, n] of obsCount) {
+    if (observationState(n, '') === 'over-observed') {
+      add('гипотезы', `${id}: ${n} наблюдений - пятое запрещено, нужен вердикт`, `node scripts/hypotheses.mjs verdict ${id} --status <...> --evidence "..."`);
+    }
+  }
+} catch { /* нет реестра - другие правила скажут */ }
 // H, заведённые СЕГОДНЯ: их нельзя считать мёртвыми или «ни разу не проверенными» —
 // иначе новую гипотезу невозможно добавить и закрыть итерацию (тупик 12.12.2026, k1789).
 const freshH = new Set();

@@ -26,3 +26,10 @@ hypotheses.mjs next-id выдаёт свободный номер; ручная 
 - Карточка: k2163
 
 ## Результаты
+- 13.12.2026: `scripts/lib/hypothesis-machine.mjs` - машина состояний реестра:
+  `nextHypothesisId(ids)` (свободный номер), `duplicateNumbers(ids)` (ручная запись ловится дублем),
+  `observationState(n, status)` - new → observed(n) → verdict; при n=4 только вердикт, n≥5 = `over-observed` (запрещено).
+- `node scripts/hypotheses.mjs next-id` → **H54** (номер выдаёт машина, ручная запись H-номера запрещена).
+  В guard: дубль H-номера и 5-е наблюдение без вердикта → проблема `гипотезы`.
+- Тесты `scripts/hypothesis-machine.test.mjs`: **8/8** (next-id, пустой реестр, дубли, new/observed/ready/over-observed/verdict).
+- На текущем реестре новых проблем по гипотезам нет (guard: 9 проблем в других классах).

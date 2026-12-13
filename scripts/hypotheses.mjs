@@ -11,6 +11,8 @@
 
 import fs from 'node:fs';
 
+import { nextHypothesisId } from './lib/hypothesis-machine.mjs';
+
 const CYCLE = 'tasks/improvement-cycle.md';
 const RETRO = 'tasks/retro-log.md';
 
@@ -123,6 +125,12 @@ for (const line of cycle.split(/\r?\n/)) {
 // k2042: машинный реестр. Markdown остаётся источником для человека и правок,
 // JSON - быстрый машинный снимок: предпочитаем его, только если он не старше MD.
 const REGISTRY_JSON = 'tasks/improvement-cycle.json';
+// k2163: номер выдаёт машина - ручная запись H-номера запрещена.
+if (has('next-id') || argv[0] === 'next-id') {
+  console.log(nextHypothesisId(mdRegistry.map((r) => r.id)));
+  process.exit(0);
+}
+
 if (has('sync')) {
   fs.writeFileSync(REGISTRY_JSON, JSON.stringify({ generatedAt: new Date().toISOString(), source: CYCLE, hypotheses: mdRegistry }, null, 2) + '\n');
   console.log(`реестр синхронизирован: ${REGISTRY_JSON} · H ${mdRegistry.length}`);
