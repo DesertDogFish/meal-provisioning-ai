@@ -4,6 +4,7 @@ import type { TripManualItem } from '../../api/tripManualItems';
 import { formatNum } from '../../utils/format';
 import { compareRu } from '../../utils/rowSort';
 import { ScreenStateView } from '../ScreenStateViews';
+import { plural } from '../../utils/plural';
 import { useOffline } from '../../hooks/useOffline';
 
 import TripSostavRow from './TripSostavRow';
@@ -94,7 +95,7 @@ export default function TripSostavMobile(props: TripSostavMobileProps) {
         Список продуктов из рецептов и добавленных позиций. Отметьте, что уже есть дома — исключённое не пойдёт в магазин и в чеки.
       </div>
       <div className="toolrow sostav-days">
-        <span className="list-counter" data-testid="sostav-counter">{kept} из {total} в закупке</span>
+        <span className="list-counter" data-testid="sostav-counter">{kept} из {total} {plural(total, 'позиции', 'позиций', 'позиций')} в походе</span>
       </div>
 
       <ScreenStateView offline={!online} />

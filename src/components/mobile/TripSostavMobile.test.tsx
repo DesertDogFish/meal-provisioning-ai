@@ -186,3 +186,21 @@ describe('TripSostavMobile — k1651: значение и метка едини�
     expect(Number((200 * 1) / 1000)).toBe(0.2);
   });
 });
+
+describe('k2198: подпись счётчика ②', () => {
+  it('«N из M позиций в походе» со склонением', () => {
+    renderSostav({
+      allRows: [
+        { ingredientId: 'i1', name: 'Гречка', unit: 'KG', needed: 1, category: 'Крупы', excluded: false },
+        { ingredientId: 'i2', name: 'Рис', unit: 'KG', needed: 1, category: 'Крупы', excluded: false },
+        { ingredientId: 'i3', name: 'Соль', unit: 'KG', needed: 1, category: 'Прочее', excluded: true },
+      ],
+    });
+    expect(screen.getByTestId('sostav-counter').textContent).toBe('2 из 3 позиций в походе');
+  });
+
+  it('одна позиция - «1 из 1 позиции»', () => {
+    renderSostav();
+    expect(screen.getByTestId('sostav-counter').textContent).toBe('1 из 1 позиции в походе');
+  });
+});
