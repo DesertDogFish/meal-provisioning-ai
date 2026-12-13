@@ -253,6 +253,16 @@ describe('board.mjs: ревизия против устаревшей панел
     expect(JSON.parse(out)).toMatchObject({ ok: true, revision: 1 });
   });
 
+  it('detectLoss не считает откатом legacy-доску без ревизии (панель не пишет revision)', () => {
+    setup();
+    fs.writeFileSync(board + '.last-good', JSON.stringify({ ...GOOD(), revision: 7 }), 'utf8');
+    const legacy = { ...GOOD() };
+    delete legacy.revision;
+    fs.writeFileSync(board, JSON.stringify(legacy), 'utf8');
+    const r = JSON.parse(execSnippet(`import { detectLoss } from './scripts/lib/board.mjs'; console.log(JSON.stringify(detectLoss()));`));
+    expect(r.ok).toBe(true);
+  });
+
   it('detectLoss видит откат ревизии даже при целых карточках', () => {
     setup();
     fs.writeFileSync(board + '.last-good', JSON.stringify({ ...GOOD(), revision: 7 }), 'utf8');

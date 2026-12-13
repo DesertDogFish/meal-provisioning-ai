@@ -198,7 +198,7 @@ export function detectLoss(file) {
   // карточек, но ловит случай, когда карточки целы, а правки (комментарии/колонки) откатились.
   const revFile = revisionOf(cur.board);
   const revSnapshot = revisionOf(good);
-  const revisionRolledBack = revSnapshot > revFile;
+  const revisionRolledBack = revFile > 0 && revSnapshot > revFile; // legacy-панель не пишет revision: сравнивать не с чем
   if (lost.length || revisionRolledBack) {
     const parts = [];
     if (lost.length) parts.push(`потеряны карточки: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''} (было ${goodIds.size}, стало ${curIds.size})`);

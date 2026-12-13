@@ -123,7 +123,7 @@
 /* ---------- Тосты и панель макета ---------- */
 .sync-toasts{position:fixed;right:18px;bottom:70px;z-index:240;display:flex;flex-direction:column;gap:8px;width:min(320px,calc(100vw - 36px));pointer-events:none}
 .sync-toast{padding:10px 14px;border-radius:10px;background:var(--toast-bg);color:var(--toast-text);border:1px solid var(--toast-border);box-shadow:var(--toast-shadow);font-size:12.5px;line-height:1.45}
-.sync-devbar{position:fixed;right:14px;bottom:14px;z-index:250;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:min(460px,calc(100vw - 28px))}
+.sync-devbar{position:fixed;right:14px;bottom:52px;z-index:250;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:min(460px,calc(100vw - 28px))}
 .sync-dev-toggle{height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--glass);backdrop-filter:blur(14px);color:var(--text-3);font-family:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
 .sync-dev-toggle:hover{color:var(--text-1)}
 .sync-dev-toggle[aria-expanded="true"]{background:var(--accent-quiet);color:var(--accent);border-color:var(--accent)}
