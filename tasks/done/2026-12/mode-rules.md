@@ -2,7 +2,7 @@
 
 Status: READY
 Created: 2026-12-13
-Closed:
+Closed: 2026-12-13
 Источник: владелец 13.12.2026: «к каждой группе действий прикрепить свод правил; код прод-лайк, по лучшим практикам, читаемый переиспользуемый, артефакты высококлассные».
 
 ## Принцип
@@ -37,7 +37,25 @@ Closed:
 - Отчёт агента: строка «правила: N · соблюдены: … · отклонены: …».
 - Тесты: на каждый режим - свой блок; неизвестный режим - только общий контракт.
 
+## План (coder-12, 13.12.2026, worktree wt-coder-12)
+- [x] 1. `scripts/lib/slice-rules.mjs`: общий контракт (К1-К6) + профильный слой 10 режимов (3-8 пунктов), сборка блока и строки отчёта.
+- [x] 2. `scripts/brief-env.mjs`: `parseModeTokens` без подстановки `code` за неизвестный токен; `parseModes` остаётся совместимым.
+- [x] 3. `scripts/brief.mjs`: вставить блок «Правила среза» и строку отчёта (сборка - в `slice-rules.mjs`).
+- [x] 4. `skills/coding-rules.md`: где живут правила среза и формат строки отчёта.
+- [x] 5. Тесты: `scripts/slice-rules.test.mjs` (каждый режим, неизвестный, несколько, пресет) + фикстура `brief.test.mjs` копирует новый модуль.
+- [x] 6. Прогоны: `npx vitest run --config vitest.scripts.config.ts scripts/brief.test.mjs scripts/brief-env.test.mjs`, `npm run test:scripts`, `node scripts/lint-budget.mjs`.
+
 ## Заметки
 - Карточка: k2143
+- 13.12.2026 coder-12: начал в worktree `D:/Study/Code/wt-coder-12`; правки только здесь, main checkout и src/** не трогаю.
 
 ## Результаты
+13.12.2026 coder-12 (worktree `wt-coder-12`); не закрыто, не закоммичено:
+- `scripts/lib/slice-rules.mjs` (137 строк): общий контракт К1-К6 + 10 режимов (code 6, tests 6, checks 6, research 4, plan 6, parity 7, review 7, docs 5, backfill 5, fix 6), `sliceRules`, `renderSliceRulesBlock`, `renderRulesReportLine`; неизвестный режим - только общий контракт.
+- `scripts/brief-env.mjs:61-93`: `parseModeTokens` (неизвестный токен не подменяется `code`), `parseModes` совместим - порядок прежний (тест `teleport,research` → `code,research`).
+- `scripts/brief.mjs:19, 206-208, 249, 274`: блок «Правила среза» после «Режима среза», строка отчёта с посчитанным N.
+- `skills/coding-rules.md:21-28`: где живут правила среза и формат строки отчёта.
+- Тесты: `scripts/slice-rules.test.mjs` (19: контракт, каждый режим отдельным блоком, неизвестный, несколько, пресет full, строка отчёта); `scripts/brief-env.test.mjs` +1; `scripts/brief.test.mjs` +2 (блок в брифе, неизвестный режим), фикстура копирует новый модуль.
+- Прогоны: vitest brief+brief-env+slice-rules 34/34 (7+8+19); `npm run test:scripts` 50 файлов / 497 тестов, 0 failed; `node scripts/lint-budget.mjs` факт complexity 96 при бюджете 94 - долг +2 под k2143 покрывает, exit 0.
+- Грабли: первый прогон `lint-budget` в worktree дал ложный зелёный (все 0) - не было `tmp/eslint.facts.config.mjs`; после создания конфига измерено реально 96. `tmp/` не коммитится.
+- Не проверено: живой стенд и E2E не применимы (правка файловая, только бриф/тесты).

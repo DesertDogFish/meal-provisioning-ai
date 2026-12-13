@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BACKEND_LOG, DEMO_CREDS, FRONT_URL, MODE_PRESETS, parseModes, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
+import { BACKEND_LOG, DEMO_CREDS, FRONT_URL, MODE_PRESETS, parseModes, parseModeTokens, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
 
 describe('brief-env: блок «Окружение»', () => {
   it('по умолчанию несёт стенд, фронт, лог, креды и готовые команды', () => {
@@ -35,6 +35,13 @@ describe('brief-env: блок «Окружение»', () => {
     expect(parseModes('audit').modes).toEqual(['research', 'checks']);
     expect(parseModes('port').modes).toEqual(['parity', 'code', 'tests', 'checks']);
     expect(parseModes('review').modes).toEqual(['review', 'checks']);
+  });
+
+  it('parseModeTokens не подставляет code: неизвестный токен остаётся неизвестным', () => {
+    expect(parseModeTokens('research,teleport')).toEqual({ modes: ['research'], unknown: ['teleport'] });
+    expect(parseModeTokens('full').modes).toEqual(MODE_PRESETS.full);
+    // parseModes сохраняет прежнюю семантику и порядок: неизвестный считается code на своём месте.
+    expect(parseModes('teleport,research').modes).toEqual(['code', 'research']);
   });
 
   it('неизвестный токен не теряется: предупреждение в блоке и учёт как code', () => {

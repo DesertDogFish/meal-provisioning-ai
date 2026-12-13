@@ -49,6 +49,7 @@ function makeProject() {
     fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   }
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'hypothesis-machine.mjs'), path.join(dir, 'scripts', 'lib', 'hypothesis-machine.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'slice-rules.mjs'), path.join(dir, 'scripts', 'lib', 'slice-rules.mjs'));
   fs.writeFileSync(path.join(dir, 'scripts', 'backend.mjs'), FAKE_BACKEND, 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '[правило-один] текст правила\n[не-коммить] **Не коммить**\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
@@ -135,5 +136,26 @@ describe('brief.mjs', () => {
     expect(r.code).toBe(0);
     expect(r.brief).toMatch(/стенд :8080: поднят/);
     expect(r.calls).toEqual(['status']);
+  });
+
+  // k2143: свод правил среза - контракт + профильный слой режимов, N в строке отчёта считает машина.
+  it('блок «Правила среза»: контракт + режимы из --mode и строка отчёта', () => {
+    const r = runBrief(['--mode', 'code,tests']);
+    expect(r.code).toBe(0);
+    expect(r.brief).toMatch(/## Правила среза: code, tests · всего \d+ \(контракт \d+ \+ режимы \d+\)/);
+    expect(r.brief).toMatch(/Режим code:/);
+    expect(r.brief).toMatch(/Режим tests:/);
+    expect(r.brief).toMatch(/- code-1\. /);
+    expect(r.brief).toMatch(/- tests-1\. /);
+    expect(r.brief).toMatch(/- правила: \d+ · соблюдены: /);
+  });
+
+  it('неизвестный режим: предупреждение, профильных правил нет', () => {
+    const r = runBrief(['--mode', 'teleport']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/неизвестные режимы teleport/);
+    expect(r.brief).toMatch(/## Правила среза: только общий контракт · всего 6/);
+    expect(r.brief).toMatch(/ВНИМАНИЕ: неизвестный режим teleport/);
+    expect(r.brief).not.toMatch(/Режим code:/);
   });
 });

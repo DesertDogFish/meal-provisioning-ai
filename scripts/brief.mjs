@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import { execFileSync, execSync } from 'node:child_process';
 import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from './blocked-reasons.mjs';
 import { parseModes, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
+import { renderRulesReportLine, renderSliceRulesBlock } from './lib/slice-rules.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -202,6 +203,9 @@ const modeValue = arg('mode', '');
 const modeUnknown = parseModes(modeValue).unknown;
 if (modeUnknown.length) console.error('предупреждение: неизвестные режимы ' + modeUnknown.join(', ') + ' - считаю code');
 const modeBlock = renderModeBlock(modeValue);
+// k2143: свод правил среза - общий контракт + профильный слой режимов. Собирается в
+// slice-rules.mjs: brief только вставляет блок и строку отчёта, правил здесь не держим.
+const sliceBlock = renderSliceRulesBlock(modeValue);
 const dirtyQ = sh('git status --porcelain=v1');
 let treeVerdict;
 if (!dirtyQ.ok) {
@@ -242,6 +246,8 @@ ${envBlock}
 
 ${modeBlock}
 
+${sliceBlock}
+
 ## Правила (обязательный инжект)
 ${markers.map((m) => m.trim()).join('\n')}
 
@@ -265,6 +271,7 @@ ${aegis.size ? '\n## Aegis-практики (если скилы доступн�
 
 ## Отчёт
 - что изменено (файл:строка), числа прогонов, что «не применимо»/«не проверял»
+- ${renderRulesReportLine(modeValue)}
 - этапы с минутами: \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --sec <секунды>\`
 
 Не коммить.

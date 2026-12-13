@@ -3229,26 +3229,6 @@
       "completedAt": "2026-12-13T06:08:13.405Z"
     },
     {
-      "id": "k2143",
-      "columnId": "c1",
-      "title": "правила качества по режимам среза: общий контракт + профильный слой в бриф и отчёт",
-      "note": "Задача: tasks/mode-rules.md\nКратко: короткие проверяемые правила для каждого режима (code=SOLID, tests=слоистые переиспользуемые, checks=честный отчёт), плюс строка «правила: N» в отчёте агента.",
-      "priority": "medium",
-      "dueDate": null,
-      "createdAt": "2026-12-13T06:24:25.912Z",
-      "createdBy": "agent",
-      "comments": [
-        {
-          "id": "m2391",
-          "content": "[agent] Линт-бюджет (k2207) сейчас превышен: complexity 96 > бюджета 94. Файлы-кандидаты после среза k1687: src/components/productFormSave.ts:36 (31), src/components/ProductFormModal.tsx:113 (25). Бюджет можно только уменьшать, поэтому нужен либо рефакторинг этих функций, либо осознанный --update после снижения факта.",
-          "source": "agent",
-          "createdAt": "2026-12-13T13:40:05.237Z"
-        }
-      ],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2140",
       "columnId": "c4",
       "title": "библиотека блюд: расширение 296 → 500+ (все кухни, походные, сложность)",
@@ -3517,32 +3497,6 @@
       ],
       "images": [],
       "completedAt": "2026-12-13T08:02:10.544Z"
-    },
-    {
-      "id": "k2209",
-      "columnId": "c3",
-      "title": "порог покрытия по модулям с baseline вместо нулевого требования",
-      "note": "Задача: tasks/quality-coverage-gate.md\nКратко: Покрытие считается по модулям (src/components, src/pages, backend service), порог фиксируется от текущего факта и запрещает падени",
-      "priority": "medium",
-      "dueDate": null,
-      "createdAt": "2026-12-13T07:27:09.535Z",
-      "createdBy": "agent",
-      "comments": [
-        {
-          "id": "m2316",
-          "content": "План следующего среза (ревью block efd1095e): mealCompositionModel.ts 60% и tripStagingLocal.ts 75% ниже per-file 80%, components 93.2% < baseline 95.8% (следствие расширения coverage.include на 13 файлов k1687). Решение: НЕ записывать allow-drop, а написать юнит-тесты на непокрытые ветки двух чистых модулей. Backend-гейт - после k2312.",
-          "source": "agent",
-          "createdAt": "2026-12-13T10:53:21.623Z"
-        },
-        {
-          "id": "m2364",
-          "content": "[agent] Ревью (lead, 54bfff33): фронт-гейт PASS — coverage-gate exit 0 (components 96 ≥ 95.8, pages 100), check:coverage-include exit 0, 34/34 теста. Backend-baseline остаётся за k2312; guard --strict красный только по общему долгу итераций (k2230).",
-          "source": "agent",
-          "createdAt": "2026-12-13T12:28:31.422Z"
-        }
-      ],
-      "images": [],
-      "completedAt": null
     },
     {
       "id": "k2169",
@@ -4209,9 +4163,76 @@
       "dueDate": null,
       "createdAt": "2026-12-13T15:32:25.344Z",
       "createdBy": "agent",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m2436",
+          "content": "Доказательство: коммит a0419073. scripts-сьют в main → 49 файлов / 474 теста / 0 падений; RED/GREEN по каждому из 5 пунктов в tasks/done/2026-12/flow-gaps-2.md (напр. board+guard 5 упало/52 → 57/57; flow 5/22 → 27/27). Ревью guard/board/flow - отдельным ревьюером.",
+          "source": "agent",
+          "createdAt": "2026-12-13T16:05:22.193Z"
+        }
+      ],
       "images": [],
       "completedAt": "2026-12-13T16:04:03.678Z"
+    },
+    {
+      "id": "k2438",
+      "columnId": "c1",
+      "title": "Backend coverage baseline: снять при следующей правке бэкенда",
+      "note": "Задача: tasks/backend-coverage-baseline.md\nКратко: остаток k2209. Полный mvn+jacoco дорогой; брать только когда бэкенд реально меняли, затем coverage-gate --update и включить backend в гейт.",
+      "label": "tech",
+      "priority": "low",
+      "dueDate": null,
+      "createdAt": "2026-12-13T16:22:33.078Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2209",
+      "columnId": "c4",
+      "title": "порог покрытия по модулям с baseline вместо нулевого требования",
+      "note": "Задача: tasks/quality-coverage-gate.md\nКратко: Покрытие считается по модулям (src/components, src/pages, backend service), порог фиксируется от текущего факта и запрещает падени",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T07:27:09.535Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2316",
+          "content": "План следующего среза (ревью block efd1095e): mealCompositionModel.ts 60% и tripStagingLocal.ts 75% ниже per-file 80%, components 93.2% < baseline 95.8% (следствие расширения coverage.include на 13 файлов k1687). Решение: НЕ записывать allow-drop, а написать юнит-тесты на непокрытые ветки двух чистых модулей. Backend-гейт - после k2312.",
+          "source": "agent",
+          "createdAt": "2026-12-13T10:53:21.623Z"
+        },
+        {
+          "id": "m2364",
+          "content": "[agent] Ревью (lead, 54bfff33): фронт-гейт PASS — coverage-gate exit 0 (components 96 ≥ 95.8, pages 100), check:coverage-include exit 0, 34/34 теста. Backend-baseline остаётся за k2312; guard --strict красный только по общему долгу итераций (k2230).",
+          "source": "agent",
+          "createdAt": "2026-12-13T12:28:31.422Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T16:22:33.756Z"
+    },
+    {
+      "id": "k2143",
+      "columnId": "c2",
+      "title": "правила качества по режимам среза: общий контракт + профильный слой в бриф и отчёт",
+      "note": "Задача: tasks/mode-rules.md\nКратко: короткие проверяемые правила для каждого режима (code=SOLID, tests=слоистые переиспользуемые, checks=честный отчёт), плюс строка «правила: N» в отчёте агента.",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T06:24:25.912Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2391",
+          "content": "[agent] Линт-бюджет (k2207) сейчас превышен: complexity 96 > бюджета 94. Файлы-кандидаты после среза k1687: src/components/productFormSave.ts:36 (31), src/components/ProductFormModal.tsx:113 (25). Бюджет можно только уменьшать, поэтому нужен либо рефакторинг этих функций, либо осознанный --update после снижения факта.",
+          "source": "agent",
+          "createdAt": "2026-12-13T13:40:05.237Z"
+        }
+      ],
+      "images": [],
+      "completedAt": null
     }
   ],
   "activities": [
@@ -22735,6 +22756,56 @@
       "to": "Done",
       "meta": {
         "title": "Флоу-гепы 2: ревизия доски, группировка guard, простой ревьюера, durable flow, дедлайны гипотез"
+      }
+    },
+    {
+      "id": "e2437",
+      "ts": "2026-12-13T16:05:22.193Z",
+      "cardId": "k2429",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Флоу-гепы 2: ревизия доски, группировка guard, простой ревьюера, durable flow, дедлайны гипотез"
+      }
+    },
+    {
+      "id": "e2439",
+      "ts": "2026-12-13T16:22:33.078Z",
+      "cardId": "k2438",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Backend coverage baseline: снять при следующей правке бэкенда",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "low",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2440",
+      "ts": "2026-12-13T16:22:33.756Z",
+      "cardId": "k2209",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Review",
+      "to": "Done",
+      "meta": {
+        "title": "порог покрытия по модулям с baseline вместо нулевого требования"
+      }
+    },
+    {
+      "id": "e2441",
+      "ts": "2026-12-13T16:25:52.274Z",
+      "cardId": "k2143",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "правила качества по режимам среза: общий контракт + профильный слой в бриф и отчёт"
       }
     }
   ],

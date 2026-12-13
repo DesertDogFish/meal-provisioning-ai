@@ -58,23 +58,38 @@ export const MODE_PRESETS = {
 
 export const DEFAULT_MODE = 'code';
 
+const isMode = (m) => Object.prototype.hasOwnProperty.call(BRIEF_MODES, m);
+
+/** --mode в порядке аргумента: пресеты раскрыты на месте, дубли ещё не убраны. */
+function expandModes(value) {
+  const raw = String(value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const tokens = raw.length ? raw : [DEFAULT_MODE];
+  return tokens.flatMap((token) => (Object.prototype.hasOwnProperty.call(MODE_PRESETS, token) ? MODE_PRESETS[token] : [token]));
+}
+
+/**
+ * Разбор --mode БЕЗ подстановки дефолта: неизвестный токен остаётся в unknown.
+ * Нужен слою правил (scripts/lib/slice-rules.mjs): неизвестному режиму профильных
+ * правил не достаётся - только общий контракт.
+ */
+export function parseModeTokens(value) {
+  const sequence = expandModes(value);
+  return {
+    modes: [...new Set(sequence.filter(isMode))],
+    unknown: sequence.filter((m) => !isMode(m)),
+  };
+}
+
 /**
  * Список режимов из --mode: пресеты раскрываются, порядок сохраняется, дубли убираются.
  * Неизвестный токен НЕ теряется молча: он попадает в unknown и считается как code.
  */
 export function parseModes(value) {
-  const raw = String(value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  const tokens = raw.length ? raw : [DEFAULT_MODE];
-  const modes = [];
-  const unknown = [];
-  for (const token of tokens) {
-    const list = Object.prototype.hasOwnProperty.call(MODE_PRESETS, token) ? MODE_PRESETS[token] : [token];
-    for (const m of list) {
-      if (Object.prototype.hasOwnProperty.call(BRIEF_MODES, m)) modes.push(m);
-      else { unknown.push(m); modes.push(DEFAULT_MODE); }
-    }
-  }
-  return { modes: [...new Set(modes)], unknown };
+  const sequence = expandModes(value);
+  return {
+    modes: [...new Set(sequence.map((m) => (isMode(m) ? m : DEFAULT_MODE)))],
+    unknown: sequence.filter((m) => !isMode(m)),
+  };
 }
 
 /** Блок режимов: каждый режим строкой, порядок - как в --mode (пресет раскрыт на месте). */
