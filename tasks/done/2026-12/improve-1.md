@@ -1,6 +1,7 @@
 # Задача: iteration-close --auto-scan: дифф и числа из git по карточке
 
-Status: IN_PROGRESS
+Status: DONE
+Closed: 2026-12-13
 Created: 2026-12-13
 Closed:
 Источник: владелец 13.12.2026 (пункт 1 из списка улучшений процесса).
