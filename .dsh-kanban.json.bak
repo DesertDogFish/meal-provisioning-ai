@@ -3466,19 +3466,6 @@
       "completedAt": "2026-12-13T07:38:48.226Z"
     },
     {
-      "id": "k2220",
-      "columnId": "c1",
-      "title": "пробы для 9 экранов без review-покрытия + анонимный контекст в гейте (Вход)",
-      "note": "Задача: tasks/probes-remaining-screens.md\nКратко: ① Меню, ② Состав, Походы, Блюда, Продукты, Ещё, Настройки, Синхронизация, Вход - маркерный аудит был, review-проб нет; Вход красный по 6 ролям.",
-      "priority": "medium",
-      "dueDate": null,
-      "createdAt": "2026-12-13T07:33:41.632Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2207",
       "columnId": "c4",
       "title": "линт-гейт с бюджетами качества: any, длина файла, сложность, console, TODO",
@@ -4431,20 +4418,6 @@
       "completedAt": "2026-12-13T18:34:48.082Z"
     },
     {
-      "id": "k2503",
-      "columnId": "c1",
-      "title": "Оценки: C-сложность и минуты в карточке/дашборде + калибровка (0/18 попаданий в ±30%)",
-      "note": "Задача: tasks/estimate-calibration.md\nКратко: ревью оценок - медиана ошибки 41 мин, 0/18 в ±30%, завышаю в 3.5-7 раз. Показывать оценку и факт в карточке/дашборде, калибровать коэффициенты по фактам (C2 2.3 · C3 4.4 · C4 4.6 · C5 5.7).",
-      "label": "tech",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T18:46:27.226Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2498",
       "columnId": "c4",
       "title": "Запретить --no-hypothesis без прямого разрешения владельца (и вопроса ему)",
@@ -4487,14 +4460,14 @@
       "completedAt": "2026-12-13T18:59:50.585Z"
     },
     {
-      "id": "k2501",
-      "columnId": "c2",
-      "title": "Метрики итерации собираются в полном объёме: обязательные поля + автосбор",
-      "note": "Задача: tasks/metrics-completeness.md\nКратко: сейчас в metrics-log только t-code, остальное «—». iteration-close должен требовать t-review, files, lines, rounds, gates, model, kind (или явную причину NA) и собирать их автоматически; дашборд объясняет «нет данных».",
-      "label": "tech",
+      "id": "k2515",
+      "columnId": "c1",
+      "title": "Формы дня похода: «Добавить блюдо», «Добавить продукт», «Добавленные позиции» — довести до прода (веб + мобильный)",
+      "note": "Задача: tasks/trip-day-forms.md\nКратко: кнопки дня «Добавить блюдо» и «Добавить продукт» открывают недоделанные модалки — список блюд наезжает на блок «В какой приём» (16 px), половины прод-полей нет. Довести до прода, веб + мобильный, стили раздельно.\n\nЧто не так (замерено):\n- `#ov-meal`: `.picklist` накрывает «В какой приём» на 16 px (нет `min-height:0` у тела flex-колонки);\n- нет «только избранное», «показать ещё», типа приёма по времени суток;\n- `#ov-prod`: нет категории, избранного, создания продукта из текста, заметки;\n- `#ov-manual`: строки только на чтение — нет удаления (`DELETE /manual-items/{id}`);\n- мобильные формы в `trip2.html` отличаются от веб-аналога.\n\nПрод-контракты: `POST /trips/{t}/days/{dayId}/meals {mealType, recipeId}`; `POST /trips/{t}/manual-items {dayId|null, ingredientId, amount, note?}`; `GET/DELETE /trips/{t}/manual-items`; офлайн-ветки `createLocalManualItem` / `deleteLocalManualItem`.\n\nВ задаче: разбор полей каждой из трёх модалок, карта переходов, ловушки (flex-сжатие списка, растягивание кнопок подвала, `kit.css` 440, dayId=null, офлайн-дубли), разделение стилей `trip-day-forms-web.css` / `-mobile.css` со скоупами и проверкой грепом, приёмка с паритетом.",
+      "label": "mock-port",
       "priority": "high",
       "dueDate": null,
-      "createdAt": "2026-12-13T18:43:55.343Z",
+      "createdAt": "2026-12-13T19:17:03.106Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -4502,13 +4475,68 @@
     },
     {
       "id": "k2459",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "Разбор: бэкенд-корни - кэш MANUAL после apply и exact-name при разборе веса",
       "note": "Задача: tasks/resolution-backend-roots.md\nКратко: остатки k2447 на бэкенде: apply пишет MANUAL, а run читает только RECIPE_TEXT (после reload снова AUTO_LINKED); парсер выдёргивает вес из имени, когда продукт с таким именем уже есть.",
       "label": "bug",
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-13T16:57:55.435Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2518",
+          "content": "Доказательство: коммит 143d909c. Мой прогон в worktree: RecipeResolutionIntegrationTest + ResolutionController* + Ingredient* → 61 тест / 0 падений / BUILD SUCCESS; RES-09 (TASTE legacy) зелёный. RED был: A expected RESOLVED was AUTO_LINKED, B expected null was «г».",
+          "source": "agent",
+          "createdAt": "2026-12-13T19:32:02.256Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T19:31:14.783Z"
+    },
+    {
+      "id": "k2501",
+      "columnId": "c4",
+      "title": "Метрики итерации собираются в полном объёме: обязательные поля + автосбор",
+      "note": "Задача: tasks/metrics-completeness.md\nКратко: сейчас в metrics-log только t-code, остальное «—». iteration-close должен требовать t-review, files, lines, rounds, gates, model, kind (или явную причину NA) и собирать их автоматически; дашборд объясняет «нет данных».",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T18:43:55.343Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2521",
+          "content": "Доказательство: коммит c0e5e0f4. Мой прогон в worktree: iteration-close + dashboard-sections → 84/84 passed. Полный scripts-сьют кодера: 59 файлов / 592 passed + 2 skipped. Stage-записи coder-21 (study 8 · implement 13 · tests 7 · report 2) перенесены в основной журнал.",
+          "source": "agent",
+          "createdAt": "2026-12-13T19:36:08.621Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T19:35:54.226Z"
+    },
+    {
+      "id": "k2503",
+      "columnId": "c2",
+      "title": "Оценки: C-сложность и минуты в карточке/дашборде + калибровка (0/18 попаданий в ±30%)",
+      "note": "Задача: tasks/estimate-calibration.md\nКратко: ревью оценок - медиана ошибки 41 мин, 0/18 в ±30%, завышаю в 3.5-7 раз. Показывать оценку и факт в карточке/дашборде, калибровать коэффициенты по фактам (C2 2.3 · C3 4.4 · C4 4.6 · C5 5.7).",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T18:46:27.226Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2220",
+      "columnId": "c2",
+      "title": "пробы для 9 экранов без review-покрытия + анонимный контекст в гейте (Вход)",
+      "note": "Задача: tasks/probes-remaining-screens.md\nКратко: ① Меню, ② Состав, Походы, Блюда, Продукты, Ещё, Настройки, Синхронизация, Вход - маркерный аудит был, review-проб нет; Вход красный по 6 ролям.",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T07:33:41.632Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -23670,7 +23698,93 @@
       "meta": {
         "title": "Разбор: бэкенд-корни - кэш MANUAL после apply и exact-name при разборе веса"
       }
+    },
+    {
+      "id": "e2516",
+      "ts": "2026-12-13T19:17:03.106Z",
+      "cardId": "k2515",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Формы дня похода: «Добавить блюдо», «Добавить продукт», «Добавленные позиции» — довести до прода (веб + мобильный)",
+        "column": "Todo",
+        "label": "mock-port",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2517",
+      "ts": "2026-12-13T19:31:14.783Z",
+      "cardId": "k2459",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Разбор: бэкенд-корни - кэш MANUAL после apply и exact-name при разборе веса"
+      }
+    },
+    {
+      "id": "e2519",
+      "ts": "2026-12-13T19:32:02.256Z",
+      "cardId": "k2459",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Разбор: бэкенд-корни - кэш MANUAL после apply и exact-name при разборе веса"
+      }
+    },
+    {
+      "id": "e2520",
+      "ts": "2026-12-13T19:35:54.226Z",
+      "cardId": "k2501",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Метрики итерации собираются в полном объёме: обязательные поля + автосбор"
+      }
+    },
+    {
+      "id": "e2522",
+      "ts": "2026-12-13T19:36:08.621Z",
+      "cardId": "k2501",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Метрики итерации собираются в полном объёме: обязательные поля + автосбор"
+      }
+    },
+    {
+      "id": "e2523",
+      "ts": "2026-12-13T19:40:13.610Z",
+      "cardId": "k2503",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Оценки: C-сложность и минуты в карточке/дашборде + калибровка (0/18 попаданий в ±30%)"
+      }
+    },
+    {
+      "id": "e2524",
+      "ts": "2026-12-13T19:40:15.789Z",
+      "cardId": "k2220",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "пробы для 9 экранов без review-покрытия + анонимный контекст в гейте (Вход)"
+      }
     }
   ],
-  "revision": 1
+  "revision": 3
 }

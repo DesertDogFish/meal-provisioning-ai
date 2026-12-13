@@ -12,7 +12,7 @@ import { execSync } from 'node:child_process';
 
 import {
   boardData, dashboardLegend, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
-  sectionHypotheses, sectionImprovement, sectionFeedback, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
+  sectionHypotheses, sectionImprovement, sectionEstimateCalibration, sectionFeedback, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
   sectionTails,
 } from './lib/dashboard-sections.mjs';
 
@@ -37,6 +37,8 @@ const inject = read('scripts/inject-template.md');
 const feedback = read('tasks/agent-feedback.md');
 const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, {}));
 const retroLines = read('tasks/retro-log.md').split(/\r?\n/).filter((l) => l.trim());
+// k2503: сырые замеры нужны для сверки оценки с фактом - в metrics-log этих полей нет.
+const rawRecords = read('tasks/metrics-raw.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, null)).filter(Boolean);
 
 const columns = new Map((board.columns ?? []).map((c) => [c.id, c.title]));
 const cards = boardData(board).cards.map((c) => ({ ...c, columnTitle: columns.get(c.columnId) ?? c.columnId }));
@@ -77,6 +79,7 @@ const out = renderDashboard({
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
     sectionTails({ guardText, guardError, flakeSum, notRun: ['parity', 'bundle', 'e2e'] }),
     sectionFeedback(feedback, metrics),
+    sectionEstimateCalibration(rawRecords, { window: 20 }),
   ],
 });
 

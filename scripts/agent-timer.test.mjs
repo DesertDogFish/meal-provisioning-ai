@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,5 +40,67 @@ describe('agent-timer: branch/worktree ревьюемого (k2089)', () => {
     makeProject();
     run(['start', '--card', 'k1', '--agent', 'coder-1']);
     expect(records()[0]).toMatchObject({ branch: '', worktree: '' });
+  });
+});
+
+describe('agent-timer: калибровка оценок по факту (k2503)', () => {
+  const seed = (records) => {
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), records.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  };
+  const HISTORY = [
+    { kind: 'finish', card: 'k1', agent: 'a1', complexity: 4, estimate_min: 90, total_min: 18 },
+    { kind: 'finish', card: 'k2', agent: 'a1', complexity: 4, estimate_min: 90, total_min: 20 },
+  ];
+
+  it('estimate без --min считает минуты из калибровки и печатает строку для note карточки', () => {
+    makeProject();
+    seed(HISTORY);
+    const out = run(['estimate', '--agent', 'coder-1', '--complexity', '4']);
+    expect(out).toContain('из факта: C4 × 4.8 мин/ед = 19 мин');
+    expect(out).toContain('в note карточки: Оценка: C4 · 19 мин');
+    expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ min: 19, complexity: 4 });
+  });
+
+  it('estimate с ручной оценкой показывает расхождение с калибровкой', () => {
+    makeProject();
+    seed(HISTORY);
+    const out = run(['estimate', '--agent', 'coder-1', '--complexity', '4', '--min', '90']);
+    expect(out).toContain('калибровка: C4 × 4.8 = 19 мин');
+    expect(out).toContain('ручная оценка выше на 71 мин');
+    expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ min: 90, complexity: 4 });
+  });
+
+  it('estimate без истории и без --min - ошибка, а не константа 3.7', () => {
+    makeProject();
+    const res = spawnSync('node', ['scripts/agent-timer.mjs', 'estimate', '--agent', 'coder-1', '--complexity', '4'], { cwd: dir, encoding: 'utf8' });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('нет истории для C4');
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'))).toBe(false);
+  });
+
+  it('report: по каждой итерации ошибка в минутах и %, калибровка коэффициентов', () => {
+    makeProject();
+    seed(HISTORY);
+    const out = run(['report', '--last', '20']);
+    expect(out).toContain('оценка: n=2');
+    expect(out).toContain('медиана |ошибки|');
+    expect(out).toContain('в пределах ±30% 0/2 (0%)');
+    expect(out).toContain('карточка   C   оценка');
+    expect(out).toContain('k1');
+    expect(out).toContain('-72');
+    expect(out).toContain('-80%');
+    expect(out).toContain('калибровка (окно 2 замеров');
+    expect(out).toContain('C4: 4.8 мин/ед · n=2');
+    expect(out).toContain('константа 3.7 не используется');
+  });
+
+  it('finish пишет error_pct и within30, start хранит сложность', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20', '--complexity', '3']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const [start, finish] = records();
+    expect(start).toMatchObject({ complexity: 3, estimate_min: 20 });
+    expect(finish).toMatchObject({ estimate_min: 20, complexity: 3, within30: false });
+    expect(typeof finish.error_pct).toBe('number');
   });
 });

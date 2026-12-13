@@ -32,6 +32,7 @@ const RAW = path.join(process.cwd(), 'tasks', 'metrics-raw.jsonl');
 const STAGES = ['bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other'];
 
 import { DEFAULT_IDLE_MIN, idleSince, pausedMinutes } from './lib/timer-idle.mjs';
+import { calibrateCoefficients, estimateMinutes, estimateStats, formatCardEstimate } from './lib/estimate-calibration.mjs';
 
 const args = process.argv.slice(2);
 const cmd = args[0];
@@ -96,6 +97,8 @@ if (cmd === 'start') {
     agent: get('agent') || '', model: get('model') || '', brief: brief || '',
     brief_lines: briefLines, brief_bytes: briefBytes,
     estimate_min: Number(get('estimate') || 0) || null,
+    // k2503: сложность - вторая ось оценки; без неё коэффициент «минут на единицу» не калибруется.
+    complexity: Number(get('complexity') || 0) || null,
     note: get('note') || '',
     // k2089: ревьюер фиксирует, ЧТО ревьюил: ветку и worktree ревьюемого.
     branch: get('branch') || '',
@@ -152,14 +155,31 @@ if (cmd === 'start') {
     if (est.lowData.length) console.log(`  мало данных (<3): ${est.lowData.join(', ')}`);
     process.exit(0);
   }
-  const min = Number(get('min') || 0);
+  // k2503: минуты можно не придумывать - при накопленных замерах они считаются из
+  // калибровки по сложности (медиана факта на единицу), а не из константы.
+  const complexity = Number(get('complexity') || 0) || null;
+  const explicitMin = Number(get('min') || 0) || null;
+  const calibration = calibrateCoefficients(readAll());
+  const calibrated = complexity ? estimateMinutes(complexity, calibration) : null;
+  const min = explicitMin ?? calibrated;
   if (!min) {
-    console.error('нужно --min <минуты>');
+    console.error(complexity
+      ? `нет истории для C${complexity}: калибровать не из чего. Укажи --min <минуты>`
+      : 'нужно --min <минуты> (или --complexity 1-5 при накопленных замерах)');
     process.exit(2);
   }
-  const complexity = Number(get('complexity') || 0) || null;
   append({ kind: 'estimate', ts: now().toISOString(), agent: get('agent') || '', min, complexity, note: get('note') || '' });
   console.log(`оценка ${min} мин (сложность ${complexity ?? '~'}) для ${get('agent') || 'агента'}`);
+  const level = complexity ? calibration.levels[complexity] : null;
+  if (level?.coefficient != null) {
+    if (explicitMin && calibrated !== null) {
+      const diff = Math.round((explicitMin - calibrated) * 10) / 10;
+      console.log(`  калибровка: C${complexity} × ${level.coefficient} = ${calibrated} мин (n=${level.n}, ${level.source}); ручная оценка ${diff === 0 ? 'совпала' : (diff > 0 ? 'выше' : 'ниже') + ' на ' + Math.abs(diff) + ' мин'}`);
+    } else {
+      console.log(`  из факта: C${complexity} × ${level.coefficient} мин/ед = ${calibrated} мин (n=${level.n}, ${level.source}, окно ${calibration.window})`);
+    }
+  }
+  if (complexity) console.log('  в note карточки: ' + formatCardEstimate(complexity, min));
 } else if (cmd === 'heartbeat') {
   const hbAgent = get('agent');
   if (!hbAgent) {
@@ -205,6 +225,9 @@ if (cmd === 'start') {
     estimate_min: estimate,
     complexity,
     delta_min: estimate === null ? null : Math.round((rawTotal - pausedMin - estimate) * 10) / 10,
+    // k2503: ошибка в процентах и попадание в ±30% - это читают report и дашборд.
+    error_pct: estimate === null ? null : Math.round((((rawTotal - pausedMin) - estimate) / estimate) * 1000) / 10,
+    within30: estimate === null ? null : Math.abs((rawTotal - pausedMin) - estimate) <= estimate * 0.3,
     outcome: get('outcome') || '',
   };
   append(rec);
@@ -266,15 +289,27 @@ if (cmd === 'start') {
   if (withEst.length) {
     const deltas = withEst.map((r) => Math.abs(r.total_min - r.estimate_min));
     const within = withEst.filter((r) => Math.abs(r.total_min - r.estimate_min) <= r.estimate_min * 0.3).length;
-    console.log(`\nоценка: n=${withEst.length} · медиана |ошибки| ${med(deltas)} мин · в пределах ±30% ${within}/${withEst.length}`);
-  }
-  const withComplexity = shown.filter((r) => typeof r.complexity === 'number' && typeof r.total_min === 'number');
-  if (withComplexity.length) {
-    console.log('\nсложность (факт на единицу):');
-    for (const level of [...new Set(withComplexity.map((r) => r.complexity))].sort((a, b) => a - b)) {
-      const list = withComplexity.filter((r) => r.complexity === level);
-      console.log(`  C${level}: n=${list.length} · медиана ${med(list.map((r) => r.total_min))} мин · коэффициент ${med(list.map((r) => Math.round((r.total_min / r.complexity) * 10) / 10))} мин/ед`);
+    console.log(`\nоценка: n=${withEst.length} · медиана |ошибки| ${med(deltas)} мин · в пределах ±30% ${within}/${withEst.length} (${Math.round((within / withEst.length) * 100)}%)`);
+    // k2503: по каждой итерации - не только агрегат: видно, ГДЕ именно промах.
+    console.log('  карточка   C   оценка   факт   ошибка       %');
+    for (const r of withEst) {
+      const err = Math.round((r.total_min - r.estimate_min) * 10) / 10;
+      const pct = Math.round((err / r.estimate_min) * 100);
+      const mark = Math.abs(err) <= r.estimate_min * 0.3 ? ' ✓' : '';
+      const sign = (n) => (n > 0 ? '+' : '') + n;
+      console.log(`  ${String(r.card).padEnd(9)} ${(typeof r.complexity === 'number' ? 'C' + r.complexity : ' ~').padEnd(3)} ${String(r.estimate_min).padStart(7)} ${String(r.total_min).padStart(6)} ${sign(err).padStart(7)} ${sign(pct).padStart(6)}%${mark}`);
     }
+  }
+  // k2503: коэффициенты из факта, а не константа 3.7: медиана фактических минут на единицу C.
+  const calibration = calibrateCoefficients(all, { window: Number(get('last') || 20) });
+  if (calibration.n) {
+    console.log(`\nкалибровка (окно ${calibration.window} замеров, коэффициент = медиана факта / C):`);
+    for (const level of [1, 2, 3, 4, 5]) {
+      const l = calibration.levels[level];
+      const source = l.source === 'факт C' + level ? '' : ` (${l.source})`;
+      console.log(`  C${level}: ${l.coefficient ?? 'нет данных'} мин/ед · n=${l.n}${source}`);
+    }
+    console.log('  оценка = C × коэффициент; константа 3.7 не используется');
   }
 } else if (cmd === 'diagnose') {
   // Почему замер «висит»: guard видит факт (>15 мин без движения), а решение принимает оркестратор.

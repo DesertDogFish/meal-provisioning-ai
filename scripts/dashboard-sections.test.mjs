@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest';
 import {
   DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, contentHash, dashboardLegend, dashboardProblems,
   displayValue, flakesOf, localDate, medianOf, metricLine, moscowNow, notePart, numOf, parseMetricsRows,
-  parseRetroIterations, readScale, renderDashboard, sectionAcceptance, sectionBoard, sectionHypotheses,
-  sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
+  parseRetroIterations, readScale, renderDashboard, sectionAcceptance, sectionBoard, sectionEstimateCalibration,
+  sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
   trendOf,
 } from './lib/dashboard-sections.mjs';
+import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 
 const RETRO = [
   '# Ретро-журнал',
@@ -219,9 +220,34 @@ describe('dashboard-sections: секции', () => {
     expect(md).toContain('- **приоритет открытых: high 1 · medium 0 · low 1 · без приоритета 0**');
     expect(md).toContain('| In Progress | 1 | в работе; норма ≤ 1 |');
     expect(md).toContain('| Done (готово) | 1 |');
-    expect(md).toContain('| k2 · сейчас | In Progress | high | 2026-12-13 | 0 дн. |');
-    expect(md).toContain('| k1 · старая | Todo | low | 2026-12-01 | 12 дн. |');
+    expect(md).toContain('| k2 · сейчас | In Progress | high | 2026-12-13 | 0 дн. | нет оценки |');
+    expect(md).toContain('| k1 · старая | Todo | low | 2026-12-01 | 12 дн. | нет оценки |');
     expect(md).toContain('ждёт 12 дн.');
+    expect(md).toContain('- **оценка открытых: 0 из 2 карточек**');
+  });
+
+  // k2503: оценка живёт в note карточки - доска её не знает, дашборд читает и показывает.
+  it('доска: оценка из note «Оценка: C4 · 20 мин» видна у открытой карточки', () => {
+    const board = {
+      columns: [{ id: 'c1', title: 'Todo' }, { id: 'c4', title: 'Done' }],
+      completedColumnId: 'c4',
+      cards: [
+        { id: 'k1', columnId: 'c1', title: 'с оценкой', priority: 'high', createdAt: '2026-12-13T00:00:00.000Z', note: 'Задача: tasks/x.md\nОценка: C4 · 20 мин' },
+        { id: 'k2', columnId: 'c1', title: 'без', priority: 'low', createdAt: '2026-12-13T00:00:00.000Z', note: 'Задача: tasks/y.md' },
+      ],
+    };
+    const md = sectionBoard(board, { today: '2026-12-13' });
+    expect(md).toContain('| k1 · с оценкой | Todo | high | 2026-12-13 | 0 дн. | C4 · 20 мин |');
+    expect(md).toContain('| k2 · без | Todo | low | 2026-12-13 | 0 дн. | нет оценки |');
+    expect(md).toContain('- **оценка открытых: 1 из 2 карточек**');
+  });
+
+  it('note-конвенция: разбор строки оценки и мусора', () => {
+    expect(parseCardEstimate('Оценка: C4 · 20 мин')).toEqual({ complexity: 4, min: 20 });
+    expect(parseCardEstimate('текст\nОценка: C2 · 7.5 мин\nещё')).toEqual({ complexity: 2, min: 7.5 });
+    expect(parseCardEstimate('Оценка: C9 · 20 мин')).toBeNull();
+    expect(parseCardEstimate('нет строки')).toBeNull();
+    expect(parseCardEstimate('')).toBeNull();
   });
 
   it('файл: маркер первой строкой и обе секции', () => {
@@ -413,6 +439,56 @@ describe('dashboard-sections: остальные секции', () => {
   });
 });
 
+describe('dashboard-sections: оценка vs факт и калибровка (k2503)', () => {
+  const RECORDS = [
+    { kind: 'finish', card: 'k1', agent: 'c1', complexity: 3, estimate_min: 30, total_min: 12 },
+    { kind: 'finish', card: 'k2', agent: 'c1', complexity: 3, estimate_min: 45, total_min: 15 },
+    { kind: 'finish', card: 'k3', agent: 'c1', complexity: 4, estimate_min: 90, total_min: 18 },
+    { kind: 'finish', card: 'k4', agent: 'c1', complexity: 2, estimate_min: 20, total_min: 4.5 },
+    { kind: 'finish', card: 'k5', agent: 'c1', estimate_min: 60, total_min: 60 },
+    { kind: 'start', card: 'k6', agent: 'c2', estimate_min: 10 },
+  ];
+
+  it('сводка: медиана |ошибки|, ±30% и знак систематического промаха', () => {
+    const md = sectionEstimateCalibration(RECORDS);
+    expect(md).toContain('## 11. Оценки: обещание vs факт');
+    expect(md).toContain('- **медиана |ошибки|: 18 мин**');
+    expect(md).toContain('- **в пределах ±30%: 1 из 5 замеров**');
+    expect(md).toContain('20% попаданий');
+    expect(md).toContain('- **медиана ошибки со знаком: -66.7 %**');
+    expect(md).toContain('систематически завышаю');
+  });
+
+  it('таблица: по каждой итерации оценка, факт, ошибка в минутах и %', () => {
+    const md = sectionEstimateCalibration(RECORDS);
+    expect(md).toContain('| k1 | C3 | 30 | 12 | -18 | -60% | нет |');
+    expect(md).toContain('| k4 | C2 | 20 | 4.5 | -15.5 | -77.5% | нет |');
+    expect(md).toContain('| k5 | ~ | 60 | 60 | 0 | 0% | да |');
+    expect(md).not.toContain('| k6 |'); // start - не замер с фактом
+  });
+
+  it('калибровка: коэффициент из факта, уровень без истории помечен, 3.7 не маскируется', () => {
+    const md = sectionEstimateCalibration(RECORDS);
+    expect(md).toContain('| C2 | 1 | 4.5 | 2.3 | факт C2 |');
+    expect(md).toContain('| C3 | 2 | 13.5 | 4.5 | факт C3 |');
+    expect(md).toContain('| C4 | 1 | 18 | 4.5 | факт C4 |');
+    expect(md).toContain('| C1 | 1 | 4.5 | 2.3 | ближайший C2 |');
+    expect(md).toContain('| C5 | 1 | 18 | 4.5 | ближайший C4 |');
+    expect(md).toContain('константа 3.7 не используется');
+  });
+
+  it('пусто - честное «нет данных», а не нули', () => {
+    expect(sectionEstimateCalibration([])).toContain('нет данных: ни одного замера с оценкой и фактом');
+    expect(sectionEstimateCalibration([{ kind: 'finish', card: 'k1', total_min: 5 }])).toContain('нет данных');
+  });
+
+  it('окно: старые замеры не тянут медиану, если окно маленькое', () => {
+    const md = sectionEstimateCalibration(RECORDS, { window: 2 });
+    expect(md).toContain('- **в пределах ±30%: 1 из 2 замеров**');
+    expect(md).not.toContain('| k1 | C3 |');
+  });
+});
+
 describe('dashboard-sections: весь срез читается', () => {
   const full = () => renderDashboard({
     date: '2026-12-13',
@@ -427,12 +503,16 @@ describe('dashboard-sections: весь срез читается', () => {
       sectionAcceptance({ reviews: REVIEWS, cards: CARDS }),
       sectionImprovement({ cards: CARDS, lastRetro: 'итерация 199 закрыта' }),
       sectionTails({ guardText: 'Проблемы: 1 штука [гипотезы 1].\nПроверок пройдено: 22.\n  • Done без итерации (новые): k1\n', flakeSum: 0, notRun: ['parity', 'bundle', 'e2e'] }),
+      sectionEstimateCalibration([
+        { kind: 'finish', card: 'k1', agent: 'c1', complexity: 3, estimate_min: 30, total_min: 12 },
+        { kind: 'finish', card: 'k2', agent: 'c1', complexity: 4, estimate_min: 90, total_min: 18 },
+      ]),
     ],
   });
 
-  it('девять секций и легенда на месте', () => {
+  it('десять секций и легенда на месте', () => {
     const md = full();
-    expect(md.match(/## \d\. /g)).toHaveLength(9);
+    expect(md.match(/## \d+\. /g)).toHaveLength(10);
     expect(md).toContain('# Дашборд среза разработки');
   });
 

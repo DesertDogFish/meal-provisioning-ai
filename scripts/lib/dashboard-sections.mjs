@@ -9,6 +9,8 @@
 /** Маркер первой строки: файл только генерируется, ручные правки запрещены. */
 import { createHash } from 'node:crypto';
 
+import { calibrateCoefficients, estimateStats, parseCardEstimate } from './estimate-calibration.mjs';
+
 export const DASHBOARD_MARKER = '<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править';
 
 /** Маркер с sha256 содержимого: ручная правка ломает хэш, дрейф доски - нет. */
@@ -16,7 +18,7 @@ export const markerWithHash = (hash) => DASHBOARD_MARKER + ' · sha256:' + hash 
 
 /** Секции, которые меняются от данных стенда: в хэш не входят (доска/метрики/guard). */
 export const VOLATILE_SECTIONS = [
-  '## 1. Срез:', '## 2. Доска:', '## 6. Метрики:', '## 7. Приёмка:', '## 8. Улучшение:', '## 9. Честные хвосты:',
+  '## 1. Срез:', '## 2. Доска:', '## 6. Метрики:', '## 7. Приёмка:', '## 8. Улучшение:', '## 9. Честные хвосты:', '## 11. Оценки:',
 ];
 
 /**
@@ -239,6 +241,10 @@ export function sectionBoard(board, { today = null } = {}) {
   const recent = [...cards].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 5);
   const priorityLine = ['high', 'medium', 'low'].map((p) => p + ' ' + open.filter((c) => c.priority === p).length).join(' · ')
     + ' · без приоритета ' + open.filter((c) => !c.priority).length;
+  // k2503: оценка живёт в note карточки строкой «Оценка: C4 · 20 мин» - доска не обязана
+  // знать про таймер, а дашборд читает конвенцию и показывает её рядом с карточкой.
+  const estimateOf = (c) => parseCardEstimate(c.note);
+  const estimated = open.filter((c) => estimateOf(c)).length;
   const columnMeaning = {
     Todo: 'очередь: нарезано, не взято',
     'In Progress': 'в работе; норма ≤ 1',
@@ -255,6 +261,7 @@ export function sectionBoard(board, { today = null } = {}) {
     metricLine({ label: 'на ревью', value: review.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'ревью-долг: high без ревью ' + highReview.length + (highReview.length ? ' - не сдавать дальше' : ' - норма') }),
     metricLine({ label: 'закрыто', value: done.length, unit: 'карточек', period: 'вся история доски', source: '.dsh-kanban.json', reading: 'Done - история среза, а не очередь' }),
     metricLine({ label: 'приоритет открытых', value: priorityLine, period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'high - риск: деньги, данные, блокеры; low - косметика' }),
+    metricLine({ label: 'оценка открытых', value: estimated + ' из ' + open.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json · note «Оценка: C4 · 20 мин»', reading: estimated < open.length ? 'у ' + (open.length - estimated) + ' открытых нет оценки - нечего сверять с фактом' : 'у каждой открытой карточки есть оценка' }),
   ];
   if (oldest) {
     const age = ageDays(oldest);
@@ -264,12 +271,13 @@ export function sectionBoard(board, { today = null } = {}) {
   for (const c of columns) {
     lines.push('| ' + c.title + (c.id === completedColumnId ? ' (готово)' : '') + ' | ' + counts[c.title] + ' | ' + (columnMeaning[c.title] ?? '—') + ' |');
   }
-  lines.push('', '### Открытые карточки (' + open.length + ')', '', 'Период: снимок сейчас · источник: .dsh-kanban.json', '',
-    '| карточка | колонка | приоритет | создана | возраст |', '|---|---|---|---|---|');
-  if (!openSorted.length) lines.push('| — | — | — | — | — |');
+  lines.push('', '### Открытые карточки (' + open.length + ')', '', 'Период: снимок сейчас · источник: .dsh-kanban.json · оценка - из note «Оценка: C4 · 20 мин»', '',
+    '| карточка | колонка | приоритет | создана | возраст | оценка |', '|---|---|---|---|---|---|');
+  if (!openSorted.length) lines.push('| — | — | — | — | — | — |');
   for (const c of openSorted) {
     const age = ageDays(c);
-    lines.push('| ' + c.id + ' · ' + c.title + ' | ' + columnTitle(c.columnId) + ' | ' + (c.priority ?? '—') + ' | ' + String(c.createdAt ?? '?').slice(0, 10) + ' | ' + (age == null ? '?' : age + ' дн.') + ' |');
+    const est = estimateOf(c);
+    lines.push('| ' + c.id + ' · ' + c.title + ' | ' + columnTitle(c.columnId) + ' | ' + (c.priority ?? '—') + ' | ' + String(c.createdAt ?? '?').slice(0, 10) + ' | ' + (age == null ? '?' : age + ' дн.') + ' | ' + (est ? 'C' + est.complexity + ' · ' + est.min + ' мин' : 'нет оценки') + ' |');
   }
   lines.push('', '### 5 самых свежих', '', 'Период: снимок сейчас · источник: .dsh-kanban.json', '', '| карточка | колонка | создана |', '|---|---|---|');
   for (const c of recent) lines.push('| ' + cardLine(c) + ' | ' + columnTitle(c.columnId) + ' | ' + String(c.createdAt ?? '').slice(0, 10) + ' |');
@@ -746,8 +754,9 @@ export function dashboardLegend() {
     '- «выборка n=5 из 196» - размер выборки и объём журнала. «нет данных: <причина>» значит «не замерено», а не ноль; «0» - это ноль.',
     '- «как читать» - вердикт по шкале: хорошо / норма / плохо; пороги указаны в скобках.',
     '- «тренд» - сравнение с прошлым срезом (для метрик - с предыдущими 5 итерациями); «нет данных для сравнения» - источник не хранит прошлый срез или в нём нет замеров.',
+    '- Оценка карточки пишется в её note строкой «Оценка: C4 · 20 мин» (C1-C5 - сложность, минуты - ожидаемое время): дашборд показывает её в таблице открытых карточек, а после закрытия сверяет с фактом.',
     '',
-    '**Содержание:** 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты.',
+    '**Содержание:** 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты · 10. Фидбек · 11. Оценки.',
   ].join('\n');
 }
 
@@ -805,5 +814,51 @@ export function sectionFeedback(feedbackText, metricsRows = []) {
     out.push('|---|---|---|');
     for (const r of hot) out.push(`| ${r.advice.slice(0, 90)} | ${r.hits} | ${r.sources.slice(0, 60)} |`);
   }
+  return out.join('\n');
+}
+
+
+/**
+ * Секция 11 (k2503): оценка vs факт - насколько обещание перед стартом совпало с реальностью.
+ * Источник - finish-записи tasks/metrics-raw.jsonl (estimate_min, total_min, complexity).
+ * Окно - последние N замеров: свежий факт важнее старого.
+ */
+export function sectionEstimateCalibration(records = [], { window: size = 20 } = {}) {
+  const stats = estimateStats(records, { window: size });
+  const calibration = calibrateCoefficients(records, { window: size });
+  const out = ['## 11. Оценки: обещание vs факт', ''];
+  out.push('**Смысл:** насколько оценка перед стартом совпала с фактическими минутами - по каждой итерации, с медианой ошибки и долей попаданий в ±30%.');
+  out.push('');
+  if (!stats.n) {
+    out.push('нет данных: ни одного замера с оценкой и фактом');
+    return out.join('\n');
+  }
+  const period = 'последние ' + stats.n + ' замеров с оценкой';
+  const source = 'tasks/metrics-raw.jsonl · finish: estimate_min, total_min, complexity';
+  out.push(metricLine({
+    label: 'медиана |ошибки|', value: stats.medianAbsError, unit: 'мин', period, source, n: stats.n,
+    reading: 'меньше - точнее; 0 значит «оценка = факт»',
+  }));
+  out.push(metricLine({
+    label: 'в пределах ±30%', value: stats.within30 + ' из ' + stats.n, unit: 'замеров', period, source, n: stats.n,
+    reading: stats.shareWithin30 + '% попаданий; базовая линия честная, цель - рост',
+  }));
+  out.push(metricLine({
+    label: 'медиана ошибки со знаком', value: stats.medianErrorPct, unit: '%', period, source, n: stats.n,
+    reading: stats.medianErrorPct < 0 ? 'отрицательная - систематически завышаю' : 'положительная - систематически занижаю',
+  }));
+  out.push('', '### Оценка vs факт', '', 'Период: ' + period + ' · источник: ' + source, '',
+    '| карточка | C | оценка, мин | факт, мин | ошибка, мин | ошибка, % | ±30% |', '|---|---|---|---|---|---|---|');
+  for (const p of stats.pairs) {
+    const sign = (n) => (n > 0 ? '+' : '') + n;
+    out.push('| ' + [p.card, p.complexity == null ? '~' : 'C' + p.complexity, p.estimate, p.fact, sign(p.errorMin), sign(p.errorPct) + '%', p.within30 ? 'да' : 'нет'].join(' | ') + ' |');
+  }
+  out.push('', '### Калибровка коэффициентов', '', 'Период: ' + period + ' · источник: ' + source + ' · коэффициент = медиана факта / C', '',
+    '| C | n | медиана факта, мин | коэффициент, мин/ед | откуда коэффициент |', '|---|---|---|---|---|');
+  for (const level of [1, 2, 3, 4, 5]) {
+    const l = calibration.levels[level];
+    out.push('| C' + level + ' | ' + l.n + ' | ' + (l.medianFact ?? 'нет данных') + ' | ' + (l.coefficient ?? 'нет данных') + ' | ' + l.source + ' |');
+  }
+  out.push('', 'Оценка = C × коэффициент; константа 3.7 не используется. Уровень без истории берёт ближайший C - это помечено в таблице, а не замаскировано.');
   return out.join('\n');
 }
