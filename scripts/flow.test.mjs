@@ -222,7 +222,7 @@ describe('k2147: review-шаг для high', () => {
     run(['plan', '--card', 'k13', '--file', goodPlan()]);
     run(['approve', '--card', 'k13']);
     run(['report', '--card', 'k13', '--file', goodReport()]);
-    return run(['tests', '--card', 'k13', '--file', goodTests()]);
+    return run(['tests', '--card', 'k13', '--file', goodTests(), '--commit', 'abc']);
   };
 
   it('high: после тестов фаза review, а не done', () => {
@@ -235,7 +235,7 @@ describe('k2147: review-шаг для high', () => {
   it('high: review без approve-записи запрещён', () => {
     makeProject({ cards: [CARD_HIGH] });
     toTests();
-    const r = run(['review', '--card', 'k13']);
+    const r = run(['review', '--card', 'k13', '--commit', 'abc']);
     expect(r.code).toBe(1);
     expect(state('k13').phase).toBe('review');
   });
@@ -244,8 +244,35 @@ describe('k2147: review-шаг для high', () => {
     makeProject({ cards: [CARD_HIGH] });
     toTests();
     fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), '{"card":"k13","reviewer":"r1","verdict":"approve","commit":"abc"}\n', 'utf8');
-    const r = run(['review', '--card', 'k13']);
+    const r = run(['review', '--card', 'k13', '--commit', 'abc']);
     expect(r.code).toBe(0);
     expect(state('k13').phase).toBe('done');
+  });
+});
+
+describe('k2187: щели гейта', () => {
+  it('старый approve с другим commit не засчитывается', () => {
+    makeProject({ cards: [CARD_HIGH] });
+    run(['start', '--card', 'k13', '--agent', 'a']);
+    run(['plan', '--card', 'k13', '--file', goodPlan()]);
+    run(['approve', '--card', 'k13']);
+    run(['report', '--card', 'k13', '--file', goodReport()]);
+    run(['tests', '--card', 'k13', '--file', goodTests(), '--commit', 'abc']);
+    fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), '{"card":"k13","reviewer":"r1","verdict":"approve","commit":"def"}\n', 'utf8');
+    const r = run(['review', '--card', 'k13', '--commit', 'abc']);
+    expect(r.code).toBe(1);
+    expect(state('k13').phase).toBe('review');
+  });
+
+  it('сбой доски → НЕЛЬЗЯ, а не «не high»', () => {
+    makeProject({ cards: [CARD_FEATURE] });
+    run(['start', '--card', 'k10', '--agent', 'a']);
+    run(['plan', '--card', 'k10', '--file', goodPlan()]);
+    run(['approve', '--card', 'k10']);
+    run(['report', '--card', 'k10', '--file', goodReport()]);
+    fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), '{ битая доска', 'utf8');
+    const r = run(['tests', '--card', 'k10', '--file', goodTests()]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/НЕЛЬЗЯ/);
   });
 });

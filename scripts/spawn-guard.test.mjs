@@ -240,3 +240,13 @@ describe('k2147: Review без approve', () => {
     expect(r.out).not.toMatch(/Review без approve/);
   });
 });
+
+describe('k2187: сбой доски - fail-closed', () => {
+  it('битая доска не даёт запустить кодера', () => {
+    makeProject();
+    fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), '{ битая доска', 'utf8');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/доска не читается/);
+  });
+});

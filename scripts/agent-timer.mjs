@@ -182,8 +182,10 @@ if (cmd === 'start') {
   const estimateRec = [...all].reverse().find((r) => r.kind === 'estimate' && r.agent === started.agent);
   const estimate = started.estimate_min ?? estimateRec?.min ?? null;
   const complexity = started.complexity ?? estimateRec?.complexity ?? null;
-  // k2151: разрыв больше порога - пауза, она не идёт в итоговые минуты.
-  const pausedMin = pausedMinutes([started.ts, ...stages.map((s) => s.ts), end.toISOString()]);
+  // k2151/k2187: разрыв больше порога - пауза, она не идёт в итоговые минуты. Тот же источник
+  // событий, что у diagnose: heartbeat продлевает замер и снимает паузу.
+  const beats = all.filter((r) => r.kind === 'heartbeat' && (!agent || r.agent === agent) && new Date(r.ts) >= new Date(started.ts));
+  const pausedMin = pausedMinutes([started.ts, ...stages.map((s) => s.ts), ...beats.map((b) => b.ts), end.toISOString()]);
   const rawTotal = minutes(new Date(started.ts), end);
   const rec = {
     kind: 'finish',

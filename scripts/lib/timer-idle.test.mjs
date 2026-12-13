@@ -33,3 +33,17 @@ test('idleSince: живой агент не в паузе', () => {
 test('idleSince: мёртвый агент в паузе', () => {
   assert.deepEqual(idleSince(t(0), t(120), 30), { idleMin: 120, paused: true });
 });
+
+test('heartbeat дробит разрыв на короткие куски - паузы нет', () => {
+  // старт 0 → heartbeat 15 → 30 → 45: ни один разрыв не больше порога
+  assert.equal(pausedMinutes([t(0), t(15), t(30), t(45)], 30), 0);
+});
+
+test('без heartbeat тот же интервал - пауза 15', () => {
+  assert.equal(pausedMinutes([t(0), t(45)], 30), 15);
+});
+
+test('редкий heartbeat уменьшает паузу, но не убирает', () => {
+  // 0 → 60 → 120: два разрыва по 60 при пороге 30 дают 2*30 = 60 (без heartbeat было бы 90)
+  assert.equal(pausedMinutes([t(0), t(60), t(120)], 30), 60);
+});

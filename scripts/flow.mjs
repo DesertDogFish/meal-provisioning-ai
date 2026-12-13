@@ -59,13 +59,16 @@ const cardType = (() => {
   }
 })();
 // k2147: high-карточке перед Done нужен независимый ревьюер.
+let boardError = '';
 const cardHigh = (() => {
   try {
     const b = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
     const c = b.cards.find((x) => x.id === card);
     return String(c?.priority || '').toLowerCase() === 'high';
-  } catch {
-    return false;
+  } catch (e) {
+    // k2187: ошибка доски - fail-closed: уровень неизвестен, значит считаем high.
+    boardError = e && e.message ? e.message : 'доска не читается';
+    return true;
   }
 })();
 const FILE = path.join(DIR, card + '.json');
@@ -198,6 +201,7 @@ if (cmd === 'start') {
   }
 } else if (cmd === 'tests') {
   if (cardType === 'bug') fail('у карточки-бага нет фазы тестов: тест сдаётся вместе с фиксом (red→green)');
+  if (boardError) fail('доска не читается, уровень карточки неизвестен: ' + boardError);
   if (!state || state.phase !== 'implemented') fail(`тесты нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала отчёт реализации`);
   const file = arg('file');
   const text = readFile(file);
@@ -208,7 +212,7 @@ if (cmd === 'start') {
   const missing = checks.filter(([re]) => !re.test(text)).map(([, m]) => m);
   if (missing.length) fail('в отчёте по тестам нет: ' + missing.join(', '));
   if (cardHigh) {
-    writeState({ ...state, phase: 'review', testsFile: file, updatedAt: now() });
+    writeState({ ...state, phase: 'review', testsFile: file, reviewCommit: arg('commit') || state.reviewCommit || null, updatedAt: now() });
     console.log(`# Тесты приняты · карточка ${card} high: нужен независимый ревьюер\n`);
     console.log(`Вердикт пишет ревьюер: node scripts/review-record.mjs --card ${card} --reviewer <кто> --verdict approve|block --notes "..." --commit <sha>`);
     console.log(`Когда approve записан: node scripts/flow.mjs review --card ${card}`);
@@ -218,12 +222,15 @@ if (cmd === 'start') {
   }
 } else if (cmd === 'review') {
   if (!state || state.phase !== 'review') fail(`ревью нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала тесты`);
+  // k2187: approve сверяем и по commit ревьюемого среза, иначе старый approve засчитается повторно.
+  const want = arg('commit') || state.reviewCommit;
+  if (!want) fail('нет commit ревьюемого среза: передай --commit <sha> или сдай тесты с --commit');
   let approved = false;
   try {
     for (const line of fs.readFileSync('tasks/reviews.jsonl', 'utf8').split('\n')) {
       const t = line.trim();
       if (!t) continue;
-      try { const r = JSON.parse(t); if (r.verdict === 'approve' && r.card === card) approved = true; } catch { /* битая строка не ломает проверку */ }
+      try { const r = JSON.parse(t); if (r.verdict === 'approve' && r.card === card && r.commit === want) approved = true; } catch { /* битая строка не ломает проверку */ }
     }
   } catch { /* нет лога ревью */ }
   if (!approved) fail('нет approve-записи независимого ревью: node scripts/review-record.mjs --card ' + card + ' --reviewer <кто> --verdict approve --commit <sha>');
