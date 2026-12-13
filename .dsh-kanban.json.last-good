@@ -4138,19 +4138,6 @@
       "completedAt": "2026-12-13T15:11:42.463Z"
     },
     {
-      "id": "k2302",
-      "columnId": "c2",
-      "title": "brief.mjs зависает на ensure бэкенда: генератор брифа не должен блокироваться на стенде",
-      "note": "Задача: tasks/brief-hang.md\nКратко: brief.mjs --inject-only не завершился за 120 с при недоступном стенде - нужно отделить генерацию текста от ensure и дать честный таймаут.",
-      "priority": "medium",
-      "dueDate": null,
-      "createdAt": "2026-12-13T09:58:24.138Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2417",
       "columnId": "c4",
       "title": "Aegis-практики в режим оркестратора: SKILL + references + подсказка в брифе",
@@ -4180,6 +4167,40 @@
       "priority": "medium",
       "dueDate": null,
       "createdAt": "2026-12-13T15:28:20.873Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2302",
+      "columnId": "c4",
+      "title": "brief.mjs зависает на ensure бэкенда: генератор брифа не должен блокироваться на стенде",
+      "note": "Задача: tasks/brief-hang.md\nКратко: brief.mjs --inject-only не завершился за 120 с при недоступном стенде - нужно отделить генерацию текста от ensure и дать честный таймаут.",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T09:58:24.138Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2427",
+          "content": "Доказательство: коммит e7d5555b. RED 10201 мс при ensure, спящем 12 с → GREEN 156 мс обычный бриф, 73 мс --inject-only (стенд не вызывался), 1169 мс --ensure с таймаутом 1 с; brief-тесты 12/12, scripts-сьют 49 файлов / 449 тестов. Ревью lead: approve.",
+          "source": "agent",
+          "createdAt": "2026-12-13T15:31:26.429Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T15:31:11.870Z"
+    },
+    {
+      "id": "k2429",
+      "columnId": "c2",
+      "title": "Флоу-гепы 2: ревизия доски, группировка guard, простой ревьюера, durable flow, дедлайны гипотез",
+      "note": "Задача: tasks/flow-gaps-2.md\nКратко: пять гепов процесса из разбора владельца - ревизия доски против устаревшей панели, группировка одного нарушения guard, простой ревьюера при Review>0 как красное, восстановление фазы flow из артефактов, дедлайны гипотез.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T15:32:25.344Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -22621,6 +22642,56 @@
       "to": "In Progress",
       "meta": {
         "title": "Дашборд: время генерации + не терять метрики и теории улучшения"
+      }
+    },
+    {
+      "id": "e2426",
+      "ts": "2026-12-13T15:31:11.870Z",
+      "cardId": "k2302",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "brief.mjs зависает на ensure бэкенда: генератор брифа не должен блокироваться на стенде"
+      }
+    },
+    {
+      "id": "e2428",
+      "ts": "2026-12-13T15:31:26.429Z",
+      "cardId": "k2302",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "brief.mjs зависает на ensure бэкенда: генератор брифа не должен блокироваться на стенде"
+      }
+    },
+    {
+      "id": "e2430",
+      "ts": "2026-12-13T15:32:25.344Z",
+      "cardId": "k2429",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Флоу-гепы 2: ревизия доски, группировка guard, простой ревьюера, durable flow, дедлайны гипотез",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2431",
+      "ts": "2026-12-13T15:32:25.361Z",
+      "cardId": "k2429",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Флоу-гепы 2: ревизия доски, группировка guard, простой ревьюера, durable flow, дедлайны гипотез"
       }
     }
   ]

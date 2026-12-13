@@ -899,3 +899,6 @@
 {"kind":"start","ts":"2026-12-13T15:28:22.812Z","card":"k2423","role":"coder","agent":"coder-10","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-10.md","brief_lines":85,"brief_bytes":12281,"estimate_min":45,"note":"","branch":"","worktree":""}
 {"kind":"estimate","ts":"2026-12-13T15:28:34.522Z","agent":"coder-10","min":45,"complexity":3,"note":""}
 {"kind":"finish","ts":"2026-12-13T15:31:27.062Z","card":"k2302","role":"coder","agent":"coder-9","start_lag_min":null,"work_min":null,"total_min":17.7,"stage_min":{},"outcome":"закрыто итерацией (просроченный замер)"}
+{"kind":"start","ts":"2026-12-13T15:32:27.228Z","card":"k2429","role":"coder","agent":"coder-11","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-11.md","brief_lines":88,"brief_bytes":12441,"estimate_min":120,"note":"","branch":"","worktree":""}
+{"kind":"estimate","ts":"2026-12-13T15:32:39.461Z","agent":"coder-11","min":120,"complexity":5,"note":""}
+{"kind":"finish","ts":"2026-12-13T15:41:28.037Z","card":"k2423","role":"coder","branch":"","worktree":"","agent":"coder-10","start_lag_min":4,"work_min":9,"total_min":13.1,"paused_min":0,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-10.md","estimate_min":45,"complexity":3,"delta_min":-31.9,"outcome":"k2423: дашборд - время МСК, процессные карточки, счётчики потерь; 451/451"}

@@ -83,6 +83,9 @@ export function boardData(board) {
     label: c.label ?? null,
     priority: c.priority ?? null,
     createdAt: c.createdAt ?? null,
+    // Заметка несёт путь к файлу задачи («Задача: tasks/…») и краткое описание:
+    // по ней sectionImprovement узнаёт карточки процесса без метки tech.
+    note: c.note ?? '',
   }));
   const counts = Object.fromEntries(columns.map((c) => [c.title, cards.filter((x) => x.columnId === c.id).length]));
   return { columns, cards, counts, completedColumnId: board?.completedColumnId ?? null };
@@ -138,6 +141,32 @@ export function localDate(now = new Date()) {
 export const UPDATED_PREFIX = '> Обновлён: ';
 
 /**
+ * Дата и время генерации по Москве: владелец и журналы итераций живут по МСК.
+ * Явный часовой пояс, а не машинный: дашборд коммитится и собирается на разных стендах,
+ * а метка «(МСК)» должна быть правдой.
+ */
+export function moscowNow(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(now);
+  const part = (type) => parts.find((p) => p.type === type)?.value ?? '?';
+  return {
+    date: part('year') + '-' + part('month') + '-' + part('day'),
+    time: part('hour') + ':' + part('minute'),
+  };
+}
+
+/**
+ * Строка шапки. Дата стоит в начале - её парсит guard (свежесть против последней метрики);
+ * время добавляется, когда известно. hashableText эту строку игнорирует, хэш не ломается.
+ */
+export function updatedLine(date, time = null) {
+  const when = date == null ? '?' : String(date) + (time ? ' ' + time + ' (МСК)' : '');
+  return UPDATED_PREFIX + when + '. Файл пересобирается целиком; ручные правки запрещены.';
+}
+
+/**
  * Замечания по docs/dashboard.md (k2244): маркер, наличие строки даты, свежесть
  * относительно последней метрики и расхождение содержимого с генератором.
  * freshText - вывод dashboard.mjs --print (регенерация в память); строку даты
@@ -169,9 +198,9 @@ export function dashboardProblems({ dashText = '', metricsText = '' } = {}) {
 }
 
 /** Файл целиком: маркер, шапка и секции. Перезапись с нуля - никакого дописывания. */
-export function renderDashboard({ sections = [], date = null } = {}) {
+export function renderDashboard({ sections = [], date = null, time = null } = {}) {
   const body = [
-    '> Обновлён: ' + (date ?? '?') + '. Файл пересобирается целиком; ручные правки запрещены.',
+    updatedLine(date, time),
     '',
     ...sections.flatMap((s) => [s, '']),
   ].join('\n');
@@ -250,6 +279,9 @@ export function sectionHypotheses(improvementText) {
     const o = observations[r.id] ?? { n: 0, last: null };
     out.push('| ' + r.id + ' | ' + r.text.slice(0, 80) + ' | ' + o.n + ' | ' + (o.last ?? '—') + ' |');
   }
+  // Открытая гипотеза без наблюдений - теория, которая не проверяется: это потеря, а не статус.
+  const blind = open.filter((r) => (observations[r.id]?.n ?? 0) === 0);
+  out.push('', '- открытых без наблюдений: ' + blind.length + (blind.length ? ' (' + blind.map((r) => r.id).join(', ') + ')' : ''));
   const confirmed = rows.filter((r) => /подтвержд/.test(statusOf(r)));
   out.push('', '### Подтверждённые (' + confirmed.length + ')', '', '| H | формулировка | что следует |', '|---|---|---|');
   for (const r of confirmed) {
@@ -281,6 +313,12 @@ export function sectionMetrics(rows) {
   };
   out.push('', '- медиана за последние 5: код ' + (median(last5.map((r) => num(r.tCode))) ?? '?')
     + ' мин · ревью ' + (median(last5.map((r) => num(r.tReview))) ?? '?') + ' мин');
+  // k2423: агрегат по всему журналу - последние 5 после пакетных закрытий все «—» и врут о норме.
+  out.push('- медиана по всему журналу: код ' + (median(all.map((r) => num(r.tCode))) ?? '?')
+    + ' мин · ревью ' + (median(all.map((r) => num(r.tReview))) ?? '?') + ' мин');
+  // «Этап» здесь - минуты кода или ревью: строка без обоих ничего не говорит о цене итерации.
+  const noStages = all.filter((r) => num(r.tCode) == null && num(r.tReview) == null).length;
+  out.push('- итераций без этапов: ' + noStages + ' из ' + all.length);
   const totals = all.map((r) => ({ r, n: num(r.total) })).filter((x) => x.n != null);
   const expensive = [...totals].sort((a, b) => b.n - a.n)[0];
   if (expensive) out.push('- самая дорогая итерация: ' + expensive.r.card + ' (' + expensive.n + ' мин)');
@@ -301,12 +339,24 @@ export function sectionAcceptance({ reviews = [], cards = [] } = {}) {
   ].join('\n');
 }
 
-/** Секция 8: улучшение - tech-карточки процесса и последнее ретро. */
+/** Слова процесса в заголовке/заметке карточки (заметка несёт путь к файлу задачи). */
+export const PROCESS_CARD_RE = /guard|итерац|процесс|улучш|качеств|метрик|гипотез|флоу|ревью/i;
+
+/**
+ * Карточка процесса: метка tech ИЛИ заголовок/заметка про guard, итерации, процесс,
+ * улучшение, качество, метрики, гипотезы, флоу, ревью. Открытые карточки процесса без
+ * метки tech - тоже «Улучшение»: иначе они теряются и улучшение выглядит пустым.
+ */
+export function isProcessCard(card) {
+  return card?.label === 'tech' || PROCESS_CARD_RE.test(String(card?.title ?? '') + ' ' + String(card?.note ?? ''));
+}
+
+/** Секция 8: улучшение - открытые карточки процесса и последнее ретро. */
 export function sectionImprovement({ cards = [], lastRetro = '' } = {}) {
-  const tech = cards.filter((c) => c.label === 'tech' && c.columnTitle !== 'Done');
+  const process = cards.filter((c) => c.columnTitle !== 'Done' && isProcessCard(c));
   const out = ['## 8. Улучшение', '', '| карточка | статус | что даст |', '|---|---|---|'];
-  for (const c of tech.slice(0, 10)) out.push('| ' + c.id + ' | ' + c.columnTitle + ' | ' + c.title.slice(0, 80) + ' |');
-  if (!tech.length) out.push('| — | — | открытых tech-карточек нет |');
+  for (const c of process.slice(0, 10)) out.push('| ' + c.id + ' | ' + c.columnTitle + ' | ' + c.title.slice(0, 80) + ' |');
+  if (!process.length) out.push('| — | — | открытых карточек процесса нет |');
   if (lastRetro) out.push('', 'Последнее ретро: ' + lastRetro);
   return out.join('\n');
 }

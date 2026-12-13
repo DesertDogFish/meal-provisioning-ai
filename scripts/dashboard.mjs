@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 
 import {
-  boardData, localDate, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
+  boardData, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
   sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
   sectionTails,
 } from './lib/dashboard-sections.mjs';
@@ -60,8 +60,10 @@ if (process.env.DASHBOARD_NO_GUARD) {
   }
 }
 
+const now = moscowNow(); // дата и время по Москве: владелец и журналы итераций там (k2423)
 const out = renderDashboard({
-  date: localDate(), // локальная дата, как в metric.mjs (UTC-срез сдвигал ночные итерации)
+  date: now.date,
+  time: now.time,
   sections: [
     sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: metrics.at(-1)?.date ?? null, inProgress, metrics }),
     sectionBoard(board),

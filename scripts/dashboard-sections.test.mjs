@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, contentHash, dashboardProblems, localDate, parseMetricsRows, parseRetroIterations,
-  renderDashboard, sectionAcceptance, sectionBoard, sectionHypotheses, sectionImprovement,
+  DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, contentHash, dashboardProblems, localDate, moscowNow, parseMetricsRows,
+  parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard, sectionHypotheses, sectionImprovement,
   sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
 } from './lib/dashboard-sections.mjs';
 
@@ -92,6 +92,21 @@ describe('dashboard-sections: секции', () => {
     expect(md).toContain('## 2. Доска');
     expect(md.match(/## \d\. /g)).toHaveLength(2);
   });
+
+  it('файл: дата и время генерации в шапке, время хэш не меняет', () => {
+    const a = renderDashboard({ date: '2026-12-13', sections: ['## 5. Теории', '| H1 | x |'] });
+    const b = renderDashboard({ date: '2026-12-13', time: '18:28', sections: ['## 5. Теории', '| H1 | x |'] });
+    // дата остаётся в начале строки: guard парсит её регуляркой
+    expect(b).toContain('> Обновлён: 2026-12-13 18:28 (МСК)');
+    expect(b.split('\n')[2].startsWith('> Обновлён: 2026-12-13')).toBe(true);
+    expect(contentHash(a)).toBe(contentHash(b));
+  });
+
+  it('время генерации: Москва, а не UTC и не машинный пояс', () => {
+    expect(moscowNow(new Date('2026-12-13T15:28:00Z'))).toEqual({ date: '2026-12-13', time: '18:28' });
+    // 23:30 UTC - в Москве уже следующие сутки
+    expect(moscowNow(new Date('2026-12-13T23:30:00Z'))).toEqual({ date: '2026-12-14', time: '02:30' });
+  });
 });
 
 describe('dashboard-sections: остальные секции', () => {
@@ -124,6 +139,19 @@ describe('dashboard-sections: остальные секции', () => {
     expect(md).toContain('| H1 | гипотеза один | 0 |');
   });
 
+  it('метрики: потери этапов и медиана по всему журналу', () => {
+    const rows = [1, 2, 3, 4, 5, 6].map((i) => ({
+      date: '2026-12-0' + i, card: 'k' + i, tCode: String(i * 10), tReview: String(i * 2),
+      files: '1', total: String(i * 12), flakes: '0',
+    }));
+    rows.push({ date: '2026-12-07', card: 'k7', tCode: '—', tReview: '—', files: '—', total: '—', flakes: '0' });
+    rows.push({ date: '2026-12-08', card: 'k8', tCode: '—', tReview: '—', files: '—', total: '—', flakes: '0' });
+    const md = sectionMetrics(rows);
+    // последние 5 после пакетных закрытий - почти все «—», агрегат по журналу это показывает
+    expect(md).toContain('итераций без этапов: 2 из 8');
+    expect(md).toContain('медиана по всему журналу: код 30 мин · ревью 6 мин');
+  });
+
   it('метрики: последние 5, медианы и самая дорогая', () => {
     const rows = [1, 2, 3, 4, 5, 6].map((i) => ({
       date: '2026-12-0' + i, card: 'k' + i, tCode: String(i * 10), tReview: String(i),
@@ -143,6 +171,25 @@ describe('dashboard-sections: остальные секции', () => {
     });
     expect(md).toContain('| ревью approve / block | 2 / 1 |');
     expect(md).toContain('| долг high без ревью (Review) | 1 |');
+  });
+
+  it('улучшение: карточка процесса без метки tech видна по заголовку и заметке', () => {
+    const md = sectionImprovement({
+      cards: [
+        { id: 'k1', columnTitle: 'Todo', title: 'правила качества по режимам', note: 'Задача: tasks/mode-rules.md' },
+        { id: 'k2', columnTitle: 'Todo', title: 'один модуль правил', note: 'Задача: tasks/improve-2.md\nКратко: их используют guard и drift' },
+        { id: 'k3', columnTitle: 'Todo', title: 'наполнить каталог', note: 'Задача: tasks/product-data-fill.md' },
+        { id: 'k4', label: 'tech', columnTitle: 'Done', title: 'готово', note: '' },
+      ],
+    });
+    expect(md).toContain('| k1 | Todo |');
+    expect(md).toContain('| k2 | Todo |'); // файл improve-2.md сам по себе не матчится - матчится заметка
+    expect(md).not.toContain('| k3 |');
+    expect(md).not.toContain('| k4 |');
+  });
+
+  it('улучшение: пусто - честная заглушка', () => {
+    expect(sectionImprovement({})).toContain('открытых карточек процесса нет');
   });
 
   it('улучшение: открытые tech-карточки и ретро', () => {
@@ -179,6 +226,16 @@ describe('dashboard-sections: остальные секции', () => {
     });
     expect(md).toContain('| guard | 2 проблем [итерации 1 · дрейф 1] |');
     expect(md).toContain('| Done без итерации: новые / legacy | 2 / 3 |');
+  });
+
+  it('гипотезы: предупреждение об открытых без наблюдений', () => {
+    const md = sectionHypotheses([
+      '| H1 | 12.12 | открытая без наблюдений | предсказание 1 | метрика | проверяется | — |',
+      '| H2 | 12.12 | открытая с наблюдением | предсказание 2 | метрика | проверяется | — |',
+      '| H3 | 12.12 | подтверждённая | предсказание 3 | метрика | подтверждена | доказательство |',
+      '- Наблюдение по H2 (итерация 122): что-то',
+    ].join('\n'));
+    expect(md).toContain('открытых без наблюдений: 1 (H1)');
   });
 
   it('гипотезы: наблюдения и подтверждённые с формулировкой', () => {
