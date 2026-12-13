@@ -543,6 +543,15 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 
 **R8 не достигнут:** 526 > 500. Файл - одна функция с переплетёнными mock-роутами; нужен групповой
 разнос (состав приёма → mockTripsMeals), это отдельный срез с планом.
+### Срез 22 (coder-a2, 13.12.2026): RecipeEditorModal - предпросмотр итогов (R8 ДОСТИГНУТ)
+
+| файл | было | стало |
+|---|---|---|
+| `src/components/RecipeEditorModal.tsx` | 507 | **496** (< 500) |
+| `src/components/recipeEditorModel.ts` | — | **28** (новый) |
+
+`previewTotals({ rows, baseServings, productById, parseAmount })` - чистый расчёт ккал/граммов на порцию.
+`npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
 ### Срез 20 (coder-a2, 13.12.2026): tripStaging - локальный слой стейджа (R8 ДОСТИГНУТ)
 
 | файл | было | стало |

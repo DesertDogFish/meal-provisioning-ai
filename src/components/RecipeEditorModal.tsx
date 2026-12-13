@@ -12,6 +12,7 @@ import Modal from './Modal';
 import { useToast } from './ToastProvider';
 import AmountInput from './AmountInput';
 import { nonHttpUrl } from '../utils/mediaUrl';
+import { previewTotals } from './recipeEditorModel'; // k1687 (R8)
 
 import { RecipeThumbnail } from './RecipeThumbnail';
 import {
@@ -86,23 +87,11 @@ export default function RecipeEditorModal({ recipe, categories, isAdmin = false,
     products.forEach(p => m.set(String(p.id), p));
     return m;
   }, [products]);
-  const preview = useMemo(() => {
-    const servings = Number(baseServings.replace(',', '.')) || 1;
-    let grams = 0;
-    let kcal = 0;
-    for (const row of rows) {
-      if (!row.ingredientId) continue;
-      const p = productById.get(String(row.ingredientId));
-      const amount = parseAmount(row.amount);
-      if (!p || amount == null) continue;
-      const g = p.unit === 'PCS' || p.unit === 'PACK'
-        ? amount * (p.pieceWeightG ?? 0)
-        : amount * 1000;
-      grams += g;
-      kcal += (p.kcalPer100g ?? 0) * (g / 100);
-    }
-    return { kcalPerServing: Math.round(kcal / servings), gramsPerServing: Math.round(grams / servings) };
-  }, [rows, baseServings, productById]);
+  // k1687 (R8): расчёт предпросмотра вынесен в recipeEditorModel.
+  const preview = useMemo(
+    () => previewTotals({ rows, baseServings, productById, parseAmount }),
+    [rows, baseServings, productById],
+  );
   const suggestionsFor = (row: Row): EditorProduct[] => {
     if (row.ingredientId) return [];
     const q = row.query.trim().toLowerCase();
