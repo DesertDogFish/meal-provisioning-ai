@@ -43,6 +43,17 @@ try {
   add('доска', 'файл доски не читается: ' + e.message, 'восстановить из tmp/kanban-valid-backup.json');
 }
 const taskFiles = new Set(fs.readdirSync('tasks').filter((f) => f.endsWith('.md')));
+// k2277: сначала ревью - Review переполнен, а в работе есть карточка.
+if (board) {
+  const reviewColId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
+  const reviewCount = (board.cards || []).filter((x) => x.columnId === reviewColId).length;
+  let reviewLimit = 2;
+  try { reviewLimit = Number(JSON.parse(fs.readFileSync('tmp/worker-settings.json', 'utf8')).reviewWipLimit) || 2; } catch { /* дефолт 2 */ }
+  const working = (board.cards || []).filter((x) => x.columnId === 'c2');
+  if (reviewCount > reviewLimit && working.length) {
+    add('ревью-первым', `в Review ${reviewCount} > лимита ${reviewLimit}, а в работе ${working.map((x) => x.id).join(', ')}`, 'сначала ревью: возьми карточку из Review или подними reviewWipLimit в tmp/worker-settings.json');
+  }
+}
 // Файлы задач, уже перенесённые в tasks/done/<месяц>/: карточка в Done может ссылаться на
 // старый путь tasks/<файл>.md, пока note не обновлён, и это НЕ сирота (случай k1669, 12.12).
 const doneTaskFiles = new Set();

@@ -270,3 +270,45 @@ describe('k2171: маркер брифа', () => {
     expect(r.out).not.toMatch(/маркер/);
   });
 });
+
+describe('k2277: ревью-первым - при Review больше лимита новый код не стартует', () => {
+  const inReview = (n) => Array.from({ length: n }, (_, i) => ({ ...BOARD_CARD, id: `r${i + 1}`, columnId: 'c3' }));
+  const writeSettings = (limit) => {
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'worker-settings.json'), JSON.stringify({ reviewWipLimit: limit, reviewFirst: true, approvedBy: 'owner', date: '2026-12-13' }), 'utf8');
+  };
+
+  it('Review=3 при лимите 2 - старт на новой карточке запрещён', () => {
+    makeProject({ cards: [BOARD_CARD, ...inReview(3)] });
+    writeSettings(2);
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.out).toMatch(/возьми ревью/);
+  });
+
+  it('Review=2 при лимите 2 - старт разрешён', () => {
+    makeProject({ cards: [BOARD_CARD, ...inReview(2)] });
+    writeSettings(2);
+    startTimer();
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).toBe(0);
+  });
+
+  it('Review=5, но старт на карточке из Review - разрешён', () => {
+    makeProject({ cards: [BOARD_CARD, ...inReview(5)] });
+    writeSettings(2);
+    fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), '{"card":"r1","reviewer":"x","verdict":"approve","commit":"abc"}\n', 'utf8');
+    startTimer('coder-x', 'r1');
+    const r = run({ card: 'r1', brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).toBe(0);
+  });
+
+  it('агент review-1 не блокируется правилом', () => {
+    makeProject({ cards: [BOARD_CARD, ...inReview(3)] });
+    writeSettings(2);
+    startTimer('review-1');
+    const r = run({ agent: 'review-1', brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).toBe(0);
+  });
+});
+
+
