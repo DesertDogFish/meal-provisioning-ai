@@ -12,7 +12,7 @@ import type { Ingredient, UnitOfMeasure } from '../types';
 import { loadActualPrices, loadBought, loadActualQty, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from '../utils/tripStaging'; // transparency-п.3 + KB-15
 import { pluralize } from '../utils/pluralize';
 import { readCachedTripDetail } from '../offline/tripDetailCache';
-import { affectedResetNamesFor, buildBaseFromRows as buildBase, buildPutBody as buildPut, deriveRows, liveTotalsOf } from './mealCompositionModel'; // k1687 (R8)
+import { affectedResetNamesFor, buildBaseFromRows as buildBase, buildPutBody as buildPut, createRowActions, deriveRows, liveTotalsOf, resolveFreeRowsFor, type ExtraRow } from './mealCompositionModel'; // k1687 (R8)
 
 import { parseAmount } from './AddMealModal';
 import { useConfirm } from './ConfirmDialog'; // Fix-6 (п.7)
@@ -99,7 +99,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
-  const [extraRows, setExtraRows] = useState<Array<{ ingredientId: string; name: string; unit: UnitOfMeasure; amount: number; categoryId?: string }>>([]);
+  const [extraRows, setExtraRows] = useState<ExtraRow[]>([]);
   const [substitutes, setSubstitutes] = useState<SubstDraft[]>([]);
   /** Замены, которые надо убрать из сохранённого состава (после сохранения они приходят с сервера). */
   const [removedSubs, setRemovedSubs] = useState<string[]>([]);
@@ -268,49 +268,10 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     }
     onClose();
   };
-  const setDraft = (ingId: string, patch: Partial<RowDraft> | null) => {
-    setDrafts((prev) => {
-      const next = { ...prev };
-      if (patch === null) { delete next[ingId]; return next; }
-      const existing = next[ingId] ?? {};
-      next[ingId] = { ...existing, ...patch, state: patch.state ?? existing.state ?? 'SCALED' } as RowDraft;
-      return next;
-    });
-  };
-  const onQuantityChange = (row: CompositionItem, raw: string) => {
-    const ingId = String(row.ingredientId);
-    const n = parseAmount(raw);
-    if (n == null || n < 0) return;
-    if (row.state === 'EXTRA') {
-      const serverExtra = extraRows.find((e) => e.ingredientId === ingId);
-      if (serverExtra) setExtraRows((prev) => prev.map((e) => (e.ingredientId === ingId ? { ...e, amount: n } : e)));
-      else setDraft(ingId, { state: 'EXTRA', extraAmount: n, unit: row.unit });
-      return;
-    }
-    if (n === 0) { setDraft(ingId, { state: 'EXCLUDED' }); return; }
-    setDraft(ingId, { state: 'SCALED', amount: n, unit: row.unit });
-  };
-  const toggleExclude = (row: CompositionItem) => {
-    const ingId = String(row.ingredientId);
-    const cur = drafts[ingId]?.state ?? row.state;
-    // Возврат в рецепт — ЯВНЫЙ state RECIPE: просто удалить черновик нельзя,
-    // у сохранённой строки row.state остаётся EXCLUDED, и в PUT снова уезжает
-    // исключение (после сохранения «Вернуть» ничего не менял).
-    if (cur === 'EXCLUDED') setDraft(ingId, { state: 'RECIPE' });
-    else setDraft(ingId, { state: 'EXCLUDED' });
-  };
-  const resetRow = (row: CompositionItem) =>
-    setDraft(String(row.ingredientId), row.state === 'RECIPE' ? null : { state: 'RECIPE' });
-  const removeExtra = (row: CompositionItem) => {
-    const ingId = String(row.ingredientId);
-    const isDraftRow = extraRows.some((e) => e.ingredientId === ingId);
-    setExtraRows((prev) => prev.filter((e) => e.ingredientId !== ingId));
-    if (isDraftRow) {
-      setDraft(ingId, null);
-    } else {
-      setDraft(ingId, { state: 'REMOVED' });
-    }
-  };
+  // k1687 (R8): действия над строками состава вынесены в createRowActions.
+  const { onQuantityChange, toggleExclude, resetRow, removeExtra, setDraft } = createRowActions({
+    drafts, extraRows, setDrafts, setExtraRows, parseAmount,
+  });
   const commitAdd = (prod: Ingredient, n: number) => {
     const ingId = String(prod.id);
     const existing = rows.find((r) => String(r.ingredientId) === ingId);
@@ -398,59 +359,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     if (saved) setDraft(String(saved.toIngredientId), { state: 'REMOVED' });
   };
   const buildPutBody = (idMap: Map<string, string>) => buildPut({ rows, server, removedSubs, substitutes, idMap });
-  const resolveFreeRows = async (): Promise<Map<string, string> | null> => {
-    const idMap = new Map<string, string>();
-    const freeRows = extraRows.filter((e) => !/^\d+$/.test(String(e.ingredientId)));
-    if (!freeRows.length) return idMap;
-    if (!isAdmin) {
-      setSaveProblem({
-        status: 400, title: 'Новый продукт не сохранён', type: 'about:blank',
-        detail: `«${freeRows.map((r) => r.name).join('», «')}» нет в справочнике. Добавлять новые продукты может только администратор — уберите позицию или попросите админа завести продукт.`,
-      });
-      return null;
-    }
-    for (const row of freeRows) {
-      try {
-        const chk = await api.get<ProductNameCheck>(
-          `/admin/products/check-name?name=${encodeURIComponent(row.name)}&unit=${encodeURIComponent(row.unit)}`
-        );
-        if (chk?.duplicate && chk?.existingId != null) {
-          if (chk.sameUnit === false) {
-            setSaveProblem({
-              status: 409, title: 'Новый продукт не сохранён', type: 'about:blank',
-              detail: `Продукт «${row.name}» уже есть в справочнике с другой единицей измерения — выберите существующий продукт из списка.`,
-            });
-            return null;
-          }
-          idMap.set(row.ingredientId, String(chk.existingId));
-          continue;
-        }
-        const categoryId = row.categoryId || categories[0]?.id;
-        if (!categoryId) {
-          setSaveProblem({
-            status: 400, title: 'Новый продукт не сохранён', type: 'about:blank',
-            detail: `Для продукта «${row.name}» не выбрана категория и справочник категорий пуст.`,
-          });
-          return null;
-        }
-        const created = await api.post<CreatedProduct>('/admin/products', {
-          name: row.name, unit: row.unit, categoryId: Number(categoryId),
-        });
-        if (created?.id == null) throw { status: 500, detail: 'Сервер не вернул id созданного продукта' };
-        idMap.set(row.ingredientId, String(created.id));
-      } catch (err) {
-        const e = toApiError(err);
-        setSaveProblem({
-          status: e.status ?? 500,
-          title: e.title ?? `Не удалось завести продукт «${row.name}» в справочнике`,
-          detail: errorDetail(err) ?? String(err),
-          type: e?.type ?? 'about:blank',
-        });
-        return null;
-      }
-    }
-    return idMap;
-  };
+  const resolveFreeRows = () => resolveFreeRowsFor({ extraRows, isAdmin, categories, setSaveProblem });
   const affectedResetNames = () => affectedResetNamesFor({ drafts, substitutes, tripId, server, extraRows });
   const save = async () => {
     if (saving) return;

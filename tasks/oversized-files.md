@@ -473,3 +473,16 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
 
 **R8 не достигнут:** 590 > 500. Осталось: `save` (с `resolveFreeRows`) - ~90 строк.
+### Срезы 13-15 (coder-a2, 13.12.2026): Чеки и строки состава - R8 ДОСТИГНУТ
+
+| файл | было | стало |
+|---|---|---|
+| `src/components/useMealCompositionModal.tsx` | 590 | **499** (< 500) |
+| `src/components/mealCompositionModel.ts` | 150 | **282** |
+
+Вынесены: `resolveFreeRowsFor` (заведение свободных продуктов админом), `createRowActions`
+(`onQuantityChange`, `toggleExclude`, `resetRow`, `removeExtra`, `setDraft`); тип `ExtraRow` унифицирован
+с хуком (переиспользование типа, не копия). `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288/2248 passed**.
+
+`save` целиком НЕ выносился: оно замыкает ~30 привязок хука, и цель R8 (<500) достигнута без него -
+дальнейший вынос дал бы риск поведения без пользы для лимита.

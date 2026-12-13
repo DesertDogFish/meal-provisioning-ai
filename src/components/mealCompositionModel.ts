@@ -3,7 +3,12 @@
  *
  * Собирает тело PUT и базовый ответ для локального применения - без React-состояния.
  */
-import type { CompositionPutRequest, CompositionResponse } from '../api/client';
+import type { Dispatch, SetStateAction } from 'react';
+
+import { api, type CompositionPutRequest, type CompositionResponse } from '../api/client';
+import type { CreatedProduct, ProductNameCheck } from '../api/productTypes';
+import type { ProblemDetail } from '../types/errors';
+import { errorDetail, toApiError } from '../utils/apiError';
 import type { CompositionItem } from '../api/client';
 import type { UnitOfMeasure } from '../types';
 import type { Price } from '../types/tripDetail';
@@ -87,6 +92,133 @@ export function deriveRows({ server, drafts, extraRows, substitutes, removedSubs
     return base;
 }
 
+
+/** Строка «лишнего» продукта в составе. */
+export interface ExtraRow {
+  ingredientId: string;
+  name: string;
+  unit: UnitOfMeasure;
+  amount: number;
+  categoryId?: string;
+}
+
+/** Действия над строками состава: количество, исключение, сброс, удаление лишнего. */
+export interface RowActionsDeps {
+  drafts: Record<string, RowDraft>;
+  extraRows: ExtraRow[];
+  setDrafts: Dispatch<SetStateAction<Record<string, RowDraft>>>;
+  setExtraRows: Dispatch<SetStateAction<ExtraRow[]>>;
+  parseAmount: (raw: string) => number | null;
+}
+
+export function createRowActions({ drafts, extraRows, setDrafts, setExtraRows, parseAmount }: RowActionsDeps) {
+  const setDraft = (ingId: string, patch: Partial<RowDraft> | null) => {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      if (patch === null) { delete next[ingId]; return next; }
+      const existing = next[ingId] ?? {};
+      next[ingId] = { ...existing, ...patch, state: patch.state ?? existing.state ?? 'SCALED' } as RowDraft;
+      return next;
+    });
+  };
+  const onQuantityChange = (row: CompositionItem, raw: string) => {
+    const ingId = String(row.ingredientId);
+    const n = parseAmount(raw);
+    if (n == null || n < 0) return;
+    if (row.state === 'EXTRA') {
+      const serverExtra = extraRows.find((e) => e.ingredientId === ingId);
+      if (serverExtra) setExtraRows((prev) => prev.map((e) => (e.ingredientId === ingId ? { ...e, amount: n } : e)));
+      else setDraft(ingId, { state: 'EXTRA', extraAmount: n, unit: row.unit });
+      return;
+    }
+    if (n === 0) { setDraft(ingId, { state: 'EXCLUDED' }); return; }
+    setDraft(ingId, { state: 'SCALED', amount: n, unit: row.unit });
+  };
+  const toggleExclude = (row: CompositionItem) => {
+    const ingId = String(row.ingredientId);
+    const cur = drafts[ingId]?.state ?? row.state;
+    // Возврат в рецепт — ЯВНЫЙ state RECIPE: просто удалить черновик нельзя,
+    // у сохранённой строки row.state остаётся EXCLUDED, и в PUT снова уезжает
+    // исключение (после сохранения «Вернуть» ничего не менял).
+    if (cur === 'EXCLUDED') setDraft(ingId, { state: 'RECIPE' });
+    else setDraft(ingId, { state: 'EXCLUDED' });
+  };
+  const resetRow = (row: CompositionItem) =>
+    setDraft(String(row.ingredientId), row.state === 'RECIPE' ? null : { state: 'RECIPE' });
+  const removeExtra = (row: CompositionItem) => {
+    const ingId = String(row.ingredientId);
+    const isDraftRow = extraRows.some((e) => e.ingredientId === ingId);
+    setExtraRows((prev) => prev.filter((e) => e.ingredientId !== ingId));
+    if (isDraftRow) {
+      setDraft(ingId, null);
+    } else {
+      setDraft(ingId, { state: 'REMOVED' });
+    }
+  };
+
+  return { onQuantityChange, toggleExclude, resetRow, removeExtra, setDraft };
+}
+/** Завести отсутствующие в справочнике продукты (admin) и вернуть карту id-замен. */
+export interface FreeRowsDeps {
+  extraRows: Array<{ ingredientId: string; name: string; unit: UnitOfMeasure; categoryId?: string }>;
+  isAdmin: boolean;
+  categories: Array<{ id: string; name: string }>;
+  setSaveProblem: (p: ProblemDetail | null) => void;
+}
+
+export async function resolveFreeRowsFor({ extraRows, isAdmin, categories, setSaveProblem }: FreeRowsDeps): Promise<Map<string, string> | null> {
+  const idMap = new Map<string, string>();
+  const freeRows = extraRows.filter((e) => !/^\d+$/.test(String(e.ingredientId)));
+  if (!freeRows.length) return idMap;
+  if (!isAdmin) {
+    setSaveProblem({
+      status: 400, title: 'Новый продукт не сохранён', type: 'about:blank',
+      detail: `«${freeRows.map((r) => r.name).join('», «')}» нет в справочнике. Добавлять новые продукты может только администратор — уберите позицию или попросите админа завести продукт.`,
+    });
+    return null;
+  }
+  for (const row of freeRows) {
+    try {
+      const chk = await api.get<ProductNameCheck>(
+        `/admin/products/check-name?name=${encodeURIComponent(row.name)}&unit=${encodeURIComponent(row.unit)}`
+      );
+      if (chk?.duplicate && chk?.existingId != null) {
+        if (chk.sameUnit === false) {
+          setSaveProblem({
+            status: 409, title: 'Новый продукт не сохранён', type: 'about:blank',
+            detail: `Продукт «${row.name}» уже есть в справочнике с другой единицей измерения — выберите существующий продукт из списка.`,
+          });
+          return null;
+        }
+        idMap.set(row.ingredientId, String(chk.existingId));
+        continue;
+      }
+      const categoryId = row.categoryId || categories[0]?.id;
+      if (!categoryId) {
+        setSaveProblem({
+          status: 400, title: 'Новый продукт не сохранён', type: 'about:blank',
+          detail: `Для продукта «${row.name}» не выбрана категория и справочник категорий пуст.`,
+        });
+        return null;
+      }
+      const created = await api.post<CreatedProduct>('/admin/products', {
+        name: row.name, unit: row.unit, categoryId: Number(categoryId),
+      });
+      if (created?.id == null) throw { status: 500, detail: 'Сервер не вернул id созданного продукта' };
+      idMap.set(row.ingredientId, String(created.id));
+    } catch (err) {
+      const e = toApiError(err);
+      setSaveProblem({
+        status: e.status ?? 500,
+        title: e.title ?? `Не удалось завести продукт «${row.name}» в справочнике`,
+        detail: errorDetail(err) ?? String(err),
+        type: e?.type ?? 'about:blank',
+      });
+      return null;
+    }
+  }
+  return idMap;
+}
 /** Имена позиций, чьи отметки/цены сбросятся при сохранении состава (только затронутые). */
 export interface AffectedResetDeps {
   drafts: Record<string, RowDraft>;
