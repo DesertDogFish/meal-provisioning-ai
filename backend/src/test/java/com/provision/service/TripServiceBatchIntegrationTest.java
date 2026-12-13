@@ -8,16 +8,23 @@ import com.provision.entity.Trip;
 import com.provision.entity.TripDay;
 import com.provision.entity.TripMeal;
 import com.provision.entity.User;
+import com.provision.entity.UserRole;
+import com.provision.integration.ContainerSuite;
+import com.provision.integration.SharedPostgres;
+import com.provision.integration.TestDataIsolation;
 import com.provision.repository.RecipeRepository;
 import com.provision.repository.TripRepository;
 import com.provision.repository.UserRepository;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.task.TaskExecutor;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -37,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * транзакции теста, как в сервлет-потоке), т.е. ровно тот путь, что на стенде.</p>
  */
 @SpringBootTest
+@ContainerSuite
 class TripServiceBatchIntegrationTest {
 
     @Autowired
@@ -49,15 +57,42 @@ class TripServiceBatchIntegrationTest {
     private UserRepository userRepository;
     @Autowired
     private TaskExecutor taskExecutor;
+    @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
+    private Flyway flyway;
 
     private Long tripId;
     private Long dayId;
     private Long userId;
 
+    /**
+     * k2579: класс был единственным @SpringBootTest без @ContainerSuite и ходил в
+     * application.yml на dev-БД {@code localhost:5432/provision}. На машине владельца она
+     * есть (тест «проходил» на его данных), а в CI её нет → падение контекста и вечный
+     * красный job Backend Tests. Теперь БД поднимается как у остальных интеграционных
+     * классов: общий контейнер (или LocalPgFallback), своя база на класс.
+     */
+    @DynamicPropertySource
+    static void configureProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> SharedPostgres.jdbcUrl("provision_test_trip_batch"));
+        registry.add("spring.datasource.username", SharedPostgres::username);
+        registry.add("spring.datasource.password", SharedPostgres::password);
+    }
+
     @BeforeEach
     void setUp() {
-        User user = userRepository.findByEmail("review@provision.app").orElse(null);
-        if (user == null) return;
+        TestDataIsolation.reset(jdbc, flyway);
+        // Пользователь создаётся сам: в тестовой БД (сразу после миграций) сид-юзеров нет,
+        // а из dev-БД брать их нельзя — тест не должен зависеть от данных владельца.
+        User user = userRepository.findByEmail("review@provision.app").orElseGet(() ->
+                userRepository.save(User.builder()
+                        .email("review@provision.app")
+                        .passwordHash("test-password-hash")
+                        .firstName("Review")
+                        .lastName("Agent")
+                        .role(UserRole.USER)
+                        .build()));
         userId = user.getId();
         Trip trip = new Trip();
         trip.setUser(user);
@@ -76,7 +111,9 @@ class TripServiceBatchIntegrationTest {
 
     @AfterEach
     void tearDown() {
-        if (tripId != null) tripRepository.deleteById(tripId);
+        // Через сервис, а не репозиторий: именно этот путь удаляет поход у пользователя
+        // (DELETE /api/v1/trips/{id}), и он же обязан пережить поход с блюдами (k2579).
+        if (tripId != null) tripService.deleteTrip(tripId, userId);
     }
 
     @Test

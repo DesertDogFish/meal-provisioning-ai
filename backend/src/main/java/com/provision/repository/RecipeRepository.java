@@ -5,6 +5,7 @@ import com.provision.entity.Recipe;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -127,4 +128,13 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
     java.util.Optional<Recipe> findByTripIdAndSnapshotOf(Long tripId, Long snapshotOf);
 
     List<Recipe> findByTripId(Long tripId);
+
+    /**
+     * k2579: trip-scoped копии рецептов удаляются явно и ДО похода (и после блюд).
+     * Их строки recipe_ingredients держат RESTRICT на ingredients, а каскад trips
+     * удаляет и recipes, и ingredients в неопределённом порядке.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM Recipe r WHERE r.tripId = :tripId")
+    void deleteByTripId(@Param("tripId") Long tripId);
 }

@@ -33,6 +33,7 @@ public class TripService {
     private final TripIngredientSubstitutionRepository substitutionRepository;
     private final UserRepository userRepository;
     private final RecipeRepository recipeRepository;
+    private final TripManualItemRepository manualItemRepository;
     private final TripCatalogSnapshotService snapshotService;
     private final TripProgressService progressService; // cleanup-п.8: прогресс карточек списка
 
@@ -246,6 +247,16 @@ public class TripService {
     public void deleteTrip(Long tripId, Long userId) {
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
+
+        // k2579: удаление похода идёт каскадами БД, а их порядок не гарантирован:
+        // trips → recipes, trips → ingredients, trips → trip_days → trip_meals срабатывают
+        // в произвольном порядке, а recipe_ingredients.ingredient_id и trip_meals.recipe_id
+        // держат RESTRICT. На походе с блюдами это падало FK-нарушением (500 на DELETE
+        // /api/v1/trips/{id}). Поэтому зависимые строки снимаются явно и по порядку:
+        // блюда → рецепты → ручные позиции → сам поход (остальное уносит каскад).
+        tripMealRepository.deleteByTripId(tripId);
+        recipeRepository.deleteByTripId(tripId);
+        manualItemRepository.deleteByTripId(tripId);
 
         tripRepository.deleteById(tripId);
         log.info("Deleted trip: {}", trip.getName());

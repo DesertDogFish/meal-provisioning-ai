@@ -2,6 +2,7 @@ package com.provision.repository;
 
 import com.provision.entity.TripManualItem;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -26,4 +27,13 @@ public interface TripManualItemRepository extends JpaRepository<TripManualItem, 
     /** R3 (Fix-3): usedIn-проверка удаления продукта — ручные позиции, ссылающиеся на него. */
     @Query("SELECT i FROM TripManualItem i JOIN FETCH i.trip WHERE i.ingredient.id = :ingredientId")
     List<TripManualItem> findByIngredientId(@Param("ingredientId") Long ingredientId);
+
+    /**
+     * k2579: ручные позиции похода удаляются явно и ДО похода: их ingredient_id держит
+     * RESTRICT на ingredients, а trips каскадом удаляет и trip_manual_items, и ingredients
+     * (позиция может ссылаться на trip-scoped копию продукта — TripManualItemService).
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM TripManualItem i WHERE i.trip.id = :tripId")
+    void deleteByTripId(@Param("tripId") Long tripId);
 }

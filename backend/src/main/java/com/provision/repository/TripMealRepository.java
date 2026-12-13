@@ -2,6 +2,7 @@ package com.provision.repository;
 
 import com.provision.entity.TripMeal;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -23,4 +24,14 @@ public interface TripMealRepository extends JpaRepository<TripMeal, Long> {
     @Query("SELECT DISTINCT tm.recipe.id FROM TripMeal tm " +
            "JOIN tm.tripDay td JOIN td.trip t WHERE t.user.id = :userId")
     List<Long> findRecipeIdsByUserId(@Param("userId") Long userId);
+
+    /**
+     * k2579: блюда похода удаляются явно и ДО похода.
+     * Каскад БД trips → trip_days → trip_meals идёт в неопределённом порядке с trips → recipes,
+     * а trip_meals.recipe_id держит RESTRICT: удаление похода с блюдами падало FK-нарушением.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM TripMeal tm WHERE tm.tripDay.id IN " +
+           "(SELECT td.id FROM TripDay td WHERE td.trip.id = :tripId)")
+    void deleteByTripId(@Param("tripId") Long tripId);
 }

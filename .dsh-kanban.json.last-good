@@ -369,20 +369,6 @@
       "completedAt": null
     },
     {
-      "id": "k2615",
-      "columnId": "c2",
-      "title": "Доска: архивировать все Done-карточки, не сломав guard",
-      "note": "Задача: tasks/board-cleanup-done.md\nКратко: Done-карточки убрать с доски в архивный JSON через единственного писателя board.mjs (ревизия, .bak, .last-good), предварительно проверив, что guard/drift/dashboard не завязаны на Done. Панель DSH после записи перезагрузить.",
-      "label": "tech",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T22:28:59.682Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2618",
       "columnId": "c1",
       "title": "История: сжать и саммаризировать советы, теории и метрики без поломки guard и процесса",
@@ -397,8 +383,29 @@
       "completedAt": null
     },
     {
+      "id": "k2615",
+      "columnId": "c4",
+      "title": "Доска: архивировать все Done-карточки, не сломав guard",
+      "note": "Задача: tasks/board-cleanup-done.md\nКратко: Done-карточки убрать с доски в архивный JSON через единственного писателя board.mjs (ревизия, .bak, .last-good), предварительно проверив, что guard/drift/dashboard не завязаны на Done. Панель DSH после записи перезагрузить.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T22:28:59.682Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2623",
+          "content": "Доказательство: доска 206 → 22 карточки (185 Done в архив board-archive-2026-12.json, 2 удержаны: k1725/k2140 - их файлы задач активны), ревизия 2 → 3, kanban verify: valid, потерянных нет. archive-done.mjs + 8 тестов. guard после чистки: 0 проблем кроме долга итерации этой карточки; 37 старых dispatch-записей перенесены в tmp/dispatch-archive-2026-12.",
+          "source": "agent",
+          "createdAt": "2026-12-13T22:44:17.115Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T22:44:17.094Z"
+    },
+    {
       "id": "k2620",
-      "columnId": "c1",
+      "columnId": "c2",
       "title": "Доска: убрать чередование формата .dsh-kanban.json (+1 / −24 875), читаемые диффы",
       "note": "Задача: tasks/board-format-diff.md\nКратко: board.mjs пишет pretty (24 875 строк), панель - одной строкой; отсюда гигантские диффы. Канонизировать минифицированный формат (как панель) + git textconv для читаемых диффов. Схему доски, guard и ревизию не трогать.",
       "label": "tech",
@@ -20444,7 +20451,1893 @@
         "priority": "high",
         "dueDate": null
       }
+    },
+    {
+      "id": "e2622",
+      "ts": "2026-12-13T22:44:17.094Z",
+      "cardId": "k2615",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Доска: архивировать все Done-карточки, не сломав guard"
+      }
+    },
+    {
+      "id": "e2624",
+      "ts": "2026-12-13T22:44:17.115Z",
+      "cardId": "k2615",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Доска: архивировать все Done-карточки, не сломав guard"
+      }
+    },
+    {
+      "id": "e2625",
+      "ts": "2026-12-13T22:47:54.033Z",
+      "cardId": "k1733",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Синхронизация: точки входа ведут на /sync + статусный знак у «Провиант» (срез C k1707)"
+      }
+    },
+    {
+      "id": "e2626",
+      "ts": "2026-12-13T22:47:54.053Z",
+      "cardId": "k1732",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Синхронизация: десктопный экран /sync и паритет по макету (срез B k1707)"
+      }
+    },
+    {
+      "id": "e2627",
+      "ts": "2026-12-13T22:47:54.074Z",
+      "cardId": "k1723",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Полный playwright-сьют красный: вход admin@provision.app падает на /login (20 с на тест)"
+      }
+    },
+    {
+      "id": "e2628",
+      "ts": "2026-12-13T22:47:54.091Z",
+      "cardId": "k1721",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "PDF-отчёт: чёрные ячейки при ховере, невидимый заголовок, исключённые скопом, непонятно «на человека в день»"
+      }
+    },
+    {
+      "id": "e2629",
+      "ts": "2026-12-13T22:47:54.107Z",
+      "cardId": "k1720",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Итог → Закупка: «не куплено» при отмеченном в магазине (нет цены) и расчётные цены без пометки ≈"
+      }
+    },
+    {
+      "id": "e2630",
+      "ts": "2026-12-13T22:47:54.123Z",
+      "cardId": "k1719",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Контраст янтаря на --accent-quiet в светлой теме 2.74 (доступность)"
+      }
+    },
+    {
+      "id": "e2631",
+      "ts": "2026-12-13T22:47:54.142Z",
+      "cardId": "k1718",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Офлайн: «взято» и факт на своём канале — счётчик баннера их не видит"
+      }
+    },
+    {
+      "id": "e2632",
+      "ts": "2026-12-13T22:47:54.165Z",
+      "cardId": "k1717",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Офлайн: конфликты двух устройств (deviceId/updatedAt вместо last-write-wins)"
+      }
+    },
+    {
+      "id": "e2633",
+      "ts": "2026-12-13T22:47:54.182Z",
+      "cardId": "k1716",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Офлайн: e2e-спека на правку экранов похода (dev не даёт офлайн-навигации)"
+      }
+    },
+    {
+      "id": "e2634",
+      "ts": "2026-12-13T22:47:54.199Z",
+      "cardId": "k1715",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Каталогизация tmp-скриптов: отобрать полезные пробы и вернуть их в репозиторий"
+      }
+    },
+    {
+      "id": "e2635",
+      "ts": "2026-12-13T22:48:03.320Z",
+      "cardId": "k1714",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Откат поля и «Итого по чекам» при 409 EXCLUDED_FROM_SHOPPING (по ревью k1658)"
+      }
+    },
+    {
+      "id": "e2636",
+      "ts": "2026-12-13T22:48:03.341Z",
+      "cardId": "k1713",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Переиспользуемые пробы для ревью в scripts/review/ (harness, reload-persist, stage-transition)"
+      }
+    },
+    {
+      "id": "e2637",
+      "ts": "2026-12-13T22:48:03.362Z",
+      "cardId": "k1648",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Отметка «куплено» теряется при убийстве процесса в том же тике (оптимистичный UI)"
+      }
+    },
+    {
+      "id": "e2638",
+      "ts": "2026-12-13T22:48:03.381Z",
+      "cardId": "k1651",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Реплей: шаги 5-10 (UI слияния, приём/remap, счётчики, политика ретраев)"
+      }
+    },
+    {
+      "id": "e2639",
+      "ts": "2026-12-13T22:48:03.396Z",
+      "cardId": "k1686",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "офлайн-поведение новых экранов похода (правки, чеки, синк)"
+      }
+    },
+    {
+      "id": "e2640",
+      "ts": "2026-12-13T22:48:03.411Z",
+      "cardId": "k1704",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "пройденные этапы в полосе этапов — вариант C (заливка + черта)"
+      }
+    },
+    {
+      "id": "e2641",
+      "ts": "2026-12-13T22:48:03.428Z",
+      "cardId": "k1702",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "shoppingApproved не снимается при изменении меню/состава/закупки (k1681)"
+      }
+    },
+    {
+      "id": "e2642",
+      "ts": "2026-12-13T22:48:03.444Z",
+      "cardId": "k1659",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "«общая сумма чека» должна сохраняться и учитываться в «Итоге»"
+      }
+    },
+    {
+      "id": "e2643",
+      "ts": "2026-12-13T22:48:03.461Z",
+      "cardId": "k1683",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "бэкенд-контракт досылки (версии, If-Match, per-item ops)"
+      }
+    },
+    {
+      "id": "e2644",
+      "ts": "2026-12-13T22:48:03.480Z",
+      "cardId": "k1705",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "k1677: удалить KPI-панель TripSummaryPanel и скрытую полосу .trip-strip"
+      }
+    },
+    {
+      "id": "e2645",
+      "ts": "2026-12-13T22:48:03.495Z",
+      "cardId": "k1658",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "чеки на исключённых позициях молча игнорируются (P0)"
+      }
+    },
+    {
+      "id": "e2646",
+      "ts": "2026-12-13T22:48:03.512Z",
+      "cardId": "k1710",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "стадия похода не сбрасывается (per-trip ключ, URL, активный сегмент)"
+      }
+    },
+    {
+      "id": "e2647",
+      "ts": "2026-12-13T22:48:03.530Z",
+      "cardId": "k1680",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "примерная цена закупки и средняя цена продукта"
+      }
+    },
+    {
+      "id": "e2648",
+      "ts": "2026-12-13T22:48:03.544Z",
+      "cardId": "k1708",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "прогресс-бар похода врёт («всё куплено» показывало 82 %)"
+      }
+    },
+    {
+      "id": "e2649",
+      "ts": "2026-12-13T22:48:03.560Z",
+      "cardId": "k1673",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "шапка мобильных экранов не липнет (системно) + мёртвая ссылка «Открыть поход»"
+      }
+    },
+    {
+      "id": "e2650",
+      "ts": "2026-12-13T22:48:03.578Z",
+      "cardId": "k1693",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "картинка блюда в БД через ручной URL (только админ)"
+      }
+    },
+    {
+      "id": "e2651",
+      "ts": "2026-12-13T22:48:03.596Z",
+      "cardId": "k1691",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "каталог блюд как маркетплейс — категории, карточки, засылка в поход"
+      }
+    },
+    {
+      "id": "e2652",
+      "ts": "2026-12-13T22:48:03.613Z",
+      "cardId": "k1707",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "экран «Синхронизация» — реализация по макету"
+      }
+    },
+    {
+      "id": "e2653",
+      "ts": "2026-12-13T22:48:03.629Z",
+      "cardId": "k1703",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Сайдбар: иконки, вложенные походы, линия подменю"
+      }
+    },
+    {
+      "id": "e2654",
+      "ts": "2026-12-13T22:48:03.645Z",
+      "cardId": "k1675",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Вход: убрать демо-креды с экрана логина"
+      }
+    },
+    {
+      "id": "e2655",
+      "ts": "2026-12-13T22:48:03.662Z",
+      "cardId": "k1661",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Дизайн-лаб: убрать из полотна демо-экраны 1–4"
+      }
+    },
+    {
+      "id": "e2656",
+      "ts": "2026-12-13T22:48:03.679Z",
+      "cardId": "k1700",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "экран настроек"
+      }
+    },
+    {
+      "id": "e2657",
+      "ts": "2026-12-13T22:48:03.695Z",
+      "cardId": "k1682",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "офлайн-черновики свободных продуктов"
+      }
+    },
+    {
+      "id": "e2658",
+      "ts": "2026-12-13T22:48:03.713Z",
+      "cardId": "k1692",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "категории блюд как сущность + чистка дублей по регистру"
+      }
+    },
+    {
+      "id": "e2659",
+      "ts": "2026-12-13T22:48:03.731Z",
+      "cardId": "k1674",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "вернуть фон-арт на экран входа"
+      }
+    },
+    {
+      "id": "e2660",
+      "ts": "2026-12-13T22:48:03.751Z",
+      "cardId": "k1696",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "убрать «Дублировать поход»"
+      }
+    },
+    {
+      "id": "e2661",
+      "ts": "2026-12-13T22:48:03.767Z",
+      "cardId": "k1706",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "журнал синков — минимальный вид"
+      }
+    },
+    {
+      "id": "e2662",
+      "ts": "2026-12-13T22:48:03.784Z",
+      "cardId": "k1709",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "блок «Кто сколько должен» на «Итоге»"
+      }
+    },
+    {
+      "id": "e2663",
+      "ts": "2026-12-13T22:48:03.800Z",
+      "cardId": "k1650",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Реплей 4б: отметки «куплено» и фактическое количество через слияние (tripStaging)"
+      }
+    },
+    {
+      "id": "e2664",
+      "ts": "2026-12-13T22:48:03.817Z",
+      "cardId": "k1649",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Реплей офлайн-правок: этапы 0–2 из offline-replay-impl.md (правка побеждает по своим ключам)"
+      }
+    },
+    {
+      "id": "e2665",
+      "ts": "2026-12-13T22:48:03.834Z",
+      "cardId": "k1647",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Переход по стадиям вместо утверждений — срез 2: автоподтверждение при переходе"
+      }
+    },
+    {
+      "id": "e2666",
+      "ts": "2026-12-13T22:48:03.851Z",
+      "cardId": "k1646",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Персистентность мока: усилить запись и каталог (по ревью k1645)"
+      }
+    },
+    {
+      "id": "e2667",
+      "ts": "2026-12-13T22:48:03.869Z",
+      "cardId": "k1616",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Mock-port: «Настройки» + подэкраны/секции (мобильный + веб)"
+      }
+    },
+    {
+      "id": "e2668",
+      "ts": "2026-12-13T22:48:03.883Z",
+      "cardId": "k1618",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Mock-port: «Чеки» (мобильный) по trip2.html #v-checks"
+      }
+    },
+    {
+      "id": "e2669",
+      "ts": "2026-12-13T22:48:03.899Z",
+      "cardId": "k1610",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Mock-port: «Итог» (мобильный) по trip2.html #v-ready"
+      }
+    },
+    {
+      "id": "e2670",
+      "ts": "2026-12-13T22:48:03.913Z",
+      "cardId": "k1612",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Mock-port: «Интеграции» + все подэкраны (мобильный + веб)"
+      }
+    },
+    {
+      "id": "e2671",
+      "ts": "2026-12-13T22:48:03.928Z",
+      "cardId": "k1637",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "k1688: фикстура «как в макете» (scripts/fixture-from-mock.mjs)"
+      }
+    },
+    {
+      "id": "e2672",
+      "ts": "2026-12-13T22:48:03.943Z",
+      "cardId": "k1645",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Mock переживает reload: состояние базы Android-приложения (IndexedDB + версия схемы)"
+      }
+    },
+    {
+      "id": "e2673",
+      "ts": "2026-12-13T22:48:03.958Z",
+      "cardId": "k1711",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "ручные позиции в мобильном «Меню» похода (k1687 / карточка «k1693» в брифе)"
+      }
+    },
+    {
+      "id": "e2674",
+      "ts": "2026-12-13T22:48:03.973Z",
+      "cardId": "k1712",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "k1646 — персистентность мока: усилить запись и каталог"
+      }
+    },
+    {
+      "id": "e2675",
+      "ts": "2026-12-13T22:48:03.990Z",
+      "cardId": "k1735",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "картинка блюда видна всем (URL - только админ)"
+      }
+    },
+    {
+      "id": "e2676",
+      "ts": "2026-12-13T22:48:04.002Z",
+      "cardId": "k1669",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "мёртвый фронтовый код (бриф для сабагента)"
+      }
+    },
+    {
+      "id": "e2677",
+      "ts": "2026-12-13T22:48:04.014Z",
+      "cardId": "k1753",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Процесс-скрипты: guard после переноса в done и атомарность iteration-close"
+      }
+    },
+    {
+      "id": "e2678",
+      "ts": "2026-12-13T22:48:04.028Z",
+      "cardId": "k1756",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Холодный старт оркестратора: почему долго и откуда длинные паузы ожидания сервисов"
+      }
+    },
+    {
+      "id": "e2679",
+      "ts": "2026-12-13T22:48:04.042Z",
+      "cardId": "k1668",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "красные фронт-гейты CI (coverage, coverage-include, bundle)"
+      }
+    },
+    {
+      "id": "e2680",
+      "ts": "2026-12-13T22:48:04.058Z",
+      "cardId": "k1770",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "guard: правило монополии гипотез блокирует закрытие при 2 открытых H"
+      }
+    },
+    {
+      "id": "e2681",
+      "ts": "2026-12-13T22:48:04.078Z",
+      "cardId": "k1734",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "категории: хвосты ревью k1692 (slug-обмен, зеркало, нормализация)"
+      }
+    },
+    {
+      "id": "e2682",
+      "ts": "2026-12-13T22:48:04.093Z",
+      "cardId": "k1679",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Модалки: вернуть базовую карточку `.modal`"
+      }
+    },
+    {
+      "id": "e2683",
+      "ts": "2026-12-13T22:48:04.107Z",
+      "cardId": "k1654",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Вуаль: перенести `.app-veil` из макета в прод"
+      }
+    },
+    {
+      "id": "e2684",
+      "ts": "2026-12-13T22:48:04.121Z",
+      "cardId": "k1660",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "«Состав блюда»: привести модалку к макету #ov-comp"
+      }
+    },
+    {
+      "id": "e2685",
+      "ts": "2026-12-13T22:48:04.134Z",
+      "cardId": "k1789",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "guard: свежая гипотеза не должна блокировать закрытие итерации"
+      }
+    },
+    {
+      "id": "e2686",
+      "ts": "2026-12-13T22:48:04.149Z",
+      "cardId": "k1722",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Чеки: остатки общей суммы — PUT 0 не очищает, печать без дневной разбивки, мок-персистентность"
+      }
+    },
+    {
+      "id": "e2687",
+      "ts": "2026-12-13T22:48:04.164Z",
+      "cardId": "k1701",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "фильтр «только не взятое» в магазине"
+      }
+    },
+    {
+      "id": "e2688",
+      "ts": "2026-12-13T22:48:04.182Z",
+      "cardId": "k1727",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "resolution-measure: страница не видна (390), кнопки 32–36 px < 44 (1440)"
+      }
+    },
+    {
+      "id": "e2689",
+      "ts": "2026-12-13T22:48:04.198Z",
+      "cardId": "k1813",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "тесты: поднять покрытие слабых файлов src/utils до 80%"
+      }
+    },
+    {
+      "id": "e2690",
+      "ts": "2026-12-13T22:48:04.212Z",
+      "cardId": "k1653",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "скрипт живой офлайн-проверки Android (CDP)"
+      }
+    },
+    {
+      "id": "e2691",
+      "ts": "2026-12-13T22:48:04.225Z",
+      "cardId": "k1736",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "витрина блюд: паритет с макетом и поиск"
+      }
+    },
+    {
+      "id": "e2692",
+      "ts": "2026-12-13T22:48:04.238Z",
+      "cardId": "k1657",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "импорт товаров файлом + скачиваемый шаблон"
+      }
+    },
+    {
+      "id": "e2693",
+      "ts": "2026-12-13T22:48:04.251Z",
+      "cardId": "k1855",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": ".rowitem на /resolution без стилей: правила живут в recipes-web.css, который грузит только RecipesWebView"
+      }
+    },
+    {
+      "id": "e2694",
+      "ts": "2026-12-13T22:48:04.264Z",
+      "cardId": "k1842",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "флейк RecipesMarketplaceView: findByTestId с таймаутом 1000 мс краснеет на полном прогоне"
+      }
+    },
+    {
+      "id": "e2695",
+      "ts": "2026-12-13T22:48:04.281Z",
+      "cardId": "k1697",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "разбор названий — автосвязывание с подтверждением"
+      }
+    },
+    {
+      "id": "e2696",
+      "ts": "2026-12-13T22:48:04.297Z",
+      "cardId": "k1614",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Mock-port: «Разбор названий» + все подэкраны (мобильный + веб)"
+      }
+    },
+    {
+      "id": "e2697",
+      "ts": "2026-12-13T22:48:04.314Z",
+      "cardId": "k1807",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "backend.mjs status: «API отвечает» при 503/таймауте — ложная живость стенда"
+      }
+    },
+    {
+      "id": "e2698",
+      "ts": "2026-12-13T22:48:04.333Z",
+      "cardId": "k1844",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "паритет: завести в full-diff экран витрины market отдельно от recipes-web"
+      }
+    },
+    {
+      "id": "e2699",
+      "ts": "2026-12-13T22:48:04.350Z",
+      "cardId": "k1881",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": ".page-head на /recipes шире колонки контента на 190 px (1090 против .rm-page 900)"
+      }
+    },
+    {
+      "id": "e2700",
+      "ts": "2026-12-13T22:48:04.373Z",
+      "cardId": "k1846",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "мёртвые RecipesWebView/RecipesMobile: удалить с аудитом глобальных правил recipes-web.css"
+      }
+    },
+    {
+      "id": "e2701",
+      "ts": "2026-12-13T22:48:04.401Z",
+      "cardId": "k1891",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "мёртвый код после k1846: RecipeListRow и RecipesPageVm"
+      }
+    },
+    {
+      "id": "e2702",
+      "ts": "2026-12-13T22:48:04.420Z",
+      "cardId": "k1893",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "метрики и guard: собирать все этапы (study/implement/tests/gates/interactive/report/blocked), а не только t_code/t_revie"
+      }
+    },
+    {
+      "id": "e2703",
+      "ts": "2026-12-13T22:48:04.444Z",
+      "cardId": "k1724",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Остальные 56 мест с парой --accent/--accent-quiet: тот же низкий контраст"
+      }
+    },
+    {
+      "id": "e2704",
+      "ts": "2026-12-13T22:48:04.466Z",
+      "cardId": "k1655",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "архитектурные границы как исполняемые правила"
+      }
+    },
+    {
+      "id": "e2705",
+      "ts": "2026-12-13T22:48:04.484Z",
+      "cardId": "k1908",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "журналы и guard: человекочитаемый вид (слова и таблицы), JSON только внутри"
+      }
+    },
+    {
+      "id": "e2706",
+      "ts": "2026-12-13T22:48:04.504Z",
+      "cardId": "k1828",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "импорт товаров: XLSX и drag&drop (остаток k1657)"
+      }
+    },
+    {
+      "id": "e2707",
+      "ts": "2026-12-13T22:48:04.523Z",
+      "cardId": "k1848",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "ops_edit_file: ACCESS_DENIED на worktree и кириллице — агенты уходят в shell/нативный edit"
+      }
+    },
+    {
+      "id": "e2708",
+      "ts": "2026-12-13T22:48:04.538Z",
+      "cardId": "k1670",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "фронтовый lint-долг, раунд 2"
+      }
+    },
+    {
+      "id": "e2709",
+      "ts": "2026-12-13T22:48:04.582Z",
+      "cardId": "k1678",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "изолировать mock-слой от прод-сборки"
+      }
+    },
+    {
+      "id": "e2710",
+      "ts": "2026-12-13T22:48:04.636Z",
+      "cardId": "k1684",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "автосолв офлайн→онлайн (слияние при досылке)"
+      }
+    },
+    {
+      "id": "e2711",
+      "ts": "2026-12-13T22:48:04.663Z",
+      "cardId": "k1652",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "точность инструкций для агентов (AGENTS/skills/docs)"
+      }
+    },
+    {
+      "id": "e2712",
+      "ts": "2026-12-13T22:48:04.724Z",
+      "cardId": "k1685",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "экран «Синхронизация» (офлайн-очередь, автослияние, застрявшие)"
+      }
+    },
+    {
+      "id": "e2713",
+      "ts": "2026-12-13T22:48:04.748Z",
+      "cardId": "k1955",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "аудит Todo: закрыть карточки, чья работа уже в коде (k1684/k1685 показали массовость)"
+      }
+    },
+    {
+      "id": "e2714",
+      "ts": "2026-12-13T22:48:04.773Z",
+      "cardId": "k1694",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "источники рецептов с составом И картинкой (и картинки продуктов)"
+      }
+    },
+    {
+      "id": "e2715",
+      "ts": "2026-12-13T22:48:04.804Z",
+      "cardId": "k1662",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "карта паритета дизайна (макеты ↔ реализация)"
+      }
+    },
+    {
+      "id": "e2716",
+      "ts": "2026-12-13T22:48:04.818Z",
+      "cardId": "k1671",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "фронт-перф остаток (виртуализация, пагинация рецептов)"
+      }
+    },
+    {
+      "id": "e2717",
+      "ts": "2026-12-13T22:48:04.840Z",
+      "cardId": "k1664",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "паритет v3 — страница похода и модалка «Добавить блюдо» (k1132/k1139)"
+      }
+    },
+    {
+      "id": "e2718",
+      "ts": "2026-12-13T22:48:04.856Z",
+      "cardId": "k1987",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "login/m-login: анонимный контекст в гейте паритета (6 ролей формы входа)"
+      }
+    },
+    {
+      "id": "e2719",
+      "ts": "2026-12-13T22:48:04.879Z",
+      "cardId": "k1997",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "единый контракт состояний экрана: <ScreenState loading empty error offline>"
+      }
+    },
+    {
+      "id": "e2720",
+      "ts": "2026-12-13T22:48:04.901Z",
+      "cardId": "k1681",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "аудит офлайн-флоу (чтение, запись, досылка, конфликты)"
+      }
+    },
+    {
+      "id": "e2721",
+      "ts": "2026-12-13T22:48:04.918Z",
+      "cardId": "k1677",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "мобильный прод — точный перенос дизайна походов из макетов"
+      }
+    },
+    {
+      "id": "e2722",
+      "ts": "2026-12-13T22:48:04.940Z",
+      "cardId": "k1695",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "импорт рецептов из источников — состав и картинка (k694)"
+      }
+    },
+    {
+      "id": "e2723",
+      "ts": "2026-12-13T22:48:04.962Z",
+      "cardId": "k1688",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "машинная сверка структуры с макетами (parity harness)"
+      }
+    },
+    {
+      "id": "e2724",
+      "ts": "2026-12-13T22:48:04.983Z",
+      "cardId": "k2022",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "метрика блокеров: агент сообщает, что его блокировало и сколько, и сколько он тупил против работы"
+      }
+    },
+    {
+      "id": "e2725",
+      "ts": "2026-12-13T22:48:11.868Z",
+      "cardId": "k1667",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "паритет фич веб ↔ мобильная версия"
+      }
+    },
+    {
+      "id": "e2726",
+      "ts": "2026-12-13T22:48:11.882Z",
+      "cardId": "k2036",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "старт бэкенда: минуты вместо 10 секунд - запускать собранный jar, а не mvn spring-boot:run"
+      }
+    },
+    {
+      "id": "e2727",
+      "ts": "2026-12-13T22:48:11.898Z",
+      "cardId": "k2040",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "отработать фидбек агентов: что не закрыто, что даёт guard/инжект/бриф, и что им готовить заранее"
+      }
+    },
+    {
+      "id": "e2728",
+      "ts": "2026-12-13T22:48:11.911Z",
+      "cardId": "k2042",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "improvement-cycle: почистить историю, выровнять таблицы, ревью флоу гвардов и хранение"
+      }
+    },
+    {
+      "id": "e2729",
+      "ts": "2026-12-13T22:48:11.925Z",
+      "cardId": "k1663",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "паритет v2 — точный проход по макетам (k1123)"
+      }
+    },
+    {
+      "id": "e2730",
+      "ts": "2026-12-13T22:48:11.937Z",
+      "cardId": "k2020",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "агенты видят логи сервиса: backend.mjs logs + правило в брифе (не ждать 30 минут)"
+      }
+    },
+    {
+      "id": "e2731",
+      "ts": "2026-12-13T22:48:11.952Z",
+      "cardId": "k1672",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "бытовой режим — меню на неделю для дома и закупка"
+      }
+    },
+    {
+      "id": "e2732",
+      "ts": "2026-12-13T22:48:11.966Z",
+      "cardId": "k1666",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "дизайн v2 — перенести макеты design-lab в приложение"
+      }
+    },
+    {
+      "id": "e2733",
+      "ts": "2026-12-13T22:48:11.978Z",
+      "cardId": "k2080",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "паритет мобильных макетов: m-recipe-cook (back-элемент, данные фикстуры) и m-recipes-market (маршрут)"
+      }
+    },
+    {
+      "id": "e2734",
+      "ts": "2026-12-13T22:48:11.990Z",
+      "cardId": "k1731",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Возможный UX-регресс: пустые состояния ②③④ без CTA и нет переключателя проекций на ②"
+      }
+    },
+    {
+      "id": "e2735",
+      "ts": "2026-12-13T22:48:12.003Z",
+      "cardId": "k2089",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "контракт пула кодеров: пул запрашивается у владельца, guard ругается за каждого недостающего, цикл не пускает новое при "
+      }
+    },
+    {
+      "id": "e2736",
+      "ts": "2026-12-13T22:48:12.016Z",
+      "cardId": "k2099",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "метрики по режимам среза: сохранять время по plan/code/tests/checks/…, считать статистику и прогноз"
+      }
+    },
+    {
+      "id": "e2737",
+      "ts": "2026-12-13T22:48:12.029Z",
+      "cardId": "k2116",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "офлайн на всех экранах: проверка, очереди и переходы в онлайн - доделать и сделать"
+      }
+    },
+    {
+      "id": "e2738",
+      "ts": "2026-12-13T22:48:12.041Z",
+      "cardId": "k1730",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "E2E: 12 оставшихся красных (timeout E2E-03/09/10/N-1, api-mode-badge E2E-06/07/08, stage-next-cta N-2/S-4, N-3a/3b/N-6)"
+      }
+    },
+    {
+      "id": "e2739",
+      "ts": "2026-12-13T22:48:12.053Z",
+      "cardId": "k2112",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "точная база блюд и продуктов: ревизия, сложность 1-10, признак походного, большая библиотека рецептов"
+      }
+    },
+    {
+      "id": "e2740",
+      "ts": "2026-12-13T22:48:12.069Z",
+      "cardId": "k1729",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "E2E: требуют стенда (real-mode, offline-real, offline-fallback, main-flow E2E-06)"
+      }
+    },
+    {
+      "id": "e2741",
+      "ts": "2026-12-13T22:48:12.083Z",
+      "cardId": "k1726",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "E2E: нет баннера «Вы офлайн» (api-offline OFFLINE-01/02, offline.spec)"
+      }
+    },
+    {
+      "id": "e2742",
+      "ts": "2026-12-13T22:48:12.098Z",
+      "cardId": "k1728",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "E2E: прочие красные (main-flow 9, navigation 6, mobile 23, smoke S-4, estimate, mock-persistence)"
+      }
+    },
+    {
+      "id": "e2743",
+      "ts": "2026-12-13T22:48:12.112Z",
+      "cardId": "k1699",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "четыре состояния на каждом экране (макеты и код)"
+      }
+    },
+    {
+      "id": "e2744",
+      "ts": "2026-12-13T22:48:12.125Z",
+      "cardId": "k2147",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "сложность карточки → обязательное независимое ревью: скрипт-процесс, а не решение на словах"
+      }
+    },
+    {
+      "id": "e2745",
+      "ts": "2026-12-13T22:48:12.136Z",
+      "cardId": "k2151",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "heartbeat таймера: авто-продление шагом и авто-пауза по бездействию"
+      }
+    },
+    {
+      "id": "e2746",
+      "ts": "2026-12-13T22:48:12.148Z",
+      "cardId": "k2153",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "простой агентов вычисляется из пула и живых агентов, а не из строки в ретро"
+      }
+    },
+    {
+      "id": "e2747",
+      "ts": "2026-12-13T22:48:12.160Z",
+      "cardId": "k2187",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "закрыть щели гейта ревью и семантики пауз (находки аудита reviewer-1)"
+      }
+    },
+    {
+      "id": "e2748",
+      "ts": "2026-12-13T22:48:12.171Z",
+      "cardId": "k1676",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "перенести дизайн мобильного «Меню» похода в приложение"
+      }
+    },
+    {
+      "id": "e2749",
+      "ts": "2026-12-13T22:48:12.185Z",
+      "cardId": "k2198",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "② счётчик «N из M в походе»: сверить с макетом и решить подпись"
+      }
+    },
+    {
+      "id": "e2750",
+      "ts": "2026-12-13T22:48:12.197Z",
+      "cardId": "k2034",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "бандл 406.42 KB gzip против лимита 376.08: сократить 30 KB или обоснованно пересмотреть baseline"
+      }
+    },
+    {
+      "id": "e2751",
+      "ts": "2026-12-13T22:48:12.209Z",
+      "cardId": "k2157",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "iteration-close --auto-scan: дифф и числа из git по карточке"
+      }
+    },
+    {
+      "id": "e2752",
+      "ts": "2026-12-13T22:48:12.222Z",
+      "cardId": "k1665",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "структурный перенос экранов по макетам design-lab"
+      }
+    },
+    {
+      "id": "e2753",
+      "ts": "2026-12-13T22:48:12.236Z",
+      "cardId": "k2224",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "правило режимов этапов применяется только к этапам после объявленного брифа (иначе итерации нельзя закрыть)"
+      }
+    },
+    {
+      "id": "e2754",
+      "ts": "2026-12-13T22:48:12.247Z",
+      "cardId": "k2207",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "линт-гейт с бюджетами качества: any, длина файла, сложность, console, TODO"
+      }
+    },
+    {
+      "id": "e2755",
+      "ts": "2026-12-13T22:48:12.259Z",
+      "cardId": "k2169",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "pre-commit хук: валидатор сид-файлов библиотеки блюд"
+      }
+    },
+    {
+      "id": "e2756",
+      "ts": "2026-12-13T22:48:12.270Z",
+      "cardId": "k2217",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "тренд качества в отчёте: файлы >500, any, TODO, дубли, покрытие"
+      }
+    },
+    {
+      "id": "e2757",
+      "ts": "2026-12-13T22:48:12.283Z",
+      "cardId": "k2211",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "детектор дублирования кода с бюджетом"
+      }
+    },
+    {
+      "id": "e2758",
+      "ts": "2026-12-13T22:48:12.295Z",
+      "cardId": "k2213",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "правила зависимостей: циклы, глубокие импорты, слои фронта"
+      }
+    },
+    {
+      "id": "e2759",
+      "ts": "2026-12-13T22:48:12.307Z",
+      "cardId": "k2171",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "брифы только из brief.mjs: маркер в файле"
+      }
+    },
+    {
+      "id": "e2760",
+      "ts": "2026-12-13T22:48:12.317Z",
+      "cardId": "k2268",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Done только с итерацией: закрытие карточки и iteration-close - одна операция"
+      }
+    },
+    {
+      "id": "e2761",
+      "ts": "2026-12-13T22:48:12.330Z",
+      "cardId": "k2163",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "реестр гипотез как машина состояний: next-id и запрет ручных номеров"
+      }
+    },
+    {
+      "id": "e2762",
+      "ts": "2026-12-13T22:48:12.343Z",
+      "cardId": "k2159",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "micro-режим для одно-двухфайловых правок"
+      }
+    },
+    {
+      "id": "e2763",
+      "ts": "2026-12-13T22:48:12.355Z",
+      "cardId": "k2265",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "починить фикстуру guard.test.mjs: temp-проект не резолвит модули"
+      }
+    },
+    {
+      "id": "e2764",
+      "ts": "2026-12-13T22:48:12.367Z",
+      "cardId": "k2277",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "СРОЧНО: если в Review больше 2 карточек - старт кодера запрещён, кодеры идут ревьюить"
+      }
+    },
+    {
+      "id": "e2765",
+      "ts": "2026-12-13T22:48:12.381Z",
+      "cardId": "k1656",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "аудит проекта 2026-12 — второй раунд"
+      }
+    },
+    {
+      "id": "e2766",
+      "ts": "2026-12-13T22:48:12.392Z",
+      "cardId": "k2291",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "инжект должен доходить до агента: блок в сообщении + guard требует бриф при старте"
+      }
+    },
+    {
+      "id": "e2767",
+      "ts": "2026-12-13T22:48:12.405Z",
+      "cardId": "k2244",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "ПУПЕР-СРОЧНО: генерируемый дашборд разработки (практики, инжект, гипотезы, метрики, приёмка)"
+      }
+    },
+    {
+      "id": "e2768",
+      "ts": "2026-12-13T22:48:12.417Z",
+      "cardId": "k2167",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "карантин-лист флейков + запрет «просто перезапусти»"
+      }
+    },
+    {
+      "id": "e2769",
+      "ts": "2026-12-13T22:48:12.430Z",
+      "cardId": "k2300",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "нет принуждения при выдаче задания агенту: send_message проходит мимо spawn-guard"
+      }
+    },
+    {
+      "id": "e2770",
+      "ts": "2026-12-13T22:48:12.443Z",
+      "cardId": "k1687",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "декомпозиция oversized-файлов (R8)"
+      }
+    },
+    {
+      "id": "e2771",
+      "ts": "2026-12-13T22:48:12.455Z",
+      "cardId": "k2294",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "iteration-close печатает успех, но запись не сохраняется (тихий откат)"
+      }
+    },
+    {
+      "id": "e2772",
+      "ts": "2026-12-13T22:48:12.467Z",
+      "cardId": "k2288",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "полировка правила ревью-первым: лимит 0, reviewFirst:false, тест guard-правила, подсказка не своя карточка"
+      }
+    },
+    {
+      "id": "e2773",
+      "ts": "2026-12-13T22:48:12.479Z",
+      "cardId": "k2215",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "ревью каждого среза medium+ отдельным ревьюером, а не только high"
+      }
+    },
+    {
+      "id": "e2774",
+      "ts": "2026-12-13T22:48:12.490Z",
+      "cardId": "k2312",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "бэкенд-набор красный: 14 падений в 9 классах (экономика, CSV, снимки)"
+      }
+    },
+    {
+      "id": "e2775",
+      "ts": "2026-12-13T22:48:12.501Z",
+      "cardId": "k2362",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Незакоммиченные остатки закрытых карточек: productFormSave.ts и ResolutionPage"
+      }
+    },
+    {
+      "id": "e2776",
+      "ts": "2026-12-13T22:48:12.512Z",
+      "cardId": "k2381",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Красный scripts-сьют: 8 файлов / 40 тестов (agent-timer, flow-mode, guard-git, hypotheses, install-hooks, metrics-timer,"
+      }
+    },
+    {
+      "id": "e2777",
+      "ts": "2026-12-13T22:48:12.523Z",
+      "cardId": "k2227",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "СРОЧНО: разобраться, почему падает DSH"
+      }
+    },
+    {
+      "id": "e2778",
+      "ts": "2026-12-13T22:48:12.534Z",
+      "cardId": "k2230",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Флоу-гепы: итерации по кодерам, свежесть журналов, ревьюер в Review, пул гипотез, линт-бюджет"
+      }
+    },
+    {
+      "id": "e2779",
+      "ts": "2026-12-13T22:48:12.547Z",
+      "cardId": "k2377",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "CSV-импорт рецептов: self-invocation обходит @Transactional → lazy ProductCategory без сессии"
+      }
+    },
+    {
+      "id": "e2780",
+      "ts": "2026-12-13T22:48:12.561Z",
+      "cardId": "k2373",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Режим оркестратора для DSH: все практики прошлого чата в один режим"
+      }
+    },
+    {
+      "id": "e2781",
+      "ts": "2026-12-13T22:48:12.572Z",
+      "cardId": "k2384",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "TripDay.meals: проверить, можно ли убрать CascadeType.ALL (наследство k2312)"
+      }
+    },
+    {
+      "id": "e2782",
+      "ts": "2026-12-13T22:48:12.583Z",
+      "cardId": "k2417",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Aegis-практики в режим оркестратора: SKILL + references + подсказка в брифе"
+      }
+    },
+    {
+      "id": "e2783",
+      "ts": "2026-12-13T22:48:12.593Z",
+      "cardId": "k2302",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "brief.mjs зависает на ensure бэкенда: генератор брифа не должен блокироваться на стенде"
+      }
+    },
+    {
+      "id": "e2784",
+      "ts": "2026-12-13T22:48:12.603Z",
+      "cardId": "k2423",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Дашборд: время генерации + не терять метрики и теории улучшения"
+      }
+    },
+    {
+      "id": "e2785",
+      "ts": "2026-12-13T22:48:12.614Z",
+      "cardId": "k2429",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Флоу-гепы 2: ревизия доски, группировка guard, простой ревьюера, durable flow, дедлайны гипотез"
+      }
+    },
+    {
+      "id": "e2786",
+      "ts": "2026-12-13T22:48:12.624Z",
+      "cardId": "k2209",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "порог покрытия по модулям с baseline вместо нулевого требования"
+      }
+    },
+    {
+      "id": "e2787",
+      "ts": "2026-12-13T22:48:12.635Z",
+      "cardId": "k2143",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "правила качества по режимам среза: общий контракт + профильный слой в бриф и отчёт"
+      }
+    },
+    {
+      "id": "e2788",
+      "ts": "2026-12-13T22:48:12.647Z",
+      "cardId": "k2447",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Форма «Разбор»: подтверждение не работает, запись теряется в «Связано», одинаковые пары в очереди, UX формы"
+      }
+    },
+    {
+      "id": "e2789",
+      "ts": "2026-12-13T22:48:12.679Z",
+      "cardId": "k2450",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Мобильный поход: нижние иконки подсвечиваются/подчёркиваются вместо смены цвета на подтверждённом этапе"
+      }
+    },
+    {
+      "id": "e2790",
+      "ts": "2026-12-13T22:48:12.693Z",
+      "cardId": "k2453",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Веб: логотип не виден на оранжевом фоне; индикатор статуса всегда зелёный и не отражает онлайн/офлайн"
+      }
+    },
+    {
+      "id": "e2791",
+      "ts": "2026-12-13T22:48:12.704Z",
+      "cardId": "k2455",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Дашборд: сделать читаемую статистику/презентацию среза с полной информацией у каждой метрики"
+      }
+    },
+    {
+      "id": "e2792",
+      "ts": "2026-12-13T22:48:12.718Z",
+      "cardId": "k2457",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "UX формы «Разбор»: переделать по макету - одна главная кнопка, состояния, отступы (BUG-4 из k2447)"
+      }
+    },
+    {
+      "id": "e2793",
+      "ts": "2026-12-13T22:48:12.730Z",
+      "cardId": "k2443",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "vitest.scripts.config.ts не включает scripts/lib/*.test.mjs"
+      }
+    },
+    {
+      "id": "e2794",
+      "ts": "2026-12-13T22:48:12.740Z",
+      "cardId": "k2498",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Запретить --no-hypothesis без прямого разрешения владельца (и вопроса ему)"
+      }
+    },
+    {
+      "id": "e2795",
+      "ts": "2026-12-13T22:48:12.751Z",
+      "cardId": "k2484",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "«По вкусу» = 0, продукт присутствует: убрать TASTE из контракта и бэкенда"
+      }
+    },
+    {
+      "id": "e2796",
+      "ts": "2026-12-13T22:48:12.762Z",
+      "cardId": "k2459",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Разбор: бэкенд-корни - кэш MANUAL после apply и exact-name при разборе веса"
+      }
+    },
+    {
+      "id": "e2797",
+      "ts": "2026-12-13T22:48:12.773Z",
+      "cardId": "k2501",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Метрики итерации собираются в полном объёме: обязательные поля + автосбор"
+      }
+    },
+    {
+      "id": "e2798",
+      "ts": "2026-12-13T22:48:12.784Z",
+      "cardId": "k2503",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Оценки: C-сложность и минуты в карточке/дашборде + калибровка (0/18 попаданий в ±30%)"
+      }
+    },
+    {
+      "id": "e2799",
+      "ts": "2026-12-13T22:48:12.798Z",
+      "cardId": "k2220",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "пробы для 9 экранов без review-покрытия + анонимный контекст в гейте (Вход)"
+      }
+    },
+    {
+      "id": "e2800",
+      "ts": "2026-12-13T22:48:12.812Z",
+      "cardId": "k2536",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Блюда: пустой поиск в непустой категории пишет «блюд нет» и не даёт сбросить"
+      }
+    },
+    {
+      "id": "e2801",
+      "ts": "2026-12-13T22:48:12.823Z",
+      "cardId": "k2473",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Перенос 404 в приложение: веб + мобильный, стили раздельно"
+      }
+    },
+    {
+      "id": "e2802",
+      "ts": "2026-12-13T22:48:12.833Z",
+      "cardId": "k2445",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "lint-budget: ложный зелёный без eslint-конфига"
+      }
+    },
+    {
+      "id": "e2803",
+      "ts": "2026-12-13T22:48:12.843Z",
+      "cardId": "k2548",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Порядок запуска потока закреплён кодом: dispatch → spawn → ack, guard ловит dispatch без агента"
+      }
+    },
+    {
+      "id": "e2804",
+      "ts": "2026-12-13T22:48:12.854Z",
+      "cardId": "k2479",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Блюда: редактор, просмотр и удаление — перенос в приложение (веб + мобильный, стили раздельно)"
+      }
+    },
+    {
+      "id": "e2805",
+      "ts": "2026-12-13T22:48:12.866Z",
+      "cardId": "k2529",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Guard: свободный слот пула при работе в Todo - нарушение, а не обоснованный простой"
+      }
+    },
+    {
+      "id": "e2806",
+      "ts": "2026-12-13T22:48:12.879Z",
+      "cardId": "k2564",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "CI: Conventional Commits (BL-39) красный - заголовок последнего коммита не type(scope): subject"
+      }
+    },
+    {
+      "id": "e2807",
+      "ts": "2026-12-13T22:48:12.889Z",
+      "cardId": "k2562",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "CI: npm run lint красный - 26 ошибок eslint (Frontend Tests не проходит)"
+      }
+    },
+    {
+      "id": "e2808",
+      "ts": "2026-12-13T22:48:12.902Z",
+      "cardId": "k2566",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "Repo Hygiene: UTF-8 BOM в отслеживаемых файлах - ловить локально, не только в CI"
+      }
+    },
+    {
+      "id": "e2809",
+      "ts": "2026-12-13T22:48:12.914Z",
+      "cardId": "k2568",
+      "type": "card_deleted",
+      "source": "agent",
+      "meta": {
+        "title": "CI: Security Scans красный - Semgrep (blocking) валит пуш"
+      }
+    },
+    {
+      "id": "e2810",
+      "ts": "2026-12-13T22:50:25.567Z",
+      "cardId": "k2620",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Доска: убрать чередование формата .dsh-kanban.json (+1 / −24 875), читаемые диффы"
+      }
     }
   ],
-  "revision": 3
+  "revision": 2
 }

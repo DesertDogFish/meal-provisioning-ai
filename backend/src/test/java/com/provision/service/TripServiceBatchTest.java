@@ -12,6 +12,7 @@ import com.provision.exception.NotFoundException;
 import com.provision.repository.RecipeRepository;
 import com.provision.repository.TripDayRepository;
 import com.provision.repository.TripIngredientSubstitutionRepository;
+import com.provision.repository.TripManualItemRepository;
 import com.provision.repository.TripMealRepository;
 import com.provision.repository.TripRepository;
 import com.provision.repository.UserRepository;
@@ -63,6 +64,7 @@ class TripServiceBatchTest {
             mock(TripIngredientSubstitutionRepository.class),
             mock(UserRepository.class),
             recipeRepository,
+            mock(TripManualItemRepository.class),
             snapshotService,
             mock(TripProgressService.class));
 
