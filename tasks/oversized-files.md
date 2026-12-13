@@ -486,3 +486,15 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 
 `save` целиком НЕ выносился: оно замыкает ~30 привязок хука, и цель R8 (<500) достигнута без него -
 дальнейший вынос дал бы риск поведения без пользы для лимита.
+### Срез 16 (coder-a2, 13.12.2026): ProductFormModal - форматтеры цен
+
+| файл | было | стало |
+|---|---|---|
+| `src/components/ProductFormModal.tsx` | 618 | **569** |
+| `src/components/productPriceFormat.ts` | — | **65** (новый) |
+
+Вынесены чистые `normalizeProduct`, `SHORT_MONTHS`, `PricePoint`, `toPricePoints`, `unitWord`,
+`formatPrice`, `describePricePeriod`, `describePricePoints`; компонент импортирует их обратно.
+`npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
+
+**R8 не достигнут:** 569 > 500. Осталось ~69 строк: блоки формы/графика в самом компоненте.
