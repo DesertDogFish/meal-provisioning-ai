@@ -172,8 +172,9 @@ export async function apiToken(page) {
 export async function getTrip(page, tripId, mode) {
   if (mode === 'mock') return readMock(page, tripId, 'trip');
   const token = await apiToken(page);
-  return page.evaluate(async ({ id, token }) => {
-    const res = await fetch('/api/v1/trips/' + id, {
+  const base = process.env.API_BASE || '';
+  return page.evaluate(async ({ id, token, base }) => {
+    const res = await fetch(base + '/api/v1/trips/' + id, {
       headers: token ? { Authorization: 'Bearer ' + token } : {},
       signal: AbortSignal.timeout(10000),
     });
@@ -185,22 +186,23 @@ export async function getTrip(page, tripId, mode) {
       menuApproved: t.menuApproved === true,
       shoppingApproved: t.shoppingApproved === true,
     };
-  }, { id: tripId, token });
+  }, { id: tripId, token, base });
 }
 
 /** Сколько позиций отмечено «куплено»: API похода (real) или документ мока (mock). */
 export async function boughtCount(page, tripId, mode) {
   if (mode === 'mock') return readMock(page, tripId, 'bought');
   const token = await apiToken(page);
-  return page.evaluate(async ({ id, token }) => {
-    const res = await fetch('/api/v1/trips/' + id + '/checklist-bought', {
+  const base = process.env.API_BASE || '';
+  return page.evaluate(async ({ id, token, base }) => {
+    const res = await fetch(base + '/api/v1/trips/' + id + '/checklist-bought', {
       headers: token ? { Authorization: 'Bearer ' + token } : {},
       signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) throw new Error(`GET /trips/${id}/checklist-bought → ${res.status}`);
     const list = await res.json();
     return Array.isArray(list) ? list.length : 0;
-  }, { id: tripId, token });
+  }, { id: tripId, token, base });
 }
 
 /**

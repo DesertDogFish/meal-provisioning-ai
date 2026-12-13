@@ -21,6 +21,7 @@ import {
   boughtCount, check, clickSaveIfPresent, closeApp, finish, gotoStage, guardTrip,
   openApp, parseProbeArgs, polygonReminder, waitForBought,
 } from './lib/harness.mjs';
+import { addMeal, createTempTrip, deleteTempTrip, markAllBought, openStage } from './lib/temp-trip.mjs';
 
 const USAGE = `проба «мутация → reload → на месте»
 
@@ -51,11 +52,34 @@ async function checksSum(page) {
 
 async function main() {
   const app = await openApp(opts);
+  let tempTripId = null;
   try {
     const { page, mode, width } = app;
-    const { trip } = opts;
-    console.log(`проба reload-persist: ${mode} · ${width}px · поход ${trip}`);
+    // k1665: проба сама готовит данные - временный поход с чеком и неотмеченной позицией.
+    const created = await createTempTrip(page, 'reload-persist');
+    check('временный поход создан', [200, 201].includes(created.status) && !!created.id,
+      `POST /trips → ${created.status}, id=${created.id}`);
+    if (!created.id) return;
+    tempTripId = created.id;
+    const trip = String(tempTripId);
+    console.log(`проба reload-persist: ${mode} · ${width}px · временный поход ${trip}`);
     await guardTrip(page, trip, mode);
+    const meal = await addMeal(page, tempTripId);
+    check('блюдо добавлено во временный поход', [200, 201].includes(meal.mealStatus),
+      `${meal.recipeName}: ${meal.ingredients} ингр., POST meals → ${meal.mealStatus}`);
+    await openStage(page, tempTripId, 'store', SHOP);
+    const shopRows = await page.$$eval(`${SHOP} .row-item`, (els) => els.length);
+    await markAllBought(page);
+    check('закупка отмечена', await waitForBought(page, trip, mode, shopRows), `${shopRows} позиций`);
+    await openStage(page, tempTripId, 'checks', CHECKS);
+    const firstMoney = page.locator(`${CHECKS} .inp.money`).first();
+    await firstMoney.fill('100');
+    await firstMoney.press('Enter');
+    await page.waitForTimeout(1200);
+    // одна позиция снова не отмечена - её и проверит мутация ниже.
+    await openStage(page, tempTripId, 'store', SHOP);
+    await page.locator(`${SHOP} .row-item .cb`).first().click();
+    await page.waitForTimeout(800);
 
     // 1) точка отсчёта в «Чеках»
     await gotoStage(page, trip, 'checks');
@@ -116,6 +140,11 @@ async function main() {
     check('состояние возвращено (отметка снята)', restored,
       `отметок: ${await boughtCount(page, trip, mode).catch(() => '?')}, было ${before}`);
   } finally {
+    if (tempTripId) {
+      const gone = await deleteTempTrip(app.page, tempTripId).catch(() => null);
+      check('временный поход удалён', gone?.gone === 404,
+        gone ? `DELETE → ${gone.del}, GET → ${gone.gone}` : 'удаление не подтвердилось');
+    }
     await closeApp(app);
   }
 }
