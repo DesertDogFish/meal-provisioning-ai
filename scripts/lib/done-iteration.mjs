@@ -14,13 +14,26 @@ export const DONE_ITERATION_RULE_DATE = '2026-12-13';
  * «Есть итерация» = id карточки встречается в журнале метрик.
  * Дата карточки: completedAt, иначе createdAt; без даты - legacy (не обвиняем).
  */
+/** Начало даты правила в ЛОКАЛЬНОМ времени: граница - локальные сутки, не UTC-строка. */
+export function ruleBoundary(ruleDate = DONE_ITERATION_RULE_DATE) {
+  const [y, m, d] = ruleDate.split('-').map(Number);
+  return new Date(y, m - 1, d).getTime();
+}
+
+/** Есть ли итерация в журнале: id целиком - k20 не должен совпадать с k200. */
+export function hasIteration(metricsText, id) {
+  return new RegExp('\\b' + String(id) + '\\b').test(String(metricsText ?? ''));
+}
+
 export function splitDoneWithoutIteration(doneCards, metricsText, ruleDate = DONE_ITERATION_RULE_DATE) {
-  const without = (doneCards ?? []).filter((c) => !String(metricsText ?? '').includes(c.id));
+  const boundary = ruleBoundary(ruleDate);
+  const without = (doneCards ?? []).filter((c) => !hasIteration(metricsText, c.id));
   const fresh = [];
   const legacy = [];
   for (const card of without) {
     const at = String(card.completedAt ?? card.createdAt ?? '');
-    if (at && at >= ruleDate) fresh.push(card);
+    const ts = at ? Date.parse(at) : NaN;
+    if (Number.isFinite(ts) && ts >= boundary) fresh.push(card);
     else legacy.push(card);
   }
   return { without, fresh, legacy };

@@ -319,9 +319,10 @@ export function sectionTails({ guardText = null, guardError = null, flakeSum = n
   } else {
     const summary = String(guardText).match(/Проблемы: (\d+) штуки? \[([^\]]*)\]/);
     out.push('| guard | ' + (summary ? summary[1] + ' проблем [' + summary[2] + ']' : 'чист') + ' |');
-    const debt = String(guardText).match(/Done-карточек без итерации: ([^\n]+)/);
-    const ids = debt ? debt[1].split(',').map((s) => s.trim()).filter(Boolean) : [];
-    out.push('| Done-карточек без итерации | ' + ids.length + ' |');
+    const fresh = String(guardText).match(/Done без итерации \(новые\): ([^\n]+)/);
+    const freshIds = fresh ? fresh[1].split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const legacy = String(guardText).match(/legacy-долг до правила - (\d+) карточек/);
+    out.push('| Done без итерации: новые / legacy | ' + freshIds.length + ' / ' + (legacy ? legacy[1] : '?') + ' |');
   }
   out.push('| флейки в последних 5 итерациях | ' + (flakeSum == null ? 'нет источника' : flakeSum) + ' |');
   return out.join('\n');

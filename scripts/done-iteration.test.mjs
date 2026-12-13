@@ -1,7 +1,7 @@
 /// <reference types="vitest/globals" />
 import { describe, expect, it } from 'vitest';
 
-import { DONE_ITERATION_RULE_DATE, splitDoneWithoutIteration } from './lib/done-iteration.mjs';
+import { DONE_ITERATION_RULE_DATE, hasIteration, splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 
 const METRICS = '| 2026-12-13 | k100 | 25 | 3 |';
 
@@ -30,5 +30,18 @@ describe('done-iteration: Done только с итерацией (k2268)', () =
 
   it('граница правила - константа', () => {
     expect(DONE_ITERATION_RULE_DATE).toBe('2026-12-13');
+  });
+
+  it('окно 00:00-03:00 МСК - это уже новый день, не legacy', () => {
+    // локальные 01:30 13.12 - в UTC это ещё 12.12 (в МСК 22:30Z)
+    const at = new Date(2026, 11, 13, 1, 30).toISOString();
+    const { fresh, legacy } = splitDoneWithoutIteration([{ id: 'k2116', completedAt: at }], METRICS);
+    expect(fresh.map((c) => c.id)).toEqual(['k2116']);
+    expect(legacy).toEqual([]);
+  });
+
+  it('id сравнивается целиком: k20 не равен k200', () => {
+    expect(hasIteration('| 2026-12-13 | k200 |', 'k20')).toBe(false);
+    expect(hasIteration('| 2026-12-13 | k20 |', 'k20')).toBe(true);
   });
 });

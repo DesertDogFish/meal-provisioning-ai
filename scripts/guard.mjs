@@ -127,7 +127,8 @@ if (boardForIter) {
   if (fresh.length) {
     add('итерации', `Done без итерации (новые): ${fresh.map((c) => c.id).join(', ')}`, 'node scripts/iteration-close.mjs --card <id> --retro "…"');
   }
-  if (legacy.length) ok.push(`итерации: legacy-долг до правила - ${legacy.length} карточек (не новый)`);
+  // Сужение по дате, а не «ослабление»: старый долг показываем числом, но это не пройденная проверка.
+  if (legacy.length) console.log(`итерации: legacy-долг до правила - ${legacy.length} карточек (сужение по дате, не новый)`);
   if (!without.length) ok.push(`итерации: Done ${doneCards.length}, все с записью в журнале`);
 }
 
