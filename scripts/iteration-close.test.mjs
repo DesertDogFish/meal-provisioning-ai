@@ -17,10 +17,8 @@ function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | про�
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iclose-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  for (const f of ['iteration-close.mjs', 'iterations.mjs', 'hypotheses.mjs', 'metric.mjs', 'guard.mjs']) {
-    const src = path.join(ROOT, 'scripts', f);
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, 'scripts', f));
-  }
+  // k2294: копируем scripts целиком - фиксированный список отстал от импорт-графа iteration-close.mjs (lib/).
+  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка | t_code |\n|---|---|---|\n| 2026-12-11 | k1 | 5 |\n', 'utf8');
@@ -168,5 +166,28 @@ describe('iteration-close.mjs: правило гипотез', () => {
     expect(snapshot().retro).toBe(before.retro);
     expect(snapshot().cycle).toBe(before.cycle);
     expect(snapshot().metrics).toBe(before.metrics);
+  });
+});
+
+describe('k2294: откат записей при нечистом guard', () => {
+  const stubGuard = (body) => fs.writeFileSync(path.join(dir, 'scripts', 'guard.mjs'), body, 'utf8');
+  const metrics = () => fs.readFileSync(path.join(dir, 'tasks', 'metrics-log.md'), 'utf8');
+
+  it('guard только по долгу → metrics-log сохранён, exit 0', () => {
+    makeProject();
+    stubGuard("console.error('Проблемы: 1 штука [итерации 1].');console.error('Правило: итерации');process.exit(1);");
+    const before = metrics();
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--hypothesis', 'H1', '--observation', 'проверено']);
+    expect(r.code).toBe(0);
+    expect(metrics()).not.toBe(before);
+  });
+
+  it('иная нечистота → откат, exit 1', () => {
+    makeProject();
+    stubGuard("console.error('Проблемы: 1 штука [доска 1].');console.error('Правило: доска');process.exit(1);");
+    const before = metrics();
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--hypothesis', 'H1', '--observation', 'проверено']);
+    expect(r.code).toBe(1);
+    expect(metrics()).toBe(before);
   });
 });
