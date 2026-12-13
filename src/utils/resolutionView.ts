@@ -226,12 +226,75 @@ export function outcomeForExactMatch(
   return { action: 'VIEW', ingredientId: null };
 }
 
-/** Кандидаты «Похожие продукты»: только реальные продукты, по убыванию сходства. */
+/**
+ * k2447: ключ сравнения названий для подписи пары.
+ *
+ * Та же нормализация, что у справочника (регистр, ё→е, пунктуация), поэтому
+ * «Тушенка говяжья 325 г» и «тушенка говяжья 325 г» считаются одним именем.
+ */
+const nameKey = (value: string | null | undefined): string =>
+  (value ?? '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{Nd}\s-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Единицы в подписи пары: те же короткие обозначения, что в остальном интерфейсе. */
+const UNIT_LABEL: Record<string, string> = { PCS: 'шт.', KG: 'кг', L: 'л', PACK: 'уп.' };
+
+/** Подпись единицы продукта (PCS → «шт.»); неизвестную показываем как есть. */
+export function unitLabel(unit: string | null | undefined): string {
+  if (!unit) return '';
+  return UNIT_LABEL[unit.toUpperCase()] ?? unit.toLowerCase();
+}
+
+const unitKey = (unit: string | null | undefined): string => (unit ?? '').trim().toLowerCase();
+
+/**
+ * Единица, в которой записана строка рецепта (из упоминания), или null.
+ *
+ * Единицу лучшего кандидата сюда не подставляем: сравнивать продукт сам с собой
+ * бессмысленно, а «единицы не знаем» — это честное «не знаем», а не «совпало».
+ */
+function rowUnit(item: ResolutionItem): string | null {
+  const unit = item.occurrences.find((o) => o.unit)?.unit;
+  return unit ? unitKey(unit) : null;
+}
+
+/**
+ * k2447: подпись кандидата в паре.
+ *
+ * Если имя кандидата совпадает с названием строки, повторять имя бессмысленно —
+ * человек видит «похоже на само себя». Тогда показываем отличие: единицу
+ * продукта (шт./кг/л/уп.). Для разных имён подпись остаётся прежней.
+ */
+export function candidateLabel(item: ResolutionItem, candidate: ResolutionCandidate): string {
+  const name = `«${candidate.name}»`;
+  if (nameKey(candidate.name) !== nameKey(item.displayName)) return name;
+  const unit = unitLabel(candidate.unit);
+  return unit ? `${name} · ${unit}` : name;
+}
+
+/**
+ * Кандидаты «Похожие продукты»: только реальные продукты, по убыванию сходства.
+ *
+ * k2447: пара «одинаковое имя + одинаковая единица» — это один и тот же продукт
+ * (уникальность справочника — name_norm+unit), решать по ней нечего, поэтому не
+ * показываем. Если имя совпадает, а единица другая — это разные продукты, пара
+ * остаётся, а подпись покажет единицу (см. {@link candidateLabel}).
+ */
 export function similarCandidates(item: ResolutionItem): ResolutionCandidate[] {
   // Отклонённое название не предлагаем снова, пока его не вернули в работу.
   if (item.status === 'REJECTED') return [];
+  const rowUnitKey = rowUnit(item);
+  const rowNameKey = nameKey(item.displayName);
   return (item.similar ?? [])
     .filter((c) => !c.isNew)
+    // Единицу строки не знаем (бэкенд не отдаёт её в упоминании) - не прячем пару:
+    // показать отличие единицей честнее, чем молча решить, что продукт тот же.
+    .filter((c) => rowUnitKey == null
+      || !(nameKey(c.name) === rowNameKey && unitKey(c.unit) === rowUnitKey))
     .sort((a, b) => b.confidence - a.confidence);
 }
 

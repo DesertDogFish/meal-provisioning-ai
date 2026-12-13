@@ -30,6 +30,13 @@ const LEGACY_KEYS = [
   'pv-resolution-taste',
 ];
 
+/** Подтверждённая в этой сессии связь: экран показывает её сразу, не дожидаясь отчёта. */
+interface ConfirmedLink {
+  nameNorm: string;
+  ingredientId: string | number;
+  ingredientName: string | null;
+}
+
 const emptyDecisions = (): LocalDecisionSets => ({
   REJECTED: new Set(),
   DEFERRED: new Set(),
@@ -60,6 +67,15 @@ export function useResolutionPage() {
   const [tab, setTab] = useState<ResolutionTab>('waiting');
   const [decisions, setDecisions] = useState<LocalDecisionSets>(emptyDecisions);
   const [createFor, setCreateFor] = useState<ResolutionItem | null>(null);
+  /**
+   * k2447: подтверждённые связи, новые сверху.
+   *
+   * Зачем отдельное состояние, а не «перечитаем отчёт»: после apply серверный
+   * отчёт может ещё показывать AUTO_LINKED (ручная связь живёт в MANUAL-маппинге,
+   * а прогон читает кэш RECIPE_TEXT). Нажатие не должно выглядеть «ничего не
+   * сделала»: решение из ответа apply показываем сразу, отчёт догоняет позже.
+   */
+  const [confirmedLinks, setConfirmedLinks] = useState<ConfirmedLink[]>([]);
 
   /**
    * Дослать локальные решения на сервер и забрать серверные.
@@ -134,17 +150,35 @@ export function useResolutionPage() {
 
   const view = useMemo<ResolutionReport | null>(() => {
     if (!report) return null;
-    const items = report.items.map((item) => {
+    const byName = new Map(confirmedLinks.map((link) => [link.nameNorm, link]));
+    const order = new Map(confirmedLinks.map((link, index) => [link.nameNorm, index]));
+    const items: ResolutionItem[] = report.items.map((item) => {
       const rejected = decisions.REJECTED.has(item.nameNorm);
       const deferred = decisions.DEFERRED.has(item.nameNorm);
       const tasted = decisions.TASTE.has(item.nameNorm);
-      return {
+      const mapped: ResolutionItem = {
         ...item,
-        status: rejected ? ('REJECTED' as const) : deferred ? ('DEFERRED' as const) : item.status,
+        status: rejected ? 'REJECTED' : deferred ? 'DEFERRED' : item.status,
         similar: rejected ? [] : item.similar,
         toTaste: tasted || item.toTaste,
       };
+      // k2447: решение, только что принятое человеком, важнее отставшего отчёта.
+      // Отклонение сервера не перетираем: оно могло прийти из другого места.
+      const link = byName.get(item.nameNorm);
+      if (!link || mapped.status === 'RESOLVED' || mapped.status === 'REJECTED') return mapped;
+      return {
+        ...mapped,
+        status: 'RESOLVED',
+        suggestedIngredientId: link.ingredientId,
+        suggestedIngredientName: link.ingredientName ?? mapped.suggestedIngredientName,
+        similar: [],
+        confidence: 1,
+      };
     });
+    // Новое сверху: только что подтверждённое не должно тонуть в хвосте «Связано».
+    items.sort((a, b) =>
+      (order.get(a.nameNorm) ?? Number.MAX_SAFE_INTEGER)
+      - (order.get(b.nameNorm) ?? Number.MAX_SAFE_INTEGER));
     const resolved = items.filter((i) => i.status === 'RESOLVED').length;
     const autoLinked = items.filter((i) => i.status === 'AUTO_LINKED').length;
     // AUTO_LINKED входит в suggested — как аддитивная сводка бэкенда
@@ -166,7 +200,7 @@ export function useResolutionPage() {
       },
       items,
     };
-  }, [report, decisions]);
+  }, [report, decisions, confirmedLinks]);
 
   const counts = useMemo(() => countResolution(view), [view]);
   const items = useMemo(() => itemsForTab(view, tab), [view, tab]);
@@ -197,7 +231,23 @@ export function useResolutionPage() {
     setBusy(true);
     try {
       await applyResolution(item.displayName, item.nameNorm, ingredientId);
-      setReport(await getResolutionReport());
+      // k2447: связь показываем сразу из ответа apply. Серверный отчёт может
+      // ещё отдавать AUTO_LINKED (ручная связь — в MANUAL-маппинге, а прогон
+      // читает кэш RECIPE_TEXT), и тогда клик выглядел как «ничего не делает».
+      const picked = products.find((p) => String(p.id) === String(ingredientId));
+      setConfirmedLinks((prev) => [
+        {
+          nameNorm: item.nameNorm,
+          ingredientId,
+          ingredientName: productName ?? picked?.name ?? item.suggestedIngredientName ?? null,
+        },
+        ...prev.filter((link) => link.nameNorm !== item.nameNorm),
+      ]);
+      try {
+        setReport(await getResolutionReport());
+      } catch {
+        // офлайн: подтверждённое уже на экране, отчёт перечитаем при следующей загрузке
+      }
       for (const decision of ['DEFERRED', 'TASTE'] as ResolutionDecisionKind[]) {
         if (!decisions[decision].has(item.nameNorm)) continue;
         await tombstoneLocalDecision(item.nameNorm, decision);
@@ -314,5 +364,7 @@ export function useResolutionPage() {
     reload: load,
     deferredCount: counts.deferred,
     decisionSets: decisions,
+    /** k2447: nameNorm подтверждённых связей, новые сверху (порядок «новое сверху»). */
+    recentlyLinked: confirmedLinks.map((link) => link.nameNorm),
   };
 }

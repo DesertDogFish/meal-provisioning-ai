@@ -1,6 +1,6 @@
 import { normalizeProductName } from '../../../components/FreeProductCreate';
 import type { ResolutionCounts, ResolutionItem } from '../../../types/resolution';
-import { similarCandidates } from '../../../utils/resolutionView';
+import { candidateLabel, similarCandidates } from '../../../utils/resolutionView';
 
 /**
  * k1614: строки мобильного «Разбора» — чистые функции (тестируются без DOM).
@@ -26,7 +26,8 @@ export function rowHint(item: ResolutionItem): string {
   }
   if (item.vagueness === 'TO_TASTE') return 'без количества — можно создать как 0';
   const candidate = similarCandidates(item)[0];
-  if (candidate) return `похоже на «${candidate.name}»`;
+  // k2447: одинаковое имя не повторяем — подпись добавит отличие (единицу).
+  if (candidate) return `похоже на ${candidateLabel(item, candidate)}`;
   return 'нет однозначного совпадения';
 }
 
@@ -64,9 +65,16 @@ export function waitItems(items: ResolutionItem[]): ResolutionItem[] {
 /**
  * Строки таба «Решённые»: связано или отклонено.
  * k1697: отклонённое тоже здесь — у него есть действие «Вернуть».
+ * k2447: `recentFirst` (nameNorm, новые сверху) поднимает только что связанное:
+ * иначе новая связь с маленьким usageCount уезжала в конец списка.
  */
-export function doneItems(items: ResolutionItem[]): ResolutionItem[] {
-  return items.filter((i) => i.status === 'RESOLVED' || i.status === 'REJECTED').sort(byImpact);
+export function doneItems(items: ResolutionItem[], recentFirst: string[] = []): ResolutionItem[] {
+  const order = new Map(recentFirst.map((nameNorm, index) => [nameNorm, index]));
+  return items
+    .filter((i) => i.status === 'RESOLVED' || i.status === 'REJECTED')
+    .sort((a, b) =>
+      (order.get(a.nameNorm) ?? Number.MAX_SAFE_INTEGER)
+      - (order.get(b.nameNorm) ?? Number.MAX_SAFE_INTEGER) || byImpact(a, b));
 }
 
 /** Подписи табов с счётчиками — макет пишет число прямо в текст кнопки. */

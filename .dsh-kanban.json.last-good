@@ -4216,7 +4216,7 @@
     },
     {
       "id": "k2143",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "правила качества по режимам среза: общий контракт + профильный слой в бриф и отчёт",
       "note": "Задача: tasks/mode-rules.md\nКратко: короткие проверяемые правила для каждого режима (code=SOLID, tests=слоистые переиспользуемые, checks=честный отчёт), плюс строка «правила: N» в отчёте агента.",
       "priority": "medium",
@@ -4231,6 +4231,62 @@
           "createdAt": "2026-12-13T13:40:05.237Z"
         }
       ],
+      "images": [],
+      "completedAt": "2026-12-13T16:39:19.477Z"
+    },
+    {
+      "id": "k2443",
+      "columnId": "c1",
+      "title": "vitest.scripts.config.ts не включает scripts/lib/*.test.mjs",
+      "note": "Задача: tasks/vitest-scripts-lib-include.md\nКратко: тесты модулей scripts/lib не прогоняются; расширить include и проверить числа.",
+      "label": "tech",
+      "priority": "low",
+      "dueDate": null,
+      "createdAt": "2026-12-13T16:40:31.065Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2445",
+      "columnId": "c1",
+      "title": "lint-budget: ложный зелёный без eslint-конфига",
+      "note": "Задача: tasks/lint-budget-false-green.md\nКратко: без tmp/eslint.facts.config.mjs гейт печатает нули и проходит; нужен явный красный.",
+      "label": "tech",
+      "priority": "low",
+      "dueDate": null,
+      "createdAt": "2026-12-13T16:40:31.083Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2447",
+      "columnId": "c2",
+      "title": "Форма «Разбор»: подтверждение не работает, запись теряется в «Связано», одинаковые пары в очереди, UX формы",
+      "note": "Задача: tasks/bugs-resolution-form.md\nКратко: 4 бага из живой проверки: confirm на авто-предложении ничего не делает; подтверждённая запись не видна в «Связано»; в «ждут решения» одинаковые имена; дизайн формы не в стиле приложения.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T16:42:05.193Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2450",
+      "columnId": "c2",
+      "title": "Мобильный поход: нижние иконки подсвечиваются/подчёркиваются вместо смены цвета на подтверждённом этапе",
+      "note": "Задача: tasks/bugs-trip-nav-icons.md\nКратко: веб-поведение протекло в мобильную версию - у нижних иконок похода появились подсветка/подчёркивание; по макету на подтверждённом этапе меняется только цвет иконки.",
+      "label": "bug",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T16:44:45.910Z",
+      "createdBy": "agent",
+      "comments": [],
       "images": [],
       "completedAt": null
     }
@@ -22806,6 +22862,101 @@
       "to": "In Progress",
       "meta": {
         "title": "правила качества по режимам среза: общий контракт + профильный слой в бриф и отчёт"
+      }
+    },
+    {
+      "id": "e2442",
+      "ts": "2026-12-13T16:39:19.477Z",
+      "cardId": "k2143",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "правила качества по режимам среза: общий контракт + профильный слой в бриф и отчёт"
+      }
+    },
+    {
+      "id": "e2444",
+      "ts": "2026-12-13T16:40:31.065Z",
+      "cardId": "k2443",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "vitest.scripts.config.ts не включает scripts/lib/*.test.mjs",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "low",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2446",
+      "ts": "2026-12-13T16:40:31.083Z",
+      "cardId": "k2445",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "lint-budget: ложный зелёный без eslint-конфига",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "low",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2448",
+      "ts": "2026-12-13T16:42:05.193Z",
+      "cardId": "k2447",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Форма «Разбор»: подтверждение не работает, запись теряется в «Связано», одинаковые пары в очереди, UX формы",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2449",
+      "ts": "2026-12-13T16:42:25.367Z",
+      "cardId": "k2447",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Форма «Разбор»: подтверждение не работает, запись теряется в «Связано», одинаковые пары в очереди, UX формы"
+      }
+    },
+    {
+      "id": "e2451",
+      "ts": "2026-12-13T16:44:45.910Z",
+      "cardId": "k2450",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Мобильный поход: нижние иконки подсвечиваются/подчёркиваются вместо смены цвета на подтверждённом этапе",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "medium",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2452",
+      "ts": "2026-12-13T16:45:04.609Z",
+      "cardId": "k2450",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Мобильный поход: нижние иконки подсвечиваются/подчёркиваются вместо смены цвета на подтверждённом этапе"
       }
     }
   ],

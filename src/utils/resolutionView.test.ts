@@ -198,3 +198,34 @@ describe('resolutionView — цифры карточки', () => {
     expect(createCandidates(it1)).toHaveLength(1);
   });
 });
+
+describe('k2447 BUG-3: пара с одинаковым именем', () => {
+  const stew: ResolutionItem = {
+    ...base,
+    nameNorm: 'тушенка говяжья',
+    displayName: 'Тушенка говяжья 325 г',
+    occurrences: [{
+      recipeId: 'r9', recipeName: 'Азу по-походному', raw: 'Тушенка говяжья 325 г',
+      amount: 0.5, unit: 'кг', mealCount: 1,
+    }],
+    status: 'SUGGESTED',
+    suggestedUnit: 'PCS',
+    similar: [{
+      id: 'p44', name: 'Тушенка говяжья 325 г', unit: 'PCS', confidence: 0.78, grams: null,
+    }],
+  };
+
+  it('одинаковое имя и та же единица - один продукт, пара не создаётся', () => {
+    const same = {
+      ...stew,
+      occurrences: [{ ...stew.occurrences[0], unit: 'PCS' }],
+    };
+    expect(similarCandidates(same)).toEqual([]);
+  });
+
+  it('одинаковое имя, но другая единица - пара остаётся (единицу покажет подпись)', () => {
+    const kept = similarCandidates(stew);
+    expect(kept.map((c) => c.name)).toEqual(['Тушенка говяжья 325 г']);
+    expect(kept[0].unit).toBe('PCS');
+  });
+});

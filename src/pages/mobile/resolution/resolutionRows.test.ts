@@ -125,3 +125,46 @@ describe('resolutionRows — кандидаты листа «Связать»', 
     expect(ids(rankProducts(products, 'Укроп сушёный'))).toEqual([1, 2, 3, 4]);
   });
 });
+
+describe('k2447 BUG-3: подсказка не повторяет одинаковое имя', () => {
+  it('одинаковое имя - показываем отличие единицей', () => {
+    const item: ResolutionItem = {
+      ...base,
+      displayName: 'Тушенка говяжья 325 г',
+      occurrences: [{ ...base.occurrences[0], unit: 'кг' }],
+      similar: [{
+        id: 44, name: 'Тушенка говяжья 325 г', unit: 'PCS', confidence: 0.9, grams: null, isNew: false,
+      }],
+    };
+    expect(rowHint(item)).toBe('похоже на «Тушенка говяжья 325 г» · шт.');
+  });
+
+  it('одинаковое имя и единица - пары нет, честное «нет однозначного совпадения»', () => {
+    const item: ResolutionItem = {
+      ...base,
+      displayName: 'Тушенка говяжья 325 г',
+      suggestedUnit: 'PCS',
+      occurrences: [{ ...base.occurrences[0], unit: 'PCS' }],
+      similar: [{
+        id: 44, name: 'Тушенка говяжья 325 г', unit: 'PCS', confidence: 0.9, grams: null, isNew: false,
+      }],
+    };
+    expect(rowHint(item)).toBe('нет однозначного совпадения');
+  });
+});
+
+describe('k2447 BUG-2: порядок «Решённых»', () => {
+  const items: ResolutionItem[] = [
+    { ...base, nameNorm: 'a', displayName: 'А', usageCount: 1, status: 'RESOLVED' },
+    { ...base, nameNorm: 'b', displayName: 'Б', usageCount: 9, status: 'RESOLVED' },
+    { ...base, nameNorm: 'c', displayName: 'В', usageCount: 2, status: 'REJECTED' },
+  ];
+
+  it('без recentFirst — по влиянию (usageCount)', () => {
+    expect(doneItems(items).map((i) => i.nameNorm)).toEqual(['b', 'c', 'a']);
+  });
+
+  it('только что связанное поднимается наверх, остальное — прежним порядком', () => {
+    expect(doneItems(items, ['a']).map((i) => i.nameNorm)).toEqual(['a', 'b', 'c']);
+  });
+});

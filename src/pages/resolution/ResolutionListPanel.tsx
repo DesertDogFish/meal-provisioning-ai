@@ -1,5 +1,5 @@
 import type { ResolutionItem } from '../../types/resolution';
-import { similarCandidates } from '../../utils/resolutionView';
+import { candidateLabel, similarCandidates } from '../../utils/resolutionView';
 
 export interface ResolutionListPanelProps {
   items: ResolutionItem[];
@@ -50,7 +50,7 @@ export default function ResolutionListPanel({
                 {recipe ? `из рецепта «${recipe}»` : 'незнакомое название'}
                 {auto && item.suggestedIngredientName
                   ? ` · предложено: «${item.suggestedIngredientName}» (${Math.round(item.confidence * 100)}%)`
-                  : candidates[0] ? ` · похоже на «${candidates[0].name}»` : ''}
+                  : candidates[0] ? ` · похоже на ${candidateLabel(item, candidates[0])}` : ''}
               </small>
             </div>
             {done ? (

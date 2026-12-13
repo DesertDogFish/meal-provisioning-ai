@@ -32,7 +32,9 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
   const [linkFor, setLinkFor] = useState<ResolutionItem | null>(null);
   const tab: ResTab = params.get('tab') === 'done' ? 'done' : 'wait';
   const labels = tabLabels(vm.counts);
-  const items = tab === 'done' ? doneItems(vm.allItems) : waitItems(vm.allItems);
+  const items = tab === 'done'
+    ? doneItems(vm.allItems, vm.recentlyLinked)
+    : waitItems(vm.allItems);
 
   const setTab = (next: ResTab) => {
     setParams(next === 'wait' ? {} : { tab: next }, { replace: true });
