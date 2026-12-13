@@ -5,8 +5,8 @@
  *   1. экран категорий открылся: шапка «Блюда», плитки категорий с числами блюд;
  *   2. переход в категорию: сетка блюд и карточки;
  *   3. поиск фильтрует блюда, очистка возвращает исходное число;
- *   4. пустой поиск: пустое состояние видно (текст и факт отсутствия/наличия действия
- *      печатаются; в категории действие сейчас НЕ показывается — зафиксировано в задаче);
+ *   4. пустой поиск: текст честно говорит про запрос (не «ещё нет блюд»), есть
+ *      действие «Сбросить поиск», и оно возвращает блюда категории (k2536);
  *   5. офлайн: баннер «Нет связи…», сетка продолжает показывать блюда; после возврата сети баннера нет;
  *   6. переключатель вида на корне «Блюд»: рейка → раскладка рейки, список → страница списка,
  *      плитки → экран категорий.
@@ -82,10 +82,23 @@ async function main() {
     const emptyVisible = await page.waitForSelector('[data-testid="dish-grid-empty"]', { timeout: 10000 }).then(() => true).catch(() => false);
     const emptyText = await textOf(page, '[data-testid="dish-grid-empty"]');
     const emptyActions = await countOf(page, '[data-testid="dish-grid-empty"] button');
+    const emptyResets = await countOf(page, '[data-testid="dish-grid-empty-reset"]');
     check('пустой поиск: пустое состояние показано', emptyVisible && emptyText.length > 0, `«${emptyText}»`);
-    console.log(`[INFO] пустой поиск в категории: действий в пустом состоянии ${emptyActions} (текст «${emptyText}»).`);
-    await page.fill(SEARCH, '');
-    await page.waitForTimeout(500);
+    // k2536: поиск без совпадений не выдаёт себя за пустую категорию и даёт действие.
+    check('пустой поиск: текст про запрос, а не «ещё нет блюд»',
+      /ничего не найдено по запросу/i.test(emptyText) && !/ещё нет блюд/i.test(emptyText),
+      `«${emptyText}»`);
+    check('пустой поиск: есть кнопка «Сбросить поиск»', emptyResets === 1,
+      `кнопок сброса: ${emptyResets}, действий всего: ${emptyActions}`);
+    if (emptyResets === 1) {
+      await page.locator('[data-testid="dish-grid-empty-reset"]').click();
+      await page.waitForTimeout(600);
+      check('сброс поиска вернул блюда категории', (await countOf(page, DISH)) === total,
+        `карточек: ${await countOf(page, DISH)} из ${total}`);
+    } else {
+      await page.fill(SEARCH, '');
+      await page.waitForTimeout(500);
+    }
 
     // 5) офлайн
     const before = await countOf(page, DISH);

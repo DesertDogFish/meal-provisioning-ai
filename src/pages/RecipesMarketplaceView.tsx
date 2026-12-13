@@ -303,6 +303,7 @@ export default function RecipesMarketplaceView({
           categories={showcaseCategories}
           totalDishes={dishes.length}
           returnTo={returnHref}
+          onCreate={onCreate}
           {...selectionProps}
         />
         {basket}

@@ -27,7 +27,7 @@ export function sortDishes<T extends DishCardModel>(dishes: T[], sort: DishGridS
  */
 export default function DishGrid({
   dishes, loading, error, onRetry, categoryName, returnCategory, returnTo, art, skeletonCount = 6,
-  isSelected, onToggle, selecting, emptySearch = false, onCreate, variant = 'grid',
+  isSelected, onToggle, selecting, emptySearch = false, onResetSearch, onCreate, variant = 'grid',
 }: {
   dishes: DishCardModel[];
   loading?: boolean;
@@ -47,11 +47,17 @@ export default function DishGrid({
   /** Идёт отправка — кнопки выбора заблокированы. */
   selecting?: boolean;
   /**
-   * k1736 (S4): поиск не нашёл блюд — макет подсказывает, чем создать:
-   * «Ничего не найдено. Создайте блюдо кнопкой «＋» / справа сверху» и ведёт в редактор.
-   * Без колбэка (тесты, изолированный рендер) — прежняя нейтральная подпись.
+   * k1736 (S4) / k2536: сетка пуста из-за ПОИСКА, а не потому, что пуста категория.
+   * В поиске текст честно говорит про запрос, действие — «Сбросить поиск»
+   * (onResetSearch) или, если колбэка нет, создание блюда (onCreate). Реально
+   * пустая категория остаётся «Пока пусто / ещё нет блюд» с действием создания.
    */
   emptySearch?: boolean;
+  /**
+   * k2536: пустой ПОИСК — это не пустая категория. Кнопка «Сбросить поиск»
+   * возвращает полный список категории; без колбэка остаётся прежняя подпись.
+   */
+  onResetSearch?: () => void;
   onCreate?: () => void;
   /**
    * k1736 (S2): режим «список» — одна колонка компактных строк вместо сетки карточек
@@ -91,26 +97,39 @@ export default function DishGrid({
   }
 
   if (dishes.length === 0) {
-    /* k1736 (S4): пустое состояние поиска — по макету. Веб: «…кнопкой справа сверху»
-       (recipes-web.html:112); телефон: «…кнопкой «＋»» (m-recipes.html:106). Способ
-       создания берём из реального наличия колбэка: нет onCreate — показываем нейтральную
-       подпись, а не обещание несуществующей кнопки. */
+    /* k1736 (S4): пустое состояние поиска по макету. Веб: «…кнопкой справа сверху»
+       (recipes-web.html:112); телефон: «…кнопкой «＋»» (m-recipes.html:106).
+       k2536: пустой ПОИСК в непустой категории не имеет права говорить «ещё нет
+       блюд» — это два разных состояния с разными действиями. Поиск → честный текст
+       про запрос и «Сбросить поиск»; реально пустая категория → «ещё нет блюд» и
+       «Добавить блюдо». Кнопка одного класса .rm-primary с корневой витриной:
+       отступы и вид наследуются от .rm-grid-state. */
     const searching = emptySearch;
+    let action = null;
+    if (searching && onResetSearch) {
+      action = (
+        <button type="button" className="rm-primary" onClick={onResetSearch} data-testid="dish-grid-empty-reset">
+          Сбросить поиск
+        </button>
+      );
+    } else if (onCreate) {
+      action = (
+        <button type="button" className="rm-primary" onClick={onCreate} data-testid="dish-grid-empty-create">
+          {searching ? 'Создать блюдо' : 'Добавить блюдо'}
+        </button>
+      );
+    }
     return (
       <div className="rm-grid-state" data-testid="dish-grid-empty" data-state="empty" role="status">
         <RecipeCategoryArt kind={art ?? 'bowl'} className="rm-state-art" />
         <b>{searching ? 'Ничего не найдено' : 'Пока пусто'}</b>
         <span className="rm-state-text">
           {searching
-            ? 'Создайте блюдо кнопкой «＋» справа сверху.'
+            ? 'Ничего не найдено по запросу.'
             : categoryName ? `В категории «${categoryName}» ещё нет блюд.` : 'Подходящих блюд не нашлось.'}
         </span>
         {/* k1699 п.4: действие есть у ЛЮБОГО пустого вида, а не только у поиска. */}
-        {onCreate && (
-          <button type="button" className="rm-primary" onClick={onCreate} data-testid="dish-grid-empty-create">
-            {searching ? 'Создать блюдо' : 'Добавить блюдо'}
-          </button>
-        )}
+        {action}
       </div>
     );
   }

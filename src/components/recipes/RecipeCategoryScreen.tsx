@@ -17,6 +17,7 @@ import { categorySlug } from './RecipeCategoryArt';
 export default function RecipeCategoryScreen({
   category, slug, dishes, query, onQuery, sort, onSort, total, loading, error, onRetry, onBack,
   isSelected, onToggle, selecting, view = 'tiles', categories = [], totalDishes = 0, returnTo,
+  onCreate,
 }: {
   category: RecipeCategory | null;
   /** Слаг категории для data-testid (совпадает с плиткой, из которой пришли). */
@@ -49,6 +50,8 @@ export default function RecipeCategoryScreen({
   totalDishes?: number;
   /** k1736 (S3): адрес витрины для возврата из детали блюда (?return=). */
   returnTo?: string;
+  /** k2536: «Добавить блюдо» из реально пустой категории (владеет витрина). */
+  onCreate?: () => void;
 }) {
   const name = category ? humanizeCategory(category.name) : 'Категория';
   const slugOf = category ? categorySlug(category) : slug;
@@ -136,6 +139,10 @@ export default function RecipeCategoryScreen({
               isSelected={isSelected}
               onToggle={onToggle}
               selecting={selecting}
+              /* k2536: поиск без совпадений ≠ пустая категория. */
+              emptySearch={query.trim().length > 0}
+              onResetSearch={() => onQuery('')}
+              onCreate={onCreate}
             />
           </div>
         </div>
@@ -151,6 +158,10 @@ export default function RecipeCategoryScreen({
           isSelected={isSelected}
           onToggle={onToggle}
           selecting={selecting}
+          /* k2536: поиск без совпадений ≠ пустая категория. */
+          emptySearch={query.trim().length > 0}
+          onResetSearch={() => onQuery('')}
+          onCreate={onCreate}
         />
       )}
     </section>

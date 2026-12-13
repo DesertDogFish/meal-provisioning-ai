@@ -160,3 +160,57 @@ describe('DishGrid — четыре состояния', () => {
   });
 
 });
+
+/**
+ * k2536 (находка пробы k2220): пустой ПОИСК в непустой категории не должен
+ * выдавать себя за пустую категорию. Различаем два пустых состояния:
+ * поиск без совпадений (текст про запрос + «Сбросить поиск») и реально пустую
+ * категорию («ещё нет блюд» + «Добавить блюдо»).
+ */
+describe('k2536: пустой поиск в категории не врёт про отсутствие блюд', () => {
+  const onQuery = vi.fn();
+  const onSort = vi.fn();
+  const onBack = vi.fn();
+  const categoryProps = {
+    category: categories[0], slug: 'kashi', sort: 'default' as const, onSort, onBack,
+  };
+
+  it('поиск без совпадений: честный текст и кнопка «Сбросить поиск»', () => {
+    render(<MemoryRouter>
+      <RecipeCategoryScreen
+        {...categoryProps}
+        /* Сетка получает уже отфильтрованный список: в категории 16 блюд,
+           но по запросу не совпало ни одного. */
+        dishes={[]}
+        query="zzz-нет-такого"
+        onQuery={onQuery}
+        total={16}
+      />
+    </MemoryRouter>);
+    const empty = screen.getByTestId('dish-grid-empty');
+    expect(empty.textContent).toContain('Ничего не найдено по запросу');
+    expect(empty.textContent).not.toContain('ещё нет блюд');
+    const reset = screen.getByTestId('dish-grid-empty-reset');
+    expect(reset.textContent).toBe('Сбросить поиск');
+    fireEvent.click(reset);
+    expect(onQuery).toHaveBeenCalledWith('');
+  });
+
+  it('реально пустая категория: «ещё нет блюд» и действие создать, без сброса', () => {
+    render(<MemoryRouter>
+      <RecipeCategoryScreen
+        {...categoryProps}
+        dishes={[]}
+        query=""
+        onQuery={onQuery}
+        total={0}
+        onCreate={() => {}}
+      />
+    </MemoryRouter>);
+    const empty = screen.getByTestId('dish-grid-empty');
+    expect(empty.textContent).toContain('В категории «Каши» ещё нет блюд');
+    expect(empty.textContent).not.toContain('Ничего не найдено по запросу');
+    expect(screen.getByTestId('dish-grid-empty-create')).toBeTruthy();
+    expect(screen.queryByTestId('dish-grid-empty-reset')).toBeNull();
+  });
+});

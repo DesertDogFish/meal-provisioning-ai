@@ -4502,26 +4502,6 @@
       "completedAt": "2026-12-13T19:35:54.226Z"
     },
     {
-      "id": "k2220",
-      "columnId": "c2",
-      "title": "пробы для 9 экранов без review-покрытия + анонимный контекст в гейте (Вход)",
-      "note": "Задача: tasks/probes-remaining-screens.md\nКратко: ① Меню, ② Состав, Походы, Блюда, Продукты, Ещё, Настройки, Синхронизация, Вход - маркерный аудит был, review-проб нет; Вход красный по 6 ролям.",
-      "priority": "medium",
-      "dueDate": null,
-      "createdAt": "2026-12-13T07:33:41.632Z",
-      "createdBy": "agent",
-      "comments": [
-        {
-          "id": "m2531",
-          "content": "Первый срез coder-24: 8 проб (menu, sostav, trips, recipes, products, settings, sync, login) + общий screen-probe.mjs. Свип 90/91 (sostav 9/10 - флак гонки UI, чинится ожиданием). Находки: (1) DELETE похода с блюдом → 409 DATA_CONFLICT (recipe_ingredients держит trip-снапшот); (2) пустой поиск в категории «Блюд» пишет «В категории … ещё нет блюд» и без действия, хотя в категории 16 блюд - кандидат на баг-карточку; (3) «Вход» в гейте уже анонимный (k1987), проба 15/16 ролей, остаток hint (намеренно) + eye w 70→73.",
-          "source": "agent",
-          "createdAt": "2026-12-13T20:07:38.387Z"
-        }
-      ],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2503",
       "columnId": "c4",
       "title": "Оценки: C-сложность и минуты в карточке/дашборде + калибровка (0/18 попаданий в ±30%)",
@@ -4579,6 +4559,40 @@
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-13T20:11:30.307Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2220",
+      "columnId": "c4",
+      "title": "пробы для 9 экранов без review-покрытия + анонимный контекст в гейте (Вход)",
+      "note": "Задача: tasks/probes-remaining-screens.md\nКратко: ① Меню, ② Состав, Походы, Блюда, Продукты, Ещё, Настройки, Синхронизация, Вход - маркерный аудит был, review-проб нет; Вход красный по 6 ролям.",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T07:33:41.632Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2531",
+          "content": "Первый срез coder-24: 8 проб (menu, sostav, trips, recipes, products, settings, sync, login) + общий screen-probe.mjs. Свип 90/91 (sostav 9/10 - флак гонки UI, чинится ожиданием). Находки: (1) DELETE похода с блюдом → 409 DATA_CONFLICT (recipe_ingredients держит trip-снапшот); (2) пустой поиск в категории «Блюд» пишет «В категории … ещё нет блюд» и без действия, хотя в категории 16 блюд - кандидат на баг-карточку; (3) «Вход» в гейте уже анонимный (k1987), проба 15/16 ролей, остаток hint (намеренно) + eye w 70→73.",
+          "source": "agent",
+          "createdAt": "2026-12-13T20:07:38.387Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T20:14:52.853Z"
+    },
+    {
+      "id": "k2536",
+      "columnId": "c2",
+      "title": "Блюда: пустой поиск в непустой категории пишет «блюд нет» и не даёт сбросить",
+      "note": "Задача: tasks/dishgrid-empty-search.md\nКратко: DishGrid.tsx:102 ветка emptySearch - при пустом поиске в категории с 16 блюдами пишет «В категории … ещё нет блюд» без действия. Нужен честный текст и кнопка сброса, отличие от реально пустой категории.",
+      "label": "bug",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T20:14:52.880Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -23899,6 +23913,46 @@
         "label": "mock-port",
         "priority": "high",
         "dueDate": null
+      }
+    },
+    {
+      "id": "e2535",
+      "ts": "2026-12-13T20:14:52.853Z",
+      "cardId": "k2220",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "пробы для 9 экранов без review-покрытия + анонимный контекст в гейте (Вход)"
+      }
+    },
+    {
+      "id": "e2537",
+      "ts": "2026-12-13T20:14:52.880Z",
+      "cardId": "k2536",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Блюда: пустой поиск в непустой категории пишет «блюд нет» и не даёт сбросить",
+        "column": "Todo",
+        "label": "bug",
+        "priority": "medium",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2538",
+      "ts": "2026-12-13T20:17:15.439Z",
+      "cardId": "k2536",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Блюда: пустой поиск в непустой категории пишет «блюд нет» и не даёт сбросить"
       }
     }
   ],
