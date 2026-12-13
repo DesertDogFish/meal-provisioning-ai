@@ -112,12 +112,19 @@ try {
   const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
   supplement = Boolean(cardInMsg) && metricsText.includes(cardInMsg);
 } catch { /* нет git */ }
-if (lastCode) {
-  for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {
-    if (!fs.existsSync(f)) continue;
-    if (fs.statSync(f).mtimeMs < lastCode && !supplement) add('журналы', `${f} старше последнего коммита кода`, 'node scripts/iteration-close.mjs --card … --retro "…"');
+// k2157: журналы больше не сверяются с любым коммитом кода - проверяем только
+// Done-карточку, у которой нет записи в журнале метрик (итерация не закрыта).
+let boardForIter = null;
+try { boardForIter = JSON.parse(fs.readFileSync(BOARD, 'utf8')); } catch { /* нет доски */ }
+if (boardForIter) {
+  const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
+  const doneCards = (boardForIter.cards || []).filter((c) => c.columnId === boardForIter.completedColumnId);
+  const withoutIter = doneCards.filter((c) => !metricsText.includes(c.id));
+  if (withoutIter.length) {
+    add('итерации', `Done-карточек без итерации: ${withoutIter.map((c) => c.id).join(', ')}`, 'node scripts/iteration-close.mjs --card <id> --retro "…"');
+  } else {
+    ok.push(`итерации: Done ${doneCards.length}, все с записью в журнале`);
   }
-  if (!problems.some((p) => p.rule === 'журналы')) ok.push('журналы: метрики и ретро свежее последнего коммита кода');
 }
 
 // ---------------------------------------------------------------- 3) гипотезы

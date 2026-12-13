@@ -17,6 +17,8 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 
+import { scanCommits } from './lib/git-scan.mjs';
+
 const args = process.argv.slice(2);
 const get = (k, def = '') => {
   const i = args.indexOf('--' + k);
@@ -136,9 +138,12 @@ if (!get('new-hypothesis') && get('observation')) {
 }
 
 // 1) метрика
+// k2157: --auto-scan - файлы и строки из git по коммитам с k-id карточки, ручных чисел не нужно.
+const auto = args.includes('--auto-scan') ? scanCommits(run, card) : null;
+if (auto) console.error(`[auto-scan] коммитов ${auto.commits}: файлов ${auto.files}, строк ${auto.lines}`);
 const metricArgs = ['card', 't-code', 't-review', 'rounds', 'gates', 'flakes', 'files', 'lines', 'tree', 'outcome', 'note', 'model', 'kind']
-  .filter((k) => get(k))
-  .map((k) => `--${k} "${get(k)}"`)
+  .filter((k) => get(k) || (auto && (k === 'files' || k === 'lines')))
+  .map((k) => `--${k} "${get(k) || (k === 'files' ? auto.files : auto.lines)}"`)
   .join(' ') + (args.includes('--stages-na') ? ' --stages-na' : '');
 if (dry) console.log(`[dry-run] node scripts/metric.mjs ${metricArgs}`);
 else run(`node scripts/metric.mjs ${metricArgs}`);
