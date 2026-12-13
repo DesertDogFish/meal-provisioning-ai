@@ -94,3 +94,8 @@ Closed:
 - `ProductsPage`: `error`-ветка уже была (текст + «Повторить»); добавлено offline-состояние:
   `useOffline()` + `<ScreenStateView offline={!online} />` над контентом. Тесты продуктов: **7/7 passed**,
   `npm run typecheck` **exit 0**.
+### Срез 13.12.2026 (Разбор-веб)
+- `ResolutionPage`: loading через `PageLoader`, `ScreenStateView` нет. Попытка заменить loader → «красный»
+  прогон оказался ложным: `npx vitest run src/pages/ResolutionPage` → «No test files found» (exit 1), потому что
+  тестового файла для веб-страницы НЕТ (есть только `src/pages/mobile/ResolutionMobile.test.tsx`).
+  Правка откачена, код не изменён. Порядок работ: сначала тест на `ResolutionPage`, потом подключение.
