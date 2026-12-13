@@ -110,6 +110,8 @@ export async function openStage(page, tripId, stage, rootSelector, timeout = 200
 /** Нажать «Отметить всё купленным» и подтвердить модалку (если всё уже куплено — no-op). */
 export async function markAllBought(page) {
   const btn = page.locator(`${SHOP} button`, { hasText: 'Отметить всё купленным' });
+  // k1665: ③ после перехода ещё грузится - ждём кнопку, а не молча выходим (журнал синка был пуст).
+  await btn.first().waitFor({ timeout: 15000 }).catch(() => {});
   if (!(await btn.count())) return false;
   await btn.first().click();
   const confirm = page.locator('.mark-all-modal .btn-primary');
