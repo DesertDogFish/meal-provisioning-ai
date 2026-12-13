@@ -61,7 +61,7 @@ function extractArray(html, name) {
         try {
           return new Function(`return (${src});`)();
         } catch (e) {
-          console.error(`не удалось разобрать ${name}:`, e.message);
+          console.error(`не удалось разобрать ${name}: ${e.message}`);
           return null;
         }
       }

@@ -54,6 +54,7 @@ class JwtServiceTest {
 
     /** Билдер с нашим Jackson-3 кодеком: jjwt-jackson из classpath убран (k917). */
     private static io.jsonwebtoken.JwtBuilder rawBuilder() {
+        // nosemgrep: java.jjwt.security.jwt-none-alg.jjwt-none-alg -- хелпер билдера: подпись добавляется в цепочке ниже (.signWith), правило видит только создание билдера
         return Jwts.builder().serializeToJsonWith(new JwtJsonCodec());
     }
 

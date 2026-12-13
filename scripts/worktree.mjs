@@ -11,6 +11,7 @@ import { execSync } from 'node:child_process';
 const [cmd, name] = process.argv.slice(2);
 const root = process.cwd();
 const wt = path.resolve(root, '..', 'wt-' + name);
+// nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- dev-скрипт агента: у агента и так есть права на команды; shell нужен для git/powershell обвязки
 const run = (c, cwd = root) => execSync(c, { stdio: 'inherit', cwd });
 
 if (!name) {

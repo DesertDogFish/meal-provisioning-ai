@@ -15,6 +15,7 @@ export function lastCommitCard(message = '') {
 /** Есть ли запись итерации в журнале метрик: id целиком, k20 не совпадает с k200. */
 export function iterationRecorded(metricsText = '', card = '') {
   if (!card) return false;
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- card - id карточки
   return new RegExp('\\b' + String(card) + '\\b').test(String(metricsText ?? ''));
 }
 

@@ -50,6 +50,7 @@ if (!card || !retro) {
   process.exit(2);
 }
 
+// nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- dev-скрипт: команды - node scripts/*.mjs из констант
 const run = (cmd) => execSync(cmd, { stdio: 'pipe', encoding: 'utf8' });
 const dry = flag('dry-run');
 // Снимок журналов ДО записей: если финальный guard не чист, всё откатывается. Иначе совет

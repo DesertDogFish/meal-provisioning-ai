@@ -167,7 +167,9 @@ function dropUnsendableBoughtKeys(tripId: string, rejected: string[]) {
   for (const key of rejected) if (cur.delete(key)) dropped.push(key);
   if (dropped.length === 0) return;
   console.warn(
-    `[checklist-bought] dropped ${dropped.length} unsendable key(s) from local cache of trip ${tripId}:`,
+    '[checklist-bought] dropped %d unsendable key(s) from local cache of trip %s:',
+    dropped.length,
+    tripId,
     dropped.slice(0, 10),
   );
   setBoughtCached(tripId, cur);
@@ -368,7 +370,9 @@ function dropUnsendableActualKeys(tripId: string, rejected: string[]) {
   for (const key of rejected) if (cur[key]) { delete cur[key]; dropped.push(key); }
   if (dropped.length === 0) return;
   console.warn(
-    `[checklist-actual-qty] dropped ${dropped.length} unsendable key(s) from local cache of trip ${tripId}:`,
+    '[checklist-actual-qty] dropped %d unsendable key(s) from local cache of trip %s:',
+    dropped.length,
+    tripId,
     dropped.slice(0, 10),
   );
   replaceActualQtyCached(tripId, cur);

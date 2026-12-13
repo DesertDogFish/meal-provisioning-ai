@@ -178,6 +178,7 @@ export function displayValue(value, reason = 'не замерено') {
 
 /** Кусок заметки метрики в квадратных скобках: «[тип: bug]» → «bug». */
 export function notePart(note, key) {
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- key - имя поля из собственного markdown
   return String(note ?? '').match(new RegExp('\\[' + key + ': ([^\\]]+)\\]'))?.[1] ?? null;
 }
 

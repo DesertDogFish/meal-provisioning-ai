@@ -69,7 +69,9 @@ public final class TestDataIsolation {
     private static String createTemplate(DataSource dataSource, Flyway flyway, String db) {
         String template = db + "_tpl";
         try (Connection admin = adminConnection(dataSource); Statement st = admin.createStatement()) {
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя БД/шаблона из тестового DataSource, не пользовательский ввод; DDL не принимает параметры
             st.execute("DROP DATABASE IF EXISTS \"" + template + "\" WITH (FORCE)");
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя БД/шаблона из тестового DataSource, не пользовательский ввод; DDL не принимает параметры
             st.execute("CREATE DATABASE \"" + template + "\"");
         } catch (SQLException e) {
             throw new IllegalStateException("Не удалось создать шаблонную БД " + template, e);
@@ -85,7 +87,9 @@ public final class TestDataIsolation {
     /** Копия шаблона поверх рабочей базы класса. */
     private static void copyTemplate(DataSource dataSource, String db, String template) throws SQLException {
         try (Connection admin = adminConnection(dataSource); Statement st = admin.createStatement()) {
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя БД/шаблона из тестового DataSource, не пользовательский ввод; DDL не принимает параметры
             st.execute("DROP DATABASE IF EXISTS \"" + db + "\" WITH (FORCE)");
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя БД/шаблона из тестового DataSource, не пользовательский ввод; DDL не принимает параметры
             st.execute("CREATE DATABASE \"" + db + "\" TEMPLATE \"" + template + "\"");
         }
         // Вытесняем пул ТОЛЬКО после пересоздания БД: до неё Hikari успевает дозалить

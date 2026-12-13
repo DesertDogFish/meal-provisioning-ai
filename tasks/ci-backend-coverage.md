@@ -1,6 +1,6 @@
 # Задача: CI Backend Tests - падает шаг «Backend tests + coverage gate (JaCoCo LINE >= 0.60)»
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-14
 Closed:
 Источник: CI #391 на de6bf59b (job Backend Tests) - failure.

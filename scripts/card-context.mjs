@@ -28,6 +28,7 @@ if (!cardId) {
 
 function sh(cmd) {
   try {
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- dev-скрипт: команды - git из констант
     return execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return '';

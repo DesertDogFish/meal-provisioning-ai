@@ -75,6 +75,7 @@ function guard(args = []) {
 // Внимание: \\b после кириллицы в JS не работает (\\w — только латиница),
 // поэтому границу слова задаём вручную: пробел/конец строки после тега.
 const has = (out, tag) =>
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- tag - имя правила из теста
   new RegExp(`\\[${tag}\\]`).test(out) || new RegExp(`Правило:\\s*${tag}(?=\\s|$)`).test(out);
 
 describe('guard.mjs: доска и WIP', () => {

@@ -37,10 +37,12 @@ describe('slice-rules: профильные слои', () => {
     const ids = rules.map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const r of rules) {
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- mode - константа теста
       expect(r.id).toMatch(new RegExp('^' + mode + '-\\d+$'));
       expect(r.text.trim()).not.toBe('');
     }
     const block = renderSliceRulesBlock(mode);
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- mode - константа теста
     expect(block).toMatch(new RegExp('Режим ' + mode + ':'));
     for (const r of rules) expect(block).toContain('- ' + r.id + '. ');
   });

@@ -22,6 +22,7 @@ const block = (css: string, selector: string): string => {
 };
 
 const token = (css: string, name: string): string | null => {
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- name - имя CSS-переменной из константы теста
   const m = css.match(new RegExp(`${name}\\s*:\\s*([^;]+);`));
   return m ? m[1].trim() : null;
 };

@@ -34,6 +34,7 @@ export function parseReviews(text = '') {
 export function sectionBody(text = '', names = []) {
   const lines = String(text).split(/\r?\n/);
   // без \\b: в JS граница слова не работает после кириллицы (известные грабли проекта)
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- names - имена секций из констант
   const re = new RegExp('^##\\s*(?:' + names.join('|') + ')(?:\\s|$)', 'i');
   const idx = lines.findIndex((l) => re.test(l));
   if (idx < 0) return '';

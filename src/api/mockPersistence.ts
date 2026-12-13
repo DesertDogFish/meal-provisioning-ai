@@ -77,10 +77,10 @@ const log = (message: string, ...rest: unknown[]): void => {
   // R10: видно, кто/что/с каким результатом (префикс + факт, без шума в прод).
   // no-console: успешная гидратация — информационный лог, а не предупреждение.
   // eslint-disable-next-line no-console
-  console.info(`[mock-persist] ${message}`, ...rest);
+  console.info('[mock-persist] %s', message, ...rest);
 };
 const warn = (message: string, ...rest: unknown[]): void => {
-  console.warn(`[mock-persist] ${message}`, ...rest);
+  console.warn('[mock-persist] %s', message, ...rest);
 };
 
 /** IndexedDB есть? В jsdom без `fake-indexeddb` его нет — персист просто выключен. */

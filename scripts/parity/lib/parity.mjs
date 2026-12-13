@@ -299,6 +299,7 @@ export function compareRecords(roles, mockEntries = [], appEntries = [], opts = 
 /** Текст под запретом шума? `patterns` — строки RegExp (экран уже выбран вызывающим). */
 export function isNoise(record, patterns = []) {
   return patterns.some((p) => {
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- p - шаблон из собственных правил паритета
     try { return new RegExp(p, 'i').test(`${record.text ?? ''} ${record.tid ?? ''} ${record.cls ?? ''}`); }
     catch { return false; }
   });

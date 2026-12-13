@@ -22,6 +22,7 @@ export function ruleBoundary(ruleDate = DONE_ITERATION_RULE_DATE) {
 
 /** Есть ли итерация в журнале: id целиком - k20 не должен совпадать с k200. */
 export function hasIteration(metricsText, id) {
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- id - номер итерации
   return new RegExp('\\b' + String(id) + '\\b').test(String(metricsText ?? ''));
 }
 

@@ -43,7 +43,7 @@ function extractArray(html, name) {
         try {
           return new Function(`return (${html.slice(i, j + 1)});`)();
         } catch (e) {
-          console.error(`не удалось разобрать ${name}:`, e.message);
+          console.error(`не удалось разобрать ${name}: ${e.message}`);
           return null;
         }
       }

@@ -30,6 +30,7 @@ const SKIP = /(^|\/)(node_modules|dist|build|coverage|provision|tmp)\//;
 
 function sh(cmd) {
   try {
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- dev-скрипт: команды - git из констант
     return execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch {
     return '';

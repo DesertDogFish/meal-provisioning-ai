@@ -184,6 +184,7 @@ async function up() {
   }
   const out = fs.openSync(LOG, 'w');
   const spawnDetached = (file, argv) => {
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- spawn без shell, argv-массивом; file/argv из плана запуска бэкенда
     const child = spawn(file, argv, { cwd: BACKEND_DIR, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
     child.unref();
     return child;
@@ -310,6 +311,7 @@ function pgAuthCheck(host, port, user, password, database) {
               socket.write(packet('p', Buffer.from(`${password}\0`, 'utf8')));
             } else if (code === 5) {
               const salt = p.subarray(4, 8);
+              // nosemgrep: javascript.lang.security.audit.md5-used-as-password.md5-used-as-password -- MD5 - протокол аутентификации PostgreSQL (md5 handshake), не хранение пароля
               const inner = crypto.createHash('md5').update(password + user).digest('hex');
               const outer = crypto.createHash('md5').update(Buffer.concat([Buffer.from(inner), salt])).digest('hex');
               socket.write(packet('p', Buffer.from(`md5${outer}\0`, 'utf8')));

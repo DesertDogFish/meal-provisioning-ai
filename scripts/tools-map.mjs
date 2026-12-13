@@ -72,11 +72,13 @@ function usage(file) {
   const text = fs.readFileSync(`${DIR}/${file}`, 'utf8');
   const head = text.slice(0, 3000);
   const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- escaped - имя скрипта, экранированное самим скриптом
   const m = head.match(new RegExp(`node scripts/${escaped}\\s+([a-z][\\w-]*)`));
   const base = `node scripts/${file}`;
   if (!m) return base;
   const sub = m[1];
   // подкоманда должна быть в коде (process.argv[2] === 'sub' или сравнение с 'sub')
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- sub - имя подкоманды из репозитория
   if (new RegExp(`['"]${sub}['"]`).test(text)) return `${base} ${sub}`;
   return base;
 }

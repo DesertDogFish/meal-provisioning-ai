@@ -40,6 +40,7 @@ const timeoutErr = (e, timeout) => {
 };
 const sh = (cmd, timeout = SH_TIMEOUT) => {
   try {
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- dev-скрипт: команды - git/node из констант, timeout задан
     return { ok: true, out: execSync(cmd, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'ignore'] }).trim() };
   } catch (e) {
     return { ok: false, out: '', err: timeoutErr(e, timeout) };

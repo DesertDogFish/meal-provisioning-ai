@@ -127,6 +127,7 @@ function driftInject() {
     const status = nonEmpty[nonEmpty.length - 1] || '';
     if (/^подтверждена/.test(status)) confirmed.push(m[1]);
   }
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- h - id гипотезы из реестра репозитория
   const missing = confirmed.filter((h) => !new RegExp(`\\b${h}\\b`).test(inject));
   const rev = Number((inject.match(/Ревизия инжекта после итерации:\s*(\d+)/) || [])[1] || 0);
   return { confirmed: confirmed.length, missing, rev };

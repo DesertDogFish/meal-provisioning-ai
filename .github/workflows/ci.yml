@@ -464,6 +464,7 @@ jobs:
           node scripts/bundle-size.mjs --dist dist --baseline 400
 
       - name: Upload bundle stats (BL-47)
+        # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag -- тег @v7 осознанно: AGENTS.md требует теги для actions (SHA - только из официальных релизов)
         uses: actions/upload-artifact@v7
         with:
           name: bundle-stats

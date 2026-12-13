@@ -110,6 +110,7 @@ const retroSections = String(retro)
   .map((p) => ({ iter: Number((p.match(/^(\d+)/) || [])[1] || 0), text: p }));
 const firstMentionOf = (id) => {
   const iters = retroSections
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- id гипотезы из реестра
     .filter((s) => new RegExp('\\b' + id + '\\b').test(s.text))
     .map((s) => s.iter)
     .filter(Boolean)

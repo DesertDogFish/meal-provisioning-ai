@@ -4634,20 +4634,6 @@
       "completedAt": null
     },
     {
-      "id": "k2568",
-      "columnId": "c1",
-      "title": "CI: Security Scans красный - Semgrep (blocking) валит пуш",
-      "note": "Задача: tasks/semgrep-blocking.md\nКратко: job Security Scans падает на шаге Semgrep (blocking): semgrep scan --config auto --error. Нужно прочитать вывод CI и починить находки или осознанно подавить с причиной.",
-      "label": "bug",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T21:13:50.150Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2570",
       "columnId": "c1",
       "title": "CI: Migration Upgrade красный - бэкенд не стартует на БД предыдущей версии",
@@ -4662,20 +4648,6 @@
       "completedAt": null
     },
     {
-      "id": "k2573",
-      "columnId": "c1",
-      "title": "Гипотезный долг: открытые H без наблюдений - дать вердикты или план замера",
-      "note": "Задача: tasks/hypothesis-debt.md\nКратко: guard перечисляет 9+ мёртвых открытых гипотез и ещё несколько без наблюдений. По каждой - наблюдение с числами или вердикт; где данных нет - план замера. Молча не снимать.",
-      "label": "tech",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T21:16:48.837Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2577",
       "columnId": "c1",
       "title": "CI: E2E (Playwright) красный - упавшие спеки",
@@ -4684,48 +4656,6 @@
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-13T21:17:33.080Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
-      "id": "k2579",
-      "columnId": "c1",
-      "title": "CI: Backend Tests красный - тесты или гейт покрытия JaCoCo LINE >= 0.60",
-      "note": "Задача: tasks/ci-backend-coverage.md\nКратко: job Backend Tests падает на шаге «Backend tests + coverage gate (JaCoCo LINE >= 0.60)». Нужен хвост лога CI, локальное репро per-class и фикс корня.",
-      "label": "bug",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T21:17:47.339Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
-      "id": "k2582",
-      "columnId": "c1",
-      "title": "validation.test: «сегодня» в UTC падает ночью (00:00-03:00 МСК) - полный прогон красный",
-      "note": "Задача: tasks/validation-today-utc.md\nКратко: тест futureOrPresent берёт today.toISOString().slice(0,10) - UTC-дату; ночью по МСК это вчера, поэтому полный прогон красный. Нужна локальная дата и явная единица сравнения.",
-      "label": "bug",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T21:33:23.988Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
-      "id": "k2562",
-      "columnId": "c2",
-      "title": "CI: npm run lint красный - 26 ошибок eslint (Frontend Tests не проходит)",
-      "note": "Задача: tasks/ci-lint-errors.md\nКратко: CI job Frontend Tests падает на npm run lint (exit 2, 26 ошибок). Локально pre-commit линт не гоняет, поэтому копятся незамеченными. Починить ошибки и не давать копиться.",
-      "label": "bug",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T21:13:49.452Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -4815,14 +4745,98 @@
       "completedAt": "2026-12-13T21:50:25.149Z"
     },
     {
+      "id": "k2573",
+      "columnId": "c1",
+      "title": "Гипотезный долг: открытые H без наблюдений - дать вердикты или план замера",
+      "note": "Задача: tasks/hypothesis-debt.md\nКратко: guard перечисляет 9+ мёртвых открытых гипотез и ещё несколько без наблюдений. По каждой - наблюдение с числами или вердикт; где данных нет - план замера. Молча не снимать.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:16:48.837Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2562",
+      "columnId": "c4",
+      "title": "CI: npm run lint красный - 26 ошибок eslint (Frontend Tests не проходит)",
+      "note": "Задача: tasks/ci-lint-errors.md\nКратко: CI job Frontend Tests падает на npm run lint (exit 2, 26 ошибок). Локально pre-commit линт не гоняет, поэтому копятся незамеченными. Починить ошибки и не давать копиться.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:13:49.452Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2605",
+          "content": "Доказательство: коммит f4ebf32f. Мой прогон в main: npm run lint → exit 0 (0 errors, 180 warnings при лимите 192), typecheck exit 0, guard-git 23/23, scripts-сьют 629-630 passed. guard.mjs: execSync добавлен в импорт - ветка «фидбек» молча не работала.",
+          "source": "agent",
+          "createdAt": "2026-12-13T22:04:21.385Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T22:02:03.032Z"
+    },
+    {
       "id": "k2566",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "Repo Hygiene: UTF-8 BOM в отслеживаемых файлах - ловить локально, не только в CI",
       "note": "Задача: tasks/bom-tracked-files.md\nКратко: CI job Repo Hygiene падал на UTF-8 BOM в двух отслеживаемых файлах (стиль + закрытая карточка). BOM снят оркестратором; нужно локальное правило, чтобы это не возвращалось.",
       "label": "bug",
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-13T21:13:49.923Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2607",
+          "content": "Доказательство: коммит f4ebf32f. Мой прогон в main: guard-git.test.mjs → 23/23 passed (3 новых BOM-теста), node scripts/guard.mjs печатает «дерево: BOM нет в 2040 отслеживаемых файлах». BOM снят с m-more.css и mock-port-itog.md.",
+          "source": "agent",
+          "createdAt": "2026-12-13T22:04:21.403Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T22:02:03.053Z"
+    },
+    {
+      "id": "k2582",
+      "columnId": "c1",
+      "title": "validation.test: «сегодня» в UTC падает ночью (00:00-03:00 МСК) - полный прогон красный",
+      "note": "Задача: tasks/validation-today-utc.md\nКратко: тест futureOrPresent берёт today.toISOString().slice(0,10) - UTC-дату; ночью по МСК это вчера, поэтому полный прогон красный. Нужна локальная дата и явная единица сравнения.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:33:23.988Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2579",
+      "columnId": "c2",
+      "title": "CI: Backend Tests красный - тесты или гейт покрытия JaCoCo LINE >= 0.60",
+      "note": "Задача: tasks/ci-backend-coverage.md\nКратко: job Backend Tests падает на шаге «Backend tests + coverage gate (JaCoCo LINE >= 0.60)». Нужен хвост лога CI, локальное репро per-class и фикс корня.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:17:47.339Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2568",
+      "columnId": "c2",
+      "title": "CI: Security Scans красный - Semgrep (blocking) валит пуш",
+      "note": "Задача: tasks/semgrep-blocking.md\nКратко: job Security Scans падает на шаге Semgrep (blocking): semgrep scan --config auto --error. Нужно прочитать вывод CI и починить находки или осознанно подавить с причиной.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:13:50.150Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -24659,6 +24673,130 @@
       "to": "In Progress",
       "meta": {
         "title": "Repo Hygiene: UTF-8 BOM в отслеживаемых файлах - ловить локально, не только в CI"
+      }
+    },
+    {
+      "id": "e2600",
+      "ts": "2026-12-13T22:01:25.849Z",
+      "cardId": "k2573",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Гипотезный долг: открытые H без наблюдений - дать вердикты или план замера"
+      }
+    },
+    {
+      "id": "e2601",
+      "ts": "2026-12-13T22:02:02.778Z",
+      "cardId": "k2573",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Todo",
+      "meta": {
+        "title": "Гипотезный долг: открытые H без наблюдений - дать вердикты или план замера"
+      }
+    },
+    {
+      "id": "e2602",
+      "ts": "2026-12-13T22:02:03.032Z",
+      "cardId": "k2562",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "CI: npm run lint красный - 26 ошибок eslint (Frontend Tests не проходит)"
+      }
+    },
+    {
+      "id": "e2603",
+      "ts": "2026-12-13T22:02:03.053Z",
+      "cardId": "k2566",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Repo Hygiene: UTF-8 BOM в отслеживаемых файлах - ловить локально, не только в CI"
+      }
+    },
+    {
+      "id": "e2604",
+      "ts": "2026-12-13T22:03:06.406Z",
+      "cardId": "k2582",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "validation.test: «сегодня» в UTC падает ночью (00:00-03:00 МСК) - полный прогон красный"
+      }
+    },
+    {
+      "id": "e2606",
+      "ts": "2026-12-13T22:04:21.385Z",
+      "cardId": "k2562",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "CI: npm run lint красный - 26 ошибок eslint (Frontend Tests не проходит)"
+      }
+    },
+    {
+      "id": "e2608",
+      "ts": "2026-12-13T22:04:21.403Z",
+      "cardId": "k2566",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Repo Hygiene: UTF-8 BOM в отслеживаемых файлах - ловить локально, не только в CI"
+      }
+    },
+    {
+      "id": "e2609",
+      "ts": "2026-12-13T22:08:00.838Z",
+      "cardId": "k2582",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Todo",
+      "meta": {
+        "title": "validation.test: «сегодня» в UTC падает ночью (00:00-03:00 МСК) - полный прогон красный"
+      }
+    },
+    {
+      "id": "e2610",
+      "ts": "2026-12-13T22:09:36.870Z",
+      "cardId": "k2579",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "CI: Backend Tests красный - тесты или гейт покрытия JaCoCo LINE >= 0.60"
+      }
+    },
+    {
+      "id": "e2611",
+      "ts": "2026-12-13T22:10:17.561Z",
+      "cardId": "k2568",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "CI: Security Scans красный - Semgrep (blocking) валит пуш"
       }
     }
   ],

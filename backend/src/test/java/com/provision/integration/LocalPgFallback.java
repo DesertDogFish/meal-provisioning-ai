@@ -72,14 +72,17 @@ public final class LocalPgFallback {
         try (Connection c = DriverManager.getConnection(
                 "jdbc:postgresql://localhost:" + PORT + "/postgres", SUPERUSER, "");
              Statement st = c.createStatement()) {
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
             var rs = st.executeQuery("SELECT pg_encoding_to_char(encoding) FROM pg_database WHERE datname='" + dbname + "'");
             boolean exists = rs.next();
             boolean utf8 = exists && "UTF8".equals(rs.getString(1));
             if (exists && !utf8) {
+                // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
                 st.execute("DROP DATABASE \"" + dbname + "\" WITH (FORCE)");
                 exists = false;
             }
             if (!exists) {
+                // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
                 st.execute("CREATE DATABASE \"" + dbname + "\" WITH encoding='UTF8' lc_collate='C.UTF-8' lc_ctype='C.UTF-8' template=template0");
             }
         }
@@ -124,8 +127,10 @@ public final class LocalPgFallback {
         try (Connection c = DriverManager.getConnection(
                 "jdbc:postgresql://localhost:" + PORT + "/postgres", SUPERUSER, "");
              Statement st = c.createStatement()) {
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
             var rs = st.executeQuery("SELECT 1 FROM pg_database WHERE datname='" + dbname + "'");
             if (!rs.next()) {
+                // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
                 st.execute("CREATE DATABASE \"" + dbname + "\"");
             }
         }
@@ -161,6 +166,7 @@ public final class LocalPgFallback {
     }
 
     private static String shell(String cmd) throws Exception {
+        // nosemgrep: java.lang.security.audit.command-injection-process-builder.command-injection-process-builder -- bash -c нужен для su/redirect; команда из PG_BIN/DATA_DIR конфигурации теста
         Process p = new ProcessBuilder("bash", "-c", cmd).redirectErrorStream(true).start();
         String out = new String(p.getInputStream().readAllBytes());
         int rc = p.waitFor();
