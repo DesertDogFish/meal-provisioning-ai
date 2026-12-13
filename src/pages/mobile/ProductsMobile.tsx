@@ -8,6 +8,7 @@ import ScrollTopButton from '../../components/mobile/ScrollTopButton';
 import { formatDateInput } from '../../utils/dateInput';
 import type { useProductsPage } from '../useProductsPage';
 import { ScreenStateView } from '../../components/ScreenStateViews';
+import { useOffline } from '../../hooks/useOffline';
 
 import ProductListRow, { type ProductRowModel } from './ProductListRow';
 
@@ -35,6 +36,8 @@ export default function ProductsMobile({ vm }: { vm: Vm }) {
     openEditModal, deleteProduct, loading,
   } = vm;
 
+  // k1665: офлайн-баннер над работающим экраном (контракт ScreenStateView, k1997).
+  const { online } = useOffline();
   const [cat, setCat] = useState('');
   const [bind, setBind] = useState('');
   const [toDelete, setToDelete] = useState<ProductRowModel | null>(null);
@@ -97,6 +100,7 @@ export default function ProductsMobile({ vm }: { vm: Vm }) {
 
   return (
     <div className="m-trip m-products" data-testid="m-products">
+      <ScreenStateView offline={!online} />
       <div className="topbar">
         <h1>Продукты</h1>
         <button

@@ -7,10 +7,13 @@ import { ScreenStateView } from '../components/ScreenStateViews';
 import { Button } from '../components/Button';
 
 import { useProductsPage } from './useProductsPage';
+import { useOffline } from '../hooks/useOffline';
 
 /** k1189: тонкий контейнер каталога «Продукты»; логика — useProductsPage. */
 export default function ProductsPage() {
   const vm = useProductsPage();
+  // k1699: офлайн-состояние экрана
+  const { online } = useOffline();
 
   if (vm.loading) {
     return (
@@ -40,6 +43,7 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-6">
+      <ScreenStateView offline={!online} />
       {vm.isMobile ? <ProductsMobile vm={vm} /> : <ProductsWebView
         products={vm.products}
         categories={vm.categories}

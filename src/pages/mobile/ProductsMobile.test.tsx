@@ -22,6 +22,9 @@ function vm(over: Record<string, unknown> = {}): Vm {
   } as unknown as Vm;
 }
 
+// k1665: сеть управляется тестом; по умолчанию онлайн.
+vi.mock('../../hooks/useOffline', () => ({ useOffline: vi.fn(() => ({ online: true, offlineMode: false })) }));
+
 afterEach(cleanup);
 
 describe('ProductsMobile: состояния через ScreenStateView (k1699)', () => {
@@ -39,5 +42,15 @@ describe('ProductsMobile: состояния через ScreenStateView (k1699)'
   it('есть строки: карточка со списком', () => {
     render(<ProductsMobile vm={vm({ products: [product] })} />);
     expect(screen.getByText('Соль')).toBeTruthy();
+  });
+
+  it('офлайн: баннер виден, каталог продолжает работать', async () => {
+    const { useOffline } = await import('../../hooks/useOffline');
+    vi.mocked(useOffline).mockReturnValue({ online: false, offlineMode: true });
+    render(<ProductsMobile vm={vm({ products: [product] })} />);
+    expect(screen.getByTestId('screen-offline')).toBeTruthy();
+    expect(screen.getByTestId('m-products')).toBeTruthy();
+    expect(screen.getByText('Соль')).toBeTruthy();
+    vi.mocked(useOffline).mockReturnValue({ online: true, offlineMode: false });
   });
 });
