@@ -24,6 +24,30 @@
       "reason": "guard вырос правилами k2529/k2566; разбиение запланировано",
       "until": "2026-12-21",
       "over": 2
+    },
+    {
+      "card": "k2579",
+      "rule": "max-lines",
+      "files": [
+        "scripts/guard.mjs",
+        "scripts/lib/dashboard-sections.mjs",
+        "scripts/guard.test.mjs",
+        "scripts/guard-git.test.mjs"
+      ],
+      "reason": "рост guard и его тестов правилами k2529/k2566/k2579; разбиение запланировано",
+      "until": "2026-12-21",
+      "over": 4
+    },
+    {
+      "card": "k2579",
+      "rule": "complexity",
+      "files": [
+        "scripts/guard.mjs",
+        "src/pages/mobile/resolution/resolutionRows.ts"
+      ],
+      "reason": "guard вырос правилами k2529/k2566; разбиение запланировано",
+      "until": "2026-12-21",
+      "over": 2
     }
   ]
 }
