@@ -16,6 +16,11 @@ node scripts/guard.mjs --strict || {
   echo "Осознанный обход: git commit --no-verify (только для аварийной починки самого guard)."
   exit 1
 }
+node scripts/lint-budget.mjs || {
+  echo ""
+  echo "линт-бюджет превышен - коммит запрещён. Бюджет можно только уменьшать."
+  exit 1
+}
 `;
 fs.writeFileSync(hook, body, 'utf8');
 try { fs.chmodSync(hook, 0o755); } catch { /* Windows не всегда умеет */ }

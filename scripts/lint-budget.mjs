@@ -47,7 +47,9 @@ if (isMain) {
     raw = String(e.stdout || '[]');
   }
   const actual = collectCounts(JSON.parse(raw), eslintRules);
-  // TODO без ссылки на карточку - отдельный счёт по исходникам
+  // TODO без ссылки на карточку считаем здесь, а не ESLint-правилом: встроенного правила
+  // «TODO только с k-id» нет, а свой плагин - отдельный файл ради одного счётчика.
+  // Счёт живёт рядом с бюджетом, под тем же гейтом и тестами.
   let todoWithoutCard = 0;
   const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
