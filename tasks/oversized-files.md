@@ -562,6 +562,15 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 Вынесен весь блок приёмов дня (`handleMealsRoutes` + `isMealsRoute`, `TripsMealBody`) и `MEALS_BATCH_LIMIT`;
 в исходном файле остался ре-экспорт константы - дубля нет. `npm run typecheck:all` - **0 ошибок**,
 `npm run test` - **288 файлов / 2248 passed**.
+### Срез 24 (coder-a2, 13.12.2026): TripService - сборка ответов (R8 ДОСТИГНУТ)
+
+| файл | было | стало |
+|---|---|---|
+| `backend/src/main/java/com/provision/service/TripService.java` | 531 | **482** (< 500) |
+| `backend/src/main/java/com/provision/service/TripResponseMapper.java` | — | **72** (новый) |
+
+Статический маппер без состояния: репозиторий подмен передаётся аргументом, поэтому конструктор
+TripService и тесты не менялись. Maven (5 классов): **23 теста, 0 падений, BUILD SUCCESS**.
 ### Срез 20 (coder-a2, 13.12.2026): tripStaging - локальный слой стейджа (R8 ДОСТИГНУТ)
 
 | файл | было | стало |

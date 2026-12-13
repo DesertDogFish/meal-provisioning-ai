@@ -273,7 +273,7 @@ public class TripService {
             tripRepository.save(trip);
         }
 
-        return toDayResponse(day);
+        return TripResponseMapper.toDayResponse(day, substitutionRepository);
     }
 
     /**
@@ -379,7 +379,7 @@ public class TripService {
             tripMealRepository.saveAndFlush(meal);
         }
         List<TripMealResponse> added = meals.stream()
-                .map(this::toMealResponse)
+                .map(meal -> TripResponseMapper.toMealResponse(meal, substitutionRepository))
                 .toList();
 
         // B2: любая мутация состава меню снимает утверждение меню; k1681 — и закупку
@@ -437,7 +437,7 @@ public class TripService {
             trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
             tripRepository.save(trip);
         }
-        return toMealResponse(meal);
+        return TripResponseMapper.toMealResponse(meal, substitutionRepository);
     }
 
     @Transactional
@@ -477,55 +477,6 @@ public class TripService {
     }
 
     private TripResponse toResponse(Trip trip, TripProgressResponse progress) {
-        List<TripDayResponse> days = trip.getDays().stream()
-                .map(this::toDayResponse)
-                .toList();
-
-        return new TripResponse(
-                trip.getId(),
-                trip.getName(),
-                trip.getStartDate(),
-                trip.getEndDate(),
-                trip.getDefaultPeople(),
-                trip.getNotes(),
-                trip.getKind(),
-                trip.getMenuApprovedAt() != null,
-                // B3 (#9): закупка подтверждается отдельно от меню
-                trip.getShoppingApprovedAt() != null,
-                // k1679: общая сумма чека (главнее построчных), null = по позициям
-                trip.getChecksGrandTotal(),
-                trip.getCreatedAt(),
-                days,
-                progress
-        );
-    }
-
-    private TripDayResponse toDayResponse(TripDay day) {
-        List<TripMealResponse> meals = day.getMeals().stream()
-                .map(this::toMealResponse)
-                .toList();
-
-        return new TripDayResponse(
-                day.getId(),
-                day.getDayDate(),
-                day.getPeopleOverride(),
-                meals
-        );
-    }
-
-    private TripMealResponse toMealResponse(TripMeal meal) {
-        Long tripId = meal.getTripDay().getTrip().getId();
-        // Плашка «изменено»: у приёма есть правки состава (замены/исключения/добавки).
-        boolean edited = !substitutionRepository
-                .findByTripIdAndRecipeId(tripId, meal.getRecipe().getId()).isEmpty();
-        return new TripMealResponse(
-                meal.getId(),
-                meal.getMealType(),
-                meal.getRecipe().getId(),
-                meal.getRecipe().getName(),
-                meal.getPeopleOverride(),
-                meal.getSortOrder(),
-                edited
-        );
+        return TripResponseMapper.toResponse(trip, progress, substitutionRepository);
     }
 }
