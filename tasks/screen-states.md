@@ -85,3 +85,8 @@ Closed:
   `PageLoader`; тесты `RecipeCookPage.test.tsx` **11/11 passed**, `npm run typecheck` **exit 0**.
 - **Интеграции**: контейнер `IntegrationsPage` — 10 строк (: `vm` → `IntegrationsWebView`), веток состояний в нём нет;
   разметка состояний (если есть) живёт в `IntegrationsWebView` — нужен отдельный разбор файла.
+### Срез 13.12.2026 (Интеграции + Продукты-веб)
+- **Интеграции**: `IntegrationsWebView` — 58 строк, `ScreenStateView` нет; `loading/uploading/fileError` передаются
+  дочерним компонентам, собственных веток empty/offline нет → строка зафиксирована, кода не менял.
+- **Продукты-веб**: `ProductsPage` при загрузке отдаёт `<ScreenStateView loading />` вместо `<PageLoader />`;
+  импорт переключён. Тесты продуктов: **6/6 passed**, `npm run typecheck` **exit 0**.

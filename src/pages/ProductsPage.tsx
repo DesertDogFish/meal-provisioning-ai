@@ -3,7 +3,7 @@ import ProductsMobile from './mobile/ProductsMobile';
 import ProductFormSheet from './mobile/ProductFormSheet';
 import { ProductFormModal } from '../components/ProductFormModal';
 import PageHero from '../components/PageHero';
-import PageLoader from '../components/PageLoader';
+import { ScreenStateView } from '../components/ScreenStateViews';
 import { Button } from '../components/Button';
 
 import { useProductsPage } from './useProductsPage';
@@ -18,7 +18,7 @@ export default function ProductsPage() {
         {vm.isMobile ? <PageHero title="Продукты" /> : (
           <div className="page-head"><div><h1>Продукты</h1><div className="head-sub">Загрузка каталога…</div></div></div>
         )}
-        <PageLoader />
+        <ScreenStateView loading />
       </div>
     );
   }
