@@ -10,7 +10,9 @@
 import fs from 'node:fs';
 
 import {
-  boardData, parseMetricsRows, parseRetroIterations, renderDashboard, sectionBoard, sectionSnapshot,
+  boardData, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
+  sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
+  sectionTails,
 } from './lib/dashboard-sections.mjs';
 
 const FILE = 'docs/dashboard.md';
@@ -21,18 +23,42 @@ const read = (path) => {
   try { return fs.readFileSync(path, 'utf8'); } catch { return ''; }
 };
 
+const parseJson = (text, fallback) => {
+  try { return JSON.parse(text); } catch { return fallback; }
+};
+
 const retro = parseRetroIterations(read('tasks/retro-log.md'));
 const metrics = parseMetricsRows(read('tasks/metrics-log.md'));
-let board = {};
-try { board = JSON.parse(read('.dsh-kanban.json') || '{}'); } catch { board = {}; }
+const board = parseJson(read('.dsh-kanban.json') || '{}', {});
+const pool = parseJson(read('tmp/coder-pool.json') || 'null', null);
+const improvement = read('tasks/improvement-cycle.md');
+const inject = read('scripts/inject-template.md');
+const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, {}));
+const retroLines = read('tasks/retro-log.md').split(/\r?\n/).filter((l) => l.trim());
 
-const inProgressColumn = (board.columns ?? []).find((c) => c.title === 'In Progress')?.id;
-const inProgress = boardData(board).cards.filter((c) => c.columnId === inProgressColumn);
+const columns = new Map((board.columns ?? []).map((c) => [c.id, c.title]));
+const cards = boardData(board).cards.map((c) => ({ ...c, columnTitle: columns.get(c.columnId) ?? c.columnId }));
+const inProgress = cards.filter((c) => c.columnTitle === 'In Progress');
+const gates = [
+  { name: 'guard', command: 'node scripts/guard.mjs --strict', scripted: true },
+  { name: 'spawn-guard', command: 'node scripts/spawn-guard.mjs --agent … --card … --brief …', scripted: true },
+  { name: 'parity', command: 'node scripts/parity/full-diff.mjs', scripted: true },
+  { name: 'bundle', command: 'npm run build (бюджет размера)', scripted: false },
+];
+const flakeSum = metrics.slice(-5).reduce((s, r) => s + (Number(r.flakes) || 0), 0);
+
 const out = renderDashboard({
   date: new Date().toISOString().slice(0, 10),
   sections: [
     sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: metrics.at(-1)?.date ?? null, inProgress, metrics }),
     sectionBoard(board),
+    sectionPractices({ pool, gates }),
+    sectionInject(inject),
+    sectionHypotheses(improvement),
+    sectionMetrics(metrics),
+    sectionAcceptance({ reviews, cards }),
+    sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
+    sectionTails({ flakeSum }),
   ],
 });
 

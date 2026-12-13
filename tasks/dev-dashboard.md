@@ -49,5 +49,10 @@ Closed:
   «файлов задач без карточки». `ops_move`/`ops_remove` на файле вернули ACCESS_DENIED (тот же k1848),
   поэтому остаток `tasks/dashboard.md` удалён через shell (обход k1848), а `docs/dashboard.md`
   пересоздан `node scripts/dashboard.mjs --write` (32 строки). Путь в скрипте и спеке обновлён, тесты **8/8**.
+- 13.12.2026 (продолжение): все 9 секций собраны (`sectionPractices`, `sectionInject`, `sectionHypotheses`,
+  `sectionMetrics`, `sectionAcceptance`, `sectionImprovement`, `sectionTails`) - документ **125 строк**, тесты **16/16**.
+  Проводка: `iteration-close` после чистого guard запускает `dashboard.mjs --write`; `guard` проверяет маркер
+  и свежесть (правила `dashboard-marker`, `dashboard-stale`, `dashboard-missing`) - в прогоне «✓ дашборд: маркер и свежесть».
+  Правки guard/iteration-close требуют ревьюера по правилу владельца 13.12.2026 - не закоммичено.
 
 ## Результаты

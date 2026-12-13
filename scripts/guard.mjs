@@ -784,6 +784,25 @@ if (fs.existsSync('src')) {
   }
 }
 
+// ------------------------------------------------------- дашборд (k2244)
+// Дашборд только генерируется: маркер первой строкой и свежесть относительно
+// последней строки метрик. Ручная правка ловится по отсутствию маркера.
+try {
+  const dash = fs.readFileSync('docs/dashboard.md', 'utf8');
+  if (!dash.startsWith('<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править -->')) {
+    add('dashboard-marker', 'docs/dashboard.md: нет маркера «не править» - файл правили руками?', 'node scripts/dashboard.mjs --write');
+  }
+  const metricLines = fs.readFileSync('tasks/metrics-log.md', 'utf8').split('\n').filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l));
+  const lastDate = (metricLines.at(-1) ?? '').match(/^\|\s*(\d{4}-\d{2}-\d{2})/)?.[1];
+  const updated = dash.match(/> Обновлён: (\d{4}-\d{2}-\d{2})/)?.[1];
+  if (lastDate && updated && updated < lastDate) {
+    add('dashboard-stale', 'docs/dashboard.md устарел: обновлён ' + updated + ', последняя метрика ' + lastDate, 'node scripts/dashboard.mjs --write');
+  }
+  ok.push('дашборд: маркер и свежесть');
+} catch {
+  add('dashboard-missing', 'docs/dashboard.md отсутствует', 'node scripts/dashboard.mjs --write');
+}
+
 // ---------------------------------------------------------------- вывод
 //
 // k1908: вывод для ЧЕЛОВЕКА. Владелец читает guard глазами, а не грепает.

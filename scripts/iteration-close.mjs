@@ -333,6 +333,13 @@ try {
   }
   const first = String(g || '').trim().split('\n')[0];
   console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода; guard --strict чист${first ? ' (' + first + ')' : ''}`);
+  // k2244: дашборд разработки пересобирается после успешного закрытия итерации.
+  try {
+    execSync('node scripts/dashboard.mjs --write', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    console.log('дашборд docs/dashboard.md пересобран');
+  } catch (e) {
+    console.warn('дашборд не пересобрался: ' + String((e && e.message) || e).slice(0, 300));
+  }
 } catch (e) {
   const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
   for (const [f, buf] of snapshot) {

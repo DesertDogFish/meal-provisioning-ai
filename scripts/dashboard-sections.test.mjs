@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DASHBOARD_MARKER, METRICS_COLUMNS, boardData, parseMetricsRows, parseRetroIterations,
-  renderDashboard, sectionBoard, sectionSnapshot,
+  renderDashboard, sectionAcceptance, sectionBoard, sectionHypotheses, sectionImprovement,
+  sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
 } from './lib/dashboard-sections.mjs';
 
 const RETRO = [
@@ -88,5 +89,76 @@ describe('dashboard-sections: секции', () => {
     expect(md).toContain('## 1. Срез сейчас');
     expect(md).toContain('## 2. Доска');
     expect(md.match(/## \d\. /g)).toHaveLength(2);
+  });
+});
+
+describe('dashboard-sections: остальные секции', () => {
+  it('практики: пул и гейты', () => {
+    const md = sectionPractices({
+      pool: { size: 2, members: ['a', 'b'], reviewer: 1, worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } },
+      gates: [{ name: 'guard', command: 'node scripts/guard.mjs', scripted: true }],
+    });
+    expect(md).toContain('| пул кодеров | 2 (a, b) · ревьюер 1 |');
+    expect(md).toContain('| гейт guard | node scripts/guard.mjs · проверяется скриптом |');
+  });
+
+  it('практики: без пула', () => {
+    expect(sectionPractices({})).toContain('| пул кодеров | не объявлен |');
+  });
+
+  it('инжект: блоки и гипотезы при них', () => {
+    const md = sectionInject('Гипотезы в инжекте: H5, H10\n[стенд] **Стенд до гейтов** (H5)\n[микрополоса] **Мелкое не эскалировать** (H10)\n');
+    expect(md).toContain('| [стенд] | Стенд до гейтов | H5 |');
+    expect(md).toContain('Блоков: 2 · гипотез в списке: 2 · без явного блока: нет.');
+  });
+
+  it('гипотезы: статусы и открытые', () => {
+    const md = sectionHypotheses([
+      '| H1 | 12.12 | гипотеза один | предсказание 1 | метрика | проверяется | доказательство |',
+      '| H2 | 12.12 | гипотеза два | предсказание 2 | метрика | подтверждена | доказательство |',
+    ].join('\n'));
+    expect(md).toContain('| проверяется | 1 |');
+    expect(md).toContain('| подтверждена | 1 |');
+    expect(md).toContain('| H1 | гипотеза один | предсказание 1 |');
+  });
+
+  it('метрики: последние 5, медианы и самая дорогая', () => {
+    const rows = [1, 2, 3, 4, 5, 6].map((i) => ({
+      date: '2026-12-0' + i, card: 'k' + i, tCode: String(i * 10), tReview: String(i),
+      files: '1', tree: '10', total: String(i * 20), flakes: i === 6 ? '2' : '0',
+    }));
+    const md = sectionMetrics(rows);
+    expect(md).toContain('| 2026-12-02 | k2 |');
+    expect(md).not.toContain('| 2026-12-01 | k1 |');
+    expect(md).toContain('медиана кода: 40 мин');
+    expect(md).toContain('самая дорогая итерация: k6 (120 мин)');
+  });
+
+  it('приёмка: ревью и долг high в Review', () => {
+    const md = sectionAcceptance({
+      reviews: [{ verdict: 'approve' }, { verdict: 'approve' }, { verdict: 'block' }],
+      cards: [{ columnTitle: 'Review', priority: 'high' }],
+    });
+    expect(md).toContain('| ревью approve / block | 2 / 1 |');
+    expect(md).toContain('| долг high без ревью (Review) | 1 |');
+  });
+
+  it('улучшение: открытые tech-карточки и ретро', () => {
+    const md = sectionImprovement({
+      cards: [
+        { id: 'k9', label: 'tech', columnTitle: 'Todo', title: 'ускорить гейт' },
+        { id: 'k8', label: 'tech', columnTitle: 'Done', title: 'готово' },
+      ],
+      lastRetro: 'итерация 122 закрыта',
+    });
+    expect(md).toContain('| k9 | Todo | ускорить гейт |');
+    expect(md).not.toContain('| k8 |');
+    expect(md).toContain('Последнее ретро: итерация 122 закрыта');
+  });
+
+  it('хвосты: значения по умолчанию', () => {
+    const md = sectionTails({ flakeSum: 3 });
+    expect(md).toContain('| флейки в последних 5 итерациях | 3 |');
+    expect(md).toContain('| guard | не запускался в этой генерации |');
   });
 });
