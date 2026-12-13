@@ -118,30 +118,40 @@ const PRODUCT_MAX_PAGES = 25;
  *     пагинации не должны крутить бесконечный цикл);
  *   • дубли по id отбрасываются.
  */
+type ProductWithCategory = ResolutionProduct & { category?: { id?: string | number } | null };
+
+/** Слить страницу в карту по id; вернуть прирост. */
+function mergeProducts(byId: Map<string, ResolutionProduct>, list: ProductWithCategory[]): number {
+  const before = byId.size;
+  for (const p of list) {
+    const id = String(p.id);
+    if (byId.has(id)) continue;
+    byId.set(id, {
+      id: p.id,
+      name: p.name ?? '',
+      unit: p.unit ?? '',
+      categoryId: p.category?.id != null ? String(p.category.id) : null,
+    });
+  }
+  return byId.size - before;
+}
+
+/** Пора заканчивать пагинацию: пусто, без прироста, неполная страница или достигнут totalElements. */
+function pagingDone(res: { totalElements?: number } | unknown[], list: unknown[], added: number, total: number): boolean {
+  if (!list.length || added === 0) return true;
+  if (list.length < PRODUCT_PAGE_SIZE) return true;
+  return !Array.isArray(res) && res.totalElements != null && total >= res.totalElements;
+}
+
 export async function getAllProducts(): Promise<ResolutionProduct[]> {
   const byId = new Map<string, ResolutionProduct>();
   for (let page = 0; page < PRODUCT_MAX_PAGES; page += 1) {
     const res = await api.get<
-      { content?: Array<ResolutionProduct & { category?: { id?: string | number } | null }>; totalElements?: number }
-      | Array<ResolutionProduct & { category?: { id?: string | number } | null }>
+      { content?: ProductWithCategory[]; totalElements?: number } | ProductWithCategory[]
     >('/admin/products', { params: { size: String(PRODUCT_PAGE_SIZE), page: String(page) } });
     const list = Array.isArray(res) ? res : (res.content ?? []);
-    if (list.length === 0) break;
-    const before = byId.size;
-    for (const p of list) {
-      const id = String(p.id);
-      if (!byId.has(id)) {
-        byId.set(id, {
-          id: p.id,
-          name: p.name ?? '',
-          unit: p.unit ?? '',
-          categoryId: p.category?.id != null ? String(p.category.id) : null,
-        });
-      }
-    }
-    if (byId.size === before) break;
-    if (list.length < PRODUCT_PAGE_SIZE) break;
-    if (!Array.isArray(res) && res.totalElements != null && byId.size >= res.totalElements) break;
+    const added = mergeProducts(byId, list);
+    if (pagingDone(res, list, added, byId.size)) break;
   }
   return [...byId.values()];
 }

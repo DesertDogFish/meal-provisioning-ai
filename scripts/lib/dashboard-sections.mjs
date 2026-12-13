@@ -16,7 +16,7 @@ export const markerWithHash = (hash) => DASHBOARD_MARKER + ' · sha256:' + hash 
 
 /** Секции, которые меняются от данных стенда: в хэш не входят (доска/метрики/guard). */
 export const VOLATILE_SECTIONS = [
-  '## 1. Срез сейчас', '## 2. Доска', '## 6. Метрики', '## 7. Приёмка', '## 8. Улучшение', '## 9. Честные хвосты',
+  '## 1. Срез:', '## 2. Доска:', '## 6. Метрики:', '## 7. Приёмка:', '## 8. Улучшение:', '## 9. Честные хвосты:',
 ];
 
 /**
@@ -91,37 +91,178 @@ export function boardData(board) {
   return { columns, cards, counts, completedColumnId: board?.completedColumnId ?? null };
 }
 
-/** Секция 1: срез сейчас - итерация, дата, что в работе. */
-export function sectionSnapshot({ iteration = null, date = null, inProgress = [], metrics = [] } = {}) {
-  const work = inProgress.length
-    ? inProgress.map((c) => c.id + ' ' + c.title + (c.priority ? ' · ' + c.priority : '')).join('<br>')
-    : '—';
-  return [
-    '## 1. Срез сейчас', '',
-    '| поле | значение |', '|---|---|',
-    '| итерация | ' + (iteration ?? '?') + ' |',
-    '| дата последней метрики | ' + (date ?? '?') + ' |',
-    '| в работе | ' + work + ' |',
-    '| строк метрик | ' + metrics.length + ' |',
-  ].join('\n');
+
+// ---------------------------------------------------------------- метрика с контекстом (k2455)
+
+/**
+ * Строка метрики: подпись, значение с единицей, период, выборка, источник,
+ * «как читать» и тренд. Период и источник обязательны: без них число - обрубок,
+ * а не метрика (k2455), поэтому вызов бросает, а не печатает голое число.
+ */
+export function metricLine({ label, value, unit = '', period = null, source = null, reading = null, trend = null, n = null, of = null } = {}) {
+  if (!label) throw new Error('metricLine: у метрики нет подписи');
+  if (value == null || value === '') throw new Error('metricLine: у метрики «' + label + '» нет значения');
+  if (!period) throw new Error('metricLine: у метрики «' + label + '» нет периода');
+  if (!source) throw new Error('metricLine: у метрики «' + label + '» нет источника');
+  const sample = n == null ? null : 'выборка n=' + n + (of == null ? '' : ' из ' + of);
+  const ctx = [period, sample, 'источник: ' + source].filter(Boolean).join(' · ');
+  const tail = [reading ? 'как читать: ' + reading : null, 'тренд: ' + (trend ?? 'нет данных для сравнения')].join(' · ');
+  return '- **' + label + ': ' + value + (unit ? ' ' + unit : '') + '** · ' + ctx + ' · ' + tail;
 }
 
-/** Секция 2: доска - счётчики по колонкам и 5 самых свежих карточек. */
-export function sectionBoard(board) {
-  const { columns, counts, cards, completedColumnId } = boardData(board);
-  const recent = [...cards]
-    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
-    .slice(0, 5);
-  const columnTitle = (id) => columns.find((c) => c.id === id)?.title ?? id;
-  const lines = ['## 2. Доска', '', '| колонка | карточек |', '|---|---|'];
-  for (const c of columns) lines.push('| ' + c.title + (c.id === completedColumnId ? ' (готово)' : '') + ' | ' + counts[c.title] + ' |');
-  lines.push('', '### 5 самых свежих', '', '| карточка | колонка | создана |', '|---|---|---|');
-  for (const c of recent) {
-    lines.push('| ' + cardLine(c) + ' | ' + columnTitle(c.columnId) + ' | ' + String(c.createdAt ?? '').slice(0, 10) + ' |');
+/**
+ * «Как читать»: вердикт по шкале. good/normal - пороги в тех же единицах,
+ * lowerIsBetter - меньше значит лучше (минуты, доля потерь, флейки).
+ * Без порогов шкалы нет: возвращается null, а не выдуманный вердикт.
+ */
+export function readScale(value, { good = null, normal = null, unit = '', lowerIsBetter = true } = {}) {
+  if (value == null || !Number.isFinite(Number(value))) return null;
+  if (good == null && normal == null) return null;
+  const v = Number(value);
+  const within = (t) => (lowerIsBetter ? v <= t : v >= t);
+  const verdict = good != null && within(good) ? 'хорошо' : normal != null && within(normal) ? 'норма' : 'плохо';
+  const sign = lowerIsBetter ? '≤ ' : '≥ ';
+  const scale = [
+    good != null ? sign + good + (unit ? ' ' + unit : '') + ' - хорошо' : null,
+    normal != null ? sign + normal + (unit ? ' ' + unit : '') + ' - норма' : null,
+    'иначе - плохо',
+  ].filter(Boolean).join(', ');
+  return verdict + ' (шкала: ' + scale + ')';
+}
+
+/** Тренд к прошлому срезу: направление, дельта и прошлое значение. */
+export function trendOf(current, previous, { unit = '', lowerIsBetter = true } = {}) {
+  const round = (x) => Math.round(x * 10) / 10;
+  const cur = current == null ? null : Number(current);
+  const prev = previous == null ? null : Number(previous);
+  if (!Number.isFinite(cur) || !Number.isFinite(prev)) return 'нет данных для сравнения';
+  const d = round(cur - prev);
+  if (d === 0) return 'без изменений (' + round(cur) + (unit ? ' ' + unit : '') + ')';
+  const worse = lowerIsBetter ? d > 0 : d < 0;
+  return (worse ? 'хуже' : 'лучше') + ' на ' + Math.abs(d) + (unit ? ' ' + unit : '') + ' (было ' + round(prev) + ')';
+}
+
+/** Медиана числовых значений; «—» и мусор пропускаются - это «не замерено», а не ноль. */
+export function medianOf(values) {
+  const a = (values ?? []).filter((v) => v != null && v !== '' && Number.isFinite(Number(v))).map(Number).sort((x, y) => x - y);
+  return a.length ? a[Math.floor((a.length - 1) / 2)] : null;
+}
+
+/** Первое число ячейки журнала: «40» → 40; «—», «нет», «PASS» → null. */
+export function numOf(value) {
+  const m = String(value ?? '').trim().match(/^(\d+(?:[.,]\d+)?)/);
+  return m ? Number(m[1].replace(',', '.')) : null;
+}
+
+/** Флейки из ячейки: «1 из 4» → {bad: 1, total: 4}; «0» → {bad: 0, total: null}; «—» → оба null. */
+export function flakesOf(value) {
+  const m = String(value ?? '').trim().match(/^(\d+)(?:\s*из\s*(\d+))?/);
+  if (!m) return { bad: null, total: null };
+  return { bad: Number(m[1]), total: m[2] ? Number(m[2]) : null };
+}
+
+/** Кусок заметки метрики в квадратных скобках: «[тип: bug]» → «bug». */
+export function notePart(note, key) {
+  return String(note ?? '').match(new RegExp('\\[' + key + ': ([^\\]]+)\\]'))?.[1] ?? null;
+}
+
+/** Заголовок карточки не длиннее max: хвост заменяется многоточием. */
+export function shortTitle(title, max = 70) {
+  const t = String(title ?? '').trim();
+  return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
+}
+
+/** Секция 1: срез сейчас - итерация, свежесть журнала, что в работе. */
+export function sectionSnapshot({ iteration = null, date = null, inProgress = [], metrics = [], today = null } = {}) {
+  const staleDays = date && today ? Math.round((Date.parse(today) - Date.parse(date)) / 86400000) : null;
+  const lines = [
+    '## 1. Срез: где мы сейчас',
+    '',
+    '**Смысл:** последняя закрытая итерация, свежесть журнала и что прямо сейчас в работе - точка отсчёта для остальных секций.',
+    '',
+    metricLine({
+      label: 'итерация', value: iteration ?? '?', period: 'последняя закрытая', source: 'tasks/retro-log.md',
+      reading: 'номер растёт на 1 за карточку; отставание от доски - дрейф',
+    }),
+    metricLine({
+      label: 'последняя метрика', value: date ?? '?', period: 'дата строки журнала', source: 'tasks/metrics-log.md',
+      reading: staleDays == null ? 'свежесть проверяет guard'
+        : staleDays <= 0 ? 'сегодняшняя - журнал дописан'
+          : 'старше сегодня на ' + staleDays + ' дн. - журнал не дописан',
+    }),
+    metricLine({
+      label: 'в работе', value: inProgress.length, unit: 'карточек', period: 'сейчас', source: '.dsh-kanban.json',
+      reading: inProgress.length > 1 ? 'больше 1 - нарушение правила «одна карточка в работе»' : 'норма ≤ 1',
+    }),
+    metricLine({
+      label: 'строк метрик', value: metrics.length, unit: 'строк', period: 'весь журнал', source: 'tasks/metrics-log.md',
+      reading: 'одна строка = одна итерация',
+    }),
+  ];
+  if (inProgress.length) {
+    lines.push('', '### В работе', '', 'Период: сейчас · источник: .dsh-kanban.json', '',
+      '| карточка | приоритет | создана |', '|---|---|---|');
+    for (const c of inProgress) lines.push('| ' + c.id + ' · ' + c.title + ' | ' + (c.priority ?? '—') + ' | ' + String(c.createdAt ?? '?').slice(0, 10) + ' |');
   }
   return lines.join('\n');
 }
 
+/** Секция 2: доска - очередь, работа, ревью-долг, закрытое и все открытые карточки. */
+export function sectionBoard(board, { today = null } = {}) {
+  const { columns, counts, cards, completedColumnId } = boardData(board);
+  const columnTitle = (id) => columns.find((c) => c.id === id)?.title ?? id;
+  const isDone = (c) => c.columnId === completedColumnId;
+  const open = cards.filter((c) => !isDone(c));
+  const done = cards.filter(isDone);
+  const inWork = open.filter((c) => columnTitle(c.columnId) === 'In Progress');
+  const review = open.filter((c) => columnTitle(c.columnId) === 'Review');
+  const highReview = review.filter((c) => c.priority === 'high');
+  const ageDays = (c) => {
+    if (!today || !c.createdAt) return null;
+    return Math.max(0, Math.ceil((Date.parse(today) - Date.parse(String(c.createdAt).slice(0, 10))) / 86400000));
+  };
+  const rank = { high: 0, medium: 1, low: 2 };
+  const openSorted = [...open].sort((a, b) => (rank[a.priority] ?? 3) - (rank[b.priority] ?? 3) || String(a.createdAt).localeCompare(String(b.createdAt)));
+  const oldest = [...open].filter((c) => c.createdAt).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] ?? null;
+  const recent = [...cards].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 5);
+  const priorityLine = ['high', 'medium', 'low'].map((p) => p + ' ' + open.filter((c) => c.priority === p).length).join(' · ')
+    + ' · без приоритета ' + open.filter((c) => !c.priority).length;
+  const columnMeaning = {
+    Todo: 'очередь: нарезано, не взято',
+    'In Progress': 'в работе; норма ≤ 1',
+    Review: 'ждёт ревью; high без ревью - долг',
+    Done: 'закрыто; история, а не очередь',
+  };
+  const lines = [
+    '## 2. Доска: очередь, работа, долг',
+    '',
+    '**Смысл:** сколько карточек ждёт, что в работе, что ждёт ревью и сколько закрыто - очередь и долг процесса.',
+    '',
+    metricLine({ label: 'открыто', value: open.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'очередь: нарезано, но не взято; растёт - входим медленнее, чем нарезаем' }),
+    metricLine({ label: 'в работе', value: inWork.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json', reading: inWork.length > 1 ? 'больше 1 - нарушение правила «одна карточка в работе»' : 'норма ≤ 1' }),
+    metricLine({ label: 'на ревью', value: review.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'ревью-долг: high без ревью ' + highReview.length + (highReview.length ? ' - не сдавать дальше' : ' - норма') }),
+    metricLine({ label: 'закрыто', value: done.length, unit: 'карточек', period: 'вся история доски', source: '.dsh-kanban.json', reading: 'Done - история среза, а не очередь' }),
+    metricLine({ label: 'приоритет открытых', value: priorityLine, period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'high - риск: деньги, данные, блокеры; low - косметика' }),
+  ];
+  if (oldest) {
+    const age = ageDays(oldest);
+    lines.push(metricLine({ label: 'старейшая открытая', value: oldest.id + ' · ' + oldest.title, period: 'снимок сейчас', source: '.dsh-kanban.json', reading: age == null ? 'возраст не посчитать: нет даты' : 'ждёт ' + age + ' дн. - или забыта, или держится осознанно' }));
+  }
+  lines.push('', '### Колонки', '', 'Период: снимок сейчас · источник: .dsh-kanban.json', '', '| колонка | карточек | что значит |', '|---|---|---|');
+  for (const c of columns) {
+    lines.push('| ' + c.title + (c.id === completedColumnId ? ' (готово)' : '') + ' | ' + counts[c.title] + ' | ' + (columnMeaning[c.title] ?? '—') + ' |');
+  }
+  lines.push('', '### Открытые карточки (' + open.length + ')', '', 'Период: снимок сейчас · источник: .dsh-kanban.json', '',
+    '| карточка | колонка | приоритет | создана | возраст |', '|---|---|---|---|---|');
+  if (!openSorted.length) lines.push('| — | — | — | — | — |');
+  for (const c of openSorted) {
+    const age = ageDays(c);
+    lines.push('| ' + c.id + ' · ' + c.title + ' | ' + columnTitle(c.columnId) + ' | ' + (c.priority ?? '—') + ' | ' + String(c.createdAt ?? '?').slice(0, 10) + ' | ' + (age == null ? '?' : age + ' дн.') + ' |');
+  }
+  lines.push('', '### 5 самых свежих', '', 'Период: снимок сейчас · источник: .dsh-kanban.json', '', '| карточка | колонка | создана |', '|---|---|---|');
+  for (const c of recent) lines.push('| ' + cardLine(c) + ' | ' + columnTitle(c.columnId) + ' | ' + String(c.createdAt ?? '').slice(0, 10) + ' |');
+  return lines.join('\n');
+}
 /**
  * Строка карточки для дашборда: id · заголовок (не длиннее maxTitle) · приоритет.
  * Голый k-id нечитаем - заголовок берётся из доски.
@@ -207,23 +348,30 @@ export function renderDashboard({ sections = [], date = null, time = null } = {}
   return markerWithHash(contentHash(body)) + '\n\n' + body;
 }
 
-/** Секция 3: практики сейчас - пул кодеров и гейты. */
+
+/** Секция 3: практики - пул, изоляция правок, гейты и что каждый защищает. */
 export function sectionPractices({ pool = null, gates = [] } = {}) {
-  const lines = ['## 3. Практики сейчас', '', '| практика | значение |', '|---|---|'];
+  const lines = [
+    '## 3. Практики: пул, изоляция, гейты',
+    '',
+    '**Смысл:** кем работаем, где изолированы правки и какие машинные гейты не дают сдать брак.',
+    '',
+  ];
   if (pool) {
-    lines.push('| пул кодеров | ' + pool.size + ' (' + (pool.members ?? []).join(', ') + ') · ревьюер ' + (pool.reviewer ?? '?') + ' |');
-    lines.push('| worktree | ' + (pool.worktreePolicy ?? '?') + ' |');
-    lines.push('| смена в сессии | ' + (pool.midSessionChange?.allowed
-      ? 'можно, с апрувом ' + (pool.midSessionChange.requiresApproval ?? '?')
-      : 'нельзя') + ' |');
+    lines.push(metricLine({ label: 'кодеров в пуле', value: pool.size, period: 'на сессию', source: 'tmp/coder-pool.json', reading: '≤ открытых срезов; ревьюер занят, пока в Review есть карточки' }));
+    lines.push(metricLine({ label: 'ревьюеров', value: pool.reviewer ?? '?', period: 'на сессию', source: 'tmp/coder-pool.json', reading: 'ревьюит параллельно кодерам' }));
+    lines.push(metricLine({ label: 'изоляция правок', value: pool.worktreePolicy ?? '?', period: 'на сессию', source: 'tmp/coder-pool.json', reading: 'all-coders - у каждого кодера свой worktree, main checkout не трогают' }));
+    lines.push(metricLine({ label: 'смена состава в сессии', value: pool.midSessionChange?.allowed ? 'можно' : 'нельзя', period: 'на сессию', source: 'tmp/coder-pool.json', reading: pool.midSessionChange?.allowed ? 'только с апрувом ' + (pool.midSessionChange.requiresApproval ?? '?') : 'состав фиксирован до конца сессии' }));
   } else {
-    lines.push('| пул кодеров | не объявлен |');
+    lines.push(metricLine({ label: 'пул кодеров', value: 'не объявлен', period: 'на сессию', source: 'tmp/coder-pool.json (нет файла)', reading: 'работает дефолт 2 кодера; явный пул - контракт сессии' }));
   }
-  for (const g of gates) lines.push('| гейт ' + g.name + ' | ' + g.command + (g.scripted ? ' · проверяется скриптом' : '') + ' |');
+  lines.push('', '### Гейты', '', 'Период: сейчас · источник: scripts/ (каждый гейт - скрипт)', '',
+    '| гейт | что защищает | команда | машинная |', '|---|---|---|---|');
+  for (const g of gates) lines.push('| ' + g.name + ' | ' + (g.protects ?? '—') + ' | ' + g.command + ' | ' + (g.scripted ? 'да' : 'нет - глазами') + ' |');
   return lines.join('\n');
 }
 
-/** Секция 4: что инжектим и почему - блоки шаблона инжекта и гипотезы при них. */
+/** Секция 4: инжект - блоки шаблона брифа и гипотезы, которые за ними стоят. */
 export function sectionInject(templateText) {
   const lines = String(templateText ?? '').split(/\r?\n/);
   const hLine = lines.find((l) => /Гипотезы в инжекте:/.test(l)) ?? '';
@@ -241,13 +389,39 @@ export function sectionInject(templateText) {
   }
   const used = new Set(blocks.flatMap((b) => b.hs));
   const rest = hList.filter((h) => !used.has(h));
-  const out = ['## 4. Что инжектим и почему', '', '| блок | о чём | гипотезы |', '|---|---|---|'];
+  const out = [
+    '## 4. Инжект: что агент получает и почему',
+    '',
+    '**Смысл:** обязательные блоки в брифе субагента и гипотезы, которые за ними стоят - правило без теории не видно, теория без правила не работает.',
+    '',
+    metricLine({ label: 'блоков', value: blocks.length, period: 'текущий шаблон', source: 'scripts/inject-template.md', reading: 'каждый блок - обязательное правило брифа' }),
+    metricLine({ label: 'гипотез в списке', value: hList.length, period: 'текущий шаблон', source: 'scripts/inject-template.md', reading: 'строка «Гипотезы в инжекте»: сколько гипотез учитывается' }),
+    metricLine({ label: 'без явного блока', value: rest.length, period: 'текущий шаблон', source: 'scripts/inject-template.md', reading: rest.length ? 'теория без привязки к правилу - живёт только в списке' : 'у каждой гипотезы есть блок' }),
+    '',
+    '### Блоки',
+    '',
+    'Период: текущий шаблон · источник: scripts/inject-template.md',
+    '',
+    '| блок | о чём | гипотезы |',
+    '|---|---|---|',
+  ];
   for (const b of blocks) out.push('| [' + b.key + '] | ' + b.title + ' | ' + (b.hs.join(', ') || '—') + ' |');
-  out.push('', 'Блоков: ' + blocks.length + ' · гипотез в списке: ' + hList.length + ' · без явного блока: ' + (rest.join(', ') || 'нет') + '.');
+  out.push('', '### Гипотезы без блока', '', 'Период: текущий шаблон · источник: scripts/inject-template.md', '',
+    rest.length ? rest.join(', ') + ' - в списке инжекта есть, к блоку не привязаны.' : 'нет - каждая гипотеза привязана к блоку.');
   return out.join('\n');
 }
 
-/** Секция 5: исследование теорий - реестр гипотез с их статусами и открытыми верхами. */
+/** Что значит статус гипотезы - словами, а не кодом. */
+const STATUS_MEANING = [
+  ['проверяется', 'открыта: ждёт наблюдений и вердикта'],
+  ['подтверждена', 'правило доказано, живёт в процессах'],
+  ['опровергнута', 'правило не работает - снять из процесса'],
+  ['снята', 'закрыта без вердикта или устарела'],
+];
+
+const statusMeaning = (s) => STATUS_MEANING.find(([k]) => s.startsWith(k))?.[1] ?? '—';
+
+/** Секция 5: теории - реестр гипотез, их статусы и открытые верхи. */
 export function sectionHypotheses(improvementText) {
   const text = String(improvementText ?? '');
   const rows = [];
@@ -270,58 +444,166 @@ export function sectionHypotheses(improvementText) {
     if (m[2]) o.last = m[2];
     observations[m[1]] = o;
   }
-  const statuses = [...new Set(rows.map(statusOf))];
-  const out = ['## 5. Исследование теорий', '', 'Всего гипотез в реестре: ' + rows.length + '.', '', '| статус | гипотез |', '|---|---|'];
-  for (const s of statuses) out.push('| ' + s + ' | ' + rows.filter((r) => statusOf(r) === s).length + ' |');
+  const STATUS_ORDER = ['проверяется', 'подтверждена', 'опровергнута', 'снята'];
+  const orderOf = (s) => { const i = STATUS_ORDER.findIndex((k) => s.startsWith(k)); return i < 0 ? STATUS_ORDER.length : i; };
+  const statuses = [...new Set(rows.map(statusOf))].sort((a, b) => orderOf(a) - orderOf(b));
   const open = rows.filter((r) => /проверя/.test(statusOf(r)));
-  out.push('', '### Открытые (' + open.length + ')', '', '| H | формулировка | наблюдений | последняя |', '|---|---|---|---|');
+  const confirmed = rows.filter((r) => /подтвержд/.test(statusOf(r)));
+  const closed = rows.filter((r) => /опровергнут|снят/.test(statusOf(r)));
+  const blind = open.filter((r) => (observations[r.id]?.n ?? 0) === 0);
+  const out = [
+    '## 5. Теории: что проверяем',
+    '',
+    '**Смысл:** реестр гипотез цикла улучшений: какие правила уже доказаны, какие проверяются, какие сняты - и не буксует ли теория без наблюдений.',
+    '',
+    metricLine({ label: 'гипотез в реестре', value: rows.length, period: 'весь реестр', source: 'tasks/improvement-cycle.md', reading: 'одна теория процесса = одно правило с предсказанием и метрикой' }),
+    metricLine({ label: 'открытых', value: open.length, period: 'сейчас', source: 'tasks/improvement-cycle.md', reading: 'проверяются; раз в 5 итераций каждая обязана получить вердикт' }),
+    metricLine({ label: 'открытых без наблюдений', value: blind.length, period: 'сейчас', source: 'tasks/improvement-cycle.md', reading: blind.length ? 'теория не проверяется - это потеря, а не статус' : 'у каждой открытой есть хотя бы одно наблюдение' }),
+    metricLine({ label: 'подтверждённых', value: confirmed.length, period: 'весь реестр', source: 'tasks/improvement-cycle.md', reading: 'правило доказано и живёт в процессах' }),
+    '',
+    '### Статусы',
+    '',
+    'Период: весь реестр · источник: tasks/improvement-cycle.md',
+    '',
+    '| статус | гипотез | что значит |',
+    '|---|---|---|',
+  ];
+  for (const s of statuses) out.push('| ' + s + ' | ' + rows.filter((r) => statusOf(r) === s).length + ' | ' + statusMeaning(s) + ' |');
+  out.push('', '### Открытые (' + open.length + ')', '',
+    'Период: сейчас · источник: tasks/improvement-cycle.md',
+    '',
+    '| H | формулировка | наблюдений | последняя итерация |',
+    '|---|---|---|---|');
   for (const r of open.slice(0, 10)) {
     const o = observations[r.id] ?? { n: 0, last: null };
-    out.push('| ' + r.id + ' | ' + r.text.slice(0, 80) + ' | ' + o.n + ' | ' + (o.last ?? '—') + ' |');
+    out.push('| ' + r.id + ' | ' + shortTitle(r.text, 80) + ' | ' + o.n + ' | ' + (o.last ?? '—') + ' |');
   }
-  // Открытая гипотеза без наблюдений - теория, которая не проверяется: это потеря, а не статус.
-  const blind = open.filter((r) => (observations[r.id]?.n ?? 0) === 0);
-  out.push('', '- открытых без наблюдений: ' + blind.length + (blind.length ? ' (' + blind.map((r) => r.id).join(', ') + ')' : ''));
-  const confirmed = rows.filter((r) => /подтвержд/.test(statusOf(r)));
-  out.push('', '### Подтверждённые (' + confirmed.length + ')', '', '| H | формулировка | что следует |', '|---|---|---|');
+  out.push('', '- открытые без наблюдений: ' + (blind.length ? blind.map((r) => r.id).join(', ') + ' - теории без проверки' : 'нет'));
+  out.push('', '### Подтверждённые (' + confirmed.length + ')', '',
+    'Период: весь реестр · источник: tasks/improvement-cycle.md',
+    '',
+    '| H | формулировка | что следует |',
+    '|---|---|---|');
   for (const r of confirmed) {
-    out.push('| ' + r.id + ' | ' + r.text.slice(0, 70) + ' | ' + (r.evidence || r.prediction).slice(0, 90) + ' |');
+    out.push('| ' + r.id + ' | ' + shortTitle(r.text, 70) + ' | ' + shortTitle(r.evidence || r.prediction, 90) + ' |');
   }
+  if (closed.length) out.push('', '- опровергнуты или сняты: ' + closed.map((r) => r.id).join(', ') + ' - разбор в tasks/improvement-cycle.md');
   return out.join('\n');
 }
 
-/** Секция 6: метрики - последние 5 итераций, медианы и где болит. */
+/** Секция 6: метрики - цена, качество, объём итерации и насколько данным можно верить. */
 export function sectionMetrics(rows) {
   const all = rows ?? [];
   const last5 = all.slice(-5);
-  const num = (v) => {
-    const t = String(v ?? '').trim();
-    return /^\d/.test(t) ? Number(t.replace(/[^\d.-]/g, '')) : null;
+  const prev5 = all.slice(-10, -5);
+  const med = (list, field) => medianOf(list.map((r) => numOf(r[field])));
+  const lineCount = (r) => numOf(notePart(r.note, 'объём'));
+  const costOf = (r) => {
+    const c = numOf(r.tCode);
+    const v = numOf(r.tReview);
+    return c == null && v == null ? null : (c ?? 0) + (v ?? 0);
   };
+  const withoutStages = (list) => list.filter((r) => numOf(r.tCode) == null && numOf(r.tReview) == null).length;
+  const share = (part, whole) => (whole ? Math.round((part / whole) * 100) : null);
+  const flakes = (list) => list.reduce((acc, r) => {
+    const f = flakesOf(r.flakes);
+    return { bad: acc.bad + (f.bad ?? 0), total: acc.total + (f.total ?? 0) };
+  }, { bad: 0, total: 0 });
+
+  const medCode = med(last5, 'tCode');
+  const medReview = med(last5, 'tReview');
+  const medCodeAll = med(all, 'tCode');
+  const medReviewAll = med(all, 'tReview');
+  const medRounds = med(last5, 'rounds');
+  const medGates = med(last5, 'gates');
+  const medFiles = med(last5, 'files');
+  const medFilesAll = med(all, 'files');
+  const medLines = medianOf(last5.map(lineCount));
+  const medLinesAll = medianOf(all.map(lineCount));
+  const noStages = withoutStages(all);
+  const noStagesShare = share(noStages, all.length);
+  const noStagesShare5 = share(withoutStages(last5), last5.length);
+  const noStagesSharePrev = share(withoutStages(prev5), prev5.length);
+  const flake5 = flakes(last5);
+  const flakePrev = flakes(prev5);
+  const flakeShare = share(flake5.bad, flake5.total);
+  const flakeSharePrev = share(flakePrev.bad, flakePrev.total);
+  const expensive = [...all].map((r) => ({ r, min: costOf(r) })).filter((x) => x.min != null).sort((a, b) => b.min - a.min)[0] ?? null;
+  const scale = (value, opts, note) => {
+    const s = readScale(value, opts);
+    return s == null ? 'нет замеров - шкала не считается' : s + (note ? ' · ' + note : '');
+  };
+  // Значения могут быть не замерены: «?» в дашборде не должно выглядеть как метрика.
+  const v = (x, unit) => ({ value: x ?? 'нет замеров', unit: x == null ? '' : unit });
   const out = [
-    '## 6. Метрики', '',
-    'Последние ' + last5.length + ' из ' + all.length + ' итераций (журнал tasks/metrics-log.md).', '',
-    '| дата | карточка | код | ревью | файлы | строки | флейки |', '|---|---|---|---|---|---|---|',
+    '## 6. Метрики: цена итерации и где болит',
+    '',
+    '**Смысл:** сколько минут и объёма стоит итерация, насколько ровно она идёт и насколько данным можно верить - медианы по последним 5 и по всему журналу. «Медиана» - середина выборки: половина итераций быстрее, половина медленнее.',
+    '',
+    '### Цена одной итерации',
+    '',
+    metricLine({ label: 'медиана кода', ...v(medCode, 'мин'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «минут кода»', n: last5.length, of: all.length,
+      reading: scale(medCode, { good: 20, normal: 35, unit: 'мин' }, 'цель 20 мин, база 35'),
+      trend: trendOf(medCode, med(prev5, 'tCode'), { unit: 'мин' }) }),
+    metricLine({ label: 'медиана ревью', ...v(medReview, 'мин'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «минут ревью»', n: last5.length, of: all.length,
+      reading: scale(medReview, medReviewAll == null ? {} : { good: medReviewAll, normal: medReviewAll * 2, unit: 'мин' }, 'нормы нет - шкала от медианы журнала ' + (medReviewAll ?? '?') + ' мин'),
+      trend: trendOf(medReview, med(prev5, 'tReview'), { unit: 'мин' }) }),
+    '',
+    '### Качество и доверие к данным',
+    '',
+    metricLine({ label: 'флейки', value: flake5.bad, unit: 'нечистых прогонов', period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «флейки»', n: flake5.total || null,
+      reading: flakeShare == null ? 'доля не посчитана: в строках нет «X из N»' : scale(flakeShare, { good: 5, normal: 12, unit: '%' }, 'доля ' + flakeShare + '%; цель < 5%, база 12%'),
+      trend: trendOf(flakeShare, flakeSharePrev, { unit: '%' }) }),
+    metricLine({ label: 'раунды ревью', ...v(medRounds, 'раундов'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «раунды»', n: last5.length, of: all.length,
+      reading: scale(medRounds, { good: 1, normal: 2 }, 'цель 1.2 - PASS с первого раунда'),
+      trend: trendOf(medRounds, med(prev5, 'rounds')) }),
+    metricLine({ label: 'гейтов на итерацию', ...v(medGates, 'прогонов'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «гейтов»', n: last5.length, of: all.length,
+      reading: scale(medGates, { good: 3, normal: 6 }, 'цель 3; для косметики 1-2'),
+      trend: trendOf(medGates, med(prev5, 'gates')) }),
+    metricLine({ label: 'строк без этапов', value: noStages, unit: 'из ' + all.length + ' строк', period: 'весь журнал', source: 'tasks/metrics-log.md',
+      reading: scale(noStagesShare, { good: 10, normal: 30, unit: '%' }, 'доля ' + (noStagesShare ?? '?') + '%; «—» - не замерено, медиана по ним не считается'),
+      trend: trendOf(noStagesShare5, noStagesSharePrev, { unit: '%' }) }),
+    '',
+    '### Объём диффа',
+    '',
+    metricLine({ label: 'медиана файлов', ...v(medFiles, 'файлов'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «файлов»', n: last5.length, of: all.length,
+      reading: scale(medFiles, medFilesAll == null ? {} : { good: medFilesAll, normal: medFilesAll * 2, unit: 'файлов' }, 'размер диффа: больше - дороже ревью'),
+      trend: trendOf(medFiles, med(prev5, 'files')) }),
+    metricLine({ label: 'медиана объёма', ...v(medLines, 'строк'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · заметка «[объём: N строк]»', n: last5.filter((r) => lineCount(r) != null).length, of: all.length,
+      reading: scale(medLines, medLinesAll == null ? {} : { good: medLinesAll, normal: medLinesAll * 2, unit: 'строк' }, 'только там, где объём записан'),
+      trend: trendOf(medLines, medianOf(prev5.map(lineCount)), { unit: 'строк' }) }),
+    '',
+    '### Весь журнал',
+    '',
+    metricLine({ label: 'медиана кода по всему журналу', ...v(medCodeAll, 'мин'), period: 'весь журнал', source: 'tasks/metrics-log.md', n: all.length,
+      reading: scale(medCodeAll, { good: 20, normal: 35, unit: 'мин' }, 'агрегат честнее последних 5 после пакетных закрытий') }),
+    metricLine({ label: 'медиана ревью по всему журналу', ...v(medReviewAll, 'мин'), period: 'весь журнал', source: 'tasks/metrics-log.md', n: all.length,
+      reading: medReviewAll == null ? 'нет замеров ревью' : 'нормы нет - это база для шкалы выше' }),
+    metricLine({ label: 'самая дорогая итерация', value: expensive ? expensive.r.card + ' - ' + expensive.min + ' мин' : '?', period: 'весь журнал', source: 'tasks/metrics-log.md · код + ревью',
+      reading: 'верхний хвост распределения - смотреть, а не равняться' }),
+    '',
+    '### Последние 5 итераций',
+    '',
+    'Период: последние 5 строк журнала · источник: tasks/metrics-log.md',
+    '',
+    '| дата | карточка | код, мин | ревью, мин | итого, мин | раунды | гейты | флейки | файлов | объём, строк |',
+    '|---|---|---|---|---|---|---|---|---|---|',
   ];
   for (const r of last5) {
-    const volume = (r.note ?? '').match(/\[объём: ([^\]]+)\]/)?.[1] ?? '—';
-    out.push('| ' + r.date + ' | ' + r.card + ' | ' + r.tCode + ' | ' + r.tReview + ' | ' + r.files + ' | ' + volume + ' | ' + r.flakes + ' |');
+    out.push('| ' + [r.date, r.card, r.tCode || '—', r.tReview || '—', costOf(r) ?? '—', r.rounds || '—', r.gates || '—', r.flakes || '—', r.files || '—', lineCount(r) ?? '—'].join(' | ') + ' |');
   }
-  const median = (vals) => {
-    const a = vals.filter((v) => v != null).sort((x, y) => x - y);
-    return a.length ? a[Math.floor((a.length - 1) / 2)] : null;
-  };
-  out.push('', '- медиана за последние 5: код ' + (median(last5.map((r) => num(r.tCode))) ?? '?')
-    + ' мин · ревью ' + (median(last5.map((r) => num(r.tReview))) ?? '?') + ' мин');
-  // k2423: агрегат по всему журналу - последние 5 после пакетных закрытий все «—» и врут о норме.
-  out.push('- медиана по всему журналу: код ' + (median(all.map((r) => num(r.tCode))) ?? '?')
-    + ' мин · ревью ' + (median(all.map((r) => num(r.tReview))) ?? '?') + ' мин');
-  // «Этап» здесь - минуты кода или ревью: строка без обоих ничего не говорит о цене итерации.
-  const noStages = all.filter((r) => num(r.tCode) == null && num(r.tReview) == null).length;
-  out.push('- итераций без этапов: ' + noStages + ' из ' + all.length);
-  const totals = all.map((r) => ({ r, n: num(r.total) })).filter((x) => x.n != null);
-  const expensive = [...totals].sort((a, b) => b.n - a.n)[0];
-  if (expensive) out.push('- самая дорогая итерация: ' + expensive.r.card + ' (' + expensive.n + ' мин)');
+  out.push(
+    '',
+    '### Контекст этих же итераций',
+    '',
+    'Период: те же 5 строк · источник: tasks/metrics-log.md · заметка',
+    '',
+    '| карточка | тип | модель | этапы | итог |',
+    '|---|---|---|---|---|',
+  );
+  for (const r of last5) {
+    out.push('| ' + [r.card, notePart(r.note, 'тип') ?? '—', notePart(r.note, 'модель') ?? '—', notePart(r.note, 'этапы') ?? '—', r.total || '—'].join(' | ') + ' |');
+  }
   return out.join('\n');
 }
 
@@ -329,14 +611,32 @@ export function sectionMetrics(rows) {
 export function sectionAcceptance({ reviews = [], cards = [] } = {}) {
   const approve = reviews.filter((r) => r.verdict === 'approve').length;
   const block = reviews.filter((r) => r.verdict === 'block').length;
+  const total = reviews.length;
+  const blockShare = total ? Math.round((block / total) * 100) : null;
+  const dated = reviews.filter((r) => r.at).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const last = dated.at(-1) ?? null;
   const highInReview = cards.filter((c) => c.columnTitle === 'Review' && c.priority === 'high').length;
-  return [
-    '## 7. Приёмка', '',
-    '| показатель | значение |', '|---|---|',
-    '| ревью approve / block | ' + approve + ' / ' + block + ' |',
-    '| долг high без ревью (Review) | ' + highInReview + ' |',
-    '| доказательство | прогон с числами + файл задачи + коммит |',
-  ].join('\n');
+  const out = [
+    '## 7. Приёмка: что доказано',
+    '',
+    '**Смысл:** ревью-гейт: сколько вердиктов approve/block, когда был последний и нет ли high-карточки без ревью.',
+    '',
+    metricLine({ label: 'ревью approve / block', value: approve + ' / ' + block, period: 'весь журнал ревью (' + total + ' вердиктов)', source: 'tasks/reviews.jsonl',
+      reading: 'block - найденные проблемы до слияния, а не брак; доля block ' + (blockShare ?? '?') + '%' }),
+    metricLine({ label: 'последний вердикт', value: last ? String(last.at).slice(0, 10) + ' · ' + last.verdict + ' · ' + last.card : 'нет вердиктов', period: 'последняя запись', source: 'tasks/reviews.jsonl',
+      reading: 'свежесть ревью: старый вердикт = карточки стоят в Review' }),
+    metricLine({ label: 'high без ревью (Review)', value: highInReview, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json',
+      reading: highInReview ? 'долг: high нельзя сдавать без ревью' : 'норма 0' }),
+    metricLine({ label: 'доказательство приёмки', value: 'прогон с числами + файл задачи + коммит', period: 'на карточку', source: 'skills/close-task.md',
+      reading: 'без трёх доказательств карточка не закрывается' }),
+  ];
+  const recent = [...dated].reverse().slice(0, 5);
+  if (recent.length) {
+    out.push('', '### Последние 5 вердиктов', '', 'Период: последние 5 записей · источник: tasks/reviews.jsonl', '',
+      '| дата | карточка | вердикт | ревьюер |', '|---|---|---|---|');
+    for (const r of recent) out.push('| ' + String(r.at).slice(0, 10) + ' | ' + (r.card ?? '?') + ' | ' + (r.verdict ?? '?') + ' | ' + (r.reviewer ?? '?') + ' |');
+  }
+  return out.join('\n');
 }
 
 /** Слова процесса в заголовке/заметке карточки (заметка несёт путь к файлу задачи). */
@@ -354,26 +654,70 @@ export function isProcessCard(card) {
 /** Секция 8: улучшение - открытые карточки процесса и последнее ретро. */
 export function sectionImprovement({ cards = [], lastRetro = '' } = {}) {
   const process = cards.filter((c) => c.columnTitle !== 'Done' && isProcessCard(c));
-  const out = ['## 8. Улучшение', '', '| карточка | статус | что даст |', '|---|---|---|'];
-  for (const c of process.slice(0, 10)) out.push('| ' + c.id + ' | ' + c.columnTitle + ' | ' + c.title.slice(0, 80) + ' |');
+  const byColumn = (title) => process.filter((c) => c.columnTitle === title).length;
+  const out = [
+    '## 8. Улучшение: что дальше',
+    '',
+    '**Смысл:** открытые карточки процесса (guard, метрики, гипотезы, флоу) и итог последнего ретро - куда бьёт следующий цикл.',
+    '',
+    metricLine({ label: 'открыто карточек процесса', value: process.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json',
+      reading: 'Todo ' + byColumn('Todo') + ' · In Progress ' + byColumn('In Progress') + ' · Review ' + byColumn('Review') + (process.length ? '' : ' - очередь улучшений пуста') }),
+    '',
+    '### Открытые карточки процесса',
+    '',
+    'Период: снимок сейчас · источник: .dsh-kanban.json (метка tech или текст про процесс)',
+    '',
+    '| карточка | статус | что даст |',
+    '|---|---|---|',
+  ];
+  for (const c of process.slice(0, 10)) out.push('| ' + c.id + ' | ' + c.columnTitle + ' | ' + shortTitle(c.title, 80) + ' |');
   if (!process.length) out.push('| — | — | открытых карточек процесса нет |');
-  if (lastRetro) out.push('', 'Последнее ретро: ' + lastRetro);
+  if (lastRetro) out.push('', '**Последнее ретро:** ' + lastRetro);
   return out.join('\n');
 }
 
 /** Секция 9: честные хвосты - что не проверялось и что осталось. */
-export function sectionTails({ guardText = null, guardError = null, flakeSum = null } = {}) {
-  const out = ['## 9. Честные хвосты', '', '| хвост | значение |', '|---|---|'];
+export function sectionTails({ guardText = null, guardError = null, flakeSum = null, notRun = [] } = {}) {
+  const out = [
+    '## 9. Честные хвосты: что не проверено',
+    '',
+    '**Смысл:** что в этой генерации не запускалось и где данные неполные - чтобы «нет проблем» не читалось как «всё проверено».',
+    '',
+  ];
   if (guardText == null) {
-    out.push('| guard | ' + (guardError ?? 'не запускался в этой генерации') + ' |');
+    out.push(metricLine({ label: 'guard', value: 'не запускался', period: 'эта генерация', source: 'node scripts/guard.mjs', reading: guardError ?? 'причина не записана' }));
   } else {
     const summary = String(guardText).match(/Проблемы: (\d+) штуки? \[([^\]]*)\]/);
-    out.push('| guard | ' + (summary ? summary[1] + ' проблем [' + summary[2] + ']' : 'чист') + ' |');
+    const checks = String(guardText).match(/Проверок пройдено: (\d+)/)?.[1] ?? '?';
+    const problems = summary ? Number(summary[1]) : 0;
+    out.push(metricLine({ label: 'guard', value: problems ? problems + ' проблем' : 'чист', period: 'эта генерация', source: 'node scripts/guard.mjs', reading: problems ? '[' + summary[2] + '] - чинить до сдачи' : 'все ' + checks + ' проверок прошли' }));
     const fresh = String(guardText).match(/Done без итерации \(новые\): ([^\n]+)/);
     const freshIds = fresh ? fresh[1].split(',').map((s) => s.trim()).filter(Boolean) : [];
     const legacy = String(guardText).match(/legacy-долг до правила - (\d+) карточек/);
-    out.push('| Done без итерации: новые / legacy | ' + freshIds.length + ' / ' + (legacy ? legacy[1] : '?') + ' |');
+    out.push(metricLine({ label: 'Done без итерации', value: freshIds.length + ' новых / ' + (legacy ? legacy[1] : '0') + ' legacy', period: 'снимок guard', source: 'node scripts/guard.mjs', reading: 'карточка закрыта без строки метрики - история итерации потеряна' }));
   }
-  out.push('| флейки в последних 5 итерациях | ' + (flakeSum == null ? 'нет источника' : flakeSum) + ' |');
+  out.push(metricLine({ label: 'флейки в последних 5 итерациях', value: flakeSum == null ? 'нет источника' : flakeSum, unit: flakeSum == null ? '' : 'нечистых прогонов', period: 'последние 5 итераций', source: 'tasks/metrics-log.md', reading: 'нечистый прогон - красный гейт не по вине кода; повторяющиеся - в карантин' }));
+  if (notRun.length) {
+    out.push(metricLine({ label: 'не запускалось в этой генерации', value: notRun.join(', '), period: 'эта генерация', source: 'scripts/dashboard.mjs', reading: 'дашборд гоняет только guard; parity, bundle и e2e проверяются отдельно' }));
+  }
   return out.join('\n');
+}
+
+/** Шапка-легенда: что это за файл и как читать метрику. */
+export function dashboardLegend() {
+  return [
+    '# Дашборд среза разработки',
+    '',
+    '**Что это.** Один срез процесса: где мы сейчас, что на доске, какими практиками работаем, что получает агент, какие теории проверяем, сколько стоит итерация, что доказано и что не проверено. Файл генерируется целиком - ручные правки запрещены.',
+    '',
+    '**Как читать метрику.**',
+    '',
+    '- Формат строки: **подпись: значение единица** · период · выборка · источник · как читать · тренд.',
+    '- «период» - за что считано число; «источник» - файл или команда, откуда оно. Без них число не выводится: генератор бросает ошибку.',
+    '- «выборка n=5 из 196» - размер выборки и объём журнала. «—» значит «не замерено», а не ноль.',
+    '- «как читать» - вердикт по шкале: хорошо / норма / плохо; пороги указаны в скобках.',
+    '- «тренд» - сравнение с прошлым срезом (для метрик - с предыдущими 5 итерациями); «нет данных для сравнения» - источник не хранит прошлый срез или в нём нет замеров.',
+    '',
+    '**Содержание:** 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты.',
+  ].join('\n');
 }

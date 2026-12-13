@@ -54,26 +54,37 @@ export interface ChecklistGroup {
 export const OTHER_CATEGORY = 'Прочее';
 
 /** Одна позиция чеклиста: расчёт упаковок (эталон — SummaryService.calculatePacks). */
+/** Положительное число из optional-значения, иначе null: одна точка решения. */
+const positiveNumber = (v: unknown): number | null => {
+  const n = Number(v);
+  return v != null && Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/** Упаковки: одна точка решения вместо трёх тернарников в теле строки. */
+function packCalc(total: number, info?: ChecklistProductInfo | null) {
+  const packSize = positiveNumber(info?.packSize);
+  if (!info?.roundToPacks || packSize == null) return { packSize: null, packsToBuy: null, buyAmount: total, leftover: 0 };
+  const packsToBuy = Math.ceil(total / packSize);
+  const buyAmount = packsToBuy * packSize;
+  return { packSize, packsToBuy, buyAmount, leftover: buyAmount - total };
+}
+
 export function toChecklistRow(
   row: ChecklistSourceRow,
   info?: ChecklistProductInfo | null,
 ): ChecklistRow {
-  const packSize = info?.packSize != null && Number(info.packSize) > 0 ? Number(info.packSize) : null;
-  const round = !!info?.roundToPacks && packSize != null;
-  const packsToBuy = round ? Math.ceil(row.totalAmount / (packSize as number)) : null;
-  const buyAmount = round ? (packsToBuy as number) * (packSize as number) : row.totalAmount;
-  const pw = info?.pieceWeightG != null && Number(info.pieceWeightG) > 0 ? Number(info.pieceWeightG) : null;
+  const { packSize, packsToBuy, buyAmount, leftover } = packCalc(row.totalAmount, info);
   return {
     ingredientId: String(row.ingredientId),
     name: row.ingredientName,
     unit: row.unit,
     needed: row.totalAmount,
-    packSize: round ? packSize : null,
+    packSize,
     packsToBuy,
     buyAmount,
-    leftover: round ? buyAmount - row.totalAmount : 0,
+    leftover,
     category: (info?.category || '').trim() || OTHER_CATEGORY,
-    pieceWeightG: pw,
+    pieceWeightG: positiveNumber(info?.pieceWeightG),
   };
 }
 

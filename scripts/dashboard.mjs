@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 
 import {
-  boardData, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
+  boardData, dashboardLegend, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
   sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
   sectionTails,
 } from './lib/dashboard-sections.mjs';
@@ -41,10 +41,10 @@ const columns = new Map((board.columns ?? []).map((c) => [c.id, c.title]));
 const cards = boardData(board).cards.map((c) => ({ ...c, columnTitle: columns.get(c.columnId) ?? c.columnId }));
 const inProgress = cards.filter((c) => c.columnTitle === 'In Progress');
 const gates = [
-  { name: 'guard', command: 'node scripts/guard.mjs --strict', scripted: true },
-  { name: 'spawn-guard', command: 'node scripts/spawn-guard.mjs --agent … --card … --brief …', scripted: true },
-  { name: 'parity', command: 'node scripts/parity/full-diff.mjs', scripted: true },
-  { name: 'bundle', command: 'npm run build (бюджет размера)', scripted: false },
+  { name: 'guard', protects: 'доска, журналы, итерации, дрейф, дашборд', command: 'node scripts/guard.mjs --strict', scripted: true },
+  { name: 'spawn-guard', protects: 'бриф и старт субагента', command: 'node scripts/spawn-guard.mjs --agent … --card … --brief …', scripted: true },
+  { name: 'parity', protects: 'сходство UI с макетом', command: 'node scripts/parity/full-diff.mjs', scripted: true },
+  { name: 'bundle', protects: 'бюджет размера сборки', command: 'npm run build (бюджет размера)', scripted: false },
 ];
 const flakeSum = metrics.slice(-5).reduce((s, r) => s + (Number(r.flakes) || 0), 0);
 // k2244: хвосты - реальный guard, а не заглушка. Из самого guard запускать нельзя (рекурсия).
@@ -65,15 +65,16 @@ const out = renderDashboard({
   date: now.date,
   time: now.time,
   sections: [
-    sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: metrics.at(-1)?.date ?? null, inProgress, metrics }),
-    sectionBoard(board),
+    dashboardLegend(),
+    sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: metrics.at(-1)?.date ?? null, inProgress, metrics, today: now.date }),
+    sectionBoard(board, { today: now.date }),
     sectionPractices({ pool, gates }),
     sectionInject(inject),
     sectionHypotheses(improvement),
     sectionMetrics(metrics),
     sectionAcceptance({ reviews, cards }),
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
-    sectionTails({ guardText, guardError, flakeSum }),
+    sectionTails({ guardText, guardError, flakeSum, notRun: ['parity', 'bundle', 'e2e'] }),
   ],
 });
 

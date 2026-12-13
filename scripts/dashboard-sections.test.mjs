@@ -2,9 +2,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, contentHash, dashboardProblems, localDate, moscowNow, parseMetricsRows,
-  parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard, sectionHypotheses, sectionImprovement,
-  sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
+  DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, contentHash, dashboardLegend, dashboardProblems,
+  flakesOf, localDate, medianOf, metricLine, moscowNow, notePart, numOf, parseMetricsRows,
+  parseRetroIterations, readScale, renderDashboard, sectionAcceptance, sectionBoard, sectionHypotheses,
+  sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
+  trendOf,
 } from './lib/dashboard-sections.mjs';
 
 const RETRO = [
@@ -33,6 +35,66 @@ const BOARD = {
   ],
 };
 
+/** 12 строк: последние 5 и предыдущие 5 различаются - видно тренд. */
+const ROWS = Array.from({ length: 12 }, (_, i) => ({
+  date: '2026-12-0' + ((i % 9) + 1),
+  card: 'k' + (i + 1),
+  tCode: String((i + 1) * 2),
+  tReview: String(i + 1),
+  rounds: '1',
+  gates: '2',
+  flakes: '0',
+  files: String((i % 4) + 1),
+  tree: '10',
+  total: 'PASS',
+  note: '[модель: m] [тип: bug]' + (i % 3 === 0 ? ' [объём: ' + ((i + 1) * 10) + ' строк]' : ''),
+}));
+
+const HYPO = [
+  '| H1 | 12.12 | гипотеза один | предсказание 1 | метрика | проверяется | доказательство |',
+  '| H2 | 12.12 | гипотеза два | предсказание 2 | метрика | подтверждена | следствие: правило работает |',
+  '| H3 | 12.12 | гипотеза три | предсказание 3 | метрика | снята | устарела |',
+  '- Наблюдение по H1 (итерация 122): что-то',
+  '- Наблюдение по H1 (итерация 123): ещё',
+].join('\n');
+
+const INJECT = 'Гипотезы в инжекте: H5, H10\n[стенд] **Стенд до гейтов** (H5)\n[микрополоса] **Мелкое не эскалировать** (H10)\n';
+
+const POOL = { size: 2, members: ['coder-1', 'coder-2'], reviewer: 1, worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } };
+const GATES = [
+  { name: 'guard', protects: 'доска и журналы', command: 'node scripts/guard.mjs --strict', scripted: true },
+  { name: 'bundle', protects: 'размер сборки', command: 'npm run build', scripted: false },
+];
+const REVIEWS = [
+  { at: '2026-12-12T10:00:00.000Z', card: 'k1', verdict: 'approve', reviewer: 'r1' },
+  { at: '2026-12-13T10:00:00.000Z', card: 'k2', verdict: 'block', reviewer: 'r1' },
+];
+const CARDS = [
+  { id: 'k1', columnTitle: 'Todo', title: 'ускорить гейт', label: 'tech', priority: 'high', createdAt: '2026-12-01T00:00:00.000Z' },
+  { id: 'k2', columnTitle: 'Review', title: 'правила качества', note: '', priority: 'high', createdAt: '2026-12-02T00:00:00.000Z' },
+];
+
+/**
+ * Инвариант читаемости (k2455): у каждой строки метрики есть источник, «как читать»
+ * и тренд; у каждой таблицы - подпись периода/источника над ней.
+ */
+function readabilityProblems(md) {
+  const problems = [];
+  const lines = String(md).split('\n');
+  lines.forEach((line, i) => {
+    if (line.startsWith('- **')) {
+      if (!line.includes('источник: ')) problems.push('метрика без источника: ' + line.slice(0, 90));
+      if (!line.includes('как читать: ')) problems.push('метрика без «как читать»: ' + line.slice(0, 90));
+      if (!line.includes('тренд: ')) problems.push('метрика без тренда: ' + line.slice(0, 90));
+    }
+    if (line.startsWith('|') && !(lines[i - 1] ?? '').startsWith('|') && !/^\|[\s|:-]+\|$/.test(line)) {
+      const caption = lines.slice(Math.max(0, i - 4), i).join('\n');
+      if (!caption.includes('источник:')) problems.push('таблица без подписи источника: ' + line.slice(0, 90));
+    }
+  });
+  return problems;
+}
+
 describe('dashboard-sections: парсеры источников', () => {
   it('ретро: номера итераций по порядку', () => {
     expect(parseRetroIterations(RETRO).map((e) => e.label)).toEqual(['121', '122']);
@@ -56,31 +118,110 @@ describe('dashboard-sections: парсеры источников', () => {
   });
 });
 
-describe('dashboard-sections: секции', () => {
-  it('срез сейчас: итерация, дата и карточка в работе', () => {
-    const md = sectionSnapshot({
-      iteration: '122', date: '2026-12-13', metrics: [{}, {}],
-      inProgress: [{ id: 'k2', title: 'сейчас', priority: 'high' }],
+describe('dashboard-sections: метрика с контекстом (k2455)', () => {
+  it('полная строка: значение, единица, период, выборка, источник, как читать, тренд', () => {
+    const line = metricLine({
+      label: 'медиана кода', value: 20, unit: 'мин', period: 'последние 5 итераций', source: 'tasks/metrics-log.md',
+      n: 5, of: 196, reading: 'хорошо', trend: 'хуже на 2 мин (было 18)',
     });
-    expect(md).toContain('## 1. Срез сейчас');
-    expect(md).toContain('| итерация | 122 |');
-    expect(md).toContain('| дата последней метрики | 2026-12-13 |');
-    expect(md).toContain('k2 сейчас · high');
-    expect(md).toContain('| строк метрик | 2 |');
+    expect(line).toBe('- **медиана кода: 20 мин** · последние 5 итераций · выборка n=5 из 196 · источник: tasks/metrics-log.md · как читать: хорошо · тренд: хуже на 2 мин (было 18)');
   });
 
-  it('срез сейчас: без работы - прочерк', () => {
-    expect(sectionSnapshot({})).toContain('| в работе | — |');
+  it('без периода - ошибка, а не голое число', () => {
+    expect(() => metricLine({ label: 'x', value: 1, source: 's' })).toThrow(/период/);
   });
 
-  it('доска: счётчики и самые свежие первыми', () => {
-    const md = sectionBoard(BOARD);
-    expect(md).toContain('| In Progress | 1 |');
+  it('без источника - ошибка', () => {
+    expect(() => metricLine({ label: 'x', value: 1, period: 'p' })).toThrow(/источник/);
+  });
+
+  it('без значения - ошибка', () => {
+    expect(() => metricLine({ label: 'x', value: null, period: 'p', source: 's' })).toThrow(/значения/);
+  });
+
+  it('нет тренда - честно пишется, что сравнивать не с чем', () => {
+    expect(metricLine({ label: 'x', value: 1, period: 'p', source: 's' })).toContain('тренд: нет данных для сравнения');
+  });
+
+  it('шкала: хорошо / норма / плохо по порогам', () => {
+    expect(readScale(15, { good: 20, normal: 35, unit: 'мин' })).toMatch(/^хорошо/);
+    expect(readScale(25, { good: 20, normal: 35, unit: 'мин' })).toMatch(/^норма/);
+    expect(readScale(40, { good: 20, normal: 35, unit: 'мин' })).toMatch(/^плохо/);
+  });
+
+  it('шкала: когда больше - лучше', () => {
+    expect(readScale(90, { good: 80, normal: 50, lowerIsBetter: false })).toMatch(/^хорошо/);
+    expect(readScale(60, { good: 80, normal: 50, lowerIsBetter: false })).toMatch(/^норма/);
+    expect(readScale(10, { good: 80, normal: 50, lowerIsBetter: false })).toMatch(/^плохо/);
+  });
+
+  it('шкала: без порогов вердикта нет (не выдумываем)', () => {
+    expect(readScale(10, {})).toBeNull();
+    expect(readScale(null, { good: 1 })).toBeNull();
+  });
+
+  it('тренд: хуже / лучше / без изменений / нет данных', () => {
+    expect(trendOf(20, 14, { unit: 'мин' })).toBe('хуже на 6 мин (было 14)');
+    expect(trendOf(14, 20, { unit: 'мин' })).toBe('лучше на 6 мин (было 20)');
+    expect(trendOf(5, 5, { unit: 'мин' })).toBe('без изменений (5 мин)');
+    expect(trendOf(null, 5)).toBe('нет данных для сравнения');
+  });
+
+  it('медиана: нечётная, чётная и с «не замерено»', () => {
+    expect(medianOf([3, 1, 2])).toBe(2);
+    expect(medianOf([4, 1, 3, 2])).toBe(2);
+    expect(medianOf(['—', null, 5])).toBe(5);
+    expect(medianOf([])).toBeNull();
+  });
+
+  it('разбор ячеек: число, флейки, кусок заметки', () => {
+    expect(numOf('40')).toBe(40);
+    expect(numOf('1 из 4')).toBe(1);
+    expect(numOf('—')).toBeNull();
+    expect(numOf('PASS')).toBeNull();
+    expect(flakesOf('1 из 4')).toEqual({ bad: 1, total: 4 });
+    expect(flakesOf('0')).toEqual({ bad: 0, total: null });
+    expect(flakesOf('—')).toEqual({ bad: null, total: null });
+    expect(notePart('[модель: sub/x] [тип: bug]', 'тип')).toBe('bug');
+    expect(notePart('', 'тип')).toBeNull();
+  });
+
+  it('легенда объясняет формат метрики', () => {
+    const md = dashboardLegend();
+    expect(md).toContain('# Дашборд среза разработки');
+    expect(md).toContain('Как читать метрику');
+    expect(md).toContain('Содержание');
+  });
+});
+
+describe('dashboard-sections: секции', () => {
+  it('срез сейчас: итерация, свежесть журнала и карточка в работе', () => {
+    const md = sectionSnapshot({
+      iteration: '122', date: '2026-12-13', today: '2026-12-14', metrics: [{}, {}],
+      inProgress: [{ id: 'k2', title: 'сейчас', priority: 'high', createdAt: '2026-12-13T00:00:00.000Z' }],
+    });
+    expect(md).toContain('## 1. Срез: где мы сейчас');
+    expect(md).toContain('- **итерация: 122**');
+    expect(md).toContain('источник: tasks/retro-log.md');
+    expect(md).toContain('старше сегодня на 1 дн.');
+    expect(md).toContain('| k2 · сейчас | high | 2026-12-13 |');
+    expect(md).toContain('- **строк метрик: 2 строк**');
+  });
+
+  it('срез сейчас: без работы - ноль, а не прочерк', () => {
+    expect(sectionSnapshot({})).toContain('- **в работе: 0 карточек**');
+  });
+
+  it('доска: очередь, приоритеты, возраст и все открытые', () => {
+    const md = sectionBoard(BOARD, { today: '2026-12-13' });
+    expect(md).toContain('## 2. Доска: очередь, работа, долг');
+    expect(md).toContain('- **открыто: 2 карточек**');
+    expect(md).toContain('- **приоритет открытых: high 1 · medium 0 · low 1 · без приоритета 0**');
+    expect(md).toContain('| In Progress | 1 | в работе; норма ≤ 1 |');
     expect(md).toContain('| Done (готово) | 1 |');
-    const rows = md.split('\n').filter((l) => /^\| k\d+ ·/.test(l));
-    expect(rows).toHaveLength(3);
-    expect(rows[0]).toContain('k2 · сейчас · high');
-    expect(rows[0]).toContain('2026-12-13');
+    expect(md).toContain('| k2 · сейчас | In Progress | high | 2026-12-13 | 0 дн. |');
+    expect(md).toContain('| k1 · старая | Todo | low | 2026-12-01 | 12 дн. |');
+    expect(md).toContain('ждёт 12 дн.');
   });
 
   it('файл: маркер первой строкой и обе секции', () => {
@@ -88,15 +229,14 @@ describe('dashboard-sections: секции', () => {
     const first = md.split('\n')[0];
     expect(first.startsWith(DASHBOARD_MARKER)).toBe(true);
     expect(first).toMatch(/sha256:[0-9a-f]{64}/);
-    expect(md).toContain('## 1. Срез сейчас');
-    expect(md).toContain('## 2. Доска');
+    expect(md).toContain('## 1. Срез: где мы сейчас');
+    expect(md).toContain('## 2. Доска: очередь, работа, долг');
     expect(md.match(/## \d\. /g)).toHaveLength(2);
   });
 
   it('файл: дата и время генерации в шапке, время хэш не меняет', () => {
     const a = renderDashboard({ date: '2026-12-13', sections: ['## 5. Теории', '| H1 | x |'] });
     const b = renderDashboard({ date: '2026-12-13', time: '18:28', sections: ['## 5. Теории', '| H1 | x |'] });
-    // дата остаётся в начале строки: guard парсит её регуляркой
     expect(b).toContain('> Обновлён: 2026-12-13 18:28 (МСК)');
     expect(b.split('\n')[2].startsWith('> Обновлён: 2026-12-13')).toBe(true);
     expect(contentHash(a)).toBe(contentHash(b));
@@ -104,7 +244,6 @@ describe('dashboard-sections: секции', () => {
 
   it('время генерации: Москва, а не UTC и не машинный пояс', () => {
     expect(moscowNow(new Date('2026-12-13T15:28:00Z'))).toEqual({ date: '2026-12-13', time: '18:28' });
-    // 23:30 UTC - в Москве уже следующие сутки
     expect(moscowNow(new Date('2026-12-13T23:30:00Z'))).toEqual({ date: '2026-12-14', time: '02:30' });
   });
 });
@@ -112,65 +251,85 @@ describe('dashboard-sections: секции', () => {
 describe('dashboard-sections: остальные секции', () => {
   it('практики: пул и гейты', () => {
     const md = sectionPractices({
-      pool: { size: 2, members: ['a', 'b'], reviewer: 1, worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } },
-      gates: [{ name: 'guard', command: 'node scripts/guard.mjs', scripted: true }],
+      pool: POOL,
+      gates: [{ name: 'guard', protects: 'доска и журналы', command: 'node scripts/guard.mjs', scripted: true }],
     });
-    expect(md).toContain('| пул кодеров | 2 (a, b) · ревьюер 1 |');
-    expect(md).toContain('| гейт guard | node scripts/guard.mjs · проверяется скриптом |');
+    expect(md).toContain('- **кодеров в пуле: 2**');
+    expect(md).toContain('- **ревьюеров: 1**');
+    expect(md).toContain('- **изоляция правок: all-coders**');
+    expect(md).toContain('| guard | доска и журналы | node scripts/guard.mjs | да |');
   });
 
-  it('практики: без пула', () => {
-    expect(sectionPractices({})).toContain('| пул кодеров | не объявлен |');
+  it('практики: без пула - честно «не объявлен»', () => {
+    expect(sectionPractices({})).toContain('- **пул кодеров: не объявлен**');
   });
 
   it('инжект: блоки и гипотезы при них', () => {
-    const md = sectionInject('Гипотезы в инжекте: H5, H10\n[стенд] **Стенд до гейтов** (H5)\n[микрополоса] **Мелкое не эскалировать** (H10)\n');
+    const md = sectionInject(INJECT);
     expect(md).toContain('| [стенд] | Стенд до гейтов | H5 |');
-    expect(md).toContain('Блоков: 2 · гипотез в списке: 2 · без явного блока: нет.');
+    expect(md).toContain('- **блоков: 2**');
+    expect(md).toContain('- **без явного блока: 0**');
+    expect(md).toContain('нет - каждая гипотеза привязана к блоку.');
   });
 
-  it('гипотезы: статусы и открытые', () => {
+  it('гипотезы: статусы словами, открытые и подтверждённые', () => {
+    const md = sectionHypotheses(HYPO);
+    expect(md).toContain('- **гипотез в реестре: 3**');
+    expect(md).toContain('| проверяется | 1 | открыта: ждёт наблюдений и вердикта |');
+    expect(md).toContain('| подтверждена | 1 | правило доказано, живёт в процессах |');
+    expect(md).toContain('| H1 | гипотеза один | 2 | 123 |');
+    expect(md).toContain('| H2 | гипотеза два | следствие: правило работает |');
+    expect(md).toContain('- опровергнуты или сняты: H3');
+  });
+
+  it('гипотезы: открытая без наблюдений - потеря, а не статус', () => {
     const md = sectionHypotheses([
-      '| H1 | 12.12 | гипотеза один | предсказание 1 | метрика | проверяется | доказательство |',
-      '| H2 | 12.12 | гипотеза два | предсказание 2 | метрика | подтверждена | доказательство |',
+      '| H1 | 12.12 | открытая без наблюдений | предсказание 1 | метрика | проверяется | — |',
+      '| H2 | 12.12 | открытая с наблюдением | предсказание 2 | метрика | проверяется | — |',
+      '| H3 | 12.12 | подтверждённая | предсказание 3 | метрика | подтверждена | доказательство |',
+      '- Наблюдение по H2 (итерация 122): что-то',
     ].join('\n'));
-    expect(md).toContain('| проверяется | 1 |');
-    expect(md).toContain('| подтверждена | 1 |');
-    expect(md).toContain('| H1 | гипотеза один | 0 |');
+    expect(md).toContain('- **открытых без наблюдений: 1**');
+    expect(md).toContain('открытые без наблюдений: H1 - теории без проверки');
   });
 
-  it('метрики: потери этапов и медиана по всему журналу', () => {
-    const rows = [1, 2, 3, 4, 5, 6].map((i) => ({
-      date: '2026-12-0' + i, card: 'k' + i, tCode: String(i * 10), tReview: String(i * 2),
-      files: '1', total: String(i * 12), flakes: '0',
-    }));
-    rows.push({ date: '2026-12-07', card: 'k7', tCode: '—', tReview: '—', files: '—', total: '—', flakes: '0' });
-    rows.push({ date: '2026-12-08', card: 'k8', tCode: '—', tReview: '—', files: '—', total: '—', flakes: '0' });
+  it('метрики: медианы последних 5, тренд к прошлой пятёрке и агрегат по журналу', () => {
+    const md = sectionMetrics(ROWS);
+    expect(md).toContain('- **медиана кода: 20 мин**');
+    expect(md).toContain('тренд: хуже на 10 мин (было 10)');
+    expect(md).toContain('- **медиана кода по всему журналу: 12 мин**');
+    expect(md).toContain('- **самая дорогая итерация: k12 - 36 мин**');
+    expect(md).toContain('- **строк без этапов: 0 из 12 строк**');
+  });
+
+  it('метрики: последние 5 в таблице, более старые - нет', () => {
+    const md = sectionMetrics(ROWS);
+    expect(md).toContain('| 2026-12-08 | k8 |');
+    expect(md).not.toContain('| 2026-12-02 | k2 |');
+  });
+
+  it('метрики: итог итерации - не минуты (раньше «самая дорогая» молчала)', () => {
+    const rows = [{ date: '2026-12-13', card: 'k1', tCode: '5', tReview: '5', total: 'PASS', flakes: '0', note: '' }];
     const md = sectionMetrics(rows);
-    // последние 5 после пакетных закрытий - почти все «—», агрегат по журналу это показывает
-    expect(md).toContain('итераций без этапов: 2 из 8');
-    expect(md).toContain('медиана по всему журналу: код 30 мин · ревью 6 мин');
+    expect(md).toContain('самая дорогая итерация: k1 - 10 мин');
   });
 
-  it('метрики: последние 5, медианы и самая дорогая', () => {
-    const rows = [1, 2, 3, 4, 5, 6].map((i) => ({
-      date: '2026-12-0' + i, card: 'k' + i, tCode: String(i * 10), tReview: String(i),
-      files: '1', tree: '10', total: String(i * 20), flakes: i === 6 ? '2' : '0',
-    }));
-    const md = sectionMetrics(rows);
-    expect(md).toContain('| 2026-12-02 | k2 |');
-    expect(md).not.toContain('| 2026-12-01 | k1 |');
-    expect(md).toContain('медиана за последние 5: код 40 мин');
-    expect(md).toContain('самая дорогая итерация: k6 (120 мин)');
+  it('метрики: «не замерено» - словом, а не «?»', () => {
+    const md = sectionMetrics([{ date: '2026-12-13', card: 'k1', tCode: '5', tReview: '—', flakes: '0', note: '' }]);
+    expect(md).toContain('- **медиана ревью: нет замеров**');
   });
 
-  it('приёмка: ревью и долг high в Review', () => {
-    const md = sectionAcceptance({
-      reviews: [{ verdict: 'approve' }, { verdict: 'approve' }, { verdict: 'block' }],
-      cards: [{ columnTitle: 'Review', priority: 'high' }],
-    });
-    expect(md).toContain('| ревью approve / block | 2 / 1 |');
-    expect(md).toContain('| долг high без ревью (Review) | 1 |');
+  it('метрики: контекст строк - тип, модель, этапы', () => {
+    const md = sectionMetrics([{ date: '2026-12-13', card: 'k1', tCode: '5', tReview: '5', total: 'PASS', flakes: '0', note: '[модель: sub/x] [тип: bug] [этапы: study 2 · implement 8]' }]);
+    expect(md).toContain('| k1 | bug | sub/x | study 2 · implement 8 | PASS |');
+  });
+
+  it('приёмка: ревью, последний вердикт и долг high в Review', () => {
+    const md = sectionAcceptance({ reviews: REVIEWS, cards: [{ columnTitle: 'Review', priority: 'high' }] });
+    expect(md).toContain('- **ревью approve / block: 1 / 1**');
+    expect(md).toContain('- **последний вердикт: 2026-12-13 · block · k2**');
+    expect(md).toContain('- **high без ревью (Review): 1 карточек**');
+    expect(md).toContain('| 2026-12-13 | k2 | block | r1 |');
   });
 
   it('улучшение: карточка процесса без метки tech видна по заголовку и заметке', () => {
@@ -202,7 +361,7 @@ describe('dashboard-sections: остальные секции', () => {
     });
     expect(md).toContain('| k9 | Todo | ускорить гейт |');
     expect(md).not.toContain('| k8 |');
-    expect(md).toContain('Последнее ретро: итерация 122 закрыта');
+    expect(md).toContain('**Последнее ретро:** итерация 122 закрыта');
   });
 
   it('карточка: id · заголовок (обрезан) · приоритет', () => {
@@ -215,38 +374,52 @@ describe('dashboard-sections: остальные секции', () => {
 
   it('хвосты: значения по умолчанию', () => {
     const md = sectionTails({ flakeSum: 3 });
-    expect(md).toContain('| флейки в последних 5 итерациях | 3 |');
-    expect(md).toContain('| guard | не запускался в этой генерации |');
+    expect(md).toContain('- **флейки в последних 5 итерациях: 3 нечистых прогонов**');
+    expect(md).toContain('guard: не запускался');
   });
 
-  it('хвосты: с guard - новые и legacy вместе', () => {
+  it('хвосты: с guard - проблемы, новые и legacy долги, что не запускалось', () => {
     const md = sectionTails({
-      guardText: 'Проблемы: 2 штуки [итерации 1 · дрейф 1].\n  • Done без итерации (новые): k1, k2\nитерации: legacy-долг до правила - 3 карточек (не новый)\n',
+      guardText: 'Проблемы: 2 штуки [итерации 1 · дрейф 1].\nПроверок пройдено: 22.\n  • Done без итерации (новые): k1, k2\nитерации: legacy-долг до правила - 3 карточек (не новый)\n',
       flakeSum: 1,
+      notRun: ['parity'],
     });
-    expect(md).toContain('| guard | 2 проблем [итерации 1 · дрейф 1] |');
-    expect(md).toContain('| Done без итерации: новые / legacy | 2 / 3 |');
+    expect(md).toContain('- **guard: 2 проблем**');
+    expect(md).toContain('[итерации 1 · дрейф 1] - чинить до сдачи');
+    expect(md).toContain('- **Done без итерации: 2 новых / 3 legacy**');
+    expect(md).toContain('- **не запускалось в этой генерации: parity**');
   });
 
-  it('гипотезы: предупреждение об открытых без наблюдений', () => {
-    const md = sectionHypotheses([
-      '| H1 | 12.12 | открытая без наблюдений | предсказание 1 | метрика | проверяется | — |',
-      '| H2 | 12.12 | открытая с наблюдением | предсказание 2 | метрика | проверяется | — |',
-      '| H3 | 12.12 | подтверждённая | предсказание 3 | метрика | подтверждена | доказательство |',
-      '- Наблюдение по H2 (итерация 122): что-то',
-    ].join('\n'));
-    expect(md).toContain('открытых без наблюдений: 1 (H1)');
+  it('хвосты: чистый guard', () => {
+    expect(sectionTails({ guardText: 'Проверок пройдено: 22.' })).toContain('- **guard: чист**');
+  });
+});
+
+describe('dashboard-sections: весь срез читается', () => {
+  const full = () => renderDashboard({
+    date: '2026-12-13',
+    sections: [
+      dashboardLegend(),
+      sectionSnapshot({ iteration: '199', date: '2026-12-13', today: '2026-12-13', inProgress: [{ id: 'k2455', title: 'дашборд', priority: 'medium', createdAt: '2026-12-13T00:00:00.000Z' }], metrics: ROWS }),
+      sectionBoard(BOARD, { today: '2026-12-13' }),
+      sectionPractices({ pool: POOL, gates: GATES }),
+      sectionInject(INJECT),
+      sectionHypotheses(HYPO),
+      sectionMetrics(ROWS),
+      sectionAcceptance({ reviews: REVIEWS, cards: CARDS }),
+      sectionImprovement({ cards: CARDS, lastRetro: 'итерация 199 закрыта' }),
+      sectionTails({ guardText: 'Проблемы: 1 штука [гипотезы 1].\nПроверок пройдено: 22.\n  • Done без итерации (новые): k1\n', flakeSum: 0, notRun: ['parity', 'bundle', 'e2e'] }),
+    ],
   });
 
-  it('гипотезы: наблюдения и подтверждённые с формулировкой', () => {
-    const md = sectionHypotheses([
-      '| H1 | 12.12 | гипотеза один | предсказание 1 | метрика | проверяется | доказательство |',
-      '| H2 | 12.12 | гипотеза два | предсказание 2 | метрика | подтверждена | следствие: правило работает |',
-      '- Наблюдение по H1 (итерация 122): что-то',
-      '- Наблюдение по H1 (итерация 123): ещё',
-    ].join('\n'));
-    expect(md).toContain('| H1 | гипотеза один | 2 | 123 |');
-    expect(md).toContain('| H2 | гипотеза два | следствие: правило работает |');
+  it('девять секций и легенда на месте', () => {
+    const md = full();
+    expect(md.match(/## \d\. /g)).toHaveLength(9);
+    expect(md).toContain('# Дашборд среза разработки');
+  });
+
+  it('каждая метрика - с источником, чтением и трендом; каждая таблица - с подписью', () => {
+    expect(readabilityProblems(full())).toEqual([]);
   });
 });
 
@@ -288,8 +461,8 @@ describe('dashboard-sections: проверка дашборда (k2244)', () => 
   });
 
   it('смена доски - зелёный (волатильные секции вне хэша)', () => {
-    const a = renderDashboard({ date: '2026-12-13', sections: ['## 2. Доска', '| Todo | 1 |', '## 5. Теории', '| H1 | x |'] });
-    const b = renderDashboard({ date: '2026-12-14', sections: ['## 2. Доска', '| Todo | 99 |', '## 5. Теории', '| H1 | x |'] });
+    const a = renderDashboard({ date: '2026-12-13', sections: ['## 2. Доска: очередь, работа, долг', '| Todo | 1 |', '## 5. Теории', '| H1 | x |'] });
+    const b = renderDashboard({ date: '2026-12-14', sections: ['## 2. Доска: очередь, работа, долг', '| Todo | 99 |', '## 5. Теории', '| H1 | x |'] });
     expect(contentHash(a)).toBe(contentHash(b));
     expect(dashboardProblems({ dashText: a })).toEqual([]);
   });
