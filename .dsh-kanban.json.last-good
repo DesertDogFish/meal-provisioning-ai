@@ -4149,6 +4149,41 @@
       "comments": [],
       "images": [],
       "completedAt": null
+    },
+    {
+      "id": "k2417",
+      "columnId": "c4",
+      "title": "Aegis-практики в режим оркестратора: SKILL + references + подсказка в брифе",
+      "note": "Задача: tasks/aegis-practices-in-mode.md\nКратко: встроить 5 применимых практик Aegis (verification-before-completion, code-review, subagent-driven-development, writing-plans, systematic-debugging) в содержимое режима dsh-orchestrator и в подсказки брифов.",
+      "label": "tech",
+      "priority": "low",
+      "dueDate": null,
+      "createdAt": "2026-12-13T15:19:56.735Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2421",
+          "content": "Доказательство: SKILL.md раздел Aegis + references/aegis.md + brief.mjs подсказка. Проверки: node --check 0, brief-тесты 8/8, check.mjs все ok. P3-правка, без нового цикла ревью.",
+          "source": "agent",
+          "createdAt": "2026-12-13T15:22:49.901Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T15:22:37.225Z"
+    },
+    {
+      "id": "k2423",
+      "columnId": "c2",
+      "title": "Дашборд: время генерации + не терять метрики и теории улучшения",
+      "note": "Задача: tasks/dashboard-honesty.md\nКратко: писать дату+время генерации; показывать в «Улучшении» открытые карточки процесса без метки tech; считать итерации без этапов и открытые H без наблюдений.",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T15:28:20.873Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
     }
   ],
   "activities": [
@@ -22509,6 +22544,83 @@
       "to": "In Progress",
       "meta": {
         "title": "brief.mjs зависает на ensure бэкенда: генератор брифа не должен блокироваться на стенде"
+      }
+    },
+    {
+      "id": "e2418",
+      "ts": "2026-12-13T15:19:56.735Z",
+      "cardId": "k2417",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Aegis-практики в режим оркестратора: SKILL + references + подсказка в брифе",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "low",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2419",
+      "ts": "2026-12-13T15:19:56.753Z",
+      "cardId": "k2417",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Aegis-практики в режим оркестратора: SKILL + references + подсказка в брифе"
+      }
+    },
+    {
+      "id": "e2420",
+      "ts": "2026-12-13T15:22:37.225Z",
+      "cardId": "k2417",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Aegis-практики в режим оркестратора: SKILL + references + подсказка в брифе"
+      }
+    },
+    {
+      "id": "e2422",
+      "ts": "2026-12-13T15:22:49.901Z",
+      "cardId": "k2417",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Aegis-практики в режим оркестратора: SKILL + references + подсказка в брифе"
+      }
+    },
+    {
+      "id": "e2424",
+      "ts": "2026-12-13T15:28:20.873Z",
+      "cardId": "k2423",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Дашборд: время генерации + не терять метрики и теории улучшения",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "medium",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2425",
+      "ts": "2026-12-13T15:28:20.891Z",
+      "cardId": "k2423",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Дашборд: время генерации + не терять метрики и теории улучшения"
       }
     }
   ]

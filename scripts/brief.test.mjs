@@ -1,13 +1,139 @@
-import { test } from 'vitest';
-import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+// Тесты scripts/brief.mjs: что агент получает в руки и чего бриф НЕ делает.
+// k2302: генерация брифа не ждёт стенд - --inject-only не трогает бэкенд вовсе,
+// ensure запускается только по --ensure и обрывается по таймауту.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
-// k2302: бриф не должен виснуть на стенде - --inject-only строго без сети и быстро.
-test('--inject-only без сети и быстро', () => {
+const ROOT = process.cwd();
+const REGISTRY = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
+const CARD = {
+  id: 'k1',
+  columnId: 'c1',
+  title: 'задача k1',
+  note: 'Задача: tasks/t.md',
+  label: null,
+  comments: [],
+  images: [],
+};
+
+/** Фейковый backend.mjs: пишет вызовы в backend-calls.txt и умеет «зависать» в ensure. */
+const FAKE_BACKEND = `import fs from 'node:fs';
+const cmd = process.argv[2] || 'status';
+fs.appendFileSync('backend-calls.txt', cmd + '\\n');
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+if (cmd === 'status') {
+  console.log(process.env.FAKE_STATUS_TEXT || 'порт 8080: не слушает | API: не отвечает (нет ответа)');
+  process.exit(0);
+}
+if (cmd === 'ensure') {
+  sleep(Number(process.env.FAKE_ENSURE_SLEEP_MS || 0));
+  console.log('стенд НЕ поднялся: фейк');
+  process.exit(1);
+}
+`;
+
+let dir = null;
+
+function git(...args) {
+  return execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
+}
+
+function makeProject() {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brief-'));
+  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+  for (const f of ['brief.mjs', 'brief-env.mjs', 'blocked-reasons.mjs', 'hypotheses.mjs']) {
+    fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  }
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'hypothesis-machine.mjs'), path.join(dir, 'scripts', 'lib', 'hypothesis-machine.mjs'));
+  fs.writeFileSync(path.join(dir, 'scripts', 'backend.mjs'), FAKE_BACKEND, 'utf8');
+  fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '[правило-один] текст правила\n[не-коммить] **Не коммить**\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
+  // Одна открытая H с наблюдением на прошлой итерации: бриф без гипотезы не собирается.
+  fs.writeFileSync(
+    path.join(dir, 'tasks', 'improvement-cycle.md'),
+    REGISTRY + '| H1 | 12.12 | базовая | p | проверяется |\n- Наблюдение по H1 (итерация 9): x\n',
+    'utf8',
+  );
+  fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), '## Итерация 10 · k1\nx\n', 'utf8');
+  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [CARD], completedColumnId: 'c4' }), 'utf8');
+  git('init', '-q');
+  git('config', 'user.email', 't@t');
+  git('config', 'user.name', 't');
+  git('config', 'commit.gpgsign', 'false');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'base');
+}
+
+/** Прогон брифа в фикстуре: код, вывод, миллисекунды, вызовы фейкового backend.mjs. */
+function runBrief(args = [], env = {}) {
   const t0 = Date.now();
-  const out = execFileSync('node', ['scripts/brief.mjs', '--agent', 'probe', '--card', 'k2211', '--inject-only'], { encoding: 'utf8', timeout: 30000 });
+  // spawnSync, а не execFileSync: нужен и stderr (сообщение о таймауте), и код выхода.
+  const res = spawnSync('node', ['scripts/brief.mjs', '--card', 'k1', '--agent', 'probe', '--out', 'brief.md', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 30000,
+    env: { ...process.env, ...env },
+  });
+  const code = res.status ?? (res.error ? 1 : 0);
+  const out = `${res.stdout || ''}${res.stderr || ''}`;
   const ms = Date.now() - t0;
-  assert.match(out, /Гипотеза цикла/);
-  assert.doesNotMatch(out, /не спрашивается/); // стенд не опрашивался (сам шаблон правил может упоминать стенд)
-  assert.ok(ms < 10000, '--inject-only занял ' + ms + ' мс');
+  const briefPath = path.join(dir, 'brief.md');
+  const brief = fs.existsSync(briefPath) ? fs.readFileSync(briefPath, 'utf8') : '';
+  const callsPath = path.join(dir, 'backend-calls.txt');
+  const calls = fs.existsSync(callsPath) ? fs.readFileSync(callsPath, 'utf8').trim().split('\n').filter(Boolean) : [];
+  return { code, out, ms, brief, calls };
+}
+
+describe('brief.mjs', () => {
+  beforeEach(() => {
+    makeProject();
+  });
+  afterEach(() => {
+    // Windows: только что убитый процесс может ещё держать каталог - короткие повторы.
+    if (dir) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    dir = null;
+  });
+
+  it('--inject-only: только файлы, стенд не спрашивается', () => {
+    const r = runBrief(['--inject-only'], { FAKE_ENSURE_SLEEP_MS: '5000' });
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/Гипотеза цикла: H1/);
+    expect(r.calls).toEqual([]); // backend.mjs не запускался ни разу
+    expect(r.ms).toBeLessThan(5000);
+  });
+
+  it('обычный бриф не поднимает стенд без --ensure', () => {
+    const r = runBrief([], { FAKE_ENSURE_SLEEP_MS: '5000' });
+    expect(r.code).toBe(0);
+    expect(r.calls).toEqual(['status']); // только снимок, без ensure
+    expect(r.brief).toMatch(/НЕ поднят/);
+    expect(r.brief).toMatch(/--ensure/);
+    expect(r.ms).toBeLessThan(3000);
+  });
+
+  it('--no-ensure принимается как no-op: старые вызовы не падают', () => {
+    const r = runBrief(['--no-ensure'], { FAKE_ENSURE_SLEEP_MS: '5000' });
+    expect(r.code).toBe(0);
+    expect(r.calls).toEqual(['status']);
+  });
+
+  it('--ensure: зависший стенд обрывается по таймауту с честным сообщением', () => {
+    const r = runBrief(['--ensure'], { FAKE_ENSURE_SLEEP_MS: '10000', BRIEF_ENSURE_TIMEOUT_SEC: '1' });
+    expect(r.code).toBe(0);
+    expect(r.calls).toContain('ensure');
+    expect(r.out).toMatch(/стенд не поднялся за 1 с, бриф собран без него/);
+    expect(r.brief).toMatch(/НЕ ПОДНЯЛСЯ за 1 с/);
+    expect(r.ms).toBeLessThan(6000);
+  });
+
+  it('обычный бриф на живом стенде: снимок «поднят», ensure не нужен', () => {
+    const r = runBrief([], { FAKE_STATUS_TEXT: 'порт 8080: pid 1 | API: отвечает' });
+    expect(r.code).toBe(0);
+    expect(r.brief).toMatch(/стенд :8080: поднят/);
+    expect(r.calls).toEqual(['status']);
+  });
 });

@@ -41,7 +41,7 @@ node scripts/spawn-guard.mjs --agent <имя> --card <id> --brief <файл>  # 
 Гейт красный → смотрю строку `починить:` и выполняю её, а не обхожу.
 ## Рабочие команды
 ```bash
-node scripts/brief.mjs --card <id> --agent <имя>   # бриф + снимок фактов (стенд) + ensure стенда
+node scripts/brief.mjs --card <id> --agent <имя>   # бриф + снимок фактов (стенд); --ensure отдельно поднимает стенд (таймаут 10 с)
 node scripts/card-context.mjs --card <id>          # что уже делалось, карта файлов, k-id в коде
 node scripts/iteration-close.mjs --card <id> --retro "…" [--observation "…" | --new-hypothesis "…" --prediction "…"]
 node scripts/agent-timer.mjs start|stage|finish|report|diagnose
