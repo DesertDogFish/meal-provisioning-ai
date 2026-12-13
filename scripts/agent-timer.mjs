@@ -158,6 +158,14 @@ if (cmd === 'start') {
   const complexity = Number(get('complexity') || 0) || null;
   append({ kind: 'estimate', ts: now().toISOString(), agent: get('agent') || '', min, complexity, note: get('note') || '' });
   console.log(`оценка ${min} мин (сложность ${complexity ?? '~'}) для ${get('agent') || 'агента'}`);
+} else if (cmd === 'heartbeat') {
+  const hbAgent = get('agent');
+  if (!hbAgent) {
+    console.error('нужно --agent <имя>');
+    process.exit(2);
+  }
+  append({ kind: 'heartbeat', ts: now().toISOString(), agent: hbAgent });
+  console.log('heartbeat ' + hbAgent + ' в ' + now().toISOString());
 } else if (cmd === 'finish') {
   const all = readAll();
   const agent = get('agent');
@@ -172,6 +180,9 @@ if (cmd === 'start') {
   const estimateRec = [...all].reverse().find((r) => r.kind === 'estimate' && r.agent === started.agent);
   const estimate = started.estimate_min ?? estimateRec?.min ?? null;
   const complexity = started.complexity ?? estimateRec?.complexity ?? null;
+  // k2151: разрыв больше порога - пауза, она не идёт в итоговые минуты.
+  const pausedMin = pausedMinutes([started.ts, ...stages.map((s) => s.ts), end.toISOString()]);
+  const rawTotal = minutes(new Date(started.ts), end);
   const rec = {
     kind: 'finish',
     ts: end.toISOString(),
@@ -182,13 +193,14 @@ if (cmd === 'start') {
     agent: started.agent,
     start_lag_min: first ? minutes(new Date(started.ts), new Date(first)) : null,
     work_min: first ? minutes(new Date(first), end) : null,
-    total_min: minutes(new Date(started.ts), end),
+    total_min: Math.round((rawTotal - pausedMin) * 10) / 10,
+    paused_min: pausedMin,
     stage_min: Object.fromEntries(stages.map((s) => [s.name, Math.round(((s.sec || 0) / 60) * 10) / 10])),
     model: started.model || '',
     brief: started.brief || '',
     estimate_min: estimate,
     complexity,
-    delta_min: estimate === null ? null : Math.round((minutes(new Date(started.ts), end) - estimate) * 10) / 10,
+    delta_min: estimate === null ? null : Math.round((rawTotal - pausedMin - estimate) * 10) / 10,
     outcome: get('outcome') || '',
   };
   append(rec);
