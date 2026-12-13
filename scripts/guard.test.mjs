@@ -406,6 +406,36 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine: [{ test: 'M-13', reason: 'флейк', date: new Date().toISOString().slice(0, 10) }] }), 'utf8');
     expect(guard([]).out).not.toMatch(/Правило: флейки/);
   });
+
+  it('k2167: битый JSON - замечание, а не отключение правила', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), '{ битый', 'utf8');
+    expect(guard([]).out).toMatch(/e2e\/flakes.json не читается/);
+  });
+
+  it('k2167: невалидная дата - замечание', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine: [{ test: 'M-05', reason: 'флейк', date: 'не-дата' }] }), 'utf8');
+    expect(guard([]).out).toMatch(/невалидная дата/);
+  });
+
+  it('k2167: дата в будущем не считается свежей', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine: [{ test: 'M-12', reason: 'флейк', date: '2099-01-01' }] }), 'utf8');
+    expect(guard([]).out).toMatch(/дата в будущем/);
+  });
+
+  it('k2167: не-объект в карантине не роняет правило', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine: [null] }), 'utf8');
+    const out = guard([]).out;
+    expect(out).not.toMatch(/TypeError/);
+    expect(out).toMatch(/Правило: флейки/);
+  });
 });
 
 describe('k2153: простой из пула и живых агентов', () => {

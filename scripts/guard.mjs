@@ -44,16 +44,36 @@ try {
 }
 const taskFiles = new Set(fs.readdirSync('tasks').filter((f) => f.endsWith('.md')));
 // k2167: карантин флейков - у каждого теста причина и свежая дата.
-try {
-  const flakes = JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8'));
+// Нет файла - тихо; битый файл/кривая структура - замечание, а не отключение правила.
+if (fs.existsSync('e2e/flakes.json')) {
+  const flakesNow = Date.now();
   const MAX_DAYS = 30;
-  const bad = (flakes.quarantine || []).filter((f) => !f.reason || !f.date || (Date.now() - new Date(f.date).getTime()) / 86400000 > MAX_DAYS);
-  if (bad.length) {
-    add('флейки', `в карантине без причины или старше ${MAX_DAYS} дней: ${bad.map((f) => f.test).join(', ')}`, 'укажи причину и дату заново или почини тест: e2e/flakes.json');
-  } else {
-    ok.push(`флейки: в карантине ${(flakes.quarantine || []).length}, у всех причина и свежая дата`);
+  let flakes = null;
+  try {
+    flakes = JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8'));
+  } catch (e) {
+    add('флейки', 'e2e/flakes.json не читается: ' + String((e && e.message) || e).slice(0, 120), 'поправь JSON: e2e/flakes.json');
   }
-} catch { /* файла нет - нечего проверять */ }
+  if (flakes) {
+    const list = Array.isArray(flakes.quarantine) ? flakes.quarantine : null;
+    if (!list) {
+      add('флейки', 'e2e/flakes.json: quarantine не массив', 'формат: { "quarantine": [ { "test", "reason", "retries", "date" } ] }');
+    } else {
+      const problems = [];
+      for (const f of list) {
+        if (!f || typeof f !== 'object') { problems.push('не-объект ' + JSON.stringify(f)); continue; }
+        const name = f.test || '(без имени)';
+        const ts = Date.parse(f.date);
+        if (!f.reason) problems.push(name + ': нет причины');
+        else if (!Number.isFinite(ts)) problems.push(name + ': невалидная дата ' + JSON.stringify(f.date));
+        else if (ts > flakesNow) problems.push(name + ': дата в будущем');
+        else if ((flakesNow - ts) / 86400000 > MAX_DAYS) problems.push(name + ': старше ' + MAX_DAYS + ' дней');
+      }
+      if (problems.length) add('флейки', 'карантин: ' + problems.join(', '), 'укажи причину и дату заново или почини тест: e2e/flakes.json');
+      else ok.push(`флейки: в карантине ${list.length}, у всех причина и свежая дата`);
+    }
+  }
+}
 // k2277: сначала ревью - Review переполнен, а в работе есть карточка.
 if (board) {
   const reviewColId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
