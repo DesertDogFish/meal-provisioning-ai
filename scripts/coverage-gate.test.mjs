@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { compare, measure, moduleLines, nextBaseline } from './coverage-gate.mjs';
+
+const SUMMARY = {
+  total: { lines: { covered: 1, total: 2 } },
+  'D:/p/src/components/A.tsx': { lines: { covered: 8, total: 10 } },
+  'D:/p/src/components/B.tsx': { lines: { covered: 2, total: 10 } },
+  'D:/p/src/pages/C.tsx': { lines: { covered: 5, total: 10 } },
+};
+
+test('покрытие модуля - взвешенно по строкам', () => {
+  assert.equal(moduleLines(SUMMARY, 'src/components'), 50);
+  assert.equal(moduleLines(SUMMARY, 'src/pages'), 50);
+});
+
+test('модуль без файлов - null', () => {
+  assert.equal(moduleLines(SUMMARY, 'src/mobile'), null);
+});
+
+test('measure по модулям', () => {
+  assert.deepEqual(measure(SUMMARY), { components: 50, pages: 50 });
+});
+
+test('падение ниже baseline - красный', () => {
+  assert.equal(compare({ components: 49 }, { components: 60 }).length, 1);
+});
+
+test('в пределах baseline - зелёный', () => {
+  assert.deepEqual(compare({ components: 60 }, { components: 60 }), []);
+});
+
+test('нет данных при baseline - красный', () => {
+  assert.equal(compare({}, { components: 40 }).length, 1);
+});
+
+test('рост поднимает baseline', () => {
+  assert.deepEqual(nextBaseline({ components: 70 }, { components: 60 }), { components: 70 });
+});
+
+test('падение без разрешения не меняет baseline', () => {
+  assert.deepEqual(nextBaseline({ components: 50 }, { components: 60 }), { components: 60 });
+});
+
+test('падение с разрешением опускает baseline', () => {
+  assert.deepEqual(nextBaseline({ components: 50 }, { components: 60 }, { allowDrop: 'рефакторинг' }), { components: 50 });
+});

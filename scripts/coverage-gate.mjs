@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+/**
+ * k2209: порог покрытия по модулям с baseline.
+ * node scripts/coverage-gate.mjs [--summary coverage/coverage-summary.json] [--update] [--allow-drop "причина"]
+ *
+ * Правила:
+ *  - покрытие модуля НИЖЕ baseline - красный (exit 1);
+ *  - рост: --update поднимает baseline до факта (только вверх);
+ *  - падение: только явно, --allow-drop "причина" (пишется в файл baseline).
+ */
+import fs from 'node:fs';
+
+export const BASELINE_FILE = 'scripts/coverage-baseline.json';
+export const MODULES = { components: 'src/components', pages: 'src/pages' };
+
+/** Строки модуля по json-summary istanbul: взвешенно по total. */
+export function moduleLines(summary, prefix) {
+  let covered = 0;
+  let total = 0;
+  for (const [file, data] of Object.entries(summary || {})) {
+    if (file === 'total') continue;
+    const p = file.replace(/\\/g, '/');
+    if (!p.includes(prefix)) continue;
+    const lines = data && data.lines;
+    if (!lines) continue;
+    covered += Number(lines.covered) || 0;
+    total += Number(lines.total) || 0;
+  }
+  return total ? Math.round((covered / total) * 1000) / 10 : null;
+}
+
+export function measure(summary, modules = MODULES) {
+  const out = {};
+  for (const [name, prefix] of Object.entries(modules)) out[name] = moduleLines(summary, prefix);
+  return out;
+}
+
+/** Красный список: модуль ниже baseline на большую, чем tolerance. */
+export function compare(actual, baseline, tolerance = 0.1) {
+  const problems = [];
+  for (const [name, base] of Object.entries(baseline || {})) {
+    if (base == null) continue;
+    const now = actual[name];
+    if (now == null) { problems.push(name + ': нет данных покрытия (baseline ' + base + ')'); continue; }
+    if (now < base - tolerance) problems.push(name + ': ' + now + '% < baseline ' + base + '%');
+  }
+  return problems;
+}
+
+/** Рост поднимает baseline, падение - только с разрешением. */
+export function nextBaseline(actual, baseline, { allowDrop = '' } = {}) {
+  const next = { ...baseline };
+  for (const [name, now] of Object.entries(actual)) {
+    if (now == null) continue;
+    const base = baseline[name] ?? 0;
+    if (now > base) next[name] = now;
+    else if (now < base && allowDrop) next[name] = now;
+  }
+  return next;
+}
+
+const isMain = process.argv[1] && import.meta.url === new URL('file://' + process.argv[1].replace(/\\/g, '/')).href;
+if (isMain) {
+  const args = process.argv.slice(2);
+  const arg = (n, d = '') => { const i = args.indexOf('--' + n); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
+  const summaryPath = arg('summary', 'coverage/coverage-summary.json');
+  if (!fs.existsSync(summaryPath)) {
+    console.error('НЕЛЬЗЯ: нет ' + summaryPath + ' - сначала прогон с покрытием: npm run test:coverage');
+    process.exit(2);
+  }
+  const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
+  const baseline = fs.existsSync(BASELINE_FILE) ? JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')).modules || {} : {};
+  const actual = measure(summary);
+  console.log('факт: ' + JSON.stringify(actual));
+  console.log('baseline: ' + JSON.stringify(baseline));
+  const allowDrop = arg('allow-drop');
+  if (args.includes('--update')) {
+    const next = nextBaseline(actual, baseline, { allowDrop });
+    fs.writeFileSync(BASELINE_FILE, JSON.stringify({ note: 'k2209: baseline покрытия по модулям; вниз - только с --allow-drop', modules: next }, null, 2) + '\n');
+    console.log('baseline обновлён: ' + JSON.stringify(next));
+    process.exit(0);
+  }
+  const problems = compare(actual, baseline);
+  if (problems.length) {
+    console.error('ПОКРЫТИЕ НИЖЕ BASELINE:\n  ' + problems.join('\n  '));
+    process.exit(1);
+  }
+  console.log('порог соблюдён (' + Object.keys(baseline).length + ' модулей)');
+}
