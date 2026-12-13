@@ -13,7 +13,7 @@
     "typecheck:no-any": "node scripts/check-no-any.mjs",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 192",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage --coverage.reporter=json-summary",
     "check:coverage-include": "node scripts/check-coverage-include.mjs",
     "check:csp": "node scripts/check-csp.mjs",
     "test:watch": "vitest",
