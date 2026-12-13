@@ -190,6 +190,52 @@ describe('k2230: у каждого кодера своя итерация', () =
       retro: '## Итерация 1 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n',
     });
 
+
+  it('k2529: dispatch без создания агента → косяк «агенты» (задание ушло в пустоту)', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2')],
+      statuses: { k1: 'IN_PROGRESS' },
+      raw: [START('k1', 'ghost')],
+      pool: POOL,
+      extraFiles: { 'tmp/dispatch-ghost.json': JSON.stringify({ agent: 'ghost', card: 'k1', at: new Date().toISOString() }) },
+      retro: '## Итерация 1 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n',
+    });
+    const r = guard();
+    expect(r.out).toMatch(/задание отправлено, но агент не создан: ghost/);
+  });
+
+  it('k2529: старый ack от прошлого запуска того же имени не маскирует отсутствие агента', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2')],
+      statuses: { k1: 'IN_PROGRESS' },
+      raw: [START('k1', 'ghost')],
+      pool: POOL,
+      extraFiles: {
+        'tmp/dispatch-ghost.json': JSON.stringify({ agent: 'ghost', card: 'k1', at: new Date().toISOString() }),
+        'tmp/spawned-ghost.json': JSON.stringify({ agent: 'ghost', card: 'k0-old', at: '2026-01-01T00:00:00.000Z' }),
+      },
+      retro: '## Итерация 1 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n',
+    });
+    const r = guard();
+    expect(r.out).toMatch(/задание отправлено, но агент не создан: ghost/);
+  });
+
+  it('k2529: тот же dispatch с ack от созданного агента → косяка нет', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2')],
+      statuses: { k1: 'IN_PROGRESS' },
+      raw: [START('k1', 'ghost')],
+      pool: POOL,
+      extraFiles: {
+        'tmp/dispatch-ghost.json': JSON.stringify({ agent: 'ghost', card: 'k1', at: new Date().toISOString() }),
+        'tmp/spawned-ghost.json': JSON.stringify({ agent: 'ghost', card: 'k1', at: new Date().toISOString() }),
+      },
+      retro: '## Итерация 1 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n',
+    });
+    const r = guard();
+    expect(r.out).not.toMatch(/задание отправлено, но агент не создан/);
+  });
+
   it('открытый замер чужого агента на другой карточке не даёт drift-проблему при закрытии k1', () => {
     twoAgents();
     const r = guard(['--closing-card', 'k1']);

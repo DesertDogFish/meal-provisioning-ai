@@ -36,4 +36,6 @@ if (!decision.allowed) {
 const task = taskFile && fs.existsSync(taskFile) ? fs.readFileSync(taskFile, 'utf8') : '';
 console.log(composeMessage({ inject: guardOut.trim(), task }));
 fs.mkdirSync('tmp', { recursive: true });
+  // новый запуск снимает старый ack: иначе правило k2529 маскируется прошлым запуском того же имени
+  try { fs.rmSync(`tmp/spawned-${agent.replace(/[^\w.-]/g, '_')}.json`, { force: true }); } catch { /* нет ack */ }
 fs.writeFileSync('tmp/dispatch-' + agent + '.json', JSON.stringify({ at: new Date().toISOString(), agent, card, brief }) + '\n');

@@ -280,6 +280,23 @@ if (fs.existsSync(rawFile)) {
   if (stale.length) {
     add('агенты', `замеры без движения >${STALE_MIN} мин: ${stale.map((e) => e[0] + ' (' + minutesSinceMove(e) + ' мин)').join(', ')}`, 'закрой замер: node scripts/agent-timer.mjs finish --agent <имя> --outcome "..." или перезапусти агента');
   }
+  // k2529: задание отправлено и замер открыт, но сабагент не создан (dispatch без spawn).
+  // Лечится только фактическим tools.subagent(...) и ack: node scripts/spawn-ack.mjs --agent <имя> --card <id>.
+  const noSpawn = [...started.entries()].filter(([name, r]) => {
+    if (closingCard && r.card !== closingCard) return false;
+    const disp = fs.existsSync(`tmp/dispatch-${name}.json`);
+    if (!disp) return false;
+    // ack валиден только для ЭТОЙ карточки: старый ack от прошлого запуска того же имени не считается
+    const ack = `tmp/spawned-${name.replace(/[^\w.-]/g, '_')}.json`;
+    try {
+      return JSON.parse(fs.readFileSync(ack, 'utf8')).card !== r.card;
+    } catch {
+      return true;
+    }
+  });
+  if (noSpawn.length) {
+    add('агенты', `задание отправлено, но агент не создан: ${noSpawn.map(([n]) => n).join(', ')}`, 'создай сабагента и подтверди: node scripts/spawn-ack.mjs --agent <имя> --card <id> (или закрой замер)');
+  }
   // рассинхрон доски и запусков: у работающего агента карточка должна быть In Progress.
   // Берём ТОЛЬКО последний старт каждого агента: у одного агента их может быть несколько
   // (карточка закрыта, он взял следующую), и старые старты не должны давать ложный косяк.
