@@ -17,11 +17,14 @@
 // превращалось в пересказ по памяти. Проверка свежести делает память ненужной.
 
 import fs from 'node:fs';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 
 import { guardFailureExcerpt, runIterationTail } from './lib/iteration-tail.mjs';
 
 import { scanCommits } from './lib/git-scan.mjs';
+import { REQUIRED_FIELDS, describeProblem, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
+import { lastStartForCard, parseRawRecords, stagesForCard } from './lib/metrics-raw.mjs';
+import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs';
 
@@ -31,6 +34,8 @@ const get = (k, def = '') => {
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : def;
 };
 const flag = (k) => args.includes('--' + k);
+// Повторяемые флаги (--na): один флаг - несколько значений.
+const getAll = (k) => args.reduce((acc, a, i) => (a === '--' + k && args[i + 1] && !args[i + 1].startsWith('--') ? [...acc, args[i + 1]] : acc), []);
 
 const FILES = {
   metrics: 'tasks/metrics-log.md',
@@ -191,22 +196,101 @@ if (!get('new-hypothesis') && get('observation')) {
 }
 
 // 1) метрика
+// k2501: обязательный минимум полей - проверяется ДО записей. Отказ после записи
+// ничего не значит: журналы уже изменены. Все недостающие поля перечисляются сразу.
+const stagesNaReason = get('stages-na').trim();
+if (args.includes('--stages-na') && !stagesNaReason) {
+  console.error('--stages-na требует причину: --stages-na "<почему этапов нет>" (причина уйдёт в ретро и заметку)');
+  process.exit(4);
+}
+const na = new Map();
+const naParsed = parseNaSpecs(getAll('na'));
+for (const p of naParsed.problems) console.error(describeProblem(p));
+if (naParsed.problems.length) process.exit(4);
+for (const [field, reason] of naParsed.specs) na.set(field, reason);
+const reviewNa = get('review-na').trim();
+if (args.includes('--review-na') && !reviewNa) {
+  console.error('--review-na требует причину: --review-na "<почему ревью не замерено>"');
+  process.exit(4);
+}
+if (reviewNa) {
+  if (na.has('t-review')) {
+    console.error('t-review: причина задана дважды (--na и --review-na) - оставь одну');
+    process.exit(4);
+  }
+  na.set('t-review', reviewNa);
+}
+
 // k2157: --auto-scan - файлы и строки из git по коммитам с k-id карточки, ручных чисел не нужно.
 const auto = args.includes('--auto-scan') ? scanCommits(run, card) : null;
 if (auto) console.error(`[auto-scan] коммитов ${auto.commits}: файлов ${auto.files}, строк ${auto.lines}`);
-const metricArgs = ['card', 't-code', 't-review', 'rounds', 'gates', 'flakes', 'files', 'lines', 'tree', 'outcome', 'note', 'model', 'kind']
-  .filter((k) => get(k) || (auto && (k === 'files' || k === 'lines')))
-  .map((k) => `--${k} "${get(k) || (k === 'files' ? auto.files : auto.lines)}"`)
-  .join(' ') + (args.includes('--stages-na') ? ' --stages-na' : '');
-if (dry) console.log(`[dry-run] node scripts/metric.mjs ${metricArgs}`);
-else run(`node scripts/metric.mjs ${metricArgs}`);
+// k2501: автосбор из журналов - только реально записанные там числа, без догадок.
+// metrics-raw.jsonl даёт гейты (stage gates) и модель (последний start), reviews.jsonl -
+// минуты ревью и раунды, e2e/flakes.json - известные флейки в карантине.
+let rawRecords = [];
+try { rawRecords = parseRawRecords(fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
+let reviewRecords = [];
+try { reviewRecords = parseReviewLog(fs.readFileSync('tasks/reviews.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
+const reviewAuto = reviewAutoForCard(reviewRecords, card);
+const stagesOfCard = stagesForCard(rawRecords, card);
+const gatesAuto = stagesOfCard.filter((s) => s.name === 'gates').length;
+const modelAuto = lastStartForCard(rawRecords, card)?.model || '';
+function quarantineCount() {
+  try {
+    const data = JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8'));
+    const list = Array.isArray(data?.quarantine) ? data.quarantine : [];
+    return list.length ? String(list.length) : '';
+  } catch { return ''; }
+}
+const flakesAuto = quarantineCount();
+
+// Явный флаг сильнее авто; явная причина сильнее авто, но не явного значения
+// (значение и причина одного поля вместе - ошибка, её ловит validateMetricFields).
+const explicit = {
+  't-code': get('t-code'), 't-review': get('t-review'), files: get('files'), lines: get('lines'),
+  rounds: get('rounds'), gates: get('gates'), model: get('model'), kind: get('kind'),
+};
+const autoValues = {
+  't-review': reviewAuto.tReview || '',
+  // 0 коммитов - это не «0 файлов»: ничего не просканировано, поле остаётся незаполненным.
+  files: auto && auto.commits ? String(auto.files) : '',
+  lines: auto && auto.commits ? String(auto.lines) : '',
+  rounds: reviewAuto.rounds || '',
+  gates: gatesAuto ? String(gatesAuto) : '',
+  model: modelAuto,
+};
+const resolved = {};
+for (const { key } of REQUIRED_FIELDS) resolved[key] = na.has(key) ? explicit[key] : explicit[key] || autoValues[key] || '';
+const autoFilled = REQUIRED_FIELDS.filter(({ key }) => !explicit[key] && !na.has(key) && autoValues[key]);
+if (autoFilled.length) console.error('[авто] ' + autoFilled.map(({ key }) => `${key}=${autoValues[key]}`).join(' · '));
+const metricProblems = validateMetricFields(resolved, { na });
+if (metricProblems.length) {
+  console.error('МЕТРИКА НЕПОЛНАЯ: итерация не закрыта, журналы не тронуты.');
+  for (const p of metricProblems) console.error('  • ' + describeProblem(p));
+  console.error('  автоисточники: files/lines - --auto-scan; t-review/rounds - tasks/reviews.jsonl; gates - stage gates; model - start; flakes - e2e/flakes.json');
+  process.exit(4);
+}
+
+const metricArgv = ['--card', card];
+for (const { key } of REQUIRED_FIELDS) if (resolved[key]) metricArgv.push('--' + key, resolved[key]);
+for (const [field, reason] of na) metricArgv.push('--na', `${field}: ${reason}`);
+for (const k of ['tree', 'outcome', 'note']) if (get(k)) metricArgv.push('--' + k, get(k));
+const flakes = get('flakes') || flakesAuto;
+if (flakes) metricArgv.push('--flakes', flakes);
+if (stagesNaReason) metricArgv.push('--stages-na', stagesNaReason);
+const quote = (s) => (/^[\w./:@,-]+$/.test(s) ? s : '"' + String(s).replace(/"/g, '\\"') + '"');
+if (dry) console.log(`[dry-run] node scripts/metric.mjs ${metricArgv.map(quote).join(' ')}`);
+// execFile, а не строка в shell: причина может содержать $, кавычки и обратные слэши.
+else execFileSync('node', ['scripts/metric.mjs', ...metricArgv], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 // 2) мини-ретро
 // k2498: без разрешения владельца итерация без гипотезы не закрывается - цитата идёт рядом с причиной.
 const noHypothesisLines = noHypothesis
   ? `\n- Без гипотезы: ${noHypothesis.trim()}\n- Владелец разрешил: ${ownerQuote}\n`
   : '';
-const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.trim()}\n` + noHypothesisLines;
+// k2501: «этапов нет» - с причиной, и причина остаётся в ретро, а не только в заметке метрики.
+const stagesNaLines = stagesNaReason ? `\n- Этапы не сняты: ${stagesNaReason}\n` : '';
+const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.trim()}\n` + stagesNaLines + noHypothesisLines;
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
 else fs.appendFileSync(FILES.retro, retroBlock);
 

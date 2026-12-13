@@ -64,10 +64,15 @@
 - Ревьюер — третий слот, он стартует всегда (в т.ч. на карточке в Review без approve).
 
 ### 7. iteration-close
-`node scripts/iteration-close.mjs --card <id> --t-code <мин> --t-review <мин> --retro "…" \
-  [--observation "…" | --new-hypothesis "…" --prediction "…"] [--files N --lines N --model … --kind …]`
+`node scripts/iteration-close.mjs --card <id> --t-code <мин> --retro "…" \
+  [--observation "…" | --new-hypothesis "…" --prediction "…"] \
+  [--t-review N | --review-na "причина"] [--files N] [--lines N] [--rounds N] [--gates N] [--model …] [--kind …] \
+  [--auto-scan] [--stages-na "причина"]`
 пишет метрику и мини-ретро, каждые 5 итераций требует `--big-retro`, в конце гоняет
-`guard --strict` и откатывает записи, если тот не чист. Оценка итерации = время × объём.
+`guard --strict` и откатывает записи, если тот не чист. Обязательный минимум полей проверяется
+до записей; files/lines, t-review/rounds, gates/model и flakes собираются из журналов
+(`--auto-scan`, `tasks/reviews.jsonl`, stage `gates` + `start`, `e2e/flakes.json`).
+Оценка итерации = время × объём.
 
 ### 8. Ревью отдельным потоком
 - Автор кода не ревьюит себя. Ревьюер получает бриф по формату `skills/subagent-brief.md`:

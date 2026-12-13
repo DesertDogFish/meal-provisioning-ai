@@ -161,6 +161,18 @@ export function flakesOf(value) {
   return { bad: Number(m[1]), total: m[2] ? Number(m[2]) : null };
 }
 
+/**
+ * k2501: значение метрики для показа. Пусто или «—» - это не ноль: показываем
+ * «нет данных: <причина>». Если причина уже записана в журнале («нет данных: …») -
+ * показываем её как есть, а не подменяем своей.
+ */
+export function displayValue(value, reason = 'не замерено') {
+  const v = String(value ?? '').trim();
+  if (!v || v === '—') return 'нет данных: ' + reason;
+  if (/^нет данных:\s*$/.test(v)) return 'нет данных: причина не указана';
+  return v;
+}
+
 /** Кусок заметки метрики в квадратных скобках: «[тип: bug]» → «bug». */
 export function notePart(note, key) {
   return String(note ?? '').match(new RegExp('\\[' + key + ': ([^\\]]+)\\]'))?.[1] ?? null;
@@ -181,11 +193,11 @@ export function sectionSnapshot({ iteration = null, date = null, inProgress = []
     '**Смысл:** последняя закрытая итерация, свежесть журнала и что прямо сейчас в работе - точка отсчёта для остальных секций.',
     '',
     metricLine({
-      label: 'итерация', value: iteration ?? '?', period: 'последняя закрытая', source: 'tasks/retro-log.md',
+      label: 'итерация', value: displayValue(iteration, 'ретро-журнал пуст'), period: 'последняя закрытая', source: 'tasks/retro-log.md',
       reading: 'номер растёт на 1 за карточку; отставание от доски - дрейф',
     }),
     metricLine({
-      label: 'последняя метрика', value: date ?? '?', period: 'дата строки журнала', source: 'tasks/metrics-log.md',
+      label: 'последняя метрика', value: displayValue(date, 'журнал метрик пуст'), period: 'дата строки журнала', source: 'tasks/metrics-log.md',
       reading: staleDays == null ? 'свежесть проверяет guard'
         : staleDays <= 0 ? 'сегодняшняя - журнал дописан'
           : 'старше сегодня на ' + staleDays + ' дн. - журнал не дописан',
@@ -476,7 +488,7 @@ export function sectionHypotheses(improvementText) {
     '|---|---|---|---|');
   for (const r of open.slice(0, 10)) {
     const o = observations[r.id] ?? { n: 0, last: null };
-    out.push('| ' + r.id + ' | ' + shortTitle(r.text, 80) + ' | ' + o.n + ' | ' + (o.last ?? '—') + ' |');
+    out.push('| ' + r.id + ' | ' + shortTitle(r.text, 80) + ' | ' + o.n + ' | ' + displayValue(o.last, 'наблюдений не было') + ' |');
   }
   out.push('', '- открытые без наблюдений: ' + (blind.length ? blind.map((r) => r.id).join(', ') + ' - теории без проверки' : 'нет'));
   out.push('', '### Подтверждённые (' + confirmed.length + ')', '',
@@ -533,8 +545,8 @@ export function sectionMetrics(rows) {
     const s = readScale(value, opts);
     return s == null ? 'нет замеров - шкала не считается' : s + (note ? ' · ' + note : '');
   };
-  // Значения могут быть не замерены: «?» в дашборде не должно выглядеть как метрика.
-  const v = (x, unit) => ({ value: x ?? 'нет замеров', unit: x == null ? '' : unit });
+  // Значения могут быть не замерены: «нет данных: причина» не должно выглядеть как метрика.
+  const v = (x, unit, reason = 'не замерено в журнале') => ({ value: x ?? displayValue(null, reason), unit: x == null ? '' : unit });
   const out = [
     '## 6. Метрики: цена итерации и где болит',
     '',
@@ -542,10 +554,10 @@ export function sectionMetrics(rows) {
     '',
     '### Цена одной итерации',
     '',
-    metricLine({ label: 'медиана кода', ...v(medCode, 'мин'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «минут кода»', n: last5.length, of: all.length,
+    metricLine({ label: 'медиана кода', ...v(medCode, 'мин', 'минуты кода не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «минут кода»', n: last5.length, of: all.length,
       reading: scale(medCode, { good: 20, normal: 35, unit: 'мин' }, 'цель 20 мин, база 35'),
       trend: trendOf(medCode, med(prev5, 'tCode'), { unit: 'мин' }) }),
-    metricLine({ label: 'медиана ревью', ...v(medReview, 'мин'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «минут ревью»', n: last5.length, of: all.length,
+    metricLine({ label: 'медиана ревью', ...v(medReview, 'мин', 'минуты ревью не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «минут ревью»', n: last5.length, of: all.length,
       reading: scale(medReview, medReviewAll == null ? {} : { good: medReviewAll, normal: medReviewAll * 2, unit: 'мин' }, 'нормы нет - шкала от медианы журнала ' + (medReviewAll ?? '?') + ' мин'),
       trend: trendOf(medReview, med(prev5, 'tReview'), { unit: 'мин' }) }),
     '',
@@ -554,10 +566,10 @@ export function sectionMetrics(rows) {
     metricLine({ label: 'флейки', value: flake5.bad, unit: 'нечистых прогонов', period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «флейки»', n: flake5.total || null,
       reading: flakeShare == null ? 'доля не посчитана: в строках нет «X из N»' : scale(flakeShare, { good: 5, normal: 12, unit: '%' }, 'доля ' + flakeShare + '%; цель < 5%, база 12%'),
       trend: trendOf(flakeShare, flakeSharePrev, { unit: '%' }) }),
-    metricLine({ label: 'раунды ревью', ...v(medRounds, 'раундов'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «раунды»', n: last5.length, of: all.length,
+    metricLine({ label: 'раунды ревью', ...v(medRounds, 'раундов', 'раунды не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «раунды»', n: last5.length, of: all.length,
       reading: scale(medRounds, { good: 1, normal: 2 }, 'цель 1.2 - PASS с первого раунда'),
       trend: trendOf(medRounds, med(prev5, 'rounds')) }),
-    metricLine({ label: 'гейтов на итерацию', ...v(medGates, 'прогонов'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «гейтов»', n: last5.length, of: all.length,
+    metricLine({ label: 'гейтов на итерацию', ...v(medGates, 'прогонов', 'гейты не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «гейтов»', n: last5.length, of: all.length,
       reading: scale(medGates, { good: 3, normal: 6 }, 'цель 3; для косметики 1-2'),
       trend: trendOf(medGates, med(prev5, 'gates')) }),
     metricLine({ label: 'строк без этапов', value: noStages, unit: 'из ' + all.length + ' строк', period: 'весь журнал', source: 'tasks/metrics-log.md',
@@ -566,10 +578,10 @@ export function sectionMetrics(rows) {
     '',
     '### Объём диффа',
     '',
-    metricLine({ label: 'медиана файлов', ...v(medFiles, 'файлов'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «файлов»', n: last5.length, of: all.length,
+    metricLine({ label: 'медиана файлов', ...v(medFiles, 'файлов', 'файлы не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «файлов»', n: last5.length, of: all.length,
       reading: scale(medFiles, medFilesAll == null ? {} : { good: medFilesAll, normal: medFilesAll * 2, unit: 'файлов' }, 'размер диффа: больше - дороже ревью'),
       trend: trendOf(medFiles, med(prev5, 'files')) }),
-    metricLine({ label: 'медиана объёма', ...v(medLines, 'строк'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · заметка «[объём: N строк]»', n: last5.filter((r) => lineCount(r) != null).length, of: all.length,
+    metricLine({ label: 'медиана объёма', ...v(medLines, 'строк', 'объём не записан'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · заметка «[объём: N строк]»', n: last5.filter((r) => lineCount(r) != null).length, of: all.length,
       reading: scale(medLines, medLinesAll == null ? {} : { good: medLinesAll, normal: medLinesAll * 2, unit: 'строк' }, 'только там, где объём записан'),
       trend: trendOf(medLines, medianOf(prev5.map(lineCount)), { unit: 'строк' }) }),
     '',
@@ -590,7 +602,18 @@ export function sectionMetrics(rows) {
     '|---|---|---|---|---|---|---|---|---|---|',
   ];
   for (const r of last5) {
-    out.push('| ' + [r.date, r.card, r.tCode || '—', r.tReview || '—', costOf(r) ?? '—', r.rounds || '—', r.gates || '—', r.flakes || '—', r.files || '—', lineCount(r) ?? '—'].join(' | ') + ' |');
+    out.push('| ' + [
+      r.date,
+      r.card,
+      displayValue(r.tCode, 'минуты кода не замерены'),
+      displayValue(r.tReview, 'минуты ревью не замерены'),
+      costOf(r) ?? 'нет данных: нет минут кода/ревью',
+      displayValue(r.rounds, 'раунды не замерены'),
+      displayValue(r.gates, 'гейты не замерены'),
+      displayValue(r.flakes, 'флейки не замерены'),
+      displayValue(r.files, 'файлы не замерены'),
+      lineCount(r) ?? 'нет данных: объём не записан',
+    ].join(' | ') + ' |');
   }
   out.push(
     '',
@@ -602,7 +625,13 @@ export function sectionMetrics(rows) {
     '|---|---|---|---|---|',
   );
   for (const r of last5) {
-    out.push('| ' + [r.card, notePart(r.note, 'тип') ?? '—', notePart(r.note, 'модель') ?? '—', notePart(r.note, 'этапы') ?? '—', r.total || '—'].join(' | ') + ' |');
+    out.push('| ' + [
+      r.card,
+      notePart(r.note, 'тип') ?? 'нет данных: тип не записан',
+      notePart(r.note, 'модель') ?? 'нет данных: модель не записана',
+      notePart(r.note, 'этапы') ?? 'нет данных: этапы не сняты',
+      displayValue(r.total, 'итог не записан'),
+    ].join(' | ') + ' |');
   }
   return out.join('\n');
 }
@@ -714,7 +743,7 @@ export function dashboardLegend() {
     '',
     '- Формат строки: **подпись: значение единица** · период · выборка · источник · как читать · тренд.',
     '- «период» - за что считано число; «источник» - файл или команда, откуда оно. Без них число не выводится: генератор бросает ошибку.',
-    '- «выборка n=5 из 196» - размер выборки и объём журнала. «—» значит «не замерено», а не ноль.',
+    '- «выборка n=5 из 196» - размер выборки и объём журнала. «нет данных: <причина>» значит «не замерено», а не ноль; «0» - это ноль.',
     '- «как читать» - вердикт по шкале: хорошо / норма / плохо; пороги указаны в скобках.',
     '- «тренд» - сравнение с прошлым срезом (для метрик - с предыдущими 5 итерациями); «нет данных для сравнения» - источник не хранит прошлый срез или в нём нет замеров.',
     '',

@@ -11,6 +11,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const ROOT = process.cwd();
 let dir = null;
 
+// k2501: строка метрики обязана нести обязательный минимум; тесты про этапы добавляют своё.
+const COMPLETE = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech'];
+
 function makeProject() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'metrics-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
@@ -46,7 +49,7 @@ describe('metric.mjs', () => {
 
   it('дописывает одну строку с карточкой и числами', () => {
     makeProject();
-    const r = run('metric.mjs', ['--card', 'k1', '--t-code', '12', '--t-review', '8', '--files', '6', '--tree', '20', '--outcome', 'PASS']);
+    const r = run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--tree', '20', '--outcome', 'PASS']);
     expect(r.code).toBe(0);
     const t = metricsText();
     expect(t).toMatch(/k1/);
@@ -56,8 +59,8 @@ describe('metric.mjs', () => {
 
   it('append-only: две записи не затирают друг друга', () => {
     makeProject();
-    run('metric.mjs', ['--card', 'k1', '--t-code', '10', '--outcome', 'PASS']);
-    run('metric.mjs', ['--card', 'k2', '--t-code', '20', '--outcome', 'PASS']);
+    run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS']);
+    run('metric.mjs', ['--card', 'k2', ...COMPLETE, '--outcome', 'PASS']);
     const t = metricsText();
     expect((t.match(/k1/g) || []).length).toBeGreaterThan(0);
     expect((t.match(/k2/g) || []).length).toBeGreaterThan(0);
@@ -73,7 +76,7 @@ describe('metric.mjs', () => {
       { kind: 'stage', ts: '2026-12-12T11:10:00.000Z', agent: 'a', name: 'tests', sec: 300 },
     ];
     fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
-    run('metric.mjs', ['--card', 'k1', '--t-code', '20', '--outcome', 'PASS']);
+    run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS']);
     const t = metricsText();
     expect(t).toContain('[этапы: study 2 · implement 10 · итого 12]');
     // этап второго захода (другая карточка) не подмешан
@@ -89,7 +92,7 @@ describe('metric.mjs', () => {
       { kind: 'stage', ts: '2026-12-12T10:15:00.000Z', agent: 'a', name: 'blocked', reason: 'lock', sec: 120 },
     ];
     fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
-    run('metric.mjs', ['--card', 'k1', '--t-code', '20', '--outcome', 'PASS']);
+    run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS']);
     // blocked 420 с из 720 с = 7 из 12 мин = 58%
     expect(metricsText()).toContain('[блокеры: всего 7 мин из 12 (58%) · docker 5 · lock 2]');
   });
@@ -102,7 +105,7 @@ describe('metric.mjs', () => {
       { kind: 'stage', ts: '2026-12-12T10:10:00.000Z', agent: 'a', name: 'blocked', sec: 180 },
     ];
     fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
-    run('metric.mjs', ['--card', 'k1', '--t-code', '10', '--outcome', 'PASS']);
+    run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS']);
     expect(metricsText()).toContain('[блокеры: всего 3 мин из 6 (50%) · не указана 3]');
   });
 
@@ -113,21 +116,82 @@ describe('metric.mjs', () => {
       { kind: 'stage', ts: '2026-12-12T10:05:00.000Z', agent: 'a', name: 'implement', sec: 300 },
     ];
     fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
-    run('metric.mjs', ['--card', 'k1', '--t-code', '10', '--outcome', 'PASS']);
+    run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS']);
     // шапка журнала упоминает маркер как справку; проверяем саму строку данных
     expect(metricsText().trim().split('\n').at(-1)).not.toContain('[блокеры:');
   });
 
   it('--stages-na пишет явное «не применимо», если замеров не было', () => {
     makeProject();
-    run('metric.mjs', ['--card', 'k1', '--outcome', 'PASS', '--stages-na']);
+    run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS', '--stages-na', 'замеров не было']);
     expect(metricsText()).toContain('[этапы: не применимо]');
   });
 
   it('без замеров и без --stages-na маркера этапов нет (guard это ловит)', () => {
     makeProject();
-    run('metric.mjs', ['--card', 'k1', '--outcome', 'PASS']);
+    run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS']);
     expect(metricsText()).not.toContain('[этапы:');
+  });
+
+  // k2501: обязательный минимум - иначе строка-обрубок попадает в журнал навсегда.
+  it('неполная строка: exit 4, журнал не создан', () => {
+    makeProject();
+    const r = run('metric.mjs', ['--card', 'k1', '--t-code', '10']);
+    expect(r.code).toBe(4);
+    expect(r.out).toMatch(/МЕТРИКА НЕПОЛНАЯ/);
+    expect(r.out).toMatch(/t-review/);
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-log.md'))).toBe(false);
+  });
+
+  it('--na пишет причину вместо значения', () => {
+    makeProject();
+    const r = run('metric.mjs', ['--card', 'k1', '--t-code', '10', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech', '--na', 't-review: ревью не было']);
+    expect(r.code).toBe(0);
+    expect(metricsText()).toContain('| нет данных: ревью не было |');
+  });
+
+  it('--review-na: сокращение для причины t-review', () => {
+    makeProject();
+    const r = run('metric.mjs', ['--card', 'k1', '--t-code', '10', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech', '--review-na', 'вердикта не было']);
+    expect(r.code).toBe(0);
+    expect(metricsText()).toContain('нет данных: вердикта не было');
+  });
+
+  it('--na без причины - exit 4', () => {
+    makeProject();
+    const r = run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--na', 't-review:']);
+    expect(r.code).toBe(4);
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-log.md'))).toBe(false);
+  });
+
+  it('--na неизвестного поля - exit 4', () => {
+    makeProject();
+    const r = run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--na', 'trip: x']);
+    expect(r.code).toBe(4);
+    expect(r.out).toMatch(/неизвестное поле/);
+  });
+
+  it('значение и причина одного поля вместе - exit 4', () => {
+    makeProject();
+    const r = run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--review-na', 'и значение есть']);
+    expect(r.code).toBe(4);
+    expect(r.out).toMatch(/одновременно/);
+  });
+
+  it('--stages-na без причины - exit 4', () => {
+    makeProject();
+    const r = run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--stages-na']);
+    expect(r.code).toBe(4);
+    expect(r.out).toMatch(/--stages-na требует причину/);
+    expect(fs.existsSync(path.join(dir, 'tasks', 'metrics-log.md'))).toBe(false);
+  });
+
+  it('--stages-na с причиной: дословный маркер для guard + причина рядом', () => {
+    makeProject();
+    run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--stages-na', 'таймер не запускался']);
+    const line = metricsText().trim().split('\n').at(-1);
+    expect(line).toContain('[этапы: не применимо]');
+    expect(line).toContain('[этапы не сняты: таймер не запускался]');
   });
 });
 

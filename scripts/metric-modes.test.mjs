@@ -5,14 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const ROOT = process.cwd();
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+
 let dir = null;
 
 function project(raw) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-'));
-  fs.mkdirSync(path.join(dir, 'scripts'));
   fs.mkdirSync(path.join(dir, 'tasks'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'metric.mjs'), path.join(dir, 'scripts', 'metric.mjs'));
+  // scripts/lib целиком: импорт-граф metric.mjs растёт, фиксированный список отстаёт.
+  copyScriptsFixture(dir, ['metric.mjs']);
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
 }
 
@@ -22,6 +23,8 @@ function run(args = []) {
 }
 
 const START = { kind: 'start', ts: '2026-12-12T10:00:00Z', agent: 'a1', card: 'k1' };
+// k2501: обязательный минимум строки метрики (тест - про режимы, не про полноту).
+const BASE = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech'];
 
 describe('metric.mjs: режимы среза', () => {
   beforeEach(() => { dir = null; });
@@ -37,17 +40,17 @@ describe('metric.mjs: режимы среза', () => {
       { kind: 'stage', ts: '2026-12-12T10:10:00Z', agent: 'a1', name: 'tests', mode: 'tests', sec: 300 },
       { kind: 'stage', ts: '2026-12-12T10:12:00Z', agent: 'a1', name: 'blocked', sec: 120 },
     ]);
-    const line = run(['--card', 'k1']);
+    const line = run(['--card', 'k1', ...BASE]);
     expect(line).toContain('[режимы: code 5 · plan 5 · tests 5 · unknown 2]');
   });
 
   it('старый формат без mode не ломается: unknown', () => {
     project([START, { kind: 'stage', ts: '2026-12-12T10:10:00Z', agent: 'a1', name: 'implement', sec: 600 }]);
-    expect(run(['--card', 'k1'])).toContain('[режимы: unknown 10]');
+    expect(run(['--card', 'k1', ...BASE])).toContain('[режимы: unknown 10]');
   });
 
   it('--stages-na: явное «не применимо»', () => {
     project([START]);
-    expect(run(['--card', 'k1', '--stages-na'])).toContain('[режимы: не применимо]');
+    expect(run(['--card', 'k1', ...BASE, '--stages-na', 'замеров не было'])).toContain('[режимы: не применимо]');
   });
 });

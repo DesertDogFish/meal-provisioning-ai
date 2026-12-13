@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, contentHash, dashboardLegend, dashboardProblems,
-  flakesOf, localDate, medianOf, metricLine, moscowNow, notePart, numOf, parseMetricsRows,
+  displayValue, flakesOf, localDate, medianOf, metricLine, moscowNow, notePart, numOf, parseMetricsRows,
   parseRetroIterations, readScale, renderDashboard, sectionAcceptance, sectionBoard, sectionHypotheses,
   sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
   trendOf,
@@ -314,9 +314,27 @@ describe('dashboard-sections: остальные секции', () => {
     expect(md).toContain('самая дорогая итерация: k1 - 10 мин');
   });
 
-  it('метрики: «не замерено» - словом, а не «?»', () => {
+  it('метрики: «не замерено» - словом с причиной, а не «?»', () => {
     const md = sectionMetrics([{ date: '2026-12-13', card: 'k1', tCode: '5', tReview: '—', flakes: '0', note: '' }]);
-    expect(md).toContain('- **медиана ревью: нет замеров**');
+    expect(md).toContain('- **медиана ревью: нет данных: минуты ревью не замерены**');
+  });
+
+  // k2501: пустое значение - это не прочерк и не ноль, а «нет данных» с причиной.
+  it('displayValue: пусто и «—» получают причину, причина из журнала сохраняется, 0 остаётся нулём', () => {
+    expect(displayValue('', 'не замерено')).toBe('нет данных: не замерено');
+    expect(displayValue('—', 'не замерено')).toBe('нет данных: не замерено');
+    expect(displayValue('нет данных: ревью не было', 'не замерено')).toBe('нет данных: ревью не было');
+    expect(displayValue('нет данных:', 'x')).toBe('нет данных: причина не указана');
+    expect(displayValue('0', 'x')).toBe('0');
+  });
+
+  it('таблица метрик: у пустых ячеек причина, прочерка нет', () => {
+    const md = sectionMetrics([{ date: '2026-12-13', card: 'k1', tCode: '5', tReview: '', flakes: '', rounds: '', gates: '', files: '', note: '' }]);
+    expect(md).toContain('нет данных: минуты ревью не замерены');
+    expect(md).toContain('нет данных: раунды не замерены');
+    expect(md).toContain('нет данных: объём не записан');
+    const dataRow = md.split('\n').find((l) => l.startsWith('| 2026-12-13 | k1 |'));
+    expect(dataRow).not.toContain('| — |');
   });
 
   it('метрики: контекст строк - тип, модель, этапы', () => {

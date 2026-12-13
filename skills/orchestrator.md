@@ -43,7 +43,8 @@ node scripts/spawn-guard.mjs --agent <имя> --card <id> --brief <файл>  # 
 ```bash
 node scripts/brief.mjs --card <id> --agent <имя>   # бриф + снимок фактов (стенд); --ensure отдельно поднимает стенд (таймаут 10 с)
 node scripts/card-context.mjs --card <id>          # что уже делалось, карта файлов, k-id в коде
-node scripts/iteration-close.mjs --card <id> --retro "…" [--observation "…" | --new-hypothesis "…" --prediction "…"]
+node scripts/iteration-close.mjs --card <id> --t-code <мин> --retro "…" [--observation "…" | --new-hypothesis "…" --prediction "…"] \
+  [--auto-scan] [--review-na "причина" | --t-review <мин>] [--stages-na "причина"]   # обязательны files, lines, rounds, gates, model, kind
 node scripts/agent-timer.mjs start|stage|finish|report|diagnose
 node scripts/worktree.mjs add <имя>                # изолированное дерево для 2-го кодера / тестов
 node scripts/typecheck-scope.mjs                   # typecheck только своих файлов, не чужих

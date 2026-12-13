@@ -71,12 +71,17 @@ node scripts/flow.mjs review --card <id> --commit <sha>
 
 ## 7. Закрытие итерации
 ```bash
-node scripts/iteration-close.mjs --card <id> --t-code <мин> --t-review <мин> \
+node scripts/iteration-close.mjs --card <id> --t-code <мин> \
   --retro "что узнали, что сработало, что провалилось" \
   --observation "наблюдение по открытой гипотезе"
 # или новая гипотеза:
 # --new-hypothesis "…" --prediction "…"
 ```
+Обязательны `t-code`, `t-review` (или `--review-na "<причина>"`), `files`, `lines`, `rounds`,
+`gates`, `model`, `kind`; пропуск без причины - отказ до записей. Что можно, собирается само:
+`--auto-scan` (files/lines из git по k-id), `tasks/reviews.jsonl` (t-review, rounds),
+stage `gates` и последний `start` (gates, model), `e2e/flakes.json` (flakes). Нет этапов -
+`--stages-na "<причина>"`: причина уходит в ретро строкой «Этапы не сняты: …».
 Каждые 5 итераций требуется `--big-retro "…"`. В конце команда гоняет `guard --strict`
 и не даёт закрыть итерацию при нарушениях.
 
