@@ -277,3 +277,30 @@ describe('k2187: щели гейта', () => {
     expect(r.out).toMatch(/НЕЛЬЗЯ/);
   });
 });
+
+describe('k2215: ревью обязательно для medium+, low не требует', () => {
+  const CARD_MEDIUM = { id: 'k13', columnId: 'c1', title: 'средняя функция', note: 'Задача: tasks/t.md', priority: 'medium' };
+  const CARD_LOW = { id: 'k13', columnId: 'c1', title: 'мелкая правка', note: 'Задача: tasks/t.md', priority: 'low' };
+
+  const toTests = () => {
+    run(['start', '--card', 'k13', '--agent', 'a']);
+    run(['plan', '--card', 'k13', '--file', goodPlan()]);
+    run(['approve', '--card', 'k13']);
+    run(['report', '--card', 'k13', '--file', goodReport()]);
+    return run(['tests', '--card', 'k13', '--file', goodTests(), '--commit', 'abc']);
+  };
+
+  it('medium: после тестов фаза review, review без approve запрещён', () => {
+    makeProject({ cards: [CARD_MEDIUM] });
+    expect(toTests().code).toBe(0);
+    expect(state('k13').phase).toBe('review');
+    const r = run(['review', '--card', 'k13', '--commit', 'abc']);
+    expect(r.code).toBe(1);
+  });
+
+  it('low: после тестов сразу done, review не нужен', () => {
+    makeProject({ cards: [CARD_LOW] });
+    expect(toTests().code).toBe(0);
+    expect(state('k13').phase).toBe('done');
+  });
+});
