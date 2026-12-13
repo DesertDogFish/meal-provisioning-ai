@@ -5,6 +5,7 @@
 // Группы здесь: доска (схема, сироты, метки, WIP, completedAt), задачи (Status: DONE),
 // фидбек (сортировка, статусы). Git-правила (журналы, дерево, коммит) — в отдельном файле.
 import { execFileSync } from 'node:child_process';
+import { UPDATED_PREFIX, contentHash, markerWithHash } from './lib/dashboard-sections.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,6 +35,12 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка |\n|---|---|\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), '', 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), 'Ревизия инжекта после итерации: 0\n', 'utf8');
+  // k2265: guard проверяет дашборд (маркер, Обновлён, sha256 нормализованного содержимого) - пишем валидный.
+  const dashBody = '\n# Дашборд\n\nпустой проектный дашборд\n';
+  const dashDate = UPDATED_PREFIX + new Date().toISOString().slice(0, 10) + '\n';
+  const dashDraft = markerWithHash('') + '\n' + dashDate + dashBody;
+  fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'docs', 'dashboard.md'), markerWithHash(contentHash(dashDraft)) + '\n' + dashDate + dashBody, 'utf8');
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
   execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "k1: base"'], { cwd: dir, encoding: 'utf8' });
