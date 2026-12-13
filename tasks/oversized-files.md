@@ -530,4 +530,14 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 Вынесены `hydrateBoughtBounded` (+ константа параллельности), `STAGE_META`, `buildProgressMap`, `TripProgress`.
 `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
 
-Остаток k1687: `src/utils/tripStaging.ts` (565), `src/api/mockTripsPart1.ts` (545), `src/components/RecipeEditorModal.tsx` (507).
+Остаток k1687: `src/api/mockTripsPart1.ts` (545), `src/components/RecipeEditorModal.tsx` (507).
+### Срез 20 (coder-a2, 13.12.2026): tripStaging - локальный слой стейджа (R8 ДОСТИГНУТ)
+
+| файл | было | стало |
+|---|---|---|
+| `src/utils/tripStaging.ts` | 565 | **499** (< 500) |
+| `src/utils/tripStagingLocal.ts` | — | **77** (новый) |
+
+Вынесены цены/исключения/замены, ключи, `readJson`/`writeJson`, `notify`, `STAGE_EVENT`; `tripStaging`
+ре-экспортирует их (`export *`), поэтому 60+ внешних импортов не менялись. Общая логика не копировалась.
+`npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
