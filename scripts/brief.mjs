@@ -172,6 +172,19 @@ const minimal = argv.includes('--minimal');
 // Категории простоев: список приходит из одной точки правды (scripts/blocked-reasons.mjs),
 // чтобы бриф и валидация agent-timer не разъезжались.
 const blockedCategories = BLOCKED_REASONS.map((r) => `\`${r}\` (${BLOCKED_REASON_HINTS[r]})`).join(', ');
+// k2291 (б): только компактный блок инжекта - для вставки в сообщение агенту.
+if (argv.includes('--inject-only')) {
+  const ruleLines = inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l));
+  console.log([
+    'Инжект (--inject-only):',
+    'Гипотеза цикла: ' + hypothesis,
+    'Правила:',
+    ...ruleLines.map((l) => '  ' + l),
+    'Проверки: skills/testing.md (копируй команды, не изобретай)',
+    'Не коммить.',
+  ].join('\n'));
+  process.exit(0);
+}
 const brief = `сгенерировано brief.mjs
 # Бриф: ${agent} (карточка ${cardId})${minimal ? ' · минимальный' : ''}
 
