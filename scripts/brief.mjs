@@ -51,6 +51,12 @@ if (label.includes('bug') || /баг|дефект|не работает|теря
 if (/миграц|схема бд|flyway|таблиц/.test(text)) skills.add('skills/migrations.md');
 if (/док|докум|readme|архитектур/.test(text)) skills.add('skills/docs-sync.md');
 if (/поход|каталог|деньг|цена|чек|mock|auth|полигон/.test(text)) skills.add('skills/domain-rules.md');
+// Aegis-практики: внешние скилы метод-пака, подсказка по типу карточки.
+const aegis = new Set();
+if (label.includes('bug') || /баг|дефект|не работает|теряется|врёт|падает/.test(text)) aegis.add('systematic-debugging');
+if (/план|декомпоз|срез|экранов|несколько поведений/.test(text)) aegis.add('writing-plans');
+if (/guard|spawn-guard|гейт|ревью|review/.test(text)) aegis.add('requesting-code-review');
+if (/поток|субагент|пул|worktree|параллел/.test(text)) aegis.add('subagent-driven-development');
 
 // гипотеза цикла: та, что ФАКТИЧЕСКИ ДВИЖЕТСЯ, а не первая по порядку реестра.
 // Историческая ошибка: бралась первая открытая (H18, стоявшая 11 итераций), и агенты
@@ -217,6 +223,7 @@ ${markers.map((m) => m.trim()).join('\n')}
 
 ${minimal ? '' : `## Прочитать скилы (обязательно для этой карточки)\n${[...skills].map((s) => `- ${s}`).join('\n')}`}
 
+${aegis.size ? '\n## Aegis-практики (если скилы доступны)\n' + [...aegis].map((a) => '- ' + a).join('\n') + '\n' : ''}
 ## Проверки
 - стенд: \`node scripts/backend.mjs status\` (:8080); при ожидании читать \`node scripts/backend.mjs logs --tail 50\` и не ждать дольше 2 минут без лога
 - фронт :5173: лог дев-сервера — вывод джобы \`Start frontend dev server\` (снять через job_output), отдельного файла нет

@@ -1,6 +1,6 @@
 # Задача: brief.mjs не должен зависать на стенде
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-13
 Closed:
 Источник: 13.12 - `node scripts/brief.mjs --agent coder-a2 --card k1687 --inject-only` не завершился за 120 с (таймаут программы) при недоступном/медленном бэкенде.

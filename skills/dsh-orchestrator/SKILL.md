@@ -55,6 +55,14 @@ whenToUse: The user says "режим оркестратора", asks to take the
 - Пресет «Оркестратор» (persona + автозагрузка режима) — `cordis.patch.yml` в корне
   этого каталога, установка в `INSTALL.md`.
 
+## Aegis-практики (когда применимы)
+
+Aegis - метод-пак, доступный в DSH. В работу встроены пять практик; когда какую грузить -
+`references/aegis.md`. Коротко: verification-before-completion (перед любым «готово»),
+requesting/receiving-code-review (правки guard/spawn-guard и высокий риск),
+subagent-driven-development/dispatching-parallel-agents (потоки и пул),
+writing-plans/executing-plans (крупные срезы), systematic-debugging (красные баги).
+
 ## Что читать дальше
 
 | Когда | Файл |
@@ -63,4 +71,5 @@ whenToUse: The user says "режим оркестратора", asks to take the
 | Провести итерацию целиком | `references/iteration.md` |
 | Понять гейты, пул, стенд, дрейф | `references/gates.md` |
 | Что из 12 практик перенесено, что нет и почему | `references/practices.md` |
+| Какие практики Aegis применимы | `references/aegis.md` |
 | Как установить режим | `INSTALL.md` |

@@ -3827,19 +3827,6 @@
       "completedAt": "2026-12-13T09:49:48.220Z"
     },
     {
-      "id": "k2302",
-      "columnId": "c1",
-      "title": "brief.mjs зависает на ensure бэкенда: генератор брифа не должен блокироваться на стенде",
-      "note": "Задача: tasks/brief-hang.md\nКратко: brief.mjs --inject-only не завершился за 120 с при недоступном стенде - нужно отделить генерацию текста от ensure и дать честный таймаут.",
-      "priority": "medium",
-      "dueDate": null,
-      "createdAt": "2026-12-13T09:58:24.138Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2300",
       "columnId": "c4",
       "title": "нет принуждения при выдаче задания агенту: send_message проходит мимо spawn-guard",
@@ -4110,7 +4097,7 @@
     },
     {
       "id": "k2373",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "Режим оркестратора для DSH: все практики прошлого чата в один режим",
       "note": "Задача: tasks/dsh-orchestrator-mode.md\nКратко: собрать agent preset/mode DeepSeek Harness с практиками чата «Оркестратор проекта»: доска, пул, worktree, flow, guard/spawn-guard, dispatch, iteration-close, ревью, метрики и ретро.",
       "label": "New Feature",
@@ -4118,19 +4105,46 @@
       "dueDate": null,
       "createdAt": "2026-12-13T12:37:04.739Z",
       "createdBy": "agent",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m2411",
+          "content": "Доказательство: коммит d8d88379. check.mjs → все ok (frontmatter, 5 ссылок, 12 практик, структура preset, package.json dsh.bundle.patch), eslint 0. Пресет orchestrator: 33 плагина, PTC-исполнитель. Ревью lead: approve; живьём активация пресета не проверялась (установка в ~/.dsh была запрещена).",
+          "source": "agent",
+          "createdAt": "2026-12-13T15:01:03.570Z"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-13T15:00:31.359Z"
     },
     {
       "id": "k2384",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "TripDay.meals: проверить, можно ли убрать CascadeType.ALL (наследство k2312)",
       "note": "Задача: tasks/tripday-meals-cascade.md\nКратко: остановленная сессия оставила правку TripDay.java (убран cascade у meals). Основной фикс k2312 уже принят без неё; нужно проверить, есть ли зависимость от cascade, прогнать Trip*/SnapshotIsolation и применить или откатить.",
       "label": "tech",
       "priority": "medium",
       "dueDate": null,
       "createdAt": "2026-12-13T13:26:35.883Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2414",
+          "content": "Доказательство: коммит 37ebc0d2. Мой прогон: Trip*,SnapshotIsolationIntegrationTest с правкой → 67 тестов / 0 падений / BUILD SUCCESS; без правки те же 67/0. Матрица 4 комбинаций: дубль только при save(day)+cascade. Ревью lead: approve.",
+          "source": "agent",
+          "createdAt": "2026-12-13T15:12:08.995Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T15:11:42.463Z"
+    },
+    {
+      "id": "k2302",
+      "columnId": "c2",
+      "title": "brief.mjs зависает на ensure бэкенда: генератор брифа не должен блокироваться на стенде",
+      "note": "Задача: tasks/brief-hang.md\nКратко: brief.mjs --inject-only не завершился за 120 с при недоступном стенде - нужно отделить генерацию текста от ensure и дать честный таймаут.",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T09:58:24.138Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -22436,6 +22450,65 @@
       "to": "In Progress",
       "meta": {
         "title": "TripDay.meals: проверить, можно ли убрать CascadeType.ALL (наследство k2312)"
+      }
+    },
+    {
+      "id": "e2410",
+      "ts": "2026-12-13T15:00:31.359Z",
+      "cardId": "k2373",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Режим оркестратора для DSH: все практики прошлого чата в один режим"
+      }
+    },
+    {
+      "id": "e2412",
+      "ts": "2026-12-13T15:01:03.570Z",
+      "cardId": "k2373",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Режим оркестратора для DSH: все практики прошлого чата в один режим"
+      }
+    },
+    {
+      "id": "e2413",
+      "ts": "2026-12-13T15:11:42.463Z",
+      "cardId": "k2384",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "TripDay.meals: проверить, можно ли убрать CascadeType.ALL (наследство k2312)"
+      }
+    },
+    {
+      "id": "e2415",
+      "ts": "2026-12-13T15:12:08.995Z",
+      "cardId": "k2384",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "TripDay.meals: проверить, можно ли убрать CascadeType.ALL (наследство k2312)"
+      }
+    },
+    {
+      "id": "e2416",
+      "ts": "2026-12-13T15:13:42.615Z",
+      "cardId": "k2302",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "brief.mjs зависает на ensure бэкенда: генератор брифа не должен блокироваться на стенде"
       }
     }
   ]
