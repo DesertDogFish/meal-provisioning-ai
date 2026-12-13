@@ -18,6 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
 import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
+import { dashboardOkLine } from './lib/iteration-tail.mjs';
 
 const strict = process.argv.includes('--strict');
 // k1893: карточка, которую прямо сейчас закрывает iteration-close. Только для неё
@@ -799,7 +800,7 @@ try {
     freshText: fresh,
   });
   for (const p of dashProblems) add(p.rule, p.text, p.fix);
-  if (!dashProblems.length) ok.push('дашборд: маркер, свежесть и содержимое');
+  dashboardOkLine(dashProblems, (line) => ok.push(line));
 } catch {
   add('dashboard-missing', 'docs/dashboard.md отсутствует или генератор не запустился', 'node scripts/dashboard.mjs --write');
 }

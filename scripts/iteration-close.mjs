@@ -17,6 +17,8 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 
+import { runIterationTail } from './lib/iteration-tail.mjs';
+
 import { scanCommits } from './lib/git-scan.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
 
@@ -317,13 +319,9 @@ try {
   }
   if (!dry && keep.length) console.warn(`свежие замеры (< ${STALE_MIN} мин) не закрываю - возможно, агент ещё работает: ${keep.join(', ')}`);
 } catch { /* журнал таймеров необязателен */ }
-// k2244: дашборд пересобирается ДО guard: иначе на первой итерации нового дня
-// dashboard-stale валит guard, и пересборка после него не выполняется.
-try {
-  execSync('node scripts/dashboard.mjs --write', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-} catch (e) {
-  console.warn('дашборд не пересобрался: ' + String((e && e.message) || e).slice(0, 300));
-}
+// k2244: хвост закрытия вынесен в функции под тест (scripts/lib/iteration-tail.test.mjs):
+// порядок «дашборд → guard» и условие галочки дашборда.
+const runGuard = () => {
 // Жёсткое правило владельца (11.12.2026): итерация не считается закрытой, пока guard не чист.
 // Причина правила: guard гонялся «периодически» и на последних итерациях его забывали -
 // теперь забыть нельзя, потому что закрытие без него падает.
@@ -351,3 +349,14 @@ try {
   console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + out.trim().slice(-2000));
   process.exit(1);
 }
+};
+runIterationTail({
+  rebuildDashboard: () => {
+    try {
+      execSync('node scripts/dashboard.mjs --write', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) {
+      console.warn('дашборд не пересобрался: ' + String((e && e.message) || e).slice(0, 300));
+    }
+  },
+  runGuard,
+});

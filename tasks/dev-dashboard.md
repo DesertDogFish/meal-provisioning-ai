@@ -66,5 +66,10 @@ Closed:
   9) «Честные хвосты»: guard запускается по-настоящему (5 проблем [итерации 1 · агенты 1 · дрейф 1 · доска 1 ·
   dashboard-content 1]), Done-карточек без итерации 42; из самого guard генерация идёт с `DASHBOARD_NO_GUARD=1`
   (без рекурсии), в этом случае честно пишется «пропущен: генерация вызвана из guard».
+- 13.12.2026 (финальный срез, P1 ревьюера): хвост `iteration-close` и условие галочки вынесены в
+  `scripts/lib/iteration-tail.mjs` - имена контракта `finishIteration`/`dashboardOk` (и рабочие
+  `runIterationTail`/`dashboardOkLine`): `iteration-close` вызывает `runIterationTail`, `guard` - `dashboardOkLine`.
+  Тесты: **32/32** в двух файлах (`scripts/iteration-tail.test.mjs`, `scripts/dashboard-sections.test.mjs`).
+  **Готово к повторному ревью.**
 
 ## Результаты
