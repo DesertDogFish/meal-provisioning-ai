@@ -425,3 +425,15 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 
 **Итог по useTripDetail:** 892 → **492**, вынесено 6 модулей (`useTripStage` 71, `useCheckPriceActions` 180,
 `useChecklistMarks` 56, `useTripLoadData` 118, `useTripMutations` 148).
+### Срез 9 (coder-a2, 13.12.2026): useMealCompositionModal - модель сохранения
+
+| файл | было | стало |
+|---|---|---|
+| `src/components/useMealCompositionModal.tsx` | 690 | **654** |
+| `src/components/mealCompositionModel.ts` | — | **58** (новый) |
+
+Вынесены чистые `buildPutBody` (тело PUT: позиции по черновикам + замены) и `buildBaseFromRows`
+(базовый ответ для локального применения) без React-состояния.
+`npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
+
+**R8 не достигнут:** 654 > 500. Следующие блоки: `rows` (derive), `liveTotals`, `save` с `resolveFreeRows`/`affectedResetNames`.

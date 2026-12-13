@@ -12,6 +12,7 @@ import type { Ingredient, UnitOfMeasure } from '../types';
 import { loadActualPrices, loadBought, loadActualQty, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from '../utils/tripStaging'; // transparency-п.3 + KB-15
 import { pluralize } from '../utils/pluralize';
 import { readCachedTripDetail } from '../offline/tripDetailCache';
+import { buildBaseFromRows as buildBase, buildPutBody as buildPut } from './mealCompositionModel'; // k1687 (R8)
 
 import { parseAmount } from './AddMealModal';
 import { useConfirm } from './ConfirmDialog'; // Fix-6 (п.7)
@@ -422,33 +423,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     const saved = (server?.substitutions ?? []).find((s) => String(s.fromIngredientId) === fromId);
     if (saved) setDraft(String(saved.toIngredientId), { state: 'REMOVED' });
   };
-  const buildPutBody = (idMap: Map<string, string>): CompositionPutRequest => {
-    const items: CompositionPutRequest['items'] = [];
-    for (const row of rows) {
-      const ingId = idMap.get(String(row.ingredientId)) ?? String(row.ingredientId);
-      const d = row.draft;
-      if (d?.state === 'REMOVED') continue;
-      if (d?.state === 'EXCLUDED') { items.push({ ingredientId: ingId, state: 'EXCLUDED' }); continue; }
-      if (d?.state === 'SCALED') {
-        const eff = d.amount ?? row.effectiveAmount;
-        const derivedBase = row.state === 'SCALED' ? (row.derivedAmount ?? eff) : (row.derivedAmount ?? eff);
-        items.push({ ingredientId: ingId, state: 'SCALED', ratio: ratioFromAmount(derivedBase, eff) });
-        continue;
-      }
-      if (d?.state === 'EXTRA') { items.push({ ingredientId: ingId, state: 'EXTRA', amount: d.extraAmount ?? row.effectiveAmount }); continue; }
-      if (d?.state === 'RECIPE') { items.push({ ingredientId: ingId, state: 'RECIPE' }); continue; }
-      if (row.state === 'SCALED') items.push({ ingredientId: ingId, state: 'SCALED', ratio: row.ratio ?? 1 });
-      else if (row.state === 'EXTRA') items.push({ ingredientId: ingId, state: 'EXTRA', amount: row.effectiveAmount });
-      else if (row.state === 'EXCLUDED') items.push({ ingredientId: ingId, state: 'EXCLUDED' });
-      else items.push({ ingredientId: ingId, state: 'RECIPE' });
-    }
-    const subs = [...(server?.substitutions ?? [])
-      .filter((s) => !removedSubs.includes(String(s.fromIngredientId)))
-      .filter((s) => !substitutes.some((d) => d.fromIngredientId === String(s.fromIngredientId)))
-      .map((s) => ({ fromIngredientId: String(s.fromIngredientId), toIngredientId: String(s.toIngredientId), ratio: s.ratio })),
-      ...substitutes];
-    return { items, substitutions: subs };
-  };
+  const buildPutBody = (idMap: Map<string, string>) => buildPut({ rows, server, removedSubs, substitutes, idMap });
   const resolveFreeRows = async (): Promise<Map<string, string> | null> => {
     const idMap = new Map<string, string>();
     const freeRows = extraRows.filter((e) => !/^\d+$/.test(String(e.ingredientId)));
@@ -644,18 +619,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
    * строки — из всего, что модуль уже знает (пусто бывает только на пустом
    * приёме, тогда и сохранять нечего).
    */
-  const buildBaseFromRows = (): CompositionResponse => ({
-    mealId,
-    dayDate: '',
-    mealType: 'LUNCH',
-    people: 1,
-    baseServings: 1,
-    recipeId: '',
-    recipeName: '',
-    items: rows.filter((r) => r.draft?.state !== 'REMOVED'),
-    substitutions: [],
-    totals: { kcal: 0, weightGrams: 0, plannedCost: 0 },
-  });
+  const buildBaseFromRows = () => buildBase(mealId, rows);
   const liveTotals = useMemo(() => {
     if (!server) return null;
     const { kcal, weightGrams } = compositionTotals(rows);
