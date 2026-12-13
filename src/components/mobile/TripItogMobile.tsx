@@ -3,10 +3,10 @@ import { useMemo, useState } from 'react';
 import type { Trip } from '../../types/tripDetail';
 import type { TripView } from '../../utils/tripDerived';
 import { buildItogModel, itogShopRows, type ItogTab } from '../../utils/itogModel';
-
-import { ItogMenu, ItogShares, ItogShop, ItogSummary } from './TripItogSections';
 import { ScreenStateView } from '../ScreenStateViews';
 import { useOffline } from '../../hooks/useOffline';
+
+import { ItogMenu, ItogShares, ItogShop, ItogSummary } from './TripItogSections';
 
 export interface TripItogMobileProps {
   trip: Trip;

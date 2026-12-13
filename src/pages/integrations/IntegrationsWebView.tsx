@@ -1,11 +1,12 @@
 import PageHero from '../../components/PageHero';
 import IntegrationsTabs from '../../components/integrations/IntegrationsTabs';
 import { useIsMobile } from '../../components/FilterSheet';
-import type { useIntegrationsPage } from './useIntegrationsPage';
-import IntegrationsSettingsPanels from './IntegrationsSettingsPanels';
 import SyncLogPanel from '../../components/integrations/SyncLogPanel';
 import CatalogImportPanel from '../../components/integrations/CatalogImportPanel';
 import IntegrationsMobile from '../mobile/IntegrationsMobile';
+
+import IntegrationsSettingsPanels from './IntegrationsSettingsPanels';
+import type { useIntegrationsPage } from './useIntegrationsPage';
 import '../../styles/integrations-web.css';
 
 type Vm = ReturnType<typeof useIntegrationsPage>;

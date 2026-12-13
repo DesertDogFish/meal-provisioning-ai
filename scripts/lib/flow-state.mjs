@@ -57,9 +57,9 @@ export function taskEvidence(text = '') {
 /**
  * Реконструкция фазы из долговечных артефактов.
  * card - id; boardCard - карточка доски (columnId); reviews - записи reviews.jsonl;
- * taskText - содержимое файла задачи; cache - прочитанный tmp/flow/<card>.json (или null).
+ * taskText - содержимое файла задачи.
  */
-export function reconstructFlowState({ card, boardCard = null, reviews = [], taskText = '', cache = null } = {}) {
+export function reconstructFlowState({ card, boardCard = null, reviews = [], taskText = '' } = {}) {
   const column = boardCard?.columnId || '';
   const evidence = [];
   const missing = [];

@@ -4,6 +4,7 @@
  * POST/GET/DELETE /trips/:id/days/:dayId/meals и пакетная засылка meals:batch (ADR 19).
  */
 import type { Recipe, TripMeal } from '../types';
+
 import { mockError } from './mockCatalog';
 import { findOwnTrip, nextMealId, recipes } from './mockState';
 import type { TripsServer } from './mockTrips';

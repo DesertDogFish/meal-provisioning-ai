@@ -19,7 +19,6 @@ import { ProductThumb } from './ProductThumb';
 // k274: тот же порог мобилки, что у DatePicker (≤767px) — строка цены в колонку.
 import { useIsMobile } from './FilterSheet';
 import { Button } from './Button';
-
 import {
   SHORT_MONTHS, describePricePeriod, describePricePoints, formatPrice, normalizeProduct, toPricePoints,
   unitWord, type PricePoint,
@@ -61,7 +60,6 @@ export interface ProductFormModalProps {
 }
 
 // k1687 (R8): форматтеры цен вынесены в productPriceFormat.
-// eslint-disable-next-line import-x/order
 
 export default function ProductFormModal(props: ProductFormModalProps) {
   const {

@@ -1,8 +1,8 @@
 # Задача: CI: npm run lint красный - 26 ошибок eslint
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-14
-Closed:
+Closed: 2026-12-14
 Источник: CI #391 на de6bf59b (GitHub Actions, job Frontend Tests, шаг `npm run lint`) - failure.
 
 ## Факт (мой локальный прогон 14.12.2026)

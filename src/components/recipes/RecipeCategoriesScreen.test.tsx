@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import type { RecipeCategory } from '../../types';
+
 import { categorySlug } from './RecipeCategoryArt';
 import type { DishCardModel } from './DishCard';
 import RecipeCategoriesScreen from './RecipeCategoriesScreen';

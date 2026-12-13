@@ -15,21 +15,13 @@ import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7)
 import { ingredientKeyOf } from '../utils/checklist';
 import { sortMeals } from '../utils/mealOrder';
-import { loadActualPrices, loadExcluded, setExcluded as persistExcluded, loadBought, setBought as persistBought, loadActualQty, setActualQty, onTripStageChange, refreshBoughtFromServer, forgetTripBoughtSyncState, refreshActualQtyFromServer, forgetTripActualQtySyncState, type ChecklistActual, type ActualPriceDraft } from '../utils/tripStaging'; // U32 + Fix-2(п.6) + Fix-5(п.21) + Fix-8(п.6)
-import { toProductUnit } from '../utils/checkUnits'; // k1651: единицы ② → учётная единица
-import type { CheckRow } from '../components/ChecksModel';
+import { loadActualPrices, loadExcluded, setExcluded as persistExcluded, loadBought, setBought as persistBought, loadActualQty, onTripStageChange, refreshBoughtFromServer, forgetTripBoughtSyncState, refreshActualQtyFromServer, forgetTripActualQtySyncState, type ChecklistActual, type ActualPriceDraft } from '../utils/tripStaging'; // U32 + Fix-2(п.6) + Fix-5(п.21) + Fix-8(п.6)
 import { type TripIngredientEdit } from '../api/tripEdits'; // U30
-import { getManualItems, deleteManualItem, type TripManualItem } from '../api/tripManualItems'; // U40
-import { deleteLocalMeal } from '../offline/tripLocalActions';
-import { readCachedTripDetail } from '../offline/tripDetailCache';
-import { nextDir, type SortDir } from '../utils/rowSort'; // U26–U28
+import { deleteManualItem, type TripManualItem } from '../api/tripManualItems'; // U40
+import type { SortDir } from '../utils/rowSort'; // U26–U28
 import { getServerExclusions, parseExclusionKey } from '../api/shoppingExclusions'; // Fix-3 / R2
 import { enqueueTripEdit, flushTripEdits } from '../offline/tripEditsOffline';
-import {
-  hydrateAmountOverrides, hydrateChecksGrand, saveAmountOverrideLocal, saveChecksGrandLocal,
-} from '../offline/tripEditStaging';
 import { deriveTripView } from '../utils/tripDerived';
-import { loadTripBundle } from '../utils/tripLoader'; // cleanup-п.6: единый загрузчик
 import { hydrateChecklist } from '../repositories/ChecklistStore'; // k201: «взято»/факт из Dexie
 
 // Стадия этапа: per-trip ключ, приоритет URL, одноразовая миграция старого ключа.
@@ -37,7 +29,6 @@ import { writeSavedStage } from '../utils/tripStage';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: роль — из контекста
 import type { AddMealDayContext } from '../components/AddMealModal';
 import type { MealType } from '../types';
-import type { ActualAmount } from '../utils/checkUnits';
 import type { Trip, Recipe, Price, TabType, ShoppingSortField } from '../types/tripDetail';
 import type { Ingredient } from '../types';
 

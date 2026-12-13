@@ -1,9 +1,9 @@
 import { ScreenStateView } from '../components/ScreenStateViews';
+import { useIsMobile } from '../components/FilterSheet';
 
 import ResolutionWebView from './resolution/ResolutionWebView';
 import ResolutionMobile from './mobile/ResolutionMobile';
 import { useResolutionPage } from './resolution/useResolutionPage';
-import { useIsMobile } from '../components/FilterSheet';
 
 /**
  * k1193/k1614: контейнер «Разбора» — логика в useResolutionPage, разметка в View.

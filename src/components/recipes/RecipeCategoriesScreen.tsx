@@ -3,7 +3,6 @@ import { ChevronDown, Search, X } from 'lucide-react';
 
 import type { RecipeCategory } from '../../types';
 import { categoriesWord, dishesWord } from '../../utils/text';
-
 import { showCategorySegment, type MarketView } from '../../utils/recipesMarketView';
 
 import DishGrid from './DishGrid';

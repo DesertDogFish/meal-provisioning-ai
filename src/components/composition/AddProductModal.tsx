@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import AmountInput from '../AmountInput';
 import Modal from '../Modal';
 import { Button } from '../Button';
+
 import PickProductList, { type PickOption } from './PickProductList';
 import '../../styles/pick-product-modal.css';
 import '../../styles/add-product-modal.css';

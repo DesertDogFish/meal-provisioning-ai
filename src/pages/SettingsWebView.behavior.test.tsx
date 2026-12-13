@@ -87,7 +87,6 @@ vi.mock('../components/ConfirmDialog', () => ({
 import { resetSyncSettings } from '../sync/syncSettings';
 
 import SettingsPage from './SettingsPage';
-
 import {
   changeName, fillPassword, nameField, openPassword, renderSettings, submitPassword,
 } from './settingsTestHarness';

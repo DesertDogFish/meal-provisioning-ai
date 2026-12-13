@@ -1,13 +1,13 @@
 import ProductsWebView from '../components/products/ProductsWebView';
-import ProductsMobile from './mobile/ProductsMobile';
-import ProductFormSheet from './mobile/ProductFormSheet';
 import { ProductFormModal } from '../components/ProductFormModal';
 import PageHero from '../components/PageHero';
 import { ScreenStateView } from '../components/ScreenStateViews';
 import { Button } from '../components/Button';
+import { useOffline } from '../hooks/useOffline';
 
 import { useProductsPage } from './useProductsPage';
-import { useOffline } from '../hooks/useOffline';
+import ProductFormSheet from './mobile/ProductFormSheet';
+import ProductsMobile from './mobile/ProductsMobile';
 
 /** k1189: тонкий контейнер каталога «Продукты»; логика — useProductsPage. */
 export default function ProductsPage() {

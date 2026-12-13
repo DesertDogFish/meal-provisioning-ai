@@ -21,7 +21,7 @@ const brief = arg('brief');
 const taskFile = arg('task');
 
 let guardCode = 0;
-let guardOut = '';
+let guardOut;
 try {
   guardOut = execFileSync('node', ['scripts/spawn-guard.mjs', '--agent', agent, '--card', card, '--brief', brief], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 } catch (e) {

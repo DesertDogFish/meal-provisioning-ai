@@ -8,7 +8,6 @@ import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const ROOT = process.cwd();
 let dir = null;
 
 // k2501: строка метрики обязана нести обязательный минимум; тесты про этапы добавляют своё.

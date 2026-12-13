@@ -5,8 +5,9 @@ import type { TripView } from '../utils/tripDerived';
 import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
 import { itogShopRowView, itogShopRows, money, APPROX_HINT } from '../utils/itogModel';
-import { ScreenStateView } from './ScreenStateViews';
 import { useOffline } from '../hooks/useOffline';
+
+import { ScreenStateView } from './ScreenStateViews';
 
 type Tab = 'summary' | 'menu' | 'shop' | 'shares';
 

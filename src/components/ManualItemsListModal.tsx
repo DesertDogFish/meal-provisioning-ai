@@ -1,9 +1,10 @@
 import { useState } from 'react';
 
-import Modal from './Modal';
-import { Button } from './Button';
 import { formatAmount } from '../utils/calculations';
 import type { TripManualItem } from '../api/tripManualItems';
+
+import Modal from './Modal';
+import { Button } from './Button';
 import '../styles/manual-items.css';
 
 export interface ManualItemsListModalProps {

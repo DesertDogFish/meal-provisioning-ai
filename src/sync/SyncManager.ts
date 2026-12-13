@@ -9,13 +9,10 @@
  * k757: карта маршрутов вынесена в `syncRoutes.ts`, пометка состава — в
  * `syncCompositionMark.ts`; публичный API модуля сохранён реэкспортом.
  */
-import { isConcurrentModification, notifyConcurrentModification } from '../api/conflictSignal';
-import type { SyncQueueItem } from '../db/schema';
 import { errorStatus } from '../utils/apiError';
 
 import { networkMonitor } from './NetworkMonitor';
-import { REPLAY_ATTEMPTS, REPLAY_BACKOFF_MS, sleep } from './replayBackoff';
-import { classifyFailure, failureText, isQuarantined, withSyncRetry } from './retryPolicy';
+import { isQuarantined, withSyncRetry } from './retryPolicy';
 import { syncQueue } from './SyncQueue';
 import { countPendingEdits, loadDirtyChecklistScopes } from './pendingCount';
 import { getSyncSettings, subscribeSyncSettings } from './syncSettings';

@@ -111,7 +111,7 @@ function newestSourceMs() {
   let newest = 0;
   const mark = (p) => { try { newest = Math.max(newest, fs.statSync(p).mtimeMs); } catch { /* нет файла */ } };
   const walk = (dir) => {
-    let entries = [];
+    let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       const p = path.join(dir, e.name);
@@ -193,7 +193,7 @@ async function up() {
     child = spawnDetached(javaCmd(), ['-jar', plan.jar.path]);
   } else {
     console.log(`нет свежего jar (${plan.why}) — собираю, это долго`);
-    let built = false;
+    let built;
     try {
       execSync('cmd.exe /c "mvn -o -q -DskipTests package"', { cwd: BACKEND_DIR, env, stdio: 'inherit' });
       built = true;

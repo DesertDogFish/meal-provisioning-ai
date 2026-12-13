@@ -8,7 +8,6 @@ import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const ROOT = process.cwd();
 let dir = null;
 
 function sh(cmd) {
@@ -333,5 +332,39 @@ describe('k2429: дедлайн открытых гипотез', () => {
     });
     const r = guard();
     expect(r.out).not.toMatch(/просрочен дедлайн/);
+  });
+});
+
+describe('k2566: UTF-8 BOM в отслеживаемых файлах', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  // BOM - это первые три байта EF BB BF, а не символ в тексте: проверка читает байты файла.
+  const BOM = '\uFEFF';
+
+  it('отслеживаемый файл с BOM → косяк класса «дерево» с именем файла', () => {
+    makeProject({ extraFiles: { 'notes.md': BOM + '# заметка\n' } });
+    const r = guard();
+    expect(r.out).toMatch(/Правило:\s*дерево/);
+    expect(r.out).toMatch(/UTF-8 BOM в отслеживаемых файлах: 1 \(notes\.md\)/);
+  });
+
+  it('тот же файл без BOM → косяка нет, проверка отчитывается числом файлов', () => {
+    makeProject({ extraFiles: { 'notes.md': '# заметка\n' } });
+    const r = guard();
+    expect(r.out).not.toMatch(/UTF-8 BOM/);
+    expect(r.out).toMatch(/дерево: BOM нет в \d+ отслеживаемых файлах/);
+  });
+
+  it('неотслеживаемый файл с BOM → косяка нет (правило про tracked, как шаг CI)', () => {
+    makeProject();
+    fs.writeFileSync(path.join(dir, 'untracked.md'), BOM + '# черновик\n', 'utf8');
+    const r = guard();
+    expect(r.out).not.toMatch(/UTF-8 BOM/);
   });
 });

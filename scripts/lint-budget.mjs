@@ -74,7 +74,7 @@ export function measureFacts({ rules, configPath = ESLINT_CONFIG, configExists =
     // eslint выходит с кодом 1, когда нарушения есть: его JSON на stdout - валидный факт.
     if (!e || e.stdout == null || !String(e.stdout).trim()) {
       const detail = String((e && (e.stderr || e.message)) || e).trim().split('\n')[0];
-      throw new Error('eslint не отработал' + (detail ? `: ${detail}` : '') + ' - факт не измерен');
+      throw new Error('eslint не отработал' + (detail ? `: ${detail}` : '') + ' - факт не измерен', { cause: e });
     }
     raw = String(e.stdout);
   }

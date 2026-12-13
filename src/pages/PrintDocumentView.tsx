@@ -1,4 +1,5 @@
 import { Printer, ArrowLeft } from 'lucide-react';
+
 import { formatAmount } from '../utils/calculations';
 import { formatRub } from '../utils/format';
 import { mealsWord, mealsCountLabel } from '../utils/text';

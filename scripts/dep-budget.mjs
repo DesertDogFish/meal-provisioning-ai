@@ -39,7 +39,7 @@ export function nextBudget(actual, budget) {
 
 const isMain = process.argv[1] && import.meta.url === new URL('file://' + process.argv[1].replace(/\\/g, '/')).href;
 if (isMain) {
-  let raw = '{}';
+  let raw;
   try {
     raw = execFileSync('node', [CRUISER, 'src', '--config', '.dependency-cruiser.cjs', '--output-type', 'json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   } catch (e) {

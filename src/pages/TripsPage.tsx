@@ -11,10 +11,7 @@ import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7): кр�
 import PageHero from '../components/PageHero'; // BUG-002: hero-шапка страницы
 import { useIsMobile } from '../components/FilterSheet';
 import { api } from '../api/client';
-import { loadBought, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from '../utils/tripStaging';
-import { tripReadiness, earliestOpenStage, workflowProgress, workflowProgressFill } from '../utils/readiness';
 import type { Trip, TripDay } from '../types/tripDetail'; // cleanup-п.9: общий тип (включая progress, п.8)
-import { STAGES, type StageId } from '../components/StageTabBar';
 import { pluralize } from '../utils/pluralize'; // ревизия скриншотов 29.10: «4 дней» → «4 дня»
 // UX-осмотр 31.10 (п.1): счётчики «N приёмов пищи»/«N дней» — единый источник формы слова
 import { mealsCountLabel, daysCountLabel } from '../utils/text';
@@ -27,6 +24,7 @@ import '../styles/m-trips.css'; // k1221: мобильная ветка спис
 import { cacheTrips, cachedTripsAt, readCachedTrips } from '../offline/tripCache';
 import { ScreenStateView } from '../components/ScreenStateViews';
 import { useOffline } from '../hooks/useOffline';
+
 import { STAGE_META, buildProgressMap, hydrateBoughtBounded, type TripProgress } from './tripsProgress'; // k1687 (R8)
 // cleanup-п.9: вместо локальных интерфейсов — общие типы (types/tripDetail)
 

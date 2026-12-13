@@ -1,13 +1,14 @@
+import { X } from 'lucide-react';
+
 import type { MenuDay, Trip } from '../types';
 import type { TripManualItem } from '../api/tripManualItems';
 import { formatAmount } from '../utils/calculations';
 import { pluralize } from '../utils/pluralize';
+import { useOffline } from '../hooks/useOffline';
 
 import { Button } from './Button';
-import { X } from 'lucide-react';
 import { TripMealCard } from './TripMealCard';
 import { ScreenStateView } from './ScreenStateViews';
-import { useOffline } from '../hooks/useOffline';
 
 /** k1175-rewrite: веб-меню собрано из trip-web.html (renderMenu) как есть. */
 export interface TripMenuWebProps {

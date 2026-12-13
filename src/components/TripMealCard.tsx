@@ -10,6 +10,7 @@ import { servingsWord } from '../utils/text';
 import type { MealType, MenuDay } from '../types';
 import type { TripMeal } from '../types/tripDetail';
 import { mealTypeLabels } from '../utils/text'; // cleanup-п.9
+
 import { useIsMobile } from './FilterSheet';
 
 // cleanup-п.9: лейблы — из utils/text (единый источник)

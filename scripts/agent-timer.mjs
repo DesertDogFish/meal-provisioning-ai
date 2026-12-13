@@ -42,7 +42,7 @@ const RAW = path.join(mainCheckout(process.cwd()), 'tasks', 'metrics-raw.jsonl')
 const STAGES = ['bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other'];
 
 import { DEFAULT_IDLE_MIN, idleSince, pausedMinutes } from './lib/timer-idle.mjs';
-import { calibrateCoefficients, estimateMinutes, estimateStats, formatCardEstimate } from './lib/estimate-calibration.mjs';
+import { calibrateCoefficients, estimateMinutes, formatCardEstimate } from './lib/estimate-calibration.mjs';
 
 const args = process.argv.slice(2);
 const cmd = args[0];

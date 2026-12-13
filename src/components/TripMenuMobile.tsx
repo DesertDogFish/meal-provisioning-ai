@@ -5,8 +5,9 @@ import { manualForDay, manualForTrip } from '../utils/manualItems';
 import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
 import { unitShortLabel } from '../utils/format';
-import { ScreenStateView } from './ScreenStateViews';
 import { useOffline } from '../hooks/useOffline';
+
+import { ScreenStateView } from './ScreenStateViews';
 
 export interface TripMenuMobileProps {
   trip: Trip;

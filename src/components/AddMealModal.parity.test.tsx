@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 import { api, getRecipes } from '../api/client';
+
 import AddMealModal, { mealTypeByTime } from './AddMealModal';
 import { ToastProvider } from './ToastProvider';
 

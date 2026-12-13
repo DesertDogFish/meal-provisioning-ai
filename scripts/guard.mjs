@@ -14,7 +14,7 @@
 //   7. Тесты: тест <Модуль>.*.test.ts(x) не импортирует свой модуль → покрытие ложное.
 
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
 import { POOL_FILE, parsePool, poolLine, poolShortfall } from './coder-pool.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
@@ -180,16 +180,6 @@ if (board) {
 }
 // ---------------------------------------------------------------- 2) журналы
 // ---------------------------------------------------------------- 2) журналы
-let lastCode = 0;
-let supplement = false;
-try {
-  lastCode = Number(execFileSync('git', ['log', '-1', '--format=%ct', '--', 'src', 'backend', 'e2e'], { encoding: 'utf8' }).trim()) * 1000;
-  // дополнение к уже закрытой карточке (тот же k-id есть в журнале метрик) не открывает новую итерацию
-  const lastMsg = execFileSync('git', ['log', '-1', '--format=%s', '--', 'src', 'backend', 'e2e'], { encoding: 'utf8' }).trim();
-  const cardInMsg = (lastMsg.match(/k\d+/) || [])[0];
-  const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
-  supplement = Boolean(cardInMsg) && metricsText.includes(cardInMsg);
-} catch { /* нет git */ }
 // k2157: журналы больше не сверяются с любым коммитом кода - проверяем только
 // Done-карточку, у которой нет записи в журнале метрик (итерация не закрыта).
 let boardForIter = null;
@@ -529,7 +519,7 @@ if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
     try {
       modeRecords = fs.readFileSync(rawFile, 'utf8').split('\n').filter(Boolean)
         .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-    } catch { modeRecords = []; }
+    } catch { /* нет журнала - пусто */ }
     const lastStart = [...modeRecords].reverse().find((r) => r.kind === 'start' && r.brief);
     let briefText = '';
     if (lastStart?.brief) { try { briefText = fs.readFileSync(lastStart.brief, 'utf8'); } catch { briefText = ''; } }
@@ -541,8 +531,6 @@ if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
     }
     const legacyStages = legacyStageCount(modeRecords);
     if (legacyStages) ok.push(`метрика: исторических этапов без режимов ${legacyStages} (legacy, не замечание)`);
-    if (!modeIssues.length) {
-    }
   }
 }
 
@@ -719,6 +707,34 @@ try {
   const junk = status.filter((l) => /\.dsh-kanban\.json\.corrupt-/.test(l));
   if (junk.length) add('дерево', `мусорные файлы доски в корне: ${junk.length}`, 'Move-Item их в tmp/');
   if (code.length <= 30 && !junk.length) ok.push(`дерево: ${code.length} файлов кода на диске`);
+} catch { /* нет git */ }
+
+// 5б) BOM в отслеживаемых файлах (k2566): шаг CI «No UTF-8 BOM in tracked files» падал,
+// а локально это узнавалось только из CI. Node читает БАЙТЫ: bash-скан (head/od) пропускал файлы.
+try {
+  const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  const withBom = [];
+  for (const f of tracked) {
+    let fd;
+    try {
+      fd = fs.openSync(f, 'r');
+      const head = Buffer.alloc(3);
+      if (fs.readSync(fd, head, 0, 3, 0) === 3 && head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf) withBom.push(f);
+    } catch {
+      /* файл исчез с диска, каталог (сабмодуль) или нет прав - это не BOM */
+    } finally {
+      if (fd !== undefined) fs.closeSync(fd);
+    }
+  }
+  if (withBom.length) {
+    add(
+      'дерево',
+      `UTF-8 BOM в отслеживаемых файлах: ${withBom.length} (${withBom.slice(0, 3).join(', ')}${withBom.length > 3 ? ' …' : ''})`,
+      'снять первые 3 байта EF BB BF и сохранить как UTF-8 без BOM (PowerShell Out-File добавляет BOM - для исходников другой инструмент)',
+    );
+  } else {
+    ok.push(`дерево: BOM нет в ${tracked.length} отслеживаемых файлах`);
+  }
 } catch { /* нет git */ }
 
 // ---------------------------------------------------------------- 6) задачи со статусом DONE

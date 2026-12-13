@@ -1,8 +1,8 @@
 # Задача: UTF-8 BOM в отслеживаемых файлах
 
-Status: READY
+Status: DONE
 Created: 2026-12-14
-Closed:
+Closed: 2026-12-14
 Источник: CI #391 на de6bf59b, job Repo Hygiene, шаг «No UTF-8 BOM in tracked files» - failure.
 
 ## Факт

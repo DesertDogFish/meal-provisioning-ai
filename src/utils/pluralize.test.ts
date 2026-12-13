@@ -1,5 +1,6 @@
 /// <reference types="vitest/globals" />
 import { describe, it, expect } from 'vitest';
+
 import { pluralize } from './pluralize';
 
 describe('pluralize — блюда', () => {

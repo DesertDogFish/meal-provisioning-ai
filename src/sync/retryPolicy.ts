@@ -91,6 +91,7 @@ export function isQuarantined(item: { stuckAt?: number }): boolean {
 }
 
 import { errorStatus } from '../utils/apiError';
+
 import { REPLAY_ATTEMPTS, REPLAY_BACKOFF_MS, sleep } from './replayBackoff';
 
 /** k1687 (R8): повтор запроса с бэкоффом - вынесено из SyncManager. */

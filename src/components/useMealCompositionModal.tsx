@@ -12,8 +12,8 @@ import type { Ingredient, UnitOfMeasure } from '../types';
 import { loadActualPrices, loadBought, loadActualQty, refreshBoughtFromServer, BOUGHT_SYNC_SOFT_TIMEOUT_MS } from '../utils/tripStaging'; // transparency-п.3 + KB-15
 import { pluralize } from '../utils/pluralize';
 import { readCachedTripDetail } from '../offline/tripDetailCache';
-import { affectedResetNamesFor, buildBaseFromRows as buildBase, buildPutBody as buildPut, createRowActions, deriveRows, liveTotalsOf, resolveFreeRowsFor, type ExtraRow } from './mealCompositionModel'; // k1687 (R8)
 
+import { affectedResetNamesFor, buildBaseFromRows as buildBase, buildPutBody as buildPut, createRowActions, deriveRows, liveTotalsOf, resolveFreeRowsFor, type ExtraRow } from './mealCompositionModel'; // k1687 (R8)
 import { parseAmount } from './AddMealModal';
 import { useConfirm } from './ConfirmDialog'; // Fix-6 (п.7)
 import { useToast } from './ToastProvider';

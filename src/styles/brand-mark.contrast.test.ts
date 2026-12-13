@@ -75,6 +75,7 @@ describe('k2453: знак читается на bg-2 в обеих темах', 
     expect(Math.min(...values), 'контрасты: ' + values.join(', ')).toBeGreaterThanOrEqual(3);
   });
 
+  /* eslint-disable no-restricted-syntax -- эталонные цвета светлой темы: это вход измерения контраста, а не стили компонента */
   it('светлая тема: чернильная вершина >= 4.5, вода и тёмный парус >= 3', () => {
     const bg = rgb(token(lightPack, '--bg-2') ?? '');
     // Структурные элементы светлой версии: шапка чернильная, ватерлиния бирюзовая.
@@ -91,4 +92,5 @@ describe('k2453: знак читается на bg-2 в обеих темах', 
     const nowWorst = contrast(rgb('#F08A2E'), darkBg);
     expect(nowWorst).toBeGreaterThan(gradWorst * 2);
   });
+  /* eslint-enable no-restricted-syntax */
 });

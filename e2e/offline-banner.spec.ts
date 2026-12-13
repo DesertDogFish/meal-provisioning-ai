@@ -73,7 +73,7 @@ test('② очередь: офлайн-правка досылается при 
   await page.goto('/trips/' + TRIP + '?stage=shopping');
   await expect(page.getByTestId('m-trip-sostav')).toBeVisible({ timeout: 15_000 });
   // маркер переживёт досылку, но не перезагрузку страницы
-  await page.evaluate(() => { (window as any).__e2eNoReload = 'marker'; });
+  await page.evaluate(() => { (window as Window & { __e2eNoReload?: string }).__e2eNoReload = 'marker'; });
 
   await setNetwork(page, context, true);
   await expect(page.getByTestId('screen-offline')).toBeVisible();
@@ -97,7 +97,7 @@ test('② очередь: офлайн-правка досылается при 
   expect(pendingOnline, 'очередь дослана автоматически').toBe(0);
 
   // без reload: маркер и локальная правка на месте
-  expect(await page.evaluate(() => (window as any).__e2eNoReload)).toBe('marker');
+  expect(await page.evaluate(() => (window as Window & { __e2eNoReload?: string }).__e2eNoReload)).toBe('marker');
   await expect(first).not.toBeChecked();
 });
 

@@ -7,11 +7,11 @@ import { pluralize } from '../utils/pluralize';
 import { createRepeatGuard } from '../utils/repeatGuard';
 import type { TripView } from '../utils/tripDerived';
 import { APPROX_HINT, checkMoneyTotals, money } from '../utils/itogModel';
+import { useOffline } from '../hooks/useOffline';
 
 import type { CheckRow } from './ChecksModel';
 import { buildCheckRows, groupCheckRows } from './ChecksModel';
 import { ScreenStateView } from './ScreenStateViews';
-import { useOffline } from '../hooks/useOffline';
 
 /** Сумма в текст поля: «5 000» без хвостов float, запятая как в макете. */
 const grandToText = (v: number | null | undefined): string =>

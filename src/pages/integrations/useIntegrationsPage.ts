@@ -5,10 +5,11 @@ import { api } from '../../api/client';
 import { connectRosstat, disconnectRosstat, syncRosstatPrices } from '../../api/integrations';
 import type { SyncRunResult } from '../../api/integrations';
 import { formatFileSize } from '../../utils/fileSize';
-import type { IntegrationInfo } from './types';
 import { useToast } from '../../components/ToastProvider';
 import { errorDetail, errorStatus } from '../../utils/apiError';
 import { pluralize } from '../../utils/pluralize';
+
+import type { IntegrationInfo } from './types';
 
 export type IntegrationsTab = 'settings' | 'logs' | 'import';
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;

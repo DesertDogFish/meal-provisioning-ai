@@ -2,10 +2,10 @@ import { useState } from 'react';
 
 import { checklistRowKey, type ChecklistGroup } from '../../utils/checklist';
 import MarkAllConfirmModal from '../MarkAllConfirmModal';
-
-import TripShopRow from './TripShopRow';
 import { ScreenStateView } from '../ScreenStateViews';
 import { useOffline } from '../../hooks/useOffline';
+
+import TripShopRow from './TripShopRow';
 
 export interface TripShopMobileProps {
   groups: ChecklistGroup[];

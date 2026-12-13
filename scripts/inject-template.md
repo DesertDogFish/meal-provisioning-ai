@@ -73,3 +73,4 @@
 
 [пул] Пул по максимуму: свободный слот при работе в Todo не простаивает - сразу следующий поток (лимит - размер пула).
 [поток] Порядок запуска потока: dispatch.mjs → tools.subagent(...) → list_agents показывает имя → node scripts/spawn-ack.mjs --agent <имя> --card <id>. Dispatch без созданного агента = задание в пустоту; guard краснеет.
+[пуш] После каждой закрытой задачи - push main: "/d/Program Files/Git/cmd/git.exe" -C /d/Study/Code/meal-provisioning-ai push origin main (креды есть только у Git for Windows). После задачи, чинящей CI, - проверить результат на GitHub Actions и записать числа в карточку.

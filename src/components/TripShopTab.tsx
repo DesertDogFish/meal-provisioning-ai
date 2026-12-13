@@ -5,11 +5,11 @@ import { unitShortLabel } from '../utils/format';
 import { formatAmount } from '../utils/calculations';
 import { checklistRowKey, type ChecklistGroup } from '../utils/checklist';
 import type { ChecklistActual } from '../utils/tripStaging';
+import { useOffline } from '../hooks/useOffline';
 
 import { Button } from './Button';
 import MarkAllConfirmModal from './MarkAllConfirmModal';
 import { ScreenStateView } from './ScreenStateViews';
-import { useOffline } from '../hooks/useOffline';
 
 /** k1179: вкладка «Магазин» по trip-web.html (renderShop). */
 export interface TripShopTabProps {
