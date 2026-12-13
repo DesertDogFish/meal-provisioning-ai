@@ -67,7 +67,24 @@ async function main() {
     const meal = await addMeal(page, tempTripId);
     check('блюдо добавлено во временный поход', [200, 201].includes(meal.mealStatus),
       `${meal.recipeName}: ${meal.ingredients} ингр., POST meals → ${meal.mealStatus}`);
-    await openStage(page, tempTripId, 'store', SHOP);
+    // k1665: дамп момента, если ③ не открылся.
+    const netErrs = [];
+    const onFail = (r) => netErrs.push(r.url().replace(/^http:\/\/localhost:5174/, '') + ' ' + (r.failure()?.errorText ?? ''));
+    page.on('requestfailed', onFail);
+    try {
+      await openStage(page, tempTripId, 'store', SHOP);
+    } catch (e) {
+      const dump = await page.evaluate((s) => ({
+        url: location.href,
+        hasRoot: !!document.querySelector(s),
+        text: (document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 420),
+        html: (document.querySelector(s)?.outerHTML ?? document.body.innerHTML).slice(0, 420),
+      }), SHOP).catch((err) => ({ err: String(err) }));
+      console.log('DUMP ' + JSON.stringify({ ...dump, netErrs: netErrs.slice(0, 8) }));
+      throw e;
+    } finally {
+      page.off('requestfailed', onFail);
+    }
     const shopRows = await page.$$eval(`${SHOP} .row-item`, (els) => els.length);
     await markAllBought(page);
     check('закупка отмечена', await waitForBought(page, trip, mode, shopRows), `${shopRows} позиций`);
