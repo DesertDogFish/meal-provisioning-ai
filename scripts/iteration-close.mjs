@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 
-import { runIterationTail } from './lib/iteration-tail.mjs';
+import { guardFailureExcerpt, runIterationTail } from './lib/iteration-tail.mjs';
 
 import { scanCommits } from './lib/git-scan.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
@@ -343,7 +343,7 @@ try {
           else fs.writeFileSync(f, buf);
         } catch { /* откат не должен скрывать исходную причину */ }
       }
-      console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + out.trim().slice(-2000));
+      console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(out));
       process.exit(1);
     }
     debtOnly = true;
@@ -363,7 +363,7 @@ try {
       else fs.writeFileSync(f, buf);
     } catch { /* откат не должен скрывать исходную причину */ }
   }
-  console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + out.trim().slice(-2000));
+  console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(out));
   process.exit(1);
 }
 };

@@ -44,3 +44,14 @@ export function dashboardOkLine(problems, push) {
 }
 
 export const dashboardOk = dashboardOkLine;
+
+/**
+ * k2294: выдержка из вывода красного guard для сообщения об ошибке.
+ *
+ * Печатался хвост последних 2000 символов, а в нём чаще всего ✓-строки - на экране
+ * выходило «✓ guard», хотя итерация не закрыта и записи откатаны. Оставляем замечания.
+ */
+export function guardFailureExcerpt(out, max = 2000) {
+  const kept = String(out ?? '').split('\n').filter((line) => !/^\s*✓/.test(line)).join('\n').trim();
+  return kept.length > max ? kept.slice(-max) : kept;
+}
