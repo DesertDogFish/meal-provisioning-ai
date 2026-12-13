@@ -19,10 +19,8 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  for (const f of ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'coder-pool.mjs', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'mode-guard.mjs']) {
-    const src = path.join(ROOT, 'scripts', f);
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, 'scripts', f));
-  }
+  // k2265: копируем scripts целиком - фиксированный список отставал от импорт-графа guard.mjs.
+  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   fs.writeFileSync(
     path.join(dir, '.dsh-kanban.json'),
     JSON.stringify({ schemaVersion, completedColumnId, columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels, cards }),
@@ -403,5 +401,6 @@ describe('k2153: простой из пула и живых агентов', () 
     expect(has(r.out, 'простой'), 'OUT_LOW: ' + r.out.replace(/\n/g, ' | ')).toBe(false);
   });
 });
+
 
 
