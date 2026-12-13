@@ -4,6 +4,8 @@
 //     --retro "шаг 5 сдан; study 4 мин, потому что карта файлов была в брифе"
 //
 // Что делает:
+//   0) k2498: --no-hypothesis требует прямого разрешения владельца (--owner-ok "цитата"
+//      или запись tmp/owner-approvals.json {card, at, quote}) - иначе exit 4 до записей;
 //   1) дописывает строку в tasks/metrics-log.md (через scripts/metric.mjs);
 //   2) дописывает запись в tasks/retro-log.md;
 //   3) каждые 5 итераций (по числу записей метрик) требует --big-retro и пишет
@@ -122,6 +124,31 @@ if (noHypothesis && (get('new-hypothesis') || get('observation'))) {
   console.error('--no-hypothesis не сочетается с --new-hypothesis/--observation: это режим «проверять нечего»');
   process.exit(4);
 }
+// k2498: режим «проверять нечего» открывается только по прямой просьбе владельца.
+// Разрешение - цитата в --owner-ok или запись tmp/owner-approvals.json {card, at, quote}.
+// Проверяем ДО записей: иначе отказ ничего не значит - метрика и ретро уже дописаны.
+const ownerOk = get('owner-ok').trim();
+function findOwnerApproval() {
+  if (ownerOk) return { quote: ownerOk, source: '--owner-ok' };
+  try {
+    const raw = JSON.parse(fs.readFileSync('tmp/owner-approvals.json', 'utf8'));
+    const list = Array.isArray(raw) ? raw : Array.isArray(raw?.approvals) ? raw.approvals : raw?.card ? [raw] : [];
+    const mine = list
+      .filter((r) => r && r.card === card && typeof r.quote === 'string' && r.quote.trim())
+      .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+    return mine.length ? { quote: mine[0].quote.trim(), source: 'tmp/owner-approvals.json' } : null;
+  } catch {
+    return null;
+  }
+}
+const ownerApproval = noHypothesis ? findOwnerApproval() : null;
+if (noHypothesis && !ownerApproval) {
+  console.error('--no-hypothesis без прямого разрешения владельца запрещён: сначала спроси владельца.');
+  console.error('  передай цитату: --owner-ok "<цитата разрешения>"');
+  console.error('  или запись: tmp/owner-approvals.json [{"card":"k…","at":"…","quote":"…"}]');
+  process.exit(4);
+}
+const ownerQuote = ownerApproval ? ownerApproval.quote.replace(/\s+/g, ' ').trim() : '';
 if (!get('new-hypothesis') && !get('observation') && !noHypothesis) {
   console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: нужна новая гипотеза или наблюдение (правило владельца 12.12.2026).');
   console.error('  new H:    --new-hypothesis "…" --prediction "…"');
@@ -175,7 +202,11 @@ if (dry) console.log(`[dry-run] node scripts/metric.mjs ${metricArgs}`);
 else run(`node scripts/metric.mjs ${metricArgs}`);
 
 // 2) мини-ретро
-const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.trim()}\n` + (noHypothesis ? `\n- Без гипотезы: ${noHypothesis.trim()}\n` : '');
+// k2498: без разрешения владельца итерация без гипотезы не закрывается - цитата идёт рядом с причиной.
+const noHypothesisLines = noHypothesis
+  ? `\n- Без гипотезы: ${noHypothesis.trim()}\n- Владелец разрешил: ${ownerQuote}\n`
+  : '';
+const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.trim()}\n` + noHypothesisLines;
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
 else fs.appendFileSync(FILES.retro, retroBlock);
 
@@ -251,7 +282,7 @@ if (observation && !hypothesis && !addedH) {
   process.exitCode = 6;
 }
 if (noHypothesis) {
-  console.warn('итерация закрывается без гипотезы, причина записана в ретро: ' + noHypothesis.trim());
+  console.warn('итерация закрывается без гипотезы, причина записана в ретро: ' + noHypothesis.trim() + ` (разрешение: ${ownerApproval.source})`);
 }
 if (needBig) {
   const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;

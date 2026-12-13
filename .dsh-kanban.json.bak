@@ -4370,7 +4370,14 @@
       "dueDate": null,
       "createdAt": "2026-12-13T17:42:47.786Z",
       "createdBy": "agent",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m2495",
+          "content": "Макеты просмотра готовы: `recipe-view-web.html` и `m-recipe-view.html` (задача, §9).\n\n- Тот же экран, что редактор, но поля заблокированы (плоские значения, без фокуса и наведения).\n- В шапке две мелкие иконки — изменить (карандаш) и удалить (корзина), только админу; состояние `user` показывает вид без них.\n- Карандаш ведёт в тот же редактор с `?mode=edit`: заголовок «Редактирование блюда», кнопка «Сохранить изменения», данные предзаполнены. Отдельного экрана не заводим — это тот же компонент.\n- Корзина → подтверждение (веб: модалка 420, мобильный: нижний лист), «Оставить» / «Удалить».\n- Текст подтверждения сверен с бэком: `DELETE /admin/recipes/{id}` — soft-delete (`deletedAt`), а если блюдо стоит в меню похода, вернётся 409 (`tripMealRepository.existsByRecipeId`) — в листе это сказано честно, при 409 показывать ошибку, а не закрывать.\n- Мобильная шапка: стрелка «‹» назад + название в две строки + иконки справа; крестика нет (как на остальных подэкранах).\n- Рецепт в просмотре — нумерованный список шагов (в редакторе textarea, в «Готовим» нумеруется автоматически).",
+          "source": "agent",
+          "createdAt": "2026-12-13T18:38:06.893Z"
+        }
+      ],
       "images": [],
       "completedAt": null
     },
@@ -4396,8 +4403,50 @@
       "completedAt": "2026-12-13T18:04:29.339Z"
     },
     {
+      "id": "k2457",
+      "columnId": "c4",
+      "title": "UX формы «Разбор»: переделать по макету - одна главная кнопка, состояния, отступы (BUG-4 из k2447)",
+      "note": "Задача: tasks/bugs-resolution-form-ux.md\nКратко: BUG-4 из k2447. Разметка «всё налеплено, куча кнопок в ряд, не в стиле приложения» - привести к макетам design-pack, 4 состояния, тач-зоны 44, скрины до/после.",
+      "label": "bug",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T16:57:55.404Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2490",
+          "content": "Доказательство: коммит 57267fc3. Мой прогон в worktree: Resolution*-тесты 40 passed, typecheck exit 0. Полный набор кодера: 295 файлов / 2336 тестов passed. Замеры 390/320/1440 px: гор. скролл 0, кнопка 44×44, одна главная кнопка на строку. Остаток TASTE - k2484.",
+          "source": "agent",
+          "createdAt": "2026-12-13T18:28:11.410Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T18:27:56.305Z"
+    },
+    {
+      "id": "k2443",
+      "columnId": "c4",
+      "title": "vitest.scripts.config.ts не включает scripts/lib/*.test.mjs",
+      "note": "Задача: tasks/vitest-scripts-lib-include.md\nКратко: тесты модулей scripts/lib не прогоняются; расширить include и проверить числа.",
+      "label": "tech",
+      "priority": "low",
+      "dueDate": null,
+      "createdAt": "2026-12-13T16:40:31.065Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2493",
+          "content": "Доказательство: коммит c78ce681. Мой прогон в main: scripts/lib → 6 файлов / 32 теста passed; полный scripts-сьют 56 файлов / 544 passed + 2 skipped, 0 падений. include без дублей паттернов.",
+          "source": "agent",
+          "createdAt": "2026-12-13T18:35:41.501Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T18:34:48.082Z"
+    },
+    {
       "id": "k2484",
-      "columnId": "c1",
+      "columnId": "c2",
       "title": "«По вкусу» = 0, продукт присутствует: убрать TASTE из контракта и бэкенда",
       "note": "Задача: tasks/taste-semantics-zero.md\nКратко: решение владельца - «по вкусу» не состояние: amount 0, продукт есть, не путать с отсутствием. Убрать TO_TASTE/TASTE из парсера, DTO и решений; старые данные читать как 0.",
       "label": "bug",
@@ -4410,28 +4459,14 @@
       "completedAt": null
     },
     {
-      "id": "k2457",
+      "id": "k2498",
       "columnId": "c2",
-      "title": "UX формы «Разбор»: переделать по макету - одна главная кнопка, состояния, отступы (BUG-4 из k2447)",
-      "note": "Задача: tasks/bugs-resolution-form-ux.md\nКратко: BUG-4 из k2447. Разметка «всё налеплено, куча кнопок в ряд, не в стиле приложения» - привести к макетам design-pack, 4 состояния, тач-зоны 44, скрины до/после.",
-      "label": "bug",
-      "priority": "medium",
-      "dueDate": null,
-      "createdAt": "2026-12-13T16:57:55.404Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
-      "id": "k2443",
-      "columnId": "c2",
-      "title": "vitest.scripts.config.ts не включает scripts/lib/*.test.mjs",
-      "note": "Задача: tasks/vitest-scripts-lib-include.md\nКратко: тесты модулей scripts/lib не прогоняются; расширить include и проверить числа.",
+      "title": "Запретить --no-hypothesis без прямого разрешения владельца (и вопроса ему)",
+      "note": "Задача: tasks/no-hypothesis-approval.md\nКратко: iteration-close требует --owner-ok с цитатой разрешения владельца; без него exit 4. Guard ловит «Без гипотезы» без «Владелец разрешил».",
       "label": "tech",
-      "priority": "low",
+      "priority": "high",
       "dueDate": null,
-      "createdAt": "2026-12-13T16:40:31.065Z",
+      "createdAt": "2026-12-13T18:42:28.579Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -23378,6 +23413,102 @@
       "to": "In Progress",
       "meta": {
         "title": "vitest.scripts.config.ts не включает scripts/lib/*.test.mjs"
+      }
+    },
+    {
+      "id": "e2489",
+      "ts": "2026-12-13T18:27:56.305Z",
+      "cardId": "k2457",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "UX формы «Разбор»: переделать по макету - одна главная кнопка, состояния, отступы (BUG-4 из k2447)"
+      }
+    },
+    {
+      "id": "e2491",
+      "ts": "2026-12-13T18:28:11.410Z",
+      "cardId": "k2457",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "UX формы «Разбор»: переделать по макету - одна главная кнопка, состояния, отступы (BUG-4 из k2447)"
+      }
+    },
+    {
+      "id": "e2492",
+      "ts": "2026-12-13T18:34:48.082Z",
+      "cardId": "k2443",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "vitest.scripts.config.ts не включает scripts/lib/*.test.mjs"
+      }
+    },
+    {
+      "id": "e2494",
+      "ts": "2026-12-13T18:35:41.501Z",
+      "cardId": "k2443",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "vitest.scripts.config.ts не включает scripts/lib/*.test.mjs"
+      }
+    },
+    {
+      "id": "e2496",
+      "ts": "2026-12-13T18:38:06.893Z",
+      "cardId": "k2479",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Редактор блюда: перенос в приложение, веб + мобильный, стили раздельно"
+      }
+    },
+    {
+      "id": "e2497",
+      "ts": "2026-12-13T18:40:24.359Z",
+      "cardId": "k2484",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "«По вкусу» = 0, продукт присутствует: убрать TASTE из контракта и бэкенда"
+      }
+    },
+    {
+      "id": "e2499",
+      "ts": "2026-12-13T18:42:28.579Z",
+      "cardId": "k2498",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Запретить --no-hypothesis без прямого разрешения владельца (и вопроса ему)",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2500",
+      "ts": "2026-12-13T18:42:48.041Z",
+      "cardId": "k2498",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Запретить --no-hypothesis без прямого разрешения владельца (и вопроса ему)"
       }
     }
   ],

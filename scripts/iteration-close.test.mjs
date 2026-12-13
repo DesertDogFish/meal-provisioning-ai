@@ -221,11 +221,45 @@ describe('k2230: пул гипотез исчерпан - явный режим'
     expect(r.code).toBe(4);
   });
 
-  it('--no-hypothesis с причиной: причина уходит в ретро, итерация не требует наблюдения', () => {
+  it('--no-hypothesis с причиной и разрешением владельца: обе строки уходят в ретро', () => {
     makeProject({ cycle: REGISTRY }); // открытых гипотез нет - проверять нечего
-    const r = run(['--card', 'k2', '--retro', 'ретро', '--no-hypothesis', 'пул исчерпан: новые H только после вердикта', '--dry-run']);
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--no-hypothesis', 'пул исчерпан: новые H только после вердикта', '--owner-ok', 'владелец: можно без H', '--dry-run']);
     expect(r.out).toMatch(/Без гипотезы: пул исчерпан/);
+    expect(r.out).toMatch(/Владелец разрешил: владелец: можно без H/);
     expect(r.code).not.toBe(6);
+  });
+
+  // k2498: режим без гипотезы открывается только прямой цитатой владельца.
+  it('--no-hypothesis без разрешения владельца - exit 4 и журналы не тронуты', () => {
+    makeProject({ cycle: REGISTRY });
+    const before = snapshot();
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--no-hypothesis', 'пул исчерпан']);
+    expect(r.code).toBe(4);
+    expect(r.out).toMatch(/сначала спроси владельца/);
+    expect(snapshot().retro).toBe(before.retro);
+    expect(snapshot().metrics).toBe(before.metrics);
+    expect(snapshot().cycle).toBe(before.cycle);
+  });
+
+  it('разрешение владельца берётся из tmp/owner-approvals.json по карточке', () => {
+    makeProject({ cycle: REGISTRY });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'owner-approvals.json'), JSON.stringify([
+      { card: 'k9', at: '2026-12-13T10:00:00Z', quote: 'чужая карточка' },
+      { card: 'k2', at: '2026-12-13T11:00:00Z', quote: 'разрешаю закрыть без гипотезы' },
+    ]), 'utf8');
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--no-hypothesis', 'пул исчерпан', '--dry-run']);
+    expect(r.out).toMatch(/Владелец разрешил: разрешаю закрыть без гипотезы/);
+    expect(r.out).not.toMatch(/чужая карточка/);
+  });
+
+  it('запись разрешения на другую карточку не считается', () => {
+    makeProject({ cycle: REGISTRY });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'owner-approvals.json'), JSON.stringify({ card: 'k9', at: '2026-12-13T11:00:00Z', quote: 'не та карточка' }), 'utf8');
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--no-hypothesis', 'пул исчерпан', '--dry-run']);
+    expect(r.code).toBe(4);
+    expect(r.out).toMatch(/сначала спроси владельца/);
   });
 
   it('формальное наблюдение без открытых гипотез не засчитывается', () => {
@@ -290,5 +324,16 @@ describe('k2230: закрытие своей итерации при чужом 
     const r = run(['--card', 'k2', '--retro', 'ретро k2230', '--observation', 'x', '--stages-na']);
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/guard --strict чист/);
+  });
+
+  // k2498: с разрешением владельца итерация без гипотезы закрывается, обе строки в ретро.
+  it('--no-hypothesis с разрешением владельца: итерация закрыта, обе строки в ретро', () => {
+    makeCleanProject();
+    const r = run(['--card', 'k2', '--retro', 'ретро k2498', '--no-hypothesis', 'пул исчерпан', '--owner-ok', 'владелец: можно без H', '--stages-na']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/guard --strict чист/);
+    const retro = fs.readFileSync(path.join(dir, 'tasks', 'retro-log.md'), 'utf8');
+    expect(retro).toMatch(/- Без гипотезы: пул исчерпан/);
+    expect(retro).toMatch(/- Владелец разрешил: владелец: можно без H/);
   });
 });

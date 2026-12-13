@@ -396,10 +396,14 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
     const freshH = [...cycle.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === today).map((m) => m[1]);
     // k2230: пул исчерпан - законный режим «Без гипотезы: причина» в записи итерации.
+    // k2498: причина без прямой цитаты владельца - не основание: разрешение обязательно.
     const lastEntry = retro.slice(Math.max(0, retro.lastIndexOf('## Итерация')));
     const noHypothesis = /Без гипотезы:\s*\S/.test(lastEntry);
-    if (noHypothesis) {
-      ok.push(`гипотезы: итерация ${lastIter} без гипотезы с причиной`);
+    const ownerApproved = /Владелец разрешил:\s*\S/.test(lastEntry);
+    if (noHypothesis && !ownerApproved) {
+      add('гипотезы', `итерация ${lastIter}: «Без гипотезы» без разрешения владельца`, 'сначала спроси владельца; цитату передать: --owner-ok "<цитата>" или записью tmp/owner-approvals.json');
+    } else if (noHypothesis) {
+      ok.push(`гипотезы: итерация ${lastIter} без гипотезы с причиной и разрешением владельца`);
     } else if (!hasObservation && !freshH.length) {
       add('гипотезы', `итерация ${lastIter} закрыта, а новой гипотезы или наблюдения по H нет`, 'в следующей итерации: --new-hypothesis "…" --prediction "…" или --observation "…" (гипотеза выберется сама); нечего проверять - --no-hypothesis "причина"');
     } else {
@@ -545,14 +549,18 @@ if (fs.existsSync('tasks/retro-log.md') && fs.existsSync(cyc)) {
     // новая H, заведённая в этой итерации — дата реестра сегодня
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
     const freshH = [...cycleText.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === today).map((m) => m[1]);
-    if (!hasObs && !freshH.length) {
-      add(
-        'гипотезы',
-        `итерация ${last} без новой гипотезы и без проверки (наблюдения) — правило «каждая итерация даёт новое» нарушено`,
-        'в следующей итерации: --new-hypothesis "…" --prediction "…" или --observation "…" (гипотеза выберется сама)',
-      );
-    } else {
-      ok.push(`гипотезы: итерация ${last} дала ${hasObs ? 'проверку' : 'новую H ' + freshH.join(',')}`);
+    // k2498: итерацию с «Без гипотезы» ведёт 4в (причина + разрешение владельца) - не дублируем пункт.
+    const noHypothesis = /Без гипотезы:\s*\S/.test(retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация'))));
+    if (!noHypothesis) {
+      if (!hasObs && !freshH.length) {
+        add(
+          'гипотезы',
+          `итерация ${last} без новой гипотезы и без проверки (наблюдения) — правило «каждая итерация даёт новое» нарушено`,
+          'в следующей итерации: --new-hypothesis "…" --prediction "…" или --observation "…" (гипотеза выберется сама)',
+        );
+      } else {
+        ok.push(`гипотезы: итерация ${last} дала ${hasObs ? 'проверку' : 'новую H ' + freshH.join(',')}`);
+      }
     }
   }
 }
