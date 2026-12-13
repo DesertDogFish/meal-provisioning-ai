@@ -11,6 +11,7 @@
  * служебных походов) и удаляется в finally пробы.
  */
 import { APP } from '../../parity/lib/session.mjs';
+import { REAL_LOGIN } from './harness.mjs';
 
 export const CHECKS = '[data-testid="m-trip-checks"]';
 export const SHOP = '[data-testid="m-trip-shop"]';
@@ -23,24 +24,44 @@ export const ITOG = '[data-testid="m-trip-itog"]';
 export async function api(page, method, path, body, attempts = 4) {
   let last = { status: 0, json: null };
   for (let i = 0; i < attempts; i += 1) {
-    last = await page.evaluate(async ({ method, path, body }) => {
+    last = await page.evaluate(async ({ method, path, body, creds }) => {
+      const call = async (token) => {
+        try {
+          const res = await fetch(path, {
+            method,
+            headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+            body: body == null ? undefined : JSON.stringify(body),
+            signal: AbortSignal.timeout(15000),
+          });
+          const text = await res.text();
+          let json = null;
+          try { json = text ? JSON.parse(text) : null; } catch { json = text.slice(0, 200); }
+          return { status: res.status, json };
+        } catch (e) {
+          return { status: 0, json: null, error: String(e) };
+        }
+      };
       const token = localStorage.getItem('accessToken');
-      try {
-        const res = await fetch(path, {
-          method,
-          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-          body: body == null ? undefined : JSON.stringify(body),
+      let out = await call(token);
+      // k1665: кэш сессии бывает просрочен - при 401 логинимся в странице и повторяем один раз.
+      if (out.status === 401) {
+        const res = await fetch('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(creds),
           signal: AbortSignal.timeout(15000),
-        });
-        const text = await res.text();
-        let json = null;
-        try { json = text ? JSON.parse(text) : null; } catch { json = text.slice(0, 200); }
-        return { status: res.status, json };
-      } catch (e) {
-        return { status: 0, json: null, error: String(e) };
+        }).catch(() => null);
+        if (res && res.ok) {
+          const data = await res.json();
+          if (data.accessToken) {
+            localStorage.setItem('accessToken', data.accessToken);
+            out = await call(data.accessToken);
+          }
+        }
       }
-    }, { method, path, body });
-    if (last.status > 0 && last.status < 500) return last;
+      return out;
+    }, { method, path, body, creds: REAL_LOGIN });
+    if (last.status > 0 && last.status < 500 && last.status !== 401) return last;
     await page.waitForTimeout(500);
   }
   return last;

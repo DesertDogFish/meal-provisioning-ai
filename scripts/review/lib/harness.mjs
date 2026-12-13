@@ -120,6 +120,12 @@ export async function openApp({ width = 390, mode = 'mock' } = {}) {
       await ctx.addInitScript(() => {
         try { localStorage.setItem('apiMode', 'mock'); } catch { /* ignore */ }
       });
+    } else {
+      // k1665: свежий контекст авто-резолвится в mock, прод-логин уходит в мок-сервер
+      // («Invalid email or password»), а проба получает 401 на POST /trips. Пин-режим явно.
+      await ctx.addInitScript(() => {
+        try { localStorage.setItem('apiMode', 'real'); } catch { /* ignore */ }
+      });
     }
     const page = await ctx.newPage();
     page.setDefaultTimeout(20000);
