@@ -3982,20 +3982,6 @@
       "completedAt": null
     },
     {
-      "id": "k2377",
-      "columnId": "c1",
-      "title": "CSV-импорт рецептов: self-invocation обходит @Transactional → lazy ProductCategory без сессии",
-      "note": "Задача: tasks/backend-csv-import-lazy.md\nКратко: остаток k2312. RecipeService.createRecipe(request) вызывает this.createRecipe(request,true) → @Transactional не применяется; toResponse трогает LAZY category без сессии. csv01 failed=4, csv05/06 created=0.",
-      "label": "bug",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T12:45:54.221Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2312",
       "columnId": "c4",
       "title": "бэкенд-набор красный: 14 падений в 9 классах (экономика, CSV, снимки)",
@@ -4085,22 +4071,29 @@
     },
     {
       "id": "k2227",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "СРОЧНО: разобраться, почему падает DSH",
       "note": "Задача: tasks/dsh-crashes.md\nКратко: собрать логи падений DSH, найти причину и отчёт с числами; гипотезы - память, размер контекста, падение воркера, провайдер сабагентов.",
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-13T07:37:02.610Z",
       "createdBy": "agent",
-      "comments": [],
+      "comments": [
+        {
+          "id": "m2400",
+          "content": "Доказательство: отчёт tasks/dsh-crashes.md, коммит d3682a3f. Числа: OOM 2884 МБ (exit 134), host 3.0 ГБ private, renderer 1.7 ГБ (+14 МБ/мин), heap limit 4192 МБ, 12 аварийных стартов за 7 дней, connection 96/69, engram 64 ошибки. Ревью lead: approve. Закрытие итерации - после k2230.",
+          "source": "agent",
+          "createdAt": "2026-12-13T13:59:45.502Z"
+        }
+      ],
       "images": [],
-      "completedAt": null
+      "completedAt": "2026-12-13T14:29:48.379Z"
     },
     {
       "id": "k2230",
-      "columnId": "c2",
-      "title": "долг итераций не закрывается: iteration-close блокируется собственным долгом",
-      "note": "Задача: tasks/iteration-debt-cycle.md\nКратко: guard красный из-за 41 Done-карточки без итерации, а iteration-close отказывается закрывать при красном guard - замкнутый круг.",
+      "columnId": "c4",
+      "title": "Флоу-гепы: итерации по кодерам, свежесть журналов, ревьюер в Review, пул гипотез, линт-бюджет",
+      "note": "Задача: tasks/iteration-debt-cycle.md\nКратко: переделать итерацию на каждого кодера и закрыть 5 гепов флоу: глобальный drift, гейт свежести журналов против коммитов, цикл ревьюера на Review, деградация правила гипотез, красный линт-бюджет без маршрута.",
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-13T07:39:44.839Z",
@@ -4119,6 +4112,20 @@
           "createdAt": "2026-12-13T13:46:05.835Z"
         }
       ],
+      "images": [],
+      "completedAt": "2026-12-13T14:29:48.398Z"
+    },
+    {
+      "id": "k2377",
+      "columnId": "c2",
+      "title": "CSV-импорт рецептов: self-invocation обходит @Transactional → lazy ProductCategory без сессии",
+      "note": "Задача: tasks/backend-csv-import-lazy.md\nКратко: остаток k2312. RecipeService.createRecipe(request) вызывает this.createRecipe(request,true) → @Transactional не применяется; toResponse трогает LAZY category без сессии. csv01 failed=4, csv05/06 created=0.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T12:45:54.221Z",
+      "createdBy": "agent",
+      "comments": [],
       "images": [],
       "completedAt": null
     }
@@ -22293,6 +22300,86 @@
       "to": "In Progress",
       "meta": {
         "title": "долг итераций не закрывается: iteration-close блокируется собственным долгом"
+      }
+    },
+    {
+      "id": "e2397",
+      "ts": "2026-12-13T13:52:19.093Z",
+      "cardId": "k2230",
+      "type": "card_title_changed",
+      "source": "agent",
+      "field": "title",
+      "from": "долг итераций не закрывается: iteration-close блокируется собственным долгом",
+      "to": "Флоу-гепы: итерации по кодерам, свежесть журналов, ревьюер в Review, пул гипотез, линт-бюджет"
+    },
+    {
+      "id": "e2398",
+      "ts": "2026-12-13T13:52:19.093Z",
+      "cardId": "k2230",
+      "type": "card_note_changed",
+      "source": "agent",
+      "field": "note"
+    },
+    {
+      "id": "e2399",
+      "ts": "2026-12-13T13:59:45.480Z",
+      "cardId": "k2227",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Review",
+      "meta": {
+        "title": "СРОЧНО: разобраться, почему падает DSH"
+      }
+    },
+    {
+      "id": "e2401",
+      "ts": "2026-12-13T13:59:45.502Z",
+      "cardId": "k2227",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "СРОЧНО: разобраться, почему падает DSH"
+      }
+    },
+    {
+      "id": "e2402",
+      "ts": "2026-12-13T14:29:48.379Z",
+      "cardId": "k2227",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Review",
+      "to": "Done",
+      "meta": {
+        "title": "СРОЧНО: разобраться, почему падает DSH"
+      }
+    },
+    {
+      "id": "e2403",
+      "ts": "2026-12-13T14:29:48.398Z",
+      "cardId": "k2230",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Флоу-гепы: итерации по кодерам, свежесть журналов, ревьюер в Review, пул гипотез, линт-бюджет"
+      }
+    },
+    {
+      "id": "e2404",
+      "ts": "2026-12-13T14:34:08.824Z",
+      "cardId": "k2377",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "CSV-импорт рецептов: self-invocation обходит @Transactional → lazy ProductCategory без сессии"
       }
     }
   ]

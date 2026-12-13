@@ -177,6 +177,7 @@ public class RecipeService {
         return recipeCategoryService.get(categoryId).name();
     }
 
+    @Transactional
     public RecipeResponse createRecipe(RecipeRequest request) {
         return createRecipe(request, true);
     }
@@ -222,6 +223,7 @@ public class RecipeService {
         return toResponse(recipe, admin);
     }
 
+    @Transactional
     public RecipeResponse updateRecipe(Long id, RecipeRequest request) {
         return updateRecipe(id, request, true);
     }
