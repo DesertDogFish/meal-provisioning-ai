@@ -17,6 +17,10 @@ vi.mock('../api/client', () => ({
   api: { get, post: vi.fn(), put: vi.fn(), del: vi.fn(), onSessionLost: vi.fn(() => () => {}) },
 }));
 
+/** k1699: управляемый онлайн-статус для офлайн-ветки. */
+const offlineState = vi.hoisted(() => ({ online: true }));
+vi.mock('../hooks/useOffline', () => ({ useOffline: () => ({ online: offlineState.online, offlineMode: false }) }));
+
 function renderPage() {
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('max-width'),
@@ -48,5 +52,15 @@ describe('k1699 P1: ошибка списка походов', () => {
     const before = calls();
     fireEvent.click(retry);
     await waitFor(() => expect(calls()).toBe(before + 1));
+  });
+});
+
+describe('k1699: офлайн-ветка Поездок', () => {
+  it('показывает офлайн-баннер, когда сеть пропала', async () => {
+    offlineState.online = false;
+    get.mockImplementation((url: string) => (url === '/trips' ? Promise.resolve([]) : new Promise(() => {})));
+    renderPage();
+    expect(await screen.findByTestId('screen-offline')).toBeTruthy();
+    offlineState.online = true;
   });
 });

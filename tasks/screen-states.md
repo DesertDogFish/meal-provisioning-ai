@@ -112,7 +112,8 @@ Closed:
 ### Срез 13.12.2026 (Поездки offline)
 - `TripsPage`: добавлен `useOffline()` + `<ScreenStateView offline={!online} />` над контентом (error+«Повторить»,
   empty+CTA и loading там уже были). Тесты `src/pages/TripsPage*`: **5/5 passed**, `npm run typecheck` **exit 0**.
-- Отдельный тест на offline-ветку Поездок НЕ добавлен (нужен мок `useOffline` и харнесс существующих тестов).
+- Тест на offline-ветку Поездок добавлен в `TripsPage.errorRetry.test.tsx` (мок `useOffline` через `vi.hoisted`,
+  ожидание `screen-offline`): **2/2 passed** в файле.
 
 ### Остаток п.3
 - Поездки: тест на offline-ветку.
