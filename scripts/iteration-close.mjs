@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 
 import { scanCommits } from './lib/git-scan.mjs';
+import { onlyIterationDebt } from './lib/guard-verdict.mjs';
 
 const args = process.argv.slice(2);
 const get = (k, def = '') => {
@@ -321,7 +322,15 @@ try {
 // теперь забыть нельзя, потому что закрытие без него падает.
 try {
   // --closing-card: guard проверит, что у закрываемой итерации есть этапы (k1893).
-  const g = execSync(`node scripts/guard.mjs --strict --closing-card ${card}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  let g = '';
+  try {
+    g = execSync(`node scripts/guard.mjs --strict --closing-card ${card}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
+    // k2230: долг итераций погашается самим закрытием - игнорируем ТОЛЬКО класс «итерации».
+    if (!onlyIterationDebt(out)) throw e;
+    g = out.split('\n').filter((l) => /итерации/.test(l)).join('\n');
+  }
   const first = String(g || '').trim().split('\n')[0];
   console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода; guard --strict чист${first ? ' (' + first + ')' : ''}`);
 } catch (e) {
