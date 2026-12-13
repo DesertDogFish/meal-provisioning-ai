@@ -520,3 +520,14 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 `withSyncRetry` - в `retryPolicy.ts` (там же политика ретраев; `replayBackoff.ts` оставлен чистым
 модулем пауз, чтобы его мок в тестах не ломался). `npm run typecheck:all` - **0 ошибок**,
 `npm run test` - **288 файлов / 2248 passed**.
+### Срез 19 (coder-a2, 13.12.2026): TripsPage - прогресс карточек (R8 ДОСТИГНУТ)
+
+| файл | было | стало |
+|---|---|---|
+| `src/pages/TripsPage.tsx` | 578 | **465** (< 500) |
+| `src/pages/tripsProgress.ts` | — | **126** (новый) |
+
+Вынесены `hydrateBoughtBounded` (+ константа параллельности), `STAGE_META`, `buildProgressMap`, `TripProgress`.
+`npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
+
+Остаток k1687: `src/utils/tripStaging.ts` (565), `src/api/mockTripsPart1.ts` (545), `src/components/RecipeEditorModal.tsx` (507).
