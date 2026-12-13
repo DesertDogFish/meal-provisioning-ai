@@ -1,4 +1,4 @@
-import PageLoader from '../components/PageLoader';
+import { ScreenStateView } from '../components/ScreenStateViews';
 
 import ResolutionWebView from './resolution/ResolutionWebView';
 import ResolutionMobile from './mobile/ResolutionMobile';
@@ -15,6 +15,6 @@ import { useIsMobile } from '../components/FilterSheet';
 export default function ResolutionPage() {
   const vm = useResolutionPage();
   const isMobile = useIsMobile();
-  if (vm.loading) return <PageLoader />;
+  if (vm.loading) return <ScreenStateView loading />;
   return isMobile ? <ResolutionMobile vm={vm} /> : <ResolutionWebView vm={vm} />;
 }
