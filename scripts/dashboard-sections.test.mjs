@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DASHBOARD_MARKER, METRICS_COLUMNS, boardData, parseMetricsRows, parseRetroIterations,
+  DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, parseMetricsRows, parseRetroIterations,
   renderDashboard, sectionAcceptance, sectionBoard, sectionHypotheses, sectionImprovement,
   sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
 } from './lib/dashboard-sections.mjs';
@@ -77,9 +77,9 @@ describe('dashboard-sections: секции', () => {
     const md = sectionBoard(BOARD);
     expect(md).toContain('| In Progress | 1 |');
     expect(md).toContain('| Done (готово) | 1 |');
-    const rows = md.split('\n').filter((l) => /^\| k\d+ \|/.test(l));
+    const rows = md.split('\n').filter((l) => /^\| k\d+ ·/.test(l));
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toContain('k2');
+    expect(rows[0]).toContain('k2 · сейчас · high');
     expect(rows[0]).toContain('2026-12-13');
   });
 
@@ -154,6 +154,14 @@ describe('dashboard-sections: остальные секции', () => {
     expect(md).toContain('| k9 | Todo | ускорить гейт |');
     expect(md).not.toContain('| k8 |');
     expect(md).toContain('Последнее ретро: итерация 122 закрыта');
+  });
+
+  it('карточка: id · заголовок (обрезан) · приоритет', () => {
+    expect(cardLine({ id: 'k1', title: 'короткий', priority: 'high' })).toBe('k1 · короткий · high');
+    const cut = cardLine({ id: 'k2', title: 'x'.repeat(100), priority: null });
+    expect(cut.startsWith('k2 · ')).toBe(true);
+    expect(cut.endsWith('…')).toBe(true);
+    expect(cut.length).toBeLessThanOrEqual('k2 · '.length + 70);
   });
 
   it('хвосты: значения по умолчанию', () => {

@@ -76,11 +76,21 @@ export function sectionBoard(board) {
   const columnTitle = (id) => columns.find((c) => c.id === id)?.title ?? id;
   const lines = ['## 2. Доска', '', '| колонка | карточек |', '|---|---|'];
   for (const c of columns) lines.push('| ' + c.title + (c.id === completedColumnId ? ' (готово)' : '') + ' | ' + counts[c.title] + ' |');
-  lines.push('', '### 5 самых свежих', '', '| карточка | колонка | приоритет | создана |', '|---|---|---|---|');
+  lines.push('', '### 5 самых свежих', '', '| карточка | колонка | создана |', '|---|---|---|');
   for (const c of recent) {
-    lines.push('| ' + c.id + ' | ' + columnTitle(c.columnId) + ' | ' + (c.priority ?? '—') + ' | ' + String(c.createdAt ?? '').slice(0, 10) + ' |');
+    lines.push('| ' + cardLine(c) + ' | ' + columnTitle(c.columnId) + ' | ' + String(c.createdAt ?? '').slice(0, 10) + ' |');
   }
   return lines.join('\n');
+}
+
+/**
+ * Строка карточки для дашборда: id · заголовок (не длиннее maxTitle) · приоритет.
+ * Голый k-id нечитаем - заголовок берётся из доски.
+ */
+export function cardLine(card, maxTitle = 70) {
+  const title = String(card?.title ?? '').trim();
+  const short = title.length > maxTitle ? title.slice(0, maxTitle - 1).trimEnd() + '…' : title;
+  return [card?.id, short, card?.priority].filter(Boolean).join(' · ');
 }
 
 /** Файл целиком: маркер, шапка и секции. Перезапись с нуля - никакого дописывания. */
