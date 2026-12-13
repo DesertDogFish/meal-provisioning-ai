@@ -96,6 +96,10 @@ if (!briefFile) {
   fails.push('файла брифа нет: ' + briefFile);
 } else {
   const brief = fs.readFileSync(briefFile, 'utf8');
+  // k2171: брифы tmp/brief-*.md обязаны нести маркер генератора - рукописный бриф расходится с правилами.
+  if (/tmp[\\/]brief-[^\\/]*\.md$/.test(briefFile) && !brief.startsWith('сгенерировано brief.mjs')) {
+    fails.push('в брифе нет маркера «сгенерировано brief.mjs» первой строкой - собери бриф через scripts/brief.mjs, а не руками');
+  }
   // маркеры берутся из scripts/inject-template.md: полноту брифа задаёт файл инжекта, а не список в коде
   const injectText = fs.readFileSync('scripts/inject-template.md', 'utf8');
   const markers = [...new Set([...injectText.matchAll(/\[([a-zа-я-]+)\]/g)].map((m) => m[1]))];

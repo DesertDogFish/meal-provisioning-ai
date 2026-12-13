@@ -172,7 +172,8 @@ const minimal = argv.includes('--minimal');
 // Категории простоев: список приходит из одной точки правды (scripts/blocked-reasons.mjs),
 // чтобы бриф и валидация agent-timer не разъезжались.
 const blockedCategories = BLOCKED_REASONS.map((r) => `\`${r}\` (${BLOCKED_REASON_HINTS[r]})`).join(', ');
-const brief = `# Бриф: ${agent} (карточка ${cardId})${minimal ? ' · минимальный' : ''}
+const brief = `сгенерировано brief.mjs
+# Бриф: ${agent} (карточка ${cardId})${minimal ? ' · минимальный' : ''}
 
 ## Задание
 ${card.title}

@@ -250,3 +250,23 @@ describe('k2187: сбой доски - fail-closed', () => {
     expect(r.out).toMatch(/доска не читается/);
   });
 });
+
+describe('k2171: маркер брифа', () => {
+  it('tmp/brief-*.md без маркера - запрет', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    const p = path.join(dir, 'tmp', 'brief-x.md');
+    fs.writeFileSync(p, GOOD_BRIEF, 'utf8');
+    const r = run({ brief: p });
+    expect(r.out).toMatch(/маркер/);
+  });
+
+  it('tmp/brief-*.md с маркером - не ругается', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    const p = path.join(dir, 'tmp', 'brief-x.md');
+    fs.writeFileSync(p, 'сгенерировано brief.mjs\n' + GOOD_BRIEF, 'utf8');
+    const r = run({ brief: p });
+    expect(r.out).not.toMatch(/маркер/);
+  });
+});
