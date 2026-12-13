@@ -4830,13 +4830,62 @@
     },
     {
       "id": "k2568",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "CI: Security Scans красный - Semgrep (blocking) валит пуш",
       "note": "Задача: tasks/semgrep-blocking.md\nКратко: job Security Scans падает на шаге Semgrep (blocking): semgrep scan --config auto --error. Нужно прочитать вывод CI и починить находки или осознанно подавить с причиной.",
       "label": "bug",
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-13T21:13:50.150Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2613",
+          "content": "Доказательство: Semgrep до 46 находок / 11 правил / exit 1 → после 0 / exit 0 (638 правил, 2012 файлов). 6 починено (unsafe-formatstring), 40 подавлено с причиной рядом. eslint по изменённым 0 проблем, vitest 13 файлов / 118 тестов зелёные. Не проверено: сам CI-job на ubuntu.",
+          "source": "agent",
+          "createdAt": "2026-12-13T22:24:32.456Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T22:24:32.434Z"
+    },
+    {
+      "id": "k2615",
+      "columnId": "c2",
+      "title": "Доска: архивировать все Done-карточки, не сломав guard",
+      "note": "Задача: tasks/board-cleanup-done.md\nКратко: Done-карточки убрать с доски в архивный JSON через единственного писателя board.mjs (ревизия, .bak, .last-good), предварительно проверив, что guard/drift/dashboard не завязаны на Done. Панель DSH после записи перезагрузить.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T22:28:59.682Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2618",
+      "columnId": "c1",
+      "title": "История: сжать и саммаризировать советы, теории и метрики без поломки guard и процесса",
+      "note": "Задача: tasks/history-compaction.md\nКратко: старая история (советы агентов, H, metrics-log/raw, retro, reviews) старше окна 10 итераций → агрегаты с n и средними, оригиналы в tasks/archive/. Живое окно дословно. После каждого шага guard --strict, hypotheses/iterations/metrics-report/dashboard и iteration-close обязаны работать.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T22:34:08.571Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2620",
+      "columnId": "c1",
+      "title": "Доска: убрать чередование формата .dsh-kanban.json (+1 / −24 875), читаемые диффы",
+      "note": "Задача: tasks/board-format-diff.md\nКратко: board.mjs пишет pretty (24 875 строк), панель - одной строкой; отсюда гигантские диффы. Канонизировать минифицированный формат (как панель) + git textconv для читаемых диффов. Схему доски, guard и ревизию не трогать.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T22:37:00.877Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -24798,7 +24847,85 @@
       "meta": {
         "title": "CI: Security Scans красный - Semgrep (blocking) валит пуш"
       }
+    },
+    {
+      "id": "e2612",
+      "ts": "2026-12-13T22:24:32.434Z",
+      "cardId": "k2568",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "CI: Security Scans красный - Semgrep (blocking) валит пуш"
+      }
+    },
+    {
+      "id": "e2614",
+      "ts": "2026-12-13T22:24:32.457Z",
+      "cardId": "k2568",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "CI: Security Scans красный - Semgrep (blocking) валит пуш"
+      }
+    },
+    {
+      "id": "e2616",
+      "ts": "2026-12-13T22:28:59.682Z",
+      "cardId": "k2615",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Доска: архивировать все Done-карточки, не сломав guard",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2617",
+      "ts": "2026-12-13T22:29:07.116Z",
+      "cardId": "k2615",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Доска: архивировать все Done-карточки, не сломав guard"
+      }
+    },
+    {
+      "id": "e2619",
+      "ts": "2026-12-13T22:34:08.571Z",
+      "cardId": "k2618",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "История: сжать и саммаризировать советы, теории и метрики без поломки guard и процесса",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "high",
+        "dueDate": null
+      }
+    },
+    {
+      "id": "e2621",
+      "ts": "2026-12-13T22:37:00.877Z",
+      "cardId": "k2620",
+      "type": "card_created",
+      "source": "agent",
+      "meta": {
+        "title": "Доска: убрать чередование формата .dsh-kanban.json (+1 / −24 875), читаемые диффы",
+        "column": "Todo",
+        "label": "tech",
+        "priority": "high",
+        "dueDate": null
+      }
     }
   ],
-  "revision": 1
+  "revision": 2
 }
