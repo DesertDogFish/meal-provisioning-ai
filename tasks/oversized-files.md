@@ -411,3 +411,17 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 `npm run typecheck:all` — **0 ошибок**, `npm run test` — **288 файлов / 2248 passed**.
 
 **R8 не достигнут:** 585 > 500. Осталось ~86 строк: `reloadAfterConflict`, `commitAmountOverride`, `handleDeleteMeal`.
+### Срез 8 (coder-a2, 13.12.2026): мутации - R8 ДОСТИГНУТ
+
+| файл | было | стало |
+|---|---|---|
+| `src/pages/useTripDetail.tsx` | 585 | **492** (−93, < 500) |
+| `src/pages/tripDetail/useTripMutations.tsx` | — | **148** (новый) |
+
+Вынесены `handleDeleteMeal`, `commitAmountOverride`, `reloadAfterConflict`, `refreshManual`, `handleSortField`
+в `useTripMutations(deps)`. `confirm` передаётся со страницы: второй `useConfirm` создал бы невидимый диалог
+(поймано тестом `TripDetailPage.backgroundReload`). Тосты берутся контекстом внутри модуля.
+`npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
+
+**Итог по useTripDetail:** 892 → **492**, вынесено 6 модулей (`useTripStage` 71, `useCheckPriceActions` 180,
+`useChecklistMarks` 56, `useTripLoadData` 118, `useTripMutations` 148).

@@ -46,6 +46,7 @@ import { useTripStage } from './useTripStage'; // k1687 (R8): стадия эт�
 import { useCheckPriceActions } from './tripDetail/useCheckPriceActions'; // k1687 (R8): цены чеков
 import { useChecklistMarks } from './tripDetail/useChecklistMarks'; // k1687 (R8): «взято»/факт
 import { useTripLoadData } from './tripDetail/useTripLoadData'; // k1687 (R8): загрузка похода
+import { useTripMutations } from './tripDetail/useTripMutations'; // k1687 (R8): мутации
 
 export function useTripDetail() {
   const { showError, showInfo } = useToast();
@@ -285,40 +286,6 @@ export function useTripDetail() {
     })();
   };
 
-  const handleDeleteMeal = async (dayId: string, mealId: string, mealName: string, dayDate: string) => {
-    if (!trip) return;
-    // Fix-6 (п.7): приём пищи — ядро плана; удаление пересчитывает всё
-    const ok = await confirm({
-      title: 'Убрать позицию?',
-      confirmLabel: 'Убрать блюдо',
-      cancelLabel: 'Оставить',
-      tone: 'danger',
-      message: (
-        <>
-          <b>{mealName}</b> будет убрано из списка приёмов. Само блюдо останется в справочнике — вернуть можно через «Добавить блюдо».
-        </>
-      ),
-    });
-    if (!ok) return;
-    try {
-      await api.del(`/trips/${trip.id}/days/${dayId}/meals/${mealId}`);
-      invalidateApprovals(); // k1681: удаление приёма снимает подтверждение
-      await loadData(true); // transparency-п.5: фоновая перечитка
-    } catch (err) {
-      const e = err as { status?: number; error?: { status?: number }; detail?: string };
-      // k941: офлайн-удаление — сразу из локального state и в очередь, без перечитки.
-      if ((e?.status ?? e?.error?.status) == null) {
-        await deleteLocalMeal(trip.id, dayId, mealId);
-        setTrip((prev) => prev ? { ...prev, days: prev.days?.map((d) => String(d.id) === String(dayId)
-          ? { ...d, meals: (d.meals ?? []).filter((m) => String(m.id) !== String(mealId)) } : d) } : prev);
-        showInfo('Нет сети: приём удалён локально и уйдёт при синхронизации');
-        return;
-      }
-      console.error('Failed to delete meal:', err);
-      showError(e?.detail || 'Не удалось удалить приём пищи');
-    }
-  };
-
   const handleUpdateDayPeople = async (dayId: string) => {
     if (!trip) return;
     // offline-trip-edits: смена состава дня пока идёт только на сервер — офлайн
@@ -372,55 +339,6 @@ export function useTripDetail() {
    * сразу (через view), затем уходит PUT/DELETE; офлайн — очередь.
    * `null` = «Сбросить к расчёту» (DELETE строки оверрайда).
    */
-  const commitAmountOverride = (ingredientId: string, value: { amount: number; unit: string } | null) => {
-    const key = String(ingredientId);
-    let amount: number | null = null;
-    if (value != null && Number.isFinite(value.amount) && value.amount >= 0) {
-      // k1651 (P1): в ② единицу можно переключить (кг↔г), но сервер и view
-      // работают в УЧЁТНОЙ единице продукта. «200 г» → 0,2 кг: иначе в закупку
-      // уходило 200 кг и «Итог» раздувался до сотен тысяч рублей.
-      const productUnit = view?.shoppingAll.find(i => String(i.ingredientId) === key)?.unit
-        ?? view?.includedShoppingFinal.find(i => String(i.ingredientId) === key)?.unit;
-      const converted = productUnit ? toProductUnit(value.amount, value.unit, productUnit) : value.amount;
-      if (converted == null) {
-        showError(`Не удалось пересчитать количество: «${value.unit}» несовместимы с учётной единицей продукта`);
-        return;
-      }
-      amount = converted;
-    }
-    saveAmountOverrideLocal(tripKey, key, amount);
-    setAmountOverrides((prev) => {
-      const next = { ...prev };
-      if (amount == null) delete next[key];
-      else next[key] = amount;
-      return next;
-    });
-    void (async () => {
-      await enqueueTripEdit(
-        'amountOverride',
-        `${tripKey}/${key}`,
-        amount == null ? 'delete' : 'update',
-        amount == null ? {} : { amount },
-      );
-      if (await flushTripEdits()) {
-        invalidateApprovals(); // k1681: правка количества меняет закупку
-        await loadData(true);
-      }
-    })();
-  };
-
-  /** U40: перечитать ручные позиции после добавления/удаления. */
-  const refreshManual = async () => {
-    try {
-      setManualItems(await getManualItems(String(id)));
-      invalidateApprovals(); // k1681: ручная позиция входит в закупку
-    } catch {
-      // k941: офлайн — показываем локально применённые позиции из кэша.
-      const cached = readCachedTripDetail(String(id));
-      if (cached) setManualItems(cached.bundle.manualItems ?? []);
-    }
-  };
-
   const handleDeleteManual = async (itemId: string, itemName: string) => {
     // Fix-6 (п.7): удаление позиции меняет закупку/чек — предупреждаем
     const ok = await confirm({
@@ -448,13 +366,6 @@ export function useTripDetail() {
   const { commitChecksGrand, commitCheckTotal, clearCheckPrice } = useCheckPriceActions({
     id, tripKey, checklistBought, setChecklistBought, setDraftOverrides, setClearedPrices, setGrandLocal, showError, loadData,
   });
-  /** U26: клик по заголовку таблицы — то же поле меняет направление, другое — asc. */
-  const handleSortField = (field: ShoppingSortField) => {
-    setSortSpec(prev => prev.field === field
-      ? { field, dir: nextDir(prev.dir) }
-      : { field, dir: 'asc' });
-  };
-
   // cleanup-п.5: факт-цены = локальный стейдж поверх серверных оверрайдов —
   // ЕДИНЫЙ источник для всех этапов (②, ④, отчёт): цифры не могут разъехаться.
   const effectiveOverrides = useMemo(() => {
@@ -542,19 +453,15 @@ export function useTripDetail() {
    * Данные похода + серверный набор «взято» (он живёт вне trip-бандла, поэтому
    * одного loadData недостаточно). Вызывается кнопкой «Обновить» в ConflictDialog.
    */
-  const reloadAfterConflict = async () => {
-    await loadData(true);
-    if (!id) return;
-    // BL-27: серверные наборы «взято» и факт количества живут вне trip-бандла —
-    // после 409 их тоже надо перечитать, иначе диалог закроется со старыми данными.
-    await refreshBoughtFromServer(String(id));
-    const qty = await refreshActualQtyFromServer(String(id));
-    setChecklistBought(loadBought(String(id)));
-    setActualQtyState(qty);
-  };
 
   // k943: «Принять серверное» теперь живёт в ConflictDialog (onReload); событие
   // trip:rollback удалено вместе с TripSyncBadge в c3c4732d.
+
+  // k1687 (R8): мутации страницы вынесены в useTripMutations.
+  const { handleDeleteMeal, commitAmountOverride, reloadAfterConflict, refreshManual, handleSortField } = useTripMutations({
+    id, confirm, trip, setTrip, view, tripKey, invalidateApprovals, loadData, setAmountOverrides, setChecklistBought, setActualQtyState,
+    setManualItems, setSortSpec,
+  });
 
   return {
     id, trip, loading, error,
