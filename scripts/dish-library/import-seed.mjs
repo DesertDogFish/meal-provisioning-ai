@@ -25,7 +25,7 @@ export const UNIT_MAP = {
 export async function importSeed({ seed, catalog, api, createMissingProducts = false, dryRun = false }) {
   const list = Array.isArray(seed) ? seed : seed?.recipes ?? [];
   const report = {
-    total: list.length, created: 0, skipped: 0, rejected: 0, productsCreated: 0, rejectedDetails: [],
+    total: list.length, created: 0, skipped: 0, rejected: 0, productsCreated: 0, rejectedDetails: [], skippedNames: [],
   };
   // С --create-products каталог расширяем продуктами из сида: их заведёт ensureProduct.
   const catalogNames = catalog.map((p) => (typeof p === 'string' ? p : p.name));
@@ -39,7 +39,7 @@ export async function importSeed({ seed, catalog, api, createMissingProducts = f
   const byName = new Map(catalog.map((p) => [norm(typeof p === 'string' ? p : p.name), typeof p === 'string' ? null : p.id]));
   for (const recipe of list) {
     const existing = await api.findRecipe(recipe.name);
-    if (existing) { report.skipped += 1; continue; }
+    if (existing) { report.skipped += 1; report.skippedNames.push(recipe.name); continue; }
     const missing = [...new Set(recipe.ingredients.map((i) => i.product).filter((p) => !byName.has(norm(p))))];
     if (missing.length > 0 && !createMissingProducts) {
       report.rejected += 1;

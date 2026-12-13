@@ -42,6 +42,7 @@ test('идемпотентность: второй прогон ничего н�
   assert.equal(first.rejected, 0);
   assert.equal(second.created, 0);
   assert.equal(second.skipped, 2);
+  assert.deepEqual(second.skippedNames, ['Овсяная каша', 'Овсяная каша на воде']);
   assert.equal(api.db.size, 2);
 });
 
