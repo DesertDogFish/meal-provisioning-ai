@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, parseMetricsRows, parseRetroIterations,
+  DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, dashboardProblems, localDate, parseMetricsRows, parseRetroIterations,
   renderDashboard, sectionAcceptance, sectionBoard, sectionHypotheses, sectionImprovement,
   sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
 } from './lib/dashboard-sections.mjs';
@@ -119,7 +119,7 @@ describe('dashboard-sections: остальные секции', () => {
     ].join('\n'));
     expect(md).toContain('| проверяется | 1 |');
     expect(md).toContain('| подтверждена | 1 |');
-    expect(md).toContain('| H1 | гипотеза один | предсказание 1 |');
+    expect(md).toContain('| H1 | гипотеза один | 0 |');
   });
 
   it('метрики: последние 5, медианы и самая дорогая', () => {
@@ -130,7 +130,7 @@ describe('dashboard-sections: остальные секции', () => {
     const md = sectionMetrics(rows);
     expect(md).toContain('| 2026-12-02 | k2 |');
     expect(md).not.toContain('| 2026-12-01 | k1 |');
-    expect(md).toContain('медиана кода: 40 мин');
+    expect(md).toContain('медиана за последние 5: код 40 мин');
     expect(md).toContain('самая дорогая итерация: k6 (120 мин)');
   });
 
@@ -168,5 +168,58 @@ describe('dashboard-sections: остальные секции', () => {
     const md = sectionTails({ flakeSum: 3 });
     expect(md).toContain('| флейки в последних 5 итерациях | 3 |');
     expect(md).toContain('| guard | не запускался в этой генерации |');
+  });
+
+  it('хвосты: с guard - реальные числа', () => {
+    const md = sectionTails({
+      guardText: 'Проблемы: 2 штуки [итерации 1 · дрейф 1].\n  • Done-карточек без итерации: k1, k2, k3\n',
+      flakeSum: 1,
+    });
+    expect(md).toContain('| guard | 2 проблем [итерации 1 · дрейф 1] |');
+    expect(md).toContain('| Done-карточек без итерации | 3 |');
+  });
+
+  it('гипотезы: наблюдения и подтверждённые с формулировкой', () => {
+    const md = sectionHypotheses([
+      '| H1 | 12.12 | гипотеза один | предсказание 1 | метрика | проверяется | доказательство |',
+      '| H2 | 12.12 | гипотеза два | предсказание 2 | метрика | подтверждена | следствие: правило работает |',
+      '- Наблюдение по H1 (итерация 122): что-то',
+      '- Наблюдение по H1 (итерация 123): ещё',
+    ].join('\n'));
+    expect(md).toContain('| H1 | гипотеза один | 2 | 123 |');
+    expect(md).toContain('| H2 | гипотеза два | следствие: правило работает |');
+  });
+});
+
+describe('dashboard-sections: проверка дашборда (k2244)', () => {
+  const MARK = DASHBOARD_MARKER + '\n\n> Обновлён: 2026-12-13. Файл пересобирается целиком.\n\n## 1. Срез сейчас\n';
+
+  it('локальная дата, а не UTC-срез', () => {
+    expect(localDate(new Date(2026, 11, 13, 1, 30))).toBe('2026-12-13');
+  });
+
+  it('чистый дашборд - замечаний нет', () => {
+    expect(dashboardProblems({ dashText: MARK, metricsText: '| 2026-12-13 | k1 |', freshText: MARK })).toEqual([]);
+  });
+
+  it('нет маркера - замечание marker', () => {
+    const rules = dashboardProblems({ dashText: '> Обновлён: 2026-12-13\n' }).map((p) => p.rule);
+    expect(rules).toContain('dashboard-marker');
+  });
+
+  it('удалённая строка даты - тоже замечание (обход не работает)', () => {
+    const rules = dashboardProblems({ dashText: DASHBOARD_MARKER + '\n\n## 1. Срез сейчас\n' }).map((p) => p.rule);
+    expect(rules).toContain('dashboard-stale');
+  });
+
+  it('устарел относительно последней метрики', () => {
+    const rules = dashboardProblems({ dashText: MARK, metricsText: '| 2026-12-14 | k2 |' }).map((p) => p.rule);
+    expect(rules).toContain('dashboard-stale');
+  });
+
+  it('ручная правка с сохранённым маркером - расхождение содержимого', () => {
+    const edited = MARK + 'руками дописано\n';
+    const rules = dashboardProblems({ dashText: edited, metricsText: '', freshText: MARK }).map((p) => p.rule);
+    expect(rules).toContain('dashboard-content');
   });
 });

@@ -8,9 +8,10 @@
 // Источники: tasks/retro-log.md (номер итерации), tasks/metrics-log.md (дата и числа),
 // .dsh-kanban.json (доска). Секции - в scripts/lib/dashboard-sections.mjs.
 import fs from 'node:fs';
+import { execSync } from 'node:child_process';
 
 import {
-  boardData, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
+  boardData, localDate, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
   sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
   sectionTails,
 } from './lib/dashboard-sections.mjs';
@@ -46,9 +47,21 @@ const gates = [
   { name: 'bundle', command: 'npm run build (бюджет размера)', scripted: false },
 ];
 const flakeSum = metrics.slice(-5).reduce((s, r) => s + (Number(r.flakes) || 0), 0);
+// k2244: хвосты - реальный guard, а не заглушка. Из самого guard запускать нельзя (рекурсия).
+let guardText = null;
+let guardError = null;
+if (process.env.DASHBOARD_NO_GUARD) {
+  guardError = 'пропущен: генерация вызвана из guard';
+} else {
+  try {
+    guardText = execSync('node scripts/guard.mjs', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    guardText = String((e && e.stdout) || '') + String((e && e.stderr) || '');
+  }
+}
 
 const out = renderDashboard({
-  date: new Date().toISOString().slice(0, 10),
+  date: localDate(), // локальная дата, как в metric.mjs (UTC-срез сдвигал ночные итерации)
   sections: [
     sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: metrics.at(-1)?.date ?? null, inProgress, metrics }),
     sectionBoard(board),
@@ -58,7 +71,7 @@ const out = renderDashboard({
     sectionMetrics(metrics),
     sectionAcceptance({ reviews, cards }),
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
-    sectionTails({ flakeSum }),
+    sectionTails({ guardText, guardError, flakeSum }),
   ],
 });
 

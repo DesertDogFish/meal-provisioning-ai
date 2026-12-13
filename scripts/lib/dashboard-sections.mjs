@@ -93,6 +93,45 @@ export function cardLine(card, maxTitle = 70) {
   return [card?.id, short, card?.priority].filter(Boolean).join(' · ');
 }
 
+/** Локальная дата YYYY-MM-DD (как в metric.mjs: UTC-срез сдвигал ночные итерации). */
+export function localDate(now = new Date()) {
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+/** Префикс строки даты в шапке дашборда - единый формат для генератора и проверки. */
+export const UPDATED_PREFIX = '> Обновлён: ';
+
+/**
+ * Замечания по docs/dashboard.md (k2244): маркер, наличие строки даты, свежесть
+ * относительно последней метрики и расхождение содержимого с генератором.
+ * freshText - вывод dashboard.mjs --print (регенерация в память); строку даты
+ * при сравнении содержимого не учитываем - она меняется сама по себе.
+ */
+export function dashboardProblems({ dashText = '', metricsText = '', freshText = null } = {}) {
+  const problems = [];
+  const add = (rule, text, fix) => problems.push({ rule, text, fix });
+  if (!String(dashText).startsWith(DASHBOARD_MARKER)) {
+    add('dashboard-marker', 'docs/dashboard.md: нет маркера «не править» - файл правили руками?', 'node scripts/dashboard.mjs --write');
+  }
+  const updated = String(dashText).match(/> Обновлён: (\d{4}-\d{2}-\d{2})/)?.[1];
+  if (!updated) {
+    add('dashboard-stale', 'docs/dashboard.md: нет строки «Обновлён: …» - проверка свежести отключена', 'node scripts/dashboard.mjs --write');
+  } else {
+    const metricLines = String(metricsText).split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l));
+    const lastDate = (metricLines.at(-1) ?? '').match(/^\|\s*(\d{4}-\d{2}-\d{2})/)?.[1];
+    if (lastDate && updated < lastDate) {
+      add('dashboard-stale', 'docs/dashboard.md устарел: обновлён ' + updated + ', последняя метрика ' + lastDate, 'node scripts/dashboard.mjs --write');
+    }
+  }
+  if (freshText != null) {
+    const strip = (t) => String(t).split(/\r?\n/).filter((l) => !l.startsWith(UPDATED_PREFIX)).join('\n').trim();
+    if (strip(dashText) !== strip(freshText)) {
+      add('dashboard-content', 'docs/dashboard.md расходится с генератором (ручная правка с сохранённым маркером?)', 'node scripts/dashboard.mjs --write');
+    }
+  }
+  return problems;
+}
+
 /** Файл целиком: маркер, шапка и секции. Перезапись с нуля - никакого дописывания. */
 export function renderDashboard({ sections = [], date = null } = {}) {
   return [
@@ -146,44 +185,70 @@ export function sectionInject(templateText) {
 
 /** Секция 5: исследование теорий - реестр гипотез с их статусами и открытыми верхами. */
 export function sectionHypotheses(improvementText) {
+  const text = String(improvementText ?? '');
   const rows = [];
-  for (const line of String(improvementText ?? '').split(/\r?\n/)) {
-    const m = line.match(/^\|\s*(H\d+)\s*\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|/);
-    if (m) {
-      rows.push({
-        id: m[1], date: m[2].trim(), text: m[3].trim(), prediction: m[4].trim(),
-        metric: m[5].trim(), status: m[6].trim(), evidence: m[7].trim(),
-      });
-    }
+  for (const line of text.split(/\r?\n/)) {
+    if (!/^\|\s*H\d+\s*\|/.test(line)) continue;
+    const cells = line.split('|').map((c) => c.trim());
+    // Статус ищем по известным значениям, а не по индексу: в тексте ячеек встречается «|».
+    const si = cells.findIndex((c, i) => i > 2 && /^(проверяется|подтверждена|опровергнута|снята)/i.test(c));
+    if (si < 0) continue;
+    rows.push({
+      id: cells[1] ?? '', date: cells[2] ?? '', text: cells[3] ?? '', prediction: cells[4] ?? '',
+      metric: cells[5] ?? '', status: cells[si], evidence: cells[si + 1] ?? '',
+    });
   }
-  const statuses = [...new Set(rows.map((r) => r.status))];
-  const out = ['## 5. Исследование теорий', '', '| статус | гипотез |', '|---|---|'];
-  for (const s of statuses) out.push('| ' + s + ' | ' + rows.filter((r) => r.status === s).length + ' |');
-  out.push('', '### Открытые (до 10)', '', '| H | формулировка | предсказание |', '|---|---|---|');
-  for (const r of rows.filter((r) => /проверя/.test(r.status)).slice(0, 10)) {
-    out.push('| ' + r.id + ' | ' + r.text.slice(0, 90) + ' | ' + r.prediction.slice(0, 70) + ' |');
+  const statusOf = (r) => r.status.toLowerCase().replace(/[.,;]+$/, '');
+  const observations = {};
+  for (const m of text.matchAll(/Наблюдение по (H\d+)(?: \(итерация (\d+)\))?/g)) {
+    const o = observations[m[1]] ?? { n: 0, last: null };
+    o.n += 1;
+    if (m[2]) o.last = m[2];
+    observations[m[1]] = o;
+  }
+  const statuses = [...new Set(rows.map(statusOf))];
+  const out = ['## 5. Исследование теорий', '', 'Всего гипотез в реестре: ' + rows.length + '.', '', '| статус | гипотез |', '|---|---|'];
+  for (const s of statuses) out.push('| ' + s + ' | ' + rows.filter((r) => statusOf(r) === s).length + ' |');
+  const open = rows.filter((r) => /проверя/.test(statusOf(r)));
+  out.push('', '### Открытые (' + open.length + ')', '', '| H | формулировка | наблюдений | последняя |', '|---|---|---|---|');
+  for (const r of open.slice(0, 10)) {
+    const o = observations[r.id] ?? { n: 0, last: null };
+    out.push('| ' + r.id + ' | ' + r.text.slice(0, 80) + ' | ' + o.n + ' | ' + (o.last ?? '—') + ' |');
+  }
+  const confirmed = rows.filter((r) => /подтвержд/.test(statusOf(r)));
+  out.push('', '### Подтверждённые (' + confirmed.length + ')', '', '| H | формулировка | что следует |', '|---|---|---|');
+  for (const r of confirmed) {
+    out.push('| ' + r.id + ' | ' + r.text.slice(0, 70) + ' | ' + (r.evidence || r.prediction).slice(0, 90) + ' |');
   }
   return out.join('\n');
 }
 
 /** Секция 6: метрики - последние 5 итераций, медианы и где болит. */
 export function sectionMetrics(rows) {
-  const last5 = (rows ?? []).slice(-5);
-  const out = ['## 6. Метрики', '', '| дата | карточка | код | ревью | файлы | строки | флейки |', '|---|---|---|---|---|---|---|'];
-  for (const r of last5) {
-    out.push('| ' + r.date + ' | ' + r.card + ' | ' + r.tCode + ' | ' + r.tReview + ' | ' + r.files + ' | ' + r.tree + ' | ' + r.flakes + ' |');
-  }
+  const all = rows ?? [];
+  const last5 = all.slice(-5);
   const num = (v) => {
-    const n = Number(String(v).replace(/[^\d.-]/g, ''));
-    return Number.isFinite(n) ? n : null;
+    const t = String(v ?? '').trim();
+    return /^\d/.test(t) ? Number(t.replace(/[^\d.-]/g, '')) : null;
   };
+  const out = [
+    '## 6. Метрики', '',
+    'Последние ' + last5.length + ' из ' + all.length + ' итераций (журнал tasks/metrics-log.md).', '',
+    '| дата | карточка | код | ревью | файлы | строки | флейки |', '|---|---|---|---|---|---|---|',
+  ];
+  for (const r of last5) {
+    const volume = (r.note ?? '').match(/\[объём: ([^\]]+)\]/)?.[1] ?? '—';
+    out.push('| ' + r.date + ' | ' + r.card + ' | ' + r.tCode + ' | ' + r.tReview + ' | ' + r.files + ' | ' + volume + ' | ' + r.flakes + ' |');
+  }
   const median = (vals) => {
     const a = vals.filter((v) => v != null).sort((x, y) => x - y);
     return a.length ? a[Math.floor((a.length - 1) / 2)] : null;
   };
-  out.push('', '- медиана кода: ' + median(last5.map((r) => num(r.tCode))) + ' мин · ревью: ' + median(last5.map((r) => num(r.tReview))) + ' мин');
-  const expensive = [...(rows ?? [])].sort((a, b) => (num(b.total) ?? 0) - (num(a.total) ?? 0))[0];
-  if (expensive) out.push('- самая дорогая итерация: ' + expensive.card + ' (' + expensive.total + ' мин)');
+  out.push('', '- медиана за последние 5: код ' + (median(last5.map((r) => num(r.tCode))) ?? '?')
+    + ' мин · ревью ' + (median(last5.map((r) => num(r.tReview))) ?? '?') + ' мин');
+  const totals = all.map((r) => ({ r, n: num(r.total) })).filter((x) => x.n != null);
+  const expensive = [...totals].sort((a, b) => b.n - a.n)[0];
+  if (expensive) out.push('- самая дорогая итерация: ' + expensive.r.card + ' (' + expensive.n + ' мин)');
   return out.join('\n');
 }
 
@@ -212,12 +277,17 @@ export function sectionImprovement({ cards = [], lastRetro = '' } = {}) {
 }
 
 /** Секция 9: честные хвосты - что не проверялось и что осталось. */
-export function sectionTails({ guardNote = 'не запускался в этой генерации', openIterations = 0, flakeSum = 0 } = {}) {
-  return [
-    '## 9. Честные хвосты', '',
-    '| хвост | значение |', '|---|---|',
-    '| guard | ' + guardNote + ' |',
-    '| незакрытых итераций | ' + openIterations + ' |',
-    '| флейки в последних 5 итерациях | ' + flakeSum + ' |',
-  ].join('\n');
+export function sectionTails({ guardText = null, guardError = null, flakeSum = null } = {}) {
+  const out = ['## 9. Честные хвосты', '', '| хвост | значение |', '|---|---|'];
+  if (guardText == null) {
+    out.push('| guard | ' + (guardError ?? 'не запускался в этой генерации') + ' |');
+  } else {
+    const summary = String(guardText).match(/Проблемы: (\d+) штуки? \[([^\]]*)\]/);
+    out.push('| guard | ' + (summary ? summary[1] + ' проблем [' + summary[2] + ']' : 'чист') + ' |');
+    const debt = String(guardText).match(/Done-карточек без итерации: ([^\n]+)/);
+    const ids = debt ? debt[1].split(',').map((s) => s.trim()).filter(Boolean) : [];
+    out.push('| Done-карточек без итерации | ' + ids.length + ' |');
+  }
+  out.push('| флейки в последних 5 итерациях | ' + (flakeSum == null ? 'нет источника' : flakeSum) + ' |');
+  return out.join('\n');
 }
