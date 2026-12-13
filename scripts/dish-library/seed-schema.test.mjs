@@ -43,8 +43,8 @@ test('продукт вне каталога отклоняется (регис�
   assert.deepEqual(errors({ ...good(), ingredients: [{ product: '  овсяные  ХЛОПЬЯ ', qty: 100, unit: 'g' }] }), []);
 });
 
-test('шаг с числом отклоняется', () => {
-  const e = errors({ ...good(), steps: ['Варите 5 минут.'] }).join();
+test('шаг с количеством отклоняется (время теперь можно)', () => {
+  const e = errors({ ...good(), steps: ['Добавьте 5 g соли.'] }).join();
   assert.match(e, /steps\[0\]/);
   assert.match(e, /число/);
 });
@@ -73,4 +73,22 @@ test('пустые ингредиенты и шаги отклоняются', (
 
 test('сложность и признак походного доезжают в валидный объект', () => {
   assert.deepEqual(validateRecipe(good(), new Set(['овсяные хлопья', 'молоко'])), []);
+});
+
+test('k2140: время и температуру в шагах можно числом и словом', () => {
+  const base = {
+    name: 'Проба', cuisine: 'русская', category: 'супы', complexity: 2, servings: 2, cookMinutes: 10, isTrip: false,
+    ingredients: [{ product: 'Соль', qty: 1, unit: 'ч.л.' }],
+    steps: ['Доведите до 180 °C и запекайте 20 минут.', 'Варите 2 ч на малом огне.'],
+  };
+  assert.deepEqual(validateRecipe(base, new Set(['соль'])), []);
+});
+
+test('k2140: количество в граммах в шаге по-прежнему ошибка', () => {
+  const bad = {
+    name: 'Проба', cuisine: 'русская', category: 'супы', complexity: 2, servings: 2, cookMinutes: 10, isTrip: false,
+    ingredients: [{ product: 'Соль', qty: 1, unit: 'ч.л.' }],
+    steps: ['Добавьте 200 g соли.'],
+  };
+  assert.equal(validateRecipe(bad, new Set(['соль'])).length, 1);
 });

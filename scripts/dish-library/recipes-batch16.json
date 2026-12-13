@@ -757,7 +757,7 @@
       "name": "Походный гороховый суп с колбасой",
       "cuisine": "походная",
       "category": "супы",
-      "complexity": 8,
+      "complexity": 6,
       "isTrip": true,
       "servings": 2,
       "cookMinutes": 20,

@@ -14,6 +14,9 @@ export const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/ё/g, '
 export function validateRecipe(recipe, catalog) {
   const errors = [];
   const at = (field, msg) => errors.push(field + ': ' + msg);
+  // k2140: запрет чисел касался количеств на человека; время и температуру процесса
+  // в шагах разрешаем (словом или числом): «180 °C», «20 минут», «2 ч».
+  const PROCESS_PARAMS = /(\d+(?:[.,]\d+)?)\s*(?:°\s*C|°C|градус(?:ов|а)?|мин(?:ут[аы]?)?|ч(?:ас(?:а|ов)?)?|сек(?:унд[аы]?)?)/gi;
   if (!recipe || typeof recipe !== 'object' || Array.isArray(recipe)) return ['seed: ожидается объект рецепта'];
 
   if (!isNonEmptyString(recipe.name)) at('name', 'обязательное непустое имя');
@@ -46,7 +49,7 @@ export function validateRecipe(recipe, catalog) {
   } else {
     recipe.steps.forEach((step, i) => {
       if (!isNonEmptyString(step)) at('steps[' + i + ']', 'непустой текст шага');
-      else if (/[0-9]/.test(step)) at('steps[' + i + ']', 'в шаге число: количества только в ингредиентах');
+      else if (/[0-9]/.test(step.replace(PROCESS_PARAMS, ''))) at('steps[' + i + ']', 'в шаге число: количества только в ингредиентах (время и температуру можно)');
     });
   }
   return errors;

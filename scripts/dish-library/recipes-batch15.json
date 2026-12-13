@@ -800,7 +800,7 @@
       "name": "Походный суп из сублимата с картофелем и сыром",
       "cuisine": "походная",
       "category": "супы",
-      "complexity": 8,
+      "complexity": 6,
       "isTrip": true,
       "servings": 2,
       "cookMinutes": 25,

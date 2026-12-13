@@ -719,7 +719,7 @@
       "name": "Печень куриная с картофелем и сыром",
       "cuisine": "русская",
       "category": "мясо",
-      "complexity": 8,
+      "complexity": 6,
       "isTrip": false,
       "servings": 3,
       "cookMinutes": 45,

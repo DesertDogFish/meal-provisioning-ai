@@ -614,7 +614,7 @@
     {
       "name": "Походный суп с галетами",
       "cuisine": "походная",
-      "category": "��упы",
+      "category": "супы",
       "complexity": 6,
       "isTrip": true,
       "servings": 2,
