@@ -1,6 +1,6 @@
 # Задача: декомпозиция oversized-файлов (R8)
 
-Status: IN_PROGRESS
+Status: REVIEW
 Created: 2026-12-08
 Closed:
 Источник: `tasks/audit-2026-12-quality-tests.md`, пункт 12; правило R8 (`skills/coding-rules.md`).
@@ -375,3 +375,15 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 
 **R8 не достигнут:** 816 > 500. Следующие связные блоки: цены чеков (`commitChecksGrand`,
 `commitCheckTotal`, `clearCheckPrice`), канал «взято»/факт (`toggleBought`, `commitActualQty`, `setAllBought`), `loadData`.
+### Срез 5 (coder-a2, 13.12.2026): цены чеков из useTripDetail
+
+| файл | было | стало |
+|---|---|---|
+| `src/pages/useTripDetail.tsx` | 816 | **674** |
+| `src/pages/tripDetail/useCheckPriceActions.ts` | — | **180** (новый) |
+
+Вынесены `commitChecksGrand`, `commitCheckTotal`, `clearCheckPrice` в `useCheckPriceActions(deps)`
+(локальный стейдж + серверный PUT price-overrides + офлайн-очередь; 409-откат локальной записи сохранён).
+Поведение не менялось: `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
+
+**R8 не достигнут:** 674 > 500. Осталось: канал «взято»/факт (`toggleBought`, `commitActualQty`, `setAllBought`), `loadData`.
