@@ -226,7 +226,23 @@ h1{margin:0;font-family:var(--font-display);font-size:26px;font-weight:700}
 }
 /* day meal compact */
 .day-panel .meal{min-height:56px;padding:6px 16px}
-</style>
+  /* ── Итог: сводка, а не таблица ────────────────────────────────────────
+     Главная цифра одна, крупная; остальное — метрики и прогресс закупки.
+     Карточки на плотном фоне (--bg-1), иначе фото лагеря просвечивает под
+     текстом и цифры теряются. */
+  .sum-hero{display:flex;flex-direction:column;gap:4px;padding:16px 20px 18px}
+  .sum-cap{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+  .sum-total{font-family:var(--font-display);font-size:34px;font-weight:700;line-height:1.1;letter-spacing:-.02em;
+             color:var(--text-1);font-variant-numeric:tabular-nums}
+  .sum-approx{font-size:.52em;font-weight:600;color:var(--text-2);vertical-align:.12em}
+  .sum-note{margin-top:2px;font-size:13px;color:var(--text-2)}
+  .sum-bar-wrap{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+  .sum-bar-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text-2)}
+  .sum-bar-head b{color:var(--text-1);font-weight:700;font-variant-numeric:tabular-nums}
+  .sum-bar{height:6px;border-radius:999px;background:var(--bg-3);overflow:hidden}
+  .sum-hint{margin-top:2px;font-size:12px;color:var(--text-3)}
+  .sum-bar span{display:block;height:100%;border-radius:inherit;background:var(--grad-brand);
+                transition:width var(--t-fast) var(--ease)}</style>
 <link rel="stylesheet" href="side.css">
 <link rel="stylesheet" href="net.css">
 <link rel="stylesheet" href="loader.css">
@@ -784,10 +800,14 @@ function renderReady(){
  var tabs=$("rtabs"); if(tabs) Array.prototype.forEach.call(tabs.children,function(b){ b.setAttribute("aria-selected", String(b.getAttribute("data-rt")===S.rt)); });
  var host=$("rpanel"); if(!host) return;
  if(S.rt==="menu"){
-  host.innerHTML="<div class='section-label'>Меню по дням</div><div class='panel'>"+DAYS.map(function(d){
-   return "<div class='grp'><span>"+d.label+" · "+d.date+"</span><span class='grp-cnt'>"+d.people+" чел</span></div>"+
-    (dayMeals(d).length?dayMeals(d).map(function(m,mi){return "<button class='rowitem rowitem--link' data-readycomp='"+DAYS.indexOf(d)+":"+mi+"'><div><b>"+m.recipe+"</b><div class='panel-sub'>"+m.type+"</div></div><span class='panel-sub'>состав →</span></button>";}).join(""):"<div class='rowitem'><div class='panel-sub'>Блюд нет</div></div>");
-  }).join("")+"</div>";
+  /* как в основной вкладке «Меню»: заголовок дня снаружи панели, блюда внутри */
+  host.innerHTML=DAYS.map(function(d){
+   return "<div class='section-label day-label'><span>"+d.label+" · "+d.date+"</span><span class='day-label-right'>"+
+     dayMeals(d).length+" "+plural(dayMeals(d).length,"блюдо","блюда","блюд")+" · "+d.people+" чел</span></div>"+
+    "<div class='panel'>"+
+     (dayMeals(d).length?dayMeals(d).map(function(m,mi){return "<button class='rowitem rowitem--link' data-readycomp='"+DAYS.indexOf(d)+":"+mi+"'><div><b>"+m.recipe+"</b><div class='panel-sub'>"+m.type+"</div></div><span class='panel-sub'>состав →</span></button>";}).join(""):"<div class='rowitem'><div class='panel-sub'>Блюд нет</div></div>")+
+    "</div>";
+  }).join("");
   return;
  }
  if(S.rt==="shop"){
@@ -808,14 +828,26 @@ function renderReady(){
   "</div>";
   return;
  }
- host.innerHTML="<div class='section-label'>Итог похода</div><div class='panel'><div class='panel-head'><div><div class='panel-sub'>"+fmtShort(TRIP.start)+" — "+fmtShort(TRIP.end)+" · "+people+" чел</div></div></div>"+
-  "<div class='kv'><span>Участники</span><b>"+people+" чел</b></div>"+
-  "<div class='kv'><span>Дней · блюд</span><b>"+DAYS.length+" · "+meals+"</b></div>"+
-  "<div class='kv'><span>"+(t.approx?"Закупка (примерно)":"Закупка (факт)")+"</span><b>"+(fact?money(fact,t.approx):"нет данных")+"</b></div>"+
-  "<div class='kv'><span>На человека</span><b>"+(fact?money(Math.round(fact/people),t.approx):"—")+"</b></div>"+
-  "<div class='kv'><span>Куплено позиций</span><b>"+bought+" из "+list.length+"</b></div>"+
-  ((t.unpriced&&!t.approx)?"<div class='kv'><span>Без цены</span><b>"+t.unpriced+"</b></div>":"")+
- "</div>";
+ /* Итог — не таблица «ключ-значение», а сводка: главная цифра, метрики, прогресс.
+    Раньше все строки были одного веса, и сумма терялась среди дат. */
+ var totalTxt = fact ? money(fact,t.approx) : "—";
+ var totalHtml = totalTxt.replace(/^≈\s*/,"<span class='sum-approx'>≈</span>");
+ var perHead = fact ? money(Math.round(fact/people),t.approx) : "—";
+ var perDay = (fact && DAYS.length) ? Math.round(fact/people/DAYS.length) : 0;
+ var pct = list.length ? Math.round(bought/list.length*100) : 0;
+ host.innerHTML=
+  "<div class='section-label'>Итог похода</div>"+
+  "<div class='panel'><div class='panel-head'><div><div class='panel-sub'>"+(t.approx?"Закупка · примерно":"Закупка · факт")+"</div></div></div>"+
+   "<div class='sum-hero'>"+
+    "<div class='sum-total'>"+totalHtml+"</div>"+
+    "<div class='sum-note'>"+perHead+" на человека"+(perDay?" · ≈ "+perDay+" ₽ в день на человека":"")+"</div>"+
+    "<div class='sum-bar-wrap'>"+
+      "<div class='sum-bar-head'><span>Куплено</span><b>"+bought+" из "+list.length+"</b></div>"+
+      "<div class='sum-bar'><span style='width:"+pct+"%'></span></div>"+
+      ((t.unpriced&&!t.approx)?"<div class='sum-hint'>"+t.unpriced+" без цены — сумма по ним не учтена</div>":"")+
+    "</div>"+
+   "</div>"+
+  "</div>";
 }
 /* ---------- поиск ---------- */
 document.addEventListener("input",function(ev){

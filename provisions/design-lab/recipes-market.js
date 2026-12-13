@@ -19,7 +19,6 @@
     sandwich: '<path d="m14 38 18-20a8 8 0 0 1 12 0l18 20a6 6 0 0 1-8 9H22a6 6 0 0 1-8-9Z" fill="currentColor" opacity=".25"/><path d="M22 43h36" stroke="currentColor" stroke-width="3" opacity=".5"/><path d="m26 33 6-7 6 7 6-7 6 7" stroke="currentColor" stroke-width="2" fill="none" opacity=".45"/>'
   };
 
-  const TRASH_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>';
 
   const CATEGORIES = [
     { id: 'kashi', name: 'Каши', icon: 'bowl' },
@@ -54,7 +53,6 @@
   let category = null;
   let selected = new Set();
   let sheet = null;
-  let previewId = null;
   let step = 0;
   let picked = { trip: 0, day: 1, meal: 1 };
 
@@ -115,10 +113,9 @@
     const on = selected.has(dish.id);
     const actions =
       '<span class="rm-dish-acts">' +
-        '<button class="rm-dish-act" data-preview="' + dish.id + '">Подробнее</button>' +
+        '<a class="rm-dish-act" href="' + (mobile ? 'm-recipe-view.html' : 'recipe-view-web.html') + '?dish=' + encodeURIComponent(dish.id) + '">Подробнее</a>' +
         '<button class="rm-dish-act' + (on ? ' is-picked' : '') + '" data-select="' + dish.id +
           '" aria-pressed="' + String(on) + '">' + (on ? 'Выбрано' : 'В поход') + '</button>' +
-        '<button class="rm-dish-icon is-danger" data-remove="' + dish.id + '" aria-label="Удалить блюдо">' + TRASH_ICON + '</button>' +
       '</span>';
     return '<article class="rm-dish' + (on ? ' is-selected' : '') + '" data-cat="' + dish.cat + '">' +
       '<span class="rm-dish-art">' + art(iconOf(dish.cat), '') + '</span>' +
@@ -153,7 +150,7 @@
         '<button data-concept="rail" aria-pressed="' + String(concept === 'rail') + '">рейка</button>' +
         '<button data-concept="list" aria-pressed="' + String(concept === 'list') + '">список</button>' +
       '</div>' +
-      '<button class="btn btn-primary" id="rmNew">Новое блюдо</button>' +
+      '<a class="btn btn-primary" id="rmNew" href="' + (mobile ? 'm-recipe-editor.html' : 'recipe-editor-web.html') + '">Новое блюдо</a>' +
     '</div>';
   }
 
@@ -206,32 +203,6 @@
     overlay.classList.toggle('is-open', !!sheet);
     if (!sheet) return;
 
-    if (sheet === 'preview') {
-      const dish = DISHES.filter(function (d) { return d.id === previewId; })[0];
-      overlay.innerHTML = '<div class="rm-sheet" role="dialog" aria-modal="true" aria-label="Блюдо">' +
-        '<div class="rm-sheet-head"><div><h2 class="rm-sheet-title">' + esc(dish.name) + '</h2>' +
-        '<div class="rm-sheet-sub">' + esc(catName(dish.cat)) + ' · ' + dish.time + ' мин · ' + dish.products + ' ' + prodWord(dish.products) + '</div></div>' +
-        '<button class="rm-x" data-close aria-label="Закрыть">×</button></div>' +
-        '<div class="rm-options"><div class="rm-empty">Здесь будет рецепт и состав. В макете проверяем выбор и засылку.</div></div>' +
-        '<div class="rm-sheet-foot">' +
-          '<button class="rm-ghost" data-edit="' + dish.id + '">Редактировать</button>' +
-          '<button class="rm-primary" data-pick="' + dish.id + '">В поход</button>' +
-        '</div></div>';
-      return;
-    }
-
-    if (sheet === 'delete') {
-      const dish = DISHES.filter(function (d) { return d.id === previewId; })[0];
-      overlay.innerHTML = '<div class="rm-sheet" role="dialog" aria-modal="true" aria-label="Удалить блюдо">' +
-        '<div class="rm-sheet-head"><div><h2 class="rm-sheet-title">Удалить блюдо?</h2>' +
-        '<div class="rm-sheet-sub">' + esc(dish.name) + '</div></div>' +
-        '<button class="rm-x" data-close aria-label="Закрыть">×</button></div>' +
-        '<div class="rm-options"><div class="rm-empty">Блюдо уйдёт из каталога. Блюда, уже добавленные в походы, не изменятся — там хранятся снимки.</div></div>' +
-        '<div class="rm-sheet-foot"><button class="rm-ghost" data-close>Отмена</button>' +
-        '<button class="rm-danger" data-delete>Удалить</button></div></div>';
-      return;
-    }
-
     const titles = ['Выберите поход', 'Выберите день', 'Выберите приём'];
     const lists = [TRIPS, DAYS, MEALS];
     overlay.innerHTML = '<div class="rm-sheet" role="dialog" aria-modal="true" aria-label="Куда положить блюда">' +
@@ -270,7 +241,6 @@
 
   function closeSheet() {
     sheet = null;
-    previewId = null;
     renderSheet();
   }
 
@@ -294,11 +264,6 @@
         closeSheet();
         render();
       }
-      return;
-    }
-
-    if (event.target.closest('#rmNew')) {
-      toast('Форма создания блюда — следующий экран');
       return;
     }
 
@@ -339,39 +304,6 @@
       const id = pick.getAttribute('data-select');
       if (selected.has(id)) selected.delete(id); else selected.add(id);
       render();
-      return;
-    }
-
-    const editBtn = event.target.closest('[data-edit]');
-    if (editBtn) {
-      toast('Открываем редактирование блюда');
-      return;
-    }
-
-    const removeBtn = event.target.closest('[data-remove]');
-    if (removeBtn) {
-      previewId = removeBtn.getAttribute('data-remove');
-      sheet = 'delete';
-      renderSheet();
-      return;
-    }
-
-    if (event.target.closest('[data-delete]')) {
-      const id = previewId;
-      const idx = DISHES.map(function (d) { return d.id; }).indexOf(id);
-      if (idx >= 0) DISHES.splice(idx, 1);
-      selected.delete(id);
-      closeSheet();
-      render();
-      toast('Блюдо удалено из каталога');
-      return;
-    }
-
-    const preview = event.target.closest('[data-preview]');
-    if (preview) {
-      previewId = preview.getAttribute('data-preview');
-      sheet = 'preview';
-      renderSheet();
       return;
     }
 

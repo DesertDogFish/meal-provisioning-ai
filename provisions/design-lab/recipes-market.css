@@ -87,7 +87,7 @@ body[data-rm-view="mobile"] .rm-grid{grid-template-columns:1fr;gap:10px}
 .rm-dish-name{font-size:14px;font-weight:600;line-height:1.35}
 .rm-dish-meta{font-size:12px;color:var(--text-3)}
 .rm-dish-acts{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start;margin-top:auto}
-.rm-dish-act{min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-2);color:var(--text-2);font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.rm-dish-act{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-2);color:var(--text-2);font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;text-decoration:none}
 .rm-dish-act:hover{border-color:var(--line-strong);color:var(--text-1)}
 .rm-dish-act.is-picked{background:var(--accent-quiet);border-color:transparent;color:var(--accent)}
 .rm-dish-icon{flex:0 0 34px;width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;background:var(--bg-2);color:var(--text-3);cursor:pointer}

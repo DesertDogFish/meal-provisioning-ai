@@ -28,12 +28,6 @@
         "size": "1280x800"
       }
     },
-    "recipes-web.html": {
-      "original": {
-        "kind": "web",
-        "size": "1280x800"
-      }
-    },
     "products-web.html": {
       "original": {
         "kind": "web",
@@ -187,7 +181,26 @@
         "kind": "app",
         "size": "390x844"
       }
+    },
+    "recipe-view-web.html": {
+      "original": {
+        "kind": "web",
+        "size": "1280x800"
+      },
+      "current": {
+        "kind": "app",
+        "size": "1440x900"
+      }
+    },
+    "m-recipe-view.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
     }
   },
+  "devices": [
+    "1440x900"
+  ],
   "format": "dsh-design-studio/page-settings@1"
 }

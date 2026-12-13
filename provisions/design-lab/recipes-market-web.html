@@ -41,5 +41,6 @@
 
 <script src="recipes-market.js"></script>
 <script src="app.js"></script>
+<script>/* loader-failsafe: если событие load не придёт (битый ресурс, iframe), загрузчик уходит сам — иначе экран остаётся с «ЗАГРУЖАЕМ…» */ setTimeout(function(){var l=document.querySelector(".page-loader");if(!l)return;l.classList.remove("is-on");l.classList.add("is-done");setTimeout(function(){l.remove();},320);},420);</script>
 </body>
 </html>

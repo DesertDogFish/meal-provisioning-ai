@@ -240,7 +240,27 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .rec-step:first-of-type{border-top:0}
 .rec-num{flex:0 0 20px;height:20px;border-radius:50%;background:var(--accent-quiet);color:var(--accent);font-size:12px;font-weight:700;display:grid;place-items:center;margin-top:1px}
 .tripblock .day{background:transparent;border-bottom:1px solid var(--line)}
-</style>
+  /* ── Итог: сводка, а не таблица ────────────────────────────────────────
+     Одна главная цифра, метрики 2×2 и прогресс закупки; карточки плотные,
+     чтобы текст не растворялся в фоне. */
+  .sum-hero{display:flex;flex-direction:column;gap:4px;padding:14px 16px 16px}
+  .sum-cap{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+  .sum-total{font-family:var(--font-display);font-size:30px;font-weight:700;line-height:1.12;letter-spacing:-.02em;color:var(--text-1);font-variant-numeric:tabular-nums}
+  .sum-approx{font-size:.52em;font-weight:600;color:var(--text-2);vertical-align:.12em}
+  .sum-note{margin-top:2px;font-size:13px;color:var(--text-2)}
+  .sum-bar-wrap{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+  .sum-bar-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text-2)}
+  .sum-bar-head b{color:var(--text-1);font-weight:700;font-variant-numeric:tabular-nums}
+  .sum-bar{height:6px;border-radius:999px;background:var(--bg-3);overflow:hidden}
+  .sum-acts{display:flex;gap:8px;align-items:center;margin:16px 12px 0}
+  .sum-acts #btn-share{flex:1;min-height:48px}
+  .sum-acts #btn-print{flex:0 0 auto;min-height:48px}
+  .sum-hint{margin-top:2px;font-size:12px;color:var(--text-3)}
+  .sum-bar span{display:block;height:100%;border-radius:inherit;background:var(--grad-brand);transition:width var(--t-fast) var(--ease)}
+  .sum-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 12px}
+  .sum-metric{display:flex;flex-direction:column;gap:1px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg-1)}
+  .sum-metric span{font-size:12px;color:var(--text-3)}
+  .sum-metric b{font-family:var(--font-display);font-size:19px;font-weight:700;line-height:1.2;color:var(--text-1);font-variant-numeric:tabular-nums}</style>
 <link rel="stylesheet" href="net.css">
 <link rel="stylesheet" href="loader.css">
   <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
@@ -708,22 +728,35 @@ function renderReady(){
  var factTxt=fact>0?money(fact,t.approx):"нет данных";
  var perHead=fact>0?money(Math.round(fact/people),t.approx):"—";
  var unpriced=inShop.filter(function(x){return !(x.price>0);}).length;
- var summary="<div class='ready-block'><div class='ready-kv' style='border-top:0'><span>Даты</span><b>"+DAYS[0].date+" — "+DAYS[DAYS.length-1].date+"</b></div>"+
-  "<div class='ready-kv'><span>Участники</span><b>"+people+" чел</b></div>"+
-  "<div class='ready-kv'><span>Дней · блюд</span><b>"+days+" · "+meals+"</b></div>"+
-  "<div class='ready-kv'><span>"+(t.approx?"Закупка (примерно)":"Закупка (факт)")+"</span><b>"+factTxt+"</b></div>"+
-  "<div class='ready-kv'><span>На человека</span><b>"+perHead+"</b></div>"+
-  "<div class='ready-kv'><span>Куплено позиций</span><b>"+bought+" из "+inShop.length+"</b></div>"+
-  (unpriced&&t.source!=="grand"?"<div class='ready-kv'><span>Без цены</span><b>"+unpriced+"</b></div>":"")+
-  "</div>";
- var actions="<div class='tools'><button class='btn btn-primary btn-sm' id='btn-share'>Поделиться итогом</button>"+
+ var totalHtml=factTxt.replace(/^≈\s*/,"<span class='sum-approx'>≈</span>");
+ var perDay=(fact&&days)?Math.round(fact/people/days):0;
+ var pct=inShop.length?Math.round(bought/inShop.length*100):0;
+ var summary="<div class='card-label day-label'><span>Итог похода</span><span class='day-label-cnt'>"+DAYS[0].date+" — "+DAYS[DAYS.length-1].date+"</span></div>"+
+  "<div class='ready-block'><div class='ready-h'><span>"+(t.approx?"Закупка · примерно":"Закупка · факт")+"</span></div>"+
+  "<div class='sum-hero'>"+
+  "<div class='sum-total'>"+totalHtml+"</div>"+
+  "<div class='sum-note'>"+perHead+" на человека"+(perDay?" · ≈ "+perDay+" ₽ в день":"")+"</div>"+
+  "<div class='sum-bar-wrap'><div class='sum-bar-head'><span>Куплено</span><b>"+bought+" из "+inShop.length+"</b></div>"+
+   "<div class='sum-bar'><span style='width:"+pct+"%'></span></div>"+(unpriced&&t.source!=="grand"?"<div class='sum-hint'>"+unpriced+" без цены — сумма по ним не учтена</div>":"")+"</div>"+
+  "</div></div>"+
+  "<div class='card-label'>Коротко</div>"+
+  "<div class='sum-metrics'>"+
+   "<div class='sum-metric'><span>Участники</span><b>"+people+"</b></div>"+
+   "<div class='sum-metric'><span>Дней</span><b>"+days+"</b></div>"+
+   "<div class='sum-metric'><span>Блюд</span><b>"+meals+"</b></div>"+
+  "</div>"+
+  "";
+ var actions="<div class='sum-acts'><button class='btn btn-primary btn-sm' id='btn-share'>Поделиться итогом</button>"+
   "<button class='btn btn-ghost btn-sm' id='btn-print'>PDF</button></div>";
- var menu="<div class='ready-block'><div class='ready-h'><span>Меню по дням</span><span class='ready-sub'>"+meals+" "+plural(meals,"блюдо","блюда","блюд")+"</span></div>"+
-  DAYS.map(function(d){
+ var menu=DAYS.map(function(d){
    var rows=d.meals.map(function(m){ return "<div class='ready-row'><span class='ready-sub'>"+m.type+"</span><span>"+m.recipe+"</span></div>"; }).join("");
-   return "<div class='ready-row' style='background:var(--bg-2);font-weight:600'>"+"<span>"+d.label+"</span><span class='ready-sub'>"+d.date+" · "+S.people[DAYS.indexOf(d)]+" чел</span></div>"+(rows||"<div class='ready-row'><span class='ready-sub'>Блюд нет</span></div>");
-  }).join("")+"</div>";
- var shop="<div class='ready-block'><div class='ready-h'><span>Закупка</span><span class='ready-sub'>"+bought+" из "+inShop.length+" куплено · "+(fact>0?money(fact):"суммы нет")+"</span></div>"+
+   /* как в основном «Меню»: заголовок дня снаружи карточки, блюда внутри */
+   return "<div class='card-label day-label'><span>"+d.label+" · "+d.date+"</span><span class='day-label-cnt'>"+
+     d.meals.length+" "+plural(d.meals.length,"блюдо","блюда","блюд")+" · "+S.people[DAYS.indexOf(d)]+" чел</span></div>"+
+     "<div class='ready-block'>"+(rows||"<div class='ready-row'><span class='ready-sub'>Блюд нет</span></div>")+"</div>";
+  }).join("");
+ var shop="<div class='card-label day-label'><span>Закупка</span><span class='day-label-cnt'>"+bought+" из "+inShop.length+" · "+(fact>0?money(fact):"суммы нет")+"</span></div>"+
+  "<div class='ready-block'>"+
   inShop.map(function(s){
    var right=(t.source!=="grand"&&s.price>0)?money(s.price):(s.bought?"куплено":"не куплено");
    return "<div class='ready-row'><span>"+s.n+"<br><span class='ready-sub'>"+String(s.amt!=null?s.amt:s.a).replace(".",",")+" "+s.u+"</span></span><span class='ready-sub'>"+right+"</span></div>";
@@ -732,11 +765,11 @@ function renderReady(){
   "</div>";
  var names=["Вы","Аня","Марк","Ира"].slice(0,Math.max(1,people));
  var share=fact?Math.round(fact/people):0;
- var shares="<div class='ready-block'><div class='ready-h'><span>Кто сколько должен</span><span class='ready-sub'>поровну"+(t.approx?" · примерно":"")+"</span></div>"+
-  "<div class='ready-kv' style='border-top:0'><span>Итого на всех</span><b>"+(fact?money(fact,t.approx):"нет данных")+"</b></div>"+
-  "<div class='ready-kv'><span>С каждого</span><b>"+(share?money(share,t.approx):"—")+"</b></div>"+
+ var shares="<div class='card-label day-label'><span>Доли</span><span class='day-label-cnt'>поровну"+(t.approx?" · примерно":"")+"</span></div>"+
+  "<div class='ready-block'>"+
+  "<div class='ready-kv' style='border-top:0'><span>С каждого</span><b>"+(share?money(share,t.approx):"—")+"</b></div>"+
   names.map(function(nm){ return "<div class='ready-row'><span>"+nm+"</span><span class='ready-sub'>"+(share?money(share,t.approx):"—")+"</span></div>"; }).join("")+"</div>";
- var tabs="<div class='seg' id='rtabs' style='margin:14px 12px 12px'><button data-r2='summary' aria-selected='"+(S.rt==="summary")+"'>Итог</button><button data-r2='menu' aria-selected='"+(S.rt==="menu")+"'>Меню</button><button data-r2='shop' aria-selected='"+(S.rt==="shop")+"'>Закупка</button><button data-r2='shares' aria-selected='"+(S.rt==="shares")+"'>Кто сколько</button></div>";
+ var tabs="<div class='seg' id='rtabs' style='margin:14px 12px 12px'><button data-r2='summary' aria-selected='"+(S.rt==="summary")+"'>Итог</button><button data-r2='menu' aria-selected='"+(S.rt==="menu")+"'>Меню</button><button data-r2='shop' aria-selected='"+(S.rt==="shop")+"'>Закупка</button><button data-r2='shares' aria-selected='"+(S.rt==="shares")+"'>Доли</button></div>";
  var body = S.rt==="menu"?menu : S.rt==="shop"?shop : S.rt==="shares"?shares : summary+actions;
  $("ready-body").innerHTML=tabs+body;
 }
