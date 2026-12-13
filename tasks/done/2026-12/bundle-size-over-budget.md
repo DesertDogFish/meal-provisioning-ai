@@ -1,6 +1,7 @@
 # Задача: бандл больше бюджета
 
-Status: IN_PROGRESS
+Status: DONE
+Closed: 2026-12-13
 Created: 2026-12-12
 Closed:
 Источник: k1656, аудит (12.12.2026), проверка гейта `.github/workflows/ci.yml:448-464`.
