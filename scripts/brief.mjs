@@ -114,23 +114,28 @@ const taskFile = (card.note || '').match(/Задача:\s*(tasks\/[A-Za-z0-9_./-
 // потратил лишний прогон coverage на выяснение. Снимок снимается машиной здесь и сейчас.
 // Важно: если снимок снять НЕ УДАЛОСЬ (EPERM песочницы, нет git), пишем «не определено»,
 // а не правдоподобное «чистое дерево» — иначе бриф будет врать убедительнее, чем молчать.
-const sh = (cmd) => {
+// k2302: любая внешняя команда с таймаутом - бриф не должен виснуть на стенде.
+const SH_TIMEOUT = 10000;
+const sh = (cmd, timeout = SH_TIMEOUT) => {
   try {
-    return { ok: true, out: execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() };
+    return { ok: true, out: execSync(cmd, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'ignore'] }).trim() };
   } catch (e) {
-    return { ok: false, out: '', err: (e && e.code) || 'ошибка' };
+    const timedOut = Boolean(e && (e.killed || e.signal === 'SIGTERM' || e.code === 'ETIMEDOUT'));
+    return { ok: false, out: '', err: timedOut ? `таймаут ${timeout} мс` : (e && e.code) || 'ошибка' };
   }
 };
 const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 16);
 const commitQ = sh('git log -1 --format="%h %s" -- src backend e2e');
 const lastCommit = !commitQ.ok ? `не определено (${commitQ.err}: shell не смог вызвать git)` : commitQ.out || 'нет коммитов кода';
-const standQ = sh('node scripts/backend.mjs status');
+// k2302: --inject-only строго без сети - стенд не опрашиваем.
+const offline = argv.includes('--inject-only');
+const standQ = offline ? { ok: false, out: '', err: 'не спрашивается (--inject-only: без сети)' } : sh('node scripts/backend.mjs status');
 // Совет #38: «в брифе несовместимые требования (поднять PostgreSQL / полигон) — лучше сразу
 // давать готовую команду». Поэтому бриф не только снимает состояние, но и УСТАНАВЛИВАЕТ стенд
 // (backend.mjs ensure), и пишет в него готовый результат: агент не импровизирует с docker/pg.
 let ensureOut = null;
-if (allowMutate) {
-  const en = sh('node scripts/backend.mjs ensure');
+if (allowMutate && !offline) {
+  const en = sh('node scripts/backend.mjs ensure', SH_TIMEOUT);
   ensureOut = { ok: en.ok, out: en.out || en.err || '(пусто)' };
 }
 const standText = !standQ.ok ? `не определено (${standQ.err})` : standQ.out || 'пустой ответ';
