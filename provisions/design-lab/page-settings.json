@@ -197,6 +197,12 @@
         "kind": "app",
         "size": "390x844"
       }
+    },
+    "zz-stage-demo.html": {
+      "original": {
+        "kind": "web",
+        "size": "1280x800"
+      }
     }
   },
   "devices": [

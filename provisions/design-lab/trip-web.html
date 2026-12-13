@@ -36,14 +36,27 @@ h1{margin:0;font-family:var(--font-display);font-size:26px;font-weight:700}
 .kpi span{display:block;font-size:12px;color:var(--text-2);margin-bottom:4px}
 .kpi b{font-family:var(--font-display);font-size:19px;font-weight:700}
 .kpi b.warn{color:var(--warning)}
-.stages{display:flex;gap:4px;padding:4px;background:var(--bg-1);border:1px solid var(--line);border-radius:12px;width:fit-content;margin:20px 0 16px;flex-wrap:wrap}
+.stages{position:relative;display:flex;gap:4px;padding:4px;background:var(--bg-1);border:1px solid var(--line);border-radius:12px;width:fit-content;margin:20px 0 16px;flex-wrap:wrap}
+/* Плавный переход между этапами: заливка — отдельный слой, который едет за активной кнопкой.
+   Едет только transform/width, поэтому без перерисовки текста; при reduced-motion — мгновенно. */
+.stages-thumb{position:absolute;top:4px;bottom:4px;left:0;width:0;border-radius:9px;background:var(--accent-quiet);
+  pointer-events:none;z-index:0;opacity:0;
+  transition:transform .34s cubic-bezier(.22,.68,.28,1),width .34s cubic-bezier(.22,.68,.28,1)}
+.stages.is-live .stages-thumb{opacity:1}
+.stages.is-wrapped .stages-thumb{display:none}
+@media (prefers-reduced-motion: reduce){ .stages-thumb{transition:none} }
 .stages button{min-height:44px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:var(--text-2);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .stages button[aria-selected="true"]{background:var(--accent-quiet);color:var(--accent)}
+.stages.is-wrapped button[aria-selected="true"]{background:var(--accent-quiet)}
 /* k1682: пройденные этапы — мягкая зелёная заливка + черта у активного (вариант C) */
-.stages button{position:relative}
+.stages button{position:relative;z-index:1}
 .stages button.is-done{color:var(--success);background:color-mix(in srgb, var(--success) 12%, transparent)}
 .stages button.is-done[aria-selected="true"]{background:var(--accent-quiet);color:var(--accent)}
+.stages.is-wrapped button.is-done[aria-selected="true"]{background:var(--accent-quiet)}
 .stages button.is-done[aria-selected="true"]::after{content:"";position:absolute;left:12px;right:12px;bottom:6px;height:2px;border-radius:2px;background:var(--success);opacity:.8}
+/* пока бегунок жив, фон активной кнопки не рисуем — иначе заливка задвоится */
+.stages.is-live button[aria-selected="true"],
+.stages.is-live button.is-done[aria-selected="true"]{background:transparent}
 .panel{border:1px solid var(--line);border-radius:14px;background:var(--bg-1);overflow:hidden}
 .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--bg-2);border-bottom:1px solid var(--line);flex-wrap:wrap}
 .panel-title{font-family:var(--font-display);font-size:15px;font-weight:600}
@@ -214,8 +227,16 @@ h1{margin:0;font-family:var(--font-display);font-size:26px;font-weight:700}
 .crow-acts{display:flex;gap:6px}
 .ghostlink{background:transparent;border:0;color:var(--accent);font-family:inherit;font-size:13px;cursor:pointer;padding:0 6px;min-height:32px}
 .ghostlink:hover{text-decoration:underline}
-.subtabs{display:flex;gap:4px;padding:4px;background:var(--bg-1);border:1px solid var(--line);border-radius:12px;width:fit-content;margin-bottom:14px}
-.subtabs button{min-height:38px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:var(--text-2);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.subtabs{position:relative;display:flex;gap:4px;padding:4px;background:var(--bg-1);border:1px solid var(--line);border-radius:12px;width:fit-content;margin-bottom:14px}
+/* Тот же бегунок, что у этапов: подменю «Итога» переключается так же плавно. */
+.subtabs-thumb{position:absolute;top:4px;bottom:4px;left:0;width:0;border-radius:9px;background:var(--accent-quiet);
+  pointer-events:none;z-index:0;opacity:0;
+  transition:transform .34s cubic-bezier(.22,.68,.28,1),width .34s cubic-bezier(.22,.68,.28,1)}
+.subtabs.is-live .subtabs-thumb{opacity:1}
+.subtabs.is-wrapped .subtabs-thumb{display:none}
+.subtabs.is-live button[aria-selected="true"]{background:transparent}
+@media (prefers-reduced-motion: reduce){ .subtabs-thumb{transition:none} }
+.subtabs button{position:relative;z-index:1;min-height:38px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:var(--text-2);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .subtabs button[aria-selected="true"]{background:var(--accent-quiet);color:var(--accent)}
 .two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:9px 16px;border-bottom:1px solid var(--line);font-size:14px}
@@ -291,6 +312,7 @@ h1{margin:0;font-family:var(--font-display);font-size:26px;font-weight:700}
       </div>
     </div>
     <nav class="stages" id="stages">
+      <span class="stages-thumb" aria-hidden="true"></span>
       <button data-st="menu" class="is-done" aria-selected="true">Меню</button>
       <button data-st="sostav" class="is-done" aria-selected="false">Состав</button>
       <button data-st="shop" aria-selected="false">Магазин</button>
@@ -306,6 +328,7 @@ h1{margin:0;font-family:var(--font-display);font-size:26px;font-weight:700}
       <div class="stage-ready-veil" aria-hidden="true"></div>
       <div class="stage-ready-in">
       <div class="subtabs" id="rtabs">
+        <span class="subtabs-thumb" aria-hidden="true"></span>
         <button data-rt="summary" aria-selected="true">Итог похода</button>
         <button data-rt="menu" aria-selected="false">Меню по дням</button>
         <button data-rt="shop" aria-selected="false">Закупка</button>
@@ -668,10 +691,32 @@ document.addEventListener("keydown",function(ev){ if(ev.key==="Escape"){ var p=$
 $("e-start").addEventListener("change",function(){ var d=parseRu(this.value); if(d){ CAL.start=d; if(CAL.end&&CAL.end<d)CAL.end=d; syncInputs(); } });
 $("e-end").addEventListener("change",function(){ var d=parseRu(this.value); if(d){ if(CAL.start&&d<CAL.start){ toast("Окончание раньше начала"); return; } CAL.end=d; syncInputs(); } });
 /* ---------- РЕНДЕР ЭТАПОВ (восстановлено) ---------- */
+/* Бегунок этапов: едет за активной кнопкой. Если навигация перенеслась на две строки,
+   бегунок прячется и работает обычная заливка кнопки. */
+function placeThumb(nav,instant){
+ if(!nav) return;
+ var thumb=nav.querySelector(".stages-thumb, .subtabs-thumb"); if(!thumb) return;
+ var active=nav.querySelector("button[aria-selected='true']"); if(!active) return;
+ var wrapped=Array.prototype.some.call(nav.querySelectorAll("button"),function(b){ return b.offsetTop!==active.offsetTop; });
+ nav.classList.toggle("is-wrapped",wrapped);
+ if(wrapped){ nav.classList.remove("is-live"); return; }
+ /* первый кадр — без анимации: позиция ставится до первой отрисовки */
+ if(instant) thumb.style.transition="none";
+ thumb.style.width=active.offsetWidth+"px";
+ thumb.style.transform="translateX("+active.offsetLeft+"px)";
+ if(instant){
+  void thumb.offsetWidth;
+  thumb.style.transition="";
+  nav.classList.add("is-live");
+ }
+}
+function placeStageThumb(instant){ placeThumb($("stages"),instant); }
+function placeRtThumb(instant){ placeThumb($("rtabs"),instant); }
 function setStage(st){
  S.stage=st;
  ["menu","sostav","shop","checks","ready"].forEach(function(k){ var s=$("st-"+k); if(s) s.hidden=(k!==st); });
- Array.prototype.forEach.call($("stages").children,function(b){ b.setAttribute("aria-selected", String(b.getAttribute("data-st")===st)); });
+ Array.prototype.forEach.call($("stages").children,function(b){ if(b.hasAttribute("data-st")) b.setAttribute("aria-selected", String(b.getAttribute("data-st")===st)); });
+ placeStageThumb(false);
  renderStage();
 }
 function renderStage(){
@@ -803,7 +848,8 @@ function renderChecks(){
 function renderReady(){
  var t=totals(), list=inShop(), bought=list.filter(function(s){return s.bought;}).length;
  var people=TRIP.people||4, meals=mealCount(), fact=t.total;
- var tabs=$("rtabs"); if(tabs) Array.prototype.forEach.call(tabs.children,function(b){ b.setAttribute("aria-selected", String(b.getAttribute("data-rt")===S.rt)); });
+ var tabs=$("rtabs"); if(tabs) Array.prototype.forEach.call(tabs.children,function(b){ if(b.hasAttribute("data-rt")) b.setAttribute("aria-selected", String(b.getAttribute("data-rt")===S.rt)); });
+ placeRtThumb(!tabs || !tabs.classList.contains("is-live"));
  var host=$("rpanel"); if(!host) return;
  if(S.rt==="menu"){
   /* как в основной вкладке «Меню»: заголовок дня снаружи панели, блюда внутри */
@@ -1175,6 +1221,8 @@ document.addEventListener("keydown",function(ev){
 /* старт */
 S.version=currentVersion();
 renderStage();
+placeStageThumb(true);
+window.addEventListener("resize",function(){ placeStageThumb(true); });
 </script>
 <script src="app.js"></script>
 </body>

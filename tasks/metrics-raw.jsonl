@@ -972,3 +972,5 @@
 {"kind":"start","ts":"2026-12-13T20:50:11.351Z","card":"k2479","role":"coder","agent":"coder-28","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-28.md","brief_lines":123,"brief_bytes":17310,"estimate_min":120,"complexity":4,"note":"","branch":"","worktree":""}
 {"kind":"estimate","ts":"2026-12-13T20:50:19.821Z","agent":"coder-28","min":120,"complexity":4,"note":""}
 {"kind":"finish","ts":"2026-12-13T20:58:46.859Z","card":"k2548","role":"reviewer","agent":"review-2","start_lag_min":null,"work_min":null,"total_min":15.3,"stage_min":{},"outcome":"закрыто итерацией (просроченный замер)"}
+{"kind":"start","ts":"2026-12-13T21:00:29.621Z","card":"k2529","role":"coder","agent":"coder-29","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-29.md","brief_lines":108,"brief_bytes":15143,"estimate_min":60,"complexity":3,"note":"","branch":"","worktree":""}
+{"kind":"estimate","ts":"2026-12-13T21:00:42.616Z","agent":"coder-29","min":60,"complexity":3,"note":""}

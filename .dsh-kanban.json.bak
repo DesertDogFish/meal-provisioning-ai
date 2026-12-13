@@ -4488,20 +4488,6 @@
       "completedAt": "2026-12-13T19:50:02.285Z"
     },
     {
-      "id": "k2529",
-      "columnId": "c1",
-      "title": "Guard: свободный слот пула при работе в Todo - нарушение, а не обоснованный простой",
-      "note": "Задача: tasks/pool-max-guard.md\nКратко: правило «пул по максимуму» записано в AGENTS/skills/инжект; guard должен краснеть при Todo>0 и activeCoders<pool.size, обоснование только для «нет подходящей карточки», плюс строка «пул: занято X из Y» в дашборде.",
-      "label": "tech",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T20:05:37.189Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2533",
       "columnId": "c1",
       "title": "«Итог» похода: новая сводка (веб + мобильный) без изменения расчётов",
@@ -4592,20 +4578,6 @@
       "completedAt": null
     },
     {
-      "id": "k2548",
-      "columnId": "c2",
-      "title": "Порядок запуска потока закреплён кодом: dispatch → spawn → ack, guard ловит dispatch без агента",
-      "note": "Задача: tasks/spawn-order-guard.md\nКратко: после случая «dispatch отработал, а сабагента не создали» введён spawn-ack и guard-правило «задание отправлено, но агент не создан»; правило в инжекте [поток] и skills/orchestrator.md.",
-      "label": "tech",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T20:42:44.999Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2445",
       "columnId": "c4",
       "title": "lint-budget: ложный зелёный без eslint-конфига",
@@ -4644,6 +4616,41 @@
           "createdAt": "2026-12-13T18:38:06.893Z"
         }
       ],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2548",
+      "columnId": "c4",
+      "title": "Порядок запуска потока закреплён кодом: dispatch → spawn → ack, guard ловит dispatch без агента",
+      "note": "Задача: tasks/spawn-order-guard.md\nКратко: после случая «dispatch отработал, а сабагента не создали» введён spawn-ack и guard-правило «задание отправлено, но агент не создан»; правило в инжекте [поток] и skills/orchestrator.md.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T20:42:44.999Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2557",
+          "content": "Доказательство: коммит 748bc67d. Независимое ревью review-2: block (старый ack маскировал отсутствие агента) → исправлено (ack сверяется по card, dispatch снимает старый ack) → approve. Числа: guard-git 20/20, guard+dispatch 67/67; тест краснеет без правила (2 failed | 18 passed на HEAD).",
+          "source": "agent",
+          "createdAt": "2026-12-13T20:58:46.422Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T20:58:12.759Z"
+    },
+    {
+      "id": "k2529",
+      "columnId": "c2",
+      "title": "Guard: свободный слот пула при работе в Todo - нарушение, а не обоснованный простой",
+      "note": "Задача: tasks/pool-max-guard.md\nКратко: правило «пул по максимуму» записано в AGENTS/skills/инжект; guard должен краснеть при Todo>0 и activeCoders<pool.size, обоснование только для «нет подходящей карточки», плюс строка «пул: занято X из Y» в дашборде.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T20:05:37.189Z",
+      "createdBy": "agent",
+      "comments": [],
       "images": [],
       "completedAt": null
     }
@@ -24138,6 +24145,42 @@
       "to": "In Progress",
       "meta": {
         "title": "Блюда: редактор, просмотр и удаление — перенос в приложение (веб + мобильный, стили раздельно)"
+      }
+    },
+    {
+      "id": "e2556",
+      "ts": "2026-12-13T20:58:12.759Z",
+      "cardId": "k2548",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Порядок запуска потока закреплён кодом: dispatch → spawn → ack, guard ловит dispatch без агента"
+      }
+    },
+    {
+      "id": "e2558",
+      "ts": "2026-12-13T20:58:46.422Z",
+      "cardId": "k2548",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Порядок запуска потока закреплён кодом: dispatch → spawn → ack, guard ловит dispatch без агента"
+      }
+    },
+    {
+      "id": "e2559",
+      "ts": "2026-12-13T21:00:27.783Z",
+      "cardId": "k2529",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Guard: свободный слот пула при работе в Todo - нарушение, а не обоснованный простой"
       }
     }
   ],
