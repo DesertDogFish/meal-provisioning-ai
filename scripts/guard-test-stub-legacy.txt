@@ -3,3 +3,4 @@
 src/styles/contrast.test.ts # читает CSS-токены с диска и считает контраст
 src/test/basic.test.ts # проверка тестового окружения (что vitest вообще работает)
 src/viewportMeta.test.ts # читает index.html и сверяет viewport-meta
+src/styles/brand-mark.contrast.test.ts # читает CSS-токены/ассеты с диска и считает контраст знака
