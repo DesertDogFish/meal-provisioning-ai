@@ -126,7 +126,10 @@ export async function deleteTempTrip(page, tripId) {
 
 /** Открыть этап похода и дождаться корневого элемента экрана. */
 export async function openStage(page, tripId, stage, rootSelector, timeout = 20000) {
-  await page.goto(`${APP}/trips/${tripId}?stage=${stage}&v=${Date.now()}`, { waitUntil: 'domcontentloaded' });
+  // k1665: APP_URL важнее APP из session.mjs (там дефолт :5173) - иначе проба открывает прод-сервер
+  // и получает 426 от мёртвого прокси.
+  const base = process.env.APP_URL || APP;
+  await page.goto(`${base}/trips/${tripId}?stage=${stage}&v=${Date.now()}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector(rootSelector, { timeout });
   await page.waitForTimeout(600);
 }

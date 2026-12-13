@@ -24,7 +24,7 @@
  * Exit: 0 — все пункты PASS, 1 — были FAIL, 2 — неверные аргументы.
  */
 import {
-  check, closeApp, finish, openApp, parseProbeArgs,
+  check, closeApp, finish, openApp, parseProbeArgs, waitForBought,
 } from './lib/harness.mjs';
 import {
   CHECKS, SHOP, addMeal, api, createTempTrip, deleteTempTrip, markAllBought, openStage, snapChecks,
@@ -134,6 +134,9 @@ async function main() {
     check('«К магазину» ведёт на этап «Магазин»',
       new URL(page.url()).searchParams.get('stage') === 'store', page.url());
     await markAllBought(page);
+    // k1665: отметки уходят на сервер асинхронно - ④ читает серверное состояние, поэтому ждём его.
+    const shopRows = await page.$$eval(`${SHOP} .row-item`, (els) => els.length);
+    await waitForBought(page, tripId, 'real', shopRows);
     await openStage(page, tripId, 'checks', CHECKS);
     const unlocked = await snapChecks(page);
     check('закупка закрыта: замка нет, поля активны', !unlocked.lockVisible && unlocked.rows.every((r) => !r.disabled),
@@ -221,7 +224,8 @@ async function main() {
     await page.fill(`${CHECKS} .search-wrap .inp`, 'zzz');
     await page.waitForTimeout(400);
     const empty = await snapChecks(page);
-    check('пустой поиск: «Нет позиций для чека»', empty.empty === 'Нет позиций для чека', empty.empty);
+    // k1665: в пустом блоке теперь ещё и CTA «К магазину» - проверяем начало текста.
+    check('пустой поиск: «Нет позиций для чека»', (empty.empty ?? '').startsWith('Нет позиций для чека'), empty.empty);
     check('пустой поиск: строк 0', empty.count === 0, empty.count);
     check('пустой поиск: подсказка «Осталось ввести: 0 из 0»',
       empty.hint === 'Осталось ввести: 0 из 0', empty.hint);
