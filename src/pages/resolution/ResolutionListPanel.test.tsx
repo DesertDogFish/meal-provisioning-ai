@@ -94,14 +94,13 @@ describe('k2457: пачка блюд', () => {
     expect(onOpenLink).toHaveBeenCalledWith(expect.objectContaining({ nameNorm: 'крупа гречневая' }));
   });
 
-  it('k2457: «по вкусу» — количество 0, строка остаётся рабочей (не отдельное состояние)', () => {
-    const taste: ResolutionItem = {
+  it('k2484: «по вкусу» — количество 0, строка остаётся рабочей (не отдельное состояние)', () => {
+    const zero: ResolutionItem = {
       ...base,
-      vagueness: 'TO_TASTE',
-      occurrences: [{ recipeId: 'r1', recipeName: 'Каша гречневая', raw: 'Приправа по вкусу', amount: null, unit: null }],
+      occurrences: [{ recipeId: 'r1', recipeName: 'Каша гречневая', raw: 'Приправа по вкусу', amount: 0, unit: null }],
     };
-    render(<ResolutionListPanel items={[taste]} {...actions()} />);
-    expect(screen.getByText('0 · по вкусу')).toBeTruthy();
+    render(<ResolutionListPanel items={[zero]} {...actions()} />);
+    expect(screen.getByText('0')).toBeTruthy();
     expect(screen.getByTestId('resolution-primary-крупа гречневая')).toBeTruthy();
   });
 

@@ -54,14 +54,15 @@ describe('mockResolution — отчёт разбора', () => {
     expect(truffle!.similar?.every((c) => c.isNew)).toBe(true);
   });
 
-  it('«приправа универсальная» — «по вкусу»: продукта нет, граммов нет', () => {
+  it('«приправа универсальная» — «по вкусу» = 0, продукт присутствует', () => {
     const r = buildResolutionReport();
     const season = r.items.find((i) => i.nameNorm === 'приправа универсальная');
     expect(season).toBeTruthy();
-    expect(season!.vagueness).toBe('TO_TASTE');
-    expect(season!.occurrences.every((o) => o.amount == null)).toBe(true);
-    // граммов нет не «пока», а «вообще»: название всё равно требует решения
-    expect(season!.status).not.toBe('RESOLVED');
+    // отдельного состояния «по вкусу» нет: обычная строка с количеством 0
+    expect(season!.vagueness).toBe('NONE');
+    expect(season!.occurrences.every((o) => o.amount === 0)).toBe(true);
+    // продукт не пропал: название всё равно требует решения
+    expect(season!.status).not.toBe('REJECTED');
   });
 });
 

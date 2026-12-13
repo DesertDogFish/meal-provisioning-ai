@@ -38,8 +38,9 @@ vi.mock('../../db/resolutionDecisions', () => ({
   mergeServerDecisions: vi.fn(async () => {}),
   migrateLegacyDecisionKeys: vi.fn(async () => {}),
   pendingDecisions: vi.fn(async () => []),
+  purgeLegacyTasteDecisions: vi.fn(async () => 0),
   readLocalDecisions: vi.fn(async () => ({
-    REJECTED: new Set<string>(), DEFERRED: new Set<string>(), TASTE: new Set<string>(),
+    REJECTED: new Set<string>(), DEFERRED: new Set<string>(),
   })),
   saveLocalDecision: vi.fn(async () => {}),
   tombstoneLocalDecision: vi.fn(async () => {}),

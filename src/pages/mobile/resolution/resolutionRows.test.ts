@@ -38,11 +38,11 @@ describe('resolutionRows — тексты макета', () => {
       .toBe('нет однозначного совпадения');
   });
 
-  it('k2457: «по вкусу» не состояние — подсказка обычная, количество показывает строка', () => {
+  it('k2484: «по вкусу» не состояние — подсказка обычная, количество показывает строка', () => {
     // Кандидат есть → подсказка про совпадение, а не про «по вкусу».
-    expect(rowHint({ ...base, vagueness: 'TO_TASTE' })).toBe('похоже на «Масло сливочное»');
+    expect(rowHint(base)).toBe('похоже на «Масло сливочное»');
     // Пусто → честное «нет совпадения»; отдельного состояния «по вкусу» нет.
-    expect(rowHint({ ...base, vagueness: 'TO_TASTE', similar: [] })).toBe('нет однозначного совпадения');
+    expect(rowHint({ ...base, similar: [] })).toBe('нет однозначного совпадения');
   });
 
   it('итог решённой строки: с именем продукта и без него', () => {
@@ -53,7 +53,7 @@ describe('resolutionRows — тексты макета', () => {
 
   it('подписи табов — число в тексте кнопки', () => {
     const counts: ResolutionCounts = {
-      active: 90, toTaste: 2, deferred: 1, resolved: 169, autoLinked: 3,
+      active: 90, deferred: 1, resolved: 169, autoLinked: 3,
       auto: 3, waiting: 93, rejected: 4, linked: 169,
     };
     expect(tabLabels(counts)).toEqual({ wait: 'Требуют решения · 96', done: 'Решённые · 173' });
@@ -72,7 +72,7 @@ describe('resolutionRows — состав и порядок табов', () => {
     { ...base, nameNorm: 'c', displayName: 'В', usageCount: 5, status: 'RESOLVED' },
     { ...base, nameNorm: 'd', displayName: 'Г', usageCount: 2, status: 'DEFERRED' },
     { ...base, nameNorm: 'e', displayName: 'Д', usageCount: 4, status: 'UNRESOLVED' },
-    { ...base, nameNorm: 'f', displayName: 'Е', usageCount: 9, status: 'SUGGESTED', vagueness: 'TO_TASTE' },
+    { ...base, nameNorm: 'f', displayName: 'Е', usageCount: 9, status: 'SUGGESTED' },
     { ...base, nameNorm: 'g', displayName: 'Ж', usageCount: 7, status: 'REJECTED' },
   ];
 

@@ -223,7 +223,8 @@ public class IngredientMatcher {
     BigDecimal convert(ParsedPhrase parsed, Ingredient target) {
         if (parsed == null || target == null) return null;
         if (parsed.amount() == null) {
-            // «соль по вкусу» — решение владельца: продукт с количеством 0
+            // Нет количества (в т.ч. «соль по вкусу») — решение владельца:
+            // продукт присутствует с количеством 0, а не отсутствует.
             return BigDecimal.ZERO;
         }
         UnitOfMeasure to = target.getUnit();

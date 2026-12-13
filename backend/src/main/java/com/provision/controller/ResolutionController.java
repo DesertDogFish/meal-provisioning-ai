@@ -60,9 +60,10 @@ public class ResolutionController {
     }
 
     /**
-     * k1697: решения по названиям (REJECTED / DEFERRED / TASTE) для локальной БД
+     * k1697: решения по названиям (REJECTED / DEFERRED) для локальной БД
      * клиента. Отдельный ресурс, а не поля отчёта: решение живёт дольше прогона и
-     * синкается между устройствами.
+     * синкается между устройствами. k2484: TASTE убран («по вкусу» = 0),
+     * старые строки БД читаются, но клиенту не отдаются.
      */
     @GetMapping("/decisions")
     public ResponseEntity<List<DecisionView>> decisions() {
@@ -114,8 +115,8 @@ public class ResolutionController {
             @NotBlank String externalName,
             String nameNorm,
             @NotBlank
-            @Pattern(regexp = "REJECTED|DEFERRED|TASTE",
-                    message = "decision must be REJECTED, DEFERRED or TASTE")
+            @Pattern(regexp = "REJECTED|DEFERRED",
+                    message = "decision must be REJECTED or DEFERRED")
             String decision
     ) {}
 }

@@ -349,4 +349,42 @@ class RecipeResolutionIntegrationTest {
         assertThat(restored).isNotNull();
         assertThat(restored.get("status").asText()).isEqualTo("RESOLVED");
     }
+
+    @Test
+    @Order(9)
+    @DisplayName("RES-09: старое решение TASTE читается как 0, клиенту не отдаётся и не пишется заново")
+    void res09_legacyTasteIsNoOp() throws Exception {
+        // Строка, оставшаяся в БД от прежней версии: «продукт нужен без граммов».
+        jdbc.update("insert into ingredient_resolution_decision "
+                        + "(name_norm, external_name, decision) values (?, ?, ?)",
+                "соль", "Соль", "TASTE");
+
+        // Клиент больше не знает такого решения: список его не отдаёт.
+        MvcResult list = mockMvc.perform(get("/api/v1/admin/resolution/decisions")
+                        .header("Authorization", auth(adminToken)))
+                .andExpect(status().isOk())
+                .andReturn();
+        String listJson = list.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(listJson).doesNotContain("\"decision\":\"TASTE\"");
+        assertThat(listJson).doesNotContain("соль");
+
+        // Записать TASTE заново нельзя: «по вкусу» = 0, отдельного решения нет.
+        mockMvc.perform(put("/api/v1/admin/resolution/decisions")
+                        .header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"externalName\":\"Соль\",\"nameNorm\":\"соль\","
+                                + "\"decision\":\"TASTE\"}"))
+                .andExpect(status().isBadRequest());
+
+        // А снять старую строку можно (путь очистки, не новый TASTE).
+        mockMvc.perform(delete("/api/v1/admin/resolution/decisions")
+                        .header("Authorization", auth(adminToken))
+                        .param("nameNorm", "соль")
+                        .param("decision", "TASTE"))
+                .andExpect(status().isNoContent());
+        Integer left = jdbc.queryForObject(
+                "select count(*) from ingredient_resolution_decision where decision = ?",
+                Integer.class, "TASTE");
+        assertThat(left).isZero();
+    }
 }

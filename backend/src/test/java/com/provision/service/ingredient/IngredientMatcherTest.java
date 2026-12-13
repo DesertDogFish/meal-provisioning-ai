@@ -211,13 +211,24 @@ class IngredientMatcherTest {
     }
 
     @Test
-    @DisplayName("«по вкусу» → количество 0 (решение владельца), статус TO_TASTE сохранён")
+    @DisplayName("«по вкусу» → продукт сопоставлен, количество 0 (без отдельного статуса)")
     void toTasteBecomesZero() {
         Ingredient salt = ing("Соль", UnitOfMeasure.KG, null);
         ParsedPhrase parsed = p("соль по вкусу");
-        assertThat(parsed.vagueness()).isEqualTo(Vagueness.TO_TASTE);
+        assertThat(parsed.vagueness()).isEqualTo(Vagueness.NONE);
         MatchResult r = matcher.match(parsed, List.of(salt));
         assertThat(r.status()).isEqualTo(Status.RESOLVED);
+        assertThat(r.ingredient()).isNotNull();
+        assertThat(r.amount()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("явный «0 г соли» - ноль не превращается в «нет продукта»")
+    void explicitZeroKeepsProduct() {
+        Ingredient salt = ing("Соль", UnitOfMeasure.KG, null);
+        MatchResult r = matcher.match(p("0 г соль"), List.of(salt));
+        assertThat(r.status()).isEqualTo(Status.RESOLVED);
+        assertThat(r.ingredient()).isNotNull();
         assertThat(r.amount()).isEqualByComparingTo("0");
     }
 

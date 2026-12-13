@@ -332,10 +332,17 @@ public class RecipeResolutionService {
     public record DecisionView(String nameNorm, String externalName, String decision,
                                LocalDateTime updatedAt) {}
 
-    /** Все сохранённые решения: от новых к старым (клиент сливает их с локальной БД). */
+    /**
+     * Все сохранённые решения: от новых к старым (клиент сливает их с локальной БД).
+     *
+     * k2484: legacy-строки TASTE не отдаём — клиент больше не знает такого решения,
+     * а для него «по вкусу» = количество 0. Строки остаются в БД (не удаляем чужие
+     * данные), просто читаются как no-op.
+     */
     @Transactional(readOnly = true)
     public List<DecisionView> decisions() {
         return decisionRepository.findAllByOrderByUpdatedAtDesc().stream()
+                .filter(row -> row.getDecision() != ResolutionDecision.Decision.TASTE)
                 .map(RecipeResolutionService::toDecisionView)
                 .toList();
     }
@@ -349,6 +356,11 @@ public class RecipeResolutionService {
                                     ResolutionDecision.Decision decision) {
         if (decision == null) {
             throw new IllegalArgumentException("decision is required");
+        }
+        if (decision == ResolutionDecision.Decision.TASTE) {
+            // k2484: «по вкусу» = 0, отдельного решения нет. Старое значение можно
+            // снять через clearDecision, но записать заново нельзя.
+            throw new IllegalArgumentException("TASTE is retired: use amount 0");
         }
         String norm = (nameNorm == null || nameNorm.isBlank())
                 ? IngredientPhraseParser.normalizeName(externalName)

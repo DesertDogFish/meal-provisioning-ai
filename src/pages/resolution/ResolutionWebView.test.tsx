@@ -37,7 +37,7 @@ const vm = (over: Record<string, unknown> = {}): Vm => ({
   error: null,
   tab: 'waiting',
   setTab: vi.fn(),
-  counts: { active: 1, toTaste: 0, deferred: 0, resolved: 0, autoLinked: 0, auto: 0, waiting: 1, rejected: 0, linked: 0 },
+  counts: { active: 1, deferred: 0, resolved: 0, autoLinked: 0, auto: 0, waiting: 1, rejected: 0, linked: 0 },
   items: [],
   allItems: [],
   products: [],
@@ -51,7 +51,7 @@ const vm = (over: Record<string, unknown> = {}): Vm => ({
   handleReject: vi.fn(),
   handleUndoReject: vi.fn(),
   handleToggleDefer: vi.fn(),
-  decisionSets: { REJECTED: new Set(), DEFERRED: new Set(), TASTE: new Set() },
+  decisionSets: { REJECTED: new Set(), DEFERRED: new Set() },
   ...over,
 }) as unknown as Vm;
 

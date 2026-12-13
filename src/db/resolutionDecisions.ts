@@ -12,14 +12,19 @@ import type { ResolutionDecisionRow } from './schema';
  * оставляет pending/deleted до следующего открытия экрана.
  *
  * Ключ [nameNorm+decision]: у одного названия могут быть и «отложено», и
- * «по вкусу», и отклонение одновременно.
+ * отклонение одновременно.
+ *
+ * k2484: решения TASTE больше нет. Старые строки «по вкусу» читаются как 0
+ * (никакого состояния) и вычищаются при загрузке.
  */
 
 export interface LocalDecisionSets {
   REJECTED: Set<string>;
   DEFERRED: Set<string>;
-  TASTE: Set<string>;
 }
+
+/** Устаревшее решение «по вкусу»: в БД могло остаться со старых версий. */
+const LEGACY_TASTE = 'TASTE';
 
 /** Сколько строк разбора максимум читаем (защита от распухшей базы). */
 const MAX_ROWS = 5000;
@@ -27,23 +32,43 @@ const MAX_ROWS = 5000;
 const emptySets = (): LocalDecisionSets => ({
   REJECTED: new Set(),
   DEFERRED: new Set(),
-  TASTE: new Set(),
 });
 
-/** Решения из локальной БД; томбстоуны (ещё не удалённые на сервере) не показываем. */
+/**
+ * Решения из локальной БД; томбстоуны (ещё не удалённые на сервере) не показываем.
+ * Старое TASTE пропускаем: «по вкусу» = 0, отдельного состояния нет.
+ */
 export async function readLocalDecisions(): Promise<LocalDecisionSets> {
   const out = emptySets();
   const rows = await db.resolutionDecisions.limit(MAX_ROWS).toArray();
   for (const row of rows) {
     if (row.syncStatus === 'deleted') continue;
+    if ((row.decision as string) === LEGACY_TASTE) continue;
     out[row.decision].add(row.nameNorm);
   }
   return out;
 }
 
-/** Сколько решений ждёт отправки (pending + deleted). */
+/**
+ * Удалить устаревшие строки TASTE из локальной БД.
+ *
+ * Это не данные владельца, а старый флаг экрана: «по вкусу» больше не состояние,
+ * поэтому строка читается как 0 и хранить её незачем. Локальная БД восстановима
+ * с сервера, серверные строки не трогаем.
+ */
+export async function purgeLegacyTasteDecisions(): Promise<number> {
+  const rows = await db.resolutionDecisions.toArray();
+  const legacy = rows.filter((row) => (row.decision as string) === LEGACY_TASTE);
+  for (const row of legacy) {
+    await db.resolutionDecisions.delete([row.nameNorm, row.decision]);
+  }
+  return legacy.length;
+}
+
+/** Сколько решений ждёт отправки (pending + deleted), без устаревшего TASTE. */
 export async function pendingDecisionCount(): Promise<number> {
-  return db.resolutionDecisions.where('syncStatus').anyOf('pending', 'deleted').count();
+  const rows = await db.resolutionDecisions.where('syncStatus').anyOf('pending', 'deleted').toArray();
+  return rows.filter((row) => (row.decision as string) !== LEGACY_TASTE).length;
 }
 
 /** Записать решение локально (по умолчанию «ждёт отправки»). */
@@ -91,10 +116,12 @@ export async function dropDecisionRow(
   await db.resolutionDecisions.delete([nameNorm, decision]);
 }
 
-/** Недосланные решения для повтора (порядок по времени правки). */
+/** Недосланные решения для повтора (порядок по времени правки), без устаревшего TASTE. */
 export async function pendingDecisions(): Promise<ResolutionDecisionRow[]> {
   const rows = await db.resolutionDecisions.where('syncStatus').anyOf('pending', 'deleted').toArray();
-  return rows.sort((a, b) => a.updatedAt - b.updatedAt);
+  return rows
+    .filter((row) => (row.decision as string) !== LEGACY_TASTE)
+    .sort((a, b) => a.updatedAt - b.updatedAt);
 }
 
 /**
@@ -111,6 +138,8 @@ export async function mergeServerDecisions(server: ResolutionDecisionDto[]): Pro
     const localByKey = new Map(local.map((row) => [`${row.nameNorm}\u0000${row.decision}`, row]));
     const serverKeys = new Set<string>();
     for (const row of server) {
+      // старые серверные решения TASTE клиенту больше не нужны: «по вкусу» = 0
+      if ((row.decision as string) === LEGACY_TASTE) continue;
       const key = `${row.nameNorm}\u0000${row.decision}`;
       serverKeys.add(key);
       const existing = localByKey.get(key);
@@ -151,7 +180,13 @@ export async function migrateLegacyDecisionKeys(keys: string[]): Promise<number>
     try {
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) continue;
-      const decision: ResolutionDecisionKind = key.includes('taste') ? 'TASTE' : 'DEFERRED';
+      // «по вкусу» больше не состояние (k2484): старый ключ просто чистим,
+      // решение читается как 0 и никуда не переносится.
+      if (key.includes('taste')) {
+        localStorage.removeItem(key);
+        continue;
+      }
+      const decision: ResolutionDecisionKind = 'DEFERRED';
       for (const nameNorm of parsed) {
         if (typeof nameNorm !== 'string' || !nameNorm) continue;
         await saveLocalDecision(nameNorm, nameNorm, decision, 'pending');

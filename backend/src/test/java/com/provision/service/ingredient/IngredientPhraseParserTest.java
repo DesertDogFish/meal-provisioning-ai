@@ -52,12 +52,15 @@ class IngredientPhraseParserTest {
             new Case("Соль", null, null, "Соль", Vagueness.NONE),
             new Case("Масло для жарки", null, null, "Масло", Vagueness.FOR_PURPOSE),
             new Case("вода для варки", null, null, "вода", Vagueness.FOR_PURPOSE),
-            // «по вкусу» — продукт создаётся с amount=0 (решение владельца)
-            new Case("соль по вкусу", null, null, "соль", Vagueness.TO_TASTE),
-            new Case("Перец по вкусу", null, null, "Перец", Vagueness.TO_TASTE),
-            new Case("Сахар по желанию", null, null, "Сахар", Vagueness.TO_TASTE),
-            new Case("соль (по вкусу)", null, null, "соль", Vagueness.TO_TASTE),
-            new Case("перец щепотка", null, "щепотка", "перец", Vagueness.TO_TASTE),
+            // «по вкусу» больше не отдельное состояние: количество не задано,
+            // матчер выставит 0, продукт остаётся в составе (решение владельца)
+            new Case("соль по вкусу", null, null, "соль", Vagueness.NONE),
+            new Case("Перец по вкусу", null, null, "Перец", Vagueness.NONE),
+            new Case("Сахар по желанию", null, null, "Сахар", Vagueness.NONE),
+            new Case("соль (по вкусу)", null, null, "соль", Vagueness.NONE),
+            new Case("перец щепотка", null, "щепотка", "перец", Vagueness.NONE),
+            // явный ноль — это количество, а не отсутствие продукта
+            new Case("0 г соли", "0", "г", "соли", Vagueness.NONE),
             // примеси: ё, регистр, лишние пробелы
             new Case("  Помидоры   черри ", null, null, "Помидоры   черри", Vagueness.NONE),
             new Case("1 банка тушёнки", "1", "банка", "тушёнки", Vagueness.NONE),
@@ -94,13 +97,22 @@ class IngredientPhraseParserTest {
     }
 
     @Test
-    @DisplayName("«соль по вкусу» — это флаг, а не ошибка")
-    void saltToTasteIsNotAnError() {
+    @DisplayName("«соль по вкусу» - не отдельное состояние: продукт есть, количество не задано")
+    void tasteIsNotASeparateState() {
         ParsedPhrase p = parser.parse("соль по вкусу");
-        assertThat(p.isVague()).isTrue();
-        assertThat(p.vagueness()).isEqualTo(Vagueness.TO_TASTE);
+        assertThat(p.vagueness()).isEqualTo(Vagueness.NONE);
+        assertThat(p.isVague()).isFalse();
         assertThat(p.name()).isEqualTo("соль");
+        // 0 выставляет матчер (единственный владелец пересчёта), парсер не выдумывает число
         assertThat(p.amount()).isNull();
+    }
+
+    @Test
+    @DisplayName("«0 г соли» - ноль это количество, продукт назван")
+    void explicitZeroIsNotMissingProduct() {
+        ParsedPhrase p = parser.parse("0 г соли");
+        assertThat(p.amount()).isNotNull().isEqualByComparingTo("0");
+        assertThat(p.name()).isEqualTo("соли");
     }
 
     @Test

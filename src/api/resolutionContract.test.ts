@@ -111,7 +111,7 @@ describe('CONTRACT-RESOLUTION: /admin/resolution mock ↔ real', () => {
     expect(REAL_ITEM_FIELDS.filter((f) => !TS_ITEM_FIELDS.includes(f))).toEqual([]);
     // лишние поля клиента допустимы, но их список должен быть осознанным
     expect(TS_ITEM_FIELDS.filter((f) => !REAL_ITEM_FIELDS.includes(f)).sort())
-      .toEqual(['toTaste', 'variants']);
+      .toEqual(['variants']);
   });
 
   it('ResolutionSummary: autoLinked сервера есть в типе; deferred — клиентское', () => {

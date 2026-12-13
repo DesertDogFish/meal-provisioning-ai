@@ -11,7 +11,8 @@
  *     лучшего кандидата (status=SUGGESTED), теперь отдаёт их списком, чтобы
  *     карточка показала «Похожие продукты» с явной кнопкой.
  *   • `deferred` — карточка отложена человеком (вкладка «Отложенные»).
- *   • `toTaste` — пометка «по вкусу»: продукт нужен, граммов нет.
+ *   • `amount = 0` — «по вкусу» и отсутствие числа: продукт ПРИСУТСТВУЕТ,
+ *     отдельного состояния «по вкусу» нет (решение владельца, k2484).
  */
 
 /**
@@ -46,7 +47,7 @@ export type ResolutionStatus = (typeof RESOLUTION_STATUSES)[number];
  * k1697: решение админа по названию. Одно значение для сервера, мока и
  * локальной БД (IndexedDB) — иначе три слоя разъедутся в строках.
  */
-export type ResolutionDecisionKind = 'REJECTED' | 'DEFERRED' | 'TASTE';
+export type ResolutionDecisionKind = 'REJECTED' | 'DEFERRED';
 
 /** Строка решения в контракте сервера (RecipeResolutionService.DecisionView). */
 export interface ResolutionDecisionDto {
@@ -109,12 +110,10 @@ export interface ResolutionItem {
   suggestedUnit: string | null;
   suggestedAmount: number | null;
   confidence: number;
-  /** NONE | TO_TASTE | FOR_PURPOSE | RANGE — характер количества */
+  /** NONE | FOR_PURPOSE | RANGE — характер количества (TO_TASTE устарел, k2484) */
   vagueness: string;
   /** похожие продукты (только для SUGGESTED/DEFERRED/UNRESOLVED) */
   similar?: ResolutionCandidate[];
-  /** помечено «по вкусу»: продукт нужен, граммов нет */
-  toTaste?: boolean;
 }
 
 export interface ResolutionSummary {
@@ -153,17 +152,14 @@ export type ResolutionAction =
   | 'AUTO_EXACT'
   | 'LINK'
   | 'CREATE'
-  | 'TASTE'
   | 'DEFER'
   | 'UNDEFER'
   | 'VIEW';
 
 /** Счётчик вкладок экрана. */
 export interface ResolutionCounts {
-  /** требуют решения (UNRESOLVED + SUGGESTED без «по вкусу») */
+  /** требуют решения (UNRESOLVED + SUGGESTED + AUTO_LINKED) */
   active: number;
-  /** «по вкусу» — продукт нужен, но без граммов */
-  toTaste: number;
   /** отложенные человеком */
   deferred: number;
   /** связано автоматически по точному совпадению */

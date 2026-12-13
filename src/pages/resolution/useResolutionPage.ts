@@ -8,8 +8,8 @@ import {
 import { useToast } from '../../components/ToastProvider';
 import {
   dropDecisionRow, markDecisionSynced, mergeServerDecisions, migrateLegacyDecisionKeys,
-  pendingDecisions, readLocalDecisions, saveLocalDecision, tombstoneLocalDecision,
-  type LocalDecisionSets,
+  pendingDecisions, purgeLegacyTasteDecisions, readLocalDecisions, saveLocalDecision,
+  tombstoneLocalDecision, type LocalDecisionSets,
 } from '../../db/resolutionDecisions';
 import type { ResolutionItem, ResolutionReport } from '../../types/resolution';
 import { countResolution, itemsForTab, type ResolutionTab } from '../../utils/resolutionView';
@@ -17,10 +17,11 @@ import { countResolution, itemsForTab, type ResolutionTab } from '../../utils/re
 /**
  * k1697: данные и состояние экрана «Разбор».
  *
- * Главное изменение против прежней версии: отложенные/«по вкусу»/отклонённые
- * решения живут не в localStorage, а в локальной БД (IndexedDB) и синкаются
- * на сервер. Решение владельца: данные разбора хранятся локально и уезжают
- * на сервер; экран работает офлайн, а нажатие не теряется.
+ * Главное изменение против прежней версии: отложенные/отклонённые решения
+ * живут не в localStorage, а в локальной БД (IndexedDB) и синкаются на сервер.
+ * Решение владельца: данные разбора хранятся локально и уезжают на сервер;
+ * экран работает офлайн, а нажатие не теряется. k2484: решения «по вкусу»
+ * больше нет — количество 0, продукт присутствует.
  */
 
 /** Старые localStorage-ключи: переносим в локальную БД один раз. */
@@ -40,7 +41,6 @@ interface ConfirmedLink {
 const emptyDecisions = (): LocalDecisionSets => ({
   REJECTED: new Set(),
   DEFERRED: new Set(),
-  TASTE: new Set(),
 });
 
 const withValue = (set: Set<string>, key: string): Set<string> => {
@@ -112,6 +112,8 @@ export function useResolutionPage() {
       setLoading(true);
       // 1) локальная БД первой: без сети экран не пустой
       await migrateLegacyDecisionKeys(LEGACY_KEYS);
+      // старые строки TASTE читаются как 0 и больше не нужны (k2484)
+      await purgeLegacyTasteDecisions();
       setDecisions(await readLocalDecisions());
       // 2) отчёт обязателен, справочник и категории — нет: без них «Разбор»
       // работает, а лист/форма покажут пустой список (сбой одного запроса не
@@ -155,12 +157,10 @@ export function useResolutionPage() {
     const items: ResolutionItem[] = report.items.map((item) => {
       const rejected = decisions.REJECTED.has(item.nameNorm);
       const deferred = decisions.DEFERRED.has(item.nameNorm);
-      const tasted = decisions.TASTE.has(item.nameNorm);
       const mapped: ResolutionItem = {
         ...item,
         status: rejected ? 'REJECTED' : deferred ? 'DEFERRED' : item.status,
         similar: rejected ? [] : item.similar,
-        toTaste: tasted || item.toTaste,
       };
       // k2447: решение, только что принятое человеком, важнее отставшего отчёта.
       // Отклонение сервера не перетираем: оно могло прийти из другого места.
@@ -248,13 +248,12 @@ export function useResolutionPage() {
       } catch {
         // офлайн: подтверждённое уже на экране, отчёт перечитаем при следующей загрузке
       }
-      for (const decision of ['DEFERRED', 'TASTE'] as ResolutionDecisionKind[]) {
-        if (!decisions[decision].has(item.nameNorm)) continue;
-        await tombstoneLocalDecision(item.nameNorm, decision);
-        setDecisions((prev) => ({ ...prev, [decision]: withoutValue(prev[decision], item.nameNorm) }));
+      if (decisions.DEFERRED.has(item.nameNorm)) {
+        await tombstoneLocalDecision(item.nameNorm, 'DEFERRED');
+        setDecisions((prev) => ({ ...prev, DEFERRED: withoutValue(prev.DEFERRED, item.nameNorm) }));
         try {
-          await deleteResolutionDecision(item.nameNorm, decision);
-          await dropDecisionRow(item.nameNorm, decision);
+          await deleteResolutionDecision(item.nameNorm, 'DEFERRED');
+          await dropDecisionRow(item.nameNorm, 'DEFERRED');
         } catch {
           // офлайн: томбстоун отправится при следующей загрузке
         }
@@ -301,14 +300,6 @@ export function useResolutionPage() {
     } catch {
       showInfo('Сохранено локально — отправим, когда появится связь');
     }
-  };
-
-  const handleToggleTaste = (item: ResolutionItem) => {
-    const on = !decisions.TASTE.has(item.nameNorm);
-    void applyDecision(item, 'TASTE', on);
-    showInfo(on
-      ? `«${item.displayName}» — по вкусу: продукт в покупке, граммов нет`
-      : `«${item.displayName}» вернулось в работу: количество снова нужно`);
   };
 
   const handleToggleDefer = (item: ResolutionItem) => {
@@ -358,7 +349,7 @@ export function useResolutionPage() {
     loading, busy, error, tab, setTab, counts, items, products, categories, createFor, setCreateFor,
     /** k1614: все строки отчёта — мобильный экран фильтрует табы сам (2 таба макета). */
     allItems: view?.items ?? [],
-    runAgain, handlePick, handleConfirm, handleToggleTaste, handleToggleDefer,
+    runAgain, handlePick, handleConfirm, handleToggleDefer,
     handleReject, handleUndoReject, handleCreated,
     /** Повтор загрузки для состояния ошибки. */
     reload: load,

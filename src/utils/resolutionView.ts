@@ -10,7 +10,7 @@ import type {
  * Экран «Разобрать» (/resolution): чистая логика карточек.
  *
  * Здесь только расчёты, которые легко тестировать без DOM и без сети:
- *  • какие строки уходят в какую вкладку (активные / «по вкусу» / отложенные);
+ *  • какие строки уходят в какую вкладку (активные / отложенные);
  *  • сколько граммов зависит от названия (границы покупки);
  *  • какие написания показывать как «примеры исходных».
  *
@@ -24,12 +24,13 @@ import type {
  *
  * k1697: рабочие вкладки веба — `auto` (предложено автоматически), `waiting`
  * (ждут решения), `rejected` (отклонено), `linked` (связано). Старые
- * `active`/`taste`/`deferred`/`all` остаются: на них опираются мобильный экран
- * и отчёт, а `all` нужен тестам и пустому состоянию.
+ * `active`/`deferred`/`all` остаются: на них опираются мобильный экран
+ * и отчёт, а `all` нужен тестам и пустому состоянию. Вкладки «по вкусу» нет
+ * (k2484): продукт с количеством 0 живёт в общем списке.
  */
 export type ResolutionTab =
   | 'auto' | 'waiting' | 'rejected' | 'linked'
-  | 'active' | 'taste' | 'deferred' | 'all';
+  | 'active' | 'deferred' | 'all';
 
 /** Сколько разных написаний показывать в карточке (по решению: 3–5). */
 export const MAX_VARIANTS = 5;
@@ -103,20 +104,12 @@ export function totalMeals(item: ResolutionItem): number {
   return sum;
 }
 
-/** «по вкусу» — пометка стоит на самом названии или на всех строках. */
-export function isToTaste(item: ResolutionItem): boolean {
-  if (item.toTaste) return true;
-  // Строка со vagueness=TO_TASTE считается «по вкусу» сама по себе: граммов нет
-  // не потому, что их забыли, а потому что их не бывает.
-  return item.vagueness === 'TO_TASTE' && item.status !== 'RESOLVED';
-}
-
 /**
  * Нужна ли ручная работа по названию.
  *
- * k2457: «по вкусу» больше не отдельное состояние (решение владельца): в рецепте
+ * k2484: «по вкусу» больше не отдельное состояние (решение владельца): в рецепте
  * было «по вкусу» — значит количество 0, а продукт ПРИСУТСТВУЕТ и его всё равно
- * надо связать со справочником. Поэтому isToTaste не исключает строку из работы.
+ * надо связать со справочником. Поэтому строка с нулём ничем не исключается.
  */
 export function isActionable(item: ResolutionItem): boolean {
   return item.status !== 'RESOLVED' && item.status !== 'DEFERRED' && item.status !== 'REJECTED';
@@ -126,7 +119,6 @@ export function isActionable(item: ResolutionItem): boolean {
 export function countResolution(report: ResolutionReport | null): ResolutionCounts {
   const items = report?.items ?? [];
   let active = 0;
-  let taste = 0;
   let deferred = 0;
   let resolved = 0;
   let auto = 0;
@@ -136,15 +128,13 @@ export function countResolution(report: ResolutionReport | null): ResolutionCoun
     else if (item.status === 'RESOLVED') resolved += 1;
     else if (item.status === 'AUTO_LINKED') auto += 1;
     else if (item.status === 'REJECTED') rejected += 1;
-    else if (isToTaste(item)) taste += 1;
     else active += 1;
   }
   // «Ждут решения»: всё, что не связано, не предложено автоматом и не отклонено
-  // (отложенные и «по вкусу» тоже ждут человека, поэтому входят сюда).
+  // (отложенные тоже ждут человека, поэтому входят сюда).
   const waiting = items.length - resolved - auto - rejected;
   return {
     active,
-    toTaste: taste,
     deferred,
     resolved,
     // как на бэкенде: autoLinked = именно AUTO_LINKED, а не все решённые
@@ -167,7 +157,6 @@ export function countForTab(counts: ResolutionCounts, tab: ResolutionTab): numbe
     case 'rejected': return counts.rejected;
     case 'linked': return counts.linked;
     case 'active': return counts.active;
-    case 'taste': return counts.toTaste;
     case 'deferred': return counts.deferred;
     case 'all':
     default: return counts.auto + counts.waiting + counts.rejected + counts.linked;
@@ -190,8 +179,6 @@ export function itemsForTab(report: ResolutionReport | null, tab: ResolutionTab)
       return items.filter((i) => i.status === 'RESOLVED');
     case 'active':
       return items.filter(isActionable);
-    case 'taste':
-      return items.filter((i) => i.status !== 'DEFERRED' && isToTaste(i));
     case 'deferred':
       return items.filter((i) => i.status === 'DEFERRED');
     case 'all':
@@ -336,22 +323,21 @@ const amountNumber = (n: number): string => String(Math.round(n * 1000) / 1000).
 /**
  * Количество строкой для одного упоминания.
  *
- * k2457: «по вкусу» показывается как 0 — продукт есть, граммов нет. Это не
- * «нет продукта» и не отдельная вкладка: строка остаётся рабочей.
+ * k2484: «по вкусу» и отсутствие числа показываются как 0 — продукт есть,
+ * граммов нет. Это не «нет продукта» и не отдельная вкладка: строка остаётся рабочей.
  */
-export function amountLabel(occurrence: ResolutionItem['occurrences'][number], item: ResolutionItem): string {
+export function amountLabel(occurrence: ResolutionItem['occurrences'][number]): string {
   const amount = Number(occurrence.amount);
   if (Number.isFinite(amount) && amount > 0) {
     const unit = (occurrence.unit ?? '').trim();
     return unit ? `${amountNumber(amount)} ${unit}` : amountNumber(amount);
   }
-  if (isToTaste(item)) return '0 · по вкусу';
   return '0';
 }
 
 /** Количество по всем упоминаниям (до двух разных, остальные числом). */
 export function amountSummary(item: ResolutionItem): string {
-  const labels = [...new Set((item.occurrences ?? []).map((o) => amountLabel(o, item)))];
+  const labels = [...new Set((item.occurrences ?? []).map((o) => amountLabel(o)))];
   const head = labels.slice(0, 2).join(' · ');
   const rest = labels.length > 2 ? ` · +${labels.length - 2}` : '';
   return head + rest;

@@ -120,8 +120,8 @@ interface DemoGroup {
   unit: string | null;
   /** сколько приёмов этого блюда запланировано (походы) */
   meals: number[];
-  /** vagueness как у IngredientPhraseParser */
-  vagueness?: 'NONE' | 'TO_TASTE' | 'FOR_PURPOSE' | 'RANGE';
+  /** vagueness как у IngredientPhraseParser (TO_TASTE устарел, k2484) */
+  vagueness?: 'NONE' | 'FOR_PURPOSE' | 'RANGE';
   /** префикс блюд, чтобы карточка ссылалась на реальные «Гречневая каша» и т.п. */
   recipes: string[];
 }
@@ -150,15 +150,14 @@ const DEMO: DemoGroup[] = [
     recipes: ['Гречка по-купечески', 'Овощи на пару'],
   },
   {
-    // «по вкусу»: такого продукта в справочнике нет и граммов в рецептах тоже —
-    // ровно случай, для которого заведена отдельная вкладка.
+    // «по вкусу» = 0: продукт присутствует, отдельной вкладки/состояния нет (k2484).
     key: 'приправа универсальная',
     display: 'Приправа универсальная',
     raws: ['Приправа универсальная', 'приправа универс. по вкусу', 'Приправа — по вкусу'],
-    amount: null,
+    amount: 0,
     unit: null,
     meals: [2, 1, 1],
-    vagueness: 'TO_TASTE',
+    vagueness: 'NONE',
     recipes: ['Гречка по-купечески', 'Суп-пюре из тыквы'],
   },
   {
@@ -468,7 +467,7 @@ export function tryResolutionRoutes(
           status: 400,
           title: 'Bad request',
           message: 'decision is required',
-          detail: 'Ожидается REJECTED | DEFERRED | TASTE',
+          detail: 'Ожидается REJECTED | DEFERRED',
         });
       }
       const nameNorm = b.nameNorm?.trim() ? b.nameNorm : norm(b.externalName ?? '');

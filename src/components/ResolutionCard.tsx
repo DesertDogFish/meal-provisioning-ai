@@ -5,7 +5,6 @@ import type { ResolutionItem } from '../types/resolution';
 import {
   createCandidates,
   dishesLabel,
-  isToTaste,
   similarCandidates,
   STATUS_LABEL,
   totalGrams,
@@ -25,16 +24,14 @@ import { Button } from './Button';
  *  3. Примеры исходных написаний — чтобы узнать «свою» строку из каталога.
  *  4. «Похожие продукты» — ТОЛЬКО по кнопке «Связать с …». Похожее совпадение
  *     никогда не применяется само: риск дублей-близнецов («Молоко» и «Молоко 3%»).
- *  5. «По вкусу» и «Отложить» — разные вещи и разные подписи с подсказкой:
- *     первое значит «продукт нужен, граммов нет», второе «вернусь позже».
+ *  5. «Отложить» — «вернусь позже»; отдельного «по вкусу» нет (k2484):
+ *     количество 0, продукт присутствует.
  */
 export interface ResolutionCardProps {
   item: ResolutionItem;
   products: Array<{ id: string | number; name: string; unit: string }>;
   /** Связать с продуктом (существующим или только что созданным). */
   onPick: (item: ResolutionItem, ingredientId: string | number) => void | Promise<void>;
-  /** Пометить «по вкусу» / снять пометку. */
-  onToggleTaste: (item: ResolutionItem) => void | Promise<void>;
   /** Отложить / вернуть из отложенных. */
   onToggleDefer: (item: ResolutionItem) => void | Promise<void>;
   /** Открыть форму создания продукта с предзаполнением. */
@@ -46,7 +43,6 @@ export function ResolutionCard({
   item,
   products,
   onPick,
-  onToggleTaste,
   onToggleDefer,
   onCreate,
   busy,
@@ -59,7 +55,6 @@ export function ResolutionCard({
   const variants = useMemo(() => variantsOf(item), [item]);
   const grams = useMemo(() => totalGrams(item), [item]);
   const meals = useMemo(() => totalMeals(item), [item]);
-  const wantGrams = isToTaste(item);
   const deferred = item.status === 'DEFERRED';
 
   const similar = useMemo(() => similarCandidates(item), [item]);
@@ -72,31 +67,24 @@ export function ResolutionCard({
     return pool.slice(0, 8);
   }, [products, query]);
 
-  // Подсказка под кнопками: что реально произойдёт с данными. Без неё «по вкусу»
-  // и «отложить» на глаз неразличимы, а разница принципиальная.
+  // Подсказка под кнопками: что реально произойдёт с данными.
   const hint = deferred
     ? 'Отложено: в расчёте покупки не используется, в плане похода нет. Вернуть — и название снова в работе.'
-    : wantGrams
-      ? 'По вкусу: продукт в расчёте покупки есть, граммов нет — количество человек проставит сам.'
-      : 'Количество нужно: пока не связано, граммы этого названия в расчёт покупки не идут.';
+    : grams === 0
+      ? 'Граммов нет (количество 0 или не задано): продукт в составе остаётся.'
+      : 'Пока не связано: граммы этого названия в расчёт покупки не идут.';
 
   return (
     <article
       className="resolution-card"
       data-testid={`resolution-card-${item.nameNorm}`}
       data-status={item.status}
-      data-to-taste={wantGrams ? 'true' : 'false'}
     >
       <header className="resolution-card__head">
         <h3 className="resolution-card__name" data-testid="resolution-name">
           {item.displayName}
         </h3>
         <div className="resolution-card__badges">
-          {wantGrams ? (
-            <span className="resolution-badge resolution-badge--taste" data-testid="resolution-taste-badge">
-              по вкусу
-            </span>
-          ) : null}
           {deferred ? (
             <span className="resolution-badge resolution-badge--deferred" data-testid="resolution-deferred-badge">
               отложено
@@ -117,7 +105,7 @@ export function ResolutionCard({
         <span data-testid="resolution-usage-meals">{meals} приём(а) пищи</span>
         <span aria-hidden> · </span>
         <span data-testid="resolution-usage-grams">
-          {wantGrams || grams === 0 ? 'граммы не заданы' : `${grams.toLocaleString('ru-RU')} г зависит`}
+          {`${grams.toLocaleString('ru-RU')} г зависит`}
         </span>
       </p>
 
@@ -185,16 +173,6 @@ export function ResolutionCard({
             <Plus size={15} aria-hidden /> Создать с этим названием
           </Button>
         ) : null}
-        <Button
-          variant={wantGrams ? 'primary' : 'ghost'}
-          onClick={() => { void onToggleTaste(item); }}
-          disabled={busy || deferred}
-          data-testid="resolution-ignore"
-          aria-pressed={wantGrams}
-          title="Продукт нужен, но количество неизвестно — граммов в покупке не будет"
-        >
-          {wantGrams ? 'Вернуть в работу' : 'По вкусу'}
-        </Button>
         <Button
           variant="ghost"
           onClick={() => { void onToggleDefer(item); }}

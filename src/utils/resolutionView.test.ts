@@ -21,7 +21,6 @@ import {
   dishSourcesLabel,
   groupByDish,
   isActionable,
-  isToTaste,
   itemsForTab,
   MAX_VARIANTS,
   otherDishNames,
@@ -52,22 +51,15 @@ const base: ResolutionItem = {
 };
 
 describe('resolutionView — вкладки и статусы', () => {
-  it('«по вкусу» — из флага карточки или из vagueness=TO_TASTE', () => {
-    expect(isToTaste({ ...base, toTaste: true })).toBe(true);
-    expect(isToTaste({ ...base, vagueness: 'TO_TASTE' })).toBe(true);
-    // связанное название «по вкусу» не считается: оно уже решено
-    expect(isToTaste({ ...base, vagueness: 'TO_TASTE', status: 'RESOLVED' })).toBe(false);
-    expect(isToTaste(base)).toBe(false);
-  });
-
-  it('связанные и отложенные не требуют работы, «по вкусу» — требует (k2457)', () => {
+  it('связанные и отложенные не требуют работы, обычная строка — требует', () => {
     expect(isActionable(base)).toBe(true);
     expect(isActionable({ ...base, status: 'RESOLVED' })).toBe(false);
     expect(isActionable({ ...base, status: 'DEFERRED' })).toBe(false);
     expect(isActionable({ ...base, status: 'SUGGESTED' })).toBe(true);
-    // k2457: «по вкусу» не состояние: продукт есть, количество 0, связать надо.
-    expect(isActionable({ ...base, toTaste: true })).toBe(true);
-    expect(isActionable({ ...base, vagueness: 'TO_TASTE' })).toBe(true);
+    // «по вкусу» не состояние: продукт есть, количество 0, связать надо.
+    expect(isActionable({ ...base, occurrences: [
+      { recipeId: 'r1', recipeName: 'A', raw: 'соль по вкусу', amount: 0, unit: null },
+    ] })).toBe(true);
   });
 
   it('счётчики вкладок не пересекаются и покрывают все карточки', () => {
@@ -83,10 +75,10 @@ describe('resolutionView — вкладки и статусы', () => {
     };
     const c = countResolution(report);
     expect(c).toEqual({
-      active: 2, toTaste: 0, deferred: 1, resolved: 2, autoLinked: 0,
+      active: 2, deferred: 1, resolved: 2, autoLinked: 0,
       auto: 0, waiting: 3, rejected: 0, linked: 2,
     });
-    expect(c.active + c.toTaste + c.deferred + c.resolved).toBe(report.items.length);
+    expect(c.active + c.deferred + c.resolved).toBe(report.items.length);
     expect(c.auto + c.waiting + c.rejected + c.linked).toBe(report.items.length);
   });
 
@@ -96,16 +88,14 @@ describe('resolutionView — вкладки и статусы', () => {
       items: [
         { ...base, nameNorm: 'a', status: 'RESOLVED' },
         { ...base, nameNorm: 'b', status: 'UNRESOLVED' },
-        { ...base, nameNorm: 'c', status: 'UNRESOLVED', toTaste: true },
+        { ...base, nameNorm: 'c', status: 'UNRESOLVED' },
         { ...base, nameNorm: 'd', status: 'DEFERRED' },
         { ...base, nameNorm: 'e', status: 'REJECTED' },
         { ...base, nameNorm: 'f', status: 'AUTO_LINKED' },
       ],
     };
-    // AUTO_LINKED тоже требует человека (подтверждение) — он в «активных»;
-    // k2457: «по вкусу» (c) тоже активная работа, а не отдельное состояние.
+    // AUTO_LINKED тоже требует человека (подтверждение) — он в «активных».
     expect(itemsForTab(report, 'active').map((i) => i.nameNorm)).toEqual(['b', 'c', 'f']);
-    expect(itemsForTab(report, 'taste').map((i) => i.nameNorm)).toEqual(['c']);
     expect(itemsForTab(report, 'deferred').map((i) => i.nameNorm)).toEqual(['d']);
     // k1697: четыре рабочих вкладки веба
     expect(itemsForTab(report, 'auto').map((i) => i.nameNorm)).toEqual(['f']);
@@ -280,14 +270,13 @@ describe('k2457: пачка блюд и количество', () => {
 
   it('amountLabel: количество из рецепта, «по вкусу» = 0, а не пропуск', () => {
     const it1 = item({ occurrences: [inDish('r1', 'Каша', 150, 'г')] });
-    expect(amountLabel(it1.occurrences[0], it1)).toBe('150 г');
+    expect(amountLabel(it1.occurrences[0])).toBe('150 г');
     // без единицы число всё равно показываем
-    expect(amountLabel(inDish('r1', 'Каша', 0.5, null), item({}))).toBe('0,5');
-    // k2457: «по вкусу» → 0, продукт присутствует
-    const taste = item({ vagueness: 'TO_TASTE', occurrences: [inDish('r1', 'Каша', null, null)] });
-    expect(amountLabel(taste.occurrences[0], taste)).toBe('0 · по вкусу');
-    // без количества и без «по вкусу» — честный 0
-    expect(amountLabel(inDish('r1', 'Каша', null, null), item({}))).toBe('0');
+    expect(amountLabel(inDish('r1', 'Каша', 0.5, null))).toBe('0,5');
+    // «по вкусу» → 0: продукт присутствует, отдельного состояния нет
+    expect(amountLabel(inDish('r1', 'Каша', null, null))).toBe('0');
+    // явный ноль тоже 0, а не пропуск
+    expect(amountLabel(inDish('r1', 'Каша', 0, null))).toBe('0');
   });
 
   it('amountSummary: разные количества без повторов', () => {
