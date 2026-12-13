@@ -945,3 +945,8 @@
 {"kind":"stage","ts":"2026-12-13T19:34:21.026Z","agent":"coder-21","name":"implement","sec":780,"note":"k2501: lib metrics-fields/metrics-raw/reviews-log, iteration-close, metric.mjs, dashboard","mode":"code"}
 {"kind":"stage","ts":"2026-12-13T19:34:21.057Z","agent":"coder-21","name":"tests","sec":420,"note":"k2501: новые сьюты + правка фикстур; targeted 84/84, scripts 592 passed","mode":"code"}
 {"kind":"stage","ts":"2026-12-13T19:34:21.088Z","agent":"coder-21","name":"report","sec":120,"note":"k2501: отчёт файл:строка, числа, что не проверено","mode":"code"}
+{"kind":"start","ts":"2026-12-13T19:40:15.765Z","card":"k2503","role":"coder","agent":"coder-23","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-23.md","brief_lines":105,"brief_bytes":14806,"estimate_min":60,"note":"","branch":"","worktree":""}
+{"kind":"start","ts":"2026-12-13T19:40:17.836Z","card":"k2220","role":"coder","agent":"coder-24","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-24.md","brief_lines":107,"brief_bytes":14780,"estimate_min":120,"note":"","branch":"","worktree":""}
+{"kind":"estimate","ts":"2026-12-13T19:40:29.160Z","agent":"coder-23","min":60,"complexity":3,"note":""}
+{"kind":"estimate","ts":"2026-12-13T19:40:30.119Z","agent":"coder-24","min":120,"complexity":4,"note":""}
+{"kind":"finish","ts":"2026-12-13T19:49:42.882Z","card":"k2503","role":"coder","branch":"","worktree":"","agent":"coder-23","start_lag_min":0,"work_min":9.4,"total_min":9.5,"paused_min":0,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-23.md","estimate_min":60,"complexity":3,"delta_min":-50.5,"outcome":"k2503: калибровка оценок, ошибка в %, секция дашборда; targeted 66/66, сьют 604+2"}
