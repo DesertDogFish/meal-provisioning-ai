@@ -33,7 +33,7 @@ Closed:
 ## Подзадачи
 - [x] 1. Инвентаризация: размеры, n записей, кто читает каждый файл (grep по scripts/).
 - [ ] 2. Вредные/дубли/мёртвое: вердикты в реестрах.
-- [x] 3. Метрики: сжатие + сохранение агрегатов (metrics-log сжат; metrics-raw — следующий срез).
+- [x] 3. Метрики: сжатие + сохранение агрегатов (metrics-log сжат; metrics-raw сжимает scripts/compact-metrics-raw.mjs с тестом).
 - [ ] 4. Гипотезы и советы: сводка + архив.
 - [ ] 5. Ретро и ревью: сводка по месяцам.
 - [ ] 6. Финальный прогон всех проверок и числа в файл.
@@ -54,8 +54,8 @@ Closed:
 | `tasks/agent-feedback.md` | 56 | 10 596 | 42 совета | feedback.mjs (пишет), feedback-verify.mjs, guard (7е, 7н), dashboard |
 | `tasks/improvement-cycle.md` | 373 | 71 759 | 36 H-строк | hypotheses.mjs, guard, drift.mjs, dashboard, brief.mjs |
 | `tasks/improvement-cycle.json` | 30 | 1 074 | — | hypotheses.mjs |
-| `tasks/metrics-log.md` | 231 | 46 882 | 218 строк | metric.mjs/iteration-close (пишут), metrics-report, guard, drift, dashboard, lib/done-iteration |
-| `tasks/metrics-raw.jsonl` | 1 025 | 253 872 | 1 025 (start 321, finish 326, stage 271, estimate 107) | agent-timer (пишет), metrics-report, guard, drift, dashboard, iteration-close, coder-pool |
+| `tasks/metrics-log.md` | 57 | 9 613 | 12 строк + 21 агрегат | metric.mjs/iteration-close (пишут), metrics-report, guard, drift, dashboard, lib/done-iteration |
+| `tasks/metrics-raw.jsonl` | 1 033 | 256 147 | 1 033 (start 325, finish 328, stage 271, estimate 107) | agent-timer (пишет), metrics-report, guard, drift, dashboard, iteration-close, coder-pool |
 | `tasks/retro-log.md` | 1 208 | 163 649 | 221 итерация | iteration-close (пишет), iterations.mjs, guard, drift, dashboard, brief.mjs |
 | `tasks/reviews.jsonl` | 56 | 47 227 | 56 вердиктов | flow.mjs (пишет/читает), dashboard, iteration-close (lib/reviews-log) |
 
@@ -82,3 +82,12 @@ Closed:
 | тесты парсеров (vitest) | — | 4 файла / 22 теста passed |
 
 Известный эффект: all-time медианы дашборда теперь считаются по живому окну (t_code 20 → 14 мин, n 128 → 11); t_review по-прежнему недостоверен, а `metrics-report` печатает «значение null занимает 0 строк» — косметика отчёта, не гейт. Сырые этапы (top2) берутся из `metrics-raw.jsonl` и не изменились. `metrics-report` дописывает строку в `tasks/quality-trend.jsonl` при каждом прогоне — файл возвращён к исходной 1 строке. Не коммитил (правило брифа).
+### Срез 2: скрипт `scripts/compact-metrics-raw.mjs` + тест
+
+Ручное сжатие отклонено: таймер дописывает журнал, и снимок устаревает. Теперь сжимает скрипт, запускает его владелец.
+
+- `scripts/compact-metrics-raw.mjs`: читает один снимок `tasks/metrics-raw.jsonl`, берёт окно 10 итераций из `tasks/metrics-log.md`, отодвигает границу назад до совпадения баланса start/finish, старше окна пишет суммы секунд по (name, reason), архивирует полную копию в `tasks/archive/2026-12/metrics-raw.full.jsonl` с sha256, пишет через temp + rename и только если sha снимка не изменился; повторный прогон идемпотентен.
+- `scripts/compact-metrics-raw.test.mjs`: 17 тестов (окно дословно, суммы этапов, баланс, архив, идемпотентность, новые записи после сжатия, отказ при расхождении архива, гонка при записи, атомарность).
+- Проверка на копии актуального main (read-only): 1 025 строк / 253 872 байта → 163 строки / 43 963 байта (**5,77×**); архив sha256 `479440ab…489`; второй прогон: 1×, «архив без изменений».
+- `node scripts/compact-metrics-raw.mjs --dry-run` в worktree: те же числа, файлы не тронуты.
+- Тесты: `npx vitest run --config vitest.scripts.config.ts scripts/compact-metrics-raw.test.mjs` → 17 passed.
