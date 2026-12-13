@@ -99,7 +99,7 @@ export default function RecipesPage() {
     return (
       <div className="space-y-6">
         {isMobile
-          ? <PageHero title="Блюда" subtitle="Загрузка каталога…" testId="recipes-page-head" />
+          ? <PageHero title="Блюда" subtitle="Загрузка каталога…" testId="recipes-page-head-skeleton" />
           : (
             <div className="page-head" data-testid="recipes-page-head">
               <div><h1>Блюда</h1><div className="head-sub">Загрузка каталога…</div></div>

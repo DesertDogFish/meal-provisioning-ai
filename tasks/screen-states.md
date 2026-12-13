@@ -99,3 +99,9 @@ Closed:
   прогон оказался ложным: `npx vitest run src/pages/ResolutionPage` → «No test files found» (exit 1), потому что
   тестового файла для веб-страницы НЕТ (есть только `src/pages/mobile/ResolutionMobile.test.tsx`).
   Правка откачена, код не изменён. Порядок работ: сначала тест на `ResolutionPage`, потом подключение.
+### Срез 13.12.2026 (красный тест «Категории»)
+- Гипотеза подтверждена: у скелетона загрузки и боевой мобильной шапки был ОДИН testid `recipes-page-head`,
+  поэтому `findByTestId` возвращал узел скелетона, к моменту ассерта уже detached.
+- Фикс (1 файл, 1 строка): скелетону — `recipes-page-head-skeleton`; боевой `PageHero` уже имел `recipes-page-head`.
+- Набор recipes: **было 1 failed · 96 passed (97) → стало 97 passed (97)**; `npm run typecheck` **exit 0**.
+- Блюда-веб offline подтверждён этим же зелёным набором (`<ScreenStateView offline={!online} />` в `RecipesPage`).
