@@ -28,7 +28,17 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, blockedReasonsHelp, isValidBlockedReason } from './blocked-reasons.mjs';
 
-const RAW = path.join(process.cwd(), 'tasks', 'metrics-raw.jsonl');
+/** k2529: замеры пишутся в журнал ОСНОВНОГО checkout, даже если агент работает в worktree. */
+function mainCheckout(cwd) {
+  try {
+    const list = execSync('git worktree list --porcelain', { cwd, encoding: 'utf8' }).split('\n');
+    const first = list.find((l) => l.startsWith('worktree '));
+    return first ? first.slice('worktree '.length).trim() : cwd;
+  } catch {
+    return cwd;
+  }
+}
+const RAW = path.join(mainCheckout(process.cwd()), 'tasks', 'metrics-raw.jsonl');
 const STAGES = ['bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other'];
 
 import { DEFAULT_IDLE_MIN, idleSince, pausedMinutes } from './lib/timer-idle.mjs';
