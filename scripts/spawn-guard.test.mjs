@@ -225,3 +225,18 @@ describe('spawn-guard.mjs', () => {
     expect(r.out).toMatch(/разрешён/);
   });
 });
+
+describe('k2147: Review без approve', () => {
+  it('карточка в Review без approve - старт запрещён', () => {
+    makeProject({ cards: [{ ...BOARD_CARD, columnId: 'c3' }] });
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.out).toMatch(/Review без approve/);
+  });
+
+  it('карточка в Review с approve - правило не блокирует', () => {
+    makeProject({ cards: [{ ...BOARD_CARD, columnId: 'c3' }] });
+    fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), '{"card":"k1","reviewer":"r1","verdict":"approve","commit":"abc"}\n', 'utf8');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.out).not.toMatch(/Review без approve/);
+  });
+});

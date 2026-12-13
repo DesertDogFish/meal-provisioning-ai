@@ -46,6 +46,22 @@ if (board) {
   const c = board.cards.find((x) => x.id === card);
   if (!c) fails.push(`карточки ${card} нет в доске — сначала создай её (нет карточки = нет задачи)`);
   else if (!/tasks\/[A-Za-z0-9_.-]+\.md/.test(c.note || '')) fails.push(`у карточки ${card} нет ссылки на файл задачи в note`);
+  // k2147: карточка в Review без approve-ревью - кодеру там делать нечего.
+  if (c) {
+    const reviewCol = (board.columns || []).find((col) => /review/i.test(col.title || ''));
+    const inReview = c.columnId === (reviewCol ? reviewCol.id : 'c3');
+    if (inReview) {
+      let approved = false;
+      try {
+        for (const line of fs.readFileSync('tasks/reviews.jsonl', 'utf8').split('\n')) {
+          const t = line.trim();
+          if (!t) continue;
+          try { const r = JSON.parse(t); if (r.verdict === 'approve' && r.card === card) approved = true; } catch { /* битая строка не ломает проверку */ }
+        }
+      } catch { /* нет лога ревью */ }
+      if (!approved) fails.push(`карточка ${card} в Review без approve-ревью - кодер не стартует: node scripts/review-record.mjs --card ${card} --reviewer <кто> --verdict approve --commit <sha>`);
+    }
+  }
   const wip = board.cards.filter((x) => x.columnId === 'c2' && x.id !== card);
   // Ревьюер - третий слот (2 кодера + ревьюер), его запуск лимит кодеров не блокирует.
   if (wip.length >= poolInfo.pool.size && !/^review/i.test(agent)) fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит ${poolInfo.pool.size} кодера (пул)`);
