@@ -1,6 +1,6 @@
 # Задача: CSV-импорт рецептов падает на lazy ProductCategory (self-invocation обходит @Transactional)
 
-Status: IN PROGRESS
+Status: DONE
 Created: 2026-12-13
 Closed: 2026-12-13
 Источник: остаток k2312 (красный бэкенд-набор), coder-2, 13.12.2026.
