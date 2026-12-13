@@ -34,7 +34,10 @@ public class TripDay {
     @Column(name = "people_override")
     private Integer peopleOverride;
 
-    @OneToMany(mappedBy = "tripDay", cascade = CascadeType.ALL, orphanRemoval = true)
+    // k2384: без cascade. INSERT блюда делает явный tripMealRepository.saveAndFlush
+    // (TripService.addMealsBatch), удаление держит orphanRemoval + FK ON DELETE CASCADE;
+    // merge дня (tripDayRepository.save в updateDay) не должен каскадить в коллекцию.
+    @OneToMany(mappedBy = "tripDay", orphanRemoval = true)
     @OrderBy("sortOrder ASC")
     @Builder.Default
     private Set<TripMeal> meals = new LinkedHashSet<>();
