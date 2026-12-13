@@ -88,39 +88,9 @@ import { resetSyncSettings } from '../sync/syncSettings';
 
 import SettingsPage from './SettingsPage';
 
-function renderSettings() {
-  return render(
-    <MemoryRouter initialEntries={['/settings']}>
-      <SettingsPage />
-    </MemoryRouter>,
-  );
-}
-
-function nameField(): HTMLInputElement {
-  return screen.getByTestId('settings-name') as HTMLInputElement;
-}
-
-function changeName(value: string) {
-  const input = nameField();
-  fireEvent.change(input, { target: { value } });
-  fireEvent.blur(input);
-}
-
-function openPassword() {
-  fireEvent.click(screen.getByTestId('settings-change-password'));
-}
-
-function fillPassword(values: { current: string; next: string; repeat: string }) {
-  fireEvent.change(screen.getByTestId('settings-password-current'), { target: { value: values.current } });
-  fireEvent.change(screen.getByTestId('settings-password-next'), { target: { value: values.next } });
-  fireEvent.change(screen.getByTestId('settings-password-repeat'), { target: { value: values.repeat } });
-}
-
-function submitPassword() {
-  const form = screen.getByTestId('settings-password-submit').closest('form');
-  if (!form) throw new Error('форма смены пароля не найдена');
-  fireEvent.submit(form);
-}
+import {
+  changeName, fillPassword, nameField, openPassword, renderSettings, submitPassword,
+} from './settingsTestHarness';
 
 beforeEach(() => {
   localStorage.clear();

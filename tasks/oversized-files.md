@@ -571,6 +571,13 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 
 Статический маппер без состояния: репозиторий подмен передаётся аргументом, поэтому конструктор
 TripService и тесты не менялись. Maven (5 классов): **23 теста, 0 падений, BUILD SUCCESS**.
+
+### Цель R8 по активному дереву ДОСТИГНУТА (coder-a2, 13.12.2026)
+
+Полный скан `src/**` + `backend/**` (1085 файлов `.ts/.tsx/.js/.mjs/.java`, `git ls-files | xargs wc -l`):
+файлов > 500 строк - **0**; максимум - `backend/.../TripService.java` 482.
+Последние два: `SettingsWebView.behavior.test.tsx` 527 → **497** (`settingsTestHarness.tsx` 41),
+`catalogSync.test.ts` 509 → **434** (`catalogSyncFixtures.ts` 91); полный прогон - **288 файлов / 2248 passed**.
 ### Срез 20 (coder-a2, 13.12.2026): tripStaging - локальный слой стейджа (R8 ДОСТИГНУТ)
 
 | файл | было | стало |
