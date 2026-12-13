@@ -374,7 +374,12 @@ public class TripService {
         // Граница транзакции и отката не двигается: та же одна транзакция метода,
         // просто с явной точкой записи перед сборкой ответа.
         // Порядок ответа = порядок recipeIds (список meals собран в том же порядке).
-        tripDayRepository.save(day);
+        // k2312: НЕ tripDayRepository.save(day) перед этим циклом. Day здесь управляемая
+        // сущность (trip загружен в этой же транзакции), а save = merge, и merge каскадит
+        // MERGE в коллекцию meals: блюдо с ещё null id вставлялось второй раз копией
+        // (trip_meals дублировался: 2 строки на один приём). Явный saveAndFlush ниже -
+        // единственный путь INSERT; add в коллекцию нужен, чтобы orphanRemoval
+        // не счёл блюдо удалённым.
         for (TripMeal meal : meals) {
             tripMealRepository.saveAndFlush(meal);
         }

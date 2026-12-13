@@ -1,6 +1,6 @@
 # Задача: детерминированный триггер синка в Android CDP-проверке
 
-Status: REVIEW
+Status: READY
 Created: 2026-12-12
 Closed:
 Источник: остаток k1653 (tasks/done/2026-12/android-smoke-script.md), 08.12.2026.
