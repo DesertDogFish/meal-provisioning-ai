@@ -1,0 +1,12 @@
+{
+  "name": "@local/dsh-orchestrator-preset",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent preset Orchestrator for DeepSeek Harness: orchestrator persona plus the tools used by the dsh-orchestrator skill.",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

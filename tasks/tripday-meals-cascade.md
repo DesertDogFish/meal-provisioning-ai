@@ -1,6 +1,6 @@
 # Задача: TripDay.meals — можно ли убрать CascadeType.ALL
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-13
 Closed:
 Источник: остановленная сессия «Оркестратор проекта» оставила незакоммиченную правку `TripDay.java` с комментарием «k2312».

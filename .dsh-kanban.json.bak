@@ -3968,20 +3968,6 @@
       "completedAt": null
     },
     {
-      "id": "k2373",
-      "columnId": "c1",
-      "title": "Режим оркестратора для DSH: все практики прошлого чата в один режим",
-      "note": "Задача: tasks/dsh-orchestrator-mode.md\nКратко: собрать agent preset/mode DeepSeek Harness с практиками чата «Оркестратор проекта»: доска, пул, worktree, flow, guard/spawn-guard, dispatch, iteration-close, ревью, метрики и ретро.",
-      "label": "New Feature",
-      "priority": "high",
-      "dueDate": null,
-      "createdAt": "2026-12-13T12:37:04.739Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2312",
       "columnId": "c4",
       "title": "бэкенд-набор красный: 14 падений в 9 классах (экономика, CSV, снимки)",
@@ -4012,20 +3998,6 @@
       ],
       "images": [],
       "completedAt": "2026-12-13T13:12:11.263Z"
-    },
-    {
-      "id": "k2384",
-      "columnId": "c1",
-      "title": "TripDay.meals: проверить, можно ли убрать CascadeType.ALL (наследство k2312)",
-      "note": "Задача: tasks/tripday-meals-cascade.md\nКратко: остановленная сессия оставила правку TripDay.java (убран cascade у meals). Основной фикс k2312 уже принят без неё; нужно проверить, есть ли зависимость от cascade, прогнать Trip*/SnapshotIsolation и применить или откатить.",
-      "label": "tech",
-      "priority": "medium",
-      "dueDate": null,
-      "createdAt": "2026-12-13T13:26:35.883Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
     },
     {
       "id": "k2362",
@@ -4117,13 +4089,48 @@
     },
     {
       "id": "k2377",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "CSV-импорт рецептов: self-invocation обходит @Transactional → lazy ProductCategory без сессии",
       "note": "Задача: tasks/backend-csv-import-lazy.md\nКратко: остаток k2312. RecipeService.createRecipe(request) вызывает this.createRecipe(request,true) → @Transactional не применяется; toResponse трогает LAZY category без сессии. csv01 failed=4, csv05/06 created=0.",
       "label": "bug",
       "priority": "high",
       "dueDate": null,
       "createdAt": "2026-12-13T12:45:54.221Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2406",
+          "content": "Доказательство: коммит c796e7fc. RED RecipeCsvImportTest 7 тестов / 3 падения (csv01 failed=4, csv05/06 created=0, lazy ProductCategory без сессии) → GREEN 7/7 BUILD SUCCESS; соседи RecipeCategory 11/11 + RecipeUpdateInUse 3/3. Ревью lead: approve.",
+          "source": "agent",
+          "createdAt": "2026-12-13T14:40:28.150Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T14:39:39.395Z"
+    },
+    {
+      "id": "k2373",
+      "columnId": "c2",
+      "title": "Режим оркестратора для DSH: все практики прошлого чата в один режим",
+      "note": "Задача: tasks/dsh-orchestrator-mode.md\nКратко: собрать agent preset/mode DeepSeek Harness с практиками чата «Оркестратор проекта»: доска, пул, worktree, flow, guard/spawn-guard, dispatch, iteration-close, ревью, метрики и ретро.",
+      "label": "New Feature",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T12:37:04.739Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": null
+    },
+    {
+      "id": "k2384",
+      "columnId": "c2",
+      "title": "TripDay.meals: проверить, можно ли убрать CascadeType.ALL (наследство k2312)",
+      "note": "Задача: tasks/tripday-meals-cascade.md\nКратко: остановленная сессия оставила правку TripDay.java (убран cascade у meals). Основной фикс k2312 уже принят без неё; нужно проверить, есть ли зависимость от cascade, прогнать Trip*/SnapshotIsolation и применить или откатить.",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-13T13:26:35.883Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -22380,6 +22387,55 @@
       "to": "In Progress",
       "meta": {
         "title": "CSV-импорт рецептов: self-invocation обходит @Transactional → lazy ProductCategory без сессии"
+      }
+    },
+    {
+      "id": "e2405",
+      "ts": "2026-12-13T14:39:39.395Z",
+      "cardId": "k2377",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "CSV-импорт рецептов: self-invocation обходит @Transactional → lazy ProductCategory без сессии"
+      }
+    },
+    {
+      "id": "e2407",
+      "ts": "2026-12-13T14:40:28.150Z",
+      "cardId": "k2377",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "CSV-импорт рецептов: self-invocation обходит @Transactional → lazy ProductCategory без сессии"
+      }
+    },
+    {
+      "id": "e2408",
+      "ts": "2026-12-13T14:41:38.599Z",
+      "cardId": "k2373",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "Режим оркестратора для DSH: все практики прошлого чата в один режим"
+      }
+    },
+    {
+      "id": "e2409",
+      "ts": "2026-12-13T14:55:50.327Z",
+      "cardId": "k2384",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "TripDay.meals: проверить, можно ли убрать CascadeType.ALL (наследство k2312)"
       }
     }
   ]
