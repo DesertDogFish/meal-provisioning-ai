@@ -1,8 +1,8 @@
 # Задача: незакоммиченные остатки закрытых карточек (k1687 срез 17, k1699 ResolutionPage)
 
-Status: READY
+Status: DONE
 Created: 2026-12-13
-Closed:
+Closed: 2026-12-13
 
 ## Цель
 В рабочем дереве main лежат правки от已完成-карточек, которых нет в git. Из-за этого HEAD
@@ -37,3 +37,7 @@ Closed:
 - Не трогать `.dsh-kanban.json` и `docs/dashboard.md` вручную: это генераторы.
 
 ## Результаты
+
+## Результаты (13.12.2026)
+- Закоммичено: 2bd7acaa (остатки k1687 срез 17 и k1699).
+- Прогоны: ResolutionPage 2/2, ProductFormModal 33/33, typecheck exit 0, скан R8 - 0 файлов > 500 из 1092.
