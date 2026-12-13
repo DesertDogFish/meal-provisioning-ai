@@ -12,7 +12,7 @@ import { execSync } from 'node:child_process';
 
 import {
   boardData, dashboardLegend, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
-  sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
+  sectionHypotheses, sectionImprovement, sectionFeedback, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
   sectionTails,
 } from './lib/dashboard-sections.mjs';
 
@@ -34,6 +34,7 @@ const board = parseJson(read('.dsh-kanban.json') || '{}', {});
 const pool = parseJson(read('tmp/coder-pool.json') || 'null', null);
 const improvement = read('tasks/improvement-cycle.md');
 const inject = read('scripts/inject-template.md');
+const feedback = read('tasks/agent-feedback.md');
 const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, {}));
 const retroLines = read('tasks/retro-log.md').split(/\r?\n/).filter((l) => l.trim());
 
@@ -75,6 +76,7 @@ const out = renderDashboard({
     sectionAcceptance({ reviews, cards }),
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
     sectionTails({ guardText, guardError, flakeSum, notRun: ['parity', 'bundle', 'e2e'] }),
+    sectionFeedback(feedback, metrics),
   ],
 });
 

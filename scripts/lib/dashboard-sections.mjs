@@ -721,3 +721,60 @@ export function dashboardLegend() {
     '**Содержание:** 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты.',
   ].join('\n');
 }
+
+/**
+ * Секция 10 (13.12.2026): фидбек агентов - что из советов реально применено.
+ * Окно - последние N итераций: карточки/даты берутся из строк журнала метрик,
+ * а в реестре фидбека ищем упоминания этих карточек/дат в статусе «применён».
+ */
+export function parseFeedback(text = '') {
+  const rows = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    if (!/^\|\s*\d+\s*\|/.test(line)) continue;
+    const cells = line.split('|').map((c) => c.trim());
+    if (cells.length < 7) continue;
+    rows.push({ n: Number(cells[1]), advice: cells[2], hits: Number(cells[3]) || 0, sources: cells[4], status: cells[5] });
+  }
+  return rows;
+}
+
+const isApplied = (status) => /примен|закрыт|сделан|исправлен/i.test(status || '');
+
+/** Применённые советы с привязкой к карточке/дате из текста статуса и признаком «в окне». */
+export function feedbackApplied(rows, recent = []) {
+  const cards = new Set(recent.map((r) => r.card));
+  const dates = new Set(recent.map((r) => r.date));
+  return rows.filter((r) => isApplied(r.status)).map((r) => {
+    const card = (r.status.match(/k\d+/) || [])[0] || null;
+    const date = (r.status.match(/\d{4}-\d{2}-\d{2}/) || [])[0] || null;
+    return { ...r, card, date, inWindow: Boolean((card && cards.has(card)) || (date && dates.has(date))) };
+  });
+}
+
+export function sectionFeedback(feedbackText, metricsRows = []) {
+  const rows = parseFeedback(feedbackText);
+  const recent = (metricsRows ?? []).slice(-5).map((r) => ({ card: r.card, date: r.date }));
+  const applied = feedbackApplied(rows, recent);
+  const win = applied.filter((r) => r.inWindow);
+  const open = rows.filter((r) => !isApplied(r.status) && !/отклон/i.test(r.status || ''));
+  const out = ['## 10. Фидбек агентов: что улучшено', ''];
+
+  out.push(`**Смысл:** советы из отчётов агентов и что из них реально применено. Окно - последние ${recent.length} итераций; привязка идёт по k-id или дате в статусе совета.`);
+  out.push('');
+  out.push(`**Применено за последние ${recent.length} итераций: ${win.length}** · применено всего: ${applied.length} · открыто: ${open.length} · советов в реестре: ${rows.length}`);
+  out.push('');
+  out.push('| совет | источники | статус |');
+  out.push('|---|---|---|');
+  for (const r of win.slice(0, 10)) out.push(`| ${r.advice.slice(0, 90)} | ${r.sources.slice(0, 60)} | ${r.status.slice(0, 80)} |`);
+  if (!win.length) out.push('| — | — | за окно применённых советов нет: реестр не обновлялся или работа не делалась |');
+  const hot = [...open].sort((a, b) => b.hits - a.hits).slice(0, 5);
+  if (hot.length) {
+    out.push('');
+    out.push('### Открытые советы (топ по повторениям)');
+    out.push('');
+    out.push('| совет | повторов | источники |');
+    out.push('|---|---|---|');
+    for (const r of hot) out.push(`| ${r.advice.slice(0, 90)} | ${r.hits} | ${r.sources.slice(0, 60)} |`);
+  }
+  return out.join('\n');
+}
