@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, dashboardProblems, localDate, parseMetricsRows, parseRetroIterations,
+  DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, contentHash, dashboardProblems, localDate, parseMetricsRows, parseRetroIterations,
   renderDashboard, sectionAcceptance, sectionBoard, sectionHypotheses, sectionImprovement,
   sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
 } from './lib/dashboard-sections.mjs';
@@ -85,7 +85,9 @@ describe('dashboard-sections: секции', () => {
 
   it('файл: маркер первой строкой и обе секции', () => {
     const md = renderDashboard({ date: '2026-12-13', sections: [sectionSnapshot({}), sectionBoard(BOARD)] });
-    expect(md.split('\n')[0]).toBe(DASHBOARD_MARKER);
+    const first = md.split('\n')[0];
+    expect(first.startsWith(DASHBOARD_MARKER)).toBe(true);
+    expect(first).toMatch(/sha256:[0-9a-f]{64}/);
     expect(md).toContain('## 1. Срез сейчас');
     expect(md).toContain('## 2. Доска');
     expect(md.match(/## \d\. /g)).toHaveLength(2);
@@ -192,14 +194,14 @@ describe('dashboard-sections: остальные секции', () => {
 });
 
 describe('dashboard-sections: проверка дашборда (k2244)', () => {
-  const MARK = DASHBOARD_MARKER + '\n\n> Обновлён: 2026-12-13. Файл пересобирается целиком.\n\n## 1. Срез сейчас\n';
+  const MARK = renderDashboard({ date: '2026-12-13', sections: ['## 5. Исследование теорий', '', '| H | статус |', '| H1 | проверяется |'] });
 
   it('локальная дата, а не UTC-срез', () => {
     expect(localDate(new Date(2026, 11, 13, 1, 30))).toBe('2026-12-13');
   });
 
   it('чистый дашборд - замечаний нет', () => {
-    expect(dashboardProblems({ dashText: MARK, metricsText: '| 2026-12-13 | k1 |', freshText: MARK })).toEqual([]);
+    expect(dashboardProblems({ dashText: MARK, metricsText: '| 2026-12-13 | k1 |' })).toEqual([]);
   });
 
   it('нет маркера - замечание marker', () => {
@@ -207,8 +209,14 @@ describe('dashboard-sections: проверка дашборда (k2244)', () => 
     expect(rules).toContain('dashboard-marker');
   });
 
+  it('нет хэша в маркере - замечание hash', () => {
+    const rules = dashboardProblems({ dashText: DASHBOARD_MARKER + ' -->\n\n> Обновлён: 2026-12-13\n' }).map((p) => p.rule);
+    expect(rules).toContain('dashboard-hash');
+  });
+
   it('удалённая строка даты - тоже замечание (обход не работает)', () => {
-    const rules = dashboardProblems({ dashText: DASHBOARD_MARKER + '\n\n## 1. Срез сейчас\n' }).map((p) => p.rule);
+    const noDate = MARK.split('\n').filter((l) => !l.startsWith('> Обновлён:')).join('\n');
+    const rules = dashboardProblems({ dashText: noDate }).map((p) => p.rule);
     expect(rules).toContain('dashboard-stale');
   });
 
@@ -217,9 +225,15 @@ describe('dashboard-sections: проверка дашборда (k2244)', () => 
     expect(rules).toContain('dashboard-stale');
   });
 
-  it('ручная правка с сохранённым маркером - расхождение содержимого', () => {
-    const edited = MARK + 'руками дописано\n';
-    const rules = dashboardProblems({ dashText: edited, metricsText: '', freshText: MARK }).map((p) => p.rule);
+  it('ручная правка - красный', () => {
+    const rules = dashboardProblems({ dashText: MARK + 'руками дописано\n' }).map((p) => p.rule);
     expect(rules).toContain('dashboard-content');
+  });
+
+  it('смена доски - зелёный (волатильные секции вне хэша)', () => {
+    const a = renderDashboard({ date: '2026-12-13', sections: ['## 2. Доска', '| Todo | 1 |', '## 5. Теории', '| H1 | x |'] });
+    const b = renderDashboard({ date: '2026-12-14', sections: ['## 2. Доска', '| Todo | 99 |', '## 5. Теории', '| H1 | x |'] });
+    expect(contentHash(a)).toBe(contentHash(b));
+    expect(dashboardProblems({ dashText: a })).toEqual([]);
   });
 });

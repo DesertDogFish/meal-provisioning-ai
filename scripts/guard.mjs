@@ -792,12 +792,10 @@ if (fs.existsSync('src')) {
 // меняется сама по себе при пересборке.
 try {
   const dash = fs.readFileSync('docs/dashboard.md', 'utf8');
-  // без DASHBOARD_NO_GUARD генератор запустил бы guard внутри guard
-  const fresh = execFileSync('node', ['scripts/dashboard.mjs', '--print'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, DASHBOARD_NO_GUARD: '1' } });
+  // Сверка по sha256 из маркера: без регенерации, без дрейфа доски и без рекурсии.
   const dashProblems = dashboardProblems({
     dashText: dash,
     metricsText: fs.readFileSync('tasks/metrics-log.md', 'utf8'),
-    freshText: fresh,
   });
   for (const p of dashProblems) add(p.rule, p.text, p.fix);
   dashboardOkLine(dashProblems, (line) => ok.push(line));

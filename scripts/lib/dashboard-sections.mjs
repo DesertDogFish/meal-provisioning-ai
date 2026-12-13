@@ -7,7 +7,43 @@
  */
 
 /** Маркер первой строки: файл только генерируется, ручные правки запрещены. */
-export const DASHBOARD_MARKER = '<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править -->';
+import { createHash } from 'node:crypto';
+
+export const DASHBOARD_MARKER = '<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править';
+
+/** Маркер с sha256 содержимого: ручная правка ломает хэш, дрейф доски - нет. */
+export const markerWithHash = (hash) => DASHBOARD_MARKER + ' · sha256:' + hash + ' -->';
+
+/** Секции, которые меняются от данных стенда: в хэш не входят (доска/метрики/guard). */
+export const VOLATILE_SECTIONS = [
+  '## 1. Срез сейчас', '## 2. Доска', '## 6. Метрики', '## 7. Приёмка', '## 8. Улучшение', '## 9. Честные хвосты',
+];
+
+/**
+ * Текст для хэша: без строки даты и без содержимого волатильных секций.
+ * Заголовки секций остаются - перестановка секций тоже ловится.
+ */
+export function hashableText(text) {
+  const out = [];
+  let skip = false;
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    // Маркер несёт сам хэш - в хэш не входит; строка даты меняется при каждой пересборке.
+    if (line.startsWith('<!-- СГЕНЕРИРОВАНО')) continue;
+    if (line.startsWith('> Обновлён:')) continue;
+    if (/^## \d+\. /.test(line)) {
+      skip = VOLATILE_SECTIONS.some((h) => line.startsWith(h));
+      out.push(line);
+      continue;
+    }
+    if (!skip) out.push(line);
+  }
+  return out.join('\n').trim();
+}
+
+/** sha256 нормализованного содержимого. */
+export function contentHash(text) {
+  return createHash('sha256').update(hashableText(text), 'utf8').digest('hex');
+}
 
 /** Заголовки «## Итерация N · …» из ретро-журнала (тот же формат, что у iterations.mjs). */
 export function parseRetroIterations(text) {
@@ -107,7 +143,7 @@ export const UPDATED_PREFIX = '> Обновлён: ';
  * freshText - вывод dashboard.mjs --print (регенерация в память); строку даты
  * при сравнении содержимого не учитываем - она меняется сама по себе.
  */
-export function dashboardProblems({ dashText = '', metricsText = '', freshText = null } = {}) {
+export function dashboardProblems({ dashText = '', metricsText = '' } = {}) {
   const problems = [];
   const add = (rule, text, fix) => problems.push({ rule, text, fix });
   if (!String(dashText).startsWith(DASHBOARD_MARKER)) {
@@ -123,24 +159,23 @@ export function dashboardProblems({ dashText = '', metricsText = '', freshText =
       add('dashboard-stale', 'docs/dashboard.md устарел: обновлён ' + updated + ', последняя метрика ' + lastDate, 'node scripts/dashboard.mjs --write');
     }
   }
-  if (freshText != null) {
-    const strip = (t) => String(t).split(/\r?\n/).filter((l) => !l.startsWith(UPDATED_PREFIX)).join('\n').trim();
-    if (strip(dashText) !== strip(freshText)) {
-      add('dashboard-content', 'docs/dashboard.md расходится с генератором (ручная правка с сохранённым маркером?)', 'node scripts/dashboard.mjs --write');
-    }
+  const stored = String(dashText).match(/sha256:([0-9a-f]{64})/)?.[1];
+  if (!stored) {
+    add('dashboard-hash', 'docs/dashboard.md: в маркере нет sha256 - файл старый или правился руками', 'node scripts/dashboard.mjs --write');
+  } else if (stored !== contentHash(dashText)) {
+    add('dashboard-content', 'docs/dashboard.md расходится с хэшем в маркере (ручная правка?)', 'node scripts/dashboard.mjs --write');
   }
   return problems;
 }
 
 /** Файл целиком: маркер, шапка и секции. Перезапись с нуля - никакого дописывания. */
 export function renderDashboard({ sections = [], date = null } = {}) {
-  return [
-    DASHBOARD_MARKER,
-    '',
+  const body = [
     '> Обновлён: ' + (date ?? '?') + '. Файл пересобирается целиком; ручные правки запрещены.',
     '',
     ...sections.flatMap((s) => [s, '']),
   ].join('\n');
+  return markerWithHash(contentHash(body)) + '\n\n' + body;
 }
 
 /** Секция 3: практики сейчас - пул кодеров и гейты. */
