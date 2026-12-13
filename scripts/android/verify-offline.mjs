@@ -21,6 +21,8 @@
 import { chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 
+import { isChecklistPutRequest, isChecklistPutResponse } from './verify-offline-helpers.mjs';
+
 const EMAIL = process.env.EMAIL || 'ivan@example.com';
 const PASSWORD = process.env.PASSWORD || 'proviant123';
 const BASE_URL = (process.env.BASE_URL || 'http://localhost').replace(/\/$/, '');
@@ -414,14 +416,14 @@ async function main() {
   const methodById = new Map();
   session.on('Network.requestWillBeSent', (e) => {
     methodById.set(e.requestId, e.request.method);
-    if (e.request.url.includes('/checklist-bought') && e.request.method === 'PUT') {
+    if (isChecklistPutRequest(e.request.url, e.request.method)) {
       putResponses.push({ phase: 'put-sent', body: e.request.postData });
     }
   });
   session.on('Network.responseReceived', (e) => {
     if (!e.response.url.includes('/checklist-bought')) return;
     // OPTIONS-предполёт тоже отвечает 200 — считаем только ответ на сам PUT.
-    if (methodById.get(e.requestId) !== 'PUT') return;
+    if (!isChecklistPutResponse(e.response.url, methodById.get(e.requestId))) return;
     putResponses.push({ phase: 'put-response', status: e.response.status, url: e.response.url });
   });
   await session.send('Network.emulateNetworkConditions', {

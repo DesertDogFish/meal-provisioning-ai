@@ -48,3 +48,12 @@ Closed:
 - подзадач: **4** → закрыто кодом **2** (1, 3), открыто **2** (2, 4).
 - шагов плана: **6** (done-check · п.2-разбор · вынос хелперов · тест · docs · живой прогон).
 - файлов к правке: **2** · проверок без устройства: **3**.
+### Доступная часть выполнена (13.12.2026, без устройства)
+- Хелперы вынесены в `scripts/android/verify-offline-helpers.mjs`: `isChecklistPutRequest`, `isChecklistPutResponse`, `findPutOk`;
+  `verify-offline.mjs` их импортирует (2 места).
+- Юнит-тесты: `scripts/android/verify-offline.test.mjs` — **8 тестов, exit 0**.
+- `node --check scripts/android/verify-offline.mjs` → **exit 0**.
+- Прогон без adb (`ADB=/nonexistent/adb.exe`): **exit 1** с понятным сообщением «FAIL эмулятор не найден в adb devices»
+  и подсказкой запуска эмулятора.
+- Файлов затронуто: **3** (helpers, test, verify-offline.mjs).
+- Остаётся: подзадача 2 (разбор WebView+CDP) и подзадача 4 (живой прогон на эмуляторе) — нужен эмулятор/устройство.
