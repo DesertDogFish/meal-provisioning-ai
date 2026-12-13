@@ -9,6 +9,7 @@ import type { UnitOfMeasure } from '../types';
 import type { Price } from '../types/tripDetail';
 import { compositionTotals, effectiveAmountOf, ratioFromAmount, type DraftRow, type RowDraft } from './compositionRowModel';
 import { planCostOf } from './mealCompositionOffline';
+import { loadActualPrices, loadActualQty, loadBought } from '../utils/tripStaging';
 
 export interface PutBodyDeps {
   rows: DraftRow[];
@@ -84,6 +85,38 @@ export function deriveRows({ server, drafts, extraRows, substitutes, removedSubs
       });
     }
     return base;
+}
+
+/** Имена позиций, чьи отметки/цены сбросятся при сохранении состава (только затронутые). */
+export interface AffectedResetDeps {
+  drafts: Record<string, RowDraft>;
+  substitutes: Array<{ fromIngredientId: string }>;
+  tripId: string;
+  server: CompositionResponse | null;
+  extraRows: Array<{ ingredientId: string; name: string }>;
+}
+
+export function affectedResetNamesFor({ drafts, substitutes, tripId, server, extraRows }: AffectedResetDeps): string[] {
+  const ids = new Set<string>();
+  for (const [id, d] of Object.entries(drafts)) {
+    if (d.state === 'EXCLUDED' || d.state === 'REMOVED' || d.state === 'SCALED' || d.state === 'EXTRA') {
+      ids.add(String(id));
+    }
+  }
+  for (const s of substitutes) ids.add(String(s.fromIngredientId));
+  if (ids.size === 0) return [];
+  const prices = loadActualPrices(tripId);
+  const bought = loadBought(tripId);
+  const qty = loadActualQty(tripId);
+  const touched = (id: string) =>
+    prices[id]?.price != null ||
+    [...bought].some(k => k === id || k.startsWith(id + '@')) ||
+    qty[id] != null;
+  const nameOf = (id: string) =>
+    (server?.items ?? []).find(it => String(it.ingredientId) === id)?.name
+    ?? extraRows.find(e => e.ingredientId === id)?.name
+    ?? '#' + id;
+  return [...ids].filter(touched).map(nameOf);
 }
 
 /** Живые итоги состава: ккал/вес по черновику и план по ценам похода (или серверный). */

@@ -461,3 +461,15 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
 
 **R8 не достигнут:** 611 > 500. Следующий блок: `save` с `resolveFreeRows`/`affectedResetNames`.
+### Срез 12 (coder-a2, 13.12.2026): affectedResetNames
+
+| файл | было | стало |
+|---|---|---|
+| `src/components/useMealCompositionModal.tsx` | 611 | **590** |
+| `src/components/mealCompositionModel.ts` | 117 | **150** |
+
+`affectedResetNamesFor({ drafts, substitutes, tripId, server, extraRows })` - в модуль модели
+(переиспользует те же `loadActualPrices/loadBought/loadActualQty`, без копии логики).
+`npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
+
+**R8 не достигнут:** 590 > 500. Осталось: `save` (с `resolveFreeRows`) - ~90 строк.
