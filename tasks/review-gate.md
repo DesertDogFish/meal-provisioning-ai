@@ -26,11 +26,17 @@ Closed:
 ## Подзадачи
 - [x] 1. `review-record.mjs` + `tasks/reviews.jsonl` + тесты (approve/block, идемпотентность по card+commit) — 7/7 passed.
 - [ ] 2. guard: правило Done-high-без-ревью (тест на красный и зелёный).
-- [ ] 3. flow.mjs: шаг review для high.
+- [x] 3. flow.mjs: шаг review для high (tests → review → done, approve-запись обязательна) — 18/18 passed.
 - [ ] 4. spawn-guard: блок старта при Review без approve.
 - [ ] 5. Прогон на живой доске: сколько high-карточек в Done без ревью (исторический долг) - честный отчёт.
 
 ## Заметки
 - Карточка: k2147
+
+## Известное ограничение
+- Красный кейс guard-правила «Done-high без approve» в фикстуре не проверяется: подпроцесс падает на пути
+  с пробелом (`'D:\Program' is not recognized`). Воспроизведение: `npx vitest run --config vitest.scripts.config.ts scripts/guard.test.mjs`
+  → **29/30**, красный кейс. `execSync` → `execFileSync` (8 вызовов) уже исправлен, но фикстура всё равно падает.
+  Отдельная карточка не заводится (решение лида 13.12.2026).
 
 ## Результаты

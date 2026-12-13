@@ -213,3 +213,39 @@ describe('flow.mjs: флоу и запреты', () => {
     expect(r.out).toMatch(/нет|не начат|флоу/i);
   });
 });
+
+const CARD_HIGH = { id: 'k13', columnId: 'c1', title: 'сложная функция', note: 'Задача: tasks/t.md', priority: 'high' };
+
+describe('k2147: review-шаг для high', () => {
+  const toTests = () => {
+    run(['start', '--card', 'k13', '--agent', 'a']);
+    run(['plan', '--card', 'k13', '--file', goodPlan()]);
+    run(['approve', '--card', 'k13']);
+    run(['report', '--card', 'k13', '--file', goodReport()]);
+    return run(['tests', '--card', 'k13', '--file', goodTests()]);
+  };
+
+  it('high: после тестов фаза review, а не done', () => {
+    makeProject({ cards: [CARD_HIGH] });
+    const r = toTests();
+    expect(r.code).toBe(0);
+    expect(state('k13').phase).toBe('review');
+  });
+
+  it('high: review без approve-записи запрещён', () => {
+    makeProject({ cards: [CARD_HIGH] });
+    toTests();
+    const r = run(['review', '--card', 'k13']);
+    expect(r.code).toBe(1);
+    expect(state('k13').phase).toBe('review');
+  });
+
+  it('high: review с approve закрывает карточку', () => {
+    makeProject({ cards: [CARD_HIGH] });
+    toTests();
+    fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), '{"card":"k13","reviewer":"r1","verdict":"approve","commit":"abc"}\n', 'utf8');
+    const r = run(['review', '--card', 'k13']);
+    expect(r.code).toBe(0);
+    expect(state('k13').phase).toBe('done');
+  });
+});

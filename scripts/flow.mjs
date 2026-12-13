@@ -58,6 +58,16 @@ const cardType = (() => {
     return 'feature';
   }
 })();
+// k2147: high-карточке перед Done нужен независимый ревьюер.
+const cardHigh = (() => {
+  try {
+    const b = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+    const c = b.cards.find((x) => x.id === card);
+    return String(c?.priority || '').toLowerCase() === 'high';
+  } catch {
+    return false;
+  }
+})();
 const FILE = path.join(DIR, card + '.json');
 fs.mkdirSync(DIR, { recursive: true });
 
@@ -197,11 +207,31 @@ if (cmd === 'start') {
   ];
   const missing = checks.filter(([re]) => !re.test(text)).map(([, m]) => m);
   if (missing.length) fail('в отчёте по тестам нет: ' + missing.join(', '));
-  writeState({ ...state, phase: 'done', testsFile: file, finishedAt: now(), updatedAt: now() });
-  console.log(`# ГОТОВО: карточка ${card} прошла план → реализацию → тесты.\nДальше: доложить владельцу и закоммитить принятое.`);
+  if (cardHigh) {
+    writeState({ ...state, phase: 'review', testsFile: file, updatedAt: now() });
+    console.log(`# Тесты приняты · карточка ${card} high: нужен независимый ревьюер\n`);
+    console.log(`Вердикт пишет ревьюер: node scripts/review-record.mjs --card ${card} --reviewer <кто> --verdict approve|block --notes "..." --commit <sha>`);
+    console.log(`Когда approve записан: node scripts/flow.mjs review --card ${card}`);
+  } else {
+    writeState({ ...state, phase: 'done', testsFile: file, finishedAt: now(), updatedAt: now() });
+    console.log(`# ГОТОВО: карточка ${card} прошла план → реализацию → тесты.\nДальше: доложить владельцу и закоммитить принятое.`);
+  }
+} else if (cmd === 'review') {
+  if (!state || state.phase !== 'review') fail(`ревью нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала тесты`);
+  let approved = false;
+  try {
+    for (const line of fs.readFileSync('tasks/reviews.jsonl', 'utf8').split('\n')) {
+      const t = line.trim();
+      if (!t) continue;
+      try { const r = JSON.parse(t); if (r.verdict === 'approve' && r.card === card) approved = true; } catch { /* битая строка не ломает проверку */ }
+    }
+  } catch { /* нет лога ревью */ }
+  if (!approved) fail('нет approve-записи независимого ревью: node scripts/review-record.mjs --card ' + card + ' --reviewer <кто> --verdict approve --commit <sha>');
+  writeState({ ...state, phase: 'done', reviewedAt: now(), finishedAt: now(), updatedAt: now() });
+  console.log(`# ГОТОВО: карточка ${card} прошла план → реализацию → тесты → ревью.\nДальше: доложить владельцу и закоммитить принятое.`);
 } else if (cmd === 'status') {
   if (!state) console.log(`флоу для ${card} не начат`);
   else console.log(JSON.stringify(state, null, 2));
 } else {
-  console.log('использование: start | plan | approve | report | tests | status (см. шапку файла)');
+  console.log('использование: start | plan | approve | report | tests | review | status (см. шапку файла)');
 }
