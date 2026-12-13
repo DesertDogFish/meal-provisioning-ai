@@ -20,6 +20,7 @@ import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
+import { detectLoss } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
 
@@ -33,7 +34,9 @@ const closingCard = (() => {
 const problems = []; // { rule, text, fix }
 const ok = [];
 
-const add = (rule, text, fix) => problems.push({ rule, text, fix });
+// k2429: cards - затронутые карточки (для группировки «одна причина - один пункт»),
+// part - короткая формулировка недостающей части для объединённого текста.
+const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
 
 // ---------------------------------------------------------------- 1) доска
 const BOARD = '.dsh-kanban.json';
@@ -155,21 +158,20 @@ if (board) {
     add('доска', `карточки ссылаются на несуществующие метки: ${badLabels.map((c) => `${c.id}(${c.label})`).join(', ')}`, 'добавить метку в labels или снять с карточки — иначе панель покажет «доска испорчена»');
   }
   if (board.schemaVersion !== 6) add('доска', 'schemaVersion не 6: ' + board.schemaVersion, 'перечитать файл плагином');
-  // 1а) потеря карточек против снимка прошлой валидной версии: так выглядит перезапись
-  // доски устаревшей копией панели (её память), из-за которой и приходится ребутать харнесс.
+  // 1а) против снимка прошлой валидной версии: потеря карточек ИЛИ откат ревизии - так выглядит
+  // перезапись доски устаревшей копией панели (её память), из-за которой и приходится ребутать харнесс.
+  // Один владелец правила - scripts/lib/board.mjs detectLoss (его же использует kanban verify).
   try {
-    const lastGoodPath = BOARD + '.last-good';
-    if (fs.existsSync(lastGoodPath)) {
-      const good = JSON.parse(fs.readFileSync(lastGoodPath, 'utf8'));
-      const curIds = new Set(board.cards.map((c) => c.id));
-      const lost = (good.cards || []).map((c) => c.id).filter((id) => !curIds.has(id));
-      if (lost.length) {
-        add(
-          'доска',
-          `доска потеряла ${lost.length} карточек против снимка прошлой версии: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''}`,
-          `похоже на перезапись устаревшей копией панели. Сверь: node scripts/kanban.mjs verify · восстанови: node scripts/kanban.mjs repair --force`,
-        );
-      }
+    const loss = detectLoss(BOARD);
+    if (!loss.ok && (loss.lost.length || loss.revision)) {
+      const panel = Boolean(loss.revision);
+      add(
+        'доска',
+        loss.reason,
+        panel
+          ? 'перезагрузи панель доски (она пишет из памяти) и только потом правь снова; проверь: node scripts/kanban.mjs verify'
+          : 'похоже на перезапись устаревшей копией панели. Сверь: node scripts/kanban.mjs verify · восстанови: node scripts/kanban.mjs repair --force',
+      );
     }
   } catch {
     /* снимок недоступен - пропускаем */
@@ -197,8 +199,12 @@ if (boardForIter) {
   const doneCards = (boardForIter.cards || []).filter((c) => c.columnId === boardForIter.completedColumnId);
   // k2268 (вариант A): Done и iteration-close - одна операция; старый долг не считается новым.
   const { without, fresh, legacy } = splitDoneWithoutIteration(doneCards, metricsText);
-  if (fresh.length) {
-    add('итерации', `Done без итерации (новые): ${fresh.map((c) => c.id).join(', ')}`, 'node scripts/iteration-close.mjs --card <id> --retro "…"');
+  // k2429: по одной карточке на пункт, чтобы группировка ниже склеила одну причину, а не дублировала её.
+  for (const c of fresh) {
+    add('итерации', `Done без итерации: ${c.id}`, `node scripts/iteration-close.mjs --card ${c.id} --retro "…"`, {
+      cards: [c.id],
+      part: 'Done без итерации',
+    });
   }
   // Сужение по дате, а не «ослабление»: старый долг показываем числом, но это не пройденная проверка.
   if (legacy.length) console.log(`итерации: legacy-долг до правила - ${legacy.length} карточек (сужение по дате, не новый)`);
@@ -332,13 +338,25 @@ if (fs.existsSync(rawFile)) {
       add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})`, 'запусти кодера (пул: ' + POOL_FILE + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: причина»');
     }
     if (justified) ok.push(`агенты: простой обоснован: ${justifyReason.slice(0, 120) || '(причина не указана)'}`);
-    if (reviewCount > 0 && activeReviewers < 1 && !justified) {
-      add('простой', `в Review ${reviewCount} карточек, а ревьюер не запущен`, 'назначь ревьюеру проверку карточек из Review или обоснуй в ретро строкой «простой обоснован: мешает / нет подходящей»');
+    // k2429: Review - не отстойник. Простой ревьюера - красное нарушение, обоснование в ретро
+    // его не снимает: approve выдаёт сам ревьюер (spawn-guard специально разрешает ему старт).
+    if (reviewCount > 0 && activeReviewers < 1) {
+      const reviewIds = board.cards.filter((c) => c.columnId === 'c3').map((c) => c.id);
+      add(
+        'простой',
+        `в Review ${reviewCount} карточек, а ревьюер не запущен`,
+        `подними ревьюера: node scripts/dispatch.mjs --agent review-1 --card ${reviewIds[0] || '<id>'} --brief tmp/brief-review-1.md (обоснование в ретро этот простой не снимает)`,
+      );
     }
     // карточка в работе должна иметь открытый замер, иначе её метрики не попадут в журнал
     const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);
     const withoutStart = inProg.filter((id) => ![...started.values()].some((r) => r.card === id));
-    if (withoutStart.length) add('агенты', `карточки In Progress без открытого замера: ${withoutStart.join(', ')}`, 'node scripts/agent-timer.mjs start --card <id> --agent <имя> --model <provider/model> --brief tmp/brief-<имя>.md');
+    for (const id of withoutStart) {
+      add('агенты', `In Progress без открытого замера: ${id}`, `node scripts/agent-timer.mjs start --card ${id} --agent <имя> --model <provider/model> --brief tmp/brief-<имя>.md`, {
+        cards: [id],
+        part: 'In Progress без открытого замера',
+      });
+    }
   }
   else ok.push('агенты: все запуски закрыты');
 }
@@ -591,6 +609,18 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
 if (fs.existsSync('scripts/hypotheses.mjs')) {
   try {
     const h = JSON.parse(execFileSync('node', ['scripts/hypotheses.mjs', '--json'], { encoding: 'utf8' }));
+    // k2429: у каждой открытой H есть дедлайн-итерация; просрочка без вердикта и без
+    // явного «нужен ещё замер, n=k» - нарушение, а не «пусть висит».
+    if (h.overdue && h.overdue.length) {
+      add(
+        'гипотезы',
+        `просрочен дедлайн без вердикта: ${h.overdue.map((x) => `${x.id} (дедлайн ${x.deadline}, сейчас ${h.lastIter}, n=${x.n})`).join(', ')}`,
+        'дать вердикт: node scripts/hypotheses.mjs verdict <H> --status подтверждена|опровергнута|снята --evidence "…" или явно записать «нужен ещё замер, n=<k>» в доказательство',
+      );
+    }
+    if (h.extended && h.extended.length) {
+      ok.push(`гипотезы: дедлайн продлён явно: ${h.extended.map((x) => `${x.id} (n=${x.n}, заявлено ${x.declared})`).join(', ')}`);
+    }
     // k2042: обход «цикл заморожен» убран - он отключал правило простым текстом в ретро.
     const dead = (h.dead || []).filter((x) => !freshH.has(x));
     if (dead.length) {
@@ -712,8 +742,14 @@ if (board) {
   const since = Date.now() - 2 * 24 * 3600 * 1000;
   const doneRecent = board.cards.filter((c) => c.columnId === board.completedColumnId && c.completedAt && Date.parse(c.completedAt) > since);
   const noProof = doneRecent.filter((c) => !((c.comments || []).length));
-  if (noProof.length) add('доска', `свежие Done-карточки без комментария-доказательства: ${noProof.map((c) => c.id).join(', ')}`, 'kanban.mjs comment <id> --text "числа/коммиты"');
-  else ok.push(`доска: ${doneRecent.length} свежих Done-карточек с доказательствами`);
+  if (noProof.length) {
+    for (const c of noProof) {
+      add('доска', `свежая Done-карточка без комментария-доказательства: ${c.id}`, `node scripts/kanban.mjs comment ${c.id} --text "числа/коммиты"`, {
+        cards: [c.id],
+        part: 'Done без комментария-доказательства',
+      });
+    }
+  } else ok.push(`доска: ${doneRecent.length} свежих Done-карточек с доказательствами`);
 }
 
 // 7г) открытая гипотеза без единого наблюдения: её нельзя ни подтвердить, ни снять
@@ -923,29 +959,70 @@ const plural = (n, one, few, many) => {
   return many;
 };
 
+/**
+ * k2429: одна причина - один пункт. Проблемы, привязанные к одной карточке, склеиваются:
+ * текст перечисляет недостающие части, «Как починить» - одна составная команда.
+ * Guard не должен показывать k2384 дважды («Done без итерации» + «Done без доказательства»).
+ */
+function groupByCard(list) {
+  const groups = new Map();
+  const order = [];
+  for (const p of list) {
+    const card = p.cards && p.cards.length === 1 ? p.cards[0] : null;
+    if (!card) {
+      order.push({ single: p });
+      continue;
+    }
+    if (!groups.has(card)) {
+      groups.set(card, []);
+      order.push({ card });
+    }
+    groups.get(card).push(p);
+  }
+  return order.map((entry) => {
+    if (entry.single) return entry.single;
+    const items = groups.get(entry.card);
+    if (items.length === 1) return items[0];
+    const rules = [...new Set(items.flatMap((x) => x.rules || [x.rule]))];
+    return {
+      rule: rules[0],
+      rules,
+      cards: [entry.card],
+      grouped: items.length,
+      text: `${entry.card}: ${items.map((x) => x.part || x.text).join('; ')}`,
+      fix: [...new Set(items.map((x) => x.fix).filter(Boolean))].join(' && '),
+    };
+  });
+}
+
 const printPassed = () => {
   if (!ok.length) return;
   console.log(`Проверок пройдено: ${ok.length}.`);
   for (const o of ok) console.log('  ✓ ' + o);
 };
 
-if (!problems.length) {
+// k2429: группировка по карточке до вывода - один пункт на причину.
+const shown = groupByCard(problems);
+if (!shown.length) {
   console.log('Всё в порядке — проблем не найдено.');
   console.log('');
   printPassed();
   process.exit(0);
 }
 // k2042: сразу видно, какие правила горят и сколько раз, а не только общее число.
-const ruleCounts = [...problems.reduce((m, p) => m.set(p.rule, (m.get(p.rule) || 0) + 1), new Map())]
+const ruleCounts = [...shown.reduce((m, p) => {
+  for (const rule of p.rules || [p.rule]) m.set(rule, (m.get(rule) || 0) + 1);
+  return m;
+}, new Map())]
   .map(([rule, n]) => `${rule} ${n}`)
   .join(' · ');
-console.log(`Проблемы: ${problems.length} ${plural(problems.length, 'штука', 'штуки', 'штук')} [${ruleCounts}].`);
+console.log(`Проблемы: ${shown.length} ${plural(shown.length, 'штука', 'штуки', 'штук')} [${ruleCounts}].`);
 console.log('');
-for (const p of problems) {
+for (const p of shown) {
   // Текст правила — первым: человек читает условие, а не код.
   console.log(`  • ${p.text}`);
   if (p.fix) console.log(`    Как починить: ${p.fix}`);
-  console.log(`    Правило: ${p.rule}`);
+  console.log(`    Правило: ${(p.rules || [p.rule]).join(' · ')}`);
 }
 if (ok.length) {
   console.log('');

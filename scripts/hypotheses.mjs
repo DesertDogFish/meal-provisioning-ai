@@ -93,6 +93,45 @@ if (argv[0] === 'verdict') {
 
 const lastIter = Math.max(...[...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1])), 0);
 
+// Наблюдения: «Наблюдение по Hn (итерация N)».
+const obs = new Map();
+for (const m of cycle.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+(\d+)\)/g)) {
+  if (!obs.has(m[1])) obs.set(m[1], new Set());
+  obs.get(m[1]).add(Number(m[2]));
+}
+
+// k2429: дедлайн открытой H - итерация, к которой нужен вердикт.
+// Явный дедлайн (колонка «дедлайн» или «дедлайн: итерация N» в статусе/доказательстве) главнее;
+// иначе последнее наблюдение + 5; без наблюдений - первое упоминание в ретро (или текущая + 5).
+const DEADLINE_ROUNDS = 5;
+const retroSections = String(retro)
+  .split(/^## Итерация /m)
+  .slice(1)
+  .map((p) => ({ iter: Number((p.match(/^(\d+)/) || [])[1] || 0), text: p }));
+const firstMentionOf = (id) => {
+  const iters = retroSections
+    .filter((s) => new RegExp('\\b' + id + '\\b').test(s.text))
+    .map((s) => s.iter)
+    .filter(Boolean)
+    .sort((a, b) => a - b);
+  return iters.length ? iters[0] : null;
+};
+const explicitDeadlineOf = (r) => {
+  const m = [r.deadlineCell, r.status, r.evidence].filter(Boolean).join(' ').match(/дедлайн[^|\d]*(\d+)/i);
+  return m ? Number(m[1]) : null;
+};
+const extensionOf = (r) => {
+  const m = [r.status, r.evidence].filter(Boolean).join(' ').match(/нужен ещё замер[^|]*?n\s*=\s*(\d+)/i);
+  return m ? Number(m[1]) : null;
+};
+const deadlineOf = (r) => {
+  const explicit = explicitDeadlineOf(r);
+  if (explicit) return explicit;
+  const iters = [...(obs.get(r.id) || [])].sort((a, b) => a - b);
+  const anchor = iters.length ? iters[iters.length - 1] : firstMentionOf(r.id) ?? lastIter;
+  return anchor + DEADLINE_ROUNDS;
+};
+
 // Реестр: строки таблицы «| Hn | дата | гипотеза | предсказание | статус |».
 // ВАЖНО: строка может содержать лишние «|» внутри предсказания (дроби, перечни), поэтому
 // индекс «последняя минус два» неверен. Статус — последняя НЕПУСТАЯ ячейка строки.
@@ -100,12 +139,19 @@ const lastIter = Math.max(...[...retro.matchAll(/^## Итерация (\d+)/gm)]
 // в новом формате последняя колонка - доказательство. Старый формат без шапки со
 // «статусом» читается как раньше (последняя непустая ячейка) - история совместима.
 let statusCol = -1;
+let evidenceCol = -1;
+let deadlineCol = -1;
 let headerCells = 0;
 for (const line of cycle.split(/\r?\n/)) {
   if (!/^\|\s*#\s*\|/.test(line)) continue;
   const cells = line.split('|').map((c) => c.trim());
   const i = cells.findIndex((c, n) => n > 0 && /^статус/i.test(c));
-  if (i > 0) { statusCol = i; headerCells = cells.length; }
+  if (i > 0) {
+    statusCol = i;
+    headerCells = cells.length;
+    evidenceCol = cells.findIndex((c, n) => n > 0 && /^доказательств/i.test(c));
+    deadlineCol = cells.findIndex((c, n) => n > 0 && /^дедлайн/i.test(c));
+  }
   break;
 }
 const mdRegistry = [];
@@ -119,7 +165,13 @@ for (const line of cycle.split(/\r?\n/)) {
   const byColumn = statusCol > 0 && cells.length === headerCells;
   const status = (byColumn ? cells[statusCol] : nonEmpty[nonEmpty.length - 1] || '').trim();
   const text = (byColumn ? cells[3] : nonEmpty[2] || '').trim().slice(0, 70);
-  mdRegistry.push({ id: m[1], date: m[2], text, status });
+  const evidence = (byColumn && evidenceCol > 0 ? cells[evidenceCol] : nonEmpty[nonEmpty.length - 1] || '').trim();
+  const deadlineCell = byColumn && deadlineCol > 0 ? cells[deadlineCol] : '';
+  const row = { id: m[1], date: m[2], text, status, evidence, deadlineCell };
+  // k2429: дедлайн-итерация считается для каждой H и попадает в машинный реестр (--sync).
+  row.deadline = deadlineOf(row);
+  row.extension = extensionOf(row);
+  mdRegistry.push(row);
 }
 
 // k2042: машинный реестр. Markdown остаётся источником для человека и правок,
@@ -145,13 +197,6 @@ try {
     registrySource = 'json';
   }
 } catch { /* машинного реестра нет - читаем Markdown */ }
-
-// Наблюдения: «Наблюдение по Hn (итерация N)».
-const obs = new Map();
-for (const m of cycle.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+(\d+)\)/g)) {
-  if (!obs.has(m[1])) obs.set(m[1], new Set());
-  obs.get(m[1]).add(Number(m[2]));
-}
 
 // «Проверяется» — только если это статус ячейки, а не строка наблюдения с укушенным «проверяется».
 // \b не работает перед кириллицей в JS-регэкспе (флаг u не помогает): «проверяется» сразу
@@ -183,7 +228,11 @@ const rows = registry.map((r) => {
         : idle > STALE
           ? 'буксует'
           : 'движется';
-  return { id: r.id, text: r.text, status: r.status.slice(0, 40), n, lastObs, idle, state };
+  // k2429: дедлайн и явное продление («нужен ещё замер, n=k»).
+  const deadline = r.deadline ?? deadlineOf(r);
+  const extension = r.extension ?? extensionOf(r);
+  const overdue = isOpen(r.status) && lastIter > deadline && extension === null;
+  return { id: r.id, text: r.text, status: r.status.slice(0, 40), n, lastObs, idle, state, deadline, extension, overdue };
 });
 
 const open = rows.filter((r) => ['мёртвая', 'буксует', 'движется', 'нет данных', 'новая'].includes(r.state));
@@ -194,12 +243,28 @@ const fresh = rows.filter((r) => r.state === 'новая');
 const noData = rows.filter((r) => r.state === 'нет данных');
 
 if (has('json')) {
-  process.stdout.write(JSON.stringify({ lastIter, registrySource, staleAfter: STALE, open, dead: dead.map((d) => d.id), fresh: fresh.map((f) => f.id), stuck: stuck.map((s) => s.id), moving: moving.map((m) => m.id), noData: noData.map((x) => x.id) }) + '\n');
+  process.stdout.write(
+    JSON.stringify({
+      lastIter,
+      registrySource,
+      staleAfter: STALE,
+      open,
+      dead: dead.map((d) => d.id),
+      fresh: fresh.map((f) => f.id),
+      stuck: stuck.map((s) => s.id),
+      moving: moving.map((m) => m.id),
+      noData: noData.map((x) => x.id),
+      // k2429: просроченные дедлайны и явные продления - для guard.
+      overdue: rows.filter((r) => r.overdue).map((r) => ({ id: r.id, deadline: r.deadline, n: r.n })),
+      extended: rows.filter((r) => isOpen(r.status) && r.extension !== null).map((r) => ({ id: r.id, n: r.n, declared: r.extension })),
+    }) + '\n',
+  );
   process.exit(0);
 }
 
 console.log(`итерация ${lastIter} · открытых ${open.length}: движется ${moving.length}, буксует ${stuck.length}, мёртвых ${dead.length}, новых ${fresh.length}`);
-const fmt = (r) => `  ${r.id.padEnd(4)} n=${String(r.n).padEnd(2)} последнее=${String(r.lastObs ?? '—').padEnd(3)} без движения=${String(r.idle ?? '—').padEnd(3)} ${r.text}`;
+const fmt = (r) =>
+  `  ${r.id.padEnd(4)} n=${String(r.n).padEnd(2)} последнее=${String(r.lastObs ?? '—').padEnd(3)} без движения=${String(r.idle ?? '—').padEnd(3)} дедлайн=${r.deadline}${r.overdue ? ' ПРОСРОЧЕН' : ''}${r.extension !== null ? ' продлён(n=' + r.extension + ')' : ''} ${r.text}`;
 if (moving.length) {
   console.log('движутся (n<4 — идут к вердикту):');
   for (const r of moving) console.log(fmt(r));

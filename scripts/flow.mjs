@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { modeOfCard } from './lib/flow-mode.mjs';
+import { mergeFlowState, parseReviews, reconstructFlowState } from './lib/flow-state.mjs';
 
 /**
  * Режим работы по карточке (решение владельца 11.12.2026):
@@ -133,6 +134,37 @@ const TEST_RULES = `Реализация принята.
 // ------------------------------------------------------------------ команды
 const state = readState();
 
+// k2429: durable-фаза из артефактов (колонка + reviews.jsonl + файл задачи); tmp/flow - кэш.
+const readJson = (p) => {
+  try {
+    return JSON.parse(fs.readFileSync(p, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+const boardCard = () => ((readJson('.dsh-kanban.json') || {}).cards || []).find((c) => c.id === card) || null;
+const taskText = () => {
+  const m = String(boardCard()?.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
+  if (!m) return '';
+  try {
+    return fs.readFileSync('tasks/' + m[1], 'utf8');
+  } catch {
+    return '';
+  }
+};
+const reviewsText = () => {
+  try {
+    return fs.readFileSync('tasks/reviews.jsonl', 'utf8');
+  } catch {
+    return '';
+  }
+};
+const durableState = () =>
+  mergeFlowState(
+    reconstructFlowState({ card, boardCard: boardCard(), reviews: parseReviews(reviewsText()), taskText: taskText() }),
+    state,
+  );
+
 if (cmd === 'start') {
   const agent = arg('agent', 'coder');
   const mode = modeOf(card);
@@ -242,8 +274,8 @@ if (cmd === 'start') {
   writeState({ ...state, phase: 'done', reviewedAt: now(), finishedAt: now(), updatedAt: now() });
   console.log(`# ГОТОВО: карточка ${card} прошла план → реализацию → тесты → ревью.\nДальше: доложить владельцу и закоммитить принятое.`);
 } else if (cmd === 'status') {
-  if (!state) console.log(`флоу для ${card} не начат`);
-  else console.log(JSON.stringify(state, null, 2));
+  // Без кэша фаза реконструируется; с кэшем он уточняет, но не откатывает durable-веху.
+  console.log(JSON.stringify(durableState(), null, 2));
 } else {
   console.log('использование: start | plan | approve | report | tests | review | status (см. шапку файла)');
 }

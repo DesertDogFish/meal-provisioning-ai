@@ -21,6 +21,9 @@ const LOCK_TTL_MS = 10_000;
 const LOCK_WAIT_TRIES = 40;
 const BAK = '.bak';
 const LAST_GOOD = '.last-good';
+// k2429: ревизия доски. Панель держит доску в памяти и пишет её целиком; монотонный номер
+// записи позволяет увидеть, что панель пишет устаревшую копию (её ревизия меньше файла).
+const REVISION = 'revision';
 
 export const boardPath = (file) =>
   file ? path.resolve(file) : process.env.KANBAN_BOARD_FILE ? path.resolve(process.env.KANBAN_BOARD_FILE) : path.resolve(process.cwd(), '.dsh-kanban.json');
@@ -60,6 +63,32 @@ export function readBoard(file) {
   const p = boardPath(file);
   const raw = fs.readFileSync(p, 'utf8');
   return JSON.parse(raw);
+}
+
+/** Ревизия доски: монотонный номер записи. У старых досок поля нет - считаем 0. */
+export function revisionOf(board) {
+  const n = board && board[REVISION];
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
+
+/**
+ * Вердикт записи из панели (k2429): панель держит доску в памяти, поэтому её запись
+ * принимается, только если ревизия панели совпадает с ревизией файла. Иначе «перезагрузи панель»:
+ * запись устаревшей копии затрёт свежие правки (цепочка «закрыл в файле → панель откатила»).
+ */
+export function panelWriteVerdict(incoming, { file } = {}) {
+  const cur = readBoardSafe(file);
+  if (!cur.board) return { ok: false, reason: 'доска на диске не читается: ' + cur.problems.slice(0, 3).join('; ') };
+  const panel = revisionOf(incoming);
+  const disk = revisionOf(cur.board);
+  if (panel !== disk) {
+    return {
+      ok: false,
+      revision: { panel, file: disk },
+      reason: `перезагрузи панель: ревизия панели ${panel}, файла ${disk} - панель держит устаревшую копию доски`,
+    };
+  }
+  return { ok: true, revision: disk };
 }
 
 /** Валидная доска или null (с причиной). Никогда не бросает на битом файле. */
@@ -123,6 +152,8 @@ export function withBoard(mutator, { file } = {}) {
   try {
     const before = JSON.parse(fs.readFileSync(p, 'utf8'));
     const result = mutator(before);
+    // k2429: каждая запись поднимает ревизию - по ней видно устаревшую копию панели.
+    before[REVISION] = revisionOf(before) + 1;
     const problems = validate(before);
     if (problems.length) {
       // Записывать «полувалидную» доску нельзя: лучше отказ с причиной, чем порча.
@@ -163,14 +194,23 @@ export function detectLoss(file) {
   const goodIds = new Set((good.cards || []).map((c) => c.id));
   const curIds = new Set(cur.board.cards.map((c) => c.id));
   const lost = [...goodIds].filter((id) => !curIds.has(id));
-  if (lost.length) {
+  // k2429: откат ревизии - тот же признак перезаписи устаревшей копией панели, что и потеря
+  // карточек, но ловит случай, когда карточки целы, а правки (комментарии/колонки) откатились.
+  const revFile = revisionOf(cur.board);
+  const revSnapshot = revisionOf(good);
+  const revisionRolledBack = revSnapshot > revFile;
+  if (lost.length || revisionRolledBack) {
+    const parts = [];
+    if (lost.length) parts.push(`потеряны карточки: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''} (было ${goodIds.size}, стало ${curIds.size})`);
+    if (revisionRolledBack) parts.push(`ревизия откатилась: в файле ${revFile}, в снимке ${revSnapshot} - панель записала устаревшую копию; перезагрузи панель`);
     return {
       ok: false,
-      reason: `потеряны карточки: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''} (было ${goodIds.size}, стало ${curIds.size})`,
+      reason: parts.join('; '),
       lost,
+      ...(revisionRolledBack ? { revision: { file: revFile, snapshot: revSnapshot } } : {}),
     };
   }
-  return { ok: true, reason: `карточек ${curIds.size}, потерянных нет`, lost: [] };
+  return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, потерянных нет`, lost: [] };
 }
 
 /**

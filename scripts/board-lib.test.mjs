@@ -208,3 +208,58 @@ describe('kanban.mjs: verify и repair', () => {
     expect(r.out).toMatch(/"repaired": false/);
   });
 });
+
+describe('board.mjs: ревизия против устаревшей панели (k2429)', () => {
+  beforeEach(() => {
+    dir = null;
+    board = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+    board = null;
+  });
+
+  it('withBoard поднимает ревизию при каждой записи', () => {
+    setup();
+    execSnippet(`
+      import { withBoard } from './scripts/lib/board.mjs';
+      withBoard(() => {});
+      withBoard(() => {});
+    `);
+    expect(read().revision).toBe(2);
+  });
+
+  it('запись из панели со старой ревизией отклоняется: «перезагрузи панель»', () => {
+    setup();
+    execSnippet(`import { withBoard } from './scripts/lib/board.mjs'; withBoard(() => {});`);
+    const out = execSnippet(`
+      import { panelWriteVerdict, readBoard } from './scripts/lib/board.mjs';
+      const incoming = { ...readBoard(), revision: 0 };
+      console.log(JSON.stringify(panelWriteVerdict(incoming)));
+    `);
+    const v = JSON.parse(out);
+    expect(v.ok).toBe(false);
+    expect(v.reason).toMatch(/перезагрузи панель/);
+  });
+
+  it('запись из панели с ревизией файла принимается', () => {
+    setup();
+    execSnippet(`import { withBoard } from './scripts/lib/board.mjs'; withBoard(() => {});`);
+    const out = execSnippet(`
+      import { panelWriteVerdict, readBoard } from './scripts/lib/board.mjs';
+      console.log(JSON.stringify(panelWriteVerdict(readBoard())));
+    `);
+    expect(JSON.parse(out)).toMatchObject({ ok: true, revision: 1 });
+  });
+
+  it('detectLoss видит откат ревизии даже при целых карточках', () => {
+    setup();
+    fs.writeFileSync(board + '.last-good', JSON.stringify({ ...GOOD(), revision: 7 }), 'utf8');
+    fs.writeFileSync(board, JSON.stringify({ ...GOOD(), revision: 5 }), 'utf8');
+    const r = JSON.parse(execSnippet(`import { detectLoss } from './scripts/lib/board.mjs'; console.log(JSON.stringify(detectLoss()));`));
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/перезагрузи панель/);
+    expect(r.revision).toEqual({ file: 5, snapshot: 7 });
+  });
+});

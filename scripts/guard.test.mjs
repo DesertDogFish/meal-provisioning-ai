@@ -480,6 +480,68 @@ describe('k2153: простой из пула и живых агентов', () 
   });
 });
 
+describe('k2429: ревизия доски против устаревшей панели', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('Done без итерации и без доказательства - один пункт с составной командой', () => {
+    makeProject({
+      cards: [CARD('k77', 'c4', 'Задача: tasks/t.md', { completedAt: new Date().toISOString() })],
+      taskFiles: { 't.md': 'Status: DONE\n' },
+    });
+    const r = guard();
+    // одна причина - один пункт: части перечислены в тексте
+    expect(r.out).toMatch(/k77: Done без итерации; Done без комментария-доказательства/);
+    expect((r.out.match(/^\s*• .*k77/gm) || []).length).toBe(1);
+    // одна составная команда починки, а не две отдельные строки
+    expect(r.out).toMatch(/iteration-close\.mjs --card k77[\s\S]*?kanban\.mjs comment k77/);
+  });
+
+  it('ревизия откатилась против снимка → косяк с «перезагрузи панель»', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    const p = path.join(dir, '.dsh-kanban.json');
+    const b = JSON.parse(fs.readFileSync(p, 'utf8'));
+    fs.writeFileSync(p, JSON.stringify({ ...b, revision: 5 }), 'utf8');
+    fs.writeFileSync(p + '.last-good', JSON.stringify({ ...b, revision: 7 }), 'utf8');
+    const r = guard();
+    expect(r.out).toMatch(/перезагрузи панель/);
+  });
+});
+
+describe('k2429: простой ревьюера при Review>0 - красное, не «обоснованно»', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('Review>0 без запущенного ревьюера - нарушение даже с обоснованием в ретро', () => {
+    makeProject({
+      cards: [CARD('k1', 'c3')],
+      taskFiles: { 't.md': 'Status: REVIEW\n' },
+      retro: '## Итерация 1 · k1\nпростой обоснован до 2099-01-01T00:00:00Z: ждём владельца\n',
+    });
+    const r = guard();
+    expect(has(r.out, 'простой')).toBe(true);
+    expect(r.out).toMatch(/ревьюер не запущен/);
+  });
+
+  it('ревьюер запущен - замечания о простое нет', () => {
+    makeProject({ cards: [CARD('k1', 'c3')], taskFiles: { 't.md': 'Status: REVIEW\n' } });
+    const start = { kind: 'start', ts: new Date().toISOString(), card: 'k1', role: 'reviewer', agent: 'review-1', model: 'test/model', brief: 'tmp/b.md', estimate_min: 10, complexity: 2 };
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify(start) + '\n');
+    const r = guard();
+    expect(r.out).not.toMatch(/ревьюер не запущен/);
+  });
+});
+
 describe('k2291: инжект доходит до агента', () => {
   it('tmp/brief-*.md есть, а в последнем старте нет brief - замечание', () => {
     makeProject({ cards: [CARD('k1', 'c2')], taskFiles: { 't.md': 'Status: IN_PROGRESS\n' } });

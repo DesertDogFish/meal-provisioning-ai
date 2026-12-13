@@ -193,3 +193,50 @@ describe('hypotheses.mjs', () => {
     expect(row.idle).toBe(null);
   });
 });
+
+describe('k2429: дедлайн открытых гипотез', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('дедлайн = последнее наблюдение + 5 итераций; просрочка видна в --json', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(11), observations: [OBS('H1', 5)] });
+    const j = JSON.parse(run().out);
+    expect(j.open.find((o) => o.id === 'H1').deadline).toBe(10);
+    expect(j.overdue.map((x) => x.id)).toContain('H1');
+  });
+
+  it('явный дедлайн в доказательстве главнее вычисленного', () => {
+    makeProject({
+      header: HEADER7,
+      rows: ['| H1 | 12.12 | г | п | m | проверяется | дедлайн: итерация 6 |'],
+      retro: ITER(10),
+      observations: [OBS('H1', 1)],
+    });
+    const j = JSON.parse(run().out);
+    expect(j.open.find((o) => o.id === 'H1').deadline).toBe(6);
+    expect(j.overdue.map((x) => x.id)).toContain('H1');
+  });
+
+  it('«нужен ещё замер, n=k» снимает просрочку явно', () => {
+    makeProject({
+      header: HEADER7,
+      rows: ['| H1 | 12.12 | г | п | m | проверяется | нужен ещё замер, n=2 |'],
+      retro: ITER(11),
+      observations: [OBS('H1', 5)],
+    });
+    const j = JSON.parse(run().out);
+    expect(j.overdue.map((x) => x.id)).not.toContain('H1');
+    expect(j.extended.map((x) => x.id)).toContain('H1');
+  });
+
+  it('без наблюдений и упоминаний дедлайн не просрочен сразу', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется', date: '13.12' }], retro: ITER(3) });
+    const j = JSON.parse(run().out);
+    expect(j.overdue).toEqual([]);
+  });
+});

@@ -215,6 +215,71 @@ describe('flow.mjs: флоу и запреты', () => {
   });
 });
 
+describe('k2429: durable-фаза flow (tmp/flow - только кэш)', () => {
+  const CARD_WORK = { id: 'k20', columnId: 'c2', title: 'в работе', note: 'Задача: tasks/t.md', priority: 'low' };
+
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  const writeTask = (body) => fs.writeFileSync(path.join(dir, 'tasks', 't.md'), body, 'utf8');
+  const status = () => {
+    const r = run(['status', '--card', 'k20']);
+    expect(r.code, r.out).toBe(0);
+    return JSON.parse(r.out);
+  };
+
+  it('без кэша: In Progress → plan_approved и недостающий отчёт', () => {
+    makeProject({ cards: [CARD_WORK] });
+    writeTask('# Задача\n\nStatus: IN_PROGRESS\n');
+    const j = status();
+    expect(j.phase).toBe('plan_approved');
+    expect(j.source).toBe('reconstructed');
+    expect(j.missing.join(' ')).toMatch(/отчёт реализации/);
+  });
+
+  it('без кэша: отчёт в файле задачи двигает фазу в implemented и просит тесты', () => {
+    makeProject({ cards: [CARD_WORK] });
+    writeTask('# Задача\n\n## Результаты\n\nСделано: guard сгруппирован, 57/57.\n');
+    const j = status();
+    expect(j.phase).toBe('implemented');
+    expect(j.evidence.join(' ')).toMatch(/отчёт в файле задачи/);
+    expect(j.missing.join(' ')).toMatch(/тесты/);
+  });
+
+  it('без кэша: Review → review и недостающий approve', () => {
+    makeProject({ cards: [{ ...CARD_WORK, columnId: 'c3' }] });
+    writeTask('# Задача\n\nStatus: REVIEW\n');
+    const j = status();
+    expect(j.phase).toBe('review');
+    expect(j.missing.join(' ')).toMatch(/approve/);
+  });
+
+  it('approve в tasks/reviews.jsonl закрывает фазу, даже если колонка отстала', () => {
+    makeProject({ cards: [CARD_WORK] });
+    writeTask('# Задача\n\nStatus: IN_PROGRESS\n');
+    fs.writeFileSync(path.join(dir, 'tasks', 'reviews.jsonl'), JSON.stringify({ card: 'k20', reviewer: 'r1', verdict: 'approve', commit: 'abc1234' }) + '\n', 'utf8');
+    const j = status();
+    expect(j.phase).toBe('done');
+    expect(j.evidence.join(' ')).toMatch(/approve/);
+    expect(j.missing.join(' ')).toMatch(/Done/);
+  });
+
+  it('устаревший кэш не откатывает durable-фазу', () => {
+    makeProject({ cards: [{ ...CARD_WORK, columnId: 'c4' }] });
+    fs.mkdirSync(path.join(dir, 'tmp', 'flow'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'flow', 'k20.json'), JSON.stringify({ card: 'k20', phase: 'plan_submitted' }), 'utf8');
+    const j = status();
+    expect(j.phase).toBe('done');
+    expect(j.cachePhase).toBe('plan_submitted');
+    expect(j.note).toMatch(/кэш отстал/);
+  });
+});
+
 const CARD_HIGH = { id: 'k13', columnId: 'c1', title: 'сложная функция', note: 'Задача: tasks/t.md', priority: 'high' };
 
 describe('k2147: review-шаг для high', () => {
