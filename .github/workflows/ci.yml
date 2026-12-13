@@ -431,6 +431,9 @@ jobs:
           npm run test:coverage -- --coverage.reporter=json-summary
           node scripts/coverage-gate.mjs
 
+      - name: Dependency budget (k2213)
+        run: node scripts/dep-budget.mjs
+
       # Аудит 2026-12 (security #4): CSP в nginx/index.html/vercel.json не должен разъезжаться.
       - run: npm run check:csp
       

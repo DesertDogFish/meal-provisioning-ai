@@ -27,6 +27,11 @@ if [ -f coverage/coverage-summary.json ]; then
     exit 1
   }
 fi
+node scripts/dep-budget.mjs || {
+  echo ""
+  echo "нарушений зависимостей больше бюджета - коммит запрещён (бюджет можно только уменьшать)."
+  exit 1
+}
 # k2169: изменённые сид-файлы библиотеки блюд прогоняются через валидатор.
 changed_seeds=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^scripts/dish-library/recipes-.*[.]json$' || true)
 if [ -n "$changed_seeds" ]; then
