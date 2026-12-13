@@ -317,6 +317,13 @@ try {
   }
   if (!dry && keep.length) console.warn(`свежие замеры (< ${STALE_MIN} мин) не закрываю - возможно, агент ещё работает: ${keep.join(', ')}`);
 } catch { /* журнал таймеров необязателен */ }
+// k2244: дашборд пересобирается ДО guard: иначе на первой итерации нового дня
+// dashboard-stale валит guard, и пересборка после него не выполняется.
+try {
+  execSync('node scripts/dashboard.mjs --write', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+} catch (e) {
+  console.warn('дашборд не пересобрался: ' + String((e && e.message) || e).slice(0, 300));
+}
 // Жёсткое правило владельца (11.12.2026): итерация не считается закрытой, пока guard не чист.
 // Причина правила: guard гонялся «периодически» и на последних итерациях его забывали -
 // теперь забыть нельзя, потому что закрытие без него падает.
@@ -333,13 +340,6 @@ try {
   }
   const first = String(g || '').trim().split('\n')[0];
   console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода; guard --strict чист${first ? ' (' + first + ')' : ''}`);
-  // k2244: дашборд разработки пересобирается после успешного закрытия итерации.
-  try {
-    execSync('node scripts/dashboard.mjs --write', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    console.log('дашборд docs/dashboard.md пересобран');
-  } catch (e) {
-    console.warn('дашборд не пересобрался: ' + String((e && e.message) || e).slice(0, 300));
-  }
 } catch (e) {
   const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
   for (const [f, buf] of snapshot) {

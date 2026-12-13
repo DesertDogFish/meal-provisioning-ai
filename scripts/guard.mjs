@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
 import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
+import { dashboardProblems } from './lib/dashboard-sections.mjs';
 
 const strict = process.argv.includes('--strict');
 // k1893: карточка, которую прямо сейчас закрывает iteration-close. Только для неё
@@ -783,24 +784,24 @@ if (fs.existsSync('src')) {
     ok.push('тесты: заглушек нет (' + rep.checked + ' тестов, подозрений ' + rep.suspects.length + ' — не гейт)');
   }
 }
-
 // ------------------------------------------------------- дашборд (k2244)
-// Дашборд только генерируется: маркер первой строкой и свежесть относительно
-// последней строки метрик. Ручная правка ловится по отсутствию маркера.
+// Дашборд только генерируется. Проверяем маркер, строку даты, свежесть относительно
+// последней метрики и СОДЕРЖИМОЕ: регенерация в память и diff ловит ручную правку
+// даже с сохранённым маркером. Строку даты при сравнении не учитываем: она
+// меняется сама по себе при пересборке.
 try {
   const dash = fs.readFileSync('docs/dashboard.md', 'utf8');
-  if (!dash.startsWith('<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править -->')) {
-    add('dashboard-marker', 'docs/dashboard.md: нет маркера «не править» - файл правили руками?', 'node scripts/dashboard.mjs --write');
-  }
-  const metricLines = fs.readFileSync('tasks/metrics-log.md', 'utf8').split('\n').filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l));
-  const lastDate = (metricLines.at(-1) ?? '').match(/^\|\s*(\d{4}-\d{2}-\d{2})/)?.[1];
-  const updated = dash.match(/> Обновлён: (\d{4}-\d{2}-\d{2})/)?.[1];
-  if (lastDate && updated && updated < lastDate) {
-    add('dashboard-stale', 'docs/dashboard.md устарел: обновлён ' + updated + ', последняя метрика ' + lastDate, 'node scripts/dashboard.mjs --write');
-  }
-  ok.push('дашборд: маркер и свежесть');
+  // без DASHBOARD_NO_GUARD генератор запустил бы guard внутри guard
+  const fresh = execFileSync('node', ['scripts/dashboard.mjs', '--print'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, DASHBOARD_NO_GUARD: '1' } });
+  const dashProblems = dashboardProblems({
+    dashText: dash,
+    metricsText: fs.readFileSync('tasks/metrics-log.md', 'utf8'),
+    freshText: fresh,
+  });
+  for (const p of dashProblems) add(p.rule, p.text, p.fix);
+  if (!dashProblems.length) ok.push('дашборд: маркер, свежесть и содержимое');
 } catch {
-  add('dashboard-missing', 'docs/dashboard.md отсутствует', 'node scripts/dashboard.mjs --write');
+  add('dashboard-missing', 'docs/dashboard.md отсутствует или генератор не запустился', 'node scripts/dashboard.mjs --write');
 }
 
 // ---------------------------------------------------------------- вывод
