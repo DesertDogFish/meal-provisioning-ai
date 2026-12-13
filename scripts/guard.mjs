@@ -18,6 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
 import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
+import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 
 const strict = process.argv.includes('--strict');
@@ -102,7 +103,7 @@ if (board) {
   }
   if (!problems.some((p) => p.rule === 'доска')) ok.push(`доска: ${board.cards.length} карточек, все с файлами задач, In Progress ${inProgress.length}`);
 }
-
+// ---------------------------------------------------------------- 2) журналы
 // ---------------------------------------------------------------- 2) журналы
 let lastCode = 0;
 let supplement = false;
@@ -121,12 +122,13 @@ try { boardForIter = JSON.parse(fs.readFileSync(BOARD, 'utf8')); } catch { /* н
 if (boardForIter) {
   const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
   const doneCards = (boardForIter.cards || []).filter((c) => c.columnId === boardForIter.completedColumnId);
-  const withoutIter = doneCards.filter((c) => !metricsText.includes(c.id));
-  if (withoutIter.length) {
-    add('итерации', `Done-карточек без итерации: ${withoutIter.map((c) => c.id).join(', ')}`, 'node scripts/iteration-close.mjs --card <id> --retro "…"');
-  } else {
-    ok.push(`итерации: Done ${doneCards.length}, все с записью в журнале`);
+  // k2268 (вариант A): Done и iteration-close - одна операция; старый долг не считается новым.
+  const { without, fresh, legacy } = splitDoneWithoutIteration(doneCards, metricsText);
+  if (fresh.length) {
+    add('итерации', `Done без итерации (новые): ${fresh.map((c) => c.id).join(', ')}`, 'node scripts/iteration-close.mjs --card <id> --retro "…"');
   }
+  if (legacy.length) ok.push(`итерации: legacy-долг до правила - ${legacy.length} карточек (не новый)`);
+  if (!without.length) ok.push(`итерации: Done ${doneCards.length}, все с записью в журнале`);
 }
 
 // ---------------------------------------------------------------- 3) гипотезы
