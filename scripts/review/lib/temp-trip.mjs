@@ -24,10 +24,10 @@ export const ITOG = '[data-testid="m-trip-itog"]';
 export async function api(page, method, path, body, attempts = 4) {
   let last = { status: 0, json: null };
   for (let i = 0; i < attempts; i += 1) {
-    last = await page.evaluate(async ({ method, path, body, creds }) => {
+    last = await page.evaluate(async ({ method, path, body, creds, base }) => {
       const call = async (token) => {
         try {
-          const res = await fetch(path, {
+          const res = await fetch(base + path, {
             method,
             headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
             body: body == null ? undefined : JSON.stringify(body),
@@ -42,15 +42,17 @@ export async function api(page, method, path, body, attempts = 4) {
         }
       };
       const token = localStorage.getItem('accessToken');
+      let loginStatus = null;
       let out = await call(token);
       // k1665: кэш сессии бывает просрочен - при 401 логинимся в странице и повторяем один раз.
       if (out.status === 401) {
-        const res = await fetch('/api/v1/auth/login', {
+        const res = await fetch(base + '/api/v1/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(creds),
           signal: AbortSignal.timeout(15000),
         }).catch(() => null);
+        loginStatus = res ? res.status : 0;
         if (res && res.ok) {
           const data = await res.json();
           if (data.accessToken) {
@@ -59,8 +61,9 @@ export async function api(page, method, path, body, attempts = 4) {
           }
         }
       }
-      return out;
-    }, { method, path, body, creds: REAL_LOGIN });
+      return { ...out, base, loginStatus };
+    }, { method, path, body, creds: REAL_LOGIN, base: process.env.API_BASE || '' });
+    if (last.status === 401) console.log('API401 ' + method + ' ' + path + ' base=' + (last.base || '') + ' login=' + last.loginStatus);
     if (last.status > 0 && last.status < 500 && last.status !== 401) return last;
     await page.waitForTimeout(500);
   }

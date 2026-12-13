@@ -87,7 +87,10 @@ async function login(page, mode) {
   const creds = mode === 'mock' ? MOCK_LOGIN : REAL_LOGIN;
   await page.goto(APP + '/trips', { waitUntil: 'domcontentloaded' }).catch(() => {});
   await page.waitForTimeout(1200);
-  if (/\/trips/.test(page.url()) && !/\/login/.test(page.url())) return; // вход уже есть (кэш сессии)
+  // k1665: storageState привязан к origin :5173 - на :5174 токена нет, а редирект на /login
+  // приходит после domcontentloaded. Сверяемся и с формой входа, не только с URL.
+  await page.waitForTimeout(1500);
+  if (/\/trips/.test(page.url()) && !/\/login/.test(page.url()) && !(await page.$('#login-email'))) return; // вход уже есть (кэш сессии)
   await page.goto(APP + '/login', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#login-email', { timeout: 15000 }).catch(() => {});
   if (!(await page.$('#login-email'))) {
@@ -146,13 +149,30 @@ export async function closeApp(app) {
 }
 
 /**
+ * Токен для API-вызовов пробы: из страницы, иначе свежий логин из Node в бэкенд
+ * (кэш storageState привязан к origin :5173 и на :5174 пуст).
+ */
+export async function apiToken(page) {
+  const pageToken = await page.evaluate(() => localStorage.getItem('accessToken')).catch(() => null);
+  if (pageToken) return pageToken;
+  const base = process.env.API_URL || 'http://localhost:8080';
+  const r = await fetch(base + '/api/v1/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: REAL_LOGIN.email, password: REAL_LOGIN.password }),
+  }).catch(() => null);
+  if (!r || !r.ok) return null;
+  const data = await r.json().catch(() => null);
+  return data?.accessToken ?? null;
+}
+
+/**
  * Прочитать поход через API страницы (real) или из IndexedDB мока (mock).
  * Возвращает `{ id, name, menuApproved, shoppingApproved }` или null.
  */
 export async function getTrip(page, tripId, mode) {
   if (mode === 'mock') return readMock(page, tripId, 'trip');
-  return page.evaluate(async (id) => {
-    const token = localStorage.getItem('accessToken');
+  const token = await apiToken(page);
+  return page.evaluate(async ({ id, token }) => {
     const res = await fetch('/api/v1/trips/' + id, {
       headers: token ? { Authorization: 'Bearer ' + token } : {},
       signal: AbortSignal.timeout(10000),
@@ -165,14 +185,14 @@ export async function getTrip(page, tripId, mode) {
       menuApproved: t.menuApproved === true,
       shoppingApproved: t.shoppingApproved === true,
     };
-  }, tripId);
+  }, { id: tripId, token });
 }
 
 /** Сколько позиций отмечено «куплено»: API похода (real) или документ мока (mock). */
 export async function boughtCount(page, tripId, mode) {
   if (mode === 'mock') return readMock(page, tripId, 'bought');
-  return page.evaluate(async (id) => {
-    const token = localStorage.getItem('accessToken');
+  const token = await apiToken(page);
+  return page.evaluate(async ({ id, token }) => {
     const res = await fetch('/api/v1/trips/' + id + '/checklist-bought', {
       headers: token ? { Authorization: 'Bearer ' + token } : {},
       signal: AbortSignal.timeout(10000),
@@ -180,7 +200,7 @@ export async function boughtCount(page, tripId, mode) {
     if (!res.ok) throw new Error(`GET /trips/${id}/checklist-bought → ${res.status}`);
     const list = await res.json();
     return Array.isArray(list) ? list.length : 0;
-  }, tripId);
+  }, { id: tripId, token });
 }
 
 /**

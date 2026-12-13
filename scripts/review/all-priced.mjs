@@ -52,10 +52,16 @@ await page.addInitScript((base) => {
   window.__API_BASE__ = base;
 }, API_BASE);
 page.on('pageerror', (e) => console.error('[pageerror]', e.message));
+const errs = [];
+page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 160)); });
+page.on('requestfailed', (r) => errs.push('reqfail: ' + r.url().replace(APP, '') + ' ' + (r.failure()?.errorText ?? '')));
 
 const login = async () => {
   await page.goto(APP + '/trips', { waitUntil: 'domcontentloaded' });
-  if (/\/trips/.test(page.url()) && !/\/login/.test(page.url())) return true;
+  // k1665: storageState привязан к origin :5173 - на :5174 токена нет, а редирект на /login
+  // приходит ПОСЛЕ domcontentloaded. Ждём и сверяемся с формой входа, а не только с URL.
+  await page.waitForTimeout(1500);
+  if (/\/trips/.test(page.url()) && !/\/login/.test(page.url()) && !(await page.$('#login-email'))) return true;
   for (let i = 0; i < 4; i += 1) {
     await page.goto(APP + '/login', { waitUntil: 'domcontentloaded' });
     await page.fill('#login-email', 'review@provision.app');
@@ -66,7 +72,7 @@ const login = async () => {
   }
   return false;
 };
-const token = (authState?.origins ?? [])
+let token = (authState?.origins ?? [])
   .flatMap((o) => o.localStorage ?? [])
   .find((e) => e.name === 'accessToken')?.value;
 const api = async (method, path, body) => {
@@ -88,6 +94,15 @@ const api = async (method, path, body) => {
 };
 
 if (!(await login())) { console.log('FAIL login'); await browser.close(); process.exit(1); }
+// k1665: после UI-логина токен живёт в localStorage страницы - кэш storageState мог быть пуст/протух,
+// и api() уходил без Authorization (POST /trips → 401).
+token = (await page.evaluate(() => localStorage.getItem('accessToken'))) || token;
+// k1665: и самый надёжный источник - прямой логин из Node в бэкенд (кэш/страница могут отдать протухший).
+const freshLogin = await fetch((process.env.API_URL || 'http://localhost:8080') + '/api/v1/auth/login', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'review@provision.app', password: 'review12345' }),
+}).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+token = freshLogin?.accessToken ?? token;
 
 // ---------- временный поход ----------
 const today = new Date();
@@ -122,7 +137,18 @@ try {
 
   // магазин: отметить всё купленным (UI)
   await page.goto(APP + `/trips/${tripId}?stage=store&v=` + Date.now(), { waitUntil: 'networkidle' });
-  await page.waitForSelector(SHOP + ' .row-item');
+  try { await page.waitForSelector(SHOP + ' .row-item', { timeout: 15000 }); }
+  catch (e) {
+    // k1665: дамп момента таймаута - URL, DOM экрана и ошибки сети/консоли.
+    const dump = await page.evaluate((s) => ({
+      url: location.href,
+      hasRoot: !!document.querySelector(s),
+      text: (document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 420),
+      html: (document.querySelector(s)?.outerHTML ?? document.body.innerHTML).slice(0, 420),
+    }), SHOP).catch((err) => ({ err: String(err) }));
+    console.log('DUMP ' + JSON.stringify({ ...dump, errs: errs.slice(0, 8) }));
+    throw e;
+  }
   await page.waitForTimeout(600);
   const shopRows = await page.evaluate((s) => document.querySelectorAll(s + ' .row-item').length, SHOP);
   const allBtn = page.getByRole('button', { name: 'Отметить всё купленным' });
