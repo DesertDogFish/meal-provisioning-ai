@@ -399,3 +399,15 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 `npm run typecheck:all` — **0 ошибок**, `npm run test` — **288 файлов / 2248 passed**.
 
 **R8 не достигнут:** 651 > 500. Осталось: `loadData` и остальные мутации.
+### Срез 7 (coder-a2, 13.12.2026): загрузка данных из useTripDetail
+
+| файл | было | стало |
+|---|---|---|
+| `src/pages/useTripDetail.tsx` | 651 | **585** |
+| `src/pages/tripDetail/useTripLoadData.ts` | — | **118** (новый) |
+
+Вынесен `loadData` в `useTripLoadData(deps)`: единый загрузчик бандла, защита от ответа старой
+загрузки, кэш-флаги подтверждения (k332/P2), гидрация очереди (amounts/checksGrand).
+`npm run typecheck:all` — **0 ошибок**, `npm run test` — **288 файлов / 2248 passed**.
+
+**R8 не достигнут:** 585 > 500. Осталось ~86 строк: `reloadAfterConflict`, `commitAmountOverride`, `handleDeleteMeal`.
