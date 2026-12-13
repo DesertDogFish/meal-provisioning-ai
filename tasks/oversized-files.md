@@ -552,6 +552,16 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 
 `previewTotals({ rows, baseServings, productById, parseAmount })` - чистый расчёт ккал/граммов на порцию.
 `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
+### Срез 23 (coder-a2, 13.12.2026): mockTripsPart1 - групповой разнос приёмов (R8 ДОСТИГНУТ)
+
+| файл | было | стало |
+|---|---|---|
+| `src/api/mockTripsPart1.ts` | 526 | **417** (< 500) |
+| `src/api/mockTripsMeals.ts` | — | **144** (новый) |
+
+Вынесен весь блок приёмов дня (`handleMealsRoutes` + `isMealsRoute`, `TripsMealBody`) и `MEALS_BATCH_LIMIT`;
+в исходном файле остался ре-экспорт константы - дубля нет. `npm run typecheck:all` - **0 ошибок**,
+`npm run test` - **288 файлов / 2248 passed**.
 ### Срез 20 (coder-a2, 13.12.2026): tripStaging - локальный слой стейджа (R8 ДОСТИГНУТ)
 
 | файл | было | стало |
