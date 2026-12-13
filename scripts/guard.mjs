@@ -155,7 +155,7 @@ if (fs.existsSync(cyc)) {
 }
 
 // ---------------------------------------------------------------- 4) агенты
-import { modeFindings } from './mode-guard.mjs';
+import { legacyStageCount, modeFindings } from './mode-guard.mjs';
 
 const rawFile = 'tasks/metrics-raw.jsonl';
 if (fs.existsSync(rawFile)) {
@@ -400,6 +400,10 @@ if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
       add('метрика', `режимы среза: ${modeIssues.join('; ')}`, 'stage писать с --mode из брифа: node scripts/agent-timer.mjs stage --name <этап> --mode code,tests --sec <секунды>');
     } else {
       ok.push('метрика: режимы среза сходятся');
+    }
+    const legacyStages = legacyStageCount(modeRecords);
+    if (legacyStages) ok.push(`метрика: исторических этапов без режимов ${legacyStages} (legacy, не замечание)`);
+    if (!modeIssues.length) {
     }
   }
 }

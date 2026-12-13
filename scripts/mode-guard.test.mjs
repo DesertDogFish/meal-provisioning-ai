@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { declaredModes, modeFindings } from './mode-guard.mjs';
+import { legacyStageCount, declaredModes, modeFindings } from './mode-guard.mjs';
 
 const BRIEF = '## Режим среза: plan, code\n';
 const stage = (name, mode) => ({ kind: 'stage', name, sec: 60, ...(mode ? { mode } : {}) });
@@ -37,5 +37,29 @@ describe('mode-guard', () => {
 
   it('маркер «не применимо» не считается', () => {
     expect(modeFindings({ logLine: '[этапы: code 20 · итого 20] [режимы: не применимо]' })).toEqual([]);
+  });
+});
+
+describe('k2224: область действия правила режимов', () => {
+  const brief = '## Режим среза: code';
+  const recs = [
+    { kind: 'start', ts: '2026-12-13T10:00:00.000Z', brief: 'b.md' },
+    { kind: 'stage', ts: '2026-12-13T09:00:00.000Z', name: 'implement' },
+    { kind: 'stage', ts: '2026-12-13T10:05:00.000Z', name: 'implement' },
+  ];
+
+  it('исторический этап не ругается', () => {
+    const findings = modeFindings({ records: [recs[0], recs[1]], briefText: brief });
+    expect(findings).toEqual([]);
+  });
+
+  it('новый этап без mode при объявленных режимах - ругается', () => {
+    const findings = modeFindings({ records: recs, briefText: brief });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatch(/без --mode/);
+  });
+
+  it('legacy-этапы считаются числом', () => {
+    expect(legacyStageCount(recs)).toBe(1);
   });
 });

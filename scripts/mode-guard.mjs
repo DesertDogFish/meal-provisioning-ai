@@ -16,6 +16,7 @@ export function declaredModes(briefText = '') {
 
 export function stageModes(records = []) {
   return records.filter((r) => r?.kind === 'stage').map((r) => ({
+    ts: r.ts || '',
     name: r.name || '',
     modes: Array.isArray(r.mode) ? r.mode.map(String) : String(r.mode ?? '').split(/[,\s]+/).filter(Boolean),
   }));
@@ -24,8 +25,14 @@ export function stageModes(records = []) {
 export function modeFindings({ records = [], briefText = '', logLine = '' } = {}) {
   const declared = declaredModes(briefText);
   const findings = [];
+  // k2224: правило действует только на этапы после старта брифа, объявившего режимы;
+  // более ранние этапы - исторические (legacy), их число отдаётся отдельной функцией.
+  const briefStart = [...records].reverse().find((r) => r?.kind === 'start' && r.brief);
+  const since = briefStart?.ts ? new Date(briefStart.ts).getTime() : null;
+  const isLegacy = (s) => since !== null && s.ts && new Date(s.ts).getTime() < since;
   if (declared.length) {
     for (const s of stageModes(records)) {
+      if (isLegacy(s)) continue;
       if (s.name === 'blocked') continue;
       if (!s.modes.length) {
         findings.push(`этап «${s.name || '?'}» без --mode при объявленных режимах (${declared.join(', ')})`);
@@ -49,4 +56,12 @@ export function modeFindings({ records = [], briefText = '', logLine = '' } = {}
     }
   }
   return findings;
+}
+
+/** k2224: сколько этапов записано до старта брифа с режимами - в отчёт идёт числом, не замечанием. */
+export function legacyStageCount(records = []) {
+  const briefStart = [...records].reverse().find((r) => r?.kind === 'start' && r.brief);
+  if (!briefStart?.ts) return 0;
+  const since = new Date(briefStart.ts).getTime();
+  return records.filter((r) => r?.kind === 'stage' && r.ts && new Date(r.ts).getTime() < since).length;
 }
