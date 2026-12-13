@@ -1,0 +1,10 @@
+{
+  "note": "Бюджет-ratchet (k2207): стартовый факт нарушений. Можно только уменьшать через --update.",
+  "budgets": {
+    "complexity": 94,
+    "max-lines": 21,
+    "no-console": 0,
+    "@typescript-eslint/no-explicit-any": 0,
+    "todo-without-card": 0
+  }
+}
