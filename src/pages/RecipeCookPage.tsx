@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getRecipe } from '../api/client';
 import { Button } from '../components/Button';
-import PageLoader from '../components/PageLoader';
+import { ScreenStateView } from '../components/ScreenStateViews';
 import { useIsMobile } from '../components/FilterSheet';
 import RecipeCookMobile from '../components/mobile/RecipeCookMobile';
 import RecipeCookView from '../components/RecipeCookView';
@@ -91,7 +91,7 @@ export default function RecipeCookPage() {
   const people = servings ?? recipe?.baseServings ?? 1;
   const scale = recipe?.baseServings ? people / recipe.baseServings : 1;
 
-  if (loading) return <PageLoader />;
+  if (loading) return <ScreenStateView loading />;
 
   if (!recipe) {
     return (
