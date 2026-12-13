@@ -1,0 +1,158 @@
+/**
+ * k2473: «Страница не найдена» (404) — ВЕБ-версия, 1:1 provisions/design-lab/not-found-web.html.
+ *
+ * Скоуп — `.nf-web` (корень веб-ветки NotFoundPage). Мобильная версия живёт в
+ * not-found-mobile.css под своим скоупом `.m-not-found`: общих селекторов у файлов НЕТ,
+ * поэтому правка одного экрана не может перебить другой (владелец 13.12.2026).
+ *
+ * Значения сняты с макета: .nf grid auto/1fr, gap clamp(24px,4vw,56px), padding 24px 0;
+ * .nf-code clamp(80px,11vw,132px), контур -webkit-text-stroke 1.5px --line-strong;
+ * .nf-body max-width 52ch; h1 clamp(26px,3.4vw,38px); p 16/1.6; .nf-url моно 13;
+ * .nf-actions gap 14, margin-top 26; .nf-hint border-top --line.
+ *
+ * Только токены design-pack (--line, --text-2, --bg-1, --r-pill, --amber-300, --danger…).
+ * Легаси-токены (--surface/--border/--muted/--text) и Tailwind-классы не используются.
+ */
+
+/* .main макета: колонка на всю высоту, чтобы .nf стоял по центру, а подсказка — внизу.
+   Высота = вьюпорт минус вертикальные padding'и .app-main: 26+48 на ≥1024 (web-shell),
+   24+24 на 768–1023 (md:p-6 у Layout). */
+.nf-web {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 48px);
+}
+@media (min-width: 1024px) {
+  .nf-web { min-height: calc(100vh - 74px); }
+}
+
+.nf-web .nf {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 4vw, 56px);
+  padding: 24px 0;
+}
+
+.nf-web .nf-code {
+  font-family: var(--font-display);
+  font-size: clamp(80px, 11vw, 132px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -.05em;
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--line-strong);
+  user-select: none;
+}
+
+.nf-web .nf-body { max-width: 52ch; }
+
+.nf-web .nf-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 5px 11px 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+.nf-web .nf-eyebrow svg { width: 15px; height: 15px; color: var(--amber-300); }
+
+.nf-web .nf-body h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 3.4vw, 38px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -.02em;
+}
+.nf-web .nf-body p {
+  margin: 14px 0 0;
+  color: var(--text-2);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.nf-web .nf-url {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin-top: 18px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-family: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  font-size: 13px;
+  overflow: hidden;
+}
+.nf-web .nf-url b {
+  color: var(--danger);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nf-web .nf-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 26px;
+}
+.nf-web .nf-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  background: none;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nf-web .nf-back:hover { color: var(--text-1); border-color: currentColor; }
+
+.nf-web .nf-hint {
+  padding: 20px 0 8px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: baseline;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+}
+.nf-web .nf-hint span {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.nf-web .nf-hint a {
+  padding: 6px 0;
+  border-bottom: 1px solid transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  text-decoration: none;
+}
+.nf-web .nf-hint a:hover { color: var(--text-1); border-color: var(--line-strong); }
+
+@media (max-width: 860px) {
+  .nf-web .nf {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding-top: 40px;
+  }
+  .nf-web .nf-code { font-size: clamp(88px, 26vw, 132px); }
+}

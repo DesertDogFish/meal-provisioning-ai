@@ -311,6 +311,22 @@
       "appClicks": [
         ".rm-switch button:last-child"
       ]
+    },
+    "not-found": {
+      "mock": "not-found-web.html",
+      "route": "/trips",
+      "appNavigate": "/trips/osen-2026/plan?tab=wrong",
+      "width": 1440,
+      "auth": true,
+      "overlapMinArea": 4
+    },
+    "not-found-m": {
+      "mock": "m-not-found.html",
+      "route": "/trips",
+      "appNavigate": "/trips/osen-2026/plan?tab=wrong",
+      "width": 390,
+      "auth": true,
+      "overlapMinArea": 4
     }
   },
   "map": [
@@ -7067,6 +7083,251 @@
       "app": ".m-products .view .card [data-testid=\"product-row\"] .row-act--danger",
       "props": [
         "box"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "page",
+      "mock": ".nf",
+      "app": ".nf-web .nf",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "code",
+      "mock": ".nf-code",
+      "app": ".nf-web .nf-code",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "eyebrow",
+      "mock": ".nf-eyebrow",
+      "app": ".nf-web .nf-eyebrow",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "border",
+        "color",
+        "gap"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "title",
+      "mock": ".nf-body h1",
+      "app": ".nf-web .nf-body h1",
+      "props": [
+        "font",
+        "margin",
+        "color"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "text",
+      "mock": ".nf-body p",
+      "app": ".nf-web .nf-body p",
+      "props": [
+        "font",
+        "margin",
+        "maxWidth",
+        "color"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "url",
+      "mock": ".nf-url",
+      "app": ".nf-web .nf-url",
+      "props": [
+        "pad",
+        "radius",
+        "border",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "actions",
+      "mock": ".nf-actions",
+      "app": ".nf-web .nf-actions",
+      "props": [
+        "gap",
+        "margin"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "cta",
+      "mock": ".nf-actions .btn",
+      "app": ".nf-web .nf-actions .btn",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "back",
+      "mock": ".nf-back",
+      "app": ".nf-web .nf-back",
+      "props": [
+        "box",
+        "font",
+        "color",
+        "border"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "hint",
+      "mock": ".nf-hint",
+      "app": ".nf-web .nf-hint",
+      "props": [
+        "pad",
+        "border",
+        "gap",
+        "margin"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "hint-label",
+      "mock": ".nf-hint span",
+      "app": ".nf-web .nf-hint span",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "not-found",
+      "role": "hint-link",
+      "mock": ".nf-hint a",
+      "app": ".nf-web .nf-hint a",
+      "props": [
+        "box",
+        "font",
+        "color",
+        "pad"
+      ]
+    },
+    {
+      "screen": "not-found-m",
+      "role": "page",
+      "mock": ".nf",
+      "app": ".m-not-found",
+      "props": [
+        "box"
+      ]
+    },
+    {
+      "screen": "not-found-m",
+      "role": "code",
+      "mock": ".nf-code",
+      "app": ".m-not-found .nf-code",
+      "props": [
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "not-found-m",
+      "role": "eyebrow",
+      "mock": ".nf-eyebrow",
+      "app": ".m-not-found .nf-eyebrow",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "border",
+        "color",
+        "gap",
+        "margin"
+      ]
+    },
+    {
+      "screen": "not-found-m",
+      "role": "title",
+      "mock": ".nf h1",
+      "app": ".m-not-found h1",
+      "props": [
+        "font",
+        "margin",
+        "color"
+      ]
+    },
+    {
+      "screen": "not-found-m",
+      "role": "text",
+      "mock": ".nf p",
+      "app": ".m-not-found p",
+      "props": [
+        "font",
+        "margin",
+        "maxWidth",
+        "color"
+      ]
+    },
+    {
+      "screen": "not-found-m",
+      "role": "url",
+      "mock": ".nf-url",
+      "app": ".m-not-found .nf-url",
+      "props": [
+        "pad",
+        "radius",
+        "border",
+        "color",
+        "bg"
+      ]
+    },
+    {
+      "screen": "not-found-m",
+      "role": "actions",
+      "mock": ".nf-actions",
+      "app": ".m-not-found .nf-actions",
+      "props": [
+        "gap",
+        "margin",
+        "maxWidth"
+      ]
+    },
+    {
+      "screen": "not-found-m",
+      "role": "cta",
+      "mock": ".nf-actions .btn",
+      "app": ".m-not-found .nf-actions .btn",
+      "props": [
+        "box",
+        "font",
+        "pad",
+        "radius",
+        "color"
+      ]
+    },
+    {
+      "screen": "not-found-m",
+      "role": "back",
+      "mock": ".nf-back",
+      "app": ".m-not-found .nf-back",
+      "props": [
+        "box",
+        "font",
+        "color"
       ]
     }
   ],

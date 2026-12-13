@@ -409,6 +409,24 @@ async function runScreen(browser, slug, opts) {
     // загрузке (в логах прокси 502, повтор — 200): тогда кликать некуда. Поэтому
     // один контролируемый повтор — перезагрузка и те же клики (это условие стенда,
     // а не подгонка замеров: сравнение всегда идёт по реально отрисованному DOM).
+    // k2473: экран, достижимый только навигацией ВНУТРИ сессии. 404 нельзя открыть
+    // прямым page.goto: холодный старт (location.key === 'default', п.17) уводит
+    // неизвестный URL на /trips. `screens[].appNavigate` делает client-side переход
+    // после загрузки (history.pushState + popstate) — документ и сессия те же.
+    // Это НЕ ослабление сверки: роли собираются с фактически отрисованного DOM.
+    if (cfg.appNavigate) {
+      await page.evaluate((to) => {
+        const base = window.history.state || {};
+        window.history.pushState(
+          { ...base, usr: null, key: 'parity-nav', idx: (typeof base.idx === 'number' ? base.idx : 0) + 1 },
+          '',
+          to,
+        );
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }, cfg.appNavigate);
+      await page.waitForTimeout(500);
+    }
+
     const appClicks = cfg.appClicks || [];
     if (appClicks.length) {
       const clickAll = async () => {

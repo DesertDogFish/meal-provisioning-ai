@@ -4222,20 +4222,6 @@
       "completedAt": "2026-12-13T16:39:19.477Z"
     },
     {
-      "id": "k2445",
-      "columnId": "c1",
-      "title": "lint-budget: ложный зелёный без eslint-конфига",
-      "note": "Задача: tasks/lint-budget-false-green.md\nКратко: без tmp/eslint.facts.config.mjs гейт печатает нули и проходит; нужен явный красный.",
-      "label": "tech",
-      "priority": "low",
-      "dueDate": null,
-      "createdAt": "2026-12-13T16:40:31.083Z",
-      "createdBy": "agent",
-      "comments": [],
-      "images": [],
-      "completedAt": null
-    },
-    {
       "id": "k2447",
       "columnId": "c4",
       "title": "Форма «Разбор»: подтверждение не работает, запись теряется в «Связано», одинаковые пары в очереди, UX формы",
@@ -4586,13 +4572,34 @@
     },
     {
       "id": "k2536",
-      "columnId": "c2",
+      "columnId": "c4",
       "title": "Блюда: пустой поиск в непустой категории пишет «блюд нет» и не даёт сбросить",
       "note": "Задача: tasks/dishgrid-empty-search.md\nКратко: DishGrid.tsx:102 ветка emptySearch - при пустом поиске в категории с 16 блюдами пишет «В категории … ещё нет блюд» без действия. Нужен честный текст и кнопка сброса, отличие от реально пустой категории.",
       "label": "bug",
       "priority": "medium",
       "dueDate": null,
       "createdAt": "2026-12-13T20:14:52.880Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2540",
+          "content": "Доказательство: коммит 35ede253. Мой прогон: src/components/recipes → 8 файлов / 73 теста passed. Полный набор кодера: 295 файлов / 2338 тестов. Проба recipes-screen: 15/15 на 390 и 1440 (пустой поиск показывает честный текст, кнопок сброса 1, после клика 5 из 5 карточек).",
+          "source": "agent",
+          "createdAt": "2026-12-13T20:27:39.771Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T20:27:07.442Z"
+    },
+    {
+      "id": "k2445",
+      "columnId": "c2",
+      "title": "lint-budget: ложный зелёный без eslint-конфига",
+      "note": "Задача: tasks/lint-budget-false-green.md\nКратко: без tmp/eslint.facts.config.mjs гейт печатает нули и проходит; нужен явный красный.",
+      "label": "tech",
+      "priority": "low",
+      "dueDate": null,
+      "createdAt": "2026-12-13T16:40:31.083Z",
       "createdBy": "agent",
       "comments": [],
       "images": [],
@@ -23953,6 +23960,42 @@
       "to": "In Progress",
       "meta": {
         "title": "Блюда: пустой поиск в непустой категории пишет «блюд нет» и не даёт сбросить"
+      }
+    },
+    {
+      "id": "e2539",
+      "ts": "2026-12-13T20:27:07.442Z",
+      "cardId": "k2536",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "In Progress",
+      "to": "Done",
+      "meta": {
+        "title": "Блюда: пустой поиск в непустой категории пишет «блюд нет» и не даёт сбросить"
+      }
+    },
+    {
+      "id": "e2541",
+      "ts": "2026-12-13T20:27:39.771Z",
+      "cardId": "k2536",
+      "type": "card_comment_added",
+      "source": "agent",
+      "meta": {
+        "title": "Блюда: пустой поиск в непустой категории пишет «блюд нет» и не даёт сбросить"
+      }
+    },
+    {
+      "id": "e2542",
+      "ts": "2026-12-13T20:30:37.125Z",
+      "cardId": "k2445",
+      "type": "card_moved",
+      "source": "agent",
+      "field": "columnId",
+      "from": "Todo",
+      "to": "In Progress",
+      "meta": {
+        "title": "lint-budget: ложный зелёный без eslint-конфига"
       }
     }
   ],

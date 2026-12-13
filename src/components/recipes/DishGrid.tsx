@@ -25,6 +25,42 @@ export function sortDishes<T extends DishCardModel>(dishes: T[], sort: DishGridS
  * (skills/ux-ergonomics.md): загрузка / пусто / ошибка / данные.
  * Состояние всегда одно и всегда подписано: data-state + role=status|alert.
  */
+
+/** k2536/k2537: пустое состояние сетки - отдельный компонент, чтобы у DishGrid не росла сложность. */
+function DishGridEmpty({ searching, categoryName, art, onResetSearch, onCreate }: {
+  searching?: boolean;
+  categoryName?: string;
+  art?: RecipeArtKind;
+  onResetSearch?: () => void;
+  onCreate?: () => void;
+}) {
+  const action = searching && onResetSearch
+    ? (
+      <button type="button" className="rm-primary" onClick={onResetSearch} data-testid="dish-grid-empty-reset">
+        Сбросить поиск
+      </button>
+    )
+    : onCreate
+      ? (
+        <button type="button" className="rm-primary" onClick={onCreate} data-testid="dish-grid-empty-create">
+          {searching ? 'Создать блюдо' : 'Добавить блюдо'}
+        </button>
+      )
+      : null;
+  const text = searching
+    ? 'Ничего не найдено по запросу.'
+    : categoryName ? `В категории «${categoryName}» ещё нет блюд.` : 'Подходящих блюд не нашлось.';
+  return (
+    <div className="rm-grid-state" data-testid="dish-grid-empty" data-state="empty" role="status">
+      <RecipeCategoryArt kind={art ?? 'bowl'} className="rm-state-art" />
+      <b>{searching ? 'Ничего не найдено' : 'Пока пусто'}</b>
+      <span className="rm-state-text">{text}</span>
+      {/* k1699 п.4: действие есть у ЛЮБОГО пустого вида, а не только у поиска. */}
+      {action}
+    </div>
+  );
+}
+
 export default function DishGrid({
   dishes, loading, error, onRetry, categoryName, returnCategory, returnTo, art, skeletonCount = 6,
   isSelected, onToggle, selecting, emptySearch = false, onResetSearch, onCreate, variant = 'grid',
@@ -97,42 +133,9 @@ export default function DishGrid({
   }
 
   if (dishes.length === 0) {
-    /* k1736 (S4): пустое состояние поиска по макету. Веб: «…кнопкой справа сверху»
-       (recipes-web.html:112); телефон: «…кнопкой «＋»» (m-recipes.html:106).
-       k2536: пустой ПОИСК в непустой категории не имеет права говорить «ещё нет
-       блюд» — это два разных состояния с разными действиями. Поиск → честный текст
-       про запрос и «Сбросить поиск»; реально пустая категория → «ещё нет блюд» и
-       «Добавить блюдо». Кнопка одного класса .rm-primary с корневой витриной:
-       отступы и вид наследуются от .rm-grid-state. */
-    const searching = emptySearch;
-    let action = null;
-    if (searching && onResetSearch) {
-      action = (
-        <button type="button" className="rm-primary" onClick={onResetSearch} data-testid="dish-grid-empty-reset">
-          Сбросить поиск
-        </button>
-      );
-    } else if (onCreate) {
-      action = (
-        <button type="button" className="rm-primary" onClick={onCreate} data-testid="dish-grid-empty-create">
-          {searching ? 'Создать блюдо' : 'Добавить блюдо'}
-        </button>
-      );
-    }
-    return (
-      <div className="rm-grid-state" data-testid="dish-grid-empty" data-state="empty" role="status">
-        <RecipeCategoryArt kind={art ?? 'bowl'} className="rm-state-art" />
-        <b>{searching ? 'Ничего не найдено' : 'Пока пусто'}</b>
-        <span className="rm-state-text">
-          {searching
-            ? 'Ничего не найдено по запросу.'
-            : categoryName ? `В категории «${categoryName}» ещё нет блюд.` : 'Подходящих блюд не нашлось.'}
-        </span>
-        {/* k1699 п.4: действие есть у ЛЮБОГО пустого вида, а не только у поиска. */}
-        {action}
-      </div>
-    );
+    return <DishGridEmpty searching={emptySearch} categoryName={categoryName} art={art} onResetSearch={onResetSearch} onCreate={onCreate} />;
   }
+
 
   return (
     <div

@@ -959,3 +959,6 @@
 {"kind":"stage","ts":"2026-12-13T20:07:16.101Z","agent":"coder-24","name":"implement","sec":1800,"note":"","mode":["code","tests"]}
 {"kind":"stage","ts":"2026-12-13T20:07:16.137Z","agent":"coder-24","name":"tests","sec":420,"note":"","mode":["code","tests"]}
 {"kind":"finish","ts":"2026-12-13T20:15:43.395Z","card":"k2220","role":"coder","agent":"coder-a2","start_lag_min":null,"work_min":null,"total_min":761.5,"stage_min":{},"outcome":"закрыто итерацией (просроченный замер)"}
+{"kind":"start","ts":"2026-12-13T20:17:17.203Z","card":"k2536","role":"coder","agent":"coder-26","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-26.md","brief_lines":107,"brief_bytes":14870,"estimate_min":45,"complexity":2,"note":"","branch":"","worktree":""}
+{"kind":"estimate","ts":"2026-12-13T20:17:57.789Z","agent":"coder-26","min":45,"complexity":2,"note":""}
+{"kind":"finish","ts":"2026-12-13T20:26:57.404Z","card":"k2536","role":"coder","branch":"","worktree":"","agent":"coder-26","start_lag_min":0.7,"work_min":9,"total_min":9.7,"paused_min":0,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-26.md","estimate_min":45,"complexity":2,"delta_min":-35.3,"error_pct":-78.4,"within30":false,"outcome":"k2536: пустой поиск в непустой категории - честный текст и сброс; 2338/2338, проба 15/15"}

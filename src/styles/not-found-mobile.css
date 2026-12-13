@@ -1,0 +1,121 @@
+/**
+ * k2473: «Страница не найдена» (404) — МОБИЛЬНАЯ версия, 1:1 provisions/design-lab/m-not-found.html.
+ *
+ * Скоуп — `.m-not-found` (корень мобильной ветки NotFoundPage). Веб-версия живёт в
+ * not-found-web.css под `.nf-web`: общих селекторов у файлов НЕТ (владелец 13.12.2026
+ * требует не смешивать стили, чтобы правка одного экрана не портила другой).
+ *
+ * Значения с макета: контент по центру колонки, padding 20 по бокам, код 104/600 с
+ * контуром 1.5px --line-strong, чип 12/600, h1 22/600, p 14/1.55 max-width 30ch,
+ * адрес моно 12, кнопки колонкой (max-width 320, кнопка на всю ширину), «назад» min-height 44.
+ * Топбара нет, «Часто нужно» не дублируется — навигацию держит док (AppDock в Layout).
+ *
+ * Только токены design-pack; легаси-токены и Tailwind-классы не используются.
+ */
+
+/* Высота как в макете: .phone резервирует 96px под док → .nf = 100vh − 96.
+   В приложении .app-main резервирует 92 (76 под док из AppDock.css + 16 padding'а
+   Layout), поэтому 4px остаются запасом снизу — контент центрируется ровно как в
+   макете, без лишней прокрутки. Ширина на телефоне уже ровно 390: у .app-main
+   боковые padding'и обнулены (web-shell.css max-width:1023px). */
+.m-not-found {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: calc(100vh - 96px);
+  padding: 0 20px;
+  text-align: center;
+}
+
+.m-not-found .nf-code {
+  font-family: var(--font-display);
+  font-size: 104px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -.05em;
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--line-strong);
+  user-select: none;
+}
+
+.m-not-found .nf-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 12px;
+  padding: 5px 11px 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.m-not-found .nf-eyebrow svg { width: 14px; height: 14px; color: var(--amber-300); }
+
+.m-not-found h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+}
+.m-not-found p {
+  margin: 10px 0 0;
+  max-width: 30ch;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.m-not-found .nf-url {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 16px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-family: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  font-size: 12px;
+  overflow: hidden;
+}
+.m-not-found .nf-url b {
+  color: var(--danger);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-not-found .nf-actions {
+  width: 100%;
+  max-width: 320px;
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+/* mobile-app.css: на телефоне .btn — r18 (--r-md), а не общий --btn-radius (12). */
+.m-not-found .nf-actions .btn { width: 100%; border-radius: var(--r-md); }
+
+.m-not-found .nf-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.m-not-found .nf-back:hover { color: var(--text-1); }
