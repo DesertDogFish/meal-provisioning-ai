@@ -328,13 +328,30 @@ const runGuard = () => {
 try {
   // --closing-card: guard проверит, что у закрываемой итерации есть этапы (k1893).
   let g = '';
+  let debtOnly = false;
   try {
     g = execSync(`node scripts/guard.mjs --strict --closing-card ${card}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
     // k2230: долг итераций погашается самим закрытием - игнорируем ТОЛЬКО класс «итерации».
-    if (!onlyIterationDebt(out)) throw e;
+    // k2294: решение об откате принимается ЗДЕСЬ. Раньше ошибка проглатывалась, а внешний catch
+    // откатывал журналы и печатал «guard чист» с exit 0 - записи терялись молча.
+    if (!onlyIterationDebt(out)) {
+      for (const [f, buf] of snapshot) {
+        try {
+          if (buf === null) fs.unlinkSync(f);
+          else fs.writeFileSync(f, buf);
+        } catch { /* откат не должен скрывать исходную причину */ }
+      }
+      console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + out.trim().slice(-2000));
+      process.exit(1);
+    }
+    debtOnly = true;
     g = out.split('\n').filter((l) => /итерации/.test(l)).join('\n');
+  }
+  if (debtOnly) {
+    console.warn(`итерация ${iteration}: метрика и ретро записаны; guard красный ТОЛЬКО по долгу итераций (записи сохранены, не откачены)`);
+    return;
   }
   const first = String(g || '').trim().split('\n')[0];
   console.log(`итерация ${iteration}: метрика и ретро записаны${needBig ? ', большое ретро тоже' : ''} — журналы свежее кода; guard --strict чист${first ? ' (' + first + ')' : ''}`);
