@@ -105,3 +105,7 @@ Closed:
 - Фикс (1 файл, 1 строка): скелетону — `recipes-page-head-skeleton`; боевой `PageHero` уже имел `recipes-page-head`.
 - Набор recipes: **было 1 failed · 96 passed (97) → стало 97 passed (97)**; `npm run typecheck` **exit 0**.
 - Блюда-веб offline подтверждён этим же зелёным набором (`<ScreenStateView offline={!online} />` в `RecipesPage`).
+### Срез 13.12.2026 (Разбор-веб: тест + состояние)
+- Сначала тест `src/pages/ResolutionPage.test.tsx` (2 кейса: нет `page-loader`, есть `screen-skeleton`), прогон **red: 2 failed**.
+- Затем `ResolutionPage`: `<PageLoader />` → `<ScreenStateView loading />` (импорт переключён). Прогон **green: 2 passed**;
+  `npm run typecheck` **exit 0**.
