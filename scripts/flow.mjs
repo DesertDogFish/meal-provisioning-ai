@@ -54,13 +54,13 @@ const cardType = (() => {
     return 'feature';
   }
 })();
-// k2147: high-карточке перед Done нужен независимый ревьюер.
+// k2147/k2215: карточке medium+ перед Done нужен независимый ревьюер (low - не требует).
 let boardError = '';
 const cardHigh = (() => {
   try {
     const b = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
     const c = b.cards.find((x) => x.id === card);
-    return String(c?.priority || '').toLowerCase() === 'high';
+    return ['high', 'medium'].includes(String(c?.priority || '').toLowerCase());
   } catch (e) {
     // k2187: ошибка доски - fail-closed: уровень неизвестен, значит считаем high.
     boardError = e && e.message ? e.message : 'доска не читается';
@@ -212,7 +212,7 @@ if (cmd === 'start') {
   if (missing.length) fail('в отчёте по тестам нет: ' + missing.join(', '));
   if (cardHigh) {
     writeState({ ...state, phase: 'review', testsFile: file, reviewCommit: arg('commit') || state.reviewCommit || null, updatedAt: now() });
-    console.log(`# Тесты приняты · карточка ${card} high: нужен независимый ревьюер\n`);
+    console.log(`# Тесты приняты · карточка ${card} medium+: нужен независимый ревьюер\n`);
     console.log(`Вердикт пишет ревьюер: node scripts/review-record.mjs --card ${card} --reviewer <кто> --verdict approve|block --notes "..." --commit <sha>`);
     console.log(`Когда approve записан: node scripts/flow.mjs review --card ${card}`);
   } else {

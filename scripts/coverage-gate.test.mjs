@@ -1,7 +1,7 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { compare, jacocoLines, measure, moduleLines, nextBaseline } from './coverage-gate.mjs';
+import { compare, dropRecords, jacocoLines, measure, moduleLines, nextBaseline } from './coverage-gate.mjs';
 
 const SUMMARY = {
   total: { lines: { covered: 1, total: 2 } },
@@ -59,4 +59,13 @@ test('JaCoCo: берётся итоговый LINE-счётчик', () => {
 
 test('JaCoCo: пустой отчёт - null', () => {
   assert.equal(jacocoLines('<report></report>'), null);
+});
+
+test('падение с причиной - запись с причиной сохраняется', () => {
+  const drops = dropRecords({ components: 50 }, { components: 60 }, 'рефакторинг', '2026-12-13T00:00:00.000Z');
+  assert.deepEqual(drops, [{ at: '2026-12-13T00:00:00.000Z', module: 'components', from: 60, to: 50, reason: 'рефакторинг' }]);
+});
+
+test('без причины - записей нет', () => {
+  assert.deepEqual(dropRecords({ components: 50 }, { components: 60 }, ''), []);
 });

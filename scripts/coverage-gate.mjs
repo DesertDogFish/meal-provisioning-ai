@@ -57,6 +57,17 @@ export function compare(actual, baseline, tolerance = 0.1) {
   return problems;
 }
 
+/** Записи о разрешённых падениях: в baseline остаётся след причины. */
+export function dropRecords(actual, baseline, reason, at = new Date().toISOString()) {
+  const out = [];
+  if (!reason) return out;
+  for (const [name, now] of Object.entries(actual || {})) {
+    const base = baseline?.[name];
+    if (now != null && base != null && now < base) out.push({ at, module: name, from: base, to: now, reason });
+  }
+  return out;
+}
+
 /** Рост поднимает baseline, падение - только с разрешением. */
 export function nextBaseline(actual, baseline, { allowDrop = '' } = {}) {
   const next = { ...baseline };
@@ -92,7 +103,9 @@ if (isMain) {
   const allowDrop = arg('allow-drop');
   if (args.includes('--update')) {
     const next = nextBaseline(actual, baseline, { allowDrop });
-    fs.writeFileSync(BASELINE_FILE, JSON.stringify({ note: 'k2209: baseline покрытия по модулям; вниз - только с --allow-drop', modules: next }, null, 2) + '\n');
+    const prevDrops = fs.existsSync(BASELINE_FILE) ? JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')).drops || [] : [];
+    const drops = [...prevDrops, ...dropRecords(actual, baseline, allowDrop)];
+    fs.writeFileSync(BASELINE_FILE, JSON.stringify({ note: 'k2209: baseline покрытия по модулям; вниз - только с --allow-drop', modules: next, ...(drops.length ? { drops } : {}) }, null, 2) + '\n');
     console.log('baseline обновлён: ' + JSON.stringify(next));
     process.exit(0);
   }

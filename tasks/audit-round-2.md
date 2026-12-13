@@ -1,6 +1,7 @@
 # Задача: аудит проекта 2026-12 — второй раунд
 
-Status: REVIEW
+Status: DONE
+Closed: 2026-12-13
 Created: 2026-12-08
 Closed:
 Карточка: k1017

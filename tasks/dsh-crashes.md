@@ -33,3 +33,7 @@ Closed:
 - Карточка: k2227
 
 ## Результаты
+- 13.12: причина падений host-процесса DSH - **JavaScript heap out of memory** (exit 134, SIGABRT).
+  Лог: Mark-Compact last resort 2884.2 -> 2883.9 MB, `FATAL ERROR: CALL_AND_RETRY_LAST Allocation failed`.
+- Факторы: гигантская сессия в памяти; engram-очередь (нет адаптера для `our-free-model`, 429 на `subq-savant-1.4`, 403 AUTH, множество ABORTED).
+- Облегчение: перезапуск DSH; `--max-old-space-size=8192` если настраивается; починить адаптер engram и не запускать извлечение на лимитированной модели; работать сегментами сессий.

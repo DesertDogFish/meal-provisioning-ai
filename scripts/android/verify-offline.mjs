@@ -61,7 +61,8 @@ const tryAdb = (...args) => { try { return adb(...args); } catch { return ''; } 
 // ---------- 1. окружение ----------
 function assertEnvironment() {
   const devices = tryAdb('devices');
-  const emulator = devices.split(/\r?\n/).find(l => /^emulator-\d+\s+device/.test(l));
+  // принимаем любое устройство в состоянии device (эмулятор или живой телефон), не только emulator-N
+  const emulator = devices.split(/\r?\n/).find(l => /^\S+\s+device\s*$/.test(l.trim()));
   if (!emulator) {
     let avd = 'Medium_Phone_API_37.0';
     try { avd = execFileSync(EMULATOR, ['-list-avds'], { encoding: 'utf8' }).split(/\r?\n/)[0] || avd; } catch { /* no emulator binary */ }
@@ -96,9 +97,20 @@ async function pickHttpTarget() {
     const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`);
     const list = await res.json();
     // Только origin приложения: http://localhost:8080 (backend) — не приложение.
-    return (list || []).find((t) => t.type === 'page'
-      && typeof t.url === 'string'
-      && (t.url === BASE_URL || t.url.startsWith(BASE_URL + '/'))) || null;
+    // Сравниваем хост и порт, а не схему: WebView Capacitor живёт на https://localhost,
+    // а BASE_URL приходит как http://localhost - строка не совпадала никогда.
+    const want = new URL(BASE_URL);
+    // Порт по умолчанию для http и https считается «своим», прочие (например :8080 у бэкенда) - нет.
+    const okPort = (p) => p === '' || p === '80' || p === '443';
+    return (list || []).find((t) => {
+      if (t.type !== 'page' || typeof t.url !== 'string') return false;
+      try {
+        const u = new URL(t.url);
+        return u.hostname === want.hostname && okPort(u.port);
+      } catch {
+        return false;
+      }
+    }) || null;
   } catch {
     return null;
   }

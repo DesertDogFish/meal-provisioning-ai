@@ -1,6 +1,7 @@
 # Задача: починить фикстуру guard.test.mjs
 
-Status: IN_PROGRESS
+Status: DONE
+Closed: 2026-12-13
 Created: 2026-12-13
 Closed:
 Источник: воспроизведено 13.12 в k2167 и k2157: набор guard.test.mjs красный В БАЗЕ, не из-за правок.
