@@ -367,6 +367,35 @@ if (report.blockers.trend) {
 }
 console.log(`  interactive (ожидание руками, НЕ блокер): ${report.blockers.interactive.min} мин (${report.blockers.interactive.pct}%)`);
 console.log(`СЛЕДУЮЩИЙ ЦИКЛ ДОЛЖЕН БИТЬ ПО: ${report.top2.join(' и ')}`);
+// k2217: тренд качества из существующих источников (файлы, any, TODO, покрытие, дубли).
+try {
+  const { fileStats, formatSection, trend, worstFiles } = await import('./lib/quality-metrics.mjs');
+  const entries = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = d + '/' + e.name;
+      if (e.isDirectory()) walk(p);
+      else if (/\.(ts|tsx)$/.test(e.name) && !/\.test\./.test(e.name)) {
+        const text = fs.readFileSync(p, 'utf8');
+        entries.push({ path: p, lines: text.split('\n').length, text });
+      }
+    }
+  };
+  walk('src');
+  const stats = fileStats(entries);
+  const baseline = fs.existsSync('scripts/coverage-baseline.json')
+    ? JSON.parse(fs.readFileSync('scripts/coverage-baseline.json', 'utf8')).modules
+    : null;
+  const trendFile = 'tasks/quality-trend.jsonl';
+  const history = fs.existsSync(trendFile)
+    ? fs.readFileSync(trendFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean)
+    : [];
+  const prev = history[history.length - 1] || null;
+  for (const line of formatSection({ stats, worst: worstFiles(entries), delta: trend(prev, stats), coverage: baseline })) console.log(line);
+  fs.appendFileSync(trendFile, JSON.stringify({ at: new Date().toISOString(), ...stats }) + '\n');
+} catch (e) {
+  console.log('quality: не удалось собрать (' + (e && e.message ? e.message : e) + ')');
+}
 
 // k2099: режимы среза из stage-записей metrics-raw: медиана/среднее/n/p25-p75, тренд, комбинации.
 const { modeCombinations, modeStats, modeTrend, readModeEntries } = await import('./mode-stats.mjs');

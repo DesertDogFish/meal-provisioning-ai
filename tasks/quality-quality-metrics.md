@@ -1,6 +1,6 @@
 # Задача: тренд качества в отчёте: файлы >500, any, TODO, дубли, покрытие
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-13
 Closed:
 Источник: владелец 13.12.2026: «как мы контролируем качество кода - читаемость, переносимость, изменяемость и другие хорошие практики».
@@ -22,3 +22,11 @@ metrics-report.mjs печатает секцию quality по этим числ�
 - Родственные: k1687 (декомпозиция oversized-файлов), k2143 (правила по режимам), k2175 (единый модуль правил).
 
 ## Результаты
+## Результаты (13.12.2026)
+- `scripts/lib/quality-metrics.mjs`: `fileStats` (>500 строк, any, TODO), `worstFiles` (топ по длине), `trend` (дельта между снимками), `formatSection`.
+- `metrics-report.mjs`: секция quality в конце отчёта, снимок дописывается в `tasks/quality-trend.jsonl` (тренд между карточками = последние два снимка).
+- Источники: скан `src` (файлы/any/TODO), `scripts/coverage-baseline.json` (покрытие), jscpd не установлен → «нет jscpd».
+- Живой прогон: файлов **374** · >500 строк **8** · any **53** · TODO **0** · покрытие components **95.8%** / pages **100%** · тренд: первая запись.
+- Топ худших: useTripDetail.tsx 893 · useMealCompositionModal.ts 691 · ProductFormModal.tsx 619 · SyncManager.ts 590 · TripsPage.tsx 579.
+- Тесты `quality-metrics.test.mjs`: **6/6 passed**; `metrics-report.mjs --json` exit 0.
+- Расхождение: regex-счёт any (53) ≠ счёт ESLint-правила в lint-budget (0) — разные измерители; для бюджета остаётся ESLint.
