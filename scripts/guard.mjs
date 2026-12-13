@@ -222,7 +222,10 @@ if (fs.existsSync(rawFile)) {
     } else if (!poolInfo.problems.length) {
       ok.push('пул: ' + poolLine(poolInfo));
     }
-    if (todoCount > 0 && activeCoders < poolInfo.pool.size && !justified) {
+    // k2153: замечание по фактам (пул + живые кодеры): при Todo-high ИЛИ если пул не объявлен.
+    // Ретро-обоснование («простой обоснован до …») остаётся escape-hatch для исключений.
+    const todoHigh = board.cards.filter((c) => c.columnId === 'c1' && String(c.priority || '').toLowerCase() === 'high').length;
+    if (todoCount > 0 && activeCoders < poolInfo.pool.size && !justified && (todoHigh > 0 || !poolInfo.declared)) {
       add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})`, 'запусти кодера (пул: ' + POOL_FILE + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: причина»');
     }
     if (justified) ok.push(`агенты: простой обоснован: ${justifyReason.slice(0, 120) || '(причина не указана)'}`);

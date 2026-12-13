@@ -382,3 +382,26 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
   });
 });
 
+describe('k2153: простой из пула и живых агентов', () => {
+  const POOL2 = { size: 2, members: ['coder-1', 'coder-2'], reviewer: 1, approvedBy: 'owner', date: '2026-12-12', worktreePolicy: 'all-coders' };
+  const writePool2 = () => {
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify(POOL2), 'utf8');
+  };
+
+  it('Todo-high и кодеров меньше пула - замечание', () => {
+    makeProject({ cards: [CARD('k20', 'c1', 'Задача: tasks/t.md', { priority: 'high' })], taskFiles: { 't.md': '# Задача\n' } });
+    writePool2();
+    const r = guard();
+    expect(has(r.out, 'простой'), 'OUT_HIGH: ' + r.out.replace(/\n/g, ' | ')).toBe(true);
+  });
+
+  it('Todo без high - замечания о простое нет', () => {
+    makeProject({ cards: [CARD('k21', 'c1', 'Задача: tasks/t.md', { priority: 'low' })], taskFiles: { 't.md': '# Задача\n' } });
+    writePool2();
+    const r = guard();
+    expect(has(r.out, 'простой'), 'OUT_LOW: ' + r.out.replace(/\n/g, ' | ')).toBe(false);
+  });
+});
+
+
