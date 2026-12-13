@@ -6,6 +6,10 @@
 *.css text eol=lf
 *.html text eol=lf
 *.json text eol=lf
+
+# Доска (k2620): смысловой дифф по ключам вместо одной гигантской строки.
+# Требует локально один раз: git config diff.json.textconv "jq -S ." (см. AGENTS.md, «Как работает доска»)
+.dsh-kanban.json diff=json
 *.java text eol=lf
 *.sql text eol=lf
 *.yml text eol=lf

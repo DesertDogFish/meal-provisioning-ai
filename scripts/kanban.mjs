@@ -23,7 +23,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardPath, detectLoss, readBoardSafe, repairBoard } from './lib/board.mjs';
+import { boardPath, detectLoss, readBoardSafe, repairBoard, serializeBoard } from './lib/board.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_BOARD_FILE = path.resolve(SCRIPT_DIR, '..', '.dsh-kanban.json');
@@ -92,11 +92,12 @@ function readBoardSync() {
 /**
  * Атомарная запись: сначала tmp-файл рядом, потом rename поверх доски.
  * Ретраи на Windows: в момент записи файл может держать GUI/оркестратор (EIO/EBUSY/EPERM).
+ * Формат (k2620) - только из board.mjs serializeBoard: одна строка без хвостового \n, как у панели.
  */
 function writeBoardSync(board) {
   const file = boardFile();
   const tmp = file + '.' + process.pid + '.' + Date.now() + '.tmp';
-  const payload = JSON.stringify(board, null, 2) + '\n';
+  const payload = serializeBoard(board);
   let lastErr;
   for (let attempt = 0; attempt < WRITE_RETRIES; attempt++) {
     try {

@@ -133,8 +133,19 @@ function release(lockDir) {
   }
 }
 
+/**
+ * Канонический формат доски на диске (k2620): минифицированный JSON одной строкой, без
+ * завершающего перевода строки - ровно так пишет панель DSH, доминирующий писатель. Любой
+ * другой формат даёт гигантские диффы «+1 / −24 961» при чередовании писателей.
+ * Формат живёт здесь, у единственного безопасного писателя; другие писатели (kanban.mjs)
+ * обязаны брать его отсюда, а не собирать JSON сами.
+ */
+export function serializeBoard(board) {
+  return JSON.stringify(board);
+}
+
 function writeAtomic(p, board) {
-  const payload = JSON.stringify(board, null, 2) + '\n';
+  const payload = serializeBoard(board);
   const tmp = `${p}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, payload, 'utf8');
   fs.renameSync(tmp, p);

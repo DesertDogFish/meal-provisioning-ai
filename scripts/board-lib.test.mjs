@@ -207,6 +207,48 @@ describe('kanban.mjs: verify и repair', () => {
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/"repaired": false/);
   });
+
+  it('kanban move пишет доску в каноническом формате: одна строка, без хвостового \\n (k2620)', () => {
+    setupKanban();
+    const r = kanban(['move', 'k1', 'c2']);
+    expect(r.code).toBe(0);
+    const raw = fs.readFileSync(board, 'utf8');
+    expect(raw).not.toContain('\n');
+    expect(raw.endsWith('\n')).toBe(false);
+    const parsed = JSON.parse(raw);
+    expect(parsed.cards[0].columnId).toBe('c2');
+    // канонический вид устойчив: повторная сериализация даёт тот же текст байт в байт
+    expect(JSON.stringify(parsed)).toBe(raw);
+  });
+});
+
+describe('board.mjs: канонический формат доски (k2620)', () => {
+  beforeEach(() => {
+    dir = null;
+    board = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+    board = null;
+  });
+
+  it('withBoard пишет одну строку без хвостового \\n, JSON валиден, round-trip равен, ревизия растёт', () => {
+    setup();
+    execSnippet(`
+      import { withBoard } from './scripts/lib/board.mjs';
+      withBoard((b) => { b.cards.push({ id: 'k2', columnId: 'c2', title: 'два', comments: [] }); });
+      withBoard(() => {});
+    `);
+    const raw = fs.readFileSync(board, 'utf8');
+    expect(raw).not.toContain('\n');
+    expect(raw.endsWith('\n')).toBe(false);
+    const parsed = JSON.parse(raw);
+    expect(parsed.cards.map((c) => c.id)).toEqual(['k1', 'k2']);
+    expect(parsed.revision).toBe(2);
+    // round-trip: разбор и обратная сериализация не теряют и не меняют ни байта
+    expect(JSON.stringify(parsed)).toBe(raw);
+  });
 });
 
 describe('board.mjs: ревизия против устаревшей панели (k2429)', () => {
