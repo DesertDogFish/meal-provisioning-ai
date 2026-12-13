@@ -530,7 +530,19 @@ Docker/PostgreSQL доступны — интеграционные тесты �
 Вынесены `hydrateBoughtBounded` (+ константа параллельности), `STAGE_META`, `buildProgressMap`, `TripProgress`.
 `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288 файлов / 2248 passed**.
 
-Остаток k1687: `src/api/mockTripsPart1.ts` (545), `src/components/RecipeEditorModal.tsx` (507).
+Остаток k1687: `src/components/RecipeEditorModal.tsx` (507).
+### Срез 21 (coder-a2, 13.12.2026): mockTripsPart1 - trip-роуты
+
+| файл | было | стало |
+|---|---|---|
+| `src/api/mockTripsPart1.ts` | 545 | **526** |
+| `src/api/mockTripsRoutes.ts` | — | **31** (новый) |
+
+Вынесена ветка `PUT /trips/:id/days/:dayId` (`handleDayPeoplePut`) - единственная цельными отвечающая
+ветка в 426-строчной функции. `npm run typecheck:all` - **0 ошибок**, `npm run test` - **288/2248 passed**.
+
+**R8 не достигнут:** 526 > 500. Файл - одна функция с переплетёнными mock-роутами; нужен групповой
+разнос (состав приёма → mockTripsMeals), это отдельный срез с планом.
 ### Срез 20 (coder-a2, 13.12.2026): tripStaging - локальный слой стейджа (R8 ДОСТИГНУТ)
 
 | файл | было | стало |

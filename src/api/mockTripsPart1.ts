@@ -2,6 +2,7 @@ import type { Recipe, Trip, TripDay, TripMeal } from '../types';
 
 import { isoDay } from './mockTripsShared';
 import { nextManualSeq, nextMealId, products, recipes, manualItems, r3, r2, findOwnTrip, ownTripOr404, takeConcurrentConflict } from './mockState';
+import { handleDayPeoplePut } from './mockTripsRoutes'; // k1687 (R8)
 import { tripPricesFor, tripsWithProgress } from './mockTripProgress'; // cleanup-п.8
 import type { TripPriceRow, TripWithProgress } from './mockTripProgress';
 import type { MockManualItem } from './mockState';
@@ -84,27 +85,7 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
   // смена числа людей по дню (peopleOverride). Раньше роута в моке не было,
   // поэтому в демо-режиме переключение людей молча не применялось.
   if (parts.length === 4 && parts[2] === 'days' && method === 'PUT') {
-    const tripId = parts[1];
-    const dayId = parts[3];
-    const trip = findOwnTrip(tripId);
-    if (!trip) {
-      throw { status: 404, message: 'Not found', detail: `Trip ${tripId} not found` };
-    }
-    const day = (trip.days || []).find(d => d.id === dayId);
-    if (!day) {
-      throw { status: 404, message: 'Not found', detail: `Trip day ${dayId} not found` };
-    }
-    const raw = body?.peopleOverride;
-    const before = day.peopleOverride;
-    day.peopleOverride = raw == null || String(raw) === '' ? undefined : Number(raw);
-    // k1702: повтор того же числа (реплей) не правка — флаги не трогаем.
-    if (day.peopleOverride !== before) {
-      // B2: пересчёт порций по дню снимает утверждение меню (как в бэкенде).
-      trip.menuApproved = false;
-      // k1681: изменение состава/меню снимает и утверждение закупки
-      trip.shoppingApproved = false;
-    }
-    return day;
+    return handleDayPeoplePut(parts, body);
   }
 
   // CONTRACT-P1 (E2E): POST/DELETE /trips/:id/days/:dayId/meals — раньше роута не
