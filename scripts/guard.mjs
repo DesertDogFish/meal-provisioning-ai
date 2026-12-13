@@ -14,7 +14,7 @@
 //   7. Тесты: тест <Модуль>.*.test.ts(x) не импортирует свой модуль → покрытие ложное.
 
 import fs from 'node:fs';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
 import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
 
@@ -105,9 +105,9 @@ if (board) {
 let lastCode = 0;
 let supplement = false;
 try {
-  lastCode = Number(execSync('git log -1 --format=%ct -- src backend e2e', { encoding: 'utf8' }).trim()) * 1000;
+  lastCode = Number(execFileSync('git', ['log', '-1', '--format=%ct', '--', 'src', 'backend', 'e2e'], { encoding: 'utf8' }).trim()) * 1000;
   // дополнение к уже закрытой карточке (тот же k-id есть в журнале метрик) не открывает новую итерацию
-  const lastMsg = execSync('git log -1 --format=%s -- src backend e2e', { encoding: 'utf8' }).trim();
+  const lastMsg = execFileSync('git', ['log', '-1', '--format=%s', '--', 'src', 'backend', 'e2e'], { encoding: 'utf8' }).trim();
   const cardInMsg = (lastMsg.match(/k\d+/) || [])[0];
   const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
   supplement = Boolean(cardInMsg) && metricsText.includes(cardInMsg);
@@ -283,7 +283,7 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
 // реестр↔инжект, метрики↔сырой журнал. Один скрипт — один сигнал, чтобы не расползалось по правилам.
 if (fs.existsSync('scripts/drift.mjs')) {
   try {
-    const d = JSON.parse(execSync('node scripts/drift.mjs --json', { encoding: 'utf8' }));
+    const d = JSON.parse(execFileSync('node', ['scripts/drift.mjs', '--json'], { encoding: 'utf8' }));
     const parts = [];
     // доску↔файлы и дубли итераций уже дают отдельные правила (7з и 4д) — здесь не дублируем,
     // иначе оркестратор видит один и тот же косяк дважды и перестаёт читать список.
@@ -303,7 +303,7 @@ if (fs.existsSync('scripts/drift.mjs')) {
 // Не запрет: если в ретро написано «цикл бьёт по <этап>: <причина>», косяк снимается.
 if (fs.existsSync('scripts/metrics-report.mjs') && fs.existsSync('tasks/retro-log.md')) {
   try {
-    const m = JSON.parse(execSync('node scripts/metrics-report.mjs --json', { encoding: 'utf8' }));
+    const m = JSON.parse(execFileSync('node', ['scripts/metrics-report.mjs', '--json'], { encoding: 'utf8' }));
     const retroText = fs.readFileSync('tasks/retro-log.md', 'utf8');
     const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
     const top2 = m.top2 || [];
@@ -425,7 +425,7 @@ if (fs.existsSync('tasks/retro-log.md') && fs.existsSync(cyc)) {
 // если одна гипотеза забирает больше половины раундов, остальные не проверялись.
 if (fs.existsSync('scripts/hypotheses.mjs')) {
   try {
-    const h = JSON.parse(execSync('node scripts/hypotheses.mjs --json', { encoding: 'utf8' }));
+    const h = JSON.parse(execFileSync('node', ['scripts/hypotheses.mjs', '--json'], { encoding: 'utf8' }));
     const openIds = new Set((h.open || []).map((o) => o.id));
     const ROUNDS = 5;
     const cycleText = fs.readFileSync(cyc, 'utf8');
@@ -470,7 +470,7 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
 // Не блокирует: косяк снимается строкой в последнем ретро «цикл заморожен: <причина>».
 if (fs.existsSync('scripts/hypotheses.mjs')) {
   try {
-    const h = JSON.parse(execSync('node scripts/hypotheses.mjs --json', { encoding: 'utf8' }));
+    const h = JSON.parse(execFileSync('node', ['scripts/hypotheses.mjs', '--json'], { encoding: 'utf8' }));
     // k2042: обход «цикл заморожен» убран - он отключал правило простым текстом в ретро.
     const dead = (h.dead || []).filter((x) => !freshH.has(x));
     if (dead.length) {
@@ -490,7 +490,7 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
 // --------------------- 4д) нумерация итераций: дубли и разрывы (скрипт scripts/iterations.mjs)
 if (fs.existsSync('tasks/retro-log.md') && fs.existsSync('scripts/iterations.mjs')) {
   try {
-    const out = execSync('node scripts/iterations.mjs --json', { encoding: 'utf8' });
+    const out = execFileSync('node', ['scripts/iterations.mjs', '--json'], { encoding: 'utf8' });
     const it = JSON.parse(out);
     if (it.dups && it.dups.length) {
       add(
@@ -538,7 +538,7 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('
 
 // ---------------------------------------------------------------- 5) дерево
 try {
-  const status = execSync('git status --porcelain=v1', { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const status = execFileSync('git', ['status', '--porcelain=v1'], { encoding: 'utf8' }).split('\n').filter(Boolean);
   // [AMDRU?]: U — конфликт слияния, ?? — неотслеживаемый файл. Без «?» свежие файлы агента
   // (ещё не git add) не считались кодом, и проверка дерева их не видела — найденный дефект.
   const code = status.filter((l) => /^ ?[AMDRU?].*(src|backend|e2e|scripts)\//.test(l));
@@ -640,7 +640,7 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
 
 // 7д) последний коммит кода без номера карточки в сообщении (H21: доска не отстанет от кода)
 try {
-  const lastMsg = execSync('git log -1 --format=%s -- src backend e2e', { encoding: 'utf8' }).trim();
+  const lastMsg = execFileSync('git', ['log', '-1', '--format=%s', '--', 'src', 'backend', 'e2e'], { encoding: 'utf8' }).trim();
   if (lastMsg && !/k\d+/.test(lastMsg)) {
     add('дерево', `последний коммит кода без номера карточки: "${lastMsg.slice(0, 80)}"`, 'в сообщение коммита добавить k-id карточки');
   } else if (lastMsg) {
