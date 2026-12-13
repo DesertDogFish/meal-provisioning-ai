@@ -26,6 +26,7 @@ import PageLoader from '../components/PageLoader';
 import '../styles/m-trips.css'; // k1221: мобильная ветка списка походов (m-trips.html)
 import { cacheTrips, cachedTripsAt, readCachedTrips } from '../offline/tripCache';
 import { ScreenStateView } from '../components/ScreenStateViews';
+import { useOffline } from '../hooks/useOffline';
 // cleanup-п.9: вместо локальных интерфейсов — общие типы (types/tripDetail)
 
 /**
@@ -353,6 +354,8 @@ export default function TripsPage() {
     }
   };
 
+  // k1699: офлайн-состояние экрана - баннер над работающим контентом.
+  const { online } = useOffline();
   if (loading) {
     return (
       <div className="space-y-6">
@@ -467,6 +470,7 @@ export default function TripsPage() {
 
   return (
     <div className="space-y-6">
+      <ScreenStateView offline={!online} />
       {cachedAt != null && (
         <div className="row-meta" data-testid="trips-cache-note" style={{ padding: '0 16px' }}>
           Показан кэш от {new Date(cachedAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} — обновится при связи

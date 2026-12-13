@@ -109,3 +109,13 @@ Closed:
 - Сначала тест `src/pages/ResolutionPage.test.tsx` (2 кейса: нет `page-loader`, есть `screen-skeleton`), прогон **red: 2 failed**.
 - Затем `ResolutionPage`: `<PageLoader />` → `<ScreenStateView loading />` (импорт переключён). Прогон **green: 2 passed**;
   `npm run typecheck` **exit 0**.
+### Срез 13.12.2026 (Поездки offline)
+- `TripsPage`: добавлен `useOffline()` + `<ScreenStateView offline={!online} />` над контентом (error+«Повторить»,
+  empty+CTA и loading там уже были). Тесты `src/pages/TripsPage*`: **5/5 passed**, `npm run typecheck` **exit 0**.
+- Отдельный тест на offline-ветку Поездок НЕ добавлен (нужен мок `useOffline` и харнесс существующих тестов).
+
+### Остаток п.3
+- Поездки: тест на offline-ветку.
+- Поход (5 этапов): ①③⑤ без ScreenStateView (②④ подключены).
+- Интеграции: на уровне `IntegrationsWebView` (58 строк) собственных веток нет; если есть в дочерних - отдельный разбор.
+- Настройки: пустого состояния нет (факт), loading-текст профиля + error без действия.
