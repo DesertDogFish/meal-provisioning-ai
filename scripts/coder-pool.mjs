@@ -58,19 +58,89 @@ export function parsePool(text) {
   };
 }
 
-/** Обоснование простоя в последнем ретро: «простой обоснован до <ISO>[: причина]». */
+/**
+ * k2529: какие причины простоя вообще принимаются. Правило владельца «пул по максимуму»
+ * значит, что «устал» или «дорого» - не причина; простой допустим, только если подходящей
+ * карточки нет: у неё нет файла задачи, она заблокирована или её файлы заняты карточкой в Review.
+ */
+export const SHORTFALL_REASONS = [
+  { id: 'no-file', label: 'нет файла', pattern: /(?:нет|без)\s+файла|файл\s+задачи\s+(?:не\s+найден|не\s+создан)/i },
+  { id: 'blocked', label: 'заблокирована', pattern: /заблокирован/i },
+  { id: 'file-overlap', label: 'пересечение файлов', pattern: /пересечен|конфликт\s+файлов|общи[ех]\s+файл|файл[а-я]*\s+.*(?:занят|совпада)|в\s+Review/i },
+];
+
+/**
+ * Разбор причины простоя: принимается только «нет подходящей карточки» с категорией
+ * (нет файла / заблокирована / пересечение файлов) и причиной после неё.
+ */
+export function parseShortfallReason(reason = '') {
+  const text = String(reason).trim();
+  if (!/нет\s+подходящей/i.test(text)) {
+    return { ok: false, id: null, label: null, detail: '', problem: 'общее обоснование: принимается только «нет подходящей карточки» (нет файла / заблокирована / пересечение файлов с карточкой в Review)' };
+  }
+  const hit = SHORTFALL_REASONS.find((r) => r.pattern.test(text));
+  if (!hit) {
+    return { ok: false, id: null, label: null, detail: '', problem: 'не указана причина: нет файла / заблокирована / пересечение файлов с карточкой в Review' };
+  }
+  const at = text.search(hit.pattern);
+  const tail = text.slice(at).replace(hit.pattern, '').replace(/^[\s)\]:\-–—]+/, '').replace(/[)\]]+$/, '').trim();
+  if (tail.length < 3) {
+    return { ok: false, id: hit.id, label: hit.label, detail: '', problem: 'нет причины после «' + hit.label + '»: что именно ждём и до какого срока' };
+  }
+  return { ok: true, id: hit.id, label: hit.label, detail: tail, problem: '' };
+}
+
+/**
+ * Обоснование простоя в последнем ретро: «простой обоснован до <ISO>: нет подходящей карточки
+ * (<нет файла|заблокирована|пересечение файлов>: причина)». Срок обязателен: старое
+ * обоснование само перестаёт действовать, а общий текст не принимается.
+ */
 export function shortfallJustification(retroText = '', now = new Date()) {
   const text = String(retroText);
   const lastEntry = text.slice(Math.max(0, text.lastIndexOf('## Итерация')));
   const matches = [...lastEntry.matchAll(/простой обоснован до ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z)[:\s]*([^\n]*)/gi)];
   const last = matches.length ? matches[matches.length - 1] : null;
-  return { justified: Boolean(last && new Date(last[1]) > now), reason: last ? String(last[2]).trim() : '' };
+  if (!last) return { justified: false, reason: '', deadline: null, category: null, problem: '' };
+  const deadline = last[1];
+  const reason = String(last[2]).trim();
+  if (!(new Date(deadline) > now)) return { justified: false, reason, deadline, category: null, problem: 'срок обоснования истёк' };
+  const parsed = parseShortfallReason(reason);
+  return { justified: parsed.ok, reason, deadline, category: parsed.id, problem: parsed.problem };
 }
 
-/** Не хватает кодеров до пула? Обоснование из ретро снимает замечание. */
+/** Не хватает кодеров до пула? Обоснование из ретро снимает замечание только по правилам k2529. */
 export function poolShortfall({ pool = DEFAULT_POOL, activeCoders = 0, retroText = '', now = new Date() } = {}) {
-  const { justified, reason } = shortfallJustification(retroText, now);
-  return { short: activeCoders < pool.size, justified, reason, activeCoders, size: pool.size };
+  const just = shortfallJustification(retroText, now);
+  return {
+    short: activeCoders < pool.size,
+    justified: just.justified,
+    reason: just.reason,
+    problem: just.problem,
+    category: just.category,
+    deadline: just.deadline,
+    activeCoders,
+    size: pool.size,
+    free: Math.max(0, pool.size - activeCoders),
+  };
+}
+
+/**
+ * k2529: загрузка пула для дашборда - «пул: занято X из Y» и список свободных слотов.
+ * active - имена активных кодеров (из tasks/metrics-raw.jsonl); без состава в файле
+ * пула свободные слоты называются номерами, а не выдуманными именами.
+ */
+export function poolLoad({ pool = DEFAULT_POOL, active = [] } = {}) {
+  const busyNames = [...new Set((active ?? []).filter(Boolean))];
+  const free = pool.members.length
+    ? pool.members.filter((m) => !busyNames.includes(m))
+    : Array.from({ length: Math.max(0, pool.size - busyNames.length) }, (_, i) => 'слот ' + (i + 1));
+  return {
+    busy: busyNames.length,
+    size: pool.size,
+    free,
+    line: 'пул: занято ' + busyNames.length + ' из ' + pool.size,
+    freeLine: free.length ? 'свободные слоты: ' + free.join(', ') : 'свободных слотов нет',
+  };
 }
 
 /** Строка для отчёта: объявлен пул или работает дефолт. */

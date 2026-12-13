@@ -47,6 +47,32 @@ export function stagesForCard(records, card) {
   return out;
 }
 
+/**
+ * Активные агенты на конец журнала: последний start без finish (в порядке журнала).
+ * staleMin - тот же порог «замер без движения», что у guard: иначе дашборд считает занятым
+ * слот, который гейт уже считает зависшим.
+ */
+export function activeAgents(records, { staleMin = null, now = Date.now() } = {}) {
+  const started = new Map();
+  const lastMove = new Map();
+  for (const r of records ?? []) {
+    if (r.agent && (r.kind === 'start' || r.kind === 'stage')) lastMove.set(r.agent, r.ts);
+    if (r.kind === 'start' && r.agent) started.set(r.agent, r);
+    if (r.kind === 'finish' && r.agent) {
+      started.delete(r.agent);
+      lastMove.delete(r.agent);
+    }
+  }
+  const out = [];
+  for (const [agent, r] of started) {
+    const moved = Date.parse(lastMove.get(agent) || r.ts);
+    const minutes = Number.isFinite(moved) ? Math.round((now - moved) / 60000) : 0;
+    if (staleMin != null && minutes > staleMin) continue;
+    out.push({ agent, card: r.card, role: r.role || 'coder', minutes });
+  }
+  return out;
+}
+
 /** Последний start карточки (в порядке журнала): модель, бриф, оценка. */
 export function lastStartForCard(records, card) {
   let last = null;

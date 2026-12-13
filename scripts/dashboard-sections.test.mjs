@@ -278,12 +278,21 @@ describe('dashboard-sections: остальные секции', () => {
   it('практики: пул и гейты', () => {
     const md = sectionPractices({
       pool: POOL,
+      activeCoders: ['coder-1'],
       gates: [{ name: 'guard', protects: 'доска и журналы', command: 'node scripts/guard.mjs', scripted: true }],
     });
     expect(md).toContain('- **кодеров в пуле: 2**');
+    expect(md).toContain('- **пул: занято 1 из 2**');
+    expect(md).toContain('свободные слоты: coder-2');
     expect(md).toContain('- **ревьюеров: 1**');
     expect(md).toContain('- **изоляция правок: all-coders**');
     expect(md).toContain('| guard | доска и журналы | node scripts/guard.mjs | да |');
+  });
+
+  it('k2529: свободных слотов нет - честно, а не пустой список', () => {
+    const md = sectionPractices({ pool: POOL, activeCoders: ['coder-1', 'coder-2'] });
+    expect(md).toContain('- **пул: занято 2 из 2**');
+    expect(md).toContain('свободных слотов нет');
   });
 
   it('практики: без пула - честно «не объявлен»', () => {

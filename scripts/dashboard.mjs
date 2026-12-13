@@ -10,6 +10,8 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 
+import { activeAgents, parseRawRecords } from './lib/metrics-raw.mjs';
+
 import {
   boardData, dashboardLegend, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
   sectionHypotheses, sectionImprovement, sectionEstimateCalibration, sectionFeedback, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
@@ -38,7 +40,9 @@ const feedback = read('tasks/agent-feedback.md');
 const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, {}));
 const retroLines = read('tasks/retro-log.md').split(/\r?\n/).filter((l) => l.trim());
 // k2503: сырые замеры нужны для сверки оценки с фактом - в metrics-log этих полей нет.
-const rawRecords = read('tasks/metrics-raw.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, null)).filter(Boolean);
+const rawRecords = parseRawRecords(read('tasks/metrics-raw.jsonl'));
+// k2529: занятые слоты пула - те же 15 минут «без движения», что у guard.
+const activeCoders = activeAgents(rawRecords, { staleMin: 15 }).filter((a) => a.role === 'coder').map((a) => a.agent);
 
 const columns = new Map((board.columns ?? []).map((c) => [c.id, c.title]));
 const cards = boardData(board).cards.map((c) => ({ ...c, columnTitle: columns.get(c.columnId) ?? c.columnId }));
@@ -71,7 +75,7 @@ const out = renderDashboard({
     dashboardLegend(),
     sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: metrics.at(-1)?.date ?? null, inProgress, metrics, today: now.date }),
     sectionBoard(board, { today: now.date }),
-    sectionPractices({ pool, gates }),
+    sectionPractices({ pool, gates, activeCoders }),
     sectionInject(inject),
     sectionHypotheses(improvement),
     sectionMetrics(metrics),

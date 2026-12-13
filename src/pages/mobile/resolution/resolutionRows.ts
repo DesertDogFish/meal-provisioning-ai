@@ -109,6 +109,35 @@ const tokensOf = (normalized: string): string[] =>
   normalized.split(/[^a-zа-я0-9]+/i).filter((t) => t.length > 1);
 
 /**
+ * Добить список до \`limit\`: сначала «соседи по категории» лучшего совпадения (молочные к
+ * молочным), потом первые из справочника — в макете лист всегда показывает 4 продукта.
+ */
+function fillCandidates<T extends { name: string; categoryId?: string | null }>(ranked: T[], products: T[], limit: number): T[] {
+  const out = [...ranked];
+  const push = (p: T) => { if (out.length < limit && !out.includes(p)) out.push(p); };
+  const bestCategory = out[0]?.categoryId ?? null;
+  if (bestCategory) {
+    products
+      .filter((p) => p.categoryId === bestCategory)
+      .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+      .forEach(push);
+  }
+  products.forEach(push);
+  return out.slice(0, limit);
+}
+
+/** Похожесть названия продукта на имя строки: одно правило, без ветвления у вызывающего. */
+function similarityScore(name: string, target: string, targetTokens: Set<string>): number {
+  const norm = normalizeProductName(name);
+  let score = 0;
+  for (const t of tokensOf(norm)) if (targetTokens.has(t)) score += 2;
+  if (norm.startsWith(target)) return score + 4;
+  if (target.startsWith(norm)) return score + 3;
+  if (norm.includes(target) || target.includes(norm)) return score + 1;
+  return score;
+}
+
+/**
  * Кандидаты листа «Связать название» — подбор как в макете (`openLink` показывает
  * продукты, похожие на строку), но с работающим поиском.
  *
@@ -136,38 +165,11 @@ export function rankProducts<T extends { name: string; categoryId?: string | nul
   if (!target || targetTokens.size === 0) return products.slice(0, limit);
 
   const ranked = products
-    .map((p) => {
-      const name = normalizeProductName(p.name);
-      let score = 0;
-      for (const t of tokensOf(name)) if (targetTokens.has(t)) score += 2;
-      if (name.startsWith(target)) score += 4;
-      else if (target.startsWith(name)) score += 3;
-      else if (name.includes(target) || target.includes(name)) score += 1;
-      return { p, score };
-    })
+    .map((p) => ({ p, score: similarityScore(p.name, target, targetTokens) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || a.p.name.localeCompare(b.p.name, 'ru'))
     .slice(0, limit)
     .map((x) => x.p);
 
-  // Добиваем список «соседями по категории» лучшего совпадения (молочные к
-  // молочным), и только потом — первыми из справочника: в макете лист всегда
-  // показывает 4 продукта, и «Авокадо» четвёртым к «Молоку…» — шум, а не похожесть.
-  const bestCategory = ranked[0]?.categoryId ?? null;
-  if (ranked.length < limit && bestCategory) {
-    const siblings = products
-      .filter((p) => p.categoryId === bestCategory && !ranked.includes(p))
-      .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-    for (const p of siblings) {
-      if (ranked.length >= limit) break;
-      ranked.push(p);
-    }
-  }
-  if (ranked.length < limit) {
-    for (const p of products) {
-      if (ranked.length >= limit) break;
-      if (!ranked.includes(p)) ranked.push(p);
-    }
-  }
-  return ranked;
+  return fillCandidates(ranked, products, limit);
 }

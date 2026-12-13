@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_POOL, MAX_POOL, parsePool, poolLine, poolShortfall, shortfallJustification } from './coder-pool.mjs';
+import { DEFAULT_POOL, MAX_POOL, parsePool, poolLine, poolLoad, poolShortfall, shortfallJustification } from './coder-pool.mjs';
 
 const NOW = new Date('2026-12-12T12:00:00Z');
 const valid = JSON.stringify({ size: 2, members: ['coder-a', 'coder-b'], reviewer: 1, approvedBy: 'владелец', date: '2026-12-12', worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } });
@@ -50,11 +50,46 @@ describe('coder-pool: пул кодеров как файл сессии', () =>
   it('нехватка кодеров: без обоснования - замечание, с будущим обоснованием - снято', () => {
     const base = { pool: { ...DEFAULT_POOL, size: 2 }, activeCoders: 1, now: NOW };
     expect(poolShortfall(base)).toMatchObject({ short: true, justified: false });
-    const justified = poolShortfall({ ...base, retroText: '## Итерация 9 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: ждём ответа владельца\n' });
-    expect(justified).toMatchObject({ short: true, justified: true, reason: 'ждём ответа владельца' });
-    const expired = poolShortfall({ ...base, retroText: '## Итерация 9 · k1\nпростой обоснован до 2026-01-01T00:00:00Z: старое\n' });
+    const justified = poolShortfall({ ...base, retroText: '## Итерация 9 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: нет подходящей карточки (заблокирована: ждём ответа владельца)\n' });
+    expect(justified).toMatchObject({ short: true, justified: true });
+    expect(justified.reason).toContain('нет подходящей карточки');
+    const expired = poolShortfall({ ...base, retroText: '## Итерация 9 · k1\nпростой обоснован до 2026-01-01T00:00:00Z: нет подходящей карточки (заблокирована: старое)\n' });
     expect(expired.justified).toBe(false);
+    expect(expired.problem).toMatch(/срок/);
     expect(poolShortfall({ ...base, activeCoders: 2 })).toMatchObject({ short: false });
+  });
+
+  it('k2529: общий текст «устал/дорого» не снимает простой, а «нет подходящей» с причиной - снимает', () => {
+    const base = { pool: { ...DEFAULT_POOL, size: 2 }, activeCoders: 1, now: NOW };
+    const general = poolShortfall({ ...base, retroText: '## Итерация 9 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: устал, дорого\n' });
+    expect(general.justified).toBe(false);
+    expect(general.problem).toMatch(/нет подходящей/);
+    for (const reason of [
+      'нет подходящей карточки (нет файла: k1 без tasks/*.md)',
+      'нет подходящей карточки (заблокирована: k2 ждёт ответа владельца)',
+      'нет подходящей карточки (пересечение файлов: k3 трогает src/a.ts, он занят карточкой k4 в Review)',
+    ]) {
+      const r = poolShortfall({ ...base, retroText: '## Итерация 9 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: ' + reason + '\n' });
+      expect(r.justified, reason).toBe(true);
+      expect(r.category, reason).toBeTruthy();
+    }
+  });
+
+  it('k2529: «нет подходящей» без категории или без причины - не обоснование', () => {
+    const base = { pool: { ...DEFAULT_POOL, size: 2 }, activeCoders: 1, now: NOW };
+    const noCategory = poolShortfall({ ...base, retroText: '## Итерация 9 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: нет подходящей карточки\n' });
+    expect(noCategory.justified).toBe(false);
+    expect(noCategory.problem).toMatch(/не указана причина/);
+    const noDetail = poolShortfall({ ...base, retroText: '## Итерация 9 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: нет подходящей карточки (заблокирована)\n' });
+    expect(noDetail.justified).toBe(false);
+    expect(noDetail.problem).toMatch(/нет причины/);
+  });
+
+  it('k2529: загрузка пула - «занято X из Y» и свободные слоты', () => {
+    const pool = { ...DEFAULT_POOL, size: 2, members: ['coder-1', 'coder-2'] };
+    expect(poolLoad({ pool, active: ['coder-1'] })).toMatchObject({ busy: 1, size: 2, free: ['coder-2'], line: 'пул: занято 1 из 2' });
+    expect(poolLoad({ pool, active: ['coder-1', 'coder-2'] })).toMatchObject({ busy: 2, free: [], freeLine: 'свободных слотов нет' });
+    expect(poolLoad({ pool: { ...DEFAULT_POOL, size: 2, members: [] }, active: [] }).freeLine).toMatch(/слот 1, слот 2/);
   });
 
   it('обоснование читается только из последней итерации', () => {

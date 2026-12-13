@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 
 import { calibrateCoefficients, estimateStats, parseCardEstimate } from './estimate-calibration.mjs';
+import { poolLoad } from '../coder-pool.mjs';
 
 export const DASHBOARD_MARKER = '<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править';
 
@@ -370,7 +371,7 @@ export function renderDashboard({ sections = [], date = null, time = null } = {}
 
 
 /** Секция 3: практики - пул, изоляция правок, гейты и что каждый защищает. */
-export function sectionPractices({ pool = null, gates = [] } = {}) {
+export function sectionPractices({ pool = null, gates = [], activeCoders = [] } = {}) {
   const lines = [
     '## 3. Практики: пул, изоляция, гейты',
     '',
@@ -378,6 +379,9 @@ export function sectionPractices({ pool = null, gates = [] } = {}) {
     '',
   ];
   if (pool) {
+    // k2529: пул по максимуму - видно, сколько слотов занято и какие свободны.
+    const load = poolLoad({ pool, active: activeCoders });
+    lines.push(metricLine({ label: 'пул', value: 'занято ' + load.busy + ' из ' + load.size, period: 'сейчас', source: 'tmp/coder-pool.json + tasks/metrics-raw.jsonl', reading: load.freeLine }));
     lines.push(metricLine({ label: 'кодеров в пуле', value: pool.size, period: 'на сессию', source: 'tmp/coder-pool.json', reading: '≤ открытых срезов; ревьюер занят, пока в Review есть карточки' }));
     lines.push(metricLine({ label: 'ревьюеров', value: pool.reviewer ?? '?', period: 'на сессию', source: 'tmp/coder-pool.json', reading: 'ревьюит параллельно кодерам' }));
     lines.push(metricLine({ label: 'изоляция правок', value: pool.worktreePolicy ?? '?', period: 'на сессию', source: 'tmp/coder-pool.json', reading: 'all-coders - у каждого кодера свой worktree, main checkout не трогают' }));

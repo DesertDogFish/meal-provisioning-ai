@@ -991,3 +991,4 @@
 {"kind":"estimate","ts":"2026-12-13T21:34:42.954Z","agent":"coder-32","min":45,"complexity":3,"note":""}
 {"kind":"start","ts":"2026-12-13T21:35:05.083Z","card":"k2564","role":"coder","agent":"coder-33","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-33.md","brief_lines":104,"brief_bytes":15221,"estimate_min":40,"complexity":2,"note":"","branch":"","worktree":""}
 {"kind":"estimate","ts":"2026-12-13T21:35:14.745Z","agent":"coder-33","min":40,"complexity":2,"note":""}
+{"kind":"finish","ts":"2026-12-13T21:41:47.133Z","card":"k2529","role":"reviewer","branch":"","worktree":"","agent":"review-3","start_lag_min":6.3,"work_min":11,"total_min":17.3,"paused_min":0,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-review-3.md","estimate_min":15,"complexity":2,"delta_min":2.3,"error_pct":15.3,"within30":true,"outcome":"k2529 approve: 124/124, правило краснеет без него; не-блоки: poolLoad свободные слоты, activeAgents без теста"}

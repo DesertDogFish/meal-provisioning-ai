@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
-import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
+import { POOL_FILE, parsePool, poolLine, poolShortfall } from './coder-pool.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
@@ -324,16 +324,7 @@ if (fs.existsSync(rawFile)) {
     const todoCount = board.cards.filter((c) => c.columnId === 'c1').length;
     const reviewCount = board.cards.filter((c) => c.columnId === 'c3').length;
     const activeReviewers = active.filter(([, r]) => r.role === 'reviewer').length;
-    let justified = false;
-    let justifyReason = '';
-    if (fs.existsSync('tasks/retro-log.md')) {
-      const retroText = fs.readFileSync('tasks/retro-log.md', 'utf8');
-      const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
-      const _matches = [...lastEntry.matchAll(/простой обоснован до ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z)[:\s]*([^\n]*)/gi)];
-      const _j = _matches.length ? _matches[_matches.length - 1] : null;
-      justified = Boolean(_j && new Date(_j[1]) > new Date());
-      justifyReason = _j ? _j[2].trim() : '';
-    }
+    const retroText = fs.existsSync('tasks/retro-log.md') ? fs.readFileSync('tasks/retro-log.md', 'utf8') : '';
     const activeCoders = active.filter(([, r]) => (r.role || 'coder') === 'coder').length;
     // k2089: размер пула - из файла сессии (tmp/coder-pool.json), дефолт 2; ревьюер - отдельный слот.
     const poolText = fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null;
@@ -348,13 +339,15 @@ if (fs.existsSync(rawFile)) {
     } else if (!poolInfo.problems.length) {
       ok.push('пул: ' + poolLine(poolInfo));
     }
-    // k2153: замечание по фактам (пул + живые кодеры): при Todo-high ИЛИ если пул не объявлен.
-    // Ретро-обоснование («простой обоснован до …») остаётся escape-hatch для исключений.
-    const todoHigh = board.cards.filter((c) => c.columnId === 'c1' && String(c.priority || '').toLowerCase() === 'high').length;
-    if (todoCount > 0 && activeCoders < poolInfo.pool.size && !justified && (todoHigh > 0 || !poolInfo.declared)) {
-      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})`, 'запусти кодера (пул: ' + POOL_FILE + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: причина»');
+    // k2529: правило владельца «пул по максимуму» - Todo>0 и свободный слот это простой,
+    // без условия todoHigh. Ретро-обоснование снимает его только для «нет подходящей карточки»
+    // (нет файла / заблокирована / пересечение файлов с карточкой в Review) с причиной и сроком.
+    const just = poolShortfall({ pool: poolInfo.pool, activeCoders, retroText });
+    if (todoCount > 0 && just.short && !just.justified) {
+      const rejected = just.reason ? `; обоснование «${just.reason.slice(0, 80)}» не принято: ${just.problem}` : '';
+      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})${rejected}`, 'запусти кодера (пул: ' + POOL_FILE + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована|пересечение файлов>: причина)»');
     }
-    if (justified) ok.push(`агенты: простой обоснован: ${justifyReason.slice(0, 120) || '(причина не указана)'}`);
+    if (just.justified) ok.push(`агенты: простой обоснован: ${just.reason.slice(0, 120)}`);
     // k2429: Review - не отстойник. Простой ревьюера - красное нарушение, обоснование в ретро
     // его не снимает: approve выдаёт сам ревьюер (spawn-guard специально разрешает ему старт).
     if (reviewCount > 0 && activeReviewers < 1) {
