@@ -73,6 +73,15 @@ node scripts/dep-budget.mjs || {
   echo "нарушений зависимостей больше бюджета - коммит запрещён (бюджет можно только уменьшать)."
   exit 1
 }
+# process-14.12: дубли (jscpd) — только когда коммит трогает продуктовые пути: полный скан дорог.
+staged_product=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^(src|backend)/' || true)
+if [ -n "$staged_product" ]; then
+  node scripts/dup-budget.mjs || {
+    echo ""
+    echo "дублирование выше бюджета - коммит запрещён (вынеси общее в хелпер)."
+    exit 1
+  }
+fi
 # k2169: изменённые сид-файлы библиотеки блюд прогоняются через валидатор.
 changed_seeds=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^scripts/dish-library/recipes-.*[.]json$' || true)
 if [ -n "$changed_seeds" ]; then
