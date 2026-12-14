@@ -65,6 +65,10 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
            "AND (:mealType IS NULL OR r.mealType = :mealType) " +
            "AND (:category IS NULL OR r.category = :category) " +
            "AND (:cookMinutes IS NULL OR r.cookMinutes = :cookMinutes) " +
+           // k2926: «только любимые» — персональная отметка текущего пользователя.
+           // При favoriteOnly = false условие истинно и подзапрос не влияет на выдачу.
+           "AND (:favoriteOnly = false OR r.id IN (" +
+           "SELECT f.id.recipeId FROM RecipeFavorite f WHERE f.id.userId = :userId)) " +
            "AND (CAST(:search AS string) IS NULL OR (" +
            "LOWER(r.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) ESCAPE '!' " +
            "OR LOWER(ri.ingredient.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) ESCAPE '!'))" +
@@ -73,7 +77,9 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
             @Param("mealType") MealType mealType,
             @Param("category") String category,
             @Param("cookMinutes") Integer cookMinutes,
-            @Param("search") String search);
+            @Param("search") String search,
+            @Param("favoriteOnly") boolean favoriteOnly,
+            @Param("userId") Long userId);
     
     /**
      * P2-1 (аудит 2026-12): постраничный каталог рецептов.
@@ -93,6 +99,8 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
            "AND (:mealType IS NULL OR r.mealType = :mealType) " +
            "AND (:category IS NULL OR r.category = :category) " +
            "AND (:cookMinutes IS NULL OR r.cookMinutes = :cookMinutes) " +
+           "AND (:favoriteOnly = false OR r.id IN (" +
+           "SELECT f.id.recipeId FROM RecipeFavorite f WHERE f.id.userId = :userId)) " +
            "AND (CAST(:search AS string) IS NULL OR (" +
            "LOWER(r.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) ESCAPE '!' " +
            "OR r.id IN (SELECT ri.recipe.id FROM RecipeIngredient ri " +
@@ -103,6 +111,8 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
            "AND (:mealType IS NULL OR r.mealType = :mealType) " +
            "AND (:category IS NULL OR r.category = :category) " +
            "AND (:cookMinutes IS NULL OR r.cookMinutes = :cookMinutes) " +
+           "AND (:favoriteOnly = false OR r.id IN (" +
+           "SELECT f.id.recipeId FROM RecipeFavorite f WHERE f.id.userId = :userId)) " +
            "AND (CAST(:search AS string) IS NULL OR (" +
            "LOWER(r.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) ESCAPE '!' " +
            "OR r.id IN (SELECT ri.recipe.id FROM RecipeIngredient ri " +
@@ -112,6 +122,8 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
             @Param("category") String category,
             @Param("cookMinutes") Integer cookMinutes,
             @Param("search") String search,
+            @Param("favoriteOnly") boolean favoriteOnly,
+            @Param("userId") Long userId,
             Pageable pageable);
 
     @Query("SELECT COUNT(DISTINCT r) FROM Recipe r " +

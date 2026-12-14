@@ -228,6 +228,8 @@ export default defineConfig({
         'src/components/RecipeCookView.tsx',
         'src/components/recipes/DishCard.tsx',
         'src/components/recipes/DishGrid.tsx',
+        // k2926: сердце-фильтр «только любимые» — общий контрол витрины и модалки
+        'src/components/recipes/FavoriteFilterButton.tsx',
         'src/components/recipes/RecipeBasket.tsx',
         'src/components/recipes/RecipeCategoriesScreen.tsx',
         'src/components/recipes/RecipeCategoryArt.tsx',

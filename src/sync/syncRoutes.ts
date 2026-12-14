@@ -11,7 +11,8 @@ interface SyncRoute {
   path: string;
 }
 
-type SyncAction = 'create' | 'update' | 'delete';
+// k2926: favorite/unfavorite — личная отметка блюда (PUT/DELETE одного адреса).
+type SyncAction = 'create' | 'update' | 'delete' | 'favorite' | 'unfavorite';
 
 type RouteBuilder = (entityId: string) => SyncRoute | null;
 
@@ -25,6 +26,9 @@ const SYNC_ROUTES: Record<string, Partial<Record<SyncAction, RouteBuilder>>> = {
     create: () => ({ method: 'post', path: '/admin/recipes' }),
     update: (id) => ({ method: 'put', path: `/admin/recipes/${id}` }),
     delete: (id) => ({ method: 'del', path: `/admin/recipes/${id}` }),
+    // k2926: отметка личная, поэтому адрес не админский; метод разный, отсюда две операции.
+    favorite: (id) => ({ method: 'put', path: `/recipes/${id}/favorite` }),
+    unfavorite: (id) => ({ method: 'del', path: `/recipes/${id}/favorite` }),
   },
   trip: {
     create: () => ({ method: 'post', path: '/trips' }),

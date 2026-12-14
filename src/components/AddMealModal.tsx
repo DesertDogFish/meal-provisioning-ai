@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Heart } from 'lucide-react';
 
 import { api, getRecipes } from '../api/client';
 import { createLocalMeal, isNetworkError } from '../offline/tripLocalActions';
@@ -11,6 +12,7 @@ import { useIsMobile } from './FilterSheet';
 import Modal from './Modal';
 import { useToast } from './ToastProvider';
 import '../styles/add-meal-modal.css';
+import '../styles/recipe-favorites.css';
 import '../styles/trip-day-forms-web.css';
 import '../styles/trip-day-forms-mobile.css';
 
@@ -142,9 +144,12 @@ export default function AddMealModal({
 
   const pool = useMemo(() => {
     const base = results != null ? [...results, ...catalog.filter((r) => !results.some((sr) => sr.id === r.id))] : catalog;
-    if (!category) return base;
-    return base.filter((r) => r.category === category);
-  }, [results, catalog, category]);
+    // k2926: «только любимые» наконец фильтрует выдачу (раньше кнопка была заглушкой).
+    // Отметка приходит в Recipe из каталога/локального кэша, а не из useState.
+    const byFavorite = favOnly ? base.filter((r) => r.favorite === true) : base;
+    if (!category) return byFavorite;
+    return byFavorite.filter((r) => r.category === category);
+  }, [results, catalog, category, favOnly]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -232,12 +237,10 @@ export default function AddMealModal({
                   ))}
                 </div>
               </div>
-              <button type="button" className={`fav-toggle ${p}-fav`} id="m-fav" aria-pressed={favOnly}
+              {/* k2926: звезда → сердце (личное избранное, не оценка). */}
+              <button type="button" className={`fav-toggle ${p}-fav${favOnly ? ' is-on' : ''}`} id="m-fav" aria-pressed={favOnly}
                 aria-label="Только любимые" onClick={() => setFavOnly((v) => !v)}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"
-                  strokeLinejoin="round" aria-hidden>
-                  <path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z" />
-                </svg>
+                <Heart size={16} aria-hidden fill={favOnly ? 'currentColor' : 'none'} />
               </button>
             </div>
             <span className="list-counter" id="m-count">{counter}</span>
@@ -246,8 +249,12 @@ export default function AddMealModal({
           <div className={`pick-list ${p}-list`} id="m-list" role="listbox" aria-label="Блюда каталога">
             {visible.length === 0 && (
               <div className={`pick-empty ${p}-empty`}>
-                <div>{searching ? 'Ищем…' : 'Ничего не найдено'}</div>
-                {!searching && <div className={`${p}-empty-hint`}>Измените категорию или запрос</div>}
+                <div>{searching ? 'Ищем…' : favOnly ? 'Нет любимых блюд' : 'Ничего не найдено'}</div>
+                {!searching && (
+                  <div className={`${p}-empty-hint`}>
+                    {favOnly ? 'Отметьте блюдо сердцем в каталоге' : 'Измените категорию или запрос'}
+                  </div>
+                )}
               </div>
             )}
             {visible.map((r) => {

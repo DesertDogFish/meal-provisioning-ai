@@ -47,7 +47,13 @@ public record RecipeResponse(
     /** k2112: сложность 1..10 (в UI не выводится). */
     Short complexity,
     /** k2112: походное блюдо - в списках подписано «Имя (поход)». */
-    Boolean isTrip
+    Boolean isTrip,
+    /**
+     * k2926: блюдо в любимых у ТЕКУЩЕГО пользователя. Персональная отметка,
+     * поэтому в ответах без пользователя (аноним, служебные вызовы) — false,
+     * а не null: клиенту не нужно различать «нет данных» и «не любимое».
+     */
+    Boolean favorite
 ) {
     public record RecipeIngredientResponse(
         Long ingredientId,

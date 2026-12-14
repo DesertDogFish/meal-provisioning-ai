@@ -97,6 +97,9 @@ const ACTION_LABEL: Record<SyncQueueItem['action'], string> = {
   create: 'создание',
   update: 'изменение',
   delete: 'удаление',
+  // k2926: «Блюдо · в любимые» / «Блюдо · из любимых» в очереди синхронизации.
+  favorite: 'в любимые',
+  unfavorite: 'из любимых',
 };
 
 const ICON_BY_TYPE: Record<SyncQueueItem['entityType'], QueueIcon> = {

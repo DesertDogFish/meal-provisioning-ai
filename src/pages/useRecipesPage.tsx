@@ -9,6 +9,7 @@ import { api, getRecipes } from '../api/client';
 import { getRecipeCategories } from '../api/recipeCategories';
 import { recipeMatchesCategory } from '../utils/recipeCategories';
 import { readLocalRecipes } from '../offline/localCatalog'; // k314: каталог блюд без сети
+import { reconcileFavorites, toggleLocalFavorite } from '../offline/recipeFavorites'; // k2926
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmDialog'; // Fix-6 (п.7)
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: роль — из контекста
@@ -29,6 +30,8 @@ export interface Recipe {
   /** k1693: id байтов картинки в media_assets; экран рисует `mediaUrl(imageAssetId)`. */
   imageAssetId?: number | null;
   imageReady?: boolean | null;
+  /** k2926: блюдо в любимых у текущего пользователя (см. offline/recipeFavorites). */
+  favorite?: boolean;
 }
 
 // cleanup-п.9: mealTypeLabels — из utils/text (единый источник)
@@ -113,6 +116,9 @@ export function useRecipesPage() {
       setError(null);
       const data = await getRecipes();
       setRecipes(data);
+      // k2926: серверный ответ — правда для офлайн-фильтра «любимые», кроме
+      // отметок, которые ещё лежат в очереди синка (их не перетираем).
+      void reconcileFavorites(data).catch(() => undefined);
     } catch (err) {
       console.error('Failed to load recipes:', err);
       // k314 (k307 «офлайн на всех экранах»): сеть недоступна — экран живёт на
@@ -289,6 +295,23 @@ export function useRecipesPage() {
 
   const selected = recipes.find(r => r.id === selectedRecipe);
 
+  /**
+   * k2926: пометить/снять «любимое». Сначала экран (сердце краснеет сразу),
+   * затем слой синхронизации; его сбой откатывает оптимистичную правку и
+   * говорит об этом тостом, а не оставляет ложное сердце.
+   */
+  const toggleFavorite = useCallback(async (recipe: Recipe) => {
+    const id = String(recipe.id);
+    const next = !(recipe.favorite ?? false);
+    setRecipes(prev => prev.map(r => String(r.id) === id ? { ...r, favorite: next } : r));
+    try {
+      await toggleLocalFavorite(id, next);
+    } catch (err) {
+      setRecipes(prev => prev.map(r => String(r.id) === id ? { ...r, favorite: !next } : r));
+      showError(errorDetail(err) ?? 'Не удалось сохранить отметку «любимое»');
+    }
+  }, [showError]);
+
   return {
     categories,
     counts,
@@ -339,5 +362,6 @@ export function useRecipesPage() {
     confirm,
     confirmDialog,
     isAdmin,
+    toggleFavorite,
   };
 }

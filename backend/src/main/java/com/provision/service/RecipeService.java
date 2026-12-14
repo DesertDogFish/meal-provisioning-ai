@@ -1,6 +1,7 @@
 package com.provision.service;
 
 import com.provision.dto.PageResponse;
+import com.provision.dto.recipe.RecipeCatalogQuery;
 import com.provision.dto.recipe.RecipeRequest;
 import com.provision.dto.recipe.RecipeResponse;
 import com.provision.entity.*;
@@ -39,6 +40,8 @@ public class RecipeService {
     private final RecipeCategoryService recipeCategoryService;
     /** ADR 17: ручной URL картинки → байты в media_assets. */
     private final RecipeImageService recipeImageService;
+    /** k2926: персональные отметки «блюдо в любимых» для поля favorite в ответе. */
+    private final RecipeFavoriteService recipeFavoriteService;
 
     @Transactional(readOnly = true)
     public List<RecipeResponse> getAllRecipes() {
@@ -48,44 +51,32 @@ public class RecipeService {
     @Transactional(readOnly = true)
     public List<RecipeResponse> getAllRecipes(boolean isAdmin) {
         return recipeRepository.findAllWithIngredients().stream()
-                .map(r -> toResponse(r, isAdmin))
+                .map(r -> toResponse(r, isAdmin, false))
                 .toList();
     }
 
+    /**
+     * k2926: каталог с фильтрами, включая «только любимые». Набор любимых
+     * читается ОДИН раз на запрос и раздаётся карточкам по id.
+     */
     @Transactional(readOnly = true)
-    public List<RecipeResponse> getRecipesWithFilters(
-            MealType mealType,
-            String category,
-            Long categoryId,
-            Integer cookMinutes,
-            String search
-    ) {
-        return getRecipesWithFilters(mealType, category, categoryId, cookMinutes, search, true);
-    }
-
-    @Transactional(readOnly = true)
-    public List<RecipeResponse> getRecipesWithFilters(
-            MealType mealType,
-            String category,
-            Long categoryId,
-            Integer cookMinutes,
-            String search,
-            boolean isAdmin
-    ) {
-        category = resolveCategoryFilter(category, categoryId);
+    public List<RecipeResponse> getRecipesWithFilters(RecipeCatalogQuery query, boolean isAdmin) {
+        String category = resolveCategoryFilter(query.category(), query.categoryId());
+        String search = query.search();
+        java.util.Set<Long> favorites = recipeFavoriteService.favoriteRecipeIds(query.userId());
         // FIX (интеграционные тесты CAT-01/02): при всех фильтрах == null JPQL-запрос
         // findWithFilters содержит LOWER(CONCAT('%', :search, '%')) с не типизированным
         // NULL-параметром -> PostgreSQL выводит lower(bytea) и падает (500 на GET /recipes
         // без query-параметров). Без фильтров идём в готовый findAllWithIngredients.
-        if (mealType == null && category == null && cookMinutes == null
-                && (search == null || search.isBlank())) {
+        if (query.mealType() == null && category == null && query.cookMinutes() == null
+                && (search == null || search.isBlank()) && !query.favoriteOnly()) {
             return recipeRepository.findAllWithIngredients().stream()
-                    .map(r -> toResponse(r, isAdmin))
+                    .map(r -> toResponse(r, isAdmin, favorites.contains(r.getId())))
                     .toList();
         }
-        return recipeRepository.findWithFilters(mealType, category, cookMinutes,
-                com.provision.util.SearchEscape.like(search)).stream()
-                .map(r -> toResponse(r, isAdmin))
+        return recipeRepository.findWithFilters(query.mealType(), category, query.cookMinutes(),
+                com.provision.util.SearchEscape.like(search), query.favoriteOnly(), query.userId()).stream()
+                .map(r -> toResponse(r, isAdmin, favorites.contains(r.getId())))
                 .toList();
     }
 
@@ -100,38 +91,21 @@ public class RecipeService {
      */
     @Transactional(readOnly = true)
     public PageResponse<RecipeResponse> getRecipesPage(
-            MealType mealType,
-            String category,
-            Long categoryId,
-            Integer cookMinutes,
-            String search,
-            int page,
-            int size
-    ) {
-        return getRecipesPage(mealType, category, categoryId, cookMinutes, search, page, size, true);
-    }
-
-    @Transactional(readOnly = true)
-    public PageResponse<RecipeResponse> getRecipesPage(
-            MealType mealType,
-            String category,
-            Long categoryId,
-            Integer cookMinutes,
-            String search,
+            RecipeCatalogQuery query,
             int page,
             int size,
             boolean isAdmin
     ) {
-        category = resolveCategoryFilter(category, categoryId);
+        String category = resolveCategoryFilter(query.category(), query.categoryId());
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
         // Пустая строка поиска — «фильтра нет», как в getRecipesWithFilters.
-        String effectiveSearch = (search == null || search.isBlank()) ? null : search;
+        String effectiveSearch = (query.search() == null || query.search().isBlank()) ? null : query.search();
         String escapedSearch = com.provision.util.SearchEscape.like(effectiveSearch);
 
         Page<Long> idPage = recipeRepository.findCatalogIdPage(
-                mealType, category, cookMinutes, escapedSearch,
-                PageRequest.of(safePage, safeSize));
+                query.mealType(), category, query.cookMinutes(), escapedSearch,
+                query.favoriteOnly(), query.userId(), PageRequest.of(safePage, safeSize));
         List<Long> ids = idPage.getContent();
         if (ids.isEmpty()) {
             return PageResponse.of(List.of(), safePage, safeSize, idPage.getTotalElements());
@@ -141,28 +115,24 @@ public class RecipeService {
         for (Recipe recipe : recipeRepository.findAllWithIngredientsByIds(ids)) {
             byId.put(recipe.getId(), recipe);
         }
+        java.util.Set<Long> favorites = recipeFavoriteService.favoriteRecipeIds(query.userId());
         List<RecipeResponse> content = new ArrayList<>(ids.size());
         for (Long id : ids) {
             Recipe recipe = byId.get(id);
             if (recipe != null) { // null — рецепт удалён между двумя запросами
-                content.add(toResponse(recipe, isAdmin));
+                content.add(toResponse(recipe, isAdmin, favorites.contains(id)));
             }
         }
         return PageResponse.of(content, safePage, safeSize, idPage.getTotalElements());
     }
 
     @Transactional(readOnly = true)
-    public RecipeResponse getRecipe(Long id) {
-        return getRecipe(id, true);
-    }
-
-    @Transactional(readOnly = true)
-    public RecipeResponse getRecipe(Long id, boolean isAdmin) {
+    public RecipeResponse getRecipe(Long id, boolean isAdmin, Long userId) {
         Recipe recipe = recipeRepository.findByIdWithIngredients(id);
         if (recipe == null) {
             throw new NotFoundException("Recipe not found with id: " + id);
         }
-        return toResponse(recipe, isAdmin);
+        return toResponse(recipe, isAdmin, recipeFavoriteService.favoriteRecipeIds(userId).contains(id));
     }
 
     /**
@@ -220,7 +190,9 @@ public class RecipeService {
 
         recipe = recipeRepository.save(recipe);
         log.info("Created recipe: {}", recipe.getName());
-        return toResponse(recipe, admin);
+        // Отметка «в любимых» относится к пользователю, а не к блюду: в ответе
+        // админской правки каталога её нет (клиент перечитает каталог с фильтром).
+        return toResponse(recipe, admin, false);
     }
 
     @Transactional
@@ -289,7 +261,7 @@ public class RecipeService {
 
         recipe = recipeRepository.save(recipe);
         log.info("Updated recipe: {}", recipe.getName());
-        return toResponse(recipe, admin);
+        return toResponse(recipe, admin, false);
     }
 
     @Transactional
@@ -325,13 +297,14 @@ public class RecipeService {
         if (copyIds.isEmpty()) {
             return java.util.List.of();
         }
+        java.util.Set<Long> favorites = recipeFavoriteService.favoriteRecipeIds(userId);
         return recipeRepository.findAllWithIngredientsByIds(copyIds).stream()
                 // trip-scoped копии отдаются пользователю — source URL тут не нужен
-                .map(r -> toResponse(r, false))
+                .map(r -> toResponse(r, false, favorites.contains(r.getId())))
                 .toList();
     }
 
-    private RecipeResponse toResponse(Recipe recipe, boolean isAdmin) {
+    private RecipeResponse toResponse(Recipe recipe, boolean isAdmin, boolean favorite) {
         List<RecipeResponse.RecipeIngredientResponse> ingredients = recipe.getIngredients().stream()
                 .map(ri -> {
                     String unitLabel = com.provision.dto.product.ProductResponse.UNIT_LABELS
@@ -389,7 +362,9 @@ public class RecipeService {
                 recipe.getImageAsset() != null,
                 // k2112: сложность и признак походного блюда
                 recipe.getComplexity(),
-                recipe.getIsTrip()
+                recipe.getIsTrip(),
+                // k2926: персональная отметка текущего пользователя
+                favorite
         );
     }
 }

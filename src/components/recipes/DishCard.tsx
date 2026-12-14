@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Heart } from 'lucide-react';
 
 import type { Recipe } from '../../types';
 import { mediaUrl } from '../../utils/mediaUrl';
@@ -16,7 +17,11 @@ import { RecipeCategoryArt, type RecipeArtKind } from './RecipeCategoryArt';
 export type DishCardModel = Pick<
   Recipe,
   'id' | 'name' | 'cookMinutes' | 'category' | 'categoryName' | 'imageUrl' | 'ingredients' | 'isTrip'
-> & { imageAssetId?: number | null };
+> & {
+  imageAssetId?: number | null;
+  /** k2926: блюдо в любимых — сердце залито (истина из каталога/очереди синка). */
+  favorite?: boolean;
+};
 
 /**
  * k1691 (срез 3, шаг 5): карточка блюда по .rm-dish макета recipes-market.css.
@@ -34,7 +39,7 @@ export type DishCardModel = Pick<
  */
 export default function DishCard({
   dish, categoryName, art = 'main', returnCategory, returnTo, selected = false, onToggle, selecting = false,
-  variant = 'card',
+  variant = 'card', onToggleFavorite,
 }: {
   dish: DishCardModel;
   /** Подпись категории: имя выбранной плитки (плитка знает своё имя даже в fallback). */
@@ -57,6 +62,11 @@ export default function DishCard({
    * 938×65, бейдж времени, шеврон) и m-recipes.html:105 (`.row` в `.card`, 362×68).
    */
   variant?: 'card' | 'list';
+  /**
+   * k2926: пометить/снять «любимое». Без колбэка сердце не рисуется (карточка
+   * остаётся чистой там, где отметка не нужна, — например в корзине).
+   */
+  onToggleFavorite?: (id: string) => void;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
   const time = dish.cookMinutes === 0 ? 'без готовки' : dish.cookMinutes ? `${dish.cookMinutes} мин` : null;
@@ -71,6 +81,24 @@ export default function DishCard({
   const imageSrc = mediaUrl(dish.imageAssetId) ?? (dish.imageUrl?.trim() ? dish.imageUrl.trim() : null);
   const hasImage = Boolean(imageSrc) && !imageFailed;
   const imageFailedNow = Boolean(imageSrc) && imageFailed;
+  const favorite = dish.favorite === true;
+  /**
+   * k2926: сердце карточки. Одна и та же кнопка в обоих вариантах (карточка и
+   * строка списка): aria-pressed передаёт состояние, заливка иконки — глазам.
+   * Клик не должен открывать деталь блюда, поэтому событие гасится.
+   */
+  const favoriteButton = (where: 'card' | 'row') => (onToggleFavorite ? (
+    <button
+      type="button"
+      className={`rf-heart rf-heart--${where}${favorite ? ' is-on' : ''}`}
+      aria-pressed={favorite}
+      aria-label={favorite ? `Убрать «${dish.name}» из любимых` : `Добавить «${dish.name}» в любимые`}
+      data-testid={`dish-fav-${dish.id}`}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleFavorite(String(dish.id)); }}
+    >
+      <Heart size={16} aria-hidden fill={favorite ? 'currentColor' : 'none'} />
+    </button>
+  ) : null);
 
   /* k1736 (S2): строка «списка» — та же модель, другой слепок (макет: .rowitem /
      .row). Картинка в строке не нужна: макет её не рисует, а 150px-арт растягивал
@@ -89,6 +117,7 @@ export default function DishCard({
         </Link>
         {time && <span className="rm-dish-row-badge">{time}</span>}
         <span className="rm-dish-row-acts">
+          {favoriteButton('row')}
           {onToggle && (
             <button
               type="button"
@@ -115,6 +144,7 @@ export default function DishCard({
       data-variant="card"
       data-selected={selected ? 'true' : 'false'}
     >
+      {favoriteButton('card')}
       <Link to={to} className="rm-dish-art" aria-label={`Подробнее о блюде «${dish.name}»`}>
         {hasImage ? (
           // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- onError, не клик

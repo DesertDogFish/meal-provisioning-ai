@@ -2,6 +2,8 @@ import { db } from '../db/indexedDb';
 import type { LocalProduct, LocalRecipe } from '../db/schema';
 import type { Ingredient, MealType, Recipe, RecipeIngredient, RecipeSource, UnitOfMeasure } from '../types';
 
+import { readFavoriteIds } from './recipeFavorites';
+
 /**
  * Задача k314 (общий предок k307 «офлайн на всех экранах»): чтение каталога
  * блюд из IndexedDB для экранов, которые без сети показывали ошибку.
@@ -62,8 +64,18 @@ function toIngredient(product: LocalProduct, id: string): Ingredient {
   };
 }
 
-/** Локальная запись блюда → `Recipe` экрана. */
-function toRecipe(local: LocalRecipe, products: Map<string, LocalProduct>): Recipe {
+/**
+ * Локальная запись блюда → `Recipe` экрана.
+ *
+ * k2926: `favorite` живёт не в LocalRecipe (каталог общий и перезаписывается дельтой),
+ * а в отдельной таблице отметок; здесь она подмешивается, чтобы офлайн-фильтр
+ * «только любимые» работал тем же полем, что и онлайн.
+ */
+function toRecipe(
+  local: LocalRecipe,
+  products: Map<string, LocalProduct>,
+  favorites: Set<string>,
+): Recipe {
   const ingredients: RecipeIngredient[] = (local.ingredients ?? []).map((ri) => {
     const ingredientId = String(ri.ingredientId);
     const product = products.get(ingredientId);
@@ -99,6 +111,7 @@ function toRecipe(local: LocalRecipe, products: Map<string, LocalProduct>): Reci
     cookMinutes: local.cookMinutes ?? undefined,
     source: toSource(local.source),
     ingredients,
+    favorite: favorites.has(String(local.id)),
     createdAt: local.createdAt ?? '',
   };
   return recipe;
@@ -110,10 +123,14 @@ function toRecipe(local: LocalRecipe, products: Map<string, LocalProduct>): Reci
  */
 export async function readLocalRecipes(): Promise<Recipe[]> {
   try {
-    const [recipes, products] = await Promise.all([db.recipes.toArray(), db.products.toArray()]);
+    const [recipes, products, favorites] = await Promise.all([
+      db.recipes.toArray(),
+      db.products.toArray(),
+      readFavoriteIds(),
+    ]);
     if (recipes.length === 0) return [];
     const byId = new Map(products.map((p) => [String(p.id), p]));
-    return recipes.map((r) => toRecipe(r, byId));
+    return recipes.map((r) => toRecipe(r, byId, favorites));
   } catch (err) {
     console.warn('Не удалось прочитать локальный каталог блюд:', err);
     return [];
