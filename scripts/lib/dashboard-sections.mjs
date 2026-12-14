@@ -21,7 +21,7 @@ export const markerWithHash = (hash) => DASHBOARD_MARKER + ' · sha256:' + hash 
 
 /** Секции, которые меняются от данных стенда: в хэш не входят (доска/метрики/guard). */
 export const VOLATILE_SECTIONS = [
-  '## 1. Срез:', '## 2. Доска:', '## 6. Метрики:', '## 7. Приёмка:', '## 8. Улучшение:', '## 9. Честные хвосты:', '## 11. Оценки:', '## 12. Бюджеты:',
+  '## 0. Сводка:', '## 1. Срез:', '## 2. Доска:', '## 6. Метрики:', '## 7. Приёмка:', '## 8. Улучшение:', '## 9. Честные хвосты:', '## 11. Оценки:', '## 12. Бюджеты:',
 ];
 
 /**
@@ -195,6 +195,41 @@ export function notePart(note, key) {
 export function shortTitle(title, max = 70) {
   const t = String(title ?? '').trim();
   return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
+}
+
+/**
+ * Секция 0: сводка одним взглядом — verdict первой строкой, дальше таблица показателей.
+ * Считается из уже собранных данных генерации; ничего дополнительно не меряет.
+ */
+export function sectionSummary({
+  iteration = null, lastMetricAt = null, inProgressCount = 0, poolSize = 2,
+  guardProblems = null, budgetsOver = null, flakeRuns = null,
+  practices = null, hypothesesOpen = null, now = new Date(),
+} = {}) {
+  const attention = [];
+  if (guardProblems != null && guardProblems > 0) attention.push('guard: ' + guardProblems + ' проблем');
+  if (budgetsOver != null && budgetsOver > 0) attention.push('бюджеты превышены: ' + budgetsOver);
+  if (flakeRuns != null && flakeRuns > 5) attention.push('флейки: ' + flakeRuns + ' итераций (>5)');
+  const verdict = attention.length ? '**Итог:** требует внимания — ' + attention.join(' · ') : '**Итог:** спокойно — guard чист, превышений бюджетов нет';
+  const st = (bad) => (bad == null ? 'не измерено' : bad ? 'ВНИМАНИЕ' : 'ок');
+  const lines = [
+    '## 0. Сводка',
+    '',
+    verdict,
+    '',
+    'Период: эта генерация · источник: scripts/dashboard.mjs',
+    '',
+    '| показатель | сейчас | статус |',
+    '|---|---|---|',
+    `| итерация | ${iteration ?? '—'}${lastMetricAt ? ' · метрика ' + formatDateTimeAgo(lastMetricAt, now) : ''} | ок |`,
+    `| в работе | ${inProgressCount} из пула ${poolSize} | ${st(inProgressCount > poolSize)} |`,
+    `| guard | ${guardProblems == null ? 'не запускался' : guardProblems === 0 ? 'чист' : guardProblems + ' проблем'} | ${st(guardProblems == null ? null : guardProblems > 0)} |`,
+    `| бюджеты качества | превышений: ${budgetsOver == null ? 'не измерено' : budgetsOver} | ${st(budgetsOver == null ? null : budgetsOver > 0)} |`,
+    `| флейки | ${flakeRuns == null ? 'не измерено' : flakeRuns + ' итер. из 20'} | ${st(flakeRuns == null ? null : flakeRuns > 5)} |`,
+    `| гипотезы открыты | ${hypothesesOpen ?? '—'} | ок |`,
+    `| практики | ${practices ? (practices.active?.length ?? 0) + ' активных · ' + (practices.candidates?.length ?? 0) + ' кандидатов · обновлено ' + (practices.at ? formatDateTimeAgo(practices.at, now) : 'не измерено') : 'не измерено'} | ок |`,
+  ];
+  return lines.join('\n');
 }
 
 /** Секция 1: срез сейчас - итерация, свежесть журнала, что в работе. */
@@ -378,7 +413,8 @@ export function renderDashboard({ sections = [], date = null, time = null } = {}
   const body = [
     updatedLine(date, time),
     '',
-    ...sections.flatMap((s) => [s, '']),
+    sections.join('\n\n---\n\n'),
+    '',
   ].join('\n');
   return markerWithHash(contentHash(body)) + '\n\n' + body;
 }
@@ -786,7 +822,7 @@ export function dashboardLegend() {
     '- «тренд» показывается только когда есть предыдущие 5 итераций с замерами; без них хвоста «тренд» у строки нет.',
     '- Оценка карточки пишется в её note строкой «Оценка: C4 · 20 мин» (C1-C5 - сложность, минуты - ожидаемое время): дашборд показывает её в таблице открытых карточек, а после закрытия сверяет с фактом.',
     '',
-    '**Содержание:** 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты · 10. Фидбек · 11. Оценки · 12. Бюджеты качества.',
+    '**Содержание:** 0. Сводка · 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты · 10. Фидбек · 11. Оценки · 12. Бюджеты качества.',
   ].join('\n');
 }
 

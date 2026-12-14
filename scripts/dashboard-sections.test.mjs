@@ -5,7 +5,7 @@ import {
   DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, contentHash, dashboardLegend, dashboardProblems,
   displayValue, flakesOf, localDate, medianOf, metricLine, moscowNow, notePart, numOf, parseMetricsRows,
   parseRetroIterations, readScale, renderDashboard, sectionAcceptance, sectionBoard, sectionEstimateCalibration,
-  sectionBudgets, sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
+  sectionBudgets, sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionSummary, sectionTails,
   trendOf,
 } from './lib/dashboard-sections.mjs';
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
@@ -549,11 +549,23 @@ describe('dashboard-sections: бюджеты качества', () => {
   });
 });
 
+describe('dashboard-sections: сводка', () => {
+  it('вердикт и таблица показателей; внимание при проблемах', () => {
+    const okMd = sectionSummary({ iteration: '233', guardProblems: 0, budgetsOver: 0, flakeRuns: 2, hypothesesOpen: 3, now: new Date('2026-12-14T12:00:00.000Z') });
+    expect(okMd).toContain('## 0. Сводка');
+    expect(okMd).toContain('**Итог:** спокойно');
+    const badMd = sectionSummary({ guardProblems: 2, budgetsOver: 1, flakeRuns: 9, now: new Date('2026-12-14T12:00:00.000Z') });
+    expect(badMd).toContain('требует внимания');
+    expect(badMd).toContain('ВНИМАНИЕ');
+  });
+});
+
 describe('dashboard-sections: весь срез читается', () => {
   const full = () => renderDashboard({
     date: '2026-12-13',
     sections: [
       dashboardLegend(),
+      sectionSummary({ iteration: '199', guardProblems: 0, budgetsOver: 0, flakeRuns: 1, practices: { active: [{ tag: 'tests', text: 'x' }], candidates: [], at: '2026-12-13T00:00:00.000Z' }, hypothesesOpen: 2, now: new Date('2026-12-13T12:00:00.000Z') }),
       sectionSnapshot({ iteration: '199', date: '2026-12-13', today: '2026-12-13', inProgress: [{ id: 'k2455', title: 'дашборд', priority: 'medium', createdAt: '2026-12-13T00:00:00.000Z' }], metrics: ROWS }),
       sectionBoard(BOARD, { today: '2026-12-13' }),
       sectionPractices({ pool: POOL, gates: GATES }),
@@ -570,9 +582,9 @@ describe('dashboard-sections: весь срез читается', () => {
     ],
   });
 
-  it('десять секций и легенда на месте', () => {
+  it('одиннадцать секций и легенда на месте', () => {
     const md = full();
-    expect(md.match(/## \d+\. /g)).toHaveLength(10);
+    expect(md.match(/## \d+\. /g)).toHaveLength(11);
     expect(md).toContain('# Дашборд среза разработки');
   });
 
