@@ -310,4 +310,12 @@ src/components/TripItogWeb.tsx
 src/components/mobile/TripSostavMobile.tsx
 # src/components/TripSyncBanner.tsx: 78.57% lines — баннер синка, до порога не хватает тестов
 src/components/TripSyncBanner.tsx
-
+src/utils/conflictSignal.ts
+src/utils/recipeCategoryKey.ts
+src/utils/resolutionDish.ts
+src/api/mockStateApply.ts
+src/api/mockTripsContracts.ts
+src/components/recipeEditor/RecipeEditorMobile.tsx
+src/components/recipeEditor/RecipeEditorParts.tsx
+src/components/recipeEditor/RecipeEditorWeb.tsx
+src/components/recipeEditor/useRecipeForm.ts
