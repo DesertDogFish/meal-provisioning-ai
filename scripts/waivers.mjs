@@ -10,7 +10,6 @@
  * Файл пишется атомарно, записи остаются одной минифицированной строкой на исключение.
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 import { WAIVERS_FILE } from './lib/waivers.mjs';
@@ -31,8 +30,10 @@ function readFile() {
   try { return fs.readFileSync(WAIVERS_FILE, 'utf8'); } catch { return ''; }
 }
 function writeAtomic(text) {
-  fs.mkdirSync(path.dirname(WAIVERS_FILE), { recursive: true });
-  const tmp = path.join(os.tmpdir(), 'waivers-' + process.pid + '-' + Date.now() + '.jsonl');
+  const dir = path.dirname(WAIVERS_FILE);
+  fs.mkdirSync(dir, { recursive: true });
+  // Temp-файл рядом с целевым: rename между дисками (os.tmpdir на C:, репо на D:) даёт EXDEV.
+  const tmp = path.join(dir, `.waivers-${process.pid}-${Date.now()}.tmp`);
   fs.writeFileSync(tmp, text, 'utf8');
   fs.renameSync(tmp, WAIVERS_FILE);
 }
