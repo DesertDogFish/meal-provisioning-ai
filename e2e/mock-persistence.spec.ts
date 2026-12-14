@@ -128,16 +128,22 @@ test.describe('мобильный этап ④ (WebView-ширина)', () => {
 
 test('k1645: window.__pvMockReset сбрасывает мок к демо-сиду', async ({ page }) => {
   await login(page);
-  await markAllBought(page);
-  await expect.poll(() => persistedState(page), { timeout: 15_000 }).not.toBeNull();
+  const boxCount = await markAllBought(page);
+  // Предусловие сброса: PUT «Отметить всё» уже лёг в документ мока. Иначе сброс
+  // (он чистит IndexedDB) гоняется с недописанным PUT, и тот возвращает отметки
+  // после очистки (k2577: воспроизведено 3/3; с ожиданием ниже - 3/3 зелено).
+  await expect.poll(async () => (await persistedState(page))?.bought, { timeout: 15_000 }).toBe(boxCount);
 
   // команда из консоли WebView: чистит сохранённое состояние и перезагружает страницу.
-  // reload обрывает evaluate, поэтому промис команды не ждём.
+  // reload обрывает evaluate, поэтому промис команды не ждём; но ждём ИМЕННО событие
+  // загрузки перезагруженной страницы: waitForLoadState('load') сразу возвращается на
+  // уже загруженной старой странице, и goto успевал уехать до сброса (k2577).
+  const reloaded = page.waitForEvent('load', { timeout: 20_000 }).catch(() => undefined);
   await page.evaluate(() => {
     void (window as unknown as { __pvMockReset?: () => Promise<boolean> }).__pvMockReset?.();
   }).catch(() => undefined);
 
-  await page.waitForLoadState('load');
+  await reloaded;
   await page.goto(`/trips/${TRIP}?stage=store`);
   await expect(page.getByTestId('trip-shop')).toBeVisible({ timeout: 20_000 });
   // после сброса отметки «куплено» сняты (сохранённый документ удалён)

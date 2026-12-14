@@ -62,7 +62,7 @@ test('cleanup R4: неизвестный маршрут не оставляет 
     window.dispatchEvent(new PopStateEvent('popstate', { state }));
   });
   await expect(page.getByTestId('not-found-page')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('Страница не найдена')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Такой страницы нет' })).toBeVisible();
   await page.getByTestId('not-found-cta').click();
   await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 15_000 });
 });

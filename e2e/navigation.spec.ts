@@ -269,7 +269,7 @@ test('N-7 опечатка в URL: в сессии — явный 404, вне с
   await expect(page).toHaveURL(/\/login(\?|$)/, { timeout: 15_000 });
   await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible();
 
-  // в сессии: страница «Страница не найдена» + CTA «К списку походов».
+  // в сессии: страница 404 («Такой страницы нет», k2473) + CTA «К списку походов».
   // A9 (07.11.2026): на ХОЛОДНОМ старте (первая запись истории, location.key
   // === 'default') 404 намеренно уводит на /trips — владелец: «после ребута
   // всегда попадаю на страницу ошибки». `page.goto('/ololo')` даёт именно
@@ -286,7 +286,7 @@ test('N-7 опечатка в URL: в сессии — явный 404, вне с
   });
   const notFound = page.getByTestId('not-found-page');
   await expect(notFound).toBeVisible({ timeout: 15_000 });
-  await expect(notFound.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible();
+  await expect(notFound.getByRole('heading', { name: 'Такой страницы нет' })).toBeVisible();
   await notFound.getByTestId('not-found-cta').click();
   await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 15_000 });
 });

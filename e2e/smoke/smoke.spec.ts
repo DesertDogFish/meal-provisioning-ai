@@ -116,7 +116,7 @@ test('S-5 @smoke опечатка в URL: вне сессии — логин, в
     window.dispatchEvent(new PopStateEvent('popstate', { state }));
   });
   const notFound = page.getByTestId('not-found-page');
-  await expect(notFound.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible({ timeout: 15_000 });
+  await expect(notFound.getByRole('heading', { name: 'Такой страницы нет' })).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('not-found-cta').click();
   await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 15_000 });
 });
