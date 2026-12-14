@@ -414,6 +414,10 @@ test('M-12 чек одним тапом по строке: ввод суммы �
   await page.getByRole('button', { name: /Отметить всё купленным/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Отметить всё', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  // k2898: ждём ЭФФЕКТ «всё куплено» на ③ (триггер меняется на «Снять все отметки»), а не только
+  // закрытие диалога. Иначе на медленном прогоне ④ монтировался до применения набора «куплено»,
+  // и ввод чека оставался заблокированным (locked) — 3 из 3 повторов в полном наборе 14.12.2026.
+  await expect(page.getByRole('button', { name: /Снять все отметки/ })).toBeVisible({ timeout: 15_000 });
 
   await page.getByTestId('stage-bar-checks').click();
   // k1728: мобильный ④ - m-trip-checks, строки - check-row, поле - «Сумма: <продукт>».
@@ -421,11 +425,13 @@ test('M-12 чек одним тапом по строке: ввод суммы �
   const row = page.getByTestId('check-row').first();
   await expect(row).toBeVisible();
   const input = row.getByRole('textbox');
+  // k2898: сначала ждём разблокировку поля (locked снимается, когда набор «куплено» покрыл строки ④).
+  // Раньше fill шёл в ещё заблокированное поле, и падал уже ассерт значения, маскируя причину.
+  await expect(input).toBeEnabled({ timeout: 15_000 });
   const label = (await input.getAttribute('aria-label')) ?? '';
   await input.fill('100');
   await input.press('Enter');
-  await waitForStableDom(page);
-  await expect(page.getByLabel(label)).toHaveValue('100');
+  await expect(page.getByLabel(label)).toHaveValue('100', { timeout: 15_000 });
   await expectNoHorizontalScroll(page, 'ввод чека');
 });
 
