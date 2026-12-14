@@ -7,6 +7,8 @@ import com.provision.service.EmisCatalogService;
 import com.provision.service.EmisCatalogService.LinkContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -52,6 +54,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         excludeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE,
                 classes = JwtAuthenticationFilter.class))
 @AutoConfigureMockMvc(addFilters = false)
+// Общий Spring-контекст и @MockitoBean-заглушки: методы класса не параллелим между собой.
+@Execution(ExecutionMode.SAME_THREAD)
 @DisplayName("EmisController: поиск позиций ЕМИСС с контекстом продукта")
 class EmisControllerTest {
 
