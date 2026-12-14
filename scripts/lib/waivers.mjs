@@ -11,7 +11,7 @@ import fs from 'node:fs';
 export const WAIVERS_FILE = 'tasks/waivers.jsonl';
 
 export function loadWaivers(file = WAIVERS_FILE, now = new Date()) {
-  let text = '';
+  let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch { return { records: [], expired: [], invalid: [], duplicates: [], unreadable: true }; }
   const records = [];
   const expired = [];

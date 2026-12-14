@@ -15,7 +15,7 @@ export const JOURNALS = [
   'tasks/improvement-cycle.md',
 ];
 
-export function measureProcess({ injectText = '', readFile = (p) => fs.readFileSync(p, 'utf8'), statFile = (p) => fs.statSync(p) } = {}) {
+export function measureProcess({ injectText = '', statFile = (p) => fs.statSync(p) } = {}) {
   const blocks = injectText.split(/\r?\n/).filter((l) => /^\[[a-zа-я-]+\]/.test(l)).length;
   const hLine = injectText.split(/\r?\n/).find((l) => /Гипотезы в инжекте:/.test(l)) ?? '';
   const hypotheses = new Set([...hLine.matchAll(/H\d+/g)].map((m) => m[0])).size;

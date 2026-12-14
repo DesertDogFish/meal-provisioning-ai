@@ -1,12 +1,6 @@
-import type { MealType, UnitOfMeasure } from '../types';
+import type { MealType } from '../types';
 
-export interface EditorProduct {
-  id: string;
-  name: string;
-  unit: UnitOfMeasure;
-  kcalPer100g?: number | null;
-  pieceWeightG?: number | null;
-}
+export type { EditorProduct } from '../types';
 
 export interface EditableRecipe {
   id: string;

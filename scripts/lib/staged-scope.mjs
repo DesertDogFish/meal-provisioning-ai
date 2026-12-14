@@ -8,7 +8,7 @@ export function parseAllowedFiles(taskText) {
   const out = new Set();
   for (const m of String(taskText ?? '').matchAll(/файлы:\s*([^\n;]+)/gi)) {
     for (const token of m[1].split(/[\s,]+/)) {
-      const clean = token.replace(/^[(\[>]+/, '').replace(/[)\].,]+$/, '');
+      const clean = token.replace(/^[([>]+/, '').replace(/[)\].,]+$/, '');
       if (!clean || /[<>]/.test(clean)) continue;
       if (/^[\w./*-]+$/.test(clean) && (clean.includes('/') || clean.includes('*') || /\.[a-z]{1,10}$/i.test(clean))) {
         out.add(clean.replace(/^\.\//, ''));
@@ -20,6 +20,7 @@ export function parseAllowedFiles(taskText) {
 
 function globToRegExp(pattern) {
   const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- вход не пользовательский: паттерн из файла задачи, все спецсимволы RegExp экранированы строкой выше
   return new RegExp('^' + escaped + '$');
 }
 

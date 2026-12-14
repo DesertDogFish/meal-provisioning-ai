@@ -294,11 +294,6 @@
       "count": 1
     }
   },
-  "src/data/mockRecipeCategories.ts": {
-    "boundaries/dependencies": {
-      "count": 1
-    }
-  },
   "src/db/indexedDb.ts": {
     "boundaries/dependencies": {
       "count": 1

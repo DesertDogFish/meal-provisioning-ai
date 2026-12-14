@@ -9,7 +9,6 @@ import path from 'node:path';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const ROOT = process.cwd();
 let dir = null;
 
 function makeProject({ retro = '', cycle = '', inject = '', metrics = '', board = null }) {

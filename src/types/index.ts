@@ -135,6 +135,15 @@ export interface RecipeCategory {
   dishCount?: number;
 }
 
+/** Строка справочника продуктов в форме блюда (админский список для селектов). */
+export interface EditorProduct {
+  id: string;
+  name: string;
+  unit: UnitOfMeasure;
+  kcalPer100g?: number | null;
+  pieceWeightG?: number | null;
+}
+
 export interface Recipe {
   id: string;
   name: string;

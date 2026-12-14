@@ -6,7 +6,7 @@
  * здесь, а компонент получает готовые функции.
  */
 import { api } from '../api/client';
-import type { EditorProduct } from '../components/recipeEditorHelpers';
+import type { EditorProduct } from '../types';
 
 /** Справочник продуктов для селектов формы (админский список, до 1000). */
 export async function fetchAdminProducts(): Promise<EditorProduct[]> {
