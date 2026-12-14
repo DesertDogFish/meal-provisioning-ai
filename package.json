@@ -25,10 +25,10 @@
     "depcheck": "depcheck",
     "kanban:triage": "python scripts/kanban_blocked_triage.py",
     "kanban:triage:dry": "python scripts/kanban_blocked_triage.py --dry-run",
-    "test:scripts": "vitest run --config vitest.scripts.config.ts"
+    "test:scripts": "vitest run --config vitest.scripts.config.ts",
+    "gate:local": "npm run typecheck:all && npm run lint && npm run test:scripts && node scripts/guard.mjs --strict"
   },
   "dependencies": {
-    "@testing-library/dom": "^10.4.2",
     "date-fns": "^4.4.0",
     "dexie": "^4.4.7",
     "fake-indexeddb": "^6.2.7",
@@ -44,6 +44,7 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/vite": "^4.1.7",
+    "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.8",

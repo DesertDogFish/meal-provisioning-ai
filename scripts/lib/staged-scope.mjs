@@ -1,0 +1,52 @@
+/**
+ * process-14.12 (волна 1, карточка 2): staged ⊆ файлы карточки — только для продуктовых путей.
+ * Процессные пути (scripts/, tasks/, docs/, журналы) разрешены всегда: их коммитит оркестратор
+ * пачками закрытий. Продуктовые (src/, backend/, e2e/) сверяются со списком «файлы:» активных
+ * карточек (In Progress/Review) в файлах задач.
+ */
+export function parseAllowedFiles(taskText) {
+  const out = new Set();
+  for (const m of String(taskText ?? '').matchAll(/файлы:\s*([^\n;]+)/gi)) {
+    for (const token of m[1].split(/[\s,]+/)) {
+      const clean = token.replace(/^[(\[>]+/, '').replace(/[)\].,]+$/, '');
+      if (!clean || /[<>]/.test(clean)) continue;
+      if (/^[\w./*-]+$/.test(clean) && (clean.includes('/') || clean.includes('*') || /\.[a-z]{1,10}$/i.test(clean))) {
+        out.add(clean.replace(/^\.\//, ''));
+      }
+    }
+  }
+  return [...out];
+}
+
+function globToRegExp(pattern) {
+  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  return new RegExp('^' + escaped + '$');
+}
+
+export function matchAllowed(pattern, filePath) {
+  const pat = String(pattern ?? '').replace(/^\.\//, '');
+  const p = String(filePath ?? '').replace(/^\.\//, '');
+  if (!pat) return false;
+  if (pat.endsWith('/')) return p.startsWith(pat);
+  if (pat.includes('*')) return globToRegExp(pat).test(p);
+  if (p === pat) return true;
+  // Голый каталог без расширения («src/components») — префикс.
+  if (!/\.[a-z0-9]+$/i.test(pat)) return p.startsWith(pat.replace(/\/?$/, '/'));
+  return false;
+}
+
+export const PRODUCT_PREFIXES = ['src/', 'backend/', 'e2e/'];
+
+export function isProductPath(filePath) {
+  return PRODUCT_PREFIXES.some((p) => String(filePath).startsWith(p));
+}
+
+export function stagedScopeProblems({ staged = [], allowedPatterns = [], overrideReason = '' } = {}) {
+  if (String(overrideReason ?? '').trim()) return { blocked: [], override: String(overrideReason).trim() };
+  const blocked = (staged ?? [])
+    .map((f) => String(f).trim())
+    .filter(Boolean)
+    .filter((f) => isProductPath(f))
+    .filter((f) => !(allowedPatterns ?? []).some((pat) => matchAllowed(pat, f)));
+  return { blocked, override: null };
+}

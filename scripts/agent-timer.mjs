@@ -27,6 +27,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, blockedReasonsHelp, isValidBlockedReason } from './blocked-reasons.mjs';
+import { leaseFileIn, touchLeases } from './lib/worktree-lease.mjs';
+
+/** process-14.12: живой агент пишется этапами — продлеваем lease его ворктри. */
+function touchMyLeases(agent) {
+  if (!agent) return;
+  try {
+    const common = execSync('git rev-parse --git-common-dir', { encoding: 'utf8' }).trim();
+    touchLeases({ file: leaseFileIn(path.resolve(common)), owner: agent });
+  } catch { /* lease необязателен */ }
+}
 
 /** k2529: замеры пишутся в журнал ОСНОВНОГО checkout, даже если агент работает в worktree. */
 function mainCheckout(cwd) {
@@ -152,6 +162,7 @@ if (cmd === 'start') {
   const rec = { kind: 'stage', ts: now().toISOString(), agent: get('agent') || '', name, sec, note: get('note') || '', ...(mode.length ? { mode } : {}) };
   if (name === 'blocked') rec.reason = reason;
   append(rec);
+  touchMyLeases(get('agent') || '');
   console.log(`этап ${name}: ${Math.round((sec / 60) * 10) / 10} мин${reason ? ' · причина ' + reason : ''}${get('note') ? ' — ' + get('note') : ''}`);
 } else if (cmd === 'estimate') {
   // Оценка до старта и сверка с фактом после: без этого «сколько займёт» остаётся ощущением.
@@ -197,6 +208,7 @@ if (cmd === 'start') {
     process.exit(2);
   }
   append({ kind: 'heartbeat', ts: now().toISOString(), agent: hbAgent });
+  touchMyLeases(hbAgent);
   console.log('heartbeat ' + hbAgent + ' в ' + now().toISOString());
 } else if (cmd === 'finish') {
   const all = readAll();

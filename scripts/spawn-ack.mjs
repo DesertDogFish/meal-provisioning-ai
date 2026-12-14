@@ -16,13 +16,14 @@ const get = (k) => {
 const agent = get('agent');
 const card = get('card');
 const session = get('session');
+const worktree = get('worktree');
 if (!agent || !card || !/^ses/.test(session)) {
   console.error('использование: node scripts/spawn-ack.mjs --agent <имя> --card <id> --session <ses…> (sessionID из tools.subagent)');
   process.exit(2);
 }
 const dir = path.join(process.cwd(), 'tmp');
 fs.mkdirSync(dir, { recursive: true });
-const rec = { agent, card, session, at: new Date().toISOString() };
+const rec = { agent, card, session, ...(worktree ? { worktree } : {}), at: new Date().toISOString() };
 const file = path.join(dir, 'spawned-' + agent.replace(/[^\w.-]/g, '_') + '.json');
 fs.writeFileSync(file, JSON.stringify(rec, null, 2) + '\n', 'utf8');
 console.log('ack: ' + path.relative(process.cwd(), file));

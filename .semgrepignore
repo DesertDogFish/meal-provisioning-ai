@@ -8,5 +8,3 @@ test-results/
 .env
 .env.*
 *.min.js
-" path">
-/d/Study/Code/meal-provisioning-ai/.semgrepignore

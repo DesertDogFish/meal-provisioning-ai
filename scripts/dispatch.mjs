@@ -58,6 +58,22 @@ if (isMain) {
     process.exit(1);
   }
   const task = fs.readFileSync(taskFile, 'utf8');
+  // process-14.12: захват lease целевого worktree (spawn-guard уже проверил конфликт).
+  if (!/^review/i.test(agent)) {
+    try {
+      const briefText = fs.existsSync(brief) ? fs.readFileSync(brief, 'utf8') : '';
+      const wt = (arg('worktree') && arg('worktree') !== 'true') ? arg('worktree') : (briefText.match(/Изоляция:\s*worktree\s+(\S+)/i)?.[1] || '');
+      if (wt) {
+        const leaseArgs = ['scripts/worktree-lease.mjs', 'acquire', '--worktree', wt, '--owner', agent, '--card', card];
+        const force = arg('lease-force', '');
+        if (force) leaseArgs.push('--force-reason', force);
+        execFileSync('node', leaseArgs, { encoding: 'utf8', stdio: 'pipe' });
+      }
+    } catch (e) {
+      console.error('lease worktree не захвачен: ' + String((e.stdout || '') + (e.stderr || e.message || '')).trim());
+      process.exit(1);
+    }
+  }
   console.log(composeMessage({ inject: guardOut.trim(), task }));
   fs.mkdirSync('tmp', { recursive: true });
   // новый запуск снимает старый ack: иначе правило k2529 маскируется прошлым запуском того же имени

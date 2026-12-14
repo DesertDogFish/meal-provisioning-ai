@@ -308,7 +308,7 @@ const noHypothesisLines = noHypothesis
 const stagesNaLines = stagesNaReason
   ? `\n- Этапы не сняты: ${stagesNaReason}${stagesApproval ? ` (разрешение владельца: ${stagesApproval.quote})` : ''}\n`
   : '';
-const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.trim()}\n` + stagesNaLines + noHypothesisLines;
+const retroBlock = `\n## Итерация ${iteration} · ${card}\nСнято: ${new Date().toISOString()}\n\n${retro.trim()}\n` + stagesNaLines + noHypothesisLines;
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
 else fs.appendFileSync(FILES.retro, retroBlock);
 

@@ -22,6 +22,7 @@ import { countFlakeyIterations, isFlakeFixCard } from './lib/flakes-counter.mjs'
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { reviewerMinutesForCard } from './lib/metrics-raw.mjs';
 import { collectConfirmedRules } from './rules-sync.mjs';
+import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 
 describe(' dedup гипотез по тексту', () => {
   it('нормализуёт ё/е, регистр и разделители', () => {
@@ -276,6 +277,15 @@ describe('process-14.12: добор пунктов', () => {
     ].join('\n');
     const rules = collectConfirmedRules('', archive);
     expect(rules).toEqual([{ id: 'H5', rule: 'пре-флайт конфига гейта до прогона', evidence: 'на 3 случаях', at: '10.12' }]);
+  });
+
+  it('staged-scope: продуктовый чужой файл блокируется, процессные пути — всегда ок', () => {
+    const allowed = parseAllowedFiles('- [ ] 1. дело — файлы: src/a.ts, src/components/; приёмка: тесты\nДелай в src/b.ts и backend/x.java');
+    expect(allowed).toContain('src/a.ts');
+    expect(matchAllowed('src/components/', 'src/components/X.tsx')).toBe(true);
+    const r = stagedScopeProblems({ staged: ['src/a.ts', 'src/evil.ts', 'scripts/guard.mjs', 'tasks/x.md'], allowedPatterns: allowed });
+    expect(r.blocked).toEqual(['src/evil.ts']);
+    expect(stagedScopeProblems({ staged: ['src/evil.ts'], allowedPatterns: [], overrideReason: 'инцидент: файл относится к карточке' }).blocked).toEqual([]);
   });
 
   it('waiver без точного id не покрывает новую карточку', () => {

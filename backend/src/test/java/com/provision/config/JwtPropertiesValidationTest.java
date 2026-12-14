@@ -20,6 +20,13 @@ class JwtPropertiesValidationTest {
             .hasMessageContaining("too short");
     }
     @Test
+    void placeholderSecretFailsFastEvenWhenLong() {
+        JwtProperties p = new JwtProperties();
+        p.setSecret("CHANGE_ME_generate_your_own_secret_at_least_32_chars");
+        assertThatThrownBy(p::validate).isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("placeholder");
+    }
+    @Test
     void longSecretPasses() {
         JwtProperties p = new JwtProperties();
         p.setSecret("test-secret-key-for-jwt-tokens-must-be-at-least-256-bits-long-for-hs256");

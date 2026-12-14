@@ -15,7 +15,7 @@ export const REGISTRY_MD = 'tasks/improvement-cycle.md';
 export const REGISTRY_JSON = 'tasks/improvement-cycle.json';
 
 // Статусы одной лексикой для всех потребителей (guard, hypotheses, iteration-close, brief).
-export const isOpen = (s) => /^(проверяется|в проверке)/.test(String(s ?? '').trim());
+export const isOpen = (s) => /^(проверяется|в проверке|ожидает-ci|ожидает ci)/i.test(String(s ?? '').trim());
 export const isVerdict = (s) => /подтверждена|опровергнута|отброшена|недостаточно данных/.test(String(s ?? ''));
 export const isClosed = (s) => /снята|заморожена/i.test(String(s ?? ''));
 
@@ -35,10 +35,52 @@ export function normalizeHypothesis(text) {
 /** Возвращает id уже существующей гипотезы с таким же текстом (или null). */
 export function duplicateOf(rows, text) {
   const key = normalizeHypothesis(text);
-  if (key.length < 8) return null; // короткий текст не discriminates — не блокируем
+  if (key.length < 8) return null; // короткий текст ничего не различает — не блокируем
   // Реестр хранит текст гипотезы в поле `text` (см. parseRegistry); `hypothesis` — только в тестовых фикстурах.
   const hit = (rows || []).find((r) => normalizeHypothesis(r.text ?? r.hypothesis) === key);
   return hit ? hit.id : null;
+}
+
+/** Токены гипотезы для нечёткого сравнения: переформулировка не должна обходить dedup. */
+export function hypothesisTokens(text) {
+  return new Set(String(text ?? '').toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/i).filter(Boolean));
+}
+
+export function tokenJaccard(a, b) {
+  const A = hypothesisTokens(a);
+  const B = hypothesisTokens(b);
+  if (!A.size || !B.size) return 0;
+  const inter = [...A].filter((x) => B.has(x)).length;
+  return inter / (A.size + B.size - inter);
+}
+
+/**
+ * Ближайшая существующая гипотеза по токенам. Порог 0.75 ловит H68/H69 (0.79),
+ * при этом обычные разные гипотезы с общим бойлерплейтом остаются ниже.
+ */
+export function similarHypothesis(rows, text, { threshold = 0.75 } = {}) {
+  let best = null;
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const score = tokenJaccard(r.text ?? r.hypothesis, text);
+    if (score >= threshold && (!best || score > best.score)) best = { id: r.id, score: Math.round(score * 100) / 100 };
+  }
+  return best;
+}
+
+/**
+ * «Снята» при живом наблюдении с числами — кандидат на воскрешение/пересмотр:
+ * числа в наблюдении означают, что гипотезу меряли, а не бросили без замера.
+ */
+export function removedWithNumericObservations(rows, cycleText) {
+  const obs = new Map();
+  for (const m of String(cycleText ?? '').matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+(\d+)\):\s*([^\n]+)/g)) {
+    if (!obs.has(m[1])) obs.set(m[1], []);
+    obs.get(m[1]).push(m[3]);
+  }
+  return (rows ?? [])
+    .filter((r) => /^снята/i.test(String(r.status ?? '')))
+    .map((r) => ({ id: r.id, observations: (obs.get(r.id) ?? []).filter((x) => /\d/.test(x)) }))
+    .filter((x) => x.observations.length);
 }
 
 /** Штамп кэша: хэш ровно того Markdown, из которого он собран. */
@@ -60,7 +102,7 @@ export function readRegistryText(mdPath = REGISTRY_MD) {
  * индекс «последняя минус два» неверен. Статус берётся из СВОЕЙ колонки по шапке таблицы;
  * старый формат без шапки со «статусом» читается как раньше - последняя непустая ячейка.
  */
-const STATUS_TOKEN = /^(проверяется|в проверке|подтверждена|опровергнута|снята|заморожена|отброшена|недостаточно данных)/i;
+const STATUS_TOKEN = /^(проверяется|в проверке|ожидает-ci|ожидает ci|подтверждена|опровергнута|снята|заморожена|отброшена|недостаточно данных)/i;
 
 export function parseRegistry(mdText) {
   const lines = String(mdText ?? '').split(/\r?\n/);

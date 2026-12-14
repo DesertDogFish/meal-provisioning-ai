@@ -21,20 +21,24 @@ import { POOL_FILE, parsePool, poolLine, poolShortfall } from './coder-pool.mjs'
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
-import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry } from './lib/hypothesis-registry.mjs';
+import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry, removedWithNumericObservations, similarHypothesis } from './lib/hypothesis-registry.mjs';
 import { detectLoss } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
-import { parseCardEstimate } from './lib/estimate-calibration.mjs';
+import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { processWipIssue } from './lib/process-card.mjs';
 import { injectDeadIds } from './lib/inject-hygiene.mjs';
-import { repeatedRetroLines } from './lib/retro-quality.mjs';
+import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
 import { countFlakeyIterations } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, measureProcess } from './process-budget.mjs';
 
 const strict = process.argv.includes('--strict');
+// process-14.12 (волна 1): --ci — проверяемо из чистого чекаута. Пропускаются только
+// локально-состояния правила (хуки, живность таймеров/пула по wall-clock); всё, что
+// читается из закоммиченных файлов, проверяется как обычно.
+const ciMode = process.argv.includes('--ci');
 // k1893: карточка, которую прямо сейчас закрывает iteration-close. Только для неё
 // требуем этапы в строке метрики: старые строки журнала не должны блокировать коммиты.
 const closingCard = (() => {
@@ -62,7 +66,9 @@ if (fs.existsSync('tasks/metrics-log.md')) {
 
 // process-14.12 (P1-1): переменная «хуки кто-то поставил» перестаёт быть верой —
 // guard проверяет, что оба хука реально стоят и несут маркер генератора.
-try {
+if (ciMode) {
+  ok.push('хуки: пропущено в --ci (в CI-чекауте хуки не требуются)');
+} else try {
   const hookDir = execSync('git rev-parse --git-path hooks', { encoding: 'utf8' }).trim();
   for (const name of ['pre-commit', 'commit-msg']) {
     const p = path.join(hookDir, name);
@@ -309,8 +315,16 @@ for (const id of duplicateNumbers(cycRows.map((r) => r.id))) {
   for (const r of cycRows) {
     const dup = duplicateOf([...seen.values()], r.hypothesis);
     if (dup) add('гипотезы', `${r.id} дословно дублирует ${dup} - реестр растёт проверок ради`, `дать вердикт по ${dup}: node scripts/hypotheses.mjs verdict ${dup} --status <...> --evidence "…" и убрать копию`);
-    else seen.set(r.id, r);
+    else {
+      const sim = similarHypothesis([...seen.values()], r.hypothesis);
+      if (sim) add('гипотезы', `${r.id} почти дублирует ${sim.id} (Jaccard ${sim.score}) - переформулировка не создаёт новую теорию`, `дать вердикт или наблюдение по ${sim.id}: node scripts/hypotheses.mjs verdict ${sim.id} --status <...> --evidence "…" либо waiver в tasks/waivers.jsonl`);
+    }
+    seen.set(r.id, r);
   }
+}
+// process-14.12: «снята» при наблюдении с числами — кандидат на воскрешение (reconcile).
+for (const x of removedWithNumericObservations(cycRows, cycText)) {
+  add('гипотезы', `${x.id}: снята при наблюдении с числами — пересмотри вердикт`, `node scripts/hypotheses.mjs reconcile · воскреси: node scripts/hypotheses.mjs verdict ${x.id} --status подтверждена|ожидает-ci --evidence "…"`);
 }
 const obsCount = new Map();
 for (const m of cycText.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)) obsCount.set(m[1], (obsCount.get(m[1]) ?? 0) + 1);
@@ -375,7 +389,7 @@ if (fs.existsSync(rawFile)) {
   // k2230: закрытие итерации не блокируется ЧУЖИМ зависшим замером (у каждого кодера своя итерация).
   // Обычный прогон guard по-прежнему показывает все - следующий прогон его и поймает.
   const stale = closingCard ? staleAll.filter(([, r]) => r.card === closingCard) : staleAll;
-  if (stale.length) {
+  if (!ciMode && stale.length) {
     add('агенты', `замеры без движения >${STALE_MIN} мин: ${stale.map((e) => e[0] + ' (' + minutesSinceMove(e) + ' мин)').join(', ')}`, 'закрой замер: node scripts/agent-timer.mjs finish --agent <имя> --outcome "..." или перезапусти агента');
   }
   // k2529: задание отправлено и замер открыт, но сабагент не создан (dispatch без spawn).
@@ -394,13 +408,13 @@ if (fs.existsSync(rawFile)) {
       return true;
     }
   });
-  if (noSpawn.length) {
+  if (!ciMode && noSpawn.length) {
     add('агенты', `задание отправлено, но агент не создан: ${noSpawn.map(([n]) => n).join(', ')}`, 'создай сабагента и подтверди: node scripts/spawn-ack.mjs --agent <имя> --card <id> --session <ses…> (или закрой замер)');
   }
   // рассинхрон доски и запусков: у работающего агента карточка должна быть In Progress.
   // Берём ТОЛЬКО последний старт каждого агента: у одного агента их может быть несколько
   // (карточка закрыта, он взял следующую), и старые старты не должны давать ложный косяк.
-  if (board) {
+  if (board && !ciMode) {
     const active = [...started.entries()].filter(([a]) => !staleAll.some(([x]) => x === a));
     for (const [agent, st] of active) {
       const card = board.cards.find((x) => x.id === st.card);
@@ -419,6 +433,18 @@ if (fs.existsSync(rawFile)) {
     // сложность - вторая ось оценки: по ней калибруется коэффициент «минут на единицу»
     const noComplexity = active.filter(([a, r]) => !(r.complexity || estimates.get(a)?.complexity)).map(([a]) => a);
     if (noComplexity.length) add('агенты', `активные запуски без оценки сложности: ${noComplexity.join(', ')}`, 'node scripts/agent-timer.mjs estimate --agent <имя> --min <минуты> --complexity <1-5>');
+    // process-14.12: калибровка в план — база вдвое выше скорректированного прогноза видна как замечание.
+    try {
+      const calibration = calibrateCoefficients(raw, { window: 20 });
+      for (const [a, r] of active) {
+        const est = Number(r.estimate_min || estimates.get(a)?.min || 0) || null;
+        const comp = Number(r.complexity || estimates.get(a)?.complexity || 0) || null;
+        const adj = comp ? estimateMinutes(comp, calibration) : null;
+        if (est && adj && est > 2 * adj) {
+          ok.push(`агенты: ${a} карточка ${r.card} оценка ${est} мин > 2× скорректированного прогноза ${adj} мин — замечание калибровки`);
+        }
+      }
+    } catch { /* калибровка недоступна — не блокируем */ }
     // простой: работа в очереди есть, а воркеры не запущены - оркестратор не выдал работу.
     // Допустимо только с обоснованием в последнем ретро: работа помешала бы или подходящей нет.
     const todoCount = board.cards.filter((c) => c.columnId === 'c1').length;
@@ -468,6 +494,7 @@ if (fs.existsSync(rawFile)) {
       });
     }
   }
+  else if (ciMode) ok.push('агенты: локальная живность (таймеры/пул/простой) пропущена в --ci');
   else ok.push('агенты: все запуски закрыты');
 }
 
@@ -819,9 +846,25 @@ if (fs.existsSync('tasks/retro-log.md') && fs.existsSync('scripts/iterations.mjs
 
 // process-14.12 (P2): ретро, повторяющееся 3+ итераций, — это не урок, а шаблон.
 if (fs.existsSync('tasks/retro-log.md')) {
-  const repeated = repeatedRetroLines(fs.readFileSync('tasks/retro-log.md', 'utf8'));
+  const retroTextAll = fs.readFileSync('tasks/retro-log.md', 'utf8');
+  const repeated = repeatedRetroLines(retroTextAll);
   if (repeated.length) {
     add('ретро', `урок повторяется 3+ итераций, но не стал правилом: ${repeated[0].slice(0, 90)}`, 'перенеси урок в AGENTS.md/skills/*.md, пометь строку [принято] или убери шаблон из ретро');
+  }
+  const dupBig = duplicateBigRetros(retroTextAll);
+  if (dupBig.length) {
+    add('ретро', `большое ретро дословно повторяет предыдущее (Jaccard ${dupBig[0].score}) — нового знания нет`, 'напиши новое ретро по факту этой пятилетки или сократи до ссылки на правило');
+  }
+  const bigRepeated = repeatedBigRetroLines(retroTextAll);
+  if (bigRepeated.length) {
+    add('ретро', `пункт повторяется в 3 больших ретро без карточки: ${bigRepeated[0].slice(0, 90)}`, 'заведи карточку на урок и дай ссылку k#### в ретро, либо перенеси в правило');
+  }
+  // Штамп «Снято: <ISO>»: только для новых записей (исторические без штампа пропускаем).
+  for (const m of retroTextAll.matchAll(/^Снято:\s*(\S+)\s*$/gm)) {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(m[1]) || !Number.isFinite(Date.parse(m[1]))) {
+      add('ретро', `штамп «Снято: ${m[1]}» не ISO с зоной`, 'исправь штамп: Снято: 2026-12-14T…Z');
+      break;
+    }
   }
 }
 
@@ -990,7 +1033,7 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
 // 7д) последний коммит кода без номера карточки в сообщении (H21: доска не отстанет от кода)
 try {
   const lastMsg = execFileSync('git', ['log', '-1', '--format=%s', '--', 'src', 'backend', 'e2e'], { encoding: 'utf8' }).trim();
-  if (lastMsg && !/k\d+/.test(lastMsg)) {
+  if (!ciMode && lastMsg && !/k\d+/.test(lastMsg)) {
     add('дерево', `последний коммит кода без номера карточки: "${lastMsg.slice(0, 80)}"`, 'в сообщение коммита добавить k-id карточки');
   } else if (lastMsg) {
     ok.push('дерево: последний коммит кода с номером карточки');

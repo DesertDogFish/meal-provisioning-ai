@@ -41,6 +41,12 @@ export function changedSeedFiles(paths = []) {
 export function hookBody() {
   return `#!/bin/sh
 # Установлено scripts/install-hooks.mjs: коммит только при чистом guard.
+# process-14.12: staged ⊆ файлы карточки (только продуктовые пути; override — DSH_OWNER_COMMIT_REASON).
+node scripts/check-staged-scope.mjs || {
+  echo ""
+  echo "staged вне scope карточки - коммит запрещён (см. подсказку выше)."
+  exit 1
+}
 node scripts/guard.mjs --strict || {
   echo ""
   echo "guard НЕ чист - коммит запрещён. Разберись с замечаниями выше."

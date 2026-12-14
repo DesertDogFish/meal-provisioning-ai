@@ -17,6 +17,8 @@ import { execFileSync, execSync } from 'node:child_process';
 import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from './blocked-reasons.mjs';
 import { parseModes, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
 import { renderRulesReportLine, renderSliceRulesBlock } from './lib/slice-rules.mjs';
+import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
+import { parseRawRecords } from './lib/metrics-raw.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -130,9 +132,16 @@ try {
 } catch {
   /* hypotheses.mjs недоступен — падаем на явный выбор ниже */
 }
-// явное указание оркестратора сильнее автоматики
+// явное указание оркестратора сильнее автоматики — но номер обязан существовать в реестре:
+// кейс H68 (номер в брифе до регистрации) больше не проезжает.
 const explicit = arg('hypothesis');
 if (explicit) {
+  const cycleText = fs.existsSync('tasks/improvement-cycle.md') ? fs.readFileSync('tasks/improvement-cycle.md', 'utf8') : '';
+  const known = new Set([...cycleText.matchAll(/^\|\s*(H\d+)\s*\|/gm)].map((m) => m[1]));
+  if (!known.has(explicit)) {
+    console.error(`гипотеза ${explicit} нет в реестре tasks/improvement-cycle.md — сначала зарегистрируй: node scripts/hypotheses.mjs add --text "…" --prediction "…"`);
+    process.exit(3);
+  }
   hypothesis = explicit;
   hypothesisWhy = 'указана явно (--hypothesis)';
 }
@@ -198,6 +207,20 @@ const standVerdict = (() => {
 })();
 const standStatus = !standQ.ok ? 'состояние не определено' : (standText.split('\n').find((l) => l.trim()) || '').slice(0, 120);
 const envBlock = renderEnvironmentBlock({ stand: standVerdict, standStatus });
+// process-14.12: калиброванный прогноз рядом с базой — планирование по adjusted, не по ощущению.
+const cardEstimate = parseCardEstimate(card.note);
+const calibratedLine = (() => {
+  if (!cardEstimate) return '- оценка: не задана в note карточки (spawn-guard не пропустит старт без оценки)';
+  try {
+    const records = parseRawRecords(fs.existsSync('tasks/metrics-raw.jsonl') ? fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8') : '');
+    const adj = estimateMinutes(cardEstimate.complexity, calibrateCoefficients(records));
+    return adj == null
+      ? `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; калиброванного прогноза нет (нет истории)`
+      : `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; скорректированный прогноз ${adj} мин (C×k по истории)`;
+  } catch {
+    return `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; калибровка недоступна`;
+  }
+})();
 // k2089: режимы среза - список или пресет (--mode code,tests,checks / full). Неизвестный токен
 // не теряем молча: предупреждаем и считаем как code.
 const modeValue = arg('mode', '');
@@ -242,6 +265,7 @@ ${card.note ? '\n' + card.note.split('\n').slice(1).join('\n').trim() : ''}
 - стенд :8080: ${standVerdict}
 - последний коммит кода: ${lastCommit}
 - дерево: ${treeVerdict}
+${calibratedLine}
 
 ${envBlock}
 

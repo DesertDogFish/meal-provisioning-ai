@@ -23,6 +23,8 @@ import { isProcessCard, processWipIssue } from './lib/process-card.mjs'; // proc
 import { ciRedDecision } from './lib/ci-red.mjs'; // process-14.12
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { countFlakeyIterations, isFlakeFixCard } from './lib/flakes-counter.mjs';
+import path from 'node:path';
+import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -163,6 +165,13 @@ if (!briefFile) {
   const required = markers.map((m) => [`[${m}]`, `в брифе нет пункта инжекта [${m}] (scripts/inject-template.md)`]);
 
   for (const [needle, msg] of required) if (!brief.includes(needle)) fails.push(msg);
+  // process-14.12: гипотеза брифа обязана существовать в реестре (кейс H68).
+  const m = brief.match(/Гипотеза цикла:\s*(H\d+)/);
+  if (m) {
+    const cycleText = fs.existsSync('tasks/improvement-cycle.md') ? fs.readFileSync('tasks/improvement-cycle.md', 'utf8') : '';
+    const known = new Set([...cycleText.matchAll(/^\|\s*(H\d+)\s*\|/gm)].map((x) => x[1]));
+    if (!known.has(m[1])) fails.push(`гипотеза брифа ${m[1]} нет в реестре tasks/improvement-cycle.md — зарегистрируй: node scripts/hypotheses.mjs add --text "…" --prediction "…"`);
+  }
   // H16/H20: бриф обязан нести снимок фактов, снятый машиной при сборке (brief.mjs).
   // Иначе агент выясняет состояние стенда и размер файлов сам и теряет на этом прогон.
   if (!/## Снимок фактов на /.test(brief)) {
@@ -173,6 +182,32 @@ if (!briefFile) {
   if (!/стенд :8080: (ГОТОВ|поднят)/.test(brief)) {
     fails.push('в брифе стенд не готов (нет строки «стенд :8080: ГОТОВ/поднят») — пересобери бриф: node scripts/brief.mjs (он делает ensure), либо почини: node scripts/backend.mjs doctor');
   }
+}
+
+// process-14.12: живой lease целевого worktree другого владельца — второй писатель запрещён.
+if (agent && !/^review/i.test(agent)) {
+  try {
+    const briefText = briefFile && fs.existsSync(briefFile) ? fs.readFileSync(briefFile, 'utf8') : '';
+    const wtArg = arg('worktree');
+    const targetWt = (wtArg && wtArg !== 'true') ? wtArg : (briefText.match(/Изоляция:\s*worktree\s+(\S+)/i)?.[1] || '');
+    if (targetWt) {
+      const common = execSync('git rev-parse --git-common-dir', { encoding: 'utf8' }).trim();
+      const live = findLiveLease(readLeases(leaseFileIn(path.resolve(common))), targetWt);
+      if (live && live.owner !== agent) {
+        const force = String(arg('lease-force', '')).trim();
+        let approved = false;
+        if (force) {
+          try {
+            const raw = JSON.parse(fs.readFileSync('tmp/owner-approvals.json', 'utf8'));
+            const list = Array.isArray(raw) ? raw : Array.isArray(raw?.approvals) ? raw.approvals : [];
+            approved = list.some((r) => r && r.card === card && typeof r.quote === 'string' && r.quote.trim());
+          } catch { /* нет файла */ }
+        }
+        if (!force) fails.push(`worktree занят писателем ${live.owner} (карточка ${live.card || '-'}, heartbeat ${live.heartbeat}): сначала list_agents и release, respawn в тот же worktree запрещён`);
+        else if (!approved) fails.push(`lease-force для ${card} без одобрения владельца в tmp/owner-approvals.json`);
+      }
+    }
+  } catch { /* lease недоступен — не блокируем живые проверки */ }
 }
 
 // 4б) изоляция кодеров (H25): в общем дереве чужие незакоммиченные правки дают ложный

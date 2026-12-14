@@ -58,6 +58,7 @@ describe('install-hooks.mjs', () => {
     expect(body).toMatch(/--no-verify/);
     // k2230: обход - не норма, а маршрут: долг под карточкой
     expect(body).toMatch(/--debt/);
+    expect(body).toMatch(/check-staged-scope/);
   });
 
   it('идемпотентен: второй запуск не дублирует строки', () => {
@@ -67,6 +68,15 @@ describe('install-hooks.mjs', () => {
     install();
     const second = fs.readFileSync(hookPath(), 'utf8');
     expect(second).toBe(first);
+  });
+
+  it('вне git-репозитория — предупреждение и exit 0 (prepare в Docker не падает)', () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-nogit-'));
+    fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
+    copyScriptsFixture(dir, ['install-hooks.mjs']);
+    const r = install();
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/не git-репозиторий/);
   });
 
   it('хук исполнимыи: git его запускает (в не-win git это важно)', () => {

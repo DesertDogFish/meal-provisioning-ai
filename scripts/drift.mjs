@@ -265,4 +265,6 @@ if (m.open) console.log(`  ! открытых стартов без finish: ${m.
 if (!m.approximate && !m.open) console.log(`  ✓ ${m.rows} строк, стартов ${m.starts}, закрыто ${m.finishes}`);
 
 console.log(problems ? `\nИТОГО проблем: ${problems}` : '\nрасхождений нет');
+// --strict: проблемы классов 1–3 валят CI; варнинги класса 4 (открытые старты, «~») — нет.
+if (has('strict') && problems > 0) process.exit(1);
 process.exit(0);
