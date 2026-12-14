@@ -17,6 +17,11 @@ import { ciRedDecision } from './lib/ci-red.mjs';
 import { budgetIncreases } from './process-budget.mjs';
 import { dispatchEligible } from './dispatch.mjs';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+import { ago, formatDateTimeAgo } from './lib/dashboard-time.mjs';
+import { countFlakeyIterations, isFlakeFixCard } from './lib/flakes-counter.mjs';
+import { oldestDoneOverLimit } from './lib/board-done.mjs';
+import { reviewerMinutesForCard } from './lib/metrics-raw.mjs';
+import { collectConfirmedRules } from './rules-sync.mjs';
 
 describe(' dedup гипотез по тексту', () => {
   it('нормализуёт ё/е, регистр и разделители', () => {
@@ -226,5 +231,56 @@ describe('process-14.12: добор пунктов', () => {
     expect(run(['--agent', 'coder-1', '--card', 'k1', '--session', 'ses_abc'])).toBe(0);
     const ack = JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'spawned-coder-1.json'), 'utf8'));
     expect(ack.session).toBe('ses_abc');
+  });
+
+  it('даты: дата-время по Москве и точные минуты назад', () => {
+    const now = new Date('2026-12-14T12:00:00Z');
+    expect(formatDateTimeAgo('2026-12-14T09:54:00Z', now)).toMatch(/2 ч 6 мин назад/);
+    expect(ago(now, '2026-12-14T11:30:00Z')).toBe('30 мин назад');
+  });
+
+  it('флейки: голое число и «X из N» считаются, NA — нет', () => {
+    const c = countFlakeyIterations(['4', '0 из 4', '1 из 4', 'нет данных: x', '—', '2'], { window: 20 });
+    expect(c.flakey).toBe(3);
+    expect(c.explicitBad).toBe(1);
+    expect(isFlakeFixCard({ title: 'Флейки: починить e2e/flakes.json' })).toBe(true);
+    expect(isFlakeFixCard({ title: 'Экран каталога' })).toBe(false);
+  });
+
+  it('Done >15: самые старые по completedAt', () => {
+    const cards = Array.from({ length: 16 }, (_, i) => ({
+      id: 'k' + (i + 1), columnId: 'c4',
+      completedAt: `2026-12-${String(i + 1).padStart(2, '0')}T00:00:00Z`,
+    }));
+    const r = oldestDoneOverLimit(cards, 15);
+    expect(r.count).toBe(16);
+    expect(r.over.map((c) => c.id)).toEqual(['k1']);
+  });
+
+  it('минуты ревьюера суммируются по finish роли reviewer', () => {
+    const recs = [
+      { kind: 'finish', role: 'reviewer', card: 'k1', total_min: 7 },
+      { kind: 'finish', role: 'reviewer', card: 'k1', work_min: 3, total_min: 9 },
+      { kind: 'finish', role: 'coder', card: 'k1', total_min: 100 },
+    ];
+    expect(reviewerMinutesForCard(recs, 'k1')).toBe(10);
+    expect(reviewerMinutesForCard(recs, 'k2')).toBeNull();
+  });
+
+  it('правила из архива берутся полным текстом, а не заглушкой', () => {
+    const archive = [
+      '| # | дата | гипотеза | предсказание | метрика | статус | доказательство |',
+      '|---|---|---|---|---|---|---|',
+      '| H5 | 10.12 | пре-флайт конфига гейта до прогона | ложных красных 0 | — | подтверждена | на 3 случаях |',
+      '| H6 | 10.12 | команды в брифе сразу | старт −5 мин | — | снята | нет замера |',
+    ].join('\n');
+    const rules = collectConfirmedRules('', archive);
+    expect(rules).toEqual([{ id: 'H5', rule: 'пре-флайт конфига гейта до прогона', evidence: 'на 3 случаях', at: '10.12' }]);
+  });
+
+  it('waiver без точного id не покрывает новую карточку', () => {
+    const records = [{ rule: 'доска', id: 'k1', reason: 'старая', owner: 't' }];
+    expect(waivedProblem({ rule: 'доска', text: 'открытых карточек без оценки: 1 (k1)' }, records)).toBe(true);
+    expect(waivedProblem({ rule: 'доска', text: 'открытых карточек без оценки: 1 (k9999)' }, records)).toBe(false);
   });
 });

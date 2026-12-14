@@ -73,6 +73,24 @@ export function activeAgents(records, { staleMin = null, now = Date.now() } = {}
   return out;
 }
 
+/**
+ * Минуты ревью по карточке из finish-записей роли reviewer.
+ * work_min честнее total_min (без разгона), но при null берём total.
+ * Нет замеров — null, а не 0: «ревью не было» и «ревью было, но не замерено» — разные факты.
+ */
+export function reviewerMinutesForCard(records, card) {
+  let sum = 0;
+  let found = false;
+  for (const r of records ?? []) {
+    if (r.kind !== 'finish' || r.role !== 'reviewer' || r.card !== card) continue;
+    const n = Number(r.work_min ?? r.total_min);
+    if (!Number.isFinite(n) || n < 0) continue;
+    sum += n;
+    found = true;
+  }
+  return found ? Math.round(sum * 10) / 10 : null;
+}
+
 /** Последний start карточки (в порядке журнала): модель, бриф, оценка. */
 export function lastStartForCard(records, card) {
   let last = null;

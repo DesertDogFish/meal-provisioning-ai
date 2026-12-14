@@ -21,6 +21,8 @@ import { freshnessProblems } from './lib/iteration-freshness.mjs'; // k2230
 import { pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
 import { isProcessCard, processWipIssue } from './lib/process-card.mjs'; // process-14.12
 import { ciRedDecision } from './lib/ci-red.mjs'; // process-14.12
+import { parseCardEstimate } from './lib/estimate-calibration.mjs';
+import { countFlakeyIterations, isFlakeFixCard } from './lib/flakes-counter.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -67,6 +69,19 @@ if (board) {
   }
   if (!c) fails.push(`карточки ${card} нет в доске — сначала создай её (нет карточки = нет задачи)`);
   else if (!/tasks\/[A-Za-z0-9_.-]+\.md/.test(c.note || '')) fails.push(`у карточки ${card} нет ссылки на файл задачи в note`);
+  if (c && !parseCardEstimate(c.note)) {
+    fails.push(`у карточки ${card} нет оценки («Оценка: C1–C5 · N мин» в note) — без неё нечего сверять с фактом и планировать слот`);
+  }
+  // process-14.12 (P2): флейки >5 итераций в последних 20 блокируют новую работу,
+  // кроме карточек починки флейков. Счётчик считает и «X из N», и голое число карантина.
+  try {
+    const mtext = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
+    const cells = mtext.split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l)).map((l) => (l.split('|')[7] ?? '').trim());
+    const fl = countFlakeyIterations(cells);
+    if (fl.flakey > 5 && c && !isFlakeFixCard(c)) {
+      fails.push(`флейки в ${fl.flakey} из ${fl.rows} последних итераций (>5): новая работа заблокирована, кроме починки флейков (карточка ${card} не про флейки)`);
+    }
+  } catch { /* журнал недоступен — не блокируем */ }
   // k2147: карточка в Review без approve-ревью - кодеру там делать нечего.
   if (c) {
     const reviewCol = (board.columns || []).find((col) => /review/i.test(col.title || ''));

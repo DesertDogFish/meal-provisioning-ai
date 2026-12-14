@@ -27,6 +27,9 @@ export function validate(rec) {
   if (!rec.reviewer) errors.push('нужно --reviewer <имя>');
   if (!VERDICTS.includes(rec.verdict)) errors.push('--verdict: approve|block');
   if (!rec.commit) errors.push('нужно --commit <sha>');
+  if (rec.minutes != null && !(Number.isFinite(Number(rec.minutes)) && Number(rec.minutes) >= 0)) {
+    errors.push('--minutes: неотрицательное число минут ревью');
+  }
   return errors;
 }
 
@@ -41,11 +44,13 @@ export function existingKeys(file) {
   return keys;
 }
 
-export function recordReview({ file, card, reviewer, verdict, notes = '', commit, at = new Date().toISOString() }) {
+export function recordReview({ file, card, reviewer, verdict, notes = '', commit, minutes = null, at = new Date().toISOString() }) {
   const key = card + '@' + commit;
   if (existingKeys(file).has(key)) return { written: false, reason: 'уже записано (card+commit)', key };
   mkdirSync(dirname(file), { recursive: true });
   const entry = { at, card, reviewer, verdict, notes, commit };
+  // process-14.12: минуты ревью пишутся в журнал — без них медиана ревью пуста.
+  if (minutes != null && Number.isFinite(Number(minutes))) entry.minutes = Number(minutes);
   appendFileSync(file, JSON.stringify(entry) + '\n', 'utf8');
   return { written: true, entry, key };
 }
@@ -53,9 +58,11 @@ export function recordReview({ file, card, reviewer, verdict, notes = '', commit
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const args = parseArgs(process.argv.slice(2));
+  const minutesRaw = args.minutes ?? args['t-review'];
   const rec = {
     card: args.card, reviewer: args.reviewer, verdict: args.verdict,
     notes: typeof args.notes === 'string' ? args.notes : '', commit: args.commit,
+    minutes: minutesRaw === true || minutesRaw == null ? null : Number(minutesRaw),
   };
   const errors = validate(rec);
   if (errors.length) { console.error('✗ ' + errors.join('; ')); process.exit(1); }

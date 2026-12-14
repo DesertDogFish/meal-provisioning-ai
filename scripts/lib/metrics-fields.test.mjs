@@ -72,6 +72,17 @@ describe('metrics-fields: проверка строки', () => {
     expect(validateMetricFields(FULL, { na: new Map([['gates', 'не было']]) })).toEqual([{ field: 'gates', code: 'value-and-na' }]);
   });
 
+  it('гейты причиной не заменяются: нужно явное число', () => {
+    expect(validateMetricFields({ ...FULL, gates: '' }, { na: new Map([['gates', 'stage gates не записан']]) }))
+      .toEqual([{ field: 'gates', code: 'gates-na-forbidden' }]);
+  });
+
+  it('«ревью в том же ходе» — не причина: ревью замеряется', () => {
+    expect(validateMetricFields({ ...FULL, 't-review': '' }, { na: new Map([['t-review', 'ревью в том же ходе, отдельного замера нет']]) }))
+      .toEqual([{ field: 't-review', code: 'review-not-measured' }]);
+    expect(validateMetricFields({ ...FULL, 't-review': '' }, { na: new Map([['t-review', 'ревью не было']]) })).toEqual([]);
+  });
+
   it('«нет данных:» без текста в ячейке - ошибка', () => {
     expect(validateMetricFields({ ...FULL, rounds: NA_PREFIX })).toEqual([{ field: 'rounds', code: 'na-without-reason' }]);
   });

@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { calibrateCoefficients, estimateStats, parseCardEstimate } from './estimate-calibration.mjs';
 import { poolLoad } from '../coder-pool.mjs';
 import { processProductSplit } from './process-card.mjs'; // process-14.12
-import { ago, iterationsAgo } from './dashboard-time.mjs'; // владелец: «сколько минут назад»
+import { formatDateTimeAgo, iterationsAgo } from './dashboard-time.mjs'; // владелец: «сколько минут назад»
 
 export const DASHBOARD_MARKER = '<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править';
 
@@ -111,8 +111,8 @@ export function metricLine({ label, value, unit = '', period = null, source = nu
   if (!source) throw new Error('metricLine: у метрики «' + label + '» нет источника');
   const sample = n == null ? null : 'выборка n=' + n + (of == null ? '' : ' из ' + of);
   const ctx = [period, sample, 'источник: ' + source].filter(Boolean).join(' · ');
-  const tail = [reading ? 'как читать: ' + reading : null, 'тренд: ' + (trend ?? 'нет данных для сравнения')].join(' · ');
-  return '- **' + label + ': ' + value + (unit ? ' ' + unit : '') + '** · ' + ctx + ' · ' + tail;
+  const tail = [reading ? 'как читать: ' + reading : null, trend ? 'тренд: ' + trend : null].filter(Boolean).join(' · ');
+  return '- **' + label + ': ' + value + (unit ? ' ' + unit : '') + '** · ' + ctx + (tail ? ' · ' + tail : '');
 }
 
 /**
@@ -140,7 +140,7 @@ export function trendOf(current, previous, { unit = '', lowerIsBetter = true } =
   const round = (x) => Math.round(x * 10) / 10;
   const cur = current == null ? null : Number(current);
   const prev = previous == null ? null : Number(previous);
-  if (!Number.isFinite(cur) || !Number.isFinite(prev)) return 'нет данных для сравнения';
+  if (!Number.isFinite(cur) || !Number.isFinite(prev)) return '';
   const d = round(cur - prev);
   if (d === 0) return 'без изменений (' + round(cur) + (unit ? ' ' + unit : '') + ')';
   const worse = lowerIsBetter ? d > 0 : d < 0;
@@ -159,11 +159,18 @@ export function numOf(value) {
   return m ? Number(m[1].replace(',', '.')) : null;
 }
 
-/** Флейки из ячейки: «1 из 4» → {bad: 1, total: 4}; «0» → {bad: 0, total: null}; «—» → оба null. */
+/**
+ * Флейки из ячейки: только явный формат «1 из 4» → нечистые прогоны.
+ * Голое «4» — размер карантина (автосбор), а не прогоны: bad=null, quarantine=4.
+ */
 export function flakesOf(value) {
-  const m = String(value ?? '').trim().match(/^(\d+)(?:\s*из\s*(\d+))?/);
-  if (!m) return { bad: null, total: null };
-  return { bad: Number(m[1]), total: m[2] ? Number(m[2]) : null };
+  const text = String(value ?? '').trim();
+  if (!text || text === '—' || /^нет данных/i.test(text)) return { bad: null, total: null, quarantine: null };
+  const explicit = text.match(/^(\d+)\s*(?:из|\/)\s*(\d+)/);
+  if (explicit) return { bad: Number(explicit[1]), total: Number(explicit[2]), quarantine: null };
+  const plain = text.match(/^(\d+)/);
+  if (!plain) return { bad: null, total: null, quarantine: null };
+  return { bad: null, total: null, quarantine: Number(plain[1]) };
 }
 
 /**
@@ -191,8 +198,8 @@ export function shortTitle(title, max = 70) {
 }
 
 /** Секция 1: срез сейчас - итерация, свежесть журнала, что в работе. */
-export function sectionSnapshot({ iteration = null, date = null, inProgress = [], metrics = [], today = null, now = new Date() } = {}) {
-  const staleDays = date && today ? Math.round((Date.parse(today) - Date.parse(date)) / 86400000) : null;
+export function sectionSnapshot({ iteration = null, date = null, inProgress = [], metrics = [], today = null, now = new Date(), poolSize = 2 } = {}) {
+  const staleDays = date && today ? Math.round((Date.parse(today) - Date.parse(String(date).slice(0, 10))) / 86400000) : null;
   const lines = [
     '## 1. Срез: где мы сейчас',
     '',
@@ -203,14 +210,14 @@ export function sectionSnapshot({ iteration = null, date = null, inProgress = []
       reading: 'номер растёт на 1 за карточку; отставание от доски - дрейф',
     }),
     metricLine({
-      label: 'последняя метрика', value: displayValue(date, 'журнал метрик пуст') + (date ? ' · ' + ago(now, date) : ''), period: 'дата строки журнала', source: 'tasks/metrics-log.md',
+      label: 'последняя метрика', value: date ? formatDateTimeAgo(date, now) : displayValue(date, 'журнал метрик пуст'), period: 'дата строки журнала', source: 'tasks/metrics-log.md',
       reading: staleDays == null ? 'свежесть проверяет guard'
         : staleDays <= 0 ? 'сегодняшняя - журнал дописан'
           : 'старше сегодня на ' + staleDays + ' дн. - журнал не дописан',
     }),
     metricLine({
       label: 'в работе', value: inProgress.length, unit: 'карточек', period: 'сейчас', source: '.dsh-kanban.json',
-      reading: inProgress.length > 1 ? 'больше 1 - нарушение правила «одна карточка в работе»' : 'норма ≤ 1',
+      reading: 'норма = ' + poolSize + ' кодеров в пуле; свободных слотов ' + Math.max(0, poolSize - inProgress.length),
     }),
     metricLine({
       label: 'строк метрик', value: metrics.length, unit: 'строк', period: 'весь журнал', source: 'tasks/metrics-log.md',
@@ -220,13 +227,13 @@ export function sectionSnapshot({ iteration = null, date = null, inProgress = []
   if (inProgress.length) {
     lines.push('', '### В работе', '', 'Период: сейчас · источник: .dsh-kanban.json', '',
       '| карточка | приоритет | создана |', '|---|---|---|');
-    for (const c of inProgress) lines.push('| ' + c.id + ' · ' + c.title + ' | ' + (c.priority ?? '—') + ' | ' + String(c.createdAt ?? '?').slice(0, 10) + ' |');
+    for (const c of inProgress) lines.push('| ' + c.id + ' · ' + c.title + ' | ' + (c.priority ?? '—') + ' | ' + (c.createdAt ? formatDateTimeAgo(c.createdAt, now) : '?') + ' |');
   }
   return lines.join('\n');
 }
 
 /** Секция 2: доска - очередь, работа, ревью-долг, закрытое и все открытые карточки. */
-export function sectionBoard(board, { today = null, poolSize = 2 } = {}) {
+export function sectionBoard(board, { today = null, poolSize = 2, now = new Date() } = {}) {
   const { columns, counts, cards, completedColumnId } = boardData(board);
   const columnTitle = (id) => columns.find((c) => c.id === id)?.title ?? id;
   const isDone = (c) => c.columnId === completedColumnId;
@@ -285,10 +292,10 @@ export function sectionBoard(board, { today = null, poolSize = 2 } = {}) {
   for (const c of openSorted) {
     const age = ageDays(c);
     const est = estimateOf(c);
-    lines.push('| ' + c.id + ' · ' + c.title + ' | ' + columnTitle(c.columnId) + ' | ' + (c.priority ?? '—') + ' | ' + String(c.createdAt ?? '?').slice(0, 10) + ' | ' + (age == null ? '?' : age + ' дн.') + ' | ' + (est ? 'C' + est.complexity + ' · ' + est.min + ' мин' : 'нет оценки') + ' |');
+    lines.push('| ' + c.id + ' · ' + c.title + ' | ' + columnTitle(c.columnId) + ' | ' + (c.priority ?? '—') + ' | ' + (c.createdAt ? formatDateTimeAgo(c.createdAt, now) : '?') + ' | ' + (age == null ? '?' : age + ' дн.') + ' | ' + (est ? 'C' + est.complexity + ' · ' + est.min + ' мин' : 'нет оценки') + ' |');
   }
   lines.push('', '### 5 самых свежих', '', 'Период: снимок сейчас · источник: .dsh-kanban.json', '', '| карточка | колонка | создана |', '|---|---|---|');
-  for (const c of recent) lines.push('| ' + cardLine(c) + ' | ' + columnTitle(c.columnId) + ' | ' + String(c.createdAt ?? '').slice(0, 10) + ' |');
+  for (const c of recent) lines.push('| ' + cardLine(c) + ' | ' + columnTitle(c.columnId) + ' | ' + (c.createdAt ? formatDateTimeAgo(c.createdAt, now) : '') + ' |');
   return lines.join('\n');
 }
 /**
@@ -403,7 +410,7 @@ export function sectionPractices({ pool = null, gates = [], activeCoders = [] } 
 }
 
 /** Секция 4: инжект - блоки шаблона брифа и гипотезы, которые за ними стоят. */
-export function sectionInject(templateText) {
+export function sectionInject(templateText, { hypothesis = 'H…' } = {}) {
   const lines = String(templateText ?? '').split(/\r?\n/);
   const hLine = lines.find((l) => /Гипотезы в инжекте:/.test(l)) ?? '';
   const hList = [...hLine.matchAll(/H\d+/g)].map((m) => m[0]);
@@ -415,6 +422,7 @@ export function sectionInject(templateText) {
         key: m[1],
         title: m[2].replace(/[.,;:]+$/, ''),
         hs: [...line.matchAll(/H\d+/g)].map((x) => x[0]),
+        line: line.trim(),
       });
     }
   }
@@ -442,13 +450,12 @@ export function sectionInject(templateText) {
   // Владелец: показываем не только «из чего собрано», но и как выглядит сообщение инжекта.
   const preview = [
     'Инжект (--inject-only):',
-    'Гипотеза цикла: H…',
+    'Гипотеза цикла: ' + hypothesis,
     'Правила:',
-    ...blocks.slice(0, 6).map((b) => '  [' + b.key + '] ' + b.title),
-    blocks.length > 6 ? '  … ещё ' + (blocks.length - 6) + ' блоков' : '',
+    ...blocks.map((b) => '  ' + b.line),
     'Проверки: skills/testing.md (копируй команды, не изобретай)',
     'Не коммить.',
-  ].filter(Boolean);
+  ];
   out.push('', '### Как выглядит инжект', '', 'Период: текущий шаблон · источник: scripts/inject-template.md → scripts/brief.mjs --inject-only', '', '```text', ...preview, '```');
   return out.join('\n');
 }
@@ -593,7 +600,7 @@ export function sectionMetrics(rows) {
     '',
     '### Качество и доверие к данным',
     '',
-    metricLine({ label: 'флейки', value: flake5.bad, unit: 'нечистых прогонов', period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «флейки»', n: flake5.total || null,
+    metricLine({ label: 'флейки', value: flake5.total ? flake5.bad : displayValue(null, 'прогоны с флейками не записаны форматом «X из N» (голое число — размер карантина)'), unit: flake5.total ? 'нечистых прогонов' : '', period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «флейки»', n: flake5.total || null,
       reading: flakeShare == null ? 'доля не посчитана: в строках нет «X из N»' : scale(flakeShare, { good: 5, normal: 12, unit: '%' }, 'доля ' + flakeShare + '%; цель < 5%, база 12%'),
       trend: trendOf(flakeShare, flakeSharePrev, { unit: '%' }) }),
     metricLine({ label: 'раунды ревью', ...v(medRounds, 'раундов', 'раунды не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «раунды»', n: last5.length, of: all.length,
@@ -667,7 +674,7 @@ export function sectionMetrics(rows) {
 }
 
 /** Секция 7: приёмка - ревью-гейт и долг без ревью. */
-export function sectionAcceptance({ reviews = [], cards = [] } = {}) {
+export function sectionAcceptance({ reviews = [], cards = [], now = new Date() } = {}) {
   const approve = reviews.filter((r) => r.verdict === 'approve').length;
   const block = reviews.filter((r) => r.verdict === 'block').length;
   const total = reviews.length;
@@ -682,7 +689,7 @@ export function sectionAcceptance({ reviews = [], cards = [] } = {}) {
     '',
     metricLine({ label: 'ревью approve / block', value: approve + ' / ' + block, period: 'весь журнал ревью (' + total + ' вердиктов)', source: 'tasks/reviews.jsonl',
       reading: 'block - найденные проблемы до слияния, а не брак; доля block ' + (blockShare ?? '?') + '%' }),
-    metricLine({ label: 'последний вердикт', value: last ? String(last.at).slice(0, 10) + ' · ' + last.verdict + ' · ' + last.card : 'нет вердиктов', period: 'последняя запись', source: 'tasks/reviews.jsonl',
+    metricLine({ label: 'последний вердикт', value: last ? formatDateTimeAgo(last.at, now) + ' · ' + last.verdict + ' · ' + last.card : 'нет вердиктов', period: 'последняя запись', source: 'tasks/reviews.jsonl',
       reading: 'свежесть ревью: старый вердикт = карточки стоят в Review' }),
     metricLine({ label: 'high без ревью (Review)', value: highInReview, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json',
       reading: highInReview ? 'долг: high нельзя сдавать без ревью' : 'норма 0' }),
@@ -693,7 +700,7 @@ export function sectionAcceptance({ reviews = [], cards = [] } = {}) {
   if (recent.length) {
     out.push('', '### Последние 5 вердиктов', '', 'Период: последние 5 записей · источник: tasks/reviews.jsonl', '',
       '| дата | карточка | вердикт | ревьюер |', '|---|---|---|---|');
-    for (const r of recent) out.push('| ' + String(r.at).slice(0, 10) + ' | ' + (r.card ?? '?') + ' | ' + (r.verdict ?? '?') + ' | ' + (r.reviewer ?? '?') + ' |');
+    for (const r of recent) out.push('| ' + (r.at ? formatDateTimeAgo(r.at, now) : '?') + ' | ' + (r.card ?? '?') + ' | ' + (r.verdict ?? '?') + ' | ' + (r.reviewer ?? '?') + ' |');
   }
   return out.join('\n');
 }
@@ -756,7 +763,7 @@ export function sectionTails({ guardText = null, guardError = null, flakeSum = n
     out.push(metricLine({ label: 'Done без итерации', value: freshIds.length + ' новых / ' + (legacy ? legacy[1] : '0') + ' legacy', period: 'снимок guard', source: 'node scripts/guard.mjs', reading: 'карточка закрыта без строки метрики - история итерации потеряна' }));
   }
   out.push(metricLine({ label: 'флейки в последних 5 итерациях', value: flakeSum == null ? 'нет источника' : flakeSum, unit: flakeSum == null ? '' : 'нечистых прогонов', period: 'последние 5 итераций', source: 'tasks/metrics-log.md', reading: 'нечистый прогон - красный гейт не по вине кода; повторяющиеся - в карантин' }));
-  if (flakeRuns != null) out.push(metricLine({ label: 'итераций с флейками', value: flakeRuns, unit: 'из последних 20', period: 'последние 20 итераций', source: 'tasks/metrics-log.md · guard', reading: flakeRuns > 5 ? 'лимит 5 превышен — guard блокирует всё, кроме починки флейков' : 'лимит 5; выше — блокируется новая работа' }));
+  if (flakeRuns != null) out.push(metricLine({ label: 'итераций с флейками', value: flakeRuns, unit: 'из последних 20', period: 'последние 20 итераций', source: 'tasks/metrics-log.md · spawn-guard', reading: flakeRuns > 5 ? 'лимит 5 превышен — spawn-guard блокирует новую работу, кроме починки флейков' : 'лимит 5; выше — блокируется новая работа' }));
   if (notRun.length) {
     out.push(metricLine({ label: 'не запускалось в этой генерации', value: notRun.join(', '), period: 'эта генерация', source: 'scripts/dashboard.mjs', reading: 'дашборд гоняет только guard; parity, bundle и e2e проверяются отдельно' }));
   }
@@ -776,7 +783,7 @@ export function dashboardLegend() {
     '- «период» - за что считано число; «источник» - файл или команда, откуда оно. Без них число не выводится: генератор бросает ошибку.',
     '- «выборка n=5 из 196» - размер выборки и объём журнала. «нет данных: <причина>» значит «не замерено», а не ноль; «0» - это ноль.',
     '- «как читать» - вердикт по шкале: хорошо / норма / плохо; пороги указаны в скобках.',
-    '- «тренд» - сравнение с прошлым срезом (для метрик - с предыдущими 5 итерациями); «нет данных для сравнения» - источник не хранит прошлый срез или в нём нет замеров.',
+    '- «тренд» показывается только когда есть предыдущие 5 итераций с замерами; без них хвоста «тренд» у строки нет.',
     '- Оценка карточки пишется в её note строкой «Оценка: C4 · 20 мин» (C1-C5 - сложность, минуты - ожидаемое время): дашборд показывает её в таблице открытых карточек, а после закрытия сверяет с фактом.',
     '',
     '**Содержание:** 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты · 10. Фидбек · 11. Оценки.',
@@ -849,12 +856,29 @@ export function sectionFeedback(feedbackText, metricsRows = []) {
 export function sectionEstimateCalibration(records = [], { window: size = 20 } = {}) {
   const stats = estimateStats(records, { window: size });
   const calibration = calibrateCoefficients(records, { window: size });
-  const adjustedOf = (p) => {
-    const c = calibration.levels[p.complexity]?.coefficient;
-    return c == null ? null : Math.round(p.complexity * c * 10) / 10;
+  // Скорректированный прогноз — leave-one-out: коэффициент для пары считается без неё самой,
+  // иначе прогноз «подгоняется» фактом той же итерации и ошибка выглядит нулевой.
+  const looOf = (idx) => {
+    const p = stats.pairs[idx];
+    if (p.complexity == null) return { coefficient: null, adjusted: null };
+    const others = stats.pairs.filter((q, i) => i !== idx && q.complexity != null);
+    const same = others.filter((q) => q.complexity === p.complexity);
+    let coefficient = null;
+    if (same.length) {
+      coefficient = Math.round((medianOf(same.map((q) => q.fact)) / p.complexity) * 10) / 10;
+    } else if (others.length) {
+      const byLevel = new Map();
+      for (const q of others) {
+        if (!byLevel.has(q.complexity)) byLevel.set(q.complexity, []);
+        byLevel.get(q.complexity).push(q.fact);
+      }
+      const coeffs = [...byLevel.entries()].map(([level, facts]) => medianOf(facts) / level);
+      coefficient = Math.round(medianOf(coeffs) * 10) / 10;
+    }
+    return { coefficient, adjusted: coefficient == null ? null : Math.round(p.complexity * coefficient * 10) / 10 };
   };
-  const adjErrors = stats.pairs.map((p) => {
-    const adj = adjustedOf(p);
+  const adjErrors = stats.pairs.map((p, i) => {
+    const adj = looOf(i).adjusted;
     return adj == null || adj === 0 ? null : Math.round(((p.fact - adj) / adj) * 1000) / 10;
   }).filter((x) => x != null);
   const out = ['## 11. Оценки: обещание vs факт', ''];
@@ -878,19 +902,19 @@ export function sectionEstimateCalibration(records = [], { window: size = 20 } =
     label: 'медиана ошибки со знаком', value: stats.medianErrorPct, unit: '%', period, source, n: stats.n,
     reading: stats.medianErrorPct < 0 ? 'отрицательная - систематически завышаю' : 'положительная - систематически занижаю',
   }));
+  const medAdj = medianOf(adjErrors);
   out.push(metricLine({
-    label: 'ошибка скорректированного прогноза', value: medianOf(adjErrors), unit: '%', period, source: source + ' · C × коэффициент', n: adjErrors.length,
+    label: 'ошибка скорректированного прогноза', value: medAdj ?? displayValue(null, 'нет пары с коэффициентом без неё самой (LOO)'), unit: medAdj == null ? '' : '%', period, source: source + ' · C × коэффициент', n: adjErrors.length,
     reading: 'это то, что реально ушло в планирование: базовая оценка здесь не участвует; отрицательная — завышаем, положительная — занижаем',
   }));
   out.push('', '### Оценка vs факт', '', 'Период: ' + period + ' · источник: ' + source, '',
     '| карточка | C | база, мин | факт, мин | ошибка базы, % | коэффициент | прогноз C×k, мин | ошибка прогноза, % |', '|---|---|---|---|---|---|---|---|');
-  for (const p of stats.pairs) {
+  stats.pairs.forEach((p, i) => {
     const sign = (n) => (n > 0 ? '+' : '') + n;
-    const k = p.complexity == null ? null : calibration.levels[p.complexity]?.coefficient;
-    const adj = adjustedOf(p);
+    const { coefficient: k, adjusted: adj } = looOf(i);
     const adjPct = adj ? Math.round(((p.fact - adj) / adj) * 1000) / 10 : null;
     out.push('| ' + [p.card, p.complexity == null ? '~' : 'C' + p.complexity, p.estimate, p.fact, sign(p.errorPct) + '%', k ?? '—', adj ?? '—', adjPct == null ? '—' : sign(adjPct) + '%'].join(' | ') + ' |');
-  }
+  });
   out.push('', '### Калибровка коэффициентов', '', 'Период: ' + period + ' · источник: ' + source + ' · коэффициент = медиана факта / C', '',
     '| C | n | медиана факта, мин | коэффициент, мин/ед | откуда коэффициент |', '|---|---|---|---|---|');
   for (const level of [1, 2, 3, 4, 5]) {

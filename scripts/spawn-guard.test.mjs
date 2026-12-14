@@ -18,7 +18,7 @@ function sh(cmd, cwd) {
   return execFileSync('bash', ['-lc', cmd], { cwd, encoding: 'utf8' });
 }
 
-const BOARD_CARD = { id: 'k1', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md' };
+const BOARD_CARD = { id: 'k1', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md\nОценка: C2 · 20 мин' };
 
 /** Мини-проект: пустая доска, свежие журналы, инжект без маркеров, чистый git. */
 function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
@@ -26,12 +26,9 @@ function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
   fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   for (const f of ['spawn-guard.mjs', 'coder-pool.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
-  // spawn-guard импортирует lib/board.mjs (безопасная запись доски)
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
-  // k2288: правило «ревью-первым» - общий модуль guard и spawn-guard.
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'review-first.mjs'), path.join(dir, 'scripts', 'lib', 'review-first.mjs'));
-  // k2230: общий разбор свежести журналов (spawn-guard и iteration-close).
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'iteration-freshness.mjs'), path.join(dir, 'scripts', 'lib', 'iteration-freshness.mjs'));
+  // process-14.12: spawn-guard импортирует несколько lib-модулей — копируем все подкаталоги,
+  // иначе фикстура отстаёт от импорт-графа (ERR_MODULE_NOT_FOUND).
+  fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '# инжект без маркеров\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n', 'utf8');
@@ -337,6 +334,29 @@ describe('k2230: свежесть журналов подтверждается 
     const r = run({ brief: writeBrief(GOOD_BRIEF) });
     expect(r.out).not.toMatch(/старше последнего коммита кода/);
     expect(r.code).toBe(0);
+  });
+
+  it('карточка без оценки в note — запуск запрещён', () => {
+    makeProject({ cards: [{ ...BOARD_CARD, note: 'Задача: tasks/t.md' }] });
+    startTimer('coder-x');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/нет оценки/);
+  });
+
+  it('флейки >5 итераций блокируют обычную карточку, но не флейк-фикс', () => {
+    const rows = Array.from({ length: 6 }, () => '| 2026-12-13 | k9 | 1 | 1 | 1 | 1 | 4 | 1 | 1 | 2 |  |\n').join('');
+    makeProject();
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), rows, 'utf8');
+    startTimer('coder-x');
+    const blocked = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(blocked.code).not.toBe(0);
+    expect(blocked.out).toMatch(/флейки в 6/);
+    makeProject({ cards: [{ ...BOARD_CARD, title: 'Флейки: починить карантин' }] });
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), rows, 'utf8');
+    startTimer('coder-x');
+    const allowed = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(allowed.out).not.toMatch(/флейки в 6/);
   });
 
   it('k1 не считается записанной из-за k10: граница id, mtime старше - блок', () => {
