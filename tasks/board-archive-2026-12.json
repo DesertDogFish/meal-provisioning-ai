@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-13T22:43:44.739Z",
+  "archivedAt": "2026-12-14T04:34:26.251Z",
   "cards": [
     {
       "id": "k1733",
@@ -4666,6 +4666,348 @@
       "images": [],
       "completedAt": "2026-12-13T22:24:32.434Z",
       "archivedAt": "2026-12-13T22:43:44.739Z"
+    },
+    {
+      "id": "k2615",
+      "columnId": "c4",
+      "title": "Доска: архивировать все Done-карточки, не сломав guard",
+      "note": "Задача: tasks/board-cleanup-done.md\nКратко: Done-карточки убрать с доски в архивный JSON через единственного писателя board.mjs (ревизия, .bak, .last-good), предварительно проверив, что guard/drift/dashboard не завязаны на Done. Панель DSH после записи перезагрузить.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T22:28:59.682Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2623",
+          "content": "Доказательство: доска 206 → 22 карточки (185 Done в архив board-archive-2026-12.json, 2 удержаны: k1725/k2140 - их файлы задач активны), ревизия 2 → 3, kanban verify: valid, потерянных нет. archive-done.mjs + 8 тестов. guard после чистки: 0 проблем кроме долга итерации этой карточки; 37 старых dispatch-записей перенесены в tmp/dispatch-archive-2026-12.",
+          "source": "agent",
+          "createdAt": "2026-12-13T22:44:17.115Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T22:44:17.094Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2579",
+      "columnId": "c4",
+      "title": "CI: Backend Tests красный - тесты или гейт покрытия JaCoCo LINE >= 0.60",
+      "note": "Задача: tasks/ci-backend-coverage.md\nКратко: job Backend Tests падает на шаге «Backend tests + coverage gate (JaCoCo LINE >= 0.60)». Нужен хвост лога CI, локальное репро per-class и фикс корня.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:17:47.339Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2812",
+          "content": "Доказательство: @ContainerSuite вместо dev-БД (TripServiceBatchIntegrationTest) + порядок удаления похода в TripService.deleteTrip (блюда → рецепты → ручные позиции → поход) и bulk-delete в репозиториях. Числа: было 772 теста / Errors 1 / BUILD FAILURE на surefire; после mvn -P coverage-gate verify: 772 / 0 / 0 / Skipped 1, LINE 82.46% (6343/7692), гейт зелёный, BUILD SUCCESS. Мой прогон 5 классов: 23 теста / 0 падений / BUILD SUCCESS.",
+          "source": "agent",
+          "createdAt": "2026-12-13T22:55:33.664Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T22:55:33.652Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2620",
+      "columnId": "c4",
+      "title": "Доска: убрать чередование формата .dsh-kanban.json (+1 / −24 875), читаемые диффы",
+      "note": "Задача: tasks/board-format-diff.md\nКратко: board.mjs пишет pretty (24 875 строк), панель - одной строкой; отсюда гигантские диффы. Канонизировать минифицированный формат (как панель) + git textconv для читаемых диффов. Схему доски, guard и ревизию не трогать.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T22:37:00.877Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2815",
+          "content": "Доказательство: board.mjs сериализует минифицированно (serializeBoard), kanban.mjs берёт формат оттуда; .gitattributes diff=json + AGENTS п.5. Числа: доска 1 строка без хвостового \\n, pretty 24 961 строка больше не пишется; пробная запись +1/−1 строка / 13 Б. board-lib тесты 18/18, scripts-сьют 640 passed + 2 skipped, kanban verify valid.",
+          "source": "agent",
+          "createdAt": "2026-12-13T23:00:02.261Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T23:00:02.236Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2618",
+      "columnId": "c4",
+      "title": "История: сжать и саммаризировать советы, теории и метрики без поломки guard и процесса",
+      "note": "Задача: tasks/history-compaction.md\nКратко: старая история (советы агентов, H, metrics-log/raw, retro, reviews) старше окна 10 итераций → агрегаты с n и средними, оригиналы в tasks/archive/. Живое окно дословно. После каждого шага guard --strict, hypotheses/iterations/metrics-report/dashboard и iteration-close обязаны работать.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T22:34:08.571Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2820",
+          "content": "Доказательство: metrics-log 4.88× (3aad283e), metrics-raw 5.77× скриптом (822f5e88), agent-feedback 1.30× (3c49626c). Архивы с sha256 в tasks/archive/2026-12/, агрегаты проверены: metrics-report top2 и hypotheses/iterations идентичны. Остаток (improvement-cycle, retro-log, reviews) - отдельной карточкой.",
+          "source": "agent",
+          "createdAt": "2026-12-13T23:52:56.775Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-13T23:52:56.763Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2573",
+      "columnId": "c4",
+      "title": "Гипотезный долг: открытые H без наблюдений - дать вердикты или план замера",
+      "note": "Задача: tasks/hypothesis-debt.md\nКратко: guard перечисляет 9+ мёртвых открытых гипотез и ещё несколько без наблюдений. По каждой - наблюдение с числами или вердикт; где данных нет - план замера. Молча не снимать.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:16:48.837Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2822",
+          "content": "Доказательство: независимое ревью review-5 - approve (tasks/reviews.jsonl). Числа: scripts-сьют 644 passed + 2 skipped; целевые 4 файла 110/110 в main; guard-гипотезы 3 → 0; подтверждённых H 48 (гейт не ослаблен); A/B доказал, что без правки тест краснеет (json перекрывал md).",
+          "source": "agent",
+          "createdAt": "2026-12-14T00:24:09.526Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T00:24:09.742Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2582",
+      "columnId": "c4",
+      "title": "validation.test: «сегодня» в UTC падает ночью (00:00-03:00 МСК) - полный прогон красный",
+      "note": "Задача: tasks/validation-today-utc.md\nКратко: тест futureOrPresent берёт today.toISOString().slice(0,10) - UTC-дату; ночью по МСК это вчера, поэтому полный прогон красный. Нужна локальная дата и явная единица сравнения.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:33:23.988Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2830",
+          "content": "Доказательство: futureOrPresent сравнивает date-only лексикографически с ЛОКАЛЬНОЙ датой (getFullYear/getMonth/getDate), timestamp - по моментам. Мой прогон в main: TZ=Europe/Moscow src/utils/validation.test.ts → 32 passed. Кодер: 32 passed в Europe/Moscow, UTC, Pacific/Kiritimati, America/New_York; typecheck 0. Остаток: 18 предсуществующих падений RecipeEditorModal* в полном наборе (проверяются отдельно).",
+          "source": "agent",
+          "createdAt": "2026-12-14T00:38:56.063Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T00:38:56.032Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2826",
+      "columnId": "c4",
+      "title": "Security Scans: Dependency Review красный на push (разобрать и починить)",
+      "note": "Задача: tasks/dependency-review-red.md\nКратко: CI job Security Scans падает на шаге Dependency Review (Semgrep уже закрыт). В репо прямой push, не PR - проверить, должен ли шаг идти на push, или это уязвимая зависимость. Гейт для PR не отключать.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T00:32:11.758Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2834",
+          "content": "Доказательство: коммит 7e2ffdb6. dependency-review-action@v5 получил if: github.event_name == 'pull_request' (на push нет base/head - action бросает ошибку; на PR гейт остаётся). YAML валиден (PyYAML и js-yaml), npm audit --omit=dev --audit-level=high → exit 0, high 0 (4 moderate в archiver/minimatch - отдельная задача).",
+          "source": "agent",
+          "createdAt": "2026-12-14T00:45:51.032Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T00:45:05.352Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2570",
+      "columnId": "c4",
+      "title": "CI: Migration Upgrade красный - бэкенд не стартует на БД предыдущей версии",
+      "note": "Задача: tasks/migration-upgrade-red.md\nКратко: job Migration Upgrade падает на старте текущего jar против уже мигрированной БД (curl /api/v1/meta не ответил за 300 c). Нужен backend-upgrade.log и локальный репро, чинить корень.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:14:24.949Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2839",
+          "content": "Доказательство: application-prod.yml include-message false → never (Spring Boot 4 переименовал server.error → spring.web.error и сделал enum). Мой прогон: ProdErrorPropertiesTest → 1 тест / 0 падений / BUILD SUCCESS. Кодер: локальный апгрейд БД до V63 + текущий jar с prod-профилем → Started за 6.871 c, /api/v1/meta отвечает; flyway info: V62/V63 SUCCESS. Реальный CI job не проверен.",
+          "source": "agent",
+          "createdAt": "2026-12-14T01:04:23.134Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T01:04:23.122Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2577",
+      "columnId": "c4",
+      "title": "CI: E2E (Playwright) красный - упавшие спеки",
+      "note": "Задача: tasks/ci-e2e-red.md\nКратко: job E2E падает на «Run e2e»; nightly E2E тоже красный (#211). Нужно разобрать упавшие спеки: баг, флейк или устаревший селектор.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-13T21:17:33.080Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2845",
+          "content": "Доказательство: полный E2E 94 passed/8 failed/14 skipped → 101/1/14; единственный красный mobile M-05 в карантине e2e/flakes.json (13.12). 8 красных классифицированы: 5 устаревших селекторов/спек, 1 артефакт стенда (hmr 5173 vs 5174), 1 гонка в спеке (ждём персист PUT), 1 карантин. Изменены 6 спек. typecheck 0. Реальный CI не проверен (нет доступа к артефактам).",
+          "source": "agent",
+          "createdAt": "2026-12-14T01:19:54.628Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T01:19:54.616Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2841",
+      "columnId": "c4",
+      "title": "dep-budget превышен: no-circular 11 > 10, components-not-to-api 21 > 18",
+      "note": "Задача: tasks/dep-budget-over.md\nКратко: pre-commit блокирует коммиты из-за бюджета зависимостей. Разорвать циклы и убрать components→api, бюджет не поднимать; исторический остаток - с причиной и сроком.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T01:13:24.943Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2855",
+          "content": "Доказательство: циклы 11 → 0 (ключ категорий в utils, asRouteResult в mockTripsShared), components→api 21 → 17 (humanizeWeight → utils/format, conflictSignal → utils, useRecipeApi). Мой прогон в main: node scripts/dep-budget.mjs → «бюджет соблюдён» (no-circular 0, components-not-to-api 17 при бюджете 18), typecheck 0. Остаток 17 - сетевые вызовы в компонентах, отдельными карточками до 2027-01-31, бюджет не повышать.",
+          "source": "agent",
+          "createdAt": "2026-12-14T01:30:24.964Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T01:30:24.952Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2857",
+      "columnId": "c4",
+      "title": "RecipeEditorModal: 18 красных тестов после переноса редактора - разобрать и починить",
+      "note": "Задача: tasks/recipe-editor-tests-red.md\nКратко: полный прогон после k2479 красный - 18 failed | 11 passed в RecipeEditorModal*.test.tsx (Unable to find text: Состав). Определить: устаревшие тесты или регресс рендера веб/моб, починить без ослабления проверок.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T01:30:54.402Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2863",
+          "content": "Доказательство: RecipeEditorModal восстановлен как контейнер (побайтово = bde65c38 из k2479) - в f4ebf32f я ошибочно вернул монолитную версию из устаревшего worktree coder-32. Плюс восстановлен src/utils/conflictSignal.ts (k2841 импортировал его, а файл не попал в коммит). Мой прогон: RecipeEditorModal* → 29/29; полный npm run test → 295 файлов / 2350 тестов passed; typecheck 0.",
+          "source": "agent",
+          "createdAt": "2026-12-14T01:48:07.192Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T01:48:07.178Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2847",
+      "columnId": "c4",
+      "title": "Линт-бюджет: разбить крупные файлы, вернуть факт к бюджету без долга (CI Frontend)",
+      "note": "Задача: tasks/lint-budget-refactor.md\nКратко: CI Frontend Tests красный на «Lint budget (ratchet)». guard.mjs >1000 строк, dashboard-sections ~870 и др. Разбить по одному с тестами, бюджет не поднимать, долг не продлевать.",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T01:20:32.306Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2867",
+          "content": "Доказательство: коммит 4dd20da0. Мой прогон в main: typecheck 0, затронутые тесты 33/33, lint-budget → бюджет соблюдён (max-lines 21 = бюджет, complexity 93 = бюджет, долг 0). Кодер: полный npm test exit 0, guard --strict exit 0, scripts-сьют 633 passed (50 failed - чужие drift-фикстуры в worktree, те же на HEAD). Блокер CI: шаг Lint budget в чистом чекауте не имеет tmp/eslint.facts.config.mjs → exit 2 по правильному поведению k2445; нужно решение (закоммитить конфиг или генерировать в CI).",
+          "source": "agent",
+          "createdAt": "2026-12-14T02:54:22.945Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T02:54:22.933Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2851",
+      "columnId": "c4",
+      "title": "Флейки: починить 4 карантинных E2E-теста, опустошить e2e/flakes.json",
+      "note": "Задача: tasks/flaky-e2e-fix.md\nКратко: mobile M-05/M-12/M-13 и reload-persist в карантине. Воспроизвести repeat-each=5, починить причину (ожидание состояния, изоляция IndexedDB, порядок мока), убрать из карантина. Retries не увеличивать.",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T01:22:13.256Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2870",
+          "content": "Доказательство: полный E2E 102 passed / 14 skipped / 0 failed. M-05 починен (локатор по aria-label вместо .first()); M-13 и reload-persist сняты с карантина (60/60, 72/72 на полигоне 37, эталон восстановлен); M-12 - фикс гонки в tripStaging уже в main (84f658d0), запись из карантина убирается после проверки. typecheck:all 0.",
+          "source": "agent",
+          "createdAt": "2026-12-14T02:59:10.249Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T02:59:10.234Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2872",
+      "columnId": "c4",
+      "title": "M-12: проверить фикс гонки «куплено» и снять с карантина",
+      "note": "Задача: tasks/m12-verify.md\nКратко: фикс tripStaging в main (84f658d0), запись mobile M-12 в e2e/flakes.json осталась. Прогнать --repeat-each=10 на своём сервере и снять из карантина или доказать остаток.\nОценка: C3 · 30 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T03:09:51.144Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2876",
+          "content": "Доказательство: M-12 --repeat-each=10 на mobile-390+360 → 20 passed; стресс --repeat-each=50 → 100 passed, exit 0. Запись mobile M-12 удалена из e2e/flakes.json (осталось 3 с причиной и датой). Фикс 84f658d0 в ветке присутствует. Не проверено: chromium-проект (M-12 только в mobile), реальный бэкенд, CI-окружение.",
+          "source": "agent",
+          "createdAt": "2026-12-14T03:26:00.195Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T03:26:00.180Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2946",
+      "columnId": "c4",
+      "title": "CI: main в зелёное (lint, docker build, guard, semgrep, e2e, Docker Stack Smoke)",
+      "note": "Задача: tasks/ci-green.md\nКратко: main на 9e9d9254 красный в 5 джобах CI + Docker Stack Smoke. Локально воспроизводится падение линта (6 errors). Нужен GH_TOKEN для логов CI. После зелёного - пуш и проверка статуса.\nОценка: C4 · 60 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T03:46:04.096Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2950",
+          "content": "Состояние CI на 9e9d9254 (CI #419, Docker Stack Smoke #324):\n- Frontend Tests: npm run lint\n- Docker Build: docker build ./backend\n- Process Guard: guard --strict --ci\n- Security Scans: Semgrep (blocking)\n- E2E (Playwright): Run e2e\n- Docker Stack Smoke #322-#324: Build images\nЛокально: npm run lint → 6 errors / 181 warnings + неприменённые suppressions; guard --strict --ci → exit 0 (в CI красный, причина не воспроизводится без логов). Логи job'ов требуют GH_TOKEN; статусы читаются публичным API.",
+          "source": "agent",
+          "createdAt": "2026-12-14T03:48:03.277Z"
+        },
+        {
+          "id": "m2952",
+          "content": "Санкция владельца 14.12.2026 07:07 МСК: «запускай кодеров и в бой». Флейк-гейт (19 из 20 итераций) обходится для этой карточки по прямому решению владельца; guard.mjs и его правила не меняются. Обоснование: живых флейков нет (e2e/flakes.json пуст, M-12 закрыт числами), гейт держится на исторических метриках.",
+          "source": "agent",
+          "createdAt": "2026-12-14T04:07:12.708Z"
+        },
+        {
+          "id": "m2958",
+          "content": "coder-1 сдал срез 1 (10 файлов, +19/−21): lint exit 0 (0 errors, 181 warnings из 192), semgrep 0 findings, scripts-тесты 35/35, recipe-тесты 18/18, весь фронт 2351 passed, typecheck:all exit 0. Оркестратор перепроверил в worktree: lint exit 0, drift+process-guard тесты 35/35. Отчёт: tmp/report-coder-1.md. Передано независимому ревьюеру (правило 13.12).",
+          "source": "agent",
+          "createdAt": "2026-12-14T04:18:40.220Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T04:30:43.563Z",
+      "archivedAt": "2026-12-14T04:34:26.251Z"
     }
   ]
 }

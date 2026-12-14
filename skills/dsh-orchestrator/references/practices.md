@@ -11,7 +11,7 @@
 | 3 | Guard и spawn-guard до старта агента | `scripts/guard.mjs`, `scripts/spawn-guard.mjs` | перенесено |
 | 4 | Dispatch только через `dispatch.mjs`; бриф из `brief.mjs`, задание из файла | `scripts/brief.mjs` + `scripts/dispatch.mjs` | перенесено |
 | 5 | Пул 2 кодера + 1 ревьюер; worktree всем; общий стенд под замком | `tmp/coder-pool.json`, `scripts/worktree.mjs`, `scripts/stand-lock.mjs` | перенесено |
-| 6 | Одна карточка In Progress; ревью-первым, если Review переполнен | `spawn-guard` + `tmp/worker-settings.json` | перенесено |
+| 6 | Не больше пула карточек в работе (2 кодера); ревью-первым, если Review переполнен | `spawn-guard` + `tmp/worker-settings.json` | перенесено |
 | 7 | `iteration-close`: метрика + мини-ретро + гипотеза; каждые 5 итераций большое ретро | `scripts/iteration-close.mjs` | перенесено |
 | 8 | Ревью отдельным потоком с числами; автор себя не ревьюит; вердикт в `tasks/reviews.jsonl` | `subagent`/`send_message` + `scripts/review-record.mjs` | перенесено |
 | 9 | Отчёт числами (R6): без прогона нет «зелено» | правило + проверка в `flow.mjs report` | перенесено |
