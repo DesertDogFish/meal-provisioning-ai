@@ -12,6 +12,8 @@
 - `provisions/design-lab/**.md` — доки макетов (README, CONTRAST).
 - `provisions/design-pack/**.md` — источник правды дизайна.
 - `plans/backlog.md`, `plans/knownbugs.md`, `PLAN.md` — заглушки «расформировано», не наполнять.
+- `scripts/inject-template.md` — шаблон инжекта брифа (процессный MD, k3302).
+- `scripts/review/README.md` — описание ревьюера (процессный MD, k3302).
 
 Запрещены: `_REPORT.md`, `FINAL_*.md`, `*_SUMMARY.md`, отчёты отдельными файлами —
 отчёт пишется в чат (формат `skills/close-task.md`) и в «Результаты» файла задачи.

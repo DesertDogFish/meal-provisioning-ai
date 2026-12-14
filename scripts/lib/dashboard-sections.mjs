@@ -781,7 +781,7 @@ export function sectionImprovement({ cards = [], lastRetro = '' } = {}) {
 }
 
 /** Секция 9: честные хвосты - что не проверялось и что осталось. */
-export function sectionTails({ guardText = null, guardError = null, flakeSum = null, flakeRuns = null, notRun = [] } = {}) {
+export function sectionTails({ guardText = null, guardError = null, flakeSum = null, flakeRuns = null, flakesMax = FLAKE_MAX, flakesWindow = FLAKE_WINDOW, notRun = [] } = {}) {
   const out = [
     '## 9. Честные хвосты: что не проверено',
     '',
@@ -800,8 +800,8 @@ export function sectionTails({ guardText = null, guardError = null, flakeSum = n
     const legacy = String(guardText).match(/legacy-долг до правила - (\d+) карточек/);
     out.push(metricLine({ label: 'Done без итерации', value: freshIds.length + ' новых / ' + (legacy ? legacy[1] : '0') + ' legacy', period: 'снимок guard', source: 'node scripts/guard.mjs', reading: 'карточка закрыта без строки метрики - история итерации потеряна' }));
   }
-  out.push(metricLine({ label: 'флейки в последних 5 итерациях', value: flakeSum == null ? 'нет источника' : flakeSum, unit: flakeSum == null ? '' : 'нечистых прогонов', period: 'последние 5 итераций', source: 'tasks/metrics-log.md', reading: 'нечистый прогон - красный гейт не по вине кода; повторяющиеся - в карантин' }));
-  if (flakeRuns != null) out.push(metricLine({ label: 'итераций с флейками', value: flakeRuns, unit: 'из последних 20', period: 'последние 20 итераций', source: 'tasks/metrics-log.md · spawn-guard', reading: flakeRuns > 5 ? 'лимит 5 превышен — spawn-guard блокирует новую работу, кроме починки флейков' : 'лимит 5; выше — блокируется новая работа' }));
+  out.push(metricLine({ label: 'флейки в последних ' + flakesWindow + ' итерациях', value: flakeSum == null ? 'нет источника' : flakeSum, unit: flakeSum == null ? '' : 'нечистых прогонов', period: 'последние ' + flakesWindow + ' итераций', source: 'tasks/metrics-log.md', reading: 'нечистый прогон - красный гейт не по вине кода; повторяющиеся - в карантин' }));
+  if (flakeRuns != null) out.push(metricLine({ label: 'итераций с флейками', value: flakeRuns, unit: 'из последних ' + flakesWindow, period: 'последние ' + flakesWindow + ' итераций', source: 'tasks/metrics-log.md · spawn-guard', reading: flakeRuns > flakesMax ? 'лимит ' + flakesMax + ' превышен — spawn-guard блокирует новую работу, кроме починки флейков' : 'лимит ' + flakesMax + '; выше — блокируется новая работа' }));
   if (notRun.length) {
     out.push(metricLine({ label: 'не запускалось в этой генерации', value: notRun.join(', '), period: 'эта генерация', source: 'scripts/dashboard.mjs', reading: 'дашборд гоняет только guard; parity, bundle и e2e проверяются отдельно' }));
   }

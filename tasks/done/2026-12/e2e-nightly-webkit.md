@@ -1,6 +1,6 @@
 # Задача: nightly E2E mock mode красный - нет webkit в job'е
 
-Status: IN_REVIEW
+Status: DONE
 Created: 2026-12-14
 Источник: E2E (Playwright) nightly, коммит df908f8d, run 49378097995, job «Playwright e2e (mock mode, BL-33)» - failure.
 

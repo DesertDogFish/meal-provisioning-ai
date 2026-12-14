@@ -203,7 +203,7 @@ const out = renderDashboard({
     sectionMetrics(metrics),
     sectionAcceptance({ reviews, cards, now: nowDate }),
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
-    sectionTails({ guardText, guardError, flakeSum, flakeRuns, notRun: ['parity', 'bundle', 'e2e'] }),
+    sectionTails({ guardText, guardError, flakeSum, flakeRuns, flakesMax: guardSettings.flakesMax, flakesWindow: guardSettings.flakesWindow, notRun: ['parity', 'bundle', 'e2e'] }),
     sectionFeedback(feedback, metrics),
     sectionEstimateCalibration(rawRecords, { window: guardSettings.calibrationWindow }),
     budgetsSection,
