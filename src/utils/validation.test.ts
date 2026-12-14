@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 import {
   notNull,
@@ -26,16 +26,17 @@ import { PASSWORD_MIN_LENGTH } from './validationMessages';
 const EMAIL_OK = 'review@provision.app';
 const STRONG_PASSWORD = 'p'.repeat(PASSWORD_MIN_LENGTH);
 
-const futureDate = () => {
+// Дата в локальном календаре (YYYY-MM-DD) — та же единица, что шлют date-инпуты.
+// toISOString() здесь нельзя: он даёт UTC-день, а валидаторы сравнивают с локальным.
+const localDate = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const localDateShifted = (days: number): string => {
   const d = new Date();
-  d.setDate(d.getDate() + 3);
-  return d.toISOString().slice(0, 10);
+  d.setDate(d.getDate() + days);
+  return localDate(d);
 };
-const pastDate = () => {
-  const d = new Date();
-  d.setDate(d.getDate() - 3);
-  return d.toISOString().slice(0, 10);
-};
+const futureDate = () => localDateShifted(3);
+const pastDate = () => localDateShifted(-3);
 
 describe('validation — отдельные правила: пустой вход не валит', () => {
   it('notNull: null/undefined — ошибка, 0 и пустая строка — валидны', () => {
@@ -93,12 +94,29 @@ describe('validation — отдельные правила: пустой вхо�
     expect(pattern('', 'code', /^[A-Z]+$/)).toBeNull();
   });
 
-  it('futureOrPresent: сегодня — валидно (граница), вчера — ошибка', () => {
-    const today = new Date();
-    expect(futureOrPresent(today.toISOString().slice(0, 10), 'startDate')).toBeNull();
+  it('futureOrPresent: сегодня (локальный день) — валидно, вчера — ошибка', () => {
+    expect(futureOrPresent(localDate(new Date()), 'startDate')).toBeNull();
     expect(futureOrPresent(futureDate(), 'startDate')).toBeNull();
     expect(futureOrPresent(pastDate(), 'startDate')).not.toBeNull();
     expect(futureOrPresent('', 'startDate')).toBeNull();
+  });
+
+  it('futureOrPresent: граница дня не зависит от UTC-сдвига (00:30 МСК — по UTC ещё вчера)', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-13T21:30:00Z')); // 14.12.2026 00:30 МСК
+      const today = localDate(new Date());
+      expect(futureOrPresent(today, 'startDate')).toBeNull();
+      expect(futureOrPresent(localDateShifted(-1), 'startDate')).not.toBeNull();
+      // Отдельный кейс: UTC-дата в этот момент в восточных зонах вчерашняя,
+      // поэтому «UTC-сегодня» может быть невалидным — это не баг.
+      const utcDate = new Date().toISOString().slice(0, 10);
+      if (utcDate !== today) {
+        expect(futureOrPresent(utcDate, 'startDate')).not.toBeNull();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('dateAfterOrEqual: равные даты валидны, пустая любая сторона — пропуск', () => {

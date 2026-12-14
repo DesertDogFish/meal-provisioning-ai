@@ -82,9 +82,29 @@ export function pattern(value: string | null | undefined, fieldName: string, reg
   return null;
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Сегодняшняя дата в локальном календаре (YYYY-MM-DD) — без UTC и без момента времени. */
+function localToday(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 export function futureOrPresent(value: string | null | undefined, fieldName: string): string | null {
   if (!value) return null;
+  // Дата из date-инпута зоны не имеет: это календарный день пользователя.
+  // new Date('YYYY-MM-DD') даёт UTC-полночь (момент), а «сегодня» — локальную полночь,
+  // поэтому в зонах западнее UTC сегодняшняя дата считалась вчерашней.
+  // Сравниваем date-only строки лексикографически (ISO-порядок совпадает с календарным).
+  if (DATE_ONLY.test(value)) {
+    if (value < localToday()) {
+      return `${fieldLabel(fieldName)}: дата не может быть в прошлом`;
+    }
+    return null;
+  }
+  // Не date-only (полный ISO-инстант или иной формат) — сравниваем моменты, как раньше.
   const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   if (date < today) {
