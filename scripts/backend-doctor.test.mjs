@@ -8,6 +8,7 @@
 import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -17,6 +18,36 @@ const execFileAsync = promisify(execFile);
 
 const ROOT = process.cwd();
 let dir = null;
+
+/**
+ * Свободный порт, который тест только что держал и отпустил: фикстура не зависит от
+ * того, что на машине (или в CI) случайно слушается конкретный порт.
+ */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.on('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+function ymlWithDbUrl(port) {
+  return `spring:\n  datasource:\n    url: jdbc:postgresql://localhost:${port}/provision\n`;
+}
+
+/**
+ * Окружение дочернего скрипта задаёт тест, а не рабочее дерево: иначе переменные
+ * разработчика (SPRING_DATASOURCE_URL, POSTGRES_PASSWORD, BACKEND_LOG, …) меняют
+ * поведение doctor и тест зеленеет/краснеет от машины, а не от кода.
+ */
+function childEnv(extra = {}) {
+  const env = { ...process.env, BACKEND_PORT: '59997', ...extra };
+  for (const key of ['SPRING_DATASOURCE_URL', 'DB_URL', 'DATABASE_URL', 'POSTGRES_PASSWORD', 'SPRING_DATASOURCE_PASSWORD', 'SPRING_DATASOURCE_USERNAME', 'BACKEND_LOG']) delete env[key];
+  return env;
+}
 
 function makeProject({ env = null, yml = null, log = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bdoctor-'));
@@ -40,7 +71,7 @@ function doctor(extra = []) {
       cwd: dir,
       encoding: 'utf8',
       timeout: 60000,
-      env: { ...process.env, BACKEND_PORT: '59997' },
+      env: childEnv(),
     });
   } catch (e) {
     code = e.status ?? 1;
@@ -58,42 +89,43 @@ describe('backend.mjs doctor', () => {
     dir = null;
   });
 
-  it('берёт порт БД из application.yml, а не только из .env', () => {
+  it('берёт порт БД из application.yml, а не только из .env', async () => {
     // В .env нет URL — только пароль. Регресс: doctor писал «URL БД не найден».
+    const dbPort = await freePort();
     makeProject({
       env: 'POSTGRES_PASSWORD=secret\nJWT_SECRET=x\n',
-      yml: 'spring:\n  datasource:\n    url: jdbc:postgresql://localhost:5999/provision\n',
+      yml: ymlWithDbUrl(dbPort),
     });
     const r = doctor();
     expect(r.out).not.toMatch(/URL БД не найден/);
-    // порт 5999 наверняка не слушается → doctor говорит про него
-    expect(r.out).toMatch(/5999|НЕ слушается/);
+    // свободный порт не слушается → doctor говорит именно про него, даже без docker-контейнеров
+    expect(r.out).toMatch(new RegExp(`${dbPort}|НЕ слушается`));
   });
 
-  it('отмечает отсутствующий .env конкретно (JWT_SECRET)', () => {
-    makeProject({ env: null, yml: 'spring:\n  datasource:\n    url: jdbc:postgresql://localhost:5999/provision\n' });
+  it('отмечает отсутствующий .env конкретно (JWT_SECRET)', async () => {
+    makeProject({ env: null, yml: ymlWithDbUrl(await freePort()) });
     const r = doctor();
     expect(r.out).toMatch(/нет файла \.env/);
   });
 
-  it('в .env с обязательными переменными не ругается на них', () => {
+  it('в .env с обязательными переменными не ругается на них', async () => {
     makeProject({
       env: 'POSTGRES_PASSWORD=secret\nJWT_SECRET=x\n',
-      yml: 'spring:\n  datasource:\n    url: jdbc:postgresql://localhost:5999/provision\n',
+      yml: ymlWithDbUrl(await freePort()),
     });
     const r = doctor();
     expect(r.out).toMatch(/ключевые переменные на месте/);
   });
 
-  it('пустой лог при недоступном бэкенде — отдельная причина с командой', () => {
-    makeProject({ env: 'POSTGRES_PASSWORD=s\nJWT_SECRET=x\n', yml: 'spring:\n  datasource:\n    url: jdbc:postgresql://localhost:5999/provision\n', log: '' });
+  it('пустой лог при недоступном бэкенде — отдельная причина с командой', async () => {
+    makeProject({ env: 'POSTGRES_PASSWORD=s\nJWT_SECRET=x\n', yml: ymlWithDbUrl(await freePort()), log: '' });
     const r = doctor();
     // бэкенд на 8080 в песочнице не слушается, значит пустой лог = причина
     expect(r.out).toMatch(/backend\.log|не дошёл до вывода|не определён/);
   });
 
-  it('doctor без проблем возвращает exit 0, с причинами — exit 1', () => {
-    makeProject({ env: 'POSTGRES_PASSWORD=s\nJWT_SECRET=x\n', yml: 'spring:\n  datasource:\n    url: jdbc:postgresql://localhost:5999/provision\n' });
+  it('doctor без проблем возвращает exit 0, с причинами — exit 1', async () => {
+    makeProject({ env: 'POSTGRES_PASSWORD=s\nJWT_SECRET=x\n', yml: ymlWithDbUrl(await freePort()) });
     const r = doctor();
     // порт 8080 не слушается → будут причины → exit 1
     expect(r.code).toBe(1);
@@ -121,11 +153,13 @@ describe('backend.mjs status: живость API по ответу, а не по
 
   async function statusOf(port) {
     try {
-      const { stdout } = await execFileAsync('node', ['scripts/backend.mjs', 'status'], {
+      // process.execPath + пустой PATH: в системе нет netstat, как на ubuntu-раннере CI.
+      // «Порт слушает» должно следовать из сетевого факта, а не из Windows-утилиты.
+      const { stdout } = await execFileAsync(process.execPath, ['scripts/backend.mjs', 'status'], {
         cwd: dir,
         encoding: 'utf8',
         timeout: 30000,
-        env: { ...process.env, BACKEND_PORT: String(port) },
+        env: childEnv({ BACKEND_PORT: String(port), PATH: '' }),
       });
       return stdout;
     } catch (e) {

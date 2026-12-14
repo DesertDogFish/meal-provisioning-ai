@@ -83,13 +83,17 @@ async function status(quiet = false) {
   const pid = portPid();
   const probe = await apiProbe();
   const alive = probe.alive;
+  // «Порт слушает» — сетевой факт, а не побочный продукт netstat: pid есть только на
+  // Windows (netstat -ano), поэтому на остальных платформах спрашиваем сам порт.
+  // Иначе Linux-стенд печатался бы «не слушает» даже когда API отвечает 503.
+  const listening = pid !== null || await portOpen(PORT);
   if (!quiet) {
     // k1807: «порт слушает» и «API жив» — разные факты. Зависший процесс печатается
     // отдельным состоянием с причиной (503/таймаут), чтобы не было ложного «живой».
-    const port = pid ? `pid ${pid}${alive ? '' : ' слушает'}` : 'не слушает';
+    const port = listening ? (pid ? `pid ${pid}${alive ? '' : ' слушает'}` : 'слушает') : 'не слушает';
     const reason = probe.http ? `HTTP ${probe.http}` : probe.timeout ? 'таймаут' : 'нет ответа';
     const api = alive ? 'отвечает' : `не отвечает (${reason})`;
-    console.log(`порт ${PORT}: ${port} | API: ${api}${pid && !alive ? ' | стенд НЕ готов' : ''}`);
+    console.log(`порт ${PORT}: ${port} | API: ${api}${listening && !alive ? ' | стенд НЕ готов' : ''}`);
   }
   return { pid, alive, http: probe.http };
 }
@@ -494,22 +498,27 @@ async function doctor() {
     else console.log('· .env: ключевые переменные на месте');
   }
 
-  // 4) БД: Spring ждёт один порт, docker может отдавать другой (частая причина «молча умирает»)
+  // 4) БД: две независимые причины, которые раньше были слиты в один if/else:
+  //    (а) порт, который ждёт Spring, не слушается; (б) docker как поставщик БД.
+  //    Из-за слияния при пустом docker проверка порта из application.yml не выполнялась
+  //    вовсе (в CI без контейнеров это давало ложно-зелёный doctor).
   const target = dbTarget(env);
   const ps = dockerPs();
-  if (ps === null) {
-    hint('docker не отвечает — БД из docker compose не поднять', 'запустить Docker Desktop');
-  } else if (!ps.length) {
-    hint('контейнеров docker нет — PostgreSQL не запущен', 'docker compose up -d db');
-  } else if (target) {
+  if (!target) {
+    hint('URL БД не найден ни в .env, ни в application.yml — какой порт ждёт Spring, неизвестно', 'дописать spring.datasource.url в application.yml или SPRING_DATASOURCE_URL в .env');
+  } else {
     const portListening = await portOpen(target.port);
-    const pgLike = ps.filter((c) => /postgres|pg/i.test(`${c.name} ${c.ports}5432`));
+    const pgLike = (ps || []).filter((c) => /postgres|pg/i.test(`${c.name} ${c.ports}5432`));
     if (!portListening) {
-      const offered = pgLike.map((c) => `${c.name}: ${c.ports || 'нет портов'}`).join('; ') || ps.map((c) => `${c.name}: ${c.ports}`).join('; ');
+      const offered = ps && ps.length
+        ? (pgLike.length ? pgLike : ps).map((c) => `${c.name}: ${c.ports || 'нет портов'}`).join('; ')
+        : '';
       hint(
-        `Spring ждёт БД на ${target.host}:${target.port}, но этот порт НЕ слушается. Docker отдаёт: ${offered}`,
+        `Spring ждёт БД на ${target.host}:${target.port}, но этот порт НЕ слушается${offered ? `. Docker отдаёт: ${offered}` : ''}`,
         `выровнять порты: либо spring.datasource.url в application.yml на фактический порт контейнера, либо пересоздать контейнер с -p ${target.port}:5432`,
       );
+    } else if (!ps) {
+      console.log(`· БД ${target.host}:${target.port} слушается (docker недоступен — чей это порт, не проверить)`);
     } else {
       // слушает — но кто? Не путать: "0.0.0.0:55433->5432/tcp" означает ВНУТРЕННИЙ 5432 контейнера,
       // наружу он отдан на 55433. Поэтому ищем контейнер по хосту-порту слева от "->".
@@ -527,8 +536,11 @@ async function doctor() {
         hint(`контейнер ${external.name} не запущен (состояние: ${external.state})`, `docker start ${external.name}`);
       }
     }
-  } else {
-    hint('URL БД не найден ни в .env, ни в application.yml — какой порт ждёт Spring, неизвестно', 'дописать spring.datasource.url в application.yml или SPRING_DATASOURCE_URL в .env');
+  }
+  if (ps === null) {
+    hint('docker не отвечает — БД из docker compose не поднять', 'запустить Docker Desktop');
+  } else if (!ps.length) {
+    hint('контейнеров docker нет — PostgreSQL не запущен', 'docker compose up -d db');
   }
 
   // 5) лог: пустой лог — это не «нет ошибки», а «ошибка не попала в лог»
