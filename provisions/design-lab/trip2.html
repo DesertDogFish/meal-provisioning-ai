@@ -39,7 +39,7 @@ body.no-scroll{overflow:hidden!important;height:100%}
 .chip-btn:hover{color:var(--accent)}
 .icon-btn{width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:var(--text-2);cursor:pointer;display:grid;place-items:center}
 .icon-btn:hover{color:var(--accent);background:var(--bg-2)}
-.meal{display:flex;gap:12px;padding:12px 16px;border-top:1px solid var(--line);cursor:pointer;align-items:center}
+.meal{position:relative;display:flex;gap:12px;padding:12px 16px;border-top:1px solid var(--line);cursor:pointer;align-items:center}
 .meal:hover{background:var(--bg-2)}
 .meal:first-of-type{border-top:0}
 .meal-type{flex:0 0 64px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--text-3)}
@@ -260,7 +260,33 @@ body.no-scroll{overflow:hidden!important;height:100%}
   .sum-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 12px}
   .sum-metric{display:flex;flex-direction:column;gap:1px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg-1)}
   .sum-metric span{font-size:12px;color:var(--text-3)}
-  .sum-metric b{font-family:var(--font-display);font-size:19px;font-weight:700;line-height:1.2;color:var(--text-1);font-variant-numeric:tabular-nums}</style>
+  .sum-metric b{font-family:var(--font-display);font-size:19px;font-weight:700;line-height:1.2;color:var(--text-1);font-variant-numeric:tabular-nums}/* ── Перетаскивание блюд (мобильный) ────────────────────────────────────
+   Ручка слева от приёма, «взятая» строка бледнеет, линия показывает, куда
+   встанет блюдо, день подсвечивается рамкой. Работает пальцем: pointer events. */
+.meal-grip{width:26px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:var(--text-3);padding:0;margin-left:-6px;touch-action:none;cursor:grab}
+.meal-grip:active{color:var(--accent)}
+.meal.is-dragging{opacity:.32}
+/* только пустой день подсвечивается целиком — там линия не нужна */
+.day.is-over .day-empty-drop{border-color:var(--accent);color:var(--accent);background:var(--accent-quiet)}
+.meal.drop-before::before,.meal.drop-after::after{content:"";position:absolute;left:14px;right:14px;height:2px;border-radius:2px;background:var(--accent);z-index:2;pointer-events:none}
+.meal.drop-before::before{top:-1px}
+.meal.drop-after::after{bottom:-1px}
+.drop-line{height:2px;margin:0 16px;border-radius:2px;background:var(--accent);position:relative}
+.drop-line::before{content:'';position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.drag-ghost{position:fixed;z-index:9999;pointer-events:none;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;
+  background:var(--bg-2);border:1px solid var(--accent);box-shadow:0 14px 30px rgba(0,0,0,.5);font-size:13px;font-weight:600;
+  transform:translate(-50%,-50%) rotate(-1.2deg);max-width:80vw}
+.drag-ghost .drag-ghost-type{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+body.is-dragging{cursor:grabbing;user-select:none}
+.day-empty-drop{border:1px dashed var(--line-strong);border-radius:12px;margin:8px 12px;padding:18px;text-align:center;color:var(--text-3);font-size:13px}/* ручка продукта в блоке «Добавлено к дню» — тот же жест, что у блюд */
+.manual-row{position:relative;gap:8px}
+.manual-name{flex:1}
+.manual-grip{width:26px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:var(--text-3);padding:0;margin:-8px 0 -8px -6px;touch-action:none;cursor:grab}
+.manual-grip:active{color:var(--accent)}
+.manual-row.is-dragging{opacity:.32}
+.manual-row.drop-before::before,.manual-row.drop-after::after{content:"";position:absolute;left:16px;right:16px;height:2px;border-radius:2px;background:var(--accent);z-index:2;pointer-events:none}
+.manual-row.drop-before::before{top:-1px}
+.manual-row.drop-after::after{bottom:-1px}</style>
 <link rel="stylesheet" href="net.css">
 <link rel="stylesheet" href="loader.css">
   <script>/* тема применяется до отрисовки */ (function(){try{var t=localStorage.getItem("pv-theme")||"dark";if(t==="auto"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
@@ -557,10 +583,160 @@ function pluralRu(n,a,b,c){ var m=Math.abs(n)%100, d=m%10; if(m>10&&m<20) return
 function catLabel(c){ return c?c.charAt(0)+c.slice(1).toLowerCase():"Все категории"; }
 function syncScrollLock(){ var any=Array.prototype.some.call(document.querySelectorAll(".overlay"),function(o){return o.classList.contains("is-open");}); document.body.classList.toggle("no-scroll",any); }
 
+/* ---------- перетаскивание блюд: внутри дня и между днями (палец и мышь) ---------- */
+(function(){
+ var drag=null, justDragged=false;
+ /* после перетаскивания браузер может дострелить click по строке — гасим его,
+    иначе поверх переноса открывается карточка блюда (ложный клик) */
+ document.addEventListener("click",function(e){ if(justDragged){ e.stopPropagation(); e.preventDefault(); justDragged=false; } },true);
+ function ghostFor(m){
+  var g=document.createElement("div"); g.className="drag-ghost";
+  g.innerHTML="<span class='drag-ghost-type'>"+m.type+"</span><span>"+m.recipe+"</span>";
+  document.body.appendChild(g); return g;
+ }
+ function clearLine(){ Array.prototype.forEach.call(document.querySelectorAll(".drop-before,.drop-after"),function(el){ el.classList.remove("drop-before","drop-after"); }); }
+ function clearOver(){ Array.prototype.forEach.call(document.querySelectorAll(".day.is-over"),function(p){p.classList.remove("is-over");}); }
+ function moveMeal(di,mi,toDi,toIdx){
+  if(di===toDi && (toIdx===mi || toIdx===mi+1)) return false;
+  var arr=DAYS[di].meals, m=arr[mi]; if(!m) return false;
+  arr.splice(mi,1);
+  if(di===toDi && toIdx>mi) toIdx--;
+  DAYS[toDi].meals.splice(toIdx,0,m);
+  return true;
+ }
+ document.addEventListener("pointerdown",function(ev){
+  var grip=ev.target.closest(".meal-grip"); if(!grip) return;
+  ev.preventDefault();
+  var p=grip.getAttribute("data-grip").split(":"), di=+p[0], mi=+p[1];
+  var row=grip.closest(".meal"), m=DAYS[di].meals[mi]; if(!m) return;
+  row.classList.add("is-dragging");
+  document.body.classList.add("is-dragging");
+  drag={di:di,mi:mi,ghost:ghostFor(m),target:null};
+  function onMove(e){
+   drag.ghost.style.left=e.clientX+"px";
+   drag.ghost.style.top=e.clientY+"px";
+   var under=document.elementFromPoint(e.clientX,e.clientY);
+   var day=under && under.closest ? under.closest(".day[data-day]") : null;
+   clearOver();
+   if(!day){ clearLine(); drag.target=null; return; }
+   day.classList.add("is-over");
+   var rows=[].slice.call(day.querySelectorAll(".meal")), before=null;
+   for(var i=0;i<rows.length;i++){
+    var r=rows[i].getBoundingClientRect();
+    if(e.clientY < r.top + r.height/2){ before=rows[i]; break; }
+   }
+   drag.target={day:+day.getAttribute("data-day"), before:before};
+   clearLine();
+   /* пустой день — подсвечиваем сам день и подсказку, линии там нет */
+   if(!rows.length) return;
+   day.classList.remove("is-over");
+   /* линия рисуется псевдоэлементом у строки: разметка не меняется, карточки не сдвигаются */
+   if(before) before.classList.add("drop-before");
+   else rows[rows.length-1].classList.add("drop-after");
+  }
+  function onUp(){
+   document.removeEventListener("pointermove",onMove);
+   document.removeEventListener("pointerup",onUp);
+   row.classList.remove("is-dragging");
+   document.body.classList.remove("is-dragging");
+   if(drag.ghost) drag.ghost.remove();
+   clearOver(); clearLine();
+   /* жест был — значит следующий click от браузера не должен открывать блюдо,
+      даже если бросок закончился ничем (отпустили мимо дня) */
+   justDragged=true; setTimeout(function(){ justDragged=false; },400);
+   var t=drag.target; drag=null;
+   if(!t) return;
+   var toIdx = t.before ? +t.before.getAttribute("data-mi") : DAYS[t.day].meals.length;
+   if(moveMeal(di,mi,t.day,toIdx)){
+    renderMenu();
+    toast("success","Блюдо перенесено в день "+(t.day+1));
+   }
+  }
+  document.addEventListener("pointermove",onMove);
+  document.addEventListener("pointerup",onUp);
+ });
+})();
+/* ---------- перетаскивание продуктов («Добавлено к дню») между днями ---------- */
+(function(){
+ var drag=null, justDragged=false;
+ document.addEventListener("click",function(e){ if(justDragged){ e.stopPropagation(); e.preventDefault(); justDragged=false; } },true);
+ function ghostFor(m){
+  var g=document.createElement("div"); g.className="drag-ghost";
+  g.innerHTML="<span class='drag-ghost-type'>"+String(m.amt).replace(".",",")+" "+m.u+"</span><span>"+m.n+"</span>";
+  document.body.appendChild(g); return g;
+ }
+ function clearMarks(){ Array.prototype.forEach.call(document.querySelectorAll(".manual-row.drop-before,.manual-row.drop-after,.meal.drop-before,.meal.drop-after"),function(el){ el.classList.remove("drop-before","drop-after"); }); }
+ function moveManual(from,toDay,beforeIdx){
+  var item=S.manual[from]; if(!item) return false;
+  if(String(item.di)===String(toDay) && beforeIdx===from) return false;
+  S.manual.splice(from,1);
+  var idx;
+  if(beforeIdx!=null){
+   idx=beforeIdx; if(from<beforeIdx) idx--;
+  } else {
+   var last=-1; S.manual.forEach(function(m,i){ if(String(m.di)===String(toDay)) last=i; });
+   idx = last<0 ? S.manual.length : last+1;
+  }
+  item.di=toDay;
+  S.manual.splice(Math.max(0,Math.min(idx,S.manual.length)),0,item);
+  return true;
+ }
+ document.addEventListener("pointerdown",function(ev){
+  var grip=ev.target.closest(".manual-grip"); if(!grip) return;
+  ev.preventDefault();
+  var from=+grip.getAttribute("data-mgrip");
+  var item=S.manual[from]; if(!item) return;
+  var row=grip.closest(".manual-row");
+  row.classList.add("is-dragging");
+  document.body.classList.add("is-dragging");
+  drag={from:from,ghost:ghostFor(item),target:null};
+  function onMove(e){
+   drag.ghost.style.left=e.clientX+"px";
+   drag.ghost.style.top=e.clientY+"px";
+   var under=document.elementFromPoint(e.clientX,e.clientY);
+   clearMarks();
+   drag.target=null;
+   if(!under||!under.closest) return;
+   var mrow=under.closest(".manual-row");
+   if(mrow){
+    mrow.classList.add("drop-before");
+    var host=mrow.closest(".day[data-day]");
+    drag.target={day:host?+host.getAttribute("data-day"):item.di, before:+mrow.getAttribute("data-midx")};
+    return;
+   }
+   var day=under.closest(".day[data-day]");
+   if(day){
+    var rows=[].slice.call(day.querySelectorAll(".meal"));
+    if(rows.length) rows[rows.length-1].classList.add("drop-after");
+    drag.target={day:+day.getAttribute("data-day"), before:null};
+   }
+  }
+  function onUp(){
+   document.removeEventListener("pointermove",onMove);
+   document.removeEventListener("pointerup",onUp);
+   row.classList.remove("is-dragging");
+   document.body.classList.remove("is-dragging");
+   if(drag.ghost) drag.ghost.remove();
+   clearMarks();
+   var t=drag.target; drag=null;
+   justDragged=true; setTimeout(function(){ justDragged=false; },400);
+   if(!t) return;
+   if(moveManual(from,t.day,t.before)){
+    renderMenu(); renderManual();
+    if(!$("v-manual").hidden) renderManualScreen();
+    toast("success","Продукт перенесён в день "+(t.day+1));
+   }
+  }
+  document.addEventListener("pointermove",onMove);
+  document.addEventListener("pointerup",onUp);
+ });
+})();
 function renderMenu(){
  $("v-menu").innerHTML=DAYS.map(function(d,di){
   var meals=d.meals.map(function(m,mi){
-   return "<div class='meal' data-dish='"+m.recipe+"'>"+
+   return "<div class='meal' data-dish='"+m.recipe+"' data-di='"+di+"' data-mi='"+mi+"'>"+
+    "<button class='meal-grip' data-grip='"+di+":"+mi+"' aria-label='Перетащить "+m.recipe+" — в другой день или на другое место'>"+
+    "<svg width='14' height='14' viewBox='0 0 24 24' fill='currentColor'><circle cx='9' cy='6' r='1.7'/><circle cx='15' cy='6' r='1.7'/><circle cx='9' cy='12' r='1.7'/><circle cx='15' cy='12' r='1.7'/><circle cx='9' cy='18' r='1.7'/><circle cx='15' cy='18' r='1.7'/></svg></button>"+
     "<div class='meal-type'>"+m.type+"</div>"+
     "<div class='meal-body'><div class='meal-name'>"+m.recipe+(m.edited?"<span class='tag'>изменено</span>":"")+"</div></div>"+
     "<button class='meal-del' data-deldish='"+di+":"+mi+"' aria-label='Убрать "+m.recipe+"' title='Убрать'>"+
@@ -571,8 +747,8 @@ function renderMenu(){
    "<div class='card-label day-label'><span>День "+(di+1)+" · "+d.date+"</span><span style='display:flex;align-items:center;gap:10px'><button class='ppl-btn' data-people='"+di+"' aria-label='Число людей в дне "+(di+1)+"'>"+S.people[di]+" чел</button><span class='day-label-cnt'>"+d.meals.length+" "+pluralRu(d.meals.length,"блюдо","блюда","блюд")+"</span></span></div>"+
    "<section class='dayblock'>"+
 
-   "<div class='day'>"+
-    meals+manualFor(di)+
+   "<div class='day' data-day='"+di+"'>"+
+    (meals||"<div class='day-empty-drop'>Перетащите блюдо сюда или нажмите «Добавить блюдо»</div>")+manualFor(di)+
     "</div>"+
     "<div class='day-add' style='display:flex;gap:8px'>"+
      "<button class='add-row' data-addmeal='"+di+"'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg>Добавить блюдо</button>"+
@@ -586,7 +762,7 @@ function manualFor(di){
  var items=S.manual.filter(function(m){return m.di===di;});
  if(!items.length)return "";
  return "<div class='manual-block'><div class='manual-h'>Добавлено к дню <span class='manual-cnt'>"+items.length+"</span></div>"+
-  items.map(function(m){ return "<div class='manual-row'><span class='manual-name'>"+m.n+"</span><span class='manual-right'><span class='row-amt'>"+String(m.amt).replace(".",",")+" "+m.u+"</span><button class='manual-del' data-delman='"+S.manual.indexOf(m)+"' aria-label='Убрать'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M18 6L6 18M6 6l12 12'/></svg></button></span></div>"; }).join("")+
+  items.map(function(m){ var mIdx=S.manual.indexOf(m); return "<div class='manual-row' data-midx='"+mIdx+"'><button class='manual-grip' data-mgrip='"+mIdx+"' aria-label='Перетащить "+m.n+" — в другой день'><svg width='12' height='12' viewBox='0 0 24 24' fill='currentColor'><circle cx='9' cy='6' r='1.7'/><circle cx='15' cy='6' r='1.7'/><circle cx='9' cy='12' r='1.7'/><circle cx='15' cy='12' r='1.7'/><circle cx='9' cy='18' r='1.7'/><circle cx='15' cy='18' r='1.7'/></svg></button><span class='manual-name'>"+m.n+"</span><span class='manual-right'><span class='row-amt'>"+String(m.amt).replace(".",",")+" "+m.u+"</span><button class='manual-del' data-delman='"+mIdx+"' aria-label='Убрать'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M18 6L6 18M6 6l12 12'/></svg></button></span></div>"; }).join("")+
   "</div>";
 }
 function manualTrip(){
