@@ -620,6 +620,9 @@ jobs:
           semgrep scan --config auto --error
       
       - name: Dependency Review
+        # k2826: action сравнивает зависимости base..head у PR (dependency graph diff).
+        # На push базы для сравнения нет — шаг падал. Гейт для PR остаётся.
+        if: github.event_name == 'pull_request'
         # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
         uses: actions/dependency-review-action@v5
       
