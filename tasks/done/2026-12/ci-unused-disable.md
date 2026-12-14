@@ -1,6 +1,6 @@
 # Задача: unused eslint-disable в мок-хендлерах
 
-Status: READY
+Status: DONE
 Created: 2026-12-14
 Источник: красный CI Frontend Tests (lint) после k3243.
 
