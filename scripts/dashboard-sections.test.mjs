@@ -519,7 +519,7 @@ describe('dashboard-sections: бюджеты качества', () => {
       processBudget: { budget: { injectBlocks: 32, injectHypotheses: 10 }, fact: { blocks: 29, hypotheses: 10 }, at },
     });
     expect(md).toContain('## 12. Бюджеты качества');
-    expect(md).toContain('| гейт | описание | бюджет | факт | последний прогон | автопонижение | статус |');
+    expect(md).toContain('| гейт | описание | бюджет | факт | последний прогон | автопонижение | индустриальный стандарт | статус |');
     expect(md).toContain('цикломатическая сложность');
     expect(md).toContain('| lint: complexity | цикломатическая сложность функций | ≤ 93 | 90 |');
     expect(md).toContain('нет — вручную (--update)');
@@ -530,6 +530,11 @@ describe('dashboard-sections: бюджеты качества', () => {
     expect(md).toContain('нет — константа в bundle-size.mjs');
     expect(md).toContain('нет — minimum в pom.xml');
     expect(md).toContain('| coverage бэкенд LINE | покрытие бэкенда JaCoCo (LINE) | ≥ 0.7 | 72.6% |');
+    expect(md).toContain('| гейт | описание | бюджет | факт | последний прогон | автопонижение | индустриальный стандарт | статус |');
+    expect(md).toContain('≤20/функцию (ESLint default); когнитивная ≤15 (Sonar S3776)');
+    expect(md).toContain('≤3% на новый код (Sonar way); jscpd-пример — 3%');
+    expect(md).toContain('≤170 КБ critical-path (web.dev); initial ≤150 КБ gzip');
+    expect(md).toContain('≥80% на новый код (Sonar way)');
   });
 });
 
