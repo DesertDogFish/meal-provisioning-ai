@@ -20,7 +20,7 @@ import { POOL_FILE, parsePool, poolLine, poolSlotForAgent } from './coder-pool.m
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; // k2230
 import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
-import { isProcessCard, processWipIssue } from './lib/process-card.mjs'; // process-14.12
+import { cardCategory, isProcessCard, processWipIssue } from './lib/process-card.mjs'; // process-14.12
 import { ciRedDecision } from './lib/ci-red.mjs'; // process-14.12
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { countFlakeyIterations, isFlakeFixCard } from './lib/flakes-counter.mjs';
@@ -59,10 +59,16 @@ try {
 if (board) {
   const c = board.cards.find((x) => x.id === card);
   if (c) processRepair = isProcessCard(c);
-  // P2: красный CI блокирует продуктовую карточку, но не починку контура.
+  // P2: красный CI блокирует продуктовую карточку, но не починку контура и не ci-fix
+  // (карточка бюджетных гейтов dep/lint/dup — категория ci-red: блокировать саму
+  // починку красного гейта нельзя, кейс k3172 14.12.2026). Статус не от текущего
+  // HEAD — мягкое решение (см. ci-red.mjs), причину видно в выводе ниже.
   let ciStatus = null;
   try { ciStatus = JSON.parse(fs.readFileSync('tmp/ci-status.json', 'utf8')); } catch { /* статуса нет — мягко */ }
-  const ci = ciRedDecision({ status: ciStatus, processCard: processRepair });
+  let ciHeadSha = null;
+  try { ciHeadSha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim() || null; } catch { /* нет git — sha не сверяем */ }
+  const ciFixCard = processRepair || (c ? cardCategory(c) === 'ci-red' : false);
+  const ci = ciRedDecision({ status: ciStatus, processCard: ciFixCard, currentSha: ciHeadSha });
   if (ci.block) fails.push(ci.reason);
   else console.log('CI: ' + ci.reason);
   // P1-3: процессный долг не занимает весь пул — лимит по умолчанию 1.

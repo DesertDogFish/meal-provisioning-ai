@@ -227,6 +227,18 @@ describe('spawn-guard.mjs', () => {
     expect(r.out).toMatch(/слот coder-1.*declared\/model/);
   });
 
+  it('красный CI не блокирует карточку dep-гейта (ci-red), блокирует продукт', () => {
+    const depCard = { id: 'k1', columnId: 'c1', title: 'components → api: 16 рёбер → 0 (границы слоёв)', note: 'Задача: tasks/dep-components-to-api.md\nОценка: C5 · 120 мин' };
+    makeProject({ cards: [depCard] });
+    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ red: true, jobs: ['Frontend Tests'], sha: head, at: new Date().toISOString() }), 'utf8');
+    startTimer('coder-x');
+    const okRun = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(okRun.out).toMatch(/первый слот отдан починке CI/);
+    expect(okRun.out).not.toMatch(/продуктовая карточка не стартует/);
+  });
+
   it('pool all-coders: «Изоляция: worktree» в брифе снимает запрет', () => {
     makeProject();
     writePool({ size: 2, members: ['coder-x', 'coder-y'], reviewer: 1, approvedBy: 'owner', date: '2026-12-12', worktreePolicy: 'all-coders' });

@@ -12,11 +12,14 @@ export function isProcessCard(card) {
 /**
  * Категория карточки для приоритета слота: ci-red > product > process.
  * ci-red — карточка чинит красный CI/гейты (по заголовку/note/файлу задачи);
+ * сюда же починка бюджетных гейтов (dep/lint/dup/coverage-бюджеты — это шаги CI):
+ * без этого spawn-guard блокировал саму карточку починки dep-бюджета как «продукт»
+ * (кейс k3172 components→api, 14.12.2026).
  * process — починка контура; остальное — продукт.
  */
 export function cardCategory(card) {
   const text = [card?.title, card?.note, card?.label].join(' ');
-  if (/ci[- ]?red|красн.*\bci\b|\bci\b.*красн|workflows\/ci|security scans|semgrep|lint budget|coverage.*красн|красн.*coverage/i.test(text)) return 'ci-red';
+  if (/ci[- ]?red|красн.*\bci\b|\bci\b.*красн|workflows\/ci|security scans|semgrep|lint[- ]?budget|dep[- ]?budget|dup[- ]?budget|components[- ]?(?:not[- ]to[- ]api|→\s*api)|границы слоёв|coverage.*красн|красн.*coverage|tasks\/(?:dep|lint|dup)-/i.test(text)) return 'ci-red';
   if (isProcessCard(card)) return 'process';
   return 'product';
 }

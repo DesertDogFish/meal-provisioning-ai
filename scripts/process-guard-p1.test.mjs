@@ -7,7 +7,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { duplicateOf, normalizeHypothesis } from './lib/hypothesis-registry.mjs';
-import { isProcessCard, processProductSplit, processWipIssue } from './lib/process-card.mjs';
+import { cardCategory, isProcessCard, processProductSplit, processWipIssue } from './lib/process-card.mjs';
 import { cleanInjectLine, injectDeadIds } from './lib/inject-hygiene.mjs';
 import { repeatedRetroLines } from './lib/retro-quality.mjs';
 import { coverageWaiver, staleSummary } from './coverage-gate.mjs';
@@ -207,6 +207,17 @@ describe('process-14.12: добор пунктов', () => {
     expect(ciRedDecision({ status: red, now }).block).toBe(true);
     expect(ciRedDecision({ status: red, processCard: true, now }).block).toBe(false);
     expect(ciRedDecision({ status: null, now }).block).toBe(false);
+    // Статус от другого коммита не блокирует: старый красный держал старт k3172 (14.12.2026).
+    expect(ciRedDecision({ status: { ...red, sha: 'aaa111' }, now, currentSha: 'bbb222' }).block).toBe(false);
+    expect(ciRedDecision({ status: { ...red, sha: 'bbb222' }, now, currentSha: 'bbb222' }).block).toBe(true);
+    // Незавершённый прогон не «зелёный» и не блок — мягкое решение.
+    expect(ciRedDecision({ status: { red: false, conclusion: 'in_progress', at: '2026-12-14T11:00:00Z' }, now }).block).toBe(false);
+  });
+
+  it('карточка dep-бюджетного гейта — ci-red, а не продукт (кейс k3172)', () => {
+    expect(cardCategory({ title: 'components → api: 16 рёбер → 0 (границы слоёв)', note: 'Задача: tasks/dep-components-to-api.md\nОценка: C5 · 120 мин', label: 'tech' })).toBe('ci-red');
+    expect(cardCategory({ title: 'lint: complexity 94 → 80', note: 'Задача: tasks/lint-complexity-80.md', label: 'tech' })).toBe('ci-red');
+    expect(cardCategory({ title: 'новая фича экрана', note: 'Задача: tasks/feature.md', label: 'feat' })).toBe('product');
   });
 
   it('бюджет нельзя поднять молча', () => {

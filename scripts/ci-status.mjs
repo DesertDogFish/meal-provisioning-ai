@@ -27,17 +27,33 @@ if (!repo) {
   process.exit(3);
 }
 try {
-  const res = await fetch(`https://api.github.com/repos/${repo}/actions/runs?branch=main&per_page=1`, {
+  const res = await fetch(`https://api.github.com/repos/${repo}/actions/runs?branch=main&per_page=10`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'process-guard' },
   });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const data = await res.json();
-  const run = (data.workflow_runs || [])[0];
+  // Только workflow «CI»: раньше брался новейший прогон любого workflow — зелёный
+  // Docker Stack Smoke маскировал красный CI (14.12.2026). Предпочитаем завершённый.
+  const all = data.workflow_runs || [];
+  const ciRuns = all.filter((r) => r.name === 'CI');
+  const run = ciRuns.find((r) => r.status === 'completed') || ciRuns[0] || all[0];
   if (!run) throw new Error('нет запусков workflow');
+  let jobs = [];
+  try {
+    const jr = await fetch(`https://api.github.com/repos/${repo}/actions/runs/${run.id}/jobs?per_page=50`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'process-guard' },
+    });
+    if (jr.ok) {
+      const jj = await jr.json();
+      jobs = (jj.jobs || []).filter((x) => x.conclusion === 'failure').map((x) => x.name);
+    }
+  } catch { /* job'ы не получили — список останется пустым, sha всё равно пишется */ }
   const status = {
     red: run.conclusion === 'failure' || run.conclusion === 'timed_out',
     conclusion: run.conclusion || run.status,
-    jobs: [],
+    jobs,
+    sha: run.head_sha || '',
+    workflow: run.name || '',
     at: new Date().toISOString(),
     runUrl: run.html_url,
   };
