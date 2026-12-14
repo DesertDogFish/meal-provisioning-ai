@@ -25,6 +25,7 @@ import RecipeCategoriesScreen from '../components/recipes/RecipeCategoriesScreen
 import RecipeCategoryRail from '../components/recipes/RecipeCategoryRail';
 import RecipeCategoryScreen from '../components/recipes/RecipeCategoryScreen';
 import DishGrid, { DISH_SORT_OPTIONS } from '../components/recipes/DishGrid';
+import FavoriteFilterButton from '../components/recipes/FavoriteFilterButton';
 import MarketViewSwitch from '../components/recipes/MarketViewSwitch';
 import {
   isCategoryView, marketReturnHref, parseMarketView, viewPatch, type MarketView,
@@ -33,6 +34,7 @@ import {
 import type { Recipe as PageRecipe } from './useRecipesPage';
 
 import '../styles/recipes-market.css';
+import '../styles/recipe-favorites.css';
 
 /**
  * k1691: витрина «категории → сетка блюд → отправка в поход».
@@ -51,6 +53,7 @@ import '../styles/recipes-market.css';
  */
 export default function RecipesMarketplaceView({
   recipes, categories, loading, error, onRetry, headSub, headerView = false, onCreate, mobile = false,
+  onToggleFavorite,
 }: {
   recipes: PageRecipe[];
   categories: RecipeCategory[];
@@ -74,6 +77,8 @@ export default function RecipesMarketplaceView({
   onCreate?: () => void;
   /** k1736 (S3): мобильная раскладка — веб-тулбар макета (.toolbar) не рисуем. */
   mobile?: boolean;
+  /** k2926: пометить/снять «любимое» (состояние и синк ведёт страница). */
+  onToggleFavorite?: (recipe: PageRecipe) => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { showSuccess, showInfo } = useToast();
@@ -87,8 +92,29 @@ export default function RecipesMarketplaceView({
   const sort: DishGridSort = sortParam === 'name' || sortParam === 'time' || sortParam === 'products'
     ? sortParam
     : 'default';
+  /** k2926: ?fav=1 — «только любимые». В адресе, а не в useState: фильтр переживает возврат из детали. */
+  const favOnly = searchParams.get('fav') === '1';
 
   const dishes = useMemo(() => globalDishes(recipes), [recipes]);
+  /** Сердце-фильтр сужает ВСЁ, что витрина показывает (категории, рейку, список). */
+  const visibleDishes = useMemo(
+    () => (favOnly ? dishes.filter((d) => d.favorite === true) : dishes),
+    [dishes, favOnly],
+  );
+  const favoriteCount = useMemo(() => dishes.filter((d) => d.favorite === true).length, [dishes]);
+  /** Клик по сердцу карточки: id → блюдо страницы (у неё состояние и слой синка). */
+  const toggleFavoriteById = useCallback((id: string) => {
+    const target = recipes.find((r) => String(r.id) === String(id));
+    if (target) onToggleFavorite?.(target);
+  }, [recipes, onToggleFavorite]);
+  const toggleFavFilter = useCallback(() => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (next.get('fav') === '1') next.delete('fav');
+      else next.set('fav', '1');
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
   const selection = useRecipeSelection(dishes);
 
   /**
@@ -99,10 +125,12 @@ export default function RecipesMarketplaceView({
    * слага, а режим — из ?view= (он ещё не перезаписан хуком к моменту рендера
    * сетки: ссылку строим до перехода).
    */
-  const returnHref = useMemo(
-    () => marketReturnHref(view === 'list' ? 'tiles' : view, slugParam, query, sort),
-    [view, slugParam, query, sort],
-  );
+  const returnHref = useMemo(() => {
+    const base = marketReturnHref(view === 'list' ? 'tiles' : view, slugParam, query, sort);
+    // k2926: фильтр живёт в адресе и должен пережить возврат из детали блюда.
+    if (!favOnly) return base;
+    return `${base}${base.includes('?') ? '&' : '?'}fav=1`;
+  }, [view, slugParam, query, sort, favOnly]);
 
   /* ---------------- выбор → корзина → лист → отправка ---------------- */
 
@@ -282,9 +310,9 @@ export default function RecipesMarketplaceView({
   if (categoryMode && slugParam) {
     // Категория из URL: пока данные не пришли — скелетон или пустая сетка без имени;
     // неизвестный слаг после загрузки честно показывает «Пока пусто», а не ошибку.
-    const categoryDishes = dishesOfCategory(dishes, activeCategory);
+    const categoryDishes = dishesOfCategory(visibleDishes, activeCategory);
     return (
-      <div className="rm-page">
+      <div className="rm-page" data-recipe-favorites={mobile ? 'mobile' : 'web'}>
         {localSwitch && <div className="rm-head-side rm-head-side--local">{localSwitch}</div>}
         <RecipeCategoryScreen
           category={activeCategory}
@@ -304,6 +332,10 @@ export default function RecipesMarketplaceView({
           totalDishes={dishes.length}
           returnTo={returnHref}
           onCreate={onCreate}
+          favOnly={favOnly}
+          onToggleFav={toggleFavFilter}
+          favoriteCount={favoriteCount}
+          onToggleFavorite={toggleFavoriteById}
           {...selectionProps}
         />
         {basket}
@@ -337,7 +369,7 @@ export default function RecipesMarketplaceView({
    */
   if (view === 'rail') {
     return (
-      <div className="rm-page">
+      <div className="rm-page" data-recipe-favorites={mobile ? 'mobile' : 'web'}>
         {localSwitch && <div className="rm-head-side rm-head-side--local">{localSwitch}</div>}
         {/* k1736 (S5): порядок как в макете recipes-market.js:182-184 — СНАЧАЛА
             .rm-search, затем .rm-label и .rm-layout (было наоборот: подпись «Блюда»
@@ -358,6 +390,7 @@ export default function RecipesMarketplaceView({
               <X size={16} aria-hidden />
             </button>
           )}
+          <FavoriteFilterButton active={favOnly} count={favoriteCount} onToggle={toggleFavFilter} />
         </div>
         <div className="rm-label rm-label-row">
           <span>Блюда</span>
@@ -378,13 +411,16 @@ export default function RecipesMarketplaceView({
           {/* activeSlug=null — «Все»: категория не выбрана, как в макете (category || 'all'). */}
           <RecipeCategoryRail categories={showcaseCategories} activeSlug={null} totalDishes={dishes.length} />
           <div className="rm-rail-body">
-            <div className="rm-label">Все · {dishes.length}</div>
+            <div className="rm-label">{favOnly ? 'Любимые' : 'Все'} · {visibleDishes.length}</div>
             <DishGrid
-              dishes={dishCards(dishes, query, sort)}
+              dishes={dishCards(visibleDishes, query, sort)}
               loading={loading}
               error={error}
               onRetry={onRetry}
               returnTo={returnHref}
+              onToggleFavorite={toggleFavoriteById}
+              emptyFavorites={favOnly && !query.trim()}
+              onResetSearch={favOnly ? () => { onQuery(''); toggleFavFilter(); } : undefined}
               {...selectionProps}
             />
           </div>
@@ -408,13 +444,13 @@ export default function RecipesMarketplaceView({
   }
 
   return (
-    <div className={`rm-page${view === 'list' ? ' rm-page--list' : ''}`}>
+    <div className={`rm-page${view === 'list' ? ' rm-page--list' : ''}`} data-recipe-favorites={mobile ? 'mobile' : 'web'}>
       {localSwitch && <div className="rm-head-side rm-head-side--local">{localSwitch}</div>}
       <RecipeCategoriesScreen
         categories={showcaseCategories}
         query={query}
         onQuery={onQuery}
-        matches={filterDishes(dishes, query).map(toDishCard)}
+        matches={filterDishes(visibleDishes, query).map(toDishCard)}
         totalDishes={dishes.length}
         loading={loading}
         error={error}
@@ -430,6 +466,10 @@ export default function RecipesMarketplaceView({
         activeSlug={slugParam}
         onCategory={(slug) => patchParams({ category: slug })}
         onReset={() => patchParams({ q: null, category: null })}
+        favOnly={favOnly}
+        onToggleFav={toggleFavFilter}
+        favoriteCount={favoriteCount}
+        onToggleFavorite={toggleFavoriteById}
         {...selectionProps}
       />
       {basket}

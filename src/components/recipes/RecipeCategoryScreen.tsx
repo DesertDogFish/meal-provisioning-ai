@@ -4,6 +4,7 @@ import type { RecipeCategory } from '../../types';
 import { dishesWord, humanizeCategory } from '../../utils/text';
 
 import DishGrid, { DISH_SORT_OPTIONS, type DishGridSort } from './DishGrid';
+import FavoriteFilterButton from './FavoriteFilterButton';
 import RecipeCategoryRail from './RecipeCategoryRail';
 import RecipeCategorySegment from './RecipeCategorySegment';
 import type { DishCardModel } from './DishCard';
@@ -17,7 +18,7 @@ import { categorySlug } from './RecipeCategoryArt';
 export default function RecipeCategoryScreen({
   category, slug, dishes, query, onQuery, sort, onSort, total, loading, error, onRetry, onBack,
   isSelected, onToggle, selecting, view = 'tiles', categories = [], totalDishes = 0, returnTo,
-  onCreate,
+  onCreate, favOnly = false, onToggleFav, favoriteCount, onToggleFavorite,
 }: {
   category: RecipeCategory | null;
   /** Слаг категории для data-testid (совпадает с плиткой, из которой пришли). */
@@ -52,6 +53,12 @@ export default function RecipeCategoryScreen({
   returnTo?: string;
   /** k2536: «Добавить блюдо» из реально пустой категории (владеет витрина). */
   onCreate?: () => void;
+  /** k2926: фильтр «только любимые» рядом с поиском (состояние живёт на витрине). */
+  favOnly?: boolean;
+  onToggleFav?: () => void;
+  favoriteCount?: number;
+  /** k2926: сердце на карточках блюд. */
+  onToggleFavorite?: (id: string) => void;
 }) {
   const name = category ? humanizeCategory(category.name) : 'Категория';
   const slugOf = category ? categorySlug(category) : slug;
@@ -113,6 +120,9 @@ export default function RecipeCategoryScreen({
             <X size={16} aria-hidden />
           </button>
         )}
+        {onToggleFav && (
+          <FavoriteFilterButton active={favOnly} count={favoriteCount} onToggle={onToggleFav} />
+        )}
       </div>
 
       {showSegment && (
@@ -140,8 +150,10 @@ export default function RecipeCategoryScreen({
               onToggle={onToggle}
               selecting={selecting}
               /* k2536: поиск без совпадений ≠ пустая категория. */
-              emptySearch={query.trim().length > 0}
-              onResetSearch={() => onQuery('')}
+              emptySearch={query.trim().length > 0 && !favOnly}
+              emptyFavorites={favOnly && query.trim().length === 0}
+              onToggleFavorite={onToggleFavorite}
+              onResetSearch={favOnly ? () => { onQuery(''); onToggleFav?.(); } : () => onQuery('')}
               onCreate={onCreate}
             />
           </div>
@@ -159,8 +171,10 @@ export default function RecipeCategoryScreen({
           onToggle={onToggle}
           selecting={selecting}
           /* k2536: поиск без совпадений ≠ пустая категория. */
-          emptySearch={query.trim().length > 0}
-          onResetSearch={() => onQuery('')}
+          emptySearch={query.trim().length > 0 && !favOnly}
+          emptyFavorites={favOnly && query.trim().length === 0}
+          onToggleFavorite={onToggleFavorite}
+          onResetSearch={favOnly ? () => { onQuery(''); onToggleFav?.(); } : () => onQuery('')}
           onCreate={onCreate}
         />
       )}

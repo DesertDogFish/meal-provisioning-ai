@@ -6,6 +6,7 @@ import { categoriesWord, dishesWord } from '../../utils/text';
 import { showCategorySegment, type MarketView } from '../../utils/recipesMarketView';
 
 import DishGrid from './DishGrid';
+import FavoriteFilterButton from './FavoriteFilterButton';
 import type { DishCardModel } from './DishCard';
 import { RecipeCategoryArt, categoryArt, categorySlug } from './RecipeCategoryArt';
 import RecipeCategorySegment from './RecipeCategorySegment';
@@ -22,7 +23,7 @@ import RecipeCategoryTile from './RecipeCategoryTile';
 export default function RecipeCategoriesScreen({
   categories, query, onQuery, matches, totalDishes, loading, error, onRetry, onHome,
   isSelected, onToggle, selecting, headSub, view = 'tiles', onCreate, toolbar = false, onCategory, onReset,
-  activeSlug = null,
+  activeSlug = null, favOnly = false, onToggleFav, favoriteCount, onToggleFavorite,
 }: {
   categories: RecipeCategory[];
   query: string;
@@ -65,10 +66,18 @@ export default function RecipeCategoriesScreen({
   onReset?: () => void;
   /** Текущая категория (слаг из адреса) — подпись «Категория: <имя>» и галочка в списке. */
   activeSlug?: string | null;
+  /** k2926: включён фильтр «только любимые» — экран показывает любимые вместо категорий. */
+  favOnly?: boolean;
+  onToggleFav?: () => void;
+  /** k2926: сколько любимых блюд (подпись «Любимые · N» и счётчик на сердце). */
+  favoriteCount?: number;
+  /** k2926: сердце на карточках блюд. */
+  onToggleFavorite?: (id: string) => void;
 }) {
   const dishes = totalDishes ?? categories.reduce((sum, c) => sum + (c.dishCount ?? 0), 0);
   const summary = `${categories.length} ${categoriesWord(categories.length)} · ${dishes} ${dishesWord(dishes)}`;
   const searching = query.trim().length > 0;
+  const favoritesMode = favOnly;
   const asList = view === 'list';
   const subText = loading ? 'Загрузка категорий…' : summary;
   /**
@@ -78,7 +87,7 @@ export default function RecipeCategoriesScreen({
    * фильтр, поэтому он есть. Пока идёт поиск, категории не делим: поиск ищет по
    * всему каталогу, и переключатель категории под строкой «Найдено: N» врал бы.
    */
-  const segment = !searching
+  const segment = !searching && !favoritesMode
     && showCategorySegment(view, false)
     && !loading && !error && categories.length > 0;
 
@@ -200,6 +209,9 @@ export default function RecipeCategoriesScreen({
               <X size={16} aria-hidden />
             </button>
           )}
+          {onToggleFav && (
+            <FavoriteFilterButton active={favoritesMode} count={favoriteCount} onToggle={onToggleFav} />
+          )}
         </div>
       </div>
 
@@ -212,10 +224,12 @@ export default function RecipeCategoriesScreen({
         />
       )}
 
-      {searching || asList ? (
+      {searching || asList || favoritesMode ? (
         <>
           <div className="rm-label">
-            {searching ? 'Найдено: ' + matches.length : 'Все блюда · ' + dishes}
+            {searching
+              ? 'Найдено: ' + matches.length
+              : favoritesMode ? 'Любимые · ' + (favoriteCount ?? matches.length) : 'Все блюда · ' + dishes}
           </div>
           <DishGrid
             dishes={matches}
@@ -228,7 +242,10 @@ export default function RecipeCategoriesScreen({
             selecting={selecting}
             /* k1736 (S4): пусто от ПОИСКА — подсказка макета + CTA создания.
                Пусто в списке (asList без поиска) — прежняя нейтральная подпись. */
-            emptySearch={searching}
+            emptySearch={searching && !favoritesMode}
+            emptyFavorites={favoritesMode && !searching}
+            onToggleFavorite={onToggleFavorite}
+            onResetSearch={favoritesMode ? () => { onQuery(''); onToggleFav?.(); } : undefined}
             onCreate={onCreate}
             /* k1736 (S2): режим «список» — компактные строки в одну колонку. */
             variant={asList ? 'list' : 'grid'}

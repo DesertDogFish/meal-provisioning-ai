@@ -64,6 +64,7 @@ function DishGridEmpty({ searching, categoryName, art, onResetSearch, onCreate }
 export default function DishGrid({
   dishes, loading, error, onRetry, categoryName, returnCategory, returnTo, art, skeletonCount = 6,
   isSelected, onToggle, selecting, emptySearch = false, onResetSearch, onCreate, variant = 'grid',
+  onToggleFavorite, emptyFavorites = false,
 }: {
   dishes: DishCardModel[];
   loading?: boolean;
@@ -100,6 +101,10 @@ export default function DishGrid({
    * (макеты: recipes-web.html:107 `.rowitem` 938×65, m-recipes.html:105 `.row` 362×68).
    */
   variant?: 'grid' | 'list';
+  /** k2926: сердце карточки (без колбэка не рисуется). */
+  onToggleFavorite?: (id: string) => void;
+  /** k2926: пусто из-за фильтра «только любимые» — свой текст вместо «ничего не найдено». */
+  emptyFavorites?: boolean;
 }) {
   if (loading) {
     return (
@@ -133,6 +138,20 @@ export default function DishGrid({
   }
 
   if (dishes.length === 0) {
+    if (emptyFavorites) {
+      return (
+        <div className="rm-grid-state" data-testid="dish-grid-empty-favorites" data-state="empty" role="status">
+          <RecipeCategoryArt kind={art ?? 'bowl'} className="rm-state-art" />
+          <b>Нет любимых блюд</b>
+          <span className="rm-state-text">Отметьте блюдо сердцем в каталоге — и оно появится здесь.</span>
+          {onResetSearch && (
+            <button type="button" className="rm-primary" onClick={onResetSearch} data-testid="dish-grid-empty-reset">
+              Показать все блюда
+            </button>
+          )}
+        </div>
+      );
+    }
     return <DishGridEmpty searching={emptySearch} categoryName={categoryName} art={art} onResetSearch={onResetSearch} onCreate={onCreate} />;
   }
 
@@ -156,6 +175,7 @@ export default function DishGrid({
           selected={isSelected ? isSelected(dish.id) : false}
           onToggle={onToggle}
           selecting={selecting}
+          onToggleFavorite={onToggleFavorite}
         />
       ))}
     </div>

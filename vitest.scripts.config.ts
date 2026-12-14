@@ -15,7 +15,7 @@ export default defineConfig({
     // Только тесты процессных скриптов: сами скрипты и их lib-модули (scripts/lib/**).
     // scripts/parity/lib/*.test.mjs — отдельная подсистема со своими зависимостями;
     // включать её сюда нельзя (падала и красила весь прогон).
-    include: ['scripts/*.test.mjs', 'scripts/lib/**/*.test.mjs'],
+    include: ['scripts/*.test.mjs', 'scripts/lib/**/*.test.mjs', 'scripts/rules/**/*.test.mjs'],
     exclude: ['node_modules/**', 'tmp/**', 'scripts/parity/**'],
     testTimeout: 20000,
   },

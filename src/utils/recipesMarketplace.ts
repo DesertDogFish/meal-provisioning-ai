@@ -8,7 +8,7 @@ import type { RecipeCategory } from '../types';
 /** Минимум полей блюда для витрины: подходят и каталог (types.Recipe), и модель страницы. */
 export type ShowcaseRecipe = Pick<
   PageRecipe,
-  'id' | 'name' | 'cookMinutes' | 'category' | 'categoryName' | 'ingredients'
+  'id' | 'name' | 'cookMinutes' | 'category' | 'categoryName' | 'ingredients' | 'favorite'
 > & {
   /** k694: ссылка-источник (бэкенд отдаёт только админу, ADR 17). */
   imageUrl?: string | null;
@@ -92,6 +92,8 @@ export function toDishCard(recipe: ShowcaseRecipe): DishCardModel {
     imageUrl: recipe.imageUrl ?? null,
     imageAssetId: recipe.imageAssetId ?? null,
     ingredients: recipe.ingredients ?? [],
+    // k2926: сердце карточки рисуется по этому полю (истина — из каталога/очереди).
+    favorite: recipe.favorite === true,
   };
 }
 

@@ -1,4 +1,4 @@
-import { Pencil, Trash2, X } from 'lucide-react';
+import { Heart, Pencil, Trash2, X } from 'lucide-react';
 
 import type { Recipe } from '../../types';
 import { formatAmount } from '../../utils/calculations';
@@ -13,10 +13,12 @@ export interface RecipeDetailsModalProps {
   onClose: () => void;
   onEdit: (recipe: Recipe) => void;
   onDelete: (recipe: Recipe) => void;
+  /** k2926: пометить/снять «любимое», не выходя из карточки. */
+  onToggleFavorite?: (recipe: Recipe) => void;
 }
 
 /** k1185: модалка деталей рецепта (перенесена из RecipesPageView). */
-export default function RecipeDetailsModal({ recipe, isAdmin, onClose, onEdit, onDelete }: RecipeDetailsModalProps) {
+export default function RecipeDetailsModal({ recipe, isAdmin, onClose, onEdit, onDelete, onToggleFavorite }: RecipeDetailsModalProps) {
   // k2479 (просмотр по макету): шаги хранятся текстом, в просмотре нумеруем сами.
   const steps = (recipe.instructions ?? '').split('\n').map(s => s.trim()).filter(Boolean);
   return (
@@ -43,6 +45,19 @@ export default function RecipeDetailsModal({ recipe, isAdmin, onClose, onEdit, o
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
+            {onToggleFavorite && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onToggleFavorite(recipe)}
+                aria-label={recipe.favorite ? 'Убрать из любимых' : 'В любимые'}
+                aria-pressed={recipe.favorite === true}
+                title={recipe.favorite ? 'Убрать из любимых' : 'В любимые'}
+                data-testid="recipe-details-fav"
+                icon={<Heart size={16} fill={recipe.favorite ? 'currentColor' : 'none'} />}
+                style={recipe.favorite ? { color: 'var(--danger)' } : undefined}
+              />
+            )}
             {isAdmin && (
               <>
                 <Button variant="ghost" size="sm" onClick={() => onEdit(recipe)} aria-label="Редактировать рецепт" title="Редактировать">

@@ -13,6 +13,8 @@ public record ManualItemResponse(
     Long tripId,
     /** null = позиция на весь поход */
     Long dayId,
+    /** k3059 (§7а): явный порядок перетаскивания; null = не переставляли. */
+    Integer position,
     Long ingredientId,
     String ingredientName,
     String unit,

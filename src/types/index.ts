@@ -173,6 +173,12 @@ export interface Recipe {
   /** k2112: сложность 1..10 (в UI не выводится). */
   complexity?: number;
   ingredients: RecipeIngredient[];
+  /**
+   * k2926: блюдо в любимых у текущего пользователя. Отметка личная (у походов
+   * есть владелец, каталог общий), поэтому приходит с сервера и подмешивается
+   * из локальной модели избранного в офлайне. undefined = не знаем (старый кэш).
+   */
+  favorite?: boolean;
   /** k694: ссылка на оригинал и картинка из источника. */
   sourceUrl?: string | null;
   sourceName?: string | null;
@@ -222,6 +228,8 @@ export interface TripMeal {
   recipe?: Recipe;
   peopleOverride?: number;
   sortOrder: number;
+  /** k3059 (§7а): явный порядок перетаскивания в дне; null/undefined = не переставляли. */
+  position?: number | null;
 }
 
 export interface StagingRecipe {

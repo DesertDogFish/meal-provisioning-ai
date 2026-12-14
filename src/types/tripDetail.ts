@@ -74,6 +74,8 @@ export interface TripMeal {
   recipe?: Pick<Recipe, 'id' | 'name' | 'mealType' | 'instructions' | 'description'>;
   peopleOverride?: number;
   sortOrder: number;
+  /** k3059 (§7а): явный порядок перетаскивания в дне; null/undefined = не переставляли. */
+  position?: number | null;
 }
 
 /**

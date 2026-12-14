@@ -27,6 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, blockedReasonsHelp, isValidBlockedReason } from './blocked-reasons.mjs';
+import { declaredModes } from './mode-guard.mjs';
 import { leaseFileIn, touchLeases } from './lib/worktree-lease.mjs';
 
 /** process-14.12: живой агент пишется этапами — продлеваем lease его ворктри. */
@@ -107,10 +108,14 @@ if (cmd === 'start') {
   const brief = get('brief');
   let briefLines = 0;
   let briefBytes = 0;
+  let briefModes = [];
   if (brief && fs.existsSync(brief)) {
     const text = fs.readFileSync(brief, 'utf8');
     briefLines = text.split('\n').length;
     briefBytes = Buffer.byteLength(text, 'utf8');
+    // k3007: режимы среза фиксируются в старте, чтобы stage не гадал по пути к брифу
+    // (агент работает в worktree, а бриф лежит в основном checkout).
+    briefModes = declaredModes(text);
   }
   const rec = {
     kind: 'start', ts: now().toISOString(), card: get('card'), role: get('role') || 'coder',
@@ -119,6 +124,7 @@ if (cmd === 'start') {
     estimate_min: Number(get('estimate') || 0) || null,
     // k2503: сложность - вторая ось оценки; без неё коэффициент «минут на единицу» не калибруется.
     complexity: Number(get('complexity') || 0) || null,
+    ...(briefModes.length ? { modes: briefModes } : {}),
     note: get('note') || '',
     // k2089: ревьюер фиксирует, ЧТО ревьюил: ветку и worktree ревьюемого.
     branch: get('branch') || '',
@@ -159,6 +165,18 @@ if (cmd === 'start') {
   // k2099: режимы среза из брифа (code,tests,...) - массивом; без --mode поля нет,
   // поэтому старые записи и записи без режима остаются валидными.
   const mode = (get('mode') || '').split(',').map((m) => m.trim()).filter(Boolean);
+  // k3007: бриф объявил режимы - этап без режима не пишется: guard видит такую запись
+  // при закрытии ЛЮБОЙ итерации и блокирует её. Лучше отказ сразу, с готовой командой.
+  const stageAgent = get('agent') || '';
+  if (!mode.length && name !== 'blocked' && stageAgent) {
+    const started = [...readAll()].reverse().find((r) => r.kind === 'start' && r.agent === stageAgent);
+    const declared = Array.isArray(started?.modes) ? started.modes : [];
+    if (declared.length) {
+      console.error(`этап «${name}» без --mode, а бриф${started.brief ? ' ' + started.brief : ''} объявил режимы среза (${declared.join(', ')}): без режима итерацию не закрыть.`);
+      console.error(`  повтори: node scripts/agent-timer.mjs stage --agent ${stageAgent} --name ${name} --mode ${declared.join(',')} --sec ${sec}`);
+      process.exit(2);
+    }
+  }
   const rec = { kind: 'stage', ts: now().toISOString(), agent: get('agent') || '', name, sec, note: get('note') || '', ...(mode.length ? { mode } : {}) };
   if (name === 'blocked') rec.reason = reason;
   append(rec);

@@ -51,6 +51,20 @@ export function handleRecipesImpl(
   // GET /recipes?search=... — серверный поиск по названию блюда и продуктам
   // (используется поиском блюд в модалке «Добавить приём пищи»).
   const search = url.searchParams.get('search');
+  // k2926: «только любимые» — тот же параметр, что у бэкенда (GET /recipes?favorite=true).
+  const favoriteOnly = url.searchParams.get('favorite') === 'true';
+  // k2926: личная отметка блюда: PUT ставит, DELETE снимает (идемпотентно, 204).
+  // В моке пользователь один, поэтому отметка живёт прямо на рецепте.
+  const favoriteMatch = /^\/recipes\/([^/]+)\/favorite$/.exec(url.pathname);
+  if (favoriteMatch && (method === 'PUT' || method === 'DELETE')) {
+    const id = decodeURIComponent(favoriteMatch[1]);
+    const recipe = recipes.find(r => String(r.id) === id);
+    if (!recipe) {
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Recipe ${id} not found` });
+    }
+    recipe.favorite = method === 'PUT';
+    return null;
+  }
   // k784: с параметром page отвечает пагинированная ветка (она сама применяет search),
   // поэтому legacy-поиск работает только без page — как два маппинга на backend.
   if (method === 'GET' && search && url.searchParams.get('page') === null) {
@@ -62,7 +76,9 @@ export function handleRecipesImpl(
         const ing = products.find(p => p.id === ri.ingredientId) ?? ri.ingredient;
         return ing ? normalize(ing.name).includes(q) : false;
       });
-    return recipes.filter(r => isGlobalRecipe(r)).filter(hit).map(r => srv.recipeToResponse(r));
+    return recipes.filter(r => isGlobalRecipe(r)).filter(hit)
+      .filter(r => !favoriteOnly || r.favorite === true)
+      .map(r => srv.recipeToResponse(r));
   }
 
   // GET /recipes/:id — одно блюдо (V41, экран «Готовим» /recipes/:id/cook).
@@ -216,11 +232,13 @@ export function handleRecipesImpl(
   // page<0 → 0, порядок name, id. Без параметра page — прежний массив (легаси-контракт фронта).
   const pageParam = url.searchParams.get('page');
   if (method === 'GET' && pageParam !== null) {
-    return recipePage(srv, url.searchParams.get('search'), pageParam, url.searchParams.get('size'));
+    return recipePage(srv, url.searchParams.get('search'), pageParam, url.searchParams.get('size'), favoriteOnly);
   }
 
   if (method === 'GET') {
-    return recipes.filter(r => isGlobalRecipe(r)).map(r => srv.recipeToResponse(r));
+    return recipes.filter(r => isGlobalRecipe(r))
+      .filter(r => !favoriteOnly || r.favorite === true)
+      .map(r => srv.recipeToResponse(r));
   }
 
   throw { status: 405, message: 'Method not allowed' };
@@ -242,6 +260,7 @@ function recipePage(
   search: string | null,
   pageRaw: string,
   sizeRaw: string | null,
+  favoriteOnly = false,
 ): RecipesPageResponse {
   const q = search ? normalize(search) : null;
   const hit = (r: Recipe) =>
@@ -254,6 +273,7 @@ function recipePage(
 
   const all = recipes
     .filter(r => isGlobalRecipe(r))
+    .filter(r => !favoriteOnly || r.favorite === true)
     .filter(r => (q === null ? true : hit(r)))
     .map(r => srv.recipeToResponse(r))
     .sort(compareRecipesByNameThenId);

@@ -16,6 +16,8 @@ function makeProject({ retro, cycle = '' }) {
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'iterations.mjs'), path.join(dir, 'scripts', 'iterations.mjs'));
+  // k2914: разбор номеров вынесен в scripts/rules - фикстура повторяет импорт-граф.
+  fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(dir, 'scripts', 'rules'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка |\n|---|---|\n', 'utf8');

@@ -25,6 +25,7 @@ import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { countFlakeyIterations, isFlakeFixCard } from './lib/flakes-counter.mjs';
 import path from 'node:path';
 import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
+import { liveTimers } from './rules/timer-journal.mjs'; // k2914: одно правило открытых замеров
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -165,6 +166,10 @@ if (!briefFile) {
   const required = markers.map((m) => [`[${m}]`, `в брифе нет пункта инжекта [${m}] (scripts/inject-template.md)`]);
 
   for (const [needle, msg] of required) if (!brief.includes(needle)) fails.push(msg);
+  // process-14.12: бриф обязан нести указатель на циклические практики, когда файл есть.
+  if (fs.existsSync('docs/practices.md') && !brief.includes('docs/practices.md')) {
+    fails.push('в брифе нет указателя на docs/practices.md (выборка практик) — пересобери бриф: node scripts/brief.mjs');
+  }
   // process-14.12: гипотеза брифа обязана существовать в реестре (кейс H68).
   const m = brief.match(/Гипотеза цикла:\s*(H\d+)/);
   if (m) {
@@ -247,13 +252,8 @@ if (agent) {
     if (fs.existsSync(rawPath)) {
       const raw = fs.readFileSync(rawPath, 'utf8').split('\n').filter(Boolean)
         .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-      const open = new Map();
-      const estimates = new Map();
-      for (const r of raw) {
-        if (r.kind === 'start' && r.agent) open.set(r.agent, r);
-        if (r.kind === 'finish' && r.agent) open.delete(r.agent);
-        if (r.kind === 'estimate' && r.agent) estimates.set(r.agent, r);
-      }
+      // k2914: один инвариант «у агента один открытый замер» с guard и iteration-close.
+      const { started: open, estimates } = liveTimers(raw);
       // k2089 (владелец): при красном цикле старт БЛОКИРУЕТСЯ. Карточка In Progress без замера - красное.
       if (board) {
         const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);

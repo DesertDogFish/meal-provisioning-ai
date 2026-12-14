@@ -192,10 +192,12 @@ export default function RecipesPage() {
         headerView
         mobile={isMobile}
         onCreate={vm.openCreate}
+        onToggleFavorite={vm.toggleFavorite}
       />
       {vm.selected && (
         <RecipeDetailsModal recipe={selected} isAdmin={vm.isAdmin}
-          onClose={() => vm.setSelectedRecipe(null)} onEdit={vm.openEdit} onDelete={vm.handleDelete} />
+          onClose={() => vm.setSelectedRecipe(null)} onEdit={vm.openEdit} onDelete={vm.handleDelete}
+          onToggleFavorite={vm.toggleFavorite} />
       )}
       {vm.menuSheet && (
         <RecipeToMenuSheet recipe={menuRecipe} trips={menuTrips} trip={menuTrip}

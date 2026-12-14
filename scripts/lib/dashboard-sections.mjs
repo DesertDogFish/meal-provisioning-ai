@@ -21,7 +21,7 @@ export const markerWithHash = (hash) => DASHBOARD_MARKER + ' · sha256:' + hash 
 
 /** Секции, которые меняются от данных стенда: в хэш не входят (доска/метрики/guard). */
 export const VOLATILE_SECTIONS = [
-  '## 1. Срез:', '## 2. Доска:', '## 6. Метрики:', '## 7. Приёмка:', '## 8. Улучшение:', '## 9. Честные хвосты:', '## 11. Оценки:', '## 12. Бюджеты:',
+  '## 0. Сводка:', '## 1. Срез:', '## 2. Доска:', '## 6. Метрики:', '## 7. Приёмка:', '## 8. Улучшение:', '## 9. Честные хвосты:', '## 11. Оценки:', '## 12. Бюджеты:',
 ];
 
 /**
@@ -195,6 +195,41 @@ export function notePart(note, key) {
 export function shortTitle(title, max = 70) {
   const t = String(title ?? '').trim();
   return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
+}
+
+/**
+ * Секция 0: сводка одним взглядом — verdict первой строкой, дальше таблица показателей.
+ * Считается из уже собранных данных генерации; ничего дополнительно не меряет.
+ */
+export function sectionSummary({
+  iteration = null, lastMetricAt = null, inProgressCount = 0, poolSize = 2,
+  guardProblems = null, budgetsOver = null, flakeRuns = null,
+  practices = null, hypothesesOpen = null, now = new Date(),
+} = {}) {
+  const attention = [];
+  if (guardProblems != null && guardProblems > 0) attention.push('guard: ' + guardProblems + ' проблем');
+  if (budgetsOver != null && budgetsOver > 0) attention.push('бюджеты превышены: ' + budgetsOver);
+  if (flakeRuns != null && flakeRuns > 5) attention.push('флейки: ' + flakeRuns + ' итераций (>5)');
+  const verdict = attention.length ? '**Итог:** требует внимания — ' + attention.join(' · ') : '**Итог:** спокойно — guard чист, превышений бюджетов нет';
+  const st = (bad) => (bad == null ? 'не измерено' : bad ? 'ВНИМАНИЕ' : 'ок');
+  const lines = [
+    '## 0. Сводка',
+    '',
+    verdict,
+    '',
+    'Период: эта генерация · источник: scripts/dashboard.mjs',
+    '',
+    '| показатель | сейчас | статус |',
+    '|---|---|---|',
+    `| итерация | ${iteration ?? '—'}${lastMetricAt ? ' · метрика ' + formatDateTimeAgo(lastMetricAt, now) : ''} | ок |`,
+    `| в работе | ${inProgressCount} из пула ${poolSize} | ${st(inProgressCount > poolSize)} |`,
+    `| guard | ${guardProblems == null ? 'не запускался' : guardProblems === 0 ? 'чист' : guardProblems + ' проблем'} | ${st(guardProblems == null ? null : guardProblems > 0)} |`,
+    `| бюджеты качества | превышений: ${budgetsOver == null ? 'не измерено' : budgetsOver} | ${st(budgetsOver == null ? null : budgetsOver > 0)} |`,
+    `| флейки | ${flakeRuns == null ? 'не измерено' : flakeRuns + ' итер. из 20'} | ${st(flakeRuns == null ? null : flakeRuns > 5)} |`,
+    `| гипотезы открыты | ${hypothesesOpen ?? '—'} | ок |`,
+    `| практики | ${practices ? (practices.active?.length ?? 0) + ' активных · ' + (practices.candidates?.length ?? 0) + ' кандидатов · обновлено ' + (practices.at ? formatDateTimeAgo(practices.at, now) : 'не измерено') : 'не измерено'} | ок |`,
+  ];
+  return lines.join('\n');
 }
 
 /** Секция 1: срез сейчас - итерация, свежесть журнала, что в работе. */
@@ -378,7 +413,8 @@ export function renderDashboard({ sections = [], date = null, time = null } = {}
   const body = [
     updatedLine(date, time),
     '',
-    ...sections.flatMap((s) => [s, '']),
+    sections.join('\n\n---\n\n'),
+    '',
   ].join('\n');
   return markerWithHash(contentHash(body)) + '\n\n' + body;
 }
@@ -786,7 +822,7 @@ export function dashboardLegend() {
     '- «тренд» показывается только когда есть предыдущие 5 итераций с замерами; без них хвоста «тренд» у строки нет.',
     '- Оценка карточки пишется в её note строкой «Оценка: C4 · 20 мин» (C1-C5 - сложность, минуты - ожидаемое время): дашборд показывает её в таблице открытых карточек, а после закрытия сверяет с фактом.',
     '',
-    '**Содержание:** 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты · 10. Фидбек · 11. Оценки · 12. Бюджеты качества.',
+    '**Содержание:** 0. Сводка · 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты · 10. Фидбек · 11. Оценки · 12. Бюджеты качества.',
   ].join('\n');
 }
 
@@ -933,23 +969,59 @@ export function sectionEstimateCalibration(records = [], { window: size = 20 } =
 const fmtNum = (v) => (v == null || !Number.isFinite(Number(v)) ? 'не измерено' : String(v));
 const budgetStatus = (over) => (over == null ? 'не измерено' : over ? 'ПРЕВЫШЕН' : 'ок');
 
+/**
+ * Индустриальные стандарты-ориентиры (константы секции, не конфиги проекта):
+ * Sonar way gate — покрытие ≥80% и дубли ≤3% на НОВЫЙ код, когнитивная ≤15 (S3776);
+ * ESLint defaults — complexity 20/функцию, max-lines 300 (рекомендации 100–500);
+ * web.dev — critical-path ≤170 КБ. У нас бюджеты меряют весь код целиком, поэтому
+ * сравнение с «новым кодом» Sonar — ориентир, а не эквивалент.
+ */
+export const INDUSTRY_STANDARDS = {
+  lintComplexity: '≤20/функцию (ESLint default); когнитивная ≤15 (Sonar S3776)',
+  lintMaxLines: '≤300 строк/файл (ESLint default; рекомендации 100–500)',
+  lintNoConsole: '0 в проде',
+  lintNoAny: '0 в новом коде (strict TS)',
+  lintTodo: '0 (Sonar way: нет новых issues)',
+  depCircular: '0',
+  depComponentsApi: '0 (граница слоёв)',
+  depComponentsPages: '0 (граница слоёв)',
+  dup: '≤3% на новый код (Sonar way); jscpd-пример — 3%',
+  bundle: '≤170 КБ critical-path (web.dev); initial ≤150 КБ gzip',
+  coverageFront: '≥80% на новый код (Sonar way)',
+  coveragePerFile: '≥80% (Sonar way, новый код)',
+  coverageBack: '≥80% на новый код (Sonar way)',
+  process: '— (внутренний стандарт)',
+};
+
 export function sectionBudgets({
   lint = null, dep = null, dup = null, bundle = null,
-  coverageFront = null, coverageBack = null, processBudget = null,
+  coverageFront = null, coverageBack = null, processBudget = null, practices = null,
 } = {}) {
   const out = ['## 12. Бюджеты качества', ''];
   out.push('**Смысл:** все ratchet-бюджеты проекта в одном месте: потолок из конфига, факт этой генерации и статус. Ослабление любого бюджета против HEAD без waiver запрещает guard; снижение — штатные `--update` скриптов.');
   out.push('');
   out.push('Период: эта генерация · источник: scripts/dashboard.mjs (lint/dep/dup — живые прогоны; coverage/bundle — артефакты сборки)');
   out.push('');
-  out.push('| гейт | описание | бюджет | факт | последний прогон | автопонижение | статус |');
-  out.push('|---|---|---|---|---|---|---|');
+  out.push('| гейт | описание | бюджет | факт | последний прогон | автопонижение | индустриальный стандарт | статус |');
+  out.push('|---|---|---|---|---|---|---|---|');
   const LINT_DESC = {
     complexity: 'цикломатическая сложность функций',
     'max-lines': 'файлы длиннее 500 строк (находки)',
     'no-console': 'console.* в продакшн-коде',
     '@typescript-eslint/no-explicit-any': 'явный any вне allowlist',
     'todo-without-card': 'TODO без ссылки на карточку',
+  };
+  const LINT_STD = {
+    complexity: INDUSTRY_STANDARDS.lintComplexity,
+    'max-lines': INDUSTRY_STANDARDS.lintMaxLines,
+    'no-console': INDUSTRY_STANDARDS.lintNoConsole,
+    '@typescript-eslint/no-explicit-any': INDUSTRY_STANDARDS.lintNoAny,
+    'todo-without-card': INDUSTRY_STANDARDS.lintTodo,
+  };
+  const DEP_STD = {
+    'no-circular': INDUSTRY_STANDARDS.depCircular,
+    'components-not-to-api': INDUSTRY_STANDARDS.depComponentsApi,
+    'components-not-to-pages': INDUSTRY_STANDARDS.depComponentsPages,
   };
   const DEP_DESC = {
     'no-circular': 'круговые импорты модулей фронта',
@@ -961,35 +1033,56 @@ export function sectionBudgets({
   const lintFact = lint?.fact ?? {};
   for (const key of Object.keys(lintBudget)) {
     const fact = lintFact[key] ?? null;
-    out.push(`| lint: ${key} | ${LINT_DESC[key] ?? 'ESLint-находки по правилу'} | ≤ ${lintBudget[key]} | ${fmtNum(fact)} | ${lastRun(lint?.at)} | нет — вручную (--update) | ${budgetStatus(fact == null ? null : fact > lintBudget[key])} |`);
+    out.push(`| lint: ${key} | ${LINT_DESC[key] ?? 'ESLint-находки по правилу'} | ≤ ${lintBudget[key]} | ${fmtNum(fact)} | ${lastRun(lint?.at)} | нет — вручную (--update) | ${LINT_STD[key] ?? '—'} | ${budgetStatus(fact == null ? null : fact > lintBudget[key])} |`);
   }
   if (dep) {
     for (const [key, lim] of Object.entries(dep.budget ?? {})) {
       const fact = dep.fact?.[key] ?? 0;
-      out.push(`| dep: ${key} | ${DEP_DESC[key] ?? 'нарушения зависимостей'} | ≤ ${lim} | ${dep.fact == null ? 'не измерено' : fact} | ${lastRun(dep?.at)} | нет — вручную (--update) | ${budgetStatus(dep.fact == null ? null : fact > lim)} |`);
+      out.push(`| dep: ${key} | ${DEP_DESC[key] ?? 'нарушения зависимостей'} | ≤ ${lim} | ${dep.fact == null ? 'не измерено' : fact} | ${lastRun(dep?.at)} | нет — вручную (--update) | ${DEP_STD[key] ?? '0'} | ${budgetStatus(dep.fact == null ? null : fact > lim)} |`);
     }
   }
   if (dup) {
     const over = dup.fact == null ? null : dup.fact.percentage > dup.budget.percentage;
-    out.push(`| dup: дубли % | скопированные блоки кода (jscpd) | ≤ ${dup.budget.percentage}% | ${dup.fact == null ? 'не измерено' : dup.fact.percentage + '% (' + dup.fact.clones + ' клонов)'} | ${lastRun(dup?.at)} | нет — вручную (--update) | ${budgetStatus(over)} |`);
+    out.push(`| dup: дубли % | скопированные блоки кода (jscpd) | ≤ ${dup.budget.percentage}% | ${dup.fact == null ? 'не измерено' : dup.fact.percentage + '% (' + dup.fact.clones + ' клонов)'} | ${lastRun(dup?.at)} | нет — вручную (--update) | ${INDUSTRY_STANDARDS.dup} | ${budgetStatus(over)} |`);
+  }
+  if (practices?.active || practices?.candidates) {
+    const pCount = practices.active?.length ?? 0;
+    const pKb = practices.bytes != null ? Math.round((practices.bytes / 1024) * 10) / 10 : null;
+    out.push(`| practices: активные | циклический файл практик кодера (docs/practices.md) | ≤ 60 | ${pCount} | ${lastRun(practices?.at)} | нет — promote вручную, вытеснение снизу | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(pCount > 60)} |`);
+    out.push(`| practices: размер | размер docs/practices.md | ≤ 6 КБ | ${pKb == null ? 'не измерено' : pKb + ' КБ'} | ${lastRun(practices?.at)} | нет — вытеснение при promote | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(pKb == null ? null : pKb > 6)} |`);
   }
   if (bundle) {
-    out.push(`| bundle app gzip | вес приложения в gzip, PWA отдельно | ≤ ${bundle.limit} КБ (baseline ${bundle.baseline}+5%) | ${bundle.fact == null ? 'не измерено (dist не собран)' : bundle.fact.app + ' КБ'} | ${lastRun(bundle?.at)} | нет — константа в bundle-size.mjs | ${budgetStatus(bundle.fact == null ? null : bundle.fact.app > bundle.limit)} |`);
+    out.push(`| bundle app gzip | вес приложения в gzip, PWA отдельно | ≤ ${bundle.limit} КБ (baseline ${bundle.baseline}+5%) | ${bundle.fact == null ? 'не измерено (dist не собран)' : bundle.fact.app + ' КБ'} | ${lastRun(bundle?.at)} | нет — константа в bundle-size.mjs | ${INDUSTRY_STANDARDS.bundle} | ${budgetStatus(bundle.fact == null ? null : bundle.fact.app > bundle.limit)} |`);
   }
   if (coverageFront) {
     for (const [mod, base] of Object.entries(coverageFront.budget ?? {})) {
       const fact = coverageFront.fact?.[mod] ?? null;
-      out.push(`| coverage фронт: ${mod} | покрытие тестами модуля фронта | ≥ ${base}% | ${fmtNum(fact)}${fact == null ? '' : '%'} | ${lastRun(coverageFront?.at)} | нет — вручную (--update поднимает) | ${budgetStatus(fact == null ? null : fact < base)} |`);
+      out.push(`| coverage фронт: ${mod} | покрытие тестами модуля фронта | ≥ ${base}% | ${fmtNum(fact)}${fact == null ? '' : '%'} | ${lastRun(coverageFront?.at)} | нет — вручную (--update поднимает) | ${INDUSTRY_STANDARDS.coverageFront} | ${budgetStatus(fact == null ? null : fact < base)} |`);
     }
-    out.push(`| coverage фронт perFile | покрытие по файлу, строки | ≥ ${coverageFront.perFile}% | не измеряется здесь | ${lastRun(coverageFront?.at)} | нет — константа в vitest.config | не измерено |`);
+    out.push(`| coverage фронт perFile | покрытие по файлу, строки | ≥ ${coverageFront.perFile}% | не измеряется здесь | ${lastRun(coverageFront?.at)} | нет — константа в vitest.config | ${INDUSTRY_STANDARDS.coveragePerFile} | не измерено |`);
   }
   if (coverageBack) {
     const fact = coverageBack.fact ?? null;
-    out.push(`| coverage бэкенд LINE | покрытие бэкенда JaCoCo (LINE) | ≥ ${coverageBack.minimum} | ${fact == null ? 'не измерено (нет JaCoCo)' : fact + '%'} | ${lastRun(coverageBack?.at)} | нет — minimum в pom.xml | ${budgetStatus(fact == null ? null : fact < coverageBack.minimum)} |`);
+    out.push(`| coverage бэкенд LINE | покрытие бэкенда JaCoCo (LINE) | ≥ ${coverageBack.minimum} | ${fact == null ? 'не измерено (нет JaCoCo)' : fact + '%'} | ${lastRun(coverageBack?.at)} | нет — minimum в pom.xml | ${INDUSTRY_STANDARDS.coverageBack} | ${budgetStatus(fact == null ? null : fact < coverageBack.minimum)} |`);
   }
   if (processBudget) {
     const over = processBudget.fact == null ? null : processBudget.fact.blocks > processBudget.budget.injectBlocks || processBudget.fact.hypotheses > processBudget.budget.injectHypotheses;
-    out.push(`| process: инжект | блоки инжекта и H-ID в брифе агента | ≤ ${processBudget.budget.injectBlocks} блоков / ${processBudget.budget.injectHypotheses} H | ${processBudget.fact == null ? 'не измерено' : processBudget.fact.blocks + ' / ' + processBudget.fact.hypotheses} | ${lastRun(processBudget?.at)} | нет — правка process-budget.json | ${budgetStatus(over)} |`);
+    out.push(`| process: инжект | блоки инжекта и H-ID в брифе агента | ≤ ${processBudget.budget.injectBlocks} блоков / ${processBudget.budget.injectHypotheses} H | ${processBudget.fact == null ? 'не измерено' : processBudget.fact.blocks + ' / ' + processBudget.fact.hypotheses} | ${lastRun(processBudget?.at)} | нет — правка process-budget.json | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(over)} |`);
+  }
+  // Циклические практики: содержимое сейчас + возраст файла — владелец видит, что крутится.
+  out.push('', '### Практики (docs/practices.md)', '');
+  if (practices?.at || practices?.active?.length || practices?.candidates?.length) {
+    const kb = practices.bytes != null ? Math.round((practices.bytes / 1024) * 10) / 10 + ' КБ' : 'размер неизвестен';
+    out.push(`Обновлён: ${lastRun(practices?.at)} · активных ${practices.active?.length ?? 0}/60 · кандидатов ${practices.candidates?.length ?? 0} · ${kb}`);
+    out.push('', '| тег | практика |', '|---|---|');
+    for (const p of practices.active ?? []) out.push(`| ${p.tag} | ${String(p.text).replace(/\|/g, '/')} |`);
+    if (!practices.active?.length) out.push('| — | активных практик нет |');
+    if (practices.candidates?.length) {
+      out.push('', '**Кандидаты (ждут подъёма на интеграции):**');
+      for (const c of practices.candidates) out.push(`- [${c.tag}] ${String(c.text).replace(/\|/g, '/')}`);
+    }
+  } else {
+    out.push('не измерено: docs/practices.md нет или пуст');
   }
   out.push('', 'Полный разбор гейтов и их бюджетов — `ARCHITECTURE.md` §Testing Strategy → «Бюджеты качества».');
   return out.join('\n');

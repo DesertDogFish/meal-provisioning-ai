@@ -29,6 +29,8 @@ function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
   // process-14.12: spawn-guard импортирует несколько lib-модулей — копируем все подкаталоги,
   // иначе фикстура отстаёт от импорт-графа (ERR_MODULE_NOT_FOUND).
   fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true });
+  // k2914: правила вынесены в scripts/rules - фикстура обязана повторять импорт-граф.
+  fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(dir, 'scripts', 'rules'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '# инжект без маркеров\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n', 'utf8');
@@ -351,6 +353,16 @@ describe('k2230: свежесть журналов подтверждается 
     const r = run({ brief });
     expect(r.code).not.toBe(0);
     expect(r.out).toMatch(/нет в реестре/);
+  });
+
+  it('без указателя на docs/practices.md при живом файле практик — запрет', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'docs', 'practices.md'), '# Практики\n\n## Активные\n\n- [process] п — доказательство (k1, 1) · 01.01\n\n## Кандидаты\n', 'utf8');
+    startTimer('coder-x');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/docs\/practices\.md/);
   });
 
   it('флейки >5 итераций блокируют обычную карточку, но не флейк-фикс', () => {

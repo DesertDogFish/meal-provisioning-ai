@@ -66,6 +66,7 @@ final class TripResponseMapper {
                 meal.getRecipe().getName(),
                 meal.getPeopleOverride(),
                 meal.getSortOrder(),
+                meal.getPosition(),
                 edited
         );
     }

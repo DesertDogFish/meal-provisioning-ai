@@ -24,6 +24,7 @@ import { replayBought } from './replayChecklist';
 import { replayMealUpdate } from './replayMeal';
 import { clearBaseIfDrained, checklistScope, compositionScope } from './syncBase';
 import { appendJournal, attributionOf } from './syncJournal';
+import { moveJournalDetail, moveRequestBody } from './tripMenuMove';
 import { handleSyncItemFailure, recordStuck } from './syncFailure'; // k1687 (R8)
 
 export { COMPOSITION_OFFLINE_MEAL, compositionOfflineEntityId } from './syncCompositionMark';
@@ -362,6 +363,11 @@ export class SyncManager {
             }
           } else if (route.method === 'put') {
             await withSyncRetry(() => api.put(route.path, item.payload, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } }));
+          } else if (route.method === 'patch') {
+            // k3059: перенос строки меню - PATCH; тело строго по контракту §7а
+            // (служебные from* из очереди на сервер не уходят).
+            await withSyncRetry(() => api.patch(route.path, moveRequestBody(item.entityType, item.payload),
+              { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } }));
           } else {
             await withSyncRetry(() => api.del(route.path, { headers: { 'Idempotency-Key': item.idempotencyKey ?? item.id } }));
           }
@@ -373,7 +379,10 @@ export class SyncManager {
           await appendJournal('sent', {
             entityType: item.entityType,
             entityId: item.entityId,
-            detail: 'отправлено на сервер',
+            // §7а п.7: у переноса в журнале - что куда встало, а не общее «отправлено».
+            detail: item.action === 'move'
+              ? moveJournalDetail(item.entityType, item.entityId, item.payload)
+              : 'отправлено на сервер',
           });
         } catch (err) {
           const status = errorStatus(err);

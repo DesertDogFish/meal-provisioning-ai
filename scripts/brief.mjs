@@ -19,6 +19,7 @@ import { parseModes, renderEnvironmentBlock, renderModeBlock } from './brief-env
 import { renderRulesReportLine, renderSliceRulesBlock } from './lib/slice-rules.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { parseRawRecords } from './lib/metrics-raw.mjs';
+import { parsePractices, selectPractices } from './lib/practices.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -154,6 +155,20 @@ if (!hypothesis) {
 const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
 const markers = [...inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l))];
 
+// process-14.12: циклические практики — выборка под карточку в бриф, не весь файл.
+const practiceLines = (() => {
+  try {
+    if (!fs.existsSync('docs/practices.md')) return ['- (docs/practices.md нет — практик не инжектится)'];
+    const text = [card.title, card.note].filter(Boolean).join(' ');
+    const tags = ['process'];
+    if (/backend|бэкенд|spring|java|api\b/i.test(text)) tags.push('backend');
+    if (/фронт|frontend|ui\b|экран|react|css|вёрст/i.test(text)) tags.push('frontend');
+    if (/тест|баг|bug|фикс|fix/i.test(text)) tags.push('tests');
+    const picked = selectPractices(parsePractices(fs.readFileSync('docs/practices.md', 'utf8')).active, tags, 10);
+    return picked.length ? picked.map((p) => `- [${p.tag}] ${p.text}`) : ['- (активных практик под карточку не нашлось)'];
+  } catch { return ['- (docs/practices.md не разобран — открой файл сам)']; }
+})();
+
 // k2291 (б): только компактный блок инжекта - для вставки в сообщение агенту.
 // k2302: это строго файловая операция - ни стенда, ни git, ни ensure; выходим до них.
 if (injectOnly) {
@@ -163,6 +178,8 @@ if (injectOnly) {
     'Гипотеза цикла: ' + hypothesis,
     'Правила:',
     ...ruleLines.map((l) => '  ' + l),
+    'Практики (docs/practices.md, выборка под карточку):',
+    ...practiceLines.map((l) => '  ' + l),
     'Проверки: skills/testing.md (копируй команды, не изобретай)',
     'Не коммить.',
   ].join('\n'));
@@ -227,6 +244,9 @@ const modeValue = arg('mode', '');
 const modeUnknown = parseModes(modeValue).unknown;
 if (modeUnknown.length) console.error('предупреждение: неизвестные режимы ' + modeUnknown.join(', ') + ' - считаю code');
 const modeBlock = renderModeBlock(modeValue);
+// k3007: команда этапов в отчёте - шаблон, который агент копирует; без --mode этап
+// не засчитывается и iteration-close не закрывает итерацию.
+const modeArg = parseModes(modeValue).modes.join(',');
 // k2143: свод правил среза - общий контракт + профильный слой режимов. Собирается в
 // slice-rules.mjs: brief только вставляет блок и строку отчёта, правил здесь не держим.
 const sliceBlock = renderSliceRulesBlock(modeValue);
@@ -276,6 +296,9 @@ ${sliceBlock}
 ## Правила (обязательный инжект)
 ${markers.map((m) => m.trim()).join('\n')}
 
+## Практики (docs/practices.md, выборка под карточку)
+${practiceLines.join('\n')}
+
 ${minimal ? '' : `## Прочитать скилы (обязательно для этой карточки)\n${[...skills].map((s) => `- ${s}`).join('\n')}`}
 
 ${aegis.size ? '\n## Aegis-практики (если скилы доступны)\n' + [...aegis].map((a) => '- ' + a).join('\n') + '\n' : ''}
@@ -297,7 +320,7 @@ ${aegis.size ? '\n## Aegis-практики (если скилы доступн�
 ## Отчёт
 - что изменено (файл:строка), числа прогонов, что «не применимо»/«не проверял»
 - ${renderRulesReportLine(modeValue)}
-- этапы с минутами: \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --sec <секунды>\`
+- этапы с минутами: \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --mode ${modeArg} --sec <секунды>\`
 
 Не коммить.
 `;

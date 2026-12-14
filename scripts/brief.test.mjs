@@ -103,6 +103,7 @@ describe('brief.mjs', () => {
     const r = runBrief(['--inject-only'], { FAKE_ENSURE_SLEEP_MS: '5000' });
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/Гипотеза цикла: H1/);
+    expect(r.out).toMatch(/Практики \(docs\/practices\.md/);
     expect(r.calls).toEqual([]); // backend.mjs не запускался ни разу
     expect(r.ms).toBeLessThan(5000);
   });
@@ -154,6 +155,14 @@ describe('brief.mjs', () => {
     expect(r.brief).toMatch(/- code-1\. /);
     expect(r.brief).toMatch(/- tests-1\. /);
     expect(r.brief).toMatch(/- правила: \d+ · соблюдены: /);
+  });
+
+  // k3007: агент копирует команду из брифа - без --mode в ней этап не засчитывается
+  // и iteration-close не закрывает итерацию.
+  it('команда этапов в отчёте требует --mode из брифа (k3007)', () => {
+    const r = runBrief(['--mode', 'code']);
+    expect(r.code).toBe(0);
+    expect(r.brief).toMatch(/agent-timer\.mjs stage[^\n]*--mode code/);
   });
 
   it('неизвестный режим: предупреждение, профильных правил нет', () => {

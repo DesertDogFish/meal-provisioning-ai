@@ -5,7 +5,7 @@ import {
   DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, contentHash, dashboardLegend, dashboardProblems,
   displayValue, flakesOf, localDate, medianOf, metricLine, moscowNow, notePart, numOf, parseMetricsRows,
   parseRetroIterations, readScale, renderDashboard, sectionAcceptance, sectionBoard, sectionEstimateCalibration,
-  sectionBudgets, sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
+  sectionBudgets, sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionSummary, sectionTails,
   trendOf,
 } from './lib/dashboard-sections.mjs';
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
@@ -517,9 +517,14 @@ describe('dashboard-sections: бюджеты качества', () => {
       coverageFront: { budget: { components: 95.8 }, fact: { components: 96 }, perFile: 80, at },
       coverageBack: { minimum: 0.7, fact: 72.6, at },
       processBudget: { budget: { injectBlocks: 32, injectHypotheses: 10 }, fact: { blocks: 29, hypotheses: 10 }, at },
+      practices: {
+        at, bytes: 3700,
+        active: [{ tag: 'tests', text: 'практика про тесты — доказательство (k1, 3 прогона) · 14.12.2026' }],
+        candidates: [{ tag: 'debug', text: 'кандидат про дебаг — доказательство (k2, 2 прогона) · 14.12.2026' }],
+      },
     });
     expect(md).toContain('## 12. Бюджеты качества');
-    expect(md).toContain('| гейт | описание | бюджет | факт | последний прогон | автопонижение | статус |');
+    expect(md).toContain('| гейт | описание | бюджет | факт | последний прогон | автопонижение | индустриальный стандарт | статус |');
     expect(md).toContain('цикломатическая сложность');
     expect(md).toContain('| lint: complexity | цикломатическая сложность функций | ≤ 93 | 90 |');
     expect(md).toContain('нет — вручную (--update)');
@@ -530,6 +535,28 @@ describe('dashboard-sections: бюджеты качества', () => {
     expect(md).toContain('нет — константа в bundle-size.mjs');
     expect(md).toContain('нет — minimum в pom.xml');
     expect(md).toContain('| coverage бэкенд LINE | покрытие бэкенда JaCoCo (LINE) | ≥ 0.7 | 72.6% |');
+    expect(md).toContain('| гейт | описание | бюджет | факт | последний прогон | автопонижение | индустриальный стандарт | статус |');
+    expect(md).toContain('≤20/функцию (ESLint default); когнитивная ≤15 (Sonar S3776)');
+    expect(md).toContain('≤3% на новый код (Sonar way); jscpd-пример — 3%');
+    expect(md).toContain('≤170 КБ critical-path (web.dev); initial ≤150 КБ gzip');
+    expect(md).toContain('≥80% на новый код (Sonar way)');
+    expect(md).toContain('### Практики (docs/practices.md)');
+    expect(md).toContain('активных 1/60 · кандидатов 1');
+    expect(md).toContain('| tests | практика про тесты');
+    expect(md).toContain('кандидат про дебаг');
+    expect(md).toContain('| practices: активные | циклический файл практик кодера (docs/practices.md) | ≤ 60 | 1 |');
+    expect(md).toContain('| practices: размер | размер docs/practices.md | ≤ 6 КБ |');
+  });
+});
+
+describe('dashboard-sections: сводка', () => {
+  it('вердикт и таблица показателей; внимание при проблемах', () => {
+    const okMd = sectionSummary({ iteration: '233', guardProblems: 0, budgetsOver: 0, flakeRuns: 2, hypothesesOpen: 3, now: new Date('2026-12-14T12:00:00.000Z') });
+    expect(okMd).toContain('## 0. Сводка');
+    expect(okMd).toContain('**Итог:** спокойно');
+    const badMd = sectionSummary({ guardProblems: 2, budgetsOver: 1, flakeRuns: 9, now: new Date('2026-12-14T12:00:00.000Z') });
+    expect(badMd).toContain('требует внимания');
+    expect(badMd).toContain('ВНИМАНИЕ');
   });
 });
 
@@ -538,6 +565,7 @@ describe('dashboard-sections: весь срез читается', () => {
     date: '2026-12-13',
     sections: [
       dashboardLegend(),
+      sectionSummary({ iteration: '199', guardProblems: 0, budgetsOver: 0, flakeRuns: 1, practices: { active: [{ tag: 'tests', text: 'x' }], candidates: [], at: '2026-12-13T00:00:00.000Z' }, hypothesesOpen: 2, now: new Date('2026-12-13T12:00:00.000Z') }),
       sectionSnapshot({ iteration: '199', date: '2026-12-13', today: '2026-12-13', inProgress: [{ id: 'k2455', title: 'дашборд', priority: 'medium', createdAt: '2026-12-13T00:00:00.000Z' }], metrics: ROWS }),
       sectionBoard(BOARD, { today: '2026-12-13' }),
       sectionPractices({ pool: POOL, gates: GATES }),
@@ -554,9 +582,9 @@ describe('dashboard-sections: весь срез читается', () => {
     ],
   });
 
-  it('десять секций и легенда на месте', () => {
+  it('одиннадцать секций и легенда на месте', () => {
     const md = full();
-    expect(md.match(/## \d+\. /g)).toHaveLength(10);
+    expect(md.match(/## \d+\. /g)).toHaveLength(11);
     expect(md).toContain('# Дашборд среза разработки');
   });
 
