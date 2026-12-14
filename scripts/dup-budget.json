@@ -1,6 +1,6 @@
 {
-  "percentage": 4.01,
+  "percentage": 3.8,
   "clones": 300,
   "lines": 3898,
-  "note": "Enforced — только percentage (ratchet вниз, --update). clones/lines справочные: абсолютные счётчики растут вместе с кодбазой при падающем проценте."
+  "note": "Enforced — только percentage (ratchet вниз, --update). clones/lines справочные. 14.12.2026 владелец: снизить до 3.8."
 }
