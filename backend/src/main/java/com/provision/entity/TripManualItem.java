@@ -55,6 +55,13 @@ public class TripManualItem {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    /**
+     * k3059 (§7а): явный порядок перетаскивания внутри дня (0..n-1).
+     * null = «не переставляли» — порядок прежний, по id/created_at.
+     */
+    @Column(name = "position")
+    private Integer position;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

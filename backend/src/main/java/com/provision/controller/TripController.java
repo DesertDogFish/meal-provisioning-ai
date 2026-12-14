@@ -181,6 +181,23 @@ public class TripController {
         return tripService.updateMeal(tripId, dayId, mealId, request, user.getId());
     }
 
+    /**
+     * k3059 (§7а): перенос/перестановка блюда без delete+create.
+     * Тело {@link MealMoveRequest}: {@code dayId} целевого дня и {@code position}.
+     * dayId в пути — исходный день блюда. 404 — чужой/неизвестный поход, день
+     * или блюдо; 400 — position &lt; 0; 409 — перенос невозможен из-за связей.
+     */
+    @PatchMapping("/{tripId}/days/{dayId}/meals/{mealId}")
+    public TripMealResponse moveMeal(
+            @PathVariable Long tripId,
+            @PathVariable Long dayId,
+            @PathVariable Long mealId,
+            @Valid @RequestBody MealMoveRequest request,
+            @AuthenticationPrincipal User user
+    ) {
+        return tripService.moveMeal(tripId, dayId, mealId, request, user.getId());
+    }
+
     @DeleteMapping("/{tripId}/days/{dayId}/meals/{mealId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteMeal(

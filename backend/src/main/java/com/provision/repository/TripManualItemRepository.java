@@ -10,18 +10,23 @@ import java.util.List;
 
 public interface TripManualItemRepository extends JpaRepository<TripManualItem, Long> {
 
-    /** Позиции похода с захватом дня и продукта (без N+1 на список). */
+    /**
+     * Позиции похода с захватом дня и продукта (без N+1 на список).
+     * k3059 (§7а): порядок перетаскивания (position), а не id; position NULL
+     * (старые строки) - в конце, по id. Без этого после reload порядок меню
+     * откатывался к порядку вставки.
+     */
     @Query("SELECT i FROM TripManualItem i " +
             "LEFT JOIN FETCH i.day " +
             "JOIN FETCH i.ingredient " +
-            "WHERE i.trip.id = :tripId ORDER BY i.id ASC")
+            "WHERE i.trip.id = :tripId ORDER BY i.position ASC NULLS LAST, i.id ASC")
     List<TripManualItem> findByTripIdWithRefs(@Param("tripId") Long tripId);
 
     /** P1-1: те же позиции по набору походов — один запрос на прогресс списка. */
     @Query("SELECT i FROM TripManualItem i " +
             "LEFT JOIN FETCH i.day " +
             "JOIN FETCH i.ingredient " +
-            "WHERE i.trip.id IN :tripIds ORDER BY i.id ASC")
+            "WHERE i.trip.id IN :tripIds ORDER BY i.position ASC NULLS LAST, i.id ASC")
     List<TripManualItem> findByTripIdInWithRefs(@Param("tripIds") java.util.Collection<Long> tripIds);
 
     /** R3 (Fix-3): usedIn-проверка удаления продукта — ручные позиции, ссылающиеся на него. */

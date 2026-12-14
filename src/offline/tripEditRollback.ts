@@ -2,6 +2,7 @@ import type { SyncQueueItem } from '../db/schema';
 import { setDirtyCached } from '../repositories/ChecklistStore';
 import { clearBaseIfDrained, checklistActualScope, checklistScope } from '../sync/syncBase';
 import { syncQueue } from '../sync/SyncQueue';
+import { restoreManualMove, restoreMealMove } from '../sync/tripMenuMove';
 import { refreshActualQtyFromServer, refreshBoughtFromServer, saveActualPrice, setExcluded } from '../utils/tripStaging';
 
 import { clearAmountOverrideLocal, clearChecksGrandLocal } from './tripEditStaging';
@@ -53,6 +54,11 @@ function tripIdOf(item: SyncQueueItem): string | undefined {
   }
 }
 
+/** Число из payload очереди (JSON не различает int/float) или null. */
+function numberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
 /** Откат локального состояния для одного типа правки. */
 async function rollbackLocal(item: SyncQueueItem, tripId: string | undefined): Promise<boolean> {
   if (!tripId) return false;
@@ -75,6 +81,15 @@ async function rollbackLocal(item: SyncQueueItem, tripId: string | undefined): P
       setExcluded(tripId, new Set());
       return true;
     case 'meal': {
+      // k3059: перенос/перестановка - откат локальной перестановки кэша похода
+      // (адрес и место «до» лежат в payload, на сервер они не уходят).
+      if (item.action === 'move') {
+        const movedMealId = item.entityId.split('/')[2] ?? '';
+        const fromDayId = String(item.payload?.fromDayId ?? '');
+        if (!movedMealId || !fromDayId) return false;
+        restoreMealMove(tripId, movedMealId, fromDayId, numberOrNull(item.payload?.fromPosition));
+        return true;
+      }
       // Откат офлайн-создания приёма: временный приём существует только локально.
       const mealId = String(item.payload?.mealId ?? '');
       if (item.action !== 'create' || !isTempMealId(mealId)) return false;
@@ -85,6 +100,13 @@ async function rollbackLocal(item: SyncQueueItem, tripId: string | undefined): P
       return true;
     }
     case 'manual': {
+      if (item.action === 'move') {
+        const movedItemId = item.entityId.split('/')[1] ?? '';
+        if (!movedItemId) return false;
+        const fromDayId = item.payload?.fromDayId == null ? null : String(item.payload.fromDayId);
+        restoreManualMove(tripId, movedItemId, fromDayId, numberOrNull(item.payload?.fromPosition));
+        return true;
+      }
       const itemId = String(item.payload?.itemId ?? '');
       if (item.action !== 'create' || !isTempManualId(itemId)) return false;
       await deleteLocalManualItem(tripId, itemId);

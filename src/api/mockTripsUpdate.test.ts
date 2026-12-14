@@ -283,3 +283,76 @@ describe('mock PUT /trips/:id — утверждения (k1681)', () => {
     expect(after.shoppingApproved).toBe(true);
   });
 });
+
+/**
+ * k3059 (§7а): PATCH переноса/порядка в меню похода - mock-паритет с
+ * TripController/TripManualItemController: id сохраняется, позиции группы
+ * плотные 0..n-1, dayId/tripDayId меняется, position<0 - 400, чужое - 404.
+ */
+interface MockMeal { id: string; position?: number }
+interface MockDay { id: string; meals: MockMeal[] }
+interface MockTrip { id: string; days: MockDay[] }
+interface MockManualItem { id: string; dayId: string | null; position?: number }
+
+describe('mock PATCH переноса/порядка меню (k3059)', () => {
+  it('блюдо: перестановка в дне и перенос в другой день, id сохраняется', () => {
+    const trip: MockTrip = createTrip('2026-06-01', '2026-06-02');
+    const recipes = req<Array<{ id: string }>>('GET', '/recipes');
+    const [d1, d2] = trip.days;
+    const m1 = req<MockMeal>('POST', `/trips/${trip.id}/days/${d1.id}/meals`, { recipeId: recipes[0].id, mealType: 'LUNCH' });
+    const m2 = req<MockMeal>('POST', `/trips/${trip.id}/days/${d1.id}/meals`, { recipeId: recipes[1].id, mealType: 'DINNER' });
+
+    const reordered = req<MockMeal>('PATCH', `/trips/${trip.id}/days/${d1.id}/meals/${m2.id}`, { dayId: d1.id, position: 0 });
+    expect(reordered.id).toBe(m2.id);
+    expect(reordered.position).toBe(0);
+
+    let day = req<MockTrip>('GET', `/trips/${trip.id}`).days.find((d) => d.id === d1.id)!;
+    expect(day.meals.map((m) => m.id)).toEqual([m2.id, m1.id]);
+    expect(day.meals.map((m) => m.position)).toEqual([0, 1]);
+
+    req('PATCH', `/trips/${trip.id}/days/${d1.id}/meals/${m1.id}`, { dayId: d2.id, position: 0 });
+    const moved = req<MockTrip>('GET', `/trips/${trip.id}`);
+    day = moved.days.find((d) => d.id === d1.id)!;
+    const target = moved.days.find((d) => d.id === d2.id)!;
+    expect(day.meals.map((m) => m.id)).toEqual([m2.id]);
+    expect(day.meals.map((m) => m.position)).toEqual([0]);
+    expect(target.meals.map((m) => m.id)).toEqual([m1.id]);
+  });
+
+  it('блюдо: 400 при position<0, 404 на чужой день и блюдо', () => {
+    const trip: MockTrip = createTrip('2026-06-01', '2026-06-02');
+    const recipes = req<Array<{ id: string }>>('GET', '/recipes');
+    const [d1, d2] = trip.days;
+    const m1 = req<MockMeal>('POST', `/trips/${trip.id}/days/${d1.id}/meals`, { recipeId: recipes[0].id, mealType: 'LUNCH' });
+
+    expect(() => req('PATCH', `/trips/${trip.id}/days/${d1.id}/meals/${m1.id}`, { dayId: d1.id, position: -1 }))
+      .toThrow(/400|Bad request/i);
+    expect(() => req('PATCH', `/trips/${trip.id}/days/${d2.id}/meals/${m1.id}`, { dayId: d2.id, position: 0 }))
+      .toThrow(/404|Not found/i);
+    expect(() => req('PATCH', `/trips/${trip.id}/days/${d1.id}/meals/${m1.id}`, { dayId: 'd-nope', position: 0 }))
+      .toThrow(/404|Not found/i);
+  });
+
+  it('ручная позиция: перенос между днями и на весь поход, группа плотная', () => {
+    const trip: MockTrip = createTrip('2026-06-01', '2026-06-02');
+    const products = req<{ content: Array<{ id: string }> }>('GET', '/admin/products');
+    const pid = products.content[0].id;
+    const [d1, d2] = trip.days;
+    const a = req<MockManualItem>('POST', `/trips/${trip.id}/manual-items`, { ingredientId: pid, amount: 1, dayId: d1.id });
+    const b = req<MockManualItem>('POST', `/trips/${trip.id}/manual-items`, { ingredientId: pid, amount: 1, dayId: d1.id });
+
+    const moved = req<MockManualItem>('PATCH', `/trips/${trip.id}/manual-items/${b.id}`, { tripDayId: d2.id, position: 0 });
+    expect(moved.id).toBe(b.id);
+    expect(moved.dayId).toBe(d2.id);
+
+    const tripLevel = req<MockManualItem>('PATCH', `/trips/${trip.id}/manual-items/${a.id}`, { tripDayId: null, position: 0 });
+    expect(tripLevel.dayId).toBeNull();
+
+    const list = req<MockManualItem[]>('GET', `/trips/${trip.id}/manual-items`);
+    expect(list.find((i) => i.id === b.id)!.position).toBe(0);
+    expect(list.find((i) => i.id === a.id)!.dayId).toBeNull();
+
+    expect(() => req('PATCH', `/trips/${trip.id}/manual-items/${a.id}`, { tripDayId: d1.id, position: -1 }))
+      .toThrow(/400|Bad request/i);
+  });
+});

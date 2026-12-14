@@ -31,6 +31,9 @@ interface TripsRequestBody {
   amount?: number;
   dayId?: string | null;
   note?: string;
+  /** k3059: порядок и перенос строк меню (PATCH). */
+  position?: number;
+  tripDayId?: string | null;
 }
 
 /** Ответ части 1: маршрут не мой → `undefined`. */
@@ -79,6 +82,36 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
   // и все удаления отвечали бы 404 «Route not implemented».
   if (isMealsRoute(parts, method)) {
     return handleMealsRoutes(srv, method, path, parts, body);
+  }
+
+  // k3059 (§7а): PATCH /trips/:id/days/:dayId/meals/:mealId — перенос/порядок.
+  // dayId в пути - исходный день, dayId в теле - целевой; id блюда сохраняется.
+  if (parts.length === 6 && parts[2] === 'days' && parts[4] === 'meals' && method === 'PATCH') {
+    const tripId = parts[1];
+    const trip = findOwnTrip(tripId);
+    if (!trip) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${tripId} not found` });
+    const source = (trip.days || []).find(d => String(d.id) === String(parts[3]));
+    if (!source) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip day ${parts[3]} not found` });
+    const meal = (source.meals || []).find(m => String(m.id) === String(parts[5]));
+    if (!meal) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Meal ${parts[5]} not found in this day/trip` });
+    const target = (trip.days || []).find(d => String(d.id) === String(body?.dayId));
+    if (!target) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip day ${body?.dayId} not found` });
+    const position = Number(body?.position);
+    if (!Number.isInteger(position) || position < 0) {
+      throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'position must be >= 0' });
+    }
+    if (source !== target) {
+      source.meals = (source.meals || []).filter(m => m !== meal);
+      meal.tripDayId = target.id;
+    }
+    const rest = (target.meals || []).filter(m => m !== meal);
+    rest.splice(Math.max(0, Math.min(position, rest.length)), 0, meal);
+    rest.forEach((m, i) => { m.position = i; });
+    target.meals = rest;
+    if (source !== target) (source.meals || []).forEach((m, i) => { m.position = i; });
+    trip.menuApproved = false;
+    trip.shoppingApproved = false;
+    return meal;
   }
 
   // PATCH /trips/:id/meals/:mealId — правка per-meal атрибутов (peopleOverride и т.п.);
@@ -245,6 +278,10 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
     const snap = products.find(
       x => x.tripId === tripId && String(x.snapshotOf ?? '') === String(product.id)
     );
+    // k3059: новая строка встаёт в конец своей группы.
+    const nextPosition = list
+      .filter(x => (x.dayId ?? null) === dayId)
+      .reduce((max, x) => Math.max(max, x.position ?? -1), -1) + 1;
     const created: MockManualItem = {
       id: `mi-${nextManualSeq()}`,
       tripId,
@@ -255,6 +292,7 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
       amount,
       note: body?.note ? String(body.note) : undefined,
       createdAt: new Date().toISOString(),
+      position: nextPosition,
     };
     list.push(created);
     // B2: добавление продукта к дню/походу снимает утверждение меню.
@@ -262,6 +300,37 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
     // k1681: изменение состава/меню снимает и утверждение закупки
     trip.shoppingApproved = false;
     return created;
+  }
+
+  // k3059 (§7а): PATCH /trips/:id/manual-items/:itemId - перенос/порядок.
+  // tripDayId = целевой день, null - на весь поход; группа перенумеровывается плотно.
+  if (parts.length === 4 && parts[2] === 'manual-items' && method === 'PATCH') {
+    const tripId = parts[1];
+    const trip = ownTripOr404(tripId);
+    const list = manualItems[tripId] || [];
+    const item = list.find(x => String(x.id) === String(parts[3]));
+    if (!item) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Manual item ${parts[3]} not found` });
+    const targetDayId = body?.tripDayId == null || body.tripDayId === '' ? null : String(body.tripDayId);
+    if (targetDayId != null && !(trip.days || []).some(d => String(d.id) === targetDayId)) {
+      throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip day ${targetDayId} not found` });
+    }
+    const position = Number(body?.position);
+    if (!Number.isInteger(position) || position < 0) {
+      throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'position must be >= 0' });
+    }
+    const previousDayId = item.dayId ?? null;
+    item.dayId = targetDayId;
+    const byPosition = (a: MockManualItem, b: MockManualItem) =>
+      (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER);
+    const group = list.filter(x => x.id !== item.id && (x.dayId ?? null) === targetDayId).sort(byPosition);
+    group.splice(Math.max(0, Math.min(position, group.length)), 0, item);
+    group.forEach((x, i) => { x.position = i; });
+    if (previousDayId !== targetDayId) {
+      list.filter(x => (x.dayId ?? null) === previousDayId).sort(byPosition).forEach((x, i) => { x.position = i; });
+    }
+    trip.menuApproved = false;
+    trip.shoppingApproved = false;
+    return item;
   }
 
   // DELETE /trips/:id/manual-items/:itemId

@@ -12,9 +12,18 @@ export const MEAL_ORDER: Record<string, number> = {
   DINNER: 3,
 };
 
-/** Стабильная сортировка приёмов по типу (неизвестные типы — в конец). */
-export const sortMeals = <T extends Pick<TripMeal, 'mealType'>>(meals: T[]): T[] =>
-  [...meals].sort((a, b) => (MEAL_ORDER[a.mealType] ?? 9) - (MEAL_ORDER[b.mealType] ?? 9));
+/**
+ * Порядок строк меню (k3059, §7а): сначала position перетаскивания, при равных
+ * позициях (и для старых строк без position) - по типу приёма. Без этого после
+ * reload порядок откатывался к серверному sortOrder/вставке.
+ */
+export const sortMeals = <T extends Pick<TripMeal, 'mealType'> & { position?: number | null }>(meals: T[]): T[] =>
+  [...meals].sort((a, b) => {
+    const ap = a.position ?? Number.MAX_SAFE_INTEGER;
+    const bp = b.position ?? Number.MAX_SAFE_INTEGER;
+    if (ap !== bp) return ap - bp;
+    return (MEAL_ORDER[a.mealType] ?? 9) - (MEAL_ORDER[b.mealType] ?? 9);
+  });
 
 /** Тот же порядок для всех дней похода — до рендера. */
 export const sortTripMeals = (trip: Trip): Trip =>

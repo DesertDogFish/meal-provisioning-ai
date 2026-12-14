@@ -83,8 +83,11 @@ export interface SyncQueueItem {
    * k2926: favorite/unfavorite — личная отметка блюда. Две операции, а не одна
    * «toggle», потому что серверный метод разный (PUT/DELETE); быстрый двойной
    * клик схлопывает противоположную операцию в очереди в одну.
+   * k3059: 'move' - перенос/перестановка строки меню (PATCH dayId+position).
+   * Отдельно от 'update': у переноса своё тело и свой адрес, а полный PUT
+   * приёма (update) не должен его перетирать.
    */
-  action: 'create' | 'update' | 'delete' | 'favorite' | 'unfavorite';
+  action: 'create' | 'update' | 'delete' | 'favorite' | 'unfavorite' | 'move';
   payload: Record<string, unknown>;
   timestamp: number;
   retries: number;

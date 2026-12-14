@@ -23,6 +23,8 @@ export interface TripManualItem {
   /** абсолютное количество (базовые единицы: кг/л/шт/уп) — НЕ на порцию */
   amount: number;
   note?: string;
+  /** k3059 (§7а): явный порядок перетаскивания; null = не переставляли. */
+  position?: number | null;
 }
 
 export interface ManualItemInput {
@@ -57,12 +59,25 @@ export function normalizeManualItem(raw: unknown): TripManualItem {
     unit: (r.unit ?? 'PCS') as UnitOfMeasure,
     amount: Number(r.amount),
     note: r.note == null ? undefined : String(r.note),
+    position: r.position == null ? null : Number(r.position),
   };
+}
+
+/**
+ * Порядок отображения ручных позиций (k3059, §7а): position перетаскивания,
+ * затем id (старые строки без position). Один компаратор на фронт.
+ */
+export function compareManualItems(a: TripManualItem, b: TripManualItem): number {
+  const ap = a.position ?? Number.MAX_SAFE_INTEGER;
+  const bp = b.position ?? Number.MAX_SAFE_INTEGER;
+  if (ap !== bp) return ap - bp;
+  return String(a.id).localeCompare(String(b.id), 'ru', { numeric: true });
 }
 
 export async function getManualItems(tripId: string): Promise<TripManualItem[]> {
   const data = await api.get<unknown[]>(`/trips/${tripId}/manual-items`);
-  return Array.isArray(data) ? data.map(normalizeManualItem) : [];
+  // Сортировка на загрузке: порядок меню не должен зависеть от порядка строк в ответе.
+  return Array.isArray(data) ? data.map(normalizeManualItem).sort(compareManualItems) : [];
 }
 
 export async function addManualItem(tripId: string, input: ManualItemInput): Promise<TripManualItem> {
