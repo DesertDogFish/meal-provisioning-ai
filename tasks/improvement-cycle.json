@@ -1,7 +1,7 @@
 {
   "source": "tasks/improvement-cycle.md",
-  "sourceHash": "9299d67659c725cb53ba3b88203386b3fe8f0814b1097bc10e31a630f544934a",
-  "generatedAt": "2026-12-14T01:32:19.716Z",
+  "sourceHash": "c88731da802e876b8054b6394f86a6bbb732c4a69eea5752ad54306a3a85bf20",
+  "generatedAt": "2026-12-14T01:49:44.105Z",
   "hypotheses": [
     {
       "id": "H40",
@@ -311,8 +311,8 @@
       "id": "H79",
       "date": "14.12",
       "text": "явная единица сравнения (день без зоны для date-only) убирает TZ-завис",
-      "status": "проверяется",
-      "evidence": "проверяется",
+      "status": "подтверждена · 14.12: k2582: futureOrPresent сравнивает date-only с локальной датой; 32/32 в Europe/Moscow, UTC, Pacific/Kiritimati, America/New_York; корень - смешение момента UTC и локального дня",
+      "evidence": "подтверждена · 14.12: k2582: futureOrPresent сравнивает date-only с локальной датой; 32/32 в Europe/Moscow, UTC, Pacific/Kiritimati, America/New_York; корень - смешение момента UTC и локального дня",
       "deadlineCell": ""
     },
     {
@@ -327,6 +327,14 @@
       "id": "H81",
       "date": "14.12",
       "text": "разбор красного E2E начинается с актуальности селекторов и состояния с",
+      "status": "проверяется",
+      "evidence": "проверяется",
+      "deadlineCell": ""
+    },
+    {
+      "id": "H82",
+      "date": "14.12",
+      "text": "вынос общего ключа в utils-модуль разрывает цикл без реэкспортного бар",
       "status": "проверяется",
       "evidence": "проверяется",
       "deadlineCell": ""
