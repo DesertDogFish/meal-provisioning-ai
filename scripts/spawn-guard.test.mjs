@@ -218,6 +218,15 @@ describe('spawn-guard.mjs', () => {
     expect(r.out).toMatch(/worktreePolicy all-coders/);
   });
 
+  it('модель не слота пула (3-й savant вместо deepseek) — запрет', () => {
+    makeProject();
+    writePool({ size: 1, members: ['coder-1'], models: { 'coder-1': 'declared/model' }, reviewer: 1, approvedBy: 'owner', date: '2026-12-14', worktreePolicy: '' });
+    startTimer('coder-1b');
+    const r = run({ agent: 'coder-1b', brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/слот coder-1.*declared\/model/);
+  });
+
   it('pool all-coders: «Изоляция: worktree» в брифе снимает запрет', () => {
     makeProject();
     writePool({ size: 2, members: ['coder-x', 'coder-y'], reviewer: 1, approvedBy: 'owner', date: '2026-12-12', worktreePolicy: 'all-coders' });
