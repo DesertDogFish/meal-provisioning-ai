@@ -44,7 +44,7 @@ const fails = [];
 // который они и чинят (дедлок: «dispatch заблокирован долгом итераций»).
 let processRepair = false;
 
-// k2089: пул кодеров - ОДИН файл на сессию (tmp/coder-pool.json); без него безопасный дефолт 2.
+// k2089: пул кодеров — scripts/process-config.json → pool; без него безопасный дефолт 2.
 const poolInfo = parsePool(poolConfig().text);
 console.log('пул: ' + poolLine(poolInfo));
 if (!poolInfo.declared) console.error('предупреждение: пул не объявлен (' + poolConfig().source + ') - дефолт ' + poolInfo.pool.size + ' кодера');

@@ -311,9 +311,10 @@ provisions/        дизайн-система (design-pack) и макеты (de
 
 - **Пул по максимуму:** свободный слот при работе в Todo не держим - сразу поднимаем следующий поток (лимит - размер пула). Простой слота обосновывается так же, как простой ревьюера.
 
-- Пул запрашивается у владельца и объявляется на сессию в `tmp/coder-pool.json`:
-  **2 кодера-исследователя + 1 исследователь-ревьюер** (`size`, `members`, `reviewer`,
-  `approvedBy`, `date`, `worktreePolicy`, `midSessionChange`).
+- Пул согласуется с владельцем и записывается в отслеживаемый `scripts/process-config.json` → `pool`
+  (`size`, `members`, `models`, `reviewer`, `approvedBy`, `date`, `worktreePolicy`, `midSessionChange`);
+  рядом `workers` — `processWipLimit`, `reviewWipLimit`, `reviewFirst`. Значения смотреть:
+  `node scripts/process-settings.mjs --key pool.size` (реестр настроек процесса).
 - Worktree — **всем** кодерам (`all-coders`), не только конфликтующим; основной checkout — оркестратору.
 - `guard`/`spawn-guard` читают пул: старт запрещён при «красном» цикле (незакрытая итерация,
   In Progress без замера); нехватка кодеров до пула без обоснования в ретро — проблема `guard`.

@@ -10,8 +10,8 @@
 | 2 | Флоу по режимам, порядок план → апрув → код → отчёт → тесты | `scripts/flow.mjs` | перенесено |
 | 3 | Guard и spawn-guard до старта агента | `scripts/guard.mjs`, `scripts/spawn-guard.mjs` | перенесено |
 | 4 | Dispatch только через `dispatch.mjs`; бриф из `brief.mjs`, задание из файла | `scripts/brief.mjs` + `scripts/dispatch.mjs` | перенесено |
-| 5 | Пул 2 кодера + 1 ревьюер; worktree всем; общий стенд под замком | `tmp/coder-pool.json`, `scripts/worktree.mjs`, `scripts/stand-lock.mjs` | перенесено |
-| 6 | Не больше пула карточек в работе (2 кодера); ревью-первым, если Review переполнен | `spawn-guard` + `tmp/worker-settings.json` | перенесено |
+| 5 | Пул (3 кодера + 1 ревьюер, модели слотов); worktree всем; общий стенд под замком | `scripts/process-config.json` (pool), `scripts/worktree.mjs`, `scripts/stand-lock.mjs` | перенесено |
+| 6 | Не больше пула карточек в работе; ревью-первым, если Review переполнен | `spawn-guard` + `scripts/process-config.json` (workers) | перенесено |
 | 7 | `iteration-close`: метрика + мини-ретро + гипотеза; каждые 5 итераций большое ретро | `scripts/iteration-close.mjs` | перенесено |
 | 8 | Ревью отдельным потоком с числами; автор себя не ревьюит; весь новый функционал через ревьюера; вердикт в `tasks/reviews.jsonl` | `subagent`/`send_message` + `scripts/review-record.mjs` | перенесено |
 | 9 | Отчёт числами (R6): без прогона нет «зелено» | правило + проверка в `flow.mjs report` | перенесено |
@@ -50,8 +50,9 @@
 Прямой `send_message` в обход dispatch запрещён.
 
 ### 5. Пул и worktree
-- Пул объявляется на сессию: `tmp/coder-pool.json` (`size`, `members`, `reviewer`, `approvedBy`,
-  `date`, `worktreePolicy`, `midSessionChange`).
+- Пул и лимиты воркеров — в отслеживаемом `scripts/process-config.json`: раздел `pool` (`size`,
+  `members`, `models`, `reviewer`, `approvedBy`, `date`, `worktreePolicy`, `midSessionChange`),
+  раздел `workers` (`processWipLimit`, `reviewWipLimit`, `reviewFirst`). `tmp/` — только рантайм.
 - Worktree каждому кодеру: `node scripts/worktree.mjs add <имя>` → `../wt-<имя>` + junction
   `node_modules` + копия `.env`.
 - Общий стенд: `node scripts/stand-lock.mjs acquire --owner <имя> [--reason e2e]`,
@@ -60,7 +61,7 @@
 
 ### 6. Одна In Progress, ревью-первым
 - spawn-guard блокирует второго кодера сверх пула и нового кодера, когда в Review больше
-  `reviewWipLimit` (по умолчанию 2; настройка в `tmp/worker-settings.json`).
+  `reviewWipLimit` (по умолчанию 2; настройка в `scripts/process-config.json` → `workers`).
 - Ревьюер — третий слот, он стартует всегда (в т.ч. на карточке в Review без approve).
 
 ### 7. iteration-close

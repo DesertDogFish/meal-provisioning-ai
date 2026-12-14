@@ -1097,6 +1097,9 @@ PostgreSQL + Flyway. Источник правды по версиям и сос
 | Bundle-gate | app gzip ≤ baseline+5% (`scripts/bundle-size.mjs`, baseline 385 КБ) | CI frontend | импорт «всего мира» в продакшн-бандл |
 | Mock-isolation | mockServer/mockPersistence отсутствуют в dist/precache | CI frontend | мок-слой в пользовательском доступе |
 | Process-budget | инжект ≤32 блоков / ≤10 H-ID; журналы ≤180/76/80 КБ (`scripts/process-budget.json`) | guard (pre-commit) | разбухание контекста брифа и журналов процесса |
+| Process-config | пул (`size`, `members`, `models`, `reviewer`, `worktreePolicy`) и лимиты воркеров (`processWipLimit`, `reviewWipLimit`, `reviewFirst`) — `scripts/process-config.json` (в git; не `tmp/`). Пороги guard — `scripts/process-budget.json` | guard/spawn-guard/dashboard; реестр `node scripts/process-settings.mjs` | расхождение локальных настроек и CI: в `--ci` правила сессии (WIP по пулу, процессный-WIP, ревью-первым, простой, агенты) пропускаются |
+| Coverage include | каждый новый файл `src/utils\|api\|components` в `coverage.include` (`vitest.config.ts`) или `scripts/coverage-include-legacy.txt` (BL-34 R5) | guard (pre-commit) + `pre-push` хук + CI «Coverage include check» | файл без покрытия, падение CI после пуша |
+| Git-хуки | `pre-commit` (guard, staged-scope, бюджеты), `commit-msg` (Conventional Commits), `pre-push` (`check-coverage-include` + `guard --ci`) — ставит `scripts/install-hooks.mjs` | локально автоматически (`prepare`, `worktree add`) | локальный пропуск того, что CI проверит после пуша |
 | Semgrep / аудит | Semgrep `--error` blocking (baseline 8); `npm audit` prod high = 0 | CI security/frontend | опасные паттерны, известные CVE |
 
 Правила: red-green для каждого фикса (R1), тест того слоя, где изменение (R2), фича без

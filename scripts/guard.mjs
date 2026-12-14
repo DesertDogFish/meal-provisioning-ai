@@ -272,7 +272,7 @@ try {
   }
 } catch { /* нет tmp или битая запись */ }
 // k2277: сначала ревью - Review переполнен, а в работе есть карточка.
-// В --ci это локальные настройки сессии (tmp/worker-settings.json в чекаут не попадает):
+// В --ci это настройки сессии (scripts/process-config.json → workers; хук/CI их не применяют к живой доске):
 // без пропуска CI падал на дефолте processWipLimit=1, хотя у владельца в сессии 3 (14.12.2026).
 if (board) {
   if (ciMode) {
@@ -361,7 +361,7 @@ if (board) {
   const inProgress = board.cards.filter((c) => c.columnId === 'c2');
   // process-14.12: лимит WIP — размер объявленного пула, а не хардкод 2
   // (пул владельца 14.12.2026: размер 3 — два Savant-слота и один DeepSeek).
-  // В --ci пул — настройка сессии (tmp/coder-pool.json в чекауте нет): не применяем
+  // В --ci пул — настройка сессии (scripts/process-config.json → pool): к закоммиченной доске не применяем
   // дефолт 2 к закоммиченной доске, иначе 3 законных In Progress краснят CI.
   if (!ciMode) {
     const wipPool = parsePool(poolConfig().text);
@@ -596,7 +596,7 @@ if (fs.existsSync(rawFile)) {
     const activeReviewers = active.filter(([, r]) => r.role === 'reviewer').length;
     const retroText = fs.existsSync('tasks/retro-log.md') ? fs.readFileSync('tasks/retro-log.md', 'utf8') : '';
     const activeCoders = active.filter(([, r]) => (r.role || 'coder') === 'coder').length;
-    // k2089: размер пула - из файла сессии (tmp/coder-pool.json), дефолт 2; ревьюер - отдельный слот.
+    // k2089: размер пула — из scripts/process-config.json → pool, дефолт 2; ревьюер - отдельный слот.
     // process-14.12: в worktree файла нет — читаем общий из главного checkout (session-files.mjs).
     const poolCfg = poolConfig();
     const poolText = poolCfg.text;

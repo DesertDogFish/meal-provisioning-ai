@@ -564,11 +564,11 @@ describe('dashboard-sections: настройки процесса', () => {
   it('все настройки таблицей: значение, источник, что значит', () => {
     const md = sectionSettings([
       { group: 'Процесс (guard)', key: 'doneLimit', value: 15, source: 'scripts/process-budget.json', description: 'потолок Done' },
-      { group: 'Пул кодеров', key: 'pool.size', value: 3, source: 'tmp/coder-pool.json', description: 'кодеров одновременно' },
+      { group: 'Пул кодеров', key: 'pool.size', value: 3, source: 'scripts/process-config.json → pool', description: 'кодеров одновременно' },
     ]);
     expect(md).toContain('## 13. Настройки процесса');
     expect(md).toContain('| doneLimit | 15 | scripts/process-budget.json | потолок Done |');
-    expect(md).toContain('| pool.size | 3 | tmp/coder-pool.json | кодеров одновременно |');
+    expect(md).toContain('| pool.size | 3 | scripts/process-config.json → pool | кодеров одновременно |');
     expect(md).toContain('источник: scripts/process-settings.mjs');
   });
 });

@@ -433,13 +433,13 @@ export function sectionPractices({ pool = null, gates = [], activeCoders = [] } 
   if (pool) {
     // k2529: пул по максимуму - видно, сколько слотов занято и какие свободны.
     const load = poolLoad({ pool, active: activeCoders });
-    lines.push(metricLine({ label: 'пул', value: 'занято ' + load.busy + ' из ' + load.size, period: 'сейчас', source: 'tmp/coder-pool.json + tasks/metrics-raw.jsonl', reading: load.freeLine }));
-    lines.push(metricLine({ label: 'кодеров в пуле', value: pool.size, period: 'на сессию', source: 'tmp/coder-pool.json', reading: '≤ открытых срезов; ревьюер занят, пока в Review есть карточки' }));
-    lines.push(metricLine({ label: 'ревьюеров', value: pool.reviewer ?? '?', period: 'на сессию', source: 'tmp/coder-pool.json', reading: 'ревьюит параллельно кодерам' }));
-    lines.push(metricLine({ label: 'изоляция правок', value: pool.worktreePolicy ?? '?', period: 'на сессию', source: 'tmp/coder-pool.json', reading: 'all-coders - у каждого кодера свой worktree, main checkout не трогают' }));
-    lines.push(metricLine({ label: 'смена состава в сессии', value: pool.midSessionChange?.allowed ? 'можно' : 'нельзя', period: 'на сессию', source: 'tmp/coder-pool.json', reading: pool.midSessionChange?.allowed ? 'только с апрувом ' + (pool.midSessionChange.requiresApproval ?? '?') : 'состав фиксирован до конца сессии' }));
+    lines.push(metricLine({ label: 'пул', value: 'занято ' + load.busy + ' из ' + load.size, period: 'сейчас', source: 'scripts/process-config.json → pool + tasks/metrics-raw.jsonl', reading: load.freeLine }));
+    lines.push(metricLine({ label: 'кодеров в пуле', value: pool.size, period: 'на сессию', source: 'scripts/process-config.json → pool', reading: '≤ открытых срезов; ревьюер занят, пока в Review есть карточки' }));
+    lines.push(metricLine({ label: 'ревьюеров', value: pool.reviewer ?? '?', period: 'на сессию', source: 'scripts/process-config.json → pool', reading: 'ревьюит параллельно кодерам' }));
+    lines.push(metricLine({ label: 'изоляция правок', value: pool.worktreePolicy ?? '?', period: 'на сессию', source: 'scripts/process-config.json → pool', reading: 'all-coders - у каждого кодера свой worktree, main checkout не трогают' }));
+    lines.push(metricLine({ label: 'смена состава в сессии', value: pool.midSessionChange?.allowed ? 'можно' : 'нельзя', period: 'на сессию', source: 'scripts/process-config.json → pool', reading: pool.midSessionChange?.allowed ? 'только с апрувом ' + (pool.midSessionChange.requiresApproval ?? '?') : 'состав фиксирован до конца сессии' }));
   } else {
-    lines.push(metricLine({ label: 'пул кодеров', value: 'не объявлен', period: 'на сессию', source: 'tmp/coder-pool.json (нет файла)', reading: 'работает дефолт ' + DEFAULT_POOL.size + ' кодера; явный пул - контракт сессии' }));
+    lines.push(metricLine({ label: 'пул кодеров', value: 'не объявлен', period: 'на сессию', source: 'scripts/process-config.json → pool (не задан)', reading: 'работает дефолт ' + DEFAULT_POOL.size + ' кодера; явный пул - контракт сессии' }));
   }
   lines.push('', '### Гейты', '', 'Период: сейчас · источник: scripts/ (каждый гейт - скрипт)', '',
     '| гейт | что защищает | команда | машинная |', '|---|---|---|---|');

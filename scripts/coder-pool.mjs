@@ -1,7 +1,7 @@
 /**
  * k2089: пул кодеров сессии - ОДИН файл, который читают guard и spawn-guard.
  *
- * Формат tmp/coder-pool.json:
+ * Формат: scripts/process-config.json → pool (legacy-фолбэк: tmp/coder-pool.json):
  *   { "size": 2, "members": ["coder-a", "coder-b"], "approvedBy": "владелец", "date": "2026-12-12" }
  *
  * Владелец ещё отвечает на вопросы (сколько кодеров, входит ли ревьюер, worktree),

@@ -5,7 +5,7 @@
  *   node scripts/process-settings.mjs --json     JSON: settings[] + byKey
  *   node scripts/process-settings.mjs --key staleMin   одна настройка: значение и что значит
  * Значения не меняет — только собирает то, что уже действует (process-budget.json,
- * tmp/coder-pool.json, tmp/worker-settings.json, *-budget.json, константы либ).
+ * scripts/process-config.json, *-budget.json, константы либ).
  */
 import { collectSettings, groupSettings, settingByKey } from './lib/process-settings.mjs';
 import { DEFAULT_BASELINE, LIMIT_FACTOR } from './bundle-size.mjs';

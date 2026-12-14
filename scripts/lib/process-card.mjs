@@ -36,9 +36,9 @@ export function processProductSplit(cards) {
 
 /**
  * P1-3: WIP-лимит на процессный долг. По умолчанию 1 — контур не должен
- * съедать оба слота кодеров; поднимается осознанно в tmp/worker-settings.json.
+ * съедать оба слота кодеров; поднимается осознанно в scripts/process-config.json → workers.
  */
-/** Дефолт processWipLimit, когда tmp/worker-settings.json не задаёт значение. */
+/** Дефолт processWipLimit, когда scripts/process-config.json → workers его не задаёт. */
 export const DEFAULT_PROCESS_WIP_LIMIT = 1;
 
 export function processWipIssue(cards, settings = {}, { exceptId = null, columnId = 'c2' } = {}) {

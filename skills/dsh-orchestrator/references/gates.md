@@ -24,14 +24,21 @@
 ## Ревью
 - **Весь новый функционал идёт через независимого ревьюера** (правило владельца 14.12.2026): новая функциональность не закрывается без approve ревьюера с записью в `tasks/reviews.jsonl`; автор кода себя не ревьюит.
 
-## Пул (`tmp/coder-pool.json`)
+## Пул (`scripts/process-config.json` → `pool`)
+Отслеживаемый файл (в git — видят CI и все worktree; `tmp/` — только рантайм). Рядом раздел
+`workers`: `processWipLimit`, `reviewWipLimit`, `reviewFirst`. Значения смотреть:
+`node scripts/process-settings.mjs --key pool.size` (источник `scripts/process-config.json → pool`).
 ```json
-{ "size": 2, "members": ["coder-1", "coder-2"], "reviewer": 1, "approvedBy": "owner",
-  "date": "2026-12-12", "worktreePolicy": "all-coders",
-  "midSessionChange": { "allowed": true, "requiresApproval": "owner" } }
+{ "pool": { "size": 3, "members": ["coder-1", "coder-2", "coder-3"],
+  "models": { "coder-1": "sub/subq-savant-1.4", "coder-2": "sub/subq-savant-1.4",
+              "coder-3": "opencode-go/deepseek-v4.1-flash" },
+  "reviewer": 1, "approvedBy": "owner", "date": "2026-12-14", "worktreePolicy": "all-coders",
+  "midSessionChange": { "allowed": true, "requiresApproval": "owner" } } }
 ```
 Размер пула = сколько кодеров может работать; ревьюер идёт третьим слотом.
 Смена состава посреди сессии — только с разрешения владельца (`approvedBy` + `date`).
+В `--ci` правила, зависящие от этих настроек (WIP по пулу, процессный-WIP, ревью-первым),
+пропускаются: в чистом чекауте локальных настроек нет.
 
 ## Worktree (`scripts/worktree.mjs`)
 `node scripts/worktree.mjs add <имя>` → `../wt-<имя>`, junction `node_modules`, копия `.env`;
@@ -42,9 +49,10 @@
 TTL 30 минут: упавший агент не держит стенд вечно. Перед гейтами стенд должен быть поднят:
 `node scripts/backend.mjs status` (:8080), фронт :5173.
 
-## Review-first (`tmp/worker-settings.json`)
-`reviewWipLimit` (по умолчанию 2) и выключатель правила. Если Review переполнен, кодеру
-сначала дают ревью. Ревьюер стартует на Review-карточке без approve — approve выдаёт он сам.
+## Review-first (`scripts/process-config.json` → `workers`)
+`reviewWipLimit` (по умолчанию 2; сейчас 3) и выключатель правила `reviewFirst`. Если Review
+переполнен, кодеру сначала дают ревью. Ревьюер стартует на Review-карточке без approve —
+approve выдаёт он сам.
 
 ## Свежесть журналов
 Метрики и ретро должны быть свежее последнего коммита кода (`src backend e2e`); подтверждение —

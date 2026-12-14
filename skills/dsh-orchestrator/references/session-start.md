@@ -13,7 +13,8 @@
 5. **Журналы**: хвост `tasks/retro-log.md`, последние строки `tasks/metrics-log.md`,
    открытые гипотезы `tasks/improvement-cycle.md` (`node scripts/hypotheses.mjs`).
 6. **Флоу активной карточки**: `node scripts/flow.mjs status --card <id>` (`tmp/flow/<id>.json`).
-7. **Сессионные файлы**: `tmp/coder-pool.json`, `tmp/worker-settings.json`,
+7. **Настройки процесса**: `scripts/process-config.json` (pool + workers; в git) —
+   `node scripts/process-settings.mjs --key pool.size`. **Рантайм `tmp/`**:
    `node scripts/stand-lock.mjs status` (замок стенда), `tmp/dispatch-*.json` (кому что отправлено).
 
 ## Чеклист (копировать в работу)

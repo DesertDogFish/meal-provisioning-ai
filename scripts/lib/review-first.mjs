@@ -7,7 +7,7 @@
 
 export const DEFAULT_REVIEW_WIP_LIMIT = 2;
 
-/** Настройки правила из tmp/worker-settings.json: лимит (0 допустим) и включено ли. */
+/** Настройки правила из scripts/process-config.json → workers: лимит (0 допустим) и включено ли. */
 export function reviewSettingsOf(settings) {
   const raw = settings?.reviewWipLimit;
   const limit = Number.isInteger(raw) && raw >= 0 ? raw : DEFAULT_REVIEW_WIP_LIMIT;
