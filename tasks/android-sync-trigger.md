@@ -9,10 +9,10 @@ Closed:
 В `node scripts/android/verify-offline.mjs` шаг «сервер == UI после офлайн-правки» должен детерминированно дожидаться досылки, а не надеяться на автосинк.
 
 ## Подзадачи
-- [ ] 1. После возврата сети нажать «Синхронизировать сейчас» в UI (или вызвать syncAll() в приложении) вместо ожидания автосинка.
-- [ ] 2. Сверить, почему online/reload при открытом CDP не доводят PUT (поведение WebView+devtools).
-- [ ] 3. Прибрать временные прогревы: SYNC_TIMEOUT_MS из env (дефолт 120 с).
-- [ ] 4. Живой прогон на эмуляторе: PASS, exit 0; числа в файле.
+- [x] 1. После возврата сети нажать «Синхронизировать сейчас» в UI (или вызвать syncAll() в приложении) вместо ожидания автосинка. — 14.12: kick `online` + `window.__provisionForceSync()`; кнопка `sync-now` осталась фолбэком.
+- [x] 2. Сверить, почему online/reload при открытом CDP не доводят PUT (поведение WebView+devtools). — 14.12: не WebView/CDP, а CORS-preflight стенда (см. ниже).
+- [x] 3. Прибрать временные прогревы: SYNC_TIMEOUT_MS из env (дефолт 120 с). — 14.12: константа удалена, ждём факт ответа PUT.
+- [x] 4. Живой прогон на эмуляторе: PASS, exit 0; числа в файле. — 14.12: 19/19 PASS, exit 0.
 
 ## Заметки
 - Требуется эмулятор Android + debug-APK из ../meal-provisioning-mobile.
@@ -57,3 +57,32 @@ Closed:
   и подсказкой запуска эмулятора.
 - Файлов затронуто: **3** (helpers, test, verify-offline.mjs).
 - Остаётся: подзадача 2 (разбор WebView+CDP) и подзадача 4 (живой прогон на эмуляторе) — нужен эмулятор/устройство.
+
+## Результаты (14.12.2026, живой прогон на эмуляторе)
+
+**19/19 PASS, exit 0** — `node scripts/android/verify-offline.mjs` (EMAIL=review@provision.app, TRIP_ID=37 полигон,
+эмулятор Medium_Phone_API_37.0 + debug-APK от 13.12). Полигон после прогона: `polygon.mjs --reset` → «эталон: ДА».
+
+- **п.2 (причина)**: не WebView и не CDP. Проба на десктопном Chromium (`Network.emulateNetworkConditions` offline→on):
+  DOM-события `offline`→`online` приходят, `navigator.onLine` меняется — гипотеза «CDP не диспатчит online» опровергнута.
+  Реальная причина красного PUT на эмуляторе: CORS-preflight резал `Idempotency-Key` (стенд :8080 работал на старом
+  бэкенде без k3156). В CDP это видно как `Network.loadingFailed: net::ERR_FAILED`,
+  `corsError=HeaderDisallowedByPreflightResponse`, `failedParameter=idempotency-key`, при OPTIONS 200 и без ответа PUT.
+  После штатного рестарта стенда (`backend.mjs down/up`) preflight отдаёт
+  `Access-Control-Allow-Headers: idempotency-key, content-type, authorization`, PUT получил 200.
+- **п.4 (числа)**: PUT 2xx `status=200`; сервер=1, UI=1; `GET=[{"ingredientId":"640","neededStamp":"80","version":"1013"}]`;
+  очередь `syncQueue` 1→0; детерминированный триггер — `forceSync` (хук `window.__provisionForceSync` есть в сборке).
+
+### Что поправлено в скрипте (1 файл, `scripts/android/verify-offline.mjs`)
+- селекторы строки магазина под текущий DOM: `[data-testid="shop-row"]` + `input.cb`, клик по чекбоксу
+  (старые `label.check-hit` / `bought-checkbox-*` в приложении больше не существуют);
+- UI-набор «взято» читается из Dexie `checklistBought` (в DOM нет ingredientId), только по текущему походу;
+- фикстура чистит и локальные отметки похода (иначе прошлый прогон даёт лишние id в UI);
+- `findPutOk` из хелперов теперь используется в ожидании PUT (был мёртвым в проде);
+- шаг «синк запущен детерминированно» показывает фактический результат forceSync, а не всегда true.
+
+### Проверки
+- `node --check scripts/android/verify-offline.mjs` → exit 0.
+- `node --test scripts/android/verify-offline.test.mjs` → 8/8 pass, exit 0.
+- живой прогон → 19/19 PASS, exit 0 (см. выше).
+- `npm run test` (frontend) не запускал: дифф только в scripts/android, тест этого среза идёт через node --test.
