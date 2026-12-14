@@ -176,6 +176,7 @@ type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для раб
 | `node scripts/feedback-verify.mjs` | Проверка реестра советов агентов: совет «открыт», а проблема уже исправлена в коде — |
 | `node scripts/feedback.mjs list` | сводный лог советов агентов «что улучшить». |
 | `node scripts/flow.mjs start` | Флоу карточки: план → апрув → реализация → отчёт → тесты → готово. |
+| `node scripts/guard-api.mjs` | process-14.12: API-фасад guard для оркестратора — один вызов вместо чтения кода. |
 | `node scripts/guard.mjs` | Инъектор косяков: проверяет обязательные вещи и печатает нарушения с командами починки. |
 | `node scripts/hypotheses.mjs add` | Приборная панель гипотез: что открыто, сколько наблюдений, где буксует. |
 | `node scripts/inject-clean.mjs` | process-14.12 (P1-2): убрать из инжекта мёртвые H (снятые без наблюдений). |

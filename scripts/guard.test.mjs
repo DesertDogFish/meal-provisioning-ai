@@ -81,6 +81,17 @@ const has = (out, tag) =>
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- tag - имя правила из теста
   new RegExp(`\\[${tag}\\]`).test(out) || new RegExp(`Правило:\\s*${tag}(?=\\s|$)`).test(out);
 
+describe('guard.mjs: API-режим --json', () => {
+  it('отдаёт структуру problems/ok/counts без чтения кода гарда', () => {
+    makeProject({ cards: [CARD('k1', 'c1', 'Задача: tasks/done.md')], taskFiles: { 'done.md': 'Status: DONE\n' } });
+    const r = guard(['--json']);
+    const j = JSON.parse(r.out.trim().split('\n').at(-1));
+    expect(Array.isArray(j.problems)).toBe(true);
+    expect(j.problems.some((p) => p.text.includes('DONE'))).toBe(true);
+    expect(j.counts.problems).toBe(j.problems.length);
+  });
+});
+
 describe('guard.mjs: доска и WIP', () => {
   beforeEach(() => {
     dir = null;

@@ -25,6 +25,7 @@ import { collectConfirmedRules } from './rules-sync.mjs';
 import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { parsePractices, promoteCandidate, selectPractices } from './lib/practices.mjs';
+import { buildBudgetsView } from './guard-api.mjs';
 import { flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 
 describe(' dedup гипотез по тексту', () => {
@@ -325,6 +326,22 @@ describe('process-14.12: добор пунктов', () => {
     expect(r.evicted).toHaveLength(1);
     expect(parsePractices(r.text).active).toHaveLength(60);
     expect(parsePractices(r.text).candidates).toHaveLength(0);
+  });
+
+  it('guard-api: бюджеты одним взглядом — превышение видно без чтения скриптов', () => {
+    const rows = buildBudgetsView({
+      lintBudget: { complexity: 93 },
+      depBudget: { 'no-circular': 0 },
+      dupBudget: { percentage: 4.01 },
+      processBudget: { injectBlocks: 32, injectHypotheses: 10 },
+      bundleBaseline: 385,
+      jacocoMinimum: 0.7,
+      vitestLines: 80,
+      facts: { lint: { complexity: 94 }, dep: { 'no-circular': 0 }, dup: { percentage: 4.01, clones: 309 }, bundle: null, coverageFront: null, coverageFrontBudget: {}, coverageBack: null, process: { blocks: 29, hypotheses: 10 } },
+    });
+    expect(rows.find((r) => r.gate === 'lint:complexity')?.status).toBe('ПРЕВЫШЕН');
+    expect(rows.find((r) => r.gate === 'dep:no-circular')?.status).toBe('ок');
+    expect(rows.find((r) => r.gate === 'bundle:app-gzip')?.status).toBe('не измерено');
   });
 
   it('waiver без точного id не покрывает новую карточку', () => {

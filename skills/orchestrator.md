@@ -36,13 +36,14 @@
 
 ## Гейты: guard и spawn-guard
 ```bash
-node scripts/guard.mjs          # мягкий: печатает косяки с командой починки, exit 0
-node scripts/guard.mjs --strict # exit 1 при косяках: так в CI и pre-commit хуке
+node scripts/guard-api.mjs --measure --strict  # API: один JSON — проблемы, бюджеты (бюджет/факт/статус), nextActions
+node scripts/guard.mjs --json                  # то же ядро гарда в JSON, без запуска анализаторов
+node scripts/guard.mjs --strict --ci           # чистый чекаут/CI: без локальной живности
 node scripts/spawn-guard.mjs --agent <имя> --card <id> --brief <файл>  # запрет запуска
 ```
 `guard` проверяет доску, журналы, гипотезы, старты, дерево, инжект, дрейф, фидбек.
 `spawn-guard` не пускает агента при нарушенном круге улучшения или неполном брифе.
-Гейт красный → смотрю строку `починить:` и выполняю её, а не обхожу.
+Код guard и скриптов ради «что проверить» не читаю — API выше отдаёт всё: проблемы с fix-командами и бюджеты с фактами. Гейт красный → выполняю nextActions/fix из JSON, а не обхожу.
 ## Рабочие команды
 ```bash
 node scripts/brief.mjs --card <id> --agent <имя>   # бриф + снимок фактов (стенд); --ensure отдельно поднимает стенд (таймаут 10 с)

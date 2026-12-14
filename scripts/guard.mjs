@@ -47,6 +47,8 @@ const strict = process.argv.includes('--strict');
 // локально-состояния правила (хуки, живность таймеров/пула по wall-clock); всё, что
 // читается из закоммиченных файлов, проверяется как обычно.
 const ciMode = process.argv.includes('--ci');
+// process-14.12: API-режим для оркестратора — JSON вместо текста, код guard читать не надо.
+const jsonMode = process.argv.includes('--json');
 // k1893: карточка, которую прямо сейчас закрывает iteration-close. Только для неё
 // требуем этапы в строке метрики: старые строки журнала не должны блокировать коммиты.
 const closingCard = (() => {
@@ -1267,6 +1269,18 @@ const waived = problems.filter((p) => waivedProblem(p, waivers));
 if (waived.length) ok.push(`waivers: ${waived.length} унаследованных нарушений принято до 2027-01-31 — новые блокируются`);
 // k2429: группировка по карточке до вывода - один пункт на причину.
 const shown = groupByCard(problems.filter((p) => !waivedProblem(p, waivers)));
+if (jsonMode) {
+  const byRule = {};
+  for (const p of shown) for (const rule of p.rules || [p.rule]) byRule[rule] = (byRule[rule] ?? 0) + 1;
+  console.log(JSON.stringify({
+    ci: ciMode,
+    strict,
+    problems: shown.map((p) => ({ rules: p.rules || [p.rule], text: p.text, fix: p.fix ?? '' })),
+    ok,
+    counts: { problems: shown.length, ok: ok.length, byRule },
+  }));
+  process.exit(strict && shown.length ? 1 : 0);
+}
 if (!shown.length) {
   console.log('Всё в порядке — проблем не найдено.');
   console.log('');

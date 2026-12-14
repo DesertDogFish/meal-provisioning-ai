@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+/**
+ * process-14.12: API-фасад guard для оркестратора — один вызов вместо чтения кода.
+ *   node scripts/guard-api.mjs [--measure] [--ci] [--strict]
+ * Без --measure факты бюджетов не меряются (статус «не измерено», бюджет виден);
+ * с --measure запускаются lint/dep/dup анализаторы (медленно, это генерация фактов).
+ * Выход — один JSON: { generatedAt, guard:{problems,ok,counts}, budgets:[...], nextActions:[...] }.
+ * Exit 1 только с --strict и при проблемах/превышениях; без него — информация, exit 0.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
+
+import { measure } from './coverage-gate.mjs';
+import { measureProcess, BUDGET_FILE } from './process-budget.mjs';
+import { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } from './bundle-size.mjs';
+
+const readJson = (file, fallback = {}) => {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+};
+
+/** Чистая сборка строк бюджетов из конфигов и фактов (тестируется без запусков). */
+export function buildBudgetsView({ lintBudget = {}, depBudget = {}, dupBudget = {}, processBudget = {}, bundleBaseline = DEFAULT_BASELINE, jacocoMinimum = null, vitestLines = null, facts = {} } = {}) {
+  const rows = [];
+  const push = (gate, budget, fact, over) => rows.push({ gate, budget, fact: fact ?? null, status: fact == null ? 'не измерено' : over ? 'ПРЕВЫШЕН' : 'ок' });
+  for (const [k, lim] of Object.entries(lintBudget ?? {})) push('lint:' + k, '<= ' + lim, facts.lint?.[k] ?? null, facts.lint ? (facts.lint[k] ?? 0) > lim : null);
+  for (const [k, lim] of Object.entries(depBudget ?? {})) push('dep:' + k, '<= ' + lim, facts.dep ? (facts.dep[k] ?? 0) : null, facts.dep ? (facts.dep[k] ?? 0) > lim : null);
+  if (dupBudget.percentage != null) push('dup:percentage', '<= ' + dupBudget.percentage + '%', facts.dup ? facts.dup.percentage + '%' : null, facts.dup ? facts.dup.percentage > dupBudget.percentage : null);
+  if (facts.bundle) push('bundle:app-gzip', '<= ' + +(bundleBaseline * LIMIT_FACTOR).toFixed(2) + ' КБ', facts.bundle.app + ' КБ', facts.bundle.app > bundleBaseline * LIMIT_FACTOR);
+  else push('bundle:app-gzip', '<= ' + +(bundleBaseline * LIMIT_FACTOR).toFixed(2) + ' КБ', null, null);
+  for (const [mod, base] of Object.entries(facts.coverageFrontBudget ?? {})) {
+    const fact = facts.coverageFront?.[mod] ?? null;
+    push('coverage-front:' + mod, '>= ' + base + '%', fact == null ? null : fact + '%', fact == null ? null : fact < base);
+  }
+  if (vitestLines != null) push('coverage-front:perFile', '>= ' + vitestLines + '%', null, null);
+  if (jacocoMinimum != null) push('coverage-back:LINE', '>= ' + jacocoMinimum, facts.coverageBack == null ? null : facts.coverageBack + '%', facts.coverageBack == null ? null : facts.coverageBack < jacocoMinimum * 100);
+  if (processBudget.injectBlocks != null) {
+    const f = facts.process ?? null;
+    push('process:inject', '<= ' + processBudget.injectBlocks + ' блоков / ' + processBudget.injectHypotheses + ' H', f ? f.blocks + ' / ' + f.hypotheses : null, f ? f.blocks > processBudget.injectBlocks || f.hypotheses > processBudget.injectHypotheses : null);
+  }
+  return rows;
+}
+
+const isMain = process.argv[1] && import.meta.url === new URL('file://' + process.argv[1].replace(/\\/g, '/')).href;
+if (isMain) {
+  const argv = process.argv.slice(2);
+  const measureMode = argv.includes('--measure');
+  const ci = argv.includes('--ci');
+  const strict = argv.includes('--strict');
+  const runGuardJson = () => {
+    const args = ['scripts/guard.mjs', '--json', ...(ci ? ['--ci'] : [])];
+    try {
+      const out = execFileSync('node', args, { encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
+      return JSON.parse(out.trim().split('\n').at(-1) ?? '{}');
+    } catch (e) {
+      try { return JSON.parse((String(e.stdout || '')).trim().split('\n').at(-1) ?? '{}'); } catch { return { problems: [], ok: [], counts: { problems: 0, ok: 0 } }; }
+    }
+  };
+  const runFactJson = (script) => {
+    try {
+      const out = execFileSync('node', [script], { encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
+      return JSON.parse(out.match(/факт: (\{.*\})/)?.[1] ?? 'null');
+    } catch (e) {
+      try { return JSON.parse((String(e.stdout || e.stderr || '')).match(/факт: (\{.*\})/)?.[1] ?? 'null'); } catch { return null; }
+    }
+  };
+  const guard = runGuardJson();
+  const facts = { lint: null, dep: null, dup: null, bundle: null, coverageFront: null, coverageFrontBudget: readJson('scripts/coverage-baseline.json').modules ?? {}, coverageBack: null, process: null };
+  if (measureMode) {
+    facts.lint = runFactJson('scripts/lint-budget.mjs');
+    facts.dep = runFactJson('scripts/dep-budget.mjs');
+    facts.dup = runFactJson('scripts/dup-budget.mjs');
+  }
+  if (fs.existsSync('dist')) {
+    const rows = [];
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) walk(full);
+        else if (e.name.endsWith('.js')) rows.push({ file: path.relative('dist', full), gzip: zlib.gzipSync(fs.readFileSync(full)).length });
+      }
+    };
+    walk('dist');
+    facts.bundle = summarizeSizes(rows);
+  }
+  if (fs.existsSync('coverage/coverage-summary.json')) {
+    try { facts.coverageFront = measure(JSON.parse(fs.readFileSync('coverage/coverage-summary.json', 'utf8'))); } catch { /* нет замера */ }
+  }
+  if (fs.existsSync('backend/target/site/jacoco/jacoco.csv')) {
+    const lines = fs.readFileSync('backend/target/site/jacoco/jacoco.csv', 'utf8').trim().split(/\r?\n/);
+    const head = (lines[0] ?? '').split(',');
+    const li = head.indexOf('LINE_MISSED');
+    const lc = head.indexOf('LINE_COVERED');
+    let covered = 0;
+    let missed = 0;
+    for (const l of lines.slice(1)) { const p = l.split(','); missed += Number(p[li]) || 0; covered += Number(p[lc]) || 0; }
+    if (missed + covered) facts.coverageBack = Math.round((covered / (missed + covered)) * 1000) / 10;
+  }
+  try { facts.process = measureProcess({ injectText: fs.readFileSync('scripts/inject-template.md', 'utf8') }); } catch { /* нет шаблона */ }
+  const pomText = fs.existsSync('backend/pom.xml') ? fs.readFileSync('backend/pom.xml', 'utf8') : '';
+  const jacocoMinimum = Number(pomText.match(/<minimum>([\d.]+)<\/minimum>/)?.[1] ?? NaN);
+  const vitestText = fs.existsSync('vitest.config.ts') ? fs.readFileSync('vitest.config.ts', 'utf8') : '';
+  const budgets = buildBudgetsView({
+    lintBudget: readJson('scripts/lint-budget.json').budgets ?? {},
+    depBudget: readJson('scripts/dep-budget.json'),
+    dupBudget: readJson('scripts/dup-budget.json'),
+    processBudget: readJson(BUDGET_FILE),
+    bundleBaseline: DEFAULT_BASELINE,
+    jacocoMinimum: Number.isFinite(jacocoMinimum) ? jacocoMinimum : null,
+    vitestLines: Number(vitestText.match(/thresholds:\s*\{[^}]*lines:\s*(\d+)/s)?.[1] ?? NaN) || null,
+    facts,
+  });
+  const nextActions = [...new Set((guard.problems ?? []).map((p) => p.fix).filter(Boolean))];
+  const over = budgets.filter((b) => b.status === 'ПРЕВЫШЕН').length;
+  console.log(JSON.stringify({
+    generatedAt: new Date().toISOString(),
+    measure: measureMode,
+    guard: { problems: guard.problems ?? [], ok: guard.ok ?? [], counts: guard.counts ?? {} },
+    budgets,
+    budgetsOver: over,
+    nextActions,
+  }, null, 2));
+  if (strict && ((guard.problems ?? []).length > 0 || over > 0)) process.exit(1);
+}
