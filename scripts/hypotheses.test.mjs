@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { sourceHash } from './lib/hypothesis-registry.mjs';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -155,26 +156,55 @@ describe('hypotheses.mjs', () => {
     expect(r.out).toMatch(/--evidence/);
   });
 
-  it('--sync пишет машинный реестр из Markdown', () => {
+  it('--sync пишет машинный кэш из Markdown со штампом этого Markdown', () => {
     makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5) });
     const r = run(['--sync']);
     expect(r.code).toBe(0);
     const j = JSON.parse(fs.readFileSync(path.join(dir, 'tasks', 'improvement-cycle.json'), 'utf8'));
     expect(j.hypotheses.map((x) => x.id)).toEqual(['H1']);
+    expect(j.source).toBe('tasks/improvement-cycle.md');
+    expect(j.sourceHash).toBe(sourceHash(cycleText()));
   });
 
-  it('свежий JSON-реестр - источник, устаревший игнорируется', () => {
+  it('JSON-кэш без штампа не источник, даже если mtime свежее Markdown', () => {
+    // k2573: раньше решал mtime - кэш с чужим реестром подменял Markdown.
     makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5) });
     const jsonPath = path.join(dir, 'tasks', 'improvement-cycle.json');
     fs.writeFileSync(jsonPath, JSON.stringify({ hypotheses: [{ id: 'H9', date: '12.12', text: 'из json', status: 'проверяется' }] }), 'utf8');
     fs.utimesSync(jsonPath, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
-    const fresh = JSON.parse(run().out);
-    expect(fresh.registrySource).toBe('json');
-    expect(fresh.open.map((o) => o.id)).toContain('H9');
-    fs.utimesSync(jsonPath, new Date(Date.now() - 5000), new Date(Date.now() - 5000));
-    const stale = JSON.parse(run().out);
-    expect(stale.registrySource).toBe('markdown');
-    expect(stale.open.map((o) => o.id)).toContain('H1');
+    const j = JSON.parse(run().out);
+    expect(j.registrySource).toBe('markdown');
+    expect(j.open.map((o) => o.id)).toEqual(['H1']);
+  });
+
+  it('кэш с верным штампом, но чужими строками, игнорируется', () => {
+    makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5) });
+    const jsonPath = path.join(dir, 'tasks', 'improvement-cycle.json');
+    const forged = { sourceHash: sourceHash(cycleText()), generatedAt: new Date().toISOString(), hypotheses: [{ id: 'H9', date: '12.12', text: 'из json', status: 'проверяется' }] };
+    fs.writeFileSync(jsonPath, JSON.stringify(forged), 'utf8');
+    const j = JSON.parse(run().out);
+    expect(j.registrySource).toBe('markdown');
+    expect(j.open.map((o) => o.id)).toEqual(['H1']);
+  });
+
+  it('вердикт меняет состояние, а --sync не откатывает его обратно', () => {
+    makeProject({
+      header: HEADER7,
+      rows: ['| H1 | 12.12 | гипотеза | предсказание | t_code | проверяется | — |'],
+      retro: ITER(5),
+      observations: [OBS('H1', 5)],
+    });
+    run(['--sync']);
+    expect(JSON.parse(run().out).open.map((o) => o.id)).toEqual(['H1']);
+    expect(runVerdict(['H1', '--status', 'подтверждена', '--evidence', 'n=1, проверено']).code).toBe(0);
+    // кэш от прошлого состояния не должен откатить вердикт: штамп не совпадает - читаем Markdown
+    const afterVerdict = JSON.parse(run().out);
+    expect(afterVerdict.registrySource).toBe('markdown');
+    expect(afterVerdict.open).toEqual([]);
+    run(['--sync']);
+    const afterSync = JSON.parse(run().out);
+    expect(afterSync.registrySource).toBe('json-кэш');
+    expect(afterSync.open).toEqual([]);
   });
 
   it('закрытая с вердиктом не попадает в открытые', () => {

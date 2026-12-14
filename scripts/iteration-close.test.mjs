@@ -17,13 +17,14 @@ const BASE = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '1
 
 const REGISTRY = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
 
-function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | проверяется |\n- Наблюдение по H1 (итерация 3): x\n', retro = '## Итерация 5 · k1\nx\n', inject = null } = {}) {
+function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | проверяется |\n- Наблюдение по H1 (итерация 3): x\n', cycleJson = null, retro = '## Итерация 5 · k1\nx\n', inject = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iclose-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   // k2294: копируем scripts целиком - фиксированный список отстал от импорт-графа iteration-close.mjs (lib/).
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
+  if (cycleJson !== null) fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.json'), cycleJson, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка | t_code |\n|---|---|---|\n| 2026-12-11 | k1 | 5 |\n', 'utf8');
   if (inject !== null) fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), inject, 'utf8');
@@ -96,6 +97,22 @@ describe('iteration-close.mjs: правило гипотез', () => {
     makeProject({ cycle });
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'проверено', '--dry-run']);
     expect(r.out).toMatch(/Наблюдение по H2/);
+  });
+
+  it('устаревший JSON-кэш реестра не откатывает вердикт: наблюдение идёт по Markdown', () => {
+    // k2573: в кэше H1 уже «подтверждена» - если бы iteration-close читал кэш,
+    // открытых гипотез не осталось бы и закрытие упало бы с exit 6.
+    const stale = JSON.stringify({ generatedAt: '2026-12-12T00:00:00Z', source: 'tasks/improvement-cycle.md', hypotheses: [{ id: 'H1', date: '12.12', text: 'база', status: 'подтверждена' }] });
+    makeProject({ cycleJson: stale });
+    // журналы свежее последнего коммита: иначе отказ будет по свежести, а не по реестру
+    const later = new Date(Date.now() + 60_000);
+    for (const f of ['metrics-log.md', 'retro-log.md']) fs.utimesSync(path.join(dir, 'tasks', f), later, later);
+    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'проверено', '--dry-run']);
+    // код может быть 1 из-за минимальной фикстуры guard'а - важен не он, а что выбор H шёл по Markdown:
+    // при чтении кэша H1 была бы закрыта и был бы отказ 6 «открытых гипотез для проверки нет»
+    expect(r.code, r.out).not.toBe(6);
+    expect(r.out).toMatch(/Наблюдение по H1/);
+    expect(r.out).not.toMatch(/открытых гипотез для проверки нет/);
   });
 
   it('явный --hypothesis сильнее автовыбора', () => {

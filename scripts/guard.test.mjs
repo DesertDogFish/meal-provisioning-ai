@@ -16,7 +16,7 @@ let dir = null;
 
 const CARD = (id, columnId, note = 'Задача: tasks/t.md', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], ...extra });
 
-function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6, completedColumnId = 'c4', taskFiles = {}, feedback = null, cycle = null, retro = null } = {}) {
+function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6, completedColumnId = 'c4', taskFiles = {}, feedback = null, cycle = null, cycleJson = null, retro = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
@@ -30,6 +30,7 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   for (const [name, body] of Object.entries(taskFiles)) fs.writeFileSync(path.join(dir, 'tasks', name), body, 'utf8');
   if (feedback !== null) fs.writeFileSync(path.join(dir, 'tasks', 'agent-feedback.md'), feedback, 'utf8');
   if (cycle !== null) fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
+  if (cycleJson !== null) fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.json'), cycleJson, 'utf8');
   if (retro !== null) fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   // честная пустая база, чтобы git-правила не падали
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка |\n|---|---|\n', 'utf8');
@@ -183,6 +184,20 @@ describe('guard.mjs: доска и WIP', () => {
     });
     const r = guard();
     expect(r.out).toMatch(/мёртвые открытые гипотезы/);
+  });
+
+  it('устаревший JSON-кэш реестра не подменяет Markdown: guard и hypotheses видят одно', () => {
+    // k2573: кэш без штампа (или с чужим) не источник, сколько бы свежим он ни выглядел.
+    const cycle = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n| H1 | 01.01 | старая | p | проверяется |\n';
+    const cycleJson = JSON.stringify({ generatedAt: '2026-12-12T00:00:00Z', source: 'tasks/improvement-cycle.md', hypotheses: [{ id: 'H1', date: '01.01', text: 'старая', status: 'подтверждена' }] });
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, cycle, cycleJson });
+    const r = guard();
+    // guard видит H1 открытой (мёртвой: 01.01 без наблюдений), а не подтверждённой из кэша
+    expect(r.out).toMatch(/мёртвые открытые гипотезы/);
+    const h = JSON.parse(execFileSync('node', ['scripts/hypotheses.mjs', '--json'], { cwd: dir, encoding: 'utf8' }));
+    expect(h.registrySource).toBe('markdown');
+    expect(h.open.map((o) => o.id)).toContain('H1');
+    expect(h.open.find((o) => o.id === 'H1').status).toBe('проверяется');
   });
 
   it('в шапке проблем видно, какие правила горят', () => {

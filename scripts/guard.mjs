@@ -20,6 +20,7 @@ import { POOL_FILE, parsePool, poolLine, poolShortfall } from './coder-pool.mjs'
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
+import { REGISTRY_MD, isOpen, loadRegistry } from './lib/hypothesis-registry.mjs';
 import { detectLoss } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
@@ -202,45 +203,52 @@ if (boardForIter) {
 }
 
 // ---------------------------------------------------------------- 3) гипотезы
-const cyc = 'tasks/improvement-cycle.md';
-// k2163: реестр - машина состояний. Дубль номера = ручная запись, 5-е наблюдение запрещено.
+// k2573: реестр читает ОДИН разбор (scripts/lib/hypothesis-registry.mjs): Markdown - источник,
+// JSON - кэш со штампом. guard и hypotheses.mjs больше не могут видеть разные реестры.
+const cyc = REGISTRY_MD;
+let cycText = '';
+let cycRows = [];
+let cycCache = { state: 'missing', reason: 'реестра нет' };
 try {
-  const cycText = fs.readFileSync(cyc, 'utf8');
-  const registered = [...cycText.matchAll(/^\|\s*(H\d+)\s*\|/gm)].map((m) => m[1]);
-  for (const id of duplicateNumbers(registered)) {
-    add('гипотезы', `H-номер задублирован: ${id} - номер выдаёт node scripts/hypotheses.mjs next-id`, 'удалить ручную строку и завести через next-id');
-  }
-  const obsCount = new Map();
-  for (const m of cycText.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)) obsCount.set(m[1], (obsCount.get(m[1]) ?? 0) + 1);
-  for (const [id, n] of obsCount) {
-    if (observationState(n, '') === 'over-observed') {
-      add('гипотезы', `${id}: ${n} наблюдений - пятое запрещено, нужен вердикт`, `node scripts/hypotheses.mjs verdict ${id} --status <...> --evidence "..."`);
-    }
-  }
+  const reg = loadRegistry();
+  cycText = reg.mdText;
+  cycRows = reg.rows;
+  cycCache = reg.cache;
 } catch { /* нет реестра - другие правила скажут */ }
-// H, заведённые СЕГОДНЯ: их нельзя считать мёртвыми или «ни разу не проверенными» —
+// k2163: реестр - машина состояний. Дубль номера = ручная запись, 5-е наблюдение запрещено.
+for (const id of duplicateNumbers(cycRows.map((r) => r.id))) {
+  add('гипотезы', `H-номер задублирован: ${id} - номер выдаёт node scripts/hypotheses.mjs next-id`, 'удалить ручную строку и завести через next-id');
+}
+const obsCount = new Map();
+for (const m of cycText.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)) obsCount.set(m[1], (obsCount.get(m[1]) ?? 0) + 1);
+for (const [id, n] of obsCount) {
+  if (observationState(n, '') === 'over-observed') {
+    add('гипотезы', `${id}: ${n} наблюдений - пятое запрещено, нужен вердикт`, `node scripts/hypotheses.mjs verdict ${id} --status <...> --evidence "..."`);
+  }
+}
+// H, заведённые СЕГОДНЯ: их нельзя считать мёртвыми или «ни разу не проверенными» -
 // иначе новую гипотезу невозможно добавить и закрыть итерацию (тупик 12.12.2026, k1789).
 const freshH = new Set();
-try {
+{
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
-  for (const m of fs.readFileSync(cyc, 'utf8').matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)) {
-    if (m[2] === today) freshH.add(m[1]);
-  }
-} catch { /* нет реестра */ }
-if (fs.existsSync(cyc)) {
-  const t = fs.readFileSync(cyc, 'utf8');
-  const registry = new Set([...t.matchAll(/^\|\s*(H\d+)\s*\|/gm)].map((m) => m[1]));
+  for (const r of cycRows) if (r.date === today) freshH.add(r.id);
+}
+if (cycText) {
+  const registry = new Set(cycRows.map((r) => r.id));
   // k2042: итоговые H живут в архиве, но упоминаться в живом файле не перестают -
   // без этого guard требовал вернуть их строки обратно после каждой чистки.
   try {
     const arch = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
     for (const m of arch.matchAll(/^\|\s*(H\d+)\s*\|/gm)) registry.add(m[1]);
   } catch { /* архива нет - только живой реестр */ }
-  const mentioned = new Set([...t.matchAll(/H(\d+)/g)].map((m) => 'H' + m[1]));
+  const mentioned = new Set([...cycText.matchAll(/H(\d+)/g)].map((m) => 'H' + m[1]));
   const outside = [...mentioned].filter((h) => !registry.has(h));
   if (outside.length) add('гипотезы', `упоминаются, но не в реестре: ${outside.join(', ')}`, `добавить строку в реестр ${cyc}`);
-  const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)/gm)].map((m) => m[1]);
+  const open = cycRows.filter((r) => isOpen(r.status)).map((r) => r.id);
   if (!outside.length && open.length <= 1) ok.push(`гипотезы: реестр ${registry.size}, открыто ${open.length}`);
+  // Кэш - не источник: устаревший не блокирует, но guard не молчит о том, что читает.
+  if (cycCache.state === 'fresh') ok.push('гипотезы: JSON-кэш совпадает с Markdown по штампу');
+  else ok.push(`гипотезы: JSON-кэш не используется (${cycCache.reason}) - решения читают Markdown; пересобрать: node scripts/hypotheses.mjs --sync`);
 }
 
 // ---------------------------------------------------------------- 4) агенты
@@ -365,12 +373,13 @@ if (fs.existsSync(rawFile)) {
 // k2042: подтверждённые H ищем и в живом реестре, и в архиве: после чистки реестра
 // проверка «правило не потеряно» проходила вхолостую (0 подтверждённых в живом файле).
 const confirmedHypotheses = () => {
-  const ids = new Set();
-  for (const f of [cyc, 'tasks/archive/improvement-cycle-history.md']) {
-    try {
-      for (const m of fs.readFileSync(f, 'utf8').matchAll(/^\|\s*(H\d+)\s*\|[^\n]*подтверждена/gm)) ids.add(m[1]);
-    } catch { /* нет файла */ }
-  }
+  // k2573: живой реестр - по статусу из общего разбора, а не по слову «подтверждена»
+  // где угодно в строке (оно бывает и в доказательстве). Архив - исторический текст, регэксп.
+  const ids = new Set(cycRows.filter((r) => /^подтверждена/.test(r.status)).map((r) => r.id));
+  try {
+    const arch = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
+    for (const m of arch.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*подтверждена/gm)) ids.add(m[1]);
+  } catch { /* архива нет */ }
   return [...ids];
 };
 if (fs.existsSync('scripts/inject-template.md') && fs.existsSync(cyc)) {

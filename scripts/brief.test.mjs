@@ -49,6 +49,7 @@ function makeProject() {
     fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   }
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'hypothesis-machine.mjs'), path.join(dir, 'scripts', 'lib', 'hypothesis-machine.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'hypothesis-registry.mjs'), path.join(dir, 'scripts', 'lib', 'hypothesis-registry.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'slice-rules.mjs'), path.join(dir, 'scripts', 'lib', 'slice-rules.mjs'));
   fs.writeFileSync(path.join(dir, 'scripts', 'backend.mjs'), FAKE_BACKEND, 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '[правило-один] текст правила\n[не-коммить] **Не коммить**\n', 'utf8');

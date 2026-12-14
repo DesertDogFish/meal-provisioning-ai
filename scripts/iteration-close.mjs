@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import { execFileSync, execSync } from 'node:child_process';
 
 import { guardFailureExcerpt, runIterationTail } from './lib/iteration-tail.mjs';
+import { loadRegistry } from './lib/hypothesis-registry.mjs';
 
 import { scanCommits } from './lib/git-scan.mjs';
 import { REQUIRED_FIELDS, describeProblem, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
@@ -378,12 +379,13 @@ if (needBig) {
   try {
     const injectPath = 'scripts/inject-template.md';
     const injectText = fs.readFileSync(injectPath, 'utf8');
-    const confirmed = new Set();
-    for (const f of [FILES.cycle, 'tasks/archive/improvement-cycle-history.md']) {
-      try {
-        for (const m of fs.readFileSync(f, 'utf8').matchAll(/^\|\s*(H\d+)\s*\|[^\n]*подтверждена/gm)) confirmed.add(m[1]);
-      } catch { /* архива может не быть */ }
-    }
+    // k2573: живой реестр разбирается тем же модулем, что и у guard/hypotheses (Markdown -
+    // источник); «подтверждена» ищем в статусе, а не в доказательстве. Архив - исторический текст.
+    const confirmed = new Set(loadRegistry().rows.filter((r) => /^подтверждена/.test(r.status)).map((r) => r.id));
+    try {
+      const arch = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
+      for (const m of arch.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*подтверждена/gm)) confirmed.add(m[1]);
+    } catch { /* архива может не быть */ }
     const declared = new Set([...injectText.matchAll(/H\d+/g)].map((m) => m[0]));
     const missing = [...confirmed].filter((h) => !declared.has(h));
     if (missing.length) {

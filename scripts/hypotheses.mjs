@@ -12,8 +12,9 @@
 import fs from 'node:fs';
 
 import { nextHypothesisId } from './lib/hypothesis-machine.mjs';
+import { REGISTRY_JSON, REGISTRY_MD, isClosed, isOpen, isVerdict, loadRegistry, writeCache } from './lib/hypothesis-registry.mjs';
 
-const CYCLE = 'tasks/improvement-cycle.md';
+const CYCLE = REGISTRY_MD;
 const RETRO = 'tasks/retro-log.md';
 
 const argv = process.argv.slice(2);
@@ -133,51 +134,11 @@ const deadlineOf = (r) => {
   return anchor + DEADLINE_ROUNDS;
 };
 
-// Реестр: строки таблицы «| Hn | дата | гипотеза | предсказание | статус |».
-// ВАЖНО: строка может содержать лишние «|» внутри предсказания (дроби, перечни), поэтому
-// индекс «последняя минус два» неверен. Статус — последняя НЕПУСТАЯ ячейка строки.
-// k2042: статус читается из СВОЕЙ колонки (по шапке таблицы), а не «последняя ячейка»:
-// в новом формате последняя колонка - доказательство. Старый формат без шапки со
-// «статусом» читается как раньше (последняя непустая ячейка) - история совместима.
-let statusCol = -1;
-let evidenceCol = -1;
-let deadlineCol = -1;
-let headerCells = 0;
-for (const line of cycle.split(/\r?\n/)) {
-  if (!/^\|\s*#\s*\|/.test(line)) continue;
-  const cells = line.split('|').map((c) => c.trim());
-  const i = cells.findIndex((c, n) => n > 0 && /^статус/i.test(c));
-  if (i > 0) {
-    statusCol = i;
-    headerCells = cells.length;
-    evidenceCol = cells.findIndex((c, n) => n > 0 && /^доказательств/i.test(c));
-    deadlineCol = cells.findIndex((c, n) => n > 0 && /^дедлайн/i.test(c));
-  }
-  break;
-}
-const mdRegistry = [];
-for (const line of cycle.split(/\r?\n/)) {
-  const m = line.match(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/);
-  if (!m) continue;
-  const cells = line.split('|').map((c) => c.trim());
-  const nonEmpty = cells.filter(Boolean);
-  // Колонке верим, только если ячеек ровно столько же, сколько в шапке: строка
-  // со «|» внутри предсказания (старый формат) сдвигает колонки - тогда последняя непустая.
-  const byColumn = statusCol > 0 && cells.length === headerCells;
-  const status = (byColumn ? cells[statusCol] : nonEmpty[nonEmpty.length - 1] || '').trim();
-  const text = (byColumn ? cells[3] : nonEmpty[2] || '').trim().slice(0, 70);
-  const evidence = (byColumn && evidenceCol > 0 ? cells[evidenceCol] : nonEmpty[nonEmpty.length - 1] || '').trim();
-  const deadlineCell = byColumn && deadlineCol > 0 ? cells[deadlineCol] : '';
-  const row = { id: m[1], date: m[2], text, status, evidence, deadlineCell };
-  // k2429: дедлайн-итерация считается для каждой H и попадает в машинный реестр (--sync).
-  row.deadline = deadlineOf(row);
-  row.extension = extensionOf(row);
-  mdRegistry.push(row);
-}
-
-// k2042: машинный реестр. Markdown остаётся источником для человека и правок,
-// JSON - быстрый машинный снимок: предпочитаем его, только если он не старше MD.
-const REGISTRY_JSON = 'tasks/improvement-cycle.json';
+// k2573: реестр разбирает ОДИН модуль (scripts/lib/hypothesis-registry.mjs).
+// Markdown - источник правды, JSON - кэш разбора со штампом; кэш годится, только если
+// его штамп совпадает с текущим Markdown. mtime больше не решает, кто прав.
+const loaded = loadRegistry({ mdPath: CYCLE, jsonPath: REGISTRY_JSON });
+const mdRegistry = loaded.rows;
 // k2163: номер выдаёт машина - ручная запись H-номера запрещена.
 if (has('next-id') || argv[0] === 'next-id') {
   console.log(nextHypothesisId(mdRegistry.map((r) => r.id)));
@@ -185,26 +146,18 @@ if (has('next-id') || argv[0] === 'next-id') {
 }
 
 if (has('sync')) {
-  fs.writeFileSync(REGISTRY_JSON, JSON.stringify({ generatedAt: new Date().toISOString(), source: CYCLE, hypotheses: mdRegistry }, null, 2) + '\n');
-  console.log(`реестр синхронизирован: ${REGISTRY_JSON} · H ${mdRegistry.length}`);
+  // Кэш всегда собирается из Markdown и подписывается штампом этого Markdown.
+  const stamp = writeCache(loaded.mdText, mdRegistry, { mdPath: CYCLE, jsonPath: REGISTRY_JSON });
+  console.log(`реестр синхронизирован: ${REGISTRY_JSON} · H ${mdRegistry.length} · штамп ${stamp.sourceHash.slice(0, 12)}`);
   process.exit(0);
 }
-let registry = mdRegistry;
-let registrySource = 'markdown';
-try {
-  const j = JSON.parse(fs.readFileSync(REGISTRY_JSON, 'utf8'));
-  if (fs.statSync(REGISTRY_JSON).mtimeMs >= fs.statSync(CYCLE).mtimeMs && Array.isArray(j.hypotheses)) {
-    registry = j.hypotheses;
-    registrySource = 'json';
-  }
-} catch { /* машинного реестра нет - читаем Markdown */ }
+// Источник выбирает штамп, а не mtime: без совпадения штампа решения читают Markdown.
+const registry = loaded.registry;
+const registrySource = loaded.source;
 
-// «Проверяется» — только если это статус ячейки, а не строка наблюдения с укушенным «проверяется».
-// \b не работает перед кириллицей в JS-регэкспе (флаг u не помогает): «проверяется» сразу
-// после начала строки \b не даёт. Поэтому проверяем префикс явно, без границы слова.
-const isOpen = (s) => /^(проверяется|в проверке)/.test(s);
-const isVerdict = (s) => /подтверждена|опровергнута|отброшена|недостаточно данных/.test(s);
-const isDead = (s) => /снята|заморожена/i.test(s);
+// Статусы распознаются одной лексикой из scripts/lib/hypothesis-registry.mjs:
+// «проверяется» - это статус ячейки, а не строка наблюдения с укушенным словом
+// (\b перед кириллицей в JS-регэкспе не работает).
 
 // k2042: H, заведённая сегодня, без наблюдений - не «мёртвая»: её просто ещё не проверяли.
 // Иначе бриф уходил в фолбэк «все открытые мёртвые» и закрыть итерацию было нельзя.
@@ -219,7 +172,7 @@ const rows = registry.map((r) => {
   const state = !isOpen(r.status)
     ? isVerdict(r.status)
       ? 'вердикт'
-      : isDead(r.status)
+      : isClosed(r.status)
         ? 'закрыта'
         : 'прочее'
     : n === 0
