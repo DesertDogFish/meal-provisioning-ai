@@ -20,7 +20,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -43,12 +42,7 @@ import static org.mockito.Mockito.when;
  * меню/закупки снимаются. Ошибочные адреса неотличимы от несуществующих (404),
  * а связь, мешающая записи, отдаётся как 409.</p>
  */
-class TripServiceMoveTest {
-
-    private static final Long TRIP_ID = 1L;
-    private static final Long USER_ID = 7L;
-    private static final Long DAY_1 = 5L;
-    private static final Long DAY_2 = 6L;
+class TripServiceMoveTest extends TripMoveTestSupport {
 
     private final TripRepository tripRepository = mock(TripRepository.class);
     private final TripDayRepository tripDayRepository = mock(TripDayRepository.class);
@@ -68,20 +62,10 @@ class TripServiceMoveTest {
             mock(TripProgressService.class));
 
     private final List<TripMeal> allMeals = new ArrayList<>();
-    private Trip trip;
-    private TripDay day1;
-    private TripDay day2;
 
     @BeforeEach
     void setUp() {
-        trip = new Trip();
-        trip.setId(TRIP_ID);
-        trip.setName("Поход");
-        trip.setStartDate(LocalDate.parse("2026-06-01"));
-        trip.setEndDate(LocalDate.parse("2026-06-02"));
-        trip.setDefaultPeople(2);
-        day1 = day(DAY_1, "2026-06-01");
-        day2 = day(DAY_2, "2026-06-02");
+        initTripDays();
         trip.setDays(new LinkedHashSet<>(List.of(day1, day2)));
 
         when(tripRepository.findByIdWithDaysAndMeals(TRIP_ID, USER_ID)).thenReturn(Optional.of(trip));
@@ -191,25 +175,12 @@ class TripServiceMoveTest {
     @Test
     void moveRevokesMenuAndShoppingApproval() {
         TripMeal m1 = addMeal(day1, 101L, 0, 0);
-        trip.setMenuApprovedAt(LocalDateTime.parse("2026-05-01T10:00:00"));
-        trip.setShoppingApprovedAt(LocalDateTime.parse("2026-05-02T10:00:00"));
 
-        service.moveMeal(TRIP_ID, DAY_1, m1.getId(), new MealMoveRequest(DAY_2, 0), USER_ID);
-
-        assertThat(trip.getMenuApprovedAt()).isNull();
-        assertThat(trip.getShoppingApprovedAt()).isNull();
+        assertMoveRevokesApprovals(() ->
+                service.moveMeal(TRIP_ID, DAY_1, m1.getId(), new MealMoveRequest(DAY_2, 0), USER_ID));
     }
 
     // --- helpers ---
-
-    private TripDay day(Long id, String date) {
-        TripDay day = new TripDay();
-        day.setId(id);
-        day.setTrip(trip);
-        day.setDayDate(LocalDate.parse(date));
-        day.setMeals(new LinkedHashSet<>());
-        return day;
-    }
 
     private TripMeal addMeal(TripDay day, Long id, int sortOrder, Integer position) {
         Recipe recipe = new Recipe();

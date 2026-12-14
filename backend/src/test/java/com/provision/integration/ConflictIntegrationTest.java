@@ -78,43 +78,8 @@ class ConflictIntegrationTest {
     @Order(1)
     @DisplayName("ING-05: Cannot delete ingredient used in recipe - returns 409 with recipe list")
     void ing05_cannotDeleteUsedIngredient() throws Exception {
-        // Create ingredient
-        IngredientRequest ingredientRequest = new IngredientRequest(
-                null,  // code
-                "Гречка тестовая ING-" + System.nanoTime(),
-                UnitOfMeasure.KG,
-                "Крупы",
-                null,  // kcalPer100g
-                null,  // pieceWeightG
-                null,  // packSize (Fix-4)
-                null   // roundToPacks (Fix-4)
-        );
-        MvcResult ingredientResult = mockMvc.perform(post("/api/v1/admin/ingredients")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(ingredientRequest)))
-                .andExpect(status().isCreated())
-                .andReturn();
-
-        Map<String, Object> ingredientData = objectMapper.readValue(
-                ingredientResult.getResponse().getContentAsString(StandardCharsets.UTF_8), Map.class);
-        Long ingredientId = Long.valueOf(ingredientData.get("id").toString());
-
-        // Create recipe with this ingredient
-        RecipeRequest recipeRequest = new RecipeRequest(
-                "Гречка тестовая REC-" + System.nanoTime(),
-                MealType.LUNCH,
-                null,  // category
-                null,  // cookMinutes
-                4,
-                450,
-                List.of(new RecipeRequest.RecipeIngredientItem(ingredientId, new BigDecimal("0.8")))
-        );
-        mockMvc.perform(post("/api/v1/admin/recipes")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(recipeRequest)))
-                .andExpect(status().isCreated());
+        Long ingredientId = createIngredient("Гречка тестовая ING-" + System.nanoTime());
+        createRecipe(ingredientId, "Гречка тестовая REC-" + System.nanoTime());
 
         // Try to delete ingredient - should fail with 409
         mockMvc.perform(delete("/api/v1/admin/ingredients/" + ingredientId)
@@ -128,43 +93,8 @@ class ConflictIntegrationTest {
     @Order(2)
     @DisplayName("ING-06: Cannot update ingredient used in recipe - returns 409")
     void ing06_cannotUpdateUsedIngredient() throws Exception {
-        // Create ingredient
-        IngredientRequest ingredientRequest = new IngredientRequest(
-                null,  // code
-                "Гречка тестовая ING-" + System.nanoTime(),
-                UnitOfMeasure.KG,
-                "Крупы",
-                null,  // kcalPer100g
-                null,  // pieceWeightG
-                null,  // packSize (Fix-4)
-                null   // roundToPacks (Fix-4)
-        );
-        MvcResult ingredientResult = mockMvc.perform(post("/api/v1/admin/ingredients")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(ingredientRequest)))
-                .andExpect(status().isCreated())
-                .andReturn();
-
-        Map<String, Object> ingredientData = objectMapper.readValue(
-                ingredientResult.getResponse().getContentAsString(StandardCharsets.UTF_8), Map.class);
-        Long ingredientId = Long.valueOf(ingredientData.get("id").toString());
-
-        // Create recipe with this ingredient
-        RecipeRequest recipeRequest = new RecipeRequest(
-                "Гречка тестовая REC-" + System.nanoTime(),
-                MealType.LUNCH,
-                null,  // category
-                null,  // cookMinutes
-                4,
-                450,
-                List.of(new RecipeRequest.RecipeIngredientItem(ingredientId, new BigDecimal("0.8")))
-        );
-        mockMvc.perform(post("/api/v1/admin/recipes")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(recipeRequest)))
-                .andExpect(status().isCreated());
+        Long ingredientId = createIngredient("Гречка тестовая ING-" + System.nanoTime());
+        createRecipe(ingredientId, "Гречка тестовая REC-" + System.nanoTime());
 
         // Try to update ingredient - should fail with 409
         IngredientRequest updateRequest = new IngredientRequest(
@@ -189,48 +119,8 @@ class ConflictIntegrationTest {
     @Order(3)
     @DisplayName("REC-07 (V20): recipe used by trip is deletable — trip keeps snapshot copy")
     void rec07_usedRecipeDeletableViaSnapshot() throws Exception {
-        // Create ingredient
-        IngredientRequest ingredientRequest = new IngredientRequest(
-                null,  // code
-                "Гречка тестовая ING-" + System.nanoTime(),
-                UnitOfMeasure.KG,
-                "Крупы",
-                null,  // kcalPer100g
-                null,  // pieceWeightG
-                null,  // packSize (Fix-4)
-                null   // roundToPacks (Fix-4)
-        );
-        MvcResult ingredientResult = mockMvc.perform(post("/api/v1/admin/ingredients")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(ingredientRequest)))
-                .andExpect(status().isCreated())
-                .andReturn();
-
-        Map<String, Object> ingredientData = objectMapper.readValue(
-                ingredientResult.getResponse().getContentAsString(StandardCharsets.UTF_8), Map.class);
-        Long ingredientId = Long.valueOf(ingredientData.get("id").toString());
-
-        // Create recipe
-        RecipeRequest recipeRequest = new RecipeRequest(
-                "Гречка тестовая REC-" + System.nanoTime(),
-                MealType.LUNCH,
-                null,  // category
-                null,  // cookMinutes
-                4,
-                450,
-                List.of(new RecipeRequest.RecipeIngredientItem(ingredientId, new BigDecimal("0.8")))
-        );
-        MvcResult recipeResult = mockMvc.perform(post("/api/v1/admin/recipes")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(recipeRequest)))
-                .andExpect(status().isCreated())
-                .andReturn();
-
-        Map<String, Object> recipeData = objectMapper.readValue(
-                recipeResult.getResponse().getContentAsString(StandardCharsets.UTF_8), Map.class);
-        Long recipeId = Long.valueOf(recipeData.get("id").toString());
+        Long ingredientId = createIngredient("Гречка тестовая ING-" + System.nanoTime());
+        Long recipeId = createRecipe(ingredientId, "Гречка тестовая REC-" + System.nanoTime());
 
         // Create trip
         TripRequest tripRequest = new TripRequest(
@@ -284,5 +174,48 @@ class ConflictIntegrationTest {
         mockMvc.perform(get("/api/v1/recipes/" + recipeId)
                         .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isNotFound());
+    }
+
+    private Long createIngredient(String name) throws Exception {
+        IngredientRequest request = new IngredientRequest(
+                null,  // code
+                name,
+                UnitOfMeasure.KG,
+                "Крупы",
+                null,  // kcalPer100g
+                null,  // pieceWeightG
+                null,  // packSize (Fix-4)
+                null   // roundToPacks (Fix-4)
+        );
+        MvcResult result = mockMvc.perform(post("/api/v1/admin/ingredients")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Map<String, Object> data = objectMapper.readValue(
+                result.getResponse().getContentAsString(StandardCharsets.UTF_8), Map.class);
+        return Long.valueOf(data.get("id").toString());
+    }
+
+    private Long createRecipe(Long ingredientId, String name) throws Exception {
+        RecipeRequest request = new RecipeRequest(
+                name,
+                MealType.LUNCH,
+                null,  // category
+                null,  // cookMinutes
+                4,
+                450,
+                List.of(new RecipeRequest.RecipeIngredientItem(ingredientId, new BigDecimal("0.8")))
+        );
+        MvcResult result = mockMvc.perform(post("/api/v1/admin/recipes")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Map<String, Object> data = objectMapper.readValue(
+                result.getResponse().getContentAsString(StandardCharsets.UTF_8), Map.class);
+        return Long.valueOf(data.get("id").toString());
     }
 }

@@ -20,8 +20,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * KB-15: серверное хранение отметок «взято» в чеклисте похода (persist-слой).
@@ -39,18 +37,9 @@ public class TripChecklistBoughtService {
     private final IngredientRepository ingredientRepository;
     private final UserRepository userRepository;
 
-    private Trip getOwnedTrip(Long tripId, Long userId) {
-        Trip trip = tripRepository.findById(tripId)
-                .orElseThrow(() -> new NotFoundException("Trip not found"));
-        if (!trip.getUser().getId().equals(userId)) {
-            throw new NotFoundException("Trip not found");
-        }
-        return trip;
-    }
-
     @Transactional(readOnly = true)
     public List<ChecklistBoughtDtos.Item> list(Long tripId, Long userId) {
-        Trip trip = getOwnedTrip(tripId, userId);
+        Trip trip = TripChecklistSupport.getOwnedTrip(tripRepository, tripId, userId);
         List<TripChecklistBought> rows = boughtRepository.findByTripId(tripId);
         log.debug("Checklist bought list: tripId={}, userId={}, rows={}", tripId, userId, rows.size());
         return toItems(rows, trip.getVersion());
@@ -75,7 +64,7 @@ public class TripChecklistBoughtService {
     @Transactional
     public List<ChecklistBoughtDtos.Item> replaceAll(
             Long tripId, ChecklistBoughtDtos.ItemsBody body, Long userId, Long expectedVersion) {
-        Trip trip = getOwnedTrip(tripId, userId);
+        Trip trip = TripChecklistSupport.getOwnedTrip(tripRepository, tripId, userId);
         if (expectedVersion != null) {
             com.provision.util.IfMatchVersion.verify(expectedVersion, trip.getVersion());
         }
@@ -95,18 +84,8 @@ public class TripChecklistBoughtService {
                 .map(ChecklistBoughtDtos.Item::ingredientId)
                 .distinct()
                 .toList();
-        Map<Long, Ingredient> found = ingredientIds.isEmpty()
-                ? Map.of()
-                : ingredientRepository.findAllById(ingredientIds).stream()
-                        .collect(Collectors.toMap(Ingredient::getId, Function.identity()));
-        if (found.size() < ingredientIds.size()) {
-            List<Long> missing = ingredientIds.stream()
-                    .filter(id -> !found.containsKey(id))
-                    .toList();
-            log.warn("Checklist bought replace rejected: tripId={}, userId={}, missingIngredientIds={}",
-                    tripId, userId, missing);
-            throw new NotFoundException("Ingredient not found: " + missing);
-        }
+        Map<Long, Ingredient> found =
+                TripChecklistSupport.requireIngredients(ingredientRepository, ingredientIds, "bought", tripId, userId);
 
         // Аудит: created_by заполняем актором (у trip_shopping_exclusions это поле
         // оставалось NULL — здесь не повторяем).
@@ -130,15 +109,7 @@ public class TripChecklistBoughtService {
         // version — не трогаем остальные поля похода. Раньше инкремент шёл через
         // managed-сущность: Hibernate писал всю строку, затирая параллельно
         // сохранённую сумму чека (и давая 409 на другом канале).
-        Long currentVersion = trip.getVersion() == null ? 0L : trip.getVersion();
-        int bumped = expectedVersion != null
-                ? tripRepository.bumpVersionExpected(tripId, currentVersion)
-                : tripRepository.bumpVersion(tripId);
-        if (bumped == 0) {
-            throw new com.provision.exception.ConflictException(
-                    "CONCURRENT_MODIFICATION: данные похода изменились, повторите правку");
-        }
-        Long newVersion = currentVersion + 1;
+        Long newVersion = TripChecklistSupport.bumpVersion(tripRepository, trip, tripId, expectedVersion);
 
         List<TripChecklistBought> saved = boughtRepository.findByTripId(tripId);
         log.info("Checklist bought replaced: tripId={}, userId={}, itemsAccepted={}, itemsSaved={}",
