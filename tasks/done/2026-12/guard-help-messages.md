@@ -1,8 +1,8 @@
 # Задача: guard — понятные подсказки к проблемам
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-14
-Closed:
+Closed: 2026-12-14
 
 ## Цель
 Оркестратор не должен угадывать, что делать с замечанием guard: у частых проблем
@@ -33,3 +33,7 @@ Closed:
 - `guard.mjs`: блок help в человеческом выводе и в `--json` (`help.steps[]`); `guard-api.mjs` получает его же.
 - Тесты: `problem-help` 7/7; problem-help + guard + idle-session — 74/74.
 - Скилл оркестратора: раздел «Как читать замечание guard» (k3244).
+- Проверено: problem-help 7/7; problem-help + guard + idle-session — 74/74; живой вывод guard на main
+  содержит блоки «Что вызвать / Параметры / откуда / варианты / Потом».
+- Не проверено: полный `test:scripts` (не запускался — правка только в guard + новая либа).
+- Ревью: владелец (owner) approve 14.12.2026, запись в `tasks/reviews.jsonl` (commit fc629124).
