@@ -8,6 +8,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 
+import static org.hamcrest.Matchers.containsStringIgnoringCase;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -75,6 +76,22 @@ class CapacitorCorsTest {
     @DisplayName("COR-04: веб-разработка (localhost:5173) не сломана")
     void cor04_devServer() throws Exception {
         assertPreflightAllowed("http://localhost:5173");
+    }
+
+    @Test
+    @DisplayName("COR-06: preflight разрешает Idempotency-Key (очередь синка)")
+    void cor06_idempotencyKeyAllowed() throws Exception {
+        // k3156: реплей очереди синка шлёт Idempotency-Key на PUT/POST/DELETE
+        // (src/sync/replayChecklist.ts:224). Браузер отклонял запрос на preflight:
+        // HeaderDisallowedByPreflightResponse: idempotency-key.
+        mockMvc.perform(options("/api/v1/trips/37/checklist-bought")
+                        .header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "PUT")
+                        .header("Access-Control-Request-Headers", "idempotency-key,content-type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
+                .andExpect(header().string("Access-Control-Allow-Headers",
+                        containsStringIgnoringCase("idempotency-key")));
     }
 
     @Test

@@ -148,7 +148,9 @@ public class SecurityConfig {
         }
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        // Idempotency-Key (k3156): очередь синка повторяет mutation с этим ключом
+        // (src/sync/SyncManager.ts, src/api/checklist.ts), без него браузер режет PUT на preflight.
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
         // РЕШЕНИЕ (аудит 29.10.2026, подзадача 9): allowCredentials=false — осознанно.
         // Аутентификация stateless: access/refresh-токены клиент хранит сам и шлёт
         // заголовком Authorization: Bearer; cookie-сессий нет (SessionCreationPolicy.STATELESS),
@@ -156,8 +158,10 @@ public class SecurityConfig {
         // Следствия, которые нельзя нарушать будущими правками:
         //  1) если появится cookie-based auth — здесь потребуется allowCredentials(true)
         //     и ТОЧЕЧНЫЕ origins (никогда "*" вместе с credentials);
-        //  2) allowedHeaders намеренно узкий (Authorization, Content-Type) — кастомные
-        //     заголовки добавлять явно, а не "*".
+        //  2) allowedHeaders намеренно узкий (Authorization, Content-Type, Idempotency-Key) —
+        //     кастомные заголовки добавлять явно, а не "*".
+        // exposedHeaders не задаём: фронт не читает ответные заголовки идемпотентности,
+        // Content-Type и так safelisted.
         config.setAllowCredentials(false);
         config.setMaxAge(3600L);
 
