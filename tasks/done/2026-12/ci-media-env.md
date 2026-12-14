@@ -1,6 +1,6 @@
 # Задача: CI - тесты картинок зависели от локального .env
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-14
 Источник: красный CI Frontend Tests 14.12.2026 (mediaUrl, RecipeThumbnail, DishCard.image, RecipeEditorModal.image).
 
