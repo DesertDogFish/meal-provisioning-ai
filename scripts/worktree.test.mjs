@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
@@ -19,7 +20,7 @@ function makeRepo() {
   fs.writeFileSync(path.join(repo, 'node_modules', 'x.js'), 'module.exports = 1;\n', 'utf8');
   fs.writeFileSync(path.join(repo, 'a.txt'), 'x\n', 'utf8');
   fs.writeFileSync(path.join(repo, '.env'), 'JWT_SECRET=t\n', 'utf8');
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'worktree.mjs'), path.join(repo, 'scripts', 'worktree.mjs'));
+  copyScriptsFixture(repo, ['worktree.mjs', 'install-hooks.mjs', 'worktree-lease.mjs']);
   execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base'], { cwd: repo, encoding: 'utf8' });
   return repo;
 }
