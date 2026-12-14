@@ -131,7 +131,13 @@ function driftInject() {
     if (/^подтверждена/.test(status)) confirmed.push(m[1]);
   }
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- h - id гипотезы из реестра репозитория
-  const missing = confirmed.filter((h) => !new RegExp(`\\b${h}\\b`).test(inject));
+  // process-14.12: подтверждённые гипотезы стали правилами в scripts/confirmed-rules.json.
+  const rules = new Set();
+  try {
+    const data = JSON.parse(fs.readFileSync('scripts/confirmed-rules.json', 'utf8'));
+    for (const r of data.rules || []) rules.add(r.id);
+  } catch { /* реестр правил ещё не собран */ }
+  const missing = confirmed.filter((h) => !new RegExp(`\\b${h}\\b`).test(inject) && !rules.has(h));
   // process-14.12 (P1-2): симметричная проверка — мёртвые H НЕ должны уйти в бриф.
   const observed = new Set([...cycle.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)].map((x) => x[1]));
   const retro = readIf('tasks/retro-log.md') || '';
