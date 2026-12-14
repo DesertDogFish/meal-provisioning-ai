@@ -1,6 +1,6 @@
 # Задача: backend coverage baseline
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-13
 Closed:
 Источник: остаток k2209 после ревью review-1.
