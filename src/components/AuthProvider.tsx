@@ -203,7 +203,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return null;
         }
       } finally {
-        setLoading(false);
+        // k3370: после размонтирования/teardown теста setState бросает
+        // ReferenceError: window is not defined (React планирует update).
+        if (mounted.current) setLoading(false);
       }
     })();
     inflight.current = p;

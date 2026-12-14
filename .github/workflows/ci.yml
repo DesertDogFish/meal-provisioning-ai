@@ -537,7 +537,7 @@ jobs:
       - name: Check MD files (whitelist, BL-45)
         run: |
           set -euo pipefail
-          bad=$(git ls-files '*.md' | grep -vE '^(README\.md|ARCHITECTURE\.md|PLAN\.md|AGENTS\.md|backend/README\.md|skills/.*\.md|tasks/.*\.md|docs/.*\.md|provisions/design-pack/.*\.md|provisions/design-lab/.*\.md|plans/backlog\.md|plans/knownbugs\.md)$' || true)
+          bad=$(git ls-files '*.md' | grep -vE '^(README\.md|ARCHITECTURE\.md|PLAN\.md|AGENTS\.md|backend/README\.md|skills/.*\.md|tasks/.*\.md|docs/.*\.md|scripts/.*\.md|provisions/design-pack/.*\.md|provisions/design-lab/.*\.md|plans/backlog\.md|plans/knownbugs\.md)$' || true)
           if [ -n "$bad" ]; then
             echo "::error::MD-файлы вне белого списка (skills/docs-sync.md):"
             printf '%s\n' "$bad"
