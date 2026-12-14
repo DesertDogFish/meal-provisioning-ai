@@ -216,3 +216,9 @@
 {"kind":"stage","ts":"2026-12-14T02:59:55.879Z","agent":"coder-52","name":"report","sec":120,"note":"k2847: числа в файл задачи и отчёт лиду; реконструкция по таймлайну","mode":"code"}
 {"kind":"start","ts":"2026-12-14T03:10:17.520Z","card":"k2872","role":"coder","agent":"coder-53","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-53.md","brief_lines":113,"brief_bytes":17493,"estimate_min":30,"complexity":3,"note":"","branch":"","worktree":""}
 {"kind":"estimate","ts":"2026-12-14T03:11:10.282Z","agent":"coder-53","min":30,"complexity":3,"note":""}
+{"kind":"finish","ts":"2026-12-14T03:25:59.755Z","card":"k2872","role":"coder","branch":"","worktree":"","agent":"coder-53","start_lag_min":null,"work_min":null,"total_min":15.7,"paused_min":0,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-53.md","estimate_min":30,"complexity":3,"delta_min":-14.3,"error_pct":-47.7,"within30":false,"outcome":"k2872: M-12 снят с карантина - 20 passed + стресс 100 passed; фикс 84f658d0 подтверждён"}
+{"kind":"stage","ts":"2026-12-14T03:29:37.982Z","agent":"coder-53","name":"study","sec":165,"note":"реконструкция по таймлайну сессии, не секундомер","mode":"code"}
+{"kind":"stage","ts":"2026-12-14T03:29:38.063Z","agent":"coder-53","name":"implement","sec":120,"note":"реконструкция по таймлайну сессии, не секундомер","mode":"code"}
+{"kind":"stage","ts":"2026-12-14T03:29:38.149Z","agent":"coder-53","name":"tests","sec":600,"note":"реконструкция по таймлайну сессии, не секундомер","mode":"code"}
+{"kind":"stage","ts":"2026-12-14T03:29:38.230Z","agent":"coder-53","name":"gates","sec":60,"note":"реконструкция по таймлайну сессии, не секундомер","mode":"code"}
+{"kind":"stage","ts":"2026-12-14T03:29:38.310Z","agent":"coder-53","name":"report","sec":120,"note":"реконструкция по таймлайну сессии, не секундомер","mode":"code"}
