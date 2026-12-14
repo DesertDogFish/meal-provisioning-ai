@@ -196,7 +196,7 @@ type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для раб
 <!-- tools-map:end -->
 
 ### Явно принятые риски локальных гейтов (process-14.12, P2)
-- `coverage-gate.mjs` требует свежий `coverage/coverage-summary.json`: отчёт старше последнего коммита в `src/` красный — stale-прогон больше не молчит.
+- `coverage-gate.mjs` требует свежий `coverage/coverage-summary.json`: отчёт старше последнего коммита в `src/` красный — stale-прогон больше не молчит. Исключение — строка `{"rule":"coverage","id":"src",…}` в `tasks/waivers.jsonl` с причиной, владельцем и сроком (например, k2857: 18 красных `RecipeEditorModal*`); без неё полный прогон обязателен.
 - Сид-валидатор без `tmp/catalog.json` остаётся предупреждением: риск принят явно, каталог для проверок создаётся только на полигоне.
 - Ретро с идентичной строкой в 3+ последних итерациях блокируется guard, пока урок не станет правилом в `skills/*.md` (пометка `[принято]` — временный waiver).
 - Ротация `retro-log.md` / `metrics-raw.jsonl` / `improvement-cycle.md` по месяцам — открытый риск: решение о месте архива и читателях guard за владельцем, до него файлы не режутся ( рост ограничен `scripts/process-budget.mjs`).

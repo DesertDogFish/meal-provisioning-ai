@@ -11,6 +11,8 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 
+import { loadWaivers } from './lib/waivers.mjs';
+
 export const BASELINE_FILE = 'scripts/coverage-baseline.json';
 export const MODULES = { components: 'src/components', pages: 'src/pages' };
 
@@ -47,6 +49,11 @@ export function jacocoLines(xml) {
 export function staleSummary(summaryPath, lastSrcCommitMs) {
   if (!Number.isFinite(lastSrcCommitMs) || lastSrcCommitMs <= 0) return false;
   try { return fs.statSync(summaryPath).mtimeMs < lastSrcCommitMs; } catch { return true; }
+}
+
+/** process-14.12: машинное исключение для stale-отчёта — только с причиной, владельцем и сроком. */
+export function coverageWaiver(records = []) {
+  return records.find((r) => r.rule === 'coverage' && r.id === 'src') || null;
 }
 
 export function measure(summary, modules = MODULES) {
@@ -102,8 +109,13 @@ if (isMain) {
   let lastSrcMs = 0;
   try { lastSrcMs = Number(execSync('git log -1 --format=%ct -- src', { encoding: 'utf8' }).trim()) * 1000; } catch { /* нет git */ }
   if (staleSummary(summaryPath, lastSrcMs)) {
-    console.error(`НЕЛЬЗЯ: ${summaryPath} старше последнего коммита в src/ — прогон устарел, регрессия покрытия не ловится. Сначала: npm run test:coverage`);
-    process.exit(3);
+    const waiver = coverageWaiver(loadWaivers().records);
+    if (waiver) {
+      console.log(`ВНИМАНИЕ: ${summaryPath} старше последнего коммита в src/ — принято исключение до ${waiver.until}: ${waiver.reason}`);
+    } else {
+      console.error(`НЕЛЬЗЯ: ${summaryPath} старше последнего коммита в src/ — прогон устарел, регрессия покрытия не ловится. Сначала: npm run test:coverage или добавь машинное исключение в tasks/waivers.jsonl с причиной и сроком`);
+      process.exit(3);
+    }
   }
   const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
   const baseline = fs.existsSync(BASELINE_FILE) ? JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')).modules || {} : {};

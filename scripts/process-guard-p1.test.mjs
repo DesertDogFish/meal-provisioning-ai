@@ -10,7 +10,7 @@ import { duplicateOf, normalizeHypothesis } from './lib/hypothesis-registry.mjs'
 import { isProcessCard, processProductSplit, processWipIssue } from './lib/process-card.mjs';
 import { cleanInjectLine, injectDeadIds } from './lib/inject-hygiene.mjs';
 import { repeatedRetroLines } from './lib/retro-quality.mjs';
-import { staleSummary } from './coverage-gate.mjs';
+import { coverageWaiver, staleSummary } from './coverage-gate.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { budgetProblems, measureProcess } from './process-budget.mjs';
 import { ciRedDecision } from './lib/ci-red.mjs';
@@ -150,6 +150,12 @@ describe('process-14.12: добор пунктов', () => {
     fs.writeFileSync(p, '{}');
     expect(staleSummary(p, Date.now() + 100000)).toBe(true);
     expect(staleSummary(p, 0)).toBe(false);
+  });
+
+  it('coverage-waiver: исключение только с причиной, владельцем и сроком', () => {
+    expect(coverageWaiver([{ rule: 'coverage', id: 'src', reason: 'k2857', owner: 'lead', until: '2026-12-21' }])).toBeTruthy();
+    expect(coverageWaiver([{ rule: 'process-budget', id: 'injectHypotheses' }])).toBeNull();
+    expect(loadWaivers('tasks/waivers.jsonl').records.some((r) => r.rule === 'coverage' && r.id === 'src')).toBe(true);
   });
 
   it('waivers: унаследованное не блокирует, новое блокируется, срок истёк — блок', () => {
