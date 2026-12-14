@@ -1016,6 +1016,12 @@ PostgreSQL + Flyway. Источник правды по версиям и сос
 Факты схемы (смысловые):
 - **Снепшоты:** `recipes.trip_id/snapshot_of`, `ingredients.trip_id/snapshot_of`; partial
   unique `(name_norm, unit) WHERE trip_id IS NULL`; копии с `code = NULL`.
+- **Категории продукта:** `product_categories` (закрытый справочник) + `ingredient_categories`
+  (`ingredient_id`/`category_id` FK ON DELETE CASCADE, PK по паре, `is_primary`; частичный
+  уникальный индекс `uniq_ingredient_categories_primary`). Продукт может быть в нескольких
+  категориях сразу; `ingredients.category_id` — DEPRECATED, до финальной миграции primary
+  совпадает с ним. Для `unit` PCS/PACK обязателен `piece_weight_g > 0` (валидация контракта
+  `IngredientRequest` и CSV-импорта): без веса штуки конвертация в граммы ломается молча.
 - **История цен:** `ingredient_prices` UNIQUE(ingredient_id, effective_from), `source` ∈
   MANUAL/ROSSTAT/API; композитный индекс `(ingredient_id, effective_from DESC)` под DISTINCT
   ON-срезы «последняя цена»; сид генерирует 24 мес. сезонного дрейфа детерминированно.

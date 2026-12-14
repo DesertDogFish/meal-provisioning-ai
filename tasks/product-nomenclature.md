@@ -93,7 +93,7 @@ Created: 2026-12-03
       после миграции `SELECT count(*) FROM ingredients WHERE unit IN ('PCS','PACK')
       AND (piece_weight_g IS NULL OR piece_weight_g <= 0)` = 0.
 
-- [ ] 3. **Множественные категории + новые категории.** Миграция
+- [x] 3. **Множественные категории + новые категории.** Миграция
       `V49__ingredient_multi_categories.sql`: таблица
       `ingredient_categories (ingredient_id FK ON DELETE CASCADE, category_id FK,
       is_primary BOOLEAN, PRIMARY KEY(ingredient_id, category_id))`; бэкфилл из
@@ -104,6 +104,11 @@ Created: 2026-12-03
       `IngredientCategory.java`, `Ingredient.java`, `IngredientResponse` (отдавать
       `categories[]` + `primaryCategoryId`). Приёмка: Flyway-тест; существующие
       продукты получают ровно одну primary-категорию; тест на продукт с 2 категориями.
+      **Сделано (14.12.2026, k2922):** связка V43 теперь читается и пишется приложением:
+      `IngredientCategory`/`IngredientCategoryId`/`IngredientCategoryRepository`/`IngredientCategoryService`,
+      `ProductResponse.categories[] + primaryCategoryId`, `IngredientResponse` (то же, именами),
+      бэкфилл V66 (primary у каждого продукта приведён к одиночному FK), синхронизация при
+      create/update/import. Тесты: IC-01..04, MC-01..03 — зелёные.
 
 - [ ] 3a. **КБЖУ: скрипт сбора из открытых таблиц + автопроверка аномалий.**
       Решение владельца: «сгенерировать автоматически из открытых таблиц калорийности»

@@ -34,6 +34,7 @@ public class ProductResponseMapper {
     private final com.provision.repository.RecipeIngredientRepository recipeIngredientRepository;
     private final com.provision.repository.IngredientRepository ingredientRepository;
     private final EmisCatalogService emisCatalogService;
+    private final IngredientCategoryService ingredientCategoryService;
 
     /** Точечный путь (create/update/get-by-id): точечные запросы допустимы. */
     public ProductResponse toResponse(Ingredient ingredient) {
@@ -48,8 +49,11 @@ public class ProductResponseMapper {
         // KB-8: точечный путь — один запрос на продукт допустим.
         int sharedWithOthers = emisSharedWithOthers(code,
                 code == null || code.isBlank() ? Map.of() : countByEmisCodes(List.of(code)));
-        return toResponse(ingredient, currentPrice.orElse(null), usageCount, emis, synced,
-                sharedWithOthers);
+        ProductResponse response = toResponse(ingredient, currentPrice.orElse(null), usageCount,
+                emis, synced, sharedWithOthers);
+        IngredientCategoryService.Categories categories =
+                ingredientCategoryService.byIngredientId(ingredient.getId());
+        return response.withCategories(toCategoryDtos(categories), categories.primaryId());
     }
 
     /**
@@ -134,8 +138,15 @@ public class ProductResponseMapper {
                 status,
                 emisSharedCount,
                 ingredient.getUpdatedAt(),
-                ingredient.getImageUrl()
+                ingredient.getImageUrl(),
+                null,
+                null
         );
+    }
+
+    /** Категории продукта в форму ответа (главная входит в список). */
+    public List<ProductCategoryDto> toCategoryDtos(IngredientCategoryService.Categories categories) {
+        return categories.all().stream().map(this::toCategoryDto).toList();
     }
 
     public ProductCategoryDto toCategoryDto(ProductCategory category) {

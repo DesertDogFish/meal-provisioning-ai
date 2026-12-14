@@ -5,6 +5,7 @@ import com.provision.entity.UnitOfMeasure;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -43,8 +44,20 @@ public record ProductResponse(
     Integer emisSharedCount,
     LocalDateTime updatedAt,
     /** k968: картинка продукта (http(s)-ссылка; null — нет). */
-    String imageUrl
+    String imageUrl,
+    /** product-nomenclature п.3: все категории продукта (главная входит в список). */
+    List<ProductCategoryDto> categories,
+    /** Главная категория продукта для сортировки в закупке; совпадает с {@link #category}. */
+    Long primaryCategoryId
 ) {
+    /** Тот же ответ с дозаполненными категориями (пакетный путь списка). */
+    public ProductResponse withCategories(List<ProductCategoryDto> categories, Long primaryCategoryId) {
+        return new ProductResponse(id, name, category, unit, unitLabel, packSize, roundToPacks,
+                kcalPer100g, pieceWeightG, description, currentPrice, usageRecipes, emisCode,
+                emisName, priceSyncStatus, emisSharedCount, updatedAt, imageUrl,
+                categories, primaryCategoryId);
+    }
+
     public record CurrentPriceDto(
         BigDecimal value,
         String currency,

@@ -47,6 +47,8 @@ public class ProductService {
     private final ProductUsageChecker usageChecker;
     /** V26: локальная копия ЕМИСС — проверка кода привязки. */
     private final EmisCatalogService emisCatalogService;
+    /** product-nomenclature п.3: множественные категории продукта (V43). */
+    private final IngredientCategoryService ingredientCategoryService;
 
     /**
      * Поля, по которым разрешено сортировать справочник продуктов.
@@ -155,7 +157,8 @@ public class ProductService {
         // используется» в таблице. Тот же принцип, что и выше: один запрос на страницу.
         Map<String, Integer> emisTotalByCode = productMapper.countByEmisCodes(emisCodes);
 
-        return ingredients.map(i -> productMapper.toResponse(i, priceByIngredient.get(i.getId()),
+        Page<ProductResponse> mappedPage = ingredients.map(i -> productMapper.toResponse(i,
+                priceByIngredient.get(i.getId()),
                 usageCountByIngredient.getOrDefault(i.getId(), 0),
                 // k968: у продукта без привязки emisCode == null, а Map.of() не принимает
                 // null-ключ в get() (NPE). Список с хоть одним непривязанным продуктом
@@ -163,6 +166,19 @@ public class ProductService {
                 i.getEmisCode() == null ? null : emisByCode.get(i.getEmisCode()),
                 syncedIds.contains(i.getId()),
                 ProductResponseMapper.emisSharedWithOthers(i.getEmisCode(), emisTotalByCode)));
+        return withCategories(mappedPage, ids);
+    }
+
+    /** Пакетно дозаполняет множественные категории страницы (один запрос на связки). */
+    private Page<ProductResponse> withCategories(Page<ProductResponse> page, List<Long> ingredientIds) {
+        Map<Long, IngredientCategoryService.Categories> byIngredient =
+                ingredientCategoryService.byIngredientIds(ingredientIds);
+        return page.map(response -> {
+            IngredientCategoryService.Categories categories = byIngredient
+                    .getOrDefault(response.id(), IngredientCategoryService.Categories.EMPTY);
+            return response.withCategories(productMapper.toCategoryDtos(categories),
+                    categories.primaryId());
+        });
     }
 
     @Transactional
@@ -199,6 +215,7 @@ public class ProductService {
                 .build();
 
         ingredient = ingredientRepository.save(ingredient);
+        ingredientCategoryService.setPrimaryCategory(ingredient.getId(), category);
         log.info("Created product: {} (id={})", ingredient.getName(), ingredient.getId());
 
         return productMapper.toResponse(ingredient);
@@ -260,6 +277,7 @@ public class ProductService {
         ingredient.setImageUrl(normalizeImageUrl(request.imageUrl()));
 
         ingredient = ingredientRepository.save(ingredient);
+        ingredientCategoryService.setPrimaryCategory(ingredient.getId(), category);
         log.info("Updated product: {} (id={}, emisCode={})",
                 ingredient.getName(), ingredient.getId(), ingredient.getEmisCode());
 

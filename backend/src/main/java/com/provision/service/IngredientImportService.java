@@ -37,6 +37,7 @@ public class IngredientImportService {
 
     private final IngredientRepository ingredientRepository;
     private final ProductCategoryRepository categoryRepository;
+    private final IngredientCategoryService ingredientCategoryService;
 
     /** Результат импорта: что создано, обновлено, пропущено и почему. */
     public record ImportOutcome(
@@ -94,6 +95,7 @@ public class IngredientImportService {
                 }
                 applyRow(existing, row, name, nameNorm);
                 ingredientRepository.save(existing);
+                ingredientCategoryService.setPrimaryCategory(existing.getId(), existing.getCategory());
                 updated++;
                 results.add(new RowResult(line, name, "updated", "Обновлён"));
                 continue;
@@ -105,6 +107,7 @@ public class IngredientImportService {
                     .build();
             applyRow(ingredient, row, name, nameNorm);
             ingredientRepository.save(ingredient);
+            ingredientCategoryService.setPrimaryCategory(ingredient.getId(), ingredient.getCategory());
             created++;
             results.add(new RowResult(line, name, "created", "Создан"));
         }
