@@ -237,6 +237,19 @@ describe('k2230: у каждого кодера своя итерация', () =
     expect(r.out).not.toMatch(/задание отправлено, но агент не создан/);
   });
 
+  it('анти-заморозка: финиш старше 2ч без строки метрики — косяк «итерации»', () => {
+    const old = new Date(Date.now() - 3 * 3600_000).toISOString();
+    makeProject({
+      cards: [CARD('k1', 'c1')],
+      raw: [
+        START('k1', 'ghost', { ts: old }),
+        { kind: 'finish', ts: old, card: 'k1', agent: 'ghost', role: 'coder', total_min: 5 },
+      ],
+    });
+    const r = guard();
+    expect(r.out).toMatch(/финиши без закрытой итерации/);
+  });
+
   it('открытый замер чужого агента на другой карточке не даёт drift-проблему при закрытии k1', () => {
     twoAgents();
     const r = guard(['--closing-card', 'k1']);

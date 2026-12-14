@@ -23,6 +23,7 @@ import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { reviewerMinutesForCard } from './lib/metrics-raw.mjs';
 import { collectConfirmedRules } from './rules-sync.mjs';
 import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
+import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 
 describe(' dedup гипотез по тексту', () => {
   it('нормализуёт ё/е, регистр и разделители', () => {
@@ -286,6 +287,18 @@ describe('process-14.12: добор пунктов', () => {
     const r = stagedScopeProblems({ staged: ['src/a.ts', 'src/evil.ts', 'scripts/guard.mjs', 'tasks/x.md'], allowedPatterns: allowed });
     expect(r.blocked).toEqual(['src/evil.ts']);
     expect(stagedScopeProblems({ staged: ['src/evil.ts'], allowedPatterns: [], overrideReason: 'инцидент: файл относится к карточке' }).blocked).toEqual([]);
+  });
+
+  it('анти-заморозка: старый финиш без метрики ловится, свежий и закрытый — нет', () => {
+    const now = new Date('2026-12-14T12:00:00Z');
+    const metrics = '| 2026-12-14 | k1 | 5 |\n';
+    const recs = [
+      { kind: 'finish', card: 'k1', ts: '2026-12-14T01:00:00Z', agent: 'a' },
+      { kind: 'finish', card: 'k2', ts: '2026-12-14T02:00:00Z', agent: 'b' },
+      { kind: 'finish', card: 'k3', ts: '2026-12-14T11:30:00Z', agent: 'c' },
+      { kind: 'finish', card: 'k4', ts: '2026-12-13T20:00:00Z', agent: 'd' },
+    ];
+    expect(finishedWithoutMetric(recs, metrics, { now }).map((x) => x.card)).toEqual(['k2']);
   });
 
   it('waiver без точного id не покрывает новую карточку', () => {
