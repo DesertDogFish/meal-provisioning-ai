@@ -787,6 +787,26 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 .ptable .icon-act { width: 44px; height: 44px; display: grid; place-items: center; padding: 1px 6px; border: 0; border-radius: 10px; background: transparent; color: var(--text-2); font: 400 15px/1 var(--font-body); cursor: pointer; }
 .ptable .icon-act:hover { background: var(--bg-3); color: var(--accent); }
 .ptable .icon-act.danger:hover { color: var(--danger); }
+
+/* Узкая таблица: сначала уходит «Синхр.», потом «В рецептах»; когда и это не
+   влезает — строка становится карточкой в две полосы. Порог меряется по ширине
+   самой таблицы (@container), поэтому веб-оболочка на 390px не при чём. */
+@container (max-width: 760px) {
+  .ptable .ptable-head > :nth-child(5), .ptable .ptable-row > :nth-child(5) { display: none; }
+  .ptable .ptable-head, .ptable .ptable-row { grid-template-columns: minmax(0,1fr) 112px 44px 108px 92px 88px; }
+}
+@container (max-width: 600px) {
+  .ptable .ptable-head > :nth-child(6), .ptable .ptable-row > :nth-child(6) { display: none; }
+  .ptable .ptable-head, .ptable .ptable-row { grid-template-columns: minmax(0,1fr) 104px 40px 104px 88px; }
+}
+@container (max-width: 460px) {
+  .ptable .ptable-head { display: none; }
+  .ptable .ptable-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 16px; min-height: 0; }
+  .ptable .ptable-name { flex: 1 1 100%; }
+  .ptable .ptable-price { margin-left: auto; }
+  .ptable .ptable-cat, .ptable .ptable-unit { color: var(--text-3); }
+}
+.ptable .ptable-hnum { text-align: right; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 0; color: var(--text-2); font-size: 13px; }
 .page-head h1 { line-height: 1.5; }
 /* k1342: глобальный input:not(...)×6 { border-radius: var(--r-input) !important } перебивает

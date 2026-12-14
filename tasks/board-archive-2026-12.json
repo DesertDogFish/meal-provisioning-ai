@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-14T13:32:57.687Z",
+  "archivedAt": "2026-12-14T13:55:26.758Z",
   "cards": [
     {
       "id": "k1733",
@@ -5110,6 +5110,58 @@
       "images": [],
       "completedAt": "2026-12-14T13:28:32.036Z",
       "archivedAt": "2026-12-14T13:32:57.687Z"
+    },
+    {
+      "id": "k2924",
+      "columnId": "c4",
+      "title": "таблица каталога продуктов — ширины по содержимому и адаптив",
+      "note": "Задача: tasks/products-table-layout.md\nКратко: карточка восстановлена из файла задачи. Оценка: C3 · 20 мин",
+      "label": "bug",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-14T03:34:57.218Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2971",
+          "content": "[перенесено из k2464 · 2026-12-13T17:07:37.641Z]\nУточнение формулировки (владелец): это перенос макета на прод, а не «зеркалить CSS».\n\nПереписал подзадачи 3–6 в файле задачи:\n- п.3 — перенос по `skills/port-mock.md` (пре-флайт §3, перепись контролов §2.13), не просто копия правил;\n- п.4 — гейт `node scripts/parity/full-diff.mjs --screen products` = 0/0/0 (карта: `products-web.html` ↔ `/products`, ширина 1440, auth);\n- п.5 — интерактивные проверки §5 реальными кликами (сортировка шапки, поиск, фильтр, создание/удаление, «В рецептах», reload);\n- п.6 — `check_design` по макету 1280/1024/768.\n\nДобавлен блок DoD по §6 port-mock.md. Без блока «Интерактивные проверки» в отчёте карточка не закрывается.",
+          "source": "agent",
+          "createdAt": "2026-12-14T04:25:33.248Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T13:40:50.325Z",
+      "archivedAt": "2026-12-14T13:44:00.132Z"
+    },
+    {
+      "id": "k3013",
+      "columnId": "c4",
+      "title": "CI: Lint budget - нет tmp/eslint.facts.config.mjs в CI (exit 2)",
+      "note": "Задача: tasks/ci-lint-budget-facts.md\nКратко: гейт k2207 требует eslint-факт из tmp/, а tmp/ в gitignore - в CI файла нет, шаг красный; нужен отслеживаемый конфиг или генерация в ci.yml. Оценка: C2 · 15 мин",
+      "label": "bug",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-14T05:06:13.125Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-14T13:43:49.662Z",
+      "archivedAt": "2026-12-14T13:44:00.132Z"
+    },
+    {
+      "id": "k3032",
+      "columnId": "c4",
+      "title": "CI: process scripts tests - backend-doctor зависит от локального .env",
+      "note": "Задача: tasks/ci-process-scripts.md\nКратко: в CI 2 теста backend-doctor красные (нет .env/application.yml), 699 passed; нужна герметичная фикстура вместо зависимости от рабочего дерева. Оценка: C2 · 15 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T13:11:35.792Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-14T13:55:26.352Z",
+      "archivedAt": "2026-12-14T13:55:26.758Z"
     }
   ]
 }

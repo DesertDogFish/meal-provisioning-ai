@@ -1,6 +1,6 @@
 # Задача: CI - process scripts tests: backend-doctor падает вне локального окружения
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-14
 Closed:
 Источник: CI #426 (fc580b7d), джоба Process Guard, шаг "process scripts tests".
