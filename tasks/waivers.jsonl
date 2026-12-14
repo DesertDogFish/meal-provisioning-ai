@@ -57,3 +57,4 @@
 {"rule":"итерации","id":"k2938","reason":"карточка закрыта прошлой сессией без iteration-close; stage-записей нет либо восстановление требует разрешения владельца на stages-na/no-hypothesis","owner":"orchestrator","until":"2027-01-31"}
 {"rule":"итерации","id":"k3007","reason":"карточка закрыта прошлой сессией без iteration-close; stage-записей нет либо восстановление требует разрешения владельца на stages-na/no-hypothesis","owner":"orchestrator","until":"2027-01-31"}
 {"rule":"итерации","id":"k3059","reason":"карточка закрыта прошлой сессией без iteration-close; stage-записей нет либо восстановление требует разрешения владельца на stages-na/no-hypothesis","owner":"orchestrator","until":"2027-01-31"}
+{"rule":"итерации","id":"k2910","reason":"карточка-дубль уже закрытой k2140: кодовой работы не было, итерацию задним числом не восстановить","owner":"orchestrator","until":"2027-01-31"}
