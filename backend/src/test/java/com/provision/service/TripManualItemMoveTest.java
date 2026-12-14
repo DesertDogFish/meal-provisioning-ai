@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,12 +40,7 @@ import static org.mockito.Mockito.when;
  * (null - на весь поход), группы плотно перенумеровываются, новая строка идёт
  * в конец, утверждения меню/закупки снимаются. Чужое - 404, связь в БД - 409.</p>
  */
-class TripManualItemMoveTest {
-
-    private static final Long TRIP_ID = 1L;
-    private static final Long USER_ID = 7L;
-    private static final Long DAY_1 = 5L;
-    private static final Long DAY_2 = 6L;
+class TripManualItemMoveTest extends TripMoveTestSupport {
 
     private final TripRepository tripRepository = mock(TripRepository.class);
     private final TripDayRepository tripDayRepository = mock(TripDayRepository.class);
@@ -58,20 +52,10 @@ class TripManualItemMoveTest {
             tripRepository, tripDayRepository, ingredientRepository, manualItemRepository, userRepository);
 
     private final List<TripManualItem> allItems = new ArrayList<>();
-    private Trip trip;
-    private TripDay day1;
-    private TripDay day2;
 
     @BeforeEach
     void setUp() {
-        trip = new Trip();
-        trip.setId(TRIP_ID);
-        trip.setName("Поход");
-        trip.setStartDate(LocalDate.parse("2026-06-01"));
-        trip.setEndDate(LocalDate.parse("2026-06-02"));
-        trip.setDefaultPeople(2);
-        day1 = day(DAY_1, "2026-06-01");
-        day2 = day(DAY_2, "2026-06-02");
+        initTripDays();
 
         when(tripRepository.findByIdAndUserId(TRIP_ID, USER_ID)).thenReturn(Optional.of(trip));
         when(tripRepository.save(any(Trip.class))).thenAnswer(i -> i.getArgument(0));
@@ -201,24 +185,12 @@ class TripManualItemMoveTest {
     @Test
     void moveRevokesMenuAndShoppingApproval() {
         TripManualItem item = addItem(day1, 101L, 0);
-        trip.setMenuApprovedAt(LocalDateTime.parse("2026-05-01T10:00:00"));
-        trip.setShoppingApprovedAt(LocalDateTime.parse("2026-05-02T10:00:00"));
 
-        service.moveItem(TRIP_ID, item.getId(), new ManualItemMoveRequest(DAY_2, 0), USER_ID);
-
-        assertThat(trip.getMenuApprovedAt()).isNull();
-        assertThat(trip.getShoppingApprovedAt()).isNull();
+        assertMoveRevokesApprovals(() ->
+                service.moveItem(TRIP_ID, item.getId(), new ManualItemMoveRequest(DAY_2, 0), USER_ID));
     }
 
     // --- helpers ---
-
-    private TripDay day(Long id, String date) {
-        TripDay day = new TripDay();
-        day.setId(id);
-        day.setTrip(trip);
-        day.setDayDate(LocalDate.parse(date));
-        return day;
-    }
 
     private Trip foreignTrip() {
         Trip other = new Trip();

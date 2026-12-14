@@ -1,12 +1,8 @@
 package com.provision.service;
 
 import com.provision.entity.*;
-import com.provision.repository.*;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -25,38 +21,8 @@ import static org.mockito.Mockito.when;
  * с per-ingredient findEffectivePrice на пакетные методы сервиса.
  */
 @DisplayName("АГРЕГАЦИЯ СТОИМОСТИ: корректно суммируется по дням (не по endDate)")
-class ShoppingListCostAggregationRegressionTest {
+class ShoppingListCostAggregationRegressionTest extends SummaryServiceTestSupport {
 
-    private SummaryService summaryService;
-    
-    @Mock
-    private TripRepository tripRepository;
-    @Mock
-    private IngredientPriceRepository priceRepository;
-    @Mock
-    private RecipeRepository recipeRepository;
-    @Mock
-    private PriceResolutionService priceResolutionService;
-    @Mock
-    private TripIngredientSubstitutionRepository substitutionRepository;
-    // Фаза 14 (N3): SummaryService требует TripIngredientEditService (6-й аргумент).
-    // Реальный сервис на моке substitutionRepository: findAllEditsForTrip → пустой
-    // список (стаб ниже) → правок состава нет, агрегация считается как раньше.
-    private TripIngredientEditService tripIngredientEditService;
-
-    @BeforeEach
-    void setUp() {
-        MockitoAnnotations.openMocks(this);
-        when(priceResolutionService.getAllOverrides(org.mockito.ArgumentMatchers.anyLong()))
-            .thenReturn(Collections.emptyMap());
-        when(substitutionRepository.findByTripId(org.mockito.ArgumentMatchers.anyLong()))
-            .thenReturn(Collections.emptyList());
-        when(substitutionRepository.findAllEditsForTrip(org.mockito.ArgumentMatchers.anyLong()))
-            .thenReturn(Collections.emptyList());
-        tripIngredientEditService = new TripIngredientEditService(substitutionRepository, null);
-        summaryService = new SummaryService(tripRepository, priceRepository, recipeRepository, priceResolutionService, substitutionRepository, tripIngredientEditService, null,
-                new ShoppingListCalculator(priceRepository, priceResolutionService, tripIngredientEditService));
-    }
 
     @Test
     @DisplayName("БАГ: Цены меняются между днями - пересчёт даёт ошибку")
@@ -85,58 +51,7 @@ class ShoppingListCostAggregationRegressionTest {
                 .pricePerUnit(new BigDecimal("150.00"))
                 .build();
 
-        Recipe recipe = Recipe.builder()
-                .id(1L)
-                .name("Гречка")
-                .baseServings(1)
-                .build();
-
-        RecipeIngredient ri = RecipeIngredient.builder()
-                .ingredient(grechka)
-                .amount(new BigDecimal("0.1")) // 100 г
-                .build();
-        recipe.setIngredients(Arrays.asList(ri));
-
-        Trip trip = Trip.builder()
-                .id(1L)
-                .startDate(LocalDate.of(2026, 10, 21))
-                .endDate(LocalDate.of(2026, 10, 22))
-                .defaultPeople(4)
-                .build();
-
-        // День 1: 4 человека
-        TripDay day1 = TripDay.builder()
-                .id(1L)
-                .trip(trip)
-                .dayDate(LocalDate.of(2026, 10, 21))
-                .peopleOverride(null)
-                .build();
-        TripMeal meal1 = TripMeal.builder()
-                .id(1L)
-                .tripDay(day1)
-                .recipe(recipe)
-                .peopleOverride(null)
-                .build();
-        day1.setMeals(new java.util.LinkedHashSet<>(Arrays.asList(meal1)));
-
-        // День 2: 4 человека
-        TripDay day2 = TripDay.builder()
-                .id(2L)
-                .trip(trip)
-                .dayDate(LocalDate.of(2026, 10, 22))
-                .peopleOverride(null)
-                .build();
-        TripMeal meal2 = TripMeal.builder()
-                .id(2L)
-                .tripDay(day2)
-                .recipe(recipe)
-                .peopleOverride(null)
-                .build();
-        day2.setMeals(new java.util.LinkedHashSet<>(Arrays.asList(meal2)));
-
-        trip.setDays(new java.util.LinkedHashSet<>(Arrays.asList(day1, day2)));
-
-        when(tripRepository.findByIdWithDaysAndMeals(1L, 1L)).thenReturn(java.util.Optional.of(trip));
+        twoDayGrechkaTrip(grechka);
         // FIX P1: DISTINCT ON на endDate вернёт самую свежую цену (150₽), ценовой ряд — обе.
         when(priceRepository.findLatestPricesAsOfForIngredients(any(), anyCollection()))
                 .thenAnswer(inv -> List.of(priceDay2));

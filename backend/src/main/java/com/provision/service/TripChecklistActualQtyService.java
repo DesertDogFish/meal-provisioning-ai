@@ -19,8 +19,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * BL-27: серверный факт «сколько реально берём/взяли» в чеклисте похода (persist-слой).
@@ -39,18 +37,9 @@ public class TripChecklistActualQtyService {
     private final IngredientRepository ingredientRepository;
     private final UserRepository userRepository;
 
-    private Trip getOwnedTrip(Long tripId, Long userId) {
-        Trip trip = tripRepository.findById(tripId)
-                .orElseThrow(() -> new NotFoundException("Trip not found"));
-        if (!trip.getUser().getId().equals(userId)) {
-            throw new NotFoundException("Trip not found");
-        }
-        return trip;
-    }
-
     @Transactional(readOnly = true)
     public List<ChecklistActualQtyDtos.Item> list(Long tripId, Long userId) {
-        Trip trip = getOwnedTrip(tripId, userId);
+        Trip trip = TripChecklistSupport.getOwnedTrip(tripRepository, tripId, userId);
         List<TripChecklistActualQty> rows = actualQtyRepository.findByTripId(tripId);
         log.debug("Checklist actual qty list: tripId={}, userId={}, rows={}", tripId, userId, rows.size());
         return toItems(rows, trip.getVersion());
@@ -72,7 +61,7 @@ public class TripChecklistActualQtyService {
     @Transactional
     public List<ChecklistActualQtyDtos.Item> replaceAll(
             Long tripId, ChecklistActualQtyDtos.ItemsBody body, Long userId, Long expectedVersion) {
-        Trip trip = getOwnedTrip(tripId, userId);
+        Trip trip = TripChecklistSupport.getOwnedTrip(tripRepository, tripId, userId);
         if (expectedVersion != null) {
             com.provision.util.IfMatchVersion.verify(expectedVersion, trip.getVersion());
         }
@@ -87,18 +76,8 @@ public class TripChecklistActualQtyService {
         }
 
         List<Long> ingredientIds = List.copyOf(desired.keySet());
-        Map<Long, Ingredient> found = ingredientIds.isEmpty()
-                ? Map.of()
-                : ingredientRepository.findAllById(ingredientIds).stream()
-                        .collect(Collectors.toMap(Ingredient::getId, Function.identity()));
-        if (found.size() < ingredientIds.size()) {
-            List<Long> missing = ingredientIds.stream()
-                    .filter(id -> !found.containsKey(id))
-                    .toList();
-            log.warn("Checklist actual qty replace rejected: tripId={}, userId={}, missingIngredientIds={}",
-                    tripId, userId, missing);
-            throw new NotFoundException("Ingredient not found: " + missing);
-        }
+        Map<Long, Ingredient> found = TripChecklistSupport.requireIngredients(
+                ingredientRepository, ingredientIds, "actual qty", tripId, userId);
 
         User actor = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
@@ -120,15 +99,7 @@ public class TripChecklistActualQtyService {
         // k1651 (P1): версия поднимается массовым UPDATE только колонки version
         // (как у «взято»), иначе Hibernate пишет всю строку похода и затирает
         // параллельно сохранённую сумму чека / даёт 409 на другом канале.
-        Long currentVersion = trip.getVersion() == null ? 0L : trip.getVersion();
-        int bumped = expectedVersion != null
-                ? tripRepository.bumpVersionExpected(tripId, currentVersion)
-                : tripRepository.bumpVersion(tripId);
-        if (bumped == 0) {
-            throw new com.provision.exception.ConflictException(
-                    "CONCURRENT_MODIFICATION: данные похода изменились, повторите правку");
-        }
-        Long newVersion = currentVersion + 1;
+        Long newVersion = TripChecklistSupport.bumpVersion(tripRepository, trip, tripId, expectedVersion);
 
         List<TripChecklistActualQty> saved = actualQtyRepository.findByTripId(tripId);
         log.info("Checklist actual qty replaced: tripId={}, userId={}, itemsAccepted={}, itemsSaved={}",
