@@ -517,6 +517,11 @@ describe('dashboard-sections: бюджеты качества', () => {
       coverageFront: { budget: { components: 95.8 }, fact: { components: 96 }, perFile: 80, at },
       coverageBack: { minimum: 0.7, fact: 72.6, at },
       processBudget: { budget: { injectBlocks: 32, injectHypotheses: 10 }, fact: { blocks: 29, hypotheses: 10 }, at },
+      practices: {
+        at, bytes: 3700,
+        active: [{ tag: 'tests', text: 'практика про тесты — доказательство (k1, 3 прогона) · 14.12.2026' }],
+        candidates: [{ tag: 'debug', text: 'кандидат про дебаг — доказательство (k2, 2 прогона) · 14.12.2026' }],
+      },
     });
     expect(md).toContain('## 12. Бюджеты качества');
     expect(md).toContain('| гейт | описание | бюджет | факт | последний прогон | автопонижение | индустриальный стандарт | статус |');
@@ -535,6 +540,10 @@ describe('dashboard-sections: бюджеты качества', () => {
     expect(md).toContain('≤3% на новый код (Sonar way); jscpd-пример — 3%');
     expect(md).toContain('≤170 КБ critical-path (web.dev); initial ≤150 КБ gzip');
     expect(md).toContain('≥80% на новый код (Sonar way)');
+    expect(md).toContain('### Практики (docs/practices.md)');
+    expect(md).toContain('активных 1/60 · кандидатов 1');
+    expect(md).toContain('| tests | практика про тесты');
+    expect(md).toContain('кандидат про дебаг');
   });
 });
 
