@@ -1,7 +1,7 @@
 {
   "source": "tasks/improvement-cycle.md",
-  "sourceHash": "03705203dda423bac2c59d914f66ac439588c65edcd77a53701da007ced96ca5",
-  "generatedAt": "2026-12-13T23:49:14.545Z",
+  "sourceHash": "3417f8affb614bdb73c0c5c5acde90d31d7c5468a704a8ebc7bc3d340b8c4fcc",
+  "generatedAt": "2026-12-14T00:24:57.348Z",
   "hypotheses": [
     {
       "id": "H40",
@@ -263,8 +263,8 @@
       "id": "H73",
       "date": "13.12",
       "text": "разбор Semgrep с подавлениями по причине держит гейт зелёным без отклю",
-      "status": "проверяется",
-      "evidence": "проверяется",
+      "status": "снята · 14.12: Semgrep-гейт проверен локально (46 → 0 находок, exit 0), но CI-job Security Scans не перепроверен после пуша - замера CI нет",
+      "evidence": "снята · 14.12: Semgrep-гейт проверен локально (46 → 0 находок, exit 0), но CI-job Security Scans не перепроверен после пуша - замера CI нет",
       "deadlineCell": ""
     },
     {
