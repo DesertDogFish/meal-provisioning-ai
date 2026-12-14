@@ -11,7 +11,22 @@
 - Без Docker НЕ запускать классы с `@ContainerSuite`/Testcontainers и тяжёлые:
   `UserPricesIntegrationTest`, `EconomicConsistency*Test`, `DockerStackSmokeTest`.
   В отчёте: «не запускались: нет Docker и локального PostgreSQL / лимит памяти» — это НЕ «упали».
-- Playwright/e2e: браузеры ставятся `npx playwright install chromium`; стенды и порты — `docs/e2e.md`.
+- Playwright/e2e: браузеры ставятся `npx playwright install chromium webkit` (mobile-390 — webkit); стенды и порты — `docs/e2e.md`.
+
+## Быстрый прогон: параллельность и замеры (15.12.2026)
+
+Все наборы идут в 8 потоков; изоляция не отключается.
+
+| набор | как | время |
+|---|---|---|
+| frontend `npm run test` | vitest `pool: vmThreads`, `isolate: true`, локально авто по ядрам, в CI `maxWorkers: 8` (`VITEST_MAX_WORKERS`) | 5.8–6.2 с (было 22.7–24.9 с на forks), 309 файлов / 2416 тестов |
+| frontend `npm run test:coverage` | то же | 9.4 с (было 24.0 с), per-file порог проходит |
+| backend полный набор | JUnit 8 потоков (`backend/src/test/resources/junit-platform.properties`), surefire `forkCount=1 reuseForks=true` (параллельность и `@Isolated` действуют только внутри одной JVM), `spring.test.context.cache.maxSize=16` | 819 тестов ≈ 7:40–7:44; mock-полоса 485 тестов ≈ 12.3 с (тёплый кэш Maven) |
+| e2e `npm run test:e2e` | Playwright `fullyParallel: true`, `workers: 8`; спеки общего стенда — проект `stand-serial` (1 воркер) | 116 тестов 50–53 с (было 225.9 с), 2 чистых прогона |
+
+- Не глушить изоляцию ради скорости: vitest `isolate: false` валит 100–111 файлов, `pool: 'threads'` падает с «window is not defined».
+- В CI: backend — строка о числе потоков в step summary; frontend — `VITEST_MAX_WORKERS=8`; e2e — матрица 2 шарда × 4 воркера и job `e2e-stand` (1 воркер).
+- Сравнительные числа хранятся в карточках k3198, k3287, k3289, k3291, k3295.
 
 ## Перед коммитом и пушем (локальные хуки — те же проверки, что в CI)
 `scripts/install-hooks.mjs` ставит три хука (автоматически через `npm ci` / `prepare` / `worktree add`):
