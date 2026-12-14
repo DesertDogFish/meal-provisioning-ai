@@ -597,8 +597,11 @@ jobs:
 
       - run: npm ci
 
+      # k2954: mobile-390 собран на devices['iPhone 12'] → webkit. Без него 14 тестов
+      # падают на «Executable doesn't exist ... webkit-2388/pw_run.sh» (CI #419).
+      # Ставим оба движка: chromium (остальные проекты и mobile-360) + webkit (mobile-390).
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Run e2e
         run: npm run test:e2e
