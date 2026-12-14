@@ -1,22 +1,15 @@
 package com.provision.integration;
 
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import com.provision.dto.trip.ChecklistActualQtyDtos;
-import com.provision.dto.trip.TripRequest;
 import org.junit.jupiter.api.*;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ContainerSuite
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @DisplayName("Checklist Actual Qty Integration Tests (BL-27)")
-class ChecklistActualQtyIntegrationTest {
+class ChecklistActualQtyIntegrationTest extends ChecklistIntegrationTestSupport {
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -53,78 +46,25 @@ class ChecklistActualQtyIntegrationTest {
         registry.add("spring.datasource.password", SharedPostgres::password);
     }
 
-    @Autowired private MockMvc mockMvc;
-    @Autowired private ObjectMapper objectMapper;
-    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
-    @Autowired private org.flywaydb.core.Flyway flyway;
-
-    private static String userToken;
-    private static String otherToken;
-    private static String adminToken;
-    private static Long tripId;
-    private static Long ingredientA;
-    private static Long ingredientB;
-
-    private String auth(String t) { return "Bearer " + t; }
-
     @BeforeEach
     void setUp() throws Exception {
-        TestDataIsolation.reset(jdbc, flyway);
-        userToken = TestUsers.registerUser(mockMvc, objectMapper, "caq-user@test.com");
-        otherToken = TestUsers.registerUser(mockMvc, objectMapper, "caq-other@test.com");
-        adminToken = TestUsers.createAdmin(mockMvc, objectMapper, jdbc, "caq-admin@test.com");
-
-        ingredientA = createIngredient("caq-a", "CAQ Гречка");
-        ingredientB = createIngredient("caq-b", "CAQ Соль");
-
-        MvcResult tripRes = mockMvc.perform(post("/api/v1/trips")
-                        .header("Authorization", auth(userToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new TripRequest(
-                                "CAQ Поход", LocalDate.now().plusDays(50), LocalDate.now().plusDays(52), 2, null))))
-                .andExpect(status().isCreated())
-                .andReturn();
-        tripId = objectMapper.readTree(tripRes.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("id").asLong();
-    }
-
-    private Long createIngredient(String code, String name) throws Exception {
-        MvcResult r = mockMvc.perform(post("/api/v1/admin/ingredients")
-                        .header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"" + code + "\",\"name\":\"" + name + "\",\"unit\":\"KG\",\"category\":\"Зерновые\"}"))
-                .andExpect(status().isCreated())
-                .andReturn();
-        return objectMapper.readTree(r.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("id").asLong();
+        seedChecklist("caq", "CAQ Поход", "CAQ Гречка", "CAQ Соль");
     }
 
     private ChecklistActualQtyDtos.Item item(Long ingredientId, String amount, String unit) {
         return new ChecklistActualQtyDtos.Item(ingredientId, new BigDecimal(amount), unit);
     }
 
-    /** Версия набора для If-Match (шаг 4/5 задачи offline-replay-backend). */
-    private long currentVersion() {
-        Long v = jdbc.queryForObject("SELECT coalesce(version, 0) FROM trips WHERE id = ?",
-                Long.class, tripId);
-        return v == null ? 0L : v;
+    private String path() {
+        return "/api/v1/trips/" + tripId + "/checklist-actual-qty";
     }
 
     private JsonNode putItems(List<ChecklistActualQtyDtos.Item> items) throws Exception {
-        MvcResult r = mockMvc.perform(put("/api/v1/trips/" + tripId + "/checklist-actual-qty")
-                        .header("Authorization", auth(userToken))
-                        .header("If-Match", String.valueOf(currentVersion()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new ChecklistActualQtyDtos.ItemsBody(items))))
-                .andExpect(status().isOk())
-                .andReturn();
-        return objectMapper.readTree(r.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        return putChecklist(path(), new ChecklistActualQtyDtos.ItemsBody(items));
     }
 
     private JsonNode getList() throws Exception {
-        MvcResult r = mockMvc.perform(get("/api/v1/trips/" + tripId + "/checklist-actual-qty")
-                        .header("Authorization", auth(userToken)))
-                .andExpect(status().isOk())
-                .andReturn();
-        return objectMapper.readTree(r.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        return getChecklist(path());
     }
 
     @Test
