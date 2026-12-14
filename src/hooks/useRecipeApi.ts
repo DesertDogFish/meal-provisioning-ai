@@ -9,9 +9,9 @@ import { api } from '../api/client';
 import type { EditorProduct } from '../types';
 
 /** Справочник продуктов для селектов формы (админский список, до 1000). */
-export async function fetchAdminProducts(): Promise<EditorProduct[]> {
+export async function fetchAdminProducts<T = EditorProduct>(): Promise<T[]> {
   const res = await api.get<unknown>('/admin/products', { params: { size: '1000' } });
-  return Array.isArray(res) ? (res as EditorProduct[]) : ((res as { content?: EditorProduct[] })?.content ?? []);
+  return Array.isArray(res) ? (res as T[]) : ((res as { content?: T[] })?.content ?? []);
 }
 
 /** Создать рецепт (id нет) или обновить существующий. */

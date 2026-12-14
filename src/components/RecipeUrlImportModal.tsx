@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, CheckCircle2, Link2, X } from 'lucide-react';
 
-import { api } from '../api/client';
+import { importRecipeFromUrl } from '../hooks/useRecipesApi';
 import { errorDetail } from '../utils/apiError';
 
 import { Button } from './Button';
@@ -38,7 +38,7 @@ export default function RecipeUrlImportModal({ onClose }: { onClose: () => void 
     setBusy(true);
     setError('');
     try {
-      const result = await api.post<RecipeDraftReport>('/admin/recipes/import', { url: value });
+      const result = await importRecipeFromUrl<RecipeDraftReport>(value);
       setReport(result);
     } catch (err) {
       setError(errorDetail(err) ?? 'Не удалось импортировать рецепт');

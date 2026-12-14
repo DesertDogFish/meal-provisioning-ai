@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { X } from 'lucide-react';
 
-import { api } from '../api/client';
-import type { ProductNameCheck } from '../api/productTypes';
+import { checkProductName, fetchEmisPrices } from '../hooks/useProductApi';
 import type { UnitOfMeasure, ProductCategory } from '../types';
 import { humanizeUnit } from '../utils/text';
 import { errorDetail, toApiError } from '../utils/apiError';
@@ -100,8 +99,8 @@ export default function ProductFormModal(props: ProductFormModalProps) {
     const code = formEmisCode.trim();
     if (!code) { setEmisPriceSeries([]); return; }
     let cancelled = false;
-    api.get(`/admin/emis/products/${code}/prices`)
-      .then((data: unknown) => { if (!cancelled) setEmisPriceSeries(Array.isArray(data) ? data : []); })
+    fetchEmisPrices<unknown>(code)
+      .then((data) => { if (!cancelled) setEmisPriceSeries(data); })
       .catch(() => { if (!cancelled) setEmisPriceSeries([]); });
     return () => { cancelled = true; };
   }, [formEmisCode]);
@@ -146,9 +145,7 @@ export default function ProductFormModal(props: ProductFormModalProps) {
       return;
     }
     try {
-      const response = await api.get<ProductNameCheck>(
-        `/admin/products/check-name?name=${encodeURIComponent(name)}&unit=${unit}`
-      );
+      const response = await checkProductName(name, unit);
       if (seq !== dupCheckSeq.current) return;
       if (response.duplicate) {
         if (response.sameUnit) {

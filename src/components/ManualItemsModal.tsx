@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { addManualItem, type TripManualItem } from '../api/tripManualItems';
+import type { TripManualItem } from '../api/tripManualItems';
+import { addTripManualItem } from '../hooks/useManualItemsApi';
 import { formatQty, formatRub } from '../utils/format';
 import { humanizeUnit } from '../utils/text';
 import type { UnitOfMeasure } from '../types';
@@ -164,7 +165,7 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
     const noteValue = note.trim() ? note.trim() : undefined;
     setBusy(true);
     try {
-      await addManualItem(tripId, { dayId: scope === 'day' ? dayId : null, ingredientId: selected, amount, note: noteValue });
+      await addTripManualItem(tripId, { dayId: scope === 'day' ? dayId : null, ingredientId: selected, amount, note: noteValue });
       resetPicked();
       onChanged();
     } catch (err) {
