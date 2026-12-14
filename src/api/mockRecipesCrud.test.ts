@@ -109,3 +109,49 @@ describe('MOCK-RECIPES: CRUD /admin/recipes', () => {
     expect(meals.some((m: any) => m.recipeId === `${usedRecipeId}::t${tripId}`)).toBe(true);
   });
 });
+
+describe('MOCK-RECIPES: любимые блюда (k2926)', () => {
+  const favoriteIds = () => call('GET', '/recipes?favorite=true', null).map((r: any) => r.id);
+
+  it('PUT/DELETE /recipes/:id/favorite идемпотентны, неизвестный id → 404', () => {
+    const list = call('GET', '/recipes', null);
+    const target = list[0];
+    expect(target).toBeTruthy();
+    for (const r of list) call('DELETE', `/recipes/${r.id}/favorite`, null);
+    expect(favoriteIds()).toEqual([]);
+
+    call('PUT', `/recipes/${target.id}/favorite`, null);
+    expect(favoriteIds()).toEqual([target.id]);
+    // повторный PUT не дублирует
+    call('PUT', `/recipes/${target.id}/favorite`, null);
+    expect(favoriteIds()).toEqual([target.id]);
+
+    call('DELETE', `/recipes/${target.id}/favorite`, null);
+    expect(favoriteIds()).toEqual([]);
+    // повторный DELETE идемпотентен
+    call('DELETE', `/recipes/${target.id}/favorite`, null);
+
+    let caught: any = null;
+    try { call('PUT', '/recipes/rec_missing/favorite', null); } catch (e) { caught = e; }
+    expect(caught?.status).toBe(404);
+  });
+
+  it('favorite=true фильтрует и пагинированную ветку, и legacy-поиск', () => {
+    const list = call('GET', '/recipes', null);
+    const [a, b] = list;
+    for (const r of list) call('DELETE', `/recipes/${r.id}/favorite`, null);
+    call('PUT', `/recipes/${a.id}/favorite`, null);
+
+    const page = call('GET', '/recipes?page=0&size=50&favorite=true', null);
+    expect(page.content.map((r: any) => r.id)).toEqual([a.id]);
+
+    const search = call('GET', `/recipes?search=${encodeURIComponent(a.name)}&favorite=true`, null);
+    expect(search.every((r: any) => r.id === a.id)).toBe(true);
+
+    if (b) {
+      call('PUT', `/recipes/${b.id}/favorite`, null);
+      expect(favoriteIds().sort()).toEqual([a.id, b.id].sort());
+    }
+    for (const r of list) call('DELETE', `/recipes/${r.id}/favorite`, null);
+  });
+});
