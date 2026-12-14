@@ -34,6 +34,7 @@ import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, measureProcess } from './process-budget.mjs';
+import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 
 const strict = process.argv.includes('--strict');
 // process-14.12 (волна 1): --ci — проверяемо из чистого чекаута. Пропускаются только
@@ -98,6 +99,53 @@ if (fs.existsSync(BUDGET_FILE) && fs.existsSync('scripts/inject-template.md')) {
     const silent = raised.filter((k) => !okRaised.includes(k));
     if (silent.length) add('process-budget', `бюджет повышен без обоснования: ${silent.join(', ')}`, `добавь строку в tasks/waivers.jsonl: {"rule":"process-budget","id":"<ключ>","reason":"...","owner":"...","until":"..."}`);
   } catch { /* файла ещё нет в HEAD — это первая версия */ }
+}
+
+// process-14.12: бюджеты нельзя ОСЛАБЛЯТЬ молча (потолки — вверх, пороги — вниз)
+// против HEAD; исключение — waiver в tasks/waivers.jsonl с причиной и сроком.
+// Снижение ratchet-бюджетов (--update скриптов) guard не трогает.
+{
+  const headText = (file) => {
+    try { return execFileSync('git', ['show', 'HEAD:' + file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch { return null; }
+  };
+  const workText = (file) => {
+    try { return fs.readFileSync(file, 'utf8'); } catch { return null; }
+  };
+  const budgetWaivers = loadWaivers().records;
+  const checkLoosening = (file, beforeMap, afterMap, direction) => {
+    for (const { key, before, after } of loosenedKeys(beforeMap, afterMap, direction)) {
+      if (budgetWaivers.some((r) => r.rule === 'budget:' + file && r.id === key)) continue;
+      add('бюджеты', `${file}: бюджет ослаблен ${key} ${before} -> ${after}`, `верни бюджет обратно или добавь waiver в tasks/waivers.jsonl: {"rule":"budget:${file}","id":"${key}","reason":"...","owner":"...","until":"..."}`);
+    }
+  };
+  const jsonSpec = [
+    { file: 'scripts/lint-budget.json', pick: (j) => j.budgets ?? {}, direction: 'max' },
+    { file: 'scripts/dep-budget.json', pick: (j) => j, direction: 'max' },
+    { file: 'scripts/dup-budget.json', pick: (j) => j, direction: 'max' },
+    { file: 'scripts/coverage-baseline.json', pick: (j) => j.modules ?? {}, direction: 'min' },
+  ];
+  for (const { file, pick, direction } of jsonSpec) {
+    const head = headText(file);
+    const work = workText(file);
+    if (!head || !work) continue;
+    try {
+      checkLoosening(file, flattenNumbers(pick(JSON.parse(head))), flattenNumbers(pick(JSON.parse(work))), direction);
+    } catch { /* битый JSON ловит свой гейт */ }
+  }
+  const textSpec = [
+    { file: 'scripts/bundle-size.mjs', re: /DEFAULT_BASELINE\s*=\s*(\d+(?:\.\d+)?)/, direction: 'max', key: 'DEFAULT_BASELINE' },
+    { file: 'backend/pom.xml', re: /<minimum>([\d.]+)<\/minimum>/, direction: 'min', key: 'jacoco-minimum' },
+    { file: 'vitest.config.ts', re: /thresholds:\s*\{[^}]*lines:\s*(\d+)/s, direction: 'min', key: 'vitest-lines' },
+  ];
+  for (const { file, re, direction, key } of textSpec) {
+    const head = headText(file);
+    const work = workText(file);
+    if (!head || !work) continue;
+    const before = extractNumber(head, re);
+    const after = extractNumber(work, re);
+    if (before == null || after == null) continue;
+    checkLoosening(file, { [key]: before }, { [key]: after }, direction);
+  }
 }
 
 // ---------------------------------------------------------------- 1) доска
