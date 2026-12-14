@@ -508,6 +508,27 @@
 .day-ctrl span { min-width: 52px; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .day-foot-acts { display: flex; gap: 8px; }
 .trip-ready-panel { padding: 20px 24px; border-radius: 16px; }
+/* --- k2938: перетаскивание в меню похода (trip-web.html) --- */
+/* Сетка строки макета: ручка 28 / тип 92 / блюдо / бейдж / удалить 44. Скоуп по
+   data-drop-day: TripDaysList и другие списки без DnD сохраняют прежние 4 колонки. */
+.day-panel[data-drop-day] .meal { grid-template-columns: 28px 92px minmax(0, 1fr) auto 44px; position: relative; }
+.meal-grip { width: 28px; height: 32px; display: grid; place-items: center; border: 0; background: transparent; color: var(--text-3); cursor: grab; padding: 0; border-radius: 6px; touch-action: none; }
+.meal-grip:hover { color: var(--text-1); background: var(--bg-3); }
+.meal-grip:active { cursor: grabbing; }
+.meal.is-dragging { opacity: .32; }
+.meal.is-dragging .meal-grip { color: var(--accent); }
+/* Плашка под указателем: fixed, pointer-events none, чтобы elementFromPoint видел строку. */
+.drag-ghost { position: fixed; z-index: 9999; pointer-events: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--accent); box-shadow: 0 14px 30px rgba(0, 0, 0, .5); font-size: 13px; font-weight: 600; transform: translate(-50%, -50%) rotate(-1.2deg); max-width: 80vw; }
+.drag-ghost-type { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+body.is-dragging { cursor: grabbing; user-select: none; }
+/* Линия вставки — псевдоэлемент строки: DOM не меняется и строки не расползаются. */
+.meal.drop-before::before, .meal.drop-after::after,
+.manual-row.drop-before::before, .manual-row.drop-after::after { content: ""; position: absolute; left: 14px; right: 14px; height: 2px; border-radius: 2px; background: var(--accent); z-index: 2; pointer-events: none; }
+.meal.drop-before::before, .manual-row.drop-before::before { top: -1px; }
+.meal.drop-after::after, .manual-row.drop-after::after { bottom: -1px; }
+/* Пустой день: подсказка-цель для броска (макет .day-empty-drop). */
+.day-empty-drop { border: 1px dashed var(--line-strong); border-radius: 12px; margin: 10px 16px; padding: 18px; text-align: center; color: var(--text-3); font-size: 13px; }
+.day.is-over .day-empty-drop { border-color: var(--accent); color: var(--accent); background: var(--accent-quiet); }
 
 /* --- k1132: этап «Состав» страницы похода (trip-web.html) --- */
 /* k1177: состав закупки 1:1 с trip-web.html */

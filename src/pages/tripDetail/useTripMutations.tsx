@@ -18,6 +18,7 @@ import { toProductUnit } from '../../utils/checkUnits';
 import { deriveTripView } from '../../utils/tripDerived';
 import { loadBought, refreshActualQtyFromServer, refreshBoughtFromServer, type ChecklistActual } from '../../utils/tripStaging';
 import { nextDir, type SortDir } from '../../utils/rowSort';
+import { moveBetweenDays, moveManualItem } from '../../utils/menuDrag';
 import { getManualItems, type TripManualItem } from '../../api/tripManualItems';
 import type { ShoppingSortField } from '../../types/tripDetail';
 
@@ -60,17 +61,23 @@ export function useTripMutations({
       ),
     });
     if (!ok) return;
+    // k2938: после локального переноса строка показывается в другом дне, а на сервере
+    // всё ещё лежит в исходном — DELETE с новым dayId даёт 404. Берём день по id блюда
+    // (tripDayId после переноса не меняется), dayId из UI остаётся запасным.
+    const movedMeal = trip.days?.flatMap((d) => d.meals ?? []).find((m) => String(m.id) === String(mealId));
+    const serverDayId = String(movedMeal?.tripDayId ?? dayId);
     try {
-      await api.del(`/trips/${trip.id}/days/${dayId}/meals/${mealId}`);
+      await api.del(`/trips/${trip.id}/days/${serverDayId}/meals/${mealId}`);
       invalidateApprovals(); // k1681: удаление приёма снимает подтверждение
       await loadData(true); // transparency-п.5: фоновая перечитка
     } catch (err) {
       const e = err as { status?: number; error?: { status?: number }; detail?: string };
       // k941: офлайн-удаление — сразу из локального state и в очередь, без перечитки.
       if ((e?.status ?? e?.error?.status) == null) {
-        await deleteLocalMeal(trip.id, dayId, mealId);
-        setTrip((prev) => prev ? { ...prev, days: prev.days?.map((d) => String(d.id) === String(dayId)
-          ? { ...d, meals: (d.meals ?? []).filter((m) => String(m.id) !== String(mealId)) } : d) } : prev);
+        await deleteLocalMeal(trip.id, serverDayId, mealId);
+        // Убираем строку из того дня, где она сейчас показана (после переноса это не serverDayId).
+        setTrip((prev) => prev ? { ...prev, days: prev.days?.map((d) =>
+          ({ ...d, meals: (d.meals ?? []).filter((m) => String(m.id) !== String(mealId)) })) } : prev);
         showInfo('Нет сети: приём удалён локально и уйдёт при синхронизации');
         return;
       }
@@ -139,6 +146,35 @@ export function useTripMutations({
     }
   };
 
+  /**
+   * k2938: блюдо переставлено в меню (день и место).
+   *
+   * Пока это локальная перестановка: порядок в дне и перенос между днями на бэке
+   * не спроектированы (tasks/trip-menu-dnd.md §7) — серверных вызовов здесь нет,
+   * после перезагрузки меню вернётся к серверному порядку. Когда контракт появится,
+   * меняется только этот обработчик: компоненты уже отдают день и строку вставки.
+   */
+  const handleMoveMeal = (mealId: string, toDayId: string, beforeMealId: string | null) => {
+    setTrip((prev) => {
+      if (!prev?.days) return prev;
+      const groups = prev.days.map((d) => ({ id: String(d.id), items: d.meals ?? [] }));
+      const next = moveBetweenDays(groups, String(mealId), { dayId: String(toDayId), beforeId: beforeMealId });
+      if (!next) return prev;
+      const byDay = new Map(next.map((g) => [g.id, g.items]));
+      return {
+        ...prev,
+        // tripDayId НЕ переписываем на локальный день: это серверный адрес строки,
+        // по нему идут DELETE и офлайн-очередь, пока перенос на бэке не сделан (k3059).
+        days: prev.days.map((d) => ({ ...d, meals: byDay.get(String(d.id)) ?? [] })),
+      };
+    });
+  };
+
+  /** k2938: продукт переставлен между днями (тоже локально, до контракта на сервере). */
+  const handleMoveManual = (itemId: string, toDayId: string, beforeItemId: string | null) => {
+    setManualItems((prev) => moveManualItem(prev, String(itemId), { dayId: String(toDayId), beforeId: beforeItemId }) ?? prev);
+  };
+
   /** U26: клик по заголовку таблицы — то же поле меняет направление, другое — asc. */
   const handleSortField = (field: ShoppingSortField) => {
     setSortSpec(prev => prev.field === field
@@ -146,5 +182,5 @@ export function useTripMutations({
       : { field, dir: 'asc' });
   };
 
-  return { handleDeleteMeal, commitAmountOverride, reloadAfterConflict, refreshManual, handleSortField };
+  return { handleDeleteMeal, commitAmountOverride, reloadAfterConflict, refreshManual, handleSortField, handleMoveMeal, handleMoveManual };
 }

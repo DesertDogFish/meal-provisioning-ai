@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-14T13:55:26.758Z",
+  "archivedAt": "2026-12-14T14:28:58.817Z",
   "cards": [
     {
       "id": "k1733",
@@ -5162,6 +5162,28 @@
       "images": [],
       "completedAt": "2026-12-14T13:55:26.352Z",
       "archivedAt": "2026-12-14T13:55:26.758Z"
+    },
+    {
+      "id": "k2936",
+      "columnId": "c4",
+      "title": "«Итог» похода — новый вид сводки (веб + мобильный)",
+      "note": "Задача: tasks/trip-itog-redesign.md\nКратко: карточка восстановлена из файла задачи. Оценка: C3 · 20 мин",
+      "label": "mock-port",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T03:34:57.306Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3065",
+          "content": "coder-1i сдал: «Итог» приведён к макету (веб + моб), математика не менялась (в itogModel только добавления). Числа: npm test 299 файлов / 2367 passed, целевые Itog 52/52, typecheck 0, eslint 0 errors/0 warnings, паритет m-trip-itog 0/0/0, trip-itog 1 предсуществующее расхождение. Не проверял: интерактив §6, скриншоты, e2e (Playwright прибит к :5173).",
+          "source": "agent",
+          "createdAt": "2026-12-14T14:15:23.192Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T14:27:58.086Z",
+      "archivedAt": "2026-12-14T14:28:58.817Z"
     }
   ]
 }

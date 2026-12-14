@@ -340,3 +340,46 @@
     mask-image: linear-gradient(180deg, black 0 60px, rgba(0, 0, 0, .18) 170px calc(100% - 160px), black calc(100% - 60px) 100%) !important;
   }
 }
+/* ============================================================
+   k2938: перетаскивание, чип «N чел» и поповер в мобильном меню.
+   Источник: trip2.html (renderMenu, #pop-people, блок DnD).
+   ============================================================ */
+@media (max-width: 767px) {
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .day-label-right { display: inline-flex; align-items: center; gap: 10px; }
+  /* Чип людей: без рамки, 12/600, пунктирное подчёркивание — «нажми меня» (задача 6.1). */
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .ppl-btn { display: inline-flex; align-items: center; height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--text-2); font-family: inherit; font-size: 12px; font-weight: 600; text-decoration: underline dashed; text-underline-offset: 3px; cursor: pointer; }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .ppl-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .meal { position: relative; }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .meal-grip { width: 26px; height: 44px; flex: 0 0 auto; display: grid; place-items: center; border: 0; background: transparent; color: var(--text-3); padding: 0; margin-left: -6px; touch-action: none; cursor: grab; }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .meal-grip:active { color: var(--accent); }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .meal.is-dragging { opacity: .32; }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .manual-row { position: relative; }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .manual-grip { width: 26px; height: 44px; flex: 0 0 auto; display: grid; place-items: center; border: 0; background: transparent; color: var(--text-3); padding: 0; margin: -8px 0 -8px -6px; touch-action: none; cursor: grab; }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .manual-grip:active { color: var(--accent); }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .manual-row.is-dragging { opacity: .32; }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .meal.drop-before::before,
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .meal.drop-after::after,
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .manual-row.drop-before::before,
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .manual-row.drop-after::after { content: ""; position: absolute; left: 16px; right: 16px; height: 2px; border-radius: 2px; background: var(--accent); z-index: 2; pointer-events: none; }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .meal.drop-before::before,
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .manual-row.drop-before::before { top: -1px; }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .meal.drop-after::after,
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .manual-row.drop-after::after { bottom: -1px; }
+
+  /* Пустой день: пунктирная зона «Перетащите блюдо сюда…» (макет .day-empty-drop). */
+  .day-empty-drop { border: 1px dashed var(--line-strong); border-radius: 12px; margin: 8px 12px; padding: 18px; text-align: center; color: var(--text-3); font-size: 13px; }
+  .day.is-over .day-empty-drop { border-color: var(--accent); color: var(--accent); background: var(--accent-quiet); }
+
+  /* Поповер «Человек в дне» (макет #pop-people): 236 px, привязан к чипу, fixed.
+     Портал в body, поэтому вне скоупа .m-trip-menu. */
+  .people-pop { position: fixed; z-index: 110; padding: 12px; background: var(--bg-1); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--shadow-1); }
+  .people-pop__title { font-size: 13px; font-weight: 700; margin-bottom: 10px; color: var(--text-1); }
+  .people-pop__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .people-pop__label { font-size: 13px; color: var(--text-2); }
+  .people-pop__stepper { display: flex; align-items: center; gap: 8px; }
+  .people-pop__step { width: 38px; height: 40px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg-3); color: var(--text-1); font-family: inherit; font-size: 16px; cursor: pointer; }
+  .people-pop__step:disabled { opacity: .45; cursor: default; }
+  .people-pop__val { min-width: 40px; text-align: center; font-weight: 700; color: var(--text-1); }
+  .people-pop__foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+}

@@ -6,8 +6,11 @@ import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
 import { unitShortLabel } from '../utils/format';
 import { useOffline } from '../hooks/useOffline';
+import { useMenuDrag } from '../hooks/useMenuDrag';
 
+import { DragGrip } from './DragGrip';
 import { ScreenStateView } from './ScreenStateViews';
+import { TripDayPeoplePopover } from './TripDayPeoplePopover';
 
 export interface TripMenuMobileProps {
   trip: Trip;
@@ -23,6 +26,10 @@ export interface TripMenuMobileProps {
   onOpenComposition: (dayId: string, mealId: string) => void;
   onDeleteMeal: (dayId: string, mealId: string, name: string, date: string) => void;
   onDeleteManual: (id: string, name: string) => void;
+  /** k2938: бросок блюда — день и строка, перед которой встать (null = в конец). */
+  onMoveMeal?: (mealId: string, toDayId: string, beforeMealId: string | null) => void;
+  /** k2938: бросок продукта из блока дня. */
+  onMoveManual?: (itemId: string, toDayId: string, beforeItemId: string | null) => void;
 }
 
 /** SVG макета дословно: `＋` — trip2.html:add-row, `✕` — meal-del/manual-del. */
@@ -44,9 +51,9 @@ function XIcon({ size }: { size: number }) {
 }
 
 /**
- * Количество ручной позиции — как в макете (`String(m.amt).replace(".", ",")` + unit):
+ * Количество ручной позиции — как в макете (String(m.amt).replace('.', ',') + unit):
  * значение в учётной единице продукта, «0,2 кг» / «1 шт». Не пересчитываем в г/мл
- * (`formatAmount`/`formatQty` дают «200 г» для 0,2 кг — в `.row-amt` это расходится
+ * (formatAmount/formatQty дают «200 г» для 0,2 кг — в .row-amt это расходится
  * с макетом, гейт такое не видит: у роли сравниваются только шрифт/цвет).
  */
 function manualAmount(amount: number, unit: string): string {
@@ -54,31 +61,42 @@ function manualAmount(amount: number, unit: string): string {
   const text = Number.isFinite(value)
     ? value.toLocaleString('ru-RU', { maximumFractionDigits: 3 })
     : '—';
-  return `${text} ${unitShortLabel(unit)}`;
+  return text + ' ' + unitShortLabel(unit);
 }
 
 /**
- * Pixel-parity пилот: DOM ровно как `renderMenu()` из provisions/design-lab/trip2.html
+ * Pixel-parity пилот: DOM ровно как renderMenu() из provisions/design-lab/trip2.html
  * (шапка и док живут вне компонента — в TripActions / StageTabBar).
- * Props, поведение и data-testid сохранены; мёртвые `.m-topbar`/`.m-stages` удалены.
+ * Props, поведение и data-testid сохранены; мёртвые .m-topbar/.m-stages удалены.
  *
- * k1687: ручные позиции — `manualFor(di)` (блок «Добавлено к дню») и `manualTrip()`
- * (секция «На весь поход» после дней). Позиции берутся из `manualItems` (API
- * `GET /trips/{id}/manual-items`), фильтрация — хелперами `manualForDay`/`manualForTrip`,
- * а не сравнением id вручную (dayId приходит числом и нормализуется в `api/tripManualItems`).
+ * k1687: ручные позиции — manualFor(di) (блок «Добавлено к дню») и manualTrip()
+ * (секция «На весь поход» после дней). Позиции берутся из manualItems (API
+ * GET /trips/{id}/manual-items), фильтрация — хелперами manualForDay/manualForTrip.
+ *
+ * k2938: ручки и pointer-DnD блюд/продуктов внутри дня и между днями, чип «N чел»
+ * с поповером, пунктирная подсказка пустого дня.
  */
 export default function TripMenuMobile(props: TripMenuMobileProps) {
-  const { trip, menuByDays, manualItems, onAddMeal, onAddDayProduct, onOpenComposition, onDeleteMeal, onDeleteManual } = props;
+  const { trip, menuByDays, manualItems, onDayPeopleChange, onSaveDayPeople, onAddMeal, onAddDayProduct, onOpenComposition, onDeleteMeal, onDeleteManual, onMoveMeal, onMoveManual } = props;
   // k2116: офлайн-баннер над работающим экраном.
   const { online } = useOffline();
   const tripManual = manualForTrip(manualItems);
+  const drag = useMenuDrag((payload, target) => {
+    if (payload.kind === 'meal') onMoveMeal?.(payload.id, target.dayId, target.beforeId);
+    else onMoveManual?.(payload.id, target.dayId, target.beforeId);
+  });
 
-  const manualRows = (items: TripManualItem[]) => items.map(mi => (
-    <div className="manual-row" key={mi.id}>
+  /** draggable=false — позиции «на весь поход»: их не тащим (правило 8 задачи). */
+  const manualRows = (items: TripManualItem[], draggable = true) => items.map(mi => (
+    <div className="manual-row" key={mi.id} {...(draggable ? { 'data-drag-row': '', 'data-drag-kind': 'manual', 'data-drag-id': String(mi.id) } : {})}>
+      {draggable && (
+        <DragGrip className="manual-grip" size={12} label={'Перетащить ' + mi.ingredientName + ' — в другой день'}
+          onPointerDown={(e) => drag.start(e, { kind: 'manual', id: String(mi.id), meta: manualAmount(mi.amount, mi.unit), label: mi.ingredientName })} />
+      )}
       <span className="manual-name">{mi.ingredientName}</span>
       <span className="manual-right">
         <span className="row-amt">{manualAmount(mi.amount, mi.unit)}</span>
-        <button type="button" className="manual-del" aria-label={`Удалить позицию: ${mi.ingredientName}`}
+        <button type="button" className="manual-del" aria-label={'Удалить позицию: ' + mi.ingredientName}
           title="Убрать"
           onClick={(e) => { e.stopPropagation(); onDeleteManual(String(mi.id), mi.ingredientName); }}>
           <XIcon size={14} />
@@ -101,19 +119,28 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
             <div className="day-wrap" key={tripDay.id} data-testid={'m-day-' + tripDay.id}>
               <div className="card-label day-label">
                 <span>День {n} · {caption}</span>
-                <span className="day-label-cnt">{day.meals.length} {pluralize(day.meals.length, ['блюдо', 'блюда', 'блюд'])}</span>
+                <span className="day-label-right">
+                  <TripDayPeoplePopover dayId={String(tripDay.id)} dayNumber={n} people={day.effectivePeople}
+                    onChange={onDayPeopleChange} onSave={onSaveDayPeople} />
+                  <span className="day-label-cnt">{day.meals.length} {pluralize(day.meals.length, ['блюдо', 'блюда', 'блюд'])}</span>
+                </span>
               </div>
               <section className="dayblock">
-                <div className="day">
+                <div className="day" data-drop-day={String(tripDay.id)}>
                   {day.meals.map((meal, mi) => {
                     const tm = tripDay.meals?.[mi];
                     return (
-                      <div key={mi} className="meal" data-testid="m-meal-row" role="button" tabIndex={0}
+                      <div key={tm ? String(tm.id) : 'local-' + mi} className="meal" data-testid="m-meal-row" role="button" tabIndex={0}
+                        data-drag-row data-drag-kind="meal" data-drag-id={tm ? String(tm.id) : undefined}
                         onKeyDown={(e) => { if (e.key === 'Enter' && tm) onOpenComposition(String(tripDay.id), String(tm.id)); }}
                         onClick={() => { if (tm) onOpenComposition(String(tripDay.id), String(tm.id)); }}>
+                        {tm && (
+                          <DragGrip className="meal-grip" label={'Перетащить ' + (meal.recipeName ?? 'блюдо') + ' — в другой день или на другое место'}
+                            onPointerDown={(e) => drag.start(e, { kind: 'meal', id: String(tm.id), meta: mealTypeLabels[meal.mealType], label: meal.recipeName ?? '' })} />
+                        )}
                         <div className="meal-type">{mealTypeLabels[meal.mealType]}</div>
                         <div className="meal-body"><div className="meal-name">{meal.recipeName}</div></div>
-                        <button type="button" className="meal-del" aria-label={`Убрать ${meal.recipeName}`} title="Убрать"
+                        <button type="button" className="meal-del" aria-label={'Убрать ' + meal.recipeName} title="Убрать"
                           onClick={(e) => { e.stopPropagation(); if (tm) onDeleteMeal(String(tripDay.id), String(tm.id), meal.recipeName, tripDay.dayDate); }}>
                           <XIcon size={15} />
                         </button>
@@ -127,15 +154,15 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
                     </div>
                   )}
                   {day.meals.length === 0 && manual.length === 0 && (
-                    <div className="day-empty">Блюд нет — добавьте первое</div>
+                    <div className="day-empty-drop">Перетащите блюдо сюда или нажмите «Добавить блюдо»</div>
                   )}
                 </div>
                 <div className="day-add" style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="add-row" aria-label={`Добавить блюдо в день ${n}`}
+                  <button type="button" className="add-row" aria-label={'Добавить блюдо в день ' + n}
                     onClick={() => onAddMeal({ dayId: String(tripDay.id), dayDate: tripDay.dayDate, dayIndex: n })}>
                     <PlusIcon size={16} /> Добавить блюдо
                   </button>
-                  <button type="button" className="add-row" aria-label={`Добавить продукт в день ${n}`}
+                  <button type="button" className="add-row" aria-label={'Добавить продукт в день ' + n}
                     onClick={() => onAddDayProduct(String(tripDay.id), caption)}>
                     <PlusIcon size={16} /> Добавить продукт
                   </button>
@@ -159,7 +186,7 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
               </div>
             </div>
             <div className="manual-block manual-block--trip">
-              {manualRows(tripManual)}
+              {manualRows(tripManual, false)}
             </div>
           </section>
         )}

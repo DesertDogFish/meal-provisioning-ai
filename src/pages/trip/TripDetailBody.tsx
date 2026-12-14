@@ -135,6 +135,8 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
           onDeleteMeal={(dayId, mealId, mealName, dayDate) => void d.handleDeleteMeal(dayId, mealId, mealName, dayDate)}
           onDeleteManual={(id, name) => void d.handleDeleteManual(id, name)}
+          onMoveMeal={d.handleMoveMeal}
+          onMoveManual={d.handleMoveManual}
         />
       )}
       {stage === 'menu' && isMobile && (
@@ -152,6 +154,8 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
           onDeleteMeal={(dayId, mealId, mealName, dayDate) => void d.handleDeleteMeal(dayId, mealId, mealName, dayDate)}
           onDeleteManual={(id, name) => void d.handleDeleteManual(id, name)}
+          onMoveMeal={d.handleMoveMeal}
+          onMoveManual={d.handleMoveManual}
         />
       )}
       {/* Этап ②: закупка — три вида одного списка (подзадача 3) */}

@@ -265,6 +265,13 @@ export default defineConfig({
         'src/components/productFormSave.ts',
         'src/components/productPriceFormat.ts',
         'src/components/recipeEditorModel.ts',
+        // k2938 (14.12.2026): DnD меню похода — перестановки, подавление ложного
+        // клика после жеста, общий pointer-хук, ручка и чип/поповер людей.
+        'src/utils/menuDrag.ts',
+        'src/utils/clickSuppression.ts',
+        'src/hooks/useMenuDrag.ts',
+        'src/components/DragGrip.tsx',
+        'src/components/TripDayPeoplePopover.tsx',
       ],
     },
   },

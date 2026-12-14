@@ -1,6 +1,6 @@
 # Задача: process - stage-записи без --mode ломают закрытие итераций
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-14
 Closed:
 Источник: попытка закрыть итерацию 232 (k2946) 14.12.2026.

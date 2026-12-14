@@ -3,6 +3,7 @@
  * вынесена из `TripDetailPage.tsx` (R8/R9). Компонент презентационный:
  * состав/удаление — колбэками наверх (модалки и подтверждения живут в странице).
  */
+import type { ReactNode } from 'react';
 import { ListChecks, Trash2, X } from 'lucide-react';
 
 import { formatAmount } from '../utils/calculations';
@@ -37,9 +38,13 @@ export interface TripMealCardProps {
   onDelete: (mealId: string, mealName: string) => void;
   /** navigation-п.5: название блюда — ссылка на read-only просмотр рецепта */
   onViewRecipe?: (recipeId: string) => void;
+  /** k2938: ручка перетаскивания перед типом приёма (меню похода). */
+  dragHandle?: ReactNode;
+  /** k2938: data-атрибуты строки для pointer-DnD. */
+  dragRowProps?: Record<`data-${string}`, string>;
 }
 
-export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onViewRecipe }: TripMealCardProps) {
+export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onViewRecipe, dragHandle, dragRowProps }: TripMealCardProps) {
   const isMobile = useIsMobile();
   const edited = Boolean((meal as { edited?: boolean }).edited);
 
@@ -47,7 +52,8 @@ export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onVi
      клик по строке — состав (data-comp в макете). */
   if (!isMobile) {
     return (
-      <div className="meal" onClick={() => tripMeal && onOpenComposition(tripMeal.id)}>
+      <div className="meal" {...dragRowProps} onClick={() => tripMeal && onOpenComposition(tripMeal.id)}>
+        {dragHandle}
         <div className="meal-type">{mealTypeLabels[meal.mealType]}</div>
         <div className="meal-name">{meal.recipeName}</div>
         {edited ? <span className="badge meal-flag">изменено</span> : <span />}
@@ -65,7 +71,8 @@ export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onVi
   }
 
   return (
-    <div className="meal meal-row">
+    <div className="meal meal-row" {...dragRowProps}>
+      {dragHandle}
       <span className={`meal-type ${mealTypeColors[meal.mealType]}`}>
         {mealTypeLabels[meal.mealType]}
       </span>

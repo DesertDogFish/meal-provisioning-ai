@@ -457,7 +457,7 @@ export function useTripDetail() {
   // trip:rollback удалено вместе с TripSyncBadge в c3c4732d.
 
   // k1687 (R8): мутации страницы вынесены в useTripMutations.
-  const { handleDeleteMeal, commitAmountOverride, reloadAfterConflict, refreshManual, handleSortField } = useTripMutations({
+  const { handleDeleteMeal, commitAmountOverride, reloadAfterConflict, refreshManual, handleSortField, handleMoveMeal, handleMoveManual } = useTripMutations({
     id, confirm, trip, setTrip, view, tripKey, invalidateApprovals, loadData, setAmountOverrides, setChecklistBought, setActualQtyState,
     setManualItems, setSortSpec,
   });
@@ -484,6 +484,7 @@ export function useTripDetail() {
     commitCheckTotal, commitChecksGrand,
     toggleDay, handleMealAdded, handleDeleteMeal, handleUpdateDayPeople,
     handleSortField, toggleShoppingExcluded, refreshManual, handleDeleteManual,
+    handleMoveMeal, handleMoveManual,
     toggleBought, commitActualQty, setAllBought,
     commitAmountOverride,
     reloadAfterConflict,
