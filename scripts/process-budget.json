@@ -1,9 +1,10 @@
 {
   "injectBlocks": 32,
-  "injectHypotheses": 52,
+  "injectHypotheses": 54,
   "journalKb": {
     "tasks/retro-log.md": 180,
     "tasks/metrics-raw.jsonl": 60,
     "tasks/improvement-cycle.md": 80
-  }
+  },
+  "note": "14.12.2026: 52 → 54 H-ID. Причина: guard требует ВСЕ подтверждённые H в инжекте, а подтверждённых стало больше (H74-H78); держать список короче нельзя, не нарушая правило инжекта. Бюджет блоков и журналов не менялся."
 }

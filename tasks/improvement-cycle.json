@@ -1,7 +1,7 @@
 {
   "source": "tasks/improvement-cycle.md",
-  "sourceHash": "85cde71f6ad6e11044fa7a7519d8ea94dcd1ec872bb8cc5efd18c88a12ed9518",
-  "generatedAt": "2026-12-14T01:21:33.452Z",
+  "sourceHash": "9299d67659c725cb53ba3b88203386b3fe8f0814b1097bc10e31a630f544934a",
+  "generatedAt": "2026-12-14T01:32:19.716Z",
   "hypotheses": [
     {
       "id": "H40",
@@ -303,8 +303,8 @@
       "id": "H78",
       "date": "14.12",
       "text": "условие if на событие у шага, требующего PR-контекста, убирает ложный ",
-      "status": "проверяется",
-      "evidence": "проверяется",
+      "status": "подтверждена · 14.12: k2826: Dependency Review на push падал без base/head; после условия if pull_request шаг на PR остаётся, на push не идёт; YAML валиден",
+      "evidence": "подтверждена · 14.12: k2826: Dependency Review на push падал без base/head; после условия if pull_request шаг на PR остаётся, на push не идёт; YAML валиден",
       "deadlineCell": ""
     },
     {
@@ -319,6 +319,14 @@
       "id": "H80",
       "date": "14.12",
       "text": "проверка биндинга профильных yml на старте ловит несовместимые enum-кл",
+      "status": "проверяется",
+      "evidence": "проверяется",
+      "deadlineCell": ""
+    },
+    {
+      "id": "H81",
+      "date": "14.12",
+      "text": "разбор красного E2E начинается с актуальности селекторов и состояния с",
       "status": "проверяется",
       "evidence": "проверяется",
       "deadlineCell": ""
