@@ -58,10 +58,17 @@ if (isMain) {
     process.exit(1);
   }
   const task = fs.readFileSync(taskFile, 'utf8');
+  // process-14.12: инжект агенту — содержимое БРИФА (гипотеза + маркеры правил),
+  // а не stdout spawn-guard: раньше в сообщение попадали только пул/CI-строки гарда,
+  // и агент получал голое задание без правил.
+  const briefText = brief && fs.existsSync(brief) ? fs.readFileSync(brief, 'utf8') : '';
+  if (!briefText.trim()) {
+    console.error('бриф пуст или не найден: ' + brief + ' — инжект не из чего собрать');
+    process.exit(2);
+  }
   // process-14.12: захват lease целевого worktree (spawn-guard уже проверил конфликт).
   if (!/^review/i.test(agent)) {
     try {
-      const briefText = fs.existsSync(brief) ? fs.readFileSync(brief, 'utf8') : '';
       const wt = (arg('worktree') && arg('worktree') !== 'true') ? arg('worktree') : (briefText.match(/Изоляция:\s*worktree\s+(\S+)/i)?.[1] || '');
       if (wt) {
         const leaseArgs = ['scripts/worktree-lease.mjs', 'acquire', '--worktree', wt, '--owner', agent, '--card', card];
@@ -74,7 +81,7 @@ if (isMain) {
       process.exit(1);
     }
   }
-  console.log(composeMessage({ inject: guardOut.trim(), task }));
+  console.log(composeMessage({ inject: briefText, task }));
   fs.mkdirSync('tmp', { recursive: true });
   // новый запуск снимает старый ack: иначе правило k2529 маскируется прошлым запуском того же имени
   try { fs.rmSync(`tmp/spawned-${agent.replace(/[^\w.-]/g, '_')}.json`, { force: true }); } catch { /* нет ack */ }

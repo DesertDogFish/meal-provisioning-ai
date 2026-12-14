@@ -10,7 +10,7 @@ export function dispatchDecision({ guardCode = 1, guardOut = '', card = '', agen
   return { allowed: false, reason: `spawn-guard не пропустил ${agent} на ${card}${tail ? ': ' + tail : ''} - задание не отправлено` };
 }
 
-/** Сообщение агенту: компактный инжект + задание. */
+/** Сообщение агенту: бриф с инжектом (гипотеза цикла + маркеры правил) + задание одной строкой. */
 export function composeMessage({ inject = '', task = '' } = {}) {
   const head = String(inject).trim();
   const body = String(task).trim();
