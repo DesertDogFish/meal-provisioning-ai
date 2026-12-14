@@ -3,9 +3,10 @@ const seen = new Map<string, { stagingId: number; name: string; imageUrl: string
 let nextId = 700;
 
 /** k694: mock импорта рецепта по URL — отчёт с matched/unresolved/warnings. */
-export function handleRecipeDraftImport(method: string, path: string, body?: any): any {
+export function handleRecipeDraftImport(method: string, path: string, body?: unknown): unknown {
+  const payload = body as { url?: unknown } | undefined;
   if (path === '/admin/recipes/import' && method === 'POST') {
-    const url = String(body?.url ?? '').trim();
+    const url = String(payload?.url ?? '').trim();
     if (!/^https?:\/\/\S+$/i.test(url)) {
       throw { status: 400, title: 'Validation Error', detail: 'VALIDATION_ERROR: нужен http(s)-адрес страницы с рецептом' };
     }

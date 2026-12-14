@@ -52,12 +52,13 @@ function withoutVersionMarker(cells: string[]): string[] {
     : cells;
 }
 
-export function handleProductImport(method: string, path: string, body?: any): any {
+export function handleProductImport(method: string, path: string, body?: unknown): unknown {
+  const payload = body as { __file?: { text?: string } } | undefined;
   if (path === '/admin/products/import-template' && method === 'GET') {
     return templateCsv();
   }
   if (path === '/admin/products/import' && method === 'POST') {
-    const text = String(body?.__file?.text ?? '');
+    const text = String(payload?.__file?.text ?? '');
     const report: ProductImportServiceReport = { totalRows: 0, created: 0, updated: 0, skipped: 0, errors: [], warnings: [] };
     const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim() !== '');
     if (lines.length === 0) {

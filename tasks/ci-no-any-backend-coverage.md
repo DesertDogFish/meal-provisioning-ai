@@ -20,4 +20,4 @@ Created: 2026-12-14
 - E2E: либо зелёный, либо причина отмены записана в карточке.
 
 ## Файлы среза
-файлы: src backend/src/test tasks/ci-no-any-backend-coverage.md
+файлы: src/api backend/src/test .github/workflows/ci.yml tasks/ci-no-any-backend-coverage.md
