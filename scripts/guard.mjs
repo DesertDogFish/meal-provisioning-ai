@@ -27,7 +27,6 @@ import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { processWipIssue } from './lib/process-card.mjs';
-import { injectDeadIds } from './lib/inject-hygiene.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
 import { countFlakeyIterations } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
@@ -36,6 +35,12 @@ import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, measureProcess } from './process-budget.mjs';
 import { parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
+// k2914: правила - в scripts/rules/*.mjs, а drift.mjs - единственная точка отчёта о расхождениях.
+// guard читает его результат, а не держит собственные копии тех же проверок.
+import { buildDriftReport } from './drift.mjs';
+import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from './rules/inject-sync.mjs';
+import { taskFileFromNote } from './rules/task-status.mjs';
+import { liveTimers } from './rules/timer-journal.mjs';
 
 const strict = process.argv.includes('--strict');
 // process-14.12 (волна 1): --ci — проверяемо из чистого чекаута. Пропускаются только
@@ -54,6 +59,16 @@ const ok = [];
 // k2429: cards - затронутые карточки (для группировки «одна причина - один пункт»),
 // part - короткая формулировка недостающей части для объединённого текста.
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
+
+// k2914: все расхождения собирает drift (scripts/rules/* лежат под ним). Здесь - один снимок
+// на весь прогон, чтобы guard не перепроверял доску, номера итераций и инжект своими копиями.
+const driftReport = (() => {
+  try {
+    return buildDriftReport();
+  } catch {
+    return null; // drift недоступен - остальные правила guard должны отработать
+  }
+})();
 
 // process-14.12 (P2): счётчик флейков — больше 5 итераций с флейками в последних 20.
 // Блокировка новой работы живёт в spawn-guard (dispatch), а не здесь: иначе guard
@@ -270,10 +285,11 @@ try {
 if (board) {
   const refOf = (c) => {
     // ссылка может быть на активный файл или на перенесённый в tasks/done/<месяц>/
-    const m = (c.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
-    if (!m) return null;
-    const base = m[1].split('/').pop();
-    return m[1].includes('/') || taskFiles.has(base) || doneTaskFiles.has(base) ? base : null;
+    const ref = taskFileFromNote(c.note);
+    if (!ref) return null;
+    const rel = ref.replace(/^tasks\//, '');
+    const base = rel.split('/').pop();
+    return rel.includes('/') || taskFiles.has(base) || doneTaskFiles.has(base) ? base : null;
   };
   const orphans = board.cards.filter((c) => !refOf(c));
   if (orphans.length) {
@@ -442,16 +458,9 @@ import { legacyStageCount, modeFindings } from './mode-guard.mjs';
 const rawFile = 'tasks/metrics-raw.jsonl';
 if (fs.existsSync(rawFile)) {
   const raw = fs.readFileSync(rawFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-  const started = new Map();
-  const lastMove = new Map();
-  const estimates = new Map();
-  for (const r of raw) {
-    // «движение» агента: старт или запись этапа (agent-timer stage)
-    if (r.agent && (r.kind === 'start' || r.kind === 'stage')) lastMove.set(r.agent, r.ts);
-    if (r.kind === 'start' && r.agent) started.set(r.agent, r);
-    if (r.kind === 'finish' && r.agent) { started.delete(r.agent); lastMove.delete(r.agent); }
-    if (r.kind === 'estimate' && r.agent) estimates.set(r.agent, r);
-  }
+  // k2914: разбор живых замеров - одно правило с spawn-guard и iteration-close
+  // (scripts/rules/timer-journal.mjs), а не четвёртая копия цикла по записям.
+  const { started, lastMove, estimates } = liveTimers(raw);
   // Правило владельца (12.12.2026): старт без движения больше 15 минут - не активный воркер, а зависший замер.
   // Иначе мёртвый старт маскирует простой: guard видит «агент работает», хотя его давно нет.
   const STALE_MIN = 15;
@@ -572,46 +581,27 @@ if (fs.existsSync(rawFile)) {
 // ------------------------------------------------- 4б) инжект после проверки гипотез
 // k2042: подтверждённые H ищем и в живом реестре, и в архиве: после чистки реестра
 // проверка «правило не потеряно» проходила вхолостую (0 подтверждённых в живом файле).
+// k2914: само правило - scripts/rules/inject-sync.mjs; отчёт уже собран drift (класс 3).
 const confirmedHypotheses = () => {
-  // k2573: живой реестр - по статусу из общего разбора, а не по слову «подтверждена»
-  // где угодно в строке (оно бывает и в доказательстве). Архив - исторический текст, регэксп.
-  const ids = new Set(cycRows.filter((r) => /^подтверждена/.test(r.status)).map((r) => r.id));
+  let archiveText = '';
   try {
-    const arch = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
-    for (const m of arch.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*подтверждена/gm)) ids.add(m[1]);
+    archiveText = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
   } catch { /* архива нет */ }
-  return [...ids];
+  return confirmedHypothesisIds({ rows: cycRows, archiveText });
 };
-if (fs.existsSync('scripts/inject-template.md') && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
-  const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
-  const confirmed = confirmedHypotheses();
-  const declared = new Set([...inject.matchAll(/H\d+/g)].map((m) => m[0]));
-  // process-14.12: подтверждённые H — правила в scripts/confirmed-rules.json; их не обязано быть в коротком списке.
-  const rules = new Set();
-  try {
-    const data = JSON.parse(fs.readFileSync('scripts/confirmed-rules.json', 'utf8'));
-    for (const r of data.rules || []) rules.add(r.id);
-  } catch { /* реестр правил ещё не собран */ }
-  const missing = confirmed.filter((h) => !declared.has(h) && !rules.has(h));
-  if (missing.length) {
-    add('инжект', `scripts/inject-template.md не обновлён после проверки гипотез: ${missing.join(', ')} подтверждены, но не упомянуты в инжекте`, 'добавить гипотезу в строку «Гипотезы в инжекте» и при необходимости ее правило');
+const injectSync = driftReport?.inject;
+if (injectSync && !injectSync.error) {
+  if (injectSync.missing.length) {
+    add('инжект', `scripts/inject-template.md не обновлён после проверки гипотез: ${injectSync.missing.join(', ')} подтверждены, но не упомянуты в инжекте`, 'добавить гипотезу в строку «Гипотезы в инжекте» и при необходимости ее правило');
   } else {
-    ok.push(`инжект: ${declared.size} гипотез учтено, подтверждённые не потеряны`);
+    ok.push(`инжект: ${injectSync.listed} в списке, подтверждённые не потеряны`);
   }
-  const hLine = inject.split(/\r?\n/).find((l) => /Гипотезы в инжекте:/.test(l)) ?? '';
-  const listed = new Set([...hLine.matchAll(/H\d+/g)].map((m) => m[0]));
-  if (listed.size > 10) {
-    add('инжект', `в списке инжекта ${listed.size} H (лимит 10) — старые гипотезы должны стать правилами`, 'перенести подтверждённые в scripts/confirmed-rules.json (node scripts/rules-sync.mjs) и оставить в списке открытые + рабочие блоки');
+  if (injectSync.listed > 10) {
+    add('инжект', `в списке инжекта ${injectSync.listed} H (лимит 10) — старые гипотезы должны стать правилами`, 'перенести подтверждённые в scripts/confirmed-rules.json (node scripts/rules-sync.mjs) и оставить в списке открытые + рабочие блоки');
   }
   // process-14.12 (P1-2): symmetrically — мёртвые H (снятые без наблюдений) не должны уйти в бриф.
-  const dead = injectDeadIds({
-    injectText: inject,
-    rows: cycRows,
-    observedIds: new Set([...cycText.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)].map((m) => m[1])),
-    currentIteration: Math.max(0, ...[...fs.readFileSync('tasks/retro-log.md', 'utf8').matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]))),
-  });
-  if (dead.length) {
-    add('инжект', `инжект тащит мёртвые гипотезы без наблюдений: ${dead.join(', ')}`, 'убрать их: node scripts/inject-clean.mjs --apply (архивные подтверждённые H не трогаются)');
+  if (injectSync.dead?.length) {
+    add('инжект', `инжект тащит мёртвые гипотезы без наблюдений: ${injectSync.dead.join(', ')}`, 'убрать их: node scripts/inject-clean.mjs --apply (архивные подтверждённые H не трогаются)');
   }
 }
 
@@ -642,28 +632,19 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
   }
 }
 
-// 7л) сводный дрейф источников правды (scripts/drift.mjs): доска↔файлы, ретро↔метрики,
-// реестр↔инжект, метрики↔сырой журнал. Один скрипт — один сигнал, чтобы не расползалось по правилам.
-if (fs.existsSync('scripts/drift.mjs')) {
-  try {
-    const d = JSON.parse(execFileSync('node', ['scripts/drift.mjs', '--json'], { encoding: 'utf8' }));
-    const parts = [];
-    // доску↔файлы и дубли итераций уже дают отдельные правила (7з и 4д) — здесь не дублируем,
-    // иначе оркестратор видит один и тот же косяк дважды и перестаёт читать список.
-    if (d.inject && d.inject.missing && d.inject.missing.length) parts.push(`нет в инжекте: ${d.inject.missing.join(',')}`);
-    // k2230: закрытие итерации не блокируется ЧУЖИМ открытым замером - «у каждого кодера своя итерация».
-    // Без --closing-card правило прежнее: видны все открытые старты.
-    const openStarts = closingCard
-      ? Number(d.metrics?.openByCard?.[closingCard] || 0)
-      : Number(d.metrics?.open || 0);
-    if (openStarts) parts.push(`открытых стартов: ${openStarts}`);
-    if (parts.length) {
-      add('дрейф', parts.join('; '), 'node scripts/drift.mjs — полный отчёт с командами починки по каждому классу');
-    } else {
-      ok.push('дрейф: доска, итерации, инжект и метрики согласованы');
-    }
-  } catch {
-    /* скрипт недоступен - не блокируем */
+// 7л) открытые замеры из сводного дрейфа (scripts/drift.mjs, класс 4).
+// Доска↔файлы, номера итераций и инжект уже разобраны выше (7з, 4д, 4б) из того же отчёта -
+// здесь остаётся только то, чего нет в других правилах, без повторного запуска drift.
+// k2230: закрытие итерации не блокируется ЧУЖИМ открытым замером - «у каждого кодера своя итерация».
+// Без --closing-card правило прежнее: видны все открытые старты.
+if (driftReport?.metrics) {
+  const openStarts = closingCard
+    ? Number(driftReport.metrics.openByCard?.[closingCard] || 0)
+    : Number(driftReport.metrics.open || 0);
+  if (openStarts) {
+    add('дрейф', `открытых стартов: ${openStarts}`, 'node scripts/drift.mjs — полный отчёт с командами починки по каждому классу');
+  } else {
+    ok.push('дрейф: открытых замеров нет');
   }
 }
 
@@ -892,26 +873,24 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
   }
 }
 
-// --------------------- 4д) нумерация итераций: дубли и разрывы (скрипт scripts/iterations.mjs)
-if (fs.existsSync('tasks/retro-log.md') && fs.existsSync('scripts/iterations.mjs')) {
-  try {
-    const out = execFileSync('node', ['scripts/iterations.mjs', '--json'], { encoding: 'utf8' });
-    const it = JSON.parse(out);
-    if (it.dups && it.dups.length) {
-      add(
-        'итерации',
-        `дубли номеров итераций: ${it.dups.join(', ')} (записей ${it.entriesCount}, уникальных ${it.uniqueCount})`,
-        'node scripts/iterations.mjs --renumber — диагностика: покажет, какую запись пометить «13b/14b»; автосдвиг не делать',
-      );
-    }
-    if (it.outOfOrder) {
-      add('итерации', 'номера итераций идут не по возрастанию в retro-log.md', 'переставить записи по хронологии или пометить дубли');
-    }
-    if (!(it.dups || []).length && !it.outOfOrder) {
-      ok.push(`итерации: ${it.uniqueCount} уникальных, последняя ${it.last}, без дублей`);
-    }
-  } catch {
-    /* скрипт недоступен или упал - не блокируем остальные проверки */
+// --------------------- 4д) нумерация итераций: дубли и разрывы (drift, класс 2)
+// k2914: разбор номеров живёт в scripts/rules/iteration-log.mjs, отчёт - в drift.mjs;
+// здесь только превращение его результата в пункт guard.
+const iterations = driftReport?.iterations;
+if (iterations && !iterations.error) {
+  const dupLabels = (iterations.dupsLabels || []).map((d) => d.number);
+  if (dupLabels.length) {
+    add(
+      'итерации',
+      `дубли номеров итераций: ${dupLabels.join(', ')} (записей ${iterations.entries}, уникальных ${iterations.uniqueLabels})`,
+      'node scripts/iterations.mjs --renumber — диагностика: покажет, какую запись пометить «13b/14b»; автосдвиг не делать',
+    );
+  }
+  if (iterations.outOfOrder) {
+    add('итерации', 'номера итераций идут не по возрастанию в retro-log.md', 'переставить записи по хронологии или пометить дубли');
+  }
+  if (!dupLabels.length && !iterations.outOfOrder) {
+    ok.push(`итерации: ${iterations.uniqueLabels} уникальных, последняя ${iterations.last}, без дублей`);
   }
 }
 
@@ -950,11 +929,11 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('
     // номер кратен 5: иначе окно ревизии проскакивает, если проверку пропустили на самой пятой.
     // Такой проскок уже случался: строка «Ревизия: 40» прожила до итерации 48 незамеченной.
     const lastFive = Math.floor(last / 5) * 5;
-    const rev = Number((inject.match(/Ревизия инжекта после итерации:\s*(\d+)/) || [])[1] || 0);
+    const rev = injectRevision(inject); // тот же разбор, что у drift и iteration-close
     if (lastFive >= 5 && rev < lastFive) {
       // k2042: номер ревизии - не церемония. Если все подтверждённые H уже в инжекте,
       // номер не требуем (его обновляет iteration-close); недостающие H ловит 4б.
-      const declared = new Set([...inject.matchAll(/H\d+/g)].map((m) => m[0]));
+      const declared = declaredHypothesisIds(inject);
       const missing = confirmedHypotheses().filter((h) => !declared.has(h));
       if (!missing.length) {
         ok.push(`инжект: ревизия ${rev} отстала от итерации ${lastFive}, но все подтверждённые H на месте — правка ради номера не нужна`);
@@ -1024,9 +1003,9 @@ if (board) {
   const byRef = new Map();
   for (const c of board.cards) {
     if (c.columnId === board.completedColumnId) continue;
-    const m = (c.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
-    if (!m) continue;
-    const key = m[1].split('/').pop();
+    const ref = taskFileFromNote(c.note);
+    if (!ref) continue;
+    const key = ref.split('/').pop();
     byRef.set(key, [...(byRef.get(key) || []), { id: c.id, column: c.columnId }]);
   }
   // Один файл может обслуживать пачку карточек (AGENTS: 1-10 багов на файл) - косяк только когда
@@ -1038,10 +1017,12 @@ if (board) {
   // 7б) карточка не в Done, а файл задачи уже перенесён в tasks/done/
   const staleDone = board.cards.filter((c) => {
     if (c.columnId === board.completedColumnId) return false;
-    if (/tasks\/done\//.test(c.note || '')) return true;
+    const ref = taskFileFromNote(c.note);
+    if (!ref) return false;
+    const rel = ref.replace(/^tasks\//, '');
+    if (rel.includes('/')) return true; // note уже на путь tasks/done/
     // note ещё на старый путь, а файл уже в done/ - тоже несведённая карточка
-    const m = (c.note || '').match(/tasks\/([A-Za-z0-9_.-]+\.md)/);
-    return Boolean(m) && !taskFiles.has(m[1]) && doneTaskFiles.has(m[1]);
+    return !taskFiles.has(rel) && doneTaskFiles.has(rel);
   });
   if (staleDone.length) add('доска', `карточки не в Done, а файл задачи в tasks/done/: ${staleDone.map((c) => c.id).join(', ')}`, 'node scripts/kanban.mjs done <id> или вернуть файл из done');
 
@@ -1112,51 +1093,17 @@ try {
 } catch { /* нет git */ }
 
 // 7з) колонка доски vs Status в файле задачи (введено 11.12: 13 карточек разошлись с файлами).
-// Правило включается в режиме ПРЕДУПРЕЖДЕНИЯ и не может заблокировать старт, пока долг не обнулён:
-// сейчас в файлах уже накоплены расхождения прошлых недель, и строгий режим заблокировал бы оркестратора.
-// Белый список: файл-пачка (2+ карточки), перенесённые в tasks/done/, размазанный статус.
-if (board) {
-  const COL_OK = { c1: ['READY'], c2: ['IN_PROGRESS'], c3: ['REVIEW'], c4: ['DONE'] };
-  // Статус берём с НАЧАЛА строки, остаток (комментарий в скобках, «· …») отбрасываем.
-  // Реальные варианты в tasks/*.md: «IN_PROGRESS», «IN PROGRESS», «IN_REVIEW», «IN_PROGRESS · карточка k1715 …»,
-  // «REVIEW (фиксы ревью внесены…)». Класс символов здесь ломается на скобках, поэтому — разбор шапки.
-  const normStatus = (raw) => {
-    const s = String(raw || '').toUpperCase().replace(/\*/g, '');
-    const m = s.match(/^\s*([A-Z]+(?:\s+[A-Z]+)?)/);
-    if (!m) return '';
-    const head = m[1].replace(/[\s-]+/g, '_');
-    if (head === 'IN' || head === 'IN_PROGRESS') return 'IN_PROGRESS';
-    if (head === 'IN_REVIEW' || head === 'REVIEW') return 'REVIEW';
-    if (head === 'DONE' || head === 'CLOSED' || head === 'COMPLETE') return 'DONE';
-    if (head === 'READY') return 'READY';
-    return '';
-  };
-  const statusOf = (text) => {
-    const m = text.match(/^Status:/m) ? text.slice(text.search(/^Status:/m)) : '';
-    const line = (m.split(/\r?\n/)[0] || '').replace(/^Status:\s*/, '');
-    return normStatus(line);
-  };
-  const byFile = new Map();
-  for (const c of board.cards) {
-    const m = (c.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
-    if (!m) continue;
-    const key = m[0];
-    byFile.set(key, [...(byFile.get(key) || []), c]);
-  }
-  const drift = [];
-  for (const [path, cards] of byFile) {
-    if (cards.length > 1) continue; // пачка багов: 1–10 карточек на один файл
-    if (/tasks\/done\//.test(path)) continue; // файл уже закрыт и перенесён
-    if (!fs.existsSync(path)) continue;
-    const st = statusOf(fs.readFileSync(path, 'utf8'));
-    if (!st) continue;
-    const okCols = COL_OK[cards[0].columnId] || [];
-    if (!okCols.includes(st)) drift.push(`${cards[0].id}(${cards[0].columnId}) файл=${st} ${path.replace('tasks/', '')}`);
-  }
-  if (drift.length) {
+// k2914: правило «колонка ↔ Status» живёт в scripts/rules/task-status.mjs, отчёт - в drift.mjs
+// (класс 1). guard только превращает результат в пункт списка: две прежние копии разбора
+// Status уже расходились в нормализации («IN_REVIEW» читалось как IN_PROGRESS).
+const boardStatus = driftReport?.board;
+if (board && boardStatus && !boardStatus.error) {
+  const items = boardStatus.items || [];
+  if (items.length) {
+    const brief = items.slice(0, 5).map((d) => `${d.card}(${d.column}) файл=${d.fileStatus} ${d.file}`);
     add(
       'доска',
-      `колонка расходится со Status файла задачи: ${drift.length} (${drift.slice(0, 5).join('; ')}${drift.length > 5 ? ' …' : ''})`,
+      `колонка расходится со Status файла задачи: ${items.length} (${brief.join('; ')}${items.length > 5 ? ' …' : ''})`,
       'выровнять: node scripts/kanban.mjs move <id> <c1|c2|c3|c4> или поправить Status в файле; ПРЕДУПРЕЖДЕНИЕ, пока долг не 0',
     );
   } else {

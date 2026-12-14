@@ -17,6 +17,9 @@
 
 import fs from 'node:fs';
 
+// k2914: разбор номеров - один модуль для iterations.mjs, drift, guard и iteration-close.
+import { analyzeIterations } from './rules/iteration-log.mjs';
+
 const RETRO = 'tasks/retro-log.md';
 const METRICS = 'tasks/metrics-log.md';
 
@@ -29,23 +32,6 @@ function readIf(path) {
   } catch {
     return null;
   }
-}
-
-/** Все заголовки «## Итерация N · …» в порядке файла. */
-function parseRetro(text) {
-  if (!text) return [];
-  const lines = text.split(/\r?\n/);
-  const entries = [];
-  let offset = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/^## Итерация (\d+)([a-zа-я]?)\s*(.*)$/i);
-    if (m) {
-      const suffix = (m[2] || '').toLowerCase();
-      entries.push({ line: i, offset, number: Number(m[1]), suffix, label: m[1] + suffix, tail: m[3].trim() });
-    }
-    offset += lines[i].length + 1;
-  }
-  return entries;
 }
 
 /** Строки журнала метрик: 3-й столбец — номер карточки kNNNN. */
@@ -61,32 +47,16 @@ function parseMetrics(text) {
 }
 
 function analyze() {
-  const retroText = readIf(RETRO);
-  const entries = parseRetro(retroText);
-  const seen = new Map();
-  const dups = [];
-  for (let i = 0; i < entries.length; i++) {
-    const key = entries[i].label;
-    if (seen.has(key)) dups.push({ number: key, positions: [seen.get(key), i] });
-    else seen.set(key, i);
-  }
-  // разрывы считаем по числовым номерам: «13b» - запись-спутник, а не отдельный номер
-  const base = [...new Set(entries.filter((e) => !e.suffix).map((e) => e.number))].sort((a, b) => a - b);
-  const gaps = [];
-  if (base.length) for (let n = base[0]; n <= base[base.length - 1]; n++) if (!base.includes(n)) gaps.push(n);
-  const last = base.length ? base[base.length - 1] : 0;
-  const rank = (e) => e.number * 10 + (e.suffix ? e.suffix.charCodeAt(0) - 96 : 0);
-  // помеченные записи (13b/14b) стоят после соседей по смыслу - порядок проверяем по основной цепочке
-  const chain = entries.filter((e) => !e.suffix);
-  const outOfOrder = chain.some((e, i) => i > 0 && rank(e) < rank(chain[i - 1]));
+  const a = analyzeIterations(readIf(RETRO));
   return {
-    entries,
-    entriesCount: entries.length,
-    uniqueCount: seen.size,
-    dups,
-    gaps,
-    last,
-    outOfOrder,
+    entries: a.entries,
+    entriesCount: a.entriesCount,
+    // uniqueCount - метки целиком: «13» и «13b» разные записи (исторический контракт iterations.mjs).
+    uniqueCount: a.uniqueLabels,
+    dups: a.dupsLabels,
+    gaps: a.gaps,
+    last: a.last,
+    outOfOrder: a.outOfOrder,
     metrics: parseMetrics(readIf(METRICS)),
   };
 }

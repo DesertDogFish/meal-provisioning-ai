@@ -29,6 +29,8 @@ function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
   // process-14.12: spawn-guard импортирует несколько lib-модулей — копируем все подкаталоги,
   // иначе фикстура отстаёт от импорт-графа (ERR_MODULE_NOT_FOUND).
   fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true });
+  // k2914: правила вынесены в scripts/rules - фикстура обязана повторять импорт-граф.
+  fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(dir, 'scripts', 'rules'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '# инжект без маркеров\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n', 'utf8');
