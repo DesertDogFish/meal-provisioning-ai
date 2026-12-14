@@ -45,4 +45,17 @@ public record ProductRequest(
     @Pattern(regexp = "^https?://\\S+$|^$",
             message = "imageUrl: только http(s)-ссылка или пусто")
     String imageUrl
-) {}
+) {
+    /**
+     * product-nomenclature п.1: «PCS/PACK ⇒ piece_weight_g > 0». Правило то же, что
+     * в IngredientRequest, и не зависит от kcalPer100g: без веса штуки
+     * UnitOfMeasure.gramsPerOne() возвращает null и конвертация шт→граммы ломается молча.
+     */
+    @AssertTrue(message = "Для единиц PCS и PACK нужен вес штуки (pieceWeightG > 0)")
+    public boolean isPieceWeightValid() {
+        if (unit != UnitOfMeasure.PCS && unit != UnitOfMeasure.PACK) {
+            return true;
+        }
+        return pieceWeightG != null && pieceWeightG.signum() > 0;
+    }
+}

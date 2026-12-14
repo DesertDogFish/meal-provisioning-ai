@@ -187,14 +187,6 @@ public class ProductService {
         ProductCategory category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> new NotFoundException("Category not found"));
 
-        // CR-1: валидация piece_weight_g для PCS/PACK при наличии ккал
-        if ((request.unit() == UnitOfMeasure.PCS || request.unit() == UnitOfMeasure.PACK)
-                && request.kcalPer100g() != null
-                && request.pieceWeightG() == null) {
-            throw new com.provision.exception.ValidationException(
-                "VALIDATION_ERROR: pieceWeightG is required for PCS/PACK when kcalPer100g is set");
-        }
-
         // Проверка дубля
         String nameNorm = normalizeName(request.name());
         if (ingredientRepository.existsByNameNormAndUnit(nameNorm, request.unit())) {
@@ -229,14 +221,6 @@ public class ProductService {
         // Проверка категории
         ProductCategory category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> new NotFoundException("Category not found"));
-
-        // CR-1: валидация piece_weight_g для PCS/PACK при наличии ккал
-        if ((request.unit() == UnitOfMeasure.PCS || request.unit() == UnitOfMeasure.PACK)
-                && request.kcalPer100g() != null
-                && request.pieceWeightG() == null) {
-            throw new com.provision.exception.ValidationException(
-                "VALIDATION_ERROR: pieceWeightG is required for PCS/PACK when kcalPer100g is set");
-        }
 
         String newNameNorm = normalizeName(request.name());
 

@@ -99,6 +99,9 @@ class EmisSharedCountIntegrationTest {
         body.put("name", name);
         body.put("categoryId", firstCategoryId());
         body.put("unit", unit);
+        if ("PCS".equals(unit) || "PACK".equals(unit)) {
+            body.put("pieceWeightG", 100); // правило product-nomenclature п.1
+        }
         body.put("emisCode", emisCode); // null — продукт не привязан
         String json = objectMapper.writeValueAsString(body);
 
@@ -115,6 +118,9 @@ class EmisSharedCountIntegrationTest {
         body.put("name", name);
         body.put("categoryId", firstCategoryId());
         body.put("unit", unit);
+        if ("PCS".equals(unit) || "PACK".equals(unit)) {
+            body.put("pieceWeightG", 100); // правило product-nomenclature п.1
+        }
         body.put("emisCode", emisCode);
         mockMvc.perform(auth(put("/api/v1/admin/products/" + id))
                         .contentType(MediaType.APPLICATION_JSON)
