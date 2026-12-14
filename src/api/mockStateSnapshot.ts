@@ -52,6 +52,8 @@ import {
   snapshotStagingState,
   type MockStagingState,
 } from './mockStaging';
+// k2847 (R8): примитивы in-place применения вынесены (файл > 400 строк).
+import { deepCopy, isRec, isRowArray, replaceArray, replaceRecord, type Rec } from './mockStateApply';
 
 /** Текущая версия формата документа. Поднимать при изменении набора/формы полей. */
 export const MOCK_STATE_SCHEMA_VERSION = 2;
@@ -111,41 +113,6 @@ export interface MockApplyResult {
   reason?: MockApplyReason;
   /** Какие секции реально восстановлены — для лога (R10: видно, что применилось). */
   sections: string[];
-}
-
-type Rec = Record<string, unknown>;
-
-const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** Массив объектов (строки состояния) — иначе секция считается повреждённой. */
-const isRowArray = (v: unknown): v is unknown[] =>
-  Array.isArray(v) && v.every(row => isRec(row));
-
-function deepCopy<T>(value: T): T {
-  const sc = (globalThis as { structuredClone?: <V>(v: V) => V }).structuredClone;
-  if (typeof sc === 'function') {
-    try {
-      return sc(value);
-    } catch {
-      /* не клонируется (нестандартный объект) — уходим на JSON */
-    }
-  }
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-/** Замена содержимого живого массива (не переприсваивание). */
-function replaceArray<T>(target: T[], next: unknown): boolean {
-  if (!Array.isArray(next)) return false;
-  target.splice(0, target.length, ...(next as T[]));
-  return true;
-}
-
-/** Замена содержимого живого объекта-словаря. */
-function replaceRecord(target: Record<string, unknown>, next: unknown): boolean {
-  if (!isRec(next)) return false;
-  for (const key of Object.keys(target)) delete target[key];
-  Object.assign(target, next);
-  return true;
 }
 
 /**

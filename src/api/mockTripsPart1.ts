@@ -1,16 +1,15 @@
-import type { Recipe, Trip, TripDay, TripMeal } from '../types';
+import type { Recipe, TripDay, TripMeal } from '../types';
 
 import { isoDay } from './mockTripsShared';
-import { nextManualSeq, nextMealId, products, recipes, manualItems, r3, r2, findOwnTrip, ownTripOr404, takeConcurrentConflict } from './mockState';
+import { nextManualSeq, products, recipes, manualItems, r3, r2, findOwnTrip, ownTripOr404, takeConcurrentConflict } from './mockState';
 import { handleDayPeoplePut } from './mockTripsRoutes'; // k1687 (R8)
 import { handleMealsRoutes, isMealsRoute } from './mockTripsMeals'; // k1687 (R8)
 import { tripPricesFor, tripsWithProgress } from './mockTripProgress'; // cleanup-п.8
-import type { TripPriceRow, TripWithProgress } from './mockTripProgress';
+
 import type { MockManualItem } from './mockState';
 import { mockError } from './mockCatalog';
-import type { RecipeResponse } from './mockCatalog';
-import type { CompositionResponse, CompositionSubstitutionDto } from './mockComposition';
 import type { TripsServer } from './mockTrips';
+import type { TripsPart1Result } from './mockTripsContracts';
 
 // k1687 (R8): константа живёт в mockTripsMeals; ре-экспорт сохраняет старые импорты.
 export { MEALS_BATCH_LIMIT } from './mockTripsMeals';
@@ -35,25 +34,6 @@ interface TripsRequestBody {
 }
 
 /** Ответ части 1: маршрут не мой → `undefined`. */
-export type TripsPart1Result =
-  | TripWithProgress[]
-  | TripPriceRow[]
-  | CompositionResponse
-  | RecipeResponse
-  | RecipeResponse[]
-  | TripDay
-  | TripDay['meals']
-  | TripMeal
-  | Trip
-  | MockManualItem[]
-  | MockManualItem
-  | Array<{ ingredientId: string; amount: number }>
-  | { ingredientId: string; amount: number }
-  | CompositionSubstitutionDto
-  | { tripId: string; mealCount: number; kcalTotal: number; weightGrams: number; plannedCost: number }
-  | null
-  | undefined;
-
 export function handleTripsPart1(srv: TripsServer, method: string, path: string, rawBody?: unknown): TripsPart1Result {
   const body = rawBody as TripsRequestBody | undefined;
   const parts = path.split('/').filter(Boolean);
