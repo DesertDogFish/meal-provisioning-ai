@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-14T15:45:24.034Z",
+  "archivedAt": "2026-12-14T21:04:57.195Z",
   "cards": [
     {
       "id": "k1733",
@@ -5308,6 +5308,379 @@
       "images": [],
       "completedAt": "2026-12-14T15:42:10.502Z",
       "archivedAt": "2026-12-14T15:45:24.034Z"
+    },
+    {
+      "id": "k2914",
+      "columnId": "c4",
+      "title": "один модуль правил + drift.mjs как единственная точка отчёта",
+      "note": "Задача: tasks/done/2026-12/improve-2.md\nКратко: один модуль правил + drift.mjs как единственная точка отчёта; срез слит в main (566a565f), ревью approve. Оценка: C3 · 20 мин",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-14T03:34:57.117Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3098",
+          "content": "Сессия coder-1m умерла без отчёта (таймер закрыт BLOCKED, 12.6 мин), в wt-coder-2e правок нет. Карточка возвращена в Todo: рестарт блокирован spawn-guard (красный CI + флейки 17/20).",
+          "source": "agent",
+          "createdAt": "2026-12-14T15:19:28.313Z"
+        },
+        {
+          "id": "m3116",
+          "content": "Срез слит в main: 051fb2cf (refactor) + 566a565f (merge coder-2e). Карточка в Done, файл задачи перенесён в tasks/done/2026-12/improve-2.md. Проверки в main после мержа: npm run test:scripts exit 0 (с Git bash в PATH), node scripts/guard.mjs --strict - только простой слотов, node scripts/drift.mjs - расхождений нет. Итерация НЕ записана: tasks/improvement-cycle.md на пределе бюджета (81912 Б при лимите 81920), iteration-close откатывается на process-budget; нужен решение владельца о ротации журнала.",
+          "source": "agent",
+          "createdAt": "2026-12-14T15:58:26.375Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T15:55:50.117Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k2898",
+      "columnId": "c4",
+      "title": "E2E-остатки: разобрать и закрыть",
+      "note": "Задача: tasks/done/2026-12/e2e-red-leftovers.md\nКратко: E2E-остатки разобраны и закрыты; M-12 оказался гонкой теста, исправлен ожиданием эффекта. Оценка: C3 · 20 мин",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-14T03:34:17.725Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3084",
+          "content": "coder-3 (только чтение, правок нет) выяснил числами: полный E2E-сьют = 116 тестов в 21 файле; полный прогон зависает не на тесте (22/116 ok, стоп в dev-веб-сервере на e2e/api-offline.spec.ts, отдельно 4 passed ×3), поэтому слой разбирать по файлам; стенд :8080 meta 200, :5173 200; API-логин по сид-кредам 401 (нужны пароли из .env); кандидаты «требует окружения» с точными строками skip: real-mode (real-mode.spec.ts:4-6), offline-real (:3-5), offline-fallback (:4, нужна сборка VITE_ENABLE_MOCK), main-flow E2E-06/07/08 (main-flow.spec.ts:137,146,156). e2e/flakes.json пуст. Слот перезапустится на opencode-go/deepseek-v4.1-flash после рестарта DSH.",
+          "source": "agent",
+          "createdAt": "2026-12-14T14:43:27.657Z"
+        },
+        {
+          "id": "m3119",
+          "content": "Старт coder-3 (opencode-go/deepseek-v4.1-flash), worktree wt-coder-3a. Разовое разрешение владельца 14.12.2026: «остальные проблемы обойди моим разрешением РАЗОВО ТОЛЬКО СЕЙЧАС для запуска пула первого» — spawn-guard (CI failure, флейки 17/20) обойдён на этот запуск, сам guard не менялся. Бриф: tmp/brief-coder-3.md, задание: tmp/task-k2898.md.",
+          "source": "agent",
+          "createdAt": "2026-12-14T16:05:57.416Z"
+        },
+        {
+          "id": "m3134",
+          "content": "Срез принят и влит в main (test(k2898), коммит c577c406 + merge). Проверка оркестратора: `npx playwright test e2e/mobile.spec.ts -g \"M-12\"` → 2 passed, `npx eslint e2e/mobile.spec.ts` → exit 0. Отчёт агента: полный E2E 102 passed / 0 failed / 14 skipped дважды; M-12 вылечен ожиданием эффекта вместо waitForStableDom. Карточка закрыта.",
+          "source": "agent",
+          "createdAt": "2026-12-14T16:37:05.060Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T16:36:48.571Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k2896",
+      "columnId": "c4",
+      "title": "Backend coverage baseline: снять при следующей правке бэкенда",
+      "note": "Задача: tasks/done/2026-12/backend-coverage-baseline.md\nКратко: backend coverage baseline 82.8% + coverage-gate гейтит backend только при наличии JaCoCo. Оценка: C3 · 20 мин",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-14T03:34:17.703Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3125",
+          "content": "Старт coder-2n (sub/subq-savant-1.4), worktree wt-coder-2n, бриф tmp/brief-coder-2n.md. Разовое разрешение владельца 14.12.2026 на запуск пула; spawn-guard не менялся.",
+          "source": "agent",
+          "createdAt": "2026-12-14T16:16:14.895Z"
+        },
+        {
+          "id": "m3128",
+          "content": "coder-2n упал до завершения, без закрывающего сообщения и без правок в worktree wt-coder-2n. Замер закрыт (FAIL), карточка возвращена в Todo. Правок не потеряно.",
+          "source": "agent",
+          "createdAt": "2026-12-14T16:30:34.083Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T16:49:47.310Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k2910",
+      "columnId": "c4",
+      "title": "dish-library-more.md",
+      "note": "Задача: tasks/done/2026-12/dish-library-more-notes.md (основная - tasks/done/2026-12/dish-library-more.md, k2140)\nКратко: дубль уже закрытой задачи k2140; активный файл был заметкой о синхронизации БД. Оценка: C3 · 20 мин",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-14T03:34:57.076Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3146",
+          "content": "coder-1o завершился (таймер finish PASS 19:50) без правок в wt-coder-1o и без отчёта tmp/report-coder-1o.md. Карточка возвращена в Todo: результата нет, слот освобождён.",
+          "source": "agent",
+          "createdAt": "2026-12-14T16:51:13.335Z"
+        },
+        {
+          "id": "m3148",
+          "content": "Вердикт coder-1o (14.12): кодовой работы по карточке нет.\n\nФакты: `tasks/dish-library-more.md` — остаток после уже закрытой задачи. Полный файл лежит в `tasks/done/2026-12/dish-library-more.md` (Status: DONE, карточка k2140, 512 рецептов, DUPS 0). В активном файле только заметка о досинхронизации БД (2 created / 510 skipped) и хвост: «4 рецепта, удалённые из сид-файлов, остаются в БД (импортёр не удаляет)».\n\nПроверено: стенд :8080 отвечает; в БД 836 рецептов, в сид-файлах 512 уникальных имён, все 512 есть в БД; лишних 324 (другие источники), точный список «тех 4» нигде не зафиксирован. `DELETE /admin/recipes/{id}` существует, но удаление необратимо и может задеть походы.\n\nНужно решение владельца: закрыть карточку как дубль (файл уже в done) или дать точный список 4 рецептов для чистки через админ-эндпоинт.",
+          "source": "agent",
+          "createdAt": "2026-12-14T16:51:34.162Z"
+        },
+        {
+          "id": "m3150",
+          "content": "Дубль: задача уже закрыта в tasks/done/2026-12/dish-library-more.md (k2140, Status DONE: 512 рецептов в 27 сид-файлах, DUPS 0). Активный файл содержал только заметку о синхронизации БД 13.12.2026. Закрываю карточку как дубль; чистка 4 удалённых из сидов рецептов в БД - отдельное решение владельца (удаление необратимо, точного списка нет).",
+          "source": "agent",
+          "createdAt": "2026-12-14T16:53:05.835Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T16:53:05.846Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k3156",
+      "columnId": "c4",
+      "title": "CORS: разрешить Idempotency-Key в preflight + тест",
+      "note": "Задача: tasks/done/2026-12/cors-idempotency-key.md\nКратко: Idempotency-Key разрешён в CORS preflight; CapacitorCorsTest COR-06 6/6. Оценка: C2 · 10 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T16:55:44.738Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3169",
+          "content": "Срез принят: fix(k3156) 644605aa + merge в main. Проверка оркестратора: CapacitorCorsTest 6/6, BUILD SUCCESS (mvn -B -o test -Dtest=CapacitorCorsTest, .env загружен). Кодер: ArchitectureBoundariesTest 12/12, регрессия CORS/идемпотентности 16/16. Дубль диспетчеризации coder-3b/coder-3c зафиксирован как урок.",
+          "source": "agent",
+          "createdAt": "2026-12-14T17:03:43.824Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T17:02:33.763Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k3158",
+      "columnId": "c4",
+      "title": "Дублирование 4.09% > бюджета 4.01%: разобрать",
+      "note": "Задача: tasks/dup-budget-over.md\nКратко: dup-budget красный после backend-кода k3059; бюджет не поднимаем, клоны разобрать. Оценка: C3 · 20 мин",
+      "label": "tech",
+      "dueDate": null,
+      "createdAt": "2026-12-14T16:55:44.750Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3201",
+          "content": "Срез влит в main мержем (e26a3e99 + 95ebf918). Итог: дубли 4.09 → 3.70% (бюджет ≤3.8), полный backend 810 тестов 0 failures, чеклист-тесты 23/23. Бюджет dup-budget.json снижен до 3.8.",
+          "source": "agent",
+          "createdAt": "2026-12-14T17:42:33.636Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T17:42:33.287Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k3172",
+      "columnId": "c4",
+      "title": "components → api: 16 рёбер → 0 (границы слоёв)",
+      "note": "Задача: tasks/done/2026-12/dep-components-to-api.md\nКратко: components → api 16 рёбер → 0 (хуки в src/hooks), dep-budget 0. Оценка: C5 · 120 мин",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T17:08:25.084Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3185",
+          "content": "coder-2s упал без закрывающего сообщения; замер закрыт (FAIL), в wt-coder-2s частичных правок нет. Карточка возвращена в Todo.",
+          "source": "agent",
+          "createdAt": "2026-12-14T17:23:01.974Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T18:19:59.389Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k3208",
+      "columnId": "c4",
+      "title": "CI: тесты картинок зависели от .env",
+      "note": "Задача: tasks/ci-media-env.md\nКратко: window.meta.env вместо import.meta.env в setup; CI без .env краснел на 7 тестах картинок. Оценка: C2 · 10 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T18:16:49.186Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3212",
+          "content": "Фикс готов в рабочем дереве (src/test/setup.ts: window.meta.env), 4 файла/23 теста зелёные. Коммит отложен: в пуле 3 активных карточки, WIP-лимит не даёт завести четвёртую In Progress; закоммичу, когда освободится слот.",
+          "source": "agent",
+          "createdAt": "2026-12-14T18:17:51.147Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T18:21:15.397Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k3176",
+      "columnId": "c4",
+      "title": "lint: complexity 94 → 80",
+      "note": "Задача: tasks/lint-complexity-80.md\nКратко: бюджет complexity снижен владельцем до 80, факт 94. Оценка: C5 · 120 мин",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T17:09:09.559Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3190",
+          "content": "coder-1q упал без закрывающего сообщения; замер закрыт (FAIL), правок в wt-coder-1q нет. Карточка возвращена в Todo. Перезапуск - только через dispatch/spawn-guard (гейт сейчас красный: CI + флейки), обходы больше не применяю.",
+          "source": "agent",
+          "createdAt": "2026-12-14T17:26:04.977Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T18:27:37.465Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k3198",
+      "columnId": "c4",
+      "title": "Backend-сьют на моках: 8 потоков, флейки = 0",
+      "note": "Задача: tasks/backend-parallel-8.md\nКратко: включить параллельный прогон backend-сьюта в 8 потоков (моки), 3 прогона подряд без флейков, время до/после. Оценка: C4 · 60 мин",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T17:38:02.177Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3220",
+          "content": "Доказательство: 3 полных прогона после правок - 810 тестов, 0 failures/errors, 1 skipped, BUILD SUCCESS, wall 425.9/418.4/404.2 с (до 470.5 с); моковый профиль 485 тестов serial 14.9 с → 8 потоков 11.4 с (ForkJoinPool workers 1..8 в логе); ArchitectureBoundariesTest 12/12; polygon --reset эталон: ДА. Срез e3b3c128 слит в main.",
+          "source": "agent",
+          "createdAt": "2026-12-14T18:40:35.058Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T18:39:59.833Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k2894",
+      "columnId": "c4",
+      "title": "Android CDP: детерминированный триггер синка после офлайн-правки",
+      "note": "Задача: tasks/android-sync-trigger.md\nКратко: восстановлена карточка после чистки Done (файл был без карточки). Оценка: C3 · 20 мин",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-14T03:34:17.691Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m2966",
+          "content": "[перенесено из k1830 · 2026-12-13T12:28:31.438Z]\n[agent] Ревью (lead, e09ff4ea): BLOCK для полного закрытия. PASS: node --check 0, 8/8 тестов хелперов, без adb корректный FAIL с подсказкой. Не закрыто: п.2 (WebView+CDP) и п.4 (живой прогон) — нужен эмулятор/устройство.",
+          "source": "agent",
+          "createdAt": "2026-12-14T04:25:33.217Z"
+        },
+        {
+          "id": "m2968",
+          "content": "[перенесено из k1830 · 2026-12-13T12:33:33.132Z]\n[agent] Ревью записано (lead, e09ff4ea): block. Доступная часть PASS (node --check 0, 8/8 тестов, без adb корректный FAIL), но п.2 (WebView+CDP) и п.4 (живой прогон) без эмулятора не закрыть. Вернул в Todo, чтобы не держать Review-очередь и не блокировать старт кодеров; поднимать, когда есть устройство.",
+          "source": "agent",
+          "createdAt": "2026-12-14T04:25:33.228Z"
+        },
+        {
+          "id": "m3122",
+          "content": "Старт coder-1n (sub/subq-savant-1.4), worktree wt-coder-1n, бриф tmp/brief-coder-1n.md. Разовое разрешение владельца 14.12.2026 на запуск пула; spawn-guard не менялся.",
+          "source": "agent",
+          "createdAt": "2026-12-14T16:15:54.761Z"
+        },
+        {
+          "id": "m3136",
+          "content": "coder-1n сдал частично (отчёт в tasks/android-sync-trigger.md): детерминированный forceSync в CDP работает, живой прогон 14/18 PASS. Корень красного шага «сервер == UI» не в автосинке, а в CORS: preflight отклоняет Idempotency-Key (src/sync/replayChecklist.ts:224 vs backend SecurityConfig.java:151 разрешает только Authorization, Content-Type). Нужна отдельная карточка на allowedHeaders + CORS-тест. Правки в wt-coder-1n не закоммичены. Карточка возвращена в Todo.",
+          "source": "agent",
+          "createdAt": "2026-12-14T16:37:34.748Z"
+        },
+        {
+          "id": "m3235",
+          "content": "coder-1s довёл до конца: живой прогон 19/19 PASS, exit 0. Корень п.2 - CORS preflight отклонял Idempotency-Key на старом стенде (исправлено k3156); после рестарта стенда под stand-lock PUT 200, сервер=UI=1, очередь 1→0. Правки в wt-coder-1s (verify-offline.mjs, task, practices) не закоммичены. Хелпер-тесты 8/8, eslint 0, полигон эталон. Карточка в Todo до интеграции.",
+          "source": "agent",
+          "createdAt": "2026-12-14T19:01:39.835Z"
+        },
+        {
+          "id": "m3238",
+          "content": "coder-1s довёл до конца: живой прогон 19/19 PASS, exit 0. Корень п.2 - CORS preflight отклонял Idempotency-Key на старом стенде (исправлено k3156); после рестарта стенда под stand-lock PUT 200, сервер=UI=1, очередь 1→0. Правки в wt-coder-1s (verify-offline.mjs, task, practices) не закоммичены. Хелпер-тесты 8/8, eslint 0, полигон эталон. Карточка в Todo до интеграции.",
+          "source": "agent",
+          "createdAt": "2026-12-14T19:01:41.859Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T19:06:38.094Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k3243",
+      "columnId": "c4",
+      "title": "CI: typecheck:no-any и backend coverage gate",
+      "note": "Задача: tasks/ci-no-any-backend-coverage.md\nКратко: Frontend Tests красный на typecheck:no-any, Backend Tests - JaCoCo coverage gate, E2E отменён. Оценка: C3 · 20 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T19:04:25.904Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3252",
+          "content": "coder-1t упал без закрывающего сообщения; замер закрыт (FAIL). Карточка возвращена в Todo, правки в wt-coder-1t не проверены.",
+          "source": "agent",
+          "createdAt": "2026-12-14T19:21:05.231Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T19:35:17.445Z",
+      "archivedAt": "2026-12-14T19:45:55.420Z"
+    },
+    {
+      "id": "k3269",
+      "columnId": "c4",
+      "title": "E2E nightly: нет webkit в mock-mode job",
+      "note": "Задача: tasks/e2e-nightly-webkit.md\nКратко: job mock mode ставит только chromium, mobile-390 (webkit) падает на launch. Оценка: C2 · 10 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T20:02:55.783Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3283",
+          "content": "Ревью (оркестратор, другой поток): PASS. Дифф - 3 строки в e2e-nightly.yml (mock job: chromium → chromium webkit + комментарий k3269), тесты не тронуты. Доказательства автора: npx playwright install webkit exit 0; npx playwright test e2e/mobile.spec.ts --project=mobile-390 --grep M-01 → 1 passed (3.5s); typecheck:all exit 0; полигон эталон. Real-mode job не затронут. Замечание: облачный прогон nightly не запускался - проверится по расписанию.",
+          "source": "agent",
+          "createdAt": "2026-12-14T20:10:24.417Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T20:55:57.788Z",
+      "archivedAt": "2026-12-14T21:04:57.195Z"
+    },
+    {
+      "id": "k3302",
+      "columnId": "c4",
+      "title": "CI: MD вне белого списка",
+      "note": "Задача: tasks/ci-md-whitelist.md\nКратко: scripts/inject-template.md и scripts/review/README.md отсутствуют в белом списке skills/docs-sync.md. Оценка: C1 · 5 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T20:23:39.582Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3345",
+          "content": "Ревью (оркестратор): PASS. В skills/docs-sync.md добавлены два процессных MD (scripts/inject-template.md, scripts/review/README.md); шаг CI «Check MD files» на этом списке зелёный. Коммит fe4f31ea.",
+          "source": "agent",
+          "createdAt": "2026-12-14T21:04:35.666Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T21:04:35.679Z",
+      "archivedAt": "2026-12-14T21:04:57.195Z"
     }
   ]
 }

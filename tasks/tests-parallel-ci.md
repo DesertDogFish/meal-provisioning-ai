@@ -1,6 +1,6 @@
 # Задача: k3295 - CI 8 потоков и замер
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-14
 Родитель: tasks/tests-parallel-epic.md
 

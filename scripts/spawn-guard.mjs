@@ -23,7 +23,7 @@ import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './li
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { cardCategory, isProcessCard, processWipIssue } from './lib/process-card.mjs'; // process-14.12
 import { ciRedDecision } from './lib/ci-red.mjs'; // process-14.12
-import { readSessionFile } from './lib/session-files.mjs'; // process-14.12: настройки сессии общие для worktree
+// process-14.12: настройки сессии общие для worktree (session-settings.mjs читает файлы сам)
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { countFlakeyIterations, isFlakeFixCard } from './lib/flakes-counter.mjs';
 import path from 'node:path';

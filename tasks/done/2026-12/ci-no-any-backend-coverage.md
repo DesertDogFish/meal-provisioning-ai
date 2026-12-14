@@ -1,6 +1,6 @@
 # Задача: CI - typecheck:no-any и backend coverage gate
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-14
 Источник: красный CI на 08069944 (14.12.2026).
 
