@@ -544,6 +544,8 @@ describe('dashboard-sections: бюджеты качества', () => {
     expect(md).toContain('активных 1/60 · кандидатов 1');
     expect(md).toContain('| tests | практика про тесты');
     expect(md).toContain('кандидат про дебаг');
+    expect(md).toContain('| practices: активные | циклический файл практик кодера (docs/practices.md) | ≤ 60 | 1 |');
+    expect(md).toContain('| practices: размер | размер docs/practices.md | ≤ 6 КБ |');
   });
 });
 
