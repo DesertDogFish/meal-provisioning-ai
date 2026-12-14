@@ -1,7 +1,7 @@
 {
   "source": "tasks/improvement-cycle.md",
-  "sourceHash": "3417f8affb614bdb73c0c5c5acde90d31d7c5468a704a8ebc7bc3d340b8c4fcc",
-  "generatedAt": "2026-12-14T00:24:57.348Z",
+  "sourceHash": "aeb1f3c38fe61c5ab4c8568324718083a3f347e804b6213e528812098f3f58d1",
+  "generatedAt": "2026-12-14T00:48:37.066Z",
   "hypotheses": [
     {
       "id": "H40",
@@ -271,22 +271,38 @@
       "id": "H74",
       "date": "13.12",
       "text": "архивация Done с merge по id держит доску маленькой и не теряет карточ",
-      "status": "проверяется",
-      "evidence": "проверяется",
+      "status": "подтверждена · 14.12: k2615 - 185 карточек в архив, kanban verify valid без потерь, панель удалила остаток штатными инструментами без ребута",
+      "evidence": "подтверждена · 14.12: k2615 - 185 карточек в архив, kanban verify valid без потерь, панель удалила остаток штатными инструментами без ребута",
       "deadlineCell": ""
     },
     {
       "id": "H75",
       "date": "13.12",
       "text": "порядок удаления от зависимых к главному убирает FK-RESTRICT ошибки уд",
-      "status": "проверяется",
-      "evidence": "проверяется",
+      "status": "подтверждена · 14.12: k2579: после порядка удаления coverage-gate verify - 772 теста 0 failures/errors, BUILD SUCCESS; до правки Errors 1 в TripServiceBatchIntegrationTest.tearDown на FK RESTRICT",
+      "evidence": "подтверждена · 14.12: k2579: после порядка удаления coverage-gate verify - 772 теста 0 failures/errors, BUILD SUCCESS; до правки Errors 1 в TripServiceBatchIntegrationTest.tearDown на FK RESTRICT",
       "deadlineCell": ""
     },
     {
       "id": "H76",
       "date": "13.12",
       "text": "единый сериализатор доски убирает чередование форматов: дифф всегда од",
+      "status": "проверяется",
+      "evidence": "проверяется",
+      "deadlineCell": ""
+    },
+    {
+      "id": "H77",
+      "date": "14.12",
+      "text": "один владелец реестра со штампом sha256 убирает расхождение md и json ",
+      "status": "проверяется",
+      "evidence": "проверяется",
+      "deadlineCell": ""
+    },
+    {
+      "id": "H78",
+      "date": "14.12",
+      "text": "условие if на событие у шага, требующего PR-контекста, убирает ложный ",
       "status": "проверяется",
       "evidence": "проверяется",
       "deadlineCell": ""
