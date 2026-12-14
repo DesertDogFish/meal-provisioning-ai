@@ -5,7 +5,7 @@ import {
   DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, contentHash, dashboardLegend, dashboardProblems,
   displayValue, flakesOf, localDate, medianOf, metricLine, moscowNow, notePart, numOf, parseMetricsRows,
   parseRetroIterations, readScale, renderDashboard, sectionAcceptance, sectionBoard, sectionEstimateCalibration,
-  sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
+  sectionBudgets, sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionTails,
   trendOf,
 } from './lib/dashboard-sections.mjs';
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
@@ -503,6 +503,26 @@ describe('dashboard-sections: оценка vs факт и калибровка (
     const md = sectionEstimateCalibration(RECORDS, { window: 2 });
     expect(md).toContain('- **в пределах ±30%: 1 из 2 замеров**');
     expect(md).not.toContain('| k1 | C3 |');
+  });
+});
+
+describe('dashboard-sections: бюджеты качества', () => {
+  it('факт против бюджета: ок, превышен и не измерено — тремя статусами', () => {
+    const md = sectionBudgets({
+      lint: { budget: { complexity: 93, 'no-console': 0 }, fact: { complexity: 90, 'no-console': 1 } },
+      dep: { budget: { 'no-circular': 0 }, fact: { 'no-circular': 0 } },
+      dup: { budget: { percentage: 4.01 }, fact: null },
+      bundle: { baseline: 385, limit: 404.25, fact: { app: 392.15 } },
+      coverageFront: { budget: { components: 95.8 }, fact: { components: 96 }, perFile: 80 },
+      coverageBack: { minimum: 0.7, fact: 72.6 },
+      processBudget: { budget: { injectBlocks: 32, injectHypotheses: 10 }, fact: { blocks: 29, hypotheses: 10 } },
+    });
+    expect(md).toContain('## 12. Бюджеты качества');
+    expect(md).toContain('| lint: complexity | ≤ 93 | 90 | ок |');
+    expect(md).toContain('| lint: no-console | ≤ 0 | 1 | ПРЕВЫШЕН |');
+    expect(md).toContain('| dep: no-circular | ≤ 0 | 0 | ок |');
+    expect(md).toContain('не измерено');
+    expect(md).toContain('| coverage бэкенд LINE | ≥ 0.7 | 72.6% | ок |');
   });
 });
 

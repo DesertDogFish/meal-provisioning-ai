@@ -21,7 +21,7 @@ export const markerWithHash = (hash) => DASHBOARD_MARKER + ' · sha256:' + hash 
 
 /** Секции, которые меняются от данных стенда: в хэш не входят (доска/метрики/guard). */
 export const VOLATILE_SECTIONS = [
-  '## 1. Срез:', '## 2. Доска:', '## 6. Метрики:', '## 7. Приёмка:', '## 8. Улучшение:', '## 9. Честные хвосты:', '## 11. Оценки:',
+  '## 1. Срез:', '## 2. Доска:', '## 6. Метрики:', '## 7. Приёмка:', '## 8. Улучшение:', '## 9. Честные хвосты:', '## 11. Оценки:', '## 12. Бюджеты:',
 ];
 
 /**
@@ -786,7 +786,7 @@ export function dashboardLegend() {
     '- «тренд» показывается только когда есть предыдущие 5 итераций с замерами; без них хвоста «тренд» у строки нет.',
     '- Оценка карточки пишется в её note строкой «Оценка: C4 · 20 мин» (C1-C5 - сложность, минуты - ожидаемое время): дашборд показывает её в таблице открытых карточек, а после закрытия сверяет с фактом.',
     '',
-    '**Содержание:** 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты · 10. Фидбек · 11. Оценки.',
+    '**Содержание:** 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты · 10. Фидбек · 11. Оценки · 12. Бюджеты качества.',
   ].join('\n');
 }
 
@@ -922,5 +922,62 @@ export function sectionEstimateCalibration(records = [], { window: size = 20 } =
     out.push('| C' + level + ' | ' + l.n + ' | ' + (l.medianFact ?? 'нет данных') + ' | ' + (l.coefficient ?? 'нет данных') + ' | ' + l.source + ' |');
   }
   out.push('', 'Оценка = C × коэффициент; константа 3.7 не используется. Уровень без истории берёт ближайший C - это помечено в таблице, а не замаскировано.');
+  return out.join('\n');
+}
+
+/**
+ * Секция 12: бюджеты качества одним взглядом — бюджет (конфиг), факт (замер генерации),
+ * статус. Факты меряет generator (dashboard.mjs), секция только форматирует.
+ * «Не измерено» — честный статус, а не ноль: анализатор не запускался или артефакта нет.
+ */
+const fmtNum = (v) => (v == null || !Number.isFinite(Number(v)) ? 'не измерено' : String(v));
+const budgetStatus = (over) => (over == null ? 'не измерено' : over ? 'ПРЕВЫШЕН' : 'ок');
+
+export function sectionBudgets({
+  lint = null, dep = null, dup = null, bundle = null,
+  coverageFront = null, coverageBack = null, processBudget = null,
+} = {}) {
+  const out = ['## 12. Бюджеты качества', ''];
+  out.push('**Смысл:** все ratchet-бюджеты проекта в одном месте: потолок из конфига, факт этой генерации и статус. Ослабление любого бюджета против HEAD без waiver запрещает guard; снижение — штатные `--update` скриптов.');
+  out.push('');
+  out.push('Период: эта генерация · источник: scripts/dashboard.mjs (lint/dep/dup — живые прогоны; coverage/bundle — артефакты сборки)');
+  out.push('');
+  out.push('| гейт | бюджет | факт | статус |');
+  out.push('|---|---|---|---|');
+  const lintBudget = lint?.budget ?? {};
+  const lintFact = lint?.fact ?? {};
+  for (const key of Object.keys(lintBudget)) {
+    const fact = lintFact[key] ?? null;
+    out.push(`| lint: ${key} | ≤ ${lintBudget[key]} | ${fmtNum(fact)} | ${budgetStatus(fact == null ? null : fact > lintBudget[key])} |`);
+  }
+  if (dep) {
+    for (const [key, lim] of Object.entries(dep.budget ?? {})) {
+      const fact = dep.fact?.[key] ?? 0;
+      out.push(`| dep: ${key} | ≤ ${lim} | ${dep.fact == null ? 'не измерено' : fact} | ${budgetStatus(dep.fact == null ? null : fact > lim)} |`);
+    }
+  }
+  if (dup) {
+    const over = dup.fact == null ? null : dup.fact.percentage > dup.budget.percentage;
+    out.push(`| dup: дубли % | ≤ ${dup.budget.percentage}% | ${dup.fact == null ? 'не измерено' : dup.fact.percentage + '% (' + dup.fact.clones + ' клонов)'} | ${budgetStatus(over)} |`);
+  }
+  if (bundle) {
+    out.push(`| bundle app gzip | ≤ ${bundle.limit} КБ (baseline ${bundle.baseline}+5%) | ${bundle.fact == null ? 'не измерено (dist не собран)' : bundle.fact.app + ' КБ'} | ${budgetStatus(bundle.fact == null ? null : bundle.fact.app > bundle.limit)} |`);
+  }
+  if (coverageFront) {
+    for (const [mod, base] of Object.entries(coverageFront.budget ?? {})) {
+      const fact = coverageFront.fact?.[mod] ?? null;
+      out.push(`| coverage фронт: ${mod} | ≥ ${base}% | ${fmtNum(fact)}${fact == null ? '' : '%'} | ${budgetStatus(fact == null ? null : fact < base)} |`);
+    }
+    out.push(`| coverage фронт perFile | ≥ ${coverageFront.perFile}% | не измеряется здесь | не измерено |`);
+  }
+  if (coverageBack) {
+    const fact = coverageBack.fact ?? null;
+    out.push(`| coverage бэкенд LINE | ≥ ${coverageBack.minimum} | ${fact == null ? 'не измерено (нет JaCoCo)' : fact + '%'} | ${budgetStatus(fact == null ? null : fact < coverageBack.minimum)} |`);
+  }
+  if (processBudget) {
+    const over = processBudget.fact == null ? null : processBudget.fact.blocks > processBudget.budget.injectBlocks || processBudget.fact.hypotheses > processBudget.budget.injectHypotheses;
+    out.push(`| process: инжект | ≤ ${processBudget.budget.injectBlocks} блоков / ${processBudget.budget.injectHypotheses} H | ${processBudget.fact == null ? 'не измерено' : processBudget.fact.blocks + ' / ' + processBudget.fact.hypotheses} | ${budgetStatus(over)} |`);
+  }
+  out.push('', 'Полный разбор гейтов и их бюджетов — `ARCHITECTURE.md` §Testing Strategy → «Бюджеты качества».');
   return out.join('\n');
 }
