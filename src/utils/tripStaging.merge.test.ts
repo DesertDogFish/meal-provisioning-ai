@@ -8,6 +8,53 @@ import 'fake-indexeddb/auto';
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+/**
+ * k2851: управляемое окно гонки в refreshBoughtFromServer.
+ *
+ * Между проверкой isBoughtDirty и записью серверного снимка есть await-ы
+ * (подготовка базы слияния). Клик «куплено» ровно в это окно не должен
+ * теряться: снимок сервера к моменту записи уже устарел.
+ */
+const race = vi.hoisted(() => {
+  const state: {
+    armed: boolean;
+    entered: Promise<void>;
+    release: Promise<void>;
+    enteredResolve: () => void;
+    releaseResolve: () => void;
+    arm: () => void;
+  } = {
+    armed: false,
+    entered: Promise.resolve(),
+    release: Promise.resolve(),
+    enteredResolve: () => {},
+    releaseResolve: () => {},
+    arm() {
+      state.armed = true;
+      state.entered = new Promise<void>((r) => { state.enteredResolve = r; });
+      state.release = new Promise<void>((r) => { state.releaseResolve = r; });
+    },
+  };
+  return state;
+});
+
+vi.mock('../sync/syncBase', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../sync/syncBase')>();
+  return {
+    ...orig,
+    // Только для теста гонки: при первом вызове после arm() держим
+    // rememberBase до тех пор, пока тест не отпустит его.
+    rememberBase: vi.fn(async (...args: Parameters<typeof orig.rememberBase>) => {
+      if (race.armed) {
+        race.armed = false;
+        race.enteredResolve();
+        await race.release;
+      }
+      return orig.rememberBase(...args);
+    }),
+  };
+});
+
 const st = vi.hoisted(() => ({
   bought: new Map<string, string[]>(),
   actual: new Map<string, Array<{ ingredientId: string; amount: number; unit: string }>>(),
@@ -189,5 +236,22 @@ describe('факт количества: mergeActual + общие единицы
 
     // значение не «изменилось» относительно базы → серверное осталось, без лишнего PUT
     expect(st.actualPuts).toEqual([]);
+  });
+});
+
+describe('k2851: клик «куплено» во время гидрации не затирается', () => {
+  it('отметка в окне между проверкой dirty и записью серверного снимка остаётся', async () => {
+    await seed([]);
+    st.bought.set(TRIP, []);
+    await refreshBoughtFromServer(TRIP); // база слияния зафиксирована, состояние чистое
+
+    race.arm();
+    const refreshing = refreshBoughtFromServer(TRIP);
+    await race.entered;               // refresh прошёл проверку dirty и готовит базу
+    setBought(TRIP, new Set(['x@1'])); // клик пользователя ровно в это окно
+    race.releaseResolve();
+    await refreshing;
+
+    expect([...loadBought(TRIP)]).toEqual(['x@1']);
   });
 });

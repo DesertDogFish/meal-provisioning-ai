@@ -270,15 +270,21 @@ async function runBoughtRefresh(
       const scope = checklistScope(tripId);
       await clearBaseIfDrained(scope).catch(() => false);
       await rememberBase(scope, serverKeys).catch(() => false);
+      // k2851: пока готовили базу, мог прийти клик «куплено» (await выше не
+      // атомарен). Снимок сервера тогда устарел, и запись ниже затёрла бы
+      // отметку из UI. Повторяем цикл уже с новым снимком.
+      if (boughtSeq(tripId) !== seqAtStart) continue;
       const server = new Set(serverKeys);
       writeBoughtIfChanged(tripId, server);
       return server;
     }
     // Dirty: 3-way вместо «наложить весь локальный набор». Иначе серверное
     // удаление воскресало, а чужая отметка затиралась локальным снимком.
-    const local = [...loadBought(tripId)];
     const scope = checklistScope(tripId);
     const base = await getBase(scope).catch(() => null);
+    // k2851: локальный набор читаем ПОСЛЕ await: клик во время getBase
+    // не должен потеряться при записи слияния.
+    const local = [...loadBought(tripId)];
     let merged: string[];
     let detail: string | undefined;
     if (base != null) {
