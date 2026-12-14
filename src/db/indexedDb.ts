@@ -11,6 +11,7 @@ import type {
   LocalRecipe,
   LocalTrip,
   MetaRow,
+  RecipeFavoriteRow,
   ResolutionDecisionRow,
   SyncBaseRow,
   SyncJournalRow,
@@ -48,6 +49,9 @@ export class ProvisionDB extends Dexie {
    * nameNorm: одно название может быть и отложено, и помечено «по вкусу».
    */
   resolutionDecisions!: Table<ResolutionDecisionRow, [string, string]>;
+
+  /** k2926 (v8): личные отметки «блюдо в любимых» — отдельно от общего каталога. */
+  recipeFavorites!: Table<RecipeFavoriteRow, [string, string]>;
 
   /**
    * @param name имя базы. Параметр нужен только тестам миграций: они открывают
@@ -147,6 +151,14 @@ export class ProvisionDB extends Dexie {
      */
     this.version(7).stores({
       resolutionDecisions: '[nameNorm+decision], nameNorm, decision, syncStatus, updatedAt',
+    });
+    /*
+     * k2926: любимые блюда. Щадящая миграция: v8 не трогает таблицы v1–v7.
+     * Ключ [userId+recipeId] повторяет адрес отметки на сервере
+     * (PK recipe_favorites) и не смешивает пользователей на одном устройстве.
+     */
+    this.version(8).stores({
+      recipeFavorites: '[userId+recipeId], userId, recipeId, favorite, updatedAt',
     });
   }
 }
