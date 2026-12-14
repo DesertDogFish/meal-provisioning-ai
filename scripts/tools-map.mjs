@@ -26,7 +26,7 @@ const PROCESS = new Set([
   'backend.mjs', 'typecheck-scope.mjs', 'card-context.mjs', 'feedback.mjs', 'feedback-verify.mjs',
   'worktree.mjs', 'install-hooks.mjs', 'tools-map.mjs', 'parity/full-diff.mjs', 'polygon.mjs', 'kanban.mjs',
   'inject-clean.mjs', 'process-budget.mjs', 'ci-status.mjs', 'next-card.mjs', 'spawn-ack.mjs', 'rules-sync.mjs',
-  'check-staged-scope.mjs', 'worktree-lease.mjs', 'integrate.mjs', 'ci-watch.mjs',
+  'check-staged-scope.mjs', 'worktree-lease.mjs', 'integrate.mjs', 'ci-watch.mjs', 'practices.mjs',
 ]);
 
 // Подкоманды, которые важнее «первой из шапки» — их и показываем в карте.

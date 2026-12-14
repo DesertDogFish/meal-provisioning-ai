@@ -165,6 +165,10 @@ if (!briefFile) {
   const required = markers.map((m) => [`[${m}]`, `в брифе нет пункта инжекта [${m}] (scripts/inject-template.md)`]);
 
   for (const [needle, msg] of required) if (!brief.includes(needle)) fails.push(msg);
+  // process-14.12: бриф обязан нести указатель на циклические практики, когда файл есть.
+  if (fs.existsSync('docs/practices.md') && !brief.includes('docs/practices.md')) {
+    fails.push('в брифе нет указателя на docs/practices.md (выборка практик) — пересобери бриф: node scripts/brief.mjs');
+  }
   // process-14.12: гипотеза брифа обязана существовать в реестре (кейс H68).
   const m = brief.match(/Гипотеза цикла:\s*(H\d+)/);
   if (m) {

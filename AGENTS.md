@@ -189,6 +189,7 @@ type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для раб
 | `node scripts/next-card.mjs` | process-14.12: машина решает, какую карточку взять следующей — «нет подходящей» |
 | `node scripts/parity/full-diff.mjs` | Гейт паритета макета и приложения (k1282 → k1317 «v2»). |
 | `node scripts/polygon.mjs` | Полигон агентов: привести тестовый поход к эталону и проверить это числами. |
+| `node scripts/practices.mjs list` | process-14.12: подъём практик-кандидатов наверх (один писатель на интеграции). |
 | `node scripts/process-budget.mjs` | process-14.12 (P2): машинный бюджет процессного веса — инжект и журналы. |
 | `node scripts/rules-sync.mjs` | process-14.12 (P2): подтверждённые гипотезы перестают быть гипотезами — |
 | `node scripts/spawn-ack.mjs` | k2529: подтверждение, что задание реально ушло ЖИВОМУ агенту. |

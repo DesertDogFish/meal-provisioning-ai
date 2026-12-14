@@ -34,6 +34,7 @@ import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, measureProcess } from './process-budget.mjs';
+import { parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 
 const strict = process.argv.includes('--strict');
@@ -146,6 +147,14 @@ if (fs.existsSync(BUDGET_FILE) && fs.existsSync('scripts/inject-template.md')) {
     if (before == null || after == null) continue;
     checkLoosening(file, { [key]: before }, { [key]: after }, direction);
   }
+}
+
+// process-14.12: бюджет циклических практик — записей и размер файла.
+if (fs.existsSync('docs/practices.md')) {
+  const pText = fs.readFileSync('docs/practices.md', 'utf8');
+  const pProblems = practicesBudgetProblems({ parsed: parsePractices(pText), bytes: Buffer.byteLength(pText) });
+  if (pProblems.length) add('практики', pProblems.join('; '), 'вытесни лишние снизу: node scripts/practices.mjs promote "<кандидат>" (архив — tasks/archive/practices-evicted.md)');
+  else ok.push(`практики: ${parsePractices(pText).active.length} активных, в бюджете`);
 }
 
 // ---------------------------------------------------------------- 1) доска
