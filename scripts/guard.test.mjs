@@ -131,6 +131,21 @@ describe('guard.mjs: доска и WIP', () => {
     expect(has(r.out, 'WIP')).toBe(true);
   });
 
+  it('пул объявлен на 3: три In Progress — не косяк WIP', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2'), CARD('k2', 'c2', 'Задача: tasks/u.md'), CARD('k3', 'c2', 'Задача: tasks/v.md')],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n', 'u.md': 'Status: IN_PROGRESS\n', 'v.md': 'Status: IN_PROGRESS\n' },
+    });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify({
+      size: 3, members: ['coder-1', 'coder-2', 'coder-3'],
+      models: { 'coder-1': 'm/savant', 'coder-2': 'm/savant', 'coder-3': 'm/deepseek' },
+      reviewer: 1, approvedBy: 'owner', date: '2026-12-14', worktreePolicy: 'all-coders',
+    }), 'utf8');
+    const r = guard();
+    expect(has(r.out, 'WIP')).toBe(false);
+  });
+
   it('completedAt у карточки не в Done → косяк', () => {
     makeProject({
       cards: [CARD('k1', 'c1', 'Задача: tasks/t.md', { completedAt: '2026-12-12T00:00:00Z' })],
