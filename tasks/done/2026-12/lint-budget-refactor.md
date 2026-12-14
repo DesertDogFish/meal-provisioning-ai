@@ -1,8 +1,8 @@
 # Задача: линт-бюджет - вернуть факт к бюджету рефакторингом (CI Frontend красный)
 
-Status: READY
+Status: DONE
 Created: 2026-12-14
-Closed:
+Closed: 2026-12-14
 Источник: CI #405: job Frontend Tests падает на шаге «Lint budget (ratchet, k2207)». Долг записан под k2562/k2579 до 21.12, но бюджет не соблюдён.
 
 ## Факт

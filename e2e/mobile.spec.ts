@@ -266,13 +266,13 @@ test('M-05 чеклист ③: отметка тапом по строке, фи
   const first = page.getByLabel(/^Куплено: /).first();
   const label = (await first.getAttribute('aria-label')) ?? '';
   await first.click();
-  await waitForStableDom(page);
-  // явные таймауты: асинхронная запись в WebKit под нагрузкой иногда дольше дефолтных 5 с
-  await expect(first).toBeChecked({ timeout: 15_000 });
+  // Стабильный локатор по aria-label: после отметки список пересортировывается,
+  // и .first() указывал бы уже на другую строку (это и было причиной флейка).
+  // Ждём состояние авторетрайным expect, а не «тишину DOM» (waitForStableDom).
+  await expect(page.getByLabel(label)).toBeChecked({ timeout: 15_000 });
 
   // фильтр «Осталось N» скрывает отмеченную позицию (кнопка, не чекбокс)
   await page.getByRole('button', { name: /Осталось \d+/ }).click();
-  await waitForStableDom(page);
   await expect(page.getByLabel(label)).toHaveCount(0, { timeout: 15_000 });
   await expectNoHorizontalScroll(page, 'чеклист');
 });
