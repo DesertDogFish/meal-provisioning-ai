@@ -156,9 +156,12 @@ brief.mjs её не генерирует; чужой/упавший worktree н�
 Правило: **бриф сабагента всегда пишется в файл** (`tmp/brief-<agent>.md`) и прогоняется через
 `spawn-guard` до запуска.
 
-Настройки сессии (`tmp/coder-pool.json`, `tmp/worker-settings.json`) не коммитятся, но общие для
-всех worktree: `scripts/lib/session-files.mjs` читает их из главного checkout, если в worktree их
-нет. Так кодер видит объявленный пул и лимиты, а не дефолты.
+Настройки процесса (пул: `size`/`members`/`models`/`reviewer`/`worktreePolicy`; воркеры:
+`processWipLimit`/`reviewWipLimit`/`reviewFirst`) живут в отслеживаемом
+`scripts/process-config.json` — их видят CI и все worktree (`scripts/lib/session-settings.mjs`).
+`tmp/` — только эфемерный рантайм (брифы, dispatch, spawned, ci-status, stand-lock); legacy
+`tmp/coder-pool.json` и `tmp/worker-settings.json` читаются лишь как фолбэк. В `--ci` правила,
+зависящие от настроек сессии (WIP по пулу, процессный-WIP, ревью-первым, простой, агенты), пропускаются.
 
 **Обязательный порядок выдачи задания (k2300):** задание агенту отправляется только через
 `node scripts/dispatch.mjs --agent <имя> --card <id> --brief <файл> --task "<текст>"`:

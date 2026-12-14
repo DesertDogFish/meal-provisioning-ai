@@ -29,11 +29,12 @@
 - **Порядок запуска потока:** сначала подготовка и замер (подраздел «Запуск кодера» ниже), потом dispatch → subagent → проверка list_agents → `spawn-ack`; dispatch без живого сабагента = задание в пустоту (13.12.2026, guard ловит). Сообщение субагенту — stdout dispatch как есть (бриф с инжектом + задание одной строкой): отдельно инжект не посылать и гард-болтовню в промпт не вставлять.
 - Пул запрашиваю у владельца и объявляю на сессию в `tmp/coder-pool.json`
   (`size`, `members`, `models`, `reviewer`, `approvedBy`, `date`, `worktreePolicy`, `midSessionChange`).
-- **Настройки сессии в `tmp/` общие для всех worktree.** `tmp/coder-pool.json` и
-  `tmp/worker-settings.json` лежат вне git по замыслу (локальные, не коммитятся), но читаются
-  через `scripts/lib/session-files.mjs`: если в текущем worktree файла нет, берётся из главного
-  checkout. Поэтому кодер в worktree видит тот же пул/лимиты, что и оркестратор; реестр
-  помечает источник «общий из главного checkout». Своего `tmp/` в worktree не заводи.
+- **Настройки процесса — в отслеживаемом `scripts/process-config.json`** (разделы `pool` и
+  `workers`: размер/состав/модели пула, `processWipLimit`, `reviewWipLimit`, `reviewFirst`).
+  Файл в git: его видят CI и все worktree, изменения — в истории. Смотреть значения:
+  `node scripts/process-settings.mjs --key pool.size` (источник `scripts/process-config.json → pool`).
+  `tmp/` — только эфемерный рантайм (брифы, dispatch, spawned, ci-status, stand-lock); старые
+  `tmp/coder-pool.json` / `tmp/worker-settings.json` читаются лишь как legacy-фолбэк.
 - Worktree — **каждому** кодеру (`all-coders`), не только конфликтующим; основной checkout мой.
 - `guard` фиксирует нехватку кодеров до пула (при `--strict` это exit 1), `spawn-guard` не пускает
   при «красном» цикле: незакрытая итерация, карточка In Progress без замера.

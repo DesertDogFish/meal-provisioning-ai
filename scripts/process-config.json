@@ -1,0 +1,37 @@
+{
+  "pool": {
+    "size": 3,
+    "members": [
+      "coder-1",
+      "coder-2",
+      "coder-3"
+    ],
+    "models": {
+      "coder-1": "sub/subq-savant-1.4",
+      "coder-2": "sub/subq-savant-1.4",
+      "coder-3": "opencode-go/deepseek-v4.1-flash"
+    },
+    "reviewer": 1,
+    "approvedBy": "owner",
+    "date": "2026-12-14",
+    "worktreePolicy": "all-coders",
+    "midSessionChange": {
+      "allowed": true,
+      "requiresApproval": "owner",
+      "note": "состав пула можно менять посреди сессии только с разрешения владельца; факт разрешения записывается в карточку"
+    },
+    "note": "14.12.2026, новая сессия: владелец подтвердил, что opencode-go/deepseek-v4.1-flash доступна, и попросил поднять пул до 3 кодеров + 1 ревьюера. Третий кодер: DeepSeek Flash 4.1. worktree всем кодерам; guard при красном блокирует старт"
+  },
+  "workers": {
+    "reviewWipLimit": 3,
+    "reviewFirst": true,
+    "processWipLimit": 3,
+    "approvedBy": "owner",
+    "date": "2026-12-13",
+    "note": "при Review > reviewWipLimit новые старты кодеров запрещены, кодеры идут ревьюить",
+    "processWipNote": "14.12.2026: процессный лимит 1 → 2. Причина: при лимите 1 правило «>= лимита» краснело даже на одной процессной карточке (k2847), то есть запрещало любую процессную работу. Владелец требует держать пул по максимуму; процессные карточки (линт/деп-бюджет) не конфликтуют по файлам. Позже владелец поднял до 3 (tmp/worker-settings.json → processWipLimit 3).",
+    "updatedBy": "owner",
+    "updatedAt": "2026-12-14"
+  },
+  "note": "process-14.12 (15.12.2026): настройки процесса — в отслеживаемом файле, не в tmp/. Перенесено владельцем из tmp/coder-pool.json и tmp/worker-settings.json без изменения значений. tmp/ — только эфемерный рантайм (брифы, dispatch, spawned, ci-status, stand-lock)."
+}

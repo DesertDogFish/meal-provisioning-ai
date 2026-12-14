@@ -96,7 +96,7 @@ function idleHelp(problem, ctx) {
         'Запустить кодера на готовую карточку Todo (порядок целиком — skills/orchestrator.md §«Запуск кодера»)',
         `node scripts/brief.mjs --card ${card} --agent ${slot} && node scripts/dispatch.mjs --agent ${slot} --card ${card} --brief ${brief} --task "<задание>"`,
         [
-          param('<слот>', slot, 'tmp/coder-pool.json → members (свободный слот пула)', members.join(' | ')),
+          param('<слот>', slot, 'scripts/process-config.json → pool.members (свободный слот пула)', members.join(' | ')),
           param('<id>', card, 'карточки Todo с файлом задачи и оценкой', ready.slice(0, 6).join(' | ') || 'готовых карточек в Todo нет'),
           param('--brief', brief, 'создаёт brief.mjs (первая команда); путь для этого слота', 'tmp/brief-<слот>.md'),
           param('--task', '"<одна строка>"', 'заголовок карточки или файл задачи', 'строка без переносов'),

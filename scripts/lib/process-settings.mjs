@@ -3,8 +3,8 @@
  *
  * Раньше каждая настройка жила в своём файле/константе, а guard местами держал
  * собственные хардкоды тех же чисел (лимит Done 15, флейки 5/20, stale 15…).
- * Теперь: значения — в process-budget.json / tmp/coder-pool.json /
- * tmp/worker-settings.json / *-budget.json, константы — в владеющих либах,
+ * Теперь: значения — в scripts/process-budget.json / scripts/process-config.json (pool, workers) /
+ * *-budget.json, константы — в владеющих либах,
  * а этот модуль собирает их одним списком: buildSettingsRows (чистая, для тестов
  * и дашборда) и collectSettings (чтение файлов, для CLI/guard-api/дашборда).
  * Текущие значения не меняет — только показывает то, что уже действует.
@@ -13,7 +13,7 @@ import fs from 'node:fs';
 
 import { BUDGET_FILE, loadProcessBudget, processSettings } from '../process-budget.mjs';
 import { MAX_POOL, POOL_FILE, parsePool } from '../coder-pool.mjs';
-import { readSessionFile, sessionFileLabel } from './session-files.mjs';
+import { poolConfig, workerSettingsConfig } from './session-settings.mjs';
 import { DEADLINE_ROUNDS, HYPOTHESIS_STALE_AFTER, VERDICT_N } from './hypothesis-machine.mjs';
 import { PRACTICES_MAX_ACTIVE, PRACTICES_MAX_KB } from './practices.mjs';
 import { DEFAULT_PROCESS_WIP_LIMIT } from './process-card.mjs';
@@ -126,9 +126,11 @@ const readJson = (file) => {
 export function collectSettings({ baseBudget = null, bundleBaseline = null, bundleLimitFactor = 1.05 } = {}) {
   const budgetPresent = fs.existsSync(BUDGET_FILE);
   const budget = baseBudget ?? loadProcessBudget();
-  // process-14.12: настройки сессии в tmp/ общие для всех worktree — из главного checkout.
-  const poolText = readSessionFile(POOL_FILE);
-  const workerText = readSessionFile(WORKER_SETTINGS_FILE);
+  // process-14.12: настройки процесса — в отслеживаемом scripts/process-config.json (tmp — только legacy-фолбэк).
+  const poolCfg = poolConfig();
+  const workerCfg = workerSettingsConfig();
+  const poolText = poolCfg.text;
+  const workerText = workerCfg.text;
   const workerSettingsPresent = workerText != null;
   const pomText = fs.existsSync('backend/pom.xml') ? fs.readFileSync('backend/pom.xml', 'utf8') : '';
   const vitestText = fs.existsSync('vitest.config.ts') ? fs.readFileSync('vitest.config.ts', 'utf8') : '';
@@ -138,10 +140,10 @@ export function collectSettings({ baseBudget = null, bundleBaseline = null, bund
     budget,
     budgetPresent,
     poolInfo: parsePool(poolText),
-    poolSource: sessionFileLabel(POOL_FILE),
+    poolSource: poolCfg.source,
     workerSettings: workerSettingsPresent ? (() => { try { return JSON.parse(workerText); } catch { return null; } })() : null,
     workerSettingsPresent,
-    workerSource: sessionFileLabel(WORKER_SETTINGS_FILE),
+    workerSource: workerCfg.source,
     lintBudgets: readJson('scripts/lint-budget.json')?.budgets ?? {},
     depBudgets: readJson('scripts/dep-budget.json') ?? {},
     dupBudget: readJson('scripts/dup-budget.json') ?? {},

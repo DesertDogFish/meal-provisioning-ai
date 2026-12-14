@@ -8,15 +8,15 @@
  */
 import fs from 'node:fs';
 
-import { POOL_FILE, parsePool } from './coder-pool.mjs';
+import { parsePool } from './coder-pool.mjs';
 import { CATEGORY_RANK, cardCategory, isProcessCard, processWipIssue } from './lib/process-card.mjs';
-import { readSessionFile } from './lib/session-files.mjs';
+import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 
 const board = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
 let settings = null;
-try { settings = JSON.parse(readSessionFile('tmp/worker-settings.json') ?? ''); } catch { /* дефолт */ }
+try { settings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* дефолт */ }
 const wip = processWipIssue(board.cards || [], settings || {});
-const poolInfo = parsePool(readSessionFile(POOL_FILE));
+const poolInfo = parsePool(poolConfig().text);
 const rank = { high: 0, medium: 1, low: 2 };
 const eligible = (board.cards || [])
   .filter((c) => c.columnId === 'c1')

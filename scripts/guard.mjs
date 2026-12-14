@@ -17,8 +17,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
-import { POOL_FILE, parsePool, parseShortfallReason, poolLine, poolShortfall, poolSlotForAgent } from './coder-pool.mjs';
-import { readSessionFile, sessionFileLabel } from './lib/session-files.mjs';
+import { parsePool, parseShortfallReason, poolLine, poolShortfall, poolSlotForAgent } from './coder-pool.mjs';
+import { readSessionFile } from './lib/session-files.mjs';
+import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { repeatedIdleJustifications, validateIdleJustification } from './lib/idle-justification.mjs';
 import { buildProblemHelp, renderProblemHelp } from './lib/problem-help.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
@@ -61,6 +62,8 @@ const closingCard = (() => {
 // process-14.12 аудит: пороги guard — из process-budget.json (дефолты = прежние хардкоды), не из кода.
 const processBudget = loadProcessBudget();
 const guardSettings = processSettings(processBudget);
+const POOL_SRC = 'scripts/process-config.json → pool';
+const WORKERS_SRC = 'scripts/process-config.json → workers';
 const problems = []; // { rule, text, fix }
 const ok = [];
 
@@ -269,21 +272,27 @@ try {
   }
 } catch { /* нет tmp или битая запись */ }
 // k2277: сначала ревью - Review переполнен, а в работе есть карточка.
+// В --ci это локальные настройки сессии (tmp/worker-settings.json в чекаут не попадает):
+// без пропуска CI падал на дефолте processWipLimit=1, хотя у владельца в сессии 3 (14.12.2026).
 if (board) {
-  const reviewColId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
-  const reviewCards = (board.cards || []).filter((x) => x.columnId === reviewColId);
-  const working = (board.cards || []).filter((x) => x.columnId === 'c2');
-  let settings = null;
-  try { settings = JSON.parse(readSessionFile('tmp/worker-settings.json') ?? ''); } catch { /* нет настроек - дефолт */ }
-  // k2288: разбор настроек и подсказку держит один модуль с spawn-guard (лимит 0 не превращается в 2).
-  const issue = reviewFirstIssue({ reviewCards, working, settings, agent: process.env.AGENT_NAME ?? '' });
-  if (issue) {
-    add('ревью-первым', `в Review ${reviewCards.length} > лимита ${issue.limit}, а в работе ${issue.working.join(', ')}`, `сначала ревью: возьми карточку из Review (${issue.hint}) или подними reviewWipLimit в tmp/worker-settings.json`);
-  }
-  // process-14.12 (P1-3): процессный долг не должен занимать весь пул кодеров.
-  const pWip = processWipIssue(board.cards || [], settings || {});
-  if (pWip) {
-    add('процессный-WIP', `процессных карточек в работе ${pWip.count} ≥ лимита ${pWip.limit}: ${pWip.ids.join(', ')}`, 'закрой процессную карточку или явно подними processWipLimit в tmp/worker-settings.json с причиной в задаче');
+  if (ciMode) {
+    ok.push('ревью-первым / процессный-WIP: настройки сессии (' + WORKERS_SRC + ') пропущены в --ci');
+  } else {
+    const reviewColId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
+    const reviewCards = (board.cards || []).filter((x) => x.columnId === reviewColId);
+    const working = (board.cards || []).filter((x) => x.columnId === 'c2');
+    let settings = null;
+    try { settings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* нет настроек - дефолт */ }
+    // k2288: разбор настроек и подсказку держит один модуль с spawn-guard (лимит 0 не превращается в 2).
+    const issue = reviewFirstIssue({ reviewCards, working, settings, agent: process.env.AGENT_NAME ?? '' });
+    if (issue) {
+      add('ревью-первым', `в Review ${reviewCards.length} > лимита ${issue.limit}, а в работе ${issue.working.join(', ')}`, `сначала ревью: возьми карточку из Review (${issue.hint}) или подними reviewWipLimit в ${WORKERS_SRC}`);
+    }
+    // process-14.12 (P1-3): процессный долг не должен занимать весь пул кодеров.
+    const pWip = processWipIssue(board.cards || [], settings || {});
+    if (pWip) {
+      add('процессный-WIP', `процессных карточек в работе ${pWip.count} ≥ лимита ${pWip.limit}: ${pWip.ids.join(', ')}`, `закрой процессную карточку или явно подними processWipLimit в ${WORKERS_SRC} с причиной в задаче`);
+    }
   }
 }
 // k2291 (в): бриф сгенерирован, но не передан - инжект до агента не дошёл.
@@ -352,9 +361,13 @@ if (board) {
   const inProgress = board.cards.filter((c) => c.columnId === 'c2');
   // process-14.12: лимит WIP — размер объявленного пула, а не хардкод 2
   // (пул владельца 14.12.2026: размер 3 — два Savant-слота и один DeepSeek).
-  const wipPool = parsePool(readSessionFile(POOL_FILE));
-  if (inProgress.length > wipPool.pool.size) {
-    add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, `оставить ${wipPool.pool.size}: лимит пула (${POOL_FILE} size=${wipPool.pool.size})`);
+  // В --ci пул — настройка сессии (tmp/coder-pool.json в чекауте нет): не применяем
+  // дефолт 2 к закоммиченной доске, иначе 3 законных In Progress краснят CI.
+  if (!ciMode) {
+    const wipPool = parsePool(poolConfig().text);
+    if (inProgress.length > wipPool.pool.size) {
+      add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, `оставить ${wipPool.pool.size}: лимит пула (${POOL_SRC} size=${wipPool.pool.size})`);
+    }
   }
   const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);
   if (badDone.length) add('доска', `completedAt у карточек не в Done: ${badDone.map((c) => c.id).join(', ')}`, 'исправить columnId или completedAt');
@@ -585,17 +598,18 @@ if (fs.existsSync(rawFile)) {
     const activeCoders = active.filter(([, r]) => (r.role || 'coder') === 'coder').length;
     // k2089: размер пула - из файла сессии (tmp/coder-pool.json), дефолт 2; ревьюер - отдельный слот.
     // process-14.12: в worktree файла нет — читаем общий из главного checkout (session-files.mjs).
-    const poolText = readSessionFile(POOL_FILE);
+    const poolCfg = poolConfig();
+    const poolText = poolCfg.text;
     const poolInfo = parsePool(poolText);
     if (poolInfo.problems.length) {
-      add('пул', 'файл пула: ' + poolInfo.problems.join('; '), 'исправь ' + POOL_FILE + ': {size, members, approvedBy, date}');
+      add('пул', 'файл пула: ' + poolInfo.problems.join('; '), 'исправь ' + POOL_SRC + ': {size, members, approvedBy, date}');
     }
     if (!poolInfo.declared && activeCoders > 0) {
-      add('пул', 'кодеров запущено ' + activeCoders + ', а пул не объявлен (' + POOL_FILE + ')', 'создай файл пула: {size, members, approvedBy, date} - иначе лимит держится на дефолте ' + poolInfo.pool.size + ' из кода');
+      add('пул', 'кодеров запущено ' + activeCoders + ', а пул не объявлен (' + POOL_SRC + ')', 'создай файл пула: {size, members, approvedBy, date} - иначе лимит держится на дефолте ' + poolInfo.pool.size + ' из кода');
     } else if (!poolInfo.declared) {
-      ok.push('пул: не объявлен - дефолт ' + poolInfo.pool.size + ' (' + POOL_FILE + ')');
+      ok.push('пул: не объявлен - дефолт ' + poolInfo.pool.size + ' (' + POOL_SRC + ')');
     } else if (!poolInfo.problems.length) {
-      ok.push('пул: ' + poolLine(poolInfo) + (sessionFileLabel(POOL_FILE).includes('главного') ? ' · из главного checkout' : ''));
+      ok.push('пул: ' + poolLine(poolInfo) + ' · ' + poolCfg.source);
     }
     // process-14.12: фактическая модель активного кодера обязана совпадать с объявленной моделью его слота.
     for (const [agentName, r] of active) {
@@ -603,7 +617,7 @@ if (fs.existsSync(rawFile)) {
       const slot = poolSlotForAgent(agentName, poolInfo.pool.members);
       const declared = slot ? poolInfo.pool.models?.[slot] : null;
       if (declared && r.model && r.model !== declared) {
-        add('пул', `агент ${agentName} (слот ${slot}) работает на ${r.model}, объявлен ${declared}`, `перезапусти кодера на объявленной модели слота ${slot} или измени пул с разрешения владельца (${POOL_FILE})`);
+        add('пул', `агент ${agentName} (слот ${slot}) работает на ${r.model}, объявлен ${declared}`, `перезапусти кодера на объявленной модели слота ${slot} или измени пул с разрешения владельца (${POOL_SRC})`);
       }
     }
     // k2529: правило владельца «пул по максимуму» - Todo>0 и свободный слот это простой,
@@ -633,7 +647,7 @@ if (fs.existsSync(rawFile)) {
     if (todoCount > 0 && just.short && !effectivelyJustified) {
       const why = idleError || just.problem;
       const rejected = just.reason ? `; обоснование «${just.reason.slice(0, 100)}» не принято: ${why}` : '';
-      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})${rejected}`, 'запусти кодера (пул: ' + POOL_FILE + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована: k####|пересечение файлов: k####>: причина)» — «заблокирована» обязана называть реально заблокированную карточку');
+      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})${rejected}`, 'запусти кодера (пул: ' + POOL_SRC + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована: k####|пересечение файлов: k####>: причина)» — «заблокирована» обязана называть реально заблокированную карточку');
     }
     if (effectivelyJustified) ok.push(`агенты: простой обоснован: ${just.reason.slice(0, 160)}`);
     // k2429: Review - не отстойник. Простой ревьюера - красное нарушение, обоснование в ретро
@@ -1388,7 +1402,7 @@ const helpCtx = (() => {
       })
       .map((c) => c.id);
   } catch { /* доска недоступна — подсказка без списков */ }
-  try { ctx.pool = parsePool(readSessionFile(POOL_FILE)).pool; } catch { /* пул недоступен */ }
+  try { ctx.pool = parsePool(poolConfig().text).pool; } catch { /* пул недоступен */ }
   return ctx;
 })();
 const withHelp = shown.map((p) => ({ ...p, help: buildProblemHelp(p, helpCtx) }));

@@ -16,7 +16,8 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { withBoard } from './lib/board.mjs';
-import { POOL_FILE, parsePool, poolLine, poolSlotForAgent } from './coder-pool.mjs';
+import { parsePool, poolLine, poolSlotForAgent } from './coder-pool.mjs';
+import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; // k2230
 import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
@@ -44,9 +45,9 @@ const fails = [];
 let processRepair = false;
 
 // k2089: пул кодеров - ОДИН файл на сессию (tmp/coder-pool.json); без него безопасный дефолт 2.
-const poolInfo = parsePool(readSessionFile(POOL_FILE));
+const poolInfo = parsePool(poolConfig().text);
 console.log('пул: ' + poolLine(poolInfo));
-if (!poolInfo.declared) console.error('предупреждение: пул не объявлен (' + POOL_FILE + ') - дефолт ' + poolInfo.pool.size + ' кодера');
+if (!poolInfo.declared) console.error('предупреждение: пул не объявлен (' + poolConfig().source + ') - дефолт ' + poolInfo.pool.size + ' кодера');
 const guardSettings = processSettings(loadProcessBudget());
 for (const p of poolInfo.problems) console.error('предупреждение: файл пула: ' + p);
 
@@ -74,10 +75,10 @@ if (board) {
   else console.log('CI: ' + ci.reason);
   // P1-3: процессный долг не занимает весь пул — лимит по умолчанию 1.
   let workerSettings = null;
-  try { workerSettings = JSON.parse(readSessionFile('tmp/worker-settings.json') ?? ''); } catch { /* нет настроек */ }
+  try { workerSettings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* нет настроек */ }
   const wipIssue = processWipIssue(board.cards || [], workerSettings, { exceptId: card });
   if (wipIssue && (processRepair || /process/i.test(String(arg('agent', ''))))) {
-    fails.push(`процессных карточек в работе ${wipIssue.count} ≥ лимита ${wipIssue.limit} (${wipIssue.ids.join(', ')}): сначала закрой контур или подними processWipLimit в tmp/worker-settings.json`);
+    fails.push(`процессных карточек в работе ${wipIssue.count} ≥ лимита ${wipIssue.limit} (${wipIssue.ids.join(', ')}): сначала закрой контур или подними processWipLimit в scripts/process-config.json → workers`);
   }
   if (!c) fails.push(`карточки ${card} нет в доске — сначала создай её (нет карточки = нет задачи)`);
   else if (!/tasks\/[A-Za-z0-9_.-]+\.md/.test(c.note || '')) fails.push(`у карточки ${card} нет ссылки на файл задачи в note`);
@@ -115,18 +116,18 @@ if (board) {
   const reviewColumnId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
   const reviewCards = board.cards.filter((x) => x.columnId === reviewColumnId);
   let settings = null;
-  const workerSettingsText = readSessionFile('tmp/worker-settings.json');
-  if (workerSettingsText != null) {
-    try { settings = JSON.parse(workerSettingsText); }
-    catch { console.error('предупреждение: tmp/worker-settings.json не читается - дефолт reviewWipLimit ' + DEFAULT_REVIEW_WIP_LIMIT); }
+  const workerCfg = workerSettingsConfig();
+  if (workerCfg.text != null) {
+    try { settings = JSON.parse(workerCfg.text); }
+    catch { console.error('предупреждение: ' + workerCfg.source + ' не читается - дефолт reviewWipLimit ' + DEFAULT_REVIEW_WIP_LIMIT); }
   } else {
-    console.error('предупреждение: нет tmp/worker-settings.json - дефолт reviewWipLimit ' + DEFAULT_REVIEW_WIP_LIMIT);
+    console.error('предупреждение: нет ' + workerCfg.source + ' - дефолт reviewWipLimit ' + DEFAULT_REVIEW_WIP_LIMIT);
   }
   // k2288: тот же разбор настроек и подсказка, что у guard (один владелец правила).
   const { limit: reviewWipLimit, enabled: reviewFirst } = reviewSettingsOf(settings);
   const targetInReview = c?.columnId === reviewColumnId;
   if (reviewFirst && reviewCards.length > reviewWipLimit && !targetInReview && !/^review/i.test(agent)) {
-    fails.push(`в Review ${reviewCards.length} карточки > лимита ${reviewWipLimit}: новый код не стартует - возьми ревью: ${pickReviewHint(reviewCards, agent)} (или подними reviewWipLimit в tmp/worker-settings.json)`);
+    fails.push(`в Review ${reviewCards.length} карточки > лимита ${reviewWipLimit}: новый код не стартует - возьми ревью: ${pickReviewHint(reviewCards, agent)} (или подними reviewWipLimit в scripts/process-config.json → workers)`);
   }
 
   const wip = board.cards.filter((x) => x.columnId === 'c2' && x.id !== card);

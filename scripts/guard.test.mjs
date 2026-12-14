@@ -22,6 +22,9 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   // k2265: копируем scripts целиком - фиксированный список отставал от импорт-графа guard.mjs.
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
+  // process-14.12: настройки процесса в scripts/process-config.json — в фикстуре убираем его,
+  // чтобы каждый тест управлял пулом/лимитами сам (через tmp или явно записанный конфиг).
+  fs.rmSync(path.join(dir, 'scripts', 'process-config.json'), { force: true });
   fs.writeFileSync(
     path.join(dir, '.dsh-kanban.json'),
     JSON.stringify({ schemaVersion, completedColumnId, columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels, cards }),
@@ -150,6 +153,35 @@ describe('guard.mjs: доска и WIP', () => {
     });
     const r = guard();
     expect(has(r.out, 'WIP')).toBe(true);
+  });
+
+  it('--ci не применяет локальные лимиты сессии: процессный-WIP и WIP пропущены', () => {
+    makeProject({
+      cards: [
+        CARD('k1', 'c2', 'Задача: tasks/t.md\nОценка: C2 · 10 мин', { title: 'process guard: лимиты' }),
+        CARD('k2', 'c2', 'Задача: tasks/u.md\nОценка: C2 · 10 мин'),
+        CARD('k3', 'c2', 'Задача: tasks/v.md\nОценка: C2 · 10 мин'),
+      ],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n', 'u.md': 'Status: IN_PROGRESS\n', 'v.md': 'Status: IN_PROGRESS\n' },
+    });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'worker-settings.json'), JSON.stringify({ processWipLimit: 1, reviewWipLimit: 2, reviewFirst: true }), 'utf8');
+    const ci = guard(['--ci']);
+    expect(has(ci.out, 'процессный-WIP')).toBe(false);
+    expect(has(ci.out, 'WIP')).toBe(false);
+    expect(ci.out).toMatch(/настройки сессии .* пропущены в --ci/);
+    const local = guard();
+    expect(has(local.out, 'процессный-WIP')).toBe(true);
+  });
+
+  it('пул из отслеживаемого scripts/process-config.json (а не tmp)', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2', 'Задача: tasks/t.md\nОценка: C2 · 10 мин')],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n' },
+    });
+    fs.writeFileSync(path.join(dir, 'scripts', 'process-config.json'), JSON.stringify({ pool: { size: 1, members: ['coder-1'], models: { 'coder-1': 'm/x' }, reviewer: 0, approvedBy: 'owner', date: '2026-12-14', worktreePolicy: 'all-coders' } }), 'utf8');
+    const r = guard();
+    expect(r.out).toMatch(/пул: пул 1 \(coder-1\).*scripts\/process-config\.json → pool/);
   });
 
   it('пул объявлен на 3: три In Progress — не косяк WIP', () => {
@@ -499,7 +531,7 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     // Подсказка: что вызвать, параметры, откуда взять, варианты.
     expect(r.out).toMatch(/Что вызвать/);
     expect(r.out).toMatch(/Параметры:/);
-    expect(r.out).toMatch(/откуда: tmp\/coder-pool\.json → members/);
+    expect(r.out).toMatch(/откуда: scripts\/process-config\.json → pool\.members/);
     expect(r.out).toMatch(/варианты:/);
   });
 
