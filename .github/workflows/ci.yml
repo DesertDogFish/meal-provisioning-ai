@@ -208,7 +208,7 @@ jobs:
         working-directory: backend
         env:
           JWT_SECRET: ci-test-secret-key-for-jwt-tokens-must-be-at-least-256-bits-long-hs256-ok
-        run: mvn -B -ntp -P fast test
+        run: mvn -B -ntp -s maven-settings-ci.xml -P fast test
       # KB-37 (аудит 02.11.2026): прежний отдельный шаг `jacoco:check@coverage-gate`
       # не работал — профиль не активировался, id execution не совпадал с селектором,
       # а threshold=60 при шкале COVEREDRATIO 0.0–1.0 означал 6000 %. Теперь гейт —
@@ -219,7 +219,7 @@ jobs:
         working-directory: backend
         env:
           JWT_SECRET: ci-test-secret-key-for-jwt-tokens-must-be-at-least-256-bits-long-hs256-ok
-        run: mvn -B -ntp -P coverage-gate verify
+        run: mvn -B -ntp -s maven-settings-ci.xml -P coverage-gate verify
       - name: Publish coverage to summary
         if: always()
         working-directory: backend
@@ -340,7 +340,7 @@ jobs:
 
       - name: Build current backend
         working-directory: backend
-        run: mvn -B -ntp -DskipTests package
+        run: mvn -B -ntp -s maven-settings-ci.xml -DskipTests package
 
       - name: Start CURRENT backend against the already-migrated DB
         working-directory: backend
