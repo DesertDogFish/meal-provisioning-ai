@@ -4,6 +4,25 @@ import { defineConfig, devices } from '@playwright/test';
  * P2 (PLAN.md): Playwright e2e — 6–10 сценариев основного user-флоу.
  * Локальный гейт: `npx playwright test` (запускает dev-сервер сам, webServer).
  */
+
+/* Фолбэки окружения (AGENTS.md §10 — причины пишем комментарием):
+   - `--disable-dev-shm-usage`: в контейнерах (песочница агента, docker-CI)
+     /dev/shm часто 64 МБ, и Chromium падает с «Target crashed» на рендере;
+   - `--no-sandbox`/`--disable-setuid-sandbox` + `chromiumSandbox: false`:
+     в контейнере без user-namespace sandbox не поднимается.
+   Только для Chromium-проектов: WebKit получает launchOptions.args сырыми
+   аргументами командной строки (playwright-core webkit defaultArgs), а это
+   флаги Chromium. mobile-390 (iPhone 12) - WebKit.
+   ВАЖНО: в песочнице агента (2 vCPU / 1 ГБ RAM, /dev/shm 64 МБ) test-runner
+   Playwright всё равно падает с «Target crashed» (V8 CodeRange OOM в
+   gpu-process) — на обоих проектах и на чистом HEAD, т.е. это ограничение
+   среды, а не дефект спеков. Библиотечный `chromium.launch()` в той же
+   среде работает — им и проверяли мобильную вёрстку (см. план, «Результаты»). */
+const chromiumLaunchOptions = {
+  chromiumSandbox: false,
+  args: ['--disable-dev-shm-usage', '--no-sandbox', '--disable-setuid-sandbox'],
+};
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false, // mock-сервер делит localStorage per-context, но последовательность стабильнее
@@ -14,24 +33,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:5173',
     trace: process.env.CI ? 'on' : 'retain-on-failure',
-    /* Фолбэки окружения (AGENTS.md §10 — причины пишем комментарием):
-       - `--disable-dev-shm-usage`: в контейнерах (песочница агента, docker-CI)
-         /dev/shm часто 64 МБ, и Chromium падает с «Target crashed» на рендере;
-       - `--no-sandbox`/`--disable-setuid-sandbox` + `chromiumSandbox: false`:
-         в контейнере без user-namespace sandbox не поднимается.
-       На обычном раннере/CI флаги безопасны и ничего не меняют.
-       ВАЖНО: в песочнице агента (2 vCPU / 1 ГБ RAM, /dev/shm 64 МБ) test-runner
-       Playwright всё равно падает с «Target crashed» (V8 CodeRange OOM в
-       gpu-process) — на обоих проектах и на чистом HEAD, т.е. это ограничение
-       среды, а не дефект спеков. Библиотечный `chromium.launch()` в той же
-       среде работает — им и проверяли мобильную вёрстку (см. план, «Результаты»). */
-    launchOptions: {
-      chromiumSandbox: false,
-      args: ['--disable-dev-shm-usage', '--no-sandbox', '--disable-setuid-sandbox'],
-    },
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /mobile\.spec\.ts/ },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: chromiumLaunchOptions }, testIgnore: /mobile\.spec\.ts/ },
     /* Подзадача 10 (plans/done/2026-10-29-ui-nowrap-and-mobile.md): мобильные viewport.
        `mobile-390` — iPhone 12 (390×844, hasTouch/isMobile), `mobile-360` — узкий
        Android (360×640): на этой ширине ловятся горизонтальный скролл и разрывы
@@ -41,7 +45,7 @@ export default defineConfig({
     { name: 'mobile-390', use: { ...devices['iPhone 12'], trace: 'off' }, testMatch: /mobile\.spec\.ts/ },
     {
       name: 'mobile-360',
-      use: { ...devices['Pixel 5'], viewport: { width: 360, height: 640 }, trace: 'off' },
+      use: { ...devices['Pixel 5'], viewport: { width: 360, height: 640 }, trace: 'off', launchOptions: chromiumLaunchOptions },
       testMatch: /mobile\.spec\.ts/,
     },
   ],
