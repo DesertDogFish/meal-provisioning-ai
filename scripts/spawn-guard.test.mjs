@@ -353,6 +353,16 @@ describe('k2230: свежесть журналов подтверждается 
     expect(r.out).toMatch(/нет в реестре/);
   });
 
+  it('без указателя на docs/practices.md при живом файле практик — запрет', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'docs', 'practices.md'), '# Практики\n\n## Активные\n\n- [process] п — доказательство (k1, 1) · 01.01\n\n## Кандидаты\n', 'utf8');
+    startTimer('coder-x');
+    const r = run({ brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/docs\/practices\.md/);
+  });
+
   it('флейки >5 итераций блокируют обычную карточку, но не флейк-фикс', () => {
     const rows = Array.from({ length: 6 }, () => '| 2026-12-13 | k9 | 1 | 1 | 1 | 1 | 4 | 1 | 1 | 2 |  |\n').join('');
     makeProject();

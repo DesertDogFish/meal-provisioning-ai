@@ -24,6 +24,7 @@ import { reviewerMinutesForCard } from './lib/metrics-raw.mjs';
 import { collectConfirmedRules } from './rules-sync.mjs';
 import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
+import { parsePractices, promoteCandidate, selectPractices } from './lib/practices.mjs';
 import { flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 
 describe(' dedup гипотез по тексту', () => {
@@ -308,6 +309,22 @@ describe('process-14.12: добор пунктов', () => {
     expect(loosenedKeys({ a: 0.7 }, { a: 0.6 }, 'min')).toEqual([{ key: 'a', before: 0.7, after: 0.6 }]);
     expect(loosenedKeys({ a: 0.6 }, { a: 0.7 }, 'min')).toEqual([]);
     expect(flattenNumbers({ budgets: { x: 1 }, note: 'ignore 5' })).toEqual({ 'budgets.x': 1 });
+  });
+
+  it('практики: разбор, выборка по тегам и вытеснение снизу при promote', () => {
+    const active = Array.from({ length: 60 }, (_, i) => `- [process] п${i} — доказательство (k1, 1) · 01.01`).join('\n');
+    const text = `# Практики\n\n## Активные\n\n${active}\n\n## Кандидаты\n\n- [tests] новый приём — доказательство (k9, 3 прогона) · 14.12\n`;
+    const parsed = parsePractices(text);
+    expect(parsed.active).toHaveLength(60);
+    expect(parsed.candidates).toHaveLength(1);
+    const picked = selectPractices(parsed.active, ['tests'], 2);
+    expect(picked).toHaveLength(2);
+    expect(picked[0].text).toContain('п0');
+    const r = promoteCandidate(text, 'новый приём');
+    expect(r.promoted).toContain('новый приём');
+    expect(r.evicted).toHaveLength(1);
+    expect(parsePractices(r.text).active).toHaveLength(60);
+    expect(parsePractices(r.text).candidates).toHaveLength(0);
   });
 
   it('waiver без точного id не покрывает новую карточку', () => {

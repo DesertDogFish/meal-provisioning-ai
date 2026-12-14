@@ -103,6 +103,7 @@ describe('brief.mjs', () => {
     const r = runBrief(['--inject-only'], { FAKE_ENSURE_SLEEP_MS: '5000' });
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/Гипотеза цикла: H1/);
+    expect(r.out).toMatch(/Практики \(docs\/practices\.md/);
     expect(r.calls).toEqual([]); // backend.mjs не запускался ни разу
     expect(r.ms).toBeLessThan(5000);
   });
