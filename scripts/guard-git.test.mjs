@@ -229,7 +229,7 @@ describe('k2230: у каждого кодера своя итерация', () =
       pool: POOL,
       extraFiles: {
         'tmp/dispatch-ghost.json': JSON.stringify({ agent: 'ghost', card: 'k1', at: new Date().toISOString() }),
-        'tmp/spawned-ghost.json': JSON.stringify({ agent: 'ghost', card: 'k1', at: new Date().toISOString() }),
+        'tmp/spawned-ghost.json': JSON.stringify({ agent: 'ghost', card: 'k1', session: 'ses_test', at: new Date().toISOString() }),
       },
       retro: '## Итерация 1 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n',
     });
