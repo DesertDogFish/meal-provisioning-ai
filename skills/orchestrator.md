@@ -63,10 +63,32 @@ spawn-guard до замера, чужой worktree в брифе и протух
    гипотез N, нет ci-status) запуск не блокируют, но читаются и чинятся по ходу.
 7. Только после exit 0: dispatch (k2300) → реальный subagent → `spawn-ack` с sessionID.
 
+## Долги контура: только штатные команды (14.12.2026)
+Ручная правка `tasks/waivers.jsonl` и журналов — обход: их форматы читают guard, iteration-close и
+metrics-report. Для каждого долга есть команда; после любой — `node scripts/guard-api.mjs`.
+
+- **Вайверы** (`tasks/waivers.jsonl`, 61 запись):
+  `node scripts/waivers.mjs list --expiring 14` — что истекает/истекло · `renew "<rule:id>"
+  --until YYYY-MM-DD --reason "почему ещё нужен срок"` · `resolve "<rule:id>"` — когда долг починен ·
+  `add --rule --id --reason --owner --until` — новое исключение. Просроченный вайвер снова блокирует,
+  поэтому продление без причины бессмысленно (это шум, а не решение).
+- **Гипотезы:** `node scripts/hypotheses.mjs verdict <H> --status подтверждена|опровергнута|снята|ожидает-ci
+  --evidence "причина + план замера"`. «Снята» при наблюдении с числами поднимает reconcile — руками
+  реестр не править: исключение оформляется `waivers.mjs add/renew` с причиной.
+- **Журналы** (`retro-log.md` упирается в бюджет `process-budget.json`):
+  `node scripts/rotate-journal.mjs --file tasks/retro-log.md` — план (dry-run), `--keep <N>` (по умолчанию
+  `journalKeepIterations` из настроек, сейчас 60), `--apply` — переносит старые записи в
+  `tasks/archive/<YYYY-MM>/` и ставит строку-указатель. После: `node scripts/iterations.mjs --check`
+  и `guard-api`. Резать журнал руками запрещено — границы задаёт инструмент.
+- **Порядок:** `waivers.mjs list --expiring 14` → починить или продлить с причиной → `guard-api`.
+  «Продлить всё на 2027» без разбора — не обработка, а отсрочка: guard-храповик бюджетов это видит.
+
 ## Гейты: guard и spawn-guard
 ```bash
 node scripts/guard-api.mjs --measure --strict  # API: один JSON — проблемы, бюджеты (бюджет/факт/статус), nextActions, settings
 node scripts/process-settings.mjs --key <ключ>  # одна настройка процесса: значение, источник, что значит (все разом — --json)
+node scripts/waivers.mjs list --expiring 14     # исключения: что истекает; renew/resolve/add — жизненный цикл
+node scripts/rotate-journal.mjs --file tasks/retro-log.md   # ротация журнала (dry-run; --apply переносит в архив)
 node scripts/guard.mjs --json                  # то же ядро гарда в JSON, без запуска анализаторов
 node scripts/guard.mjs --strict --ci           # чистый чекаут/CI: без локальной живности
 node scripts/spawn-guard.mjs --agent <имя> --card <id> --brief <файл>  # запрет запуска

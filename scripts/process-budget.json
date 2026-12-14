@@ -13,6 +13,7 @@
   "calibrationWarnFactor": 2,
   "rotationRounds": 5,
   "reviewPeriod": 5,
+  "journalKeepIterations": 60,
   "journalKb": {
     "tasks/retro-log.md": 180,
     "tasks/metrics-raw.jsonl": 104,
