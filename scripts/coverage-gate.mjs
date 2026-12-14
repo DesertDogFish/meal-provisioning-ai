@@ -62,6 +62,17 @@ export function measure(summary, modules = MODULES) {
   return out;
 }
 
+/**
+ * k2896: backend гейтится только при наличии JaCoCo-отчёта. Frontend-джоб CI отчёт не видит
+ * (mvn живёт в backend-джобе), и baseline модуля без данных краснил бы каждый прогон.
+ */
+export function gatedBaseline(baseline, hasReport) {
+  if (hasReport) return { ...baseline, backend: baseline.backend ?? null };
+  const rest = { ...baseline };
+  delete rest.backend;
+  return rest;
+}
+
 /** Красный список: модуль ниже baseline на большую, чем tolerance. */
 export function compare(actual, baseline, tolerance = 0.1) {
   const problems = [];
@@ -122,12 +133,14 @@ if (isMain) {
   const actual = measure(summary);
   // бэкенд (JaCoCo) - если отчёт есть: mvn -B test jacoco:report в backend/
   const jacocoPath = arg('jacoco', 'backend/target/site/jacoco/jacoco.xml');
-  if (fs.existsSync(jacocoPath)) {
-    actual.backend = jacocoLines(fs.readFileSync(jacocoPath, 'utf8'));
-    baseline.backend = baseline.backend ?? null;
+  const hasJacoco = fs.existsSync(jacocoPath);
+  if (hasJacoco) actual.backend = jacocoLines(fs.readFileSync(jacocoPath, 'utf8'));
+  const gated = gatedBaseline(baseline, hasJacoco);
+  if (!hasJacoco && baseline.backend != null) {
+    console.log('backend: нет ' + jacocoPath + ' - модуль пропущен (гейтится при наличии отчёта: mvn -B test jacoco:report)');
   }
   console.log('факт: ' + JSON.stringify(actual));
-  console.log('baseline: ' + JSON.stringify(baseline));
+  console.log('baseline: ' + JSON.stringify(gated));
   const allowDrop = arg('allow-drop');
   if (args.includes('--update')) {
     const next = nextBaseline(actual, baseline, { allowDrop });
@@ -137,10 +150,10 @@ if (isMain) {
     console.log('baseline обновлён: ' + JSON.stringify(next));
     process.exit(0);
   }
-  const problems = compare(actual, baseline);
+  const problems = compare(actual, gated);
   if (problems.length) {
     console.error('ПОКРЫТИЕ НИЖЕ BASELINE:\n  ' + problems.join('\n  '));
     process.exit(1);
   }
-  console.log('порог соблюдён (' + Object.keys(baseline).length + ' модулей)');
+  console.log('порог соблюдён (' + Object.keys(gated).length + ' модулей)');
 }
