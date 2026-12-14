@@ -5,7 +5,7 @@
 //
 // Что проверяет (то, что я реально забывал в этой сессии):
 //   1. Доска (файл .dsh-kanban.json): схема, карточки без файла задачи, файлы задач без карточки,
-//      больше пула карточек "In Progress" (2 кодера), карточки со статусом DONE-в-файле задачи.
+//      больше размера пула карточек "In Progress", карточки со статусом DONE-в-файле задачи.
 //   2. Журналы: metrics-log.md / retro-log.md старше последнего коммита кода → итерация не закрыта.
 //   3. Гипотезы: наблюдения по H, которых нет в реестре; гипотезы "проверяется" без движения.
 //   4. Агенты: незакрытые start-записи таймера (агент завис/упал без отчёта).
@@ -304,8 +304,11 @@ if (board) {
     add('доска', `файлов задач без карточки: ${missing.length} (${missing.slice(0, 3).join(', ')})`, 'node scripts/rebuild-board.mjs (или добавить карточку вручную)');
   }
   const inProgress = board.cards.filter((c) => c.columnId === 'c2');
-  if (inProgress.length > 2) {
-    add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, 'оставить две: лимит «не более 2 кодеров»');
+  // process-14.12: лимит WIP — размер объявленного пула, а не хардкод 2
+  // (пул владельца 14.12.2026: размер 3 — два Savant-слота и один DeepSeek).
+  const wipPool = parsePool(fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null);
+  if (inProgress.length > wipPool.pool.size) {
+    add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, `оставить ${wipPool.pool.size}: лимит пула (${POOL_FILE} size=${wipPool.pool.size})`);
   }
   const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);
   if (badDone.length) add('доска', `completedAt у карточек не в Done: ${badDone.map((c) => c.id).join(', ')}`, 'исправить columnId или completedAt');
