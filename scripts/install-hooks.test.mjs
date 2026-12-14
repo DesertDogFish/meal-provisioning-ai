@@ -59,6 +59,7 @@ describe('install-hooks.mjs', () => {
     // k2230: обход - не норма, а маршрут: долг под карточкой
     expect(body).toMatch(/--debt/);
     expect(body).toMatch(/check-staged-scope/);
+    expect(body).toMatch(/dup-budget/);
   });
 
   it('идемпотентен: второй запуск не дублирует строки', () => {

@@ -1069,6 +1069,28 @@ PostgreSQL + Flyway. Источник правды по версиям и сос
 | E2E real | Playwright против compose-стека (`E2E_BASE_URL`) | nightly blocking на schedule |
 | Docker stack | compose up + smoke `/meta` + nginx-прокси | CI blocking |
 | Гигиена репо | дубли номеров миграций, UTF-8 BOM | CI blocking (job Repo Hygiene) |
+| Дублирование | jscpd: дубли ≤ бюджета (`scripts/dup-budget.json`, процент — ratchet вниз) | pre-commit (только продуктовые staged) + CI frontend blocking |
+
+### Бюджеты качества: что меряет каждый анализатор
+
+Значения бюджетов живут в конфигах (колонка «конфиг»); числа здесь — снимок на дату
+документа, при расхождении прав конфигурация. Все бюджеты — ratchet: только вниз;
+рост закрывается долгом с карточкой, причиной и сроком (или явным waiver в
+`tasks/waivers.jsonl` для процесса).
+
+| Гейт | Бюджет (конфиг) | Где enforced | Что отсекает |
+|---|---|---|---|
+| ESLint error-уровень | файл ≤500 строк, ≤5 параметров, `any` = 0 на новом коде (`eslint.config.js`, `eslint-suppressions.json` только уменьшается) | CI frontend | монстры-файлы, `any`-дыры, циклы импортов (`import-x/no-cycle`) |
+| Lint-budget | находки по правилам не выше `scripts/lint-budget.json`; всего warnings ≤192 | pre-commit + CI | рост сложности/`console`/TODO без карточки сверх легаси-долга |
+| Coverage фронт | per-file lines ≥80% в зоне include; модули не ниже baseline (`scripts/coverage-baseline.json`) | CI + pre-commit | код без тестов; падение — только `--allow-drop` с причиной |
+| Coverage бэкенд | JaCoCo LINE ≥0.60 (`backend/pom.xml`) | CI backend | массовый непокрытый бэкенд (не per-file — слабее фронта) |
+| ArchUnit | 6 жёстких правил = 0 нарушений; замороженные — baseline только вниз (`archunit_store`) | CI backend-тесты | слои мимо ADR 18, транзакции не в service, entity в контроллере |
+| Dep-budget | циклы ≤10, components→api ≤18, components→pages = 0 (`scripts/dep-budget.json`) | pre-commit + CI | UI напрямую в API, циркулярные зависимости |
+| Dup-budget | дубли ≤4.01% (`scripts/dup-budget.json`; clones/lines — справочно: растут с кодбазой) | pre-commit (продуктовые staged) + CI frontend | скопированная вместо вынесенной в хелпер логика |
+| Bundle-gate | app gzip ≤ baseline+5% (`scripts/bundle-size.mjs`, baseline 400 КБ) | CI frontend | импорт «всего мира» в продакшн-бандл |
+| Mock-isolation | mockServer/mockPersistence отсутствуют в dist/precache | CI frontend | мок-слой в пользовательском доступе |
+| Process-budget | инжект ≤32 блоков / ≤10 H-ID; журналы ≤180/76/80 КБ (`scripts/process-budget.json`) | guard (pre-commit) | разбухание контекста брифа и журналов процесса |
+| Semgrep / аудит | Semgrep `--error` blocking (baseline 8); `npm audit` prod high = 0 | CI security/frontend | опасные паттерны, известные CVE |
 
 Правила: red-green для каждого фикса (R1), тест того слоя, где изменение (R2), фича без
 теста не готова (R3), `@Disabled` только с TODO и ссылкой на задачу (R4). Команды прогонов
