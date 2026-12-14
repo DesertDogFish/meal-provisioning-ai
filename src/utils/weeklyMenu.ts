@@ -45,6 +45,38 @@ export function addDays(iso: string, n: number): string {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
+/** Очередь блюд на приём: сначала блюда своего приёма, остальные - fallback. */
+function buildQueues(mealTypes: MealType[], recipes: WeeklyMenuRecipe[]): Map<MealType, string[]> {
+  const queues = new Map<MealType, string[]>();
+  for (const mt of mealTypes) {
+    const matching = recipes.filter((r) => r.mealType === mt).map((r) => r.id);
+    const rest = recipes.filter((r) => r.mealType !== mt).map((r) => r.id);
+    queues.set(mt, [...matching, ...rest]);
+  }
+  return queues;
+}
+
+/** Следующее блюдо из пула с обходом недавно использованных; курсор - после взятого. */
+function takeRecipe(
+  pool: string[],
+  seen: Set<string>,
+  start: number,
+  avoidRepeats: boolean,
+): { id: string; next: number } {
+  let i = start;
+  let id = pool[i % pool.length];
+  if (avoidRepeats) {
+    let tries = 0;
+    while (seen.has(id) && tries < pool.length) {
+      i += 1;
+      id = pool[i % pool.length];
+      tries += 1;
+    }
+    if (seen.has(id)) { seen.clear(); } // пул кончился - начинаем новый круг
+  }
+  return { id, next: i + 1 };
+}
+
 export function planWeeklyMenu({
   start,
   days = 7,
@@ -54,12 +86,7 @@ export function planWeeklyMenu({
 }: WeeklyMenuOptions): WeeklyMenuSlot[] {
   if (!ISO_DATE.test(start) || !Number.isInteger(days) || days < 1) return [];
   const slots: WeeklyMenuSlot[] = [];
-  const queues = new Map<MealType, string[]>();
-  for (const mt of mealTypes) {
-    const matching = recipes.filter((r) => r.mealType === mt).map((r) => r.id);
-    const rest = recipes.filter((r) => r.mealType !== mt).map((r) => r.id);
-    queues.set(mt, [...matching, ...rest]);
-  }
+  const queues = buildQueues(mealTypes, recipes);
   const used = new Map<MealType, Set<string>>();
   const cursor = new Map<MealType, number>();
   for (let day = 0; day < days; day++) {
@@ -71,20 +98,10 @@ export function planWeeklyMenu({
         continue;
       }
       const seen = used.get(mt) ?? new Set<string>();
-      let i = cursor.get(mt) ?? 0;
-      let id = pool[i % pool.length];
-      if (avoidRepeats) {
-        let tries = 0;
-        while (seen.has(id) && tries < pool.length) {
-          i += 1;
-          id = pool[i % pool.length];
-          tries += 1;
-        }
-        if (seen.has(id)) { seen.clear(); } // пул кончился - начинаем новый круг
-      }
+      const { id, next } = takeRecipe(pool, seen, cursor.get(mt) ?? 0, avoidRepeats);
       seen.add(id);
       used.set(mt, seen);
-      cursor.set(mt, i + 1);
+      cursor.set(mt, next);
       slots.push({ date, mealType: mt, recipeId: id });
     }
   }

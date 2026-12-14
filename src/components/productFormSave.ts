@@ -3,7 +3,7 @@
  *
  * Валидация обязательных полей, PUT/POST продукта, установка цены и тосты об ошибках.
  */
-import { api } from '../api/client';
+import { createProduct, setIngredientPrice, updateProduct } from '../hooks/useProductApi';
 import type { UnitOfMeasure } from '../types';
 import { errorDetail, toApiError } from '../utils/apiError';
 import { isHttpUrl } from '../utils/url';
@@ -70,10 +70,10 @@ export function createProductSave({
       // k1614 P0: PUT только когда есть id (иначе было `PUT /admin/products/undefined`
       // для `initialProduct` без id — «Создать продукт» из мобильного «Разбора»).
       if (editing?.id != null) {
-        await api.put(`/admin/products/${editing.id}`, body);
+        await updateProduct(editing.id, body);
         showSuccess('Продукт обновлён');
       } else {
-        const created = await api.post<{ id?: string | number }>('/admin/products', body);
+        const created = await createProduct<{ id?: string | number }>(body);
         savedId = created?.id ?? savedId;
         showSuccess('Продукт создан');
       }
@@ -84,7 +84,7 @@ export function createProductSave({
           showError('Цена должна быть числом больше нуля');
         } else {
           try {
-            await api.post('/admin/ingredient-prices', {
+            await setIngredientPrice({
               ingredientId: savedId,
               pricePerUnit: priceVal,
               currency: 'RUB',

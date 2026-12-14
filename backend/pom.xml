@@ -268,6 +268,24 @@
                 </plugins>
             </build>
         </profile>
+        <!-- Моковый сьют (без БД/Testcontainers) отдельным прогоном: всё без @ContainerSuite
+             помечено @Tag("integration") -> excludedGroups, остальное идёт параллельно
+             в 8 потоков по junit-platform.properties. Полный набор (моки + интеграционные
+             по одному) остаётся `mvn test`. -->
+        <profile>
+            <id>mock</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <excludedGroups>integration</excludedGroups>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <profile>
             <id>coverage-gate</id>
             <build>

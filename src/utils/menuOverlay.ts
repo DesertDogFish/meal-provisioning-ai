@@ -89,19 +89,28 @@ export function classifyEdits(edits: OverlayEdit[]) {
       // §3/V21: amount_per_serving added-строк хранит АБСОЛЮТ на приём (backend V21
       // конвертировал legacy per-serving); mock дублирует его в absoluteAmount.
       // Оба поля трактуются как абсолют — people НЕ умножается.
-      const amount = e.absoluteAmount != null
-        ? Number(e.absoluteAmount)
-        : e.amountPerServing != null ? Number(e.amountPerServing) : null;
-      extras.push({ to, amount, perServing: false, name: e.toIngredientName || to, unit: e.toUnit || 'PCS' });
+      extras.push({ to, amount: extraAmount(e), perServing: false, name: e.toIngredientName || to, unit: e.toUnit || 'PCS' });
     } else if (e.removed || to == null) {
       excluded.add(from);
     } else if (from === to) {
-      scaleRatios.set(from, Number(e.ratio ?? 1) || 1);
+      scaleRatios.set(from, ratioOf(e));
     } else {
-      substitutions.push({ from, to, ratio: Number(e.ratio ?? 1) || 1, toName: e.toIngredientName || to, toUnit: e.toUnit || undefined });
+      substitutions.push({ from, to, ratio: ratioOf(e), toName: e.toIngredientName || to, toUnit: e.toUnit || undefined });
     }
   }
   return { extras, excluded, scaleRatios, substitutions };
+}
+
+/** Абсолютное количество EXTRA-позиции: absoluteAmount, иначе legacy amountPerServing. */
+function extraAmount(e: OverlayEdit): number | null {
+  if (e.absoluteAmount != null) return Number(e.absoluteAmount);
+  if (e.amountPerServing != null) return Number(e.amountPerServing);
+  return null;
+}
+
+/** Коэффициент правки: не задан или битый - 1 (без масштабирования). */
+function ratioOf(e: OverlayEdit): number {
+  return Number(e.ratio ?? 1) || 1;
 }
 
 /**

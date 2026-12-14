@@ -14,7 +14,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 
 import type { Trip } from '../types/tripDetail';
-import { api } from '../api/client';
+import { deleteTrip } from '../hooks/useTripsApi';
 
 import { KebabMenu } from './KebabMenu';
 
@@ -77,7 +77,7 @@ export function TripActions({ trip, onOpenManual }: TripActionsProps) {
             items={[
               { id: 'edit', label: 'Редактировать поход', testId: 'trip-kebab-edit', onSelect: () => navigate(`/trips?edit=${trip.id}`) },
               { id: 'delete', label: 'Удалить поход', danger: true, testId: 'trip-kebab-delete', onSelect: () => {
-                if (window.confirm('Удалить поход?')) void api.del(`/trips/${trip.id}`).then(() => navigate('/trips'));
+                if (window.confirm('Удалить поход?')) void deleteTrip(trip.id).then(() => navigate('/trips'));
               } },
               { id: 'report', label: 'Отчёт по походу', testId: 'trip-kebab-report', onSelect: () => window.open(`/trips/${trip.id}/print`, '_blank') },
               { id: 'share', label: 'Поделиться итогом', testId: 'trip-kebab-share', onSelect: () => {

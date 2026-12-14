@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
-import { api } from '../../api/client';
+import { fetchTrips } from '../../hooks/useTripsApi';
 
 interface Trip { id: string | number; name: string; startDate: string; endDate: string; defaultPeople?: number }
 
@@ -12,8 +12,8 @@ export default function SidebarTrips({ onNavigate }: { onNavigate?: () => void }
 
   useEffect(() => {
     let alive = true;
-    api.get<Trip[]>('/trips')
-      .then((list) => { if (alive) setTrips(Array.isArray(list) ? list : []); })
+    fetchTrips<Trip>()
+      .then((list) => { if (alive) setTrips(list); })
       .catch(() => { if (alive) setTrips([]); });
     return () => { alive = false; };
   }, []);

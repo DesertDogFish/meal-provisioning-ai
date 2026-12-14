@@ -116,6 +116,15 @@ function estimateOf(
   return { cost: average * totalAmount, source: 'average' };
 }
 
+/** k1679: сохранённая общая сумма чека главнее построчных чеков; 0/пусто - считаем по позициям. */
+function resolveChecksGrandTotal(
+  override: number | null | undefined,
+  fromTrip: number | null | undefined,
+): number | null {
+  if (override !== undefined) return override != null && override > 0 ? Number(override) : null;
+  return fromTrip != null && fromTrip > 0 ? Number(fromTrip) : null;
+}
+
 /**
  * Полный набор view-моделей страницы похода. Компоненты вкладок получают
  * отсюда готовые данные (props-driven, без дублирования state — критерий
@@ -232,9 +241,7 @@ export function deriveTripView(input: TripViewInput) {
   // больше не показывается, чтобы не было двух «≈» с разными числами.
   // k1679: сохранённая «общая сумма чека» главнее построчных чеков —
   // передаём её в расчёт, сами оверрайды остаются детализацией.
-  const checksGrandTotal = checksGrandOverride !== undefined
-    ? (checksGrandOverride != null && checksGrandOverride > 0 ? Number(checksGrandOverride) : null)
-    : (trip.checksGrandTotal != null && trip.checksGrandTotal > 0 ? Number(trip.checksGrandTotal) : null);
+  const checksGrandTotal = resolveChecksGrandTotal(checksGrandOverride, trip.checksGrandTotal);
   const moneyTotals = itogTotalsFromItems(includedShoppingFinal, checksGrandTotal);
 
   // U40: позиции дня (dayId) добавляются к закупке этого дня; U27: алфавитная сортировка

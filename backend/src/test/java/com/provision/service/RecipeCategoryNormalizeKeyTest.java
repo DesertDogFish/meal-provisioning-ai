@@ -2,6 +2,8 @@ package com.provision.service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 
 import java.util.Locale;
 
@@ -41,6 +43,7 @@ class RecipeCategoryNormalizeKeyTest {
     }
 
     @Test
+    @ResourceLock(Resources.GLOBAL) // меняет Locale.setDefault — глобальное состояние JVM
     @DisplayName("нижний регистр — по правилам PostgreSQL (Locale.ROOT), а не по локали JVM")
     void lowercaseIgnoresJvmLocale() {
         // Турецкая локаль JVM «I» → «ı»; PostgreSQL так не делает — ключ обязан совпасть с индексом.

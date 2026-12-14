@@ -12,7 +12,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { api } from '../api/client';
+import { fetchCurrentUser, logoutSession, onSessionLost } from '../hooks/useAuthApi';
 import { clearTokens, getProfile, getTokens, saveProfile } from '../db/authStorage';
 import { probeOnline } from '../sync/NetworkMonitor';
 import { syncManager } from '../sync/SyncManager';
@@ -97,7 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!(await probeOnline())) return;
     if (!mounted.current) return;
     try {
-      const fresh = await api.get<AuthUser>('/auth/me');
+      const fresh = await fetchCurrentUser<AuthUser>();
       // k1707-ревью: пока ждали ответ, провайдер мог размонтироваться (выход/переход).
       // Без этой проверки поздний ответ возвращал профиль в состояние и в Dexie уже
       // после очистки следующей сессии — утечка между тестами и реальный баг при выходе.
@@ -175,7 +175,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         try {
-          const u = await api.get<AuthUser>('/auth/me');
+          const u = await fetchCurrentUser<AuthUser>();
           setUser(u);
           setProfileError(false);
           // Задача offline-first-mobile п.6: профиль кэшируем, чтобы офлайн
@@ -218,7 +218,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // P0.5#1: сессия потеряна во время работы (refresh не помог) — контекст пустеет,
   // ProtectedRoute редиректит на /login (подписка в ОДНОМ месте, а не в каждом роуте).
   useEffect(() => {
-    const unsubscribe = api.onSessionLost(() => {
+    const unsubscribe = onSessionLost(() => {
       setUser(null);
       setProfileError(false);
       // Сессия мертва: токены и кэш профиля в Dexie тоже не должны пережить
@@ -240,7 +240,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const refreshToken = localStorage.getItem('refreshToken');
       if (refreshToken) {
-        await api.post('/auth/logout', { refreshToken });
+        await logoutSession(refreshToken);
       }
     } finally {
       // локальный выход выполняется всегда (как прежний Layout.handleLogout)

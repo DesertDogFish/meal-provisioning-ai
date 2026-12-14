@@ -21,7 +21,7 @@
 import { chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 
-import { isChecklistPutRequest, isChecklistPutResponse } from './verify-offline-helpers.mjs';
+import { findPutOk, isChecklistPutRequest, isChecklistPutResponse } from './verify-offline-helpers.mjs';
 
 const EMAIL = process.env.EMAIL || 'ivan@example.com';
 const PASSWORD = process.env.PASSWORD || 'proviant123';
@@ -295,12 +295,23 @@ const queueCount = () => pagePromise(() => new Promise((resolve, reject) => {
   };
 }));
 
-const uiBoughtIds = () => pagePromise(() => Array.from(
-  document.querySelectorAll('[data-testid^="bought-checkbox-"]')
-).map(el => ({
-  id: el.getAttribute('data-testid').replace('bought-checkbox-', ''),
-  checked: el.checked === true,
-})));
+/**
+ * Отметки «взято» из локального состояния приложения (Dexie checklistBought):
+ * ключ записи — "<ingredientId>@<neededStamp>". В DOM у строки магазина нет id,
+ * поэтому сверка идёт по тому же источнику, что и у самого приложения.
+ */
+const uiBoughtIds = (tripId) => page.evaluate((tid) => new Promise((resolve) => {
+  const r = indexedDB.open('ProvisionDB');
+  r.onerror = () => resolve([]);
+  r.onsuccess = () => {
+    const s = r.result.transaction('checklistBought', 'readonly').objectStore('checklistBought');
+    const all = s.getAll();
+    all.onsuccess = () => resolve(all.result
+      .filter((x) => x && x.taken === true && String(x.tripId) === String(tid))
+      .map((x) => String(x.key).split('@')[0]));
+    all.onerror = () => resolve([]);
+  };
+}), tripId);
 
 // ---------- 4. API из Node (без CORS) ----------
 async function apiGet(path) {
@@ -392,34 +403,43 @@ async function main() {
   // хвостов раньше, чем страница прочитает состояние — иначе приложение успевает
   // дослать старый набор и затирает нашу правку уже после клика.
   await resetBought();
-  const cleared = await page.evaluate(() => new Promise((res) => {
+  const cleared = await page.evaluate((tid) => new Promise((res) => {
     const open = indexedDB.open('ProvisionDB');
     open.onsuccess = () => {
-      const tx = open.result.transaction(['syncQueue', 'dirtyFlags'], 'readwrite');
+      const tx = open.result.transaction(['syncQueue', 'dirtyFlags', 'checklistBought'], 'readwrite');
       tx.objectStore('syncQueue').clear();
       tx.objectStore('dirtyFlags').clear();
+      // Только отметки этого похода: чужие походы в локальной базе не трогаем.
+      const bought = tx.objectStore('checklistBought');
+      const keys = bought.getAllKeys();
+      keys.onsuccess = () => {
+        for (const key of keys.result) {
+          if (Array.isArray(key) && String(key[0]) === String(tid)) bought.delete(key);
+        }
+      };
       tx.oncomplete = () => res(true);
       tx.onerror = () => res(false);
     };
     open.onerror = () => res(false);
-  }));
-  step('хвосты прошлых прогонов очищены', cleared, 'syncQueue + dirtyFlags');
+  }), tripId);
+  step('хвосты прошлых прогонов очищены', cleared, 'syncQueue + dirtyFlags + checklistBought похода');
 
   await page.goto(`${BASE_URL}/trips/${tripId}?stage=store`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('label.check-hit', { timeout: 20_000 });
+  await page.waitForSelector('[data-testid="shop-row"]', { timeout: 20_000 });
   step('магазин открыт', true, `/trips/${tripId}?stage=store`);
 
   // Обычно берём первую НЕотмеченную строку. Если все уже отмечены (повторные
   // прогоны), снимаем отметку у первой — это такая же offline-мутация, и сверка
   // «сервер == UI» остаётся честной.
-  const unchecked = page.locator('[data-testid^="bought-checkbox-"]:not(:checked)');
+  const unchecked = page.locator('[data-testid="shop-row"]:has(input.cb:not(:checked))');
   const anyUnchecked = (await unchecked.count()) > 0;
   const row = anyUnchecked
     ? unchecked.first()
-    : page.locator('[data-testid^="bought-checkbox-"]:checked').first();
-  const targetId = (await row.getAttribute('data-testid'))?.replace('bought-checkbox-', '');
-  if (!targetId) fail('в чеклисте нет строк для отметки', 'Другой TRIP_ID?');
-  step('строка выбрана', true, `ingredientId=${targetId}, ${anyUnchecked ? 'отмечаем' : 'снимаем'}`);
+    : page.locator('[data-testid="shop-row"]:has(input.cb:checked)').first();
+  const rowName = (await row.locator('.row-name').innerText()).trim();
+  if (!rowName) fail('в чеклисте нет строк для отметки', 'Другой TRIP_ID?');
+  const boughtBefore = await withReconnect(() => uiBoughtIds(tripId));
+  step('строка выбрана', true, `${rowName}, ${anyUnchecked ? 'отмечаем' : 'снимаем'}`);
 
   const session = await page.context().newCDPSession(page);
   await session.send('Network.enable');
@@ -443,10 +463,12 @@ async function main() {
   });
   step('сеть выключена (CDP)', true);
 
-  await row.locator('xpath=ancestor::label[contains(@class,"check-hit")]').click();
+  await row.locator('input.cb').click();
   const queued = await waitFor(() => withReconnect(() => queueCount()), n => n >= 1, 20_000);
   step('офлайн-отметка в syncQueue', queued >= 1, `syncQueue=${queued}`);
   if (queued < 1) throw new Error('очередь пуста: офлайн-запись не сохранилась');
+  const boughtAfter = await withReconnect(() => uiBoughtIds(tripId));
+  const targetId = boughtAfter.find((id) => !boughtBefore.includes(id)) ?? boughtBefore[0] ?? 'n/a';
 
   await session.send('Network.emulateNetworkConditions', {
     offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
@@ -473,8 +495,10 @@ async function main() {
     if (btn) { btn.click(); return true; }
     return false;
   }).catch(() => false);
-  await forceSync();
+  const forced = await forceSync();
   step('событие online отправлено', true);
+  step('синк запущен детерминированно', forced,
+    forced ? 'forceSync' : 'ни хука __provisionForceSync, ни кнопки sync-now — останется автосинк');
 
   // 0 должен подтвердиться дважды подряд: очередь на миг пустеет между
   // «убрать старый fallback» и «поставить новый», и одиночный 0 — ложный.
@@ -492,19 +516,19 @@ async function main() {
   // это и триггер флаша, и честная проверка «после рестарта UI совпадает с сервером».
   // Не отсоединяем CDP: закрытие сессии обрывает PUT, который уже в полёте
   // (диагностика k1055: очередь пустеет после 2xx, но отвал соединения рвёт запрос).
-  const uiBeforeDetach = await withReconnect(() => uiBoughtIds());
+  const uiIds = await withReconnect(() => uiBoughtIds(tripId));
   await forceSync();
 
   // Ждём, пока серверный набор сойдётся с UI (а не «одна позиция пришла»):
   // так проверка работает и для отметки, и для снятия отметки.
-  const expectIds = new Set(uiBeforeDetach.filter(x => x.checked).map(x => String(x.id)));
+  const expectIds = new Set(uiIds.map(String));
   // k1102: ждём именно успешный ответ PUT на checklist-bought (событие CDP), а не
   // «очередь пуста + таймер»: так FAIL означает, что запрос реально не дошёл.
   let ticks = 0;
   const putOk = await waitFor(async () => {
     ticks++;
     if (ticks % 6 === 0) await forceSync();
-    return putResponses.find(r => r.phase === 'put-response' && r.status >= 200 && r.status < 300) || null;
+    return findPutOk(putResponses);
   }, (v) => !!v, 45_000, 500);
   if (!putOk) await forceSync();
   // k1102: GET сразу после 2xx может обогнать коммит/видимость — повторяем до 5 с.

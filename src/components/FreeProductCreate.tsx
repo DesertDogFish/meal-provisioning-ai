@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 
-import { api } from '../api/client';
+import { checkProductName, createProduct, fetchProductCategories } from '../hooks/useProductApi';
 import type { UnitOfMeasure } from '../types';
 import { errorDetail } from '../utils/apiError';
 import { createOfflineProductDraft } from '../sync/productDrafts';
@@ -32,11 +32,10 @@ export function useProductCategories(isAdmin: boolean): Array<{ id: string; name
     if (!isAdmin) return;
     let cancelled = false;
     // Задача «убрать any»: форма ответа категорий (Page или массив)
-    api.get<CategoryRow[] | { content?: CategoryRow[] }>('/product-categories')
-      .then((res) => {
+    fetchProductCategories()
+      .then((list) => {
         if (cancelled) return;
-        const list = Array.isArray(res) ? res : (res?.content ?? []);
-        setCategories(list.map((c) => ({ id: String(c.id), name: String(c.name ?? '') })));
+        setCategories(list);
       })
       .catch(() => { /* не-админ/офлайн — создание и так недоступно */ });
     return () => { cancelled = true; };
@@ -65,15 +64,6 @@ interface Props {
  * POST /admin/products → продукт автоматически выбирается у хозяина.
  * Не-админу — подсказка «продукты добавляет администратор».
  */
-/**
- * Категория в ответе `/product-categories`.
- * Задача «убрать any»: `(c: any)` скрывал опечатки в имени поля категории.
- */
-interface CategoryRow {
-  id: string | number;
-  name?: string | null;
-}
-
 export default function FreeProductCreate({ query, isAdmin, categories, onCreated, testId = 'create-product' }: Props) {
   const { showError, showInfo } = useToast();
   const [showCreate, setShowCreate] = useState(false);
@@ -97,9 +87,7 @@ export default function FreeProductCreate({ query, isAdmin, categories, onCreate
       }
       // Проверка дубля: {duplicate, existingId} — без типа опечатка в существующем
       // поле давала бы «создать дубль» вместо «выбрать существующий».
-      const chk = await api.get<{ duplicate?: boolean; existingId?: string | number } | null>(
-        `/admin/products/check-name?name=${encodeURIComponent(name)}&unit=${encodeURIComponent(createUnit)}`
-      ).catch(() => null);
+      const chk = await checkProductName(name, createUnit).catch(() => null);
       let id: string;
       if (chk?.duplicate && chk?.existingId != null) {
         // Паритет с MealCompositionModal.resolveFreeRows: дубль не создаём —
@@ -110,7 +98,7 @@ export default function FreeProductCreate({ query, isAdmin, categories, onCreate
           showError('Не выбрана категория для нового продукта');
           return;
         }
-        const created = await api.post<{ id?: string | number }>('/admin/products', { name, unit: createUnit, categoryId });
+        const created = await createProduct<{ id?: string | number }>({ name, unit: createUnit, categoryId });
         if (created?.id == null) throw new Error('Сервер не вернул id продукта');
         id = String(created.id);
       }

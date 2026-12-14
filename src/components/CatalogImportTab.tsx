@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Download, X } from 'lucide-react';
 
-import { api } from '../api/client';
+import { approveStagingRecipe, fetchStagingRecipes, rejectStagingRecipe } from '../hooks/useCatalogImportApi';
 import type { MealType } from '../types';
 import { mealTypeLabels } from '../utils/text'; // cleanup-п.9
 import { errorDetail } from '../utils/apiError';
@@ -64,8 +64,7 @@ export function CatalogImportTab({ askRejectReason }: CatalogImportTabProps) {
     try {
       setLoading(true);
       setError(null);
-      const data = await api.get<StagingRecipe[]>('/admin/staging');
-      setStagingRecipes(Array.isArray(data) ? data : []);
+      setStagingRecipes(await fetchStagingRecipes<StagingRecipe>());
     } catch (err) {
       // R10: сбой загрузки виден в консоли и пользователю; есть путь «Повторить»
       console.error('Failed to load staging recipes:', err);
@@ -80,7 +79,7 @@ export function CatalogImportTab({ askRejectReason }: CatalogImportTabProps) {
 
   const handleApprove = async (staging: StagingRecipe) => {
     try {
-      await api.post(`/admin/staging/${staging.id}/approve`, {
+      await approveStagingRecipe(staging.id, {
         name: staging.suggestedName || 'Imported recipe',
         mealType: staging.suggestedMealType || 'DINNER',
         baseServings: 4,
@@ -104,7 +103,7 @@ export function CatalogImportTab({ askRejectReason }: CatalogImportTabProps) {
       : window.prompt('Причина отклонения:');
     if (reason == null) return;
     try {
-      await api.post(`/admin/staging/${staging.id}/reject`, { reason });
+      await rejectStagingRecipe(staging.id, reason);
       showSuccess('Черновик отклонён');
       await loadData();
     } catch (err) {

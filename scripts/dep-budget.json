@@ -1,5 +1,5 @@
 {
   "no-circular": 0,
-  "components-not-to-api": 16,
+  "components-not-to-api": 0,
   "components-not-to-pages": 0
 }

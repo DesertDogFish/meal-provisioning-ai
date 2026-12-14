@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-import { api } from '../../api/client';
+import { fetchProductImportTemplate, importProducts } from '../../hooks/useProductApi';
 import type { ProductImportServiceReport } from '../../api/mockProductImportTypes';
 import { errorDetail } from '../../utils/apiError';
 import { formatFileSize } from '../../utils/fileSize';
@@ -39,7 +39,7 @@ export function ProductImportSection() {
 
   const downloadTemplate = async () => {
     try {
-      const blob = await api.getBlob('/admin/products/import-template');
+      const blob = await fetchProductImportTemplate();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -58,7 +58,7 @@ export function ProductImportSection() {
   /** XLSX-шаблон: тот же CSV-шаблон бэкенда, только в Excel (колонки не дублируются). */
   const downloadXlsxTemplate = async () => {
     try {
-      const blob = await api.getBlob('/admin/products/import-template');
+      const blob = await fetchProductImportTemplate();
       await downloadTemplateXlsx(await blob.text(), TEMPLATE_XLSX_FILENAME);
       showSuccess('Шаблон XLSX скачан');
     } catch (err) {
@@ -129,7 +129,7 @@ export function ProductImportSection() {
         setStatusError(true);
         return;
       }
-      const result = await api.postFile<ProductImportServiceReport>('/admin/products/import', csv);
+      const result = await importProducts<ProductImportServiceReport>(csv);
       setReport(result);
       const rows = pluralize(result.totalRows, ROW_WORDS);
       // Числа как в моках макета («1 842»), не «1842».

@@ -1,4 +1,5 @@
-import { createMealsBatch, type BatchMealResponse } from '../../api/meals';
+import type { BatchMealResponse } from '../../api/meals';
+import { createMealsBatchInTrip } from '../../hooks/useMealsApi';
 import { createLocalMeal, isNetworkError } from '../../offline/tripLocalActions';
 import type { MealType, Recipe, TripMeal } from '../../types';
 
@@ -66,7 +67,7 @@ export async function sendRecipesToMeal(
     ?? batchIdempotencyKey(target, recipeIds);
 
   try {
-    const created: BatchMealResponse[] = await createMealsBatch(
+    const created: BatchMealResponse[] = await createMealsBatchInTrip(
       target.tripId,
       target.dayId,
       { mealType: target.mealType, recipeIds },
