@@ -9,12 +9,12 @@ function currentUser() {
 const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}'’\- ]{1,99}$/u;
 
 /** k934: паритет backend UserProfileService/UserProfileController. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function handleUserProfile(method: string, path: string, body?: any): any {
+export function handleUserProfile(method: string, path: string, body?: unknown): unknown {
+  const payload = body as { firstName?: unknown; lastName?: unknown; currentPassword?: unknown; newPassword?: unknown } | undefined;
   if (path === '/users/me' && method === 'PATCH') {
     const user = currentUser();
-    const firstName = body?.firstName;
-    const lastName = body?.lastName;
+    const firstName = payload?.firstName;
+    const lastName = payload?.lastName;
     if (firstName == null && lastName == null) {
       throw { status: 400, title: 'Validation Error', detail: 'VALIDATION_ERROR: нечего обновлять — передайте firstName и/или lastName' };
     }
@@ -37,8 +37,8 @@ export function handleUserProfile(method: string, path: string, body?: any): any
 
   if (path === '/users/me/password' && method === 'POST') {
     const user = currentUser();
-    const currentPassword = String(body?.currentPassword ?? '');
-    const newPassword = String(body?.newPassword ?? '');
+    const currentPassword = String(payload?.currentPassword ?? '');
+    const newPassword = String(payload?.newPassword ?? '');
     if (newPassword.length < 8 || newPassword.length > 100) {
       throw { status: 400, title: 'Validation Error', detail: 'Validation failed', errors: [{ field: 'newPassword', message: 'size must be between 8 and 100 characters' }] };
     }
