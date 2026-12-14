@@ -23,11 +23,21 @@ const chromiumLaunchOptions = {
   args: ['--disable-dev-shm-usage', '--no-sandbox', '--disable-setuid-sandbox'],
 };
 
+/* Изоляция и параллельность (k3289, эпик tests-parallel-epic):
+   - каждый тест получает собственный BrowserContext: localStorage, IndexedDB
+     (ProvisionDB/ProvisionMockDB), service-worker-кэш и offline-флаг у контекста
+     свои. Активные mock-спеки общего состояния не делят — fullyParallel, 8 воркеров;
+   - спеки общего внешнего стенда (реальный backend / preview-сборка) вынесены в
+     проект `stand-serial`: fullyParallel: false, запуск изолированно
+     `npx playwright test --project=stand-serial --workers=1`. */
+const MOBILE_SPECS = /mobile\.spec\.ts/;
+const STAND_SPECS = /(real-mode|offline-real|offline-fallback)\.spec\.ts/;
+
 export default defineConfig({
   testDir: './e2e',
-  fullyParallel: false, // mock-сервер делит localStorage per-context, но последовательность стабильнее
+  fullyParallel: true,
   retries: process.env.CI ? 2 : 0,
-  workers: 1,
+  workers: 8,
   // list — для локального запуска; html — артефакт в CI (e2e-nightly.yml)
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
@@ -35,18 +45,24 @@ export default defineConfig({
     trace: process.env.CI ? 'on' : 'retain-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: chromiumLaunchOptions }, testIgnore: /mobile\.spec\.ts/ },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: chromiumLaunchOptions }, testIgnore: [MOBILE_SPECS, STAND_SPECS] },
     /* Подзадача 10 (plans/done/2026-10-29-ui-nowrap-and-mobile.md): мобильные viewport.
        `mobile-390` — iPhone 12 (390×844, hasTouch/isMobile), `mobile-360` — узкий
        Android (360×640): на этой ширине ловятся горизонтальный скролл и разрывы
        смысловых связок. Оба прогоняют только e2e/mobile.spec.ts. */
     // trace off: копирование trace-артефактов в WebKit на Windows даёт ENOENT и красит тест,
     // даже когда он прошёл (k1728: подтверждено прогонами с --trace=off).
-    { name: 'mobile-390', use: { ...devices['iPhone 12'], trace: 'off' }, testMatch: /mobile\.spec\.ts/ },
+    { name: 'mobile-390', use: { ...devices['iPhone 12'], trace: 'off' }, testMatch: MOBILE_SPECS },
     {
       name: 'mobile-360',
       use: { ...devices['Pixel 5'], viewport: { width: 360, height: 640 }, trace: 'off', launchOptions: chromiumLaunchOptions },
-      testMatch: /mobile\.spec\.ts/,
+      testMatch: MOBILE_SPECS,
+    },
+    {
+      name: 'stand-serial',
+      fullyParallel: false,
+      testMatch: STAND_SPECS,
+      use: { ...devices['Desktop Chrome'], launchOptions: chromiumLaunchOptions },
     },
   ],
   webServer: {
