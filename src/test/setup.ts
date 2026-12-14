@@ -22,3 +22,8 @@
 import 'fake-indexeddb/auto';
 
 import '@testing-library/jest-dom';
+
+// 14.12.2026: в CI нет локального .env, и тесты картинок (mediaUrl, RecipeThumbnail,
+// DishCard.image, RecipeEditorModal.image) ждали '/api/v1', а получали дефолт
+// http://localhost:8080/api/v1. База API в тестах фиксируется явно - тесты не зависят от .env.
+(import.meta.env as Record<string, string>).VITE_API_URL = '/api/v1';
