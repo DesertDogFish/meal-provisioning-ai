@@ -20,6 +20,7 @@ import { stubReport } from './guard-test-stub.mjs';
 import { POOL_FILE, parsePool, parseShortfallReason, poolLine, poolShortfall, poolSlotForAgent } from './coder-pool.mjs';
 import { readSessionFile, sessionFileLabel } from './lib/session-files.mjs';
 import { repeatedIdleJustifications, validateIdleJustification } from './lib/idle-justification.mjs';
+import { buildProblemHelp, renderProblemHelp } from './lib/problem-help.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { VERDICT_N, duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
@@ -1355,13 +1356,31 @@ const waived = problems.filter((p) => waivedProblem(p, waivers));
 if (waived.length) ok.push(`waivers: ${waived.length} унаследованных нарушений принято до 2027-01-31 — новые блокируются`);
 // k2429: группировка по карточке до вывода - один пункт на причину.
 const shown = groupByCard(problems.filter((p) => !waivedProblem(p, waivers)));
+// process-14.12: «что вызвать / какие параметры / откуда взять» — из фактов момента.
+const helpCtx = (() => {
+  const ctx = { settings: guardSettings };
+  try {
+    const b = JSON.parse(fs.readFileSync(BOARD, 'utf8'));
+    ctx.doneOver = oldestDoneOverLimit(b.cards || [], guardSettings.doneLimit, b.completedColumnId ?? 'c4').over.map((c) => c.id);
+    ctx.readyTodo = (b.cards || [])
+      .filter((c) => c.columnId === 'c1')
+      .filter((c) => {
+        const m = String(c.note || '').match(/tasks\/[A-Za-z0-9_./-]+\.md/);
+        return Boolean(m && fs.existsSync(m[0]));
+      })
+      .map((c) => c.id);
+  } catch { /* доска недоступна — подсказка без списков */ }
+  try { ctx.pool = parsePool(readSessionFile(POOL_FILE)).pool; } catch { /* пул недоступен */ }
+  return ctx;
+})();
+const withHelp = shown.map((p) => ({ ...p, help: buildProblemHelp(p, helpCtx) }));
 if (jsonMode) {
   const byRule = {};
   for (const p of shown) for (const rule of p.rules || [p.rule]) byRule[rule] = (byRule[rule] ?? 0) + 1;
   console.log(JSON.stringify({
     ci: ciMode,
     strict,
-    problems: shown.map((p) => ({ rules: p.rules || [p.rule], text: p.text, fix: p.fix ?? '' })),
+    problems: withHelp.map((p) => ({ rules: p.rules || [p.rule], text: p.text, fix: p.fix ?? '', help: p.help ?? null })),
     ok,
     counts: { problems: shown.length, ok: ok.length, byRule },
   }));
@@ -1382,10 +1401,11 @@ const ruleCounts = [...shown.reduce((m, p) => {
   .join(' · ');
 console.log(`Проблемы: ${shown.length} ${plural(shown.length, 'штука', 'штуки', 'штук')} [${ruleCounts}].`);
 console.log('');
-for (const p of shown) {
+for (const p of withHelp) {
   // Текст правила — первым: человек читает условие, а не код.
   console.log(`  • ${p.text}`);
   if (p.fix) console.log(`    Как починить: ${p.fix}`);
+  for (const line of renderProblemHelp(p.help)) console.log('    ' + line);
   console.log(`    Правило: ${(p.rules || [p.rule]).join(' · ')}`);
 }
 if (ok.length) {

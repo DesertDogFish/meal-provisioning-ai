@@ -485,6 +485,24 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(has(r.out, 'простой')).toBe(true);
     expect(r.out).toMatch(/не принято/);
     expect(r.out).toMatch(/должна называть k-id/);
+    // Подсказка: что вызвать, параметры, откуда взять, варианты.
+    expect(r.out).toMatch(/Что вызвать/);
+    expect(r.out).toMatch(/Параметры:/);
+    expect(r.out).toMatch(/откуда: tmp\/coder-pool\.json → members/);
+    expect(r.out).toMatch(/варианты:/);
+  });
+
+  it('guard --json отдаёт help с шагами и параметрами', () => {
+    makeProject({
+      cards: [CARD('k1', 'c1', 'Задача: tasks/t.md\nОценка: C2 · 10 мин')],
+      taskFiles: { 't.md': 'Status: READY\n' },
+      retro: '## Итерация 1 · k1\nпростой обоснован до 2099-01-01T00:00:00Z: нет подходящей карточки (заблокирована: Todo ждёт решения владельца)\n',
+    });
+    writePool(POOL);
+    const j = JSON.parse(guard(['--json']).out.trim().split('\n').at(-1));
+    const prostoy = j.problems.find((p) => (p.rules || []).includes('простой'));
+    expect(prostoy.help.steps[0].command).toMatch(/dispatch\.mjs/);
+    expect(prostoy.help.steps[0].params.length).toBeGreaterThan(2);
   });
 
   it('обоснование называет готовую карточку → простой не принят', () => {
