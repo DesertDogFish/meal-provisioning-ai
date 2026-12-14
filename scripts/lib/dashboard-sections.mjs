@@ -959,7 +959,7 @@ export const INDUSTRY_STANDARDS = {
 
 export function sectionBudgets({
   lint = null, dep = null, dup = null, bundle = null,
-  coverageFront = null, coverageBack = null, processBudget = null,
+  coverageFront = null, coverageBack = null, processBudget = null, practices = null,
 } = {}) {
   const out = ['## 12. Бюджеты качества', ''];
   out.push('**Смысл:** все ratchet-бюджеты проекта в одном месте: потолок из конфига, факт этой генерации и статус. Ослабление любого бюджета против HEAD без waiver запрещает guard; снижение — штатные `--update` скриптов.');
@@ -1026,6 +1026,21 @@ export function sectionBudgets({
   if (processBudget) {
     const over = processBudget.fact == null ? null : processBudget.fact.blocks > processBudget.budget.injectBlocks || processBudget.fact.hypotheses > processBudget.budget.injectHypotheses;
     out.push(`| process: инжект | блоки инжекта и H-ID в брифе агента | ≤ ${processBudget.budget.injectBlocks} блоков / ${processBudget.budget.injectHypotheses} H | ${processBudget.fact == null ? 'не измерено' : processBudget.fact.blocks + ' / ' + processBudget.fact.hypotheses} | ${lastRun(processBudget?.at)} | нет — правка process-budget.json | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(over)} |`);
+  }
+  // Циклические практики: содержимое сейчас + возраст файла — владелец видит, что крутится.
+  out.push('', '### Практики (docs/practices.md)', '');
+  if (practices?.at || practices?.active?.length || practices?.candidates?.length) {
+    const kb = practices.bytes != null ? Math.round((practices.bytes / 1024) * 10) / 10 + ' КБ' : 'размер неизвестен';
+    out.push(`Обновлён: ${lastRun(practices?.at)} · активных ${practices.active?.length ?? 0}/60 · кандидатов ${practices.candidates?.length ?? 0} · ${kb}`);
+    out.push('', '| тег | практика |', '|---|---|');
+    for (const p of practices.active ?? []) out.push(`| ${p.tag} | ${String(p.text).replace(/\|/g, '/')} |`);
+    if (!practices.active?.length) out.push('| — | активных практик нет |');
+    if (practices.candidates?.length) {
+      out.push('', '**Кандидаты (ждут подъёма на интеграции):**');
+      for (const c of practices.candidates) out.push(`- [${c.tag}] ${String(c.text).replace(/\|/g, '/')}`);
+    }
+  } else {
+    out.push('не измерено: docs/practices.md нет или пуст');
   }
   out.push('', 'Полный разбор гейтов и их бюджетов — `ARCHITECTURE.md` §Testing Strategy → «Бюджеты качества».');
   return out.join('\n');

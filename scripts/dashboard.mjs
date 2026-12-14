@@ -21,6 +21,7 @@ import {
   sectionTails,
 } from './lib/dashboard-sections.mjs';
 import { BUDGET_FILE, measureProcess } from './process-budget.mjs';
+import { parsePractices } from './lib/practices.mjs';
 import { measure as measureCoverage } from './coverage-gate.mjs';
 import { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } from './bundle-size.mjs';
 
@@ -140,6 +141,17 @@ const budgetsData = (() => {
   } else {
     coverageBack = { minimum: jacocoMin, fact: null };
   }
+  let practices = null;
+  if (fs.existsSync('docs/practices.md')) {
+    const pText = read('docs/practices.md');
+    const parsed = parsePractices(pText);
+    practices = {
+      at: fs.statSync('docs/practices.md').mtime.toISOString(),
+      bytes: Buffer.byteLength(pText),
+      active: parsed.active,
+      candidates: parsed.candidates,
+    };
+  }
   const processBudgetRaw = parseJson(read(BUDGET_FILE) || '{}', {});
   const measured = (script) => {
     const fact = runFactJson(script);
@@ -157,6 +169,7 @@ const budgetsData = (() => {
     coverageFront,
     coverageBack,
     processBudget: { budget: processBudgetRaw, fact: measureProcess({ injectText: inject }), at: new Date().toISOString() },
+    practices,
   };
 })();
 
