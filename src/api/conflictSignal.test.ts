@@ -18,7 +18,7 @@ import {
   notifyConcurrentModification,
   onConcurrentModification,
   resetConcurrentModificationListeners,
-} from './conflictSignal';
+} from '../utils/conflictSignal';
 import { ApiClientError } from './problemDetailParser';
 import { api } from './client';
 import { armConcurrentConflict, clearConcurrentConflict } from './mockState';
