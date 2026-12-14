@@ -20,7 +20,11 @@ export function flakeCell(cell) {
   return { present: n > 0, bad: n, explicitBad: null };
 }
 
-export function countFlakeyIterations(cells = [], { window = 20 } = {}) {
+/** Дефолты окна/лимита флейков; прод-конфиг — process-budget.json (flakes.*). */
+export const FLAKE_WINDOW = 20;
+export const FLAKE_MAX = 5;
+
+export function countFlakeyIterations(cells = [], { window = FLAKE_WINDOW } = {}) {
   const list = (cells ?? []).slice(-window);
   let flakey = 0;
   let explicitBad = 0;

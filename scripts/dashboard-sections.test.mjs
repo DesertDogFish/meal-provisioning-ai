@@ -5,7 +5,7 @@ import {
   DASHBOARD_MARKER, METRICS_COLUMNS, boardData, cardLine, contentHash, dashboardLegend, dashboardProblems,
   displayValue, flakesOf, localDate, medianOf, metricLine, moscowNow, notePart, numOf, parseMetricsRows,
   parseRetroIterations, readScale, renderDashboard, sectionAcceptance, sectionBoard, sectionEstimateCalibration,
-  sectionBudgets, sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot, sectionSummary, sectionTails,
+  sectionBudgets, sectionHypotheses, sectionImprovement, sectionInject, sectionMetrics, sectionPractices, sectionSettings, sectionSnapshot, sectionSummary, sectionTails,
   trendOf,
 } from './lib/dashboard-sections.mjs';
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
@@ -560,6 +560,19 @@ describe('dashboard-sections: сводка', () => {
   });
 });
 
+describe('dashboard-sections: настройки процесса', () => {
+  it('все настройки таблицей: значение, источник, что значит', () => {
+    const md = sectionSettings([
+      { group: 'Процесс (guard)', key: 'doneLimit', value: 15, source: 'scripts/process-budget.json', description: 'потолок Done' },
+      { group: 'Пул кодеров', key: 'pool.size', value: 3, source: 'tmp/coder-pool.json', description: 'кодеров одновременно' },
+    ]);
+    expect(md).toContain('## 13. Настройки процесса');
+    expect(md).toContain('| doneLimit | 15 | scripts/process-budget.json | потолок Done |');
+    expect(md).toContain('| pool.size | 3 | tmp/coder-pool.json | кодеров одновременно |');
+    expect(md).toContain('источник: scripts/process-settings.mjs');
+  });
+});
+
 describe('dashboard-sections: весь срез читается', () => {
   const full = () => renderDashboard({
     date: '2026-12-13',
@@ -579,12 +592,13 @@ describe('dashboard-sections: весь срез читается', () => {
         { kind: 'finish', card: 'k1', agent: 'c1', complexity: 3, estimate_min: 30, total_min: 12 },
         { kind: 'finish', card: 'k2', agent: 'c1', complexity: 4, estimate_min: 90, total_min: 18 },
       ]),
+      sectionSettings([{ group: 'Процесс (guard)', key: 'doneLimit', value: 15, source: 'scripts/process-budget.json', description: 'потолок Done' }]),
     ],
   });
 
-  it('одиннадцать секций и легенда на месте', () => {
+  it('двенадцать секций и легенда на месте', () => {
     const md = full();
-    expect(md.match(/## \d+\. /g)).toHaveLength(11);
+    expect(md.match(/## \d+\. /g)).toHaveLength(12);
     expect(md).toContain('# Дашборд среза разработки');
   });
 

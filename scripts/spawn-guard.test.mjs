@@ -25,7 +25,7 @@ function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sguard-'));
   fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  for (const f of ['spawn-guard.mjs', 'coder-pool.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  for (const f of ['spawn-guard.mjs', 'coder-pool.mjs', 'process-budget.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   // process-14.12: spawn-guard импортирует несколько lib-модулей — копируем все подкаталоги,
   // иначе фикстура отстаёт от импорт-графа (ERR_MODULE_NOT_FOUND).
   fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true });

@@ -10,7 +10,9 @@
 import { createHash } from 'node:crypto';
 
 import { calibrateCoefficients, estimateStats, parseCardEstimate } from './estimate-calibration.mjs';
-import { poolLoad } from '../coder-pool.mjs';
+import { DEFAULT_POOL, poolLoad } from '../coder-pool.mjs';
+import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
+import { groupSettings } from './process-settings.mjs';
 import { processProductSplit } from './process-card.mjs'; // process-14.12
 import { formatDateTimeAgo, iterationsAgo } from './dashboard-time.mjs'; // владелец: «сколько минут назад»
 
@@ -21,7 +23,7 @@ export const markerWithHash = (hash) => DASHBOARD_MARKER + ' · sha256:' + hash 
 
 /** Секции, которые меняются от данных стенда: в хэш не входят (доска/метрики/guard). */
 export const VOLATILE_SECTIONS = [
-  '## 0. Сводка:', '## 1. Срез:', '## 2. Доска:', '## 6. Метрики:', '## 7. Приёмка:', '## 8. Улучшение:', '## 9. Честные хвосты:', '## 11. Оценки:', '## 12. Бюджеты:',
+  '## 0. Сводка:', '## 1. Срез:', '## 2. Доска:', '## 6. Метрики:', '## 7. Приёмка:', '## 8. Улучшение:', '## 9. Честные хвосты:', '## 11. Оценки:', '## 12. Бюджеты:', '## 13. Настройки:',
 ];
 
 /**
@@ -202,14 +204,14 @@ export function shortTitle(title, max = 70) {
  * Считается из уже собранных данных генерации; ничего дополнительно не меряет.
  */
 export function sectionSummary({
-  iteration = null, lastMetricAt = null, inProgressCount = 0, poolSize = 2,
-  guardProblems = null, budgetsOver = null, flakeRuns = null,
+  iteration = null, lastMetricAt = null, inProgressCount = 0, poolSize = DEFAULT_POOL.size,
+  guardProblems = null, budgetsOver = null, flakeRuns = null, flakesMax = FLAKE_MAX, flakesWindow = FLAKE_WINDOW,
   practices = null, hypothesesOpen = null, now = new Date(),
 } = {}) {
   const attention = [];
   if (guardProblems != null && guardProblems > 0) attention.push('guard: ' + guardProblems + ' проблем');
   if (budgetsOver != null && budgetsOver > 0) attention.push('бюджеты превышены: ' + budgetsOver);
-  if (flakeRuns != null && flakeRuns > 5) attention.push('флейки: ' + flakeRuns + ' итераций (>5)');
+  if (flakeRuns != null && flakeRuns > flakesMax) attention.push('флейки: ' + flakeRuns + ' итераций (>' + flakesMax + ')');
   const verdict = attention.length ? '**Итог:** требует внимания — ' + attention.join(' · ') : '**Итог:** спокойно — guard чист, превышений бюджетов нет';
   const st = (bad) => (bad == null ? 'не измерено' : bad ? 'ВНИМАНИЕ' : 'ок');
   const lines = [
@@ -225,7 +227,7 @@ export function sectionSummary({
     `| в работе | ${inProgressCount} из пула ${poolSize} | ${st(inProgressCount > poolSize)} |`,
     `| guard | ${guardProblems == null ? 'не запускался' : guardProblems === 0 ? 'чист' : guardProblems + ' проблем'} | ${st(guardProblems == null ? null : guardProblems > 0)} |`,
     `| бюджеты качества | превышений: ${budgetsOver == null ? 'не измерено' : budgetsOver} | ${st(budgetsOver == null ? null : budgetsOver > 0)} |`,
-    `| флейки | ${flakeRuns == null ? 'не измерено' : flakeRuns + ' итер. из 20'} | ${st(flakeRuns == null ? null : flakeRuns > 5)} |`,
+    `| флейки | ${flakeRuns == null ? 'не измерено' : flakeRuns + ' итер. из ' + flakesWindow} | ${st(flakeRuns == null ? null : flakeRuns > flakesMax)} |`,
     `| гипотезы открыты | ${hypothesesOpen ?? '—'} | ок |`,
     `| практики | ${practices ? (practices.active?.length ?? 0) + ' активных · ' + (practices.candidates?.length ?? 0) + ' кандидатов · обновлено ' + (practices.at ? formatDateTimeAgo(practices.at, now) : 'не измерено') : 'не измерено'} | ок |`,
   ];
@@ -233,7 +235,7 @@ export function sectionSummary({
 }
 
 /** Секция 1: срез сейчас - итерация, свежесть журнала, что в работе. */
-export function sectionSnapshot({ iteration = null, date = null, inProgress = [], metrics = [], today = null, now = new Date(), poolSize = 2 } = {}) {
+export function sectionSnapshot({ iteration = null, date = null, inProgress = [], metrics = [], today = null, now = new Date(), poolSize = DEFAULT_POOL.size } = {}) {
   const staleDays = date && today ? Math.round((Date.parse(today) - Date.parse(String(date).slice(0, 10))) / 86400000) : null;
   const lines = [
     '## 1. Срез: где мы сейчас',
@@ -268,7 +270,7 @@ export function sectionSnapshot({ iteration = null, date = null, inProgress = []
 }
 
 /** Секция 2: доска - очередь, работа, ревью-долг, закрытое и все открытые карточки. */
-export function sectionBoard(board, { today = null, poolSize = 2, now = new Date() } = {}) {
+export function sectionBoard(board, { today = null, poolSize = DEFAULT_POOL.size, now = new Date() } = {}) {
   const { columns, counts, cards, completedColumnId } = boardData(board);
   const columnTitle = (id) => columns.find((c) => c.id === id)?.title ?? id;
   const isDone = (c) => c.columnId === completedColumnId;
@@ -437,7 +439,7 @@ export function sectionPractices({ pool = null, gates = [], activeCoders = [] } 
     lines.push(metricLine({ label: 'изоляция правок', value: pool.worktreePolicy ?? '?', period: 'на сессию', source: 'tmp/coder-pool.json', reading: 'all-coders - у каждого кодера свой worktree, main checkout не трогают' }));
     lines.push(metricLine({ label: 'смена состава в сессии', value: pool.midSessionChange?.allowed ? 'можно' : 'нельзя', period: 'на сессию', source: 'tmp/coder-pool.json', reading: pool.midSessionChange?.allowed ? 'только с апрувом ' + (pool.midSessionChange.requiresApproval ?? '?') : 'состав фиксирован до конца сессии' }));
   } else {
-    lines.push(metricLine({ label: 'пул кодеров', value: 'не объявлен', period: 'на сессию', source: 'tmp/coder-pool.json (нет файла)', reading: 'работает дефолт 2 кодера; явный пул - контракт сессии' }));
+    lines.push(metricLine({ label: 'пул кодеров', value: 'не объявлен', period: 'на сессию', source: 'tmp/coder-pool.json (нет файла)', reading: 'работает дефолт ' + DEFAULT_POOL.size + ' кодера; явный пул - контракт сессии' }));
   }
   lines.push('', '### Гейты', '', 'Период: сейчас · источник: scripts/ (каждый гейт - скрипт)', '',
     '| гейт | что защищает | команда | машинная |', '|---|---|---|---|');
@@ -822,7 +824,7 @@ export function dashboardLegend() {
     '- «тренд» показывается только когда есть предыдущие 5 итераций с замерами; без них хвоста «тренд» у строки нет.',
     '- Оценка карточки пишется в её note строкой «Оценка: C4 · 20 мин» (C1-C5 - сложность, минуты - ожидаемое время): дашборд показывает её в таблице открытых карточек, а после закрытия сверяет с фактом.',
     '',
-    '**Содержание:** 0. Сводка · 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты · 10. Фидбек · 11. Оценки · 12. Бюджеты качества.',
+    '**Содержание:** 0. Сводка · 1. Срез · 2. Доска · 3. Практики · 4. Инжект · 5. Теории · 6. Метрики · 7. Приёмка · 8. Улучшение · 9. Хвосты · 10. Фидбек · 11. Оценки · 12. Бюджеты качества · 13. Настройки процесса.',
   ].join('\n');
 }
 
@@ -1086,4 +1088,30 @@ export function sectionBudgets({
   }
   out.push('', 'Полный разбор гейтов и их бюджетов — `ARCHITECTURE.md` §Testing Strategy → «Бюджеты качества».');
   return out.join('\n');
+}
+
+/**
+ * Секция 13: все настройки процесса разом — значение, источник, что значит.
+ * Источник строк — scripts/lib/process-settings.mjs (collectSettings); секция
+ * только показывает действующие значения, ничего не меняет.
+ */
+export function sectionSettings(rows = []) {
+  const cell = (v) => String(v ?? '—').replace(/\|/g, '/');
+  const out = [
+    '## 13. Настройки процесса: все разом',
+    '',
+    '**Смысл:** каждая действующая настройка контура одним списком — чтобы отвечать «что сейчас настроено» без чтения скриптов. Запрос одной: `node scripts/process-settings.mjs --key <ключ>`; все разом: `node scripts/process-settings.mjs --json`.',
+    '',
+  ];
+  if (!rows?.length) {
+    out.push('не измерено: реестр настроек пуст (scripts/process-settings.mjs)');
+    return out.join('\n');
+  }
+  for (const { group, items } of groupSettings(rows)) {
+    out.push(`Период: сейчас · источник: scripts/process-settings.mjs (${group})`, '');
+    out.push('| настройка | значение | источник | что значит |', '|---|---|---|---|');
+    for (const r of items) out.push(`| ${cell(r.key)} | ${cell(r.value)} | ${cell(r.source)} | ${cell(r.description)} |`);
+    out.push('');
+  }
+  return out.join('\n').trimEnd();
 }

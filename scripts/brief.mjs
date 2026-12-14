@@ -20,6 +20,7 @@ import { renderRulesReportLine, renderSliceRulesBlock } from './lib/slice-rules.
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { parseRawRecords } from './lib/metrics-raw.mjs';
 import { parsePractices, selectPractices } from './lib/practices.mjs';
+import { VERDICT_N } from './lib/hypothesis-machine.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -102,8 +103,8 @@ try {
   if (!hq.ok) throw new Error(hq.err || 'hypotheses.mjs не ответил');
   const h = JSON.parse(hq.out);
   const currentIter = h.lastIter || 0;
-  // NEED — порог вердикта, тот же, что в guard.mjs (гипотеза считается обследованной).
-  const NEED = 4;
+  // NEED — порог вердикта из hypothesis-machine (тот же, что в guard.mjs).
+  const NEED = VERDICT_N;
   // ПРАВИЛО РАУНДА: каждый раунд проверяет НОВУЮ гипотезу, а не добивает одну и ту же.
   // Иначе H18 набирает наблюдения и получает вердикт, а остальные стоят непроверенными.
   // Нужны ещё наблюдения только тем, кто их уже набирает ПО ЗАКОНУ N (n<4). Среди них берём

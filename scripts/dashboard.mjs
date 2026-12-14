@@ -17,10 +17,12 @@ import { countFlakeyIterations } from './lib/flakes-counter.mjs';
 
 import {
   boardData, dashboardLegend, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard, sectionBudgets,
-  sectionHypotheses, sectionImprovement, sectionEstimateCalibration, sectionFeedback, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
+  sectionHypotheses, sectionImprovement, sectionEstimateCalibration, sectionFeedback, sectionInject, sectionMetrics, sectionPractices, sectionSettings, sectionSnapshot,
   sectionSummary, sectionTails,
 } from './lib/dashboard-sections.mjs';
-import { BUDGET_FILE, measureProcess } from './process-budget.mjs';
+import { BUDGET_FILE, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
+import { DEFAULT_POOL } from './coder-pool.mjs';
+import { collectSettings } from './lib/process-settings.mjs';
 import { parsePractices } from './lib/practices.mjs';
 import { measure as measureCoverage } from './coverage-gate.mjs';
 import { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } from './bundle-size.mjs';
@@ -48,14 +50,16 @@ const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((
 const retroLines = read('tasks/retro-log.md').split(/\r?\n/).filter((l) => l.trim());
 // k2503: сырые замеры нужны для сверки оценки с фактом - в metrics-log этих полей нет.
 const rawRecords = parseRawRecords(read('tasks/metrics-raw.jsonl'));
-// k2529: занятые слоты пула - те же 15 минут «без движения», что у guard.
-const activeCoders = activeAgents(rawRecords, { staleMin: 15 }).filter((a) => a.role === 'coder').map((a) => a.agent);
+// Настройки процесса — один загрузчик (process-budget.json, дефолты = прежние числа).
+const guardSettings = processSettings(loadProcessBudget());
+// k2529: занятые слоты пула - тот же staleMin «без движения», что у guard.
+const activeCoders = activeAgents(rawRecords, { staleMin: guardSettings.staleMin }).filter((a) => a.role === 'coder').map((a) => a.agent);
 
 const columns = new Map((board.columns ?? []).map((c) => [c.id, c.title]));
 const cards = boardData(board).cards.map((c) => ({ ...c, columnTitle: columns.get(c.columnId) ?? c.columnId }));
 const inProgress = cards.filter((c) => c.columnTitle === 'In Progress');
 const currentIteration = Number((String(retro.at(-1)?.label ?? '').match(/\d+/) || [])[0] || 0);
-const flakeCounts = countFlakeyIterations(metrics.slice(-20).map((r) => r.flakes));
+const flakeCounts = countFlakeyIterations(metrics.map((r) => r.flakes), { window: guardSettings.flakesWindow });
 const flakeRuns = flakeCounts.flakey;
 const lastMetricCard = metrics.at(-1)?.card ?? null;
 const lastMetricTs = (() => {
@@ -186,12 +190,12 @@ const out = renderDashboard({
     dashboardLegend(),
     sectionSummary({
       iteration: retro.at(-1)?.label ?? null, lastMetricAt: lastMetricTs,
-      inProgressCount: inProgress.length, poolSize: pool?.size ?? 2,
-      guardProblems, budgetsOver, flakeRuns,
+      inProgressCount: inProgress.length, poolSize: pool?.size ?? DEFAULT_POOL.size,
+      guardProblems, budgetsOver, flakeRuns, flakesMax: guardSettings.flakesMax, flakesWindow: guardSettings.flakesWindow,
       practices: budgetsData.practices, hypothesesOpen, now: nowDate,
     }),
-    sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: lastMetricTs, inProgress, metrics, today: now.date, now: nowDate, poolSize: pool?.size ?? 2 }),
-    sectionBoard(board, { today: now.date, poolSize: pool?.size ?? 2, now: nowDate }),
+    sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: lastMetricTs, inProgress, metrics, today: now.date, now: nowDate, poolSize: pool?.size ?? DEFAULT_POOL.size }),
+    sectionBoard(board, { today: now.date, poolSize: pool?.size ?? DEFAULT_POOL.size, now: nowDate }),
     sectionPractices({ pool, gates, activeCoders }),
     sectionInject(inject, { hypothesis: firstOpenHypothesis }),
     sectionHypotheses(improvement, { currentIteration }),
@@ -200,8 +204,9 @@ const out = renderDashboard({
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
     sectionTails({ guardText, guardError, flakeSum, flakeRuns, notRun: ['parity', 'bundle', 'e2e'] }),
     sectionFeedback(feedback, metrics),
-    sectionEstimateCalibration(rawRecords, { window: 20 }),
+    sectionEstimateCalibration(rawRecords, { window: guardSettings.calibrationWindow }),
     budgetsSection,
+    sectionSettings(collectSettings({ bundleBaseline: DEFAULT_BASELINE, bundleLimitFactor: LIMIT_FACTOR })),
   ],
 });
 

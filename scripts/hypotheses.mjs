@@ -11,7 +11,7 @@
 
 import fs from 'node:fs';
 
-import { nextHypothesisId } from './lib/hypothesis-machine.mjs';
+import { DEADLINE_ROUNDS, HYPOTHESIS_STALE_AFTER, VERDICT_N, nextHypothesisId } from './lib/hypothesis-machine.mjs';
 import { REGISTRY_JSON, REGISTRY_MD, duplicateOf, isClosed, isOpen, isVerdict, loadRegistry, removedWithNumericObservations, similarHypothesis, writeCache } from './lib/hypothesis-registry.mjs';
 
 const CYCLE = REGISTRY_MD;
@@ -23,7 +23,7 @@ const arg = (n, d) => {
   return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
 };
 const has = (f) => argv.includes('--' + f);
-const STALE = Number(arg('stale', '3'));
+const STALE = Number(arg('stale', String(HYPOTHESIS_STALE_AFTER)));
 
 // Отсутствующий файл — не повод падать: прибор должны вызывать и на полупустом дереве
 // (guard, бриф, тесты). Нет реестра — открытых гипотез нет; нет ретро — итерация 0.
@@ -148,7 +148,6 @@ for (const m of cycle.matchAll(/Наблюдение по (H\d+)\s*\(итера�
 // k2429: дедлайн открытой H - итерация, к которой нужен вердикт.
 // Явный дедлайн (колонка «дедлайн» или «дедлайн: итерация N» в статусе/доказательстве) главнее;
 // иначе последнее наблюдение + 5; без наблюдений - первое упоминание в ретро (или текущая + 5).
-const DEADLINE_ROUNDS = 5;
 const retroSections = String(retro)
   .split(/^## Итерация /m)
   .slice(1)
@@ -275,7 +274,7 @@ console.log(`итерация ${lastIter} · открытых ${open.length}: д
 const fmt = (r) =>
   `  ${r.id.padEnd(4)} n=${String(r.n).padEnd(2)} последнее=${String(r.lastObs ?? '—').padEnd(3)} без движения=${String(r.idle ?? '—').padEnd(3)} дедлайн=${r.deadline}${r.overdue ? ' ПРОСРОЧЕН' : ''}${r.extension !== null ? ' продлён(n=' + r.extension + ')' : ''} ${r.text}`;
 if (moving.length) {
-  console.log('движутся (n<4 — идут к вердикту):');
+  console.log(`движутся (n<${VERDICT_N} — идут к вердикту):`);
   for (const r of moving) console.log(fmt(r));
 }
 if (stuck.length) {

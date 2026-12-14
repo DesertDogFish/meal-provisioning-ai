@@ -192,6 +192,7 @@ type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для раб
 | `node scripts/polygon.mjs` | Полигон агентов: привести тестовый поход к эталону и проверить это числами. |
 | `node scripts/practices.mjs list` | process-14.12: подъём практик-кандидатов наверх (один писатель на интеграции). |
 | `node scripts/process-budget.mjs` | process-14.12 (P2): машинный бюджет процессного веса — инжект и журналы. |
+| `node scripts/process-settings.mjs` | Единый реестр настроек процесса: все значения разом с источниками и описаниями. |
 | `node scripts/rules-sync.mjs` | process-14.12 (P2): подтверждённые гипотезы перестают быть гипотезами — |
 | `node scripts/spawn-ack.mjs` | k2529: подтверждение, что задание реально ушло ЖИВОМУ агенту. |
 | `node scripts/spawn-guard.mjs` | Пинок перед запуском сабагента: не даёт стартовать, если нарушен круг улучшения |

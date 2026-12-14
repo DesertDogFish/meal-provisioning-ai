@@ -34,8 +34,11 @@ export function processProductSplit(cards) {
  * P1-3: WIP-лимит на процессный долг. По умолчанию 1 — контур не должен
  * съедать оба слота кодеров; поднимается осознанно в tmp/worker-settings.json.
  */
+/** Дефолт processWipLimit, когда tmp/worker-settings.json не задаёт значение. */
+export const DEFAULT_PROCESS_WIP_LIMIT = 1;
+
 export function processWipIssue(cards, settings = {}, { exceptId = null, columnId = 'c2' } = {}) {
-  const limit = Math.max(1, Number(settings?.processWipLimit) || 1);
+  const limit = Math.max(1, Number(settings?.processWipLimit) || DEFAULT_PROCESS_WIP_LIMIT);
   const active = (Array.isArray(cards) ? cards : [])
     .filter((c) => c.columnId === columnId && c.id !== exceptId && isProcessCard(c));
   return active.length >= limit ? { count: active.length, limit, ids: active.map((c) => c.id) } : null;

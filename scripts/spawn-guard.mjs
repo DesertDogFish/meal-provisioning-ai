@@ -18,7 +18,8 @@ import { execSync } from 'node:child_process';
 import { withBoard } from './lib/board.mjs';
 import { POOL_FILE, parsePool, poolLine, poolSlotForAgent } from './coder-pool.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; // k2230
-import { pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
+import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
+import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { isProcessCard, processWipIssue } from './lib/process-card.mjs'; // process-14.12
 import { ciRedDecision } from './lib/ci-red.mjs'; // process-14.12
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
@@ -45,6 +46,7 @@ let processRepair = false;
 const poolInfo = parsePool(fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null);
 console.log('пул: ' + poolLine(poolInfo));
 if (!poolInfo.declared) console.error('предупреждение: пул не объявлен (' + POOL_FILE + ') - дефолт ' + poolInfo.pool.size + ' кодера');
+const guardSettings = processSettings(loadProcessBudget());
 for (const p of poolInfo.problems) console.error('предупреждение: файл пула: ' + p);
 
 // 1) карточка и её файл задачи
@@ -75,14 +77,14 @@ if (board) {
   if (c && !parseCardEstimate(c.note)) {
     fails.push(`у карточки ${card} нет оценки («Оценка: C1–C5 · N мин» в note) — без неё нечего сверять с фактом и планировать слот`);
   }
-  // process-14.12 (P2): флейки >5 итераций в последних 20 блокируют новую работу,
-  // кроме карточек починки флейков. Счётчик считает и «X из N», и голое число карантина.
+  // process-14.12 (P2): флейки сверх flakesMax в окне flakesWindow (process-budget.json)
+  // блокируют новую работу, кроме карточек починки флейков.
   try {
     const mtext = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
     const cells = mtext.split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l)).map((l) => (l.split('|')[7] ?? '').trim());
-    const fl = countFlakeyIterations(cells);
-    if (fl.flakey > 5 && c && !isFlakeFixCard(c)) {
-      fails.push(`флейки в ${fl.flakey} из ${fl.rows} последних итераций (>5): новая работа заблокирована, кроме починки флейков (карточка ${card} не про флейки)`);
+    const fl = countFlakeyIterations(cells, { window: guardSettings.flakesWindow });
+    if (fl.flakey > guardSettings.flakesMax && c && !isFlakeFixCard(c)) {
+      fails.push(`флейки в ${fl.flakey} из ${fl.rows} последних итераций (>${guardSettings.flakesMax}): новая работа заблокирована, кроме починки флейков (карточка ${card} не про флейки)`);
     }
   } catch { /* журнал недоступен — не блокируем */ }
   // k2147: карточка в Review без approve-ревью - кодеру там делать нечего.
@@ -108,9 +110,9 @@ if (board) {
   let settings = null;
   if (fs.existsSync('tmp/worker-settings.json')) {
     try { settings = JSON.parse(fs.readFileSync('tmp/worker-settings.json', 'utf8')); }
-    catch { console.error('предупреждение: tmp/worker-settings.json не читается - дефолт reviewWipLimit 2'); }
+    catch { console.error('предупреждение: tmp/worker-settings.json не читается - дефолт reviewWipLimit ' + DEFAULT_REVIEW_WIP_LIMIT); }
   } else {
-    console.error('предупреждение: нет tmp/worker-settings.json - дефолт reviewWipLimit 2');
+    console.error('предупреждение: нет tmp/worker-settings.json - дефолт reviewWipLimit ' + DEFAULT_REVIEW_WIP_LIMIT);
   }
   // k2288: тот же разбор настроек и подсказка, что у guard (один владелец правила).
   const { limit: reviewWipLimit, enabled: reviewFirst } = reviewSettingsOf(settings);
