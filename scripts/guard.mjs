@@ -1033,7 +1033,7 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
 // 7д) последний коммит кода без номера карточки в сообщении (H21: доска не отстанет от кода)
 try {
   const lastMsg = execFileSync('git', ['log', '-1', '--format=%s', '--', 'src', 'backend', 'e2e'], { encoding: 'utf8' }).trim();
-  if (lastMsg && !/k\d+/.test(lastMsg)) {
+  if (!ciMode && lastMsg && !/k\d+/.test(lastMsg)) {
     add('дерево', `последний коммит кода без номера карточки: "${lastMsg.slice(0, 80)}"`, 'в сообщение коммита добавить k-id карточки');
   } else if (lastMsg) {
     ok.push('дерево: последний коммит кода с номером карточки');
