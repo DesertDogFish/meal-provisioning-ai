@@ -109,49 +109,34 @@ describe('MOCK-RECIPES: CRUD /admin/recipes', () => {
     expect(meals.some((m: any) => m.recipeId === `${usedRecipeId}::t${tripId}`)).toBe(true);
   });
 });
-
 describe('MOCK-RECIPES: любимые блюда (k2926)', () => {
-  const favoriteIds = () => call('GET', '/recipes?favorite=true', null).map((r: any) => r.id);
+  const all = () => call('GET', '/recipes', null);
+  const favorites = (): string[] => call('GET', '/recipes?favorite=true', null).map((r: { id: string }) => r.id);
+  const clearFavorites = () => { for (const r of all()) call('DELETE', `/recipes/${r.id}/favorite`, null); };
 
   it('PUT/DELETE /recipes/:id/favorite идемпотентны, неизвестный id → 404', () => {
-    const list = call('GET', '/recipes', null);
-    const target = list[0];
-    expect(target).toBeTruthy();
-    for (const r of list) call('DELETE', `/recipes/${r.id}/favorite`, null);
-    expect(favoriteIds()).toEqual([]);
-
+    clearFavorites();
+    const target = all()[0];
+    expect(favorites()).toEqual([]);
     call('PUT', `/recipes/${target.id}/favorite`, null);
-    expect(favoriteIds()).toEqual([target.id]);
-    // повторный PUT не дублирует
-    call('PUT', `/recipes/${target.id}/favorite`, null);
-    expect(favoriteIds()).toEqual([target.id]);
-
+    call('PUT', `/recipes/${target.id}/favorite`, null); // повторный PUT не дублирует
+    expect(favorites()).toEqual([target.id]);
     call('DELETE', `/recipes/${target.id}/favorite`, null);
-    expect(favoriteIds()).toEqual([]);
-    // повторный DELETE идемпотентен
-    call('DELETE', `/recipes/${target.id}/favorite`, null);
-
-    let caught: any = null;
-    try { call('PUT', '/recipes/rec_missing/favorite', null); } catch (e) { caught = e; }
+    call('DELETE', `/recipes/${target.id}/favorite`, null); // повторный DELETE идемпотентен
+    expect(favorites()).toEqual([]);
+    let caught: { status?: number } | null = null;
+    try { call('PUT', '/recipes/rec_missing/favorite', null); } catch (e) { caught = e as { status?: number }; }
     expect(caught?.status).toBe(404);
   });
 
   it('favorite=true фильтрует и пагинированную ветку, и legacy-поиск', () => {
-    const list = call('GET', '/recipes', null);
-    const [a, b] = list;
-    for (const r of list) call('DELETE', `/recipes/${r.id}/favorite`, null);
+    clearFavorites();
+    const [a, b] = all();
     call('PUT', `/recipes/${a.id}/favorite`, null);
-
-    const page = call('GET', '/recipes?page=0&size=50&favorite=true', null);
-    expect(page.content.map((r: any) => r.id)).toEqual([a.id]);
-
-    const search = call('GET', `/recipes?search=${encodeURIComponent(a.name)}&favorite=true`, null);
-    expect(search.every((r: any) => r.id === a.id)).toBe(true);
-
-    if (b) {
-      call('PUT', `/recipes/${b.id}/favorite`, null);
-      expect(favoriteIds().sort()).toEqual([a.id, b.id].sort());
-    }
-    for (const r of list) call('DELETE', `/recipes/${r.id}/favorite`, null);
+    expect(call('GET', '/recipes?page=0&size=50&favorite=true', null).content.map((r: { id: string }) => r.id)).toEqual([a.id]);
+    expect(call('GET', `/recipes?search=${encodeURIComponent(a.name)}&favorite=true`, null).every((r: { id: string }) => r.id === a.id)).toBe(true);
+    call('PUT', `/recipes/${b.id}/favorite`, null);
+    expect(favorites().sort()).toEqual([a.id, b.id].sort());
+    clearFavorites();
   });
 });
