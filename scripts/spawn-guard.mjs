@@ -22,6 +22,7 @@ import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './li
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { cardCategory, isProcessCard, processWipIssue } from './lib/process-card.mjs'; // process-14.12
 import { ciRedDecision } from './lib/ci-red.mjs'; // process-14.12
+import { readSessionFile } from './lib/session-files.mjs'; // process-14.12: настройки сессии общие для worktree
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { countFlakeyIterations, isFlakeFixCard } from './lib/flakes-counter.mjs';
 import path from 'node:path';
@@ -43,7 +44,7 @@ const fails = [];
 let processRepair = false;
 
 // k2089: пул кодеров - ОДИН файл на сессию (tmp/coder-pool.json); без него безопасный дефолт 2.
-const poolInfo = parsePool(fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null);
+const poolInfo = parsePool(readSessionFile(POOL_FILE));
 console.log('пул: ' + poolLine(poolInfo));
 if (!poolInfo.declared) console.error('предупреждение: пул не объявлен (' + POOL_FILE + ') - дефолт ' + poolInfo.pool.size + ' кодера');
 const guardSettings = processSettings(loadProcessBudget());
@@ -73,7 +74,7 @@ if (board) {
   else console.log('CI: ' + ci.reason);
   // P1-3: процессный долг не занимает весь пул — лимит по умолчанию 1.
   let workerSettings = null;
-  try { workerSettings = JSON.parse(fs.readFileSync('tmp/worker-settings.json', 'utf8')); } catch { /* нет настроек */ }
+  try { workerSettings = JSON.parse(readSessionFile('tmp/worker-settings.json') ?? ''); } catch { /* нет настроек */ }
   const wipIssue = processWipIssue(board.cards || [], workerSettings, { exceptId: card });
   if (wipIssue && (processRepair || /process/i.test(String(arg('agent', ''))))) {
     fails.push(`процессных карточек в работе ${wipIssue.count} ≥ лимита ${wipIssue.limit} (${wipIssue.ids.join(', ')}): сначала закрой контур или подними processWipLimit в tmp/worker-settings.json`);
@@ -114,8 +115,9 @@ if (board) {
   const reviewColumnId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
   const reviewCards = board.cards.filter((x) => x.columnId === reviewColumnId);
   let settings = null;
-  if (fs.existsSync('tmp/worker-settings.json')) {
-    try { settings = JSON.parse(fs.readFileSync('tmp/worker-settings.json', 'utf8')); }
+  const workerSettingsText = readSessionFile('tmp/worker-settings.json');
+  if (workerSettingsText != null) {
+    try { settings = JSON.parse(workerSettingsText); }
     catch { console.error('предупреждение: tmp/worker-settings.json не читается - дефолт reviewWipLimit ' + DEFAULT_REVIEW_WIP_LIMIT); }
   } else {
     console.error('предупреждение: нет tmp/worker-settings.json - дефолт reviewWipLimit ' + DEFAULT_REVIEW_WIP_LIMIT);

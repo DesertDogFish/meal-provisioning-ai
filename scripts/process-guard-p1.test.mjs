@@ -212,6 +212,10 @@ describe('process-14.12: добор пунктов', () => {
     expect(ciRedDecision({ status: { ...red, sha: 'bbb222' }, now, currentSha: 'bbb222' }).block).toBe(true);
     // Незавершённый прогон не «зелёный» и не блок — мягкое решение.
     expect(ciRedDecision({ status: { red: false, conclusion: 'in_progress', at: '2026-12-14T11:00:00Z' }, now }).block).toBe(false);
+    // Статус без sha зелёным не считается (старый файл от Docker Stack Smoke маскировал красный CI).
+    const legacy = ciRedDecision({ status: { red: false, conclusion: 'success', at: '2026-12-14T11:00:00Z' }, now, currentSha: 'abc123' });
+    expect(legacy.block).toBe(false);
+    expect(legacy.reason).toMatch(/без sha/);
   });
 
   it('карточка dep-бюджетного гейта — ci-red, а не продукт (кейс k3172)', () => {

@@ -17,7 +17,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
-import { POOL_FILE, parsePool, poolLine, poolShortfall, poolSlotForAgent } from './coder-pool.mjs';
+import { POOL_FILE, parsePool, parseShortfallReason, poolLine, poolShortfall, poolSlotForAgent } from './coder-pool.mjs';
+import { readSessionFile, sessionFileLabel } from './lib/session-files.mjs';
+import { repeatedIdleJustifications, validateIdleJustification } from './lib/idle-justification.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { VERDICT_N, duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
@@ -103,6 +105,23 @@ if (ciMode) {
   }
   if (!problems.some((p) => p.rule === 'хуки')) ok.push('хуки: pre-commit и commit-msg стоят от генератора');
 } catch { /* нет git — проверка не блокирует */ }
+
+// process-14.12: статус CI без sha — формат до правила, «зелёным» он не считается:
+// старый файл от Docker Stack Smoke маскировал красный CI на 08069944 (14.12.2026).
+if (!ciMode && fs.existsSync('tmp/ci-status.json')) {
+  try {
+    const ci = JSON.parse(fs.readFileSync('tmp/ci-status.json', 'utf8'));
+    if (!ci.sha) {
+      // Не problem: без GH_TOKEN файл не пересобрать, а блокировать все коммиты нельзя.
+      // Видимость даём, доверие — нет: spawn-guard такой статус зелёным не считает.
+      ok.push('ci: tmp/ci-status.json без sha (старый формат) — «зелёный» не доказан, пересобери: node scripts/ci-status.mjs');
+    } else {
+      ok.push(`ci: статус ${ci.conclusion ?? (ci.red ? 'red' : 'green')} по ${String(ci.sha).slice(0, 8)}${(ci.jobs || []).length ? ' · упали: ' + ci.jobs.join(', ') : ''}`);
+    }
+  } catch {
+    add('ci', 'tmp/ci-status.json не читается', 'node scripts/ci-status.mjs');
+  }
+}
 
 // process-14.12 (P2): стоимость инжекта и рост журналов — храповик, не блокирует текущее.
 if (fs.existsSync(BUDGET_FILE) && fs.existsSync('scripts/inject-template.md')) {
@@ -254,7 +273,7 @@ if (board) {
   const reviewCards = (board.cards || []).filter((x) => x.columnId === reviewColId);
   const working = (board.cards || []).filter((x) => x.columnId === 'c2');
   let settings = null;
-  try { settings = JSON.parse(fs.readFileSync('tmp/worker-settings.json', 'utf8')); } catch { /* нет настроек - дефолт */ }
+  try { settings = JSON.parse(readSessionFile('tmp/worker-settings.json') ?? ''); } catch { /* нет настроек - дефолт */ }
   // k2288: разбор настроек и подсказку держит один модуль с spawn-guard (лимит 0 не превращается в 2).
   const issue = reviewFirstIssue({ reviewCards, working, settings, agent: process.env.AGENT_NAME ?? '' });
   if (issue) {
@@ -298,7 +317,30 @@ if (board) {
   };
   const orphans = board.cards.filter((c) => !refOf(c));
   if (orphans.length) {
-    add('доска', `карточек без файла задачи: ${orphans.length} (${orphans.slice(0, 3).map((c) => c.id).join(', ')})`, 'удалить или создать tasks/<файл>.md и прописать в note');
+    add(
+      'доска',
+      `карточек без файла задачи: ${orphans.length} (${orphans.slice(0, 3).map((c) => c.id).join(', ')})`,
+      ciMode
+        ? 'в чистом чекауте файла нет — скорее всего он не закоммичен: git add tasks/<файл>.md (или создать файл и прописать в note)'
+        : 'удалить или создать tasks/<файл>.md и прописать в note',
+    );
+  }
+  // process-14.12: карточка ссылается на существующий, но НЕзакоммиченный файл задачи.
+  // Локально pre-commit проходит (файл на диске), а CI в чистом чекауте падает
+  // «карточка без файла задачи» (кейс k3243, 14.12.2026: доска закоммичена, файл — нет).
+  if (!ciMode) {
+    try {
+      const st = execFileSync('git', ['status', '--porcelain=v1', '--', 'tasks'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      const untracked = new Set(st.split(/\r?\n/).filter((l) => /^\?\?\s+tasks\//.test(l)).map((l) => l.replace(/^\?\?\s+/, '').trim()));
+      if (untracked.size) {
+        for (const c of board.cards) {
+          const ref = taskFileFromNote(c.note);
+          if (ref && untracked.has(ref)) {
+            add('доска', `карточка ${c.id} ссылается на незакоммиченный файл задачи ${ref} — в CI-чекауте карточка будет «без файла»`, `git add ${ref} && закоммить вместе с доской`);
+          }
+        }
+      }
+    } catch { /* нет git — правило не блокирует */ }
   }
   const covered = new Set(board.cards.map(refOf).filter(Boolean));
   const docs = new Set(['BOARD-STATE.md', 'agent-test-trip.md', 'improvement-cycle.md', 'metrics-log.md', 'retro-log.md', 'agent-feedback.md']);
@@ -309,7 +351,7 @@ if (board) {
   const inProgress = board.cards.filter((c) => c.columnId === 'c2');
   // process-14.12: лимит WIP — размер объявленного пула, а не хардкод 2
   // (пул владельца 14.12.2026: размер 3 — два Savant-слота и один DeepSeek).
-  const wipPool = parsePool(fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null);
+  const wipPool = parsePool(readSessionFile(POOL_FILE));
   if (inProgress.length > wipPool.pool.size) {
     add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, `оставить ${wipPool.pool.size}: лимит пула (${POOL_FILE} size=${wipPool.pool.size})`);
   }
@@ -541,7 +583,8 @@ if (fs.existsSync(rawFile)) {
     const retroText = fs.existsSync('tasks/retro-log.md') ? fs.readFileSync('tasks/retro-log.md', 'utf8') : '';
     const activeCoders = active.filter(([, r]) => (r.role || 'coder') === 'coder').length;
     // k2089: размер пула - из файла сессии (tmp/coder-pool.json), дефолт 2; ревьюер - отдельный слот.
-    const poolText = fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null;
+    // process-14.12: в worktree файла нет — читаем общий из главного checkout (session-files.mjs).
+    const poolText = readSessionFile(POOL_FILE);
     const poolInfo = parsePool(poolText);
     if (poolInfo.problems.length) {
       add('пул', 'файл пула: ' + poolInfo.problems.join('; '), 'исправь ' + POOL_FILE + ': {size, members, approvedBy, date}');
@@ -551,7 +594,7 @@ if (fs.existsSync(rawFile)) {
     } else if (!poolInfo.declared) {
       ok.push('пул: не объявлен - дефолт ' + poolInfo.pool.size + ' (' + POOL_FILE + ')');
     } else if (!poolInfo.problems.length) {
-      ok.push('пул: ' + poolLine(poolInfo));
+      ok.push('пул: ' + poolLine(poolInfo) + (sessionFileLabel(POOL_FILE).includes('главного') ? ' · из главного checkout' : ''));
     }
     // process-14.12: фактическая модель активного кодера обязана совпадать с объявленной моделью его слота.
     for (const [agentName, r] of active) {
@@ -566,11 +609,32 @@ if (fs.existsSync(rawFile)) {
     // без условия todoHigh. Ретро-обоснование снимает его только для «нет подходящей карточки»
     // (нет файла / заблокирована / пересечение файлов с карточкой в Review) с причиной и сроком.
     const just = poolShortfall({ pool: poolInfo.pool, activeCoders, retroText });
-    if (todoCount > 0 && just.short && !just.justified) {
-      const rejected = just.reason ? `; обоснование «${just.reason.slice(0, 80)}» не принято: ${just.problem}` : '';
-      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})${rejected}`, 'запусти кодера (пул: ' + POOL_FILE + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована|пересечение файлов>: причина)»');
+    // process-14.12: обоснование простоя проверяется по фактам доски и CI, а не по тексту:
+    // «заблокирована» без реально заблокированной карточки и «ждёт владельца» не проходят.
+    let idleError = null;
+    if (just.justified) {
+      let ciStatus = null;
+      try { ciStatus = JSON.parse(readSessionFile('tmp/ci-status.json') ?? 'null'); } catch { /* статуса нет — правило CI не применяется */ }
+      let currentSha = null;
+      try { currentSha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim() || null; } catch { /* нет git */ }
+      const readTaskText = (ref) => { try { return fs.readFileSync(ref, 'utf8'); } catch { return ''; } };
+      idleError = validateIdleJustification({
+        parsed: parseShortfallReason(just.reason),
+        reason: just.reason,
+        board,
+        taskExists: (ref) => fs.existsSync(ref),
+        readTaskText,
+        ciStatus,
+        currentSha,
+      }).error;
     }
-    if (just.justified) ok.push(`агенты: простой обоснован: ${just.reason.slice(0, 120)}`);
+    const effectivelyJustified = just.justified && !idleError;
+    if (todoCount > 0 && just.short && !effectivelyJustified) {
+      const why = idleError || just.problem;
+      const rejected = just.reason ? `; обоснование «${just.reason.slice(0, 100)}» не принято: ${why}` : '';
+      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})${rejected}`, 'запусти кодера (пул: ' + POOL_FILE + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована: k####|пересечение файлов: k####>: причина)» — «заблокирована» обязана называть реально заблокированную карточку');
+    }
+    if (effectivelyJustified) ok.push(`агенты: простой обоснован: ${just.reason.slice(0, 160)}`);
     // k2429: Review - не отстойник. Простой ревьюера - красное нарушение, обоснование в ретро
     // его не снимает: approve выдаёт сам ревьюер (spawn-guard специально разрешает ему старт).
     if (reviewCount > 0 && activeReviewers < 1) {
@@ -914,6 +978,12 @@ if (iterations && !iterations.error) {
 // process-14.12 (P2): ретро, повторяющееся 3+ итераций, — это не урок, а шаблон.
 if (fs.existsSync('tasks/retro-log.md')) {
   const retroTextAll = fs.readFileSync('tasks/retro-log.md', 'utf8');
+  // process-14.12: обоснование простоя, повторённое 3+ итераций подряд (срок не в счёт),
+  // — это отсрочка, а не факт: оркестратор 4 итерации продлевал «Todo ждёт владельца».
+  const idleRepeats = repeatedIdleJustifications(retroTextAll, { count: 3 });
+  for (const r of idleRepeats) {
+    add('простой', `обоснование простоя повторяется ${r.count}+ итераций подряд: «${r.text.slice(0, 100)}»`, 'пересмотри факты доски: если подходящая карточка появилась — запускай; если ждёшь владельца, это должно быть решением в карточке/файле разрешения, а не копипастой срока');
+  }
   const repeated = repeatedRetroLines(retroTextAll);
   if (repeated.length) {
     add('ретро', `урок повторяется 3+ итераций, но не стал правилом: ${repeated[0].slice(0, 90)}`, 'перенеси урок в AGENTS.md/skills/*.md, пометь строку [принято] или убери шаблон из ретро');

@@ -122,6 +122,16 @@ describe('guard.mjs: доска и WIP', () => {
     expect(r.out).not.toMatch(/карточек без файла задачи/);
   });
 
+  it('карточка ссылается на untracked файл задачи → косяк (в CI будет «без файла»)', () => {
+    makeProject({
+      cards: [CARD('k1', 'c1', 'Задача: tasks/new-task.md\nОценка: C2 · 10 мин')],
+    });
+    fs.writeFileSync(path.join(dir, 'tasks', 'new-task.md'), 'Status: READY\n', 'utf8');
+    const r = guard();
+    expect(r.out).toMatch(/k1 ссылается на незакоммиченный файл задачи tasks\/new-task\.md/);
+    expect(r.out).toMatch(/git add tasks\/new-task\.md/);
+  });
+
   it('больше двух In Progress → косяк WIP', () => {
     makeProject({
       cards: [CARD('k1', 'c2'), CARD('k2', 'c2', 'Задача: tasks/u.md'), CARD('k3', 'c2', 'Задача: tasks/v.md')],
@@ -252,8 +262,9 @@ describe('guard.mjs: доска и WIP', () => {
     // Формат обоснования (решение владельца): «простой обоснован до <ISO-время>` — с TTL, чтобы
     // старое обоснование само перестало действовать.
     const until = new Date(Date.now() + 30 * 60_000).toISOString();
-    const retroOk = `## Итерация 1 · k1\nпростой обоснован до ${until}: нет подходящей карточки (заблокирована: тестовая проверка гейта)\n`;
-    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, retro: retroOk });
+    // process-14.12: «заблокирована» обязана называть карточку с Status: BLOCKED.
+    const retroOk = `## Итерация 1 · k1\nпростой обоснован до ${until}: нет подходящей карточки (заблокирована: k1 — Status: BLOCKED, ждём решения владельца)\n`;
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: BLOCKED\n' }, retro: retroOk });
     const clean = guard(['--strict']);
     expect(clean.out, `косяки:\n${clean.out}`).not.toMatch(/✗/);
     expect(clean.code).toBe(0);
@@ -450,17 +461,63 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(r.out).toMatch(/пул: пул 1/);
   });
 
-  it('нехватка кодеров с обоснованием в ретро → замечания нет', () => {
+  it('нехватка кодеров с обоснованием в ретро → замечания нет (заблокирована названная карточка)', () => {
     makeProject({
-      cards: [CARD('k1', 'c2'), CARD('k2', 'c1')],
-      taskFiles: { 't.md': 'Status: IN_PROGRESS\n' },
-      retro: '## Итерация 1 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: нет подходящей карточки (заблокирована: ждём ответа владельца)\n',
+      cards: [CARD('k1', 'c2'), CARD('k2', 'c1', 'Задача: tasks/b.md\nОценка: C2 · 10 мин')],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n', 'b.md': 'Status: BLOCKED\n' },
+      retro: '## Итерация 1 · k1\nпростой обоснован до 2027-01-01T00:00:00Z: нет подходящей карточки (заблокирована: k2 — Status: BLOCKED, ждём решения владельца)\n',
     });
     writePool(POOL);
     startAgent();
     const r = guard();
     expect(r.out).not.toMatch(/< пул 2/);
     expect(r.out).toMatch(/простой обоснован/);
+  });
+
+  it('обоснование «ждёт решения владельца» без заблокированной карточки → простой не принят', () => {
+    makeProject({
+      cards: [CARD('k1', 'c1', 'Задача: tasks/t.md\nОценка: C2 · 10 мин')],
+      taskFiles: { 't.md': 'Status: READY\n' },
+      retro: '## Итерация 1 · k1\nпростой обоснован до 2099-01-01T00:00:00Z: нет подходящей карточки (заблокирована: Todo ждёт решения владельца по приоритетам)\n',
+    });
+    writePool(POOL);
+    const r = guard();
+    expect(has(r.out, 'простой')).toBe(true);
+    expect(r.out).toMatch(/не принято/);
+    expect(r.out).toMatch(/должна называть k-id/);
+  });
+
+  it('обоснование называет готовую карточку → простой не принят', () => {
+    makeProject({
+      cards: [CARD('k1', 'c1', 'Задача: tasks/t.md\nОценка: C2 · 10 мин')],
+      taskFiles: { 't.md': 'Status: READY\n' },
+      retro: '## Итерация 1 · k1\nпростой обоснован до 2099-01-01T00:00:00Z: нет подходящей карточки (заблокирована: k1 ждёт решения владельца)\n',
+    });
+    writePool(POOL);
+    const r = guard();
+    expect(has(r.out, 'простой')).toBe(true);
+    expect(r.out).toMatch(/k1 не заблокирована/);
+  });
+
+  it('обоснование простоя повторено 3+ итераций подряд → нарушение', () => {
+    const lines = [1, 2, 3].map((n) => `## Итерация ${n} · k1\nпростой обоснован до 2099-01-01T00:00:00Z: нет подходящей карточки (заблокирована: k2 — Status: BLOCKED, ждём)\n`).join('');
+    makeProject({
+      cards: [CARD('k1', 'c1', 'Задача: tasks/t.md\nОценка: C2 · 10 мин')],
+      taskFiles: { 't.md': 'Status: READY\n' },
+      retro: lines,
+    });
+    writePool(POOL);
+    const r = guard();
+    expect(r.out).toMatch(/обоснование простоя повторяется 3\+ итераций/);
+  });
+
+  it('tmp/ci-status.json без sha → заметно «пересобери», но не блокирует (нет токена — не тупик)', () => {
+    makeProject();
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() }), 'utf8');
+    const r = guard();
+    expect(r.out).toMatch(/без sha/);
+    expect(r.out).toMatch(/пересобери: node scripts\/ci-status\.mjs/);
   });
 
   it('k2167: флейк без причины - замечание', () => {
@@ -595,11 +652,11 @@ describe('k2529: пул по максимуму - Todo и свободный с�
     expect(r.out, 'OUT_2: ' + r.out.replace(/\n/g, ' | ')).not.toMatch(/< пул 2/);
   });
 
-  it('обоснование «нет подходящей» с причиной и сроком - зелёное', () => {
+  it('обоснование «нет подходящей» с причиной и сроком - зелёное (пересечение называет карточку в Review)', () => {
     makeProject({
-      cards: [CARD('k1', 'c2', 'Задача: tasks/k1.md'), CARD('k2', 'c1', 'Задача: tasks/k2.md')],
-      taskFiles: { 'k1.md': 'Status: IN_PROGRESS\n', 'k2.md': 'Status: READY\n' },
-      retro: '## Итерация 1 · k1\nпростой обоснован до 2099-01-01T00:00:00Z: нет подходящей карточки (пересечение файлов: k2 трогает src/a.ts, он занят карточкой k9 в Review)\n',
+      cards: [CARD('k1', 'c2', 'Задача: tasks/k1.md'), CARD('k2', 'c1', 'Задача: tasks/k2.md'), CARD('k9', 'c3', 'Задача: tasks/k9.md')],
+      taskFiles: { 'k1.md': 'Status: IN_PROGRESS\n', 'k2.md': 'Status: READY\n', 'k9.md': 'Status: REVIEW\n' },
+      retro: '## Итерация 1 · k1\nпростой обоснован до 2099-01-01T00:00:00Z: нет подходящей карточки (пересечение файлов: k9 трогает те же src/a.ts, он занят карточкой k9 в Review)\n',
     });
     writePool2();
     startAgent2('coder-1', 'k1');
