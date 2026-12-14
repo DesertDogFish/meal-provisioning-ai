@@ -253,6 +253,9 @@ if (cmd === 'start') {
     outcome: get('outcome') || '',
   };
   append(rec);
+  if (!stages.length) {
+    console.log('  WARNING: этапы не сняты (stage_min пуст) — iteration-close потребует stage-записи; добери задним числом из отчёта');
+  }
   const parts = Object.entries(rec.stage_min)
     .map(([k, v]) => `${k} ${v} мин`)
     .join(' · ');

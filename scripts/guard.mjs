@@ -31,6 +31,7 @@ import { injectDeadIds } from './lib/inject-hygiene.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
 import { countFlakeyIterations } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
+import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, measureProcess } from './process-budget.mjs';
 
@@ -289,6 +290,19 @@ if (boardForIter) {
   // Сужение по дате, а не «ослабление»: старый долг показываем числом, но это не пройденная проверка.
   if (legacy.length) console.log(`итерации: legacy-долг до правила - ${legacy.length} карточек (сужение по дате, не новый)`);
   if (!without.length) ok.push(`итерации: Done ${doneCards.length}, все с записью в журнале`);
+  // process-14.12 (анти-заморозка): Done-проверка выше слепа после сжатия доски (Done=0),
+  // пока работа идёт. Финиш старше 2ч без строки метрики — журналы замерли.
+  if (!ciMode && fs.existsSync('tasks/metrics-raw.jsonl')) {
+    try {
+      const rawRecs = fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+      const frozen = finishedWithoutMetric(rawRecs, metricsText);
+      if (frozen.length) {
+        add('итерации', `финиши без закрытой итерации >2ч: ${frozen.map((f) => f.card).join(', ')} — журналы замерли`, 'закрой итерации: node scripts/iteration-close.mjs --card <id> --retro "…" (этапы добери stage-записями из отчётов агентов)', {
+          cards: frozen.map((f) => f.card),
+        });
+      }
+    } catch { /* журнал недоступен */ }
+  }
 }
 
 // ---------------------------------------------------------------- 3) гипотезы
