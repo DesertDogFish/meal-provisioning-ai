@@ -1009,6 +1009,12 @@ export function sectionBudgets({
     const over = dup.fact == null ? null : dup.fact.percentage > dup.budget.percentage;
     out.push(`| dup: дубли % | скопированные блоки кода (jscpd) | ≤ ${dup.budget.percentage}% | ${dup.fact == null ? 'не измерено' : dup.fact.percentage + '% (' + dup.fact.clones + ' клонов)'} | ${lastRun(dup?.at)} | нет — вручную (--update) | ${INDUSTRY_STANDARDS.dup} | ${budgetStatus(over)} |`);
   }
+  if (practices?.active || practices?.candidates) {
+    const pCount = practices.active?.length ?? 0;
+    const pKb = practices.bytes != null ? Math.round((practices.bytes / 1024) * 10) / 10 : null;
+    out.push(`| practices: активные | циклический файл практик кодера (docs/practices.md) | ≤ 60 | ${pCount} | ${lastRun(practices?.at)} | нет — promote вручную, вытеснение снизу | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(pCount > 60)} |`);
+    out.push(`| practices: размер | размер docs/practices.md | ≤ 6 КБ | ${pKb == null ? 'не измерено' : pKb + ' КБ'} | ${lastRun(practices?.at)} | нет — вытеснение при promote | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(pKb == null ? null : pKb > 6)} |`);
+  }
   if (bundle) {
     out.push(`| bundle app gzip | вес приложения в gzip, PWA отдельно | ≤ ${bundle.limit} КБ (baseline ${bundle.baseline}+5%) | ${bundle.fact == null ? 'не измерено (dist не собран)' : bundle.fact.app + ' КБ'} | ${lastRun(bundle?.at)} | нет — константа в bundle-size.mjs | ${INDUSTRY_STANDARDS.bundle} | ${budgetStatus(bundle.fact == null ? null : bundle.fact.app > bundle.limit)} |`);
   }
