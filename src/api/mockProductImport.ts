@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- граница mock: тело/ответ как есть */
 import type { ProductImportServiceReport } from './mockProductImportTypes';
 
 /**

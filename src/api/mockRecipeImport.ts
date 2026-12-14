@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- граница mock: тело/ответ как есть */
 const seen = new Map<string, { stagingId: number; name: string; imageUrl: string }>();
 let nextId = 700;
 
