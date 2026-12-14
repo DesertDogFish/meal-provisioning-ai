@@ -1,6 +1,6 @@
 # Задача: CI - Maven Central 429 в Docker Build и Docker Stack Smoke
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-14
 Closed:
 Источник: CI #419-#421 и Docker Stack Smoke #324-#326 на 9e9d9254/e94928c6/f06e09cd.

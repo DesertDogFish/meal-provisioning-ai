@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-14T04:45:55.188Z",
+  "archivedAt": "2026-12-14T04:57:11.040Z",
   "cards": [
     {
       "id": "k1733",
@@ -5023,6 +5023,21 @@
       "images": [],
       "completedAt": "2026-12-14T04:37:48.456Z",
       "archivedAt": "2026-12-14T04:45:55.188Z"
+    },
+    {
+      "id": "k3003",
+      "columnId": "c4",
+      "title": "CI: Maven Central 429 - бэкенд-образ не собирается (Docker Build, Stack Smoke)",
+      "note": "Задача: tasks/ci-maven-429.md\nКратко: mvn dependency:go-offline в backend/Dockerfile ловит 429 от Maven Central на раннере без кэша ~/.m2; нужен cache mount и/или retry. Оценка: C3 · 30 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T04:39:56.440Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-14T04:57:10.676Z",
+      "archivedAt": "2026-12-14T04:57:11.040Z"
     }
   ]
 }

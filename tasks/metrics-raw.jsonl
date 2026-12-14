@@ -236,3 +236,8 @@
 {"kind":"finish","ts":"2026-12-14T04:29:02.854Z","card":"k2946","role":"coder","branch":"","worktree":"","agent":"review-1","start_lag_min":6.8,"work_min":3.5,"total_min":10.3,"paused_min":0,"stage_min":{},"model":"sub/subq-savant-1.4","brief":"tmp/brief-review-1.md","estimate_min":15,"complexity":3,"delta_min":-4.7,"error_pct":-31.3,"within30":false,"outcome":""}
 {"kind":"start","ts":"2026-12-14T04:40:18.795Z","card":"k3003","role":"coder","agent":"coder-1","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-1b.md","brief_lines":111,"brief_bytes":17344,"estimate_min":30,"complexity":null,"note":"","branch":"","worktree":""}
 {"kind":"start","ts":"2026-12-14T04:40:53.264Z","card":"k2934","role":"coder","agent":"coder-2","model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-2b.md","brief_lines":110,"brief_bytes":17264,"estimate_min":45,"complexity":null,"note":"","branch":"","worktree":""}
+{"kind":"stage","ts":"2026-12-14T04:56:36.516Z","agent":"coder-1","name":"study","sec":240,"note":""}
+{"kind":"stage","ts":"2026-12-14T04:56:36.642Z","agent":"coder-1","name":"implement","sec":180,"note":""}
+{"kind":"stage","ts":"2026-12-14T04:56:36.760Z","agent":"coder-1","name":"tests","sec":120,"note":""}
+{"kind":"stage","ts":"2026-12-14T04:56:36.875Z","agent":"coder-1","name":"gates","sec":540,"note":"docker build cold/retry/warm-cache"}
+{"kind":"stage","ts":"2026-12-14T04:56:36.987Z","agent":"coder-1","name":"report","sec":180,"note":""}
