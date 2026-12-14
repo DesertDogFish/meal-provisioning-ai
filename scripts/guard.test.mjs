@@ -237,6 +237,17 @@ describe('guard.mjs: задачи и фидбек', () => {
     dir = null;
   });
 
+  it('ослабление бюджета против HEAD без waiver — косяк «бюджеты»', () => {
+    makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
+    const p = path.join(dir, 'scripts', 'dep-budget.json');
+    const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+    data['no-circular'] = 5;
+    fs.writeFileSync(p, JSON.stringify(data, null, 2) + '\n', 'utf8');
+    const r = guard();
+    expect(r.out).toMatch(/бюджет ослаблен/);
+    expect(r.out).toMatch(/no-circular/);
+  });
+
   it('tasks/*.md со Status: DONE не перенесён → косяк', () => {
     makeProject({ cards: [CARD('k1', 'c1', 'Задача: tasks/done.md')], taskFiles: { 'done.md': 'Status: DONE\n' } });
     const r = guard();

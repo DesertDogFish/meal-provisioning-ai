@@ -24,6 +24,7 @@ import { reviewerMinutesForCard } from './lib/metrics-raw.mjs';
 import { collectConfirmedRules } from './rules-sync.mjs';
 import { matchAllowed, parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
+import { flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 
 describe(' dedup гипотез по тексту', () => {
   it('нормализуёт ё/е, регистр и разделители', () => {
@@ -299,6 +300,14 @@ describe('process-14.12: добор пунктов', () => {
       { kind: 'finish', card: 'k4', ts: '2026-12-13T20:00:00Z', agent: 'd' },
     ];
     expect(finishedWithoutMetric(recs, metrics, { now }).map((x) => x.card)).toEqual(['k2']);
+  });
+
+  it('бюджеты: потолок вниз — не ослабление, вверх — ослабление; пол наоборот', () => {
+    expect(loosenedKeys({ a: 10, b: 5 }, { a: 0, b: 5 }, 'max')).toEqual([]);
+    expect(loosenedKeys({ a: 10 }, { a: 12 }, 'max')).toEqual([{ key: 'a', before: 10, after: 12 }]);
+    expect(loosenedKeys({ a: 0.7 }, { a: 0.6 }, 'min')).toEqual([{ key: 'a', before: 0.7, after: 0.6 }]);
+    expect(loosenedKeys({ a: 0.6 }, { a: 0.7 }, 'min')).toEqual([]);
+    expect(flattenNumbers({ budgets: { x: 1 }, note: 'ignore 5' })).toEqual({ 'budgets.x': 1 });
   });
 
   it('waiver без точного id не покрывает новую карточку', () => {
