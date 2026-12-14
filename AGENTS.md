@@ -197,11 +197,13 @@ brief.mjs её не генерирует; чужой/упавший worktree н�
 | `node scripts/practices.mjs list` | process-14.12: подъём практик-кандидатов наверх (один писатель на интеграции). |
 | `node scripts/process-budget.mjs` | process-14.12 (P2): машинный бюджет процессного веса — инжект и журналы. |
 | `node scripts/process-settings.mjs` | Единый реестр настроек процесса: все значения разом с источниками и описаниями. |
+| `node scripts/rotate-journal.mjs` | Штатная ротация журналов процесса с архивом (process-14.12). |
 | `node scripts/rules-sync.mjs` | process-14.12 (P2): подтверждённые гипотезы перестают быть гипотезами — |
 | `node scripts/spawn-ack.mjs` | k2529: подтверждение, что задание реально ушло ЖИВОМУ агенту. |
 | `node scripts/spawn-guard.mjs` | Пинок перед запуском сабагента: не даёт стартовать, если нарушен круг улучшения |
 | `node scripts/tools-map.mjs` | Карта инструментов: таблица «скрипт → когда запускать», СГЕНЕРИРОВАННАЯ из самих скриптов. |
 | `node scripts/typecheck-scope.mjs` | Typecheck ТОЛЬКО своего среза: не дать чужим файлам в общем дереве красить проверку. |
+| `node scripts/waivers.mjs list` | Штатная работа с исключениями tasks/waivers.jsonl (process-14.12). |
 | `node scripts/worktree-lease.mjs acquire` | process-14.12: CLI lease ворктри (реестр — в общем git-каталоге, не в tmp/). |
 | `node scripts/worktree.mjs add` | Изолированный worktree для второго кодера (H25) |
 
@@ -211,7 +213,8 @@ brief.mjs её не генерирует; чужой/упавший worktree н�
 - `coverage-gate.mjs` требует свежий `coverage/coverage-summary.json`: отчёт старше последнего коммита в `src/` красный — stale-прогон больше не молчит. Исключение — строка `{"rule":"coverage","id":"src",…}` в `tasks/waivers.jsonl` с причиной, владельцем и сроком (например, k2857: 18 красных `RecipeEditorModal*`); без неё полный прогон обязателен.
 - Сид-валидатор без `tmp/catalog.json` остаётся предупреждением: риск принят явно, каталог для проверок создаётся только на полигоне.
 - Ретро с идентичной строкой в 3+ последних итерациях блокируется guard, пока урок не станет правилом в `skills/*.md` (пометка `[принято]` — временный waiver).
-- Ротация `retro-log.md` / `metrics-raw.jsonl` / `improvement-cycle.md` по месяцам — открытый риск: решение о месте архива и читателях guard за владельцем, до него файлы не режутся ( рост ограничен `scripts/process-budget.mjs`).
+- Ротация журналов — штатной командой `node scripts/rotate-journal.mjs --file tasks/retro-log.md` (dry-run по умолчанию; `--apply` переносит старые записи в `tasks/archive/<YYYY-MM>/`, окно — `journalKeepIterations` в `scripts/process-budget.json`). Ручная резка запрещена: границы записи/строки задаёт инструмент, после ротации `node scripts/iterations.mjs --check` и `guard-api`. Живые журналы рост ограничен `scripts/process-budget.mjs`.
+- Исключения (`tasks/waivers.jsonl`) — штатной командой `node scripts/waivers.mjs list --expiring N | renew "<rule:id>" --until … --reason "…" | resolve "<rule:id>" | add …`: один писатель, валидация схемы и сроков, атомарная запись. Ручная правка файла — обход.
 - Красный CI machine-read: `node scripts/ci-status.mjs` пишет `tmp/ci-status.json` из GitHub API (нужен `GH_TOKEN`/`GITHUB_TOKEN`): статус workflow «CI» (последний завершённый прогон) с `sha` и упавшими job'ами; без токена файл не пишется и локальный гейт остаётся мягким. Статус от другого коммита (sha ≠ HEAD) spawn-guard не блокирует, но и зелёным не считается — пересобирается перед стартами при сомнениях. Починка бюджетных гейтов (dep/lint/dup/coverage) — категория ci-red и не блокируется красным CI. `tasks/waivers.jsonl` — машинный реестр унаследованных нарушений с причиной, владельцем и сроком; новые нарушения блокируются.
 
 ## Проверки и данные: не трогать походы владельца

@@ -29,6 +29,7 @@ export const DEFAULT_GUARD_SETTINGS = {
   calibrationWarnFactor: 2,
   rotationRounds: 5,
   reviewPeriod: 5,
+  journalKeepIterations: 60,
 };
 
 /** Безопасная загрузка бюджета: нет файла/битый JSON -> {} (дефолты в processSettings). */
@@ -58,6 +59,7 @@ export function processSettings(budget = {}) {
     calibrationWarnFactor: num(budget.calibrationWarnFactor, d.calibrationWarnFactor, { min: 0 }),
     rotationRounds: num(budget.rotationRounds, d.rotationRounds, { min: 1, int: true }),
     reviewPeriod: num(budget.reviewPeriod, d.reviewPeriod, { min: 1, int: true }),
+    journalKeepIterations: num(budget.journalKeepIterations, d.journalKeepIterations, { min: 1, int: true }),
   };
 }
 
