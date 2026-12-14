@@ -1,6 +1,6 @@
 # Задача: k3289 - Playwright E2E
 
-Status: IN_REVIEW
+Status: DONE
 Created: 2026-12-14
 Родитель: tasks/tests-parallel-epic.md
 

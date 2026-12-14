@@ -551,6 +551,9 @@ jobs:
           python3 - <<'PY'
           import re, pathlib, subprocess, sys
           files = subprocess.check_output(['git','ls-files','*.md'], text=True).splitlines()
+          # tasks/done/** - замороженный архив: относительные ссылки в нём не поддерживаются
+          # (skills/docs-sync.md: ссылки обновляются только в живых доках).
+          files = [f for f in files if not f.startswith('tasks/done/')]
           bad = []
           for f in files:
               p = pathlib.Path(f)
