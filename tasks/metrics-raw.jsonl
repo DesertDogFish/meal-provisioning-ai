@@ -282,3 +282,10 @@
 {"kind":"stage","ts":"2026-12-14T18:21:44.479Z","agent":"lead","name":"implement","sec":120,"note":"","mode":["code"]}
 {"kind":"stage","ts":"2026-12-14T18:21:45.794Z","agent":"lead","name":"tests","sec":120,"note":"","mode":["code"]}
 {"kind":"stage","ts":"2026-12-14T18:21:46.789Z","agent":"lead","name":"report","sec":60,"note":"","mode":["code"]}
+{"kind":"stage","ts":"2026-12-14T18:24:33.775Z","agent":"coder-2t","name":"implement","sec":1200,"note":"14 функций complexity, 14 файлов","mode":["code"]}
+{"kind":"stage","ts":"2026-12-14T18:24:33.897Z","agent":"coder-2t","name":"gates","sec":300,"note":"eslint, npm test, typecheck-scope","mode":["code"]}
+{"kind":"stage","ts":"2026-12-14T18:27:07.394Z","agent":"coder-3f","name":"implement","sec":150,"note":"junit-platform.properties 8 потоков, @Tag/@Isolated/@Execution(SAME_THREAD) на @ContainerSuite, изоляция Locale/OutputCapture/MockMvc, профиль mock в pom","mode":["code"]}
+{"kind":"stage","ts":"2026-12-14T18:27:17.381Z","agent":"coder-3f","name":"study","sec":840,"note":"вердикт, разбор тестов/аннотаций/общего состояния, базовый mvn test: 810 тестов, 470.5s; serial mock 485 тестов 14.9s","mode":["code"]}
+{"kind":"stage","ts":"2026-12-14T18:27:17.783Z","agent":"coder-3f","name":"tests","sec":180,"note":"mock параллельно 485 тестов 0 падений 17.2s; полный прогон 1/3: 810 тестов 0 падений/ошибок 425.9s","mode":["code"]}
+{"kind":"stage","ts":"2026-12-14T18:27:18.175Z","agent":"coder-3f","name":"gates","sec":30,"note":"полный прогон 2/3 идёт","mode":["code"]}
+{"kind":"finish","ts":"2026-12-14T18:27:55.343Z","card":"k3176","role":"coder","branch":"","worktree":"","agent":"coder-2t","start_lag_min":28.9,"work_min":0.4,"total_min":29.3,"paused_min":0,"stage_min":{"implement":20,"gates":5},"model":"sub/subq-savant-1.4","brief":"tmp/brief-coder-2r.md","estimate_min":120,"complexity":null,"delta_min":-90.7,"error_pct":-75.6,"within30":false,"outcome":"PASS"}

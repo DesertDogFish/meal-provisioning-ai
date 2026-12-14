@@ -1,6 +1,6 @@
 # Задача: complexity 94 → 80 (lint-budget)
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-14
 Источник: владелец 14.12.2026: «снизить бюджеты lint: complexity = 80».
 
@@ -18,4 +18,4 @@ scripts/lint-budget.json: complexity = 80, факт 94 (плюс долг +1 п�
 - числа до/после в карточке.
 
 ## Файлы среза
-файлы: src tasks/lint-complexity-80.md
+файлы: src/components src/utils src/pages tasks/lint-complexity-80.md
