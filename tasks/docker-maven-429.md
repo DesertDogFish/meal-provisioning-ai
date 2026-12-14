@@ -1,6 +1,6 @@
 # Задача: Docker build падает на Maven Central 429 (parent POM)
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-14
 Источник: лог владельца 14.12.2026 (docker build, шаг `mvn dependency:go-offline`).
 
@@ -21,3 +21,6 @@ Created: 2026-12-14
 ## Приёмка
 - `docker build -f backend/Dockerfile backend` проходит на пустом кэше ~/.m2.
 - В логе видно скачивание с зеркала, без 429.
+
+## Файлы среза
+файлы: backend/Dockerfile backend/maven-settings-ci.xml tasks/docker-maven-429.md

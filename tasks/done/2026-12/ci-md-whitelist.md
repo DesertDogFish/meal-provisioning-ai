@@ -1,6 +1,6 @@
 # Задача: MD вне белого списка в CI
 
-Status: IN_REVIEW
+Status: DONE
 Created: 2026-12-14
 Источник: красный CI, шаг «Check MD files»: scripts/inject-template.md, scripts/review/README.md.
 
