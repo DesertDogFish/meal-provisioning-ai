@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-14T15:05:38.386Z",
+  "archivedAt": "2026-12-14T15:45:24.034Z",
   "cards": [
     {
       "id": "k1733",
@@ -5246,6 +5246,68 @@
       "images": [],
       "completedAt": "2026-12-14T14:49:37.168Z",
       "archivedAt": "2026-12-14T15:05:38.386Z"
+    },
+    {
+      "id": "k3007",
+      "columnId": "c4",
+      "title": "Процесс: stage-записи без --mode ломают iteration-close",
+      "note": "Задача: tasks/process-stage-modes.md\nКратко: кодеры пишут этапы без --mode, iteration-close отказывается закрывать итерации k2946/k2954; Done без итерации блокирует коммиты. Оценка: C3 · 20 мин",
+      "label": "tech",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-14T04:45:47.647Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3094",
+          "content": "Закрытие с доказательством: коммит 2ffaab57 fix(process): отклонять stage без --mode при объявленных режимах. Ревью review-1e - approve (tmp/report-review-11.md): 44/44 целевых теста, typecheck 0. Кодер coder-1l (tmp/report-coder-1l.md): 5 файлов scripts-тестов 54 passed, полный фронт 2367 passed / 0 failed, eslint 0; scripts-сьют красный из-за сломанного bash/WSL в окружении (154 падения в git-фикстурах, не дифф). Незакрытый долг: k2946/k2954 без stage-записей - нужен оркестратор + разрешение владельца на --stages-na.",
+          "source": "agent",
+          "createdAt": "2026-12-14T15:17:29.215Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T15:10:31.976Z",
+      "archivedAt": "2026-12-14T15:24:59.475Z"
+    },
+    {
+      "id": "k3059",
+      "columnId": "c4",
+      "title": "Меню похода (бэкенд): position и PATCH переноса блюд/продуктов, синк",
+      "note": "Задача: tasks/trip-menu-dnd-backend.md\nКратко: сохранение порядка и переноса между днями на сервере по утверждённому контракту §7а: position в trip_meals/manual_items, PATCH dayId+position, 409 при связях, синк через syncQueue. Оценка: C5 · 120 мин",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T14:05:09.667Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3096",
+          "content": "Сессия coder-1k умерла без отчёта (таймер закрыт BLOCKED, 16.5 мин). Частичный срез лежит в worktree wt-coder-1k: 22 изменённых + 10 новых файлов (бэкенд position/PATCH, миграция V64, синк, тесты). Карточка возвращена в Todo: рестарт блокирован spawn-guard (красный CI + флейки 17/20). Срез не потерян, продолжать в wt-coder-1k.",
+          "source": "agent",
+          "createdAt": "2026-12-14T15:19:28.302Z"
+        },
+        {
+          "id": "m3103",
+          "content": "coder-1k сдал: миграция V64 (position в trip_meals/trip_manual_items с бэкфиллом и CHECK), PATCH meals/manual-items (перенос без delete+create, плотная нумерация, сброс утверждений меню/закупки), права владельца, 409 через @Version и MOVE_BLOCKED; фронт: position в типах, action:'move' в syncQueue, оптимистичная перестановка с откатом, журнал. Числа: TripServiceMoveTest 8/8, TripManualItemMoveTest 9/9, TripMenuMoveIntegrationTest 6/6 (Testcontainers), arch 12/12, соседние trip 20/20, фронт 2376 passed, typecheck/lint pass. Полный mvn test: 316 errors - среда (LocalPgFallback initdb linux-путь на Windows), те же классы поодиночке зелёные. Ушло на ревью review-1e.",
+          "source": "agent",
+          "createdAt": "2026-12-14T15:19:55.405Z"
+        },
+        {
+          "id": "m3107",
+          "content": "review-1e: BLOCK. Он сам прогнал Maven по 4 классам: 35 тестов, 0 failures, BUILD SUCCESS (Testcontainers ок), фронт 2376 passed, typecheck 0. Блокеры: (1) в worktree V64__trip_menu_position.sql, а в main уже V64__recipe_favorites.sql (k2926) - Flyway упадёт на дубле версии, нужен V65; (2) position не применяется при ЧТЕНИИ: TripDay.meals - Set с @OrderBy(sortOrder ASC), getItems для ручных позиций ORDER BY i.id, на фронте нет сортировки по position при загрузке - после перезагрузки порядок откатывается; интеграционный тест это маскирует, потому что хелпер orderedMealIds сам сортирует ответ. Возвращено кодеру.",
+          "source": "agent",
+          "createdAt": "2026-12-14T15:27:00.422Z"
+        },
+        {
+          "id": "m3110",
+          "content": "coder-1k: оба блокера закрыты. Миграция переименована в V65 (V64 занят k2926), Flyway применяется на Testcontainers (TripMenuMoveIntegrationTest 7/7). Порядок при чтении: @OrderBy(position ASC, sortOrder ASC), репозиторий ORDER BY position NULLS LAST, sortMeals сначала по position, compareManualItems на фронте; интеграционный тест больше не самосортирует + юнит-тесты sortMeals 4/4. Числа: TripServiceMove 8/8, TripManualItemMove 9/9, arch 12/12, TripManualItemsIntegration 5/5, фронт 2378 passed, typecheck/lint pass.",
+          "source": "agent",
+          "createdAt": "2026-12-14T15:33:20.634Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T15:42:10.502Z",
+      "archivedAt": "2026-12-14T15:45:24.034Z"
     }
   ]
 }
