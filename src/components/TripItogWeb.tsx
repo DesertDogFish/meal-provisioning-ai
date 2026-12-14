@@ -33,6 +33,52 @@ export interface TripItogWebProps {
  * человека и в день, полоса «куплено N из M». Расчёт не менялся: сумма, «≈» и
  * «без цены» приходят из `view.moneyTotals`, новая только производная perDay.
  */
+function SummaryTab({ fact, approx, people, perDay, bought, totalCount, pct, totals }: {
+  fact: number;
+  approx: boolean;
+  people: number;
+  perDay: number | null;
+  bought: number;
+  totalCount: number;
+  pct: number;
+  totals: TripView['moneyTotals'];
+}) {
+  const m = (v: number) => money(v, approx);
+  return (
+    <>
+        <div className="section-label">Итог похода</div>
+        <div className="panel">
+          {/* trip-web.html:910 — подпись суммы: «Закупка · примерно» / «Закупка · факт» */}
+          <div className="panel-head"><div className="panel-sub">{approx ? 'Закупка · примерно' : 'Закупка · факт'}</div></div>
+          <div className="tiw-sum-hero">
+            {/* k2936: «≈» отдельным span .52em, чтобы не спорил с цифрой */}
+            <div className="tiw-sum-total">
+              {fact > 0 && approx && <span className="tiw-sum-approx">≈</span>}
+              {fact > 0 ? formatRub(fact) : 'нет данных'}
+            </div>
+            <div className="tiw-sum-note">
+              {fact > 0 ? m(Math.round(fact / people)) : '—'} на человека
+              {perDay != null && perDay > 0 ? ` · ≈ ${formatRub(perDay)} в день на человека` : ''}
+            </div>
+            {/* полоса скрыта, когда суммы нет (пустой поход) */}
+            {fact > 0 && (
+              <div className="tiw-sum-bar-wrap">
+                <div className="tiw-sum-bar-head"><span>Куплено</span><b>{bought} из {totalCount}</b></div>
+                <div className="tiw-sum-bar"><span style={{ width: `${pct}%` }} /></div>
+                {/* «Без цены» только когда сумма уже точная: пока «≈», без цены все позиции */}
+                {totals.unpriced > 0 && !approx && (
+                  <div className="tiw-sum-hint">{totals.unpriced} без цены — сумма по ним не учтена</div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        {/* k1644 п.3: подпись-пояснение рядом с приблизительной суммой (не модалка) */}
+        {approx && <p className="hint" data-testid="itog-approx-hint">{APPROX_HINT}</p>}
+    </>
+  );
+}
+
 export function TripItogWeb({ trip, view, boughtSet, onOpenComposition }: TripItogWebProps) {
   // k2116: офлайн-баннер над работающим экраном.
   const { online } = useOffline();
@@ -74,37 +120,7 @@ export function TripItogWeb({ trip, view, boughtSet, onOpenComposition }: TripIt
         </div>
 
         {tab === 'summary' && (
-          <>
-            <div className="section-label">Итог похода</div>
-            <div className="panel">
-              {/* trip-web.html:910 — подпись суммы: «Закупка · примерно» / «Закупка · факт» */}
-              <div className="panel-head"><div className="panel-sub">{approx ? 'Закупка · примерно' : 'Закупка · факт'}</div></div>
-              <div className="tiw-sum-hero">
-                {/* k2936: «≈» отдельным span .52em, чтобы не спорил с цифрой */}
-                <div className="tiw-sum-total">
-                  {fact > 0 && approx && <span className="tiw-sum-approx">≈</span>}
-                  {fact > 0 ? formatRub(fact) : 'нет данных'}
-                </div>
-                <div className="tiw-sum-note">
-                  {fact > 0 ? m(Math.round(fact / people)) : '—'} на человека
-                  {perDay != null && perDay > 0 ? ` · ≈ ${formatRub(perDay)} в день на человека` : ''}
-                </div>
-                {/* полоса скрыта, когда суммы нет (пустой поход) */}
-                {fact > 0 && (
-                  <div className="tiw-sum-bar-wrap">
-                    <div className="tiw-sum-bar-head"><span>Куплено</span><b>{bought} из {totalCount}</b></div>
-                    <div className="tiw-sum-bar"><span style={{ width: `${pct}%` }} /></div>
-                    {/* «Без цены» только когда сумма уже точная: пока «≈», без цены все позиции */}
-                    {totals.unpriced > 0 && !approx && (
-                      <div className="tiw-sum-hint">{totals.unpriced} без цены — сумма по ним не учтена</div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-            {/* k1644 п.3: подпись-пояснение рядом с приблизительной суммой (не модалка) */}
-            {approx && <p className="hint" data-testid="itog-approx-hint">{APPROX_HINT}</p>}
-          </>
+          <SummaryTab fact={fact} approx={approx} people={people} perDay={perDay} bought={bought} totalCount={totalCount} pct={pct} totals={totals} />
         )}
 
         {tab === 'menu' && view.menuByDays.map((day, di) => {

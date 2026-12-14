@@ -174,7 +174,12 @@ export function tripIdOf(item: SyncQueueItem): string | undefined {
   const id = String(item.entityId ?? '').trim();
   if (!id) return undefined;
 
-  switch (item.entityType) {
+  return tripIdFromEntity(item.entityType, id);
+}
+
+/** Поход из entityType/entityId, когда payload.tripId не задан (см. tripIdOf). */
+function tripIdFromEntity(entityType: SyncQueueItem['entityType'], id: string): string | undefined {
+  switch (entityType) {
     case 'trip':
     case 'shopping':
     case 'checklist':

@@ -30,6 +30,66 @@ interface Props {
   className?: string;
 }
 
+type SetBool = (v: boolean) => void;
+
+/** Стрелки: открыть список, иначе сдвинуть подсветку (ровно как раньше). */
+function handleArrowKey(
+  e: React.KeyboardEvent,
+  open: boolean,
+  count: number,
+  setActiveIdx: React.Dispatch<React.SetStateAction<number>>,
+  setOpen: SetBool,
+): boolean {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return false;
+  e.preventDefault();
+  if (!open) { setOpen(true); return true; }
+  if (e.key === 'ArrowDown') setActiveIdx(i => Math.min(count - 1, i + 1));
+  else setActiveIdx(i => Math.max(0, i - 1));
+  return true;
+}
+
+/** Enter/Space и Escape. */
+function handleOpenKey(
+  e: React.KeyboardEvent,
+  open: boolean,
+  activeIdx: number,
+  commit: (idx: number) => void,
+  setOpen: SetBool,
+): void {
+  switch (e.key) {
+    case 'Enter':
+    case ' ':
+      e.preventDefault();
+      if (open) commit(activeIdx);
+      else setOpen(true);
+      break;
+    case 'Escape':
+      if (open) { e.stopPropagation(); setOpen(false); }
+      break;
+  }
+}
+
+/** Home/End/Tab. */
+function handleOtherKey(
+  e: React.KeyboardEvent,
+  open: boolean,
+  count: number,
+  setActiveIdx: React.Dispatch<React.SetStateAction<number>>,
+  setOpen: SetBool,
+): void {
+  switch (e.key) {
+    case 'Home':
+      if (open) { e.preventDefault(); setActiveIdx(0); }
+      break;
+    case 'End':
+      if (open) { e.preventDefault(); setActiveIdx(count - 1); }
+      break;
+    case 'Tab':
+      if (open) setOpen(false);
+      break;
+  }
+}
+
 /**
  * Фаза 13 (UX): замена нативных <select>. Тёмная тема, анимация появления,
  * полная поддержка клавиатуры:
@@ -121,36 +181,9 @@ export function CustomSelect({ value, onChange, options, placeholder, id, name, 
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (disabled) return;
-    switch (e.key) {
-      case 'Enter':
-      case ' ':
-        e.preventDefault();
-        if (open) commit(activeIdx);
-        else setOpen(true);
-        break;
-      case 'Escape':
-        if (open) { e.stopPropagation(); setOpen(false); }
-        break;
-      case 'ArrowDown':
-        e.preventDefault();
-        if (!open) { setOpen(true); break; }
-        setActiveIdx(i => Math.min(options.length - 1, i + 1));
-        break;
-      case 'ArrowUp':
-        e.preventDefault();
-        if (!open) { setOpen(true); break; }
-        setActiveIdx(i => Math.max(0, i - 1));
-        break;
-      case 'Home':
-        if (open) { e.preventDefault(); setActiveIdx(0); }
-        break;
-      case 'End':
-        if (open) { e.preventDefault(); setActiveIdx(options.length - 1); }
-        break;
-      case 'Tab':
-        if (open) setOpen(false);
-        break;
-    }
+    if (handleArrowKey(e, open, options.length, setActiveIdx, setOpen)) return;
+    handleOpenKey(e, open, activeIdx, commit, setOpen);
+    handleOtherKey(e, open, options.length, setActiveIdx, setOpen);
   };
 
   return (

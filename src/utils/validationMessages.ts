@@ -112,32 +112,38 @@ export function humanizeFieldError(err: FieldErrorLike | null | undefined): stri
   if (/must be a valid email/i.test(raw)) return 'Укажите корректный адрес эл. почты';
   if (/must contain at least one ingredient/i.test(raw)) return BLANK_TEXT.ingredients;
 
+  return sizeError(raw, err.field) ?? rangeError(raw, err.field) ?? formatError(raw, err.field) ?? raw;
+}
+
+/** «Не короче N» для пароля, иначе диапазон длины поля. */
+function sizeError(raw: string, field: string): string | null {
   const size = raw.match(/must be between (\d+) and (\d+) characters/i);
+  if (!size) return null;
   // Пароль — политика безопасности (NIST SP 800-63B, минимум 8; подзадача 4.5
   // аудита 02.11.2026), а не «размер поля»: копи адресная — «не короче N символов».
-  if (size && err.field === 'password') return passwordTooShort(Number(size[1]));
-  if (size) return `${fieldLabel(err.field)}: от ${size[1]} до ${size[2]} символов`;
+  if (field === 'password') return passwordTooShort(Number(size[1]));
+  return `${fieldLabel(field)}: от ${size[1]} до ${size[2]} символов`;
+}
 
-  if (/must be positive/i.test(raw)) return `${fieldLabel(err.field)}: значение должно быть больше нуля`;
-
+/** Числовые и датовые ограничения валидатора. */
+function rangeError(raw: string, field: string): string | null {
+  if (/must be positive/i.test(raw)) return `${fieldLabel(field)}: значение должно быть больше нуля`;
   const min = raw.match(/must be at least ([\d.,-]+)/i);
-  if (min) return `${fieldLabel(err.field)}: не меньше ${min[1]}`;
-
+  if (min) return `${fieldLabel(field)}: не меньше ${min[1]}`;
   const max = raw.match(/must be at most ([\d.,-]+)/i);
-  if (max) return `${fieldLabel(err.field)}: не больше ${max[1]}`;
-
+  if (max) return `${fieldLabel(field)}: не больше ${max[1]}`;
   const after = raw.match(/must be on or after (\w+)/i);
-  if (after) return `${fieldLabel(err.field)} не может быть раньше ${fieldLabelGenitive(after[1])}`;
+  if (after) return `${fieldLabel(field)} не может быть раньше ${fieldLabelGenitive(after[1])}`;
+  if (/must be today or in the future/i.test(raw)) return `${fieldLabel(field)}: дата не может быть в прошлом`;
+  return null;
+}
 
-  if (/must be today or in the future/i.test(raw)) return `${fieldLabel(err.field)}: дата не может быть в прошлом`;
-
+/** Ограничения-перечисления и формата. */
+function formatError(raw: string, field: string): string | null {
   const oneOf = raw.match(/must be one of: (.+)/i);
-  if (oneOf) return `${fieldLabel(err.field)}: допустимые значения — ${oneOf[1]}`;
-
-  if (/has invalid format/i.test(raw)) return `${fieldLabel(err.field)}: неверный формат`;
-
-  // Не технический шаблон — считаем текст уже человеческим (бизнес-ошибка бэка).
-  return raw;
+  if (oneOf) return `${fieldLabel(field)}: допустимые значения — ${oneOf[1]}`;
+  if (/has invalid format/i.test(raw)) return `${fieldLabel(field)}: неверный формат`;
+  return null;
 }
 
 /** Минимальная длина пароля — синхронна с бэкендом (RegisterRequest @Size(min=8),

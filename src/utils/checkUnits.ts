@@ -82,36 +82,34 @@ export function convertToBase(
   // (бэкенд считает так же: `MealCompositionService.weightOfGrams` — KG|L ×1000 г).
   switch (actual.unit) {
     case 'г':
-      if (base === 'KG') return a / 1000;
-      if (base === 'L') return a / 1000;                                    // 1 г ≈ 1 мл
-      if (pw != null && (base === 'PCS' || base === 'PACK')) return a / pw; // граммы → штуки
-      return null;
-    case 'кг':
-      if (base === 'KG') return a;
-      if (base === 'L') return a;                                           // 1 кг ≈ 1 л
-      if (pw != null && (base === 'PCS' || base === 'PACK')) return (a * 1000) / pw; // кг → штуки
-      return null;
     case 'мл':
-      if (base === 'L') return a / 1000;
-      if (base === 'KG') return a / 1000;                                   // 1 мл ≈ 1 г
-      if (pw != null && (base === 'PCS' || base === 'PACK')) return a / pw; // мл → штуки
-      return null;
+    case 'кг':
     case 'л':
-      if (base === 'L') return a;
-      if (base === 'KG') return a;                                          // 1 л ≈ 1 кг
-      if (pw != null && (base === 'PCS' || base === 'PACK')) return (a * 1000) / pw;
-      return null;
+      return convertWeightVolume(a, actual.unit, base, pw);
     case 'шт':
-      if (base === 'PCS') return a;
-      if (pw != null && (base === 'KG' || base === 'PACK')) return (a * pw) / 1000; // штуки → кг
-      return null;
+      return convertPieces(a, base, pw);
     case 'уп':
-      if (base === 'PACK') return a;
-      return null;
+      return base === 'PACK' ? a : null;
     default:
       // ввод в самой учётной единице (fallback для экзотики)
       return actual.unit === base || actual.unit.toLowerCase() === base.toLowerCase() ? a : null;
   }
+}
+
+/** Масса/объём → база продукта: плотность ≈ 1 (г↔мл, кг↔л), штуки — через вес штуки. */
+function convertWeightVolume(amount: number, unit: string, base: string, pw: number | null): number | null {
+  if (base === 'KG' || base === 'L') return unit === 'г' || unit === 'мл' ? amount / 1000 : amount;
+  if (pw != null && (base === 'PCS' || base === 'PACK')) {
+    return unit === 'г' || unit === 'мл' ? amount / pw : (amount * 1000) / pw;
+  }
+  return null;
+}
+
+/** Штуки → база: штучная единица напрямую, весовая/фасовочная — через вес штуки. */
+function convertPieces(amount: number, base: string, pw: number | null): number | null {
+  if (base === 'PCS') return amount;
+  if (pw != null && (base === 'KG' || base === 'PACK')) return (amount * pw) / 1000;
+  return null;
 }
 
 /** Куплено МЕНЬШЕ, чем нужно (для подсветки в чеклисте); null = нельзя сравнить. */
