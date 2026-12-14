@@ -27,6 +27,8 @@ const MARK = 'Демо-каталог k1688 (фикстура паритета �
 
 const PRINT_ONLY = process.argv.includes('--print');
 const UNIT = { кг: 'KG', л: 'L', шт: 'PCS', уп: 'PACK' };
+/** Вес штуки для PCS/PACK: правило product-nomenclature п.1 требует > 0 (бэкфилл V67). */
+const PIECE_WEIGHT = { 'батон нарезной': 400, 'газ в баллоне': 350, 'салфетки': 100 };
 
 /** Достаёт `var X=[...];` из мока (тот же разбор, что у фикстуры). */
 function extractArray(html, name) {
@@ -235,6 +237,9 @@ async function main() {
         mismatched.push([s.n, `${s.u}/${unit}`, `${p.unit}`]);
       }
     } else {
+      const piece = unit === 'PCS' || unit === 'PACK';
+      const pieceWeightG = piece ? PIECE_WEIGHT[norm(s.n)] : null;
+      if (piece && !pieceWeightG) throw new Error(`нет веса штуки для «${s.n}» (${unit}) — добавьте в PIECE_WEIGHT`);
       const body = {
         name: s.n,
         categoryId: Number(cat.id),
@@ -242,7 +247,7 @@ async function main() {
         packSize: null,
         roundToPacks: false,
         kcalPer100g: null,
-        pieceWeightG: null,
+        pieceWeightG,
         description: MARK,
       };
       const r = await api.call('POST', '/admin/products', body);

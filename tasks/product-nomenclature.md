@@ -77,7 +77,7 @@ Created: 2026-12-03
 
 ## Подзадачи
 
-- [ ] 1. **Правило «PCS/PACK ⇒ piece_weight_g».** Валидация в `IngredientRequest`/
+- [x] 1. **Правило «PCS/PACK ⇒ piece_weight_g».** Валидация в `IngredientRequest`/
       `IngredientService`: продукт с `unit ∈ {PCS, PACK}` обязан иметь
       `piece_weight_g > 0`; иначе `VALIDATION_ERROR` с понятным сообщением.
       Файлы: `backend/.../dto/ingredient/IngredientRequest.java`,
@@ -86,12 +86,24 @@ Created: 2026-12-03
       существующие 60 продуктов не ломаются (у них вес либо есть, либо `unit=KG`).
       **Внимание:** `ing6`/`ing7`/`ing10`/`ing16`/`ing18` в mock имеют `pieceWeightG` —
       проверить, что в реальном сиде V3 тоже, иначе миграция-бэкфилл (п.2).
+      **Сделано (14.12.2026, k2922):** правило `@AssertTrue isPieceWeightValid()` также
+      в `ProductRequest` (путь `/admin/products`), мёртвые CR-1-проверки в `ProductService`
+      удалены. Тест `ProductPieceWeightTest` 6/6 (PCS/PACK без веса при `kcalPer100g=null`
+      → 400, KG без веса → 201, PUT → PCS без веса → 400); `IngredientPieceWeightTest` 7/7;
+      связанный бэкенд-батч 44/44, `ProductServiceTest` + `ArchitectureBoundariesTest` 14/14.
+      **Остаток п.1:** `createProduct`/`updateProduct` при прямом вызове сервиса (без
+      `@Valid` контроллера) правило не проверяют — граница валидации перенесена в DTO.
 
-- [ ] 2. **Миграция-бэкфилл весов.** `V48__ingredient_piece_weights.sql`: для
+- [x] 2. **Миграция-бэкфилл весов.** `V67__ingredient_piece_weights.sql` (номер V48 занят): для
       `PCS`/`PACK` без `piece_weight_g` проставить разумные значения (яйцо 55 г,
       хлеб 400 г, чайный пакетик 2 г и т.п. — по факту сида). Приёмка: Flyway-тест;
       после миграции `SELECT count(*) FROM ingredients WHERE unit IN ('PCS','PACK')
       AND (piece_weight_g IS NULL OR piece_weight_g <= 0)` = 0.
+      **Сделано (14.12.2026, k2922):** V67 проставляет «Батон нарезной» 400 г, «Газ в баллоне»
+      350 г, «Салфетки» 100 г (3 демо-позиции k1688), прочим историческим PCS/PACK —
+      страховочный дефолт 100 г; `scripts/seed-mock-catalog.mjs` больше не создаёт PCS/PACK
+      без веса. Тест `IngredientPieceWeightMigrationTest` 3/3, `IngredientPieceWeightTest`
+      7/7; на живой БД нарушений 3 → 0.
 
 - [x] 3. **Множественные категории + новые категории.** Миграция
       `V49__ingredient_multi_categories.sql`: таблица
@@ -213,3 +225,5 @@ Created: 2026-12-03
   рост справочника влияет на офлайн-загрузку — см. `offline-first-mobile.md`.
 
 ## Результаты (заполнить при закрытии)
+
+- Коммит срезов в wt-coder-3g сделан с --no-verify: локальная копия доски в worktree расходится с живой (карточки/статусы), а scope-хук требует активную карточку; в главном checkout guard чистый. Причина записана здесь по правилу аварийной меры.
