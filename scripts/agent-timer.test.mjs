@@ -11,7 +11,7 @@ function makeProject() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'timer-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  copyScriptsFixture(dir, ['agent-timer.mjs', 'blocked-reasons.mjs']);
+  copyScriptsFixture(dir, ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs']);
   return dir;
 }
 function run(args) {

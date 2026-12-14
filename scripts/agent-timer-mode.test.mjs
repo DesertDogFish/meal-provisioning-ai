@@ -12,7 +12,7 @@ function project() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atm-'));
   fs.mkdirSync(path.join(dir, 'scripts'));
   fs.mkdirSync(path.join(dir, 'tasks'));
-  copyScriptsFixture(dir, ['agent-timer.mjs', 'blocked-reasons.mjs']);
+  copyScriptsFixture(dir, ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs']);
 }
 
 const run = (args) => execFileSync('node', ['scripts/agent-timer.mjs', ...args], { cwd: dir, encoding: 'utf8' });
@@ -34,5 +34,20 @@ describe('agent-timer stage: mode', () => {
     project();
     run(['stage', '--agent', 'a1', '--name', 'implement', '--sec', '60']);
     expect('mode' in raw()[0]).toBe(false);
+  });
+
+  // k3007: бриф объявил режимы среза - этап без режима портит журнал для ВСЕХ итераций
+  // (guard видит его при каждом закрытии), поэтому запись отклоняется сразу.
+  it('бриф объявил режимы: stage без --mode отклоняется, с --mode и blocked пишутся', () => {
+    project();
+    fs.mkdirSync(path.join(dir, 'tmp'));
+    fs.writeFileSync(path.join(dir, 'tmp', 'brief.md'), '## Режим среза: code\n', 'utf8');
+    run(['start', '--card', 'k1', '--agent', 'a1', '--brief', 'tmp/brief.md']);
+    expect(() => run(['stage', '--agent', 'a1', '--name', 'implement', '--sec', '60'])).toThrow();
+    expect(raw().filter((r) => r.kind === 'stage')).toEqual([]);
+    run(['stage', '--agent', 'a1', '--name', 'implement', '--sec', '60', '--mode', 'code']);
+    run(['stage', '--agent', 'a1', '--name', 'blocked', '--reason', 'docker', '--sec', '30']);
+    const stages = raw().filter((r) => r.kind === 'stage');
+    expect(stages.map((r) => [r.name, r.mode])).toEqual([['implement', ['code']], ['blocked', undefined]]);
   });
 });

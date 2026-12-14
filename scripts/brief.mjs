@@ -227,6 +227,9 @@ const modeValue = arg('mode', '');
 const modeUnknown = parseModes(modeValue).unknown;
 if (modeUnknown.length) console.error('предупреждение: неизвестные режимы ' + modeUnknown.join(', ') + ' - считаю code');
 const modeBlock = renderModeBlock(modeValue);
+// k3007: команда этапов в отчёте - шаблон, который агент копирует; без --mode этап
+// не засчитывается и iteration-close не закрывает итерацию.
+const modeArg = parseModes(modeValue).modes.join(',');
 // k2143: свод правил среза - общий контракт + профильный слой режимов. Собирается в
 // slice-rules.mjs: brief только вставляет блок и строку отчёта, правил здесь не держим.
 const sliceBlock = renderSliceRulesBlock(modeValue);
@@ -297,7 +300,7 @@ ${aegis.size ? '\n## Aegis-практики (если скилы доступн�
 ## Отчёт
 - что изменено (файл:строка), числа прогонов, что «не применимо»/«не проверял»
 - ${renderRulesReportLine(modeValue)}
-- этапы с минутами: \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --sec <секунды>\`
+- этапы с минутами: \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --mode ${modeArg} --sec <секунды>\`
 
 Не коммить.
 `;

@@ -156,6 +156,14 @@ describe('brief.mjs', () => {
     expect(r.brief).toMatch(/- правила: \d+ · соблюдены: /);
   });
 
+  // k3007: агент копирует команду из брифа - без --mode в ней этап не засчитывается
+  // и iteration-close не закрывает итерацию.
+  it('команда этапов в отчёте требует --mode из брифа (k3007)', () => {
+    const r = runBrief(['--mode', 'code']);
+    expect(r.code).toBe(0);
+    expect(r.brief).toMatch(/agent-timer\.mjs stage[^\n]*--mode code/);
+  });
+
   it('неизвестный режим: предупреждение, профильных правил нет', () => {
     const r = runBrief(['--mode', 'teleport']);
     expect(r.code).toBe(0);
