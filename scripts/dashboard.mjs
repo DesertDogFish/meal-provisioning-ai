@@ -8,16 +8,21 @@
 // Источники: tasks/retro-log.md (номер итерации), tasks/metrics-log.md (дата и числа),
 // .dsh-kanban.json (доска). Секции - в scripts/lib/dashboard-sections.mjs.
 import fs from 'node:fs';
-import { execSync } from 'node:child_process';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { execFileSync, execSync } from 'node:child_process';
 
 import { activeAgents, parseRawRecords } from './lib/metrics-raw.mjs';
 import { countFlakeyIterations } from './lib/flakes-counter.mjs';
 
 import {
-  boardData, dashboardLegend, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
+  boardData, dashboardLegend, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard, sectionBudgets,
   sectionHypotheses, sectionImprovement, sectionEstimateCalibration, sectionFeedback, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
   sectionTails,
 } from './lib/dashboard-sections.mjs';
+import { BUDGET_FILE, measureProcess } from './process-budget.mjs';
+import { measure as measureCoverage } from './coverage-gate.mjs';
+import { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } from './bundle-size.mjs';
 
 const FILE = 'docs/dashboard.md';
 const argv = process.argv.slice(2);
@@ -78,6 +83,75 @@ if (process.env.DASHBOARD_NO_GUARD) {
   }
 }
 
+// process-14.12: факты бюджетов для секции 12. Живые прогоны — только здесь (генерация
+// дашборда при закрытии итерации), guard их не пересчитывает. DASHBOARD_NO_MEASURE=1 — без замеров.
+const noMeasure = Boolean(process.env.DASHBOARD_NO_MEASURE);
+const runFactJson = (script) => {
+  if (noMeasure) return null;
+  try {
+    const out = execFileSync('node', [script], { encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
+    return JSON.parse(out.match(/факт: (\{.*\})/)?.[1] ?? 'null');
+  } catch (e) {
+    try { return JSON.parse((String(e.stdout || '') + String(e.stderr || '')).match(/факт: (\{.*\})/)?.[1] ?? 'null'); } catch { return null; }
+  }
+};
+const budgetsData = (() => {
+  const lintBudget = parseJson(read('scripts/lint-budget.json') || '{}', {}).budgets ?? {};
+  const depBudget = parseJson(read('scripts/dep-budget.json') || '{}', {});
+  const dupBudget = parseJson(read('scripts/dup-budget.json') || '{}', {});
+  let bundleFact = null;
+  if (fs.existsSync('dist')) {
+    const rows = [];
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) walk(full);
+        else if (e.name.endsWith('.js')) rows.push({ file: path.relative('dist', full), gzip: zlib.gzipSync(fs.readFileSync(full)).length });
+      }
+    };
+    walk('dist');
+    bundleFact = summarizeSizes(rows);
+  }
+  let coverageFront = null;
+  if (fs.existsSync('coverage/coverage-summary.json')) {
+    try {
+      const summary = parseJson(read('coverage/coverage-summary.json'), {});
+      const baseline = parseJson(read('scripts/coverage-baseline.json') || '{}', {}).modules ?? {};
+      const perFile = Number(read('vitest.config.ts').match(/thresholds:\s*\{[^}]*lines:\s*(\d+)/s)?.[1] ?? 80);
+      coverageFront = { budget: baseline, fact: measureCoverage(summary), perFile };
+    } catch { /* нет замера — секция честно покажет не измерено */ }
+  }
+  let coverageBack = null;
+  const pomText = read('backend/pom.xml');
+  const jacocoMin = Number(pomText.match(/<minimum>([\d.]+)<\/minimum>/)?.[1] ?? 0.6);
+  if (fs.existsSync('backend/target/site/jacoco/jacoco.csv')) {
+    const lines = read('backend/target/site/jacoco/jacoco.csv').trim().split(/\r?\n/);
+    const head = (lines[0] ?? '').split(',');
+    const li = head.indexOf('LINE_MISSED');
+    const lc = head.indexOf('LINE_COVERED');
+    let covered = 0;
+    let missed = 0;
+    for (const l of lines.slice(1)) {
+      const p = l.split(',');
+      missed += Number(p[li]) || 0;
+      covered += Number(p[lc]) || 0;
+    }
+    coverageBack = { minimum: jacocoMin, fact: missed + covered ? Math.round((covered / (missed + covered)) * 1000) / 10 : null };
+  } else {
+    coverageBack = { minimum: jacocoMin, fact: null };
+  }
+  const processBudgetRaw = parseJson(read(BUDGET_FILE) || '{}', {});
+  return {
+    lint: noMeasure ? { budget: lintBudget, fact: null } : { budget: lintBudget, fact: runFactJson('scripts/lint-budget.mjs') },
+    dep: noMeasure ? { budget: depBudget, fact: null } : { budget: depBudget, fact: runFactJson('scripts/dep-budget.mjs') },
+    dup: noMeasure ? { budget: dupBudget, fact: null } : { budget: dupBudget, fact: runFactJson('scripts/dup-budget.mjs') },
+    bundle: { baseline: DEFAULT_BASELINE, limit: +(DEFAULT_BASELINE * LIMIT_FACTOR).toFixed(2), fact: bundleFact },
+    coverageFront,
+    coverageBack,
+    processBudget: { budget: processBudgetRaw, fact: measureProcess({ injectText: inject }) },
+  };
+})();
+
 const now = moscowNow(); // дата и время по Москве: владелец и журналы итераций там (k2423)
 const nowDate = new Date();
 const out = renderDashboard({
@@ -96,6 +170,7 @@ const out = renderDashboard({
     sectionTails({ guardText, guardError, flakeSum, flakeRuns, notRun: ['parity', 'bundle', 'e2e'] }),
     sectionFeedback(feedback, metrics),
     sectionEstimateCalibration(rawRecords, { window: 20 }),
+    sectionBudgets(budgetsData),
   ],
 });
 
