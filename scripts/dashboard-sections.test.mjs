@@ -76,8 +76,9 @@ const CARDS = [
 ];
 
 /**
- * Инвариант читаемости (k2455): у каждой строки метрики есть источник, «как читать»
- * и тренд; у каждой таблицы - подпись периода/источника над ней.
+ * Инвариант читаемости (k2455): у каждой строки метрики есть источник и «как читать»;
+ * тренд — только когда есть прошлый замер, фразы-заглушки быть не должно;
+ * у каждой таблицы - подпись периода/источника над ней.
  */
 function readabilityProblems(md) {
   const problems = [];
@@ -86,7 +87,7 @@ function readabilityProblems(md) {
     if (line.startsWith('- **')) {
       if (!line.includes('источник: ')) problems.push('метрика без источника: ' + line.slice(0, 90));
       if (!line.includes('как читать: ')) problems.push('метрика без «как читать»: ' + line.slice(0, 90));
-      if (!line.includes('тренд: ')) problems.push('метрика без тренда: ' + line.slice(0, 90));
+      if (line.includes('нет данных для сравнения')) problems.push('метрика с фразой-заглушкой тренда: ' + line.slice(0, 90));
     }
     if (line.startsWith('|') && !(lines[i - 1] ?? '').startsWith('|') && !/^\|[\s|:-]+\|$/.test(line)) {
       const caption = lines.slice(Math.max(0, i - 4), i).join('\n');
@@ -140,8 +141,11 @@ describe('dashboard-sections: метрика с контекстом (k2455)', (
     expect(() => metricLine({ label: 'x', value: null, period: 'p', source: 's' })).toThrow(/значения/);
   });
 
-  it('нет тренда - честно пишется, что сравнивать не с чем', () => {
-    expect(metricLine({ label: 'x', value: 1, period: 'p', source: 's' })).toContain('тренд: нет данных для сравнения');
+  it('нет тренда - хвост тренда отсутствует, а не фраза-заглушка', () => {
+    const line = metricLine({ label: 'x', value: 1, period: 'p', source: 's' });
+    expect(line).not.toContain('тренд:');
+    expect(line).not.toContain('нет данных для сравнения');
+    expect(metricLine({ label: 'x', value: 1, period: 'p', source: 's', trend: 'лучше' })).toContain('тренд: лучше');
   });
 
   it('шкала: хорошо / норма / плохо по порогам', () => {
@@ -165,7 +169,7 @@ describe('dashboard-sections: метрика с контекстом (k2455)', (
     expect(trendOf(20, 14, { unit: 'мин' })).toBe('хуже на 6 мин (было 14)');
     expect(trendOf(14, 20, { unit: 'мин' })).toBe('лучше на 6 мин (было 20)');
     expect(trendOf(5, 5, { unit: 'мин' })).toBe('без изменений (5 мин)');
-    expect(trendOf(null, 5)).toBe('нет данных для сравнения');
+    expect(trendOf(null, 5)).toBe('');
   });
 
   it('медиана: нечётная, чётная и с «не замерено»', () => {
@@ -180,9 +184,10 @@ describe('dashboard-sections: метрика с контекстом (k2455)', (
     expect(numOf('1 из 4')).toBe(1);
     expect(numOf('—')).toBeNull();
     expect(numOf('PASS')).toBeNull();
-    expect(flakesOf('1 из 4')).toEqual({ bad: 1, total: 4 });
-    expect(flakesOf('0')).toEqual({ bad: 0, total: null });
-    expect(flakesOf('—')).toEqual({ bad: null, total: null });
+    expect(flakesOf('1 из 4')).toEqual({ bad: 1, total: 4, quarantine: null });
+    expect(flakesOf('0')).toEqual({ bad: null, total: null, quarantine: 0 });
+    expect(flakesOf('4')).toEqual({ bad: null, total: null, quarantine: 4 });
+    expect(flakesOf('—')).toEqual({ bad: null, total: null, quarantine: null });
     expect(notePart('[модель: sub/x] [тип: bug]', 'тип')).toBe('bug');
     expect(notePart('', 'тип')).toBeNull();
   });
@@ -205,7 +210,7 @@ describe('dashboard-sections: секции', () => {
     expect(md).toContain('- **итерация: 122**');
     expect(md).toContain('источник: tasks/retro-log.md');
     expect(md).toContain('старше сегодня на 1 дн.');
-    expect(md).toContain('| k2 · сейчас | high | 2026-12-13 |');
+    expect(md).toContain('| k2 · сейчас | high | 2026-12-13 03:00');
     expect(md).toContain('- **строк метрик: 2 строк**');
   });
 
@@ -218,10 +223,11 @@ describe('dashboard-sections: секции', () => {
     expect(md).toContain('## 2. Доска: очередь, работа, долг');
     expect(md).toContain('- **открыто: 2 карточек**');
     expect(md).toContain('- **приоритет открытых: high 1 · medium 0 · low 1 · без приоритета 0**');
-    expect(md).toContain('| In Progress | 1 | в работе; норма ≤ 1 |');
+    expect(md).toContain('| In Progress | 1 | в работе; норма = 2 (кодеры в пуле) |');
     expect(md).toContain('| Done (готово) | 1 |');
-    expect(md).toContain('| k2 · сейчас | In Progress | high | 2026-12-13 | 0 дн. | нет оценки |');
-    expect(md).toContain('| k1 · старая | Todo | low | 2026-12-01 | 12 дн. | нет оценки |');
+    expect(md).toContain('| k2 · сейчас | In Progress | high | 2026-12-13 03:00');
+    expect(md).toContain('0 дн. | нет оценки |');
+    expect(md).toContain('| k1 · старая | Todo | low | 2026-12-01 03:00');
     expect(md).toContain('ждёт 12 дн.');
     expect(md).toContain('- **оценка открытых: 0 из 2 карточек**');
   });
@@ -237,8 +243,9 @@ describe('dashboard-sections: секции', () => {
       ],
     };
     const md = sectionBoard(board, { today: '2026-12-13' });
-    expect(md).toContain('| k1 · с оценкой | Todo | high | 2026-12-13 | 0 дн. | C4 · 20 мин |');
-    expect(md).toContain('| k2 · без | Todo | low | 2026-12-13 | 0 дн. | нет оценки |');
+    expect(md).toContain('| k1 · с оценкой | Todo | high | 2026-12-13 03:00');
+    expect(md).toContain('C4 · 20 мин |');
+    expect(md).toContain('| k2 · без | Todo | low | 2026-12-13 03:00');
     expect(md).toContain('- **оценка открытых: 1 из 2 карточек**');
   });
 
@@ -380,9 +387,10 @@ describe('dashboard-sections: остальные секции', () => {
   it('приёмка: ревью, последний вердикт и долг high в Review', () => {
     const md = sectionAcceptance({ reviews: REVIEWS, cards: [{ columnTitle: 'Review', priority: 'high' }] });
     expect(md).toContain('- **ревью approve / block: 1 / 1**');
-    expect(md).toContain('- **последний вердикт: 2026-12-13 · block · k2**');
+    expect(md).toContain('- **последний вердикт: 2026-12-13');
+    expect(md).toContain('block · k2');
     expect(md).toContain('- **high без ревью (Review): 1 карточек**');
-    expect(md).toContain('| 2026-12-13 | k2 | block | r1 |');
+    expect(md).toContain('| k2 | block | r1 |');
   });
 
   it('улучшение: карточка процесса без метки tech видна по заголовку и заметке', () => {
@@ -470,9 +478,9 @@ describe('dashboard-sections: оценка vs факт и калибровка (
 
   it('таблица: по каждой итерации оценка, факт, ошибка в минутах и %', () => {
     const md = sectionEstimateCalibration(RECORDS);
-    expect(md).toContain('| k1 | C3 | 30 | 12 | -18 | -60% | нет |');
-    expect(md).toContain('| k4 | C2 | 20 | 4.5 | -15.5 | -77.5% | нет |');
-    expect(md).toContain('| k5 | ~ | 60 | 60 | 0 | 0% | да |');
+    expect(md).toContain('| k1 | C3 | 30 | 12 | -60% | 5 | 15 | -20% |');
+    expect(md).toContain('| k4 | C2 | 20 | 4.5 | -77.5% | 4 | 8 | -43.7% |');
+    expect(md).toContain('| k5 | ~ | 60 | 60 | 0% | — | — | — |');
     expect(md).not.toContain('| k6 |'); // start - не замер с фактом
   });
 

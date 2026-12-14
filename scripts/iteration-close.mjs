@@ -24,7 +24,7 @@ import { duplicateOf, loadRegistry } from './lib/hypothesis-registry.mjs';
 
 import { scanCommits } from './lib/git-scan.mjs';
 import { REQUIRED_FIELDS, describeProblem, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
-import { lastStartForCard, parseRawRecords, stagesForCard } from './lib/metrics-raw.mjs';
+import { lastStartForCard, parseRawRecords, reviewerMinutesForCard, stagesForCard } from './lib/metrics-raw.mjs';
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs';
@@ -235,6 +235,20 @@ let reviewRecords = [];
 try { reviewRecords = parseReviewLog(fs.readFileSync('tasks/reviews.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
 const reviewAuto = reviewAutoForCard(reviewRecords, card);
 const stagesOfCard = stagesForCard(rawRecords, card);
+// process-14.12: этапы обязательны. Нет stage-записей по карточке — «не применимо»
+// принимается только с прямым разрешением владельца (--owner-ok), а не с отговоркой.
+let stagesApproval = null;
+if (!stagesOfCard.length) {
+  const approval = findOwnerApproval();
+  stagesApproval = approval;
+  if (!approval) {
+    console.error('ЭТАПЫ НЕ СНЯТЫ: по карточке ' + card + ' нет stage-записей в tasks/metrics-raw.jsonl.');
+    console.error('  запиши этапы: node scripts/agent-timer.mjs start … (если ещё нет) и stage --agent <имя> --name <этап> --mode <режим> --sec <сек>');
+    console.error('  либо с разрешения владельца: --stages-na "<причина>" --owner-ok "<цитата>"');
+    process.exit(4);
+  }
+  console.warn('этапы не сняты по разрешению владельца: ' + approval.quote);
+}
 const gatesAuto = stagesOfCard.filter((s) => s.name === 'gates').length;
 const modelAuto = lastStartForCard(rawRecords, card)?.model || '';
 function quarantineCount() {
@@ -253,7 +267,7 @@ const explicit = {
   rounds: get('rounds'), gates: get('gates'), model: get('model'), kind: get('kind'),
 };
 const autoValues = {
-  't-review': reviewAuto.tReview || '',
+  't-review': reviewAuto.tReview || (reviewerMinutesForCard(rawRecords, card) != null ? String(reviewerMinutesForCard(rawRecords, card)) : ''),
   // 0 коммитов - это не «0 файлов»: ничего не просканировано, поле остаётся незаполненным.
   files: auto && auto.commits ? String(auto.files) : '',
   lines: auto && auto.commits ? String(auto.lines) : '',
@@ -291,7 +305,9 @@ const noHypothesisLines = noHypothesis
   ? `\n- Без гипотезы: ${noHypothesis.trim()}\n- Владелец разрешил: ${ownerQuote}\n`
   : '';
 // k2501: «этапов нет» - с причиной, и причина остаётся в ретро, а не только в заметке метрики.
-const stagesNaLines = stagesNaReason ? `\n- Этапы не сняты: ${stagesNaReason}\n` : '';
+const stagesNaLines = stagesNaReason
+  ? `\n- Этапы не сняты: ${stagesNaReason}${stagesApproval ? ` (разрешение владельца: ${stagesApproval.quote})` : ''}\n`
+  : '';
 const retroBlock = `\n## Итерация ${iteration} · ${card}\n\n${retro.trim()}\n` + stagesNaLines + noHypothesisLines;
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
 else fs.appendFileSync(FILES.retro, retroBlock);

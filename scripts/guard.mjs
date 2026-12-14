@@ -29,6 +29,8 @@ import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { processWipIssue } from './lib/process-card.mjs';
 import { injectDeadIds } from './lib/inject-hygiene.mjs';
 import { repeatedRetroLines } from './lib/retro-quality.mjs';
+import { countFlakeyIterations } from './lib/flakes-counter.mjs';
+import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, measureProcess } from './process-budget.mjs';
 
@@ -46,21 +48,16 @@ const ok = [];
 // part - короткая формулировка недостающей части для объединённого текста.
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
 
-// process-14.12 (P2): счётчик флейков — больше 5 итераций с флейками в последних 20
-// блокирует всё, кроме починки самих флейков (иначе «нечистые» гейты живут вечно).
+// process-14.12 (P2): счётчик флейков — больше 5 итераций с флейками в последних 20.
+// Блокировка новой работы живёт в spawn-guard (dispatch), а не здесь: иначе guard
+// запретил бы и сам коммит починки флейков. Здесь — только честный счётчик.
 if (fs.existsSync('tasks/metrics-log.md')) {
   const rows = fs.readFileSync('tasks/metrics-log.md', 'utf8').split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l)).slice(-20);
-  let flakey = 0;
-  for (const l of rows) {
-    const cell = l.split('|')[7] || '';
-    const m = cell.match(/(\d+)\s*из\s*(\d+)/);
-    if (m && Number(m[1]) > 0) flakey += 1;
-  }
-  if (flakey > 5) {
-    add('флейки', `флейки в ${flakey} из ${rows.length} последних итераций (лимит 5) — блокируется всё, кроме починки флейков`, 'починить или закарантинить в e2e/flakes.json с причиной и датой; новая работа — только после падения счётчика');
-  } else {
-    ok.push(`флейки: ${flakey} из ${rows.length} последних итераций (лимит 5)`);
-  }
+  const cells = rows.map((l) => (l.split('|')[7] ?? '').trim());
+  const fl = countFlakeyIterations(cells);
+  ok.push(fl.flakey > 5
+    ? `флейки: ${fl.flakey} из ${fl.rows} последних итераций (>5) — spawn-guard блокирует новую работу, кроме починки флейков`
+    : `флейки: ${fl.flakey} из ${fl.rows} последних итераций (лимит 5)`);
 }
 
 // process-14.12 (P1-1): переменная «хуки кто-то поставил» перестаёт быть верой —
@@ -108,10 +105,9 @@ const taskFiles = new Set(fs.readdirSync('tasks').filter((f) => f.endsWith('.md'
 // process-14.12 (P2): Done — это история, а не очередь. Больше 15 записей просим удалить
 // самые старые средствами доски; ручное редактирование файла запрещено.
 if (board) {
-  const doneCards = (board.cards || []).filter((c) => c.columnId === 'c4');
-  if (doneCards.length > 15) {
-    const oldest = [...doneCards].sort((a, b) => String(a.completedAt ?? '').localeCompare(String(b.completedAt ?? ''))).slice(0, doneCards.length - 15);
-    add('доска', `в Done ${doneCards.length} карточек (лимит 15) — удали самые старые: ${oldest.slice(0, 5).map((c) => c.id).join(', ')}…`, 'чинить через доску: node scripts/kanban.mjs delete <id> (не редактируй .dsh-kanban.json руками)');
+  const doneInfo = oldestDoneOverLimit(board.cards || [], 15, board.completedColumnId ?? 'c4');
+  if (doneInfo.over.length) {
+    add('доска', `в Done ${doneInfo.count} карточек (лимит 15) — удали самые старые: ${doneInfo.over.slice(0, 5).map((c) => c.id).join(', ')}…`, 'чинить через доску: node scripts/kanban.mjs delete <id> (не редактируй .dsh-kanban.json руками)');
   }
 }
 // k2167: карантин флейков - у каждого теста причина и свежая дата.
@@ -150,7 +146,7 @@ if (fs.existsSync('e2e/flakes.json')) {
 if (board) {
   const noEst = (board.cards || []).filter((c) => c.columnId !== 'c4' && !parseCardEstimate(c.note));
   if (noEst.length) {
-    add('доска', `открытых карточек без оценки: ${noEst.length} (${noEst.slice(0, 5).map((c) => c.id).join(', ')}${noEst.length > 5 ? '…' : ''})`, 'добавь в note карточки строку «Оценка: C1–C5 · N мин» до старта (калибровка — scripts/lib/estimate-calibration.mjs)');
+    add('доска', `открытых карточек без оценки: ${noEst.length} (${noEst.map((c) => c.id).join(', ')})`, 'добавь в note карточки строку «Оценка: C1–C5 · N мин» до старта (калибровка — scripts/lib/estimate-calibration.mjs)');
   }
 }
 // k2300: задание ушло агенту в обход spawn-guard - dispatch-запись старше брифа или про карточку не с доски.
@@ -606,14 +602,32 @@ if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
   const lines = fs.readFileSync('tasks/metrics-log.md', 'utf8').split(/\r?\n/).filter((l) => rowRe.test(l));
   const measured = lines.filter((l) => /\[этапы:\s*[^\]]+\]/.test(l) && !/\[этапы:\s*не применимо\]/i.test(l));
   const na = lines.some((l) => /\[этапы:\s*не применимо\]/i.test(l));
+  // process-14.12: «этапы не применимо» без разрешения владельца в ретро — не закрытие, а пропуск.
+  const retroText = fs.existsSync('tasks/retro-log.md') ? fs.readFileSync('tasks/retro-log.md', 'utf8') : '';
+  const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
+  const naAllowed = /Этапы не сняты:.*разрешение владельца|Владелец разрешил/i.test(lastEntry);
   if (!lines.length) {
     add('метрика', `нет строки метрики для закрываемой ${closingCard}`, `node scripts/metric.mjs --card ${closingCard} …`);
   } else if (!measured.length && !na) {
-    add('метрика', `у закрываемой ${closingCard} в строке метрики нет этапов (только t_code/t_review)`, 'записать этапы: node scripts/agent-timer.mjs stage … (или --stages-na, если замеров не было)');
+    add('метрика', `у закрываемой ${closingCard} в строке метрики нет этапов (только t_code/t_review)`, 'записать этапы: node scripts/agent-timer.mjs stage … (или --stages-na с --owner-ok)');
   } else if (measured.length) {
     ok.push(`метрика: ${closingCard} с этапами`);
+  } else if (na && !naAllowed) {
+    add('метрика', `у закрываемой ${closingCard} этапы «не применимо» без разрешения владельца в ретро`, 'записать этапы: node scripts/agent-timer.mjs stage …; либо --stages-na "<причина>" --owner-ok "<цитата>" через iteration-close');
   } else {
-    ok.push(`метрика: ${closingCard} — этапы не применимы (явно)`);
+    ok.push(`метрика: ${closingCard} — этапы не сняты по разрешению владельца`);
+  }
+  // process-14.12: NA-причины t-review/gates, которые не являются замерами.
+  for (const line of lines) {
+    const cells = line.split('|').map((c) => c.trim());
+    const tReviewCell = cells[4] ?? '';
+    const gatesCell = cells[6] ?? '';
+    if (/^нет данных:/i.test(tReviewCell) && /в том же ходе|тот же ход|без отдельного замера|отдельного замера нет/i.test(tReviewCell)) {
+      add('метрика', `у закрываемой ${closingCard} ревью не замерено («в том же ходе») — это не причина`, 'замерь ревью: agent-timer reviewer finish / review-record --minutes / --t-review');
+    }
+    if (/^нет данных:/i.test(gatesCell)) {
+      add('метрика', `у закрываемой ${closingCard} гейты заменены причиной — нужно явное число`, '--gates N (0, если гейтов не было) или stage gates в metrics-raw');
+    }
   }
   // 7т) k2022: blocked > 15 мин без причины - замечание. Причины живут в маркере
   // [блокеры: …] строки metric.mjs; старые строки без него = «причина не указана».

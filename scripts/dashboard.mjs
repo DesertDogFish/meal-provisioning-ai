@@ -11,8 +11,7 @@ import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 
 import { activeAgents, parseRawRecords } from './lib/metrics-raw.mjs';
-import { applyTrends } from './lib/dashboard-trend.mjs';
-import { contentHash, markerWithHash } from './lib/dashboard-sections.mjs';
+import { countFlakeyIterations } from './lib/flakes-counter.mjs';
 
 import {
   boardData, dashboardLegend, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
@@ -50,17 +49,22 @@ const columns = new Map((board.columns ?? []).map((c) => [c.id, c.title]));
 const cards = boardData(board).cards.map((c) => ({ ...c, columnTitle: columns.get(c.columnId) ?? c.columnId }));
 const inProgress = cards.filter((c) => c.columnTitle === 'In Progress');
 const currentIteration = Number((String(retro.at(-1)?.label ?? '').match(/\d+/) || [])[0] || 0);
-const flakeRuns = metrics.slice(-20).filter((r) => {
-  const m = String(r.flakes ?? '').match(/(\d+)\s*из\s*(\d+)/);
-  return Boolean(m && Number(m[1]) > 0);
-}).length;
+const flakeCounts = countFlakeyIterations(metrics.slice(-20).map((r) => r.flakes));
+const flakeRuns = flakeCounts.flakey;
+const lastMetricCard = metrics.at(-1)?.card ?? null;
+const lastMetricTs = (() => {
+  const mine = rawRecords.filter((r) => r.card === lastMetricCard && r.ts && Number.isFinite(Date.parse(r.ts)));
+  return mine.length ? mine.map((r) => r.ts).sort().at(-1) : (metrics.at(-1)?.date ?? null);
+})();
+const firstOpenHypothesis = (improvement.match(/^\|\s*(H\d+)\s*\|.*\|\s*(?:проверяется|в проверке)/m) || [])[1] || 'H…';
 const gates = [
   { name: 'guard', protects: 'доска, журналы, итерации, дрейф, дашборд', command: 'node scripts/guard.mjs --strict', scripted: true },
   { name: 'spawn-guard', protects: 'бриф и старт субагента', command: 'node scripts/spawn-guard.mjs --agent … --card … --brief …', scripted: true },
   { name: 'parity', protects: 'сходство UI с макетом', command: 'node scripts/parity/full-diff.mjs', scripted: true },
   { name: 'bundle', protects: 'бюджет размера сборки', command: 'npm run build (бюджет размера)', scripted: false },
 ];
-const flakeSum = metrics.slice(-5).reduce((s, r) => s + (Number(r.flakes) || 0), 0);
+const explicitFlakes = metrics.slice(-5).map((r) => String(r.flakes ?? '').match(/^(\d+)\s*(?:из|\/)\s*(\d+)/)).filter(Boolean);
+const flakeSum = explicitFlakes.length ? explicitFlakes.reduce((s, m) => s + Number(m[1]), 0) : null;
 // k2244: хвосты - реальный guard, а не заглушка. Из самого guard запускать нельзя (рекурсия).
 let guardText = null;
 let guardError = null;
@@ -75,28 +79,25 @@ if (process.env.DASHBOARD_NO_GUARD) {
 }
 
 const now = moscowNow(); // дата и время по Москве: владелец и журналы итераций там (k2423)
-const previousText = read(FILE);
-const rendered = renderDashboard({
+const nowDate = new Date();
+const out = renderDashboard({
   date: now.date,
   time: now.time,
   sections: [
     dashboardLegend(),
-    sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: metrics.at(-1)?.date ?? null, inProgress, metrics, today: now.date, now: new Date(now.date + 'T' + now.time) }),
-    sectionBoard(board, { today: now.date, poolSize: pool?.size ?? 2 }),
+    sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: lastMetricTs, inProgress, metrics, today: now.date, now: nowDate, poolSize: pool?.size ?? 2 }),
+    sectionBoard(board, { today: now.date, poolSize: pool?.size ?? 2, now: nowDate }),
     sectionPractices({ pool, gates, activeCoders }),
-    sectionInject(inject),
+    sectionInject(inject, { hypothesis: firstOpenHypothesis }),
     sectionHypotheses(improvement, { currentIteration }),
     sectionMetrics(metrics),
-    sectionAcceptance({ reviews, cards }),
+    sectionAcceptance({ reviews, cards, now: nowDate }),
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
     sectionTails({ guardText, guardError, flakeSum, flakeRuns, notRun: ['parity', 'bundle', 'e2e'] }),
     sectionFeedback(feedback, metrics),
     sectionEstimateCalibration(rawRecords, { window: 20 }),
   ],
 });
-const outLines = applyTrends(rendered, previousText).split('\n');
-outLines[0] = markerWithHash(contentHash(outLines.slice(2).join('\n')));
-const out = outLines.join('\n');
 
 if (write) {
   fs.writeFileSync(FILE, out, 'utf8');

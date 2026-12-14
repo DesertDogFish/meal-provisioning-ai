@@ -86,6 +86,8 @@ export function parseNaSpecs(list = []) {
  * na - Map<поле, причина> из --na/--review-na.
  * Возвращает список проблем; пусто - строка полная.
  */
+const REVIEW_NOT_MEASURED = /в том же ходе|тот же ход|без отдельного замера|отдельного замера нет|same turn/i;
+
 export function validateMetricFields(values = {}, { na = new Map() } = {}) {
   const problems = [];
   for (const { key } of REQUIRED_FIELDS) {
@@ -99,6 +101,13 @@ export function validateMetricFields(values = {}, { na = new Map() } = {}) {
       problems.push({ field: key, code: 'missing' });
     } else if (hasReason && !String(na.get(key)).trim()) {
       problems.push({ field: key, code: 'na-without-reason' });
+    } else if (hasReason && key === 'gates') {
+      // Гейты либо реально запускались (явное число / stage gates), либо их 0 — причиной число не заменяется.
+      problems.push({ field: key, code: 'gates-na-forbidden' });
+    } else if (hasReason && key === 't-review' && REVIEW_NOT_MEASURED.test(String(na.get(key)))) {
+      // «Ревью в том же ходе» — не причина отсутствия замера: ревьюер (включая оркестратора)
+      // обязан записать минуты (agent-timer reviewer / review-record --minutes).
+      problems.push({ field: key, code: 'review-not-measured' });
     }
   }
   for (const key of na.keys()) {
@@ -117,6 +126,10 @@ export function describeProblem(p) {
       return name + ': одновременно значение и причина - оставь одно';
     case 'na-without-reason':
       return name + ': причина пустая - «' + NA_PREFIX + '» без текста не считается';
+    case 'gates-na-forbidden':
+      return name + ': гейты нельзя заменять причиной - укажи явное число --gates N (0, если гейтов не было) или запиши stage gates';
+    case 'review-not-measured':
+      return name + ': «ревью в том же ходе» не считается причиной - замерь ревью (agent-timer start --role reviewer … finish, review-record --minutes или --t-review)';
     case 'unknown-field':
       return p.field + ': неизвестное поле - обязательные: ' + FIELD_KEYS.join(', ');
     case 'bad-na-spec':

@@ -28,8 +28,14 @@ function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | про�
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка | t_code |\n|---|---|---|\n| 2026-12-11 | k1 | 5 |\n', 'utf8');
   if (inject !== null) fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), inject, 'utf8');
-  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k2', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md', comments: [], images: [] }], completedColumnId: 'c4' }), 'utf8');
+  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k2', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md\nОценка: C2 · 10 мин', comments: [], images: [] }], completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
+  // process-14.12: по умолчанию у карточки есть снятые этапы (start агента a + stage implement).
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), [
+    JSON.stringify({ kind: 'start', ts: '2026-12-13T10:00:00Z', agent: 'a', card: 'k2', role: 'coder', model: 'm/x', brief: 'brief.md' }),
+    JSON.stringify({ kind: 'stage', ts: '2026-12-13T10:05:00Z', agent: 'a', name: 'implement', sec: 60, mode: 'code' }),
+    '',
+  ].join('\n'), 'utf8');
   execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base'], { cwd: dir, encoding: 'utf8' });
   return dir;
 }
@@ -310,7 +316,7 @@ function makeCleanProject() {
     labels: [],
     cards: [
       { id: 'k2', columnId: 'c4', title: 'closed', priority: 'low', note: 'Задача: tasks/done/2026-12/k2.md', completedAt: now, comments: [{ id: 'c1', content: 'тесты 3/3', source: 'agent', createdAt: now }], images: [] },
-      { id: 'k9', columnId: 'c2', title: 'other coder', priority: 'low', note: 'Задача: tasks/k9.md', comments: [], images: [] },
+      { id: 'k9', columnId: 'c2', title: 'other coder', priority: 'low', note: 'Задача: tasks/k9.md\nОценка: C2 · 10 мин', comments: [], images: [] },
     ],
   };
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify(board), 'utf8');
@@ -325,6 +331,7 @@ function makeCleanProject() {
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), 'Ревизия инжекта после итерации: 5\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
   execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "k2: итерация"'], { cwd: dir, encoding: 'utf8' });
+  execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8' });
   const later = new Date(Date.now() + 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) fs.utimesSync(path.join(dir, f), later, later);
   execFileSync('node', ['scripts/dashboard.mjs', '--write'], { cwd: dir, encoding: 'utf8', timeout: 120000 });
@@ -342,7 +349,7 @@ describe('k2230: закрытие своей итерации при чужом 
 
   it('открытый замер другого кодера на другой карточке не блокирует iteration-close', () => {
     makeCleanProject();
-    const r = run(['--card', 'k2', '--retro', 'ретро k2230', ...BASE, '--observation', 'x', '--stages-na', 'таймер не запускался']);
+    const r = run(['--card', 'k2', '--retro', 'ретро k2230', ...BASE, '--observation', 'x', '--stages-na', 'таймер не запускался', '--owner-ok', 'владелец: этапы не применимы']);
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/guard --strict чист/);
   });
@@ -407,7 +414,28 @@ describe('k2501: обязательный минимум метрики и ав�
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE_MIN, '--observation', 'x', '--stages-na', 'таймер не запускался', '--dry-run']);
     expect(r.out).toContain('- Этапы не сняты: таймер не запускался');
     expect(r.out).toContain('--stages-na');
-    expect(r.out).toContain('таймер не запускался');
+  });
+
+  it('без этапов и без разрешения владельца закрытие запрещено', () => {
+    makeProject();
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), '', 'utf8');
+    const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE_MIN, '--observation', 'x', '--stages-na', 'старый бриф', '--dry-run']);
+    expect(r.code).toBe(4);
+    expect(r.out).toMatch(/ЭТАПЫ НЕ СНЯТЫ/);
+  });
+
+  it('t-review собирается из finish ревьюера в metrics-raw', () => {
+    makeProject();
+    const extra = [
+      JSON.stringify({ kind: 'start', ts: '2026-12-13T11:00:00Z', agent: 'rev', card: 'k2', role: 'reviewer', model: 'm/x', brief: 'b.md' }),
+      JSON.stringify({ kind: 'finish', ts: '2026-12-13T11:07:00Z', agent: 'rev', card: 'k2', role: 'reviewer', total_min: 7 }),
+      '',
+    ].join('\n');
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), extra, 'utf8');
+    const later = new Date(Date.now() + 60_000);
+    for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) fs.utimesSync(path.join(dir, f), later, later);
+    const r = run(['--card', 'k2', '--retro', 'ретро', '--t-code', '10', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech', '--observation', 'x', '--dry-run']);
+    expect(r.out).toContain('--t-review 7');
   });
 
   it('t-review и rounds собираются из tasks/reviews.jsonl по карточке', () => {

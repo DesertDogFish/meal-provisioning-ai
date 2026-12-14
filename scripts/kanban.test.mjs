@@ -108,6 +108,14 @@ describe('kanban.mjs: запись в доску', () => {
     expect(cardOf('k1').columnId).toBe('c1'); // не изменилось
   });
 
+  it('delete удаляет карточку через писателя доски', () => {
+    makeBoard([CARD('k1', 'c4', { completedAt: '2026-12-12T00:00:00Z' }), CARD('k2')]);
+    const r = run(['delete', 'k1']);
+    expect(r.code).toBe(0);
+    expect(cardOf('k1')).toBeUndefined();
+    expect(cardOf('k2')).toBeTruthy();
+  });
+
   it('move несуществующей карточки отвергается', () => {
     makeBoard([CARD('k1')]);
     const r = run(['move', 'k404', 'c2']);

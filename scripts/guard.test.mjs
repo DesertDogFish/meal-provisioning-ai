@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const ROOT = process.cwd();
 let dir = null;
 
-const CARD = (id, columnId, note = 'Задача: tasks/t.md', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], ...extra });
+const CARD = (id, columnId, note = 'Задача: tasks/t.md\nОценка: C2 · 10 мин', extra = {}) => ({ id, columnId, title: id, note, comments: [], images: [], ...extra });
 
 function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6, completedColumnId = 'c4', taskFiles = {}, feedback = null, cycle = null, cycleJson = null, retro = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
@@ -45,6 +45,8 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
   execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "k1: base"'], { cwd: dir, encoding: 'utf8' });
+  // process-14.12: guard проверяет хуки — в фикстуре они должны стоять, как после npm ci.
+  execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8' });
   const later = new Date(Date.now() + 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {
     try {
@@ -295,11 +297,23 @@ describe('guard.mjs: этапы в метрике закрываемой ите�
     expect(has(r.out, 'метрика')).toBe(false);
   });
 
-  it('явное «не применимо» → косяка нет', () => {
+  it('явное «не применимо» без разрешения владельца в ретро → косяк', () => {
     makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' } });
     appendMetric(metricRow('[этапы: не применимо]'));
     const r = guard(['--closing-card', 'k1']);
-    expect(has(r.out, 'метрика')).toBe(false);
+    expect(has(r.out, 'метрика')).toBe(true);
+    expect(r.out).toMatch(/без разрешения владельца/);
+  });
+
+  it('«не применимо» с разрешением владельца в ретро → косяка нет', () => {
+    makeProject({
+      cards: [CARD('k1', 'c1')],
+      taskFiles: { 't.md': 'Status: READY\n' },
+      retro: '## Итерация 1 · k1\n- Этапы не сняты: таймер не запускался (разрешение владельца: "можно")\n',
+    });
+    appendMetric(metricRow('[этапы: не применимо]'));
+    const r = guard(['--closing-card', 'k1']);
+    expect(r.out).not.toMatch(/без разрешения владельца/);
   });
 
   it('без --closing-card правило молчит (старые строки не блокируют)', () => {
