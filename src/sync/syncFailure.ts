@@ -4,7 +4,7 @@
  * Возвращает, сколько элементов снято с учёта (dropped): остальные остаются в очереди
  * с причиной в lastError (карантин / повтор / needsAuth).
  */
-import { isConcurrentModification, notifyConcurrentModification } from '../api/conflictSignal';
+import { isConcurrentModification, notifyConcurrentModification } from '../utils/conflictSignal';
 
 import { REPLAY_ATTEMPTS } from './replayBackoff';
 import { classifyFailure, failureText, type StuckFailure } from './retryPolicy';

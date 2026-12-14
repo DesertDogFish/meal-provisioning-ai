@@ -5,7 +5,7 @@ import { nextRemovedSeq, products, trips, priceOverrides, shoppingExcluded, chec
 import { denormalizeOverrideKey } from './mockTripProgress'; // cleanup-п.8
 import type { MockSubstitution, MockChecklistActualQtyItem } from './mockState';
 import type { TripsServer } from './mockTrips';
-import { asRouteResult } from './mockTrips';
+import { asRouteResult } from './mockTripsShared';
 
 /** Тело запросов походов (часть 3): мок читает только свои поля. */
 interface TripsPart3Body {

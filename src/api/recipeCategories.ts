@@ -1,24 +1,18 @@
 import type { RecipeCategory } from '../types';
 
+import { recipeCategoryKey } from '../utils/recipeCategoryKey';
+
 import { api } from './client';
 
-/**
+// k2841: ключ переехал в utils (его импортируют mock-данные и mock-роуты),
+// реэкспорт сохранён для прежних импортов из api/recipeCategories.
+export { recipeCategoryKey };
+
+/*
  * k837: справочник категорий блюд. Имена уникальны без учёта регистра:
  * дубли из бэкенда/мока схлопываются, чтобы селект не показывал две «Каши».
- *
- * k1692/k1734: ключ схлопывания — ОДНО определение на три слоя: здесь, в
- * {@code RecipeCategoryService.normalizeKey} и в схеме БД ({@code UNIQUE (lower(btrim(name)))}).
- * Бэкенд дублей уже не отдаёт, но офлайн-кэш/старый ответ не должны показать
- * «ВЫПЕЧКА» и «выпечка » двумя строками.
- *
- * Граница ключа (как в Java и БД): срезаются только обычные пробелы U+0020 — не табы и
- * не NBSP. {@code String.prototype.trim()} здесь НЕ годится: он срезает шире, чем
- * {@code btrim()} в PostgreSQL, и клиент склеил бы «\u00A0A» с «A».
- * Сравнение регистра — {@code toLowerCase()}: он же сворачивает кириллицу на любой локали.
+ * k1692/k1734: ключ схлопывания - одно определение на три слоя (см. utils/recipeCategoryKey).
  */
-export function recipeCategoryKey(name: string): string {
-  return name.replace(/^ +/, '').replace(/ +$/, '').toLowerCase();
-}
 
 /** k1734: подпись селекта — имя без краевых U+0020; таб/NBSP не трогаем (это часть имени). */
 function categoryLabel(name: string): string {

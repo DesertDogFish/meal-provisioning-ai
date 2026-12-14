@@ -16,7 +16,7 @@
  * превращается в диалог: перечитываем, сливаем заново и повторяем — до
  * `REPLAY_ATTEMPTS`. Всё, что решили, пишется в журнал словами.
  */
-import { isConcurrentModification } from '../api/conflictSignal';
+import { isConcurrentModification } from '../utils/conflictSignal';
 import { api } from '../api/client';
 import type { CompositionPutRequest, CompositionResponse } from '../api/client';
 import type { SyncQueueItem } from '../db/schema';

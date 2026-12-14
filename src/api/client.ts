@@ -12,7 +12,7 @@
  */
 
 import type { MealType, Recipe, UnitOfMeasure } from '../types';
-import { formatQty } from '../utils/format';
+import { formatQty, humanizeWeight } from '../utils/format';
 
 import { ApiClientError, readEnvelope } from './problemDetailParser';
 import type { ApiError } from './problemDetailParser';
@@ -21,7 +21,7 @@ import type { SessionLostHandler } from './authInterceptor';
 import { ModeResolver, readInjectedEnv } from './modeResolver';
 import type { ApiMode } from './modeResolver';
 // BL-41 (AU-13): 409 CONCURRENT_MODIFICATION → сигнал для диалога «данные изменились»
-import { isConcurrentModification, notifyConcurrentModification } from './conflictSignal';
+import { isConcurrentModification, notifyConcurrentModification } from '../utils/conflictSignal';
 
 // Публичный контракт прежний: типы и ошибка импортируются из client.ts
 export type { ApiError, ApiMode, SessionLostHandler };
@@ -444,9 +444,6 @@ export function packHint(item: { unit?: UnitOfMeasure | string; packSize?: numbe
   return null;
 }
 
-/** Humanize веса итогов: <1000 г → «N г», иначе «N,NNN кг». */
-export function humanizeWeight(grams: number | null | undefined): string {
-  if (grams == null || isNaN(grams)) return '—';
-  if (Math.abs(grams) < 1000) return `${Math.round(grams)} г`;
-  return `${(grams / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 3 })} кг`;
-}
+// k2841: humanizeWeight переехал в utils/format (чистый форматтер); реэкспорт
+// сохранён для прежних импортов из api/client.
+export { humanizeWeight };

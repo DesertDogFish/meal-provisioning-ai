@@ -1,6 +1,6 @@
 # Задача: «общая сумма чека» должна сохраняться и учитываться в «Итоге»
 
-Status: DONE (11.12.2026) — реализовано и закоммичено в 01dff7fc; проверено агентом coder-grand: frontend targeted 93/93, backend ChecksGrandTotalIntegrationTest 5/5 и TripProgressServiceTest 9/9, гейты m-trip-itog и m-trip-checks 0/0/0 (оркестратор повторил m-trip-checks и itogModel/readiness 43/43)
+Status: DONE
 Created: 2026-12-10
 Источник: владелец 10.12.2026 — «ввожу общий оверрайд в чеки, а в итогах он никак не учитывается,
 словно я его не вводил»; плюс «в итоге в мобиле не вижу, что чеки зелёные».

@@ -31,15 +31,11 @@ export type TripsServer = CompositionServer & {
 /** Ответ одной части роутера: `undefined` = «маршрут не мой», дальше идёт следующая. */
 export type TripsRouteResult<T> = T | undefined;
 
-/**
- * Узкое приведение «ответ роутера → `T` вызывающего» в ОДНОМ месте (было
- * `as any` в каждой части). Тело `handleRequest<T>` у мока — декларация
- * ожидания клиента, а не проверяемая гарантия: у бэкенда ответ описывает
- * спринг-DTO, у мока — JS-объект формы ответа.
- */
-export function asRouteResult<T>(result: unknown): T {
-  return result as T;
-}
+// k2841: asRouteResult живёт в mockTripsShared (части роутера не должны
+// импортировать баррель mockTrips - это замыкало цикл); реэкспорт для совместимости.
+import { asRouteResult } from './mockTripsShared';
+
+export { asRouteResult };
 
 export function handleTripsImpl<T>(srv: TripsServer, method: string, path: string, body?: unknown): T {
   const r1 = handleTripsPart1(srv, method, path, body);

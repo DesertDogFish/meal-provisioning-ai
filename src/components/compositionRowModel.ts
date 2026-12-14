@@ -9,7 +9,7 @@
  * правила отображения черновика (что считать количеством, какой бейдж показать).
  * Их легко проверить без рендера, и ими пользуются и список, и итоги.
  */
-import { humanize } from '../api/client';
+import { formatQty } from '../utils/format';
 import type { CompositionItem } from '../api/client';
 import type { MealType, UnitOfMeasure } from '../types';
 
@@ -31,7 +31,7 @@ export type DraftRow = CompositionItem & { draft?: RowDraft };
 
 export function fmtQty(n: number | null | undefined, unit?: UnitOfMeasure | null): string {
   if (n == null || isNaN(n)) return '—';
-  return unit ? humanize(n, unit) : n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+  return unit ? formatQty(n, unit) : n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 }
 
 export function ratioFromAmount(derived: number | null | undefined, newAmount: number): number {

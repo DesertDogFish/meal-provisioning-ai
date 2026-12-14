@@ -1,4 +1,4 @@
-import { recipeCategoryKey } from '../api/recipeCategories';
+import { recipeCategoryKey } from '../utils/recipeCategoryKey';
 import type { RecipeCategory } from '../types';
 
 import { mockRecipes } from './mockRecipes';

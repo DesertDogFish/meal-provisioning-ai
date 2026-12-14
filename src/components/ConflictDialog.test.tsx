@@ -6,7 +6,7 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { notifyConcurrentModification, resetConcurrentModificationListeners } from '../api/conflictSignal';
+import { notifyConcurrentModification, resetConcurrentModificationListeners } from '../utils/conflictSignal';
 
 import { ConflictDialog } from './ConflictDialog';
 

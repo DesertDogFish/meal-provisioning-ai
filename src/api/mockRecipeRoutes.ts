@@ -17,7 +17,7 @@ import type {
 } from './mockCatalogTypes';
 import { isGlobalRecipe, mockError } from './mockCatalogHelpers';
 import { MOCK_MEDIA_ASSET } from './mockMedia';
-import { recipeCategoryKey } from './recipeCategories';
+import { recipeCategoryKey } from '../utils/recipeCategoryKey';
 
 // Рецепты
 

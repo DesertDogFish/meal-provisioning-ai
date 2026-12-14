@@ -112,6 +112,17 @@ export function categoryName(p: { category?: unknown; categoryName?: unknown } |
   return String(raw);
 }
 
+/**
+ * Humanize веса итогов: <1000 г → «N г», иначе «N,NNN кг».
+ * k2841: переехало из api/client - это чистый форматтер, компонентам не нужно
+ * тянуть api-слой ради форматирования.
+ */
+export function humanizeWeight(grams: number | null | undefined): string {
+  if (grams == null || isNaN(grams)) return '—';
+  if (Math.abs(grams) < 1000) return `${Math.round(grams)} г`;
+  return `${(grams / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 3 })} кг`;
+}
+
 export function formatDateRange(start: string | null | undefined, end: string | null | undefined): string {
   if (!start || !end) return '—';
   const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' };

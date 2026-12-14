@@ -1,4 +1,4 @@
-import { humanizeWeight } from '../../api/client';
+import { humanizeWeight } from '../../utils/format';
 
 /**
  * Итоги состава — блок `.comp-totals` из макета (#ov-comp, trip-web.html):

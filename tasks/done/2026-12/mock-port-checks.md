@@ -1,6 +1,6 @@
 # Задача: мобильный экран «Чеки» — перенос на прод 1:1 по макету (P0)
 
-Status: DONE (на ревью; правки по findings reviewer-checks внесены 10.12.2026)
+Status: DONE
 
 Цель: мобильный этап ④ «Чеки» (`stage === 'checks'`, ≤767px) привести к
 `provisions/design-lab/trip2.html`, представление `#v-checks` + CSS

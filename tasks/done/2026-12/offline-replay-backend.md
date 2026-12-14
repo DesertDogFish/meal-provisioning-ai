@@ -8,7 +8,7 @@
 > для живой проверки нужен перезапуск с текущим кодом.
 
 
-Status: DONE (бэкенд-часть; остаток — клиентский реплей в offline-replay-impl.md)
+Status: DONE
 Created: 2026-12-09
 Closed:
 Связано: [offline-sync-autosolve.md](offline-sync-autosolve.md) — этап 3 и причины;

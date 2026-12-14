@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { api } from '../../api/client';
+import { fetchAdminProducts, saveRecipe } from '../../hooks/useRecipeApi';
 import type { MealType, RecipeCategory } from '../../types';
 import { nonHttpUrl } from '../../utils/mediaUrl';
 import { pluralize } from '../../utils/pluralize';
@@ -94,8 +94,7 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
     let alive = true;
     (async () => {
       try {
-        const res = await api.get<unknown>('/admin/products', { params: { size: '1000' } });
-        const list = Array.isArray(res) ? res : ((res as { content?: EditorProduct[] })?.content ?? []);
+        const list = await fetchAdminProducts();
         if (alive) setProducts(list);
       } catch (err: unknown) {
         if (alive) showError(err instanceof Error ? err.message : 'Не удалось загрузить продукты');
@@ -272,13 +271,8 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
     };
     try {
       setSaving(true);
-      if (recipe) {
-        await api.put(`/admin/recipes/${recipe.id}`, payload);
-        showSuccess('Рецепт обновлён');
-      } else {
-        await api.post('/admin/recipes', payload);
-        showSuccess('Рецепт создан');
-      }
+      await saveRecipe(recipe?.id ?? null, payload);
+      showSuccess(recipe ? 'Рецепт обновлён' : 'Рецепт создан');
       onSaved();
       onClose();
     } catch (err: unknown) {

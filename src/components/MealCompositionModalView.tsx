@@ -1,7 +1,6 @@
 import { X } from 'lucide-react';
 import { useState } from 'react';
 
-import { humanize, humanizeWeight } from '../api/client';
 import { formatRub } from '../utils/format'; // Release-1.0: единый формат чисел
 
 import Modal from './Modal';

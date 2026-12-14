@@ -1,6 +1,6 @@
 # Задача: validation.test.ts падает ночью - «сегодня» берётся в UTC, а сравнение в локальном дне
 
-Status: IN PROGRESS (coder-44, 14.12.2026)
+Status: DONE
 Created: 2026-12-14
 Closed: 2026-12-14
 Источник: полный прогон 14.12.2026 00:32 (МСК): `src/utils/validation.test.ts > futureOrPresent: сегодня - валидно (граница), вчера - ошибка` - FAIL.
