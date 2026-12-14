@@ -28,6 +28,10 @@ import { lastStartForCard, parseRawRecords, reviewerMinutesForCard, stagesForCar
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs';
+// k2914: правила вынесены в scripts/rules - iteration-close больше не держит свои копии.
+import { analyzeIterations } from './rules/iteration-log.mjs';
+import { analyzeTimerJournal } from './rules/timer-journal.mjs';
+import { confirmedHypothesisIds, missingFromInject, readRuleIds } from './rules/inject-sync.mjs';
 
 const args = process.argv.slice(2);
 const get = (k, def = '') => {
@@ -72,12 +76,13 @@ const countRetro = () => (fs.readFileSync(FILES.retro, 'utf8').match(/^## Ите
 // не даёт двум раундам получить один номер). Фолбэк — старый подсчёт, если скрипта нет.
 function nextIteration() {
   try {
-    const it = JSON.parse(run('node scripts/iterations.mjs --json'));
+    // k2914: тот же разбор номеров, что у iterations.mjs/drift/guard (scripts/rules/iteration-log.mjs).
+    const it = analyzeIterations(fs.readFileSync(FILES.retro, 'utf8'));
     // last — максимальное ЧИСЛО в заголовках; следующий раунд всегда last+1,
     // а не count: при вставленных задним числом записях count может быть меньше last.
     if (Number.isFinite(it.last) && it.last > 0) return it.last + 1;
   } catch {
-    /* нет iterations.mjs — падаем на счётчики */
+    /* нет ретро — падаем на счётчики */
   }
   return Math.max(countMetrics(), countRetro()) + 1;
 }
@@ -403,15 +408,14 @@ if (needBig) {
   try {
     const injectPath = 'scripts/inject-template.md';
     const injectText = fs.readFileSync(injectPath, 'utf8');
-    // k2573: живой реестр разбирается тем же модулем, что и у guard/hypotheses (Markdown -
-    // источник); «подтверждена» ищем в статусе, а не в доказательстве. Архив - исторический текст.
-    const confirmed = new Set(loadRegistry().rows.filter((r) => /^подтверждена/.test(r.status)).map((r) => r.id));
+    // k2573/k2914: живой реестр и архив разбирает одно правило с guard и drift
+    // (scripts/rules/inject-sync.mjs); «подтверждена» ищем в статусе, а не в доказательстве.
+    let archiveText = '';
     try {
-      const arch = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
-      for (const m of arch.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*подтверждена/gm)) confirmed.add(m[1]);
+      archiveText = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
     } catch { /* архива может не быть */ }
-    const declared = new Set([...injectText.matchAll(/H\d+/g)].map((m) => m[0]));
-    const missing = [...confirmed].filter((h) => !declared.has(h));
+    const confirmed = confirmedHypothesisIds({ rows: loadRegistry().rows, archiveText });
+    const missing = missingFromInject(confirmed, injectText, readRuleIds());
     if (missing.length) {
       console.warn(`ревизия инжекта не обновлена: подтверждённые H не перенесены: ${missing.join(', ')}`);
     } else {
@@ -465,15 +469,13 @@ const STALE_MIN = 15;
 try {
   const raw = 'tasks/metrics-raw.jsonl';
   const lines = fs.readFileSync(raw, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  const open = new Map();
-  for (const r of lines) {
-    if (r.kind === 'start' && r.agent) open.set(r.agent + '|' + r.card, r);
-    if (r.kind === 'finish' && r.agent) open.delete(r.agent + '|' + r.card);
-  }
+  // k2914: открытые замеры - одним правилом с guard/drift/spawn-guard (scripts/rules/timer-journal.mjs).
+  const journal = analyzeTimerJournal(lines);
   const now = Date.now();
   const wouldClose = [];
   const keep = [];
-  for (const [key, st] of open) {
+  for (const [, starts] of journal.openByAgent) {
+    const st = starts[starts.length - 1]; // LIFO: finish закрывает последний start агента
     if (st.card !== card) continue;
     const ageMin = (now - Date.parse(st.ts)) / 60000;
     if (!Number.isFinite(ageMin) || ageMin <= STALE_MIN) {
@@ -487,7 +489,6 @@ try {
     }
     const stageMin = Object.fromEntries(Object.entries(stageSec).map(([k, v]) => [k, Math.round(v / 6) / 10]));
     lines.push({ kind: 'finish', ts: new Date().toISOString(), card: st.card, role: st.role, agent: st.agent, start_lag_min: null, work_min: null, total_min: Math.round(ageMin * 10) / 10, stage_min: stageMin, outcome: 'закрыто итерацией (просроченный замер)' });
-    open.delete(key);
     wouldClose.push(`${st.agent} (${Math.round(ageMin)} мин)`);
   }
   if (dry) {
