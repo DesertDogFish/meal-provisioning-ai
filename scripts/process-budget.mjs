@@ -17,7 +17,8 @@ export const JOURNALS = [
 
 export function measureProcess({ injectText = '', readFile = (p) => fs.readFileSync(p, 'utf8'), statFile = (p) => fs.statSync(p) } = {}) {
   const blocks = injectText.split(/\r?\n/).filter((l) => /^\[[a-zа-я-]+\]/.test(l)).length;
-  const hypotheses = new Set([...injectText.matchAll(/H\d+/g)].map((m) => m[0])).size;
+  const hLine = injectText.split(/\r?\n/).find((l) => /Гипотезы в инжекте:/.test(l)) ?? '';
+  const hypotheses = new Set([...hLine.matchAll(/H\d+/g)].map((m) => m[0])).size;
   const journals = {};
   for (const p of JOURNALS) {
     try { journals[p] = Math.round(statFile(p).size / 1024 * 10) / 10; } catch { journals[p] = 0; }

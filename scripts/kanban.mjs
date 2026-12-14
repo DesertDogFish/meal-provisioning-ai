@@ -11,6 +11,7 @@
  *   show <id>                                    тикет: заголовок + note + все комментарии
  *   move <id> <c1|c2|c3|c4>                      переход по статусу
  *   comment <id> --text "..." [--author ...]     добавить комментарий (автор: subagent:<имя>)
+ *   delete <id>                                  удалить карточку (только через писателя доски)
  *   done <id> [--text "..."] [--author ...]      комментарий (необязательно) + перенос в c4 + completedAt
  *   new --title "..." [--note @file | --note "..."] [--label L] [--priority high|medium|low]
  *                                                создать тикет в c1 и вывести его id
@@ -349,6 +350,16 @@ async function cmdMove(positional) {
   return { command: 'move', file: boardFile(), ...result };
 }
 
+/** process-14.12 (P2): удаление старых Done — через единственного писателя доски. */
+async function cmdDelete(positional) {
+  const result = await mutateBoard((board) => {
+    const card = findCard(board, positional[0]);
+    board.cards = board.cards.filter((c) => c.id !== card.id);
+    return { id: card.id, title: card.title, deleted: true };
+  });
+  return { command: 'delete', file: boardFile(), ...result };
+}
+
 async function cmdComment(positional, flags) {
   const text = textOf(flags, 'comment');
   const result = await mutateBoard((board) => {
@@ -630,6 +641,8 @@ async function main(argv) {
       return await cmdMove(positional);
     case 'comment':
       return await cmdComment(positional, flags);
+    case 'delete':
+      return await cmdDelete(positional);
     case 'done':
       return await cmdDone(positional, flags);
     case 'new':

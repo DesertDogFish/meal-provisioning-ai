@@ -25,6 +25,7 @@ import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry } from './lib/hypothesis
 import { detectLoss } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
+import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { processWipIssue } from './lib/process-card.mjs';
 import { injectDeadIds } from './lib/inject-hygiene.mjs';
 import { repeatedRetroLines } from './lib/retro-quality.mjs';
@@ -44,6 +45,23 @@ const ok = [];
 // k2429: cards - затронутые карточки (для группировки «одна причина - один пункт»),
 // part - короткая формулировка недостающей части для объединённого текста.
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
+
+// process-14.12 (P2): счётчик флейков — больше 5 итераций с флейками в последних 20
+// блокирует всё, кроме починки самих флейков (иначе «нечистые» гейты живут вечно).
+if (fs.existsSync('tasks/metrics-log.md')) {
+  const rows = fs.readFileSync('tasks/metrics-log.md', 'utf8').split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l)).slice(-20);
+  let flakey = 0;
+  for (const l of rows) {
+    const cell = l.split('|')[7] || '';
+    const m = cell.match(/(\d+)\s*из\s*(\d+)/);
+    if (m && Number(m[1]) > 0) flakey += 1;
+  }
+  if (flakey > 5) {
+    add('флейки', `флейки в ${flakey} из ${rows.length} последних итераций (лимит 5) — блокируется всё, кроме починки флейков`, 'починить или закарантинить в e2e/flakes.json с причиной и датой; новая работа — только после падения счётчика');
+  } else {
+    ok.push(`флейки: ${flakey} из ${rows.length} последних итераций (лимит 5)`);
+  }
+}
 
 // process-14.12 (P1-1): переменная «хуки кто-то поставил» перестаёт быть верой —
 // guard проверяет, что оба хука реально стоят и несут маркер генератора.
@@ -87,6 +105,15 @@ try {
   add('доска', 'файл доски не читается: ' + e.message, 'восстановить из tmp/kanban-valid-backup.json');
 }
 const taskFiles = new Set(fs.readdirSync('tasks').filter((f) => f.endsWith('.md')));
+// process-14.12 (P2): Done — это история, а не очередь. Больше 15 записей просим удалить
+// самые старые средствами доски; ручное редактирование файла запрещено.
+if (board) {
+  const doneCards = (board.cards || []).filter((c) => c.columnId === 'c4');
+  if (doneCards.length > 15) {
+    const oldest = [...doneCards].sort((a, b) => String(a.completedAt ?? '').localeCompare(String(b.completedAt ?? ''))).slice(0, doneCards.length - 15);
+    add('доска', `в Done ${doneCards.length} карточек (лимит 15) — удали самые старые: ${oldest.slice(0, 5).map((c) => c.id).join(', ')}…`, 'чинить через доску: node scripts/kanban.mjs delete <id> (не редактируй .dsh-kanban.json руками)');
+  }
+}
 // k2167: карантин флейков - у каждого теста причина и свежая дата.
 // Нет файла - тихо; битый файл/кривая структура - замечание, а не отключение правила.
 if (fs.existsSync('e2e/flakes.json')) {
@@ -116,6 +143,14 @@ if (fs.existsSync('e2e/flakes.json')) {
       if (problems.length) add('флейки', 'карантин: ' + problems.join(', '), 'укажи причину и дату заново или почини тест: e2e/flakes.json');
       else ok.push(`флейки: в карантине ${list.length}, у всех причина и свежая дата`);
     }
+  }
+}
+// process-14.12: открытая карточка без оценки — «0 из 15» в дашборде значит, что
+// работу нельзя ни спланировать, ни потом сравнить с фактом.
+if (board) {
+  const noEst = (board.cards || []).filter((c) => c.columnId !== 'c4' && !parseCardEstimate(c.note));
+  if (noEst.length) {
+    add('доска', `открытых карточек без оценки: ${noEst.length} (${noEst.slice(0, 5).map((c) => c.id).join(', ')}${noEst.length > 5 ? '…' : ''})`, 'добавь в note карточки строку «Оценка: C1–C5 · N мин» до старта (калибровка — scripts/lib/estimate-calibration.mjs)');
   }
 }
 // k2300: задание ушло агенту в обход spawn-guard - dispatch-запись старше брифа или про карточку не с доски.
@@ -457,11 +492,22 @@ if (fs.existsSync('scripts/inject-template.md') && fs.existsSync(cyc) && fs.exis
   const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
   const confirmed = confirmedHypotheses();
   const declared = new Set([...inject.matchAll(/H\d+/g)].map((m) => m[0]));
-  const missing = confirmed.filter((h) => !declared.has(h));
+  // process-14.12: подтверждённые H — правила в scripts/confirmed-rules.json; их не обязано быть в коротком списке.
+  const rules = new Set();
+  try {
+    const data = JSON.parse(fs.readFileSync('scripts/confirmed-rules.json', 'utf8'));
+    for (const r of data.rules || []) rules.add(r.id);
+  } catch { /* реестр правил ещё не собран */ }
+  const missing = confirmed.filter((h) => !declared.has(h) && !rules.has(h));
   if (missing.length) {
     add('инжект', `scripts/inject-template.md не обновлён после проверки гипотез: ${missing.join(', ')} подтверждены, но не упомянуты в инжекте`, 'добавить гипотезу в строку «Гипотезы в инжекте» и при необходимости ее правило');
   } else {
     ok.push(`инжект: ${declared.size} гипотез учтено, подтверждённые не потеряны`);
+  }
+  const hLine = inject.split(/\r?\n/).find((l) => /Гипотезы в инжекте:/.test(l)) ?? '';
+  const listed = new Set([...hLine.matchAll(/H\d+/g)].map((m) => m[0]));
+  if (listed.size > 10) {
+    add('инжект', `в списке инжекта ${listed.size} H (лимит 10) — старые гипотезы должны стать правилами`, 'перенести подтверждённые в scripts/confirmed-rules.json (node scripts/rules-sync.mjs) и оставить в списке открытые + рабочие блоки');
   }
   // process-14.12 (P1-2): symmetrically — мёртвые H (снятые без наблюдений) не должны уйти в бриф.
   const dead = injectDeadIds({

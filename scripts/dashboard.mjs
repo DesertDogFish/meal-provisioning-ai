@@ -11,6 +11,8 @@ import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 
 import { activeAgents, parseRawRecords } from './lib/metrics-raw.mjs';
+import { applyTrends } from './lib/dashboard-trend.mjs';
+import { contentHash, markerWithHash } from './lib/dashboard-sections.mjs';
 
 import {
   boardData, dashboardLegend, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard,
@@ -47,6 +49,11 @@ const activeCoders = activeAgents(rawRecords, { staleMin: 15 }).filter((a) => a.
 const columns = new Map((board.columns ?? []).map((c) => [c.id, c.title]));
 const cards = boardData(board).cards.map((c) => ({ ...c, columnTitle: columns.get(c.columnId) ?? c.columnId }));
 const inProgress = cards.filter((c) => c.columnTitle === 'In Progress');
+const currentIteration = Number((String(retro.at(-1)?.label ?? '').match(/\d+/) || [])[0] || 0);
+const flakeRuns = metrics.slice(-20).filter((r) => {
+  const m = String(r.flakes ?? '').match(/(\d+)\s*из\s*(\d+)/);
+  return Boolean(m && Number(m[1]) > 0);
+}).length;
 const gates = [
   { name: 'guard', protects: 'доска, журналы, итерации, дрейф, дашборд', command: 'node scripts/guard.mjs --strict', scripted: true },
   { name: 'spawn-guard', protects: 'бриф и старт субагента', command: 'node scripts/spawn-guard.mjs --agent … --card … --brief …', scripted: true },
@@ -68,24 +75,28 @@ if (process.env.DASHBOARD_NO_GUARD) {
 }
 
 const now = moscowNow(); // дата и время по Москве: владелец и журналы итераций там (k2423)
-const out = renderDashboard({
+const previousText = read(FILE);
+const rendered = renderDashboard({
   date: now.date,
   time: now.time,
   sections: [
     dashboardLegend(),
-    sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: metrics.at(-1)?.date ?? null, inProgress, metrics, today: now.date }),
-    sectionBoard(board, { today: now.date }),
+    sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: metrics.at(-1)?.date ?? null, inProgress, metrics, today: now.date, now: new Date(now.date + 'T' + now.time) }),
+    sectionBoard(board, { today: now.date, poolSize: pool?.size ?? 2 }),
     sectionPractices({ pool, gates, activeCoders }),
     sectionInject(inject),
-    sectionHypotheses(improvement),
+    sectionHypotheses(improvement, { currentIteration }),
     sectionMetrics(metrics),
     sectionAcceptance({ reviews, cards }),
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
-    sectionTails({ guardText, guardError, flakeSum, notRun: ['parity', 'bundle', 'e2e'] }),
+    sectionTails({ guardText, guardError, flakeSum, flakeRuns, notRun: ['parity', 'bundle', 'e2e'] }),
     sectionFeedback(feedback, metrics),
     sectionEstimateCalibration(rawRecords, { window: 20 }),
   ],
 });
+const outLines = applyTrends(rendered, previousText).split('\n');
+outLines[0] = markerWithHash(contentHash(outLines.slice(2).join('\n')));
+const out = outLines.join('\n');
 
 if (write) {
   fs.writeFileSync(FILE, out, 'utf8');
