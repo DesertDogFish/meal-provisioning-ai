@@ -25,6 +25,7 @@ const PROCESS = new Set([
   'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'metric.mjs', 'agent-timer.mjs',
   'backend.mjs', 'typecheck-scope.mjs', 'card-context.mjs', 'feedback.mjs', 'feedback-verify.mjs',
   'worktree.mjs', 'install-hooks.mjs', 'tools-map.mjs', 'parity/full-diff.mjs', 'polygon.mjs', 'kanban.mjs',
+  'inject-clean.mjs', 'process-budget.mjs', 'ci-status.mjs', 'next-card.mjs', 'spawn-ack.mjs',
 ]);
 
 // Подкоманды, которые важнее «первой из шапки» — их и показываем в карте.
@@ -33,6 +34,7 @@ const PRIMARY_SUB = {
   'agent-timer.mjs': 'start',
   'flow.mjs': 'start',
   'feedback.mjs': 'list',
+  'hypotheses.mjs': 'add',
 };
 
 // «Когда запускать» — из ШАПКИ файла (до первого import), и только первая содержательная фраза.

@@ -44,7 +44,7 @@ export function hookBody() {
 node scripts/guard.mjs --strict || {
   echo ""
   echo "guard НЕ чист - коммит запрещён. Разберись с замечаниями выше."
-  echo "Осознанный обход: git commit --no-verify (только для аварийной починки самого guard)."
+  echo "--no-verify не является разрешённым обходом: причина и план починки обязаны быть в файле задачи, а CI всё равно поймает."
   exit 1
 }
 node scripts/lint-budget.mjs || {
@@ -58,7 +58,7 @@ node scripts/lint-budget.mjs || {
 if [ -f coverage/coverage-summary.json ]; then
   node scripts/coverage-gate.mjs || {
     echo ""
-    echo "покрытие ниже baseline - коммит запрещён (npm run test:coverage обновит числа)."
+    echo "покрытие ниже baseline или отчёт старше последнего коммита в src/ - коммит запрещён (npm run test:coverage обновит числа)."
     exit 1
   }
 fi

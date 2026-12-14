@@ -19,6 +19,8 @@ import { withBoard } from './lib/board.mjs';
 import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; // k2230
 import { pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
+import { isProcessCard, processWipIssue } from './lib/process-card.mjs'; // process-14.12
+import { ciRedDecision } from './lib/ci-red.mjs'; // process-14.12
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -30,6 +32,9 @@ const agent = arg('agent');
 const card = arg('card');
 const briefFile = arg('brief');
 const fails = [];
+// process-14.12 (P1-3): карточки починки самого контура не должны ждать закрытия долга,
+// который они и чинят (дедлок: «dispatch заблокирован долгом итераций»).
+let processRepair = false;
 
 // k2089: пул кодеров - ОДИН файл на сессию (tmp/coder-pool.json); без него безопасный дефолт 2.
 const poolInfo = parsePool(fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null);
@@ -46,6 +51,20 @@ try {
 }
 if (board) {
   const c = board.cards.find((x) => x.id === card);
+  if (c) processRepair = isProcessCard(c);
+  // P2: красный CI блокирует продуктовую карточку, но не починку контура.
+  let ciStatus = null;
+  try { ciStatus = JSON.parse(fs.readFileSync('tmp/ci-status.json', 'utf8')); } catch { /* статуса нет — мягко */ }
+  const ci = ciRedDecision({ status: ciStatus, processCard: processRepair });
+  if (ci.block) fails.push(ci.reason);
+  else console.log('CI: ' + ci.reason);
+  // P1-3: процессный долг не занимает весь пул — лимит по умолчанию 1.
+  let workerSettings = null;
+  try { workerSettings = JSON.parse(fs.readFileSync('tmp/worker-settings.json', 'utf8')); } catch { /* нет настроек */ }
+  const wipIssue = processWipIssue(board.cards || [], workerSettings, { exceptId: card });
+  if (wipIssue && (processRepair || /process/i.test(String(arg('agent', ''))))) {
+    fails.push(`процессных карточек в работе ${wipIssue.count} ≥ лимита ${wipIssue.limit} (${wipIssue.ids.join(', ')}): сначала закрой контур или подними processWipLimit в tmp/worker-settings.json`);
+  }
   if (!c) fails.push(`карточки ${card} нет в доске — сначала создай её (нет карточки = нет задачи)`);
   else if (!/tasks\/[A-Za-z0-9_.-]+\.md/.test(c.note || '')) fails.push(`у карточки ${card} нет ссылки на файл задачи в note`);
   // k2147: карточка в Review без approve-ревью - кодеру там делать нечего.
@@ -95,7 +114,12 @@ try {
   const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
   const files = {};
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) if (fs.existsSync(f)) files[f] = fs.statSync(f).mtimeMs;
-  for (const p of freshnessProblems({ metricsText, lastCommitMessage: lastMsg, lastCommitMs: lastCode, files })) fails.push(p);
+  const fresh = freshnessProblems({ metricsText, lastCommitMessage: lastMsg, lastCommitMs: lastCode, files });
+  if (processRepair && fresh.length) {
+    console.log('обход: карточка чинит процессный контур — блокировка долгом итераций снята (журналы всё равно закрыть до финала)');
+  } else {
+    for (const p of fresh) fails.push(p);
+  }
 } catch { /* нет git */ }
 
 // 3) одна открытая гипотеза

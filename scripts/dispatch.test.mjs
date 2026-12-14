@@ -13,12 +13,13 @@ const setup = (guardBody) => {
   mkdirSync(join(dir, 'scripts'), { recursive: true });
   writeFileSync(join(dir, 'scripts', 'spawn-guard.mjs'), guardBody, 'utf8');
   writeFileSync(join(dir, 'brief.md'), 'бриф', 'utf8');
+  writeFileSync(join(dir, 'task.md'), 'сделай проверяемую работу по карточке', 'utf8');
   return dir;
 };
 
 const runDispatch = (dir) => {
   try {
-    const out = execFileSync('node', [DISPATCH, '--agent', 'coder-x', '--card', 'k1', '--brief', 'brief.md'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    const out = execFileSync('node', [DISPATCH, '--agent', 'coder-x', '--card', 'k1', '--brief', 'brief.md', '--task', 'task.md', '--manual', 'тест: нет снимка очереди'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
     return { code: 0, out };
   } catch (e) {
     return { code: e.status ?? 1, out: String((e.stdout || '') + (e.stderr || '')) };

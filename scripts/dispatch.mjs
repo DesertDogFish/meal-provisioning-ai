@@ -10,32 +10,57 @@ import fs from 'node:fs';
 
 import { composeMessage, dispatchDecision } from './lib/dispatch.mjs';
 
-const argv = process.argv.slice(2);
-const arg = (n, d = '') => {
-  const i = argv.indexOf('--' + n);
-  return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
-};
-const agent = arg('agent');
-const card = arg('card');
-const brief = arg('brief');
-const taskFile = arg('task');
+/** process-14.12: machine-очередь обязательна, ручной выбор — только с явной причиной. */
+export function dispatchEligible({ next = null, card = '', manual = '', now = Date.now() } = {}) {
+  const fresh = Boolean(next && Array.isArray(next.cards) && now - Date.parse(String(next.at || '')) < 30 * 60000);
+  if (fresh && next.cards.includes(card)) return { ok: true, reason: 'из machine-очереди' };
+  if (manual.trim()) return { ok: true, reason: 'ручной выбор: ' + manual.trim() };
+  return { ok: false, reason: 'карточка не из machine-очереди и нет --manual' };
+}
 
-let guardCode = 0;
-let guardOut;
-try {
-  guardOut = execFileSync('node', ['scripts/spawn-guard.mjs', '--agent', agent, '--card', card, '--brief', brief], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-} catch (e) {
-  guardCode = e.status || 1;
-  guardOut = String((e.stdout || '') + (e.stderr || ''));
-}
-const decision = dispatchDecision({ guardCode, guardOut, card, agent });
-if (!decision.allowed) {
-  console.error(decision.reason);
-  process.exit(1);
-}
-const task = taskFile && fs.existsSync(taskFile) ? fs.readFileSync(taskFile, 'utf8') : '';
-console.log(composeMessage({ inject: guardOut.trim(), task }));
-fs.mkdirSync('tmp', { recursive: true });
+const isMain = process.argv[1] && import.meta.url === new URL('file://' + process.argv[1].replace(/\\/g, '/')).href;
+if (isMain) {
+  const argv = process.argv.slice(2);
+  const arg = (n, d = '') => {
+    const i = argv.indexOf('--' + n);
+    return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
+  };
+  const agent = arg('agent');
+  const card = arg('card');
+  const brief = arg('brief');
+  const taskFile = arg('task');
+  const manual = arg('manual', '');
+
+  // process-14.12: задание без текста и карточка не из machine-очереди — обход «сразу дать работу свободному».
+  if (!taskFile || !fs.existsSync(taskFile) || fs.readFileSync(taskFile, 'utf8').trim().length < 20) {
+    console.error('нужен --task <файл> с текстом задания (≥20 символов): dispatch без задания не отправляется');
+    process.exit(2);
+  }
+  let next = null;
+  try { next = JSON.parse(fs.readFileSync('tmp/next-card.json', 'utf8')); } catch { /* нет снимка */ }
+  const eligible = dispatchEligible({ next, card, manual });
+  if (!eligible.ok) {
+    console.error(eligible.reason + ': сначала node scripts/next-card.mjs, либо --manual "<почему взяли не её>"');
+    process.exit(3);
+  }
+
+  let guardCode = 0;
+  let guardOut;
+  try {
+    guardOut = execFileSync('node', ['scripts/spawn-guard.mjs', '--agent', agent, '--card', card, '--brief', brief], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    guardCode = e.status || 1;
+    guardOut = String((e.stdout || '') + (e.stderr || ''));
+  }
+  const decision = dispatchDecision({ guardCode, guardOut, card, agent });
+  if (!decision.allowed) {
+    console.error(decision.reason);
+    process.exit(1);
+  }
+  const task = fs.readFileSync(taskFile, 'utf8');
+  console.log(composeMessage({ inject: guardOut.trim(), task }));
+  fs.mkdirSync('tmp', { recursive: true });
   // новый запуск снимает старый ack: иначе правило k2529 маскируется прошлым запуском того же имени
   try { fs.rmSync(`tmp/spawned-${agent.replace(/[^\w.-]/g, '_')}.json`, { force: true }); } catch { /* нет ack */ }
-fs.writeFileSync('tmp/dispatch-' + agent + '.json', JSON.stringify({ at: new Date().toISOString(), agent, card, brief }) + '\n');
+  fs.writeFileSync('tmp/dispatch-' + agent + '.json', JSON.stringify({ at: new Date().toISOString(), agent, card, brief, manual: manual || null }) + '\n');
+}

@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 
 import { nextHypothesisId } from './lib/hypothesis-machine.mjs';
-import { REGISTRY_JSON, REGISTRY_MD, isClosed, isOpen, isVerdict, loadRegistry, writeCache } from './lib/hypothesis-registry.mjs';
+import { REGISTRY_JSON, REGISTRY_MD, duplicateOf, isClosed, isOpen, isVerdict, loadRegistry, writeCache } from './lib/hypothesis-registry.mjs';
 
 const CYCLE = REGISTRY_MD;
 const RETRO = 'tasks/retro-log.md';
@@ -37,6 +37,38 @@ const readOr = (p) => {
 const cycle = readOr(CYCLE);
 const retro = readOr(RETRO);
 
+// process-14.12 (P1-2): официальная точка добавления H — та самая "hypotheses add",
+// где владелец требовал dedup. iteration-close использует тот же общий helper.
+if (argv[0] === 'add') {
+  const text = arg('text', '').trim();
+  const prediction = arg('prediction', '').trim();
+  if (!text || !prediction) {
+    console.error('нужно: node scripts/hypotheses.mjs add --text "гипотеза" --prediction "что и по какой метрике"');
+    process.exit(2);
+  }
+  const rows = loadRegistry().rows;
+  const dup = duplicateOf(rows, text);
+  if (dup) {
+    console.error(`гипотеза дословно дублирует ${dup} — дай вердикт или наблюдение по ней: node scripts/hypotheses.mjs verdict ${dup} --status <...> --evidence "…"`);
+    process.exit(3);
+  }
+  const ids = [...cycle.matchAll(/^\|\s*H(\d+)\s*\|/gm)].map((m) => Number(m[1]));
+  const next = String(Math.max(0, ...ids) + 1);
+  const today = new Date().toISOString().slice(5, 10).split('-').reverse().join('.');
+  const row = `| H${next} | ${today} | ${text.replace(/\|/g, '/')} | ${prediction.replace(/\|/g, '/')} | проверяется |`;
+  const lines = cycle.split(/\r?\n/);
+  let last = -1;
+  for (let i = 0; i < lines.length; i++) if (/^\|\s*H\d+\s*\|/.test(lines[i])) last = i;
+  if (last < 0) {
+    console.error('не нашёл реестр гипотез (строки «| Hn |») в ' + CYCLE);
+    process.exit(4);
+  }
+  lines.splice(last + 1, 0, row);
+  fs.writeFileSync(CYCLE, lines.join('\n'));
+  console.log(`${next} добавлена: ${row}`);
+  process.exit(0);
+}
+
 // k2042: запись вердикта - единственный способ закрыть H. Иначе при n=4 можно
 // было записать 5-е наблюдение и упереться в guard.
 if (argv[0] === 'verdict') {
@@ -54,6 +86,12 @@ if (argv[0] === 'verdict') {
   }
   if (!evidence) {
     console.error('нужно --evidence "<числа/факт, на чём основан вердикт>"');
+    process.exit(2);
+  }
+  // process-14.12 (P1-2): «снята» — аварийный сброс, а не вердикт. Без причины и плана замера
+  // она превращается в способ накопить долг, ничего не доказав (30 снятых против 1 опровергнутой).
+  if (status === 'снята' && !/причин|план|замер|почему|невозможно проверить/i.test(evidence)) {
+    console.error('снята требует --evidence с причиной и планом замера: почему гипотеза не проверяется и что вместо неё будет измеряться');
     process.exit(2);
   }
   const lines = cycle.split(/\r?\n/);

@@ -9,6 +9,7 @@
  *  - падение: только явно, --allow-drop "причина" (пишется в файл baseline).
  */
 import fs from 'node:fs';
+import { execSync } from 'node:child_process';
 
 export const BASELINE_FILE = 'scripts/coverage-baseline.json';
 export const MODULES = { components: 'src/components', pages: 'src/pages' };
@@ -37,6 +38,15 @@ export function jacocoLines(xml) {
   const [, missed, covered] = last.match(/missed="(\d+)" covered="(\d+)"/);
   const total = Number(missed) + Number(covered);
   return total ? Math.round((Number(covered) / total) * 1000) / 10 : null;
+}
+
+/**
+ * process-14.12 (P2): coverage-summary.json «из последнего локального прогона, если он есть»
+ * молча пропускал регрессию. Отчёт старше последнего коммита, менявшего src/, не годится.
+ */
+export function staleSummary(summaryPath, lastSrcCommitMs) {
+  if (!Number.isFinite(lastSrcCommitMs) || lastSrcCommitMs <= 0) return false;
+  try { return fs.statSync(summaryPath).mtimeMs < lastSrcCommitMs; } catch { return true; }
 }
 
 export function measure(summary, modules = MODULES) {
@@ -88,6 +98,12 @@ if (isMain) {
   if (!fs.existsSync(summaryPath)) {
     console.error('НЕЛЬЗЯ: нет ' + summaryPath + ' - сначала прогон с покрытием: npm run test:coverage');
     process.exit(2);
+  }
+  let lastSrcMs = 0;
+  try { lastSrcMs = Number(execSync('git log -1 --format=%ct -- src', { encoding: 'utf8' }).trim()) * 1000; } catch { /* нет git */ }
+  if (staleSummary(summaryPath, lastSrcMs)) {
+    console.error(`НЕЛЬЗЯ: ${summaryPath} старше последнего коммита в src/ — прогон устарел, регрессия покрытия не ловится. Сначала: npm run test:coverage`);
+    process.exit(3);
   }
   const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
   const baseline = fs.existsSync(BASELINE_FILE) ? JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')).modules || {} : {};

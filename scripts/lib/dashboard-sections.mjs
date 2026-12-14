@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 
 import { calibrateCoefficients, estimateStats, parseCardEstimate } from './estimate-calibration.mjs';
 import { poolLoad } from '../coder-pool.mjs';
+import { processProductSplit } from './process-card.mjs'; // process-14.12
 
 export const DASHBOARD_MARKER = '<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править';
 
@@ -259,6 +260,10 @@ export function sectionBoard(board, { today = null } = {}) {
     '**Смысл:** сколько карточек ждёт, что в работе, что ждёт ревью и сколько закрыто - очередь и долг процесса.',
     '',
     metricLine({ label: 'открыто', value: open.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'очередь: нарезано, но не взято; растёт - входим медленнее, чем нарезаем' }),
+    (() => {
+      const split = processProductSplit(open);
+      return metricLine({ label: 'процесс / продукт', value: `${split.process}/${split.product}`, period: 'снимок сейчас', source: '.dsh-kanban.json · scripts/lib/process-card.mjs', reading: 'сколько очереди съедает починка контура; растёт - цикл чинит сам себя вместо продукта' });
+    })(),
     metricLine({ label: 'в работе', value: inWork.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json', reading: inWork.length > 1 ? 'больше 1 - нарушение правила «одна карточка в работе»' : 'норма ≤ 1' }),
     metricLine({ label: 'на ревью', value: review.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'ревью-долг: high без ревью ' + highReview.length + (highReview.length ? ' - не сдавать дальше' : ' - норма') }),
     metricLine({ label: 'закрыто', value: done.length, unit: 'карточек', period: 'вся история доски', source: '.dsh-kanban.json', reading: 'Done - история среза, а не очередь' }),
