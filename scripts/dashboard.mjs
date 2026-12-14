@@ -122,7 +122,7 @@ const budgetsData = (() => {
       coverageFront = { budget: baseline, fact: measureCoverage(summary), perFile, at: fs.statSync('coverage/coverage-summary.json').mtime.toISOString() };
     } catch { /* нет замера — секция честно покажет не измерено */ }
   }
-  let coverageBack = null;
+  let coverageBack;
   const pomText = read('backend/pom.xml');
   const jacocoMin = Number(pomText.match(/<minimum>([\d.]+)<\/minimum>/)?.[1] ?? 0.6);
   if (fs.existsSync('backend/target/site/jacoco/jacoco.csv')) {
