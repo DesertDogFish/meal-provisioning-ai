@@ -37,6 +37,126 @@ function formatPeriod(iso: string | null): string {
   return d.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
 }
 
+/** Строка результата: цена/период/пересчёт и предупреждение по паре. */
+function EmisResultItem({ item, unit, onSelect }: { item: EmisProduct; unit: UnitOfMeasure | string | undefined; onSelect: () => void }) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-label={`Привязать к позиции ${item.name}`}
+        className="w-full text-left px-3 py-2.5 transition-colors"
+        style={{ borderTop: '1px solid var(--border)' }}
+      >
+        <span className="block text-sm font-medium" style={{ color: 'var(--text)' }}>
+          {item.name}
+        </span>
+        <span className="block text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
+          Код {item.code}
+          {item.latestPrice != null ? (
+            <>
+              {' · '}
+              <b style={{ color: 'var(--wave-300)' }}>{formatPrice(item.latestPrice)} ₽</b>
+              {item.unitLabel ? ` за ${item.unitLabel}` : ''}
+              {item.latestPriceDate ? ` · ${formatPeriod(item.latestPriceDate)}` : ''}
+            </>
+          ) : (
+            ' · цен в копии пока нет'
+          )}
+          {/* KB-5: сколько получится за нашу единицу после привязки. */}
+          {item.pricePerUnit != null && (
+            <>
+              {' · после привязки '}
+              <b className="keep-num" style={{ color: 'var(--wave-300)' }}>{formatPrice(item.pricePerUnit)}&nbsp;₽</b>
+              {unit ? ` за ${UNIT_LABELS[unit as UnitOfMeasure] ?? unit}` : ''}
+            </>
+          )}
+        </span>
+        {item.warning && (
+          <span
+            className="flex items-start gap-1.5 text-xs mt-1"
+            style={{ color: 'var(--amber-300, var(--muted))' }}
+            data-testid="emis-link-warning"
+          >
+            <AlertTriangle size={13} style={{ marginTop: 1, flexShrink: 0 }} />
+            <span>{item.warning}</span>
+          </span>
+        )}
+      </button>
+    </li>
+  );
+}
+
+/** Тело выпадающего списка: ошибка → поиск → пусто → результаты. */
+function EmisResults({ error, searching, results, unit, onSelect }: {
+  error: string | null;
+  searching: boolean;
+  results: EmisProduct[];
+  unit: UnitOfMeasure | string | undefined;
+  onSelect: (item: EmisProduct) => void;
+}) {
+  if (error) return <p className="p-3 text-sm" style={{ color: 'var(--fire)' }}>{error}</p>;
+  if (searching) return <p className="p-3 text-sm" style={{ color: 'var(--muted)' }}>Ищем в локальной копии ЕМИСС…</p>;
+  if (results.length === 0) {
+    return (
+      <p className="p-3 text-sm" style={{ color: 'var(--muted)' }}>
+        Ничего не найдено. Если позиции нет в справочнике — сначала выполните
+        синхронизацию на странице{' '}
+        {/* navigation-п.7: текст-инструкция → ссылка */}
+        <Link to="/integrations?tab=settings" style={{ color: 'var(--w1)' }} data-testid="link-integrations">«Интеграции»</Link>.
+      </p>
+    );
+  }
+  return (
+    <ul className="max-h-64 overflow-y-auto" data-testid="emis-results">
+      {results.map(item => (
+        <EmisResultItem key={item.code} item={item} unit={unit} onSelect={() => onSelect(item)} />
+      ))}
+    </ul>
+  );
+}
+
+/** Привязанная позиция: имя/код и кнопка «Отвязать». */
+function LinkedEmis({ value, linkedName, disabled, onUnlink }: {
+  value: string;
+  linkedName?: string | null;
+  disabled?: boolean;
+  onUnlink: () => void;
+}) {
+  return (
+    <div
+      className="flex items-start gap-2 p-3 rounded-lg"
+      style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}
+    >
+      <Link2 size={16} style={{ color: 'var(--wave-300)', marginTop: 2 }} />
+      <div className="flex-1">
+        <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
+          {linkedName || `позиция ${value}`}
+        </p>
+        <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
+          Код ЕМИСС: {value} · цена берётся из локальной копии при синхронизации
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={onUnlink}
+        disabled={disabled}
+        aria-label="Отвязать источник цены"
+        className="p-1.5 rounded transition-colors shrink-0"
+        style={{ color: 'var(--muted)' }}
+        title="Отвязать: цену снова ведёт человек"
+      >
+        <Link2Off size={16} />
+      </button>
+    </div>
+  );
+}
+
+/** Предупреждение - только для позиции, которая сейчас выбрана. */
+function pickedWarningOf(picked: { code: string; warning: string | null } | null, value: string): string | null {
+  return picked && picked.code === value ? picked.warning : null;
+}
+
 /**
  * Выбор источника цены — позиции локального справочника ЕМИСС (V26/V28).
  *
@@ -120,8 +240,7 @@ export function EmisLinkPicker({
     setOpen(false);
   };
 
-  /** Предупреждение показываем только для той позиции, которая сейчас выбрана. */
-  const pickedWarning = picked && picked.code === value ? picked.warning : null;
+  const pickedWarning = pickedWarningOf(picked, value);
 
   return (
     <div>
@@ -130,31 +249,7 @@ export function EmisLinkPicker({
       </label>
 
       {value ? (
-        <div
-          className="flex items-start gap-2 p-3 rounded-lg"
-          style={{ background: 'var(--elev)', border: '1px solid var(--border)' }}
-        >
-          <Link2 size={16} style={{ color: 'var(--wave-300)', marginTop: 2 }} />
-          <div className="flex-1">
-            <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
-              {linkedName || `позиция ${value}`}
-            </p>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
-              Код ЕМИСС: {value} · цена берётся из локальной копии при синхронизации
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={unlink}
-            disabled={disabled}
-            aria-label="Отвязать источник цены"
-            className="p-1.5 rounded transition-colors shrink-0"
-            style={{ color: 'var(--muted)' }}
-            title="Отвязать: цену снова ведёт человек"
-          >
-            <Link2Off size={16} />
-          </button>
-        </div>
+        <LinkedEmis value={value} linkedName={linkedName} disabled={disabled} onUnlink={unlink} />
       ) : (
         <div className="relative">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--muted)' }} />
@@ -198,67 +293,13 @@ export function EmisLinkPicker({
           className="mt-2 rounded-lg overflow-hidden"
           style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
         >
-          {error ? (
-            <p className="p-3 text-sm" style={{ color: 'var(--fire)' }}>{error}</p>
-          ) : searching ? (
-            <p className="p-3 text-sm" style={{ color: 'var(--muted)' }}>Ищем в локальной копии ЕМИСС…</p>
-          ) : results.length === 0 ? (
-            <p className="p-3 text-sm" style={{ color: 'var(--muted)' }}>
-              Ничего не найдено. Если позиции нет в справочнике — сначала выполните
-              синхронизацию на странице{' '}
-              {/* navigation-п.7: текст-инструкция → ссылка */}
-              <Link to="/integrations?tab=settings" style={{ color: 'var(--w1)' }} data-testid="link-integrations">«Интеграции»</Link>.
-            </p>
-          ) : (
-            <ul className="max-h-64 overflow-y-auto" data-testid="emis-results">
-              {results.map(item => (
-                <li key={item.code}>
-                  <button
-                    type="button"
-                    onClick={() => select(item)}
-                    aria-label={`Привязать к позиции ${item.name}`}
-                    className="w-full text-left px-3 py-2.5 transition-colors"
-                    style={{ borderTop: '1px solid var(--border)' }}
-                  >
-                    <span className="block text-sm font-medium" style={{ color: 'var(--text)' }}>
-                      {item.name}
-                    </span>
-                    <span className="block text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
-                      Код {item.code}
-                      {item.latestPrice != null ? (
-                        <>
-                          {' · '}
-                          <b style={{ color: 'var(--wave-300)' }}>{formatPrice(item.latestPrice)} ₽</b>
-                          {item.unitLabel ? ` за ${item.unitLabel}` : ''}
-                          {item.latestPriceDate ? ` · ${formatPeriod(item.latestPriceDate)}` : ''}
-                        </>
-                      ) : (
-                        ' · цен в копии пока нет'
-                      )}
-                      {/* KB-5: сколько получится за нашу единицу после привязки. */}
-                      {item.pricePerUnit != null && (
-                        <>
-                          {' · после привязки '}
-                          <b className="keep-num" style={{ color: 'var(--wave-300)' }}>{formatPrice(item.pricePerUnit)}&nbsp;₽</b>
-                          {unit ? ` за ${UNIT_LABELS[unit as UnitOfMeasure] ?? unit}` : ''}
-                        </>
-                      )}
-                    </span>
-                    {item.warning && (
-                      <span
-                        className="flex items-start gap-1.5 text-xs mt-1"
-                        style={{ color: 'var(--amber-300, var(--muted))' }}
-                        data-testid="emis-link-warning"
-                      >
-                        <AlertTriangle size={13} style={{ marginTop: 1, flexShrink: 0 }} />
-                        <span>{item.warning}</span>
-                      </span>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <EmisResults
+            error={error}
+            searching={searching}
+            results={results}
+            unit={unit}
+            onSelect={select}
+          />
         </div>
       )}
 

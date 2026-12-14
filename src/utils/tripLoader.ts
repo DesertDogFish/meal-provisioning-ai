@@ -69,26 +69,27 @@ export interface LoadTripOptions {
  */
 export const TRIP_LOAD_TIMEOUT_MS = 8000;
 
-/** Все запросы данных похода — одним пакетом (best effort для опциональных). */
-export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {}): Promise<TripBundle> {
+/** Главный запрос похода: по таймауту - локальный кэш, без кэша - честная ошибка. */
+async function loadTripOrCached(tripId: string): Promise<{ trip: Trip } | { cached: TripBundle }> {
   const mainReq = api.get<Trip>(`/trips/${tripId}`);
   const rawTrip = await withSoftTimeout(mainReq, TRIP_LOAD_TIMEOUT_MS);
   // Приёмы в одном порядке везде: завтрак → перекус → обед → ужин.
   const trip = rawTrip ? sortTripMeals(rawTrip) : rawTrip;
-  if (!trip) {
-    // Сервер не ответил (ошибка/таймаут): последний успешный бандл из кэша.
-    const cached = readCachedTripDetail(String(tripId));
-    if (cached) return { ...cached.bundle, fromCache: true };
-    // Кэша нет — ошибку отдаём как раньше (она содержательнее ошибки таймаута);
-    // само ожидание mainReq не висит: ограничитель уже отвалился, значит запрос
-    // либо отклонён, либо его таймаут где-то дальше (fetch-таймаут клиента) —
-    // исход мы не ждём, но и бандл из ничего собрать нельзя.
-    await mainReq;
-    throw new Error(`Не удалось загрузить данные похода ${tripId}`);
-  }
-  // k332: опциональные запросы — тоже по таймауту (withSoftTimeout гасит и
-  // ошибку, и повисание → пусто/дефолт, как раньше делал .catch).
-  const [recipes, prices, tripRecipes, tripEdits, manualItems, productsData, serverOvs, shoppingSummary, amountOvs] = await Promise.all([
+  if (trip) return { trip };
+  // Сервер не ответил (ошибка/таймаут): последний успешный бандл из кэша.
+  const cached = readCachedTripDetail(String(tripId));
+  if (cached) return { cached: { ...cached.bundle, fromCache: true } };
+  // Кэша нет - ошибку отдаём как раньше (она содержательнее ошибки таймаута);
+  // само ожидание mainReq не висит: ограничитель уже отвалился, значит запрос
+  // либо отклонён, либо его таймаут где-то дальше (fetch-таймаут клиента) -
+  // исход мы не ждём, но и бандл из ничего собрать нельзя.
+  await mainReq;
+  throw new Error(`Не удалось загрузить данные похода ${tripId}`);
+}
+
+/** Опциональные запросы бандла: ошибка/таймаут гасится в пустое значение. */
+async function loadOptionalTripData(tripId: string, opts: LoadTripOptions) {
+  return Promise.all([
     withSoftTimeout(getRecipes(), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? [] as Recipe[]),
     // V20: цены КОНКРЕТНОГО похода (trip-scoped копии продуктов)
     withSoftTimeout(api.get<Price[]>(`/trips/${tripId}/prices`), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? [] as Price[]),
@@ -121,6 +122,87 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
     // k1681: правки количества — best effort, без них экран работает по расчёту.
     withSoftTimeout(getAmountOverrides(String(tripId)), TRIP_LOAD_TIMEOUT_MS).then(v => v ?? []),
   ]);
+}
+
+/** Первое непустое значение (семантика ?? для пары «плоский DTO / вложенный объект»). */
+function firstDefined<T>(...values: Array<T | null | undefined>): T | undefined {
+  for (const v of values) if (v != null) return v;
+  return undefined;
+}
+
+/** Плоский DTO ингредиента (или вложенный объект) → Ingredient; без id/имени - null. */
+/** Плоский DTO ингредиента от бэкенда: unit/categoryName/packSize прямо в элементе. */
+interface FlatIngredientRow {
+  ingredientId?: string | number; ingredientName?: string; unit?: string;
+  categoryName?: string; packSize?: number | null; roundToPacks?: boolean | null;
+  pieceWeightG?: number | null; kcalPer100g?: number | null;
+}
+
+/** Поля Ingredient из плоского DTO или вложенного объекта (приоритет — плоский). */
+function ingredientFields(flat: FlatIngredientRow, raw: Ingredient | null) {
+  return {
+    unit: (firstDefined(flat.unit, raw?.unit) ?? 'PCS') as Ingredient['unit'],
+    category: firstDefined(flat.categoryName, categoryName((raw ?? {}) as Ingredient)) as Ingredient['category'],
+    packSize: firstDefined(flat.packSize, raw?.packSize) ?? null,
+    roundToPacks: firstDefined(flat.roundToPacks, raw?.roundToPacks) ?? null,
+    pieceWeightG: firstDefined(flat.pieceWeightG, raw?.pieceWeightG) ?? null,
+    kcalPer100g: firstDefined(flat.kcalPer100g, raw?.kcalPer100g) ?? null,
+  };
+}
+
+/** Плоский DTO ингредиента (или вложенный объект) → Ingredient; без id/имени - null. */
+function productFromIngredient(ing: NonNullable<Recipe['ingredients']>[number]): Ingredient | null {
+  const flat = ing as unknown as FlatIngredientRow;
+  const raw = ing.ingredient ?? null;
+  const id = String(firstDefined(flat.ingredientId, raw?.id) ?? '');
+  const name = String(firstDefined(flat.ingredientName, raw?.name) ?? '');
+  if (!id || !name) return null;
+  return { id, name, ...ingredientFields(flat, raw as Ingredient | null), enabled: true } as unknown as Ingredient;
+}
+
+/** Справочник продуктов из ингредиентов блюд похода (фолбэк, когда /admin/products пуст). */
+function productsFromRecipes(recipes: Recipe[], tripRecipes: Recipe[]): Ingredient[] {
+  const byId = new Map<string, Ingredient>();
+  for (const r of [...recipes, ...tripRecipes]) {
+    for (const ing of r.ingredients ?? []) {
+      const product = productFromIngredient(ing);
+      if (product && !byId.has(String(product.id))) byId.set(String(product.id), product);
+    }
+  }
+  return [...byId.values()];
+}
+
+/** Правки количества с сервера: только валидные строки. */
+function amountOverridesOf(rows: Array<{ ingredientId?: string | number; amount?: number }> | null): Record<string, number> {
+  return Object.fromEntries(
+    (rows || [])
+      .filter(o => o && o.ingredientId != null && Number.isFinite(Number(o.amount)))
+      .map(o => [String(o.ingredientId), Number(o.amount)]),
+  );
+}
+
+/** k706: серверная оценка итога (показывается только как «≈»). */
+function shoppingEstimateOf(summary: { estimated?: boolean; estimatedTotal?: number } | null): TripBundle['shoppingEstimate'] {
+  if (summary?.estimated !== true) return undefined;
+  return { estimated: true, estimatedTotal: Number(summary.estimatedTotal ?? 0) };
+}
+
+/** k1680: средняя цена продукта по позициям (третий приоритет оценки). */
+function avgUnitPricesOf(items: Array<{ ingredientId?: string | number; avgUnitPrice?: number | null }> | undefined): Record<string, number> {
+  return Object.fromEntries(
+    (items ?? [])
+      .filter(i => i.ingredientId != null && i.avgUnitPrice != null && Number(i.avgUnitPrice) > 0)
+      .map(i => [String(i.ingredientId), Number(i.avgUnitPrice)]),
+  );
+}
+
+/** Все запросы данных похода — одним пакетом (best effort для опциональных). */
+export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {}): Promise<TripBundle> {
+  const loaded = await loadTripOrCached(String(tripId));
+  if ('cached' in loaded) return loaded.cached;
+  const trip = loaded.trip;
+  const [recipes, prices, tripRecipes, tripEdits, manualItems, productsData, serverOvs, shoppingSummary, amountOvs] =
+    await loadOptionalTripData(String(tripId), opts);
 
   const prodList: Ingredient[] = Array.isArray(productsData)
     ? productsData
@@ -130,53 +212,15 @@ export async function loadTripBundle(tripId: string, opts: LoadTripOptions = {})
   // /admin/products доступен только админу: у владельца похода он пуст, и
   // чеклист «Магазин» строился из нуля продуктов — «В закупке нет позиций».
   // Фолбэк — ингредиенты блюд самого похода (trip-scoped снепшоты с фасовкой).
-  if (products.length === 0) {
-    const byId = new Map<string, Ingredient>();
-    for (const r of [...recipes, ...tripRecipes]) {
-      for (const ing of r.ingredients ?? []) {
-        // Бэкенд отдаёт состав плоско: unit/categoryName/packSize прямо в элементе.
-        const flat = ing as unknown as {
-          ingredientId?: string | number; ingredientName?: string; unit?: string;
-          categoryName?: string; packSize?: number | null; roundToPacks?: boolean | null;
-          pieceWeightG?: number | null; kcalPer100g?: number | null;
-        };
-        const raw = ing.ingredient ?? null;
-        const id = String(flat.ingredientId ?? raw?.id ?? '');
-        const name = String(flat.ingredientName ?? raw?.name ?? '');
-        if (!id || !name || byId.has(id)) continue;
-        byId.set(id, {
-          id,
-          name,
-          unit: (flat.unit ?? raw?.unit ?? 'PCS') as Ingredient['unit'],
-          category: (flat.categoryName ?? categoryName((raw ?? {}) as Ingredient)) as Ingredient['category'],
-          packSize: flat.packSize ?? raw?.packSize ?? null,
-          roundToPacks: flat.roundToPacks ?? raw?.roundToPacks ?? null,
-          pieceWeightG: flat.pieceWeightG ?? raw?.pieceWeightG ?? null,
-          kcalPer100g: flat.kcalPer100g ?? raw?.kcalPer100g ?? null,
-          enabled: true,
-        } as unknown as Ingredient);
-      }
-    }
-    products = [...byId.values()];
-  }
+  if (products.length === 0) products = productsFromRecipes(recipes, tripRecipes);
+
   const serverOverrides: Record<string, ActualPriceDraft> = Object.fromEntries(
     (serverOvs || []).map(o => [String(o.ingredientId), { price: o.actualPrice, total: 0 } as ActualPriceDraft]),
   );
-  const amountOverrides: Record<string, number> = Object.fromEntries(
-    (amountOvs || [])
-      .filter(o => o && o.ingredientId != null && Number.isFinite(Number(o.amount)))
-      .map(o => [String(o.ingredientId), Number(o.amount)]),
-  );
-
-  const shoppingEstimate = shoppingSummary && shoppingSummary.estimated === true
-    ? { estimated: true, estimatedTotal: Number(shoppingSummary.estimatedTotal ?? 0) }
-    : undefined;
+  const amountOverrides = amountOverridesOf(amountOvs);
+  const shoppingEstimate = shoppingEstimateOf(shoppingSummary);
   // k1680: средняя цена продукта по позициям — третий приоритет оценки (чек > каталог > средняя).
-  const avgUnitPrices: Record<string, number> = Object.fromEntries(
-    (shoppingSummary?.items ?? [])
-      .filter(i => i.ingredientId != null && i.avgUnitPrice != null && Number(i.avgUnitPrice) > 0)
-      .map(i => [String(i.ingredientId), Number(i.avgUnitPrice)]),
-  );
+  const avgUnitPrices = avgUnitPricesOf(shoppingSummary?.items);
   const bundle: TripBundle = { trip, recipes, tripRecipes, prices, tripEdits, manualItems, products, serverOverrides, amountOverrides, shoppingEstimate, avgUnitPrices };
   // k332: последний успешный бандл — фолбэк для офлайна (никогда не бросает).
   cacheTripDetail(String(tripId), bundle);

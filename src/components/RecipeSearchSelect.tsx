@@ -28,6 +28,64 @@ interface Props {
   inlineList?: boolean;
 }
 
+function listClass(inlineList: boolean): string {
+  return inlineList
+    ? 'rss-list mt-1 h-44 sm:h-56 overflow-y-auto shadow-xl py-1'
+    : 'rss-list absolute left-0 right-0 top-full mt-1 z-30 max-h-56 overflow-y-auto shadow-xl py-1';
+}
+
+function optionClass(active: boolean): string {
+  return 'px-3 py-2 text-sm cursor-pointer ' +
+    (active ? 'bg-[color-mix(in_srgb,var(--wave-400)_12%,transparent)]' : '');
+}
+
+function displayValueOf(open: boolean, query: string, selected: RecipeSearchOption | undefined): string {
+  if (open) return query;
+  return selected ? selected.label : query;
+}
+
+function reservedText(selected: RecipeSearchOption | undefined, placeholder: string): string {
+  return selected ? `Выбрано: ${selected.label}` : placeholder;
+}
+
+/** Правый элемент поля: ✕ при выбранном и закрытом списке, иначе шеврон. */
+function Trailing({ selected, open, onClear }: { selected: RecipeSearchOption | undefined; open: boolean; onClear: () => void }) {
+  if (!selected || open) return <ChevronDown size={15} className={`rss-arrow${open ? ' rotated' : ''}`} aria-hidden />;
+  return (
+    <button
+      type="button"
+      aria-label="Сбросить выбор блюда"
+      className="rss-clear"
+      onClick={(e) => { e.stopPropagation(); onClear(); }}
+    >
+      <X size={14} />
+    </button>
+  );
+}
+
+function OptionRow({
+  opt, idx, activeIdx, value, onEnter, onPick,
+}: {
+  opt: RecipeSearchOption; idx: number; activeIdx: number; value: string;
+  onEnter: () => void; onPick: () => void;
+}) {
+  return (
+    <li
+      role="option"
+      aria-selected={opt.value === value}
+      className={optionClass(idx === activeIdx)}
+      style={{ color: opt.value === value ? 'var(--w1)' : 'var(--text)' }}
+      onMouseEnter={onEnter}
+      onClick={onPick}
+    >
+      <span className="block truncate font-medium">{opt.label}</span>
+      {opt.hint && (
+        <span className="block truncate text-xs" style={{ color: 'var(--muted)' }}>{opt.hint}</span>
+      )}
+    </li>
+  );
+}
+
 /**
  * UX: поиск по блюдам вместо выпадающего списка на сотню строк.
  * Компактное поле с фильтрацией по подстроке (регистронезависимо, «ё»≈«е»),
@@ -127,7 +185,7 @@ export default function RecipeSearchSelect({
     el?.scrollIntoView({ block: 'nearest' });
   }, [activeIdx, open]);
 
-  const displayValue = open ? query : (selected ? selected.label : query);
+  const displayValue = displayValueOf(open, query, selected);
 
   return (
     <div ref={rootRef} style={{ position: 'relative' }}>
@@ -155,18 +213,7 @@ export default function RecipeSearchSelect({
           onKeyDown={onKeyDown}
         />
         <span className="rss-trailing">
-          {selected && !open ? (
-            <button
-              type="button"
-              aria-label="Сбросить выбор блюда"
-              className="rss-clear"
-              onClick={(e) => { e.stopPropagation(); onChange(''); setQuery(''); }}
-            >
-              <X size={14} />
-            </button>
-          ) : (
-            <ChevronDown size={15} className={`rss-arrow ${open ? 'rotated' : ''}`} aria-hidden />
-          )}
+          <Trailing selected={selected} open={open} onClear={() => { onChange(''); setQuery(''); }} />
         </span>
       </div>
 
@@ -180,34 +227,22 @@ export default function RecipeSearchSelect({
              «в потоке» (Release-1.0) для модалок с жёстким overflow.
              Fix-7 (п.8): inline-список — ФИКСИРОВАННАЯ высота (h-56): форма
              «Добавить приём пищи» не прыгает при изменении числа результатов. */
-          className={
-            inlineList
-              ? 'rss-list mt-1 h-44 sm:h-56 overflow-y-auto shadow-xl py-1'
-              : 'rss-list absolute left-0 right-0 top-full mt-1 z-30 max-h-56 overflow-y-auto shadow-xl py-1'
-          }
+          className={listClass(inlineList)}
           style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
         >
           {filtered.length === 0 && (
             <li className="px-3 py-2 text-sm" style={{ color: 'var(--muted)' }}>{emptyText}</li>
           )}
           {filtered.map((opt, idx) => (
-            <li
+            <OptionRow
               key={`${opt.value}:${idx}`}
-              role="option"
-              aria-selected={opt.value === value}
-              className={
-                'px-3 py-2 text-sm cursor-pointer ' +
-                (idx === activeIdx ? 'bg-[color-mix(in_srgb,var(--wave-400)_12%,transparent)]' : '')
-              }
-              style={{ color: opt.value === value ? 'var(--w1)' : 'var(--text)' }}
-              onMouseEnter={() => setActiveIdx(idx)}
-              onClick={() => commit(opt)}
-            >
-              <span className="block truncate font-medium">{opt.label}</span>
-              {opt.hint && (
-                <span className="block truncate text-xs" style={{ color: 'var(--muted)' }}>{opt.hint}</span>
-              )}
-            </li>
+              opt={opt}
+              idx={idx}
+              activeIdx={activeIdx}
+              value={value}
+              onEnter={() => setActiveIdx(idx)}
+              onPick={() => commit(opt)}
+            />
           ))}
         </ul>
       ) : inlineList ? (
@@ -221,7 +256,7 @@ export default function RecipeSearchSelect({
           className="rss-list-reserved mt-1 h-44 sm:h-56 overflow-hidden flex items-center justify-center px-3 text-sm text-center"
           style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--muted)' }}
         >
-          {selected ? `Выбрано: ${selected.label}` : placeholder}
+          {reservedText(selected, placeholder)}
         </div>
       ) : null}
     </div>
