@@ -1,7 +1,8 @@
 {
   "note": "k2209: baseline покрытия по модулям; вниз - только с --allow-drop",
   "modules": {
-    "components": 95.8,
-    "pages": 100
+    "components": 96.1,
+    "pages": 100,
+    "backend": 82.8
   }
 }

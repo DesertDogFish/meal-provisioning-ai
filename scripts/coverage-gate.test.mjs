@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { compare, dropRecords, jacocoLines, measure, moduleLines, nextBaseline } from './coverage-gate.mjs';
+import { compare, dropRecords, gatedBaseline, jacocoLines, measure, moduleLines, nextBaseline } from './coverage-gate.mjs';
 
 const SUMMARY = {
   total: { lines: { covered: 1, total: 2 } },
@@ -59,6 +59,18 @@ test('JaCoCo: берётся итоговый LINE-счётчик', () => {
 
 test('JaCoCo: пустой отчёт - null', () => {
   assert.equal(jacocoLines('<report></report>'), null);
+});
+
+test('k2896: без JaCoCo-отчёта backend не гейтится', () => {
+  assert.deepEqual(gatedBaseline({ components: 50, backend: 82.8 }, false), { components: 50 });
+});
+
+test('k2896: с JaCoCo-отчётом backend в гейте', () => {
+  assert.deepEqual(gatedBaseline({ components: 50, backend: 82.8 }, true), { components: 50, backend: 82.8 });
+});
+
+test('k2896: с отчётом, но без baseline backend - null (гейт по факту)', () => {
+  assert.deepEqual(gatedBaseline({ components: 50 }, true), { components: 50, backend: null });
 });
 
 test('падение с причиной - запись с причиной сохраняется', () => {
