@@ -1,6 +1,6 @@
 # Задача: убрать импорты api из components (16 → 0)
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-14
 Источник: владелец 14.12.2026: «снизить бюджет dep: components-not-to-api до 0».
 

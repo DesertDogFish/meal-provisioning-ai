@@ -16,7 +16,7 @@ import { MAX_POOL, POOL_FILE, parsePool } from '../coder-pool.mjs';
 import { DEADLINE_ROUNDS, HYPOTHESIS_STALE_AFTER, VERDICT_N } from './hypothesis-machine.mjs';
 import { PRACTICES_MAX_ACTIVE, PRACTICES_MAX_KB } from './practices.mjs';
 import { DEFAULT_PROCESS_WIP_LIMIT } from './process-card.mjs';
-import { DEFAULT_REVIEW_WIP_LIMIT, reviewSettingsOf } from './review-first.mjs';
+import { reviewSettingsOf } from './review-first.mjs';
 import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
 // Значения бандла передаёт вызывающий (bundle-size.mjs — CLI-модуль верхнего уровня,
 // либа его не импортирует: иначе фикстуры без bundle-size.mjs падают на импорте).
