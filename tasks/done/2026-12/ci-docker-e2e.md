@@ -1,6 +1,6 @@
 # Задача: CI - Docker Stack Smoke (npm ci) и E2E (WebKit)
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-14
 Closed:
 Источник: CI #419 / Docker Stack Smoke #324 на 9e9d9254. Родитель: tasks/ci-green.md (k2946).

@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-14T04:34:26.251Z",
+  "archivedAt": "2026-12-14T04:45:55.188Z",
   "cards": [
     {
       "id": "k1733",
@@ -5008,6 +5008,21 @@
       "images": [],
       "completedAt": "2026-12-14T04:30:43.563Z",
       "archivedAt": "2026-12-14T04:34:26.251Z"
+    },
+    {
+      "id": "k2954",
+      "columnId": "c4",
+      "title": "CI: Docker Stack Smoke (npm ci в образе) + E2E WebKit",
+      "note": "Задача: tasks/ci-docker-e2e.md\nКратко: две красные джобы CI с подтверждённой причиной из логов: npm ci падает на prepare install-hooks.mjs в docker; E2E - не установлен WebKit. Оценка: C3 · 30 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T04:13:42.342Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-14T04:37:48.456Z",
+      "archivedAt": "2026-12-14T04:45:55.188Z"
     }
   ]
 }
