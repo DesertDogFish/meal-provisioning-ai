@@ -121,7 +121,7 @@ jobs:
   process-guard:
     name: Process Guard (board, journals, hypotheses)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: actions/checkout@v7
@@ -132,14 +132,22 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: install hooks (проверка генератора)
-        run: node scripts/install-hooks.mjs
-      - name: guard --strict
-        run: node scripts/guard.mjs --strict
-      # drift.mjs намеренно ничего не решает и выходит 0 — в CI он был бы пустым шагом.
-      # Проблемы дрейфа ловит guard --strict выше; здесь проверяем схему доски отдельно.
+          cache: npm
+      # npm ci ставит хуки через prepare; отдельный шаг — проверка генератора на месте.
+      - name: install dependencies (prepare ставит хуки)
+        run: npm ci --ignore-scripts=false
+      - name: guard --strict --ci
+        run: node scripts/guard.mjs --strict --ci
+      - name: drift --strict
+        run: node scripts/drift.mjs --strict
+      - name: iterations --check
+        run: node scripts/iterations.mjs --check
       - name: board schema
         run: node scripts/kanban.mjs verify
+      - name: tools-map --check
+        run: node scripts/tools-map.mjs --check
+      - name: process scripts tests
+        run: npm run test:scripts
 
   backend:
     name: Backend Tests

@@ -26,7 +26,7 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  copyScriptsFixture(dir, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs']);
+  copyScriptsFixture(dir, ['guard.mjs', 'guard-test-stub.mjs', 'guard-test-stub-legacy.txt', 'iterations.mjs', 'hypotheses.mjs', 'drift.mjs', 'metrics-report.mjs', 'feedback-verify.mjs', 'coder-pool.mjs', 'mode-guard.mjs', 'process-budget.mjs', 'install-hooks.mjs', 'check-staged-scope.mjs']);
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }], labels: [], cards }), 'utf8');
   for (const c of cards) fs.writeFileSync(path.join(dir, 'tasks', `${c.id}.md`), `Status: ${statuses[c.id] ?? 'READY'}\n`, 'utf8');
   if (pool) {

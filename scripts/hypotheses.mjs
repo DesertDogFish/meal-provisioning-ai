@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 
 import { nextHypothesisId } from './lib/hypothesis-machine.mjs';
-import { REGISTRY_JSON, REGISTRY_MD, duplicateOf, isClosed, isOpen, isVerdict, loadRegistry, writeCache } from './lib/hypothesis-registry.mjs';
+import { REGISTRY_JSON, REGISTRY_MD, duplicateOf, isClosed, isOpen, isVerdict, loadRegistry, removedWithNumericObservations, similarHypothesis, writeCache } from './lib/hypothesis-registry.mjs';
 
 const CYCLE = REGISTRY_MD;
 const RETRO = 'tasks/retro-log.md';
@@ -52,6 +52,11 @@ if (argv[0] === 'add') {
     console.error(`гипотеза дословно дублирует ${dup} — дай вердикт или наблюдение по ней: node scripts/hypotheses.mjs verdict ${dup} --status <...> --evidence "…"`);
     process.exit(3);
   }
+  const similar = similarHypothesis(rows, text);
+  if (similar) {
+    console.error(`гипотеза почти дублирует ${similar.id} (Jaccard ${similar.score}) — дай вердикт или наблюдение по ней, новую не заводим`);
+    process.exit(3);
+  }
   const ids = [...cycle.matchAll(/^\|\s*H(\d+)\s*\|/gm)].map((m) => Number(m[1]));
   const next = String(Math.max(0, ...ids) + 1);
   const today = new Date().toISOString().slice(5, 10).split('-').reverse().join('.');
@@ -75,7 +80,7 @@ if (argv[0] === 'verdict') {
   const id = (argv[1] || '').trim().toUpperCase();
   const status = arg('status', '');
   const evidence = arg('evidence', '').trim();
-  const ALLOWED = ['подтверждена', 'опровергнута', 'снята'];
+  const ALLOWED = ['подтверждена', 'опровергнута', 'снята', 'ожидает-ci'];
   if (!/^H\d+$/.test(id)) {
     console.error('нужно: node scripts/hypotheses.mjs verdict H<n> --status <...> --evidence "..."');
     process.exit(2);
@@ -183,6 +188,14 @@ if (has('next-id') || argv[0] === 'next-id') {
   process.exit(0);
 }
 
+if (argv[0] === 'reconcile') {
+  const list = removedWithNumericObservations(mdRegistry, cycle);
+  if (!list.length) console.log('снятых гипотез с числовыми наблюдениями нет');
+  for (const x of list) console.log(`${x.id}: снята при наблюдении с числами — пересмотри вердикт: ${x.observations.join(' | ').slice(0, 160)}`);
+  if (has('strict') && list.length) process.exit(1);
+  process.exit(0);
+}
+
 if (has('sync')) {
   // Кэш всегда собирается из Markdown и подписывается штампом этого Markdown.
   const stamp = writeCache(loaded.mdText, mdRegistry, { mdPath: CYCLE, jsonPath: REGISTRY_JSON });
@@ -207,7 +220,9 @@ const rows = registry.map((r) => {
   // Если журнал ретро пуст (lastIter = 0), «без движения» не вычислить: не пишем отрицательные
   // и не считаем такую гипотезу движущейся — состояние «нет данных».
   const idle = lastObs === null || !lastIter ? null : Math.max(0, lastIter - lastObs);
-  const state = !isOpen(r.status)
+  const state = /^ожидает-ci/i.test(String(r.status ?? '').trim())
+    ? 'ожидает-ci'
+    : !isOpen(r.status)
     ? isVerdict(r.status)
       ? 'вердикт'
       : isClosed(r.status)
@@ -223,7 +238,7 @@ const rows = registry.map((r) => {
   // k2429: дедлайн и явное продление («нужен ещё замер, n=k»).
   const deadline = r.deadline ?? deadlineOf(r);
   const extension = r.extension ?? extensionOf(r);
-  const overdue = isOpen(r.status) && lastIter > deadline && extension === null;
+  const overdue = isOpen(r.status) && state !== 'ожидает-ci' && lastIter > deadline && extension === null;
   return { id: r.id, text: r.text, status: r.status.slice(0, 40), n, lastObs, idle, state, deadline, extension, overdue };
 });
 
@@ -246,6 +261,7 @@ if (has('json')) {
       stuck: stuck.map((s) => s.id),
       moving: moving.map((m) => m.id),
       noData: noData.map((x) => x.id),
+      waitingCi: rows.filter((r) => r.state === 'ожидает-ci').map((r) => r.id),
       // k2429: просроченные дедлайны и явные продления - для guard.
       overdue: rows.filter((r) => r.overdue).map((r) => ({ id: r.id, deadline: r.deadline, n: r.n })),
       extended: rows.filter((r) => isOpen(r.status) && r.extension !== null).map((r) => ({ id: r.id, n: r.n, declared: r.extension })),

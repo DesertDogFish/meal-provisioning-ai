@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+/**
+ * process-14.12: интеграция среза — МЕРЖ ветки кодера, а не копирование файлов.
+ * Копирование из грязного ворктри тащило незакоммиченное полу-состояние (ретро H83).
+ *   node scripts/integrate.mjs --card kXXXX --from coder-1 [--force-reason "…"]
+ * Проверки: diff ветки ⊆ «файлы:» карточки (продуктовые пути); живой lease чужого
+ * владельца на исходном ворктри блокирует без причины и одобрения.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+import { parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
+import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
+
+const argv = process.argv.slice(2);
+const arg = (n, d = '') => {
+  const i = argv.indexOf('--' + n);
+  return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d;
+};
+const run = (args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+const runOr = (args, fallback) => {
+  try { return run(args); } catch { return fallback; }
+};
+/** Чистый список файлов ветки: используется тестами и проверкой ниже. */ export function changedFiles(base, branch) {
+  return runOr(['diff', '--name-only', base + '...' + branch], '').split(/\r?\n/).filter(Boolean);
+}
+
+const card = arg('card');
+const from = arg('from');
+const forceReason = arg('force-reason');
+if (!card || !from) {
+  console.error('нужно --card kXXXX --from <ветка кодера>');
+  process.exit(2);
+}
+const dirty = runOr(['status', '--porcelain=v1'], '');
+if (dirty) {
+  console.error('текущее дерево грязное — интеграция запрещена, сначала закоммить своё:');
+  console.error(dirty);
+  process.exit(1);
+}
+let allowed = [];
+try {
+  const board = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+  const found = (board.cards ?? []).find((c) => c.id === card);
+  const file = String(found?.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0];
+  if (file && fs.existsSync(file)) allowed = parseAllowedFiles(fs.readFileSync(file, 'utf8'));
+} catch { /* доска недоступна */ }
+
+const changed = changedFiles('HEAD', from);
+const { blocked } = stagedScopeProblems({ staged: changed, allowedPatterns: allowed, overrideReason: forceReason });
+if (blocked.length) {
+  console.error('ветка ' + from + ' меняет файлы вне списка карточки ' + card + ':');
+  for (const f of blocked) console.error('  ' + f);
+  console.error('Интеграция запрещена. Осознанный override: --force-reason "<причина>"');
+  process.exit(1);
+}
+try {
+  const common = run(['rev-parse', '--git-common-dir']);
+  const srcWt = runOr(['worktree', 'list', '--porcelain'], '').split('\n')
+    .map((l) => (l.startsWith('worktree ') ? l.slice(9).trim() : ''))
+    .filter(Boolean)
+    .map((p) => {
+      try { return { path: p, branch: runOr(['-C', p, 'branch', '--show-current'], '') }; } catch { return { path: p, branch: '' }; }
+    })
+    .find((w) => w.branch === from)?.path;
+  if (srcWt) {
+    const live = findLiveLease(readLeases(leaseFileIn(path.resolve(common))), srcWt);
+    if (live && live.owner !== (process.env.AGENT_NAME || '') && !forceReason) {
+      console.error(`исходный ворктри занят писателем ${live.owner} (heartbeat ${live.heartbeat}) — интеграция запрещена до release или --force-reason`);
+      process.exit(1);
+    }
+  }
+} catch (e) {
+  if (e && e.status) throw e;
+}
+run(['merge', '--no-ff', '-m', `chore(${card}): merge ${from}`, from]);
+console.log(`интегрировано: ${from} -> ${run(['branch', '--show-current'])}`);

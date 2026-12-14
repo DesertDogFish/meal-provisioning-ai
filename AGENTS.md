@@ -169,7 +169,9 @@ type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для раб
 | `node scripts/backend.mjs doctor` | Dev-бэкенд как управляемый процесс: status / up / down / wait. _(ПОЧЕМУ стенд лежит; ещё: status, up, down, wait, ensure)_ |
 | `node scripts/brief.mjs` | Генератор брифа сабагента: собирает обязательный инжект + скилы под тип карточки. |
 | `node scripts/card-context.mjs` | Контекст карточки одним вызовом: что уже делалось, какие файлы трогались, где искать. |
+| `node scripts/check-staged-scope.mjs` | process-14.12: pre-commit проверка staged ⊆ файлы активных карточек (только продуктовые пути). |
 | `node scripts/ci-status.mjs` | process-14.12 (P2): производитель machine-readable статуса CI для spawn-guard. |
+| `node scripts/ci-watch.mjs` | process-14.12: CI-замер для гипотез «ожидает-ci» — числами, а не «снята без замера». |
 | `node scripts/drift.mjs` | Один прогон — все расхождения между источниками правды. |
 | `node scripts/feedback-verify.mjs` | Проверка реестра советов агентов: совет «открыт», а проблема уже исправлена в коде — |
 | `node scripts/feedback.mjs list` | сводный лог советов агентов «что улучшить». |
@@ -178,6 +180,7 @@ type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для раб
 | `node scripts/hypotheses.mjs add` | Приборная панель гипотез: что открыто, сколько наблюдений, где буксует. |
 | `node scripts/inject-clean.mjs` | process-14.12 (P1-2): убрать из инжекта мёртвые H (снятые без наблюдений). |
 | `node scripts/install-hooks.mjs` | Ставит git-хуки: коммит только при чистом guard, бюджете, покрытии и валидном сиде. |
+| `node scripts/integrate.mjs` | process-14.12: интеграция среза — МЕРЖ ветки кодера, а не копирование файлов. |
 | `node scripts/iteration-close.mjs` | Закрытие итерации: одной командой пишет метрику и мини-ретро, и НЕ ДАЁТ забыть. |
 | `node scripts/iterations.mjs` | Единая точка правды о номерах итераций. |
 | `node scripts/kanban.mjs` | У главного агента (оркестратора) есть MCP-tool kanban_*, у субагентов его нет — они ходят сюда. |
@@ -192,6 +195,7 @@ type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для раб
 | `node scripts/spawn-guard.mjs` | Пинок перед запуском сабагента: не даёт стартовать, если нарушен круг улучшения |
 | `node scripts/tools-map.mjs` | Карта инструментов: таблица «скрипт → когда запускать», СГЕНЕРИРОВАННАЯ из самих скриптов. |
 | `node scripts/typecheck-scope.mjs` | Typecheck ТОЛЬКО своего среза: не дать чужим файлам в общем дереве красить проверку. |
+| `node scripts/worktree-lease.mjs acquire` | process-14.12: CLI lease ворктри (реестр — в общем git-каталоге, не в tmp/). |
 | `node scripts/worktree.mjs add` | Изолированный worktree для второго кодера (H25) |
 
 <!-- tools-map:end -->

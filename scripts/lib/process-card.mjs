@@ -9,6 +9,20 @@ export function isProcessCard(card) {
     || /tasks\/(process|guard|hypothesis|ci|board|improve)/i.test(String(card?.note || ''));
 }
 
+/**
+ * Категория карточки для приоритета слота: ci-red > product > process.
+ * ci-red — карточка чинит красный CI/гейты (по заголовку/note/файлу задачи);
+ * process — починка контура; остальное — продукт.
+ */
+export function cardCategory(card) {
+  const text = [card?.title, card?.note, card?.label].join(' ');
+  if (/ci[- ]?red|красн.*\bci\b|\bci\b.*красн|workflows\/ci|security scans|semgrep|lint budget|coverage.*красн|красн.*coverage/i.test(text)) return 'ci-red';
+  if (isProcessCard(card)) return 'process';
+  return 'product';
+}
+
+export const CATEGORY_RANK = { 'ci-red': 0, product: 1, process: 2 };
+
 /** Соотношение процессных и продуктовых карточек в снимке доски. */
 export function processProductSplit(cards) {
   const list = Array.isArray(cards) ? cards : [];

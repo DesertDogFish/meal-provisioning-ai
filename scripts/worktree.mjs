@@ -30,9 +30,12 @@ if (cmd === 'add') {
   // process-14.12 (P1-1): свежий worktree не остаётся без процессных хуков — guard/commit-msg
   // ставятся сразу, иначе кодер в изоляции работает без гейтов.
   run('node scripts/install-hooks.mjs', wt);
+  // process-14.12: lease в common-dir — второй писатель сюда не встанет (spawn-guard проверяет).
+  try { run(`node scripts/worktree-lease.mjs acquire --worktree "${wt}" --owner "${name}"`, root); } catch { /* lease необязателен для старого чекаута */ }
   console.log('worktree готов: ' + wt);
   console.log('в бриф добавь строку: Изоляция: worktree ' + wt.replace(/\\/g, '/'));
 } else if (cmd === 'remove') {
+  try { run(`node scripts/worktree-lease.mjs release --worktree "${wt}" --owner "${name}"`, root); } catch { /* нет lease */ }
   run(`git worktree remove "${wt}" --force`);
   try { run(`git branch -d ${name}`); } catch { console.log('ветка не удалена (не влита?)'); }
   console.log('worktree удалён: ' + wt);

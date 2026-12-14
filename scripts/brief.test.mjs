@@ -13,7 +13,7 @@ const CARD = {
   id: 'k1',
   columnId: 'c1',
   title: 'задача k1',
-  note: 'Задача: tasks/t.md',
+  note: 'Задача: tasks/t.md\nОценка: C2 · 20 мин',
   label: null,
   comments: [],
   images: [],
@@ -48,9 +48,8 @@ function makeProject() {
   for (const f of ['brief.mjs', 'brief-env.mjs', 'blocked-reasons.mjs', 'hypotheses.mjs']) {
     fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   }
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'hypothesis-machine.mjs'), path.join(dir, 'scripts', 'lib', 'hypothesis-machine.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'hypothesis-registry.mjs'), path.join(dir, 'scripts', 'lib', 'hypothesis-registry.mjs'));
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'slice-rules.mjs'), path.join(dir, 'scripts', 'lib', 'slice-rules.mjs'));
+  // process-14.12: копируем lib целиком — явный список отставал от импорт-графа.
+  fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'scripts', 'backend.mjs'), FAKE_BACKEND, 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '[правило-один] текст правила\n[не-коммить] **Не коммить**\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
@@ -106,6 +105,12 @@ describe('brief.mjs', () => {
     expect(r.out).toMatch(/Гипотеза цикла: H1/);
     expect(r.calls).toEqual([]); // backend.mjs не запускался ни разу
     expect(r.ms).toBeLessThan(5000);
+  });
+
+  it('явная гипотеза вне реестра — отказ до сборки брифа (кейс H68)', () => {
+    const r = runBrief(['--inject-only', '--hypothesis', 'H999']);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/нет в реестре/);
   });
 
   it('обычный бриф не поднимает стенд без --ensure', () => {

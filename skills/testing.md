@@ -86,6 +86,7 @@ npm run test:contract          # если трогал API/mock (файлы *con
 | src/ фронтенд | lint + typecheck:all + vitest (затронутые файлы) + build |
 | API-контракт | contract-тесты (mock ↔ real) |
 | CI yml | хотя бы `yq`/визуально; полный прогон — только в GitHub Actions |
+| гипотеза «ожидает-ci» | `npm run gate:local` локально, затем `node scripts/ci-watch.mjs --sha <push> --hypothesis H<n> --observe` после пуша |
 | CSP/nginx/index.html/vercel.json | `npm run check:csp` (+ `nginx -t` в контейнере) |
 | новый файл в src/utils\|api\|components | `npm run check:coverage-include` |
 

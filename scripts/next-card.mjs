@@ -8,12 +8,14 @@
  */
 import fs from 'node:fs';
 
-import { isProcessCard, processWipIssue } from './lib/process-card.mjs';
+import { POOL_FILE, parsePool } from './coder-pool.mjs';
+import { CATEGORY_RANK, cardCategory, isProcessCard, processWipIssue } from './lib/process-card.mjs';
 
 const board = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
 let settings = null;
 try { settings = JSON.parse(fs.readFileSync('tmp/worker-settings.json', 'utf8')); } catch { /* дефолт */ }
 const wip = processWipIssue(board.cards || [], settings || {});
+const poolInfo = parsePool(fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null);
 const rank = { high: 0, medium: 1, low: 2 };
 const eligible = (board.cards || [])
   .filter((c) => c.columnId === 'c1')
@@ -23,12 +25,17 @@ const eligible = (board.cards || [])
   })
   .filter((c) => !/заблокирован|blocked/i.test([c.title, c.note].join(' ')))
   .filter((c) => !(wip && isProcessCard(c)))
-  .sort((a, b) => (rank[a.priority] ?? 3) - (rank[b.priority] ?? 3) || String(a.createdAt).localeCompare(String(b.createdAt)));
+  .sort((a, b) =>
+    (CATEGORY_RANK[cardCategory(a)] - CATEGORY_RANK[cardCategory(b)])
+    || ((rank[a.priority] ?? 3) - (rank[b.priority] ?? 3))
+    || String(a.createdAt).localeCompare(String(b.createdAt)));
 
 const report = {
   at: new Date().toISOString(),
-  free: Math.max(0, 2 - (board.cards || []).filter((c) => c.columnId === 'c2').length),
+  free: Math.max(0, poolInfo.pool.size - (board.cards || []).filter((c) => c.columnId === 'c2').length),
+  poolSize: poolInfo.pool.size,
   cards: eligible.map((c) => c.id),
+  categories: Object.fromEntries(eligible.map((c) => [c.id, cardCategory(c)])),
   processWip: wip ? wip.ids : [],
 };
 if (!process.argv.includes('--print')) {
