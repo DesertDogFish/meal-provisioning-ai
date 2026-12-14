@@ -79,7 +79,12 @@ export interface SyncQueueItem {
     // очередью — количества, чеки по позициям, общая сумма чека.
     | 'amountOverride' | 'priceOverride' | 'checksGrand';
   entityId: string;
-  action: 'create' | 'update' | 'delete';
+  /**
+   * k2926: favorite/unfavorite — личная отметка блюда. Две операции, а не одна
+   * «toggle», потому что серверный метод разный (PUT/DELETE); быстрый двойной
+   * клик схлопывает противоположную операцию в очереди в одну.
+   */
+  action: 'create' | 'update' | 'delete' | 'favorite' | 'unfavorite';
   payload: Record<string, unknown>;
   timestamp: number;
   retries: number;
@@ -228,6 +233,22 @@ export interface ResolutionDecisionRow {
  * чтобы конфликт не превращался в диалог: решение видно в журнале. Хранятся
  * последние 50 записей (лимит — `syncJournal.ts`).
  */
+/**
+ * k2926 (Dexie v8): любимые блюда пользователя.
+ *
+ * Зачем отдельная таблица, а не поле в LocalRecipe: каталог общий и
+ * перезаписывается дельтой (catalogSync делает bulkPut), а отметка личная
+ * и оптимистичная. Отдельная строка переживает перезапись каталога, а
+ * [userId+recipeId] не даёт отметкам одного пользователя протечь к другому
+ * на общем устройстве.
+ */
+export interface RecipeFavoriteRow {
+  userId: string;
+  recipeId: string;
+  favorite: boolean;
+  updatedAt: number;
+}
+
 export interface SyncJournalRow {
   id: string;
   at: number;
