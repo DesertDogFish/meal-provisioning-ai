@@ -12,7 +12,7 @@ const setup = (guardBody) => {
   const dir = mkdtempSync(join(tmpdir(), 'dispatch-'));
   mkdirSync(join(dir, 'scripts'), { recursive: true });
   writeFileSync(join(dir, 'scripts', 'spawn-guard.mjs'), guardBody, 'utf8');
-  writeFileSync(join(dir, 'brief.md'), 'бриф', 'utf8');
+  writeFileSync(join(dir, 'brief.md'), 'сгенерировано brief.mjs\nГипотеза цикла: H1\n[не-коммить] Не коммить.\n', 'utf8');
   writeFileSync(join(dir, 'task.md'), 'сделай проверяемую работу по карточке', 'utf8');
   return dir;
 };
@@ -35,9 +35,12 @@ test('красный: spawn-guard не пропустил - сообщение �
 });
 
 test('зелёный: spawn-guard пропустил - сообщение и запись dispatch', () => {
-  const dir = setup("console.log('✓ инжект: H1');process.exit(0);");
+  const dir = setup("console.log('✓ guard chatter');process.exit(0);");
   const r = runDispatch(dir);
   assert.equal(r.code, 0);
-  assert.match(r.out, /H1/);
+  // Инжект агенту — брифа (гипотеза+маркеры), а не stdout spawn-guard.
+  assert.match(r.out, /Гипотеза цикла: H1/);
+  assert.match(r.out, /сделай проверяемую работу/);
+  assert.doesNotMatch(r.out, /guard chatter/);
   assert.equal(existsSync(join(dir, 'tmp', 'dispatch-coder-x.json')), true);
 });
