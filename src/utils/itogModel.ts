@@ -54,6 +54,8 @@ export interface ItogModel {
   totalCount: number;
   /** сумма на человека (округление как в макете: Math.round(total/people)) */
   perHead: number;
+  /** сумма на человека в день; null — дней нет (делить не на что) */
+  perDay: number | null;
 }
 
 /** Итоги закупки — ровно как `totalsNow()` макета (trip2.html:525–532). */
@@ -158,6 +160,18 @@ export function itogTotals(view: ItogTotalsSource, grandTotal?: number | null): 
   return itogTotalsFromItems(view.includedShoppingFinal, grandTotal);
 }
 
+/**
+ * k2936: «на человека в день» для сводки «Итога» (макет trip-web.html:906:
+ * `fact/people/DAYS.length`, округление до рубля). Это презентационная
+ * производная от уже посчитанной суммы, а не новый расчёт денег: формула
+ * `checkMoneyTotals` не трогается. `days = 0` → null (деление на ноль
+ * запрещено, строка в UI не показывается); нулевая сумма → тоже null.
+ */
+export function perPersonPerDay(total: number, people: number, days: number): number | null {
+  if (!Number.isFinite(total) || total <= 0 || days <= 0) return null;
+  return Math.round(total / Math.max(1, people) / days);
+}
+
 /** Модель экрана: данные из общего view, подписи — из макета. */
 export function buildItogModel(trip: Trip, view: TripView): ItogModel {
   const people = Math.max(1, Math.round(view.realPeople));
@@ -175,6 +189,7 @@ export function buildItogModel(trip: Trip, view: TripView): ItogModel {
     bought: view.boughtInList,
     totalCount: view.includedShoppingFinal.length,
     perHead: Math.round(totals.total / people),
+    perDay: perPersonPerDay(totals.total, people, days),
   };
 }
 

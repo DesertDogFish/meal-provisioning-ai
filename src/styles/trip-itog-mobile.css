@@ -1,0 +1,173 @@
+/* ============================================================
+   Мобильный «Итог» похода — сводка trip2.html (#v-ready, k2936).
+   Скоуп только [data-trip-itog="mobile"]; веб-правила живут в
+   trip-itog-web.css. Переключения по ширине окна здесь нет: в приложении две
+   ветки, экран выбирается веткой, а не шириной окна.
+
+   Замер макета (trip2.html:246–262, dark):
+   .sum-hero pad 14/16/16 gap 4 · .sum-total display 30/700 lh1.12 ls −.02
+   tabular-nums · .sum-approx .52em/600 --text-2 valign .12em · .sum-note
+   mt2 13 --text-2 · .sum-bar-wrap mt14 gap 6 · .sum-bar-head 12 --text-2,
+   b 700 --text-1 · .sum-bar h6 r999 --bg-3 · .sum-hint 12 --text-3 ·
+   .sum-metrics grid 3 gap 8 margin 0/12 · .sum-metric pad 11/14 r14
+   border --line bg-1, span 12 --text-3, b display 19/700 · .sum-acts
+   margin 16/12/0 gap 8, share flex 1, обе кнопки min-height 48.
+   ============================================================ */
+[data-trip-itog="mobile"] .tim-sum-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px 16px;
+}
+
+[data-trip-itog="mobile"] .tim-sum-total {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -.02em;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-trip-itog="mobile"] .tim-sum-approx {
+  font-size: .52em;
+  font-weight: 600;
+  color: var(--text-2);
+  vertical-align: .12em;
+}
+
+[data-trip-itog="mobile"] .tim-sum-note {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+[data-trip-itog="mobile"] .tim-sum-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+[data-trip-itog="mobile"] .tim-sum-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+[data-trip-itog="mobile"] .tim-sum-bar-head b {
+  color: var(--text-1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-trip-itog="mobile"] .tim-sum-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+
+[data-trip-itog="mobile"] .tim-sum-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--grad-brand);
+  transition: width var(--t-fast) var(--ease);
+}
+
+[data-trip-itog="mobile"] .tim-sum-hint {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* Заголовки секций «Итога»: в макете .card-label margin 16/12/8, 12/700;
+   .day-label растягивается в строку (веб-shell держит его 18px высотой). */
+[data-trip-itog="mobile"] .card-label {
+  display: block;
+  margin: 16px 12px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+[data-trip-itog="mobile"] .card-label.day-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  height: auto;
+  min-height: 0;
+  line-height: normal;
+  white-space: normal;
+}
+
+[data-trip-itog="mobile"] .day-label-cnt {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+[data-trip-itog="mobile"] .tim-sum-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 12px;
+}
+
+[data-trip-itog="mobile"] .tim-sum-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-1);
+}
+
+[data-trip-itog="mobile"] .tim-sum-metric span {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+[data-trip-itog="mobile"] .tim-sum-metric b {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-trip-itog="mobile"] .tim-sum-acts {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 16px 12px 0;
+}
+
+[data-trip-itog="mobile"] .tim-sum-acts .btn {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 12px;
+  /* замер макета: у кнопок в строке действий радиус 12 (не .btn-sm 10) */
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+[data-trip-itog="mobile"] .tim-sum-acts #btn-share {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+[data-trip-itog="mobile"] .tim-sum-acts #btn-print {
+  flex: 0 0 auto;
+}

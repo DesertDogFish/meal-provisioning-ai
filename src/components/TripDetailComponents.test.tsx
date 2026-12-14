@@ -331,7 +331,7 @@ describe('TripDaysList', () => {
   });
 });
 
-describe('TripItogMobile — счётчик «Куплено позиций» (ревью mobile-trip-parity)', () => {
+describe('TripItogMobile — счётчик «Куплено» (ревью mobile-trip-parity, k2936)', () => {
   it('числитель = boughtInList, знаменатель = includedShoppingFinal (не сырой Set и не visibleShopping)', () => {
     const base = deriveTripView(viewInput({ shoppingExcluded: new Set(['i2']) }));
     const view = {
@@ -340,20 +340,22 @@ describe('TripItogMobile — счётчик «Куплено позиций» (�
       visibleShopping: [...base.visibleShopping, { ...base.visibleShopping[0], ingredientId: 'ghost' }],
     } as TripView;
     render(<TripItogMobile trip={trip} view={view} boughtSet={new Set()} onShare={() => {}} onPrint={() => {}} />);
-    const row = screen.getByText('Куплено позиций').closest('.ready-kv');
+    const row = screen.getByText('Куплено').closest('.tim-sum-bar-head');
     expect(row?.textContent).toContain(`1 из ${base.includedShoppingFinal.length}`);
     expect(row?.textContent).not.toContain(`1 из ${base.visibleShopping.length}`);
   });
 
   // Ревью 10.12.2026, п.8: пустое состояние экрана не проверялось ничем
-  it('пустой «Итог» (0 из 0): «нет данных»/«—» вместо сумм, строки «Без цены» нет', () => {
+  it('пустой «Итог» (0 из 0): «нет данных»/«—» вместо сумм, полосы и строки «Без цены» нет', () => {
     const emptyTrip: Trip = { ...trip, days: [] };
     const view = deriveTripView(viewInput({ trip: emptyTrip, recipes: [], recipesMap: new Map(), prices: [] }));
     render(<TripItogMobile trip={emptyTrip} view={view} boughtSet={new Set()} onShare={() => {}} onPrint={() => {}} />);
 
-    expect(screen.getByText('Куплено позиций').closest('.ready-kv')?.textContent).toContain('0 из 0');
-    expect(screen.getByText('Закупка (примерно)').closest('.ready-kv')?.textContent).toContain('нет данных');
-    expect(screen.getByText('На человека').closest('.ready-kv')?.textContent).toContain('—');
+    expect(screen.getByText('Закупка · примерно')).toBeTruthy();
+    expect(document.querySelector('.tim-sum-total')?.textContent).toBe('нет данных');
+    expect(document.querySelector('.tim-sum-note')?.textContent).toContain('— на человека');
+    // суммы нет — полосу «куплено» не рисуем (делить 0 на 0 нечего)
+    expect(document.querySelector('.tim-sum-bar-wrap')).toBeNull();
     expect(screen.queryByText('Без цены')).toBeNull();
   });
 });

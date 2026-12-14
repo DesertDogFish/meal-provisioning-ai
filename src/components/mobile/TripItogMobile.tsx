@@ -7,6 +7,7 @@ import { ScreenStateView } from '../ScreenStateViews';
 import { useOffline } from '../../hooks/useOffline';
 
 import { ItogMenu, ItogShares, ItogShop, ItogSummary } from './TripItogSections';
+import '../../styles/trip-itog-mobile.css';
 
 export interface TripItogMobileProps {
   trip: Trip;
@@ -24,7 +25,7 @@ const TABS: ReadonlyArray<readonly [ItogTab, string]> = [
   ['summary', 'Итог'],
   ['menu', 'Меню'],
   ['shop', 'Закупка'],
-  ['shares', 'Кто сколько'],
+  ['shares', 'Доли'],
 ];
 
 /**
@@ -45,7 +46,7 @@ export default function TripItogMobile({ trip, view, boughtSet, onShare, onPrint
   const shopRows = useMemo(() => itogShopRows(view, boughtSet), [view, boughtSet]);
 
   return (
-    <div className="m-trip m-itog" data-testid="m-trip-itog">
+    <div className="m-trip m-itog" data-testid="m-trip-itog" data-trip-itog="mobile">
       <ScreenStateView offline={!online} />
       {/* макет #v-ready: style="position:relative" + арт camp-ready.webp под контентом */}
       <div className="view" style={{ position: 'relative' }}>

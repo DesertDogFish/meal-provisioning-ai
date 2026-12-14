@@ -4844,47 +4844,92 @@
     },
     {
       "screen": "m-trip-itog",
-      "role": "itog-kv",
-      "mock": "#ready-body .ready-kv",
-      "app": "[data-testid=\"m-trip-itog\"] .ready-kv",
+      "role": "itog-total",
+      "mock": "#ready-body .sum-total",
+      "app": "[data-testid=\"m-trip-itog\"] .tim-sum-total",
       "props": [
         "box",
-        "pad",
-        "gap",
-        "font",
-        "color",
-        "border"
-      ]
-    },
-    {
-      "screen": "m-trip-itog",
-      "role": "itog-kv-label",
-      "mock": "#ready-body .ready-kv > span",
-      "app": "[data-testid=\"m-trip-itog\"] .ready-kv > span",
-      "props": [
         "font",
         "color"
       ]
     },
     {
       "screen": "m-trip-itog",
-      "role": "itog-kv-value",
-      "mock": "#ready-body .ready-kv > b",
-      "app": "[data-testid=\"m-trip-itog\"] .ready-kv > b",
+      "role": "itog-approx",
+      "mock": "#ready-body .sum-approx",
+      "app": "[data-testid=\"m-trip-itog\"] .tim-sum-approx",
       "props": [
+        "font",
+        "color"
+      ],
+      "optional": true
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-note",
+      "mock": "#ready-body .sum-note",
+      "app": "[data-testid=\"m-trip-itog\"] .tim-sum-note",
+      "props": [
+        "margin",
         "font",
         "color"
       ]
     },
     {
       "screen": "m-trip-itog",
-      "role": "itog-tools",
-      "mock": "#ready-body .tools",
-      "app": "[data-testid=\"m-trip-itog\"] .tools",
+      "role": "itog-bar-head",
+      "mock": "#ready-body .sum-bar-head",
+      "app": "[data-testid=\"m-trip-itog\"] .tim-sum-bar-head",
       "props": [
         "box",
-        "pad",
+        "font",
+        "color"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-bar",
+      "mock": "#ready-body .sum-bar",
+      "app": "[data-testid=\"m-trip-itog\"] .tim-sum-bar",
+      "props": [
+        "box",
+        "radius",
+        "bg"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-acts",
+      "mock": "#ready-body .sum-acts",
+      "app": "[data-testid=\"m-trip-itog\"] .tim-sum-acts",
+      "props": [
+        "box",
+        "margin",
         "gap"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-metrics",
+      "mock": "#ready-body .sum-metrics",
+      "app": "[data-testid=\"m-trip-itog\"] .tim-sum-metrics",
+      "props": [
+        "box",
+        "margin",
+        "gap"
+      ]
+    },
+    {
+      "screen": "m-trip-itog",
+      "role": "itog-metric",
+      "mock": "#ready-body .sum-metric",
+      "app": "[data-testid=\"m-trip-itog\"] .tim-sum-metric",
+      "props": [
+        "box",
+        "pad",
+        "radius",
+        "bg",
+        "border"
       ]
     },
     {

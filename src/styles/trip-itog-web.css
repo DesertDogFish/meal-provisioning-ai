@@ -1,0 +1,84 @@
+/* ============================================================
+   Веб-«Итог» похода — сводка trip-web.html (renderReady, k2936).
+   Скоуп только [data-trip-itog="web"]; мобильные правила живут в
+   trip-itog-mobile.css. Переключения по ширине окна здесь нет: в приложении
+   две ветки, экран выбирается веткой, а не шириной окна.
+
+   Замер макета (trip-web.html:277–289, dark):
+   .sum-hero pad 16/20/18 gap 4 · .sum-total display 34/700 lh1.1 ls −.02
+   tabular-nums · .sum-approx .52em/600 --text-2 valign .12em · .sum-note
+   mt2 13 --text-2 · .sum-bar-wrap mt14 gap 6 · .sum-bar-head 12 --text-2,
+   b 700 --text-1 · .sum-bar h6 r999 --bg-3 · .sum-hint 12 --text-3 ·
+   заливка полосы --grad-brand.
+   ============================================================ */
+[data-trip-itog="web"] .tiw-sum-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 20px 18px;
+}
+
+[data-trip-itog="web"] .tiw-sum-total {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -.02em;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-trip-itog="web"] .tiw-sum-approx {
+  font-size: .52em;
+  font-weight: 600;
+  color: var(--text-2);
+  vertical-align: .12em;
+}
+
+[data-trip-itog="web"] .tiw-sum-note {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+[data-trip-itog="web"] .tiw-sum-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+[data-trip-itog="web"] .tiw-sum-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+[data-trip-itog="web"] .tiw-sum-bar-head b {
+  color: var(--text-1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-trip-itog="web"] .tiw-sum-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+
+[data-trip-itog="web"] .tiw-sum-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--grad-brand);
+  transition: width var(--t-fast) var(--ease);
+}
+
+[data-trip-itog="web"] .tiw-sum-hint {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+}

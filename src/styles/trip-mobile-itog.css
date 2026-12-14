@@ -4,8 +4,8 @@
    .view 388×620.5 pad 12/12/200 · .seg#rtabs 340×54 (pad 4, gap 4, r12)
    кнопка таба 79.5×44 r9 · .ready-block 344 pad 0 r16 · .ready-h 342×46
    pad 12/14 bg-2 · .ready-kv 342×35.5 pad 8/14 13/normal · .ready-row
-   342×41.25 pad 10/14 13.5/lh1.5 · .ready-sub 12 --text-2 · .tools pad 8/16 gap 8,
-   кнопка 44 h pad 0/12 r12 13/600 · арт fixed z−1 opacity .18 saturate .7.
+   342×41.25 pad 10/14 13.5/lh1.5 · .ready-sub 12 --text-2 ·
+   арт fixed z−1 opacity .18 saturate .7.
    Скоуп: только мобильный шелл похода (data-trip-shell="mobile") ≤767px.
    Скроллер — страница: цепочку .app-main/.m-trip/.view освобождает
    `overflow: visible` из trip-mobile-shop.css (общий блок для этапов).
@@ -138,24 +138,5 @@
     color: var(--text-2);
   }
 
-  /* .tools — замер 364×60: pad 8/16, gap 8, align center */
-  body:has([data-trip-shell="mobile"]) .m-itog .tools {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 16px;
-    flex-wrap: wrap;
-  }
-  /* .btn.btn-sm в макете: mobile-app.css(.btn{min-height:44px}) перебивает
-     .btn-sm(32) — поэтому высота задаётся явно (замер: 44 h, pad 0 12, r12, 13/600) */
-  body:has([data-trip-shell="mobile"]) .m-itog .tools .btn {
-    height: 44px;
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: 12px;
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: .01em;
-  }
+  /* Строка действий (k2936) переехала в .tim-sum-acts: trip-itog-mobile.css. */
 }

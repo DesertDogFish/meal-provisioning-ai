@@ -83,7 +83,7 @@ describe('k1677: KPI-панель и скрытая полоса удалены,
     expect(screen.queryByTestId('trip-strip')).toBeNull();
     expect(document.querySelector('.trip-strip')).toBeNull();
     expect(screen.queryByTestId('trip-summary-sheet')).toBeNull();
-    expect(screen.getAllByText('На человека').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/на человека/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Закупка/).length).toBeGreaterThan(0);
   });
 
@@ -93,7 +93,7 @@ describe('k1677: KPI-панель и скрытая полоса удалены,
     await screen.findByTestId('trip-itog');
     expect(screen.queryByTestId('trip-strip')).toBeNull();
     expect(document.querySelector('.trip-strip')).toBeNull();
-    expect(screen.getByText('На человека')).toBeTruthy();
-    expect(screen.getByText(/Закупка \(/)).toBeTruthy();
+    expect(screen.getByText(/на человека/)).toBeTruthy();
+    expect(screen.getByText(/Закупка ·/)).toBeTruthy();
   });
 });

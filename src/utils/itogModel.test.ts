@@ -5,7 +5,7 @@ import { buildCheckRows } from '../components/ChecksModel';
 import type { Trip, Recipe, Price } from '../types/tripDetail';
 
 import { formatRub } from './format';
-import { buildItogModel, checkMoneyTotals, itogShopRowView, itogShopRows, itogTotals, itogTotalsFromItems, money } from './itogModel';
+import { buildItogModel, checkMoneyTotals, itogShopRowView, itogShopRows, itogTotals, itogTotalsFromItems, money, perPersonPerDay } from './itogModel';
 import { deriveTripView, type TripViewInput } from './tripDerived';
 
 /**
@@ -117,6 +117,8 @@ describe('buildItogModel — подписи и производные числа
     expect(model.days).toBe(1);
     expect(model.meals).toBe(2);
     expect(model.dates).toBe('1 июля, ср — 1 июля, ср');
+    // k2936: 350 ₽ / 2 чел / 1 день
+    expect(model.perDay).toBe(175);
   });
 
   it('пустая закупка: сумма 0, approx=true (значения «нет данных»/«—» рисует секция)', () => {
@@ -129,6 +131,30 @@ describe('buildItogModel — подписи и производные числа
     expect(model.totalCount).toBe(0);
     expect(model.perHead).toBe(0);
     expect(model.approx).toBe(true);
+    // k2936: дней нет — цену «в день» не считаем (0 дней = деление на ноль)
+    expect(model.perDay).toBeNull();
+  });
+});
+
+/**
+ * k2936: «на человека в день» — презентационная производная сводки.
+ * Формулу денег не меняет; 0 дней — null, а не Infinity/NaN.
+ */
+describe('perPersonPerDay — цена на человека в день', () => {
+  it('делит сумму на людей и дни с округлением до рубля', () => {
+    expect(perPersonPerDay(2086, 4, 4)).toBe(130);
+  });
+
+  it('0 дней → null (делить на ноль нельзя)', () => {
+    expect(perPersonPerDay(2086, 4, 0)).toBeNull();
+  });
+
+  it('нулевая сумма → null (строку не показываем)', () => {
+    expect(perPersonPerDay(0, 4, 4)).toBeNull();
+  });
+
+  it('людей не меньше одного (как people в модели)', () => {
+    expect(perPersonPerDay(400, 0, 2)).toBe(200);
   });
 });
 
