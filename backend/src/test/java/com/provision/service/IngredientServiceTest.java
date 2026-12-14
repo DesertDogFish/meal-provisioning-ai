@@ -37,8 +37,10 @@ class IngredientServiceTest {
     private final IngredientRepository ingredientRepository = mock(IngredientRepository.class);
     private final RecipeIngredientRepository recipeIngredientRepository = mock(RecipeIngredientRepository.class);
     private final ProductCategoryRepository categoryRepository = mock(ProductCategoryRepository.class);
+    private final IngredientCategoryService ingredientCategoryService = mock(IngredientCategoryService.class);
     private final IngredientService service =
-            new IngredientService(ingredientRepository, recipeIngredientRepository, categoryRepository);
+            new IngredientService(ingredientRepository, recipeIngredientRepository, categoryRepository,
+                    ingredientCategoryService);
 
     private static Page<Ingredient> emptyPage(int size) {
         return new PageImpl<>(List.of(), PageRequest.of(0, size), 0);

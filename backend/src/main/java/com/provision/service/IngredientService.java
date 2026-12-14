@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +28,7 @@ public class IngredientService {
     private final IngredientRepository ingredientRepository;
     private final RecipeIngredientRepository recipeIngredientRepository;
     private final ProductCategoryRepository categoryRepository;
+    private final IngredientCategoryService ingredientCategoryService;
 
     /**
      * Поля, по которым разрешено сортировать пагинацию.
@@ -41,8 +43,11 @@ public class IngredientService {
 
     @Transactional(readOnly = true)
     public List<IngredientResponse> getAllIngredients() {
-        return ingredientRepository.findAllOrderByname().stream()
-                .map(this::toResponse)
+        List<Ingredient> ingredients = ingredientRepository.findAllOrderByname();
+        Map<Long, IngredientCategoryService.Categories> byIngredient =
+                ingredientCategoryService.byIngredientIds(ingredients.stream().map(Ingredient::getId).toList());
+        return ingredients.stream()
+                .map(ingredient -> toResponse(ingredient, categoryOf(byIngredient, ingredient.getId())))
                 .toList();
     }
 
@@ -60,8 +65,11 @@ public class IngredientService {
         Pageable pageable = PageRequest.of(safePage, safeSize, sort);
         
         Page<Ingredient> ingredientPage = ingredientRepository.findAll(pageable);
-        List<IngredientResponse> content = ingredientPage.getContent().stream()
-                .map(this::toResponse)
+        List<Ingredient> ingredients = ingredientPage.getContent();
+        Map<Long, IngredientCategoryService.Categories> byIngredient =
+                ingredientCategoryService.byIngredientIds(ingredients.stream().map(Ingredient::getId).toList());
+        List<IngredientResponse> content = ingredients.stream()
+                .map(ingredient -> toResponse(ingredient, categoryOf(byIngredient, ingredient.getId())))
                 .toList();
         
         return PageResponse.of(
@@ -111,6 +119,7 @@ public class IngredientService {
                 .build();
 
         ingredient = ingredientRepository.save(ingredient);
+        ingredientCategoryService.setPrimaryCategory(ingredient.getId(), defaultCategory);
         log.info("Created ingredient: {}", ingredient.getName());
         return toResponse(ingredient);
     }
@@ -151,6 +160,7 @@ public class IngredientService {
         }
 
         ingredient = ingredientRepository.save(ingredient);
+        ingredientCategoryService.setPrimaryCategory(ingredient.getId(), ingredient.getCategory());
         log.info("Updated ingredient: {}", ingredient.getName());
         return toResponse(ingredient);
     }
@@ -177,6 +187,11 @@ public class IngredientService {
     }
 
     private IngredientResponse toResponse(Ingredient ingredient) {
+        return toResponse(ingredient, ingredientCategoryService.byIngredientId(ingredient.getId()));
+    }
+
+    private IngredientResponse toResponse(Ingredient ingredient,
+                                          IngredientCategoryService.Categories categories) {
         String unitLabel = com.provision.dto.product.ProductResponse.UNIT_LABELS
             .getOrDefault(ingredient.getUnit(), ingredient.getUnit().name());
         return new IngredientResponse(
@@ -188,7 +203,14 @@ public class IngredientService {
                 ingredient.getCategory().getName(),
                 ingredient.getKcalPer100g(),
                 ingredient.getPieceWeightG(),
-                ingredient.getCreatedAt()
+                ingredient.getCreatedAt(),
+                categories.all().stream().map(category -> category.getName()).toList(),
+                categories.primaryId()
         );
+    }
+
+    private static IngredientCategoryService.Categories categoryOf(
+            Map<Long, IngredientCategoryService.Categories> byIngredient, Long ingredientId) {
+        return byIngredient.getOrDefault(ingredientId, IngredientCategoryService.Categories.EMPTY);
     }
 }

@@ -230,6 +230,7 @@ Flyway, `src/main/resources/db/migration`; нумерация сквозная (
 
 - V39 — `ingredients.emis_factor NUMERIC(10,3)` (BL-14): коэффициент фасовки на привязке («наш продукт = N упаковок ЕМИСС»), NULL/1 — как раньше; применяется в `EmisPriceApplier`. Повторный прогон безопасен.
 - V60 — k1734, хвосты ревью k1692: merge дублей по регистру (канон — написание с большинством рецептов, при равенстве — min(id); редирект рецептов отдельным стейтментом ДО удаления — data-modifying CTE под DELETE в V59 исполнялся непредсказуемо), зеркало `recipes.category` = имя категории у ВСЕХ рецептов группы, slug через временный префикс `':v60:'` (обмен slug больше не падает на `uq_recipe_categories_slug`), `RAISE WARNING` при не-UTF-8 локали (`lower()` не сворачивает кириллицу);
+- V66 — бэкфилл `ingredient_categories` после роста каталога: продуктам без связки заводится primary из `ingredients.category_id`, исторические расхождения primary приводятся к одиночному FK (второстепенные категории сохраняются); идемпотентно. Связка множественных категорий заведена V43 (`ingredient_categories`, «Яйца», «Птица»), API отдаёт её как `categories[]` + `primaryCategoryId`.
 - Следующая миграция после последней в каталоге (номер — только из каталога `db/migration/`): `media_assets(id, sha256 UNIQUE, mime, bytes BYTEA, width, height, source_url, created_at)` + `recipes.image_asset_id` FK `ON DELETE SET NULL` и индекс. Байты картинки блюда хранятся в БД (ADR 17), `image_url` остаётся источником для сравнения. Повторный прогон безопасен.
 
 Правила для новых миграций — `AGENTS.md` раздел 11.
