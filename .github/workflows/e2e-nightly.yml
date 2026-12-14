@@ -33,8 +33,10 @@ jobs:
 
       - run: npm ci
 
+      # k3269: mobile-390 собран на devices['iPhone 12'] → webkit. Без него
+      # mobile-390 падает на launch «Executable doesn't exist ... webkit-2388/pw_run.sh».
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Run e2e (mock mode)
         continue-on-error: ${{ github.event_name == 'pull_request' }}
