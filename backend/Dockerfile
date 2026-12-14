@@ -5,7 +5,16 @@ WORKDIR /app
 # Зависимости отдельным слоем: пока pom.xml не менялся, Docker переиспользует
 # скачанный ~/.m2 и в сеть за ними не ходит вовсе.
 COPY pom.xml .
-RUN mvn -B dependency:go-offline
+# k3003: на свежем раннере кэша ~/.m2 нет, и Maven Central отвечает 429 Too Many
+# Requests. Cache mount переживает неудачную попытку: уже скачанное остаётся в
+# кэше, и повтор продолжает с места обрыва, а не начинает всё сначала.
+# Retry нужен потому, что 429 Maven сам не повторяет; паузы растут (15/45/90 с):
+# лимит отпускает не мгновенно, а 4-я попытка - последняя, без паузы после неё.
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B dependency:go-offline \
+ || (sleep 15 && mvn -B dependency:go-offline) \
+ || (sleep 45 && mvn -B dependency:go-offline) \
+ || (sleep 90 && mvn -B dependency:go-offline)
 
 COPY src ./src
 
@@ -20,7 +29,13 @@ COPY src ./src
 #
 # Отсутствие артефактов теперь лечится слоем выше: если скачивание когда-то
 # «залипло» как absent, слой с ~/.m2 пересобирается при изменении pom.xml.
-RUN mvn -B clean package -DskipTests
+# Тот же cache mount и retry: ~/.m2 живёт в кэше, а не в слое образа, поэтому
+# без mount этот шаг заново качал бы все зависимости (и снова ловил 429).
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B clean package -DskipTests \
+ || (sleep 15 && mvn -B clean package -DskipTests) \
+ || (sleep 45 && mvn -B clean package -DskipTests) \
+ || (sleep 90 && mvn -B clean package -DskipTests)
 
 # Runtime stage
 FROM eclipse-temurin:21-jre-alpine@sha256:82cf3d9ccbe1ed46252008d51b2f2329e6b9e8a2f4394c4bebefc3ea7f4b1372
