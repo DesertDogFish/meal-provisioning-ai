@@ -6,13 +6,16 @@ import com.provision.exception.ConflictException;
 import com.provision.exception.ForbiddenException;
 import com.provision.exception.NotFoundException;
 import com.provision.repository.*;
+import com.provision.util.MenuPositions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +29,15 @@ public class TripService {
 
     /** k1691 (ADR 19): верхняя граница пачки {@code meals:batch} — сколько блюд за один запрос. */
     public static final int MAX_MEALS_PER_BATCH = 20;
+
+    /**
+     * k3059: порядок отображения блюд в дне. Явная position главнее; при равных
+     * позициях (и для старых строк без position) решает прежний sort_order, затем id.
+     */
+    private static final Comparator<TripMeal> MEAL_DISPLAY_ORDER =
+            Comparator.comparingLong((TripMeal m) -> MenuPositions.effective(m.getPosition(),
+                            m.getSortOrder() == null ? null : m.getSortOrder().longValue()))
+                    .thenComparing(TripMeal::getId, Comparator.nullsLast(Comparator.naturalOrder()));
 
     private final TripRepository tripRepository;
     private final TripDayRepository tripDayRepository;
@@ -372,10 +384,13 @@ public class TripService {
                     .mealType(request.mealType())
                     .recipe(scoped)
                     .peopleOverride(request.peopleOverride())
-                    .sortOrder(nextSortOrder++)
+                    .sortOrder(nextSortOrder)
+                    // k3059: новое блюдо встаёт в конец дня и по явной шкале порядка.
+                    .position(nextSortOrder)
                     .build();
             day.getMeals().add(meal);
             meals.add(meal);
+            nextSortOrder++;
         }
         // k1691 (хвост среза 4, 11.12.2026): id блюда выдаёт INSERT (IDENTITY), поэтому
         // ДО записи meal.getId() ещё null и ответ уходил с "id": null.
@@ -456,6 +471,52 @@ public class TripService {
         return TripResponseMapper.toMealResponse(meal, substitutionRepository);
     }
 
+
+    /**
+     * k3059 (§7а, владелец 14.12.2026): перенос блюда между днями и смена позиции
+     * без delete+create — id блюда, его состав и правки состава сохраняются.
+     *
+     * <p>Адрес в пути ({@code dayId}) — ИСХОДНЫЙ день блюда, в теле
+     * ({@code dayId}) — целевой: при переносе они разные, при перестановке равны.
+     * Позиция зажимается в границы целевого дня, и день перенумеровывается
+     * плотно 0..n-1: иначе вставка «на место N» оставила бы дубли позиций.</p>
+     *
+     * <p>Права: только владелец похода (совместных походов в модели пока нет).
+     * Чужой поход/день/блюдо неотличимы от несуществующих — 404 (IDOR).
+     * Ссылочная целостность: если запись нельзя сдвинуть из-за связей в БД,
+     * отвечаем 409 (как удаление занятого продукта в рецептах).</p>
+     */
+    @Transactional
+    public TripMealResponse moveMeal(Long tripId, Long dayId, Long mealId, MealMoveRequest request, Long userId) {
+        Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
+                .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
+        TripDay sourceDay = findOwnedDay(trip, dayId);
+        TripMeal meal = findOwnedMeal(sourceDay, mealId);
+        TripDay targetDay = findOwnedDay(trip, request.dayId());
+
+        Long fromDayId = sourceDay.getId();
+        meal.setTripDay(targetDay);
+        try {
+            tripMealRepository.saveAndFlush(meal);
+            renumberDay(targetDay, meal, request.position());
+            if (!sourceDay.getId().equals(targetDay.getId())) {
+                renumberDay(sourceDay, null, 0);
+            }
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException("MOVE_BLOCKED: блюдо нельзя перенести из-за связей: "
+                    + ex.getMostSpecificCause().getMessage());
+        }
+
+        // Перенос меняет состав меню дня и закупку — утверждения снимаются (B2/k1681).
+        trip.setMenuApprovedAt(null);
+        trip.setShoppingApprovedAt(null);
+        tripRepository.save(trip);
+
+        log.info("Meal moved: trip={} meal={} day={} -> day={} position={}",
+                tripId, mealId, fromDayId, targetDay.getId(), meal.getPosition());
+        return TripResponseMapper.toMealResponse(meal, substitutionRepository);
+    }
+
     @Transactional
     public void deleteMeal(Long tripId, Long dayId, Long mealId, Long userId) {
         // IDOR-защита: удаляем блюдо из коллекции дня (orphanRemoval=true),
@@ -478,14 +539,39 @@ public class TripService {
      * (принадлежность trips уже проверена запросом findByIdWithDaysAndMeals с фильтром по userId).
      */
     private TripMeal findOwnedMeal(Trip trip, Long dayId, Long mealId) {
+        return findOwnedMeal(findOwnedDay(trip, dayId), mealId);
+    }
+
+    /** День внутри уже проверенного похода; чужой/неизвестный — 404. */
+    private TripDay findOwnedDay(Trip trip, Long dayId) {
         return trip.getDays().stream()
                 .filter(d -> d.getId().equals(dayId))
                 .findFirst()
-                .orElseThrow(() -> new NotFoundException("Day not found in this trip"))
-                .getMeals().stream()
+                .orElseThrow(() -> new NotFoundException("Day not found in this trip"));
+    }
+
+    /** Блюдо внутри дня: чужое/неизвестное неотличимо от несуществующего — 404. */
+    private TripMeal findOwnedMeal(TripDay day, Long mealId) {
+        return day.getMeals().stream()
                 .filter(m -> m.getId().equals(mealId))
                 .findFirst()
                 .orElseThrow(() -> new NotFoundException("Meal not found in this day/trip"));
+    }
+
+    /**
+     * k3059: плотная перенумерация дня 0..n-1. {@code moved != null} вставляется
+     * на {@code requested} место (список остальных уже без него); {@code null} -
+     * просто уплотнение оставшихся после переноса из дня.
+     */
+    private void renumberDay(TripDay day, TripMeal moved, int requested) {
+        List<TripMeal> others = tripMealRepository.findByTripDayId(day.getId()).stream()
+                .filter(m -> moved == null || !Objects.equals(m.getId(), moved.getId()))
+                .sorted(MEAL_DISPLAY_ORDER)
+                .toList();
+        List<TripMeal> ordered = moved == null
+                ? others
+                : MenuPositions.placeAt(others, moved, requested);
+        MenuPositions.renumber(ordered, TripMeal::setPosition);
     }
 
     private TripResponse toResponse(Trip trip) {

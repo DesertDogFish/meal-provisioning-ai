@@ -97,6 +97,7 @@ const ACTION_LABEL: Record<SyncQueueItem['action'], string> = {
   create: 'создание',
   update: 'изменение',
   delete: 'удаление',
+  move: 'перемещение',
 };
 
 const ICON_BY_TYPE: Record<SyncQueueItem['entityType'], QueueIcon> = {

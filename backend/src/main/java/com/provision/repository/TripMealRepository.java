@@ -13,6 +13,13 @@ import java.util.List;
 public interface TripMealRepository extends JpaRepository<TripMeal, Long> {
     @Query("SELECT tm FROM TripMeal tm WHERE tm.tripDay.id = :tripDayId ORDER BY tm.sortOrder")
     List<TripMeal> findByTripDayIdOrderBySortOrder(@Param("tripDayId") Long tripDayId);
+
+    /**
+     * k3059: все блюда дня без порядка БД — порядок отображения (position, затем
+     * legacy sort_order) считает сервис, а SQL-сортировка смешала бы две шкалы.
+     */
+    @Query("SELECT tm FROM TripMeal tm WHERE tm.tripDay.id = :tripDayId")
+    List<TripMeal> findByTripDayId(@Param("tripDayId") Long tripDayId);
     
     @Query("SELECT CASE WHEN COUNT(tm) > 0 THEN true ELSE false END FROM TripMeal tm WHERE tm.recipe.id = :recipeId")
     boolean existsByRecipeId(@Param("recipeId") Long recipeId);

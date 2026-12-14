@@ -90,7 +90,9 @@ export function handleMealsRoutes(
         mealType: body.mealType as TripMeal['mealType'],
         recipeId: snap.id,
         peopleOverride: body.peopleOverride ?? undefined,
-        sortOrder: nextSortOrder++,
+        sortOrder: nextSortOrder,
+        // k3059: позиция нового блюда - в конец дня, как на сервере.
+        position: nextSortOrder++,
       }));
       day.meals.push(...created);
       // B2 / k1681: мутация состава меню снимает утверждения меню и закупки.
@@ -116,6 +118,7 @@ export function handleMealsRoutes(
         recipeId: snap.id,
         peopleOverride: body.peopleOverride ?? undefined,
         sortOrder: body.sortOrder ?? day.meals.length + 1,
+        position: body.sortOrder ?? day.meals.length + 1,
       };
       day.meals.push(meal);
       // B2: мутация состава меню снимает утверждение меню.

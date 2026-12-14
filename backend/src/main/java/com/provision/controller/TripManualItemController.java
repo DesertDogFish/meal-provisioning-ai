@@ -45,6 +45,23 @@ public class TripManualItemController {
         return manualItemService.addItem(tripId, request, user.getId());
     }
 
+    /**
+     * k3059 (§7а): перенос/перестановка ручной позиции без delete+create.
+     * Тело {@link com.provision.dto.trip.ManualItemMoveRequest}:
+     * {@code tripDayId} (null = на весь поход) и {@code position}.
+     * 404 - чужой/неизвестный поход, день или позиция; 400 - position < 0;
+     * 409 - перенос невозможен из-за связей.
+     */
+    @PatchMapping("/{itemId}")
+    public ManualItemResponse moveItem(
+            @PathVariable Long tripId,
+            @PathVariable Long itemId,
+            @Valid @RequestBody com.provision.dto.trip.ManualItemMoveRequest request,
+            @AuthenticationPrincipal User user
+    ) {
+        return manualItemService.moveItem(tripId, itemId, request, user.getId());
+    }
+
     @DeleteMapping("/{itemId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteItem(

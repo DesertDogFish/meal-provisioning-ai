@@ -17,7 +17,8 @@ export function isNetworkError(err: unknown): boolean {
   return (e?.status ?? e?.error?.status) == null;
 }
 
-function patchCachedTrip(tripId: string, patch: (trip: Trip) => void): void {
+/** Локальная правка кэша похода (k3059: переиспользуется переносом меню). */
+export function patchCachedTrip(tripId: string, patch: (trip: Trip) => void): void {
   const cached = readCachedTripDetail(tripId);
   if (!cached) return;
   const trip = JSON.parse(JSON.stringify(cached.bundle.trip)) as Trip;
@@ -25,7 +26,8 @@ function patchCachedTrip(tripId: string, patch: (trip: Trip) => void): void {
   cacheTripDetail(tripId, { ...cached.bundle, trip });
 }
 
-function patchCachedManual(tripId: string, patch: (items: TripManualItem[]) => TripManualItem[]): void {
+/** Локальная правка кэша ручных позиций (k3059: переиспользуется переносом меню). */
+export function patchCachedManual(tripId: string, patch: (items: TripManualItem[]) => TripManualItem[]): void {
   const cached = readCachedTripDetail(tripId);
   if (!cached) return;
   cacheTripDetail(tripId, { ...cached.bundle, manualItems: patch(cached.bundle.manualItems ?? []) });

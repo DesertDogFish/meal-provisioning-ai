@@ -107,6 +107,8 @@ export interface MockManualItem {
   amount: number;
   note?: string;
   createdAt: string;
+  /** k3059: порядок перетаскивания внутри группы (день или весь поход). */
+  position?: number;
 }
 
 export const manualItems: Record<string, MockManualItem[]> = {};

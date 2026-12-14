@@ -4,14 +4,14 @@
  * без изменения поведения; публичный API сохранён реэкспортом.
  */
 
-type SyncMethod = 'post' | 'put' | 'del';
+type SyncMethod = 'post' | 'put' | 'del' | 'patch';
 
 interface SyncRoute {
   method: SyncMethod;
   path: string;
 }
 
-type SyncAction = 'create' | 'update' | 'delete';
+type SyncAction = 'create' | 'update' | 'delete' | 'move';
 
 type RouteBuilder = (entityId: string) => SyncRoute | null;
 
@@ -37,11 +37,15 @@ const SYNC_ROUTES: Record<string, Partial<Record<SyncAction, RouteBuilder>>> = {
     create: (id) => ({ method: 'post', path: `/trips/${id}/recipes` }),
     update: (id) => ({ method: 'put', path: `/trips/${id}` }),
     delete: (id) => ({ method: 'del', path: `/trips/${id}` }),
+    // k3059: адрес переноса вложенный (`tripId/dayId/mealId`) — собирается в resolveSyncRoute.
+    move: () => null,
   },
   // k941: ручные позиции — отдельный ресурс похода.
   manual: {
     create: (id) => ({ method: 'post', path: `/trips/${id}/manual-items` }),
     delete: () => null,
+    // k3059: адрес переноса `tripId/itemId` — собирается в resolveSyncRoute.
+    move: () => null,
   },
   // Закупка живёт внутри похода (отдельного /shopping на бэкенде нет).
   shopping: {
@@ -122,9 +126,13 @@ export function resolveSyncRoute(item: {
   // Составу приёма нужен вложенный адрес (/trips/{t}/meals/{m}/composition)
   // с разделителем-слэшем: собираем его здесь, а ветка composition ниже
   // принимает уже готовую пару «tripId/mealId».
-  if (item.entityType === 'manual' && item.action === 'delete') {
+  if (item.entityType === 'manual' && (item.action === 'delete' || item.action === 'move')) {
     const [tripId = '', itemId = ''] = item.entityId.split('/');
-    return { method: 'del', path: `/trips/${enc(tripId)}/manual-items/${enc(itemId)}` };
+    if (!tripId || !itemId) return null;
+    // k3059: перенос ручной позиции — PATCH того же ресурса (dayId+position в теле).
+    return item.action === 'move'
+      ? { method: 'patch', path: `/trips/${enc(tripId)}/manual-items/${enc(itemId)}` }
+      : { method: 'del', path: `/trips/${enc(tripId)}/manual-items/${enc(itemId)}` };
   }
   // k941: адреса приёма — «tripId/dayId» (create) и «tripId/dayId/mealId» (delete).
   if (item.entityType === 'meal' && item.entityId.includes('/')) {
@@ -132,6 +140,8 @@ export function resolveSyncRoute(item: {
     if (item.action === 'create') return { method: 'post', path: `/trips/${enc(tripId)}/days/${enc(dayId)}/meals` };
     if (item.action === 'update') return { method: 'put', path: `/trips/${enc(tripId)}/days/${enc(dayId)}/meals/${enc(mealId)}` };
     if (item.action === 'delete') return { method: 'del', path: `/trips/${enc(tripId)}/days/${enc(dayId)}/meals/${enc(mealId)}` };
+    // k3059: перенос/перестановка блюда — PATCH дня и блюда (dayId+position в теле).
+    if (item.action === 'move') return { method: 'patch', path: `/trips/${enc(tripId)}/days/${enc(dayId)}/meals/${enc(mealId)}` };
     return null;
   }
   if (item.entityType === 'composition') {

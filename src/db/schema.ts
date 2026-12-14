@@ -79,7 +79,12 @@ export interface SyncQueueItem {
     // очередью — количества, чеки по позициям, общая сумма чека.
     | 'amountOverride' | 'priceOverride' | 'checksGrand';
   entityId: string;
-  action: 'create' | 'update' | 'delete';
+  /**
+   * k3059: 'move' - перенос/перестановка строки меню (PATCH dayId+position).
+   * Отдельно от 'update': у переноса своё тело и свой адрес, а полный PUT
+   * приёма (update) не должен его перетирать.
+   */
+  action: 'create' | 'update' | 'delete' | 'move';
   payload: Record<string, unknown>;
   timestamp: number;
   retries: number;

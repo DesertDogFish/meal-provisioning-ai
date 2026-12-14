@@ -35,4 +35,12 @@ public class TripMeal {
 
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder;
+
+    /**
+     * k3059 (§7а): явный порядок перетаскивания внутри дня (0..n-1).
+     * null = «не переставляли» — порядок прежний, по {@link #sortOrder}.
+     * Тип приёма перетаскивание не меняет: position меняет только место.
+     */
+    @Column(name = "position")
+    private Integer position;
 }
