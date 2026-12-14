@@ -942,41 +942,54 @@ export function sectionBudgets({
   out.push('');
   out.push('Период: эта генерация · источник: scripts/dashboard.mjs (lint/dep/dup — живые прогоны; coverage/bundle — артефакты сборки)');
   out.push('');
-  out.push('| гейт | бюджет | факт | статус |');
-  out.push('|---|---|---|---|');
+  out.push('| гейт | описание | бюджет | факт | последний прогон | автопонижение | статус |');
+  out.push('|---|---|---|---|---|---|---|');
+  const LINT_DESC = {
+    complexity: 'цикломатическая сложность функций',
+    'max-lines': 'файлы длиннее 500 строк (находки)',
+    'no-console': 'console.* в продакшн-коде',
+    '@typescript-eslint/no-explicit-any': 'явный any вне allowlist',
+    'todo-without-card': 'TODO без ссылки на карточку',
+  };
+  const DEP_DESC = {
+    'no-circular': 'круговые импорты модулей фронта',
+    'components-not-to-api': 'компоненты импортируют api напрямую',
+    'components-not-to-pages': 'компоненты импортируют страницы',
+  };
+  const lastRun = (at) => (at ? formatDateTimeAgo(at) : 'не измерено');
   const lintBudget = lint?.budget ?? {};
   const lintFact = lint?.fact ?? {};
   for (const key of Object.keys(lintBudget)) {
     const fact = lintFact[key] ?? null;
-    out.push(`| lint: ${key} | ≤ ${lintBudget[key]} | ${fmtNum(fact)} | ${budgetStatus(fact == null ? null : fact > lintBudget[key])} |`);
+    out.push(`| lint: ${key} | ${LINT_DESC[key] ?? 'ESLint-находки по правилу'} | ≤ ${lintBudget[key]} | ${fmtNum(fact)} | ${lastRun(lint?.at)} | нет — вручную (--update) | ${budgetStatus(fact == null ? null : fact > lintBudget[key])} |`);
   }
   if (dep) {
     for (const [key, lim] of Object.entries(dep.budget ?? {})) {
       const fact = dep.fact?.[key] ?? 0;
-      out.push(`| dep: ${key} | ≤ ${lim} | ${dep.fact == null ? 'не измерено' : fact} | ${budgetStatus(dep.fact == null ? null : fact > lim)} |`);
+      out.push(`| dep: ${key} | ${DEP_DESC[key] ?? 'нарушения зависимостей'} | ≤ ${lim} | ${dep.fact == null ? 'не измерено' : fact} | ${lastRun(dep?.at)} | нет — вручную (--update) | ${budgetStatus(dep.fact == null ? null : fact > lim)} |`);
     }
   }
   if (dup) {
     const over = dup.fact == null ? null : dup.fact.percentage > dup.budget.percentage;
-    out.push(`| dup: дубли % | ≤ ${dup.budget.percentage}% | ${dup.fact == null ? 'не измерено' : dup.fact.percentage + '% (' + dup.fact.clones + ' клонов)'} | ${budgetStatus(over)} |`);
+    out.push(`| dup: дубли % | скопированные блоки кода (jscpd) | ≤ ${dup.budget.percentage}% | ${dup.fact == null ? 'не измерено' : dup.fact.percentage + '% (' + dup.fact.clones + ' клонов)'} | ${lastRun(dup?.at)} | нет — вручную (--update) | ${budgetStatus(over)} |`);
   }
   if (bundle) {
-    out.push(`| bundle app gzip | ≤ ${bundle.limit} КБ (baseline ${bundle.baseline}+5%) | ${bundle.fact == null ? 'не измерено (dist не собран)' : bundle.fact.app + ' КБ'} | ${budgetStatus(bundle.fact == null ? null : bundle.fact.app > bundle.limit)} |`);
+    out.push(`| bundle app gzip | вес приложения в gzip, PWA отдельно | ≤ ${bundle.limit} КБ (baseline ${bundle.baseline}+5%) | ${bundle.fact == null ? 'не измерено (dist не собран)' : bundle.fact.app + ' КБ'} | ${lastRun(bundle?.at)} | нет — константа в bundle-size.mjs | ${budgetStatus(bundle.fact == null ? null : bundle.fact.app > bundle.limit)} |`);
   }
   if (coverageFront) {
     for (const [mod, base] of Object.entries(coverageFront.budget ?? {})) {
       const fact = coverageFront.fact?.[mod] ?? null;
-      out.push(`| coverage фронт: ${mod} | ≥ ${base}% | ${fmtNum(fact)}${fact == null ? '' : '%'} | ${budgetStatus(fact == null ? null : fact < base)} |`);
+      out.push(`| coverage фронт: ${mod} | покрытие тестами модуля фронта | ≥ ${base}% | ${fmtNum(fact)}${fact == null ? '' : '%'} | ${lastRun(coverageFront?.at)} | нет — вручную (--update поднимает) | ${budgetStatus(fact == null ? null : fact < base)} |`);
     }
-    out.push(`| coverage фронт perFile | ≥ ${coverageFront.perFile}% | не измеряется здесь | не измерено |`);
+    out.push(`| coverage фронт perFile | покрытие по файлу, строки | ≥ ${coverageFront.perFile}% | не измеряется здесь | ${lastRun(coverageFront?.at)} | нет — константа в vitest.config | не измерено |`);
   }
   if (coverageBack) {
     const fact = coverageBack.fact ?? null;
-    out.push(`| coverage бэкенд LINE | ≥ ${coverageBack.minimum} | ${fact == null ? 'не измерено (нет JaCoCo)' : fact + '%'} | ${budgetStatus(fact == null ? null : fact < coverageBack.minimum)} |`);
+    out.push(`| coverage бэкенд LINE | покрытие бэкенда JaCoCo (LINE) | ≥ ${coverageBack.minimum} | ${fact == null ? 'не измерено (нет JaCoCo)' : fact + '%'} | ${lastRun(coverageBack?.at)} | нет — minimum в pom.xml | ${budgetStatus(fact == null ? null : fact < coverageBack.minimum)} |`);
   }
   if (processBudget) {
     const over = processBudget.fact == null ? null : processBudget.fact.blocks > processBudget.budget.injectBlocks || processBudget.fact.hypotheses > processBudget.budget.injectHypotheses;
-    out.push(`| process: инжект | ≤ ${processBudget.budget.injectBlocks} блоков / ${processBudget.budget.injectHypotheses} H | ${processBudget.fact == null ? 'не измерено' : processBudget.fact.blocks + ' / ' + processBudget.fact.hypotheses} | ${budgetStatus(over)} |`);
+    out.push(`| process: инжект | блоки инжекта и H-ID в брифе агента | ≤ ${processBudget.budget.injectBlocks} блоков / ${processBudget.budget.injectHypotheses} H | ${processBudget.fact == null ? 'не измерено' : processBudget.fact.blocks + ' / ' + processBudget.fact.hypotheses} | ${lastRun(processBudget?.at)} | нет — правка process-budget.json | ${budgetStatus(over)} |`);
   }
   out.push('', 'Полный разбор гейтов и их бюджетов — `ARCHITECTURE.md` §Testing Strategy → «Бюджеты качества».');
   return out.join('\n');

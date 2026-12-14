@@ -508,21 +508,28 @@ describe('dashboard-sections: оценка vs факт и калибровка (
 
 describe('dashboard-sections: бюджеты качества', () => {
   it('факт против бюджета: ок, превышен и не измерено — тремя статусами', () => {
+    const at = '2026-12-14T09:00:00.000Z';
     const md = sectionBudgets({
-      lint: { budget: { complexity: 93, 'no-console': 0 }, fact: { complexity: 90, 'no-console': 1 } },
-      dep: { budget: { 'no-circular': 0 }, fact: { 'no-circular': 0 } },
+      lint: { budget: { complexity: 93, 'no-console': 0 }, fact: { complexity: 90, 'no-console': 1 }, at },
+      dep: { budget: { 'no-circular': 0 }, fact: { 'no-circular': 0 }, at },
       dup: { budget: { percentage: 4.01 }, fact: null },
-      bundle: { baseline: 385, limit: 404.25, fact: { app: 392.15 } },
-      coverageFront: { budget: { components: 95.8 }, fact: { components: 96 }, perFile: 80 },
-      coverageBack: { minimum: 0.7, fact: 72.6 },
-      processBudget: { budget: { injectBlocks: 32, injectHypotheses: 10 }, fact: { blocks: 29, hypotheses: 10 } },
+      bundle: { baseline: 385, limit: 404.25, fact: { app: 392.15 }, at },
+      coverageFront: { budget: { components: 95.8 }, fact: { components: 96 }, perFile: 80, at },
+      coverageBack: { minimum: 0.7, fact: 72.6, at },
+      processBudget: { budget: { injectBlocks: 32, injectHypotheses: 10 }, fact: { blocks: 29, hypotheses: 10 }, at },
     });
     expect(md).toContain('## 12. Бюджеты качества');
-    expect(md).toContain('| lint: complexity | ≤ 93 | 90 | ок |');
-    expect(md).toContain('| lint: no-console | ≤ 0 | 1 | ПРЕВЫШЕН |');
-    expect(md).toContain('| dep: no-circular | ≤ 0 | 0 | ок |');
+    expect(md).toContain('| гейт | описание | бюджет | факт | последний прогон | автопонижение | статус |');
+    expect(md).toContain('цикломатическая сложность');
+    expect(md).toContain('| lint: complexity | цикломатическая сложность функций | ≤ 93 | 90 |');
+    expect(md).toContain('нет — вручную (--update)');
+    expect(md).toContain('| lint: no-console | console.* в продакшн-коде | ≤ 0 | 1 |');
+    expect(md).toContain('ПРЕВЫШЕН');
+    expect(md).toContain('| dep: no-circular | круговые импорты модулей фронта | ≤ 0 | 0 |');
     expect(md).toContain('не измерено');
-    expect(md).toContain('| coverage бэкенд LINE | ≥ 0.7 | 72.6% | ок |');
+    expect(md).toContain('нет — константа в bundle-size.mjs');
+    expect(md).toContain('нет — minimum в pom.xml');
+    expect(md).toContain('| coverage бэкенд LINE | покрытие бэкенда JaCoCo (LINE) | ≥ 0.7 | 72.6% |');
   });
 });
 
