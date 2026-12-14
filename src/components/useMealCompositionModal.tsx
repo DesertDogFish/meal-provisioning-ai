@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { ProblemDetail } from '../types/errors';
-import {
-  api, getMealComposition, getTripRecipes, putMealComposition,
-} from '../api/client';
+import { fetchMealComposition, saveMealComposition } from '../hooks/useMealCompositionApi';
+import { fetchProductCategories } from '../hooks/useProductApi';
+import { fetchAdminProducts } from '../hooks/useRecipeApi';
+import { fetchTripRecipes } from '../hooks/useRecipesApi';
 import { categoryName } from '../utils/format'; // Release-1.0: единый формат чисел
 import type { CompositionItem, CompositionPutRequest, CompositionResponse } from '../api/client';
 import type { CreatedProduct, ProductNameCheck } from '../api/productTypes';
@@ -78,17 +79,6 @@ interface SubstDraft {
   ratio: number;
 }
 /**
- * Категория продукта в ответе `/product-categories`.
- *
- * Задача «убрать any»: раньше здесь был `(c: any)`, и `c.nmae` вместо `c.name`
- * дал бы тихо пустое название категории, а не ошибку компиляции.
- */
-interface ProductCategoryRow {
-  id: string | number;
-  name?: string | null;
-}
-
-/**
  * Возвращаемое значение ВЫВОДИТСЯ из объекта (см. возврат в конце функции),
  * а не объявляется как any: иначе вью молча читала бы несуществующее поле.
  */
@@ -131,7 +121,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     try {
       // k388: с таймаутом — иначе без сети модуль висит в «Загрузка…» до
       // победы fetch'а над сетевым стеком (это минуты).
-      const data = await withCompositionTimeout(getMealComposition(tripId, mealId), LOAD_TIMEOUT_MS);
+      const data = await withCompositionTimeout(fetchMealComposition(tripId, mealId), LOAD_TIMEOUT_MS);
       if (data == null) {
         await loadOfflineSnapshot();
         return;
@@ -192,7 +182,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     // ингредиентов блюд похода (trip-scoped), а не админский каталог.
     // Каталог /admin/products есть только у админа: у владельца похода он
     // отдавал 401, и список продуктов в модалках был пустой.
-    getTripRecipes(String(tripId))
+    fetchTripRecipes(String(tripId))
       .then((recipes) => {
         if (cancelled) return;
         const byId = new Map<string, Ingredient>();
@@ -217,10 +207,9 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       })
       .catch(() => {});
     // Каталог — обогащение (категории/фасовка) и только если доступен.
-    api.get<Ingredient[] | { content?: Ingredient[] }>('/admin/products', { params: { size: '1000' } })
-      .then((res) => {
+    fetchAdminProducts<Ingredient>()
+      .then((list) => {
         if (cancelled) return;
-        const list = Array.isArray(res) ? res : (res?.content ?? []);
         if (!list.length) return;
         setProducts((prev) => {
           const byId = new Map(prev.map((p) => [String(p.id), p]));
@@ -234,11 +223,10 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
         });
       })
       .catch(() => {});
-    api.get<ProductCategoryRow[] | { content?: ProductCategoryRow[] }>('/product-categories')
-      .then((res) => {
+    fetchProductCategories()
+      .then((list) => {
         if (cancelled) return;
-        const list = Array.isArray(res) ? res : (res?.content ?? []);
-        setCategories(list.map((c) => ({ id: String(c.id), name: String(c.name ?? '') })));
+        setCategories(list);
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -443,7 +431,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       } else {
         body = buildPutBody(idMap);
       }
-      const fresh = await withCompositionTimeout(putMealComposition(tripId, mealId, body), SAVE_TIMEOUT_MS);
+      const fresh = await withCompositionTimeout(saveMealComposition(tripId, mealId, body), SAVE_TIMEOUT_MS);
       // null = сервер не успел ответить: это та же «нет связи», но не TypeError,
       // поэтому помечаем причину нашим классом (isOfflineLikeError её узнаёт).
       if (fresh == null) throw new CompositionTimeoutError();

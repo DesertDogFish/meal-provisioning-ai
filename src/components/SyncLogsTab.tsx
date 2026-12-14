@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
 
-import { api, ApiClientError } from '../api/client';
+import { fetchSyncLogs, fetchSyncLogsKpi, isForbiddenError } from '../hooks/useSyncLogsApi';
 import { formatNum, formatPrice } from '../utils/format';
 
 import { useToast } from './ToastProvider';
@@ -123,7 +123,7 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
       if (filterStatus) params.status = filterStatus;
       if (filterFrom) params.from = filterFrom;
       if (filterTo) params.to = filterTo;
-      const data = await api.get<PageResponse<SyncLog> | SyncLog[]>('/admin/sync-logs', { params });
+      const data = await fetchSyncLogs<PageResponse<SyncLog> | SyncLog[]>(params);
       // Терпим массив (старый mock): бэкенд теперь отдаёт страницу.
       const content = Array.isArray(data) ? data : (data?.content ?? []);
       const current = Array.isArray(data) ? 0 : (data?.page ?? pageToLoad);
@@ -138,7 +138,7 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
       setSyncLogs([]);
       setTotalPages(0);
       setTotalElements(0);
-      if (error instanceof ApiClientError && error.error.status === 403) {
+      if (isForbiddenError(error)) {
         showError('Нет прав для просмотра журнала синков');
       } else {
         showError('Не удалось загрузить журнал синков');
@@ -151,12 +151,12 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
 
   const loadKpi = useCallback(async () => {
     try {
-      const data = await api.get<Kpi>('/admin/sync-logs/kpi', { params: { days: '7' } });
+      const data = await fetchSyncLogsKpi<Kpi>('7');
       setKpi(data);
     } catch (error) {
       console.error('Failed to load KPI:', error);
       setKpi(null);
-      if (!(error instanceof ApiClientError && error.error.status === 403)) {
+      if (!isForbiddenError(error)) {
         showError('Не удалось загрузить KPI синхронизаций');
       }
     }

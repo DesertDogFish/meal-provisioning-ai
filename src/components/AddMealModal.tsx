@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Heart } from 'lucide-react';
 
-import { api, getRecipes } from '../api/client';
+import { searchRecipes } from '../hooks/useRecipesApi';
+import { addTripMeal } from '../hooks/useMealsApi';
 import { createLocalMeal, isNetworkError } from '../offline/tripLocalActions';
 import { readLocalRecipes } from '../offline/localCatalog';
 import type { MealType, Recipe } from '../types';
@@ -100,7 +101,7 @@ export default function AddMealModal({
 
   useEffect(() => {
     let cancelled = false;
-    getRecipes().then((r) => {
+    searchRecipes().then((r) => {
       if (cancelled) return;
       setCatalog(r);
       if (initialRecipeId) {
@@ -121,7 +122,7 @@ export default function AddMealModal({
     if (!q) { setResults(null); setSearching(false); return; }
     setSearching(true);
     const t = setTimeout(async () => {
-      try { setResults(await getRecipes(q)); } catch {
+      try { setResults(await searchRecipes(q)); } catch {
         const base = catalog.length > 0 ? catalog : await readLocalRecipes();
         const needle = q.toLowerCase();
         const found = base.filter((r) => r.name.toLowerCase().includes(needle)
@@ -167,7 +168,7 @@ export default function AddMealModal({
     setSubmitError(null);
     setSubmitting(true);
     try {
-      const meal = await api.post<{ id: string }>(`/trips/${tripId}/days/${day.dayId}/meals`, { mealType, recipeId: selected.id });
+      const meal = await addTripMeal<{ id: string }>(tripId, day.dayId, { mealType, recipeId: selected.id });
       onAdded(meal, { openComposition: false });
     } catch (err) {
       if (isNetworkError(err) && selected) {

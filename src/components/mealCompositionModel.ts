@@ -5,8 +5,9 @@
  */
 import type { Dispatch, SetStateAction } from 'react';
 
-import { api, type CompositionPutRequest, type CompositionResponse } from '../api/client';
-import type { CreatedProduct, ProductNameCheck } from '../api/productTypes';
+import type { CompositionPutRequest, CompositionResponse } from '../api/client';
+import type { CreatedProduct } from '../api/productTypes';
+import { checkProductName, createProduct } from '../hooks/useProductApi';
 import type { ProblemDetail } from '../types/errors';
 import { errorDetail, toApiError } from '../utils/apiError';
 import type { CompositionItem } from '../api/client';
@@ -180,9 +181,7 @@ export async function resolveFreeRowsFor({ extraRows, isAdmin, categories, setSa
   }
   for (const row of freeRows) {
     try {
-      const chk = await api.get<ProductNameCheck>(
-        `/admin/products/check-name?name=${encodeURIComponent(row.name)}&unit=${encodeURIComponent(row.unit)}`
-      );
+      const chk = await checkProductName(row.name, row.unit);
       if (chk?.duplicate && chk?.existingId != null) {
         if (chk.sameUnit === false) {
           setSaveProblem({
@@ -202,7 +201,7 @@ export async function resolveFreeRowsFor({ extraRows, isAdmin, categories, setSa
         });
         return null;
       }
-      const created = await api.post<CreatedProduct>('/admin/products', {
+      const created = await createProduct<CreatedProduct>({
         name: row.name, unit: row.unit, categoryId: Number(categoryId),
       });
       if (created?.id == null) throw { status: 500, detail: 'Сервер не вернул id созданного продукта' };
