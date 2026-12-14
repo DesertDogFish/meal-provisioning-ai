@@ -18,7 +18,7 @@ import { countFlakeyIterations } from './lib/flakes-counter.mjs';
 import {
   boardData, dashboardLegend, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard, sectionBudgets,
   sectionHypotheses, sectionImprovement, sectionEstimateCalibration, sectionFeedback, sectionInject, sectionMetrics, sectionPractices, sectionSnapshot,
-  sectionTails,
+  sectionSummary, sectionTails,
 } from './lib/dashboard-sections.mjs';
 import { BUDGET_FILE, measureProcess } from './process-budget.mjs';
 import { parsePractices } from './lib/practices.mjs';
@@ -175,11 +175,21 @@ const budgetsData = (() => {
 
 const now = moscowNow(); // дата и время по Москве: владелец и журналы итераций там (k2423)
 const nowDate = new Date();
+const budgetsSection = sectionBudgets(budgetsData);
+const budgetsOver = (budgetsSection.match(/ПРЕВЫШЕН/g) || []).length;
+const guardProblems = guardError ? null : Number(guardText?.match(/Проблемы: (\d+) штуки?/)?.[1] ?? 0);
+const hypothesesOpen = (improvement.match(/^\|\s*H\d+\s*\|.*\|\s*(проверяется|в проверке|ожидает-ci)/gm) || []).length;
 const out = renderDashboard({
   date: now.date,
   time: now.time,
   sections: [
     dashboardLegend(),
+    sectionSummary({
+      iteration: retro.at(-1)?.label ?? null, lastMetricAt: lastMetricTs,
+      inProgressCount: inProgress.length, poolSize: pool?.size ?? 2,
+      guardProblems, budgetsOver, flakeRuns,
+      practices: budgetsData.practices, hypothesesOpen, now: nowDate,
+    }),
     sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: lastMetricTs, inProgress, metrics, today: now.date, now: nowDate, poolSize: pool?.size ?? 2 }),
     sectionBoard(board, { today: now.date, poolSize: pool?.size ?? 2, now: nowDate }),
     sectionPractices({ pool, gates, activeCoders }),
@@ -191,7 +201,7 @@ const out = renderDashboard({
     sectionTails({ guardText, guardError, flakeSum, flakeRuns, notRun: ['parity', 'bundle', 'e2e'] }),
     sectionFeedback(feedback, metrics),
     sectionEstimateCalibration(rawRecords, { window: 20 }),
-    sectionBudgets(budgetsData),
+    budgetsSection,
   ],
 });
 
