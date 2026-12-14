@@ -13,6 +13,7 @@ import fs from 'node:fs';
 
 import { BUDGET_FILE, loadProcessBudget, processSettings } from '../process-budget.mjs';
 import { MAX_POOL, POOL_FILE, parsePool } from '../coder-pool.mjs';
+import { readSessionFile, sessionFileLabel } from './session-files.mjs';
 import { DEADLINE_ROUNDS, HYPOTHESIS_STALE_AFTER, VERDICT_N } from './hypothesis-machine.mjs';
 import { PRACTICES_MAX_ACTIVE, PRACTICES_MAX_KB } from './practices.mjs';
 import { DEFAULT_PROCESS_WIP_LIMIT } from './process-card.mjs';
@@ -46,6 +47,7 @@ const GUARD_SETTING_META = [
 export function buildSettingsRows({
   budget = {}, budgetPresent = false,
   poolInfo = null, workerSettings = null, workerSettingsPresent = false,
+  poolSource = POOL_FILE, workerSource = WORKER_SETTINGS_FILE,
   lintBudgets = {}, depBudgets = {}, dupBudget = {}, coverageModules = {},
   jacocoMinimum = null, vitestLines = null, bundleBaseline = null, bundleLimitFactor = 1.05,
 } = {}) {
@@ -69,7 +71,7 @@ export function buildSettingsRows({
   const pg = 'Пул кодеров';
   const pool = poolInfo?.pool ?? null;
   if (pool) {
-    const ps = poolInfo.declared ? POOL_FILE : POOL_FILE + ' (не объявлен — дефолт coder-pool.mjs)';
+    const ps = poolInfo.declared ? poolSource : poolSource + ' (не объявлен — дефолт coder-pool.mjs)';
     push(pg, 'pool.size', pool.size, ps, 'сколько кодеров одновременно (лимит WIP и spawn)');
     push(pg, 'pool.reviewer', pool.reviewer, ps, 'ревьюеров параллельно кодерам');
     push(pg, 'pool.members', pool.members.join(', ') || '—', ps, 'слоты пула по именам');
@@ -82,7 +84,7 @@ export function buildSettingsRows({
   }
 
   const wg = 'Воркеры сессии';
-  const ws = workerSettingsPresent ? WORKER_SETTINGS_FILE : WORKER_SETTINGS_FILE + ' (нет файла — дефолты либ)';
+  const ws = workerSettingsPresent ? workerSource : workerSource + ' (нет файла — дефолты либ)';
   push(wg, 'processWipLimit', Number(workerSettings?.processWipLimit) || DEFAULT_PROCESS_WIP_LIMIT, workerSettingsPresent ? ws : 'дефолт process-card.mjs', 'процессных карточек в работе — не больше этого');
   const review = reviewSettingsOf(workerSettings);
   push(wg, 'reviewWipLimit', review.limit, workerSettingsPresent ? ws : 'дефолт review-first.mjs', 'карточек в Review — сверх лимита новый код не стартует');
@@ -124,8 +126,10 @@ const readJson = (file) => {
 export function collectSettings({ baseBudget = null, bundleBaseline = null, bundleLimitFactor = 1.05 } = {}) {
   const budgetPresent = fs.existsSync(BUDGET_FILE);
   const budget = baseBudget ?? loadProcessBudget();
-  const poolText = fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null;
-  const workerSettingsPresent = fs.existsSync(WORKER_SETTINGS_FILE);
+  // process-14.12: настройки сессии в tmp/ общие для всех worktree — из главного checkout.
+  const poolText = readSessionFile(POOL_FILE);
+  const workerText = readSessionFile(WORKER_SETTINGS_FILE);
+  const workerSettingsPresent = workerText != null;
   const pomText = fs.existsSync('backend/pom.xml') ? fs.readFileSync('backend/pom.xml', 'utf8') : '';
   const vitestText = fs.existsSync('vitest.config.ts') ? fs.readFileSync('vitest.config.ts', 'utf8') : '';
   const jacocoMinimum = Number(pomText.match(/<minimum>([\d.]+)<\/minimum>/)?.[1] ?? NaN);
@@ -134,8 +138,10 @@ export function collectSettings({ baseBudget = null, bundleBaseline = null, bund
     budget,
     budgetPresent,
     poolInfo: parsePool(poolText),
-    workerSettings: workerSettingsPresent ? readJson(WORKER_SETTINGS_FILE) : null,
+    poolSource: sessionFileLabel(POOL_FILE),
+    workerSettings: workerSettingsPresent ? (() => { try { return JSON.parse(workerText); } catch { return null; } })() : null,
     workerSettingsPresent,
+    workerSource: sessionFileLabel(WORKER_SETTINGS_FILE),
     lintBudgets: readJson('scripts/lint-budget.json')?.budgets ?? {},
     depBudgets: readJson('scripts/dep-budget.json') ?? {},
     dupBudget: readJson('scripts/dup-budget.json') ?? {},

@@ -24,6 +24,7 @@ import { BUDGET_FILE, loadProcessBudget, measureProcess, processSettings } from 
 import { DEFAULT_POOL } from './coder-pool.mjs';
 import { collectSettings } from './lib/process-settings.mjs';
 import { parsePractices } from './lib/practices.mjs';
+import { readSessionFile } from './lib/session-files.mjs';
 import { measure as measureCoverage } from './coverage-gate.mjs';
 import { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } from './bundle-size.mjs';
 
@@ -42,7 +43,7 @@ const parseJson = (text, fallback) => {
 const retro = parseRetroIterations(read('tasks/retro-log.md'));
 const metrics = parseMetricsRows(read('tasks/metrics-log.md'));
 const board = parseJson(read('.dsh-kanban.json') || '{}', {});
-const pool = parseJson(read('tmp/coder-pool.json') || 'null', null);
+const pool = parseJson(readSessionFile('tmp/coder-pool.json') || 'null', null);
 const improvement = read('tasks/improvement-cycle.md');
 const inject = read('scripts/inject-template.md');
 const feedback = read('tasks/agent-feedback.md');
