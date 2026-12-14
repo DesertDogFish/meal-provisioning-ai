@@ -17,6 +17,9 @@
 
 import fs from 'node:fs';
 
+import { injectDeadIds } from './lib/inject-hygiene.mjs';
+import { loadRegistry } from './lib/hypothesis-registry.mjs';
+
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes('--' + f);
 
@@ -129,8 +132,13 @@ function driftInject() {
   }
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- h - id гипотезы из реестра репозитория
   const missing = confirmed.filter((h) => !new RegExp(`\\b${h}\\b`).test(inject));
+  // process-14.12 (P1-2): симметричная проверка — мёртвые H НЕ должны уйти в бриф.
+  const observed = new Set([...cycle.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)].map((x) => x[1]));
+  const retro = readIf('tasks/retro-log.md') || '';
+  const currentIteration = Math.max(0, ...[...retro.matchAll(/^## Итерация (\d+)/gm)].map((x) => Number(x[1])));
+  const dead = injectDeadIds({ injectText: inject, rows: loadRegistry().rows, observedIds: observed, currentIteration });
   const rev = Number((inject.match(/Ревизия инжекта после итерации:\s*(\d+)/) || [])[1] || 0);
-  return { confirmed: confirmed.length, missing, rev };
+  return { confirmed: confirmed.length, missing, dead, rev };
 }
 
 // ---------------------------------------------------------------- 4) метрики ↔ сырой журнал
@@ -236,6 +244,10 @@ if (report.inject.error) {
     console.log(`  ✗ подтверждены, но не в инжекте: ${j.missing.join(', ')}`);
   } else {
     console.log(`  ✓ все ${j.confirmed} подтверждённых гипотез есть в инжекте`);
+  }
+  if (j.dead?.length) {
+    problems += j.dead.length;
+    console.log(`  ✗ мёртвые H без наблюдений в инжекте: ${j.dead.join(', ')} (node scripts/inject-clean.mjs --apply)`);
   }
   console.log(`  строка ревизии инжекта: ${j.rev}`);
 }

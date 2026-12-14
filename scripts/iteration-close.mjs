@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import { execFileSync, execSync } from 'node:child_process';
 
 import { guardFailureExcerpt, runIterationTail } from './lib/iteration-tail.mjs';
-import { loadRegistry } from './lib/hypothesis-registry.mjs';
+import { duplicateOf, loadRegistry } from './lib/hypothesis-registry.mjs';
 
 import { scanCommits } from './lib/git-scan.mjs';
 import { REQUIRED_FIELDS, describeProblem, parseNaSpecs, validateMetricFields } from './lib/metrics-fields.mjs';
@@ -312,22 +312,30 @@ if (newHypothesis) {
     process.exitCode = 4;
   } else {
     const cycleText = fs.readFileSync(FILES.cycle, 'utf8');
-    const ids = [...cycleText.matchAll(/^\|\s*H(\d+)\s*\|/gm)].map((m) => Number(m[1]));
-    const next = String(Math.max(0, ...ids) + 1);
-    const today = new Date().toISOString().slice(5, 10).split('-').reverse().join('.');
-    const rd = `| H${next} | ${today} | ${newHypothesis.trim()} | ${prediction.trim()} | проверяется |`;
-    const lines = cycleText.split('\n');
-    let lastRow = -1;
-    for (let i = 0; i < lines.length; i++) if (/^\|\s*H\d+\s*\|/.test(lines[i])) lastRow = i;
-    if (lastRow < 0) {
-      console.error('не нашёл реестр гипотез (строки «| Hn |») в ' + FILES.cycle);
+    // process-14.12 (P1-2): дубли по тексту не создаём — вместо третьей копии той же гипотезы
+    // даём вердикт по уже существующей (номер выдаёт машина, но содержимое не дублируем).
+    const dup = duplicateOf(loadRegistry().rows, newHypothesis);
+    if (dup) {
+      console.error(`гипотеза дословно дублирует ${dup} — дай вердикт или наблюдение по ней: node scripts/hypotheses.mjs verdict ${dup} --status <...> --evidence "…"`);
       process.exitCode = 4;
     } else {
-      lines.splice(lastRow + 1, 0, rd);
-      if (dry) console.log(`[dry-run] дописал бы в реестр: ${rd}`);
-      else fs.writeFileSync(FILES.cycle, lines.join('\n'), 'utf8');
-      addedH = `H${next}`;
-      console.log(`новая гипотеза H${next} добавлена в реестр`);
+      const ids = [...cycleText.matchAll(/^\|\s*H(\d+)\s*\|/gm)].map((m) => Number(m[1]));
+      const next = String(Math.max(0, ...ids) + 1);
+      const today = new Date().toISOString().slice(5, 10).split('-').reverse().join('.');
+      const rd = `| H${next} | ${today} | ${newHypothesis.trim()} | ${prediction.trim()} | проверяется |`;
+      const lines = cycleText.split('\n');
+      let lastRow = -1;
+      for (let i = 0; i < lines.length; i++) if (/^\|\s*H\d+\s*\|/.test(lines[i])) lastRow = i;
+      if (lastRow < 0) {
+        console.error('не нашёл реестр гипотез (строки «| Hn |») в ' + FILES.cycle);
+        process.exitCode = 4;
+      } else {
+        lines.splice(lastRow + 1, 0, rd);
+        if (dry) console.log(`[dry-run] дописал бы в реестр: ${rd}`);
+        else fs.writeFileSync(FILES.cycle, lines.join('\n'), 'utf8');
+        addedH = `H${next}`;
+        console.log(`новая гипотеза H${next} добавлена в реестр`);
+      }
     }
   }
 }

@@ -38,7 +38,7 @@ const state = (card) => JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'flow',
 /** Полноценный план: файлы, шаги, риски, проверки. */
 function goodPlan() {
   const f = path.join(dir, 'plan.md');
-  fs.writeFileSync(f, 'План\n\nФайлы: src/a.ts\nШаги: 1) поправить 2) проверить\nРиски: чужие экраны\nПроверки: npm run typecheck, eslint\n', 'utf8');
+  fs.writeFileSync(f, 'План\n\nПроблема: наблюдается падение на экране, причина в старом коде (src/a.ts:10)\nФайлы: src/a.ts\nШаги: 1) поправить 2) проверить\nРиски: чужие экраны\nПроверки: npm run typecheck, eslint\nКак убедишься: сценарий до/после, реальный экран\n', 'utf8');
   return f;
 }
 

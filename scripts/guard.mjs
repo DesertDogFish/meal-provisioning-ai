@@ -14,16 +14,22 @@
 //   7. Тесты: тест <Модуль>.*.test.ts(x) не импортирует свой модуль → покрытие ложное.
 
 import fs from 'node:fs';
+import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
 import { POOL_FILE, parsePool, poolLine, poolShortfall } from './coder-pool.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
-import { REGISTRY_MD, isOpen, loadRegistry } from './lib/hypothesis-registry.mjs';
+import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry } from './lib/hypothesis-registry.mjs';
 import { detectLoss } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
+import { processWipIssue } from './lib/process-card.mjs';
+import { injectDeadIds } from './lib/inject-hygiene.mjs';
+import { repeatedRetroLines } from './lib/retro-quality.mjs';
+import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
+import { BUDGET_FILE, budgetIncreases, budgetProblems, measureProcess } from './process-budget.mjs';
 
 const strict = process.argv.includes('--strict');
 // k1893: карточка, которую прямо сейчас закрывает iteration-close. Только для неё
@@ -38,6 +44,39 @@ const ok = [];
 // k2429: cards - затронутые карточки (для группировки «одна причина - один пункт»),
 // part - короткая формулировка недостающей части для объединённого текста.
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
+
+// process-14.12 (P1-1): переменная «хуки кто-то поставил» перестаёт быть верой —
+// guard проверяет, что оба хука реально стоят и несут маркер генератора.
+try {
+  const hookDir = execSync('git rev-parse --git-path hooks', { encoding: 'utf8' }).trim();
+  for (const name of ['pre-commit', 'commit-msg']) {
+    const p = path.join(hookDir, name);
+    let body = '';
+    try { body = fs.readFileSync(p, 'utf8'); } catch { body = ''; }
+    if (!body.includes('scripts/install-hooks.mjs')) {
+      add('хуки', `git-хук ${name} не установлен или не от генератора`, 'выполни: node scripts/install-hooks.mjs (он ставится и через npm ci / worktree add)');
+    }
+  }
+  if (!problems.some((p) => p.rule === 'хуки')) ok.push('хуки: pre-commit и commit-msg стоят от генератора');
+} catch { /* нет git — проверка не блокирует */ }
+
+// process-14.12 (P2): стоимость инжекта и рост журналов — храповик, не блокирует текущее.
+if (fs.existsSync(BUDGET_FILE) && fs.existsSync('scripts/inject-template.md')) {
+  const budget = JSON.parse(fs.readFileSync(BUDGET_FILE, 'utf8'));
+  const actual = measureProcess({ injectText: fs.readFileSync('scripts/inject-template.md', 'utf8') });
+  const issues = budgetProblems(actual, budget);
+  if (issues.length) add('process-budget', issues.join('; '), 'уменьши инжект/журналы или зафиксируй новую цену с причиной в ' + BUDGET_FILE);
+  else ok.push(`process-budget: инжект ${actual.blocks} блоков / ${actual.hypotheses} H, журналы в бюджете`);
+  // Храповик: бюджет нельзя поднять молча — только с машинной записью waiver.
+  try {
+    const before = JSON.parse(execFileSync('git', ['show', 'HEAD:' + BUDGET_FILE], { encoding: 'utf8' }));
+    const raised = budgetIncreases(before, budget);
+    const budgetWaivers = loadWaivers().records;
+    const okRaised = raised.filter((k) => budgetWaivers.some((r) => r.rule === 'process-budget' && r.id === k));
+    const silent = raised.filter((k) => !okRaised.includes(k));
+    if (silent.length) add('process-budget', `бюджет повышен без обоснования: ${silent.join(', ')}`, `добавь строку в tasks/waivers.jsonl: {"rule":"process-budget","id":"<ключ>","reason":"...","owner":"...","until":"..."}`);
+  } catch { /* файла ещё нет в HEAD — это первая версия */ }
+}
 
 // ---------------------------------------------------------------- 1) доска
 const BOARD = '.dsh-kanban.json';
@@ -106,6 +145,11 @@ if (board) {
   if (issue) {
     add('ревью-первым', `в Review ${reviewCards.length} > лимита ${issue.limit}, а в работе ${issue.working.join(', ')}`, `сначала ревью: возьми карточку из Review (${issue.hint}) или подними reviewWipLimit в tmp/worker-settings.json`);
   }
+  // process-14.12 (P1-3): процессный долг не должен занимать весь пул кодеров.
+  const pWip = processWipIssue(board.cards || [], settings || {});
+  if (pWip) {
+    add('процессный-WIP', `процессных карточек в работе ${pWip.count} ≥ лимита ${pWip.limit}: ${pWip.ids.join(', ')}`, 'закрой процессную карточку или явно подними processWipLimit в tmp/worker-settings.json с причиной в задаче');
+  }
 }
 // k2291 (в): бриф сгенерирован, но не передан - инжект до агента не дошёл.
 try {
@@ -173,6 +217,14 @@ if (board) {
           ? 'перезагрузи панель доски (она пишет из памяти) и только потом правь снова; проверь: node scripts/kanban.mjs verify'
           : 'похоже на перезапись устаревшей копией панели. Сверь: node scripts/kanban.mjs verify · восстанови: node scripts/kanban.mjs repair --force',
       );
+      // process-14.12 (P1-4): расхождение без записи итерации = молчаливая потеря,
+      // её нельзя закрыть «просто восстановили» — должна быть строка в журнале.
+      if (loss.lost.length) {
+        const metrics = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
+        if (!loss.lost.some((id) => metrics.includes(id))) {
+          add('доска', `доска разошлась с last-good без записи итерации: потеря ${loss.lost.join(', ')}`, 'после восстановления закрыть итерацию: node scripts/iteration-close.mjs --card <id> --retro "как потеряли и как защитили"');
+        }
+      }
     }
   } catch {
     /* снимок недоступен - пропускаем */
@@ -219,11 +271,28 @@ try {
 for (const id of duplicateNumbers(cycRows.map((r) => r.id))) {
   add('гипотезы', `H-номер задублирован: ${id} - номер выдаёт node scripts/hypotheses.mjs next-id`, 'удалить ручную строку и завести через next-id');
 }
+// process-14.12 (P1-2): дубли номеров ловятся, дубли СМЫСЛА — нет. Три одинаковые H под разными
+// номерами = инфляция реестра: машина состояний считает их «движущимися», проверок нет.
+{
+  const seen = new Map();
+  for (const r of cycRows) {
+    const dup = duplicateOf([...seen.values()], r.hypothesis);
+    if (dup) add('гипотезы', `${r.id} дословно дублирует ${dup} - реестр растёт проверок ради`, `дать вердикт по ${dup}: node scripts/hypotheses.mjs verdict ${dup} --status <...> --evidence "…" и убрать копию`);
+    else seen.set(r.id, r);
+  }
+}
 const obsCount = new Map();
 for (const m of cycText.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)) obsCount.set(m[1], (obsCount.get(m[1]) ?? 0) + 1);
 for (const [id, n] of obsCount) {
   if (observationState(n, '') === 'over-observed') {
     add('гипотезы', `${id}: ${n} наблюдений - пятое запрещено, нужен вердикт`, `node scripts/hypotheses.mjs verdict ${id} --status <...> --evidence "..."`);
+  }
+}
+// process-14.12 (P1-2): «снята» без причины и плана замера — аварийный сброс, а не вердикт.
+// CLI не даёт такую записать; правило guard ловит и ручную правку Markdown мимо CLI.
+for (const r of cycRows) {
+  if (/снята/i.test(String(r.status ?? '')) && !/причин|план|замер|почему|невозможно проверить/i.test(String(r.evidence ?? ''))) {
+    add('гипотезы', `${r.id}: снята без причины и плана замера — долг сброшен без доказательства`, `пересмотри вердикт: node scripts/hypotheses.mjs verdict ${r.id} --status <...> --evidence "причина …; план замера …"`);
   }
 }
 // H, заведённые СЕГОДНЯ: их нельзя считать мёртвыми или «ни разу не проверенными» -
@@ -287,13 +356,15 @@ if (fs.existsSync(rawFile)) {
     // ack валиден только для ЭТОЙ карточки: старый ack от прошлого запуска того же имени не считается
     const ack = `tmp/spawned-${name.replace(/[^\w.-]/g, '_')}.json`;
     try {
-      return JSON.parse(fs.readFileSync(ack, 'utf8')).card !== r.card;
+      const a = JSON.parse(fs.readFileSync(ack, 'utf8'));
+      // process-14.12: ack без sessionID из tools.subagent - бумажка, а не живой агент.
+      return a.card !== r.card || !/^ses/.test(String(a.session || ''));
     } catch {
       return true;
     }
   });
   if (noSpawn.length) {
-    add('агенты', `задание отправлено, но агент не создан: ${noSpawn.map(([n]) => n).join(', ')}`, 'создай сабагента и подтверди: node scripts/spawn-ack.mjs --agent <имя> --card <id> (или закрой замер)');
+    add('агенты', `задание отправлено, но агент не создан: ${noSpawn.map(([n]) => n).join(', ')}`, 'создай сабагента и подтверди: node scripts/spawn-ack.mjs --agent <имя> --card <id> --session <ses…> (или закрой замер)');
   }
   // рассинхрон доски и запусков: у работающего агента карточка должна быть In Progress.
   // Берём ТОЛЬКО последний старт каждого агента: у одного агента их может быть несколько
@@ -382,7 +453,7 @@ const confirmedHypotheses = () => {
   } catch { /* архива нет */ }
   return [...ids];
 };
-if (fs.existsSync('scripts/inject-template.md') && fs.existsSync(cyc)) {
+if (fs.existsSync('scripts/inject-template.md') && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
   const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
   const confirmed = confirmedHypotheses();
   const declared = new Set([...inject.matchAll(/H\d+/g)].map((m) => m[0]));
@@ -391,6 +462,16 @@ if (fs.existsSync('scripts/inject-template.md') && fs.existsSync(cyc)) {
     add('инжект', `scripts/inject-template.md не обновлён после проверки гипотез: ${missing.join(', ')} подтверждены, но не упомянуты в инжекте`, 'добавить гипотезу в строку «Гипотезы в инжекте» и при необходимости ее правило');
   } else {
     ok.push(`инжект: ${declared.size} гипотез учтено, подтверждённые не потеряны`);
+  }
+  // process-14.12 (P1-2): symmetrically — мёртвые H (снятые без наблюдений) не должны уйти в бриф.
+  const dead = injectDeadIds({
+    injectText: inject,
+    rows: cycRows,
+    observedIds: new Set([...cycText.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)].map((m) => m[1])),
+    currentIteration: Math.max(0, ...[...fs.readFileSync('tasks/retro-log.md', 'utf8').matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]))),
+  });
+  if (dead.length) {
+    add('инжект', `инжект тащит мёртвые гипотезы без наблюдений: ${dead.join(', ')}`, 'убрать их: node scripts/inject-clean.mjs --apply (архивные подтверждённые H не трогаются)');
   }
 }
 
@@ -673,6 +754,14 @@ if (fs.existsSync('tasks/retro-log.md') && fs.existsSync('scripts/iterations.mjs
     }
   } catch {
     /* скрипт недоступен или упал - не блокируем остальные проверки */
+  }
+}
+
+// process-14.12 (P2): ретро, повторяющееся 3+ итераций, — это не урок, а шаблон.
+if (fs.existsSync('tasks/retro-log.md')) {
+  const repeated = repeatedRetroLines(fs.readFileSync('tasks/retro-log.md', 'utf8'));
+  if (repeated.length) {
+    add('ретро', `урок повторяется 3+ итераций, но не стал правилом: ${repeated[0].slice(0, 90)}`, 'перенеси урок в AGENTS.md/skills/*.md, пометь строку [принято] или убери шаблон из ретро');
   }
 }
 
@@ -1045,8 +1134,18 @@ const printPassed = () => {
   for (const o of ok) console.log('  ✓ ' + o);
 };
 
+// process-14.12: унаследованные нарушения не блокируют воркфлоу, но перечислены
+// в машинном реестре с причиной и сроком; новые — блокируются как обычно.
+const { records: waivers, expired: expiredWaivers, invalid: invalidWaivers, duplicates: duplicateWaivers } = loadWaivers();
+if (invalidWaivers.length) add('waivers', `невалидные строки в tasks/waivers.jsonl: ${invalidWaivers.slice(0, 3).join(' | ')}`, 'каждая строка: {"rule","id","reason","owner","until"}');
+if (duplicateWaivers.length) add('waivers', `дубли исключений: ${duplicateWaivers.join(', ')}`, 'оставь одну строку на rule:id');
+for (const w of expiredWaivers) {
+  add('waivers', `истёк срок исключения ${w.rule} ${w.id} (до ${w.until})`, 'пересмотри строку в tasks/waivers.jsonl: продли с причиной или почини нарушение');
+}
+const waived = problems.filter((p) => waivedProblem(p, waivers));
+if (waived.length) ok.push(`waivers: ${waived.length} унаследованных нарушений принято до 2027-01-31 — новые блокируются`);
 // k2429: группировка по карточке до вывода - один пункт на причину.
-const shown = groupByCard(problems);
+const shown = groupByCard(problems.filter((p) => !waivedProblem(p, waivers)));
 if (!shown.length) {
   console.log('Всё в порядке — проблем не найдено.');
   console.log('');

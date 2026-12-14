@@ -27,6 +27,9 @@ if (cmd === 'add') {
   }
   const env = path.join(wt, '.env');
   if (!fs.existsSync(env) && fs.existsSync(path.join(root, '.env'))) fs.copyFileSync(path.join(root, '.env'), env);
+  // process-14.12 (P1-1): свежий worktree не остаётся без процессных хуков — guard/commit-msg
+  // ставятся сразу, иначе кодер в изоляции работает без гейтов.
+  run('node scripts/install-hooks.mjs', wt);
   console.log('worktree готов: ' + wt);
   console.log('в бриф добавь строку: Изоляция: worktree ' + wt.replace(/\\/g, '/'));
 } else if (cmd === 'remove') {

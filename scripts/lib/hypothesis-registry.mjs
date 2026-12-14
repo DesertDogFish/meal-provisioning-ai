@@ -19,6 +19,28 @@ export const isOpen = (s) => /^(проверяется|в проверке)/.tes
 export const isVerdict = (s) => /подтверждена|опровергнута|отброшена|недостаточно данных/.test(String(s ?? ''));
 export const isClosed = (s) => /снята|заморожена/i.test(String(s ?? ''));
 
+/**
+ * process-14.12 (P1-2): гипотеза - это гипотеза, а не формулировка ради количества.
+ * Нормализуём ё/е, регистр и разделители: «устный остаток карточки…» и
+ * «Устный остаток карточки …» считаются одной и той же записью.
+ */
+export function normalizeHypothesis(text) {
+  return String(text ?? '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^a-zа-я0-9]+/gi, '')
+    .trim();
+}
+
+/** Возвращает id уже существующей гипотезы с таким же текстом (или null). */
+export function duplicateOf(rows, text) {
+  const key = normalizeHypothesis(text);
+  if (key.length < 8) return null; // короткий текст не discriminates — не блокируем
+  // Реестр хранит текст гипотезы в поле `text` (см. parseRegistry); `hypothesis` — только в тестовых фикстурах.
+  const hit = (rows || []).find((r) => normalizeHypothesis(r.text ?? r.hypothesis) === key);
+  return hit ? hit.id : null;
+}
+
 /** Штамп кэша: хэш ровно того Markdown, из которого он собран. */
 export function sourceHash(mdText) {
   return crypto.createHash('sha256').update(String(mdText ?? ''), 'utf8').digest('hex');

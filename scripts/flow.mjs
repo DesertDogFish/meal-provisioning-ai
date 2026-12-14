@@ -98,6 +98,25 @@ const readFile = (f) => {
   return text;
 };
 
+/**
+ * process-14.12: план — не «файл на 80 символов». Проверяем содержание и при апруве
+ * перечитываем файл: иначе план можно подменить/удалить между plan и approve.
+ */
+function validatePlan(file) {
+  const text = readFile(file);
+  const required = [
+    [/файл/i, 'какие файлы изменишь'],
+    [/шаг|план|порядок/i, 'шаги реализации'],
+    [/риск/i, 'риски'],
+    [/проверк|гейт|typecheck|eslint/i, 'какие команды проверок'],
+    [/проблем|наблюда|где в коде|причин/i, 'в чём проблема и где в коде'],
+    [/до\s*после|сценар|результат|убедишься/i, 'как убедишься, что проблема решена'],
+  ];
+  const missing = required.filter(([re]) => !re.test(text)).map(([, m]) => m);
+  if (missing.length) fail('в плане нет: ' + missing.join(', '));
+  return text;
+}
+
 // ------------------------------------------------------------------ тексты запросов
 const PLAN_RULES = `Требования к плану (пришли его файлом и жди апрува, код НЕ пиши).
 В плане ты думаешь ТОЛЬКО о проблеме и её решении. Про тесты не пиши вообще: их ты получишь отдельным
@@ -194,19 +213,12 @@ if (cmd === 'start') {
   // план не обязателен в quick-режиме (баг идёт RED → GREEN), но если агент его прислал — принимаем
   if (state.phase !== 'plan_requested' && state.phase !== 'reproduce') fail(`план нельзя сдать в фазе ${state.phase}`);
   const file = arg('file');
-  const text = readFile(file);
-  const required = [
-    [/файл/i, 'какие файлы изменишь'],
-    [/шаг|план|порядок/i, 'шаги реализации'],
-    [/риск/i, 'риски'],
-    [/проверк|гейт|typecheck|eslint/i, 'какие команды проверок'],
-  ];
-  const missing = required.filter(([re]) => !re.test(text)).map(([, m]) => m);
-  if (missing.length) fail('в плане нет: ' + missing.join(', '));
+  validatePlan(file);
   writeState({ ...state, phase: 'plan_submitted', planFile: file, updatedAt: now() });
   console.log(`план ${file} принят к рассмотрению. Апрув: node scripts/flow.mjs approve --card ${card}`);
 } else if (cmd === 'approve') {
   if (!state || state.phase !== 'plan_submitted') fail('нет плана на рассмотрении (сдай план: flow plan --file …)');
+  if (state.planFile) validatePlan(state.planFile);
   writeState({ ...state, phase: 'plan_approved', approvedAt: now(), updatedAt: now() });
   console.log(`# Апрув плана · карточка ${card} · можно кодить\n`);
   console.log(CODE_RULES);

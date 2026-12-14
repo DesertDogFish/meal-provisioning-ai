@@ -116,6 +116,31 @@ jobs:
           fi
           echo "OK: conventional commit title"
 
+  # process-14.12 (P1-1): процессные гейты перестают существовать только на локальном хуке.
+  # Чистый чекаут = те же проверки, что и у коммитера: доска, журналы, гипотезы, дрейф.
+  process-guard:
+    name: Process Guard (board, journals, hypotheses)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: install hooks (проверка генератора)
+        run: node scripts/install-hooks.mjs
+      - name: guard --strict
+        run: node scripts/guard.mjs --strict
+      # drift.mjs намеренно ничего не решает и выходит 0 — в CI он был бы пустым шагом.
+      # Проблемы дрейфа ловит guard --strict выше; здесь проверяем схему доски отдельно.
+      - name: board schema
+        run: node scripts/kanban.mjs verify
+
   backend:
     name: Backend Tests
     runs-on: ubuntu-24.04

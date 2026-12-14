@@ -137,7 +137,7 @@ node scripts/spawn-guard.mjs --agent <имя> --card <id> --brief <файл бр
 мусорные файлы доски, задачи со `Status: DONE`, не перенесённые в `tasks/done/`, и простой воркеров
 без обоснования в последнем ретро.
 
-`scripts/install-hooks.mjs` ставит git-хуки `pre-commit` и `commit-msg`: коммит при нечистом `guard --strict` невозможен (обход только осознанно, через `--no-verify`), а заголовок не по формату отклоняется до записи.
+`scripts/install-hooks.mjs` ставит git-хуки `pre-commit` и `commit-msg` (автоматически через `npm ci`/`npm install` и при `worktree add`): коммит при нечистом `guard --strict` невозможен, заголовок не по формату отклоняется до записи. `--no-verify` — не легальный обход, а аварийная мера: причина и план починки обязаны быть записаны в файл задачи, иначе коммит не принимается; в CI хуки не работают, поэтому процессные гейты продублированы job'ом `process-guard`.
 
 [коммит] **Заголовок коммита — Conventional Commits** (k2564, BL-39): `type(scope): описание`,
 type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для работы по карточке — `k-id`
@@ -169,26 +169,38 @@ type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для раб
 | `node scripts/backend.mjs doctor` | Dev-бэкенд как управляемый процесс: status / up / down / wait. _(ПОЧЕМУ стенд лежит; ещё: status, up, down, wait, ensure)_ |
 | `node scripts/brief.mjs` | Генератор брифа сабагента: собирает обязательный инжект + скилы под тип карточки. |
 | `node scripts/card-context.mjs` | Контекст карточки одним вызовом: что уже делалось, какие файлы трогались, где искать. |
+| `node scripts/ci-status.mjs` | process-14.12 (P2): производитель machine-readable статуса CI для spawn-guard. |
 | `node scripts/drift.mjs` | Один прогон — все расхождения между источниками правды. |
 | `node scripts/feedback-verify.mjs` | Проверка реестра советов агентов: совет «открыт», а проблема уже исправлена в коде — |
 | `node scripts/feedback.mjs list` | сводный лог советов агентов «что улучшить». |
 | `node scripts/flow.mjs start` | Флоу карточки: план → апрув → реализация → отчёт → тесты → готово. |
 | `node scripts/guard.mjs` | Инъектор косяков: проверяет обязательные вещи и печатает нарушения с командами починки. |
-| `node scripts/hypotheses.mjs` | Приборная панель гипотез: что открыто, сколько наблюдений, где буксует. |
-| `node scripts/install-hooks.mjs` | Ставит git-хуки: коммит без чистого guard невозможен (правило владельца 11.12.2026). |
+| `node scripts/hypotheses.mjs add` | Приборная панель гипотез: что открыто, сколько наблюдений, где буксует. |
+| `node scripts/inject-clean.mjs` | process-14.12 (P1-2): убрать из инжекта мёртвые H (снятые без наблюдений). |
+| `node scripts/install-hooks.mjs` | Ставит git-хуки: коммит только при чистом guard, бюджете, покрытии и валидном сиде. |
 | `node scripts/iteration-close.mjs` | Закрытие итерации: одной командой пишет метрику и мини-ретро, и НЕ ДАЁТ забыть. |
 | `node scripts/iterations.mjs` | Единая точка правды о номерах итераций. |
 | `node scripts/kanban.mjs` | У главного агента (оркестратора) есть MCP-tool kanban_*, у субагентов его нет — они ходят сюда. |
 | `node scripts/metric.mjs` | Метрика итерации: одна строка в tasks/metrics-log.md. |
 | `node scripts/metrics-report.mjs` | Отчёт по метрикам: агрегат ПО КАРТОЧКЕ, а не по строке, и куда должен бить следующий цикл. |
+| `node scripts/next-card.mjs` | process-14.12: машина решает, какую карточку взять следующей — «нет подходящей» |
 | `node scripts/parity/full-diff.mjs` | Гейт паритета макета и приложения (k1282 → k1317 «v2»). |
 | `node scripts/polygon.mjs` | Полигон агентов: привести тестовый поход к эталону и проверить это числами. |
+| `node scripts/process-budget.mjs` | process-14.12 (P2): машинный бюджет процессного веса — инжект и журналы. |
+| `node scripts/spawn-ack.mjs` | k2529: подтверждение, что задание реально ушло ЖИВОМУ агенту. |
 | `node scripts/spawn-guard.mjs` | Пинок перед запуском сабагента: не даёт стартовать, если нарушен круг улучшения |
 | `node scripts/tools-map.mjs` | Карта инструментов: таблица «скрипт → когда запускать», СГЕНЕРИРОВАННАЯ из самих скриптов. |
 | `node scripts/typecheck-scope.mjs` | Typecheck ТОЛЬКО своего среза: не дать чужим файлам в общем дереве красить проверку. |
 | `node scripts/worktree.mjs add` | Изолированный worktree для второго кодера (H25) |
 
 <!-- tools-map:end -->
+
+### Явно принятые риски локальных гейтов (process-14.12, P2)
+- `coverage-gate.mjs` требует свежий `coverage/coverage-summary.json`: отчёт старше последнего коммита в `src/` красный — stale-прогон больше не молчит.
+- Сид-валидатор без `tmp/catalog.json` остаётся предупреждением: риск принят явно, каталог для проверок создаётся только на полигоне.
+- Ретро с идентичной строкой в 3+ последних итерациях блокируется guard, пока урок не станет правилом в `skills/*.md` (пометка `[принято]` — временный waiver).
+- Ротация `retro-log.md` / `metrics-raw.jsonl` / `improvement-cycle.md` по месяцам — открытый риск: решение о месте архива и читателях guard за владельцем, до него файлы не режутся ( рост ограничен `scripts/process-budget.mjs`).
+- Красный CI machine-read: `node scripts/ci-status.mjs` пишет `tmp/ci-status.json` из GitHub API (нужен `GH_TOKEN`/`GITHUB_TOKEN`); без токена файл не пишется и локальный гейт остаётся мягким. `tasks/waivers.jsonl` — машинный реестр унаследованных нарушений с причиной, владельцем и сроком; новые нарушения блокируются.
 
 ## Проверки и данные: не трогать походы владельца
 

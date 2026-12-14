@@ -1,0 +1,224 @@
+// process-14.12 (P1-2/P1-3): тесты на новые правила процессного контура.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { duplicateOf, normalizeHypothesis } from './lib/hypothesis-registry.mjs';
+import { isProcessCard, processProductSplit, processWipIssue } from './lib/process-card.mjs';
+import { cleanInjectLine, injectDeadIds } from './lib/inject-hygiene.mjs';
+import { repeatedRetroLines } from './lib/retro-quality.mjs';
+import { staleSummary } from './coverage-gate.mjs';
+import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
+import { budgetProblems, measureProcess } from './process-budget.mjs';
+import { ciRedDecision } from './lib/ci-red.mjs';
+import { budgetIncreases } from './process-budget.mjs';
+import { dispatchEligible } from './dispatch.mjs';
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+
+describe(' dedup гипотез по тексту', () => {
+  it('нормализуёт ё/е, регистр и разделители', () => {
+    expect(normalizeHypothesis('Устный остаток карточки — сразу строкой!'))
+      .toBe(normalizeHypothesis('устный остаток карточки, сразу строкой'));
+  });
+
+  it('находит дубль под другим номером и не путает разные гипотезы', () => {
+    const rows = [{ id: 'H45', hypothesis: 'Устный остаток карточки должен сразу становиться строкой в журнале' }];
+    expect(duplicateOf(rows, 'устный остаток карточки должен сразу становиться строкой в журнале')).toBe('H45');
+    expect(duplicateOf(rows, 'совсем другая гипотеза про ротацию журналов')).toBeNull();
+  });
+
+  it('короткий текст не блокирует запись', () => {
+    expect(duplicateOf([{ id: 'H1', hypothesis: 'кэш' }], 'кэш')).toBeNull();
+  });
+});
+
+describe('приоритет карточек починки контура', () => {
+  it('распознаёт процессную карточку по заголовку, note и пути файла', () => {
+    expect(isProcessCard({ title: 'Process Guard: гейты в CI' })).toBe(true);
+    expect(isProcessCard({ note: 'Задача: tasks/hypothesis-debt.md' })).toBe(true);
+    expect(isProcessCard({ title: 'Добавить экран каталога' })).toBe(false);
+  });
+
+  it('даёт соотношение процесс/product по снимку доски', () => {
+    const split = processProductSplit([
+      { title: 'Process Guard' }, { title: 'Гипотезный долг' }, { title: 'Экран каталога' },
+    ]);
+    expect(split).toEqual({ process: 2, product: 1, total: 3 });
+  });
+});
+
+describe('вердикт «снята»', () => {
+  let dir;
+  const make = () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verdict-'));
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    copyScriptsFixture(dir, ['hypotheses.mjs']);
+    fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), [
+      '| # | дата | гипотеза | предсказание | статус |',
+      '|---|---|---|---|---|',
+      '| H1 | 01.12 | что-то проверить | метрика | проверяется |',
+    ].join('\n'));
+    fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), '');
+  };
+  const run = (args) => {
+    try {
+      return { code: 0, out: execFileSync('node', ['scripts/hypotheses.mjs', ...args], { cwd: dir, encoding: 'utf8' }) };
+    } catch (e) {
+      return { code: e.status ?? 1, out: `${e.stdout || ''}${e.stderr || ''}` };
+    }
+  };
+
+  it('отвергает снятие без причины и плана замера', () => {
+    make();
+    const r = run(['verdict', 'H1', '--status', 'снята', '--evidence', 'надоело']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/причиной и планом замера/);
+  });
+
+  it('пропускает снятие с причиной и планом замера', () => {
+    make();
+    const r = run(['verdict', 'H1', '--status', 'снята', '--evidence', 'причина: нет провайдера; план: замерить после обновления']);
+    expect(r.code).toBe(0);
+    expect(fs.readFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), 'utf8')).toMatch(/снята/);
+  });
+
+  it('hypotheses add не создаёт дубль по тексту', () => {
+    make();
+    const first = run(['add', '--text', 'устный остаток карточки сразу становится строкой в журнале', '--prediction', 'метрика: строк в журнале']);
+    expect(first.code).toBe(0);
+    const dup = run(['add', '--text', 'Устный остаток карточки сразу становится строкой в журнале!', '--prediction', 'метрика']);
+    expect(dup.code).toBe(3);
+    expect(dup.out).toMatch(/дублирует H2/);
+    const rows = [...fs.readFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), 'utf8').matchAll(/^\| H\d+\s*\|/gm)].length;
+    expect(rows).toBe(2); // H1 из фикстуры + H2 от первого add
+  });
+});
+
+describe('process-14.12: добор пунктов', () => {
+  it('WIP процессного долга считает только процессные карточки в работе', () => {
+    const cards = [
+      { id: 'k1', columnId: 'c2', title: 'Process Guard' },
+      { id: 'k2', columnId: 'c2', title: 'Экран каталога' },
+      { id: 'k3', columnId: 'c3', title: 'Гипотезный долг' },
+    ];
+    expect(processWipIssue(cards, {})).toEqual({ count: 1, limit: 1, ids: ['k1'] });
+    expect(processWipIssue(cards, { processWipLimit: 2 })).toBeNull();
+    expect(processWipIssue(cards, {}, { exceptId: 'k1' })).toBeNull();
+  });
+
+  it('инжект чистит только снятые H без наблюдений', () => {
+    const inject = 'Гипотезы в инжекте: H1, H2, H3\n';
+    const rows = [
+      { id: 'H1', status: 'снята' },
+      { id: 'H2', status: 'подтверждена' },
+      { id: 'H3', status: 'снята' },
+    ];
+    expect(injectDeadIds({ injectText: inject, rows, observedIds: new Set(['H3']) })).toEqual(['H1']);
+    expect(cleanInjectLine(inject, ['H1'])).toContain('H2, H3');
+    expect(cleanInjectLine(inject, ['H1'])).not.toContain('H1,');
+  });
+
+  it('открытая H с прошедшим дедлайном и без наблюдений тоже мёртвая', () => {
+    const inject = 'Гипотезы в инжекте: H7, H8\n';
+    const rows = [
+      { id: 'H7', status: 'проверяется', deadlineCell: 'дедлайн: итерация 220' },
+      { id: 'H8', status: 'проверяется', deadlineCell: 'дедлайн: итерация 230' },
+    ];
+    expect(injectDeadIds({ injectText: inject, rows, observedIds: new Set(), currentIteration: 222 })).toEqual(['H7']);
+  });
+
+  it('ретро с тремя одинаковыми строками считается шаблоном', () => {
+    const line = 'Цикл бьёт по implement: следующий срез получает точный файл-цель и замер';
+    const text = [1, 2, 3].map((n) => `## Итерация ${n}\n- ${line}\n`).join('\n');
+    expect(repeatedRetroLines(text)).toContain(line);
+  });
+
+  it('переформулировка шаблона не обходит правило', () => {
+    const lines = [
+      'Цикл бьёт по implement: следующий срез получает точный файл-цель и замер',
+      'цикл бьёт по implement — следующий срез получает точный файл-цель и замер!',
+      'Цикл бьёт по implement, следующий срез получает точный файл-цель и замер.',
+    ];
+    expect(repeatedRetroLines(lines.map((l, i) => `## Итерация ${i + 1}\n- ${l}\n`).join('\n')).length).toBe(1);
+  });
+
+  it('coverage-stale: отчёт старше коммита в src/ красный', () => {
+    const p = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cov-')), 'summary.json');
+    fs.writeFileSync(p, '{}');
+    expect(staleSummary(p, Date.now() + 100000)).toBe(true);
+    expect(staleSummary(p, 0)).toBe(false);
+  });
+
+  it('waivers: унаследованное не блокирует, новое блокируется, срок истёк — блок', () => {
+    const p = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'waiv-')), 'waivers.jsonl');
+    fs.writeFileSync(p, [
+      JSON.stringify({ rule: 'гипотезы', id: 'H1', reason: 'до правила', owner: 't', until: '2027-01-31' }),
+      JSON.stringify({ rule: 'гипотезы', id: 'H2', reason: 'старый', owner: 't', until: '2020-01-01' }),
+    ].join('\n'));
+    const { records, expired } = loadWaivers(p);
+    expect(waivedProblem({ rule: 'гипотезы', text: 'H1: снята без причины' }, records)).toBe(true);
+    expect(waivedProblem({ rule: 'гипотезы', text: 'H3: снята без причины' }, records)).toBe(false);
+    expect(expired.map((r) => r.id)).toEqual(['H2']);
+  });
+
+  it('битые и дублированные исключения ловятся, а не молча игнорируются', () => {
+    const p = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'waiv2-')), 'waivers.jsonl');
+    fs.writeFileSync(p, [
+      '{не JSON',
+      JSON.stringify({ rule: 'гипотезы', id: 'H1', reason: 'до правила' }),
+      JSON.stringify({ rule: 'гипотезы', id: 'H3', reason: 'a', owner: 'x' }),
+      JSON.stringify({ rule: 'гипотезы', id: 'H3', reason: 'b', owner: 'x' }),
+    ].join('\n'));
+    const r = loadWaivers(p);
+    expect(r.invalid.length).toBe(2);
+    expect(r.duplicates).toEqual(['гипотезы:H3']);
+  });
+
+  it('бюджет инжекта/журналов — храповик без блокировки текущего', () => {
+    const actual = measureProcess({ injectText: 'Гипотезы в инжекте: H1, H2\n[блок] **x**\n', statFile: () => ({ size: 1024 }), readFile: () => '' });
+    expect(actual.blocks).toBe(1);
+    expect(budgetProblems(actual, { injectBlocks: 2, injectHypotheses: 3, journalKb: {} })).toEqual([]);
+    expect(budgetProblems(actual, { injectBlocks: 0 }).length).toBe(1);
+  });
+
+  it('красный CI блокирует продукт, но пускает починку; без статуса не блокирует', () => {
+    const now = new Date('2026-12-14T12:00:00Z');
+    const red = { red: true, jobs: ['backend'], at: '2026-12-14T11:00:00Z' };
+    expect(ciRedDecision({ status: red, now }).block).toBe(true);
+    expect(ciRedDecision({ status: red, processCard: true, now }).block).toBe(false);
+    expect(ciRedDecision({ status: null, now }).block).toBe(false);
+  });
+
+  it('бюджет нельзя поднять молча', () => {
+    expect(budgetIncreases({ injectBlocks: 30, journalKb: { 'tasks/retro-log.md': 160 } }, { injectBlocks: 32, journalKb: { 'tasks/retro-log.md': 180 } }))
+      .toEqual(['injectBlocks', 'journalKb:tasks/retro-log.md']);
+  });
+
+  it('dispatch требует карточку из machine-очереди или явный --manual', () => {
+    const next = { at: new Date().toISOString(), cards: ['k1'] };
+    expect(dispatchEligible({ next, card: 'k1' }).ok).toBe(true);
+    expect(dispatchEligible({ next, card: 'k2' }).ok).toBe(false);
+    expect(dispatchEligible({ next, card: 'k2', manual: 'ревью вне очереди' }).ok).toBe(true);
+    expect(dispatchEligible({ next: null, card: 'k1' }).ok).toBe(false);
+  });
+
+  it('spawn-ack без sessionID из tools.subagent не принимается', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ack-'));
+    fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    copyScriptsFixture(dir, ['spawn-ack.mjs']);
+    const run = (args) => {
+      try {
+        execFileSync('node', ['scripts/spawn-ack.mjs', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+        return 0;
+      } catch (e) { return e.status ?? 1; }
+    };
+    expect(run(['--agent', 'coder-1', '--card', 'k1'])).toBe(2);
+    expect(run(['--agent', 'coder-1', '--card', 'k1', '--session', 'ses_abc'])).toBe(0);
+    const ack = JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'spawned-coder-1.json'), 'utf8'));
+    expect(ack.session).toBe('ses_abc');
+  });
+});

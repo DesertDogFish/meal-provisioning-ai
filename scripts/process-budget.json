@@ -1,0 +1,9 @@
+{
+  "injectBlocks": 32,
+  "injectHypotheses": 52,
+  "journalKb": {
+    "tasks/retro-log.md": 180,
+    "tasks/metrics-raw.jsonl": 60,
+    "tasks/improvement-cycle.md": 80
+  }
+}
