@@ -31,6 +31,33 @@ E2E_OFFLINE_DEV=1 npx playwright test e2e/offline-fallback.spec.ts
 которые ходят на 4319, требуют отдельного preview, поднятого вручную, — без него
 падают на «сборка недоступна».
 
+## Параллельный прогон (k3289, 14.12.2026)
+
+```bash
+npm run test:e2e   # 8 воркеров, fullyParallel: true (chromium, mobile-390, mobile-360)
+```
+
+- Каждый тест Playwright получает собственный BrowserContext: localStorage, IndexedDB
+  (`ProvisionDB` / `ProvisionMockDB`), service-worker-кэш и `context.setOffline` у
+  контекста свои. Активные mock-спеки общего состояния не делят, поэтому идут
+  `fullyParallel: true` в 8 воркеров (`playwright.config.ts`).
+- Спеки общего внешнего стенда (`real-mode.spec.ts`, `offline-real.spec.ts`,
+  `offline-fallback.spec.ts`) вынесены в проект `stand-serial`: `fullyParallel: false`,
+  запускать только изолированно, одним воркером:
+  `npx playwright test --project=stand-serial --workers=1` (с переменными
+  `E2E_BASE_URL` / `E2E_BACKEND_URL` / `E2E_OFFLINE_FALLBACK` из разделов ниже).
+- Замер 14.12.2026 (HEAD 350858de, worktree coder-3j, 16 vCPU, dev-сервер с
+  `VITE_OFFLINE_ENABLED=true`):
+  - до (`workers: 1, fullyParallel: false`): 116 тестов — 99 passed / 3 failed /
+    14 skipped, 225,9 с (3,7 мин); 3 падения — известный env-долг поднятого не нами
+    dev-сервера без `VITE_OFFLINE_ENABLED` (`trip-edits-offline`), не конфиг;
+  - после (`workers: 8, fullyParallel: true`): 102 passed / 0 failed / 14 skipped —
+    50,2 с и 53,3 с (два прогона подряд), ускорение ≈4,4×.
+- В параллельном режиме найдена и исправлена гонка теста `mock-persistence.spec.ts`
+  (k1646: вставка документа «прошлого релиза» до завершения записи «Отметить всё»).
+  Флейк `mobile M-05` под 8 воркерами записан в `e2e/flakes.json` (причина,
+  повторы CI = 2, дата).
+
 ## Реальный бэкенд: `offline-real.spec.ts` (k585)
 
 Спека проверяет сквозной офлайн-путь на НАСТОЯЩЕМ бэкенде (не mock): вход через

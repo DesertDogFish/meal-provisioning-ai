@@ -212,7 +212,9 @@ test('k1646: новый демо-сид обновляет каталог, пр�
   await login(page);
   const boxCount = await markAllBought(page);
   expect(boxCount).toBeGreaterThan(0);
-  await expect.poll(() => persistedState(page), { timeout: 15_000 }).not.toBeNull();
+  // Дожидаемся, пока «Отметить всё» дописано в IndexedDB: иначе отложенная
+  // запись приложения перетрёт документ «прошлого релиза», который вносит тест.
+  await expect.poll(async () => (await persistedState(page))?.bought ?? 0, { timeout: 15_000 }).toBe(boxCount);
 
   // «документ из прошлого релиза»: у сидового продукта старое имя, seedVersion не было,
   // плюс созданная вручную позиция (должна пережить обновление каталога).
