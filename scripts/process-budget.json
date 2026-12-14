@@ -9,8 +9,8 @@
   "finishedWithoutMetricMin": 40,
   "flakesWindow": 20,
   "flakesMax": 13,
-  "calibrationWindow": 20,
-  "calibrationWarnFactor": 2,
+  "calibrationWindow": 10,
+  "calibrationWarnFactor": 1.5,
   "rotationRounds": 5,
   "reviewPeriod": 5,
   "journalKeepIterations": 60,
@@ -19,5 +19,5 @@
     "tasks/metrics-raw.jsonl": 104,
     "tasks/improvement-cycle.md": 80
   },
-  "note": "14.12.2026: лимит H-ID в инжекте снижен 54 → 10. Подтверждённые гипотезы перенесены в scripts/confirmed-rules.json как правила; в списке остаются только открытые и рабочие блоки. 14.12.2026: tasks/metrics-raw.jsonl 60 → 104 КБ - журнал растёт стартами таймеров (в том числе старты, закрытые после паузы машины); ротация по месяцам ждёт решения владельца о читателях (AGENTS.md, открытый риск), до него потолок поднят с обоснованием в waivers.jsonl. 14.12.2026 владелец: flakesMax 5 → 13 (текущее окно 12 из 20). 14.12.2026 владелец: finishedWithoutMetricMin 120 → 40 (журналы не должны замирать дольше 40 мин после финиша)."
+  "note": "14.12.2026: лимит H-ID в инжекте снижен 54 → 10. Подтверждённые гипотезы перенесены в scripts/confirmed-rules.json как правила; в списке остаются только открытые и рабочие блоки. 14.12.2026: tasks/metrics-raw.jsonl 60 → 104 КБ - журнал растёт стартами таймеров (в том числе старты, закрытые после паузы машины); ротация по месяцам ждёт решения владельца о читателях (AGENTS.md, открытый риск), до него потолок поднят с обоснованием в waivers.jsonl. 14.12.2026 владелец: flakesMax 5 → 13 (текущее окно 12 из 20). 14.12.2026 владелец: finishedWithoutMetricMin 120 → 40 (журналы не должны замирать дольше 40 мин после финиша). 14.12.2026 владелец: calibrationWindow 20 → 10, calibrationWarnFactor 2 → 1.5."
 }
