@@ -30,5 +30,5 @@ springdoc:
 spring:
   web:
     error:
-      include-message: false
+      include-message: never
       include-binding-errors: never
