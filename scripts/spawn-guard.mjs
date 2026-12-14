@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { withBoard } from './lib/board.mjs';
-import { POOL_FILE, parsePool, poolLine } from './coder-pool.mjs';
+import { POOL_FILE, parsePool, poolLine, poolSlotForAgent } from './coder-pool.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; // k2230
 import { pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
 import { isProcessCard, processWipIssue } from './lib/process-card.mjs'; // process-14.12
@@ -265,6 +265,12 @@ if (agent) {
         fails.push(`нет открытого замера для ${agent}: сначала node scripts/agent-timer.mjs start --card ${card || '<id>'} --agent ${agent} --model <provider/model> --brief <бриф> --estimate <мин>`);
       } else {
         if (!mine.model) fails.push(`в замере ${agent} нет модели: перезапусти start с --model`);
+        // process-14.12: модель слота из пула обязательна (2×savant + 1×deepseek, а не 3 savant).
+        const slot = poolSlotForAgent(agent, poolInfo.pool.members);
+        const declaredModel = slot ? poolInfo.pool.models?.[slot] : null;
+        if (declaredModel && mine.model && mine.model !== declaredModel) {
+          fails.push(`агент ${agent} (слот ${slot}) на модели ${mine.model}, объявлен пулом ${declaredModel} — перезапусти замер с правильной моделью`);
+        }
         if (!mine.brief) fails.push(`в замере ${agent} нет брифа: перезапусти start с --brief`);
         if (!mine.estimate_min && !estimates.get(agent)) fails.push(`в замере ${agent} нет оценки времени: agent-timer estimate --agent ${agent} --min <мин> --complexity <1-5>`);
       }

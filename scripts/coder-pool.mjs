@@ -9,7 +9,22 @@
  * а файл переопределяет их позже без правки кода.
  */
 export const POOL_FILE = 'tmp/coder-pool.json';
-export const DEFAULT_POOL = { size: 2, members: [], reviewer: 1, approvedBy: '', date: '', worktreePolicy: '' };
+export const DEFAULT_POOL = { size: 2, members: [], models: {}, reviewer: 1, approvedBy: '', date: '', worktreePolicy: '' };
+
+/**
+ * process-14.12: слот пула для фактического агента. Имена расходятся суффиксами
+ * (coder-3b, coder-1p — новые запуски тех же слотов): точное имя или имя без
+ * последней буквы, если такое имя объявлено членом пула.
+ */
+export function poolSlotForAgent(agent, members = []) {
+  const name = String(agent ?? '');
+  if ((members ?? []).includes(name)) return name;
+  if (name.length > 1 && /[a-zA-Z]$/.test(name)) {
+    const base = name.slice(0, -1);
+    if ((members ?? []).includes(base)) return base;
+  }
+  return null;
+}
 /** Лимит платформы: не больше 3 сабагентов-кодеров одновременно; ревьюер - отдельно. */
 export const MAX_POOL = 3;
 
@@ -28,6 +43,19 @@ export function parsePool(text) {
   else if (size > MAX_POOL) problems.push('size ' + size + ': больше лимита платформы ' + MAX_POOL);
   const members = Array.isArray(raw?.members) ? raw.members.filter((m) => typeof m === 'string' && m.trim()) : [];
   if (!members.length) problems.push('members: объяви весь состав при запуске первого кодера');
+  // process-14.12: модель слота — часть контракта пула (напр. 2×savant + 1×deepseek):
+  // оркестратор не должен поднимать третий savant вместо объявленного deepseek.
+  const models = {};
+  if (raw?.models && typeof raw.models === 'object' && !Array.isArray(raw.models)) {
+    for (const [slot, model] of Object.entries(raw.models)) {
+      if (typeof model !== 'string' || !model.trim()) continue;
+      if (!members.includes(slot)) problems.push(`models: ${slot} не в members`);
+      else models[slot] = model.trim();
+    }
+    for (const m of members) {
+      if (!models[m]) problems.push(`models: для ${m} не объявлена модель`);
+    }
+  }
   if (!raw?.approvedBy) problems.push('approvedBy: кто согласовал пул');
   if (!raw?.date) problems.push('date: когда согласован');
   const reviewer = Number(raw?.reviewer ?? 1);
@@ -47,6 +75,7 @@ export function parsePool(text) {
     pool: {
       size: Number.isInteger(size) && size >= 1 ? Math.min(size, MAX_POOL) : DEFAULT_POOL.size,
       members,
+      models,
       reviewer: Number.isInteger(reviewer) && reviewer >= 0 ? reviewer : 1,
       approvedBy: String(raw?.approvedBy ?? ''),
       date: String(raw?.date ?? ''),
@@ -131,8 +160,9 @@ export function poolShortfall({ pool = DEFAULT_POOL, activeCoders = 0, retroText
  */
 export function poolLoad({ pool = DEFAULT_POOL, active = [] } = {}) {
   const busyNames = [...new Set((active ?? []).filter(Boolean))];
+  const busySlots = new Set(busyNames.map((a) => poolSlotForAgent(a, pool.members) ?? a));
   const free = pool.members.length
-    ? pool.members.filter((m) => !busyNames.includes(m))
+    ? pool.members.filter((m) => !busySlots.has(m))
     : Array.from({ length: Math.max(0, pool.size - busyNames.length) }, (_, i) => 'слот ' + (i + 1));
   return {
     busy: busyNames.length,

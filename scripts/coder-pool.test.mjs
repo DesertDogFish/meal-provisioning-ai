@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_POOL, MAX_POOL, parsePool, poolLine, poolLoad, poolShortfall, shortfallJustification } from './coder-pool.mjs';
+import { DEFAULT_POOL, MAX_POOL, parsePool, poolLine, poolLoad, poolShortfall, poolSlotForAgent, shortfallJustification } from './coder-pool.mjs';
 
 const NOW = new Date('2026-12-12T12:00:00Z');
 const valid = JSON.stringify({ size: 2, members: ['coder-a', 'coder-b'], reviewer: 1, approvedBy: 'владелец', date: '2026-12-12', worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } });
@@ -27,6 +27,24 @@ describe('coder-pool: пул кодеров как файл сессии', () =>
     expect(r.declared).toBe(true);
     expect(r.pool).toMatchObject({ size: 2, members: ['coder-a', 'coder-b'], approvedBy: 'владелец', date: '2026-12-12' });
     expect(r.problems).toEqual([]);
+  });
+
+  it('models: объявленные модели слотов читаются; отсутствующая модель — проблема', () => {
+    const withModels = parsePool(JSON.stringify({
+      size: 3, members: ['coder-1', 'coder-2', 'coder-3'],
+      models: { 'coder-1': 'sub/subq-savant-1.4', 'coder-2': 'sub/subq-savant-1.4', 'coder-3': 'opencode-go/deepseek-v4.1-flash' },
+      reviewer: 1, approvedBy: 'owner', date: '2026-12-14', worktreePolicy: 'all-coders',
+    }));
+    expect(withModels.pool.models['coder-3']).toBe('opencode-go/deepseek-v4.1-flash');
+    expect(withModels.problems).toEqual([]);
+    const missing = parsePool(JSON.stringify({ ...JSON.parse(valid), models: { 'coder-a': 'm/x' } }));
+    expect(missing.problems.join(' ')).toMatch(/coder-b.*не объявлена модель/);
+  });
+
+  it('poolSlotForAgent: суффикс запуска не ломает слот', () => {
+    expect(poolSlotForAgent('coder-3b', ['coder-1', 'coder-2', 'coder-3'])).toBe('coder-3');
+    expect(poolSlotForAgent('coder-1p', ['coder-1', 'coder-2'])).toBe('coder-1');
+    expect(poolSlotForAgent('review-1', ['coder-1'])).toBeNull();
   });
 
   it('size вне 1..MAX: замечание, размер зажимается', () => {

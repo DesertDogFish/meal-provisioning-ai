@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
-import { POOL_FILE, parsePool, poolLine, poolShortfall } from './coder-pool.mjs';
+import { POOL_FILE, parsePool, poolLine, poolShortfall, poolSlotForAgent } from './coder-pool.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
@@ -546,6 +546,15 @@ if (fs.existsSync(rawFile)) {
       ok.push('пул: не объявлен - дефолт ' + poolInfo.pool.size + ' (' + POOL_FILE + ')');
     } else if (!poolInfo.problems.length) {
       ok.push('пул: ' + poolLine(poolInfo));
+    }
+    // process-14.12: фактическая модель активного кодера обязана совпадать с объявленной моделью его слота.
+    for (const [agentName, r] of active) {
+      if ((r.role || 'coder') !== 'coder') continue;
+      const slot = poolSlotForAgent(agentName, poolInfo.pool.members);
+      const declared = slot ? poolInfo.pool.models?.[slot] : null;
+      if (declared && r.model && r.model !== declared) {
+        add('пул', `агент ${agentName} (слот ${slot}) работает на ${r.model}, объявлен ${declared}`, `перезапусти кодера на объявленной модели слота ${slot} или измени пул с разрешения владельца (${POOL_FILE})`);
+      }
     }
     // k2529: правило владельца «пул по максимуму» - Todo>0 и свободный слот это простой,
     // без условия todoHigh. Ретро-обоснование снимает его только для «нет подходящей карточки»
