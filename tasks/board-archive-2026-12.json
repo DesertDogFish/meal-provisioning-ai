@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-14T12:33:46.105Z",
+  "archivedAt": "2026-12-14T13:32:57.687Z",
   "cards": [
     {
       "id": "k1733",
@@ -5038,6 +5038,78 @@
       "images": [],
       "completedAt": "2026-12-14T04:57:10.676Z",
       "archivedAt": "2026-12-14T04:57:11.040Z"
+    },
+    {
+      "id": "k2934",
+      "columnId": "c4",
+      "title": "формы дня похода — «Добавить блюдо», «Добавить продукт», «Добавленные позиции»",
+      "note": "Задача: tasks/trip-day-forms.md\nКратко: карточка восстановлена из файла задачи. Оценка: C3 · 20 мин",
+      "label": "mock-port",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T03:34:57.295Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3016",
+          "content": "Оркестратор: два агента подряд умерли без отчёта, но работа в worktree wt-coder-2b доведена до проверяемого состояния. Моя проверка в worktree: tsc --noEmit exit 0, целевые тесты 3 файла / 17 passed, eslint по затронутым файлам 0 errors (9 warnings). Отправлено на независимое ревью review-1e.",
+          "source": "agent",
+          "createdAt": "2026-12-14T12:45:42.876Z"
+        },
+        {
+          "id": "m3020",
+          "content": "coder-2d сдал: typecheck 0, целевые тесты 18/18, полный фронт 298 файлов / 2362 passed, build exit 0, eslint 0 errors. Не проверял: паритет 0/0/0 (стенд лёг в ходе захода, full-diff упирался в «Нет доступа к API»), интерактив в браузере, e2e. Ограничения: фильтр «только избранное» не реализуем — во фронте нет модели избранного; бейдж «исключено» — нет флага в TripManualItem. Отправлено на независимое ревью review-1e.",
+          "source": "agent",
+          "createdAt": "2026-12-14T12:55:42.004Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T13:18:11.251Z",
+      "archivedAt": "2026-12-14T13:19:30.552Z"
+    },
+    {
+      "id": "k3010",
+      "columnId": "c4",
+      "title": "CI: E2E WebKit не стартует на раннере (Target page/browser has been closed)",
+      "note": "Задача: tasks/ci-e2e-webkit.md\nКратко: после установки WebKit E2E всё ещё 14 failed - браузер ставится, но не запускается в CI; локально mobile-390 на WebKit проходит 14/2/0. Оценка: C3 · 30 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T05:00:18.516Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3023",
+          "content": "coder-1d: причина - общий use.launchOptions передавал WebKit-проекту mobile-390 Chromium-флаги (--no-sandbox и др.); Linux-сборка WebKit не игнорирует неизвестные опции и падает на старте. Фикс: chromiumLaunchOptions только для chromium и mobile-360. Локально mobile-390: 14 passed / 2 skipped / 0 failed. Запушено, ждём E2E в CI.",
+          "source": "agent",
+          "createdAt": "2026-12-14T12:59:18.928Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T13:23:16.131Z",
+      "archivedAt": "2026-12-14T13:23:48.039Z"
+    },
+    {
+      "id": "k2932",
+      "columnId": "c4",
+      "title": "плавный бегунок в навигации похода (этапы + подменю «Итога»)",
+      "note": "Задача: tasks/seg-thumb-animation.md\nКратко: карточка восстановлена из файла задачи. Оценка: C3 · 20 мин",
+      "label": "New Feature",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-14T03:34:57.264Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3035",
+          "content": "coder-2e сдал: новый хук useSegThumb (один бегунок на этапы и подменю Итога), typecheck:all 0, целевые 6/6, смежные походные 57/57, eslint 0 errors. Живой замер в Chromium: transition 0.34s, is-wrapped прячет при переносе, reduced-motion отключает. Не проверял: живой :5173 (другой checkout), скриншоты, parity-гейт.",
+          "source": "agent",
+          "createdAt": "2026-12-14T13:17:35.339Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T13:28:32.036Z",
+      "archivedAt": "2026-12-14T13:32:57.687Z"
     }
   ]
 }

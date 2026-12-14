@@ -1,6 +1,6 @@
 # Задача: CI - Lint budget красный из-за отсутствующего eslint-факта
 
-Status: READY
+Status: REVIEW
 Created: 2026-12-14
 Closed:
 Источник: CI #424 на 5ab02fc0, шаг «Lint budget (ratchet, k2207)».

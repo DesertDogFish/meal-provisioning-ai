@@ -18,6 +18,7 @@ vi.mock('../offline/tripLocalActions', () => ({ createLocalMeal: vi.fn(), isNetw
 const getRecipesMock = getRecipes as unknown as { mockResolvedValue: (v: unknown) => void };
 const apiPostMock = api.post as unknown as {
   mockResolvedValue: (v: unknown) => void;
+  mockRejectedValue: (e: unknown) => void;
   mock: { calls: [unknown, unknown][] };
 };
 
@@ -108,16 +109,33 @@ describe('AddMealModal — макет trip-web.html (k1139)', () => {
     expect(screen.queryByText('Гречка с тушёнкой')).toBeNull();
   });
 
-  it('лимит выдачи: 60 строк, «Показать ещё» добавляет остаток', async () => {
+  it('лимит выдачи: 20 строк, «Показать ещё» добавляет остаток', async () => {
     const many = Array.from({ length: 61 }, (_, i) => ({
       id: `r${i}`, name: `Блюдо ${i}`, mealType: 'LUNCH', category: 'второе', cookMinutes: 5, ingredients: [],
     }));
     getRecipesMock.mockResolvedValue(many);
     renderModal();
     await screen.findByText('Блюдо 0');
-    expect(screen.getAllByRole('option')).toHaveLength(60);
-    fireEvent.click(screen.getByRole('button', { name: /Показать ещё 1/ }));
-    expect(screen.getAllByRole('option')).toHaveLength(61);
+    expect(screen.getAllByRole('option')).toHaveLength(20);
+    fireEvent.click(screen.getByRole('button', { name: /Показать ещё 41/ }));
+    expect(screen.getAllByRole('option')).toHaveLength(40);
+  });
+
+  it('пустой список: «Ничего не найдено» и подсказка, что изменить', async () => {
+    getRecipesMock.mockResolvedValue([]);
+    renderModal();
+    expect(await screen.findByText('Ничего не найдено')).toBeTruthy();
+    expect(screen.getByText('Измените категорию или запрос')).toBeTruthy();
+  });
+
+  it('ошибка отправки: текст под списком, модалка и выбор не теряются', async () => {
+    apiPostMock.mockRejectedValue(new Error('boom'));
+    renderModal();
+    fireEvent.click(await screen.findByText('Гречка с тушёнкой'));
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('option', { name: /Гречка с тушёнкой/ }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('mealTypeByTime: приём по времени суток', () => {

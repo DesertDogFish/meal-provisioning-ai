@@ -1,0 +1,457 @@
+/* ============================================================
+   k2934: формы дня похода (ВЕБ) — «Добавить блюдо», «Добавить продукт»,
+   «Добавленные позиции».
+
+   Макеты: provisions/design-lab/trip-web.html (#ov-meal, #ov-prod, #ov-manual).
+   Скоуп файла — только [data-trip-day-forms="web"]; мобильная ветка живёт в
+   trip-day-forms-mobile.css под своим корнем, общих имён у файлов нет.
+   Только классы и токены дизайн-системы: без important-переопределений, без теговых
+   селекторов, без body/html и без media query-развилок (ветку выбирает шелл,
+   а не ширина окна).
+   ============================================================ */
+
+[data-trip-day-forms="web"] {
+  --tdf-control-h: 40px;
+  --tdf-row-h: 52px;
+  --tdf-radius: 10px;
+  --tdf-gap: 14px;
+  --tdf-pad: 16px 20px;
+
+  /* Поля этой ветки ниже базового 44 (порог десктопа 24): токен оболочки
+     переопределяется В СКОУПЕ, а не правилом на общий input. */
+  --control-height: 40px;
+
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+  overflow: hidden;
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow-1);
+  color: var(--text-1);
+}
+
+[data-trip-day-forms="web"].tdf-modal.tdf-modal--meal {
+  width: min(620px, 100%);
+  max-width: 620px;
+}
+
+[data-trip-day-forms="web"].tdf-modal.tdf-modal--prod,
+[data-trip-day-forms="web"].tdf-modal.tdf-modal--list {
+  width: min(560px, 100%);
+  max-width: 560px;
+}
+
+/* --- шапка и подвал не сжимаются: модалка — flex-колонка --- */
+[data-trip-day-forms="web"].tdf-modal .tdf-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 20px 10px;
+  position: static;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--line);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tdf-gap);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--tdf-pad);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 20px;
+  background: var(--bg-2);
+  border-top: 1px solid var(--line);
+}
+
+/* кнопки подвала: «Добавить» не растягивается (kit .modal-foot .btn{flex:1 1 0}) */
+[data-trip-day-forms="web"].tdf-modal .tdf-add,
+[data-trip-day-forms="web"].tdf-modal .tdf-cancel {
+  flex: 0 0 auto;
+  height: 36px;
+  min-height: 36px;
+}
+
+/* --- поиск --- */
+[data-trip-day-forms="web"].tdf-modal .tdf-body .search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-body .search-wrap > svg {
+  position: absolute;
+  left: 12px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-body .tdf-search {
+  width: 100%;
+  height: var(--tdf-control-h);
+  min-height: var(--tdf-control-h);
+  padding: 0 14px 0 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--tdf-radius);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font: 400 14px/1.2 var(--font-body);
+  outline: none;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-body .tdf-search::placeholder {
+  color: var(--text-3);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-body .tdf-search:focus {
+  border-color: var(--line-strong);
+  background: var(--bg-1);
+}
+
+/* --- строка «категория + избранное + счётчик» --- */
+[data-trip-day-forms="web"].tdf-modal .tdf-cat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-cat-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-cat-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--tdf-control-h);
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--tdf-radius);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font: 400 14px/1.2 var(--font-body);
+  cursor: pointer;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-fav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tdf-control-h);
+  height: var(--tdf-control-h);
+  border: 1px solid var(--line);
+  border-radius: var(--tdf-radius);
+  background: var(--bg-2);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-fav[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-quiet);
+  color: var(--accent);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-dd-menu {
+  position: absolute;
+  z-index: 120;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 220px;
+  max-height: 304px;
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg-1);
+  box-shadow: var(--shadow-1);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-dd-menu .dd-item {
+  min-height: 38px;
+}
+
+/* --- список выбора: скролл ВНУТРИ, контейнер не наезжает на блок ниже --- */
+[data-trip-day-forms="web"].tdf-modal .tdf-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 260px;
+  overflow: hidden auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-1);
+}
+
+[data-trip-day-forms="web"].tdf-modal--prod .tdf-list {
+  max-height: 240px;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--tdf-row-h);
+  padding: 0 14px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-row:first-child {
+  border-top: 0;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-row:hover {
+  background: var(--bg-2);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-row[aria-selected="true"] {
+  background: var(--accent-quiet);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-mark {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-row[aria-selected="true"] .tdf-mark {
+  border-color: var(--accent);
+  background: radial-gradient(circle at center, var(--accent) 0 5px, transparent 5px);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-meta {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-empty {
+  padding: 24px 18px;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: center;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-empty-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* Ошибка отправки живёт под списком: модалка и выбранная строка не теряются. */
+[data-trip-day-forms="web"].tdf-modal .tdf-error {
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+/* --- «Показать ещё» --- */
+[data-trip-day-forms="web"].tdf-modal .tdf-more {
+  display: flex;
+  justify-content: center;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-more[hidden] {
+  display: none;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-more .tdf-more-btn {
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--tdf-radius);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font: 600 12.5px/1 var(--font-body);
+  cursor: pointer;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-more .tdf-more-btn:hover {
+  color: var(--text-1);
+  border-color: var(--line-strong);
+}
+
+/* --- приём / сегменты --- */
+[data-trip-day-forms="web"].tdf-modal .tdf-type-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-type-row .m-type-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-seg {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-seg-btn {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+/* --- количество / заметка / создание продукта --- */
+[data-trip-day-forms="web"].tdf-modal .tdf-qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-qty-row[hidden] {
+  display: none;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-amount {
+  height: var(--tdf-control-h);
+  border: 1px solid var(--line);
+  border-radius: var(--tdf-radius);
+  background: var(--bg-2);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-amount-inp {
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font: 400 14px/1 var(--font-body);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-unit {
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-2);
+  font: 600 12.5px/1 var(--font-body);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-body .tdf-note {
+  width: 100%;
+  height: var(--tdf-control-h);
+  min-height: var(--tdf-control-h);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--tdf-radius);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font: 400 14px/1.2 var(--font-body);
+  outline: none;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-body .tdf-note::placeholder {
+  color: var(--text-3);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-free {
+  flex: 0 0 auto;
+}
+
+/* «Создать «…»» — последняя строка списка, а не отдельный блок под ним. */
+[data-trip-day-forms="web"].tdf-modal .tdf-list .tdf-free {
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* --- «Добавленные позиции» --- */
+[data-trip-day-forms="web"].tdf-modal .tdf-list-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 56vh;
+  overflow-y: auto;
+  padding: 0;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-item:last-child {
+  border-bottom: 0;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-item-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-del {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  color: var(--text-3);
+}
+
+[data-trip-day-forms="web"].tdf-modal .tdf-del:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}

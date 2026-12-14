@@ -1,6 +1,6 @@
 # Задача: таблица каталога продуктов — ширины по содержимому и адаптив
 
-Status: IN_PROGRESS
+Status: REVIEW
 Created: 2026-12-13
 Closed:
 Источник: владелец 13.12.2026 (макет `provisions/design-lab/products-web.html`): «зачем столько места

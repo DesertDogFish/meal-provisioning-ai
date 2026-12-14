@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { Trip } from '../types/tripDetail';
 import type { TripView } from '../utils/tripDerived';
@@ -6,6 +6,7 @@ import { pluralize } from '../utils/pluralize';
 import { mealTypeLabels } from '../utils/text';
 import { itogShopRowView, itogShopRows, money, APPROX_HINT } from '../utils/itogModel';
 import { useOffline } from '../hooks/useOffline';
+import { useSegThumb } from '../hooks/useSegThumb';
 
 import { ScreenStateView } from './ScreenStateViews';
 
@@ -30,6 +31,9 @@ export function TripItogWeb({ trip, view, boughtSet, onOpenComposition }: TripIt
   // k2116: офлайн-баннер над работающим экраном.
   const { online } = useOffline();
   const [tab, setTab] = useState<Tab>('summary');
+  // k2932: тот же бегунок, что у этапов похода, — подменю «Итога» переключается плавно.
+  const rtabsRef = useRef<HTMLDivElement>(null);
+  useSegThumb(rtabsRef, tab);
   const people = Math.max(1, Math.round(view.realPeople));
   const peopleWord = pluralize(people, ['человек', 'человека', 'человек']);
   // k1720: строки закупки строит общий itogModel (то же правило, что у мобильного).
@@ -55,7 +59,8 @@ export function TripItogWeb({ trip, view, boughtSet, onOpenComposition }: TripIt
       <div className="stage-ready-art" aria-hidden />
       <div className="stage-ready-veil" aria-hidden />
       <div className="stage-ready-in">
-        <div className="subtabs" role="tablist" aria-label="Разделы итога">
+        <div className="subtabs" role="tablist" aria-label="Разделы итога" ref={rtabsRef}>
+          <span className="seg-thumb" aria-hidden="true" />
           {([['summary', 'Итог похода'], ['menu', 'Меню по дням'], ['shop', 'Закупка'], ['shares', 'Кто сколько']] as const).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
           ))}

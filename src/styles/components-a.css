@@ -210,6 +210,7 @@
 
 /* k743: .subtabs — тот же язык, что .seg (web-app .subtabs). */
 .subtabs {
+  position: relative;
   display: inline-flex;
   gap: var(--seg-padding);
   padding: var(--seg-padding);
@@ -219,6 +220,8 @@
   margin: var(--sp-4) 0;
 }
 .subtabs button {
+  position: relative;
+  z-index: 1;
   height: var(--seg-btn-height);
   padding: 0 14px;
   border: 0;
@@ -234,6 +237,10 @@
   color: var(--text-1);
   box-shadow: var(--shadow-1);
 }
+/* k2932: бегунок подменю «Итога» — тот же .seg-thumb, что у этапов похода
+   (база в web-shell.css); здесь только размеры от padding контейнера. */
+.subtabs .seg-thumb { inset-block: var(--seg-padding); border-radius: var(--seg-btn-radius); }
+.subtabs.is-live button[aria-selected="true"] { background: transparent; }
 
 /* navigation-п.2: CTA «Далее» в конце этапа — заметный, но не перекрывает
    контент; подсказка на незаполненном этапе — тот же слот (без скачков вёрстки). */

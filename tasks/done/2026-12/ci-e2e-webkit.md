@@ -1,6 +1,6 @@
 # Задача: CI - E2E (Playwright) снова зелёный
 
-Status: REVIEW
+Status: DONE
 Created: 2026-12-14
 Closed:
 Источник: CI #421 на f06e09cd (после установки WebKit в k2954).

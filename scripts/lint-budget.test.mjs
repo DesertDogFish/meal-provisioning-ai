@@ -1,7 +1,8 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
-import { collectCounts, compareBudgets, debtProblems, evaluateBudget, measureFacts, ratchet } from './lint-budget.mjs';
+import { ESLINT_CONFIG, collectCounts, compareBudgets, debtProblems, evaluateBudget, measureFacts, ratchet } from './lint-budget.mjs';
 
 test('в пределах бюджета - проблем нет', () => {
   assert.deepEqual(compareBudgets({ complexity: 94, 'max-lines': 21 }, { complexity: 94, 'max-lines': 21 }), []);
@@ -118,4 +119,11 @@ test('k2445: eslint вышел с кодом 1, но дал JSON-отчёт - ф
     measureFacts({ rules: ['complexity'], configExists: HAS_CONFIG, run: () => { throw fail; } }),
     { complexity: 1 }
   );
+});
+
+// k3013: конфиг факта обязан жить в отслеживаемом месте, а не в tmp/ (.gitignore:
+// в чистом чекауте CI tmp-файла нет, и шаг Lint budget краснел «факт не измерен»).
+test('k3013: ESLINT_CONFIG - существующий конфиг вне tmp/', () => {
+  assert.ok(fs.existsSync(ESLINT_CONFIG), `${ESLINT_CONFIG} должен существовать в чекауте`);
+  assert.doesNotMatch(ESLINT_CONFIG, /(^|[\\/])tmp[\\/]/);
 });

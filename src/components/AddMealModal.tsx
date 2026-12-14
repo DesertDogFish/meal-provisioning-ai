@@ -11,11 +11,17 @@ import { useIsMobile } from './FilterSheet';
 import Modal from './Modal';
 import { useToast } from './ToastProvider';
 import '../styles/add-meal-modal.css';
+import '../styles/trip-day-forms-web.css';
+import '../styles/trip-day-forms-mobile.css';
 
 /**
  * k1203: модалка «Добавить блюдо». Разметка — точная копия #ov-meal
  * (provisions/design-lab/trip2.html:345–357): .modal-head/.modal-body/
  * .pick-list/.m-type-row/.modal-foot. Данные и коммит остаются здесь.
+ *
+ * k2934: геометрия больше не размазана по @media-развилкам чужих файлов.
+ * Корень получает data-trip-day-forms="web|mobile", ветку рисует свой файл:
+ * tdf-* для веба (trip-web.html #ov-meal), tdfm-* для мобильного (trip2.html).
  */
 
 export interface AddMealDayContext {
@@ -42,7 +48,8 @@ const MEAL_TYPES: Array<{ value: MealType; label: string }> = [
   { value: 'SNACK', label: 'Перекус' },
 ];
 
-const PAGE = 60;
+/** Порция выдачи списка: кнопка «Показать ещё» (k2934, спецификация §3). */
+const PAGE = 20;
 
 /**
  * k1676 (подзадача 4): приём по времени суток, когда переход не задал тип.
@@ -75,12 +82,16 @@ export default function AddMealModal({
   const [catSheet, setCatSheet] = useState(false);
   const [catQuery, setCatQuery] = useState('');
   const isMobile = useIsMobile();
+  /** Ветка стилей: веб (tdf-*) или мобильный шелл (tdfm-*). */
+  const p = isMobile ? 'tdfm' : 'tdf';
   const [favOnly, setFavOnly] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const [results, setResults] = useState<Recipe[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [catalog, setCatalog] = useState<Recipe[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  /** Ошибка отправки показывается под списком: модалка и выбор остаются на месте. */
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const ddRef = useRef<HTMLDivElement>(null);
 
   const people = dayPeople ?? defaultPeople;
@@ -148,6 +159,7 @@ export default function AddMealModal({
 
   const submit = async () => {
     if (!selected || submitting) return;
+    setSubmitError(null);
     setSubmitting(true);
     try {
       const meal = await api.post<{ id: string }>(`/trips/${tripId}/days/${day.dayId}/meals`, { mealType, recipeId: selected.id });
@@ -159,7 +171,8 @@ export default function AddMealModal({
         onAdded(local, { openComposition: false });
         return;
       }
-      showError(errorDetail(err) ?? 'Не удалось добавить приём пищи');
+      // Не тост: ошибка живёт под списком, модалка и выбранное блюдо не теряются.
+      setSubmitError(errorDetail(err) ?? 'Не удалось добавить приём пищи');
     } finally {
       setSubmitting(false);
     }
@@ -173,18 +186,22 @@ export default function AddMealModal({
 
   return (
     <Modal onClose={onClose}>
-      <div className="modal add-meal-modal" role="dialog" aria-modal="true" aria-label="Добавить блюдо">
-        <div className="modal-head">
+      <div
+        className={`modal add-meal-modal ${p}-modal ${p}-modal--meal`}
+        data-trip-day-forms={isMobile ? 'mobile' : 'web'}
+        role="dialog" aria-modal="true" aria-label="Добавить блюдо"
+      >
+        <div className={`modal-head ${p}-head`}>
           <div>
-            <div className="modal-title" id="m-title">Добавить блюдо</div>
-            <div className="m-sub modal-sub" id="m-sub">{dayLabel}</div>
+            <div className={`modal-title ${p}-title`} id="m-title">Добавить блюдо</div>
+            <div className={`m-sub modal-sub ${p}-sub`} id="m-sub">{dayLabel}</div>
           </div>
           <button type="button" onClick={onClose} aria-label="Закрыть" className="btn btn-icon btn-sm btn-ghost">✕</button>
         </div>
 
-        <div className="modal-body" style={{ gap: 8, paddingBottom: 0 }}>
+        <div className={`modal-body ${p}-body`}>
           <div className="search-wrap">
-            <input className="inp" id="m-rec" data-testid="add-meal-search" value={query}
+            <input className={`inp ${p}-search`} id="m-rec" data-testid="add-meal-search" value={query}
               onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }}
               placeholder="Найти блюдо в каталоге…" aria-label="Найти блюдо" autoFocus />
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -192,10 +209,10 @@ export default function AddMealModal({
             </svg>
           </div>
 
-          <div className="cat-row">
-            <div className="cat-left">
+          <div className={`cat-row ${p}-cat-row`}>
+            <div className={`cat-left ${p}-cat-left`}>
               <div className="dd" ref={ddRef} data-open={catOpen ? 'true' : 'false'}>
-                <button type="button" className="cat-trigger" id="m-cat-btn" aria-label="Все категории"
+                <button type="button" className={`cat-trigger ${p}-cat-trigger`} id="m-cat-btn" aria-label="Все категории"
                   aria-expanded={catOpen || catSheet}
                   onClick={() => (isMobile ? setCatSheet(true) : setCatOpen((v) => !v))}>
                   <span id="m-cat-name">{category || 'Все категории'}</span>
@@ -205,7 +222,7 @@ export default function AddMealModal({
                     <path d="M6 9l6 6 6-6" />
                   </svg>
                 </button>
-                <div className="dd-menu" hidden={!catOpen} role="listbox" aria-label="Категории блюд">
+                <div className={`dd-menu ${p}-dd-menu`} hidden={!catOpen} role="listbox" aria-label="Категории блюд">
                   {['', ...categories].map((c) => (
                     <button key={c || 'all'} type="button" role="option" className="dd-item"
                       aria-selected={(category || '') === c}
@@ -215,7 +232,7 @@ export default function AddMealModal({
                   ))}
                 </div>
               </div>
-              <button type="button" className="fav-toggle" id="m-fav" aria-pressed={favOnly}
+              <button type="button" className={`fav-toggle ${p}-fav`} id="m-fav" aria-pressed={favOnly}
                 aria-label="Только любимые" onClick={() => setFavOnly((v) => !v)}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"
                   strokeLinejoin="round" aria-hidden>
@@ -226,41 +243,46 @@ export default function AddMealModal({
             <span className="list-counter" id="m-count">{counter}</span>
           </div>
 
-          <div className="pick-list" id="m-list" role="listbox" aria-label="Блюда каталога">
+          <div className={`pick-list ${p}-list`} id="m-list" role="listbox" aria-label="Блюда каталога">
             {visible.length === 0 && (
-              <div className="pick-empty">{searching ? 'Ищем…' : 'Ничего не найдено'}</div>
+              <div className={`pick-empty ${p}-empty`}>
+                <div>{searching ? 'Ищем…' : 'Ничего не найдено'}</div>
+                {!searching && <div className={`${p}-empty-hint`}>Измените категорию или запрос</div>}
+              </div>
             )}
             {visible.map((r) => {
               const active = r.id === recipeId;
               const hint = `${(r.category ?? '').toLowerCase()}${r.cookMinutes != null ? ` · ${r.cookMinutes} мин` : ' · без готовки'}`;
               return (
                 <div key={r.id} role="option" tabIndex={0} aria-selected={active}
-                  data-testid={`add-meal-option-${r.id}`} className="pick"
+                  data-testid={`add-meal-option-${r.id}`} className={`pick ${p}-row`}
                   onClick={() => setRecipeId(r.id)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setRecipeId(r.id); } }}>
-                  <span className="pick-mark" aria-hidden />
-                  <span className="pick-body">
-                    <span className="pick-name">{r.name}</span>
-                    <span className="pick-meta">{hint}</span>
+                  <span className={`pick-mark ${p}-mark`} aria-hidden />
+                  <span className={`pick-body ${p}-row-body`}>
+                    <span className={`pick-name ${p}-name`}>{r.name}</span>
+                    <span className={`pick-meta ${p}-meta`}>{hint}</span>
                     {active && <button type="button" className="pick-info">Состав и рецепт</button>}
                   </span>
                 </div>
               );
             })}
           </div>
-          <div className="list-more" id="m-more" hidden={pool.length <= shown}>
+          {submitError && <div className={`${p}-error`} role="alert">{submitError}</div>}
+
+          <div className={`list-more ${p}-more`} id="m-more" hidden={pool.length <= shown}>
             {pool.length > shown && (
-              <button type="button" id="m-showmore" onClick={() => setShown((n) => n + PAGE)}>
+              <button type="button" className={`${p}-more-btn`} id="m-showmore" onClick={() => setShown((n) => n + PAGE)}>
                 Показать ещё {pool.length - shown}
               </button>
             )}
           </div>
 
-          <div className="m-type-row">
+          <div className={`m-type-row ${p}-type-row`}>
             <span className="m-type-label">Приём</span>
-            <div className="seg seg-sm" id="m-type">
+            <div className={`seg seg-sm ${p}-seg`} id="m-type">
               {MEAL_TYPES.map((t) => (
-                <button key={t.value} type="button" data-mt={t.label}
+                <button key={t.value} type="button" data-mt={t.label} className={`${p}-seg-btn`}
                   aria-selected={mealType === t.value} aria-pressed={mealType === t.value}
                   onClick={() => setMealType(t.value)}>{t.label}</button>
               ))}
@@ -300,9 +322,9 @@ export default function AddMealModal({
           </BottomSheet>
         )}
 
-        <div className="modal-foot" style={{ gap: 8 }}>
-          <button type="button" className="btn btn-soft" onClick={onClose} aria-label="Отмена">Отмена</button>
-          <button type="button" className="btn btn-primary" id="m-add" onClick={() => void submit()}
+        <div className={`modal-foot ${p}-foot`}>
+          <button type="button" className={`btn btn-soft ${p}-cancel`} onClick={onClose} aria-label="Отмена">Отмена</button>
+          <button type="button" className={`btn btn-primary ${p}-add`} id="m-add" onClick={() => void submit()}
             disabled={!selected || submitting} aria-label="Добавить">
             {submitting ? 'Добавляем…' : 'Добавить'}
           </button>

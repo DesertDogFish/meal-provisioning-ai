@@ -1,0 +1,243 @@
+/* ============================================================
+   k2934: формы дня похода (МОБИЛЬНАЯ ветка) — «Добавить блюдо»,
+   «Добавить продукт», «Добавленные позиции».
+
+   Макет: provisions/design-lab/trip2.html (#ov-meal, #ov-prod, #ov-manual).
+   Скоуп файла — только [data-trip-day-forms="mobile"]; веб-ветка живёт в
+   trip-day-forms-web.css под своим корнем, общих имён у файлов нет.
+   Только классы и токены дизайн-системы: без important-переопределений, без теговых
+   селекторов, без body/html и без media query-развилок (ветку выбирает шелл).
+   Минимальные размеры под палец: поля/строки 44, кнопки 44, подвал 48.
+   ============================================================ */
+
+[data-trip-day-forms="mobile"] {
+  --tdfm-control-h: 44px;
+  --tdfm-row-h: 52px;
+  --tdfm-radius: 12px;
+  --tdfm-gap: 12px;
+  --tdfm-pad: 14px 16px;
+
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--text-1);
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-head {
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 10px;
+  padding: var(--tdfm-pad);
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+/* тело сжимается: список не накрывает блоки под ним */
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tdfm-gap);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--tdfm-pad);
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 16px max(14px, env(safe-area-inset-bottom, 0px));
+}
+
+/* кнопки подвала: одинаково растягиваются, порог пальца 44 */
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-cancel,
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-add {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--tdfm-control-h);
+}
+
+/* --- поля и поиск --- */
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-search,
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-note {
+  width: 100%;
+  height: var(--tdfm-control-h);
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-cat-trigger,
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-fav {
+  min-height: var(--tdfm-control-h);
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-fav {
+  min-width: var(--tdfm-control-h);
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-cat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-cat-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* --- список: скролл внутри, строки под палец --- */
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 240px;
+  overflow: hidden auto;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-row {
+  min-height: var(--tdfm-row-h);
+  gap: 12px;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-mark {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-empty {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--text-2);
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-empty-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* Ошибка отправки живёт под списком: модалка и выбранная строка не теряются. */
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-error {
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-more {
+  display: flex;
+  justify-content: center;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-more[hidden] {
+  display: none;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-more .tdfm-more-btn {
+  min-height: var(--tdfm-control-h);
+  padding: 0 16px;
+}
+
+/* --- приём / сегменты --- */
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-type-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-seg {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-seg-btn {
+  min-height: var(--tdfm-control-h);
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+/* --- количество / заметка / создание продукта --- */
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-qty-row[hidden] {
+  display: none;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-amount {
+  height: var(--tdfm-control-h);
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-amount-inp {
+  height: 100%;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-unit {
+  min-height: 100%;
+  padding: 0 10px;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-free {
+  flex: 0 0 auto;
+}
+
+/* «Создать «…»» — последняя строка списка, а не отдельный блок под ним. */
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-list .tdfm-free {
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* --- «Добавленные позиции» --- */
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-list-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 56vh;
+  overflow-y: auto;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 16px;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-item-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+[data-trip-day-forms="mobile"].tdfm-modal .tdfm-del {
+  flex: 0 0 auto;
+  min-width: var(--tdfm-control-h);
+  min-height: var(--tdfm-control-h);
+  color: var(--text-3);
+}

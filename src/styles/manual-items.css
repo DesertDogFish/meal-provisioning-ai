@@ -199,12 +199,6 @@
   background: var(--bg-2);
 }
 
-.modal.trip-add-modal > .modal-foot .btn {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: 200px;
-}
-
 /* Подвал и кнопки — ровно по замерам #ov-prod: 14/20, bg-2, кнопки по 200. */
 .modal.trip-add-modal > .modal-foot {
   margin: 0 !important;
@@ -214,12 +208,6 @@
   display: flex !important;
   justify-content: flex-end !important;
   gap: 8px !important;
-}
-
-.modal.trip-add-modal > .modal-foot .btn {
-  flex: 1 1 0 !important;
-  min-width: 0 !important;
-  max-width: 200px !important;
 }
 
 .modal.trip-add-modal .search {
@@ -244,13 +232,6 @@
 /* Модалка в макете использует радиус 10 для полей (--r-input по умолчанию 12). */
 .modal.trip-add-modal {
   --r-input: 10px;
-}
-
-/* Кнопки подвала тянутся, как в макете (по 200px, flex 1). */
-.modal.trip-add-modal > .modal-foot > button {
-  flex: 1 1 0 !important;
-  min-width: 0 !important;
-  max-width: 200px !important;
 }
 
 .modal.trip-add-modal .num input {

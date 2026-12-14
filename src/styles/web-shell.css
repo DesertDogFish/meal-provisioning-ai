@@ -628,20 +628,38 @@
 .overlay { position: fixed; inset: 0; z-index: 120; background: color-mix(in srgb, var(--bg-0) 72%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 24px; display: flex; align-items: center; justify-content: center; }
 
 /* k1175-rewrite: stages/page-head из trip-web.html */
-.stages { display: flex; gap: 4px; padding: 4px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px; width: fit-content; margin: 20px 0 16px; flex-wrap: wrap; }
+.stages { position: relative; display: flex; gap: 4px; padding: 4px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px; width: fit-content; margin: 20px 0 16px; flex-wrap: wrap; }
 .stages button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .stages button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent-on-quiet); }
 /* k1690 (вариант C из trip-web.html, k1682): пройденные этапы — мягкая зелёная
    заливка 12 %; активный-пройденный остаётся янтарным + зелёная черта снизу
    (внутренние поля 12px, 6px от низа, 2px высотой). Геометрию кнопки заливка
    и ::after не двигают. */
-.stages button { position: relative; }
+.stages button { position: relative; z-index: 1; }
 .stages button.is-done { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
 .stages button.is-done[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent-on-quiet); }
 .stages button.is-done[aria-selected="true"]::after {
   content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 2px;
   border-radius: 2px; background: var(--success); opacity: .8;
 }
+/* k2932 (tasks/seg-thumb-animation.md): бегунок навигации похода. Заливка активного
+   пункта — отдельный слой, который едет за кнопкой (transform/width, без перерисовки
+   текста). Класс is-live включает только видимость; переход живёт на самом бегунке.
+   При переносе строк (is-wrapped) бегунок прячется и работает обычная заливка.
+   База общая для этапов и подменю «Итога» (размеры подменю — в components-a.css). */
+.seg-thumb {
+  position: absolute; inset-block: 4px; left: 0; width: 0;
+  border-radius: 9px; background: var(--accent-quiet);
+  pointer-events: none; z-index: 0; opacity: 0;
+  transition: transform .34s cubic-bezier(.22,.68,.28,1), width .34s cubic-bezier(.22,.68,.28,1);
+}
+.stages.is-live .seg-thumb, .subtabs.is-live .seg-thumb { opacity: 1; }
+.stages.is-wrapped .seg-thumb, .subtabs.is-wrapped .seg-thumb { display: none; }
+/* пока бегунок жив, фон активной кнопки не рисуем — иначе заливка задвоится */
+.stages.is-live button[aria-selected="true"],
+.stages.is-live button.is-done[aria-selected="true"] { background: transparent; }
+@media (prefers-reduced-motion: reduce) { .seg-thumb { transition: none; } }
+
 .head-actions .btn { min-height: 44px; }
 .head-actions .kebab-trigger { min-height: 32px; }
 
@@ -712,6 +730,9 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 [data-testid="trip-itog"] .subtabs { display: flex; gap: 2px; padding: 4px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px; width: fit-content; margin: 0 0 16px; flex-wrap: wrap; }
 [data-testid="trip-itog"] .subtabs button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font: 600 14px/1 var(--font-body); cursor: pointer; }
 [data-testid="trip-itog"] .subtabs button[aria-selected="true"] { background: var(--accent-quiet); color: var(--accent-on-quiet); }
+/* k2932: пока бегунок подменю жив, заливку активной кнопки рисует он (правило выше
+   специфичнее общего .subtabs.is-live, поэтому гасим здесь). */
+[data-testid="trip-itog"] .subtabs.is-live button[aria-selected="true"] { background: transparent; }
 [data-testid="trip-itog"] .section-label { padding: 0 0 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
 [data-testid="trip-itog"] .panel { background: var(--bg-1); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
 [data-testid="trip-itog"] .panel-head { padding: 12px 16px; background: var(--bg-2); border-bottom: 1px solid var(--line); }
@@ -743,21 +764,26 @@ input.search { border-radius: 10px !important; background: var(--bg-1) !importan
 [data-testid="trip-itog"] { border: 0; border-radius: 0; }
 [data-testid="trip-itog"] .stage-ready-in { padding: 16px 0; }
 
-.ptable { padding: 0; }
-.ptable .ptable-head, .ptable .ptable-row { display: grid; grid-template-columns: minmax(0,1fr) 130px 64px 132px 96px 104px 104px; gap: 12px; align-items: center; }
-.ptable .ptable-head { padding: 11px 20px; background: var(--bg-2); border-bottom: 1px solid var(--line); font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.ptable { padding: 0; overflow: hidden; container-type: inline-size; }
+.ptable .ptable-head, .ptable .ptable-row { display: grid; grid-template-columns: minmax(0,1fr) 118px 44px 112px 84px 92px 88px; gap: 12px; align-items: center; }
+.ptable .ptable-head { padding: 11px 20px; background: var(--bg-2); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
 .ptable .ptable-row { padding: 8px 20px; border-bottom: 1px solid var(--line); min-height: 60px; }
 .ptable .ptable-row:last-child { border-bottom: 0; }
 .ptable .ptable-row:hover { background: var(--bg-2); }
+.ptable .ptable-head > :first-child, .ptable .ptable-name { min-width: 0; }
 .ptable .ptable-name b { font-size: 14px; font-weight: 600; }
-.ptable .ptable-cat, .ptable .ptable-unit { font-size: 13px; color: var(--text-2); }
-.ptable .ptable-price b { font-size: 14px; font-variant-numeric: tabular-nums; }
-.ptable .ptable-price small { color: var(--text-3); margin-left: 4px; }
+.ptable .ptable-cat, .ptable .ptable-unit { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptable .ptable-price { display: flex; align-items: baseline; justify-content: flex-end; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ptable .ptable-price b { font-size: 14px; font-weight: 600; }
+.ptable .ptable-price small { color: var(--text-3); }
+.ptable .ptable-sync, .ptable .ptable-use { display: flex; justify-content: flex-end; }
 .ptable .ptable-none { color: var(--text-3); }
 .ptable .emis-link { display: inline-flex; align-items: center; gap: 3px; color: var(--amber-300, var(--muted)); font-size: 12px; }
 .ptable .usage-link { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 8px; background: transparent; color: var(--text-3); font-size: 13px; font-weight: 600; text-decoration: none; }
 .ptable .usage-link:hover { color: var(--accent); }
-.ptable .ptable-acts { display: flex; justify-content: flex-end; gap: 4px; }
+.ptable .ptable-acts { display: flex; justify-content: flex-end; gap: 2px; }
+.ptable .ptable-acts .icon-act { opacity: .5; }
+.ptable .ptable-row:hover .ptable-acts .icon-act { opacity: 1; }
 .ptable .icon-act { width: 44px; height: 44px; display: grid; place-items: center; padding: 1px 6px; border: 0; border-radius: 10px; background: transparent; color: var(--text-2); font: 400 15px/1 var(--font-body); cursor: pointer; }
 .ptable .icon-act:hover { background: var(--bg-3); color: var(--accent); }
 .ptable .icon-act.danger:hover { color: var(--danger); }

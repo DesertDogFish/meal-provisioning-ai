@@ -21,6 +21,7 @@ import { deleteManualItem, type TripManualItem } from '../api/tripManualItems'; 
 import type { SortDir } from '../utils/rowSort'; // U26–U28
 import { getServerExclusions, parseExclusionKey } from '../api/shoppingExclusions'; // Fix-3 / R2
 import { enqueueTripEdit, flushTripEdits } from '../offline/tripEditsOffline';
+import { deleteLocalManualItem, isNetworkError } from '../offline/tripLocalActions';
 import { deriveTripView } from '../utils/tripDerived';
 import { hydrateChecklist } from '../repositories/ChecklistStore'; // k201: «взято»/факт из Dexie
 
@@ -342,6 +343,13 @@ export function useTripDetail() {
       await deleteManualItem(String(id), itemId);
       await refreshManual();
     } catch (err) {
+      // k941/k2934: без сети позиция удаляется локально и уходит в очередь синка.
+      if (isNetworkError(err)) {
+        await deleteLocalManualItem(String(id), itemId);
+        showInfo('Нет сети: позиция удалена локально и уйдёт при синхронизации');
+        await refreshManual();
+        return;
+      }
       const e = err as { status?: number; error?: { status?: number }; detail?: string };
       showError(e?.detail || 'Не удалось удалить позицию');
     }

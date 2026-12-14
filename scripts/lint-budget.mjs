@@ -40,7 +40,7 @@ export function collectCounts(report, rules) {
   return counts;
 }
 
-export const ESLINT_CONFIG = 'tmp/eslint.facts.config.mjs';
+export const ESLINT_CONFIG = 'scripts/eslint.facts.config.mjs';
 
 /**
  * Факт нарушений из вывода eslint.
@@ -62,7 +62,8 @@ export function parseEslintReport(raw, rules) {
 
 /**
  * Измерение факта с явными причинами отказа: нет конфига / eslint не отработал / пустой вывод.
- * k2445: без этого отсутствующий tmp/eslint.facts.config.mjs давал «все нули» = ложный зелёный.
+ * k2445: без этого отсутствующий конфиг факта (ESLINT_CONFIG) давал «все нули» = ложный зелёный.
+ * k3013: конфиг факта - отслеживаемый scripts/eslint.facts.config.mjs, не tmp/ (в CI tmp/ нет).
  */
 export function measureFacts({ rules, configPath = ESLINT_CONFIG, configExists = fs.existsSync, run } = {}) {
   if (!configExists(configPath)) throw new Error(`нет eslint-конфига ${configPath} - факт не измерен (это не «нарушений 0»)`);

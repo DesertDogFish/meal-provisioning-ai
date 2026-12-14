@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 
@@ -27,6 +27,7 @@ import type { Trip } from '../../types';
 import type { useTripDetail } from '../useTripDetail';
 import { ScreenStateView } from '../../components/ScreenStateViews';
 import { useOffline } from '../../hooks/useOffline';
+import { useSegThumb } from '../../hooks/useSegThumb';
 type D = ReturnType<typeof useTripDetail>;
 export interface TripDetailBodyProps {
   d: D;
@@ -45,6 +46,9 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
   const [manualListOpen, setManualListOpen] = useState(false);
   const setActiveTab = d.setActiveTab;
   const [sostavQuery, setSostavQuery] = useState('');
+  // k2932: бегунок этапов (заливка активного пункта едет за кнопкой).
+  const stagesRef = useRef<HTMLElement>(null);
+  useSegThumb(stagesRef, stage);
   // Исключённые строки держим в ИХ категориях (а не свалкой внизу).
   const shoppingAllRows = ((view as unknown as { shoppingAll?: typeof view.visibleShopping }).shoppingAll ?? view.visibleShopping ?? []);
   const excludedRows = shoppingAllRows.filter(i => i.excluded);
@@ -93,7 +97,8 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
               />
             </div>
           </div>
-          <nav className="stages" role="tablist" aria-label="Этапы похода">
+          <nav className="stages" role="tablist" aria-label="Этапы похода" ref={stagesRef}>
+            <span className="seg-thumb" aria-hidden="true" />
             {([['menu', 'Меню'], ['shopping', 'Состав'], ['store', 'Магазин'], ['checks', 'Чеки'], ['ready', 'Итог']] as const).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={stage === id}
                       className={done[id] ? 'is-done' : undefined}
@@ -345,8 +350,10 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
       {manualListOpen && (
         <ManualItemsListModal
           items={d.manualItems}
+          products={view.manualProductOptions}
           onClose={() => setManualListOpen(false)}
           onAddProduct={() => { setManualListOpen(false); d.setManualCtx({ dayId: null }); }}
+          onDelete={(id, name) => d.handleDeleteManual(id, name)}
         />
       )}
     </div>
