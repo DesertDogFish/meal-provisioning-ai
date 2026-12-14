@@ -140,10 +140,27 @@ function commitHelp() {
   };
 }
 
+function coverageIncludeHelp(problem) {
+  const files = [...String(problem?.text ?? '').matchAll(/src\/[^\s:,]+\.(?:ts|tsx)/g)].map((m) => m[0]);
+  return {
+    steps: [step(
+      'Добавить новые файлы в coverage.include — это тот же шаг, что «Coverage include check (BL-34)» в CI',
+      'правится vitest.config.ts → test.coverage.include (или scripts/coverage-include-legacy.txt для legacy)',
+      [
+        param('файлы', files.join(', ') || '<из текста ошибки>', 'список файлов из текста замечания', 'каждый файл — строкой в include'),
+        param('coverage.include', "['src/utils/…', 'src/api/…', 'src/components/…']", 'секция include в vitest.config.ts', 'измеряется покрытием'),
+        param('legacy-список', 'scripts/coverage-include-legacy.txt', 'только для файлов, бывших до гейта BL-34', 'по строке на файл, не измеряется'),
+      ],
+      'node scripts/check-coverage-include.mjs && node scripts/guard.mjs --strict',
+    )],
+  };
+}
+
 /** Собрать подсказку для проблемы или null (нет специализированной — остаётся строка fix). */
 export function buildProblemHelp(problem, ctx = {}) {
   const rule = problem?.rule || (problem?.rules || [])[0];
   const text = String(problem?.text ?? '');
+  if (rule === 'coverage-include') return coverageIncludeHelp(problem);
   if (rule === 'process-budget') return budgetHelp(problem, ctx);
   if (rule === 'доска' && /в Done \d+ карточек/.test(text)) return doneHelp(problem, ctx);
   if (rule === 'простой' && /в Todo/.test(text)) return idleHelp(problem, ctx);

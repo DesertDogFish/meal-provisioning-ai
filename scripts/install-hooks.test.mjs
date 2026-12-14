@@ -62,6 +62,16 @@ describe('install-hooks.mjs', () => {
     expect(body).toMatch(/dup-budget/);
   });
 
+  it('создаёт pre-push: coverage.include и guard --ci до отправки в remote', () => {
+    makeRepo();
+    install();
+    const p = path.join(dir, '.git', 'hooks', 'pre-push');
+    expect(fs.existsSync(p)).toBe(true);
+    const body = fs.readFileSync(p, 'utf8');
+    expect(body).toMatch(/check-coverage-include\.mjs/);
+    expect(body).toMatch(/guard\.mjs --strict --ci/);
+  });
+
   it('идемпотентен: второй запуск не дублирует строки', () => {
     makeRepo();
     install();

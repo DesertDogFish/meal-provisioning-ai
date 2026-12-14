@@ -13,6 +13,19 @@
   В отчёте: «не запускались: нет Docker и локального PostgreSQL / лимит памяти» — это НЕ «упали».
 - Playwright/e2e: браузеры ставятся `npx playwright install chromium`; стенды и порты — `docs/e2e.md`.
 
+## Перед коммитом и пушем (локальные хуки — те же проверки, что в CI)
+`scripts/install-hooks.mjs` ставит три хука (автоматически через `npm ci` / `prepare` / `worktree add`):
+- **pre-commit:** `check-staged-scope`, `guard --strict` (включая `coverage-include`), `lint-budget`, `coverage-gate`, `dep-budget`, `dup-budget` (по продуктовым путям), сид-валидатор.
+- **commit-msg:** Conventional Commits (`type(k####): описание`).
+- **pre-push:** `node scripts/check-coverage-include.mjs` (BL-34 R5: новые файлы `src/utils|api|components` обязаны быть в `coverage.include` или `scripts/coverage-include-legacy.txt`) и `node scripts/guard.mjs --strict --ci`.
+
+Быстрая локальная проверка перед пушем, если хуки не сработали/обойдены:
+```bash
+npm run check:coverage-include && node scripts/guard.mjs --strict --ci
+npm run gate:local   # typecheck:all + lint + check:coverage-include + test:scripts + guard --strict
+```
+Ошибка «New files … missing from coverage.include» на стороне CI значит, что файл добавлен в `src/utils|api|components`, но не внесён в `include` `vitest.config.ts` — исправляется там, а не повтором пуша.
+
 ## Backend: прогон одного класса (копировать как есть)
 ```bash
 cd backend

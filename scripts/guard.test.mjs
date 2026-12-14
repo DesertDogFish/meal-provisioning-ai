@@ -132,6 +132,17 @@ describe('guard.mjs: доска и WIP', () => {
     expect(r.out).toMatch(/git add tasks\/new-task\.md/);
   });
 
+  it('новый файл src/utils без coverage.include → косяк (как шаг CI BL-34)', () => {
+    makeProject({ cards: [] });
+    fs.writeFileSync(path.join(dir, 'vitest.config.ts'), "export default { test: { coverage: { include: [\n  'src/a.ts',\n] } } };\n", 'utf8');
+    fs.mkdirSync(path.join(dir, 'src', 'utils'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'utils', 'fresh.ts'), 'export const x = 1;\n', 'utf8');
+    const r = guard();
+    expect(has(r.out, 'coverage-include')).toBe(true);
+    expect(r.out).toMatch(/src\/utils\/fresh\.ts/);
+    expect(r.out).toMatch(/vitest\.config\.ts/);
+  });
+
   it('больше двух In Progress → косяк WIP', () => {
     makeProject({
       cards: [CARD('k1', 'c2'), CARD('k2', 'c2', 'Задача: tasks/u.md'), CARD('k3', 'c2', 'Задача: tasks/v.md')],

@@ -1078,6 +1078,24 @@ try {
   }
 } catch { /* нет git */ }
 
+// BL-34 (R5): новые файлы src/utils|api|components обязаны быть в coverage.include или legacy-списке.
+// Раньше это проверял только CI (шаг Coverage include check): коммит и пуш проходили локально,
+// а CI падал после отправки. Теперь ловит guard (pre-commit) и pre-push хук.
+if (fs.existsSync('scripts/check-coverage-include.mjs') && fs.existsSync('vitest.config.ts')) {
+  try {
+    execFileSync('node', ['scripts/check-coverage-include.mjs'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    ok.push('coverage-include: файлы src/utils|api|components в coverage.include (BL-34)');
+  } catch (e) {
+    const out = String(e.stdout || '') + String(e.stderr || '');
+    const files = [...out.matchAll(/^\s{2}(src\/[^\s]+\.(?:ts|tsx))\s*$/gm)].map((m) => m[1]);
+    add(
+      'coverage-include',
+      `файлы не в coverage.include (BL-34 R5): ${files.join(', ') || 'см. npm run check:coverage-include'}`,
+      'добавь файлы в coverage.include (vitest.config.ts) или в scripts/coverage-include-legacy.txt; проверка: npm run check:coverage-include',
+    );
+  }
+}
+
 // ---------------------------------------------------------------- 6) задачи со статусом DONE
 for (const f of taskFiles) {
   const head = fs.readFileSync('tasks/' + f, 'utf8').split(/\r?\n/).slice(0, 12).join('\n');

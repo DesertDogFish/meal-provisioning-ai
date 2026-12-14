@@ -99,6 +99,28 @@ fi
 `;
 }
 
+/**
+ * process-14.12: pre-push — быстрые проверки, которые CI делает ПОСЛЕ пуша.
+ * Причина: пуш упал на «New files in src/utils|api|components are missing from
+ * coverage.include (BL-34 R5)» — локально это никто не запускал до отправки.
+ */
+export function prePushHookBody() {
+  return `#!/bin/sh
+# Установлено scripts/install-hooks.mjs: проверки перед push (как CI, без ожидания CI).
+node scripts/check-coverage-include.mjs || {
+  echo ""
+  echo "новые файлы src/utils|api|components не в coverage.include (BL-34 R5) - push запрещён."
+  echo "Добавь их в coverage.include в vitest.config.ts или (legacy) в scripts/coverage-include-legacy.txt."
+  exit 1
+}
+node scripts/guard.mjs --strict --ci || {
+  echo ""
+  echo "guard --strict --ci НЕ чист - push запрещён: CI job Process Guard упадёт так же."
+  exit 1
+}
+`;
+}
+
 /** k2564: текст commit-msg хука - заголовок проверяется до записи коммита, а не после пуша. */
 export function commitMsgHookBody() {
   return `#!/bin/sh

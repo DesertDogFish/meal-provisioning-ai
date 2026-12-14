@@ -16,6 +16,14 @@ describe('problem-help: журналы и бюджеты', () => {
     expect(s.then).toMatch(/iterations\.mjs --check/);
   });
 
+  it('coverage.include: файлы в include или legacy, проверка командой', () => {
+    const help = buildProblemHelp({ rule: 'coverage-include', text: 'файлы не в coverage.include (BL-34 R5): src/utils/fresh.ts, src/api/mockX.ts' });
+    const s = help.steps[0];
+    expect(s.params.find((p) => p.name === 'файлы').value).toBe('src/utils/fresh.ts, src/api/mockX.ts');
+    expect(s.params.find((p) => p.name === 'legacy-список').value).toMatch(/coverage-include-legacy\.txt/);
+    expect(s.then).toMatch(/check-coverage-include/);
+  });
+
   it('переполненный инжект → inject-clean', () => {
     const help = buildProblemHelp({ rule: 'process-budget', text: 'блоков инжекта 33 > бюджета 32' });
     expect(help.steps[0].command).toBe('node scripts/inject-clean.mjs --apply');
