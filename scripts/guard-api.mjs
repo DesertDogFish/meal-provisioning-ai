@@ -13,6 +13,7 @@ import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 
 import { measure } from './coverage-gate.mjs';
+import { collectSettings } from './lib/process-settings.mjs';
 import { measureProcess, BUDGET_FILE } from './process-budget.mjs';
 import { DEFAULT_BASELINE, LIMIT_FACTOR, summarizeSizes } from './bundle-size.mjs';
 
@@ -120,6 +121,7 @@ if (isMain) {
     budgets,
     budgetsOver: over,
     nextActions,
+    settings: collectSettings({ bundleBaseline: DEFAULT_BASELINE, bundleLimitFactor: LIMIT_FACTOR }),
   }, null, 2));
   if (strict && ((guard.problems ?? []).length > 0 || over > 0)) process.exit(1);
 }

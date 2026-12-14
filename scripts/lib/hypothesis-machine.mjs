@@ -26,6 +26,13 @@ export function duplicateNumbers(ids) {
   return [...dup];
 }
 
+/** Порог вердикта: наблюдений для вердикта (единый для guard/brief/hypotheses/iteration-close). */
+export const VERDICT_N = 4;
+/** Раундов на вердикт по дедлайну и период большого ретро/ревизии инжекта. */
+export const DEADLINE_ROUNDS = 5;
+/** Старше скольких итераций без наблюдений открытая гипотеза «буксует» (дефолт CLI --stale). */
+export const HYPOTHESIS_STALE_AFTER = 3;
+
 /**
  * Состояние гипотезы по числу наблюдений и статусу.
  * verdict - вердикт уже записан; over-observed - пятое наблюдение (запрещено).
@@ -33,7 +40,7 @@ export function duplicateNumbers(ids) {
 export function observationState(n, status = '') {
   if (/подтверждена|опровергнута|отброшена|снята|недостаточно данных/i.test(String(status))) return 'verdict';
   if (n <= 0) return 'new';
-  if (n < 4) return 'observed';
-  if (n === 4) return 'ready-for-verdict';
+  if (n < VERDICT_N) return 'observed';
+  if (n === VERDICT_N) return 'ready-for-verdict';
   return 'over-observed';
 }

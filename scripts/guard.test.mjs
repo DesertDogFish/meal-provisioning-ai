@@ -146,6 +146,16 @@ describe('guard.mjs: доска и WIP', () => {
     expect(has(r.out, 'WIP')).toBe(false);
   });
 
+  it('doneLimit из process-budget.json, а не хардкод 15', () => {
+    makeProject({
+      cards: [CARD('k1', 'c4'), CARD('k2', 'c4'), CARD('k3', 'c4')],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n' },
+    });
+    fs.writeFileSync(path.join(dir, 'scripts', 'process-budget.json'), JSON.stringify({ doneLimit: 1 }), 'utf8');
+    const r = guard();
+    expect(r.out).toMatch(/в Done 3 карточек \(лимит 1\)/);
+  });
+
   it('completedAt у карточки не в Done → косяк', () => {
     makeProject({
       cards: [CARD('k1', 'c1', 'Задача: tasks/t.md', { completedAt: '2026-12-12T00:00:00Z' })],

@@ -12,7 +12,8 @@ import { cleanInjectLine, injectDeadIds } from './lib/inject-hygiene.mjs';
 import { repeatedRetroLines } from './lib/retro-quality.mjs';
 import { coverageWaiver, staleSummary } from './coverage-gate.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
-import { budgetProblems, measureProcess } from './process-budget.mjs';
+import { budgetProblems, measureProcess, processSettings } from './process-budget.mjs';
+import { buildSettingsRows, settingByKey } from './lib/process-settings.mjs';
 import { ciRedDecision } from './lib/ci-red.mjs';
 import { budgetIncreases } from './process-budget.mjs';
 import { dispatchEligible } from './dispatch.mjs';
@@ -211,6 +212,32 @@ describe('process-14.12: добор пунктов', () => {
   it('бюджет нельзя поднять молча', () => {
     expect(budgetIncreases({ injectBlocks: 30, journalKb: { 'tasks/retro-log.md': 160 } }, { injectBlocks: 32, journalKb: { 'tasks/retro-log.md': 180 } }))
       .toEqual(['injectBlocks', 'journalKb:tasks/retro-log.md']);
+    expect(budgetIncreases({ doneLimit: 15 }, { doneLimit: 20 })).toEqual(['doneLimit']);
+    expect(budgetIncreases({}, { doneLimit: 15 })).toEqual([]);
+  });
+
+  it('настройки процесса: дефолты — те же числа, что были хардкодами guard', () => {
+    expect(processSettings({})).toMatchObject({
+      injectHypotheses: 10, doneLimit: 15, staleMin: 15, blockedMin: 15, treeDirtyMax: 30,
+      quarantineMaxDays: 30, finishedWithoutMetricMin: 120, flakesWindow: 20, flakesMax: 5,
+      calibrationWindow: 20, calibrationWarnFactor: 2, rotationRounds: 5, reviewPeriod: 5,
+    });
+    expect(processSettings({ doneLimit: 7, staleMin: 'x' }).doneLimit).toBe(7);
+    expect(processSettings({ doneLimit: 7, staleMin: 'x' }).staleMin).toBe(15);
+  });
+
+  it('реестр настроек: все разом с источниками, ответ по ключу', () => {
+    const rows = buildSettingsRows({
+      budget: { injectBlocks: 32, injectHypotheses: 10, doneLimit: 7 },
+      budgetPresent: true,
+      poolInfo: { declared: true, pool: { size: 3, members: ['coder-1', 'coder-3'], models: { 'coder-3': 'm/deepseek' }, reviewer: 1, worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } } },
+      workerSettings: null, workerSettingsPresent: false,
+    });
+    expect(settingByKey(rows, 'doneLimit')).toMatchObject({ value: 7, source: 'scripts/process-budget.json' });
+    expect(settingByKey(rows, 'staleMin')?.value).toBe(15);
+    expect(settingByKey(rows, 'pool.models:coder-3')?.value).toBe('m/deepseek');
+    expect(settingByKey(rows, 'verdictN')?.value).toBe(4);
+    expect(settingByKey(rows, 'injectHypotheses')?.value).toBe(10);
   });
 
   it('dispatch требует карточку из machine-очереди или явный --manual', () => {

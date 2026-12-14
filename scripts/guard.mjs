@@ -20,7 +20,7 @@ import { stubReport } from './guard-test-stub.mjs';
 import { POOL_FILE, parsePool, poolLine, poolShortfall, poolSlotForAgent } from './coder-pool.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
-import { duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
+import { VERDICT_N, duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
 import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry, removedWithNumericObservations, similarHypothesis } from './lib/hypothesis-registry.mjs';
 import { detectLoss } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
@@ -32,7 +32,7 @@ import { countFlakeyIterations } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
-import { BUDGET_FILE, budgetIncreases, budgetProblems, measureProcess } from './process-budget.mjs';
+import { BUDGET_FILE, budgetIncreases, budgetProblems, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
 import { parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 // k2914: правила - в scripts/rules/*.mjs, а drift.mjs - единственная точка отчёта о расхождениях.
@@ -55,6 +55,9 @@ const closingCard = (() => {
   const i = process.argv.indexOf('--closing-card');
   return i >= 0 ? process.argv[i + 1] || '' : '';
 })();
+// process-14.12 аудит: пороги guard — из process-budget.json (дефолты = прежние хардкоды), не из кода.
+const processBudget = loadProcessBudget();
+const guardSettings = processSettings(processBudget);
 const problems = []; // { rule, text, fix }
 const ok = [];
 
@@ -72,16 +75,16 @@ const driftReport = (() => {
   }
 })();
 
-// process-14.12 (P2): счётчик флейков — больше 5 итераций с флейками в последних 20.
+// process-14.12 (P2): счётчик флейков — порог и окно из process-budget.json (flakesMax/flakesWindow).
 // Блокировка новой работы живёт в spawn-guard (dispatch), а не здесь: иначе guard
 // запретил бы и сам коммит починки флейков. Здесь — только честный счётчик.
 if (fs.existsSync('tasks/metrics-log.md')) {
-  const rows = fs.readFileSync('tasks/metrics-log.md', 'utf8').split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l)).slice(-20);
+  const rows = fs.readFileSync('tasks/metrics-log.md', 'utf8').split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l)).slice(-guardSettings.flakesWindow);
   const cells = rows.map((l) => (l.split('|')[7] ?? '').trim());
-  const fl = countFlakeyIterations(cells);
-  ok.push(fl.flakey > 5
-    ? `флейки: ${fl.flakey} из ${fl.rows} последних итераций (>5) — spawn-guard блокирует новую работу, кроме починки флейков`
-    : `флейки: ${fl.flakey} из ${fl.rows} последних итераций (лимит 5)`);
+  const fl = countFlakeyIterations(cells, { window: guardSettings.flakesWindow });
+  ok.push(fl.flakey > guardSettings.flakesMax
+    ? `флейки: ${fl.flakey} из ${fl.rows} последних итераций (>${guardSettings.flakesMax}) — spawn-guard блокирует новую работу, кроме починки флейков`
+    : `флейки: ${fl.flakey} из ${fl.rows} последних итераций (лимит ${guardSettings.flakesMax})`);
 }
 
 // process-14.12 (P1-1): переменная «хуки кто-то поставил» перестаёт быть верой —
@@ -103,7 +106,7 @@ if (ciMode) {
 
 // process-14.12 (P2): стоимость инжекта и рост журналов — храповик, не блокирует текущее.
 if (fs.existsSync(BUDGET_FILE) && fs.existsSync('scripts/inject-template.md')) {
-  const budget = JSON.parse(fs.readFileSync(BUDGET_FILE, 'utf8'));
+  const budget = processBudget;
   const actual = measureProcess({ injectText: fs.readFileSync('scripts/inject-template.md', 'utf8') });
   const issues = budgetProblems(actual, budget);
   if (issues.length) add('process-budget', issues.join('; '), 'уменьши инжект/журналы или зафиксируй новую цену с причиной в ' + BUDGET_FILE);
@@ -183,19 +186,19 @@ try {
   add('доска', 'файл доски не читается: ' + e.message, 'восстановить из tmp/kanban-valid-backup.json');
 }
 const taskFiles = new Set(fs.readdirSync('tasks').filter((f) => f.endsWith('.md')));
-// process-14.12 (P2): Done — это история, а не очередь. Больше 15 записей просим удалить
-// самые старые средствами доски; ручное редактирование файла запрещено.
+// process-14.12 (P2): Done — это история, а не очередь. Лимит doneLimit — из process-budget.json;
+// самые старые удалять средствами доски; ручное редактирование файла запрещено.
 if (board) {
-  const doneInfo = oldestDoneOverLimit(board.cards || [], 15, board.completedColumnId ?? 'c4');
+  const doneInfo = oldestDoneOverLimit(board.cards || [], guardSettings.doneLimit, board.completedColumnId ?? 'c4');
   if (doneInfo.over.length) {
-    add('доска', `в Done ${doneInfo.count} карточек (лимит 15) — удали самые старые: ${doneInfo.over.slice(0, 5).map((c) => c.id).join(', ')}…`, 'чинить через доску: node scripts/kanban.mjs delete <id> (не редактируй .dsh-kanban.json руками)');
+    add('доска', `в Done ${doneInfo.count} карточек (лимит ${guardSettings.doneLimit}) — удали самые старые: ${doneInfo.over.slice(0, 5).map((c) => c.id).join(', ')}…`, 'чинить через доску: node scripts/kanban.mjs delete <id> (не редактируй .dsh-kanban.json руками)');
   }
 }
 // k2167: карантин флейков - у каждого теста причина и свежая дата.
 // Нет файла - тихо; битый файл/кривая структура - замечание, а не отключение правила.
 if (fs.existsSync('e2e/flakes.json')) {
   const flakesNow = Date.now();
-  const MAX_DAYS = 30;
+  const MAX_DAYS = guardSettings.quarantineMaxDays;
   let flakes = null;
   try {
     flakes = JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8'));
@@ -373,9 +376,9 @@ if (boardForIter) {
   if (!ciMode && fs.existsSync('tasks/metrics-raw.jsonl')) {
     try {
       const rawRecs = fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-      const frozen = finishedWithoutMetric(rawRecs, metricsText);
+      const frozen = finishedWithoutMetric(rawRecs, metricsText, { olderThanMin: guardSettings.finishedWithoutMetricMin });
       if (frozen.length) {
-        add('итерации', `финиши без закрытой итерации >2ч: ${frozen.map((f) => f.card).join(', ')} — журналы замерли`, 'закрой итерации: node scripts/iteration-close.mjs --card <id> --retro "…" (этапы добери stage-записями из отчётов агентов)', {
+        add('итерации', `финиши без закрытой итерации старше ${guardSettings.finishedWithoutMetricMin} мин: ${frozen.map((f) => f.card).join(', ')} — журналы замерли`, 'закрой итерации: node scripts/iteration-close.mjs --card <id> --retro "…" (этапы добери stage-записями из отчётов агентов)', {
           cards: frozen.map((f) => f.card),
         });
       }
@@ -466,9 +469,9 @@ if (fs.existsSync(rawFile)) {
   // k2914: разбор живых замеров - одно правило с spawn-guard и iteration-close
   // (scripts/rules/timer-journal.mjs), а не четвёртая копия цикла по записям.
   const { started, lastMove, estimates } = liveTimers(raw);
-  // Правило владельца (12.12.2026): старт без движения больше 15 минут - не активный воркер, а зависший замер.
-  // Иначе мёртвый старт маскирует простой: guard видит «агент работает», хотя его давно нет.
-  const STALE_MIN = 15;
+  // Правило владельца (12.12.2026): старт без движения дольше staleMin (process-budget.json) —
+  // не активный воркер, а зависший замер. Иначе мёртвый старт маскирует простой.
+  const STALE_MIN = guardSettings.staleMin;
   const minutesSinceMove = ([a, r]) => Math.round((Date.now() - new Date(lastMove.get(a) || r.ts).getTime()) / 60000);
   const staleAll = [...started.entries()].filter((e) => minutesSinceMove(e) > STALE_MIN);
   // k2230: закрытие итерации не блокируется ЧУЖИМ зависшим замером (у каждого кодера своя итерация).
@@ -520,13 +523,13 @@ if (fs.existsSync(rawFile)) {
     if (noComplexity.length) add('агенты', `активные запуски без оценки сложности: ${noComplexity.join(', ')}`, 'node scripts/agent-timer.mjs estimate --agent <имя> --min <минуты> --complexity <1-5>');
     // process-14.12: калибровка в план — база вдвое выше скорректированного прогноза видна как замечание.
     try {
-      const calibration = calibrateCoefficients(raw, { window: 20 });
+      const calibration = calibrateCoefficients(raw, { window: guardSettings.calibrationWindow });
       for (const [a, r] of active) {
         const est = Number(r.estimate_min || estimates.get(a)?.min || 0) || null;
         const comp = Number(r.complexity || estimates.get(a)?.complexity || 0) || null;
         const adj = comp ? estimateMinutes(comp, calibration) : null;
-        if (est && adj && est > 2 * adj) {
-          ok.push(`агенты: ${a} карточка ${r.card} оценка ${est} мин > 2× скорректированного прогноза ${adj} мин — замечание калибровки`);
+        if (est && adj && est > guardSettings.calibrationWarnFactor * adj) {
+          ok.push(`агенты: ${a} карточка ${r.card} оценка ${est} мин > ${guardSettings.calibrationWarnFactor}× скорректированного прогноза ${adj} мин — замечание калибровки`);
         }
       }
     } catch { /* калибровка недоступна — не блокируем */ }
@@ -544,7 +547,7 @@ if (fs.existsSync(rawFile)) {
       add('пул', 'файл пула: ' + poolInfo.problems.join('; '), 'исправь ' + POOL_FILE + ': {size, members, approvedBy, date}');
     }
     if (!poolInfo.declared && activeCoders > 0) {
-      add('пул', 'кодеров запущено ' + activeCoders + ', а пул не объявлен (' + POOL_FILE + ')', 'создай файл пула: {size, members, approvedBy, date} - иначе лимит держится на дефолте 2 из кода');
+      add('пул', 'кодеров запущено ' + activeCoders + ', а пул не объявлен (' + POOL_FILE + ')', 'создай файл пула: {size, members, approvedBy, date} - иначе лимит держится на дефолте ' + poolInfo.pool.size + ' из кода');
     } else if (!poolInfo.declared) {
       ok.push('пул: не объявлен - дефолт ' + poolInfo.pool.size + ' (' + POOL_FILE + ')');
     } else if (!poolInfo.problems.length) {
@@ -610,8 +613,8 @@ if (injectSync && !injectSync.error) {
   } else {
     ok.push(`инжект: ${injectSync.listed} в списке, подтверждённые не потеряны`);
   }
-  if (injectSync.listed > 10) {
-    add('инжект', `в списке инжекта ${injectSync.listed} H (лимит 10) — старые гипотезы должны стать правилами`, 'перенести подтверждённые в scripts/confirmed-rules.json (node scripts/rules-sync.mjs) и оставить в списке открытые + рабочие блоки');
+  if (injectSync.listed > guardSettings.injectHypotheses) {
+    add('инжект', `в списке инжекта ${injectSync.listed} H (лимит ${guardSettings.injectHypotheses} — process-budget.json) — старые гипотезы должны стать правилами`, 'перенести подтверждённые в scripts/confirmed-rules.json (node scripts/rules-sync.mjs) и оставить в списке открытые + рабочие блоки');
   }
   // process-14.12 (P1-2): symmetrically — мёртвые H (снятые без наблюдений) не должны уйти в бриф.
   if (injectSync.dead?.length) {
@@ -747,13 +750,13 @@ if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
     return s;
   }, 0);
   // 0.5 мин - допуск на округление минут по каждому этапу/причине
-  if (blockedMin > 15 && blockedMin - explainedMin > 0.5) {
+  if (blockedMin > guardSettings.blockedMin && blockedMin - explainedMin > 0.5) {
     add(
       'метрика',
       `у закрываемой ${closingCard} blocked ${Math.round(blockedMin * 10) / 10} мин, причина указана для ${Math.round(explainedMin * 10) / 10} мин (${Math.round((blockedMin - explainedMin) * 10) / 10} мин без причины)`,
       'записать причину: node scripts/agent-timer.mjs stage --name blocked --reason <категория> --sec <секунды> … (категории: env/docker/lock/provider/sandbox/wait/unknown) или --stages-na, если замеров не было',
     );
-  } else if (blockedMin > 15) {
+  } else if (blockedMin > guardSettings.blockedMin) {
     ok.push(`метрика: ${closingCard} blocked ${Math.round(blockedMin * 10) / 10} мин с причинами`);
   }
   // 7у) k2099: режимы среза. Сумма [режимы: …] сходится с итогом этапов (±10%),
@@ -815,7 +818,7 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
   try {
     const h = JSON.parse(execFileSync('node', ['scripts/hypotheses.mjs', '--json'], { encoding: 'utf8' }));
     const openIds = new Set((h.open || []).map((o) => o.id));
-    const ROUNDS = 5;
+    const ROUNDS = guardSettings.rotationRounds;
     const cycleText = fs.readFileSync(cyc, 'utf8');
     const byIter = new Map();
     for (const m of cycleText.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+(\d+)\)/g)) {
@@ -942,9 +945,10 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('
     // Ревизия проверяется относительно ПОСЛЕДНЕЙ прошедшей пяти (floor), а не только в момент, когда
     // номер кратен 5: иначе окно ревизии проскакивает, если проверку пропустили на самой пятой.
     // Такой проскок уже случался: строка «Ревизия: 40» прожила до итерации 48 незамеченной.
-    const lastFive = Math.floor(last / 5) * 5;
+    const period = guardSettings.reviewPeriod;
+    const lastFive = Math.floor(last / period) * period;
     const rev = injectRevision(inject); // тот же разбор, что у drift и iteration-close
-    if (lastFive >= 5 && rev < lastFive) {
+    if (lastFive >= period && rev < lastFive) {
       // k2042: номер ревизии - не церемония. Если все подтверждённые H уже в инжекте,
       // номер не требуем (его обновляет iteration-close); недостающие H ловит 4б.
       const declared = declaredHypothesisIds(inject);
@@ -952,7 +956,7 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('
       if (!missing.length) {
         ok.push(`инжект: ревизия ${rev} отстала от итерации ${lastFive}, но все подтверждённые H на месте — правка ради номера не нужна`);
       }
-    } else if (last % 5 === 0) {
+    } else if (last % period === 0) {
       ok.push(`пятая итерация ${last}: инжект ревизован (${rev})`);
     }
   }
@@ -969,10 +973,10 @@ try {
     const m = l.match(/tasks\/([A-Za-z0-9_.-]+)\.md/);
     if (m) cards.add(m[1]);
   }
-  if (code.length > 30) add('дерево', `незакоммиченных файлов кода: ${code.length}`, 'закоммитить принятое или отложить карточку');
+  if (code.length > guardSettings.treeDirtyMax) add('дерево', `незакоммиченных файлов кода: ${code.length} (лимит ${guardSettings.treeDirtyMax})`, 'закоммитить принятое или отложить карточку');
   const junk = status.filter((l) => /\.dsh-kanban\.json\.corrupt-/.test(l));
   if (junk.length) add('дерево', `мусорные файлы доски в корне: ${junk.length}`, 'Move-Item их в tmp/');
-  if (code.length <= 30 && !junk.length) ok.push(`дерево: ${code.length} файлов кода на диске`);
+  if (code.length <= guardSettings.treeDirtyMax && !junk.length) ok.push(`дерево: ${code.length} файлов кода на диске`);
 } catch { /* нет git */ }
 
 // 5б) BOM в отслеживаемых файлах (k2566): шаг CI «No UTF-8 BOM in tracked files» падал,
@@ -1081,8 +1085,8 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
   const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)\s*\|/gm)].map((m) => m[1]);
   const iters = [...fs.readFileSync('tasks/retro-log.md', 'utf8').matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
   const lastIter = iters.length ? Math.max(...iters) : 0;
-  // порог: 4 разных итерации с наблюдением достаточно, чтобы дать вердикт по существу
-  const NEED = 4;
+  // порог: VERDICT_N разных итераций с наблюдением достаточно для вердикта по существу
+  const NEED = VERDICT_N;
   const overdue = open.filter((h) => (obsCount.get(h)?.size || 0) >= NEED);
   if (overdue.length) {
     add(

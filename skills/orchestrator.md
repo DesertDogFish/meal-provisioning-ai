@@ -36,7 +36,8 @@
 
 ## Гейты: guard и spawn-guard
 ```bash
-node scripts/guard-api.mjs --measure --strict  # API: один JSON — проблемы, бюджеты (бюджет/факт/статус), nextActions
+node scripts/guard-api.mjs --measure --strict  # API: один JSON — проблемы, бюджеты (бюджет/факт/статус), nextActions, settings
+node scripts/process-settings.mjs --key <ключ>  # одна настройка процесса: значение, источник, что значит (все разом — --json)
 node scripts/guard.mjs --json                  # то же ядро гарда в JSON, без запуска анализаторов
 node scripts/guard.mjs --strict --ci           # чистый чекаут/CI: без локальной живности
 node scripts/spawn-guard.mjs --agent <имя> --card <id> --brief <файл>  # запрет запуска

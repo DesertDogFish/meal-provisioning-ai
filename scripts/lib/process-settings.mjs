@@ -1,0 +1,161 @@
+/**
+ * process-14.12: единый реестр настроек процесса — все значения разом, с источниками.
+ *
+ * Раньше каждая настройка жила в своём файле/константе, а guard местами держал
+ * собственные хардкоды тех же чисел (лимит Done 15, флейки 5/20, stale 15…).
+ * Теперь: значения — в process-budget.json / tmp/coder-pool.json /
+ * tmp/worker-settings.json / *-budget.json, константы — в владеющих либах,
+ * а этот модуль собирает их одним списком: buildSettingsRows (чистая, для тестов
+ * и дашборда) и collectSettings (чтение файлов, для CLI/guard-api/дашборда).
+ * Текущие значения не меняет — только показывает то, что уже действует.
+ */
+import fs from 'node:fs';
+
+import { BUDGET_FILE, loadProcessBudget, processSettings } from '../process-budget.mjs';
+import { MAX_POOL, POOL_FILE, parsePool } from '../coder-pool.mjs';
+import { DEADLINE_ROUNDS, HYPOTHESIS_STALE_AFTER, VERDICT_N } from './hypothesis-machine.mjs';
+import { PRACTICES_MAX_ACTIVE, PRACTICES_MAX_KB } from './practices.mjs';
+import { DEFAULT_PROCESS_WIP_LIMIT } from './process-card.mjs';
+import { DEFAULT_REVIEW_WIP_LIMIT, reviewSettingsOf } from './review-first.mjs';
+import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
+// Значения бандла передаёт вызывающий (bundle-size.mjs — CLI-модуль верхнего уровня,
+// либа его не импортирует: иначе фикстуры без bundle-size.mjs падают на импорте).
+
+export const WORKER_SETTINGS_FILE = 'tmp/worker-settings.json';
+
+const GUARD_SETTING_META = [
+  ['doneLimit', 'потолок карточек в Done (история, не очередь)'],
+  ['staleMin', 'минут без движения — замер считается зависшим, слот свободен'],
+  ['blockedMin', 'минут blocked в итерации — нужна причина по каждому'],
+  ['treeDirtyMax', 'незакоммиченных файлов кода в рабочем дереве'],
+  ['quarantineMaxDays', 'дней свежести записи в карантине флейков e2e'],
+  ['finishedWithoutMetricMin', 'минут после финиша без строки метрики — журналы замерли'],
+  ['flakesWindow', 'итераций в окне счётчика флейков'],
+  ['flakesMax', 'итераций с флейками в окне — новая работа блокируется (кроме починки флейков)'],
+  ['calibrationWindow', 'финишей для калибровочного прогноза оценки'],
+  ['calibrationWarnFactor', 'оценка выше прогноза ×N — замечание калибровки'],
+  ['rotationRounds', 'последних итераций в окне ротации гипотез'],
+  ['reviewPeriod', 'каждые N итераций — большое ретро, вердикты и ревизия инжекта'],
+];
+
+/**
+ * Чистая сборка строк реестра. Входы — уже прочитанные значения источников;
+ * выход: [{ group, key, value, source, description }].
+ */
+export function buildSettingsRows({
+  budget = {}, budgetPresent = false,
+  poolInfo = null, workerSettings = null, workerSettingsPresent = false,
+  lintBudgets = {}, depBudgets = {}, dupBudget = {}, coverageModules = {},
+  jacocoMinimum = null, vitestLines = null, bundleBaseline = null, bundleLimitFactor = 1.05,
+} = {}) {
+  const rows = [];
+  const push = (group, key, value, source, description) => rows.push({ group, key, value, source, description });
+  const bs = budgetPresent ? BUDGET_FILE : BUDGET_FILE + ' (нет файла — дефолты process-budget.mjs)';
+
+  const g = 'Процесс (guard)';
+  push(g, 'injectBlocks', budget.injectBlocks ?? null, bs, 'потолок блоков инжекта в брифе');
+  push(g, 'injectHypotheses', budget.injectHypotheses ?? null, bs, 'потолок H-ID в строке инжекта');
+  for (const [p, kb] of Object.entries(budget.journalKb ?? {})) {
+    push(g, 'journalKb:' + p, kb, bs, 'потолок размера журнала, КБ (ротация по месяцам)');
+  }
+  const settings = processSettings(budget);
+  for (const [key, description] of GUARD_SETTING_META) {
+    push(g, key, settings[key], budgetPresent && key in budget ? bs : 'дефолт process-budget.mjs', description);
+  }
+  push(g, 'flakesDefaultWindow', FLAKE_WINDOW, 'дефолт flakes-counter.mjs', 'окно счётчика, если process-budget.json не задаёт flakesWindow');
+  push(g, 'flakesDefaultMax', FLAKE_MAX, 'дефолт flakes-counter.mjs', 'лимит флейков, если process-budget.json не задаёт flakesMax');
+
+  const pg = 'Пул кодеров';
+  const pool = poolInfo?.pool ?? null;
+  if (pool) {
+    const ps = poolInfo.declared ? POOL_FILE : POOL_FILE + ' (не объявлен — дефолт coder-pool.mjs)';
+    push(pg, 'pool.size', pool.size, ps, 'сколько кодеров одновременно (лимит WIP и spawn)');
+    push(pg, 'pool.reviewer', pool.reviewer, ps, 'ревьюеров параллельно кодерам');
+    push(pg, 'pool.members', pool.members.join(', ') || '—', ps, 'слоты пула по именам');
+    for (const [slot, model] of Object.entries(pool.models ?? {})) {
+      push(pg, 'pool.models:' + slot, model, ps, 'модель слота: старт на другой модели запрещён');
+    }
+    push(pg, 'pool.worktreePolicy', pool.worktreePolicy || '—', ps, 'изоляция правок кодеров');
+    push(pg, 'pool.midSessionChange', pool.midSessionChange?.allowed ? 'можно с апрувом ' + (pool.midSessionChange.requiresApproval || 'owner') : 'нельзя', ps, 'смена состава пула посреди сессии');
+    push(pg, 'pool.maxSize', MAX_POOL, 'константа coder-pool.mjs', 'потолок платформы: больше кодеров нельзя');
+  }
+
+  const wg = 'Воркеры сессии';
+  const ws = workerSettingsPresent ? WORKER_SETTINGS_FILE : WORKER_SETTINGS_FILE + ' (нет файла — дефолты либ)';
+  push(wg, 'processWipLimit', Number(workerSettings?.processWipLimit) || DEFAULT_PROCESS_WIP_LIMIT, workerSettingsPresent ? ws : 'дефолт process-card.mjs', 'процессных карточек в работе — не больше этого');
+  const review = reviewSettingsOf(workerSettings);
+  push(wg, 'reviewWipLimit', review.limit, workerSettingsPresent ? ws : 'дефолт review-first.mjs', 'карточек в Review — сверх лимита новый код не стартует');
+  push(wg, 'reviewFirst', review.enabled ? 'вкл' : 'выкл', ws, 'правило «сначала ревью»');
+
+  const hg = 'Гипотезы';
+  push(hg, 'verdictN', VERDICT_N, 'константа hypothesis-machine.mjs', 'наблюдений по H — дальше только вердикт (5-е запрещено)');
+  push(hg, 'deadlineRounds', DEADLINE_ROUNDS, 'константа hypothesis-machine.mjs', 'раундов от последнего наблюдения до дедлайна вердикта');
+  push(hg, 'staleAfter', HYPOTHESIS_STALE_AFTER, 'дефолт hypotheses.mjs --stale', 'итераций без наблюдения — гипотеза буксует');
+
+  const prg = 'Практики';
+  push(prg, 'practices.maxActive', PRACTICES_MAX_ACTIVE, 'константа practices.mjs', 'активных практик в docs/practices.md');
+  push(prg, 'practices.maxKb', PRACTICES_MAX_KB, 'константа practices.mjs', 'размер docs/practices.md, КБ');
+
+  for (const [k, lim] of Object.entries(lintBudgets ?? {})) {
+    push('Качество: lint', 'lint:' + k, '<= ' + lim, 'scripts/lint-budget.json', 'потолок ESLint-правила ' + k);
+  }
+  for (const [k, lim] of Object.entries(depBudgets ?? {})) {
+    push('Качество: зависимости', 'dep:' + k, '<= ' + lim, 'scripts/dep-budget.json', 'потолок архитектурного правила ' + k);
+  }
+  if (dupBudget?.percentage != null) {
+    push('Качество: дубли', 'dup:percentage', '<= ' + dupBudget.percentage + '%', 'scripts/dup-budget.json', 'потолок процента дублирования');
+  }
+  for (const [mod, base] of Object.entries(coverageModules ?? {})) {
+    push('Качество: покрытие фронта', 'coverage-front:' + mod, '>= ' + base + '%', 'scripts/coverage-baseline.json', 'порог покрытия модуля ' + mod);
+  }
+  if (vitestLines != null) push('Качество: покрытие фронта', 'coverage-front:perFile', '>= ' + vitestLines + '%', 'vitest.config.ts', 'порог покрытия по файлу (Vitest)');
+  if (jacocoMinimum != null) push('Качество: покрытие бэка', 'coverage-back:LINE', '>= ' + jacocoMinimum, 'backend/pom.xml', 'порог LINE у JaCoCo');
+  push('Качество: бандл', 'bundle:baseline', bundleBaseline == null ? 'не измерено' : bundleBaseline + ' КБ', 'константа bundle-size.mjs', 'baseline приложения; лимит = baseline × ' + bundleLimitFactor);
+
+  return rows;
+}
+
+const readJson = (file) => {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+};
+
+/** Загрузка всех источников настроек из рабочего дерева одним вызовом. */
+export function collectSettings({ baseBudget = null, bundleBaseline = null, bundleLimitFactor = 1.05 } = {}) {
+  const budgetPresent = fs.existsSync(BUDGET_FILE);
+  const budget = baseBudget ?? loadProcessBudget();
+  const poolText = fs.existsSync(POOL_FILE) ? fs.readFileSync(POOL_FILE, 'utf8') : null;
+  const workerSettingsPresent = fs.existsSync(WORKER_SETTINGS_FILE);
+  const pomText = fs.existsSync('backend/pom.xml') ? fs.readFileSync('backend/pom.xml', 'utf8') : '';
+  const vitestText = fs.existsSync('vitest.config.ts') ? fs.readFileSync('vitest.config.ts', 'utf8') : '';
+  const jacocoMinimum = Number(pomText.match(/<minimum>([\d.]+)<\/minimum>/)?.[1] ?? NaN);
+  const vitestLines = Number(vitestText.match(/thresholds:\s*\{[^}]*lines:\s*(\d+)/s)?.[1] ?? NaN);
+  return buildSettingsRows({
+    budget,
+    budgetPresent,
+    poolInfo: parsePool(poolText),
+    workerSettings: workerSettingsPresent ? readJson(WORKER_SETTINGS_FILE) : null,
+    workerSettingsPresent,
+    lintBudgets: readJson('scripts/lint-budget.json')?.budgets ?? {},
+    depBudgets: readJson('scripts/dep-budget.json') ?? {},
+    dupBudget: readJson('scripts/dup-budget.json') ?? {},
+    coverageModules: readJson('scripts/coverage-baseline.json')?.modules ?? {},
+    jacocoMinimum: Number.isFinite(jacocoMinimum) ? jacocoMinimum : null,
+    vitestLines: Number.isFinite(vitestLines) && vitestLines ? vitestLines : null,
+    bundleBaseline, bundleLimitFactor,
+  });
+}
+
+/** Группировка строк по группам с сохранением порядка первого появления. */
+export function groupSettings(rows = []) {
+  const groups = new Map();
+  for (const r of rows) {
+    if (!groups.has(r.group)) groups.set(r.group, []);
+    groups.get(r.group).push(r);
+  }
+  return [...groups.entries()].map(([group, items]) => ({ group, items }));
+}
+
+/** Значение одной настройки по ключу (для --key и API): строка или null. */
+export function settingByKey(rows = [], key) {
+  return (rows ?? []).find((r) => r.key === key) ?? null;
+}

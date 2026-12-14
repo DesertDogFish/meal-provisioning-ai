@@ -32,6 +32,8 @@ import { freshnessProblems } from './lib/iteration-freshness.mjs';
 import { analyzeIterations } from './rules/iteration-log.mjs';
 import { analyzeTimerJournal } from './rules/timer-journal.mjs';
 import { confirmedHypothesisIds, missingFromInject, readRuleIds } from './rules/inject-sync.mjs';
+import { VERDICT_N } from './lib/hypothesis-machine.mjs';
+import { loadProcessBudget, processSettings } from './process-budget.mjs';
 
 const args = process.argv.slice(2);
 const get = (k, def = '') => {
@@ -96,7 +98,7 @@ const iteration = nextIteration();
 function pickHypothesis(exclude) {
   try {
     const h = JSON.parse(run('node scripts/hypotheses.mjs --json'));
-    const NEED = 4;
+    const NEED = VERDICT_N;
     // «Новой в раунде» считается та, что дольше всех не проверялась; только что созданную
     // в этом же раунде исключаем — наблюдение по ней в ту же итерацию проверкой не является.
     const open = (h.open || []).filter(
@@ -116,9 +118,9 @@ function pickHypothesis(exclude) {
 
 // Проверка кратности ДО любых записей: иначе метрика и ретро успевают записаться,
 // а команда падает из-за отсутствующего большого ретро (проверено на итерации 15).
-const needBig = iteration % 5 === 0;
+const needBig = iteration % processSettings(loadProcessBudget()).reviewPeriod === 0;
 if (needBig && !bigRetro) {
-  console.error(`итерация ${iteration} кратна 5 → нужно большое ретро: --big-retro "<рекурсивный разбор процессов>"`);
+  console.error(`итерация ${iteration} кратна периоду ретро → нужно большое ретро: --big-retro "<рекурсивный разбор процессов>"`);
   process.exit(1);
 }
 
@@ -461,11 +463,10 @@ if (stale.length) {
   console.error('ЗАБЫТО:\n  ' + stale.join('\n  '));
   process.exit(1);
 }
-// Висящий старт таймера по этой карточке: закрываем только ЗАСТРЯВШИЕ (старше 15 мин,
-// тот же порог, что у guard). Свежий старт может быть живым агентом на этой же карточке:
-// молчаливое закрытие обнуляло его минуты и прятало настоящую работу. В dry-run ничего
-// не пишем - только показываем, что закрыли бы.
-const STALE_MIN = 15;
+// Висящий старт таймера по этой карточке: закрываем только ЗАСТРЯВШИЕ (старше staleMin
+// из process-budget.json — тот же порог, что у guard). Свежий старт может быть живым
+// агентом на этой же карточке: молчаливое закрытие обнуляло его минуты и прятало работу.
+const STALE_MIN = processSettings(loadProcessBudget()).staleMin;
 try {
   const raw = 'tasks/metrics-raw.jsonl';
   const lines = fs.readFileSync(raw, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
