@@ -301,7 +301,7 @@
                                                  Limit — <value> (проверено запуском гейта
                                                  02.11.2026: valueType не существует). -->
                                             <value>COVEREDRATIO</value>
-                                            <minimum>0.60</minimum>
+                                            <minimum>0.70</minimum>
                                         </limit>
                                     </limits>
                                 </rule>

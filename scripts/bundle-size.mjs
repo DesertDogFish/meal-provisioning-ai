@@ -15,7 +15,7 @@ import zlib from 'node:zlib';
 
 export const LIMIT_FACTOR = 1.05;
 // k2034: решение владельца B (13.12.2026) - baseline 400, лимит +5% = 420. После k1665 прижмём к факту.
-export const DEFAULT_BASELINE = 400;
+export const DEFAULT_BASELINE = 385;
 
 /**
  * PWA-артефакты: service worker (sw.js), его рантайм (pwa/*.js, workbox-*.js,

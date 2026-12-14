@@ -1085,9 +1085,9 @@ PostgreSQL + Flyway. Источник правды по версиям и сос
 | Coverage фронт | per-file lines ≥80% в зоне include; модули не ниже baseline (`scripts/coverage-baseline.json`) | CI + pre-commit | код без тестов; падение — только `--allow-drop` с причиной |
 | Coverage бэкенд | JaCoCo LINE ≥0.60 (`backend/pom.xml`) | CI backend | массовый непокрытый бэкенд (не per-file — слабее фронта) |
 | ArchUnit | 6 жёстких правил = 0 нарушений; замороженные — baseline только вниз (`archunit_store`) | CI backend-тесты | слои мимо ADR 18, транзакции не в service, entity в контроллере |
-| Dep-budget | циклы ≤10, components→api ≤18, components→pages = 0 (`scripts/dep-budget.json`) | pre-commit + CI | UI напрямую в API, циркулярные зависимости |
+| Dep-budget | циклы = 0, components→api ≤16, components→pages = 0 (`scripts/dep-budget.json`) | pre-commit + CI | UI напрямую в API, циркулярные зависимости |
 | Dup-budget | дубли ≤4.01% (`scripts/dup-budget.json`; clones/lines — справочно: растут с кодбазой) | pre-commit (продуктовые staged) + CI frontend | скопированная вместо вынесенной в хелпер логика |
-| Bundle-gate | app gzip ≤ baseline+5% (`scripts/bundle-size.mjs`, baseline 400 КБ) | CI frontend | импорт «всего мира» в продакшн-бандл |
+| Bundle-gate | app gzip ≤ baseline+5% (`scripts/bundle-size.mjs`, baseline 385 КБ) | CI frontend | импорт «всего мира» в продакшн-бандл |
 | Mock-isolation | mockServer/mockPersistence отсутствуют в dist/precache | CI frontend | мок-слой в пользовательском доступе |
 | Process-budget | инжект ≤32 блоков / ≤10 H-ID; журналы ≤180/76/80 КБ (`scripts/process-budget.json`) | guard (pre-commit) | разбухание контекста брифа и журналов процесса |
 | Semgrep / аудит | Semgrep `--error` blocking (baseline 8); `npm audit` prod high = 0 | CI security/frontend | опасные паттерны, известные CVE |
