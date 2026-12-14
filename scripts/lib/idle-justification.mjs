@@ -100,21 +100,20 @@ export function normalizeIdleReason(text) {
     .trim();
 }
 
-/** Повторы обоснования простоя подряд: [{ text, count }] для 3+ одинаковых подряд. */
+/**
+ * Повтор обоснования простоя, который действует СЕЙЧАС: серия одинаковых обоснований,
+ * заканчивающаяся последней итерацией. Исторические серии (работа давно возобновилась)
+ * нарушением не считаются — иначе guard краснел бы вечно за старые записи.
+ */
 export function repeatedIdleJustifications(retroText, { count = 3 } = {}) {
   const entries = String(retroText ?? '').split(/^## Итерация /m).slice(1);
   const justs = entries.map((e) => {
     const m = e.match(/простой обоснован до [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[:\s]*([^\n]*)/i);
     return m ? { raw: String(m[1]).trim(), norm: normalizeIdleReason(m[1]) } : null;
   });
-  const out = [];
-  let run = 1;
-  for (let i = 1; i < justs.length; i++) {
-    const prev = justs[i - 1];
-    const cur = justs[i];
-    if (cur && prev && cur.norm && cur.norm === prev.norm) run += 1;
-    else run = cur ? 1 : 0;
-    if (cur && run === count) out.push({ text: cur.raw, count: run });
-  }
-  return out;
+  const last = justs.length - 1;
+  if (last < 0 || !justs[last]?.norm) return [];
+  let n = 1;
+  for (let i = last - 1; i >= 0 && justs[i]?.norm === justs[last].norm; i--) n += 1;
+  return n >= count ? [{ text: justs[last].raw, count: n }] : [];
 }

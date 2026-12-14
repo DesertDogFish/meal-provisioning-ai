@@ -511,13 +511,13 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(r.out).toMatch(/обоснование простоя повторяется 3\+ итераций/);
   });
 
-  it('tmp/ci-status.json без sha → замечание «пересобери», не тихий зелёный', () => {
+  it('tmp/ci-status.json без sha → заметно «пересобери», но не блокирует (нет токена — не тупик)', () => {
     makeProject();
     fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'tmp', 'ci-status.json'), JSON.stringify({ red: false, conclusion: 'success', jobs: [], at: new Date().toISOString() }), 'utf8');
     const r = guard();
-    expect(has(r.out, 'ci')).toBe(true);
     expect(r.out).toMatch(/без sha/);
+    expect(r.out).toMatch(/пересобери: node scripts\/ci-status\.mjs/);
   });
 
   it('k2167: флейк без причины - замечание', () => {
