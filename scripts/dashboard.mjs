@@ -118,7 +118,7 @@ const budgetsData = (() => {
       const summary = parseJson(read('coverage/coverage-summary.json'), {});
       const baseline = parseJson(read('scripts/coverage-baseline.json') || '{}', {}).modules ?? {};
       const perFile = Number(read('vitest.config.ts').match(/thresholds:\s*\{[^}]*lines:\s*(\d+)/s)?.[1] ?? 80);
-      coverageFront = { budget: baseline, fact: measureCoverage(summary), perFile };
+      coverageFront = { budget: baseline, fact: measureCoverage(summary), perFile, at: fs.statSync('coverage/coverage-summary.json').mtime.toISOString() };
     } catch { /* нет замера — секция честно покажет не измерено */ }
   }
   let coverageBack = null;
@@ -136,19 +136,27 @@ const budgetsData = (() => {
       missed += Number(p[li]) || 0;
       covered += Number(p[lc]) || 0;
     }
-    coverageBack = { minimum: jacocoMin, fact: missed + covered ? Math.round((covered / (missed + covered)) * 1000) / 10 : null };
+    coverageBack = { minimum: jacocoMin, fact: missed + covered ? Math.round((covered / (missed + covered)) * 1000) / 10 : null, at: fs.statSync('backend/target/site/jacoco/jacoco.csv').mtime.toISOString() };
   } else {
     coverageBack = { minimum: jacocoMin, fact: null };
   }
   const processBudgetRaw = parseJson(read(BUDGET_FILE) || '{}', {});
+  const measured = (script) => {
+    const fact = runFactJson(script);
+    return { fact, at: fact == null ? null : new Date().toISOString() };
+  };
+  const lintM = measured('scripts/lint-budget.mjs');
+  const depM = measured('scripts/dep-budget.mjs');
+  const dupM = measured('scripts/dup-budget.mjs');
+  const bundleAt = bundleFact && fs.existsSync('dist/index.html') ? fs.statSync('dist/index.html').mtime.toISOString() : null;
   return {
-    lint: noMeasure ? { budget: lintBudget, fact: null } : { budget: lintBudget, fact: runFactJson('scripts/lint-budget.mjs') },
-    dep: noMeasure ? { budget: depBudget, fact: null } : { budget: depBudget, fact: runFactJson('scripts/dep-budget.mjs') },
-    dup: noMeasure ? { budget: dupBudget, fact: null } : { budget: dupBudget, fact: runFactJson('scripts/dup-budget.mjs') },
-    bundle: { baseline: DEFAULT_BASELINE, limit: +(DEFAULT_BASELINE * LIMIT_FACTOR).toFixed(2), fact: bundleFact },
+    lint: { budget: lintBudget, fact: lintM.fact, at: lintM.at },
+    dep: { budget: depBudget, fact: depM.fact, at: depM.at },
+    dup: { budget: dupBudget, fact: dupM.fact, at: dupM.at },
+    bundle: { baseline: DEFAULT_BASELINE, limit: +(DEFAULT_BASELINE * LIMIT_FACTOR).toFixed(2), fact: bundleFact, at: bundleAt },
     coverageFront,
     coverageBack,
-    processBudget: { budget: processBudgetRaw, fact: measureProcess({ injectText: inject }) },
+    processBudget: { budget: processBudgetRaw, fact: measureProcess({ injectText: inject }), at: new Date().toISOString() },
   };
 })();
 
