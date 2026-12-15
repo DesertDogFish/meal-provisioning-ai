@@ -111,7 +111,6 @@ public class EmisCatalogService {
         }
         List<EmisProduct> found = productRepository.findByCodeIn(codes);
         Map<String, EmisProductDto> byCode = new LinkedHashMap<>();
-        // Контекста продукта здесь нет (выдача для списка продуктов) — pricePerUnit/warning null.
         for (EmisProductDto dto : withLatestPrices(found, null)) {
             byCode.put(dto.code(), dto);
         }
@@ -167,11 +166,6 @@ public class EmisCatalogService {
                 return dto;
             }
             EmisUnit unit = new EmisUnit(p.getUnitKind(), p.getUnitAmount(), p.getUnitScale(), p.getUnitLabel());
-            // FIX (найдено при написании тестов BL-23, 29.10.2026): раньше предупреждение
-            // выдавалось только при наличии цены позиции, и пара «Газ сжиженный в баллонах, 50 л»
-            // против баллона 220 г молчала — у 9453 в копии цен нет (KB-7). Признаки 1 и 2
-            // СТРУКТУРНЫЕ (EmisUnit.convertsTo/observationSize), поэтому считаются и без цены;
-            // pricePerUnit без цены, разумеется, null. Это же поведение и в mockServer.ts.
             BigDecimal priceValue = price == null ? null : price.getPrice();
             return new EmisProductDto(dto.code(), dto.name(), dto.unitLabel(), dto.latestPrice(),
                     dto.latestPriceDate(),

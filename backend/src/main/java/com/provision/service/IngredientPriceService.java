@@ -35,10 +35,9 @@ public class IngredientPriceService {
         Ingredient ingredient = ingredientRepository.findById(request.ingredientId())
                 .orElseThrow(() -> new NotFoundException("Ingredient not found with id: " + request.ingredientId()));
 
-        // Проверка дубликата
         if (priceRepository.existsByIngredientIdAndEffectiveFrom(request.ingredientId(), request.effectiveFrom())) {
             throw new ConflictException(
-                    "Price already exists for ingredient " + ingredient.getName() + 
+                    "Price already exists for ingredient " + ingredient.getName() +
                     " on date " + request.effectiveFrom()
             );
         }

@@ -73,29 +73,20 @@ public class StagingService {
         User reviewer = userRepository.findById(reviewerId)
                 .orElseThrow(() -> new NotFoundException("User not found with id: " + reviewerId));
 
-        // Создаём рецепт из staging
         Recipe recipe = Recipe.builder()
                 .name(request.name())
                 .mealType(request.mealType())
                 .baseServings(request.baseServings())
                 .caloriesPerServing(request.caloriesPerServing())
                 .source(staging.getSource())
-                // V46 (recipe-import-sources п.9): атрибуция переезжает из тамбура
-                // в каталог. Без этого адрес источника теряется при approve, и
-                // правовая основа импорта («структура + ссылка») пропадает ровно
-                // в тот момент, когда рецепт становится видимым пользователю.
                 .sourceUrl(staging.getSourceUrl())
                 .sourceName(staging.getSourceName())
-                // k694: картинка источника переезжает в рецепт вместе с атрибуцией.
                 .imageUrl(staging.getImageUrl())
-                // Шаги из тамбура — то, ради чего импорт и делался: у блюда есть
-                // не только состав, но и рецепт.
                 .instructions(request.instructions() != null
                         ? request.instructions() : staging.getSteps())
                 .ingredients(new ArrayList<>())
                 .build();
 
-        // Добавляем ингредиенты
         for (ApproveStagingRequest.ApprovedIngredient ing : request.ingredients()) {
             Ingredient ingredient = ingredientRepository.findById(ing.ingredientId())
                     .orElseThrow(() -> new NotFoundException("Ingredient not found with id: " + ing.ingredientId()));
@@ -111,7 +102,6 @@ public class StagingService {
 
         recipeRepository.save(recipe);
 
-        // Обновляем staging
         staging.setStatus("APPROVED");
         staging.setReviewedAt(LocalDateTime.now());
         staging.setReviewedBy(reviewer);

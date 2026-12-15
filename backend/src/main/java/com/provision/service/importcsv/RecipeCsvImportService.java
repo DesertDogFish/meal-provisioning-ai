@@ -72,7 +72,7 @@ public class RecipeCsvImportService {
 
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
-            int line = i + 2; // строка 1 — заголовок
+            int line = i + 2;
             List<String> warnings = new ArrayList<>();
 
             try {

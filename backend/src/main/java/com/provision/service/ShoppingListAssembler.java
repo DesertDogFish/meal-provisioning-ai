@@ -79,7 +79,6 @@ final class ShoppingListAssembler {
         List<ShoppingItemResponse> items = new ArrayList<>();
         BigDecimal totalPlannedCost = BigDecimal.ZERO;
         BigDecimal totalActualCost = BigDecimal.ZERO;
-        // k706: оценки по средней — отдельно от точной плановой суммы.
         BigDecimal totalEstimatedCost = BigDecimal.ZERO;
         boolean hasMissingPrices = false;
         List<String> missingIngredients = new ArrayList<>();
@@ -136,9 +135,6 @@ final class ShoppingListAssembler {
             if (itemHasActualPrice) totalActualCost = totalActualCost.add(actualCost);
             if (overridden) overriddenCount++;
 
-            // k706: позиции без каталоговой цены и без введённого факта оцениваем по
-            // средней из последних цен. Точные поля (plannedCost/actualCost) не меняем —
-            // оценка живёт в отдельном поле и в estimatedTotal.
             BigDecimal avgUnitPrice = avgUnitPrices.get(ingredientId);
             boolean itemEstimated = false;
             if (!itemHasPlannedPrice && overridePrice == null && avgUnitPrice != null) {
@@ -187,7 +183,6 @@ final class ShoppingListAssembler {
             Map<Long, ShoppingAggregation> dayAggregation = new LinkedHashMap<>();
             BigDecimal dayPlannedCost = BigDecimal.ZERO;
             BigDecimal dayActualCost = BigDecimal.ZERO;
-            // k706: оценки по средней в сумме дня.
             BigDecimal dayEstimatedCost = BigDecimal.ZERO;
             boolean dayHasMissingPrices = false;
             LocalDate dayDate = day.getDayDate();
@@ -233,7 +228,6 @@ final class ShoppingListAssembler {
                     actualCost = ShoppingRounding.scaleMoney(agg.totalAmount().multiply(actualUnitPrice));
                     dayActualCost = dayActualCost.add(actualCost);
                 }
-                // k706: день без цены — оцениваем по средней (как в общем списке).
                 BigDecimal avgUnitPrice = avgUnitPrices.get(ingredientId);
                 boolean itemEstimated = false;
                 if (!hasPlannedPrice && overridePrice == null && avgUnitPrice != null) {
@@ -278,7 +272,6 @@ final class ShoppingListAssembler {
         List<String> missingIngredients,
         boolean estimated,
         BigDecimal estimatedTotal) {
-        // Итоговые суммы на уровне API округляются до целых рублей (Фаза 14).
         return new ShoppingListResponse(items, ShoppingRounding.roundToRub(totalPlannedCost),
                 ShoppingRounding.roundToRub(totalActualCost), deltaPercent,
                 overriddenCount, hasMissingPrices, missingIngredients,

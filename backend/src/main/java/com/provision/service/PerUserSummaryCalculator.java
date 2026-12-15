@@ -29,27 +29,27 @@ final class PerUserSummaryCalculator {
                 .map(item -> {
                     BigDecimal amountPerDefaultPerson = item.totalAmount()
                             .divide(BigDecimal.valueOf(trip.getDefaultPeople()), 3, RoundingMode.HALF_UP);
-                    
+
                     BigDecimal amountPerPersonMeal = finalTotalPersonMeals > 0
                             ? item.totalAmount().divide(BigDecimal.valueOf(finalTotalPersonMeals), 3, RoundingMode.HALF_UP)
                             : BigDecimal.ZERO;
-                    
+
                     BigDecimal plannedCostPerDefaultPerson = item.plannedCost() != null
                             ? item.plannedCost().divide(BigDecimal.valueOf(trip.getDefaultPeople()), 2, RoundingMode.HALF_UP)
                             : null;
-                    
+
                     BigDecimal actualCostPerDefaultPerson = item.actualCost() != null
                             ? item.actualCost().divide(BigDecimal.valueOf(trip.getDefaultPeople()), 2, RoundingMode.HALF_UP)
                             : null;
-                    
+
                     BigDecimal plannedCostPerPersonMeal = item.plannedCost() != null && finalTotalPersonMeals > 0
                             ? item.plannedCost().divide(BigDecimal.valueOf(finalTotalPersonMeals), 2, RoundingMode.HALF_UP)
                             : null;
-                    
+
                     BigDecimal actualCostPerPersonMeal = item.actualCost() != null && finalTotalPersonMeals > 0
                             ? item.actualCost().divide(BigDecimal.valueOf(finalTotalPersonMeals), 2, RoundingMode.HALF_UP)
                             : null;
-                    
+
                     return new PersonSummaryResponse.PersonIngredientResponse(
                             item.ingredientName(),
                             item.unit(),
@@ -63,8 +63,6 @@ final class PerUserSummaryCalculator {
                 })
                 .toList();
 
-        // Фаза 14: все ИТОГОВЫЕ суммы — целые рубли; промежуточный расчёт (позиции, цены за ед.)
-        // остаётся точным. Деление на людей идёт от точного total до округления.
         BigDecimal plannedCostPerDefaultPerson = MealPlanCalculator.roundToRub(shoppingList.totalPlannedCost()
                 .divide(BigDecimal.valueOf(trip.getDefaultPeople()), 2, RoundingMode.HALF_UP));
 
@@ -78,7 +76,7 @@ final class PerUserSummaryCalculator {
         BigDecimal actualCostPerPersonMeal = finalTotalPersonMeals > 0
                 ? MealPlanCalculator.roundToRub(shoppingList.totalActualCost().divide(BigDecimal.valueOf(finalTotalPersonMeals), 2, RoundingMode.HALF_UP))
                 : BigDecimal.ZERO;
-        
+
         BigDecimal caloriesPerPersonMeal = finalTotalPersonMeals > 0
                 ? finalTotalCalories.divide(BigDecimal.valueOf(finalTotalPersonMeals), 0, RoundingMode.HALF_UP)
                 : null;

@@ -32,27 +32,22 @@ final class IngredientAmountParser {
         String s = raw.trim();
         if (s.isEmpty()) return null;
 
-        // «1 1/2» — целая часть + смешанная дробь
         Matcher mixed = Pattern.compile("^(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)$").matcher(s);
         if (mixed.matches()) {
             BigDecimal whole = new BigDecimal(mixed.group(1));
             BigDecimal frac = divide(mixed.group(2), mixed.group(3));
             return frac == null ? null : whole.add(frac);
         }
-        // «3/4»
         Matcher simple = Pattern.compile("^(\\d+)\\s*/\\s*(\\d+)$").matcher(s);
         if (simple.matches()) {
             return divide(simple.group(1), simple.group(2));
         }
-        // «3,5» / «3.5» / «3»
         if (s.matches("\\d+(?:[.,]\\d+)?")) {
             return new BigDecimal(s.replace(',', '.'));
         }
-        // юникодная дробь
         if (s.length() == 1 && VULGAR_FRACTIONS.containsKey(s.charAt(0))) {
             return new BigDecimal(VULGAR_FRACTIONS.get(s.charAt(0)));
         }
-        // «½ стакана» уже отделено; здесь одиночный символ
         return null;
     }
 

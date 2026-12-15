@@ -53,7 +53,6 @@ public class IngredientService {
 
     @Transactional(readOnly = true)
     public PageResponse<IngredientResponse> getIngredientsPaginated(int page, int size, String sortBy, String sortDir) {
-        // P2-3: page/size приходят от клиента — зажимаем как в ProductService:92-93.
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 200);
         if (sortBy == null || !SORTABLE_FIELDS.contains(sortBy)) {
@@ -63,7 +62,7 @@ public class IngredientService {
             ? Sort.by(sortBy).descending()
             : Sort.by(sortBy).ascending();
         Pageable pageable = PageRequest.of(safePage, safeSize, sort);
-        
+
         Page<Ingredient> ingredientPage = ingredientRepository.findAll(pageable);
         List<Ingredient> ingredients = ingredientPage.getContent();
         Map<Long, IngredientCategoryService.Categories> byIngredient =
@@ -71,7 +70,7 @@ public class IngredientService {
         List<IngredientResponse> content = ingredients.stream()
                 .map(ingredient -> toResponse(ingredient, categoryOf(byIngredient, ingredient.getId())))
                 .toList();
-        
+
         return PageResponse.of(
             content,
             safePage,
@@ -97,15 +96,14 @@ public class IngredientService {
             throw new ConflictException("Ingredient with code already exists: " + request.code());
         }
 
-        // Для deprecated API используем категорию "Прочее" по умолчанию
         var defaultCategory = categoryRepository.findByName("Прочее")
                 .orElseThrow(() -> new NotFoundException("Default category not found"));
-        
+
         String nameNorm = request.name().toLowerCase()
                 .replace('ё', 'е')
                 .replaceAll("\\s+", " ")
                 .trim();
-        
+
         Ingredient ingredient = Ingredient.builder()
                 .code(request.code())
                 .name(request.name())
@@ -129,9 +127,6 @@ public class IngredientService {
         Ingredient ingredient = ingredientRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Ingredient not found with id: " + id));
 
-
-        // Проверка использования в рецептах: один запрос по recipe_ingredients
-        // вместо findAll() + ленивого обхода каждого рецепта (N+1).
         List<Long> recipeIds = recipeIngredientRepository.findRecipeIdsByIngredientId(id);
 
         if (!recipeIds.isEmpty()) {
@@ -144,14 +139,12 @@ public class IngredientService {
                 .replace('ё', 'е')
                 .replaceAll("\\s+", " ")
                 .trim();
-        
+
         ingredient.setName(request.name());
         ingredient.setNameNorm(nameNorm);
         ingredient.setUnit(request.unit());
-        // Категория не меняется в deprecated API
         ingredient.setKcalPer100g(request.kcalPer100g());
         ingredient.setPieceWeightG(request.pieceWeightG());
-        // Fix-4: фасовка обновляется вместе с остальными полями
         if (request.packSize() != null) {
             ingredient.setPackSize(request.packSize());
         }
@@ -170,8 +163,6 @@ public class IngredientService {
         Ingredient ingredient = ingredientRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Ingredient not found with id: " + id));
 
-        // Проверка использования в рецептах: один запрос по recipe_ingredients
-        // вместо findAll() + ленивого обхода каждого рецепта (N+1).
         List<Long> recipeIds = recipeIngredientRepository.findRecipeIdsByIngredientId(id);
 
         if (!recipeIds.isEmpty()) {
@@ -180,7 +171,6 @@ public class IngredientService {
             );
         }
 
-        // A1: soft-delete (tombstone для offline-клиентов), не физическое удаление.
         ingredient.setDeletedAt(java.time.LocalDateTime.now());
         ingredientRepository.save(ingredient);
         log.info("Deleted ingredient: {}", ingredient.getName());

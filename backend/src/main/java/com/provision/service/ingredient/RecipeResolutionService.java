@@ -55,8 +55,6 @@ public class RecipeResolutionService {
     private final IngredientPhraseParser parser;
     private final IngredientMatcher matcher;
 
-    // ---------- модели для UI ----------
-
     /** Одна строка-упоминание: где встретилось. */
     public record Occurrence(
             Long recipeId,
@@ -122,8 +120,6 @@ public class RecipeResolutionService {
 
     public record ResolutionReport(ResolutionSummary summary, List<ResolutionItem> items) {}
 
-    // ---------- прогон ----------
-
     /**
      * Полный прогон разбора по всем рецептам.
      *
@@ -132,10 +128,7 @@ public class RecipeResolutionService {
     @Transactional
     public ResolutionReport run(boolean writeCache) {
         List<Recipe> recipes = recipeRepository.findAllWithIngredients();
-        // findAllOrderByname уже фильтрует trip_id IS NULL — берём только глобальный каталог
         List<Ingredient> pool = ingredientRepository.findAllOrderByname();
-        // k2459: имена каталога - подсказка парсеру, чтобы он не выдёргивал вес из имени
-        // продукта («Тушенка говяжья 325 г»): exact по raw важнее разбора на количество/единицу.
         Set<String> poolNames = new HashSet<>();
         for (Ingredient ing : pool) {
             poolNames.add(ing.getNameNorm() != null
@@ -143,15 +136,11 @@ public class RecipeResolutionService {
                     : IngredientPhraseParser.normalizeName(ing.getName()));
         }
 
-        // k1697: отклонённые админом названия не предлагаем снова. Читаем ОДНИМ
-        // запросом на прогон: решение человека важнее матчинга, но не должно
-        // превращаться в N запросов внутри цикла по рецептам.
         Set<String> rejectedNames = new HashSet<>();
         for (ResolutionDecision d : decisionRepository.findByDecision(ResolutionDecision.Decision.REJECTED)) {
             rejectedNames.add(d.getNameNorm());
         }
 
-        // группируем по нормализованному имени: одно «молоко» = одна карточка
         Map<String, List<Occurrence>> byName = new LinkedHashMap<>();
         Map<String, ParsedPhrase> sample = new LinkedHashMap<>();
 
@@ -167,8 +156,6 @@ public class RecipeResolutionService {
 
                 byName.computeIfAbsent(key, k -> new ArrayList<>())
                         .add(new Occurrence(recipe.getId(), recipe.getName(), rawName, ri.getAmount()));
-                // для матчинга используем единицу продукта, а не «как написано»:
-                // в базе хранится уже нормализованная единица (KG/L/PCS/PACK)
                 sample.putIfAbsent(key, parsed);
             }
         }
@@ -181,9 +168,6 @@ public class RecipeResolutionService {
             List<Occurrence> occ = e.getValue();
             ParsedPhrase parsed = sample.get(key);
 
-            // k1697: отклонённое название остаётся в отчёте (вкладка «Отклонено»),
-            // но не матчится и не пишется в кэш. similar пуст: предлагать нечего,
-            // пока админ не вернёт название в работу.
             if (rejectedNames.contains(key)) {
                 rejected++;
                 items.add(new ResolutionItem(
@@ -202,10 +186,6 @@ public class RecipeResolutionService {
                 continue;
             }
 
-            // Кэш: если это имя уже сопоставлено раньше - берём решение оттуда.
-            // k2459: MANUAL важнее RECIPE_TEXT. /apply пишет MANUAL, а прогон читал только
-            // RECIPE_TEXT - после перезагрузки подтверждённая связь снова становилась
-            // предложением. Ручное решение человека не перетирается автоматикой.
             var cached = mappingRepository.findBySourceAndNameNorm(IngredientMapping.Source.MANUAL, key);
             if (cached.isEmpty()) {
                 cached = mappingRepository.findBySourceAndNameNorm(IngredientMapping.Source.RECIPE_TEXT, key);
@@ -224,21 +204,13 @@ public class RecipeResolutionService {
                 case RESOLVED -> resolved++;
                 case AUTO_LINKED -> {
                     autoLinked++;
-                    // аддитивно: старая сводка считала любое предложение в suggested
                     suggested++;
                 }
                 case SUGGESTED -> suggested++;
                 case UNRESOLVED -> unresolved++;
-                // недостижимо: отвергнутые обработаны выше; ветка нужна для
-                // исчерпывающего switch при добавлении статуса
                 case REJECTED -> rejected++;
             }
 
-            // В кэш пишем ТОЛЬКО точные совпадения. AUTO_LINKED — предложение высокой
-            // уверенности, но НЕ подтверждение: если записать его в ingredient_mapping,
-            // следующий прогон коротко-циклится в RESOLVED и связь станет автоматической,
-            // что прямо запрещено ADR (дубли-близнецы «Молоко»/«Молоко 3%»).
-            // Предложение остаётся в items с реальным confidence до решения админа.
             if (writeCache && cached.isEmpty() && result.status() == Status.RESOLVED
                     && result.ingredient() != null) {
                 saveMapping(key, occ.get(0).raw(), result.ingredient(), result.confidence());
@@ -260,8 +232,6 @@ public class RecipeResolutionService {
             ));
         }
 
-        // Сортировка: сначала то, что требует человека (в очереди — по частоте),
-        // затем уже решённое. Так экран сразу показывает главное.
         items.sort(Comparator
                 .comparingInt((ResolutionItem i) -> switch (i.status()) {
                     case UNRESOLVED -> 0;
@@ -302,8 +272,6 @@ public class RecipeResolutionService {
                     ing.getUnit() == null ? null : ing.getUnit().name(),
                     Math.round(m.confidence() * 1000d) / 1000d, false));
         }
-        // «Создать …» показываем только когда кандидатов нет совсем: иначе оно
-        // подталкивает плодить дубль рядом с почти-точным совпадением.
         if (out.isEmpty()) {
             out.add(new SimilarCandidate(null, parsed.name(), null, 0, true));
         }
@@ -340,8 +308,6 @@ public class RecipeResolutionService {
         return (int) decisionRepository.countByDecision(ResolutionDecision.Decision.REJECTED);
     }
 
-    // ---------- решения админа (k1697) ----------
-
     /** Решение по названию в форме, которую отдаёт клиент. */
     public record DecisionView(String nameNorm, String externalName, String decision,
                                LocalDateTime updatedAt) {}
@@ -372,8 +338,6 @@ public class RecipeResolutionService {
             throw new IllegalArgumentException("decision is required");
         }
         if (decision == ResolutionDecision.Decision.TASTE) {
-            // k2484: «по вкусу» = 0, отдельного решения нет. Старое значение можно
-            // снять через clearDecision, но записать заново нельзя.
             throw new IllegalArgumentException("TASTE is retired: use amount 0");
         }
         String norm = (nameNorm == null || nameNorm.isBlank())

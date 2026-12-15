@@ -71,8 +71,6 @@ public class IngredientPhraseParser {
         }
     }
 
-    // ---------- словари ----------
-
     /**
      * Единицы «как пишут в рецептах» → каноническое слово.
      * Нужны не для точного совпадения (это делает матчер), а чтобы отделить
@@ -138,12 +136,8 @@ public class IngredientPhraseParser {
             return new ParsedPhrase(null, null, null, "", Vagueness.NONE, original);
         }
 
-        // 1) «для жарки» — назначение, а не количество. «По вкусу» отдельного
-        //    состояния больше не имеет (k2484): количество просто не задано,
-        //    матчер выставит 0, продукт останется в составе.
         boolean forPurpose = FOR_PURPOSE.matcher(text).find();
 
-        // 2) количество: сначала диапазон, потом одно число
         BigDecimal amount = null;
         BigDecimal amountLow = null;
         Vagueness vagueness = forPurpose ? Vagueness.FOR_PURPOSE : Vagueness.NONE;
@@ -156,9 +150,8 @@ public class IngredientPhraseParser {
             BigDecimal high = IngredientAmountParser.toNumber(range.group(2));
             if (low != null && high != null) {
                 amountLow = low;
-                amount = high; // верхняя граница: лучше взять больше, чем недоложить
+                amount = high;
                 rest = range.group(3);
-                // диапазон важнее «по вкусу», если в строке оба маркера
                 if (vagueness == Vagueness.NONE) vagueness = Vagueness.RANGE;
             }
         } else if (single.matches()) {
@@ -168,8 +161,6 @@ public class IngredientPhraseParser {
                 rest = single.group(2);
             }
         } else {
-            // «½стакана» / «½ стакана» — юникодная дробь слитно с единицей.
-            // Без этого «¼ чайной ложки» теряла и количество, и единицу.
             Matcher glued = Pattern.compile("^\\s*([½⅓⅔¼¾⅕⅛⅜⅝⅞])\\s*(.*)$").matcher(text);
             if (glued.matches()) {
                 BigDecimal value = IngredientAmountParser.toNumber(glued.group(1));
@@ -180,23 +171,18 @@ public class IngredientPhraseParser {
             }
         }
 
-        // 3) единица — первое слово после числа, если оно из словаря единиц
         String unitRaw = null;
         String restTrim = rest.trim();
         if (!restTrim.isEmpty()) {
-            // «ст. л.» / «ч. л.» — с точкой на конце тоже («2 ст. л. масла»)
             String lower = restTrim.toLowerCase(Locale.ROOT);
             for (String multi : List.of("ст. л.", "ч. л.", "ст.л.", "ч.л.", "ст. л", "ч. л", "ст.л", "ч.л")) {
                 if (lower.startsWith(multi)) {
-                    unitRaw = multi.replaceAll("\\.$", ""); // канонично, без хвостовой точки
+                    unitRaw = multi.replaceAll("\\.$", "");
                     restTrim = restTrim.substring(multi.length()).trim();
                     break;
                 }
             }
             if (unitRaw == null) {
-                // Двухсловные единицы: «чайной ложки», «столовая ложка».
-                // Порядок важен: сначала два слова, иначе «чайной» уйдёт в название,
-                // а «ложки» останется висеть в единице.
                 Matcher two = Pattern.compile("^(\\p{L}+\\.?\\s+\\p{L}+\\.?)(?:\\s+(.*))?$", Pattern.DOTALL)
                         .matcher(restTrim);
                 if (two.matches() && isUnit(two.group(1))) {
@@ -211,7 +197,6 @@ public class IngredientPhraseParser {
                             restTrim = (word.group(2) == null ? "" : word.group(2)).trim();
                         }
                     } else if (isUnit(restTrim)) {
-                        // строка состоит только из единицы: «2 шт»
                         unitRaw = restTrim;
                         restTrim = "";
                     }
@@ -219,11 +204,6 @@ public class IngredientPhraseParser {
             }
         }
 
-        // 4) Хвостовая единица: «перец щепотка», «сахар горсть». В рецептах встречается
-        //    и такой порядок — единица идёт ПОСЛЕ названия. Забираем последнее слово,
-        //    если перед ним остаётся непустое название.
-        // k2459: если raw-имя уже есть у продукта, хвостовая единица - часть названия
-        // («Тушенка говяжья 325 г»), а не вес рецепта: иначе exact превращается в фаззи.
         boolean rawIsKnown = knownNames != null && !knownNames.isEmpty()
                 && knownNames.contains(normalizeName(original));
         if (unitRaw == null && !restTrim.isEmpty() && !rawIsKnown) {
@@ -234,11 +214,8 @@ public class IngredientPhraseParser {
             }
         }
 
-        // 5) название: что осталось. Чистим типовые хвосты-уточнения,
-        //    которые не являются частью названия продукта.
         String name = cleanupName(restTrim);
         if (name.isEmpty()) {
-            // вырожденный случай «3/4 стакана» без продукта — названия нет
             name = "";
         }
 
@@ -257,8 +234,6 @@ public class IngredientPhraseParser {
         }
         return out;
     }
-
-    // ---------- нормализация ----------
 
     /**
      * Нормализация названия для матчинга и кэша: нижний регистр, ё→е,
@@ -286,14 +261,9 @@ public class IngredientPhraseParser {
     /** Убирает из названия хвосты-уточнения, не являющиеся продуктом. */
     private String cleanupName(String rest) {
         String s = rest.trim();
-        // «сахар (по вкусу)» → «сахар»
         s = s.replaceAll("(?iu)\\s*\\((?:[^)]*по\\s+вкусу[^)]*|[^)]*для\\s+\\w+[^)]*)\\)\\s*$", "");
-        // «, по вкусу» / « - для жарки»
         s = s.replaceAll("(?iu)\\s*[,–—-]\\s*(по\\s+вкусу|по\\s+желанию|для\\s+\\w+)\\s*$", "");
-        // «соль по вкусу» → «соль» (маркер без запятой)
         s = s.replaceAll("(?iu)\\s+(по\\s+вкусу|по\\s+желанию)\\s*$", "");
-        // «Масло для жарки» → «Масло»: назначение не часть названия продукта.
-        // \p{L} вместо \w — java-\w не знает кириллицы.
         s = s.replaceAll("(?iu)\\s+для\\s+(жарк\\p{L}*|варк\\p{L}*|смаз\\p{L}*|подач\\p{L}*|украш\\p{L}*|обжар\\p{L}*|посып\\p{L}*)\\s*$", "");
         return s.trim();
     }

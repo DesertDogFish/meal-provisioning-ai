@@ -72,15 +72,11 @@ public class TripIngredientEditService {
             if (edit == null) {
                 result.add(new EffectiveLine(ing, ri.getAmount(), null, false));
             } else if (isScaleInPlace(edit)) {
-                // FORM-meal-composition-spec §3: SCALED — правка количества «замена на себя»
-                // (from==to): строка остаётся одна, количество умножается на ratio.
                 BigDecimal ratio = edit.getRatio() != null ? edit.getRatio() : BigDecimal.ONE;
                 result.add(new EffectiveLine(ing, ri.getAmount().multiply(ratio), ing.getName(), false));
             } else if (edit.isRemoved() || edit.getToIngredient() == null) {
-                // мягкое удаление: позиция остаётся видимой (для UI), но с нулевой суммой не участвует
                 result.add(new EffectiveLine(ing, BigDecimal.ZERO, ing.getName(), false));
             } else {
-                // замена from→to: источник обнуляем, приёмник добавляем строкой ниже
                 result.add(new EffectiveLine(ing, BigDecimal.ZERO, ing.getName(), false));
                 BigDecimal ratio = edit.getRatio() != null ? edit.getRatio() : BigDecimal.ONE;
                 result.add(new EffectiveLine(edit.getToIngredient(),
@@ -89,7 +85,6 @@ public class TripIngredientEditService {
         }
         for (TripIngredientSubstitution a : addedLines) {
             if (a.getToIngredient() != null && a.getAmountPerServing() != null) {
-                // EXTRA: в amount_per_serving лежит абсолют на приём (V21) — без people/base-скейлинга.
                 result.add(new EffectiveLine(a.getToIngredient(), a.getAmountPerServing(), null, true));
             }
         }

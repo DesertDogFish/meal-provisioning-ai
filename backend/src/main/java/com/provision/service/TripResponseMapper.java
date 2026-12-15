@@ -31,9 +31,7 @@ final class TripResponseMapper {
                 trip.getNotes(),
                 trip.getKind(),
                 trip.getMenuApprovedAt() != null,
-                // B3 (#9): закупка подтверждается отдельно от меню
                 trip.getShoppingApprovedAt() != null,
-                // k1679: общая сумма чека (главнее построчных), null = по позициям
                 trip.getChecksGrandTotal(),
                 trip.getCreatedAt(),
                 days,
@@ -56,7 +54,6 @@ final class TripResponseMapper {
 
     static TripMealResponse toMealResponse(TripMeal meal, TripIngredientSubstitutionRepository substitutionRepository) {
         Long tripId = meal.getTripDay().getTrip().getId();
-        // Плашка «изменено»: у приёма есть правки состава (замены/исключения/добавки).
         boolean edited = !substitutionRepository
                 .findByTripIdAndRecipeId(tripId, meal.getRecipe().getId()).isEmpty();
         return new TripMealResponse(

@@ -38,11 +38,6 @@ public class UserPriceService {
     @Transactional(readOnly = true)
     public List<IngredientPriceResponse> getPrices(LocalDate asOf) {
         LocalDate cutoff = asOf != null ? asOf : LocalDate.now();
-        // P1 (аудит): было priceRepository.findAll() — вся история цен в памяти.
-        // Теперь последний срез на каждый ингредиент считается СУБД (DISTINCT ON),
-        // а JOIN FETCH убирает N+1 на ingredient при маппинге.
-        // V20: справочник цен — только глобальные продукты;
-        // цены конкретного похода отдаёт GET /api/v1/trips/{tripId}/prices
         return toSortedResponses(priceRepository.findLatestGlobalPricesAsOf(cutoff));
     }
 
@@ -54,14 +49,12 @@ public class UserPriceService {
     public List<IngredientPriceResponse> getPricesRelevantToUserTrips(LocalDate asOf, Long userId) {
         LocalDate cutoff = asOf != null ? asOf : LocalDate.now();
 
-        // 1. id рецептов всех блюд во всех походах пользователя (JPQL без lazy-обходов)
         Set<Long> recipeIds = new HashSet<>(tripMealRepository.findRecipeIdsByUserId(userId));
 
         if (recipeIds.isEmpty()) {
             return List.of();
         }
 
-        // 2. ингредиенты этих рецептов
         Set<Long> relevantIngredientIds = recipeIngredientRepository
                 .findByRecipeIdIn(new ArrayList<>(recipeIds)).stream()
                 .map(ri -> ri.getIngredient().getId())
@@ -71,8 +64,6 @@ public class UserPriceService {
             return List.of();
         }
 
-        // 3. последние действующие срезы цен по этим ингредиентам
-        //    (P1: фильтрация по set и DISTINCT ON — на стороне БД, не в Java)
         return toSortedResponses(priceRepository.findLatestPricesAsOfForIngredients(
                 cutoff, relevantIngredientIds));
     }

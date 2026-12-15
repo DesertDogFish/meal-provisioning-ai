@@ -104,14 +104,8 @@ public final class ShoppingListCalculator {
         int totalPersonMeals = 0;
         BigDecimal totalCalories = BigDecimal.ZERO;
 
-        // Фаза 14 (N3): пер-походные правки состава (замены/добавления/удаления),
-        // применяются ДО агрегации по ингредиентам. Рецепт в каталоге не трогается.
         TripIngredientEditService.TripEditBundle edits = ctx.edits();
 
-        // FIX Known Bug #1: количества агрегируются ПО ДНЯМ (dayDate -> ingredientId -> agg),
-        // чтобы плановая стоимость общего списка считалась как Σ qty_day × planPrice(day),
-        // а не «одна цена на endDate для всего похода» (см. getShoppingByDays — там тот же
-        // механизм: basePrices + priceSeries + effectivePriceFromCache).
         Map<LocalDate, Map<Long, ShoppingAggregation>> perDayAggregation = new LinkedHashMap<>();
 
         for (TripDay day : trip.getDays()) {
@@ -132,7 +126,6 @@ public final class ShoppingListCalculator {
                         edits.subsFor(recipe.getId()), edits.addedFor(recipe.getId()));
 
                 for (TripIngredientEditService.EffectiveLine line : lines) {
-                    // EXTRA (absolute) — количество на приём «как есть» (spec §3): не масштабируется.
                     BigDecimal mealAmount = line.absolute()
                             ? ShoppingRounding.scaleAmount(line.amountPerServing())
                             : MealPlanCalculator.calculateAmountForMeal(
@@ -147,19 +140,12 @@ public final class ShoppingListCalculator {
                     if (agg.substitutedFromName == null && line.substitutedFromName() != null) {
                         agg.substitutedFromName = line.substitutedFromName();
                     }
-                    // Плоская карта — только ради порядка ингредиентов и их объектов
-                    // (упаковки/имя); суммы считаются по дням ниже.
                     aggregation.computeIfAbsent(line.ingredient().getId(), k ->
                             new ShoppingAggregation(line.ingredient()));
                 }
             }
         }
 
-        // R3 (Fix-3): ручные позиции закупки (продукты к дню/походу вне блюд) —
-        // участвуют в агрегации наравне с позициями блюд: дневные попадают в свой
-        // день, походные (day_id IS NULL) — в последний день похода (плановая цена
-        // этого дня = срез endDate, тот же механизм, что у общего списка).
-        // P1-1: в батче список уже загружен на все походы.
         List<TripManualItem> manualItems;
         if (batch != null && batch.manualItems() != null) {
             manualItems = batch.manualItems();
@@ -185,17 +171,9 @@ public final class ShoppingListCalculator {
                 }
         }
 
-        // --- Общий список покупок (сборка делегирована в ShoppingListAssembler) ---
-
-        // FIX P1 (аудит): раньше findEffectivePrice вызывался внутри цикла по каждому
-        // ингредиенту — N+1. Теперь плановые цены на дату окончания грузятся одним пакетным
-        // запросом DISTINCT ON; оверрайды и так уже в памяти (getAllOverrides).
         Map<Long, IngredientPrice> plannedPricesByIngredient = loadLatestPrices(
                 aggregation.keySet(), trip.getEndDate(), batch);
 
-        // FIX Known Bug #1: ценовые ряды нужны только тем ингредиентам, чей срез на endDate
-        // датируется позже startDate (иначе одна и та же цена действовала все дни — поправка
-        // не требуется). Один пакетный запрос вместо per-day/per-ingredient обращений к БД.
         Set<Long> needHistoryOverall = new HashSet<>();
         for (Map.Entry<Long, IngredientPrice> e : plannedPricesByIngredient.entrySet()) {
             if (e.getValue().getEffectiveFrom().isAfter(trip.getStartDate())) {
@@ -209,10 +187,6 @@ public final class ShoppingListCalculator {
             }
         }
 
-        // k706/k1644: средняя цена по продукту — ТОЛЬКО для позиций без каталоговой
-        // цены и без введённого факта (введённая цена всегда точнее средней).
-        // Приоритет: медиана фактически введённых пользователем чеков по этому продукту
-        // (п.4 задачи), а если их нет — среднее 3 последних каталожных срезов (k706).
         Map<Long, BigDecimal> avgUnitPrices = loadAverageUnitPrices(
                 aggregation, overrides, plannedPricesByIngredient, batch, trip);
 
@@ -266,8 +240,6 @@ public final class ShoppingListCalculator {
         }
         Map<Long, IngredientPrice> result = new HashMap<>();
         if (batch != null && batch.pricesByIngredient() != null) {
-            // Предзагрузка: ряды уже DESC по effectiveFrom, берём первый срез <= date
-            // (то же, что DISTINCT ON ... ORDER BY effective_from DESC).
             for (Long id : ingredientIds) {
                 for (IngredientPrice p : batch.pricesByIngredient().getOrDefault(id, List.of())) {
                     if (!p.getEffectiveFrom().isAfter(date)) {
@@ -279,7 +251,6 @@ public final class ShoppingListCalculator {
             return result;
         }
         for (IngredientPrice p : priceRepository.findLatestPricesAsOfForIngredients(date, ingredientIds)) {
-            // DISTINCT ON + ORDER BY effective_from DESC => первая запись на ингредиент — самая свежая.
             result.putIfAbsent(p.getIngredient().getId(), p);
         }
         return result;
@@ -335,7 +306,6 @@ public final class ShoppingListCalculator {
             if (series == null || series.isEmpty()) {
                 continue;
             }
-            // loadPriceSeries отдаёт DESC по effectiveFrom: первые N — самые свежие.
             int window = Math.min(AVG_PRICE_WINDOW, series.size());
             BigDecimal sum = BigDecimal.ZERO;
             for (int i = 0; i < window; i++) {
@@ -414,7 +384,6 @@ public final class ShoppingListCalculator {
         if (base == null || !base.getEffectiveFrom().isAfter(dayDate)) {
             return Optional.ofNullable(base);
         }
-        // Срез на endDate ещё не действовал на дату дня — спускаемся по ряду к более раннему срезу.
         List<IngredientPrice> history = series.get(ingredientId);
         if (history != null) {
             for (IngredientPrice p : history) {

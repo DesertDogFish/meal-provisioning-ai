@@ -36,13 +36,12 @@ public class CompositionResponseBuilder {
                 substitutionRepository.findByTripIdAndRecipeId(ctx.trip().getId(), ctx.recipe().getId());
 
         Map<Long, BigDecimal> scaleRatios = new HashMap<>();
-        Map<Long, BigDecimal> extraAmounts = new HashMap<>(); // абсолют на приём
+        Map<Long, BigDecimal> extraAmounts = new HashMap<>();
         Set<Long> excluded = new HashSet<>();
         Map<Long, TripIngredientSubstitution> replacements = new LinkedHashMap<>();
         for (TripIngredientSubstitution s : edits) {
             if (s.isAdded() || s.getFromIngredient() == null) {
                 if (s.getToIngredient() != null && s.getAmountPerServing() != null) {
-                    // §3/V21: amount_per_serving added-строки хранит АБСОЛЮТ на приём.
                     extraAmounts.put(s.getToIngredient().getId(), s.getAmountPerServing());
                 }
             } else if (s.isRemoved() || s.getToIngredient() == null) {
@@ -57,7 +56,6 @@ public class CompositionResponseBuilder {
         int baseServings = ctx.recipe().getBaseServings() != null && ctx.recipe().getBaseServings() > 0
                 ? ctx.recipe().getBaseServings() : 1;
 
-        // Кэш ингредиентов состава/правок — нужен уже при построении строк (EXTRA-позиции).
         Map<Long, Ingredient> ingCache = new HashMap<>();
         for (RecipeIngredient ri : ctx.recipe().getIngredients()) {
             ingCache.put(ri.getIngredient().getId(), ri.getIngredient());
@@ -67,7 +65,6 @@ public class CompositionResponseBuilder {
             if (s.getToIngredient() != null) ingCache.putIfAbsent(s.getToIngredient().getId(), s.getToIngredient());
         }
 
-        // 1) эффективные количества до замен: SCALE → people → EXCLUDE → EXTRA
         Map<Long, Item> itemsById = new LinkedHashMap<>();
         Map<Long, BigDecimal> effective = new LinkedHashMap<>();
         for (RecipeIngredient ri : ctx.recipe().getIngredients()) {
@@ -95,7 +92,6 @@ public class CompositionResponseBuilder {
             effective.put(ing.getId(), e.getValue());
         }
 
-        // 2) substitutions: qty[to] += qty[from] × ratio; qty[from] := 0
         List<Substitution> subDtos = new ArrayList<>();
         for (TripIngredientSubstitution s : replacements.values()) {
             Long fromId = s.getFromIngredient().getId();
@@ -105,9 +101,6 @@ public class CompositionResponseBuilder {
                     .setScale(3, RoundingMode.HALF_UP);
             effective.put(fromId, BigDecimal.ZERO);
 
-            // §3: строка-источник ОБНУЛЯЕТСЯ и в ответе (количество перенесено приёмнику) —
-            // иначе totals (ккал/вес/цена) и таблица UI считают заменённый продукт дважды
-            // (паритет с mockServer: buildCompositionResponse zeroing, PR #53).
             Item fromItem = itemsById.get(fromId);
             if (fromItem != null) {
                 itemsById.put(fromId, new Item(fromItem.ingredientId(), fromItem.name(), fromItem.unit(),
@@ -119,8 +112,6 @@ public class CompositionResponseBuilder {
             Item existingTo = itemsById.get(toId);
             BigDecimal baseTo = existingTo != null && existingTo.effectiveAmount() != null
                     ? existingTo.effectiveAmount() : BigDecimal.ZERO;
-            // §3: adjustments исходного from-ингредиента (SCALE/EXTRA) переносятся на to
-            // вместе с количеством — state получателя наследует их.
             String newState = existingTo != null ? existingTo.state() : MealCompositionService.STATE_RECIPE;
             BigDecimal newRatio = existingTo != null ? existingTo.ratio() : null;
             if (existingTo == null || MealCompositionService.STATE_RECIPE.equals(newState)) {
@@ -144,7 +135,6 @@ public class CompositionResponseBuilder {
                     toId, s.getToIngredient().getName(), CompositionCalculator.nvl(s.getRatio())));
         }
 
-        // 3) totals: ккал, вес (г), план-стоимость по ЦЕНЕ ДНЯ приёма
         BigDecimal kcal = BigDecimal.ZERO;
         BigDecimal weightGrams = BigDecimal.ZERO;
         BigDecimal plannedCost = BigDecimal.ZERO;
@@ -183,7 +173,6 @@ public class CompositionResponseBuilder {
         return new CompositionResponse(
                 ctx.meal().getId(), ctx.day().getDayDate(), ctx.meal().getMealType(), ctx.people(),
                 baseServings, ctx.recipe().getId(),
-                // Fix-2 (п.7): глобальный id блюда — snapshotOf снепшота или сам id
                 ctx.recipe().getSnapshotOf() != null ? ctx.recipe().getSnapshotOf() : ctx.recipe().getId(),
                 ctx.recipe().getName(),
                 orderedItems, subDtos,
@@ -205,7 +194,5 @@ public class CompositionResponseBuilder {
                 i.kcalPer100g(), i.baseAmountPerServing(), i.derivedAmount(), i.effectiveAmount(),
                 i.state(), i.ratio(), i.substitutedFrom(), kcalTotal);
     }
-
-    // ================= математика единиц (эталон ARCHITECTURE/calc.ts) =================
 
 }

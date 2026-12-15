@@ -77,7 +77,6 @@ public record EmisUnit(String kind, BigDecimal amount, String scale, String labe
                 BigDecimal grams = "KG".equals(scale) ? amount.multiply(THOUSAND) : amount;
                 BigDecimal perGram = emisPrice.divide(grams, 8, RoundingMode.HALF_UP);
                 yield switch (unit) {
-                    // Плотность ≈ 1: цена за кг переносится и в литр (1 кг ≈ 1 л).
                     case "KG", "L" -> perGram.multiply(THOUSAND);
                     case "PCS", "PACK" -> pieceWeightG == null ? null : perGram.multiply(pieceWeightG);
                     default -> null;
@@ -87,11 +86,7 @@ public record EmisUnit(String kind, BigDecimal amount, String scale, String labe
                 BigDecimal millis = "L".equals(scale) ? amount.multiply(THOUSAND) : amount;
                 BigDecimal perMl = emisPrice.divide(millis, 8, RoundingMode.HALF_UP);
                 yield switch (unit) {
-                    // Плотность ≈ 1: цена за литр переносится и в килограмм (1 л ≈ 1 кг).
                     case "L", "KG" -> perMl.multiply(THOUSAND);
-                    // Штучному продукту цена ряда за объём приводится через piece_weight_g,
-                    // прочитанный как миллилитры: «Антисептик для рук, 100 мл» (VOLUME, 100)
-                    // и наша штука piece_weight_g=100 → цена ряда и есть цена штуки.
                     case "PCS", "PACK" -> pieceWeightG == null ? null : perMl.multiply(pieceWeightG);
                     default -> null;
                 };
@@ -107,8 +102,6 @@ public record EmisUnit(String kind, BigDecimal amount, String scale, String labe
     public BigDecimal rounded(BigDecimal pricePerUnit) {
         return pricePerUnit == null ? null : pricePerUnit.setScale(2, RoundingMode.HALF_UP);
     }
-
-    // ==================== Предупреждение о сомнительной привязке (KB-5) ====================
 
     /**
      * «Масштаб не сопоставим»: позиция ЕМИСС крупнее штуки продукта в это число раз и более.
@@ -163,13 +156,9 @@ public record EmisUnit(String kind, BigDecimal amount, String scale, String labe
         }
         List<String> notes = new ArrayList<>(2);
 
-        // 1) Пересчёт невозможен — проверяем СТРУКТУРНО (convertsTo), а не по pricePerUnit:
-        // у позиции может ещё не быть цен в копии (9453 «Газ сжиженный в баллонах, 50 л»),
-        // но привязка от этого правильнее не становится.
         if (!convertsTo(ingredientUnit, pieceWeightG)) {
             notes.add(notConvertible(ingredientUnit, pieceWeightG));
         } else {
-            // 2) Масштаб: сравниваем физический размер единицы наблюдения с фасовкой продукта.
             BigDecimal positionSize = observationSize();
             if (positionSize != null && isPiece(ingredientUnit) && pieceWeightG != null
                     && pieceWeightG.compareTo(BigDecimal.ZERO) > 0) {
@@ -184,7 +173,6 @@ public record EmisUnit(String kind, BigDecimal amount, String scale, String labe
             }
         }
 
-        // 3) Отклонение пересчитанной цены от текущей цены продукта — только если есть обе цены.
         BigDecimal perUnit = pricePerUnit(emisPrice, ingredientUnit, pieceWeightG);
         if (perUnit != null) {
             if (rounded(perUnit).compareTo(BigDecimal.ZERO) == 0) {

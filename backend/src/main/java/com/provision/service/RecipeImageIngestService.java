@@ -130,7 +130,6 @@ public class RecipeImageIngestService {
         String contentType = fetched.header("content-type");
         String mime = contentType == null ? "" : contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
         if (!ALLOWED_MIME.contains(mime)) {
-            // image/svg+xml запрещён явно: в SVG можно спрятать скрипт.
             throw new IngestException("Недопустимый MIME " + (mime.isEmpty() ? "(отсутствует)" : mime)
                     + "; разрешены image/jpeg, image/png, image/webp, image/gif");
         }
@@ -214,20 +213,17 @@ public class RecipeImageIngestService {
             return true;
         }
         byte[] ip = address.getAddress();
-        // IPv6 unique local fc00::/7 (isSiteLocalAddress не всегда их ловит).
         if (address instanceof Inet6Address && (ip[0] & 0xFE) == 0xFC) {
             return true;
         }
         if (address instanceof Inet4Address && ip.length == 4) {
             int a = ip[0] & 0xFF;
             int b = ip[1] & 0xFF;
-            // 100.64.0.0/10 (CGNAT) и 100.100.100.200 (метаданные Alibaba).
             if (a == 100 && ((b & 0xC0) == 64 || (b == 100 && (ip[2] & 0xFF) == 100
                     && (ip[3] & 0xFF) == 200))) {
                 return true;
             }
         }
-        // ::ffff:a.b.c.d — Inet6Address с отображённым IPv4.
         if (address instanceof Inet6Address && ip.length == 16) {
             boolean mapped = true;
             for (int i = 0; i < 10; i++) mapped &= ip[i] == 0;
@@ -289,7 +285,6 @@ public class RecipeImageIngestService {
             } catch (IOException e) {
                 throw new IngestException("Не удалось прочитать размеры изображения: " + e.getMessage());
             }
-            // Полное декодирование — проверка, что это не «битая картинка».
             try {
                 BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
                 if (image == null) {
@@ -368,7 +363,6 @@ public class RecipeImageIngestService {
             super(in);
             this.maxBytes = maxBytes;
             this.timeoutNanos = timeout.toNanos();
-            // Виртуальные потоки всегда daemon — отдельный флаг не нужен.
             this.watchdog = Thread.ofVirtual().unstarted(() -> {
                 while (!closed) {
                     try {
@@ -381,7 +375,6 @@ public class RecipeImageIngestService {
                         try {
                             super.close();
                         } catch (IOException ignored) {
-                            // reading stream will report the error
                         }
                         return;
                     }

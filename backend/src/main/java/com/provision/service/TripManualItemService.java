@@ -77,7 +77,6 @@ public class TripManualItemService {
 
         Ingredient ingredient = ingredientRepository.findById(request.ingredientId())
                 .orElseThrow(() -> new NotFoundException("Ingredient not found"));
-        // AGENTS §9: глобальный продукт → trip-scoped копия похода (если создана)
         Ingredient resolved = ingredient.getTripId() == null
                 ? ingredientRepository.findByTripIdAndSnapshotOf(trip.getId(), ingredient.getId())
                         .orElse(ingredient)
@@ -92,14 +91,12 @@ public class TripManualItemService {
                 .amount(request.amount())
                 .note(request.note())
                 .createdBy(createdBy)
-                // k3059: новая строка встаёт в конец своей группы (день или поход).
                 .position(nextPosition(trip, day))
                 .build();
 
         item = manualItemRepository.save(item);
-        // B2: добавление продукта к дню/походу снимает утверждение меню.
         trip.setMenuApprovedAt(null);
-        trip.setShoppingApprovedAt(null); // k1681: ручная позиция входит в закупку
+        trip.setShoppingApprovedAt(null);
         tripRepository.save(trip);
         log.info("Manual item added: trip={} day={} ingredient={} amount={}",
                 tripId, request.dayId(), resolved.getId(), request.amount());
@@ -159,9 +156,8 @@ public class TripManualItemService {
                 .filter(i -> i.getTrip().getId().equals(trip.getId()))
                 .orElseThrow(() -> new NotFoundException("Manual item not found"));
         manualItemRepository.delete(item);
-        // B2: удаление продукта из дня/похода снимает утверждение меню.
         trip.setMenuApprovedAt(null);
-        trip.setShoppingApprovedAt(null); // k1681: ручная позиция входит в закупку
+        trip.setShoppingApprovedAt(null);
         tripRepository.save(trip);
         log.info("Manual item deleted: trip={} item={}", tripId, itemId);
     }

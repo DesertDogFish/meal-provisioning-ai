@@ -65,10 +65,6 @@ public class AuthService {
 
     @Transactional
     public AuthResponseWithUser register(RegisterRequest request) {
-        // Подзадача 4.4 аудита: /auth/register был без лимитов — теперь тот же
-        // механизм AU-04 (ключ register:<email>): повторные регистрации занятого
-        // email блокируются 429 после 5 конфликтов за окно. Массовая регистрация
-        // случайными email — уровень IP-лимита nginx (BL-38), не этот ключ.
         String registerKey = LoginAttemptService.registerKey(request.email());
         loginAttemptService.assertNotBlocked(registerKey);
         if (userRepository.existsByEmail(request.email())) {
@@ -89,9 +85,6 @@ public class AuthService {
         user = userRepository.save(user);
         log.info("Registered new user: {}", user.getEmail());
 
-        // Расширение контракта (P1, AUTH-01): регистрация сразу выдаёт пару токенов —
-        // клиенту не нужен второй round-trip на /login. Тело содержит поля пользователя
-        // (id/email/firstName/lastName/role) + accessToken/refreshToken/tokenType.
         String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = generateRefreshToken();
         saveRefreshToken(user, refreshToken, LocalDateTime.now());
@@ -111,15 +104,8 @@ public class AuthService {
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
-        // FIX (подзадача 19 аудита): заблокированный email отклоняется 429 ДО обращения
-        // к БД и BCrypt — brute-force не тратит ресурсы сервера.
         loginAttemptService.assertNotBlocked(request.email());
 
-        // FIX (подзадача 8 аудита, user enumeration): раньше отсутствие пользователя
-        // бросало исключение ДО BCrypt-проверки — ответ «user not found» приходил заметно
-        // быстрее «wrong password», что позволяло enumerровать email по таймингу.
-        // Теперь проверка пароля выполняется всегда (против dummy-хэша, если пользователя
-        // нет), а сообщение об ошибке едино для обеих веток.
         User user = userRepository.findByEmail(request.email()).orElse(null);
         boolean passwordMatches = passwordEncoder.matches(
                 request.password(),
@@ -136,7 +122,6 @@ public class AuthService {
         String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = generateRefreshToken();
 
-        // Сохраняем refresh token (хэш)
         saveRefreshToken(user, refreshToken, LocalDateTime.now());
 
         log.info("User logged in: {}", user.getEmail());
@@ -152,13 +137,9 @@ public class AuthService {
      */
     @Transactional(noRollbackFor = UnauthorizedException.class)
     public AuthResponse refreshTokens(RefreshTokenRequest request) {
-        // Подзадача 4.4 аудита: глобальный счётчик провалов /auth/refresh
-        // (ключ один на эндпоинт, потолок LoginAttemptService.REFRESH_MAX_ATTEMPTS).
         loginAttemptService.assertNotBlocked(LoginAttemptService.REFRESH_GLOBAL_KEY);
 
         LocalDateTime now = LocalDateTime.now();
-        // Ленивая физическая очистка истёкших (подзадача 4.1): отозванные строки
-        // остаются для reuse-detection, а просроченные — мусор, удаляем на месте.
         refreshTokenRepository.deleteExpiredTokens(now);
 
         String tokenHash = hashToken(request.refreshToken());
@@ -171,9 +152,6 @@ public class AuthService {
             throw new UnauthorizedException("Invalid refresh token");
         }
 
-        // ПОДЗАДАЧА 4.1 (OAuth Security BCP, refresh token replay): предъявлен УЖЕ
-        // ОТОЗВАННЫЙ (ротированный) токен — вероятная кража. Отзываем ВСЮ семью
-        // refresh-токенов пользователя, логируем, метрика, 401.
         if (storedToken.getRevokedAt() != null) {
             int revoked = refreshTokenRepository.revokeAllByUserId(storedToken.getUser().getId(), now);
             countRefreshReuse();
@@ -191,11 +169,6 @@ public class AuthService {
 
         User user = storedToken.getUser();
 
-        // Ротация: новый токен создаётся, старый помечается АТОМАРНО
-        // (UPDATE ... WHERE revoked_at IS NULL берёт блокировку строки). При двух
-        // параллельных refresh с одним UUID вторая транзакция получит updated=0 —
-        // строго по BCP трактуем как reuse и отзываем семью (прежняя семантика
-        // «race -> 401» сохранена, добавлен отзыв семьи).
         String newRefreshToken = generateRefreshToken();
         RefreshToken newStored = saveRefreshToken(user, newRefreshToken, now);
         int updated = refreshTokenRepository.revokeForRotation(tokenHash, newStored.getId(), now);

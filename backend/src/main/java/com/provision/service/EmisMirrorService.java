@@ -92,7 +92,6 @@ public class EmisMirrorService {
         List<Object[]> priceRows = new ArrayList<>();
         int pricePoints = 0;
         int dropped = 0;
-        // Дедупликация внутри выгрузки: ON CONFLICT не должен увидеть один ключ дважды.
         Map<String, BigDecimal> latestByKey = new HashMap<>();
         for (Map.Entry<String, List<EmisSnapshot.PricePoint>> e : snapshot.prices().entrySet()) {
             String code = e.getKey();
@@ -148,7 +147,6 @@ public class EmisMirrorService {
     private static int count(int[] batchResult) {
         int n = 0;
         for (int r : batchResult) {
-            // SUCCESS_NO_INFO (-2) — драйвер не вернул счётчик, но строка записана.
             if (r >= 0 || r == java.sql.Statement.SUCCESS_NO_INFO) {
                 n++;
             }

@@ -94,8 +94,6 @@ public class RecipeCategoryService {
             log.info("Created recipe category: {} (slug={})", saved.getName(), saved.getSlug());
             return saved;
         } catch (DataIntegrityViolationException e) {
-            // Гонка: параллельный запрос завёл ту же категорию
-            // (уникальность lower(btrim(name)), индекс uq_recipe_categories_name_norm).
             return repository.findByNormalizedName(slugOf(name)).orElseThrow(() -> e);
         }
     }
@@ -145,8 +143,6 @@ public class RecipeCategoryService {
      * для уникальности и поиска достаточно lower(trim(name)).</p>
      */
     static String slugOf(String name) {
-        // Locale.ROOT, а не локаль JVM: PostgreSQL lower() не зависит от турецкой «I» → «ı»,
-        // и ключ в Java обязан совпадать с ключом индекса uq_recipe_categories_name_norm.
         return normalizeKey(name).toLowerCase(Locale.ROOT);
     }
 

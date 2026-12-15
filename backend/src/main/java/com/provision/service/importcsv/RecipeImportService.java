@@ -98,9 +98,6 @@ public class RecipeImportService {
             String clean = url == null ? "" : url.trim();
             if (clean.isEmpty()) continue;
 
-            // Повторная скачка того же URL порождает дубль в тамбуре, который
-            // админу придётся отклонять руками. Уникальный индекс в БД есть,
-            // но проверка заранее даёт понятный ответ «уже импортирован».
             if (stagingRepository.existsBySourceUrl(clean)) {
                 duplicates++;
                 results.add(new UrlResult(clean, "duplicate", null, "Уже импортирован"));
@@ -131,9 +128,6 @@ public class RecipeImportService {
         log.info("Импорт рецептов: в тамбуре {}, дублей {}, отказов robots {}, ошибок {}",
                 queued, duplicates, denied, failed);
 
-        // п.10 задачи: импорт виден в журнале синков рядом с ценами и ЕМИСС.
-        // Без записи «сколько скачали/упало» владелец не узнает, что конвейер
-        // перестал работать, — импорт молча вернёт нули.
         writeSyncLog(urls.size(), queued, failed + denied);
 
         return new ImportRun(queued, duplicates, denied, failed, results);
@@ -179,8 +173,6 @@ public class RecipeImportService {
         if (!imported.isUsable()) {
             importStatus = "failed";
         } else if (mapped.isEmpty()) {
-            // Скачали, но ни один ингредиент не распознан — это НЕ mapped:
-            // админ должен видеть, что рецепт пустой по составу.
             importStatus = "failed";
             warnings.add("Ни один ингредиент не сматчен");
         } else {
@@ -202,13 +194,9 @@ public class RecipeImportService {
                 .importedAt(LocalDateTime.now())
                 .parseWarnings(warnings)
                 .steps(imported.steps())
-                // Сматченный состав кладём в существующее jsonb-поле: так тамбур
-                // показывает админу и текст источника, и наши продукты рядом.
                 .suggestedIngredients(Map.of(
                         "lines", imported.ingredientLines() == null ? List.of() : imported.ingredientLines(),
                         "mapped", mapped,
-                        // k694: несматченные строки — не «просто предупреждение»: они лежат
-                        // в тамбуре отдельным списком, чтобы экран разбора их видел и не терял.
                         "unresolved", unresolved))
                 .imageUrl(truncate(imported.imageUrl(), 2048))
                 .build();
@@ -230,8 +218,6 @@ public class RecipeImportService {
         if (lines == null || lines.isEmpty()) return out;
 
         List<Ingredient> catalog = ingredientRepository.findAllOrderByname();
-        // k694: дубли строк («соль» дважды) не должны дать два recipe_ingredients —
-        // уникальный индекс (recipe, ingredient) иначе уронит approve.
         Map<Long, Map<String, Object>> byIngredient = new java.util.LinkedHashMap<>();
 
         for (String line : lines) {
@@ -280,13 +266,10 @@ public class RecipeImportService {
             row.put("name", found.getName());
             row.put("amount", amount);
             row.put("unit", found.getUnit() == null ? null : found.getUnit().name());
-            // Флаг важен админу: «по вкусу» не имеет числа, и утверждать такой
-            // рецепт без решения — значит получить дыру в закупке.
             row.put("vague", parsed.isVague() || amount == null);
 
             Map<String, Object> existing = byIngredient.get(found.getId());
             if (existing != null) {
-                // Дубль: складываем количества, если оба известны и в одной единице.
                 java.math.BigDecimal a = (java.math.BigDecimal) existing.get("amount");
                 java.math.BigDecimal sum = a == null || amount == null ? null : a.add(amount);
                 existing.put("amount", sum);
@@ -307,8 +290,6 @@ public class RecipeImportService {
         row.put("reason", reason);
         return row;
     }
-
-    // ---------- k694: разбор по URL с отчётом сопоставления ----------
 
     /** Одна сматченная строка состава в отчёте. */
     public record MatchedLine(

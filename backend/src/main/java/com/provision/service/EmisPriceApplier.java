@@ -158,7 +158,6 @@ public class EmisPriceApplier {
                 skipped++;
                 continue;
             }
-            // BL-14: коэффициент фасовки на привязке («наш продукт = N упаковок ЕМИСС»).
             BigDecimal factor = ingredient.getEmisFactor();
             if (factor != null && factor.compareTo(BigDecimal.ONE) != 0 && factor.compareTo(BigDecimal.ZERO) > 0) {
                 unitPrice = unitPrice.multiply(factor).setScale(2, java.math.RoundingMode.HALF_UP);
@@ -170,8 +169,6 @@ public class EmisPriceApplier {
             if (existing.isPresent()) {
                 IngredientPrice row = existing.get();
                 oldPrice = row.getPricePerUnit();
-                // Запуск №17: ручная цена больше не защищена — привязка к ЕМИСС означает,
-                // что источник цены у продукта объявлен, и Росстат перезаписывает всё.
                 if ("MANUAL".equals(row.getSource())) {
                     manualOverwritten++;
                 }
@@ -199,9 +196,6 @@ public class EmisPriceApplier {
             }
         }
 
-        // Остатки ручных цен (даты вне окна выгрузки) удаляем: ряд продукта должен быть
-        // однородным — только ЕМИСС. Делаем это лишь когда хоть что-то применили, иначе
-        // «синк» без данных оставил бы продукт вообще без цены.
         int manualDeleted = created + updated == 0
                 ? 0
                 : priceRepository.deleteManualByIngredientId(ingredient.getId());

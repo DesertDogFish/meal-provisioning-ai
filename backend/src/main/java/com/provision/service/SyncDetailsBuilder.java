@@ -50,7 +50,6 @@ public final class SyncDetailsBuilder {
         m.put("newPrice", it.newPrice() == null ? null : it.newPrice().doubleValue());
         m.put("action", it.action());
         m.put("reason", it.reason());
-        // Резерв под будущую проверку аномалий цен (скачки > порога): UI уже понимает флаг.
         m.put("anomaly", false);
         return m;
     }
