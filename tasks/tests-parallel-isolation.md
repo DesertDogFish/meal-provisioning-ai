@@ -1,6 +1,6 @@
 # Задача: k3293 - изоляция неподходящих
 
-Status: IN_PROGRESS
+Status: REVIEW
 Created: 2026-12-14
 Родитель: tasks/tests-parallel-epic.md
 
@@ -33,3 +33,10 @@ Created: 2026-12-14
 
 ## Файлы среза
 файлы: src backend/src/test e2e tasks/tests-parallel-isolation.md
+
+## Ревью (15.12.2026, review-4): APPROVE
+- Вердикт записан машинно из снимка `wt-review-k3293` (хэш 54ac9531dc8dade1, коммит 50c06769), снимок не правился (verify ok, 2309 файлов).
+- Проверено ревьюером: `forkCount=1`/`reuseForks=true` в effective-pom, `maxSize=16`; `ContainerSuite` = `@Isolated` + `@Execution(SAME_THREAD)`; точечные классы (`DevDataInitializerTest` `@Isolated`, `RecipeCategoryNormalizeKeyTest` `@ResourceLock(GLOBAL)`, `EmisControllerTest` `SAME_THREAD`); mock-прогоны 485/0/0/1 дважды (17.7 с и 10.9 с), `ArchitectureBoundariesTest` 12/12, `DevDataInitializerTest` 6/6; `npm test` 313 файлов / 2469 passed дважды.
+- Расхождение числа: классов с `@ContainerSuite` в снимке **59** (61 вхождение минус 2 Javadoc), а не ~75 из брифа и не 60 из отчёта. Не блокер, но число в отчёте поправить.
+- Не проверено: полный набор 819 / ~7:40 (нужен PostgreSQL/Docker), статистика соединений, живой полигон 37.
+- Замечание: в отчёте нет блока «Теория для проверки», строки правил/этапов и «что улучшить».

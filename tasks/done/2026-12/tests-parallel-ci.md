@@ -1,6 +1,7 @@
 # Задача: k3295 - CI 8 потоков и замер
 
-Status: REVIEW
+Status: DONE
+Closed: 2026-12-15
 Created: 2026-12-14
 Родитель: tasks/tests-parallel-epic.md
 

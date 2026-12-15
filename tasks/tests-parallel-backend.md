@@ -1,6 +1,6 @@
 # Задача: k3291 - backend JUnit
 
-Status: IN_PROGRESS
+Status: REVIEW
 Created: 2026-12-14
 Родитель: tasks/tests-parallel-epic.md
 
@@ -52,3 +52,10 @@ k3198 действительно включил 8 потоков (коммит e
 
 Мешало: полный backend-прогон - 8 минут, поэтому любая правка конфига проверяется только следующим полным прогоном.
 Ускорило бы: отдельный профиль «интеграционные только» для точечной проверки пула контекстов без mock-части.
+
+## Ревью (15.12.2026, review-5): APPROVE
+- Вердикт записан машинно из снимка `wt-review-k3291` (хэш 13fb021c2b345ef3, коммит 2ad38a48), снимок не правился.
+- Проверено ревьюером: 8 воркеров JUnit в mock-логе, `@ContainerSuite` = `@Tag(integration) @Isolated @Execution(SAME_THREAD)`; effective-pom `forkCount=1`, `reuseForks=true`; `spring.test.context.cache.maxSize=16` против дефолта 32 (javap), Hikari 10, PostgreSQL max_connections=400; `DevDataInitializerTest` `@Isolated`, `RecipeCategoryNormalizeKeyTest` `@ResourceLock(GLOBAL)`.
+- Повторено: mock-полоса 485 тестов 0/0/1 дважды (18.2 с и 11.1 с), `ArchitectureBoundariesTest` 12/12, флейков 0, `e2e/flakes.json` не изменён.
+- Не проверено: полный набор 819 и статистика соединений (8-минутный прогон, состояния «до» в снимке нет).
+- Замечание: верхняя секция отчёта coder-1d устарела (литерал forkCount=1 → `${forkCount}` в 2ad38a48); блок «Теория для проверки» у автора отсутствовал.
