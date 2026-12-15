@@ -1,6 +1,6 @@
 # Задача: Security Scans красный - 22 blocking semgrep findings
 
-Status: TODO
+Status: IN_PROGRESS
 Created: 2026-12-15
 Карточка: k4000
 

@@ -1,6 +1,6 @@
 # Задача: k3287 - frontend vitest
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-14
 Родитель: tasks/tests-parallel-epic.md
 

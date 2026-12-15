@@ -8,7 +8,7 @@
       },
       {
         "model": "opencode-go/deepseek-v4.1-flash",
-        "count": 1,
+        "count": 2,
         "supportsImages": true
       }
     ],
