@@ -141,11 +141,15 @@ export default function AddMealModal({
   }, [catOpen]);
 
   const pool = useMemo(() => {
-    const base = results != null ? [...results, ...catalog.filter((r) => !results.some((sr) => sr.id === r.id))] : catalog;
+    // k3452: при введённом запросе список сужается до найденного, как filtered() в trip2.html:1089;
+    // каталог целиком показываем только без запроса (иначе поиск лишь поднимал совпадения наверх).
+    const q = query.trim().toLowerCase();
+    const source = results != null ? results : catalog;
+    const base = q ? source.filter((r) => r.name.toLowerCase().includes(q)) : catalog;
     const byFavorite = favOnly ? base.filter((r) => r.favorite === true) : base;
     if (!category) return byFavorite;
     return byFavorite.filter((r) => r.category === category);
-  }, [results, catalog, category, favOnly]);
+  }, [results, catalog, category, favOnly, query]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
