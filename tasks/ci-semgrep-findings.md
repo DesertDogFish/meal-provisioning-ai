@@ -1,0 +1,21 @@
+# Задача: Security Scans красный - 22 blocking semgrep findings
+
+Status: TODO
+Created: 2026-12-15
+Карточка: k4000
+
+## Проблема
+CI job «Security Scans» на 95f5b89d: semgrep 638 правил по 2295 файлам -> 22 findings, все blocking, exit 1.
+Примеры из лога: generic.secrets.security.detected-jwt-token в тестовом файле (79┆ const jwt = '***');
+ProcessBuilder("bash", "-c", cmd) в тестовом коде помечен как potential command injection.
+Часть находок - тестовые данные/ложные срабатывания, часть может быть настоящей. Нужен разбор каждой.
+
+## Что сделать
+1. Получить полный список: прогнать semgrep тем же конфигом локально (или взять лог CI job 152874517904) и выписать 22 находки: правило, файл:строка.
+2. Классифицировать: настоящая проблема / ложное срабатывание в тесте / нужен точный nosemgrep с причиной.
+3. Починить настоящие; для ложных - минимальные nosemgrep с пояснением или правка тестовых данных (не секреты в коде).
+4. Security Scans job зелёный после пуша.
+
+## Проверки
+- Локальный semgrep-прогон: 0 blocking.
+- CI job «Security Scans» success.
