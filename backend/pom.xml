@@ -216,6 +216,14 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <!-- JUnit-параллельность (junit-platform.properties, 8 потоков) работает ВНУТРИ
+                         одной форкнутой JVM, и @Isolated интеграционных классов (@ContainerSuite)
+                         действует только в пределах JVM: два форка друг друга не видят и снова
+                         сталкиваются на общем PostgreSQL и общих файлах, а каждый форк держит свой
+                         набор Spring-контекстов с Hikari-пулами. Поэтому форк ровно один,
+                         и он переиспользуется для всех классов прогона. -->
+                    <forkCount>1</forkCount>
+                    <reuseForks>true</reuseForks>
                     <argLine>@{argLine} -XX:+EnableDynamicAgentLoading -Xshare:off -Dfile.encoding=UTF-8</argLine>
                     <!-- FIX (кодировка): без UTF-8 MockHttpServletRequest парсит query и JSON-ответы
                          в charset по умолчанию JVM — кириллица превращается в mojibake (CAT-03/05/07). -->
