@@ -45,6 +45,7 @@ const isWindows = () => process.platform === 'win32';
 
 /** npm на Windows - npm.cmd: без shell он не запускается. Строка команды, а не args+shell (DEP0190). */
 function npmRun(command, options) {
+  // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true, javascript.lang.security.detect-child-process.detect-child-process -- npm.cmd на Windows требует shell; команда - литерал + argv, не ввод пользователя (DEP0190)
   return spawnSync('npm ' + command, { shell: isWindows(), ...options });
 }
 

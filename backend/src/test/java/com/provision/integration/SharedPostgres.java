@@ -82,11 +82,13 @@ public final class SharedPostgres {
         String adminUrl = server + "/postgres?characterEncoding=UTF-8";
         try (Connection admin = DriverManager.getConnection(adminUrl, USER, PASSWORD);
              Statement st = admin.createStatement()) {
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- тестовый DDL: имя БД из константы, bind-параметров для идентификаторов нет
             try (ResultSet rs = st.executeQuery("SELECT 1 FROM pg_database WHERE datname='" + database + "'")) {
                 if (rs.next()) {
                     return;
                 }
             }
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- тестовый DDL: имя БД из константы, bind-параметров для идентификаторов нет
             st.execute("CREATE DATABASE \"" + database + "\" WITH encoding='UTF8' TEMPLATE template0");
         } catch (SQLException e) {
             CREATED.remove(database);

@@ -72,14 +72,17 @@ public final class LocalPgFallback {
         try (Connection c = DriverManager.getConnection(
                 "jdbc:postgresql://localhost:" + PORT + "/postgres", SUPERUSER, "");
              Statement st = c.createStatement()) {
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- DDL-идентификатор: имя БД из current_database()/констант, bind-параметров нет
             var rs = st.executeQuery("SELECT pg_encoding_to_char(encoding) FROM pg_database WHERE datname='" + dbname + "'");
             boolean exists = rs.next();
             boolean utf8 = exists && "UTF8".equals(rs.getString(1));
             if (exists && !utf8) {
+                // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- тестовый DDL: имя БД из current_database()/констант, bind-параметров для идентификаторов нет
                 st.execute("DROP DATABASE \"" + dbname + "\" WITH (FORCE)");
                 exists = false;
             }
             if (!exists) {
+                // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- тестовый DDL: имя БД из current_database()/констант, bind-параметров для идентификаторов нет
                 st.execute("CREATE DATABASE \"" + dbname + "\" WITH encoding='UTF8' lc_collate='C.UTF-8' lc_ctype='C.UTF-8' template=template0");
             }
         }
@@ -122,8 +125,10 @@ public final class LocalPgFallback {
         try (Connection c = DriverManager.getConnection(
                 "jdbc:postgresql://localhost:" + PORT + "/postgres", SUPERUSER, "");
              Statement st = c.createStatement()) {
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- тестовый DDL: имя БД из current_database()/констант, bind-параметров для идентификаторов нет
             var rs = st.executeQuery("SELECT 1 FROM pg_database WHERE datname='" + dbname + "'");
             if (!rs.next()) {
+                // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- тестовый DDL: имя БД из current_database()/констант, bind-параметров для идентификаторов нет
                 st.execute("CREATE DATABASE \"" + dbname + "\"");
             }
         }
@@ -157,6 +162,7 @@ public final class LocalPgFallback {
     }
 
     private static String shell(String cmd) throws Exception {
+        // nosemgrep: java.lang.security.audit.command-injection-process-builder.command-injection-process-builder -- тестовый хелпер: команда собрана из констант и PG_BIN/tmpdir, не из ввода пользователя
         Process p = new ProcessBuilder("bash", "-c", cmd).redirectErrorStream(true).start();
         String out = new String(p.getInputStream().readAllBytes());
         int rc = p.waitFor();

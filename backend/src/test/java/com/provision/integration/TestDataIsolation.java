@@ -67,7 +67,9 @@ public final class TestDataIsolation {
     private static String createTemplate(DataSource dataSource, Flyway flyway, String db) {
         String template = db + "_tpl";
         try (Connection admin = adminConnection(dataSource); Statement st = admin.createStatement()) {
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- тестовый DDL: имя шаблонной БД = current_database()+_tpl, bind-параметров нет
             st.execute("DROP DATABASE IF EXISTS \"" + template + "\" WITH (FORCE)");
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- тестовый DDL: имя шаблонной БД = current_database()+_tpl, bind-параметров нет
             st.execute("CREATE DATABASE \"" + template + "\"");
         } catch (SQLException e) {
             throw new IllegalStateException("Не удалось создать шаблонную БД " + template, e);
@@ -83,7 +85,9 @@ public final class TestDataIsolation {
     /** Копия шаблона поверх рабочей базы класса. */
     private static void copyTemplate(DataSource dataSource, String db, String template) throws SQLException {
         try (Connection admin = adminConnection(dataSource); Statement st = admin.createStatement()) {
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- тестовый DDL: имя БД из current_database(), bind-параметров нет
             st.execute("DROP DATABASE IF EXISTS \"" + db + "\" WITH (FORCE)");
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- тестовый DDL: имя БД из current_database(), bind-параметров нет
             st.execute("CREATE DATABASE \"" + db + "\" TEMPLATE \"" + template + "\"");
         }
         evictPoolConnections(dataSource);

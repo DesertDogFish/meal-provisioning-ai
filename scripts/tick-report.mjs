@@ -161,8 +161,10 @@ function collectLastIteration(retroText, metricsText, records) {
 
 function collectPractices(text, lastCard) {
   const parsed = parsePractices(text);
-  const promoted = lastCard
-    ? parsed.active.filter((e) => new RegExp('\\b' + lastCard + '\\b').test(e.text)).map((e) => e.text)
+  const cardPattern = lastCard ? lastCard.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null;
+  const promoted = cardPattern
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- шаблон из экранированного id карточки, не пользовательский regex
+    ? parsed.active.filter((e) => new RegExp('\\b' + cardPattern + '\\b').test(e.text)).map((e) => e.text)
     : null;
   return {
     activeCount: parsed.active.length,
@@ -234,6 +236,7 @@ function collectHypotheses(lastIteration) {
   const fresh = dateLabel ? rows.filter((r) => r.date === dateLabel) : [];
   const observed = new Set();
   if (iter?.number != null) {
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- в шаблон подставляется число (iter.number)
     const re = new RegExp('Наблюдение по (H\\d+)\\s*\\(итерация\\s+' + iter.number + '\\)', 'g');
     for (const m of md.text.matchAll(re)) observed.add(m[1]);
   }
