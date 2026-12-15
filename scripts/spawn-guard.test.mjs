@@ -82,12 +82,12 @@ function writePool(data) {
   fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify(data), 'utf8');
 }
 
-function startTimer(agent = 'coder-x', card = 'k1', model = 'test/model') {
+function startTimer(agent = 'coder-x', card = 'k1', model = 'test/model', role = 'coder') {
   const line = JSON.stringify({
     kind: 'start',
     ts: new Date().toISOString(),
     card,
-    role: 'coder',
+    role,
     agent,
     model,
     brief: 'brief.md',
@@ -380,7 +380,7 @@ describe('k2277: ревью-первым - при Review больше лимит
   it('агент review-1 не блокируется правилом', () => {
     makeProject({ cards: [BOARD_CARD, ...inReview(3)] });
     writeSettings(2);
-    startTimer('review-1');
+    startTimer('review-1', 'k1', 'test/model', 'reviewer');
     const r = run({ agent: 'review-1', brief: writeBrief(GOOD_BRIEF) });
     expect(r.code).toBe(0);
   });

@@ -131,7 +131,7 @@ export function validate(board) {
   const cols = new Set((board.columns || []).map((c) => c && c.id).filter(Boolean));
   if (cols.size) for (const c of board.cards) if (c.columnId && !cols.has(c.columnId)) problems.push(`${c.id}: колонка ${c.columnId} не объявлена`);
   const labels = new Set((board.labels || []).map((l) => l && l.name).filter(Boolean));
-  if (labels.size) for (const c of board.cards) if (c.label && !labels.has(c.label)) problems.push(`${c.id}: метка ${c.label} не объявлена`);
+  for (const c of board.cards) if (c.label && !labels.has(c.label)) problems.push(`${c.id}: метка ${c.label} не объявлена`);
   return problems;
 }
 

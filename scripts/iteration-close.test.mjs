@@ -12,6 +12,7 @@ const ROOT = process.cwd();
 let dir = null;
 
 const BASE = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech'];
+const POOL_MODEL = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'process-config.json'), 'utf8')).pool.models[0].model;
 
 const REGISTRY = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
 
@@ -333,7 +334,7 @@ function makeCleanProject() {
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n| H1 | 12.12 | база | p | проверяется |\n- Наблюдение по H1 (итерация 5): x\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), '## Итерация 5 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка | t_code | t_review | rounds | gates | flakes | files | tree | total | note |\n|---|---|---|---|---|---|---|---|---|---|---|\n| 2026-12-13 | k2 | 5 | 2 | 1 | 2 | 0 | 1 | 1 | 7 | [этапы: code 5] |\n', 'utf8');
-  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({ kind: 'start', ts: now, card: 'k9', agent: 'alien', role: 'coder', model: 'p/m', brief: 'tmp/brief-alien.md', estimate_min: 10, complexity: 2 }) + '\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({ kind: 'start', ts: now, card: 'k9', agent: 'alien', role: 'coder', model: POOL_MODEL, brief: 'tmp/brief-alien.md', estimate_min: 10, complexity: 2 }) + '\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify({ size: 2, members: ['coder-1', 'coder-2'], approvedBy: 'owner', date: '2026-12-13', worktreePolicy: 'all-coders' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), 'Ревизия инжекта после итерации: 5\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');

@@ -224,12 +224,19 @@ if (fs.existsSync('docs/practices.md')) {
 
 const BOARD = boardPath();
 let board = null;
-try {
+{
   const parsed = readBoardSafe(BOARD);
-  if (!parsed.board) throw new Error(parsed.problems.slice(0, 3).join('; '));
-  board = parsed.board;
-} catch (e) {
-  add('доска', 'файл доски не читается: ' + e.message, 'восстановить из tmp/kanban-valid-backup.json');
+  if (parsed.board) {
+    board = parsed.board;
+  } else {
+    const problems = parsed.problems || [];
+    const labelProblems = problems.filter((p) => /: метка .+ не объявлена$/.test(p));
+    if (labelProblems.length && labelProblems.length === problems.length) {
+      add('доска', `карточки ссылаются на несуществующие метки: ${labelProblems.join('; ')}`, 'добавить метку в labels или снять с карточки — иначе панель покажет «доска испорчена»');
+    } else {
+      add('доска', 'файл доски не читается: ' + problems.slice(0, 3).join('; '), 'восстановить из tmp/kanban-valid-backup.json');
+    }
+  }
 }
 // В linked worktree доска — из главного checkout: файлы задач её карточек могут лежать
 // и в текущем дереве, и в главном (чужие карточки не должны блокировать коммит своим отсутствием).
@@ -435,12 +442,6 @@ if (board) {
   }
   const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);
   if (badDone.length) add('доска', `completedAt у карточек не в Done: ${badDone.map((c) => c.id).join(', ')}`, 'исправить columnId или completedAt');
-  // валидатор плагина отвергает ВСЮ доску, если карточка ссылается на метку, которой нет в labels
-  const labelNames = new Set((board.labels || []).map((l) => l.name));
-  const badLabels = board.cards.filter((c) => c.label != null && c.label !== '' && !labelNames.has(c.label));
-  if (badLabels.length) {
-    add('доска', `карточки ссылаются на несуществующие метки: ${badLabels.map((c) => `${c.id}(${c.label})`).join(', ')}`, 'добавить метку в labels или снять с карточки — иначе панель покажет «доска испорчена»');
-  }
   if (board.schemaVersion !== 6) add('доска', 'schemaVersion не 6: ' + board.schemaVersion, 'перечитать файл плагином');
   // 1а) против снимка прошлой валидной версии: потеря карточек ИЛИ откат ревизии - так выглядит
   // перезапись доски устаревшей копией панели (её память), из-за которой и приходится ребутать харнесс.
