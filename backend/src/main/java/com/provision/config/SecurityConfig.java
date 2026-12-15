@@ -150,7 +150,9 @@ public class SecurityConfig {
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         // Idempotency-Key (k3156): очередь синка повторяет mutation с этим ключом
         // (src/sync/SyncManager.ts, src/api/checklist.ts), без него браузер режет PUT на preflight.
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
+        // X-Correlation-Id (frontend-logging): клиент передаёт id действия/запроса,
+        // TraceIdFilter кладёт его в MDC и возвращает в ответе.
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-Id"));
         // РЕШЕНИЕ (аудит 29.10.2026, подзадача 9): allowCredentials=false — осознанно.
         // Аутентификация stateless: access/refresh-токены клиент хранит сам и шлёт
         // заголовком Authorization: Bearer; cookie-сессий нет (SessionCreationPolicy.STATELESS),
@@ -160,8 +162,9 @@ public class SecurityConfig {
         //     и ТОЧЕЧНЫЕ origins (никогда "*" вместе с credentials);
         //  2) allowedHeaders намеренно узкий (Authorization, Content-Type, Idempotency-Key) —
         //     кастомные заголовки добавлять явно, а не "*".
-        // exposedHeaders не задаём: фронт не читает ответные заголовки идемпотентности,
+        // Фронт читает X-Correlation-Id/X-Request-Id из ответа для отчёта об ошибке;
         // Content-Type и так safelisted.
+        config.setExposedHeaders(List.of("X-Correlation-Id", "X-Request-Id"));
         config.setAllowCredentials(false);
         config.setMaxAge(3600L);
 

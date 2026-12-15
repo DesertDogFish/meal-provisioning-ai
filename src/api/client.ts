@@ -13,15 +13,17 @@
 
 import type { MealType, Recipe, UnitOfMeasure } from '../types';
 import { formatQty, humanizeWeight } from '../utils/format';
-
-import { ApiClientError, readEnvelope } from './problemDetailParser';
-import type { ApiError } from './problemDetailParser';
-import { AuthInterceptor } from './authInterceptor';
-import type { SessionLostHandler } from './authInterceptor';
-import { ModeResolver, readInjectedEnv } from './modeResolver';
-import type { ApiMode } from './modeResolver';
+import { logger } from '../utils/logger';
 // BL-41 (AU-13): 409 CONCURRENT_MODIFICATION → сигнал для диалога «данные изменились»
 import { isConcurrentModification, notifyConcurrentModification } from '../utils/conflictSignal';
+
+import { AuthInterceptor } from './authInterceptor';
+import type { SessionLostHandler } from './authInterceptor';
+import { createCorrelationId, createLoggedFetch } from './httpLogger';
+import { ModeResolver, readInjectedEnv } from './modeResolver';
+import type { ApiMode } from './modeResolver';
+import { ApiClientError, readEnvelope } from './problemDetailParser';
+import type { ApiError } from './problemDetailParser';
 
 // Публичный контракт прежний: типы и ошибка импортируются из client.ts
 export type { ApiError, ApiMode, SessionLostHandler };
@@ -30,7 +32,8 @@ export { ApiClientError };
 export class ApiClient {
   private baseUrl: string;
   private readonly modes = new ModeResolver();
-  private readonly auth = new AuthInterceptor();
+  // Все real-запросы проходят через логирующий fetch: correlationId, статус, длительность.
+  private readonly auth = new AuthInterceptor(createLoggedFetch({ logger }));
 
   constructor() {
     const env = readInjectedEnv();
@@ -124,14 +127,17 @@ export class ApiClient {
 
     // Real API
     const url = `${this.baseUrl}${fullPath}`;
+    // Один correlationId на логический запрос: ретрай после 401 сохраняет его,
+    // requestId (в httpLogger) различает попытки.
+    const headers = { ...options?.headers, 'X-Correlation-Id': createCorrelationId() };
 
-    const response = await this.auth.sendAuthHeader(method, url, body, options?.headers);
+    const response = await this.auth.sendAuthHeader(method, url, body, headers);
 
     // P0.5#1: 401 от protected-эндпоинта → один refresh + повтор исходного запроса
     // (запросы к /auth/* не ретраятся); неудачный refresh → очистка сессии и
     // событие auth:session-lost. Всё — в authInterceptor.retryOnUnauthorized.
     const finalResponse = await this.auth.retryOnUnauthorized({
-      response, path, method, url, body, headers: options?.headers, baseUrl: this.baseUrl
+      response, path, method, url, body, headers, baseUrl: this.baseUrl
     });
 
     // BL-41 (AU-13): конфликт оптимистичной блокировки поднимаем сигналом ДО того,

@@ -17,10 +17,11 @@ import java.util.UUID;
 /**
  * Кладёт traceId в MDC на время запроса (аудит 29.10.2026, подзадачи 15/18, R10).
  *
- * <p>Источник — заголовок {@code X-Request-Id} (его может выставить nginx/клиент),
- * иначе генерируется короткий UUID. Значение попадает в паттерн лога
- * ({@code logging.pattern.level} в application.yml) и возвращается ответным
- * заголовком — инцидент находится в логах по id из ответа. Фоновые {@code @Async}
+ * <p>Источник — заголовок {@code X-Correlation-Id} (его шлёт фронтенд на действие/
+ * запрос), затем {@code X-Request-Id} (nginx/клиент), иначе генерируется короткий
+ * UUID. Значение попадает в паттерн лога ({@code logging.pattern.level} в
+ * application.yml) и возвращается ОБОИМИ ответными заголовками — инцидент
+ * находится в логах по id из ответа или из ProblemDetail. Фоновые {@code @Async}
  * потоки наследуют MDC через {@link AsyncConfig#mdcTaskDecorator()}.</p>
  */
 @Component
@@ -29,6 +30,8 @@ public class TraceIdFilter extends OncePerRequestFilter {
 
     public static final String TRACE_ID_KEY = "traceId";
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
+    /** Корреляция клиент→сервер: тот же id, что в лог-строках фронтенда. */
+    public static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
 
     private static final int MAX_HEADER_ID_LENGTH = 64;
 
@@ -38,12 +41,16 @@ public class TraceIdFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
-        String traceId = sanitize(request.getHeader(REQUEST_ID_HEADER));
+        String traceId = sanitize(request.getHeader(CORRELATION_ID_HEADER));
+        if (traceId == null) {
+            traceId = sanitize(request.getHeader(REQUEST_ID_HEADER));
+        }
         if (traceId == null) {
             traceId = UUID.randomUUID().toString().substring(0, 8);
         }
         MDC.put(TRACE_ID_KEY, traceId);
         response.setHeader(REQUEST_ID_HEADER, traceId);
+        response.setHeader(CORRELATION_ID_HEADER, traceId);
         try {
             filterChain.doFilter(request, response);
         } finally {

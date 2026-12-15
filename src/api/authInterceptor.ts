@@ -47,11 +47,11 @@ const REQUEST_TIMEOUT_MS = 45_000;
  * «сервер не ответил» от «сервер отказал» по наличию HTTP-статуса, и таймаут
  * обязан попасть в первую категорию (иначе офлайн-логин снова сломается).
  */
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+async function fetchWithTimeout(url: string, init: RequestInit, fetchImpl: typeof fetch): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    return await fetchImpl(url, { ...init, signal: controller.signal });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       const timeoutError = new TypeError('Сервер не ответил вовремя. Проверьте интернет и повторите.');
@@ -77,6 +77,12 @@ export function emitSessionLost() {
 }
 
 export class AuthInterceptor {
+  /**
+   * fetch внедряется: в приложении это логирующий перехватчик (httpLogger),
+   * в тестах - подмена. По умолчанию - глобальный fetch.
+   */
+  constructor(private readonly fetchImpl: typeof fetch = (...args: Parameters<typeof fetch>) => fetch(...args)) {}
+
   /**
    * P0.5#1: обновление access-токена по refresh-токену.
    * Single-flight: параллельные 401 ждут один общий refresh,
@@ -117,7 +123,7 @@ export class AuthInterceptor {
   /** Сам запрос ротации; вызывается только под single-flight/кросс-вкладочным локом. */
   private async performRefresh(baseUrl: string, refreshToken: string): Promise<boolean> {
     try {
-      const response = await fetch(`${baseUrl}/auth/refresh`, {
+      const response = await this.fetchImpl(`${baseUrl}/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken })
@@ -162,7 +168,7 @@ export class AuthInterceptor {
         ...extraHeaders,
       },
       body: body ? JSON.stringify(body) : undefined
-    });
+    }, this.fetchImpl);
   }
 
   /**
@@ -171,7 +177,7 @@ export class AuthInterceptor {
    */
   async sendFile(url: string, form: FormData): Promise<Response> {
     const token = this.getToken();
-    return fetch(url, {
+    return this.fetchImpl(url, {
       method: 'POST',
       headers: { ...(token && { Authorization: `Bearer ${token}` }) },
       body: form

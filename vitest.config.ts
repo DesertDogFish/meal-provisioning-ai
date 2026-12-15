@@ -49,6 +49,15 @@ export default defineConfig({
         // в подзадаче 25 аудита, — legacy-мок, вне гейта по правилу R5 «не гнаться за
         // legacy»; его контракт-тесты MOCK-01..03 и mock-parity-сьюты)
         'src/api/client.ts',
+        // frontend-logging (k3609): структурный логгер, redaction, буфер, отправка,
+        // перехват fetch и dev-панель - зона изменения этой задачи.
+        'src/api/httpLogger.ts',
+        'src/utils/logTypes.ts',
+        'src/utils/logRedaction.ts',
+        'src/utils/logBuffer.ts',
+        'src/utils/logTransport.ts',
+        'src/utils/logger.ts',
+        'src/utils/debugLogPanel.ts',
         // подзадача 24 (аудит 29.10.2026): модули, выделенные из client.ts
         'src/api/authInterceptor.ts',
         'src/api/modeResolver.ts',

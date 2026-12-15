@@ -1,6 +1,7 @@
 import { ProblemDetail, ValidationErrorDetail, ConflictErrorDetail } from '../types/errors';
 
 import { AppError, ValidationError, UnauthorizedError, ForbiddenError, NotFoundError, ConflictError, InternalError } from './errors';
+import { logger } from './logger';
 
 type ErrorHandler = (error: ProblemDetail) => void;
 
@@ -41,7 +42,13 @@ class GlobalExceptionHandler {
       this.errorHistory.pop();
     }
 
-    console.error('[GlobalExceptionHandler]', problemDetail);
+    // Единый лог вместо console.error: уровень, буфер и отправка ошибок.
+    logger.error('GlobalExceptionHandler', {
+      status: problemDetail.status,
+      code: problemDetail.type,
+      title: problemDetail.title,
+      detail: problemDetail.detail,
+    });
 
     const statusHandlers = this.handlers.get(problemDetail.status) || [];
     statusHandlers.forEach(handler => handler(problemDetail));
