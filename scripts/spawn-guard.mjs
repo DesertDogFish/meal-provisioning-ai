@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { boardPath, readBoardSafe, unchanged, withBoard } from './lib/board.mjs';
-import { parsePool, poolLine, poolSlotForAgent } from './coder-pool.mjs';
+import { parsePool, poolLine, poolModelLoad } from './coder-pool.mjs';
 import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; // k2230
 import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
@@ -295,11 +295,21 @@ if (agent) {
         fails.push(`нет открытого замера для ${agent}: сначала node scripts/agent-timer.mjs start --card ${card || '<id>'} --agent ${agent} --model <provider/model> --brief <бриф> --estimate <мин>`);
       } else {
         if (!mine.model) fails.push(`в замере ${agent} нет модели: перезапусти start с --model`);
-        // process-14.12: модель слота из пула обязательна (2×savant + 1×deepseek, а не 3 savant).
-        const slot = poolSlotForAgent(agent, poolInfo.pool.members);
-        const declaredModel = slot ? poolInfo.pool.models?.[slot] : null;
-        if (declaredModel && mine.model && mine.model !== declaredModel) {
-          fails.push(`агент ${agent} (слот ${slot}) на модели ${mine.model}, объявлен пулом ${declaredModel} — перезапусти замер с правильной моделью`);
+        // k3670: занятость считается по моделям из pool.models; имя агента — только метка.
+        if (!/^review/i.test(agent) && (mine.role || 'coder') === 'coder' && mine.model) {
+          const activeRecs = [...open.entries()].map(([name, r]) => ({ ...r, agent: name }));
+          const modelLoad = poolModelLoad({ pool: poolInfo.pool, active: activeRecs });
+          if (modelLoad.rows.length) {
+            console.log('модели: ' + modelLoad.line.replace(/^смесь моделей: /, '') + ' · ' + modelLoad.freeLine);
+            const myModel = String(mine.model).trim();
+            const row = modelLoad.rows.find((r) => r.model === myModel);
+            if (!row) {
+              const declaredModels = modelLoad.rows.map((r) => r.model).join(', ');
+              fails.push(`модель ${myModel} (агент ${agent}) не объявлена в пуле (объявлено: ${declaredModels}) — ${modelLoad.freeLine}`);
+            } else if (row.busy > row.declared) {
+              fails.push(`модель ${myModel} занята сверх объявленного: ${row.busy}/${row.declared} (агент ${agent}) — ${modelLoad.freeLine}`);
+            }
+          }
         }
         if (!mine.brief) fails.push(`в замере ${agent} нет брифа: перезапусти start с --brief`);
         if (!mine.estimate_min && !estimates.get(agent)) fails.push(`в замере ${agent} нет оценки времени: agent-timer estimate --agent ${agent} --min <мин> --complexity <1-5>`);

@@ -765,6 +765,95 @@ describe('k2529: пул по максимуму - Todo и свободный с�
   });
 });
 
+describe('k3670: смесь моделей пула — занятость по моделям, а не по именам агентов', () => {
+  const SAVANT = 'sub/subq-savant-1.4';
+  const DEEPSEEK = 'opencode-go/deepseek-v4.1-flash';
+  const MIX_POOL = {
+    size: 3,
+    members: ['coder-1', 'coder-2', 'coder-3'],
+    models: { 'coder-1': SAVANT, 'coder-2': SAVANT, 'coder-3': DEEPSEEK },
+    reviewer: 1,
+    approvedBy: 'owner',
+    date: '2026-12-15',
+    worktreePolicy: 'all-coders',
+  };
+  const writePoolMix = () => {
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify(MIX_POOL), 'utf8');
+  };
+  const startAgent = (agent, card, model) => {
+    const line = JSON.stringify({
+      kind: 'start', ts: new Date().toISOString(), card, role: 'coder', agent,
+      model, brief: 'tmp/b.md', estimate_min: 10, complexity: 2,
+    });
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), line + '\n', 'utf8');
+  };
+  beforeEach(() => { dir = null; });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('2 sub заняты, Todo есть, DeepSeek-слот пуст → простой с подсказкой модели', () => {
+    makeProject({
+      cards: [
+        CARD('k1', 'c2', 'Задача: tasks/k1.md\nОценка: C2 · 10 мин'),
+        CARD('k2', 'c2', 'Задача: tasks/k2.md\nОценка: C2 · 10 мин'),
+        CARD('k3', 'c1', 'Задача: tasks/k3.md\nОценка: C2 · 10 мин'),
+      ],
+      taskFiles: { 'k1.md': 'Status: IN_PROGRESS\n', 'k2.md': 'Status: IN_PROGRESS\n', 'k3.md': 'Status: READY\n' },
+    });
+    writePoolMix();
+    startAgent('coder-2aa', 'k1', SAVANT);
+    startAgent('coder-2bb', 'k2', SAVANT);
+    const r = guard();
+    expect(has(r.out, 'простой')).toBe(true);
+    expect(r.out).toMatch(/< пул 3/);
+    expect(r.out).toMatch(/свободен слот на opencode-go\/deepseek-v4\.1-flash/);
+    expect(r.out).not.toMatch(/не объявлена в пуле/);
+  });
+
+  it('2 sub + 1 DS на работе, Todo есть → простоя нет (пул по максимуму)', () => {
+    makeProject({
+      cards: [
+        CARD('k1', 'c2', 'Задача: tasks/k1.md\nОценка: C2 · 10 мин'),
+        CARD('k2', 'c2', 'Задача: tasks/k2.md\nОценка: C2 · 10 мин'),
+        CARD('k3', 'c2', 'Задача: tasks/k3.md\nОценка: C2 · 10 мин'),
+        CARD('k4', 'c1', 'Задача: tasks/k4.md\nОценка: C2 · 10 мин'),
+      ],
+      taskFiles: {
+        'k1.md': 'Status: IN_PROGRESS\n', 'k2.md': 'Status: IN_PROGRESS\n',
+        'k3.md': 'Status: IN_PROGRESS\n', 'k4.md': 'Status: READY\n',
+      },
+    });
+    writePoolMix();
+    startAgent('coder-2aa', 'k1', SAVANT);
+    startAgent('coder-2bb', 'k2', SAVANT);
+    startAgent('coder-2cc', 'k3', DEEPSEEK);
+    const r = guard();
+    expect(r.out).not.toMatch(/< пул 3/);
+    expect(r.out).not.toMatch(/занята .* сверх объявленной смеси/);
+  });
+
+  it('3 кодовых старта на sub (имена разные) → замечание о модели сверх смеси', () => {
+    makeProject({
+      cards: [
+        CARD('k1', 'c2', 'Задача: tasks/k1.md\nОценка: C2 · 10 мин'),
+        CARD('k2', 'c2', 'Задача: tasks/k2.md\nОценка: C2 · 10 мин'),
+        CARD('k3', 'c2', 'Задача: tasks/k3.md\nОценка: C2 · 10 мин'),
+      ],
+      taskFiles: { 'k1.md': 'Status: IN_PROGRESS\n', 'k2.md': 'Status: IN_PROGRESS\n', 'k3.md': 'Status: IN_PROGRESS\n' },
+    });
+    writePoolMix();
+    startAgent('coder-1a', 'k1', SAVANT);
+    startAgent('coder-2b', 'k2', SAVANT);
+    startAgent('coder-3c', 'k3', SAVANT);
+    const r = guard();
+    expect(r.out).toMatch(/модель sub\/subq-savant-1\.4 занята 3\/2/);
+    expect(r.out).toMatch(/свободен слот на opencode-go\/deepseek-v4\.1-flash/);
+  });
+});
+
 describe('k2429: ревизия доски против устаревшей панели', () => {
   beforeEach(() => {
     dir = null;
