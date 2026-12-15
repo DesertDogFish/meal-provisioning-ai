@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-14T22:01:05.565Z",
+  "archivedAt": "2026-12-15T02:47:00.072Z",
   "cards": [
     {
       "id": "k1733",
@@ -5703,6 +5703,139 @@
       "images": [],
       "completedAt": "2026-12-14T21:29:56.858Z",
       "archivedAt": "2026-12-14T21:42:12.882Z"
+    },
+    {
+      "id": "k3289",
+      "columnId": "c4",
+      "title": "Тесты: Playwright E2E в 8 воркеров",
+      "note": "Задача: tasks/tests-parallel-e2e.md\nКратко: Playwright 8 воркеров, stand-serial, гонка mock-persistence, флейк записан; 225.9 → 50-53 с. Оценка: C3 · 30 мин",
+      "label": "New Feature",
+      "priority": "medium",
+      "dueDate": null,
+      "createdAt": "2026-12-14T20:13:45.210Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3331",
+          "content": "coder-3j: playwright.config.ts - fullyParallel true, workers 8; внешний стенд вынесен в проект stand-serial (1 воркер); починил гонку в mock-persistence (ждать наблюдаемый эффект записи); зафиксировал флейк mobile M-05 в e2e/flakes.json; docs/e2e.md обновлён. Числа: до 225.9 с (116 тестов), после 50.2/53.3 с двумя чистыми прогонами = ~4.4x. typecheck:all 0, npm test 2416 passed, полигон эталон. Правки в wt-coder-3j не закоммичены.",
+          "source": "agent",
+          "createdAt": "2026-12-14T20:50:57.897Z"
+        },
+        {
+          "id": "m3385",
+          "content": "Ревью (оркестратор): PASS. playwright.config.ts: fullyParallel true, workers 8, stand-serial проект для общего стенда; гонка mock-persistence починена ожиданием наблюдаемого эффекта; флейк mobile M-05 зафиксирован в e2e/flakes.json с причиной и retries. Числа из реального прогона: 116 тестов, 225.9 с до → 50.2/53.3 с после (4.4x), typecheck:all exit 0, npm test 2416 passed, полигон эталон. Замечание: M-05 под 8 воркерами флейкует - следующий срез по причине.",
+          "source": "agent",
+          "createdAt": "2026-12-14T21:55:00.749Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T21:55:00.759Z",
+      "archivedAt": "2026-12-15T02:34:00.343Z"
+    },
+    {
+      "id": "k3298",
+      "columnId": "c4",
+      "title": "Docker build: Maven Central 429 на parent POM",
+      "note": "Задача: tasks/docker-maven-429.md\nКратко: dependency:go-offline получает 429 четыре раза подряд даже с паузами и cache mount; предложено зеркало Central. Оценка: C2 · 15 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T20:22:10.716Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3397",
+          "content": "Ревью (оркестратор): PASS. Дифф - backend/maven-settings-ci.xml (зеркало Central в GCS) + подключение -s в оба mvn-вызова Dockerfile; реальная docker build на холодном кэше прошла (BUILD SUCCESS, 429 нет), exit 1 у job'а - артефакт PowerShell stderr. Later: тот же settings подключён к backend-шагам CI (cbfb59ed).",
+          "source": "agent",
+          "createdAt": "2026-12-14T22:09:13.436Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T22:09:13.450Z",
+      "archivedAt": "2026-12-15T02:34:00.343Z"
+    },
+    {
+      "id": "k3454",
+      "columnId": "c4",
+      "title": "Перепроверка: продукты и каталог (таблица, фильтры, библиотека блюд)",
+      "note": "Задача: tasks/mock-port-recheck-products.md\nРодитель: k3450 (tasks/mock-port-recheck-epic.md)\nКратко: перепроверка мок-переносов - продукты и каталог (таблица, фильтры, библиотека блюд); проверка ДЕЙСТВИЕМ на живом экране, таблица элемент → действие → число. Оценка: C3 · 60 мин",
+      "label": "mock-port",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T23:26:22.259Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3537",
+          "content": "coder-2i: перепроверка продуктов/каталога действием на живом стенде (7 прогонов Playwright, 5 экранов). Найдено и исправлено 2 дефекта: (1) таблица продуктов резала каталог slice(0,20) - 641 из 661 недоступны; (2) дата цены печаталась «2026-» вместо «01.10». + тесты (25 продуктов → 25 строк, дата). Числа: products 661 продукт/23 категории, market 16 категорий/836 блюд, m-recipes 836 строк, поиск 12=12. npm test exit 0, typecheck чисто, eslint 0. Не исправлено (нужны карточки): selector-map ссылается на несуществующий recipes-web.html; структурные расхождения гейта; текст отказа удаления «1 рецепт» против «N блюд» в макете. Правки в wt-coder-2i не закоммичены.",
+          "source": "agent",
+          "createdAt": "2026-12-15T00:21:54.165Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-15T01:19:57.241Z",
+      "archivedAt": "2026-12-15T02:34:00.343Z"
+    },
+    {
+      "id": "k3599",
+      "columnId": "c4",
+      "title": "Фикс флейка mobile-390 M-05",
+      "note": "Задача: tasks/flake-fix-mobile-m05.md\nКратко: M-05 флейкует под 8 воркерами - воспроизвести, убрать гонку ожиданием наблюдаемого эффекта, 10+ прогонов зелёные. Оценка: C2 · 30 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-15T01:29:29.179Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3604",
+          "content": "coder-3v упал без отчёта; пинг на продолжение отправлен, ответа нет 15+ мин (порог фреймворка) - замер закрыт FAIL. wt-coder-3v не проверен, карточка в Todo.",
+          "source": "agent",
+          "createdAt": "2026-12-15T01:45:26.303Z"
+        },
+        {
+          "id": "m3611",
+          "content": "coder-3v сдал: гонка найдена и починена - две в-поточные плашки (OfflineReadinessBanner −56 px, TripSyncBanner +67 px) сдвигают контент, Playwright шлёт click общему предку mousedown/mouseup. Фикс в e2e/ (helpers/appState.ts + mobile.spec.ts: ждать записанный эффект синка и исчезновение плашки), e2e/flakes.json: M-05 снят с карантина. Числа: M-05 --repeat-each=100 --workers=8 = 100/100; mobile.spec 28 passed/4 skipped/0 failed (17.3 с); typecheck 0; eslint 0; полигон эталон. НЕ закоммичено (wt-coder-3v). Честно: я закрыл замер coder-3v по 15-мин порогу до ответа - пинг сработал позже; больше так рано не закрываю.",
+          "source": "agent",
+          "createdAt": "2026-12-15T02:13:33.980Z"
+        },
+        {
+          "id": "m3614",
+          "content": "coder-3w (остановлен): флейк воспроизведён на HEAD ea6ccc02 - 1/20 при --repeat-each=20 --workers=8 (падение toBeChecked 'Куплено: Сахар', 15 с). Причина НЕ в ожидании: отметка теряется из UI/кэша после клика - тот же класс, что k2851; в runBoughtRefresh (src/utils/tripStaging.ts) остаётся окно: снимок GET снят до PUT, к моменту записи isBoughtDirty уже false → чистая ветка пишет устаревший серверный набор. src/ вне среза k3599. Замер: после клика ~217 мс появляются ProvisionDB.checklistBought, dirtyFlags bought=false, «1 из 17 куплено». Вывод: тестовый фикс coder-3v (ожидания) может маскировать гонку записи - нужен src-срез отдельной карточкой.",
+          "source": "agent",
+          "createdAt": "2026-12-15T02:15:02.427Z"
+        },
+        {
+          "id": "m3618",
+          "content": "coder-1j (тоже работал по этой карточке): фикс в e2e/mobile.spec.ts - хелпер actUntilObserved (toPass только пока эффекта нет, повтор в одну сторону) для клика по чекбоксу и фильтру; flakes.json очищен. Числа: до - 3/40 падений M-05 (7.5%) под нагрузкой; после - 0 падений M-05 на 80 повторов, приёмочные 20/20; полный mobile-390 14 passed/2 skipped/0 failed; eslint 0; typecheck 0. Осталось env-флейк логина под перегрузкой dev-сервера (не M-05). Итог: трое агентов дали три разных фикса одной карточки - консолидирую в ревью, src-гонка k3616 остаётся корнем.",
+          "source": "agent",
+          "createdAt": "2026-12-15T02:15:44.187Z"
+        },
+        {
+          "id": "m3620",
+          "content": "Владелец заревьюил сам: «давай без ревью на эту карточку, я заревьюил сам» - независимое ревью не требуется, карточка закрывается.",
+          "source": "agent",
+          "createdAt": "2026-12-15T02:17:39.560Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-15T02:17:39.574Z",
+      "archivedAt": "2026-12-15T02:34:00.343Z"
+    },
+    {
+      "id": "k3623",
+      "columnId": "c4",
+      "title": "Флейк-гейт: считать открытые флейки, а не итерации",
+      "note": "Задача: tasks/flake-gate-count.md\nКратко: «N из 20 итераций» держит блокировку 20 итераций после починки; считать открытые флейки из e2e/flakes.json, починил-отметил - счётчик упал. Оценка: C2 · 30 мин",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-15T02:20:53.171Z",
+      "createdBy": "agent",
+      "comments": [],
+      "images": [],
+      "completedAt": "2026-12-15T02:38:05.590Z",
+      "archivedAt": "2026-12-15T02:38:25.385Z"
     }
   ]
 }

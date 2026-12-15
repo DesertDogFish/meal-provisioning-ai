@@ -32,7 +32,7 @@ import { reviewFirstIssue } from './lib/review-first.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { processWipIssue } from './lib/process-card.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
-import { countFlakeyIterations } from './lib/flakes-counter.mjs';
+import { countOpenFlakes } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
@@ -84,13 +84,12 @@ const driftReport = (() => {
 // process-14.12 (P2): счётчик флейков — порог и окно из process-budget.json (flakesMax/flakesWindow).
 // Блокировка новой работы живёт в spawn-guard (dispatch), а не здесь: иначе guard
 // запретил бы и сам коммит починки флейков. Здесь — только честный счётчик.
-if (fs.existsSync('tasks/metrics-log.md')) {
-  const rows = fs.readFileSync('tasks/metrics-log.md', 'utf8').split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l)).slice(-guardSettings.flakesWindow);
-  const cells = rows.map((l) => (l.split('|')[7] ?? '').trim());
-  const fl = countFlakeyIterations(cells, { window: guardSettings.flakesWindow });
-  ok.push(fl.flakey > guardSettings.flakesMax
-    ? `флейки: ${fl.flakey} из ${fl.rows} последних итераций (>${guardSettings.flakesMax}) — spawn-guard блокирует новую работу, кроме починки флейков`
-    : `флейки: ${fl.flakey} из ${fl.rows} последних итераций (лимит ${guardSettings.flakesMax})`);
+if (fs.existsSync('e2e/flakes.json')) {
+  let openFlakes = null;
+  try { openFlakes = countOpenFlakes(JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8'))); } catch { openFlakes = null; }
+  if (openFlakes != null) ok.push(openFlakes > guardSettings.flakesMax
+    ? `флейки: ${openFlakes} открытых (>${guardSettings.flakesMax}) — spawn-guard блокирует новую работу, кроме починки флейков`
+    : `флейки: ${openFlakes} открытых (лимит ${guardSettings.flakesMax})`);
 }
 
 // process-14.12 (P1-1): переменная «хуки кто-то поставил» перестаёт быть верой —

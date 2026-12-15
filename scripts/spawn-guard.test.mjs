@@ -386,19 +386,23 @@ describe('k2230: свежесть журналов подтверждается 
     expect(r.out).toMatch(/docs\/practices\.md/);
   });
 
-  it('флейки >5 итераций блокируют обычную карточку, но не флейк-фикс', () => {
-    const rows = Array.from({ length: 6 }, () => '| 2026-12-13 | k9 | 1 | 1 | 1 | 1 | 4 | 1 | 1 | 2 |  |\n').join('');
+  it('открытые флейки сверх лимита блокируют обычную карточку, но не флейк-фикс', () => {
+    const quarantine = Array.from({ length: 6 }, (_, i) => ({ test: 'M-' + i, reason: 'флейк', date: '2026-12-13' }));
+    const writeFlakes = () => {
+      fs.mkdirSync(path.join(dir, 'e2e'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'e2e', 'flakes.json'), JSON.stringify({ quarantine }), 'utf8');
+    };
     makeProject();
-    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), rows, 'utf8');
+    writeFlakes();
     startTimer('coder-x');
     const blocked = run({ brief: writeBrief(GOOD_BRIEF) });
     expect(blocked.code).not.toBe(0);
-    expect(blocked.out).toMatch(/флейки в 6/);
+    expect(blocked.out).toMatch(/открытых флейков 6/);
     makeProject({ cards: [{ ...BOARD_CARD, title: 'Флейки: починить карантин' }] });
-    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), rows, 'utf8');
+    writeFlakes();
     startTimer('coder-x');
     const allowed = run({ brief: writeBrief(GOOD_BRIEF) });
-    expect(allowed.out).not.toMatch(/флейки в 6/);
+    expect(allowed.out).not.toMatch(/открытых флейков 6/);
   });
 
   it('k1 не считается записанной из-за k10: граница id, mtime старше - блок', () => {

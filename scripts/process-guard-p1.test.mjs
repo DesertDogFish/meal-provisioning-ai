@@ -19,7 +19,7 @@ import { budgetIncreases } from './process-budget.mjs';
 import { dispatchEligible } from './dispatch.mjs';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 import { ago, formatDateTimeAgo } from './lib/dashboard-time.mjs';
-import { countFlakeyIterations, isFlakeFixCard } from './lib/flakes-counter.mjs';
+import { countFlakeyIterations, countOpenFlakes, isFlakeFixCard } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { reviewerMinutesForCard } from './lib/metrics-raw.mjs';
 import { collectConfirmedRules } from './rules-sync.mjs';
@@ -292,6 +292,15 @@ describe('process-14.12: добор пунктов', () => {
     expect(c.explicitBad).toBe(1);
     expect(isFlakeFixCard({ title: 'Флейки: починить e2e/flakes.json' })).toBe(true);
     expect(isFlakeFixCard({ title: 'Экран каталога' })).toBe(false);
+  });
+
+  it('открытые флейки: считаются записи карантина, снял запись - счётчик упал', () => {
+    expect(countOpenFlakes({ quarantine: [{ test: 'M-05' }, { test: 'M-12' }] })).toBe(2);
+    expect(countOpenFlakes({ quarantine: [{ test: 'M-05' }] })).toBe(1);
+    expect(countOpenFlakes({ quarantine: [] })).toBe(0);
+    expect(countOpenFlakes({})).toBe(0);
+    expect(countOpenFlakes(null)).toBe(0);
+    expect(countOpenFlakes({ quarantine: [null, { test: '  ' }, { test: 'M-13' }] })).toBe(1);
   });
 
   it('Done >15: самые старые по completedAt', () => {

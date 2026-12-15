@@ -1,6 +1,6 @@
 # Задача: починить флейк mobile-390 M-05
 
-Status: READY
+Status: DONE
 Created: 2026-12-15
 Источник: e2e/flakes.json (запись от k3289, 8 воркеров): mobile M-05 флейкует.
 

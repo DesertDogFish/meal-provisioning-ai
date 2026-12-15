@@ -37,6 +37,15 @@ export function countFlakeyIterations(cells = [], { window = FLAKE_WINDOW } = {}
   return { rows: list.length, flakey, explicitBad, explicitRows };
 }
 
+/**
+ * Открытые флейки: записи карантина e2e/flakes.json.
+ * Починил флейк и снял запись - счётчик сразу падает (в отличие от окна итераций).
+ */
+export function countOpenFlakes(flakes) {
+  const list = Array.isArray(flakes?.quarantine) ? flakes.quarantine : [];
+  return list.filter((e) => e && typeof e.test === 'string' && e.test.trim()).length;
+}
+
 export function isFlakeFixCard(card) {
   return /флейк|flake|quarantine|карантин/i.test([card?.title, card?.note].filter(Boolean).join(' '));
 }

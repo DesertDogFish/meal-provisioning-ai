@@ -25,7 +25,7 @@ import { cardCategory, isProcessCard, processWipIssue } from './lib/process-card
 import { ciRedDecision } from './lib/ci-red.mjs'; // process-14.12
 // process-14.12: настройки сессии общие для worktree (session-settings.mjs читает файлы сам)
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
-import { countFlakeyIterations, isFlakeFixCard } from './lib/flakes-counter.mjs';
+import { countOpenFlakes, isFlakeFixCard } from './lib/flakes-counter.mjs';
 import path from 'node:path';
 import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 import { liveTimers } from './rules/timer-journal.mjs'; // k2914: одно правило открытых замеров
@@ -88,13 +88,11 @@ if (board) {
   // process-14.12 (P2): флейки сверх flakesMax в окне flakesWindow (process-budget.json)
   // блокируют новую работу, кроме карточек починки флейков.
   try {
-    const mtext = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
-    const cells = mtext.split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l)).map((l) => (l.split('|')[7] ?? '').trim());
-    const fl = countFlakeyIterations(cells, { window: guardSettings.flakesWindow });
-    if (fl.flakey > guardSettings.flakesMax && c && !isFlakeFixCard(c)) {
-      fails.push(`флейки в ${fl.flakey} из ${fl.rows} последних итераций (>${guardSettings.flakesMax}): новая работа заблокирована, кроме починки флейков (карточка ${card} не про флейки)`);
+    const openFlakes = countOpenFlakes(JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8')));
+    if (openFlakes > guardSettings.flakesMax && c && !isFlakeFixCard(c)) {
+      fails.push(`открытых флейков ${openFlakes} (>${guardSettings.flakesMax}): новая работа заблокирована, кроме починки флейков (карточка ${card} не про флейки)`);
     }
-  } catch { /* журнал недоступен — не блокируем */ }
+  } catch { /* e2e/flakes.json недоступен — не блокируем */ }
   // k2147: карточка в Review без approve-ревью - кодеру там делать нечего.
   if (c) {
     const reviewCol = (board.columns || []).find((col) => /review/i.test(col.title || ''));
