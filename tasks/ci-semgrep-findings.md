@@ -30,6 +30,9 @@ ProcessBuilder("bash", "-c", cmd) в тестовом коде помечен к
 
 Всего semgrep: 22 blocking findings. Вывод: почти всё - тестовый код и скрипты (SQL-строки в тестовых фикстурах, тестовые JWT, shell в ci-local). Разбор: настоящая проблема / ложное срабатывание с точным nosemgrep и причиной; править точечно, не отключать правило целиком.
 
+## Файлы среза
+файлы: backend/src/test/java/com/provision/integration/LocalPgFallback.java backend/src/test/java/com/provision/integration/SharedPostgres.java backend/src/test/java/com/provision/integration/TestDataIsolation.java backend/src/test/java/com/provision/integration/SecurityIntegrationTest.java backend/src/test/java/com/provision/security/JwtServiceTest.java scripts/ci-local.mjs scripts/tick-report.mjs src/pwa/swStrategies.test.ts src/styles/brand-mark.contrast.test.ts src/styles/contrast.test.ts src/utils/logger.test.ts tasks/ci-semgrep-findings.md
+
 ## Проверки
 - Локальный semgrep-прогон: 0 blocking.
 - CI job «Security Scans» success.
