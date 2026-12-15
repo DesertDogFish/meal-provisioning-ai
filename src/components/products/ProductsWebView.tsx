@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Edit2, Share2, Trash2 } from 'lucide-react';
 
 import { categoriesWord, humanizeUnit, productsWord } from '../../utils/text';
+import { formatDateInput } from '../../utils/dateInput';
 
 import { filterAndSortProducts, type ProductRow } from './productsFilter';
 
@@ -18,14 +19,11 @@ export interface ProductsWebViewProps {
   onDelete: (p: ProductRow) => void;
 }
 
-const PAGE = 20;
-
 /** k1189: каталог «Продукты» по products-web.html. */
 export default function ProductsWebView(props: ProductsWebViewProps) {
   const { products, categories, selectedCategories, query, onQuery, onCategories, onReset, onCreate, onEdit, onDelete } = props;
   const [ddOpen, setDdOpen] = useState(false);
   const list = filterAndSortProducts(products, { query, categories: selectedCategories, unit: '', priceStatus: '', bindingStatus: '', usageStatus: '' }, 'name', 'asc');
-  const visible = list.slice(0, PAGE);
   const catLabel = selectedCategories.length ? `Категория: ${selectedCategories.join(', ').toLowerCase()}` : 'Категория: все';
   const pick = (name: string) => { onCategories(selectedCategories.length === 1 && selectedCategories[0] === name ? [] : [name]); setDdOpen(false); };
 
@@ -75,7 +73,7 @@ export default function ProductsWebView(props: ProductsWebViewProps) {
           <span className="ptable-hnum">Цена</span><span className="ptable-hnum">Синхр.</span>
           <span className="ptable-hnum">В рецептах</span><span />
         </div>
-        {visible.length === 0 ? (
+        {list.length === 0 ? (
           <div className="empty">
             {query || selectedCategories.length ? 'Ничего не найдено по фильтрам.' : 'Каталог пуст.'}
             <button
@@ -87,14 +85,14 @@ export default function ProductsWebView(props: ProductsWebViewProps) {
               {query || selectedCategories.length ? 'Сбросить фильтры' : 'Новый продукт'}
             </button>
           </div>
-        ) : visible.map(p => (
+        ) : list.map(p => (
           <div className="ptable-row" key={p.id} data-testid="product-row">
             <div className="ptable-name"><b>{p.name}</b></div>
             <div className="ptable-cat">{p.categoryName.toLowerCase()}</div>
             <div className="ptable-unit">{humanizeUnit(p.unit)}</div>
             <div className="ptable-price">
               {p.currentPrice && p.currentPrice.value > 0
-                ? <><b>{p.currentPrice.value.toLocaleString('ru-RU')} ₽</b>{p.currentPrice.effectiveFrom ? <small>· {p.currentPrice.effectiveFrom.slice(0, 5)}</small> : null}</>
+                ? <><b>{p.currentPrice.value.toLocaleString('ru-RU')} ₽</b>{p.currentPrice.effectiveFrom ? <small>· {formatDateInput(p.currentPrice.effectiveFrom).slice(0, 5)}</small> : null}</>
                 : <span className="ptable-none">—</span>}
             </div>
             <div className="ptable-sync">
