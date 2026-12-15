@@ -6,8 +6,7 @@ import com.provision.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -33,9 +32,11 @@ import static org.mockito.Mockito.when;
  * Сид по-прежнему хэширует через PasswordEncoder (BCrypt в реальном контексте).
  */
 @ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
-// OutputCaptureExtension подменяет глобальный System.out: методы этого класса не параллелим,
-// иначе лог соседнего теста попадает в CapturedOutput.
-@Execution(ExecutionMode.SAME_THREAD)
+// OutputCaptureExtension подменяет System.out/System.err на всю JVM, а не на поток:
+// SAME_THREAD сериализовал только методы этого класса, и лог соседнего теста, идущего
+// в другом потоке, попадал в CapturedOutput. @Isolated гарантирует, что в это время
+// не выполняется ни один другой тест.
+@Isolated
 @DisplayName("DevDataInitializer: демо-пароли из env/генерация (аудит 1)")
 class DevDataInitializerTest {
 
