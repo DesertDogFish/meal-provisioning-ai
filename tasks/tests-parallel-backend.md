@@ -1,6 +1,6 @@
 # Задача: k3291 - backend JUnit
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-14
 Родитель: tasks/tests-parallel-epic.md
 
