@@ -46,7 +46,6 @@ async function main() {
       `«${hero}»`);
     check('пустая очередь: маркер sync-empty', (await countOf(page, '[data-testid="sync-empty"]')) > 0, '');
 
-    // журнал
     const journalCount = await textOf(page, '[data-testid="sync-journal-count"]');
     const hiddenBefore = await page.locator('[data-testid="sync-journal"]').isHidden().catch(() => false);
     await page.locator('[data-testid="sync-journal-toggle"]').click();
@@ -59,7 +58,6 @@ async function main() {
     await page.waitForTimeout(300);
     check('журнал: «Скрыть» закрывает', await page.locator('[data-testid="sync-journal"]').isHidden().catch(() => false), '');
 
-    // «Проверить снова» на пустой очереди
     const runExists = (await countOf(page, '[data-testid="sync-run"]')) > 0;
     if (runExists) await page.locator('[data-testid="sync-run"]').first().click().catch(() => {});
     await page.waitForTimeout(1500);
@@ -68,7 +66,6 @@ async function main() {
       && (await countOf(page, '[data-testid="sync-error"]')) === 0
       && heroAfterRun.includes('Всё отправлено'), `«${heroAfterRun}»`);
 
-    // офлайн
     const offline = await withOffline(page, async () => ({
       hero: await textOf(page, HERO),
       sub: await textOf(page, '.sync-hero-sub'),

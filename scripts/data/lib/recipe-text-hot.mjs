@@ -145,7 +145,6 @@ export function buildHotdish(r) {
     };
   }
 
-  // Сборка без крупы: готовая основа + овощи/консервы.
   steps.push(
     'Вскипятите ' + liters(water ? water.v : 0.25) + ' воды в котелке' + (potatoMash ? ' и снимите с огня.' : '.'),
     potatoMash
@@ -184,7 +183,6 @@ export function buildPorridge(r) {
   const waterL = water ? water.v : grain ? grain.item.v * 3 : 0.3;
 
   if (!grain) {
-    // Творог, гранола, хлопья «5 злаков» — заваривание без варки.
     const dry = find(r, /Творог сублимированный|Гранола|Хлопья «5 злаков»/i);
     steps.push(
       dry

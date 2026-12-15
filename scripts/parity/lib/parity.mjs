@@ -17,7 +17,6 @@ export const TOL = 1;
 export function normColor(value) {
   const raw = String(value ?? '').trim().toLowerCase();
   if (!raw || raw === 'transparent' || raw === 'none') return 'transparent';
-  // Chromium отдаёт color(srgb …) для color-mix()/относительных цветов — приводим к rgba.
   const srgb = raw.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\)$/);
   if (srgb) {
     const [r, g, b] = [srgb[1], srgb[2], srgb[3]].map((v) => Math.round(Number(v) * 255));
@@ -80,7 +79,6 @@ export function compareEntry(mock, app, props = DEFAULT_PROPS, tol = TOL) {
   const diffs = [];
   if (wants.has('box') || wants.has('width') || wants.has('height')) {
     const wDiff = Math.abs(mock.w - app.w);
-    // метрика рендера шрифта и ширина, которую тянет соседний текст (данные), — не вёрстка
     const fontMetric = sameFont(mock, app, tol) && wDiff <= 2;
     const textDriven = sameFont(mock, app, tol)
       && mock.textW != null && app.textW != null && Math.abs(mock.textW - app.textW) <= 0.5;
@@ -120,7 +118,6 @@ export function compareEntry(mock, app, props = DEFAULT_PROPS, tol = TOL) {
   if (wants.has('color') && normColor(mock.color) !== normColor(app.color)) diffs.push(`color ${mock.color}→${app.color}`);
   if (wants.has('border') && normColor(mock.border) !== normColor(app.border)) diffs.push(`border ${mock.border}→${app.border}`);
   if (wants.has('bg')) {
-    // заливку сравниваем только когда фона-картинки нет ни с одной стороны
     const art = normBgImage(mock.bgImage) !== 'none' || normBgImage(app.bgImage) !== 'none';
     if (!art && normColor(mock.bg) !== normColor(app.bg)) diffs.push(`bg ${mock.bg}→${app.bg}`);
   }
@@ -200,10 +197,6 @@ export function checkFormats(text, classes = [], label = '') {
       const lemma = NOUN_LEMMA.get(word);
       if (!lemma) continue;
       const forms = NOUNS[lemma];
-      // После «из» — РОДИТЕЛЬНЫЙ падеж: «из 4 позиций», «из 19 позиций»,
-      // «из 1 позиции» (genitive singular), а НЕ счётная форма «4 позиции».
-      // Без этого правила гейт требовал грамматически неверное «из 4 позиции»
-      // (k1679: ловил корректное «вписано 0 из 4 позиций» как расхождение).
       const before = s.slice(Math.max(0, m.index - 12), m.index).toLowerCase();
       const genitive = /(?:из|\bот)\s+$/.test(before);
       const need = genitive
@@ -274,9 +267,6 @@ export function compareRecords(roles, mockEntries = [], appEntries = [], opts = 
     const props = Array.isArray(spec.props) && spec.props.length ? spec.props : DEFAULT_PROPS;
     const m = first(mockEntries, spec.role);
     const a = first(appEntries, spec.role);
-    // optional: true — роль зависит от данных (например, бейдж счётчика:
-    // в макете число есть, в приложении при нуле его нет). Отсутствие с любой
-    // стороны — не провал, а пропуск: роль просто не сверяется в этом прогоне.
     if (spec.optional && (!m || !a)) continue;
     if (!m) { rows.push({ role: spec.role, kind: 'missing-mock', diffs: ['НЕТ В МАКЕТЕ'] }); missing += 1; continue; }
     if (!a) { rows.push({ role: spec.role, kind: 'missing-app', diffs: ['НЕТ В ПРИЛОЖЕНИИ'] }); missing += 1; continue; }

@@ -102,11 +102,8 @@ export function validateMetricFields(values = {}, { na = new Map() } = {}) {
     } else if (hasReason && !String(na.get(key)).trim()) {
       problems.push({ field: key, code: 'na-without-reason' });
     } else if (hasReason && key === 'gates') {
-      // Гейты либо реально запускались (явное число / stage gates), либо их 0 — причиной число не заменяется.
       problems.push({ field: key, code: 'gates-na-forbidden' });
     } else if (hasReason && key === 't-review' && REVIEW_NOT_MEASURED.test(String(na.get(key)))) {
-      // «Ревью в том же ходе» — не причина отсутствия замера: ревьюер (включая оркестратора)
-      // обязан записать минуты (agent-timer reviewer / review-record --minutes).
       problems.push({ field: key, code: 'review-not-measured' });
     }
   }

@@ -47,11 +47,11 @@ function run(args = ['--json']) {
     code = e.status ?? 1;
     out = `${e.stdout || ''}${e.stderr || ''}`;
   }
-  let json = null;
+  let json;
   try {
     json = JSON.parse(out);
   } catch {
-    /* не JSON (текстовый режим или ошибка) */
+    json = null;
   }
   return { code, json, raw: out };
 }
@@ -74,10 +74,10 @@ describe('metrics.mjs', () => {
 
   it('цикл считается только по карточкам Done с ОБОИМИ датами', () => {
     makeBoard([
-      card('k1', 'c4', { createdMin: -100, closedMin: -40 }), // 60 мин
-      card('k2', 'c4', { createdMin: -50, closedMin: -30 }), // 20 мин
-      card('k3', 'c4', { createdMin: -80 }), // закрыта, но без completedAt → не в цикле
-      card('k4', 'c2', { createdMin: -90, closedMin: -10 }), // не Done → не в цикле
+      card('k1', 'c4', { createdMin: -100, closedMin: -40 }), 
+      card('k2', 'c4', { createdMin: -50, closedMin: -30 }), 
+      card('k3', 'c4', { createdMin: -80 }), 
+      card('k4', 'c2', { createdMin: -90, closedMin: -10 }), 
     ]);
     const j = run().json;
     expect(j.cycleMinutes.n).toBe(2);
@@ -87,8 +87,8 @@ describe('metrics.mjs', () => {
 
   it('отрицательный цикл (closedAt раньше createdAt) отбрасывается', () => {
     makeBoard([
-      card('k1', 'c4', { createdMin: -10, closedMin: -50 }), // «−40»
-      card('k2', 'c4', { createdMin: -100, closedMin: -80 }), // 20
+      card('k1', 'c4', { createdMin: -10, closedMin: -50 }), 
+      card('k2', 'c4', { createdMin: -100, closedMin: -80 }), 
     ]);
     const j = run().json;
     expect(j.cycleMinutes.n).toBe(1);
@@ -96,10 +96,9 @@ describe('metrics.mjs', () => {
   });
 
   it('медиана для чётного n берётся верхняя (поведение stat, закрепляем как есть)', () => {
-    // значения 10 и 40 → s[floor(2/2)] = s[1] = 40
     makeBoard([
-      card('k1', 'c4', { createdMin: -50, closedMin: -40 }), // 10
-      card('k2', 'c4', { createdMin: -100, closedMin: -60 }), // 40
+      card('k1', 'c4', { createdMin: -50, closedMin: -40 }), 
+      card('k2', 'c4', { createdMin: -100, closedMin: -60 }), 
     ]);
     const j = run().json;
     expect(j.cycleMinutes.median).toBe(40);
@@ -108,16 +107,16 @@ describe('metrics.mjs', () => {
 
   it('группирует цикл по меткам', () => {
     makeBoard([
-      card('k1', 'c4', { createdMin: -100, closedMin: -70, label: 'bug' }), // 30
-      card('k2', 'c4', { createdMin: -100, closedMin: -80, label: 'bug' }), // 20
-      card('k3', 'c4', { createdMin: -100, closedMin: -90, label: 'New Feature' }), // 10
-      card('k4', 'c4', { createdMin: -100, closedMin: -95 }), // без метки
+      card('k1', 'c4', { createdMin: -100, closedMin: -70, label: 'bug' }), 
+      card('k2', 'c4', { createdMin: -100, closedMin: -80, label: 'bug' }), 
+      card('k3', 'c4', { createdMin: -100, closedMin: -90, label: 'New Feature' }), 
+      card('k4', 'c4', { createdMin: -100, closedMin: -95 }), 
     ]);
     const j = run().json;
     expect(j.byLabel.bug.n).toBe(2);
     expect(j.byLabel.bug.min).toBe(20);
     expect(j.byLabel['New Feature'].n).toBe(1);
-    expect(j.byLabel['-'].n).toBe(1); // без метки
+    expect(j.byLabel['-'].n).toBe(1); 
   });
 
   it('открытые: возраст есть, oldest отсортированы по возрасту и не больше пяти', () => {

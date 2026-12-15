@@ -26,8 +26,6 @@ test('collectCounts считает только правила бюджета', 
   assert.deepEqual(collectCounts(report, ['complexity', 'no-console']), { complexity: 2, 'no-console': 1 });
 });
 
-// k2230: красный бюджет без владельца - не повод для --no-verify. Маршрут: долг под карточкой
-// с файлами и сроком; бюджет при этом НЕ поднимается.
 const TODAY = '2026-12-13';
 const BUDGETS = { complexity: 94 };
 const CARDS = new Set(['k2230']);
@@ -73,8 +71,6 @@ test('k2230: долг меньше превышения - остаток не п
   assert.match(r.uncovered[0], /не покрывает 1/);
 });
 
-// k2445: отсутствующий eslint-конфиг/пустой отчёт не должен выглядеть как «нарушений 0».
-// Причина отказа проверяется на том же шве measureFacts, что использует CLI.
 const HAS_CONFIG = () => true;
 const NO_CONFIG = () => false;
 
@@ -121,8 +117,6 @@ test('k2445: eslint вышел с кодом 1, но дал JSON-отчёт - ф
   );
 });
 
-// k3013: конфиг факта обязан жить в отслеживаемом месте, а не в tmp/ (.gitignore:
-// в чистом чекауте CI tmp-файла нет, и шаг Lint budget краснел «факт не измерен»).
 test('k3013: ESLINT_CONFIG - существующий конфиг вне tmp/', () => {
   assert.ok(fs.existsSync(ESLINT_CONFIG), `${ESLINT_CONFIG} должен существовать в чекауте`);
   assert.doesNotMatch(ESLINT_CONFIG, /(^|[\\/])tmp[\\/]/);

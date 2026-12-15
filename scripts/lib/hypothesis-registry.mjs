@@ -35,8 +35,7 @@ export function normalizeHypothesis(text) {
 /** Возвращает id уже существующей гипотезы с таким же текстом (или null). */
 export function duplicateOf(rows, text) {
   const key = normalizeHypothesis(text);
-  if (key.length < 8) return null; // короткий текст ничего не различает — не блокируем
-  // Реестр хранит текст гипотезы в поле `text` (см. parseRegistry); `hypothesis` — только в тестовых фикстурах.
+  if (key.length < 8) return null; 
   const hit = (rows || []).find((r) => normalizeHypothesis(r.text ?? r.hypothesis) === key);
   return hit ? hit.id : null;
 }
@@ -128,11 +127,7 @@ export function parseRegistry(mdText) {
     if (!m) continue;
     const cells = line.split('|').map((c) => c.trim());
     const nonEmpty = cells.filter(Boolean);
-    // Колонке верим, только если ячеек ровно столько же, сколько в шапке: иначе они сдвинуты.
     const byColumn = statusCol > 0 && cells.length === headerCells;
-    // Старый формат: статус был последней ячейкой, потом справа добавили доказательство,
-    // а строки не нормализовали. Если последняя ячейка - не статус, а предпоследняя - статус,
-    // значит последняя и есть доказательство (иначе H54 с «подтверждена» читалась как «прочее»).
     const last = nonEmpty[nonEmpty.length - 1] || '';
     const prev = nonEmpty[nonEmpty.length - 2] || '';
     const fallback = STATUS_TOKEN.test(last) || !STATUS_TOKEN.test(prev) ? last : prev;

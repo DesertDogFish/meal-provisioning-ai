@@ -42,7 +42,6 @@ const readIf = (p) => {
   }
 };
 
-// ---------------------------------------------------------------- 1) доска ↔ файлы
 function driftBoard(boardFile = boardPath()) {
   const raw = readIf(boardFile);
   if (raw == null) return { error: 'файл доски не читается' };
@@ -50,18 +49,14 @@ function driftBoard(boardFile = boardPath()) {
   try {
     board = JSON.parse(raw);
   } catch (e) {
-    // Битая доска — это сам по себе результат проверки, а не повод уронить весь отчёт:
-    // остальные три класса должны диагностироваться даже если доска невалидна.
     return { error: 'файл доски невалидный JSON: ' + e.message };
   }
   return boardStatusDrift(board, { readFile: readIf });
 }
 
-// ---------------------------------------------------------------- 2) ретро ↔ метрики
 function driftIterations() {
   const retro = readIf('tasks/retro-log.md');
   if (retro == null) return { error: 'нет retro-log.md' };
-  // Разбор номеров один для drift, guard и iterations.mjs (scripts/rules/iteration-log.mjs).
   const a = analyzeIterations(retro);
   const metrics = readIf('tasks/metrics-log.md') || '';
   const metricsRows = metrics.split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l)).length;
@@ -69,7 +64,6 @@ function driftIterations() {
     entries: a.entriesCount,
     unique: a.unique,
     uniqueLabels: a.uniqueLabels,
-    // dups - прежний контракт (номера без суффиксов); dupsLabels - полные метки, как у iterations.mjs.
     dups: a.dups,
     dupsLabels: a.dupsLabels,
     gaps: a.gaps,
@@ -79,20 +73,18 @@ function driftIterations() {
   };
 }
 
-// ---------------------------------------------------------------- 3) реестр ↔ инжект
 function driftInject() {
   const cycle = readIf('tasks/improvement-cycle.md');
   const inject = readIf('scripts/inject-template.md');
   if (cycle == null || inject == null) return { error: 'нет реестра или инжекта' };
-  let rows = [];
+  let rows;
   try {
     rows = loadRegistry().rows;
   } catch {
-    /* нет реестра - другие правила скажут */
+    rows = [];
   }
   const archiveText = readIf('tasks/archive/improvement-cycle-history.md') || '';
   const ruleIds = readRuleIds();
-  // Ревизия/недостающие/список - одно правило с guard и iteration-close (scripts/rules/inject-sync.mjs).
   const sync = injectSyncReport({ rows, archiveText, injectText: inject, ruleIds });
   const observed = new Set([...cycle.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)].map((x) => x[1]));
   const currentIteration = analyzeIterations(readIf('tasks/retro-log.md') || '').last;
@@ -100,12 +92,10 @@ function driftInject() {
   return { confirmed: sync.confirmed, missing: sync.missing, dead, rev: sync.rev, listed: sync.listed };
 }
 
-// ---------------------------------------------------------------- 4) метрики ↔ сырой журнал
 function driftMetrics() {
   const metrics = readIf('tasks/metrics-log.md') || '';
   const rows = metrics.split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l));
   const approximate = rows.filter((l) => /^\|[^|]*\|[^|]*\|\s*~/.test(l)).length;
-  // Открытые старты - одно правило с guard/spawn-guard/iteration-close (scripts/rules/timer-journal.mjs).
   const journal = analyzeTimerJournal(readTimerJournal(readIf('tasks/metrics-raw.jsonl') || ''));
   return {
     rows: rows.length,
@@ -191,7 +181,6 @@ function printReport(report) {
   if (!m.approximate && !m.open) console.log(`  ✓ ${m.rows} строк, стартов ${m.starts}, закрыто ${m.finishes}`);
 
   console.log(problems ? `\nИТОГО проблем: ${problems}` : '\nрасхождений нет');
-  // --strict: проблемы классов 1–3 валят CI; варнинги класса 4 (открытые старты, «~») — нет.
   return has('strict') && problems > 0 ? 1 : 0;
 }
 

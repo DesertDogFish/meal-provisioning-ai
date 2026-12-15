@@ -31,7 +31,6 @@ if (isMain) {
   const taskFile = arg('task');
   const manual = arg('manual', '');
 
-  // process-14.12: задание без текста и карточка не из machine-очереди — обход «сразу дать работу свободному».
   if (!taskFile || !fs.existsSync(taskFile) || fs.readFileSync(taskFile, 'utf8').trim().length < 20) {
     console.error('нужен --task <файл> с текстом задания (≥20 символов): dispatch без задания не отправляется');
     process.exit(2);
@@ -58,15 +57,11 @@ if (isMain) {
     process.exit(1);
   }
   const task = fs.readFileSync(taskFile, 'utf8');
-  // process-14.12: инжект агенту — содержимое БРИФА (гипотеза + маркеры правил),
-  // а не stdout spawn-guard: раньше в сообщение попадали только пул/CI-строки гарда,
-  // и агент получал голое задание без правил.
   const briefText = brief && fs.existsSync(brief) ? fs.readFileSync(brief, 'utf8') : '';
   if (!briefText.trim()) {
     console.error('бриф пуст или не найден: ' + brief + ' — инжект не из чего собрать');
     process.exit(2);
   }
-  // process-14.12: захват lease целевого worktree (spawn-guard уже проверил конфликт).
   if (!/^review/i.test(agent)) {
     try {
       const wt = (arg('worktree') && arg('worktree') !== 'true') ? arg('worktree') : (briefText.match(/Изоляция:\s*worktree\s+(\S+)/i)?.[1] || '');

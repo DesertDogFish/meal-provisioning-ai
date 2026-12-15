@@ -133,10 +133,8 @@ const openOpt = opt('open', null); // addmeal|addprod: открыть модал
 /** Открывает нужную модалку и в макете, и в приложении — затем меряем её роли. */
 const OPEN_STEPS = {
   addmeal: [{ mock: '[data-addmeal]', app: '.m-trip-menu .add-row:first-child' }],
-  // k1664: та же модалка на ВЕБЕ (trip-web.html #ov-meal) — кнопка в футере дня.
   addmealweb: [{ mock: '[data-addmeal]', app: '.days .day .day-foot-acts button:nth-child(1)' }],
   addprod: [{ mock: '[data-addprodd]', app: '.m-trip-menu .add-row:last-child' }],
-  // k1237: мобильные «Походы» — лист создания и вложенный календарь.
   newtrip: [{ mock: '#new', app: '[data-testid="m-trips-head"] .icon-btn.primary' }],
   dates: [
     { mock: '#new', app: '[data-testid="m-trips-head"] .icon-btn.primary' },
@@ -178,16 +176,12 @@ async function seedManualItem(page, tripId) {
       } catch { return null; }
     };
     const tripData = await get('/api/v1/trips/' + trip);
-    // k1688: у фикстуры «как в макете» ручные позиции уже в данных (их создаёт
-    // fixture-from-mock.mjs) — сид не нужен и не должен их трогать.
     if (String(tripData?.name || '').startsWith('MOCK PARITY')) {
       return { skipped: 'фикстура: ручные позиции уже в данных' };
     }
-    // Пишем только в полигон (AGENTS.md: походы владельца — только чтение).
     if (!String(tripData?.name || '').startsWith('AGENT TEST')) {
       return { error: 'поход не полигон («AGENT TEST …») — сид не создаю' };
     }
-    // чистим остатки прошлых прогонов: иначе позиции копятся (наблюдались id 32, 35)
     const existing = (await get('/api/v1/trips/' + trip + '/manual-items')) || [];
     for (const item of Array.isArray(existing) ? existing : []) {
       await fetch('/api/v1/trips/' + trip + '/manual-items/' + item.id, {
@@ -295,8 +289,6 @@ const httpOk = async (url, ms = 2000) => {
 async function runScreen(browser, slug, opts) {
   const cfgMap = mapScreens[slug];
   const cfg = { ...(LEGACY_SCREENS[slug] || {}), ...(cfgMap || {}) };
-  // Роли модалок меряем только при --open; на базовом экране они были бы
-  // пропусками (модалка ещё не открыта).
   let roles = rolesFor(slug).filter((r) => openOpt ? (!r.modal || r.modal === openOpt) : !r.modal);
   console.log(PORT_MEMO);
   const mode = modeOpt || (roles.length && cfgMap ? 'map' : 'text');
@@ -308,11 +300,9 @@ async function runScreen(browser, slug, opts) {
   if (mode === 'map' && !roles.length) return { slug, status: 'no-map', exit: 2, mode, width, view, message: 'нет карты для экрана (используйте --mode text)' };
 
   const rewriteApi = opts.rewriteApi;
-  // k1687: подготовленные данные и страница приложения — нужны в finally.
   let seededItemId = null;
   let seededTripId = null;
   let appPage = null;
-  // k1987: экраны входа (anonymous в карте) меряются без кэша авторизации.
   const ctx = await openContext(browser, width, rewriteApi, { anonymous: cfg.anonymous });
   const mockPage = await ctx.newPage();
   try {
@@ -329,8 +319,6 @@ async function runScreen(browser, slug, opts) {
     }
     await mockPage.waitForTimeout(stage ? 250 : 500);
     await openModal(mockPage, 'mock', openOpt);
-    // k1239: экраны-подэкраны без модалки (табы «Интеграций»): клики по макету
-    // из `screens[].clicks`, чтобы состояние макета совпало с маршрутом приложения.
     for (const sel of (cfg.clicks || [])) {
       await mockPage.evaluate((s) => { const el = document.querySelector(s); if (el) el.click(); }, sel);
       await mockPage.waitForTimeout(250);
@@ -340,7 +328,6 @@ async function runScreen(browser, slug, opts) {
       ? await mockPage.evaluate(rolesCollector, { roles, side: 'mock' })
       : await legacyCollect(mockPage);
 
-    // приложение: авторизованные экраны — общая сессия, анонимные — своя вкладка
     let page;
     if (cfg.auth) {
       page = await sessionPage(browser, opts.session, width, rewriteApi);
@@ -368,8 +355,6 @@ async function runScreen(browser, slug, opts) {
         };
       }
       route = route.replace(':id', trip.id);
-      // k1687: данные готовим ДО перехода на экран — приложение читает
-      // manual-items при загрузке, после загрузки POST был бы не виден.
       if (cfg.seedManualItems) {
         const seeded = await seedManualItem(page, trip.id);
         if (seeded.id) { seededItemId = seeded.id; seededTripId = trip.id; }
@@ -386,10 +371,6 @@ async function runScreen(browser, slug, opts) {
     await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
     await waitForStable(page);
     await page.waitForTimeout(cfg.auth ? 600 : 300);
-    // k1614: экраны с данными из сети — дождаться данных, иначе «медленная
-    // загрузка»/разовый 502 dev-прокси выглядит как 6/15 ролей и FAIL.
-    // Один контролируемый повтор (перезагрузка) — условие стенда, не подгонка:
-    // сравнение идёт по фактически отрисованному DOM.
     if (cfg.waitApp) {
       const found = await page.waitForSelector(cfg.waitApp, { timeout: 20000 })
         .then(() => true).catch(() => false);
@@ -401,19 +382,6 @@ async function runScreen(browser, slug, opts) {
       }
     }
     await openModal(page, 'app', openOpt);
-    // k1614: подэкран, который в приложении открывается кликом (лист «Связать
-    // название» у «Разбора»): `screens[].appClicks` — те же клики, что `clicks`
-    // у макета, но по приложению. Без них состояние модалки не совпадёт.
-    //
-    // Данные приходят после монтирования, а dev-прокси иногда отдаёт 502 на первой
-    // загрузке (в логах прокси 502, повтор — 200): тогда кликать некуда. Поэтому
-    // один контролируемый повтор — перезагрузка и те же клики (это условие стенда,
-    // а не подгонка замеров: сравнение всегда идёт по реально отрисованному DOM).
-    // k2473: экран, достижимый только навигацией ВНУТРИ сессии. 404 нельзя открыть
-    // прямым page.goto: холодный старт (location.key === 'default', п.17) уводит
-    // неизвестный URL на /trips. `screens[].appNavigate` делает client-side переход
-    // после загрузки (history.pushState + popstate) — документ и сессия те же.
-    // Это НЕ ослабление сверки: роли собираются с фактически отрисованного DOM.
     if (cfg.appNavigate) {
       await page.evaluate((to) => {
         const base = window.history.state || {};
@@ -479,7 +447,6 @@ async function runScreen(browser, slug, opts) {
       matched: pairs.filter(([, a]) => a).length, legacyRows: rows,
     };
   } finally {
-    // k1687: убираем подготовленную позицию — полигон возвращается к эталону.
     if (seededItemId && appPage) await dropManualItem(appPage, seededTripId, seededItemId);
     if (seededTripId) await dropManualItemsNode(seededTripId);
     await ctx.close();

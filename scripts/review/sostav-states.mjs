@@ -86,8 +86,6 @@ async function main() {
     check('② открылся, счётчик читается и сходится со строками', initial.total > 0 && initial.total === rows,
       `«${initial.text}», строк: ${rows}`);
 
-    // 2) исключение позиции (строка выбирается по имени, а не «первая исключённая»:
-    // на полигоне могут быть ранее исключённые позиции, их проба не трогает)
     const cbFor = (name) => page.getByRole('checkbox', { name: 'В закупке: ' + name }).first();
     const boxes = page.locator(ROW + ' input.cb');
     const n = await boxes.count();
@@ -109,7 +107,6 @@ async function main() {
       const rowText = norm(await cbFor(name).locator('xpath=..').textContent().catch(() => ''));
       check('исключение: строка is-excluded и «убрано из закупки»', rowText.includes('убрано из закупки'), rowText);
 
-      // 3) возврат: та же позиция по имени; счётчик обновляется раньше DOM строки
       await cbFor(name).check();
       const restored = await waitCounter(page, (c) => c.kept === before.kept && c.total === before.total);
       const rowRestored = await waitExcluded(page, initialExcluded);
@@ -118,7 +115,6 @@ async function main() {
       if (okRestore) toggled = null;
     }
 
-    // 4) поиск фильтрует и очищается
     const firstName = norm(await page.locator(ROW + ' .sostav-name').first().textContent().catch(() => ''));
     const needle = firstName.slice(0, Math.max(3, Math.min(6, firstName.length)));
     await page.fill(SEARCH, needle);
@@ -131,7 +127,6 @@ async function main() {
     check('очистка поиска вернула все строки', (await countOf(page, ROW)) === initial.total,
       `строк: ${await countOf(page, ROW)}`);
 
-    // 5) пустой поиск и действие «Сбросить поиск»
     await page.fill(SEARCH, 'zzzz-нет-такого');
     await page.waitForTimeout(600);
     const emptyText = await textOf(page, SOSTAV + ' .empty');
@@ -142,7 +137,6 @@ async function main() {
     check('«Сбросить поиск» вернул список', (await countOf(page, ROW)) === initial.total,
       `строк: ${await countOf(page, ROW)}`);
   } finally {
-    // если проба упала между исключением и возвратом — вернуть позицию
     if (toggled) {
       await app.page.getByRole('checkbox', { name: 'В закупке: ' + toggled.name }).first().check().catch(() => {});
       await app.page.waitForTimeout(800);

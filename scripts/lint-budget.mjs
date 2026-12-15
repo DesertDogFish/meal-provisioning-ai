@@ -72,7 +72,6 @@ export function measureFacts({ rules, configPath = ESLINT_CONFIG, configExists =
   try {
     raw = run();
   } catch (e) {
-    // eslint выходит с кодом 1, когда нарушения есть: его JSON на stdout - валидный факт.
     if (!e || e.stdout == null || !String(e.stdout).trim()) {
       const detail = String((e && (e.stderr || e.message)) || e).trim().split('\n')[0];
       throw new Error('eslint не отработал' + (detail ? `: ${detail}` : '') + ' - факт не измерен', { cause: e });
@@ -190,7 +189,7 @@ if (isMain) {
     try {
       return new Set(JSON.parse(fs.readFileSync(boardPath(), 'utf8')).cards.map((c) => c.id));
     } catch {
-      return null; // нет доски - проверку владельца делает вызывающий слой
+      return null; 
     }
   })();
   const readDebts = () => {

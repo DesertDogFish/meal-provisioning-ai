@@ -18,17 +18,16 @@ import { execSync } from 'node:child_process';
 import { boardPath, readBoardSafe, unchanged, withBoard } from './lib/board.mjs';
 import { parsePool, poolLine, poolModelLoad } from './coder-pool.mjs';
 import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
-import { freshnessProblems } from './lib/iteration-freshness.mjs'; // k2230
-import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
+import { freshnessProblems } from './lib/iteration-freshness.mjs'; 
+import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; 
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
-import { cardCategory, ciRepairContext, isCiGateRepairCard, isProcessCard, processWipIssue } from './lib/process-card.mjs'; // process-14.12; k3576
-import { ciRedDecision } from './lib/ci-red.mjs'; // process-14.12
-// process-14.12: настройки сессии общие для worktree (session-settings.mjs читает файлы сам)
+import { cardCategory, ciRepairContext, isCiGateRepairCard, isProcessCard, processWipIssue } from './lib/process-card.mjs'; 
+import { ciRedDecision } from './lib/ci-red.mjs'; 
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { countOpenFlakes, isFlakeFixCard } from './lib/flakes-counter.mjs';
 import path from 'node:path';
 import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
-import { liveTimers } from './rules/timer-journal.mjs'; // k2914: одно правило открытых замеров
+import { liveTimers } from './rules/timer-journal.mjs'; 
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -40,11 +39,8 @@ const agent = arg('agent');
 const card = arg('card');
 const briefFile = arg('brief');
 const fails = [];
-// process-14.12 (P1-3): карточки починки самого контура не должны ждать закрытия долга,
-// который они и чинят (дедлок: «dispatch заблокирован долгом итераций»).
 let processRepair = false;
 
-// k2089: пул кодеров — scripts/process-config.json → pool; без него безопасный дефолт 2.
 const poolInfo = parsePool(poolConfig().text);
 console.log('пул: ' + poolLine(poolInfo));
 if (!poolInfo.declared) console.error('предупреждение: пул не объявлен (' + poolConfig().source + ') - дефолт ' + poolInfo.pool.size + ' кодера');
@@ -63,8 +59,6 @@ try {
 if (board) {
   const c = board.cards.find((x) => x.id === card);
   if (c) processRepair = isProcessCard(c);
-  // k3576: пока в работе нет продуктовой карточки, пул занят починкой CI/гейтов — флейк-гейт,
-  // WIP пула и процессный-WIP к старту такой карточки не применяются (самоблокировка guard↔spawn-guard).
   const repair = ciRepairContext(board.cards || [], { exceptId: card });
   const repairBypass = Boolean(c) && isCiGateRepairCard(c) && repair.repairOnly;
   const repairInWork = repair.ids.length ? repair.ids.join(', ') : 'продуктовых карточек в работе нет';
@@ -96,8 +90,6 @@ if (board) {
   if (c && !parseCardEstimate(c.note)) {
     fails.push(`у карточки ${card} нет оценки («Оценка: C1–C5 · N мин» в note) — без неё нечего сверять с фактом и планировать слот`);
   }
-  // process-14.12 (P2): флейки сверх flakesMax в окне flakesWindow (process-budget.json)
-  // блокируют новую работу, кроме карточек починки флейков.
   try {
     const openFlakes = countOpenFlakes(JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8')));
     if (openFlakes > guardSettings.flakesMax && c && !isFlakeFixCard(c)) {
@@ -108,11 +100,9 @@ if (board) {
       }
     }
   } catch { /* e2e/flakes.json недоступен — не блокируем */ }
-  // k2147: карточка в Review без approve-ревью - кодеру там делать нечего.
   if (c) {
     const reviewCol = (board.columns || []).find((col) => /review/i.test(col.title || ''));
     const inReview = c.columnId === (reviewCol ? reviewCol.id : 'c3');
-    // k2230: ревьюер стартует на Review-карточке БЕЗ approve - approve выдаёт он сам.
     if (inReview && !/^review/i.test(agent)) {
       let approved = false;
       try {
@@ -125,7 +115,6 @@ if (board) {
       if (!approved) fails.push(`карточка ${card} в Review без approve-ревью - кодер не стартует: node scripts/review-record.mjs --card ${card} --reviewer <кто> --verdict approve --commit <sha>`);
     }
   }
-  // k2277: сначала ревью, потом новый код - если Review переполнен, кодер идёт ревьюить.
   const reviewColumnId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
   const reviewCards = board.cards.filter((x) => x.columnId === reviewColumnId);
   let settings = null;
@@ -136,7 +125,6 @@ if (board) {
   } else {
     console.error('предупреждение: нет ' + workerCfg.source + ' - дефолт reviewWipLimit ' + DEFAULT_REVIEW_WIP_LIMIT);
   }
-  // k2288: тот же разбор настроек и подсказка, что у guard (один владелец правила).
   const { limit: reviewWipLimit, enabled: reviewFirst } = reviewSettingsOf(settings);
   const targetInReview = c?.columnId === reviewColumnId;
   if (reviewFirst && reviewCards.length > reviewWipLimit && !targetInReview && !/^review/i.test(agent)) {
@@ -186,7 +174,6 @@ if (!briefFile) {
   fails.push('файла брифа нет: ' + briefFile);
 } else {
   const brief = fs.readFileSync(briefFile, 'utf8');
-  // k2171: брифы tmp/brief-*.md обязаны нести маркер генератора - рукописный бриф расходится с правилами.
   if (/tmp[\\/]brief-[^\\/]*\.md$/.test(briefFile) && !brief.startsWith('сгенерировано brief.mjs')) {
     fails.push('в брифе нет маркера «сгенерировано brief.mjs» первой строкой - собери бриф через scripts/brief.mjs, а не руками');
   }
@@ -196,11 +183,9 @@ if (!briefFile) {
   const required = markers.map((m) => [`[${m}]`, `в брифе нет пункта инжекта [${m}] (scripts/inject-template.md)`]);
 
   for (const [needle, msg] of required) if (!brief.includes(needle)) fails.push(msg);
-  // process-14.12: бриф обязан нести указатель на циклические практики, когда файл есть.
   if (fs.existsSync('docs/practices.md') && !brief.includes('docs/practices.md')) {
     fails.push('в брифе нет указателя на docs/practices.md (выборка практик) — пересобери бриф: node scripts/brief.mjs');
   }
-  // process-14.12: гипотеза брифа обязана существовать в реестре (кейс H68).
   const m = brief.match(/Гипотеза цикла:\s*(H\d+)/);
   if (m) {
     const cycleText = fs.existsSync('tasks/improvement-cycle.md') ? fs.readFileSync('tasks/improvement-cycle.md', 'utf8') : '';
@@ -219,7 +204,6 @@ if (!briefFile) {
   }
 }
 
-// process-14.12: живой lease целевого worktree другого владельца — второй писатель запрещён.
 if (agent && !/^review/i.test(agent)) {
   try {
     const briefText = briefFile && fs.existsSync(briefFile) ? fs.readFileSync(briefFile, 'utf8') : '';
@@ -282,9 +266,7 @@ if (agent) {
     if (fs.existsSync(rawPath)) {
       const raw = fs.readFileSync(rawPath, 'utf8').split('\n').filter(Boolean)
         .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-      // k2914: один инвариант «у агента один открытый замер» с guard и iteration-close.
       const { started: open, estimates } = liveTimers(raw);
-      // k2089 (владелец): при красном цикле старт БЛОКИРУЕТСЯ. Карточка In Progress без замера - красное.
       if (board) {
         const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);
         const without = inProg.filter((id) => ![...open.values()].some((r) => r.card === id));
@@ -295,7 +277,6 @@ if (agent) {
         fails.push(`нет открытого замера для ${agent}: сначала node scripts/agent-timer.mjs start --card ${card || '<id>'} --agent ${agent} --model <provider/model> --brief <бриф> --estimate <мин>`);
       } else {
         if (!mine.model) fails.push(`в замере ${agent} нет модели: перезапусти start с --model`);
-        // k3670: занятость считается по моделям из pool.models; имя агента — только метка.
         if (!/^review/i.test(agent) && (mine.role || 'coder') === 'coder' && mine.model) {
           const activeRecs = [...open.entries()].map(([name, r]) => ({ ...r, agent: name }));
           const modelLoad = poolModelLoad({ pool: poolInfo.pool, active: activeRecs });

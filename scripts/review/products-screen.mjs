@@ -44,7 +44,6 @@ async function main() {
     check('строка продукта: название, категория и единица', firstRow.length > 3 && /·/.test(firstRow),
       `«${firstRow.slice(0, 120)}»`);
 
-    // поиск
     const firstName = firstRow.split('·')[0].trim();
     const needle = firstName.slice(0, Math.min(6, firstName.length));
     await page.fill(SEARCH, needle);
@@ -57,7 +56,6 @@ async function main() {
     await page.waitForTimeout(500);
     check('очистка поиска вернула строки', (await countOf(page, ROW)) === total, `строк: ${await countOf(page, ROW)}`);
 
-    // пустой поиск
     await page.fill(SEARCH, 'zzzz-нет-такого');
     await page.waitForTimeout(600);
     const emptyText = await textOf(page, '[data-testid="m-products"] .empty');
@@ -66,7 +64,6 @@ async function main() {
     await page.fill(SEARCH, '');
     await page.waitForTimeout(500);
 
-    // офлайн
     const before = await countOf(page, ROW);
     const offline = await withOffline(page, async () => snapStates(page));
     check('офлайн: баннер «нет связи» виден', offline.offline && offline.offlineText.includes('Нет связи'),

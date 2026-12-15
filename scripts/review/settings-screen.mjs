@@ -54,7 +54,6 @@ async function main() {
     const email = await fieldValue(page, '[data-testid="settings-email"]');
     check('профиль: имя и почта читаются', name.length > 1 && email.includes('@'), `имя «${name}», почта «${email}»`);
 
-    // тема: переключить и вернуть
     const themeBefore = await page.evaluate(() => ({
       applied: document.documentElement.dataset.theme,
       stored: localStorage.getItem('pv-theme'),
@@ -75,7 +74,6 @@ async function main() {
       `data-theme=${light.applied}, pv-theme=${light.stored}`);
     await chooseTheme(themeBefore.stored || 'dark');
     if (themeBefore.stored === null) {
-      // ключа не было (дефолт) — не оставляем за собой запись
       await page.evaluate((applied) => {
         localStorage.removeItem('pv-theme');
         if (applied) document.documentElement.dataset.theme = applied;
@@ -89,7 +87,6 @@ async function main() {
       && themeBack.applied === themeBefore.applied,
       `было ${themeBefore.stored}/${themeBefore.applied}, стало ${themeBack.stored}/${themeBack.applied}`);
 
-    // единицы: переключить и вернуть
     const unitsBefore = await pressedId(page, '[data-testid^="settings-unit-"]');
     let other = null;
     for (const u of ['KG', 'L', 'PCS', 'PACK']) {
@@ -114,13 +111,11 @@ async function main() {
       check('единицы: есть куда переключить', false, 'все кнопки уже aria-pressed');
     }
 
-    // очередь синхронизации
     const queue = await textOf(page, '[data-testid="settings-sync-queue"]');
     const queueState = await textOf(page, '[data-testid="settings-sync-state"]');
     check('очередь синхронизации: состояние читается', queue.length > 0 || queueState.length > 0,
       `«${queue}» / «${queueState}»`);
 
-    // офлайн: на мобильном состояние очереди меняется на «офлайн · локальная очередь»
     const queueBefore = await textOf(page, '[data-testid="settings-sync-state"]');
     const queueOffline = await withOffline(page, async () => textOf(page, '[data-testid="settings-sync-state"]'));
     check('офлайн: очередь помечена «офлайн · локальная очередь»', queueOffline.includes('офлайн'),

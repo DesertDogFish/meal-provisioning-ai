@@ -40,9 +40,6 @@ if (!card) {
   process.exit(2);
 }
 
-// k1893: этапы замеров не теряются в сыром журнале. Stage-записи не знают карточку,
-// поэтому привязка по времени: этап принадлежит последнему start своего агента до
-// этапа (start → следующий start этого же агента). Старые записи без start не считаются.
 const RAW = path.join(process.cwd(), 'tasks', 'metrics-raw.jsonl');
 const STAGE_ORDER = ['bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other'];
 /**
@@ -68,28 +65,22 @@ function stageTotalsForCard(target) {
   try {
     records = parseRawRecords(fs.readFileSync(RAW, 'utf8'));
   } catch {
-    return null; // журнала таймера нет: «не замерено», а не нули
+    return null; 
   }
   const secByName = {};
   const secByReason = {};
-  // k2099: минуты по режимам среза (mode из брифа).
   const secByMode = {};
   let totalSec = 0;
   let blockedSec = 0;
-  // k2501: привязка stage → start вынесена в lib/metrics-raw.mjs: то же число гейтов
-  // и модель собирает iteration-close, иначе автосбор расходился бы с метрикой.
   for (const r of stagesForCard(records, target)) {
     const sec = Number(r.sec) || 0;
     secByName[r.name] = (secByName[r.name] || 0) + sec;
     totalSec += sec;
-    // k2099: mode - строка или массив токенов брифа. Массив делит время поровну;
-    // записи без mode читаются как "unknown" (старый формат не теряется).
     const modes = (Array.isArray(r.mode) ? r.mode : String(r.mode ?? '').split(/[,\s]+/))
       .map((m) => String(m).trim()).filter(Boolean);
     if (modes.length) for (const m of modes) secByMode[m] = (secByMode[m] || 0) + sec / modes.length;
     else secByMode.unknown = (secByMode.unknown || 0) + sec;
     if (r.name === 'blocked') {
-      // старые записи без причины не теряются: читаются как «категория не указана»
       const reason = String(r.reason || '').trim() || 'не указана';
       secByReason[reason] = (secByReason[reason] || 0) + sec;
       blockedSec += sec;
@@ -99,12 +90,9 @@ function stageTotalsForCard(target) {
   const min = (sec) => Math.round((sec / 60) * 10) / 10;
   const reasons = Object.entries(secByReason).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return {
-    // Машинный вид (английские ключи) — для маркера в скобках и парсеров.
     parts: STAGE_ORDER.filter((n) => secByName[n]).map((n) => `${n} ${min(secByName[n])}`),
-    // Человеческий вид — для читаемой строки в заметке.
     human: STAGE_ORDER.filter((n) => secByName[n]).map((n) => `${STAGE_LABEL[n] || n} ${min(secByName[n])}`),
     total: min(totalSec),
-    // k2022: простой отдельно от работы — сколько тупил, доля от этапов и на что.
     blocked: blockedSec
       ? {
           total: min(blockedSec),
@@ -112,7 +100,6 @@ function stageTotalsForCard(target) {
           byReason: reasons.map(([reason, sec]) => ({ reason, min: min(sec) })),
         }
       : null,
-    // k2099: минуты по режимам и их доля от общего времени карточки.
     modes: {
       total: min(totalSec),
       byMode: Object.entries(secByMode)
@@ -132,7 +119,6 @@ if (stagesNa && !stagesNaReason) {
   process.exit(4);
 }
 
-// k2501: причина вместо значения - тем же форматом, что читает дашборд: «нет данных: <причина>».
 const na = new Map();
 const naParsed = parseNaSpecs(getAll('na'));
 for (const p of naParsed.problems) console.error(describeProblem(p));
@@ -182,23 +168,13 @@ const row = {
   // но вклад модели в скорость видно и его можно отфильтровать (важно после смены модели 11.12)
   note: [
     get('note'),
-    // k1893: полный след этапов в той же ячейке, что модель/тип/объём (таблица однородна).
-    // k1908: этапы словами и с явной единицей: «изучение 4 · правки 10 · итого 16 мин».
-    // Квадратные скобки оставлены: по ним этапы находят metrics-report.mjs и guard.mjs.
-    // k1908: этапы словами для человека. Машинный след оставлен как был
-    // (английские имена в скобках несут его), читаемая строка идёт следом:
-    // «Этапы: изучение 4 · правки 10 (итого 16 мин)». Парсеры читают первую.
-    // k2501: причина «не применимо» идёт ОТДЕЛЬНЫМ маркером: guard ищет дословный
-    // «[этапы: не применимо]» и не должен ослепнуть от текста причины.
     stages
       ? `[этапы: ${stages.parts.join(' · ')} · итого ${stages.total}] Этапы: ${stages.human.join(' · ')} (итого ${stages.total} мин)`
       : stagesNa ? '[этапы: не применимо]' + (stagesNaReason ? ` [этапы не сняты: ${stagesNaReason}]` : '') : '',
-    // k2022: блокеры отдельным маркером: «тупил N мин из M (доля%), причины: …».
     stages?.blocked
       ? `[блокеры: всего ${stages.blocked.total} мин из ${stages.total} (${stages.blocked.share}%)` +
         stages.blocked.byReason.map((r) => ` · ${r.reason} ${r.min}`).join('') + ']'
       : '',
-    // k2099: режимы среза в заметке: «[режимы: code 25 · tests 10]».
     stages?.modes?.byMode.length
       ? `[режимы: ${stages.modes.byMode.map((m) => `${m.mode} ${m.min}`).join(' · ')}]`
       : stagesNa ? '[режимы: не применимо]' : '',
@@ -211,8 +187,6 @@ const row = {
     .replace(/\|/g, '/'),
 };
 
-// k2501: строка не пишется, пока обязательные поля не заполнены значением или причиной.
-// Проверка здесь, а не только в iteration-close: metric.mjs - последняя точка записи.
 const incomplete = validateMetricFields({
   't-code': get('t-code'), 't-review': get('t-review'), files: get('files'), lines: get('lines'),
   rounds: get('rounds'), gates: get('gates'), model: get('model'), kind: get('kind'),

@@ -51,7 +51,6 @@ async function main() {
     console.log(`проба stage-transition: ${mode} · ${width}px · поход ${trip}`);
     await guardTrip(page, trip, mode);
 
-    // POST и нативные диалоги считаем по событиям страницы.
     const posts = [];
     const nativeDialogs = [];
     page.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()); });
@@ -82,7 +81,6 @@ async function main() {
       check(`${step.label}: GET /trips/${trip} → ${step.flags.join(' и ')} = true`, flagsOk, flagsText(tripNow));
     }
 
-    // Назад ④→①: подтверждения не снимаются, POST не уходит.
     const before = await getTrip(page, trip, mode);
     posts.length = 0;
     const dialogsBeforeBack = nativeDialogs.length;

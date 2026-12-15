@@ -71,7 +71,6 @@ export function buildPastry(r) {
     return { instructions: steps.filter(Boolean), description: description(r, 'лепёшки на сковороде или углях') };
   }
 
-  // Блины и оладьи.
   steps.push(
     'Разведите ' + g(powder) + ' яичного порошка в ' + amount(water ? water : { v: 0.13, u: 'L' }) + ' воды и дайте постоять 10 минут.' +
       (milk ? ' Отдельно разведите ' + g(milk) + ' сухого молока в 100 мл тёплой воды.' : ''),
@@ -170,7 +169,6 @@ export function buildDrink(r) {
     return { instructions: steps.filter(Boolean), description: description(r, 'солевой напиток на ходовой день') };
   }
 
-  // Компот, узвар, кисель, отвар.
   steps.push(
     (dried || berry) ? 'Промойте и залейте ' + (joinRu([dried && g(dried) + ' сухофруктов', berry && g(berry) + ' ' + cleanName(berry.n).toLowerCase()].filter(Boolean)) || 'сушёные плоды') + ' ' + liters(waterL) + ' холодной воды.' : 'Вскипятите ' + liters(waterL) + ' воды.',
     'Доведите до кипения и варите на слабом огне 12–15 минут' + (kissel ? ', затем добавьте кисель в брикете и размешайте до растворения' : '') + '.',
@@ -207,7 +205,6 @@ export function buildSnack(r) {
     return { instructions: steps.filter(Boolean), description: description(r, 'свежий перекус без готовки') };
   }
 
-  // Готовый перекус без варки: описываем открытие/разделку по факту состава.
   const ready = (r.ingredients || []).map((i) => ({ n: cleanName(i.ingredientName || ''), v: Number(i.amount || 0), u: String(i.unit || 'PCS') }));
   if (!nuts && !choco && !bread && !cheese && !meat && !can && !honey && !condensed && ready.length > 0) {
     const all = ready.map((i) => amount(i) + ' ' + i.n.toLowerCase());

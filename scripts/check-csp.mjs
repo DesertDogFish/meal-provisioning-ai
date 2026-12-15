@@ -101,7 +101,6 @@ if (!dockerfile.includes("envsubst '${CSP_CONNECT_SRC}'")) {
   fail('Dockerfile.frontend: nginx.conf не подставляется через envsubst');
 }
 
-// process-14.12: script-src без unsafe-inline/unsafe-eval — гейт против возврата.
 for (const policy of [...rendered, ...vercelPolicies.map((p) => renderPolicy(p, connectSrc))]) {
   const scriptSrc = policy.split(';').map((s) => s.trim()).find((s) => s.startsWith('script-src')) ?? '';
   if (scriptSrc.includes("'unsafe-inline'") || scriptSrc.includes("'unsafe-eval'")) {

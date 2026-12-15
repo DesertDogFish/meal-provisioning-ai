@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { pickReviewHint, reviewFirstIssue, reviewSettingsOf } from './lib/review-first.mjs';
 
-// k2288: полировка правила «ревью-первым» (замечания ревьюера k2277).
 describe('reviewSettingsOf', () => {
   it('лимит 0 - валидный строгий режим, а не дефолт 2', () => {
     expect(reviewSettingsOf({ reviewWipLimit: 0 }).limit).toBe(0);

@@ -55,9 +55,7 @@ export const unchanged = (value) => ({ [NO_CHANGE]: true, value });
 
 const sleepSync = (ms) => {
   const until = Date.now() + ms;
-  while (Date.now() < until) {
-    /* синхронная пауза: CLI короткий, держать блокировку дольше нельзя */
-  }
+  while (Date.now() < until) continue;
 };
 
 const isTransient = (err) => Boolean(err && TRANSIENT_CODES.has(err.code));
@@ -211,7 +209,7 @@ function release(lockDir) {
   try {
     fs.rmSync(lockDir, { recursive: true, force: true });
   } catch {
-    /* снимется по TTL */
+    return;
   }
 }
 
@@ -262,7 +260,7 @@ function restoreRaw(target, raw) {
     const tmp = writeTemp(target, raw);
     retrySync(() => fs.renameSync(tmp, target));
   } catch {
-    /* откат — best effort; основная ошибка важнее */
+    return;
   }
 }
 
@@ -300,11 +298,9 @@ export function withBoard(mutator, { file, opKey = '' } = {}) {
     }
     const result = mutator(before);
     if (result && typeof result === 'object' && result[NO_CHANGE]) return result.value;
-    // k2429: каждая запись поднимает ревизию - по ней видно устаревшую копию панели.
     before[REVISION] = revisionOf(before) + 1;
     const problems = validate(before);
     if (problems.length) {
-      // Записывать «полувалидную» доску нельзя: лучше отказ с причиной, чем порча.
       throw new Error('доска НЕ записана, она невалидна: ' + problems.slice(0, 5).join('; '));
     }
     const payload = serializeBoard(before);
@@ -325,7 +321,6 @@ export function withBoard(mutator, { file, opKey = '' } = {}) {
     }
     if (Object.keys(ops).length) txn.ops = ops;
     const old = { bak: readIfExists(p + BAK), lastGood: readIfExists(p + LAST_GOOD), txn: readIfExists(txnPath) };
-    // Одна транзакция: все файлы пишутся во временные и подменяются под блокировкой.
     const parts = [
       [p, payload],
       [p + LAST_GOOD, payload],
@@ -354,7 +349,7 @@ export function withBoard(mutator, { file, opKey = '' } = {}) {
       try {
         if (fs.existsSync(tmp)) fs.rmSync(tmp, { force: true });
       } catch {
-        /* tmp уже переименован или недоступен */
+        continue;
       }
     }
     release(lockDir);
@@ -383,10 +378,8 @@ export function detectLoss(file) {
     if (sameState) {
       return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, транзакция ${txn.revision}, потерянных нет`, lost: [] };
     }
-    // Ревизию сравниваем только когда она есть: панель может писать доску без поля revision.
     const revisionRolledBack = revFile > 0 && revFile < txn.revision;
     if (lost.length) {
-      // Удаление карточек панелью без добавления новых на актуальной ревизии — согласованный выбор.
       const panelDeletion = !revisionRolledBack && revFile > 0 && revFile >= txn.revision && added.length === 0;
       if (panelDeletion) {
         return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, удаление панелью на актуальной ревизии согласовано, потерянных нет`, lost: [] };
@@ -421,12 +414,8 @@ export function detectLoss(file) {
   const goodIds = new Set((good.cards || []).map((c) => c.id));
   const lost = [...goodIds].filter((id) => !curIds.has(id));
   const added = [...curIds].filter((id) => !goodIds.has(id));
-  // k2429: откат ревизии - тот же признак перезаписи устаревшей копией панели, что и потеря
-  // карточек, но ловит случай, когда карточки целы, а правки (комментарии/колонки) откатились.
   const revSnapshot = revisionOf(good);
   const revisionRolledBack = revFile > 0 && revSnapshot > revFile;
-  // Старый снимок из прежней эпохи доски: его ревизия выше, всех его карточек в доске уже нет,
-  // а в доске есть другие карточки. Это несравнимый снимок, а не потеря.
   const staleSnapshot = revSnapshot > revFile && lost.length > 0 && lost.length === goodIds.size && added.length > 0;
   if (staleSnapshot) {
     return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, снимок устарел (доска ушла вперёд), потерянных нет`, lost: [] };
@@ -463,7 +452,7 @@ export function repairBoard(file) {
         try {
           retrySync(() => fs.copyFileSync(p, `${p}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`));
         } catch {
-          /* копия испорченной версии не должна мешать восстановлению */
+          console.warn('не сохранена копия испорченной доски: ' + p);
         }
       }
       const raw = retrySync(() => fs.readFileSync(src, 'utf8'));
@@ -484,7 +473,7 @@ export function repairBoard(file) {
         const ttmp = writeTemp(txnPath, JSON.stringify(txn));
         renameRetry(ttmp, txnPath);
       } catch {
-        /* транзакцию добьёт следующая штатная запись */
+        console.warn('журнал транзакции починки не записан: ' + p);
       }
       return { repaired: true, from: src, cards: cand.board.cards.length };
     }

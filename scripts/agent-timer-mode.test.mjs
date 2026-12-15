@@ -36,8 +36,6 @@ describe('agent-timer stage: mode', () => {
     expect('mode' in raw()[0]).toBe(false);
   });
 
-  // k3007: бриф объявил режимы среза - этап без режима портит журнал для ВСЕХ итераций
-  // (guard видит его при каждом закрытии), поэтому запись отклоняется сразу.
   it('бриф объявил режимы: stage без --mode отклоняется, с --mode и blocked пишутся', () => {
     project();
     fs.mkdirSync(path.join(dir, 'tmp'));

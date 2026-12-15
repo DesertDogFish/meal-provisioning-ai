@@ -102,7 +102,6 @@ export function validateIdleJustification({
     }
   }
 
-  // 3) свежий красный CI на текущем коммите + ci-red карточка в Todo = работа есть.
   const at = ciStatus ? Date.parse(String(ciStatus.at || '')) : NaN;
   const fresh = Number.isFinite(at) && now.getTime() - at <= 86400000;
   const sameSha = Boolean(ciStatus?.sha && currentSha && String(ciStatus.sha).toLowerCase() === String(currentSha).toLowerCase());

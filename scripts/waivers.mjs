@@ -32,7 +32,6 @@ function readFile() {
 function writeAtomic(text) {
   const dir = path.dirname(WAIVERS_FILE);
   fs.mkdirSync(dir, { recursive: true });
-  // Temp-файл рядом с целевым: rename между дисками (os.tmpdir на C:, репо на D:) даёт EXDEV.
   const tmp = path.join(dir, `.waivers-${process.pid}-${Date.now()}.tmp`);
   fs.writeFileSync(tmp, text, 'utf8');
   fs.renameSync(tmp, WAIVERS_FILE);

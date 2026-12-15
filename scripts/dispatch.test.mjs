@@ -5,7 +5,6 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// k2300: CLI-уровень - dispatch.mjs целиком, spawn-guard подменён заглушкой в temp-проекте.
 const DISPATCH = join(process.cwd(), 'scripts', 'dispatch.mjs');
 
 const setup = (guardBody) => {
@@ -38,7 +37,6 @@ test('зелёный: spawn-guard пропустил - сообщение и з�
   const dir = setup("console.log('✓ guard chatter');process.exit(0);");
   const r = runDispatch(dir);
   assert.equal(r.code, 0);
-  // Инжект агенту — брифа (гипотеза+маркеры), а не stdout spawn-guard.
   assert.match(r.out, /Гипотеза цикла: H1/);
   assert.match(r.out, /сделай проверяемую работу/);
   assert.doesNotMatch(r.out, /guard chatter/);

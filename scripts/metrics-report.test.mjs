@@ -44,7 +44,6 @@ describe('metrics-report.mjs', () => {
   it('«нет» и «~» — это отсутствие данных, а НЕ нули (регресс медианы)', () => {
     makeProject({ rows: [ROW('2026-12-12', 'k1', 'нет', 'нет'), ROW('2026-12-12', 'k2', '30', 'нет'), ROW('2026-12-12', 'k3', '40', '~')] });
     const j = JSON.parse(run().out);
-    // если бы «нет» → 0, медиана t_code упала бы до 0/30/40
     expect(j.tCode.median).toBe(35);
     expect(j.tCode.n).toBe(2);
   });
@@ -61,7 +60,6 @@ describe('metrics-report.mjs', () => {
     const j = JSON.parse(run().out);
     expect(j.cards).toBe(2);
     expect(j.tCode.n).toBe(2);
-    // по карточке k1 медиана 20, k2 — 50 → общая медиана 35
     expect(j.tCode.median).toBe(35);
     expect(j.multiLineCards.join()).toContain('k1×3');
   });
@@ -95,7 +93,7 @@ describe('metrics-report.mjs', () => {
       rows: [
         ROW('2026-12-12', 'k1', '20', '5', 5, 10, '[этапы: study 2 · implement 10 · итого 12]'),
         ROW('2026-12-12', 'k2', '30', '5', 5, 10, '[этапы: study 8 · implement 2 · итого 10]'),
-        ROW('2026-12-12', 'k3', '10', '5'), // старая строка без этапов не ломает
+        ROW('2026-12-12', 'k3', '10', '5'), 
       ],
     });
     const j = JSON.parse(run().out);
@@ -117,7 +115,6 @@ describe('metrics-report.mjs', () => {
       ],
     });
     const j = JSON.parse(run().out);
-    // этапы: 1200 с = 20 мин; blocked 420 с = 7 мин (35%); interactive 180 с = 3 мин (15%)
     expect(j.blockers.total).toBe(7);
     expect(j.blockers.share).toBe(35);
     expect(j.blockers.top).toEqual(['docker', 'lock']);

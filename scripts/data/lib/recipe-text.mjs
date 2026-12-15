@@ -21,7 +21,6 @@ export function plur(n, one, few, many) {
 
 export function portions(r) {
   const s = Math.max(1, Number(r.baseServings) || 1);
-  // «на 1 порция» — неверное согласование; после «на» нужен винительный падеж.
   return s === 1 ? '1 порцию' : s + ' ' + plur(s, 'порция', 'порции', 'порций');
 }
 
@@ -62,8 +61,6 @@ export function amount(item) {
 export function g(item) {
   if (!item) return '';
   if (item.u === 'KG') return weight(item.v);
-  // Штучный товар (кубик, пакет, банка): «1 шт», а не «10 г» — иначе в тексте
-  // появляется вес фасовки вместо количества.
   if (item.u === 'PCS' || item.u === 'PACK') return amount(item);
   return amount(item);
 }
@@ -137,12 +134,8 @@ export function ingredientLabel(item) {
  */
 export function ingredientAcc(item) {
   const label = ingredientLabel(item).toLowerCase();
-  // «тушёнку говяжья» неверно: сохраняем смысл сорта, но уводим его в
-  // родительный падеж, который читается правильно в любом контексте.
   const m = /^(тушёнка|тушенка)\s+(говяжья|свиная|куриная|индейки)?\s*(.*)$/.exec(label);
   if (m) {
-    // Сорт уводим в родительный падеж: «тушёнку говяжью» требует винительного
-    // для обоих слов, и согласование там ломается. «Тушёнку из говядины» — верно.
     const sort = m[2] ? m[2].replace(/говяжья/, 'говядины').replace(/свиная/, 'свинины').replace(/куриная/, 'курицы').replace(/индейки/, 'индейки') : '';
     return sort ? 'тушёнку из ' + sort : 'тушёнку';
   }

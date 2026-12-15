@@ -17,7 +17,6 @@ export function flakeCell(cell) {
   const plain = text.match(/^(\d+)/);
   if (!plain) return { present: false, bad: null, explicitBad: null, quarantine: null };
   const n = Number(plain[1]);
-  // Голый 0 — явный ноль, а не запись карантина; положительное голое число — размер карантина.
   if (n === 0) return { present: false, bad: 0, explicitBad: 0, quarantine: null };
   return { present: true, bad: null, explicitBad: null, quarantine: n };
 }
@@ -37,7 +36,6 @@ export function countFlakeyIterations(cells = [], { window = FLAKE_WINDOW } = {}
     const f = flakeCell(cell);
     if (f.present) flakey += 1;
     if (f.explicitBad != null) { explicitRows += 1; explicitBad += f.explicitBad; }
-    // Карантин — отдельная величина: не прибавляется к нечистым прогонам.
     if (f.quarantine != null) { quarantineRows += 1; quarantine += f.quarantine; }
   }
   return { rows: list.length, flakey, explicitBad, explicitRows, quarantine, quarantineRows };

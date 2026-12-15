@@ -87,10 +87,8 @@ async function login(page, mode) {
   const creds = mode === 'mock' ? MOCK_LOGIN : REAL_LOGIN;
   await page.goto(APP + '/trips', { waitUntil: 'domcontentloaded' }).catch(() => {});
   await page.waitForTimeout(1200);
-  // k1665: storageState привязан к origin :5173 - на :5174 токена нет, а редирект на /login
-  // приходит после domcontentloaded. Сверяемся и с формой входа, не только с URL.
   await page.waitForTimeout(1500);
-  if (/\/trips/.test(page.url()) && !/\/login/.test(page.url()) && !(await page.$('#login-email'))) return; // вход уже есть (кэш сессии)
+  if (/\/trips/.test(page.url()) && !/\/login/.test(page.url()) && !(await page.$('#login-email'))) return; 
   await page.goto(APP + '/login', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#login-email', { timeout: 15000 }).catch(() => {});
   if (!(await page.$('#login-email'))) {
@@ -112,7 +110,6 @@ async function login(page, mode) {
  * Возвращает `{ browser, ctx, page, mode, width }`.
  */
 export async function openApp({ width = 390, mode = 'mock' } = {}) {
-  // В mock-режиме кэш сессии от real-входа не нужен (и чужой токен сломает мок).
   if (mode === 'mock') process.env.PARITY_NO_AUTH_CACHE = '1';
   const browser = await chromium.launch();
   let ctx = null;
@@ -121,13 +118,11 @@ export async function openApp({ width = 390, mode = 'mock' } = {}) {
     ctx = await openContext(browser, width, rewriteApi);
     if (mode === 'mock') {
       await ctx.addInitScript(() => {
-        try { localStorage.setItem('apiMode', 'mock'); } catch { /* ignore */ }
+        try { localStorage.setItem('apiMode', 'mock'); } catch { return; }
       });
     } else {
-      // k1665: свежий контекст авто-резолвится в mock, прод-логин уходит в мок-сервер
-      // («Invalid email or password»), а проба получает 401 на POST /trips. Пин-режим явно.
       await ctx.addInitScript(() => {
-        try { localStorage.setItem('apiMode', 'real'); } catch { /* ignore */ }
+        try { localStorage.setItem('apiMode', 'real'); } catch { return; }
       });
     }
     const page = await ctx.newPage();
@@ -135,7 +130,6 @@ export async function openApp({ width = 390, mode = 'mock' } = {}) {
     await login(page, mode);
     return { browser, ctx, page, mode, width };
   } catch (e) {
-    // вход/стенд упал — не оставляем висящий браузер
     await ctx?.close().catch(() => {});
     await browser.close().catch(() => {});
     throw e;

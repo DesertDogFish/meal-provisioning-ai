@@ -43,7 +43,6 @@ describe('tools-map.mjs', () => {
     const out = run().out;
     expect(out).toContain('Инъектор косяков: проверяет обязательные вещи');
     expect(out).toContain('Генератор брифа сабагента: собирает инжект и скилы');
-    // регресс: в карту попадали служебные строки
     expect(out).not.toMatch(/\| `node scripts\/guard\.mjs` \| Зачем/);
   });
 
@@ -55,8 +54,6 @@ describe('tools-map.mjs', () => {
   });
 
   it('--check зелёный, когда упомянуты ВСЕ существующие процессные скрипты', () => {
-    // tools-map.mjs входит в список PROCESS (он тоже инструмент) и проверяет сам себя,
-    // поэтому в AGENTS.md должны быть оба существующих скрипта.
     makeProject({ 'guard.mjs': GUARD }, '# AGENTS\nзапусти scripts/guard.mjs и scripts/tools-map.mjs\n');
     const r = run(['--check']);
     expect(r.code).toBe(0);
@@ -69,10 +66,9 @@ describe('tools-map.mjs', () => {
     const first = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
     expect(first).toContain('tools-map:begin');
     expect(first).toContain('Инъектор косяков');
-    // второй прогон не должен продублировать блок
     expect(run(['--apply']).code).toBe(0);
     const second = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
     expect(second.match(/tools-map:begin/g).length).toBe(1);
-    expect(second).toContain('## Проверки'); // соседние разделы целы
+    expect(second).toContain('## Проверки'); 
   });
 });

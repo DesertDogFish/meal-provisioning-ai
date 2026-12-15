@@ -199,7 +199,6 @@ test('checkFormats: склонения счётных существительн
   const bad = checkFormats('3 день · 2 блюда', ['count']);
   assert.equal(bad.length, 1);
   assert.match(bad[0], /3 дня/);
-  // словоформа, отличная от леммы, тоже распознаётся (иначе «4 дней» проходил)
   const declined = checkFormats('4 дней · 9 блюд', ['count']);
   assert.equal(declined.length, 1);
   assert.match(declined[0], /4 дня/);

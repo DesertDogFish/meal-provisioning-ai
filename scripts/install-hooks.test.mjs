@@ -56,7 +56,6 @@ describe('install-hooks.mjs', () => {
     expect(body).toMatch(/guard\.mjs/);
     expect(body).toMatch(/--strict/);
     expect(body).toMatch(/--no-verify/);
-    // k2230: обход - не норма, а маршрут: долг под карточкой
     expect(body).toMatch(/--debt/);
     expect(body).toMatch(/check-staged-scope/);
     expect(body).toMatch(/dup-budget/);
@@ -94,7 +93,6 @@ describe('install-hooks.mjs', () => {
     makeRepo();
     install();
     const mode = fs.statSync(hookPath()).mode;
-    // на Windows бит исполнения эмуляруется; проверяем хотя бы читаемость и непустоту
     expect(fs.statSync(hookPath()).size).toBeGreaterThan(0);
     expect(mode).toBeGreaterThan(0);
   });

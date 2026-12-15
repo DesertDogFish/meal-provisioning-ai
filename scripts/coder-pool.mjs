@@ -43,8 +43,6 @@ export function parsePool(text) {
   else if (size > MAX_POOL) problems.push('size ' + size + ': больше лимита платформы ' + MAX_POOL);
   const members = Array.isArray(raw?.members) ? raw.members.filter((m) => typeof m === 'string' && m.trim()) : [];
   if (!members.length) problems.push('members: объяви весь состав при запуске первого кодера');
-  // process-14.12: модель слота — часть контракта пула (напр. 2×savant + 1×deepseek):
-  // оркестратор не должен поднимать третий savant вместо объявленного deepseek.
   const models = {};
   if (raw?.models && typeof raw.models === 'object' && !Array.isArray(raw.models)) {
     for (const [slot, model] of Object.entries(raw.models)) {
@@ -60,10 +58,7 @@ export function parsePool(text) {
   if (!raw?.date) problems.push('date: когда согласован');
   const reviewer = Number(raw?.reviewer ?? 1);
   if (!Number.isInteger(reviewer) || reviewer < 0) problems.push('reviewer: нужно целое >= 0');
-  // Владелец 12.12.2026: worktree ВСЕМ кодерам, не только конфликтующим.
   if (!raw?.worktreePolicy) problems.push('worktreePolicy: all-coders (владелец 12.12.2026)');
-  // Уточнение владельца 12.12.2026: состав пула можно менять посреди сессии ТОЛЬКО с его
-  // разрешения; факт разрешения - отметка approvedBy + date в файле пула.
   const msc = raw?.midSessionChange;
   if (msc && msc.allowed === true && (!raw?.approvedBy || !raw?.date)) {
     problems.push('midSessionChange: смена пула посреди сессии без отметки согласования (approvedBy + date)');

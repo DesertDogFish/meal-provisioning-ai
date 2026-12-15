@@ -139,7 +139,6 @@ const readJson = (file) => {
 export function collectSettings({ baseBudget = null, bundleBaseline = null, bundleLimitFactor = 1.05 } = {}) {
   const budgetPresent = fs.existsSync(BUDGET_FILE);
   const budget = baseBudget ?? loadProcessBudget();
-  // process-14.12: настройки процесса — в отслеживаемом scripts/process-config.json (tmp — только legacy-фолбэк).
   const poolCfg = poolConfig();
   const workerCfg = workerSettingsConfig();
   const poolText = poolCfg.text;

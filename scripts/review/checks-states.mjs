@@ -85,7 +85,6 @@ async function main() {
       `${meal.recipeName}: ${meal.ingredients} ингр., POST meals → ${meal.mealStatus}`);
     if (![200, 201].includes(meal.mealStatus)) return;
 
-    // 1. Исходно: 0 отметок → замок закупки.
     await openStage(page, tripId, 'checks', CHECKS);
     const s0 = await snapChecks(page);
     const N = s0.count;
@@ -104,7 +103,6 @@ async function main() {
       s0.rows.length > 0 && s0.rows.every((r) => r.disabled === true && r.opacity === '0.5'),
       s0.rows.map((r) => `${r.disabled}/${r.opacity}`).join(' '));
 
-    // 2. «К магазину» → отметить всё → замок снят.
     await page.click(`${CHECKS} .note-box .btn`);
     await page.waitForSelector(`${SHOP} .row-item`, { timeout: 20000 });
     check('«К магазину» ведёт на этап «Магазин»',
@@ -123,7 +121,6 @@ async function main() {
     check('после отметки: блок общей суммы виден', s1.totalEntry === true);
     check('после отметки: подсказка всё ещё «цены примерные»', s1.hint === APPROX, s1.hint);
 
-    // 3. Ввод цены по первой позиции → точный итог и сохранение.
     const first = s1.rows[0];
     const firstInput = page.locator(`${CHECKS} .inp.money[data-money="${first.id}"]`);
     await firstInput.fill('100');
@@ -147,7 +144,6 @@ async function main() {
       s3.rows.find((r) => r.id === first.id)?.value);
     check('после reload: подсказка та же', s3.hint === s2.hint, s3.hint);
 
-    // 4. Снять отметку другой позиции → замок при введённой цене.
     if (N > 1) {
       await openStage(page, tripId, 'store', SHOP);
       const shopRows = await page.$$eval(`${SHOP} .row-item`, (els) => els.map((e, i) => ({
@@ -178,7 +174,6 @@ async function main() {
       console.log('[INFO] в походе одна позиция — шаг «замок при введённой цене» пропущен');
     }
 
-    // 5. Ввести все стоимости → «Все стоимости введены» + автоскрытие блока.
     const inputs = page.locator(`${CHECKS} .inp.money`);
     for (let i = 0; i < N; i += 1) {
       const inp = inputs.nth(i);
@@ -200,13 +195,12 @@ async function main() {
     check('после reload: «Все стоимости введены» сохранилось', s6.hint === 'Все стоимости введены', s6.hint);
     check('после reload: блок общей суммы всё ещё скрыт', s6.totalEntry === false);
 
-    // 6. Снять цены → снова примерные; ввести общую сумму 777 ₽.
     for (const r of s6.rows) await api(page, 'DELETE', `/api/v1/trips/${tripId}/price-overrides/${r.id}`);
     await page.evaluate((id) => {
       try {
         localStorage.removeItem('trip-actual-prices-' + id);
         localStorage.removeItem('trip-checks-grand-' + id);
-      } catch { /* ignore */ }
+      } catch { return; }
     }, tripId);
     await openStage(page, tripId, 'checks', CHECKS);
     const s7 = await snapChecks(page);

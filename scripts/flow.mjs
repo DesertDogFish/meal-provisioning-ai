@@ -24,15 +24,14 @@ import { mergeFlowState, parseReviews, reconstructFlowState } from './lib/flow-s
  *   full  — крупное/рискованное (деньги, миграции, данные владельца, несколько файлов, гейт паритета).
  */
 function modeOf(cardId) {
-  let card = null;
+  let card;
   try {
     card = JSON.parse(fs.readFileSync(boardPath(), 'utf8')).cards.find((x) => x.id === cardId) || null;
-  } catch { /* нет доски */ }
+  } catch { card = null; }
   return modeOfCard(card);
 }
 
 const argv = process.argv.slice(2);
-// k2215: без --card - exit 2 ДО любого обращения к доске/tmp/flow (тест flow.test.mjs:72).
 if (['start', 'plan', 'approve', 'report', 'tests', 'review'].includes(argv[0]) && !argv.includes('--card')) {
   console.error('нужен --card <id>');
   process.exit(2);
@@ -61,16 +60,13 @@ const cardType = (() => {
     return 'feature';
   }
 })();
-// k2147/k2215: карточке medium+ перед Done нужен независимый ревьюер (low - не требует).
 let boardError = '';
 const cardHigh = (() => {
   try {
     const b = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
     const c = b.cards.find((x) => x.id === card);
-    // k2215: ревью обязательно для medium+ (low не требует).
     return ['high', 'medium'].includes(String(c?.priority || '').toLowerCase());
   } catch (e) {
-    // k2187: ошибка доски - fail-closed: уровень неизвестен, значит считаем high.
     boardError = e && e.message ? e.message : 'доска не читается';
     return true;
   }
@@ -118,7 +114,6 @@ function validatePlan(file) {
   return text;
 }
 
-// ------------------------------------------------------------------ тексты запросов
 const PLAN_RULES = `Требования к плану (пришли его файлом и жди апрува, код НЕ пиши).
 В плане ты думаешь ТОЛЬКО о проблеме и её решении. Про тесты не пиши вообще: их ты получишь отдельным
 запросом после реализации.
@@ -151,10 +146,8 @@ const TEST_RULES = `Реализация принята.
 5. Тесты не должны писать в походы владельца: только полигон 37 или свой временный поход, который удаляется в finally.
 6. Прогоны с числами: точечные файлы, полный npm run test, typecheck:all. В конце полигон в эталон.`;
 
-// ------------------------------------------------------------------ команды
 const state = readState();
 
-// k2429: durable-фаза из артефактов (колонка + reviews.jsonl + файл задачи); tmp/flow - кэш.
 const readJson = (p) => {
   try {
     return JSON.parse(fs.readFileSync(p, 'utf8'));
@@ -272,7 +265,6 @@ if (cmd === 'start') {
   }
 } else if (cmd === 'review') {
   if (!state || state.phase !== 'review') fail(`ревью нельзя принять в фазе ${state?.phase || 'нет флоу'}: сначала тесты`);
-  // k2187: approve сверяем и по commit ревьюемого среза, иначе старый approve засчитается повторно.
   const want = arg('commit') || state.reviewCommit;
   if (!want) fail('нет commit ревьюемого среза: передай --commit <sha> или сдай тесты с --commit');
   let approved = false;

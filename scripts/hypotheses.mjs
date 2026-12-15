@@ -37,8 +37,6 @@ const readOr = (p) => {
 const cycle = readOr(CYCLE);
 const retro = readOr(RETRO);
 
-// process-14.12 (P1-2): официальная точка добавления H — та самая "hypotheses add",
-// где владелец требовал dedup. iteration-close использует тот же общий helper.
 if (argv[0] === 'add') {
   const text = arg('text', '').trim();
   const prediction = arg('prediction', '').trim();
@@ -74,8 +72,6 @@ if (argv[0] === 'add') {
   process.exit(0);
 }
 
-// k2042: запись вердикта - единственный способ закрыть H. Иначе при n=4 можно
-// было записать 5-е наблюдение и упереться в guard.
 if (argv[0] === 'verdict') {
   const id = (argv[1] || '').trim().toUpperCase();
   const status = arg('status', '');
@@ -110,9 +106,6 @@ if (argv[0] === 'verdict') {
     console.error(`${id} нет в живом реестре (итоговые H лежат в архиве и не редактируются)`);
     process.exit(2);
   }
-  // process-14.12 (P1-2): «снята» — аварийный сброс, а не вердикт. Без причины и плана замера
-  // она превращается в способ накопить долг, ничего не доказав (30 снятых против 1 опровергнутой).
-  // Проверка после существования H, чтобы неизвестный номер получал свой точный отказ.
   if (status === 'снята' && !/причин|план|замер|почему|невозможно проверить/i.test(evidence)) {
     console.error('снята требует --evidence с причиной и планом замера: почему гипотеза не проверяется и что вместо неё будет измеряться');
     process.exit(2);
@@ -145,9 +138,6 @@ for (const m of cycle.matchAll(/Наблюдение по (H\d+)\s*\(итера�
   obs.get(m[1]).add(Number(m[2]));
 }
 
-// k2429: дедлайн открытой H - итерация, к которой нужен вердикт.
-// Явный дедлайн (колонка «дедлайн» или «дедлайн: итерация N» в статусе/доказательстве) главнее;
-// иначе последнее наблюдение + 5; без наблюдений - первое упоминание в ретро (или текущая + 5).
 const retroSections = String(retro)
   .split(/^## Итерация /m)
   .slice(1)
@@ -177,12 +167,8 @@ const deadlineOf = (r) => {
   return anchor + DEADLINE_ROUNDS;
 };
 
-// k2573: реестр разбирает ОДИН модуль (scripts/lib/hypothesis-registry.mjs).
-// Markdown - источник правды, JSON - кэш разбора со штампом; кэш годится, только если
-// его штамп совпадает с текущим Markdown. mtime больше не решает, кто прав.
 const loaded = loadRegistry({ mdPath: CYCLE, jsonPath: REGISTRY_JSON });
 const mdRegistry = loaded.rows;
-// k2163: номер выдаёт машина - ручная запись H-номера запрещена.
 if (has('next-id') || argv[0] === 'next-id') {
   console.log(nextHypothesisId(mdRegistry.map((r) => r.id)));
   process.exit(0);
@@ -210,15 +196,11 @@ const registrySource = loaded.source;
 // «проверяется» - это статус ячейки, а не строка наблюдения с укушенным словом
 // (\b перед кириллицей в JS-регэкспе не работает).
 
-// k2042: H, заведённая сегодня, без наблюдений - не «мёртвая»: её просто ещё не проверяли.
-// Иначе бриф уходил в фолбэк «все открытые мёртвые» и закрыть итерацию было нельзя.
 const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
 const rows = registry.map((r) => {
   const iters = [...(obs.get(r.id) || [])].sort((a, b) => a - b);
   const n = iters.length;
   const lastObs = n ? iters[n - 1] : null;
-  // Если журнал ретро пуст (lastIter = 0), «без движения» не вычислить: не пишем отрицательные
-  // и не считаем такую гипотезу движущейся — состояние «нет данных».
   const idle = lastObs === null || !lastIter ? null : Math.max(0, lastIter - lastObs);
   const state = /^ожидает-ci/i.test(String(r.status ?? '').trim())
     ? 'ожидает-ci'
@@ -235,7 +217,6 @@ const rows = registry.map((r) => {
         : idle > STALE
           ? 'буксует'
           : 'движется';
-  // k2429: дедлайн и явное продление («нужен ещё замер, n=k»).
   const deadline = r.deadline ?? deadlineOf(r);
   const extension = r.extension ?? extensionOf(r);
   const overdue = isOpen(r.status) && state !== 'ожидает-ci' && lastIter > deadline && extension === null;
@@ -262,7 +243,6 @@ if (has('json')) {
       moving: moving.map((m) => m.id),
       noData: noData.map((x) => x.id),
       waitingCi: rows.filter((r) => r.state === 'ожидает-ci').map((r) => r.id),
-      // k2429: просроченные дедлайны и явные продления - для guard.
       overdue: rows.filter((r) => r.overdue).map((r) => ({ id: r.id, deadline: r.deadline, n: r.n })),
       extended: rows.filter((r) => isOpen(r.status) && r.extension !== null).map((r) => ({ id: r.id, n: r.n, declared: r.extension })),
     }) + '\n',

@@ -33,11 +33,11 @@ function run(args = ['--json']) {
     code = e.status ?? 1;
     out = `${e.stdout || ''}${e.stderr || ''}`;
   }
-  let json = null;
+  let json;
   try {
     json = JSON.parse(out);
   } catch {
-    /* не JSON */
+    json = null;
   }
   return { code, json, raw: out };
 }
@@ -73,7 +73,6 @@ describe('drift.mjs', () => {
     expect(r.code).toBe(0);
     expect(r.json).not.toBeNull();
     expect(String(r.json.board.error)).toMatch(/невалидный JSON/);
-    // остальные классы при этом считаются
     expect(r.json.iterations.entries).toBe(1);
   });
 
@@ -89,7 +88,6 @@ describe('drift.mjs', () => {
   });
 
   it('«подтверждена» в тексте предсказания не делает гипотезу подтверждённой', () => {
-    // Регресс: поиск по всей строке давал 17 «подтверждённых» вместо реального числа
     makeProject({
       retro: '## Итерация 1 · a\nx\n',
       cycle: '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n| H9 | 12.12 | г | будет подтверждена | проверяется |\n',

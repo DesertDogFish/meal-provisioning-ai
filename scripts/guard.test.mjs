@@ -20,10 +20,7 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  // k2265: копируем scripts целиком - фиксированный список отставал от импорт-графа guard.mjs.
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
-  // process-14.12: настройки процесса в scripts/process-config.json — в фикстуре убираем его,
-  // чтобы каждый тест управлял пулом/лимитами сам (через tmp или явно записанный конфиг).
   fs.rmSync(path.join(dir, 'scripts', 'process-config.json'), { force: true });
   fs.writeFileSync(
     path.join(dir, '.dsh-kanban.json'),
@@ -35,11 +32,9 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   if (cycle !== null) fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   if (cycleJson !== null) fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.json'), cycleJson, 'utf8');
   if (retro !== null) fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
-  // честная пустая база, чтобы git-правила не падали
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка |\n|---|---|\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), '', 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), 'Ревизия инжекта после итерации: 0\n', 'utf8');
-  // k2265: guard проверяет дашборд (маркер, Обновлён, sha256 нормализованного содержимого) - пишем валидный.
   const dashBody = '\n# Дашборд\n\nпустой проектный дашборд\n';
   const dashDate = UPDATED_PREFIX + new Date().toISOString().slice(0, 10) + '\n';
   const dashDraft = markerWithHash('') + '\n' + dashDate + dashBody;
@@ -47,22 +42,19 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   fs.writeFileSync(path.join(dir, 'docs', 'dashboard.md'), markerWithHash(contentHash(dashDraft)) + '\n' + dashDate + dashBody, 'utf8');
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
-  // Прямые git-вызовы вместо bash -lc: на Windows bash может быть только WSL (сломанный),
-  // а фикстуре нужен просто локальный репозиторий.
   const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
   git('init', '-q');
   git('config', 'user.email', 't@t');
   git('config', 'user.name', 't');
   git('add', '-A');
   git('commit', '-q', '-m', 'k1: base');
-  // process-14.12: guard проверяет хуки — в фикстуре они должны стоять, как после npm ci.
   execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8' });
   const later = new Date(Date.now() + 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) {
     try {
       fs.utimesSync(path.join(dir, f), later, later);
     } catch {
-      /* нет файла */
+      continue;
     }
   }
   return dir;
@@ -124,7 +116,6 @@ describe('guard.mjs: доска и WIP', () => {
   });
 
   it('Done-карточка ссылается на файл, перенесённый в tasks/done/ → не сирота', () => {
-    // случай k1669 (12.12): файл задачи уже в done/, note ещё на старый путь
     makeProject({ cards: [CARD('k1', 'c4')], taskFiles: {} });
     fs.mkdirSync(path.join(dir, 'tasks', 'done', '2026-12'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'tasks', 'done', '2026-12', 't.md'), 'Status: DONE\n', 'utf8');
@@ -295,7 +286,6 @@ describe('guard.mjs: доска и WIP', () => {
   });
 
   it('при 2 открытых H чередование не считается монополией', () => {
-    // итерация 64 (12.12): H27/H28 чередовались ровно, но пятое наблюдение = 3 из 5 > половины
     const cycle =
       '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n' +
       '| H1 | 12.12 | a | p | проверяется |\n' +
@@ -323,12 +313,10 @@ describe('guard.mjs: доска и WIP', () => {
   });
 
   it('устаревший JSON-кэш реестра не подменяет Markdown: guard и hypotheses видят одно', () => {
-    // k2573: кэш без штампа (или с чужим) не источник, сколько бы свежим он ни выглядел.
     const cycle = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n| H1 | 01.01 | старая | p | проверяется |\n';
     const cycleJson = JSON.stringify({ generatedAt: '2026-12-12T00:00:00Z', source: 'tasks/improvement-cycle.md', hypotheses: [{ id: 'H1', date: '01.01', text: 'старая', status: 'подтверждена' }] });
     makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: READY\n' }, cycle, cycleJson });
     const r = guard();
-    // guard видит H1 открытой (мёртвой: 01.01 без наблюдений), а не подтверждённой из кэша
     expect(r.out).toMatch(/мёртвые открытые гипотезы/);
     const h = JSON.parse(execFileSync('node', ['scripts/hypotheses.mjs', '--json'], { cwd: dir, encoding: 'utf8' }));
     expect(h.registrySource).toBe('markdown');
@@ -346,18 +334,13 @@ describe('guard.mjs: доска и WIP', () => {
   });
 
   it('--strict даёт exit 1 при косяках и 0 без них', () => {
-    // Чистое состояние: карточка в Todo → правило простоя требует обоснования в последнем ретро.
-    // Формат обоснования (решение владельца): «простой обоснован до <ISO-время>` — с TTL, чтобы
-    // старое обоснование само перестало действовать.
     const until = new Date(Date.now() + 30 * 60_000).toISOString();
-    // process-14.12: «заблокирована» обязана называть карточку с Status: BLOCKED.
     const retroOk = `## Итерация 1 · k1\nпростой обоснован до ${until}: нет подходящей карточки (заблокирована: k1 — Status: BLOCKED, ждём решения владельца)\n`;
     makeProject({ cards: [CARD('k1', 'c1')], taskFiles: { 't.md': 'Status: BLOCKED\n' }, retro: retroOk });
     const clean = guard(['--strict']);
     expect(clean.out, `косяки:\n${clean.out}`).not.toMatch(/✗/);
     expect(clean.code).toBe(0);
 
-    // теперь ломаем схему → exit 1
     fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ schemaVersion: 5, completedColumnId: 'c4', columns: [], labels: [], cards: [CARD('k9', 'c1')] }), 'utf8');
     expect(guard(['--strict']).code).toBe(1);
   });
@@ -598,7 +581,6 @@ describe('guard.mjs: пул кодеров (k2089)', () => {
     expect(has(r.out, 'простой')).toBe(true);
     expect(r.out).toMatch(/не принято/);
     expect(r.out).toMatch(/должна называть k-id/);
-    // Подсказка: что вызвать, параметры, откуда взять, варианты.
     expect(r.out).toMatch(/Что вызвать/);
     expect(r.out).toMatch(/Параметры:/);
     expect(r.out).toMatch(/откуда: scripts\/process-config\.json → pool\.members/);
@@ -901,10 +883,8 @@ describe('k2429: ревизия доски против устаревшей п�
       taskFiles: { 't.md': 'Status: DONE\n' },
     });
     const r = guard();
-    // одна причина - один пункт: части перечислены в тексте
     expect(r.out).toMatch(/k77: Done без итерации; Done без комментария-доказательства/);
     expect((r.out.match(/^\s*• .*k77/gm) || []).length).toBe(1);
-    // одна составная команда починки, а не две отдельные строки
     expect(r.out).toMatch(/iteration-close\.mjs --card k77[\s\S]*?kanban\.mjs comment k77/);
   });
 
@@ -966,15 +946,12 @@ describe('k3748: guard из worktree читает файлы задач чере
       cards: [CARD('k1', 'c1', 'Задача: tasks/t.md')],
       taskFiles: { 't.md': 'Status: READY\n' },
     });
-    // Файл задачи открытой карточки живёт только в главном checkout (untracked):
-    // доска общая, а tasks/ в worktree его не содержит.
     fs.writeFileSync(path.join(dir, 'tasks', 'only-main.md'), 'Status: READY\n', 'utf8');
     wt = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-wt-'));
     execFileSync('git', ['worktree', 'add', '--detach', wt, 'HEAD'], { cwd: dir, encoding: 'utf8' });
     const r = guard([], wt);
     expect(r.out, 'OUT: ' + r.out.replace(/\n/g, ' | ')).not.toMatch(/ENOENT/);
     expect(r.out).not.toMatch(/node:fs/);
-    // Тот же результат, что в главном checkout: файл виден и отмечен как сирота, а не исключение.
     expect(r.out).toMatch(/файлов задач без карточки/);
   });
 });

@@ -26,8 +26,8 @@ describe('bundle-size: PWA отдельно от приложения', () => {
       { file: 'pwa/runtime.js', gzip: 256 },
     ];
     const s = summarizeSizes(rows);
-    expect(s.app).toBe(3); // 3072 B
-    expect(s.pwa).toBe(0.75); // 768 B
+    expect(s.app).toBe(3); 
+    expect(s.pwa).toBe(0.75); 
     expect(s.total).toBe(3.75);
     expect(s.appFiles).toBe(2);
     expect(s.pwaFiles).toEqual(['sw.js', 'pwa/runtime.js']);
@@ -36,7 +36,6 @@ describe('bundle-size: PWA отдельно от приложения', () => {
   it('exceedsLimit: только код приложения, порог baseline*1.05', () => {
     expect(exceedsLimit(376.08, 358.17)).toEqual({ limit: 376.08, over: false });
     expect(exceedsLimit(376.09, 358.17).over).toBe(true);
-    // PWA-вес не участвует: его просто не передают в appKb
     expect(exceedsLimit(300, 358.17).over).toBe(false);
   });
 });

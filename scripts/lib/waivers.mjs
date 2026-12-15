@@ -36,9 +36,6 @@ export function loadWaivers(file = WAIVERS_FILE, now = new Date()) {
 /** Все id в тексте нарушения должны быть унаследованными, иначе блокируем. */
 export function waivedProblem(problem, records = []) {
   const ids = [...new Set([...String(problem.text ?? '').matchAll(/\b(?:k\d+|H\d+)\b/g)].map((m) => m[0]))];
-  // Правила без id в тексте (пул, ретро) имеют право на одно общее исключение по имени правила.
   if (!ids.length) ids.push(String(problem.rule ?? ''));
-  // Исключения без k/H-id покрывают только проблемы без id в тексте (пул, ретро) —
-  // их ids выше уже свёрнуты в имя правила. Групповых «всех подряд» исключений нет.
   return ids.every((id) => records.some((r) => r.rule === problem.rule && r.id === id));
 }

@@ -38,7 +38,7 @@ function touchMyLeases(agent) {
   try {
     const common = execSync('git rev-parse --git-common-dir', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     touchLeases({ file: leaseFileIn(path.resolve(common)), owner: agent });
-  } catch { /* lease необязателен */ }
+  } catch { return; }
 }
 
 /** k2529: замеры пишутся в журнал ОСНОВНОГО checkout, даже если агент работает в worktree. */
@@ -52,7 +52,7 @@ function boardCard(cardId) {
     const board = JSON.parse(fs.readFileSync(resolveSessionFile('.dsh-kanban.json').path, 'utf8'));
     return (board.cards || []).find((c) => c.id === cardId) ?? null;
   } catch {
-    return null; // доски нет - оценку придётся передать флагом
+    return null; 
   }
 }
 
@@ -156,16 +156,12 @@ if (cmd === 'start') {
     const text = fs.readFileSync(brief, 'utf8');
     briefLines = text.split('\n').length;
     briefBytes = Buffer.byteLength(text, 'utf8');
-    // k3007: режимы среза фиксируются в старте, чтобы stage не гадал по пути к брифу
-    // (агент работает в worktree, а бриф лежит в основном checkout).
     briefModes = declaredModes(text);
   }
   if (get('complexity') && complexityArg(get('complexity')) === null) {
     console.error('--complexity: нужно целое 1-5');
     process.exit(2);
   }
-  // k3530: C и минуты берутся из note карточки, если не переданы флагом. Доска - источник
-  // правды об оценке, поэтому start больше не может «потерять» C, который уже объявлен.
   const card = get('card');
   if (!card) {
     console.error('нужно --card');
@@ -182,12 +178,10 @@ if (cmd === 'start') {
     agent: get('agent') || '', model: get('model') || '', brief: brief || '',
     brief_lines: briefLines, brief_bytes: briefBytes,
     estimate_min: Number(get('estimate') || 0) || noted?.min || null,
-    // k2503: сложность - вторая ось оценки; без неё коэффициент «минут на единицу» не калибруется.
     complexity,
     task_kind: get('kind') || '',
     ...(briefModes.length ? { modes: briefModes } : {}),
     note: get('note') || '',
-    // k2089: ревьюер фиксирует, ЧТО ревьюил: ветку и worktree ревьюемого.
     branch: get('branch') || '',
     worktree: get('worktree') || '',
   };
@@ -225,11 +219,7 @@ if (cmd === 'start') {
     console.error(`--reason имеет смысл только для этапа blocked (получено: ${name} / ${reason})`);
     process.exit(2);
   }
-  // k2099: режимы среза из брифа (code,tests,...) - массивом; без --mode поля нет,
-  // поэтому старые записи и записи без режима остаются валидными.
   const mode = (get('mode') || '').split(',').map((m) => m.trim()).filter(Boolean);
-  // k3007: бриф объявил режимы - этап без режима не пишется: guard видит такую запись
-  // при закрытии ЛЮБОЙ итерации и блокирует её. Лучше отказ сразу, с готовой командой.
   const stageAgent = get('agent') || '';
   if (!mode.length && name !== 'blocked' && stageAgent) {
     const started = [...readAll()].reverse().find((r) => r.kind === 'start' && r.agent === stageAgent);
@@ -257,8 +247,6 @@ if (cmd === 'start') {
     if (est.lowData.length) console.log(`  мало данных (<3): ${est.lowData.join(', ')}`);
     process.exit(0);
   }
-  // k2503/k3530: минуты можно не придумывать - при накопленных замерах они считаются из
-  // калибровки по сложности, а не из константы.
   if (get('complexity') && complexityArg(get('complexity')) === null) {
     console.error('--complexity: нужно целое 1-5');
     process.exit(2);
@@ -311,7 +299,6 @@ if (cmd === 'start') {
     console.error('не найден старт (--agent?)');
     process.exit(2);
   }
-  // k3530: повторный finish того же старта ничего не добавляет - замер уже закрыт.
   const already = all.find((r) => r.kind === 'finish' && r.start_ts === started.ts);
   if (already) {
     console.log(`${started.card} ${started.role}: замер уже закрыт (finish ${already.ts}) - повторный finish пропущен`);
@@ -320,12 +307,9 @@ if (cmd === 'start') {
   const first = firstEditAfter(started.ts);
   const end = now();
   const stages = all.filter((r) => r.kind === 'stage' && (!agent || r.agent === agent) && new Date(r.ts) >= new Date(started.ts));
-  // k3530: оценка - по СВОЕЙ карточке и только после своего старта, а не последняя у агента:
-  // иначе C и минуты перепутывались между карточками одного агента.
   const estimatesAfter = all.filter((r) => r.kind === 'estimate' && r.agent === started.agent && new Date(r.ts) >= new Date(started.ts));
   const estimateRec = estimatesAfter.filter((r) => r.card === started.card).at(-1)
     ?? estimatesAfter.filter((r) => !r.card).at(-1) ?? null;
-  // k3530: только свой старт и своя карточка. Чужая оценка (другой агент/карточка) сюда не попадает.
   const estimate = started.estimate_min ?? estimateRec?.min ?? null;
   // Сложность — только из старта этой карточки: estimate агента может быть про другую.
   const complexity = started.complexity ?? null;
@@ -334,8 +318,6 @@ if (cmd === 'start') {
   const attempts = all.filter((r) => r.kind === 'start' && r.card === started.card && new Date(r.ts) <= new Date(started.ts)).length;
   const restart = all.some((r) => r.kind === 'finish' && r.card === started.card && new Date(r.ts) < new Date(started.ts));
   const blockedMin = Math.round((stages.filter((s) => s.name === 'blocked').reduce((a, s) => a + (Number(s.sec) || 0), 0) / 60) * 10) / 10;
-  // k2151/k2187: разрыв больше порога - пауза, она не идёт в итоговые минуты. Тот же источник
-  // событий, что у diagnose: heartbeat продлевает замер и снимает паузу.
   const beats = all.filter((r) => r.kind === 'heartbeat' && (!agent || r.agent === agent) && new Date(r.ts) >= new Date(started.ts));
   const pausedMin = pausedMinutes([started.ts, ...stages.map((s) => s.ts), ...beats.map((b) => b.ts), end.toISOString()]);
   const rawTotal = minutes(new Date(started.ts), end);
@@ -366,7 +348,6 @@ if (cmd === 'start') {
     estimate_min: estimate,
     complexity,
     delta_min: estimate === null ? null : Math.round((rawTotal - pausedMin - estimate) * 10) / 10,
-    // k2503: ошибка в процентах и попадание в ±30% - это читают report и дашборд.
     error_pct: estimate === null ? null : Math.round((((rawTotal - pausedMin) - estimate) / estimate) * 1000) / 10,
     within30: estimate === null ? null : Math.abs((rawTotal - pausedMin) - estimate) <= estimate * 0.3,
     outcome: get('outcome') || '',
@@ -434,7 +415,6 @@ if (cmd === 'start') {
   for (const [model, list] of Object.entries(byModel)) {
     console.log(`  ${model}: n=${list.length} · всего ${med(list.map((r) => r.total_min))} мин`);
   }
-  // k3530: одна строка на карточку (последний finish) - иначе дубли удваивают выборку.
   const pairs = estimatePairs(all)
     .filter((p) => !cardFilter || p.card === cardFilter)
     .slice(-Number(get('last') || 20));
@@ -442,7 +422,6 @@ if (cmd === 'start') {
     const abs = pairs.map((p) => Math.abs(p.errorMin));
     const within = pairs.filter((p) => p.within30).length;
     console.log(`\nоценка: n=${pairs.length} · медиана |ошибки| ${med(abs)} мин · в пределах ±30% ${within}/${pairs.length} (${Math.round((within / pairs.length) * 100)}%) · дедуп: последний finish на карточку`);
-    // k2503: по каждой итерации - не только агрегат: видно, ГДЕ именно промах.
     console.log('  карточка   C   оценка   факт   ошибка       %');
     for (const p of pairs) {
       const mark = p.within30 ? ' ✓' : '';
@@ -450,8 +429,6 @@ if (cmd === 'start') {
       console.log(`  ${String(p.card).padEnd(9)} ${(p.complexity === null ? ' ~' : 'C' + p.complexity).padEnd(3)} ${String(p.estimate).padStart(7)} ${String(p.fact).padStart(6)} ${sign(p.errorMin).padStart(7)} ${sign(p.errorPct).padStart(6)}%${mark}`);
     }
   }
-  // k2503/k3530: коэффициенты из факта, а не константа 3.7: k = медиана факта/C по группе
-  // (модель × тип × C) с усадкой к общему при малом n.
   const calibration = calibrateCoefficients(all, { window: Number(get('last') || 0) || calibrationWindowSize() });
   if (calibration.n) {
     console.log(`\nкалибровка (окно ${calibration.window} пар с C, период: ${calibration.period}, k = медиана факта/C с усадкой):`);
@@ -477,7 +454,6 @@ if (cmd === 'start') {
     if (!r.agent) continue;
     if (r.kind === 'start') started.set(r.agent, r);
     if (r.kind === 'finish') started.delete(r.agent);
-    // k2151: heartbeat тоже продлевает замер — бездействие считаем по последнему шагу любого вида.
     if (r.kind === 'start' || r.kind === 'stage' || r.kind === 'heartbeat') {
       const cur = moves.get(r.agent) || [];
       cur.push(r);

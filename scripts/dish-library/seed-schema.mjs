@@ -14,8 +14,6 @@ export const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/ё/g, '
 export function validateRecipe(recipe, catalog) {
   const errors = [];
   const at = (field, msg) => errors.push(field + ': ' + msg);
-  // k2140: запрет чисел касался количеств на человека; время и температуру процесса
-  // в шагах разрешаем (словом или числом): «180 °C», «20 минут», «2 ч».
   const PROCESS_PARAMS = /(\d+(?:[.,]\d+)?)\s*(?:°\s*C|°C|градус(?:ов|а)?|мин(?:ут[аы]?)?|ч(?:ас(?:а|ов)?)?|сек(?:унд[аы]?)?)/gi;
   if (!recipe || typeof recipe !== 'object' || Array.isArray(recipe)) return ['seed: ожидается объект рецепта'];
 

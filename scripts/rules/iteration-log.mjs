@@ -44,7 +44,7 @@ export function analyzeIterations(text) {
   entries.forEach((e, i) => {
     if (seenLabels.has(e.label)) dupsLabels.push({ number: e.label, positions: [seenLabels.get(e.label), i] });
     else seenLabels.set(e.label, i);
-    if (e.suffix) return; // суффиксная запись - спутник, не отдельный номер
+    if (e.suffix) return; 
     if (seenBase.has(e.number)) dups.push({ number: e.number, first: seenBase.get(e.number) + 1, second: i + 1 });
     else seenBase.set(e.number, i);
   });

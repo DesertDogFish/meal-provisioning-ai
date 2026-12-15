@@ -81,7 +81,6 @@ export function parseTheoryBlock(text) {
       continue;
     }
     if (!line.trim()) continue;
-    // Новый пункт списка после полей - блок кончился: хвост отчёта не приклеиваем.
     if (/^\s*[-*+]\s+/.test(line)) break;
     if (current) fields[current] = (fields[current] + ' ' + line.trim()).trim();
   }

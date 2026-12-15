@@ -35,7 +35,7 @@ export function analyzeTimerJournal(records) {
       finishes++;
       if (r.agent) {
         const list = openByAgent.get(r.agent) || [];
-        list.pop(); // finish закрывает последний старт этого агента
+        list.pop(); 
         if (list.length) openByAgent.set(r.agent, list);
         else openByAgent.delete(r.agent);
       }
@@ -55,7 +55,6 @@ export function liveTimers(records) {
   const lastMove = new Map();
   const estimates = new Map();
   for (const r of records ?? []) {
-    // «движение» агента: старт или запись этапа (agent-timer stage)
     if (r.agent && (r.kind === 'start' || r.kind === 'stage')) lastMove.set(r.agent, r.ts);
     if (r.kind === 'start' && r.agent) started.set(r.agent, r);
     if (r.kind === 'finish' && r.agent) {

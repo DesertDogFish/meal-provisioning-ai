@@ -58,14 +58,12 @@ function fail(message, hint) {
 const adb = (...args) => execFileSync(ADB, args, { encoding: 'utf8' }).trim();
 const tryAdb = (...args) => { try { return adb(...args); } catch { return ''; } };
 
-// ---------- 1. окружение ----------
 function assertEnvironment() {
   const devices = tryAdb('devices');
-  // принимаем любое устройство в состоянии device (эмулятор или живой телефон), не только emulator-N
   const emulator = devices.split(/\r?\n/).find(l => /^\S+\s+device\s*$/.test(l.trim()));
   if (!emulator) {
     let avd = 'Medium_Phone_API_37.0';
-    try { avd = execFileSync(EMULATOR, ['-list-avds'], { encoding: 'utf8' }).split(/\r?\n/)[0] || avd; } catch { /* no emulator binary */ }
+    try { avd = execFileSync(EMULATOR, ['-list-avds'], { encoding: 'utf8' }).split(/\r?\n/)[0] || avd; } catch { avd = 'Medium_Phone_API_37.0'; }
     fail('эмулятор не найден в adb devices',
       `Запустите эмулятор, например:\n  ${EMULATOR} -avd ${avd}`);
   }
@@ -85,7 +83,6 @@ function assertEnvironment() {
   return socket;
 }
 
-// ---------- 2. CDP ----------
 let browser = null;
 let page = null;
 let token = null;
@@ -96,11 +93,7 @@ async function pickHttpTarget() {
   try {
     const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`);
     const list = await res.json();
-    // Только origin приложения: http://localhost:8080 (backend) — не приложение.
-    // Сравниваем хост и порт, а не схему: WebView Capacitor живёт на https://localhost,
-    // а BASE_URL приходит как http://localhost - строка не совпадала никогда.
     const want = new URL(BASE_URL);
-    // Порт по умолчанию для http и https считается «своим», прочие (например :8080 у бэкенда) - нет.
     const okPort = (p) => p === '' || p === '80' || p === '443';
     return (list || []).find((t) => {
       if (t.type !== 'page' || typeof t.url !== 'string') return false;
@@ -117,19 +110,12 @@ async function pickHttpTarget() {
 }
 
 async function attach() {
-  try { await browser?.close(); } catch { /* уже закрыт */ }
-  // После перезапуска WebView старый таргет умирает, новый появляется с пустым
-  // URL и лишь потом получает http://localhost. Ждём именно http-таргет, а не
-  // цепляемся за chrome-error (k1058: ложный PASS на странице ошибки).
+  try { await browser?.close(); } catch { browser = null; }
   let target = await pickHttpTarget();
   if (!target) {
-    // am start без force-stop лишь отдаёт intent уже живой активити — WebView мог
-    // остаться на чужом URL (например, http://localhost:8080). Перезапускаем.
     tryAdb('shell', 'am', 'force-stop', APP_ID);
     tryAdb('shell', 'am', 'start', '-n', `${APP_ID}/.MainActivity`);
     const deadline = Date.now() + 15_000;
-    // После force-stop pid и devtools-socket новые: старый forward смотрит в
-    // мёртвый abstract-сокет, и /json/list не отвечает. Пересобираем forward.
     let pid = '';
     while (!pid && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 700));
@@ -200,20 +186,16 @@ async function withReconnect(fn) {
   }
 }
 
-// ---------- 3. DOM/IDB хелперы ----------
 async function ensureAppShell() {
   const isFallback = () => page.evaluate(() =>
     document.body.innerText.includes('ещё не закэшировано')).catch(() => false);
   if (!(await isFallback())) return true;
-  // k1058: на нативной сборке SW больше не регистрируется, поэтому «снимать и
-  // перезагружать» не нужно и опасно (перезагрузка WebView ловит chrome-error).
   const regs = await page.evaluate(async () => {
     const list = await navigator.serviceWorker.getRegistrations();
     await Promise.all(list.map(r => r.unregister()));
     return list.length;
   }).catch(() => 0);
   if (regs > 0) {
-    // Наследие старой сборки: без сброса данных WebView заглушка не уходит.
     const ok = await restartApp();
     const fixed = ok && !(await isFallback());
     step('устаревший Service Worker снят', fixed, fixed ? `регистраций было ${regs}, приложение перезапущено`
@@ -228,7 +210,6 @@ async function ensureAppShell() {
 async function ensureRealPage() {
   const onError = () => /^chrome-error:/.test(page.url()) || page.url() === 'about:blank';
   if (!onError()) return true;
-  // Сначала пробуем мягко перейти, затем — жёсткий перезапуск приложения (k1058).
   await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' }).catch(() => {});
   await page.waitForTimeout(1500);
   if (onError()) {
@@ -313,7 +294,6 @@ const uiBoughtIds = (tripId) => page.evaluate((tid) => new Promise((resolve) => 
   };
 }), tripId);
 
-// ---------- 4. API из Node (без CORS) ----------
 async function apiGet(path) {
   if (!token) return null;
   const res = await fetch(API_BASE + path, { headers: { Authorization: 'Bearer ' + token } });
@@ -377,7 +357,6 @@ async function waitFor(fn, predicate, timeoutMs, intervalMs = 300) {
   return last;
 }
 
-// ---------- 5. сценарий ----------
 async function main() {
   console.log(`WebView smoke: BASE_URL=${BASE_URL}, API_BASE=${API_BASE}, APP_ID=${APP_ID}\n`);
   assertEnvironment();
@@ -399,9 +378,6 @@ async function main() {
   step('токен из Dexie', true);
 
   tripId = await resolveTripId();
-  // Подготовка ДО открытия магазина (k1102): сброс сервера и чистка локальных
-  // хвостов раньше, чем страница прочитает состояние — иначе приложение успевает
-  // дослать старый набор и затирает нашу правку уже после клика.
   await resetBought();
   const cleared = await page.evaluate((tid) => new Promise((res) => {
     const open = indexedDB.open('ProvisionDB');
@@ -409,7 +385,6 @@ async function main() {
       const tx = open.result.transaction(['syncQueue', 'dirtyFlags', 'checklistBought'], 'readwrite');
       tx.objectStore('syncQueue').clear();
       tx.objectStore('dirtyFlags').clear();
-      // Только отметки этого похода: чужие походы в локальной базе не трогаем.
       const bought = tx.objectStore('checklistBought');
       const keys = bought.getAllKeys();
       keys.onsuccess = () => {
@@ -428,9 +403,6 @@ async function main() {
   await page.waitForSelector('[data-testid="shop-row"]', { timeout: 20_000 });
   step('магазин открыт', true, `/trips/${tripId}?stage=store`);
 
-  // Обычно берём первую НЕотмеченную строку. Если все уже отмечены (повторные
-  // прогоны), снимаем отметку у первой — это такая же offline-мутация, и сверка
-  // «сервер == UI» остаётся честной.
   const unchecked = page.locator('[data-testid="shop-row"]:has(input.cb:not(:checked))');
   const anyUnchecked = (await unchecked.count()) > 0;
   const row = anyUnchecked
@@ -443,7 +415,6 @@ async function main() {
 
   const session = await page.context().newCDPSession(page);
   await session.send('Network.enable');
-  // k1102: сверяем не по таймеру, а по факту ответа PUT.
   const putResponses = [];
   const methodById = new Map();
   session.on('Network.requestWillBeSent', (e) => {
@@ -454,7 +425,6 @@ async function main() {
   });
   session.on('Network.responseReceived', (e) => {
     if (!e.response.url.includes('/checklist-bought')) return;
-    // OPTIONS-предполёт тоже отвечает 200 — считаем только ответ на сам PUT.
     if (!isChecklistPutResponse(e.response.url, methodById.get(e.requestId))) return;
     putResponses.push({ phase: 'put-response', status: e.response.status, url: e.response.url });
   });
@@ -475,19 +445,12 @@ async function main() {
   });
   step('сеть включена', true);
 
-  // CDP-возврат сети не всегда рождает DOM-событие 'online' в WebView (и тогда
-  // очередь висит до таймера автосинка/перезагрузки). Дёргаем событие сами —
-  // именно на него подписаны и networkMonitor, и флаш «взято» в tripStaging.
   const kickSync = () => page.evaluate(() => {
     window.dispatchEvent(new Event('online'));
     return true;
   }).catch(() => false);
   await kickSync();
-  // Детерминированный триггер: приложение выставляет window.__provisionForceSync.
-  // Без него приходилось ждать автосинк (до 5 минут) — см. k1055.
   const forceSync = () => page.evaluate(() => {
-    // 1) хук k1055 (новые сборки); 2) кнопка «Синхронизировать» в меню — она есть
-    // и в старых бандлах, поэтому клик по ней работает без пересборки APK.
     if (typeof window.__provisionForceSync === 'function') {
       return window.__provisionForceSync().then(() => true).catch(() => false);
     }
@@ -500,8 +463,6 @@ async function main() {
   step('синк запущен детерминированно', forced,
     forced ? 'forceSync' : 'ни хука __provisionForceSync, ни кнопки sync-now — останется автосинк');
 
-  // 0 должен подтвердиться дважды подряд: очередь на миг пустеет между
-  // «убрать старый fallback» и «поставить новый», и одиночный 0 — ложный.
   const drained = await waitFor(async () => {
     const n = await withReconnect(() => queueCount());
     if (n !== 0) return -1;
@@ -510,20 +471,10 @@ async function main() {
   }, n => n === 0, 45_000);
   step('очередь дослана', drained === 0, `syncQueue=${drained}`);
 
-  // Наблюдение живой проверки (несколько прогонов): пока CDP-сессия висит на
-  // странице, WebView возврат сети не доводит флаш очереди до PUT — запрос уходит
-  // только после отсоединения devtools. Отсоединяемся, ждём и подключаемся снова:
-  // это и триггер флаша, и честная проверка «после рестарта UI совпадает с сервером».
-  // Не отсоединяем CDP: закрытие сессии обрывает PUT, который уже в полёте
-  // (диагностика k1055: очередь пустеет после 2xx, но отвал соединения рвёт запрос).
   const uiIds = await withReconnect(() => uiBoughtIds(tripId));
   await forceSync();
 
-  // Ждём, пока серверный набор сойдётся с UI (а не «одна позиция пришла»):
-  // так проверка работает и для отметки, и для снятия отметки.
   const expectIds = new Set(uiIds.map(String));
-  // k1102: ждём именно успешный ответ PUT на checklist-bought (событие CDP), а не
-  // «очередь пуста + таймер»: так FAIL означает, что запрос реально не дошёл.
   let ticks = 0;
   const putOk = await waitFor(async () => {
     ticks++;
@@ -531,7 +482,6 @@ async function main() {
     return findPutOk(putResponses);
   }, (v) => !!v, 45_000, 500);
   if (!putOk) await forceSync();
-  // k1102: GET сразу после 2xx может обогнать коммит/видимость — повторяем до 5 с.
   const sub = tokenSub(token);
   const deadline = Date.now() + 5_000;
   let server = null;

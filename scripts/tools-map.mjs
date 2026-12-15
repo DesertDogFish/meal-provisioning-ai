@@ -53,8 +53,6 @@ function describe(file) {
     if (m) candidates.push(m[1]);
   }
   for (const raw of candidates) {
-    // СНАЧАЛА снимаем «scripts/x.mjs — », иначе первая строка шапки отбрасывается как «имя файла»,
-    // и в карту попадает вторая строка («Скилы, которые…», «Правила: { match…»). Так и было.
     const t = raw
       .replace(/^scripts\/[\w./-]+\.mjs\s*[-—:]\s*/i, '')
       .replace(/^scripts\/[\w./-]+\.mjs\s+/i, '')
@@ -80,7 +78,6 @@ function usage(file) {
   const base = `node scripts/${file}`;
   if (!m) return base;
   const sub = m[1];
-  // подкоманда должна быть в коде (process.argv[2] === 'sub' или сравнение с 'sub')
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- sub - имя подкоманды из репозитория
   if (new RegExp(`['"]${sub}['"]`).test(text)) return `${base} ${sub}`;
   return base;
@@ -92,7 +89,6 @@ function collect() {
     const full = `${DIR}/${file}`;
     if (!fs.existsSync(full)) continue;
     const cmd = PRIMARY_SUB[file] ? `node scripts/${file} ${PRIMARY_SUB[file].split(' ')[0]}` : usage(file);
-    // для backend.mjs приписка «doctor — ПОЧЕМУ стенд лежит» сделает карту понятнее в эксплуатации
     const note = PRIMARY_SUB[file] && PRIMARY_SUB[file].includes('—') ? PRIMARY_SUB[file].replace(/^\S+\s+—\s+/, '') : '';
     rows.push({ file, cmd, desc: describe(file), note });
   }

@@ -198,7 +198,6 @@ function groupsOf(pairs, { minTrust = MIN_TRUST, shrink = SHRINK } = {}) {
     const n = list.length;
     const medianUnit = median(list.map((p) => p.unit));
     const trusted = n >= minTrust && medianUnit !== null && global !== null;
-    // Усадка: n наблюдений группы против shrink «виртуальных» наблюдений общего среднего.
     const k = round1(trusted ? (n * medianUnit + shrink * global) / (n + shrink) : global);
     return {
       key,

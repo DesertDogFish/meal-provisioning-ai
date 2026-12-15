@@ -79,7 +79,6 @@ raw.forEach((cells, idx) => {
   if (seen.has(key)) errors.push('строка ' + line + ': дубль внутри файла (' + key + ', см. строка ' + seen.get(key) + ')');
   seen.set(key, line);
 
-  // Ловушки КБЖУ (подзадача 4): масло ≈880–900, соль 0, сухофрукты 200–370, орехи 500–700.
   if (/масло|гхи/i.test(name) && !/сливочн/i.test(name) && (k === null || k < 800)) { suspicious++; }
   if (/^соль/i.test(name) && k !== 0) { suspicious++; }
   if (/сахар|мёд|мед$/i.test(name) && (k === null || k < 250 || k > 420)) { suspicious++; }

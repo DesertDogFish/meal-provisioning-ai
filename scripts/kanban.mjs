@@ -165,8 +165,6 @@ function makeComment(board, flags, text) {
   for (const card of board.cards) {
     for (const c of Array.isArray(card && card.comments) ? card.comments : []) existing.push(c);
   }
-  // Плагин доски принимает source только 'human' | 'agent'; иначе доска считается испорченной
-  // и открывается пустой (11.12.2026). Автора сохраняем отдельным полем.
   const author = authorOf(flags);
   return {
     id: nextId(existing, 'm'),
@@ -311,7 +309,6 @@ async function cmdDone(positional, flags) {
       commentId: comment ? comment.id : null,
       comments: card.comments.length,
     };
-    // Повтор done на уже закрытой карточке с тем же комментарием ничего не меняет.
     if (!added && from === DONE_COLUMN && card.completedAt) return unchanged(payload);
     card.columnId = DONE_COLUMN;
     if (!card.completedAt) card.completedAt = new Date().toISOString();
@@ -417,7 +414,7 @@ async function cmdAlign(flags) {
   }
   const changes = [];
   for (const [path, cards] of byFile) {
-    if (cards.length > 1) continue; // пачка: один файл на несколько карточек
+    if (cards.length > 1) continue; 
     const want = WANT[cards[0].columnId];
     if (!want || !fs.existsSync(path)) continue;
     const text = fs.readFileSync(path, 'utf8');

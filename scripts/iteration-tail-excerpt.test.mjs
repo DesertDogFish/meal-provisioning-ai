@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { guardFailureExcerpt } from './lib/iteration-tail.mjs';
 
-// k2294: сообщение о красном guard печатало его ХВОСТ (последние 2000 символов),
-// а там оказывались ✓-строки - человек видел «✓ guard», хотя итерация не закрыта.
 describe('guardFailureExcerpt', () => {
   it('оставляет замечания guard и выкидывает ✓-строки', () => {
     const out = [

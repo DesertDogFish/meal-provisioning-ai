@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 let dir = null;
 
-// k2501: строка метрики обязана нести обязательный минимум; тесты про этапы добавляют своё.
 const COMPLETE = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech'];
 
 function makeProject() {
@@ -78,7 +77,6 @@ describe('metric.mjs', () => {
     run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS']);
     const t = metricsText();
     expect(t).toContain('[этапы: study 2 · implement 10 · итого 12]');
-    // этап второго захода (другая карточка) не подмешан
     expect(t).not.toContain('tests 5');
   });
 
@@ -92,7 +90,6 @@ describe('metric.mjs', () => {
     ];
     fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
     run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS']);
-    // blocked 420 с из 720 с = 7 из 12 мин = 58%
     expect(metricsText()).toContain('[блокеры: всего 7 мин из 12 (58%) · docker 5 · lock 2]');
   });
 
@@ -116,7 +113,6 @@ describe('metric.mjs', () => {
     ];
     fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
     run('metric.mjs', ['--card', 'k1', ...COMPLETE, '--outcome', 'PASS']);
-    // шапка журнала упоминает маркер как справку; проверяем саму строку данных
     expect(metricsText().trim().split('\n').at(-1)).not.toContain('[блокеры:');
   });
 
@@ -132,7 +128,6 @@ describe('metric.mjs', () => {
     expect(metricsText()).not.toContain('[этапы:');
   });
 
-  // k2501: обязательный минимум - иначе строка-обрубок попадает в журнал навсегда.
   it('неполная строка: exit 4, журнал не создан', () => {
     makeProject();
     const r = run('metric.mjs', ['--card', 'k1', '--t-code', '10']);

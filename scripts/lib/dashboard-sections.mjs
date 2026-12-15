@@ -13,7 +13,7 @@ import { DEFAULT_WINDOW, MIN_TRUST, calibrateCoefficients, estimateStats, looSta
 import { DEFAULT_POOL, poolLoad } from '../coder-pool.mjs';
 import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
 import { groupSettings } from './process-settings.mjs';
-import { isProcessCard, processProductSplit } from './process-card.mjs'; // process-14.12
+import { isProcessCard, processProductSplit } from './process-card.mjs'; 
 import { ago, formatDateTimeAgo, iterationsAgo } from './dashboard-time.mjs'; // владелец: «сколько минут назад»
 import { parseTheoryLog, pathLabel, summarizeTheories } from './theories.mjs';
 import { ageOf, appliedInIterations, cardIterations, isUnresolved, lastIteration, parseFeedback, waitingFor } from './feedback-registry.mjs';
@@ -36,7 +36,6 @@ export function hashableText(text) {
   const out = [];
   let skip = false;
   for (const line of String(text ?? '').split(/\r?\n/)) {
-    // Маркер несёт сам хэш - в хэш не входит; строка даты меняется при каждой пересборке.
     if (line.startsWith('<!-- СГЕНЕРИРОВАНО')) continue;
     if (line.startsWith('> Обновлён:')) continue;
     if (/^## \d+\. /.test(line)) {
@@ -102,8 +101,6 @@ export function boardData(board) {
     label: c.label ?? null,
     priority: c.priority ?? null,
     createdAt: c.createdAt ?? null,
-    // Заметка несёт путь к файлу задачи («Задача: tasks/…») и краткое описание:
-    // по ней sectionImprovement узнаёт карточки процесса без метки tech.
     note: c.note ?? '',
   }));
   const counts = Object.fromEntries(columns.map((c) => [c.title, cards.filter((x) => x.columnId === c.id).length]));
@@ -111,7 +108,6 @@ export function boardData(board) {
 }
 
 
-// ---------------------------------------------------------------- метрика с контекстом (k2455)
 
 /**
  * Строка метрики: подпись, значение с единицей, период, выборка, источник,
@@ -327,8 +323,6 @@ export function sectionBoard(board, { poolSize = DEFAULT_POOL.size, now = new Da
   const recent = [...cards].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 5);
   const priorityLine = ['high', 'medium', 'low'].map((p) => p + ' ' + open.filter((c) => c.priority === p).length).join(' · ')
     + ' · без приоритета ' + open.filter((c) => !c.priority).length;
-  // k2503: оценка живёт в note карточки строкой «Оценка: C4 · 20 мин» - доска не обязана
-  // знать про таймер, а дашборд читает конвенцию и показывает её рядом с карточкой.
   const estimateOf = (c) => parseCardEstimate(c.note);
   const estimated = open.filter((c) => estimateOf(c)).length;
   const columnMeaning = {
@@ -469,7 +463,6 @@ export function sectionPractices({ pool = null, gates = [], activeCoders = [] } 
     '',
   ];
   if (pool) {
-    // k2529: пул по максимуму - видно, сколько слотов занято и какие свободны.
     const load = poolLoad({ pool, active: activeCoders });
     lines.push(metricLine({ label: 'пул', value: 'занято ' + load.busy + ' из ' + load.size, period: 'сейчас', source: 'scripts/process-config.json → pool + tasks/metrics-raw.jsonl', reading: load.freeLine }));
     if (load.outside?.length) {
@@ -526,7 +519,6 @@ export function sectionInject(templateText, { hypothesis = 'H…' } = {}) {
   for (const b of blocks) out.push('| [' + b.key + '] | ' + b.title + ' | ' + (b.hs.join(', ') || '—') + ' |');
   out.push('', '### Гипотезы без блока', '', 'Период: текущий шаблон · источник: scripts/inject-template.md', '',
     rest.length ? rest.join(', ') + ' - в списке инжекта есть, к блоку не привязаны.' : 'нет - каждая гипотеза привязана к блоку.');
-  // Владелец: показываем не только «из чего собрано», но и как выглядит сообщение инжекта.
   const preview = [
     'Инжект (--inject-only):',
     'Гипотеза цикла: ' + hypothesis + ' — заглушка шаблона: реальный H цикла подставляет scripts/brief.mjs',
@@ -571,7 +563,6 @@ function theoryQueueLines(theoriesText, now) {
     }
     if (queue.count > 10) out.push('', '- в таблице первые 10; все: `node scripts/theories.mjs list`');
   }
-  // Этап 2: у подтверждённой есть ровно один путь - карточка, инжект или практики.
   const paths = queue.byPath ?? {};
   const routed = queue.routed ?? [];
   const unrouted = queue.unrouted ?? [];
@@ -614,7 +605,6 @@ export function sectionHypotheses(improvementText, { currentIteration = null, th
   for (const line of text.split(/\r?\n/)) {
     if (!/^\|\s*H\d+\s*\|/.test(line)) continue;
     const cells = line.split('|').map((c) => c.trim());
-    // Статус ищем по известным значениям, а не по индексу: в тексте ячеек встречается «|».
     const si = cells.findIndex((c, i) => i > 2 && /^(проверяется|подтверждена|опровергнута|снята)/i.test(c));
     if (si < 0) continue;
     rows.push({
@@ -733,7 +723,6 @@ export function sectionMetrics(rows) {
     const s = readScale(value, opts);
     return s == null ? 'нет замеров - шкала не считается' : s + (note ? ' · ' + note : '');
   };
-  // Значения могут быть не замерены: «нет данных: причина» не должно выглядеть как метрика.
   const v = (x, unit, reason = 'не замерено в журнале') => ({ value: x ?? displayValue(null, reason), unit: x == null ? '' : unit });
   const out = [
     '## 6. Метрики: цена итерации и где болит',
@@ -1176,7 +1165,7 @@ export function sectionBudgets({
   }
   if (coverageFront) {
     for (const [mod, base] of Object.entries(coverageFront.budget ?? {})) {
-      if (mod === 'backend') continue; // backend меряет JaCoCo, а не measure() фронта
+      if (mod === 'backend') continue; 
       const fact = coverageFront.fact?.[mod] ?? null;
       out.push(`| coverage фронт: ${mod} | покрытие тестами модуля фронта | ≥ ${base}% | ${fmtNum(fact)}${fact == null ? '' : '%'} | ${lastRun(coverageFront?.at)} | нет — вручную (--update поднимает) | ${INDUSTRY_STANDARDS.coverageFront} | ${budgetStatus(fact == null ? null : fact < base)} |`);
     }
@@ -1192,7 +1181,6 @@ export function sectionBudgets({
     const over = processBudget.fact == null ? null : processBudget.fact.blocks > processBudget.budget.injectBlocks || processBudget.fact.hypotheses > processBudget.budget.injectHypotheses;
     out.push(`| process: инжект | блоки инжекта и H-ID в брифе агента | ≤ ${processBudget.budget.injectBlocks} блоков / ${processBudget.budget.injectHypotheses} H | ${processBudget.fact == null ? 'не измерено' : processBudget.fact.blocks + ' / ' + processBudget.fact.hypotheses} | ${lastRun(processBudget?.at)} | нет — правка process-budget.json | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(over)} |`);
   }
-  // Циклические практики: содержимое сейчас + возраст файла — владелец видит, что крутится.
   out.push('', '### Практики (docs/practices.md)', '');
   if (practices?.at || practices?.active?.length || practices?.candidates?.length) {
     const kb = practices.bytes != null ? Math.round((practices.bytes / 1024) * 10) / 10 + ' КБ' : 'размер неизвестен';

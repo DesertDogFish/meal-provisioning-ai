@@ -35,7 +35,7 @@ export function buildBudgetsView({ lintBudget = {}, depBudget = {}, dupBudget = 
   if (facts.bundle) push('bundle:app-gzip', '<= ' + +(bundleBaseline * LIMIT_FACTOR).toFixed(2) + ' КБ', facts.bundle.app + ' КБ', facts.bundle.app > bundleBaseline * LIMIT_FACTOR);
   else push('bundle:app-gzip', '<= ' + +(bundleBaseline * LIMIT_FACTOR).toFixed(2) + ' КБ', null, null);
   for (const [mod, base] of Object.entries(facts.coverageFrontBudget ?? {})) {
-    if (mod === 'backend') continue; // backend покрывается JaCoCo, а не measure() фронта
+    if (mod === 'backend') continue; 
     const fact = facts.coverageFront?.[mod] ?? null;
     push('coverage-front:' + mod, '>= ' + base + '%', fact == null ? null : fact + '%', fact == null ? null : fact < base);
   }

@@ -83,13 +83,8 @@ async function status(quiet = false) {
   const pid = portPid();
   const probe = await apiProbe();
   const alive = probe.alive;
-  // «Порт слушает» — сетевой факт, а не побочный продукт netstat: pid есть только на
-  // Windows (netstat -ano), поэтому на остальных платформах спрашиваем сам порт.
-  // Иначе Linux-стенд печатался бы «не слушает» даже когда API отвечает 503.
   const listening = pid !== null || await portOpen(PORT);
   if (!quiet) {
-    // k1807: «порт слушает» и «API жив» — разные факты. Зависший процесс печатается
-    // отдельным состоянием с причиной (503/таймаут), чтобы не было ложного «живой».
     const port = listening ? (pid ? `pid ${pid}${alive ? '' : ' слушает'}` : 'слушает') : 'не слушает';
     const reason = probe.http ? `HTTP ${probe.http}` : probe.timeout ? 'таймаут' : 'нет ответа';
     const api = alive ? 'отвечает' : `не отвечает (${reason})`;
@@ -113,7 +108,7 @@ function findJars() {
 /** Самая свежая метка кода/ресурсов/pom: если jar старше — он устарел. */
 function newestSourceMs() {
   let newest = 0;
-  const mark = (p) => { try { newest = Math.max(newest, fs.statSync(p).mtimeMs); } catch { /* нет файла */ } };
+  const mark = (p) => { try { newest = Math.max(newest, fs.statSync(p).mtimeMs); } catch { return; } };
   const walk = (dir) => {
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
@@ -135,12 +130,11 @@ function newestSourceMs() {
 function launchPlan() {
   const jar = findJars()[0];
   if (!jar) return { mode: 'build+jar', why: 'jar не собран' };
-  let stamp = null;
-  try { stamp = JSON.parse(fs.readFileSync(JAR_STAMP, 'utf8')); } catch { /* штампа нет */ }
+  let stamp;
+  try { stamp = JSON.parse(fs.readFileSync(JAR_STAMP, 'utf8')); } catch { stamp = null; }
   if (!stamp || !stamp.at) return { mode: 'build+jar', why: 'jar собран не нами — нет штампа свежести' };
-  // размер — дешёвый отпечаток: неудачная сборка могла перезаписать jar, а штамп остаться
-  let size = 0;
-  try { size = fs.statSync(jar.path).size; } catch { /* jar исчез */ }
+  let size;
+  try { size = fs.statSync(jar.path).size; } catch { size = 0; }
   if (stamp.size !== size) return { mode: 'build+jar', why: 'jar изменился после сборки' };
   const newest = newestSourceMs();
   if (newest && Date.parse(stamp.at) < newest) return { mode: 'build+jar', why: 'jar старше исходников' };
@@ -164,8 +158,6 @@ async function up() {
     return;
   }
   if (pid) {
-    // k1807: занятый порт с мёртвым API (503/таймаут) — не «готов», и второй maven
-    // на этот порт не встанет. Останавливаем зависший процесс штатным down().
     console.log(`порт ${PORT} занят pid ${pid}, но API не отвечает — останавливаю перед запуском`);
     down();
     await sleep(1500);
@@ -176,8 +168,6 @@ async function up() {
     return;
   }
   fs.mkdirSync(path.dirname(LOG), { recursive: true });
-  // .env читаем в Node и передаём в окружение: парсинг внутри cmd-строки ломался
-  // (бэкенд не стартовал, лог не обновлялся).
   const env = { ...process.env };
   const envFile = path.join(ROOT, '.env');
   if (fs.existsSync(envFile)) {
@@ -207,10 +197,9 @@ async function up() {
     }
     const jar = findJars()[0];
     if (built && jar) {
-      // штамп свежести: следующий up не будет пересобирать jar без нужды
       try {
         fs.writeFileSync(JAR_STAMP, JSON.stringify({ jar: path.basename(jar.path), size: fs.statSync(jar.path).size, at: new Date().toISOString() }));
-      } catch { /* не критично */ }
+      } catch { console.warn('штамп свежести jar не записан: следующий запуск пересоберёт jar'); }
       child = spawnDetached(javaCmd(), ['-jar', jar.path]);
     } else {
       console.log('собранный jar не появился — запускаю старый путь (mvn spring-boot:run)');
@@ -246,7 +235,7 @@ function pgAuthCheck(host, port, user, password, database) {
       try {
         socket.destroy();
       } catch {
-        /* уже закрыт */
+        return resolve(v);
       }
       resolve(v);
     };
@@ -322,9 +311,6 @@ function pgAuthCheck(host, port, user, password, database) {
             }
           } else if (type === 'E') {
             const text = p.toString('utf8');
-            // PostgreSQL на несуществующую роль отвечает тем же «password authentication failed»,
-            // что и на неверный пароль. Это разные причины с разной починкой, поэтому различаем
-            // по коду SQLSTATE: 28P01 = неверный пароль, 28000 = роль отсутствует/нет доступа.
             if (/"provision"|password authentication failed/i.test(text) && /28000/.test(text)) return done('no-role');
             if (/password authentication failed/i.test(text)) return done('bad-password');
             if (/role .* does not exist/i.test(text)) return done('no-role');
@@ -370,7 +356,6 @@ async function wait(limitSec = 120, child = null) {
   for (;;) {
     const sec = elapsed();
     if (sec >= limitSec) break;
-    // ранняя смерть дочернего Maven: ждать нечего, показываем причину сразу
     if (child && child.exitCode !== null) {
       console.log(`бэкенд завершился с кодом ${child.exitCode} за ${sec} с. Последние строки лога:`);
       console.log(logTail());
@@ -465,11 +450,8 @@ async function doctor() {
   const findings = [];
   const hint = (text, fix) => findings.push({ text, fix });
 
-  // 1) уже работает?
   const pid = portPid();
   const alive = await apiAlive();
-  // С --checks идём дальше даже при живом бэкенде: часть проверок (демо-вход) полезна
-  // именно на работающем стенде — это «паспорт стенда», а не только разбор поломки.
   const forceRepr = process.argv.includes('--checks');
   if (pid && alive && !forceRepr) {
     console.log(`✓ бэкенд работает (pid ${pid}), разбор не нужен (для паспорта: doctor --checks)`);
@@ -477,20 +459,17 @@ async function doctor() {
   }
   if (pid && alive) console.log(`✓ бэкенд работает (pid ${pid})`);
 
-  // 2) порт 8080: занят кем-то чужим или свободен
   if (pid && !alive) {
     hint(`порт 8080 занят процессом pid ${pid}, но API не отвечает — это не наш бэкенд или он висит`, `node scripts/backend.mjs down, затем up`);
   } else {
     console.log('· порт 8080 свободен');
   }
 
-  // 3) .env: JWT_SECRET обязателен; URL и пароль БД могут приходить из application.yml/окружения
   if (!fs.existsSync(path.join(ROOT, '.env'))) {
     hint('нет файла .env — Spring упадёт с «JWT_SECRET is not set»', 'создать .env из .env.example');
   } else {
     const missing = [];
     if (!env.JWT_SECRET) missing.push('JWT_SECRET');
-    // пароль БД: либо в .env, либо в окружении (application.yml читает из обоих)
     if (!env.POSTGRES_PASSWORD && !env.SPRING_DATASOURCE_PASSWORD && !process.env.POSTGRES_PASSWORD && !process.env.SPRING_DATASOURCE_PASSWORD) {
       missing.push('POSTGRES_PASSWORD (или SPRING_DATASOURCE_PASSWORD)');
     }
@@ -498,10 +477,6 @@ async function doctor() {
     else console.log('· .env: ключевые переменные на месте');
   }
 
-  // 4) БД: две независимые причины, которые раньше были слиты в один if/else:
-  //    (а) порт, который ждёт Spring, не слушается; (б) docker как поставщик БД.
-  //    Из-за слияния при пустом docker проверка порта из application.yml не выполнялась
-  //    вовсе (в CI без контейнеров это давало ложно-зелёный doctor).
   const target = dbTarget(env);
   const ps = dockerPs();
   if (!target) {
@@ -520,8 +495,6 @@ async function doctor() {
     } else if (!ps) {
       console.log(`· БД ${target.host}:${target.port} слушается (docker недоступен — чей это порт, не проверить)`);
     } else {
-      // слушает — но кто? Не путать: "0.0.0.0:55433->5432/tcp" означает ВНУТРЕННИЙ 5432 контейнера,
-      // наружу он отдан на 55433. Поэтому ищем контейнер по хосту-порту слева от "->".
       const external = ps.find((c) => new RegExp(`:${target.port}->`).test(c.ports));
       if (external) {
         console.log(`· БД ${target.host}:${target.port} слушается контейнером ${external.name}`);
@@ -531,7 +504,6 @@ async function doctor() {
           `это нормально, если на 5432 стоит локальная БД. Проверить: подключись к ${target.db} или запусти flight-тест бэкенда`,
         );
       }
-      // база не та — самая неочевидная причина «умирает молча»
       if (external && /\bcreated\b/i.test(external.state)) {
         hint(`контейнер ${external.name} не запущен (состояние: ${external.state})`, `docker start ${external.name}`);
       }
@@ -543,13 +515,11 @@ async function doctor() {
     hint('контейнеров docker нет — PostgreSQL не запущен', 'docker compose up -d db');
   }
 
-  // 5) лог: пустой лог — это не «нет ошибки», а «ошибка не попала в лог»
   if (!fs.existsSync(LOG)) {
     hint('лог tmp/backend.log ещё не создавался — бэкенд не запускали через этот скрипт', 'node scripts/backend.mjs up');
   } else {
     const size = fs.statSync(LOG).size;
     if (size === 0) {
-      // Если бэкенд уже отвечает, пустой лог не дефект: сервер поднят иначе (вручную из терминала).
       if (alive) {
         console.log('· лог tmp/backend.log пуст, но бэкенд отвечает — значит поднят не через этот скрипт');
       } else {
@@ -566,19 +536,14 @@ async function doctor() {
     }
   }
 
-  // 6) java/mvn жив?
+  let procs;
   try {
-    const procs = execSync('tasklist', { encoding: 'utf8' });
-    if (!/java\.exe/i.test(procs)) console.log('· процессов java нет — бэкенд точно не запущен');
+    procs = execSync('tasklist', { encoding: 'utf8' });
   } catch {
-    /* не Windows — не критично */
+    procs = null;
   }
+  if (procs !== null && !/java\.exe/i.test(procs)) console.log('· процессов java нет — бэкенд точно не запущен');
 
-  // 7) главная причина молчаливых смертей: пароль БД не совпадает с тем, что в сервере.
-  // Spring падает на flywayInitializer с «password authentication failed for user», а при -q
-  // это единственное сообщение тонет. Проверяем сами, по протоколу PostgreSQL: если
-  // сервер отвечает «authentication failed» — это и есть причина. Работает и для нативной
-  // PostgreSQL (без docker), чего контейнерная проверка не умеет.
   if (target) {
     const user = env.SPRING_DATASOURCE_USERNAME || 'provision';
     const pass = env.POSTGRES_PASSWORD || env.SPRING_DATASOURCE_PASSWORD;
@@ -602,9 +567,6 @@ async function doctor() {
     }
   }
 
-  // 8) демо-вход: совать агенту «admin@provision.app/password123» без проверки — источник
-  // советов вида #36 («креды из e2e не работают на сиде»). Проверяем ЖИВЫМ запросом и
-  // печатаем рабочую пару только если она правда работает.
   if (alive) {
     const env = readEnvFile();
     const adminPass = env.ADMIN_PASSWORD || env.DEMO_USER_PASSWORD;

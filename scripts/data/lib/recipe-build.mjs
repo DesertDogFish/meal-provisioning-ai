@@ -42,10 +42,6 @@ export function buildOne(r) {
   let out = builder(r);
   let instructions = numbered(out.instructions);
   let issues = problemsOf(instructions);
-  // Если сборщик не уложился в границы (обычно — незнакомый состав), пробуем
-  // самое универсальное семейство: горячее блюдо на котелке. Для перекусов,
-  // напитков и бутербродов это НЕЛЬЗЯ: готовый батончик не «тушат под крышкой»,
-  // и такой фолбэк давал бы правдоподобно выглядящий, но ложный текст.
   const SAFE_FALLBACK = new Set(['hotdish', 'porridge', 'soup', 'pastry']);
   if (issues.length > 0 && builder !== buildHotdish && SAFE_FALLBACK.has(family)) {
     const alt = buildHotdish(r);

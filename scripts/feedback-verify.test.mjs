@@ -24,7 +24,6 @@ let dir = null;
 function makeProject({ feedbackRows, files }) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fver-'));
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  // k2265/k3532: scripts целиком - фиксированный список отстаёт от импорт-графа (lib/feedback-registry).
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'scripts', name), body, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'agent-feedback.md'), [FEEDBACK_HEADER, ...feedbackRows].join('\n') + '\n', 'utf8');
@@ -41,11 +40,11 @@ function run(args = ['--json']) {
     code = e.status ?? 1;
     out = `${e.stdout || ''}${e.stderr || ''}`;
   }
-  let json = null;
+  let json;
   try {
     json = JSON.parse(out);
   } catch {
-    /* не JSON — вернём raw для диагностики */
+    json = null;
   }
   return { code, json, raw: out };
 }
