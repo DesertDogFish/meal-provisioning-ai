@@ -13,6 +13,8 @@ import { execFileSync } from 'node:child_process';
 import { boardPath } from './lib/board.mjs';
 import { parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
+import { cardCategory } from './lib/process-card.mjs';
+import { ciRedDecision } from './lib/ci-red.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = '') => {
@@ -41,9 +43,11 @@ if (dirty) {
   process.exit(1);
 }
 let allowed = [];
+let cardRecord = null;
 try {
   const board = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
   const found = (board.cards ?? []).find((c) => c.id === card);
+  cardRecord = found ?? null;
   const file = String(found?.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0];
   if (file && fs.existsSync(file)) allowed = parseAllowedFiles(fs.readFileSync(file, 'utf8'));
 } catch { /* доска недоступна */ }
@@ -75,6 +79,21 @@ try {
 } catch (e) {
   if (e && e.status) throw e;
 }
+// k4004: свежий красный CI на main блокирует мерж нового среза (кроме починки CI — ci-red).
+let ciStatus;
+try { ciStatus = JSON.parse(fs.readFileSync('tmp/ci-status.json', 'utf8')); } catch { ciStatus = null; }
+const headSha = runOr(['rev-parse', '--verify', 'HEAD'], '');
+const ci = ciRedDecision({
+  status: ciStatus,
+  processCard: Boolean(cardRecord && cardCategory(cardRecord) === 'ci-red'),
+  now: new Date(),
+  currentSha: headSha || null,
+});
+if (ci.block) {
+  console.error('мерж запрещён: ' + ci.reason + ' — почини CI на main и освежи статус: node scripts/ci-status.mjs');
+  process.exit(1);
+}
+if (ci.reason !== 'CI зелёный') console.error('предупреждение CI: ' + ci.reason);
 run(['merge', '--no-ff', '-m', `chore(${card}): merge ${from}`, from]);
 
 // Кандидаты практик не должны переживать интеграцию: поднимаем всех и коммитим отдельно.

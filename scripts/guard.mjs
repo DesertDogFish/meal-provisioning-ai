@@ -19,7 +19,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
 import { parsePool, parseShortfallReason, poolLine, poolModelLoad, poolShortfall } from './coder-pool.mjs';
 import { mainCheckoutRoot, readSessionFile } from './lib/session-files.mjs';
-import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
+import { gateConfig, poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { repeatedIdleJustifications, validateIdleJustification } from './lib/idle-justification.mjs';
 import { buildProblemHelp, renderProblemHelp } from './lib/problem-help.mjs';
 import { dashboardProblems } from './lib/dashboard-sections.mjs';
@@ -30,6 +30,8 @@ import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { boardPath, detectLoss, readBoardSafe } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
+import { pushGateProblems, unpushedMainMinutesOf } from './lib/push-gate.mjs';
+import { LOCAL_QUEUE_FILE, readLocalQueue } from './lib/local-queue.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { ciRepairContext, isUiCard, processWipIssue } from './lib/process-card.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
@@ -76,6 +78,15 @@ const ok = [];
 const rawJournal = readMetricsRawJournal();
 
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
+
+// k4004: голый --closing-card без --closing-iteration не считается доказательством закрытия.
+if (closingCard && !closingIteration) {
+  add(
+    'закрытие',
+    `голый --closing-card ${closingCard} без --closing-iteration не считается доказательством закрытия`,
+    `закрывай только полным прогоном через iteration-close: node scripts/iteration-close.mjs --card ${closingCard} … (он передаёт оба флага)`,
+  );
+}
 
 /** Записи независимого ревью (tasks/reviews.jsonl): битые строки не роняют guard. */
 const readReviews = () => {
@@ -129,6 +140,39 @@ if (!ciMode && fs.existsSync('tmp/ci-status.json')) {
   } catch {
     add('ci', 'tmp/ci-status.json не читается', 'node scripts/ci-status.mjs');
   }
+}
+
+// k4004: гейт недопушенного main — ветка цикла не должна висеть впереди origin
+// дольше gates.unpushedMainMinutes и не должна содержать незапушенные approve-коммиты.
+if (!ciMode) {
+  try {
+    const branch = parsePool(poolConfig().text).pool.branch || 'main';
+    const localRef = 'refs/heads/' + branch;
+    const remoteRef = 'origin/' + branch;
+    const refExists = (ref) => {
+      try { execFileSync('git', ['show-ref', '--verify', '--quiet', ref], { stdio: 'ignore' }); return true; } catch { return false; }
+    };
+    if (!refExists(localRef)) {
+      ok.push(`пуш: локальной ветки ${branch} нет — гейт недопушенного ${branch} не применяется`);
+    } else if (!refExists('refs/remotes/' + remoteRef)) {
+      ok.push(`пуш: ${remoteRef} не настроен — гейт недопушенного ${branch} не применяется`);
+    } else {
+      const raw = execFileSync('git', ['log', '--format=%H %ct', `${remoteRef}..${branch}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+      const aheadCommits = raw ? raw.split(/\r?\n/).map((l) => {
+        const [sha, ts] = l.split(/\s+/);
+        return { sha, at: Number(ts) * 1000 };
+      }) : [];
+      let gateCfg = {};
+      try { gateCfg = JSON.parse(gateConfig().text ?? '{}'); } catch { gateCfg = {}; }
+      const maxMinutes = unpushedMainMinutesOf(gateCfg);
+      const approveCommits = readReviews().filter((r) => r && r.verdict === 'approve' && r.commit).map((r) => String(r.commit));
+      const gateProblems = pushGateProblems({ branch, aheadCommits, approveCommits, now: new Date(), maxMinutes });
+      for (const p of gateProblems) add(p.rule, p.text, p.fix);
+      if (!gateProblems.length) {
+        ok.push(`пуш: ${branch} не впереди ${remoteRef}${aheadCommits.length ? ` (свежих ${aheadCommits.length} ≤ ${maxMinutes} мин)` : ''}`);
+      }
+    }
+  } catch { /* нет git или настроек — не блокируем */ }
 }
 
 if (fs.existsSync(BUDGET_FILE) && fs.existsSync('scripts/inject-template.md')) {
@@ -314,9 +358,22 @@ if (board) {
     const repair = ciRepairContext(board.cards || []);
     let settings = null;
     try { settings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* нет настроек - дефолт */ }
-    const issue = reviewFirstIssue({ reviewCards, working, settings, agent: process.env.AGENT_NAME ?? '' });
+    let localQueue = { active: false, reason: '', closedByCi: false };
+    try {
+      let ciStatus = null;
+      try { ciStatus = JSON.parse(readSessionFile('tmp/ci-status.json') ?? 'null'); } catch { ciStatus = null; }
+      const qBranch = parsePool(poolConfig().text).pool.branch || 'main';
+      let qHeadSha = null;
+      try { qHeadSha = execFileSync('git', ['rev-parse', '--verify', qBranch], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { qHeadSha = null; }
+      localQueue = readLocalQueue({ file: LOCAL_QUEUE_FILE, ciStatus, now: new Date(), headSha: qHeadSha });
+    } catch { /* журнал очереди недоступен — режим не активен */ }
+    const issue = reviewFirstIssue({ reviewCards, working, settings, agent: process.env.AGENT_NAME ?? '', localQueueActive: localQueue.active });
     if (issue) {
       add('ревью-первым', `в Review ${reviewCards.length} > лимита ${issue.limit}, а в работе ${issue.working.join(', ')}`, `сначала ревью: возьми карточку из Review (${issue.hint}) или подними reviewWipLimit в ${WORKERS_SRC}`);
+    } else if (localQueue.active) {
+      ok.push(`ревью-первым: лимит снят режимом «локальная очередь»: ${localQueue.reason} (${LOCAL_QUEUE_FILE})`);
+    } else if (localQueue.closedByCi) {
+      ok.push('ревью-первым: локальная очередь погашена зелёным CI — закрой запись: node scripts/lib/local-queue.mjs close');
     }
     const pWip = processWipIssue(board.cards || [], settings || {});
     if (pWip && repair.repairOnly) {

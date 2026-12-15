@@ -2,7 +2,8 @@
  * Правило «ревью-первым» (k2277, полировка k2288): в Review больше лимита - новый код не стартует.
  *
  * Один владелец правила для guard и spawn-guard: лимит 0 - валидный строгий режим,
- * reviewFirst:false выключает правило, подсказка не указывает на карточку самого автора.
+ * reviewFirst:false выключает правило, подсказка не указывает на карточку самого автора,
+ * активная локальная очередь (k4004) снимает лимит явно и с записанной причиной.
  */
 
 export const DEFAULT_REVIEW_WIP_LIMIT = 2;
@@ -32,9 +33,9 @@ export function pickReviewHint(cards, agent) {
 }
 
 /** Замечание guard по правилу или null: Review переполнен и есть работа в WIP. */
-export function reviewFirstIssue({ reviewCards, working, settings, agent }) {
+export function reviewFirstIssue({ reviewCards, working, settings, agent, localQueueActive = false }) {
   const { limit, enabled } = reviewSettingsOf(settings);
-  if (!enabled || reviewCards.length <= limit || !working.length) return null;
+  if (!enabled || localQueueActive || reviewCards.length <= limit || !working.length) return null;
   return {
     limit,
     working: working.map((c) => c.id),

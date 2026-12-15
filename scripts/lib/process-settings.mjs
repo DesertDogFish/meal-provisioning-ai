@@ -13,7 +13,8 @@ import fs from 'node:fs';
 
 import { BUDGET_FILE, loadProcessBudget, processSettings } from '../process-budget.mjs';
 import { MAX_POOL, POOL_FILE, parsePool, poolUnits } from '../coder-pool.mjs';
-import { poolConfig, workerSettingsConfig } from './session-settings.mjs';
+import { gateConfig, poolConfig, workerSettingsConfig } from './session-settings.mjs';
+import { unpushedMainMinutesOf } from './push-gate.mjs';
 import { DEADLINE_ROUNDS, HYPOTHESIS_STALE_AFTER, VERDICT_N } from './hypothesis-machine.mjs';
 import { PRACTICES_MAX_ACTIVE, PRACTICES_MAX_KB } from './practices.mjs';
 import { DEFAULT_PROCESS_WIP_LIMIT } from './process-card.mjs';
@@ -51,6 +52,7 @@ export function buildSettingsRows({
   budget = {}, budgetPresent = false,
   poolInfo = null, workerSettings = null, workerSettingsPresent = false,
   poolSource = POOL_FILE, workerSource = WORKER_SETTINGS_FILE,
+  gateSettings = null, gateSource = 'scripts/process-config.json → gates',
   lintBudgets = {}, depBudgets = {}, dupBudget = {}, coverageModules = {},
   jacocoMinimum = null, vitestLines = null, bundleBaseline = null, bundleLimitFactor = 1.05,
 } = {}) {
@@ -108,6 +110,9 @@ export function buildSettingsRows({
   push(wg, 'reviewWipLimit', review.limit, workerSettingsPresent ? ws : 'дефолт review-first.mjs', 'карточек в Review — сверх лимита новый код не стартует');
   push(wg, 'reviewFirst', review.enabled ? 'вкл' : 'выкл', ws, 'правило «сначала ревью»');
 
+  const gg = 'Ворота процесса';
+  push(gg, 'gates.unpushedMainMinutes', unpushedMainMinutesOf(gateSettings), gateSettings ? gateSource : gateSource + ' (не задан — дефолт push-gate.mjs)', 'guard красный, если pool.branch впереди origin дольше N минут или есть незапушенные approve-коммиты');
+
   const hg = 'Гипотезы';
   push(hg, 'verdictN', VERDICT_N, 'константа hypothesis-machine.mjs', 'наблюдений по H — дальше только вердикт (5-е запрещено)');
   push(hg, 'deadlineRounds', DEADLINE_ROUNDS, 'константа hypothesis-machine.mjs', 'раундов от последнего наблюдения до дедлайна вердикта');
@@ -153,8 +158,10 @@ export function collectSettings({ baseBudget = null, bundleBaseline = null, bund
   const budget = baseBudget ?? loadProcessBudget();
   const poolCfg = poolConfig();
   const workerCfg = workerSettingsConfig();
+  const gateCfg = gateConfig();
   const poolText = poolCfg.text;
   const workerText = workerCfg.text;
+  const gateText = gateCfg.text;
   const workerSettingsPresent = workerText != null;
   const pomText = fs.existsSync('backend/pom.xml') ? fs.readFileSync('backend/pom.xml', 'utf8') : '';
   const vitestText = fs.existsSync('vitest.config.ts') ? fs.readFileSync('vitest.config.ts', 'utf8') : '';
@@ -168,6 +175,8 @@ export function collectSettings({ baseBudget = null, bundleBaseline = null, bund
     workerSettings: workerSettingsPresent ? (() => { try { return JSON.parse(workerText); } catch { return null; } })() : null,
     workerSettingsPresent,
     workerSource: workerCfg.source,
+    gateSettings: gateText != null ? (() => { try { return JSON.parse(gateText); } catch { return null; } })() : null,
+    gateSource: gateCfg.source,
     lintBudgets: readJson('scripts/lint-budget.json')?.budgets ?? {},
     depBudgets: readJson('scripts/dep-budget.json') ?? {},
     dupBudget: readJson('scripts/dup-budget.json') ?? {},
