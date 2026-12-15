@@ -1,24 +1,17 @@
 package com.provision.integration;
 
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import com.provision.dto.recipe.RecipeRequest;
 import com.provision.dto.trip.TripMealRequest;
-import com.provision.dto.trip.TripRequest;
 import com.provision.entity.MealType;
 import org.junit.jupiter.api.*;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,24 +32,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * RI-04: правка текста у снепшота НЕ меняет каталог (осознанное отступление).
  * RI-05: null допустим (рецепт не заполнен), сверхлимитный текст отклоняется.
  */
-@SpringBootTest
-@AutoConfigureMockMvc
-@ContainerSuite
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @DisplayName("Recipe instructions (V41) — текст рецепта и изоляция снепшота")
-class RecipeInstructionsIntegrationTest {
+class RecipeInstructionsIntegrationTest extends IntegrationTestBase {
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> SharedPostgres.jdbcUrl("provision_test_recipe_instr"));
-        registry.add("spring.datasource.username", SharedPostgres::username);
-        registry.add("spring.datasource.password", SharedPostgres::password);
+        configurePostgres(registry, "provision_test_recipe_instr");
     }
-
-    @Autowired private MockMvc mockMvc;
-    @Autowired private ObjectMapper objectMapper;
-    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
-    @Autowired private org.flywaydb.core.Flyway flyway;
 
     private static String adminToken;
     private static String userToken;
@@ -71,8 +54,6 @@ class RecipeInstructionsIntegrationTest {
     private static final String DESCRIPTION = "Простая гречка";
     private static final String EDITED_IN_TRIP = "Походная версия:\n1. Залить кипятком.\n2. Подождать.";
 
-    private String auth(String t) { return "Bearer " + t; }
-
     private RecipeRequest request(String instructions) {
         return new RecipeRequest(
                 RECIPE_NAME, MealType.LUNCH, "Тестовые", 20, 2, null,
@@ -82,46 +63,17 @@ class RecipeInstructionsIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        TestDataIsolation.reset(jdbc, flyway);
+        resetData();
         adminToken = TestUsers.createAdmin(mockMvc, objectMapper, jdbc, "ri-admin@test.com");
         userToken = TestUsers.registerUser(mockMvc, objectMapper, "ri-user@test.com");
 
-        MvcResult ing = mockMvc.perform(post("/api/v1/admin/ingredients")
-                        .header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"ri-grecha\",\"name\":\"RI Гречка\",\"unit\":\"KG\","
-                                + "\"category\":\"Зерновые\",\"kcalPer100g\":343,\"packSize\":0.9,"
-                                + "\"roundToPacks\":true}"))
-                .andExpect(status().isCreated())
-                .andReturn();
-        ingredientId = objectMapper.readTree(ing.getResponse().getContentAsString(StandardCharsets.UTF_8))
-                .get("id").asLong();
-
-        MvcResult rec = mockMvc.perform(post("/api/v1/admin/recipes")
-                        .header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request(INSTRUCTIONS))))
-                .andExpect(status().isCreated())
-                .andReturn();
-        recipeId = objectMapper.readTree(rec.getResponse().getContentAsString(StandardCharsets.UTF_8))
-                .get("id").asLong();
-
-        MvcResult tripRes = mockMvc.perform(post("/api/v1/trips")
-                        .header("Authorization", auth(userToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new TripRequest(
-                                "RI Поход", LocalDate.now().plusDays(40), LocalDate.now().plusDays(41), 2, null))))
-                .andExpect(status().isCreated())
-                .andReturn();
-        JsonNode trip = objectMapper.readTree(tripRes.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        ingredientId = createIngredient(adminToken, "{\"code\":\"ri-grecha\",\"name\":\"RI Гречка\",\"unit\":\"KG\","
+                + "\"category\":\"Зерновые\",\"kcalPer100g\":343,\"packSize\":0.9,"
+                + "\"roundToPacks\":true}");
+        recipeId = createRecipe(adminToken, request(INSTRUCTIONS));
+        JsonNode trip = createTrip(userToken, "RI Поход");
         tripId = trip.get("id").asLong();
-        Long dayId = trip.get("days").get(0).get("id").asLong();
-        mockMvc.perform(post("/api/v1/trips/" + tripId + "/days/" + dayId + "/meals")
-                        .header("Authorization", auth(userToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new TripMealRequest(MealType.LUNCH, recipeId, null, 0))))
-                .andExpect(status().isCreated());
+        addMealToFirstDay(userToken, trip, new TripMealRequest(MealType.LUNCH, recipeId, null, 0));
     }
 
     private JsonNode globalRecipe() throws Exception {
