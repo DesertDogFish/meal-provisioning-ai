@@ -14,7 +14,7 @@
 // Код выхода 1 = запускать нельзя.
 
 import fs from 'node:fs';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { boardPath, readBoardSafe, unchanged, withBoard } from './lib/board.mjs';
 import { parsePool, poolImageModels, poolLine, poolModelLoad } from './coder-pool.mjs';
 import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
@@ -23,6 +23,7 @@ import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './li
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { cardCategory, ciRepairContext, isCiGateRepairCard, isProcessCard, isUiCard, processWipIssue } from './lib/process-card.mjs'; 
 import { ciRedDecision } from './lib/ci-red.mjs'; 
+import { LOCAL_QUEUE_FILE, readLocalQueue } from './lib/local-queue.mjs';
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { countOpenFlakes, isFlakeFixCard } from './lib/flakes-counter.mjs';
 import path from 'node:path';
@@ -75,6 +76,13 @@ if (board) {
   const ci = ciRedDecision({ status: ciStatus, processCard: ciFixCard, currentSha: ciHeadSha });
   if (ci.block) fails.push(ci.reason);
   else console.log('CI: ' + ci.reason);
+  let localQueue = { active: false, reason: '', closedByCi: false };
+  try {
+    const qBranch = poolInfo.pool.branch || 'main';
+    let qHeadSha = null;
+    try { qHeadSha = execFileSync('git', ['rev-parse', '--verify', qBranch], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { qHeadSha = null; }
+    localQueue = readLocalQueue({ file: LOCAL_QUEUE_FILE, ciStatus, now: new Date(), headSha: qHeadSha });
+  } catch { /* журнал локальной очереди недоступен — режим не активен */ }
   // P1-3: процессный долг не занимает весь пул — лимит по умолчанию 1.
   let workerSettings = null;
   try { workerSettings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* нет настроек */ }
@@ -128,7 +136,9 @@ if (board) {
   }
   const { limit: reviewWipLimit, enabled: reviewFirst } = reviewSettingsOf(settings);
   const targetInReview = c?.columnId === reviewColumnId;
-  if (reviewFirst && reviewCards.length > reviewWipLimit && !targetInReview && !/^review/i.test(agent)) {
+  if (localQueue.active) console.log(`локальная очередь: активна (${localQueue.reason}) — reviewWipLimit ${reviewWipLimit} не применяется`);
+  else if (localQueue.closedByCi) console.log('локальная очередь погашена зелёным CI — закрой запись: node scripts/lib/local-queue.mjs close');
+  if (reviewFirst && !localQueue.active && reviewCards.length > reviewWipLimit && !targetInReview && !/^review/i.test(agent)) {
     fails.push(`в Review ${reviewCards.length} карточки > лимита ${reviewWipLimit}: новый код не стартует - возьми ревью: ${pickReviewHint(reviewCards, agent)} (или подними reviewWipLimit в scripts/process-config.json → workers)`);
   }
 
