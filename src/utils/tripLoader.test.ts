@@ -20,7 +20,6 @@ vi.mock('../api/client', () => ({
         { ingredientId: 'i1', actualPrice: 90 },
         { ingredientId: 'i2', actualPrice: 55 },
       ];
-      // k1680: средняя цена продукта приходит в items[].avgUnitPrice (нулевые/null не берём)
       if (url === '/trips/t1/summary/shopping') return {
         estimated: true, estimatedTotal: 130,
         items: [
@@ -89,11 +88,9 @@ describe('loadTripBundle', () => {
     });
     expect(b.products).toHaveLength(1);
     expect(b.products[0]).toMatchObject({ id: 'i1', category: 'Крупы', packSize: 0.9 });
-    // k1680: в бандл попадает только положительная средняя
     expect(b.avgUnitPrices).toEqual({ i2: 30 });
 
     const b2 = await loadTripBundle('t1');
-    // without withProducts справочник не запрашивается, но фолбэк из рецептов работает
     expect(b2.products).toMatchObject([{ id: 'i1' }, { id: 'i2' }]);
   });
 
@@ -104,12 +101,11 @@ describe('loadTripBundle', () => {
     getMock.mockImplementation(async (url: string) => {
       if (url === '/trips/t1') return tripFixture;
       if (url === '/trips/t1/prices') return pricesFixture;
-      throw new Error('503'); // остальное недоступно
+      throw new Error('503');
     });
     try {
       const b = await loadTripBundle('t1', { withProducts: true });
       expect(b.serverOverrides).toEqual({});
-      // /admin/products недоступен → фолбэк на ингредиенты рецептов похода
       expect(b.products).toMatchObject([{ id: 'i1' }, { id: 'i2' }]);
       expect(b.tripEdits).toEqual([]);
       expect(b.manualItems).toEqual([]);
@@ -123,15 +119,13 @@ describe('bundleToViewInput', () => {
   it('исключения — union локального стейджа и сервера; черновики факт-цен поверх серверных', async () => {
     const b = await loadTripBundle('t1', { withProducts: true });
     const input = await bundleToViewInput(b, 't1');
-    expect([...input.shoppingExcluded].sort()).toEqual(['i2', 'i3']); // сервер i2 + локальный i3
-    // локальный черновик i1=120 ПОКРЫВАЕТ серверный override i1=90; серверный i2=55 сохраняется
+    expect([...input.shoppingExcluded].sort()).toEqual(['i2', 'i3']);
     expect(input.draftOverrides).toEqual({
       i1: { price: 120, total: 0 },
       i2: { price: 55, total: 0 },
     });
     expect([...input.checklistBought]).toEqual(['i1@1000']);
     expect(input.recipesMap.get('r1')).toBe(recipesFixture[0]);
-    // k1680: средняя продукта доходит до deriveTripView
     expect(input.avgUnitPrices).toEqual({ i2: 30 });
   });
 });
@@ -140,7 +134,6 @@ describe('loadTripView', () => {
   it('view считается из склеенных источников: локальный чек 120 побеждает серверный 90', async () => {
     const { trip, view } = await loadTripView('t1');
     expect(trip).toEqual(tripFixture);
-    // Гречка: локальный черновик 120 ₽/кг × 1 кг; Тушёнка исключена (сервер)
     expect(view.shoppingTotalFinal).toBe(120);
     const buckwheat = view.visibleShopping.find(r => r.ingredientName === 'Гречка')!;
     expect(buckwheat.actualUnitPrice).toBe(120);

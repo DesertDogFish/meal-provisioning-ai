@@ -16,8 +16,6 @@ describe('mock: текст рецепта (V41, recipe-instructions-ui)', () => 
   let productId: string;
 
   beforeEach(() => {
-    // /admin/products отдаёт ПОСТРАНИЧНЫЙ ответ ({content,...}), а не массив —
-    // как и на бэкенде (см. contractExtension.test.ts).
     const page = mockServer.handleRequest<{ content: Array<{ id: string }> }>(
       'GET', '/admin/products', null);
     expect(page.content.length).toBeGreaterThan(0);
@@ -42,7 +40,6 @@ describe('mock: текст рецепта (V41, recipe-instructions-ui)', () => 
     const rec = create(mult, 'Простое блюдо');
     expect(rec.instructions).toBe(mult);
     expect(rec.description).toBe('Простое блюдо');
-    // переводы строк не схлопнулись
     expect((rec.instructions as string).split('\n').length).toBeGreaterThan(1);
   });
 
@@ -76,7 +73,6 @@ describe('mock: текст рецепта (V41, recipe-instructions-ui)', () => 
 
   it('правка без поля instructions не стирает уже сохранённый текст', () => {
     const rec = create(mult, null);
-    // PUT без instructions (старый клиент / частичная правка) — текст должен остаться
     const updated = mockServer.handleRequest<{ instructions?: string | null }>(
       'PUT', `/admin/recipes/${rec.id}`,
       {

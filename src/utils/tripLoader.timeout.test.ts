@@ -89,17 +89,15 @@ describe('loadTripBundle: ограничение ожидания (k332)', () =>
   });
 
   it('неответивший запрос: ограничитель срабатывает ровно к дедлайну, не позже, и снимает таймер', () => {
-    // Запрос без ответа — как на мёртвой сети. Промис не await'ится: проверяем
-    // только живой таймер ограничителя и его снятие по дедлайну.
     const hung = new Promise<never>(() => {});
     void withSoftTimeout(hung, TRIP_LOAD_TIMEOUT_MS);
 
     expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(TRIP_LOAD_TIMEOUT_MS - 100);
-    expect(vi.getTimerCount()).toBe(1); // до дедлайна ещё ждём
+    expect(vi.getTimerCount()).toBe(1);
 
     vi.advanceTimersByTime(200);
-    expect(vi.getTimerCount()).toBe(0); // к дедлайну ограничитель снят
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('отказ сети, кэш есть → бандл из кэша с fromCache: true', async () => {
@@ -122,7 +120,7 @@ describe('loadTripBundle: ограничение ожидания (k332)', () =>
     expect(readCachedTripDetail('1')).toBeNull();
 
     await expect(loadTripBundle('1')).rejects.toThrow('network down');
-    expect(vi.getTimerCount()).toBe(0); // ограничитель снят и при ошибке
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('успешная загрузка кладёт бандл в кэш под версионированным ключом с меткой времени', async () => {

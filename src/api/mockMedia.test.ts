@@ -19,7 +19,6 @@ describe('mock: байты картинки блюда (k1693, ADR 17)', () => {
   });
 
   it('несуществующий ассет — 404', () => {
-    // mockError превращает сообщение в {status, title, message, detail}: 404 — как MediaController.
     expect(() => mockServer.handleRequest('GET', '/media/999999', null)).toThrow();
     try {
       mockServer.handleRequest('GET', '/media/999999', null);
@@ -63,14 +62,12 @@ describe('mock: байты картинки блюда (k1693, ADR 17)', () => {
     expect(noField.imageUrl).toBe('https://cdn.example.com/pilaf.png');
     expect(noField.imageAssetId).toBe(MOCK_MEDIA_ASSET.id);
 
-    // null = «поле не прислано» (как на бэкенде), а не очистка.
     const nulled = mockServer.handleRequest<{ imageUrl: string | null; imageAssetId: number | null }>(
       'PUT', `/admin/recipes/${created.id}`, { ...base, imageUrl: null },
     );
     expect(nulled.imageUrl).toBe('https://cdn.example.com/pilaf.png');
     expect(nulled.imageAssetId).toBe(MOCK_MEDIA_ASSET.id);
 
-    // Пустая строка = явная очистка.
     const cleared = mockServer.handleRequest<{ imageUrl: string | null; imageAssetId: number | null }>(
       'PUT', `/admin/recipes/${created.id}`, { ...base, imageUrl: '' },
     );
@@ -78,18 +75,12 @@ describe('mock: байты картинки блюда (k1693, ADR 17)', () => {
     expect(cleared.imageAssetId).toBeNull();
   });
 
-  /**
-   * k1735: контракт как у бэкенда — картинку блюда видят все, URL только админ.
-   * Каталог (`GET /recipes`) в mock, как и на сервере, роль не фильтрует по
-   * ассету: `imageAssetId`/`imageReady` есть у каждого блюда с картинкой.
-   */
   it('каталог отдаёт imageAssetId/imageReady всем ролям (k1735)', () => {
     const created = mockServer.handleRequest<{ id: string }>('POST', '/admin/recipes', {
       name: 'Плов всем видно', mealType: 'LUNCH', baseServings: 1,
       ingredients: [{ ingredientId: 'ing1', amount: 0.1 }],
       imageUrl: 'https://cdn.example.com/pilaf.png',
     });
-    // Не-админ мока: сид user id=2 / role=USER. Каталог mock без page — тот же массив.
     localStorage.setItem('accessToken', 'mock-access-token-2');
     const list = mockServer.handleRequest<Array<{ id: string; imageAssetId: number | null; imageReady: boolean }>>(
       'GET', '/recipes', null,

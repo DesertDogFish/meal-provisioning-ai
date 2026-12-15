@@ -30,7 +30,6 @@ describe('MOCK-RECIPES: CRUD /admin/recipes', () => {
     expect(found).toBeDefined();
     expect(found.ingredients.length).toBe(1);
     expect(found.ingredients[0].ingredient).toBeTruthy();
-    // cleanup для независимости тестов
     call('DELETE', `/admin/recipes/${created.id}`, null);
   });
 
@@ -98,12 +97,9 @@ describe('MOCK-RECIPES: CRUD /admin/recipes', () => {
     const tripId = trips.find((t: any) =>
       (t.days ?? []).some((d: any) => (d.meals ?? []).some((m: any) => m.recipeId === usedRecipeId))
     ).id;
-    // не бросает — удаление занятого рецепта больше не конфликт
     call('DELETE', `/admin/recipes/${usedRecipeId}`, null);
-    // из глобального каталога блюдо исчезло
     const globals = call('GET', '/recipes', null);
     expect(globals.some((r: any) => r.id === usedRecipeId)).toBe(false);
-    // поход жив: приём ссылается на trip-scoped копию `${id}::t${tripId}`
     const trip = call('GET', `/trips/${tripId}`, null);
     const meals = (trip.days ?? []).flatMap((d: any) => d.meals ?? []);
     expect(meals.some((m: any) => m.recipeId === `${usedRecipeId}::t${tripId}`)).toBe(true);
@@ -119,10 +115,10 @@ describe('MOCK-RECIPES: любимые блюда (k2926)', () => {
     const target = all()[0];
     expect(favorites()).toEqual([]);
     call('PUT', `/recipes/${target.id}/favorite`, null);
-    call('PUT', `/recipes/${target.id}/favorite`, null); // повторный PUT не дублирует
+    call('PUT', `/recipes/${target.id}/favorite`, null);
     expect(favorites()).toEqual([target.id]);
     call('DELETE', `/recipes/${target.id}/favorite`, null);
-    call('DELETE', `/recipes/${target.id}/favorite`, null); // повторный DELETE идемпотентен
+    call('DELETE', `/recipes/${target.id}/favorite`, null);
     expect(favorites()).toEqual([]);
     let caught: { status?: number } | null = null;
     try { call('PUT', '/recipes/rec_missing/favorite', null); } catch (e) { caught = e as { status?: number }; }

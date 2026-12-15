@@ -25,7 +25,6 @@ const block = (css: string, selector: string): string => {
 };
 
 const token = (css: string, name: string): string | null => {
-  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- name - имя CSS-переменной из константы теста
   const m = css.match(new RegExp(name + '\\s*:\\s*([^;]+);'));
   return m ? m[1].trim() : null;
 };
@@ -79,7 +78,6 @@ describe('k2453: знак читается на bg-2 в обеих темах', 
   /* eslint-disable no-restricted-syntax -- эталонные цвета светлой темы: это вход измерения контраста, а не стили компонента */
   it('светлая тема: чернильная вершина >= 4.5, вода и тёмный парус >= 3', () => {
     const bg = rgb(token(lightPack, '--bg-2') ?? '');
-    // Структурные элементы светлой версии: шапка чернильная, ватерлиния бирюзовая.
     expect(contrast(rgb('#10202B'), bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(rgb('#12877A'), bg)).toBeGreaterThanOrEqual(3);
     expect(contrast(rgb('#C24E12'), bg)).toBeGreaterThanOrEqual(3);

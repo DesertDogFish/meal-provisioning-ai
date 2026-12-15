@@ -79,8 +79,6 @@ vi.mock('../sync/syncBase', async (importOriginal) => {
   const orig = await importOriginal<typeof import('../sync/syncBase')>();
   return {
     ...orig,
-    // Только для теста гонки: при первом вызове после arm() держим
-    // rememberBase до тех пор, пока тест не отпустит его.
     rememberBase: vi.fn(async (...args: Parameters<typeof orig.rememberBase>) => {
       if (race.armed) {
         race.armed = false;
@@ -186,15 +184,13 @@ describe('«взято»: 3-way вместо «наложить весь лок�
   it('(а) чужая отметка не откатывается, моя сохраняется, чужое удаление не воскресает', async () => {
     await seed(['a@1', 'b@2']);
     st.bought.set(TRIP, ['a@1', 'b@2']);
-    await refreshBoughtFromServer(TRIP); // чисто: база = серверный набор
+    await refreshBoughtFromServer(TRIP);
     expect(await getBase(checklistScope(TRIP))).not.toBeNull();
 
-    // офлайн: снял a, поставил c
     st.putFails = true;
     setBought(TRIP, new Set(['b@2', 'c@3']));
     await flushBoughtPuts(TRIP);
 
-    // сервер тем временем: b убрали, d добавили
     st.bought.set(TRIP, ['a@1', 'd@4']);
     st.putFails = false;
     st.boughtPuts = [];
@@ -202,11 +198,10 @@ describe('«взято»: 3-way вместо «наложить весь лок�
     const result = await refreshBoughtFromServer(TRIP);
     await flushBoughtPuts(TRIP);
 
-    // a удалён мной, b удалён и мной, и сервером, c мой, d чужой живой
     expect([...result].sort()).toEqual(['c@3', 'd@4']);
     expect([...loadBought(TRIP)].sort()).toEqual(['c@3', 'd@4']);
     expect(st.boughtPuts[st.boughtPuts.length - 1]).toEqual(['d@4', 'c@3']);
-    expect(await getBase(checklistScope(TRIP))).toBeNull(); // база не пережила успех
+    expect(await getBase(checklistScope(TRIP))).toBeNull();
   });
 });
 
@@ -217,13 +212,12 @@ describe('факт количества: mergeActual + общие единицы
       { ingredientId: 'ing1', amount: 1, unit: 'кг' },
       { ingredientId: 'ing2', amount: 2, unit: 'шт' },
     ]);
-    await refreshActualQtyFromServer(TRIP); // база факта
+    await refreshActualQtyFromServer(TRIP);
 
     st.putFails = true;
-    setActualQty(TRIP, 'ing1', { amount: 2, unit: 'кг' }); // офлайн-правка
+    setActualQty(TRIP, 'ing1', { amount: 2, unit: 'кг' });
     await flushActualQtyPuts(TRIP);
 
-    // сервер: ing2 удалили, ing3 добавили
     st.actual.set(TRIP, [
       { ingredientId: 'ing1', amount: 1, unit: 'кг' },
       { ingredientId: 'ing3', amount: 3, unit: 'кг' },
@@ -235,10 +229,10 @@ describe('факт количества: mergeActual + общие единицы
     await flushActualQtyPuts(TRIP);
 
     expect(result).toEqual({
-      ing1: { amount: 2, unit: 'кг' }, // моя правка жива
-      ing3: { amount: 3, unit: 'кг' }, // чужое добавление живо
+      ing1: { amount: 2, unit: 'кг' },
+      ing3: { amount: 3, unit: 'кг' },
     });
-    expect(result.ing2).toBeUndefined(); // чужое удаление не воскресло
+    expect(result.ing2).toBeUndefined();
     expect(st.actualPuts[st.actualPuts.length - 1]).toEqual([
       { ingredientId: 'ing1', amount: 2, unit: 'кг' },
       { ingredientId: 'ing3', amount: 3, unit: 'кг' },
@@ -262,7 +256,6 @@ describe('факт количества: mergeActual + общие единицы
     const result = await refreshActualQtyFromServer(TRIP);
     await flushActualQtyPuts(TRIP);
 
-    // серверное значение не «конфликтовало» с локальным: оно просто серверное
     expect(result.ing1?.amount).toBeCloseTo(0.3, 9);
     expect(loadActualQty(TRIP).ing1?.amount).toBeCloseTo(0.3, 9);
   });
@@ -271,7 +264,6 @@ describe('факт количества: mergeActual + общие единицы
     await seed([], { ing1: { amount: 0.3, unit: 'кг' } });
     st.actual.set(TRIP, [{ ingredientId: 'ing1', amount: 0.3, unit: 'кг' }]);
     await refreshActualQtyFromServer(TRIP);
-    // локально человек ввёл то же самое в граммах
     await seed([], { ing1: { amount: 300, unit: 'г' } });
     setActualQty(TRIP, 'ing1', { amount: 300, unit: 'г' });
     await flushActualQtyPuts(TRIP);
@@ -280,7 +272,6 @@ describe('факт количества: mergeActual + общие единицы
     await refreshActualQtyFromServer(TRIP);
     await flushActualQtyPuts(TRIP);
 
-    // значение не «изменилось» относительно базы → серверное осталось, без лишнего PUT
     expect(st.actualPuts).toEqual([]);
   });
 });
@@ -289,19 +280,19 @@ describe('k3616: снимок GET, снятый до PUT, не затирает 
   it('клик до старта refresh, PUT завершился во время GET', async () => {
     await seed([]);
     st.bought.set(TRIP, []);
-    await refreshBoughtFromServer(TRIP); // чисто: база зафиксирована
+    await refreshBoughtFromServer(TRIP);
 
     putGate.arm();
-    setBought(TRIP, new Set(['x@1'])); // клик: PUT висит на гейте
+    setBought(TRIP, new Set(['x@1']));
     getRace.arm();
-    const refreshing = refreshBoughtFromServer(TRIP); // GET снимает [] и висит
+    const refreshing = refreshBoughtFromServer(TRIP);
     await getRace.entered;
 
-    putGate.release(); // PUT дошёл: сервер = x@1, dirty снят
+    putGate.release();
     putGate.disarm();
     await flushBoughtPuts(TRIP);
 
-    getRace.releaseResolve(); // возвращается устаревший снимок []
+    getRace.releaseResolve();
     await refreshing;
 
     expect([...loadBought(TRIP)]).toEqual(['x@1']);
@@ -312,12 +303,12 @@ describe('k2851: клик «куплено» во время гидрации н
   it('отметка в окне между проверкой dirty и записью серверного снимка остаётся', async () => {
     await seed([]);
     st.bought.set(TRIP, []);
-    await refreshBoughtFromServer(TRIP); // база слияния зафиксирована, состояние чистое
+    await refreshBoughtFromServer(TRIP);
 
     race.arm();
     const refreshing = refreshBoughtFromServer(TRIP);
-    await race.entered;               // refresh прошёл проверку dirty и готовит базу
-    setBought(TRIP, new Set(['x@1'])); // клик пользователя ровно в это окно
+    await race.entered;
+    setBought(TRIP, new Set(['x@1']));
     race.releaseResolve();
     await refreshing;
 

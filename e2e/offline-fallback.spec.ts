@@ -75,22 +75,12 @@ const BUILD_HINT = `  VITE_ENABLE_MOCK=true npx vite build && npx vite preview -
  * человекочитаемую причину.
  */
 async function detectMockBuild(): Promise<string | null> {
-  // Проба идёт СТРАНИЦЕЙ, а не node-запросом: mock-API монтируется в браузере
-  // (mockServer перехватывает fetch), и POST /auth/login снаружи всегда 404 —
-  // даже на правильной сборке. Раньше beforeAll краснел на каждом честном
-  // прогоне (k587, 05.12.2026). Страница в SW-скоупе отвечает 200 + token,
-  // real-only сборка — 401/403/404 от бэкенда.
   const browser = await chromium.launch({ chromiumSandbox: false, args: ['--disable-dev-shm-usage', '--no-sandbox'] });
   try {
     const page = await browser.newPage();
     await page.addInitScript(() => localStorage.setItem('apiMode', 'mock'));
-    // Сначала даём приложению стартовать (резолвер режима DOING| apiMode
-    // применяет после гидрации), иначе fetch/goto из пробы уезжает раньше mock.
     await page.goto(BASE, { waitUntil: 'networkidle', timeout: 20_000 }).catch(() => {});
     await page.waitForTimeout(1500);
-    // Настоящий путь входа берём из САМОГО приложения: входим через форму и
-    // слушаем ответ на POST входа. В mock монтирование перехватчика зависит
-    // от старта приложения — угаданный URL и ранний fetch давали ложный 404.
     await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded', timeout: 20_000 });
     await page.getByPlaceholder('ivan@example.com').fill(ADMIN.email);
     await page.getByPlaceholder('••••••••').fill(ADMIN.password);
@@ -140,25 +130,15 @@ async function loginViaUi(page: Page, account = ADMIN) {
  * Cache; данные (Dexie ProvisionDB) живут в origin и переживают reload.
  */
 async function reloadOffline(page: Page, path: string) {
-  try {
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 });
-  } catch {
-    // SW может отдать документ с задержкой; путь проверяем ниже
-  }
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 }).catch(() => undefined);
   let pathname: string;
   try {
     pathname = new URL(page.url()).pathname;
   } catch {
-    pathname = ''; // chrome-error://… — документ не открылся
+    pathname = '';
   }
-  // Сравниваем ПУТЬ, а не origin: после шага с /products проверка «начинается
-  // с base» пропускала бы переход на /recipes, и тест мерил бы не ту страницу.
   if (pathname !== path) {
-    try {
-      await page.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    } catch {
-      // DOM либо отрисован из кэша, либо пуст — это увидит expect ниже
-    }
+    await page.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded', timeout: 30_000 }).catch(() => undefined);
   }
 }
 
@@ -174,7 +154,6 @@ async function warmCache(page: Page) {
   await expect(productRows(page).first()).toBeVisible({ timeout: 20_000 });
   expect(await productRows(page).count()).toBeGreaterThan(0);
 
-  // Кэш пишется асинхронно — даём синхронизации каталога завершиться
   await page.waitForTimeout(2000);
 }
 
@@ -182,7 +161,6 @@ async function warmCache(page: Page) {
 async function assertOfflineScenario(page: Page, context: { setOffline: (v: boolean) => Promise<void> }) {
   await context.setOffline(true);
   try {
-    // ── 2. Офлайн: перезагрузка обеих страниц ──────────────────────────
     await reloadOffline(page, '/recipes');
     await expect(recipeRows(page).first()).toBeVisible({ timeout: 20_000 });
     expect(await recipeRows(page).count()).toBeGreaterThanOrEqual(1);
@@ -193,7 +171,6 @@ async function assertOfflineScenario(page: Page, context: { setOffline: (v: bool
     expect(await productRows(page).count()).toBeGreaterThanOrEqual(1);
     await expect(page.getByText(PRODUCTS_ERROR)).toHaveCount(0);
 
-    // ── 3. Походы: SPA-переход внутри приложения ───────────────────────
     await page.getByRole('link', { name: 'Походы' }).first().click();
     await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 15_000 });
 
@@ -202,8 +179,6 @@ async function assertOfflineScenario(page: Page, context: { setOffline: (v: bool
     const firstTrip = tripCards(page).first();
 
     if (!(await firstTrip.isVisible().catch(() => false))) {
-      // Списки походов в сиде принадлежат user@, поэтому у админа их нет.
-      // Требуем лишь отсутствие вечного лоадера и внятный исход.
       await expect
         .poll(
           async () => {
@@ -220,9 +195,6 @@ async function assertOfflineScenario(page: Page, context: { setOffline: (v: bool
 
     await firstTrip.click();
 
-    // Исход обязан наступить за 10 с (> TRIP_LOAD_TIMEOUT_MS = 8 с):
-    // 'content' — поход отрисован; 'error' — экран ошибки с «Повторить»;
-    // 'loading' — лоадер, который не должен дожить до конца опроса.
     await expect
       .poll(
         async () => {
@@ -274,15 +246,13 @@ test.beforeAll(async () => {
 
 test.describe('Offline fallback — списки из IndexedDB, поход из локального кэша', () => {
   test.beforeEach(async ({ page }) => {
-    // Детерминированный старт в mock-режиме (паттерн main-flow.spec.ts)
     await page.addInitScript(() => localStorage.setItem('apiMode', 'mock'));
   });
 
   test('OFFLINE-F1 блюда и продукты открываются офлайн; поход не висит в спиннере', async ({ page, context }) => {
-    test.slow(); // два офлайн-таймаута загрузчика по 8 с
+    test.slow();
 
     await page.goto(BASE);
-    // Ждём установку SW: без него офлайн-reload нечего отдавать
     await page.waitForFunction(() => navigator.serviceWorker?.controller != null, undefined, {
       timeout: 30_000,
     });
@@ -303,13 +273,8 @@ test.describe('Offline fallback — списки из IndexedDB, поход из
       timeout: 30_000,
     });
 
-    // admin@: /products и /resolution — adminOnly (App.tsx, ProtectedRoute)
     await loginViaUi(page, ADMIN);
 
-    // Онлайн прогреваем все маршруты: страница отрисовалась (h1) — чанк и
-    // данные загружены. Строки списка у admin@ могут быть пусты (/trips сида
-    // принадлежит user@), поэтому маркер готовности — заголовок; строки офлайн
-    // отдельно проверяет OFFLINE-F1.
     for (const route of ROUTES_ALL_OFFLINE) {
       await page.goto(`${BASE}${route}`);
       await expect(page.getByRole('heading', { name: PAGE_HEADINGS[route] })).toBeVisible({
@@ -323,9 +288,6 @@ test.describe('Offline fallback — списки из IndexedDB, поход из
       const before = netErrors.length;
       for (const route of ROUTES_ALL_OFFLINE) {
         await reloadOffline(page, route);
-        // Документ отдаёт SW из кэша индекса; чанк маршрута — из кэша оболочки.
-        // Проверяем именно ОТКРЫТИЕ страницы (заголовок + нет boot-лоадера):
-        // наличие строк зависит от данных/роли, и его отдельно держит OFFLINE-F1.
         await expect(page.getByRole('heading', { name: PAGE_HEADINGS[route] })).toBeVisible({
           timeout: 20_000,
         });
@@ -350,7 +312,7 @@ test.describe('Offline fallback — списки из IndexedDB, поход из
     );
 
     await page.goto(BASE);
-    await loginViaUi(page, USER); // походы сида принадлежат user@
+    await loginViaUi(page, USER);
     await expect(tripCards(page).first()).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(2000);
 

@@ -30,21 +30,16 @@ describe('checklist — ключи отметок «взято»', () => {
   });
 
   it('parseBoughtKey: split по ПЕРВОМУ @ — лишний @ делает ключ битым', () => {
-    // штамп после первого '@' обязан быть числом: 'b@500' → не число → null
     expect(parseBoughtKey('a@b@500')).toBeNull();
   });
 
   it('parseBoughtKey: neededStamp=0 — валидный ключ (нулевая потребность)', () => {
-    // Аудит KB-15 (MAJOR A): нулевая потребность легальна («взять всё» кладёт
-    // '<id>@0'), backend принимает @PositiveOrZero — штамп 0 не отбрасываем.
     expect(parseBoughtKey('12@0')).toEqual({ ingredientId: '12', neededStamp: 0 });
     expect(parseBoughtKey('ing7@0')).toEqual({ ingredientId: 'ing7', neededStamp: 0 });
     expect(isSendableBoughtKey('12@0')).toBe(true);
   });
 
   it('parseBoughtKey: отрицательный/дробный штамп → null (неотправляемый ключ)', () => {
-    // Решение по MAJOR A: такие штампы НЕ считаются валидными ключами вовсе —
-    // один неотправляемый элемент валил бы весь идемпотентный PUT (400).
     expect(parseBoughtKey('12@-5000')).toBeNull();
     expect(parseBoughtKey('12@2000.5')).toBeNull();
     expect(parseBoughtKey('12@-0')).toBeNull();
@@ -55,12 +50,12 @@ describe('checklist — ключи отметок «взято»', () => {
   });
 
   it('parseBoughtKey: битые ключи → null', () => {
-    expect(parseBoughtKey('12')).toBeNull();       // нет '@'
-    expect(parseBoughtKey('@5000')).toBeNull();    // пустой id
-    expect(parseBoughtKey('12@')).toBeNull();      // пустой штамп
-    expect(parseBoughtKey('12@abc')).toBeNull();   // не число
+    expect(parseBoughtKey('12')).toBeNull();
+    expect(parseBoughtKey('@5000')).toBeNull();
+    expect(parseBoughtKey('12@')).toBeNull();
+    expect(parseBoughtKey('12@abc')).toBeNull();
     expect(parseBoughtKey('12@NaN')).toBeNull();
-    expect(parseBoughtKey('12@0x10')).toBeNull();  // не десятичная запись
+    expect(parseBoughtKey('12@0x10')).toBeNull();
     expect(parseBoughtKey('')).toBeNull();
     expect(parseBoughtKey(undefined as unknown as string)).toBeNull();
   });
@@ -100,8 +95,6 @@ describe('checklist — GET /trips/:id/checklist-bought', () => {
   });
 
   it('неожиданная форма ответа (не массив) → null: неизвестный формат = недоступность', async () => {
-    // Пустой набор нельзя «выдумывать» из чужого формата: refresh принял бы []
-    // за истину и стёр серверные отметки в локальном кэше (аудит KB-15, п.E).
     (api.get as any).mockResolvedValue({ items: [] });
     expect(await getServerBought('t1')).toBeNull();
     (api.get as any).mockResolvedValue(null);
@@ -116,16 +109,12 @@ describe('checklist — PUT /trips/:id/checklist-bought (идемпотентн�
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // диагностика (R10) не должна засорять вывод прогона
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
   afterEach(() => { warn.mockRestore(); });
 
   it('числовые id уходят числом, строковые (mock-каталог) — строкой как есть', async () => {
-    // Аудит KB-15 (MAJOR B): mock принимает 'ing7' (String(p.id) === String(id)),
-    // поэтому набор из ручных позиций/замен теперь синхронизируется. На боевом
-    // backend id числовые — форма payload для них не изменилась.
     (api.put as any).mockResolvedValue([]);
     const res = await syncServerBought('t1', ['12@5000', 'ing7@2000']);
     expect(res).toEqual({ ok: true, sent: 2, rejected: [] });
@@ -138,7 +127,6 @@ describe('checklist — PUT /trips/:id/checklist-bought (идемпотентн�
   });
 
   it('ключ <id>@0 не блокирует остальные и уходит в payload', async () => {
-    // neededStamp=0 легален (нулевая потребность); backend — @PositiveOrZero.
     (api.put as any).mockResolvedValue([]);
     const res = await syncServerBought('t1', ['12@0', '13@2000']);
     expect(res.ok).toBe(true);
@@ -156,11 +144,11 @@ describe('checklist — PUT /trips/:id/checklist-bought (идемпотентн�
     const res = await syncServerBought('t1', ['12@5000', '9@-100', '10@2000.5']);
     expect(res.ok).toBe(true);
     expect(res.sent).toBe(1);
-    expect(res.rejected).toEqual(['9@-100', '10@2000.5']); // отдаём вызывающему для вычистки
+    expect(res.rejected).toEqual(['9@-100', '10@2000.5']);
     expect(api.put).toHaveBeenCalledWith('/trips/t1/checklist-bought', {
       items: [{ ingredientId: 12, neededStamp: 5000 }],
     });
-    expect(warn).toHaveBeenCalled(); // диагностика вместо немой ошибки
+    expect(warn).toHaveBeenCalled();
   });
 
   it('битые ключи не попадают в payload', async () => {
@@ -184,8 +172,6 @@ describe('checklist — PUT /trips/:id/checklist-bought (идемпотентн�
   });
 
   it('вообще нет отправляемых ключей → PUT не отправляется (пустая замена стёрла бы всё)', async () => {
-    // Пустой id и битые штампы — отправлять нечего: сервер не должен получить
-    // пустой ПОЛНЫЙ набор, иначе серверные отметки были бы стёрты.
     (api.put as any).mockResolvedValue([]);
     const res = await syncServerBought('t1', ['@500', 'broken', '12@-1']);
     expect(res.ok).toBe(false);

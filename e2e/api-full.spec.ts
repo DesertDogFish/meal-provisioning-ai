@@ -16,7 +16,6 @@ test.describe('API FULL — со всеми API (real/mock)', () => {
 
   test('FULL-03 навигация по вкладкам похода', async ({ page }) => {
     await loginViaUi(page, 'admin@provision.app', 'password123');
-    // Если есть походы — открываем первый
     const firstTrip = page.locator('[data-testid="trip-card"], .trip-card').first();
     if (await firstTrip.isVisible().catch(() => false)) {
       await firstTrip.click();
@@ -29,10 +28,6 @@ test.describe('API FULL — со всеми API (real/mock)', () => {
     const badge = page.locator('.api-badge, [data-testid="api-mode-badge"]').first();
     if (await badge.isVisible().catch(() => false)) {
       await badge.click();
-      // E2E-3 (03.12.2026): после появления блока режима в боковом меню regexp
-      // совпадает с ТРЕМЯ элементами («Режим данных» — заголовок, «Бэкенд»,
-      // «Демо-данные») → strict mode violation. Достаточно убедиться, что блок
-      // режима присутствует: берём первый.
       await expect(page.getByText(/Режим данных|Бэкенд|Демо-данные/).first()).toBeVisible({ timeout: 5_000 });
     }
   });

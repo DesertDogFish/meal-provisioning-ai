@@ -104,12 +104,10 @@ describe('validation — отдельные правила: пустой вхо�
   it('futureOrPresent: граница дня не зависит от UTC-сдвига (00:30 МСК — по UTC ещё вчера)', () => {
     vi.useFakeTimers();
     try {
-      vi.setSystemTime(new Date('2026-12-13T21:30:00Z')); // 14.12.2026 00:30 МСК
+      vi.setSystemTime(new Date('2026-12-13T21:30:00Z'));
       const today = localDate(new Date());
       expect(futureOrPresent(today, 'startDate')).toBeNull();
       expect(futureOrPresent(localDateShifted(-1), 'startDate')).not.toBeNull();
-      // Отдельный кейс: UTC-дата в этот момент в восточных зонах вчерашняя,
-      // поэтому «UTC-сегодня» может быть невалидным — это не баг.
       const utcDate = new Date().toISOString().slice(0, 10);
       if (utcDate !== today) {
         expect(futureOrPresent(utcDate, 'startDate')).not.toBeNull();
@@ -158,7 +156,6 @@ describe('validate / validateReturnErrors — один провал на пол�
   });
 
   it('validateReturnErrors: останавливается на первой ошибке поля (break, не continue)', () => {
-    // Два валидатора падают на ОДНОМ поле: при continue здесь станет 2 ошибки.
     const errors = validateReturnErrors([
       {
         field: 'email',

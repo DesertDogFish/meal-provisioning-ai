@@ -12,11 +12,11 @@ describe('createRepeatGuard', () => {
   it('повтор того же значения в окне — пропуск, первое значение — отправка', () => {
     let t = 1000;
     const g = createRepeatGuard(1500, () => t);
-    expect(g.isRepeat('i1', '100')).toBe(false); // Enter
+    expect(g.isRepeat('i1', '100')).toBe(false);
     t += 5;
-    expect(g.isRepeat('i1', '100')).toBe(true); // blur того же поля
-    expect(g.isRepeat('i1', 'null')).toBe(false); // очистка — другое действие
-    expect(g.isRepeat('i1', 'null')).toBe(true); // повторный blur после очистки
+    expect(g.isRepeat('i1', '100')).toBe(true);
+    expect(g.isRepeat('i1', 'null')).toBe(false);
+    expect(g.isRepeat('i1', 'null')).toBe(true);
   });
 
   it('разные позиции не мешают друг другу', () => {

@@ -57,7 +57,6 @@ describe('readLocalRecipes — инструкции рецепта из офла
 
     expect(recipes).toHaveLength(1);
     const recipe = recipes[0];
-    // Текст не обрезан: в офлайне должен быть тот же рецепт, что на сервере.
     expect(recipe.instructions).toBe(LONG_INSTRUCTIONS);
     expect(recipe.instructions?.length).toBeGreaterThan(200);
     expect(recipe.description).toBe('Простая гарнирная каша на каждый день.');
@@ -65,14 +64,12 @@ describe('readLocalRecipes — инструкции рецепта из офла
   });
 
   it('запись без новых полей (старый кэш) → undefined, без падения', async () => {
-    // Кладём «как было» — без instructions/description/cookMinutes вовсе.
     await db.recipes.put(baseRecipe('r2'));
 
     const recipes = await readLocalRecipes();
 
     expect(recipes).toHaveLength(1);
     const recipe = recipes[0];
-    // UI по undefined показывает «рецепт не заполнен», а не выдуманные 0.
     expect(recipe.instructions ?? null).toBeNull();
     expect(recipe.description ?? null).toBeNull();
     expect(recipe.cookMinutes ?? null).toBeNull();

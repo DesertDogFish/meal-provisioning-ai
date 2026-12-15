@@ -101,7 +101,6 @@ describe('сквозная проводка client → сигнал (mock-пар
       .rejects.toMatchObject({ status: 409 });
     expect(listener).toHaveBeenCalledTimes(1);
 
-    // инъекция одноразовая: следующий PUT того же похода проходит
     await expect(api.put('/trips/trip1/checklist-bought', { items: [] })).resolves.toEqual([]);
     expect(listener).toHaveBeenCalledTimes(1);
   });
@@ -111,7 +110,6 @@ describe('сквозная проводка client → сигнал (mock-пар
     const listener = vi.fn();
     onConcurrentModification(listener);
 
-    // регистрация занятого email — 409 Conflict без кода CONCURRENT_MODIFICATION
     await expect(api.post('/auth/register', {
       email: 'admin@provision.app', password: 'password123', firstName: 'A', lastName: 'B',
     })).rejects.toMatchObject({ status: 409 });

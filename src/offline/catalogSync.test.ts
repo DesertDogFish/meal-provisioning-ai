@@ -48,7 +48,6 @@ describe('syncCatalog — первичная загрузка', () => {
     expect(state.recipes).toBe(2);
     expect(state.products).toBe(2);
     expect(await getLocalVersion()).toBe(V1);
-    // данные реально в Dexie, а не только в состоянии
     expect(await db.recipes.get('1')).toBeDefined();
     expect((await db.products.get('10'))?.name).toBe('Продукт 10');
   });
@@ -82,12 +81,11 @@ describe('syncCatalog — дельта', () => {
     vi.clearAllMocks();
 
     const get = api.get as unknown as ReturnType<typeof vi.fn>;
-    get.mockResolvedValue({ version: V1 }); // только version, changes не нужен
+    get.mockResolvedValue({ version: V1 });
 
     const state = await syncCatalog();
 
     expect(state.recipes).toBe(1);
-    // Второго вызова к /catalog/changes не было — это и есть экономия трафика.
     const paths = get.mock.calls.map((c) => c[0]);
     expect(paths).toEqual(['/catalog/version']);
   });
@@ -158,7 +156,6 @@ describe('syncCatalog — удаления', () => {
     });
     await syncCatalog();
 
-    // Без этого «призрак» удалённого продукта жил бы в офлайне вечно.
     expect(await db.recipes.get('1')).toBeUndefined();
     expect(await db.products.get('10')).toBeUndefined();
   });
@@ -175,7 +172,6 @@ describe('syncCatalog — обрыв связи', () => {
     (api.get as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('offline'));
     const state = await syncCatalog();
 
-    // Каталог уже был — работаем на нём, а не показываем пустоту.
     expect(state.status).toBe('ready');
     expect(state.recipes).toBe(1);
   });
@@ -197,7 +193,6 @@ describe('syncCatalog — обрыв связи', () => {
     const state = await syncCatalog();
 
     expect(state.status).toBe('error');
-    // Версия не записана — следующая попытка скачает с нуля, а не с дыркой.
     expect(await getLocalVersion()).toBeNull();
   });
 });

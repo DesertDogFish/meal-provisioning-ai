@@ -38,7 +38,6 @@ describe('очередь правок похода', () => {
 
   it('«после reload» неподтверждённое остаётся в очереди (IndexedDB, не память)', async () => {
     await enqueueTripEdit('shopping', TRIP, 'update', { items: [{ ingredientId: 640, dayDate: null }] });
-    // «reload»: читаем заново из IndexedDB, без кэша объекта SyncQueue
     const again = await syncQueue.getAll();
     expect(again.map(i => i.entityType)).toEqual(['shopping']);
   });
@@ -55,7 +54,6 @@ describe('очередь правок похода', () => {
     expect(keys.has('checksGrand')).toBe(true);
     expect(keys.has(`amountOverride:${TRIP}/640`)).toBe(true);
     expect(keys.has(`priceOverride:${TRIP}/641`)).toBe(true);
-    // чужой поход не попадает
     expect(keys.size).toBe(4);
   });
 
@@ -76,7 +74,7 @@ describe('очередь правок похода', () => {
 describe('стейдж офлайн-правок (гидрация после reload)', () => {
   it('неподтверждённое количество главнее серверного; «сброс» убирает строку', async () => {
     saveAmountOverrideLocal(TRIP, '640', 2.5);
-    saveAmountOverrideLocal(TRIP, '641', null); // сброшенное, ещё не ушло
+    saveAmountOverrideLocal(TRIP, '641', null);
     await enqueueTripEdit('amountOverride', `${TRIP}/640`, 'update', { amount: 2.5 });
     await enqueueTripEdit('amountOverride', `${TRIP}/641`, 'delete', {});
 
@@ -86,7 +84,7 @@ describe('стейдж офлайн-правок (гидрация после re
   });
 
   it('досланное (нет в очереди) не перебивает сервер', async () => {
-    saveAmountOverrideLocal(TRIP, '640', 2.5); // осталось в localStorage
+    saveAmountOverrideLocal(TRIP, '640', 2.5);
     const { values } = await hydrateAmountOverrides(TRIP, { '640': 7 });
     expect(values).toEqual({ '640': 7 });
   });
@@ -96,7 +94,7 @@ describe('стейдж офлайн-правок (гидрация после re
     await enqueueTripEdit('checksGrand', TRIP, 'update', { amount: 5000 });
     expect(await hydrateChecksGrand(TRIP, null)).toEqual({ value: 5000, pending: true });
 
-    await db.syncQueue.clear(); // дослали
+    await db.syncQueue.clear();
     expect(await hydrateChecksGrand(TRIP, 5000)).toEqual({ value: 5000, pending: false });
     expect(readChecksGrandLocal(TRIP)).toEqual({ value: 5000 });
   });

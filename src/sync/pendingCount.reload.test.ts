@@ -24,7 +24,6 @@ describe('pendingCount после перезагрузки', () => {
   });
 
   it('dirty из Dexie + копия в очереди дают 1, а не 2', async () => {
-    // памяти нет (как после reload): dirty пишем прямо в Dexie
     expect(loadDirtyScopesCached()).toEqual([]);
     await ChecklistRepository.markDirty(TRIP_ID, 'bought');
     await syncQueue.enqueue({

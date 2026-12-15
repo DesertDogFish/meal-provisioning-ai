@@ -47,7 +47,6 @@ describe('syncPathFor — путь серверного ресурса по ти
   });
 
   it('create адресует коллекцию, update/delete — конкретный объект', () => {
-    // Раньше одна функция «тип → путь» давала на create адрес с выдуманным id.
     expect(resolveSyncRoute({ entityType: 'recipe', entityId: 'r1', action: 'create' }))
       .toEqual({ method: 'post', path: '/admin/recipes' });
     expect(resolveSyncRoute({ entityType: 'recipe', entityId: 'r1', action: 'update' }))
@@ -57,8 +56,6 @@ describe('syncPathFor — путь серверного ресурса по ти
   });
 
   it('shopping/delete требует ingredientId в payload: без него не отправляется', () => {
-    // Без ingredientId непонятно, какую позицию снимать: лучше пометить
-    // «не поддерживается», чем удалить не то.
     expect(resolveSyncRoute({ entityType: 'shopping', entityId: '7', action: 'delete', payload: {} })).toBeNull();
     expect(resolveSyncRoute({
       entityType: 'shopping', entityId: '7', action: 'delete', payload: { ingredientId: 'ing42' },

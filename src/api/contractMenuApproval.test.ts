@@ -38,7 +38,7 @@ describe('CONTRACT-MENU-APPROVAL: /trips/:id/menu-approval mock ↔ real', () =>
     expect(mockServer.handleRequest<any>('GET', `/trips/${TRIP_ID}`).menuApproved)
       .toBe(first.menuApproved);
     const second = toggle();
-    expect(second.menuApproved).toBe(before); // вернули сид-состояние
+    expect(second.menuApproved).toBe(before);
   });
 
   it('неизвестный поход — 404 (паритет owner-only NotFound)', () => {

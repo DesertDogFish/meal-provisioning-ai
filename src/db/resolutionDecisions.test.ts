@@ -40,13 +40,11 @@ describe('resolutionDecisions — локальная БД', () => {
   it('одно название держит несколько решений (ключ nameNorm+decision)', async () => {
     await saveLocalDecision('соль', 'Соль', 'DEFERRED');
     await saveLocalDecision('соль', 'Соль', 'REJECTED');
-    // повтор того же решения не плодит строку
     await saveLocalDecision('соль', 'Соль', 'REJECTED');
     expect(await db.resolutionDecisions.count()).toBe(2);
     const sets = await readLocalDecisions();
     expect(sets.DEFERRED.has('соль')).toBe(true);
     expect(sets.REJECTED.has('соль')).toBe(true);
-    // отдельного набора TASTE больше нет: «по вкусу» = 0
     expect(Object.keys(sets).sort()).toEqual(['DEFERRED', 'REJECTED']);
   });
 
@@ -86,7 +84,6 @@ describe('resolutionDecisions — локальная БД', () => {
     await mergeServerDecisions([
       { nameNorm: 'a', externalName: 'Чужое имя', decision: 'REJECTED', updatedAt: iso },
       { nameNorm: 'b', externalName: 'Б', decision: 'DEFERRED', updatedAt: iso },
-      // старое серверное решение TASTE клиенту больше не нужно: читается как 0
       { nameNorm: 'legacy', externalName: 'Старое', decision: 'TASTE' as never, updatedAt: iso },
     ]);
 
@@ -103,14 +100,12 @@ describe('resolutionDecisions — локальная БД', () => {
     localStorage.setItem('pv-resolution-taste', JSON.stringify(['соль', 'перец']));
     localStorage.setItem('pv-resolution-deferred', JSON.stringify(['лук']));
     const moved = await migrateLegacyDecisionKeys(['pv-resolution-taste', 'pv-resolution-deferred']);
-    // «по вкусу» больше нет состояния: переносить нечего, ключ только чистится
     expect(moved).toBe(1);
     expect(localStorage.getItem('pv-resolution-taste')).toBeNull();
     expect(localStorage.getItem('pv-resolution-deferred')).toBeNull();
     const sets = await readLocalDecisions();
     expect([...sets.DEFERRED]).toEqual(['лук']);
     expect(Object.keys(sets).sort()).toEqual(['DEFERRED', 'REJECTED']);
-    // повтор безопасен: ключей уже нет
     expect(await migrateLegacyDecisionKeys(['pv-resolution-taste', 'pv-resolution-deferred'])).toBe(0);
   });
 });

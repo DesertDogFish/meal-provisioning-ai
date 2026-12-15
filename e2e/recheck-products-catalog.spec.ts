@@ -109,21 +109,18 @@ test('k3454 products web: таблица, фильтры, поиск, формы
   const showMore = await page.getByRole('button', { name: /показать|загрузить|ещё/i }).count();
   log('products.web.table', { headSub, total, columns, rows, showMore });
 
-  // k3454: таблица показывает весь каталог (было slice(0, 20) без пагинации).
   expect(rows).toBe(total);
   expect(columns).toBe(7);
 
   const firstRowName = (await page.getByTestId('product-row').first().locator('.ptable-name').innerText()).trim();
   const firstRowCells = await page.getByTestId('product-row').first().locator(':scope > div').count();
 
-  // Цена с датой: в макете дата «07.12», приложение режет ISO-дату.
   const pricedRow = page.getByTestId('product-row').filter({ has: page.locator('.ptable-price small') }).first();
   const pricedCount = await pricedRow.count();
   const priceDateText = pricedCount ? (await pricedRow.locator('.ptable-price small').innerText()).trim() : '';
   const priceLabel = pricedCount ? (await pricedRow.locator('.ptable-price b').innerText()).trim() : '';
   log('products.web.row', { firstRowName, firstRowCells, priceLabel, priceDateText, pricedRowFound: pricedCount > 0 });
 
-  // Дропдаун категорий: все + N категорий со счётчиками.
   await page.locator('.products-toolbar .dd-btn').click();
   const ddItems = page.locator('.products-toolbar .dd-menu .dd-item');
   await expect(ddItems.first()).toBeVisible();
@@ -131,7 +128,6 @@ test('k3454 products web: таблица, фильтры, поиск, формы
   const ddLabels = await ddItems.allInnerTexts();
   log('products.web.dd', { ddCount, first: ddLabels[0], second: ddLabels[1] });
 
-  // Берём категорию «прочее» (в реальном каталоге она самая большая).
   const target = ddItems.nth(1);
   const targetText = await target.innerText();
   const targetCount = nums(targetText)[0];
@@ -148,7 +144,6 @@ test('k3454 products web: таблица, фильтры, поиск, формы
   await expect(page.getByRole('button', { name: 'Сбросить' })).toHaveCount(0);
   expect(await page.getByTestId('product-row').count()).toBe(total);
 
-  // Поиск по имени: все строки содержат запрос.
   const search = page.locator('.products-toolbar input.search');
   await search.fill('Гречка');
   await expect.poll(async () => {
@@ -160,13 +155,11 @@ test('k3454 products web: таблица, фильтры, поиск, формы
   const searchRows = await page.getByTestId('product-row').count();
   log('products.web.search', { query: 'Гречка', rows: searchRows });
 
-  // Поиск по штрихкоду.
   await search.fill('1797022220310');
   const bcRows = await page.getByTestId('product-row').count();
   log('products.web.searchBarcode', { query: '1797022220310', rows: bcRows });
   expect(bcRows).toBeGreaterThan(0);
 
-  // Промах: пустое состояние + CTA сброса.
   await search.fill('zzz-такого-нет');
   await expect(page.locator('.ptable .empty')).toBeVisible();
   const emptyText = await page.locator('.ptable .empty').innerText();
@@ -175,7 +168,6 @@ test('k3454 products web: таблица, фильтры, поиск, формы
   expect(await page.getByTestId('product-row').count()).toBe(total);
   log('products.web.empty', { emptyText: emptyText.replace(/\s+/g, ' ').trim() });
 
-  // Правка: модалка открывается с данными строки.
   await page.getByTestId('product-row').first().getByRole('button', { name: /^Изменить / }).click();
   const nameInput = page.locator('input[placeholder="Например: Гречка ядрица"]');
   await expect(nameInput).toBeVisible();
@@ -183,14 +175,12 @@ test('k3454 products web: таблица, фильтры, поиск, формы
   log('products.web.editModal', { prefilled: editName === firstRowName, editName });
   await page.getByRole('button', { name: 'Закрыть' }).click();
 
-  // Создание: модалка с полями.
   await page.getByRole('button', { name: 'Новый продукт' }).click();
   await expect(page.getByRole('button', { name: 'Сохранить продукт' })).toBeVisible();
   const formInputs = await page.locator('.modal-sheet input').count();
   log('products.web.createModal', { inputs: formInputs });
   await page.getByRole('button', { name: 'Закрыть' }).click();
 
-  // Удаление занятого продукта: отказ тостом, без диалога.
   const usedRow = page.getByTestId('product-row').filter({ has: page.locator('.ptable-use a') }).first();
   if (await usedRow.count()) {
     const usedName = (await usedRow.locator('.ptable-name').innerText()).trim();
@@ -218,7 +208,6 @@ test('k3454 m-products: список, категория, связь, поиск
   const rows = await page.getByTestId('product-row').count();
   log('m-products.list', { rows });
 
-  // Категория: счётчик опции = число строк (мобильный список не режет).
   await page.getByRole('combobox', { name: 'Категория продукта' }).click();
   const option = page.getByRole('option', { name: /^Прочее/ }).first();
   const optionText = await option.innerText();
@@ -233,7 +222,6 @@ test('k3454 m-products: список, категория, связь, поиск
   await page.getByRole('option', { name: /^Все категории/ }).click();
   await expect.poll(() => page.getByTestId('product-row').count()).toBe(rows);
 
-  // Связь с ЕМИСС: в отфильтрованном списке у каждой строки есть значок связи.
   await page.getByRole('combobox', { name: 'Связь с ЕМИСС' }).click();
   await page.getByRole('option', { name: 'привязаны к ЕМИСС' }).click();
   await expect.poll(async () => {
@@ -259,7 +247,6 @@ test('k3454 m-products: список, категория, связь, поиск
   await page.getByRole('option', { name: 'Связь: все' }).click();
   await expect.poll(() => page.getByTestId('product-row').count()).toBe(rows);
 
-  // Поиск по имени первой строки.
   const firstName = (await page.getByTestId('product-row').first().locator('.row-name').innerText()).split('\n')[0].trim();
   const search = page.getByRole('textbox', { name: 'Поиск продукта' });
   await search.fill(firstName);
@@ -276,7 +263,6 @@ test('k3454 m-products: список, категория, связь, поиск
   await expect(page.getByText('Ничего не найдено. Измените запрос или категорию.')).toBeVisible();
   await search.fill('');
 
-  // Лист правки: поля заполнены данными строки.
   await page.getByTestId('product-row').first().getByRole('button', { name: 'Изменить' }).click();
   const sheetName = page.locator('#mp-f-name');
   await expect(sheetName).toBeVisible();
@@ -284,13 +270,11 @@ test('k3454 m-products: список, категория, связь, поиск
   log('m-products.editSheet', { prefilled: sheetValue === firstName, sheetValue });
   await page.getByRole('button', { name: 'Закрыть' }).click();
 
-  // Новый продукт: пустая форма.
   await page.getByRole('button', { name: 'Новый продукт' }).click();
   await expect(sheetName).toBeVisible();
   log('m-products.newSheet', { nameValue: await sheetName.inputValue() });
   await page.getByRole('button', { name: 'Закрыть' }).click();
 
-  // Лист удаления: заголовок + имя, отмена ничего не удаляет.
   const before = await page.getByTestId('product-row').count();
   await page.getByTestId('product-row').first().getByRole('button', { name: 'Удалить' }).click();
   const dialog = page.getByRole('dialog', { name: 'Удалить продукт?' });
@@ -332,7 +316,6 @@ test('k3454 market web: плитки, категория, поиск, виды, 
   await page.getByTestId('recipe-category-back').click();
   await expect(page.locator('.rm-tiles a.rm-cat').first()).toBeVisible();
 
-  // Виды: рейка и список.
   await page.getByTestId('market-view-rail').click();
   await expect(page.getByTestId('market-rail-layout')).toBeVisible();
   const railItems = await page.locator('.rm-rail [data-testid^=market-rail-]').count();
@@ -340,13 +323,11 @@ test('k3454 market web: плитки, категория, поиск, виды, 
   log('market.web.rail', { railItems, railDishes });
   expect(railItems).toBe(tileCount + 1);
 
-  // Сортировка в рейке.
   await page.getByTestId('dish-sort').selectOption('name');
   await expect(page).toHaveURL(/sort=name/);
   const sortDishes = await page.locator('.rm-dish').count();
   log('market.web.sort', { value: 'name', dishes: sortDishes });
 
-  // Поиск: подпись «Найдено: N» = числу карточек (на экране категорий; в рейке подписи «Найдено» нет).
   await page.getByTestId('market-view-tiles').click();
   await expect(page.locator('.rm-tiles a.rm-cat').first()).toBeVisible();
   const search = page.getByTestId('dish-search');
@@ -359,7 +340,6 @@ test('k3454 market web: плитки, категория, поиск, виды, 
   expect(foundDishes).toBeGreaterThan(0);
   await search.fill('');
 
-  // Любимые: фильтр в адресе; в реальных данных любимых 0 — пустое состояние.
   await page.getByTestId('favorite-filter').click();
   await expect(page).toHaveURL(/fav=1/);
   await expect(page.locator('.rm-label').first()).toContainText('Любимые');
@@ -371,14 +351,12 @@ test('k3454 market web: плитки, категория, поиск, виды, 
     await page.getByTestId('dish-grid-empty-reset').click();
     await expect(page).not.toHaveURL(/fav=1/);
   }
-  // Список (переходом: снимать фильтр повторным кликом ненадёжно из-за перерисовки).
   await page.goto(BASE + '/recipes?view=list');
   await expect(page).toHaveURL(/view=list/);
   await expect(page.locator('.rm-dish-row').first()).toBeVisible({ timeout: 30_000 });
   const listDishes = await page.locator('.rm-dish-row, .rm-dish').count();
   log('market.web.list', { dishes: listDishes });
 
-  // Выбор блюда → корзина → лист «куда положить» (без записи).
   await page.getByTestId('market-view-tiles').click();
   await page.locator('.rm-tiles a.rm-cat').first().click();
   await expect(page.locator('.rm-dish').first()).toBeVisible({ timeout: 30_000 });
@@ -437,7 +415,6 @@ test('k3454 m-recipes-market: шапка, плитки, категория, по
   await page.getByTestId('recipe-category-back').click();
   await expect(page.locator('.rm-tiles a.rm-cat').first()).toBeVisible();
 
-  // Поиск на витрине.
   const search = page.getByTestId('dish-search');
   await search.fill('борщ');
   await expect(page.locator('.rm-label', { hasText: 'Найдено' })).toBeVisible();
@@ -447,7 +424,6 @@ test('k3454 m-recipes-market: шапка, плитки, категория, по
   expect(nums(foundLabel)[0]).toBe(found);
   await search.fill('');
 
-  // Новое блюдо открывает редактор (ничего не сохраняем).
   await page.getByTestId('recipes-new').click();
   await expect(page.locator('[data-recipe-editor]')).toBeVisible();
   const dialogTitle = await page.locator('.re-title').first().innerText().catch(() => '');
@@ -481,7 +457,6 @@ test('k3454 m-recipes list: список, поиск, категории', async
   expect(nums(foundLabel)[0]).toBe(found);
   await search.fill('');
 
-  // Чип категории ведёт на экран категории и назад (первый чип — «Все», не категория).
   const chip = page.getByTestId('recipe-category-segment').locator('a').nth(1);
   const chipText = (await chip.innerText()).trim();
   await chip.click();
@@ -490,6 +465,5 @@ test('k3454 m-recipes list: список, поиск, категории', async
   const catLabel = await page.locator('.rm-label').first().innerText();
   log('m-recipes.category', { chipText, catLabel, catDishes });
   await page.getByTestId('recipe-category-back').click();
-  // Чип категории ведёт в ?view=tiles, поэтому назад — плитки, а не список.
   await expect(page.locator('.rm-tiles a.rm-cat').first()).toBeVisible();
 });

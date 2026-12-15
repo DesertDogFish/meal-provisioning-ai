@@ -22,7 +22,6 @@ const block = (css: string, selector: string): string => {
 };
 
 const token = (css: string, name: string): string | null => {
-  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- name - имя CSS-переменной из константы теста
   const m = css.match(new RegExp(`${name}\\s*:\\s*([^;]+);`));
   return m ? m[1].trim() : null;
 };
@@ -68,7 +67,6 @@ const textOnQuiet = (theme: 'dark' | 'light'): number[] => {
     return rgb(token(lightPack, '--amber-700') ?? token(lightPack, '--amber-300') ?? '');
   }
   if (role?.includes('--amber-300')) return rgb(token(themePack, '--amber-300') ?? '');
-  // До k1719 роли нет: фактический цвет текста — --accent = --amber-300 текущей темы.
   return rgb(token(themePack, '--amber-300') ?? '');
 };
 

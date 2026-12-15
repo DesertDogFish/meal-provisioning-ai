@@ -67,8 +67,6 @@ async function persistedState(page: Page): Promise<{ grand: number | null; bough
 }
 
 test.beforeEach(async ({ page }) => {
-  // Детерминированный старт (паттерн main-flow/navigation): mock-режим до загрузки
-  // бандла; чистый контекст Playwright = пустая IndexedDB = демо-сид.
   await page.addInitScript(() => localStorage.setItem('apiMode', 'mock'));
 });
 
@@ -77,7 +75,6 @@ test('k1645 (desktop): «куплено» и сумма чека пережив�
   const boxCount = await markAllBought(page);
   expect(boxCount).toBeGreaterThan(0);
 
-  // ④ Чеки: вводим сумму чека целиком
   await page.goto(`/trips/${TRIP}?stage=checks`);
   await expect(page.getByTestId('trip-checks')).toBeVisible({ timeout: 15_000 });
   const grand = page.getByLabel('Общая сумма чека');
@@ -87,14 +84,11 @@ test('k1645 (desktop): «куплено» и сумма чека пережив�
   await expect.poll(() => persistedState(page), { timeout: 15_000 }).toMatchObject({ grand: 5000 });
   expect((await persistedState(page))?.bought).toBe(boxCount);
 
-  // RELOAD — то, что делает перезапуск WebView
   await page.reload();
   await expect(page.getByTestId('trip-checks')).toBeVisible({ timeout: 20_000 });
 
-  // сумма чека на месте
   await expect(page.getByLabel('Общая сумма чека')).toHaveValue('5000');
 
-  // отметки «куплено» на месте: все чекбоксы ③ снова отмечены
   await page.goto(`/trips/${TRIP}?stage=store`);
   await expect(page.getByTestId('trip-shop')).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => page.getByRole('checkbox', { name: BOUGHT }).count(), { timeout: 15_000 }).toBe(boxCount);
@@ -110,7 +104,6 @@ test.describe('мобильный этап ④ (WebView-ширина)', () => {
 
     await page.goto(`/trips/${TRIP}?stage=checks`);
     await expect(page.getByTestId('m-trip-checks')).toBeVisible({ timeout: 15_000 });
-    // всё куплено → замок не показан
     await expect(page.getByTestId('checks-lock')).toHaveCount(0);
     const grand = page.getByLabel('Сумма чека целиком');
     await grand.fill('5000');
@@ -120,7 +113,6 @@ test.describe('мобильный этап ④ (WebView-ширина)', () => {
     await page.reload();
     await expect(page.getByTestId('m-trip-checks')).toBeVisible({ timeout: 20_000 });
 
-    // главное: замок не вернулся (отметки «куплено» восстановлены из IndexedDB)
     await expect(page.getByTestId('checks-lock')).toHaveCount(0);
     await expect(page.getByLabel('Сумма чека целиком')).toHaveValue('5000');
   });
@@ -129,15 +121,8 @@ test.describe('мобильный этап ④ (WebView-ширина)', () => {
 test('k1645: window.__pvMockReset сбрасывает мок к демо-сиду', async ({ page }) => {
   await login(page);
   const boxCount = await markAllBought(page);
-  // Предусловие сброса: PUT «Отметить всё» уже лёг в документ мока. Иначе сброс
-  // (он чистит IndexedDB) гоняется с недописанным PUT, и тот возвращает отметки
-  // после очистки (k2577: воспроизведено 3/3; с ожиданием ниже - 3/3 зелено).
   await expect.poll(async () => (await persistedState(page))?.bought, { timeout: 15_000 }).toBe(boxCount);
 
-  // команда из консоли WebView: чистит сохранённое состояние и перезагружает страницу.
-  // reload обрывает evaluate, поэтому промис команды не ждём; но ждём ИМЕННО событие
-  // загрузки перезагруженной страницы: waitForLoadState('load') сразу возвращается на
-  // уже загруженной старой странице, и goto успевал уехать до сброса (k2577).
   const reloaded = page.waitForEvent('load', { timeout: 20_000 }).catch(() => undefined);
   await page.evaluate(() => {
     void (window as unknown as { __pvMockReset?: () => Promise<boolean> }).__pvMockReset?.();
@@ -146,7 +131,6 @@ test('k1645: window.__pvMockReset сбрасывает мок к демо-сид
   await reloaded;
   await page.goto(`/trips/${TRIP}?stage=store`);
   await expect(page.getByTestId('trip-shop')).toBeVisible({ timeout: 20_000 });
-  // после сброса отметки «куплено» сняты (сохранённый документ удалён)
   await expect(page.getByRole('checkbox', { name: BOUGHT }).first()).not.toBeChecked();
 });
 
@@ -191,15 +175,11 @@ test('k1646: 10 быстрых отметок без reload → после пе�
   await expect(boxes.first()).toBeVisible({ timeout: 15_000 });
   expect(await boxes.count()).toBeGreaterThanOrEqual(10);
 
-  // «быстрые клики»: 10 отметок подряд, без пауз и без ожидания записи в тесте.
-  // Гарантия k1646: ответ на мутацию приходит ТОЛЬКО после записи в IndexedDB,
-  // поэтому UI с 10 галочками = 10 записей уже в документе.
   for (let i = 0; i < 10; i += 1) {
     await boxes.nth(i).click();
   }
   await expect(page.getByRole('checkbox', { name: BOUGHT, checked: true })).toHaveCount(10, { timeout: 20_000 });
 
-  // RELOAD сразу после последней галочки — то, что делает убийство WebView
   await page.reload();
   await expect(page.getByTestId('trip-shop')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('checkbox', { name: BOUGHT, checked: true })).toHaveCount(10, { timeout: 20_000 });
@@ -212,12 +192,8 @@ test('k1646: новый демо-сид обновляет каталог, пр�
   await login(page);
   const boxCount = await markAllBought(page);
   expect(boxCount).toBeGreaterThan(0);
-  // Дожидаемся, пока «Отметить всё» дописано в IndexedDB: иначе отложенная
-  // запись приложения перетрёт документ «прошлого релиза», который вносит тест.
   await expect.poll(async () => (await persistedState(page))?.bought ?? 0, { timeout: 15_000 }).toBe(boxCount);
 
-  // «документ из прошлого релиза»: у сидового продукта старое имя, seedVersion не было,
-  // плюс созданная вручную позиция (должна пережить обновление каталога).
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open('ProvisionMockDB');
@@ -238,7 +214,6 @@ test('k1646: новый демо-сид обновляет каталог, пр�
           p.id === 'ing1' ? { ...p, name: 'УСТАРЕВШЕЕ ИМЯ' } : p,
         );
         row.data.products.push({ id: 'ing-manual-e2e', name: 'Аптечка', unit: 'PCS' });
-        // seedVersion отсутствует у документов до k1646 — пишем ровно такой документ
         store.put({ ...row, key: 'main', seedVersion: 0, savedAt: new Date().toISOString() });
       };
       tx.oncomplete = () => resolve();
@@ -247,16 +222,12 @@ test('k1646: новый демо-сид обновляет каталог, пр�
     db.close();
   });
 
-  // reload → гидратация видит старый seedVersion и пересобирает каталог из сида
   await page.reload();
   await page.goto(`/trips/${TRIP}?stage=store`);
   await expect(page.getByTestId('trip-shop')).toBeVisible({ timeout: 20_000 });
 
-  // правки целы: все отметки «куплено» на месте
   await expect(page.getByRole('checkbox', { name: BOUGHT, checked: true })).toHaveCount(boxCount, { timeout: 20_000 });
 
-  // каталог обновился: сидовые продукты вернулись (больше 2), ручная позиция сохранена,
-  // документ перезаписан с текущей версией сида
   await expect.poll(async () => (await persistedRow(page))?.seedVersion ?? 0, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   const row = await persistedRow(page);
   expect(row?.data.products.length).toBeGreaterThan(2);
@@ -268,7 +239,6 @@ test('k1646: новый демо-сид обновляет каталог, пр�
 test('k1646: неизвестный токен в /auth/me → 401, а не users[0] (admin)', async ({ page }) => {
   await login(page);
   const status = await page.evaluate(async () => {
-    // тот же экземпляр модуля, что у приложения (Vite dev отдаёт один граф)
     const mod = (await import('/src/api/mockServer.ts' as string)) as {
       mockServer: { handleRequest: (m: string, p: string) => unknown };
     };

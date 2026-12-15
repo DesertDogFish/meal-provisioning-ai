@@ -103,8 +103,6 @@ describe('KB-34: чужой поход в mock → 404 (паритет с TripSe
 
   it('те же роуты для владельца не отдают 404 (проверка не «закрутила гайки» всем)', () => {
     localStorage.setItem('accessToken', OWNER_TOKEN);
-    // PUT/DELETE с фиктивными id под-ресурсов могут отдать 400/404 по своей
-    // причине — важно лишь, что НЕ «Trip trip1 not found».
     for (const [method, path, body] of TRIP_ROUTES) {
       let detail: unknown = null;
       try {
@@ -124,7 +122,6 @@ describe('KB-34: чужой поход в mock → 404 (паритет с TripSe
     const mine = req<any[]>('GET', '/trips');
     expect(mine.length).toBeGreaterThan(0);
     expect(mine.every(t => String(t.userId) === '2')).toBe(true);
-    // прогресс карточек сохранён (cleanup-п.8)
     expect(mine[0].progress).toBeTruthy();
   });
 

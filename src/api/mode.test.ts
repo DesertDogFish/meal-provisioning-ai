@@ -19,14 +19,11 @@ function installFetchMock() {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string }) => {
     fetchCalls.push({ url: String(url), method: init?.method ?? 'GET' });
     if (fetchShouldFail) {
-      throw new TypeError('Failed to fetch'); // как браузер при connection refused
+      throw new TypeError('Failed to fetch');
     }
     return {
       ok: true,
       status: 200,
-      // Fix-11: resolveMode требует content-type json для 'real' (защита от
-      // SPA-фолбэка 200+HTML на статических хостингах) — мок моделирует
-      // поведение настоящего API, который всегда отдаёт JSON.
       headers: { get: (h: string) => (h.toLowerCase() === 'content-type' ? 'application/json' : null) },
       json: async () => ({ version: 'test', db: 'postgres' }),
     };
@@ -39,12 +36,6 @@ function installFetchMock() {
  * MODE-01..05/08 не зависели от общего состояния модуля.
  */
 async function freshClient(envOverrides?: Record<string, string>) {
-  // Vite заменяет статическое обращение import.meta.env.* в исходниках на литералы,
-  // поэтому ни vi.stubEnv, ни присваивание в (import.meta as any).env не действуют.
-  // Обход: нестатический доступ через window['meta'] (Vite его не трансформирует) —
-  // см. src/api/client.ts. Подменяем значения на время создания клиента.
-  // NOTE: window.meta.env может отсутствовать (в браузере window.meta пуст),
-  // поэтому инициализируем вложенный объект env явно.
   const meta = ((window as any).meta ??= {}) as { env?: Record<string, string> };
   meta.env ??= {};
   const saved: Record<string, unknown> = {};
@@ -70,7 +61,7 @@ async function freshClient(envOverrides?: Record<string, string>) {
  */
 async function freshWatchdogSetup(mode: 'real' | 'mock') {
   const [{ api }, wd] = await Promise.all([import('./client'), import('./watchdog')]);
-  wd.stopWatchdog(); // страховка: интервал из предыдущего теста
+  wd.stopWatchdog();
   api.setMode(mode);
   return { api, wd };
 }
@@ -103,7 +94,7 @@ afterEach(() => {
 
 describe('MODE-01: AUTO, API доступен → клиент резолвится в real, запросы уходят в сеть', () => {
   it('resolveMode пингует /meta и выбирает real', async () => {
-    const api = await freshClient(); // localStorage пуст → не разрешён
+    const api = await freshClient();
     expect(api.isResolved()).toBe(false);
 
     const mode = await api.resolveMode();
@@ -131,7 +122,7 @@ describe('MODE-01: AUTO, API доступен → клиент резолвит�
 
   it('первый get() без явного resolveMode запускает авто-резолв', async () => {
     const api = await freshClient();
-    await api.get('/recipes'); // request() должен сам резолвить режим
+    await api.get('/recipes');
     expect(api.getMode()).toBe('real');
     expect(fetchCalls.filter(c => c.url.endsWith('/meta')).length).toBe(1);
     expect(fetchCalls.filter(c => c.url.endsWith('/recipes')).length).toBe(1);
@@ -155,8 +146,8 @@ describe('MODE-02: AUTO, API недоступен → фолбэк в mock, да
 
     const recipes = await runMockRequest(api.get<any[]>('/recipes'));
 
-    expect(fetchCalls.length).toBe(nAfterResolve); // ни одного запроса в сеть
-    expect(Array.isArray(recipes)).toBe(true);     // данные из сида
+    expect(fetchCalls.length).toBe(nAfterResolve);
+    expect(Array.isArray(recipes)).toBe(true);
     expect(recipes.length).toBeGreaterThan(0);
   });
 
@@ -166,7 +157,7 @@ describe('MODE-02: AUTO, API недоступен → фолбэк в mock, да
     await api1.resolveMode();
     expect(localStorage.getItem('apiMode')).toBe('mock');
 
-    const api2 = await freshClient(); // «перезагрузка»
+    const api2 = await freshClient();
     expect(api2.isResolved()).toBe(true);
     expect(api2.getMode()).toBe('mock');
   });
@@ -179,7 +170,6 @@ describe('MODE-03: FORCE_API (mode=real), API недоступен → ошиб�
     fetchShouldFail = true;
 
     await expect(api.get('/recipes')).rejects.toBeInstanceOf(TypeError);
-    // и режим остался real — никакого тихого переключения на mock
     expect(api.getMode()).toBe('real');
   });
 
@@ -211,7 +201,7 @@ describe('MODE-03: FORCE_API (mode=real), API недоступен → ошиб�
     fetchShouldFail = true;
     await expect(api.get('/meta')).rejects.toThrow();
 
-    fetchShouldFail = false; // API «починили»
+    fetchShouldFail = false;
     const meta = await api.get('/meta');
     expect(meta).toEqual({ version: 'test', db: 'postgres' });
   });
@@ -220,7 +210,7 @@ describe('MODE-03: FORCE_API (mode=real), API недоступен → ошиб�
 describe('MODE-04: FORCE_MOCK, API доступен → ноль запросов к API', () => {
   it('все запросы идут в mockServer, fetch не вызывается вообще', async () => {
     const api = await freshClient();
-    api.setMode('mock'); // force mock, хотя fetch бы работал
+    api.setMode('mock');
 
     const recipes = await runMockRequest(api.get<any[]>('/recipes'));
 
@@ -250,7 +240,7 @@ describe('MODE-05: Смена режима → состояние обновле
     api.setMode('mock');
     await runMockRequest(api.get('/recipes'));
 
-    expect(fetchCalls.length).toBe(1); // новых сетевых запросов нет
+    expect(fetchCalls.length).toBe(1);
     expect(localStorage.getItem('apiMode')).toBe('mock');
   });
 
@@ -266,15 +256,12 @@ describe('MODE-05: Смена режима → состояние обновле
     localStorage.setItem('mockData', '{"stale":true}');
     const api = await freshClient();
     api.resetSeedData();
-    // seedVersion перезаписан текущей версией, старый кеш удалён
     expect(localStorage.getItem('mockData')).toBeNull();
     expect(localStorage.getItem('seedVersion')).not.toBeNull();
   });
 });
 
 describe('MODE-06: Watchdog → события при падении/восстановлении, тишина в mock', () => {
-  // Пинги watchdog идут через api.get('/meta') и api.getMode() реального клиента,
-  // поэтому управляем доступностью через fetch-мок, а режимом — через setMode().
 
   it('первый пинг при старте: available=true → callback с латентностью', async () => {
     const { wd } = await freshWatchdogSetup('real');
@@ -315,16 +302,16 @@ describe('MODE-06: Watchdog → события при падении/восст�
     vi.useFakeTimers();
     try {
       wd.startWatchdog(1000);
-      await vi.advanceTimersByTimeAsync(0); // первоначальный пинг
+      await vi.advanceTimersByTimeAsync(0);
       expect(wd.getLastAvailability()).toBe(true);
 
-      fetchShouldFail = true; // API «упал»
-      await vi.advanceTimersByTimeAsync(1000); // пинг по интервалу — fail
+      fetchShouldFail = true;
+      await vi.advanceTimersByTimeAsync(1000);
       expect(events[events.length - 1]?.[0]).toBe(false);
       expect(events[events.length - 1]?.[2]).toBeTruthy();
       expect(wd.getLastAvailability()).toBe(false);
 
-      fetchShouldFail = false; // API «восстановился»
+      fetchShouldFail = false;
       await vi.advanceTimersByTimeAsync(1000);
       expect(events[events.length - 1]?.[0]).toBe(true);
       expect(wd.getLastAvailability()).toBe(true);
@@ -361,13 +348,13 @@ describe('MODE-06: Watchdog → события при падении/восст�
 
       unsub();
       fetchShouldFail = true;
-      await vi.advanceTimersByTimeAsync(3000); // пинги идут, но слушателей нет
+      await vi.advanceTimersByTimeAsync(3000);
       expect(events).toEqual([true]);
 
       wd.stopWatchdog();
       const nBefore = fetchCalls.length;
       await vi.advanceTimersByTimeAsync(5000);
-      expect(fetchCalls.length).toBe(nBefore); // интервал действительно остановлен
+      expect(fetchCalls.length).toBe(nBefore);
     } finally {
       vi.useRealTimers();
     }
@@ -379,12 +366,12 @@ describe('MODE-06: Watchdog → события при падении/восст�
     vi.useFakeTimers();
     try {
       wd.startWatchdog(1000);
-      wd.startWatchdog(1000); // второй вызов — no-op
+      wd.startWatchdog(1000);
       await vi.advanceTimersByTimeAsync(0);
-      const nAfterInitial = fetchCalls.length; // 1 пинг /meta
+      const nAfterInitial = fetchCalls.length;
 
       await vi.advanceTimersByTimeAsync(1000);
-      expect(fetchCalls.length).toBe(nAfterInitial + 1); // ровно один пинг за тик
+      expect(fetchCalls.length).toBe(nAfterInitial + 1);
     } finally {
       wd.stopWatchdog();
       vi.useRealTimers();
@@ -396,7 +383,6 @@ describe('MODE-07: Сканирование импортов — AppContext/mock
   it('ни один файл вне src/api не импортирует mockData/AppContext', async () => {
     const { readdirSync, readFileSync } = await import('fs');
     const { join } = await import('path');
-    // Сканируем дерево src/ рекурсивно (без shell — стабильно на любой ОС).
     const forbidden = /(from\s+['"][^'"]*(data\/mockData|AppContext))/;
     const offenders: string[] = [];
     const walk = (dir: string) => {
@@ -404,8 +390,8 @@ describe('MODE-07: Сканирование импортов — AppContext/mock
         const full = join(dir, entry.name);
         if (entry.isDirectory()) { walk(full); continue; }
         if (!/\.(ts|tsx)$/.test(entry.name)) continue;
-        if (full.startsWith(join('src', 'api'))) continue; // разрешённая зона
-        if (entry.name.endsWith('.test.ts') || entry.name.endsWith('.test.tsx')) continue; // тесты могут ссылаться
+        if (full.startsWith(join('src', 'api'))) continue;
+        if (entry.name.endsWith('.test.ts') || entry.name.endsWith('.test.tsx')) continue;
         if (forbidden.test(readFileSync(full, 'utf8'))) offenders.push(full);
       }
     };
@@ -432,19 +418,19 @@ describe('MODE-08: Перезагрузка страницы → режим со
 
   it('VITE_API_MODE задаёт режим по умолчанию, если localStorage пуст', async () => {
     const api = await freshClient({ VITE_API_MODE: 'real' });
-    expect(api.getMode()).toBe('real'); // env применён сразу
-    expect(api.isResolved()).toBe(true); // без лишнего авторызрешения/пинга
+    expect(api.getMode()).toBe('real');
+    expect(api.isResolved()).toBe(true);
     expect(fetchCalls.filter(c => c.url.endsWith('/meta'))).toHaveLength(0);
   });
 
   it('выбор пользователя из UI приоритетнее VITE_API_MODE на следующем запуске', async () => {
-    const api1 = await freshClient({ VITE_API_MODE: 'mock' }); // env: mock
+    const api1 = await freshClient({ VITE_API_MODE: 'mock' });
     expect(api1.getMode()).toBe('mock');
-    api1.setMode('real');            // пользователь переключился в UI
+    api1.setMode('real');
     expect(localStorage.getItem('apiMode')).toBe('real');
 
-    const api2 = await freshClient(); // «перезагрузка»
-    expect(api2.getMode()).toBe('real'); // localStorage победил env
+    const api2 = await freshClient();
+    expect(api2.getMode()).toBe('real');
     expect(api2.isResolved()).toBe(true);
   });
 
@@ -453,6 +439,6 @@ describe('MODE-08: Перезагрузка страницы → режим со
     const api = await freshClient();
     expect(api.isResolved()).toBe(false);
     const mode = await api.resolveMode();
-    expect(mode).toBe('real'); // fetch смокан и работает
+    expect(mode).toBe('real');
   });
 });

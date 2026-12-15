@@ -51,8 +51,6 @@ test.describe('Offline-first: состояние и досылка', () => {
 
     await context.setOffline(true);
 
-    // Либо «Вы офлайн» (NetworkStatus), либо баннер готовности каталога.
-    // Молчания быть не должно: человек должен понимать, что сети нет.
     const banner = page.getByTestId('offline-readiness');
     const offlineNotice = page.locator('text=Вы офлайн');
     await expect(banner.or(offlineNotice).first()).toBeVisible({ timeout: 10_000 });
@@ -67,7 +65,6 @@ test.describe('Offline-first: состояние и досылка', () => {
 
     await context.setOffline(true);
 
-    // Правка так, как её делает UI: через Offline*-репозиторий.
     await dexie(page, `
       (async () => {
         const mod = await import('/src/repositories/OfflineProductRepository.ts');
@@ -88,10 +85,8 @@ test.describe('Offline-first: состояние и досылка', () => {
       })()
     `);
 
-    // Без записи в очередь офлайн-правка не доедет НИКОГДА.
     expect(result.queued).toBe(1);
     expect(result.action).toBe('update');
-    // pending = «на устройстве», сервер ещё не знает.
     expect(result.status).toBe('pending');
 
     await context.setOffline(false);
@@ -111,10 +106,8 @@ test.describe('Offline-first: состояние и досылка', () => {
       })()
     `);
 
-    // Счётчики — числа: значит IndexedDB открыта и читается без сети.
     expect(typeof info.recipes).toBe('number');
     expect(typeof info.products).toBe('number');
-    // Каталог обязан быть скачан к этому моменту (прогрев завершён).
     expect(info.recipes + info.products).toBeGreaterThan(0);
 
     await context.setOffline(false);
@@ -127,7 +120,6 @@ test.describe('Offline-first: состояние и досылка', () => {
 
     await context.setOffline(true);
 
-    // Без перезагрузки (SW в dev не активен) — клиентская навигация SPA.
     await page.getByRole('link', { name: /Продукты/i }).first().click().catch(() => {});
     await expect(page.locator('body')).toBeVisible();
 

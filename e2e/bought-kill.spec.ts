@@ -40,7 +40,6 @@ test('k1648: клик → close в том же тике → отметка на 
   await box.click();
   const url = page.url();
 
-  // обрыв в том же тике: без пауз, без ожидания записи в IndexedDB/ответа API
   await page.close({ runBeforeUnload: false });
 
   const reopened = await context.newPage();

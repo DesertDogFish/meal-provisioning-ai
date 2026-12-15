@@ -55,15 +55,14 @@ describe('k1681: оверрайд количества в закупке', () =>
   it('меняет «нужно» и плановую стоимость по прежней цене за единицу', () => {
     const view = deriveTripView(input({ amountOverrides: { i1: 3 } }));
     const row = rowOf(view, 'i1');
-    expect(row?.totalAmount).toBe(3); // было 1 кг, стало 3 кг
-    expect(row?.estimatedCost).toBe(300); // 100 ₽/кг × 3
-    // вторая позиция не тронута
+    expect(row?.totalAmount).toBe(3);
+    expect(row?.estimatedCost).toBe(300);
     expect(rowOf(view, 'i2')?.totalAmount).toBe(2);
   });
 
   it('итог и «на человека» считаются по правке (одна точка правды)', () => {
     const view = deriveTripView(input({ amountOverrides: { i1: 3 } }));
-    expect(view.moneyTotals.total).toBe(400); // 300 (3 кг) + 100 (2 шт) вместо 200
+    expect(view.moneyTotals.total).toBe(400);
     expect(view.tripSummary.totalCost).toBe(400);
     expect(view.includedShoppingFinal).toHaveLength(2);
   });
@@ -91,7 +90,6 @@ describe('k1681: оверрайд количества в закупке', () =>
     expect(rowOf(edited, 'i1')?.totalAmount).toBe(1.5);
     expect(edited.checklist.flatMap(g => g.rows).find(r => String(r.ingredientId) === 'i1')?.needed).toBe(1.5);
 
-    // «Сбросить к расчёту» = оверрайд снят: возвращается расчётное значение рецепта.
     const reset = deriveTripView(input({ amountOverrides: {} }));
     expect(rowOf(reset, 'i1')?.totalAmount).toBe(1);
     expect(reset.checklist.flatMap(g => g.rows).find(r => String(r.ingredientId) === 'i1')?.needed).toBe(1);
@@ -108,7 +106,7 @@ describe('k1679/offline: локальная общая сумма чека гл�
   it('null (снята локально) перебивает серверное поле похода', () => {
     const withServer: Trip = { ...trip, checksGrandTotal: 7000 };
     const view = deriveTripView(input({ trip: withServer, checksGrandTotal: null }));
-    expect(view.moneyTotals.total).toBe(200); // снова план по позициям
+    expect(view.moneyTotals.total).toBe(200);
   });
 
   it('undefined — берём серверное поле похода', () => {

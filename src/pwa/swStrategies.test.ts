@@ -47,7 +47,6 @@ function fakeCache() {
       store.set(typeof request === 'string' ? request : request.url, response);
     }),
     match: vi.fn(async (request: Request | string) => store.get(typeof request === 'string' ? request : request.url)),
-    // k1058: strategy ищет запасной ключ /index.html, поэтому фейку нужны keys().
     keys: vi.fn(async () => [...store.keys()].map((url) => new Request(new URL(url, 'https://localhost')))),
   };
 }
@@ -107,13 +106,11 @@ describe('extractIndexAssets — что входит в оболочку', () =>
 
   it('отрезает query у ссылок', () => {
     const html = '<script type="module" src="/assets/a-123.js?v=2"></script>';
-    // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- html - фикстура теста, не пользовательский ввод
     expect(S.extractIndexAssets(html)).toEqual(['/assets/a-123.js']);
   });
 
   it('не путает as="font" у preload с адресом (регресс на «asrc»)', () => {
     const html = '<link rel="preload" as="font" href="/fonts/x.woff2"><script src="/assets/i.js"></script>';
-    // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- html - фикстура теста, не пользовательский ввод
     expect(S.extractIndexAssets(html)).toEqual(['/assets/i.js']);
   });
 });
@@ -208,9 +205,6 @@ describe('networkFirstNavigation — SPA открывается офлайн п�
   });
 
   it('нет индекса в кэше — null (решение о заглушке принимает sw.js, а не стратегия)', async () => {
-    // Семантика k1058: стратегия честно возвращает null, когда ни сети, ни индекса.
-    // sw.js по этому null отдаёт 504 при живой сети и заглушку 503 только офлайн —
-    // поэтому «пустого документа» здесь нет.
     const response = await S.networkFirstNavigation('/trips', {
       fetchFn: (async () => { throw new TypeError('offline'); }) as unknown as typeof fetch,
       openCache: async () => fakeCache() as unknown as Cache,

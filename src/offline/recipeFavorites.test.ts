@@ -58,7 +58,7 @@ describe('recipeFavorites (k2926)', () => {
   });
 
   it('сверка не перетирает недосланную правку', async () => {
-    await toggleLocalFavorite('r2', true); // лежит в очереди
+    await toggleLocalFavorite('r2', true);
 
     await reconcileFavorites([{ id: 'r2', favorite: false }]);
 

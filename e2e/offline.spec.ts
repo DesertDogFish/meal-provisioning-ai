@@ -8,7 +8,6 @@ test.describe('Offline mode', () => {
     });
     await page.goto('/trips');
     await context.setOffline(true);
-    // k1553: баннер переименован в сетевую плашку NetworkStatus (data-state="offline").
     const pill = page.getByTestId('network-status');
     await expect(pill).toBeVisible({ timeout: 5000 });
     await expect(pill).toHaveAttribute('data-state', 'offline');

@@ -51,8 +51,6 @@ describe('MOCK-02: Сводки сида = числа FIX-1/FIX-2', () => {
     expect(tushenkaKcal).toBe(812.5);
   });
 
-  // FIX-1: totalPersonMeals = 13
-  // Это проверяется в integration тестах бэкенда
 });
 
 describe('MOCK-03: Режим ошибок', () => {

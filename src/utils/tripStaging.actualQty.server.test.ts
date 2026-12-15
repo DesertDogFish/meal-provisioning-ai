@@ -19,7 +19,6 @@ import { forgetChecklistCache, hydrateChecklist, hydrateDirtyFlags, seedChecklis
 import { ChecklistRepository } from '../repositories/ChecklistRepository';
 
 const st = vi.hoisted(() => ({
-  /** tripId -> набор [{ingredientId, amount, unit}] «на сервере» */
   server: new Map<string, Array<{ ingredientId: string; amount: number; unit: string }>>(),
   putDelays: [] as number[],
   putCalls: [] as Array<Array<{ ingredientId: string; amount: number; unit: string }>>,
@@ -39,7 +38,6 @@ vi.mock('../api/client', () => {
   };
   return {
     api: {
-      // GET — снимок серверного набора НА МОМЕНТ вызова (ответ может прийти позже)
       get: vi.fn((path: string) => {
         const tripId = parseTrip(path);
         st.getCalls += 1;
@@ -50,7 +48,6 @@ vi.mock('../api/client', () => {
         }
         return Promise.resolve(shot);
       }),
-      // PUT — идемпотентная ПОЛНАЯ замена набора
       put: vi.fn(async (path: string, body: { items: Array<{ ingredientId: string; amount: number; unit: string }> }) => {
         const tripId = parseTrip(path);
         const callIndex = st.putCalls.length;
@@ -89,8 +86,6 @@ import {
  */
 const markDirtyForTest = async (tripId: string) => {
   await ChecklistRepository.markDirty(tripId, 'actualQty', true);
-  // Перечитываем ТОЛЬКО флаги из Dexie (как после перезагрузки страницы),
-  // не трогая засеянные данные в памяти.
   await hydrateDirtyFlags(tripId);
 };
 
@@ -128,14 +123,14 @@ beforeEach(() => {
 
 describe('BL-27 (A): «сервер побеждает» для чистого кэша', () => {
   it('факт изменён на другом устройстве → после refresh локально серверное значение', async () => {
-    await seedCache({ ing5: { amount: 1, unit: 'кг' } });          // устаревший кэш
+    await seedCache({ ing5: { amount: 1, unit: 'кг' } });
     st.server.set(TRIP, [{ ingredientId: 'ing5', amount: 2, unit: 'кг' }]);
 
     const result = await refreshActualQtyFromServer(TRIP);
 
     expect(result).toEqual({ ing5: { amount: 2, unit: 'кг' } });
     expect(loadActualQty(TRIP)).toEqual({ ing5: { amount: 2, unit: 'кг' } });
-    expect(st.putCalls).toEqual([]);                          // обратно не досылаем
+    expect(st.putCalls).toEqual([]);
   });
 
   it('факт стёрт на сервере → локальный кэш очищается (удаление ПРИМЕНЕНО)', async () => {
@@ -170,42 +165,35 @@ describe('BL-27 (A): «сервер побеждает» для чистого �
 
 describe('BL-27 (A): dirty-флаг — локальная карта авторитетна до успешного PUT', () => {
   it('офлайн-правка (dirty) → локальный факт не затёрт и дослан; после успеха dirty снят', async () => {
-    st.putFails = true;                                       // в магазине нет связи
+    st.putFails = true;
     setActualQty(TRIP, 'ing5', { amount: 2, unit: 'кг' });
     await flushActualQtyPuts(TRIP);
     
     expect(loadActualQty(TRIP)).toEqual({ ing5: { amount: 2, unit: 'кг' } });
 
     st.putFails = false;
-    st.server.set(TRIP, [{ ingredientId: 'ing6', amount: 3, unit: 'шт' }]); // чужая правка
+    st.server.set(TRIP, [{ ingredientId: 'ing6', amount: 3, unit: 'шт' }]);
     st.putCalls = [];
 
     const result = await refreshActualQtyFromServer(TRIP);
     await flushActualQtyPuts(TRIP);
 
-    // offline-replay-impl (4б): 3-way вместо «локальная карта целиком».
-    // Локальная правка ing5 не потеряна, а чужой серверный факт ing6 сохранён:
-    // ключ, которого локально не трогали, откатывать нельзя.
     expect(result).toEqual({
       ing5: { amount: 2, unit: 'кг' },
       ing6: { amount: 3, unit: 'шт' },
     });
-    expect([...(putItems()[putItems().length - 1] ?? [])].sort()).toEqual(['ing5=2кг', 'ing6=3шт']); // дослано слитое
-                // dirty снят при успехе
+    expect([...(putItems()[putItems().length - 1] ?? [])].sort()).toEqual(['ing5=2кг', 'ing6=3шт']);
   });
 
   it('dirty переживает перезагрузку страницы (персистентный флаг, не данные)', async () => {
     await seedCache({ ing7: { amount: 500, unit: 'г' } });
-    // dirty-флаг после переезда хранится в Dexie (ChecklistRepository.markDirty),
-    // а не в localStorage. Смысл теста тот же: несинхронизированная правка
-    // не должна быть затёрта серверным «пусто».
     await markDirtyForTest(TRIP);
     st.server.set(TRIP, []);
 
     const result = await refreshActualQtyFromServer(TRIP);
     await flushActualQtyPuts(TRIP);
 
-    expect(result).toEqual({ ing7: { amount: 500, unit: 'г' } }); // серверное «пусто» не затёрло
+    expect(result).toEqual({ ing7: { amount: 500, unit: 'г' } });
     expect(putItems()[putItems().length - 1]).toEqual(['ing7=500г']);
   });
 
@@ -219,8 +207,7 @@ describe('BL-27 (A): dirty-флаг — локальная карта автор
     const result = await refreshActualQtyFromServer(TRIP);
 
     expect(result).toEqual({ ing7: { amount: 1, unit: 'кг' } });
-    expect(st.putCalls).toEqual([]);                   // ничего не досылаем вслепую
-     // dirty не сброшен
+    expect(st.putCalls).toEqual([]);
   });
 
   it('мягкий таймаут: сервер не ответил → экран не висит, работаем на локальном кэше', async () => {
@@ -244,8 +231,8 @@ describe('BL-27 (B): гонки PUT — строго последователь�
     setActualQty(TRIP, 'ing2', { amount: 5, unit: 'шт' });
     await flushActualQtyPuts(TRIP);
 
-    expect(st.maxConcurrent).toBe(1);                             // строго по очереди
-    expect(st.server.get(TRIP)).toEqual([                            // побеждает последний
+    expect(st.maxConcurrent).toBe(1);
+    expect(st.server.get(TRIP)).toEqual([
       { ingredientId: 'ing1', amount: 2, unit: 'кг' },
       { ingredientId: 'ing2', amount: 5, unit: 'шт' },
     ]);
@@ -256,7 +243,7 @@ describe('BL-27 (B): гонки PUT — строго последователь�
     setActualQty(TRIP, 'ing1', { amount: 1, unit: 'кг' });
     setActualQty(TRIP, 'ing2', { amount: 2, unit: 'шт' });
     await flushActualQtyPuts(TRIP);
-    setActualQty(TRIP, 'ing2', null);        // снял второй факт
+    setActualQty(TRIP, 'ing2', null);
     await flushActualQtyPuts(TRIP);
 
     expect(st.server.get(TRIP)).toEqual([{ ingredientId: 'ing1', amount: 1, unit: 'кг' }]);
@@ -266,11 +253,10 @@ describe('BL-27 (B): гонки PUT — строго последователь�
 describe('BL-27 (C): неотправляемые пары не держат dirty вечно', () => {
   it('невалидная пара отбрасывается из локального кэша, валидные уезжают', async () => {
     await seedCache({
-      ing1: { amount: 2, unit: 'кг' },        // валидная
-      ing2: { amount: 0, unit: 'кг' },        // amount <= 0 — не отправить
-      ing3: { amount: 1, unit: '' },          // пустая единица — не отправить
+      ing1: { amount: 2, unit: 'кг' },
+      ing2: { amount: 0, unit: 'кг' },
+      ing3: { amount: 1, unit: '' },
     });
-    // Правка не дослана (флаг в Dexie): путь «офлайн → дослали → dirty снят».
     await markDirtyForTest(TRIP);
 
     const result = await refreshActualQtyFromServer(TRIP);
@@ -278,7 +264,6 @@ describe('BL-27 (C): неотправляемые пары не держат dir
 
     expect(result).toEqual({ ing1: { amount: 2, unit: 'кг' } });
     expect(st.server.get(TRIP)).toEqual([{ ingredientId: 'ing1', amount: 2, unit: 'кг' }]);
-    // флаг снят, вечного dirty нет
     expect(await ChecklistRepository.isDirty(TRIP, 'actualQty')).toBe(false);
   });
 

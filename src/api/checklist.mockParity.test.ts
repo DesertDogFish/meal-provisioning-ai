@@ -39,7 +39,6 @@ describe('CONTRACT KB-15: /trips/:id/checklist-bought (mock ≡ backend)', () =>
     put([{ ingredientId: 'ing1', neededStamp: 100 }]);
     put([{ ingredientId: 'ing2', neededStamp: 200 }]);
     expect(getAll()).toEqual([{ ingredientId: 'ing2', neededStamp: 200 }]);
-    // пустой набор — тоже валидная замена («снять всё»)
     put([]);
     expect(getAll()).toEqual([]);
   });
@@ -67,7 +66,7 @@ describe('CONTRACT KB-15: серверная валидация набора (40
     put([{ ingredientId: 'ing1', neededStamp: 100 }]);
     expect(() => put([{ ingredientId: 'ing1', neededStamp: 100 }, { ingredientId: 'nope', neededStamp: 100 }]))
       .toThrow(expect.objectContaining({ status: 404 }));
-    expect(getAll()).toEqual([{ ingredientId: 'ing1', neededStamp: 100 }]); // прежний набор цел
+    expect(getAll()).toEqual([{ ingredientId: 'ing1', neededStamp: 100 }]);
   });
 
   it('neededStamp: null → 400 (а не 0 через Number(null))', () => {
@@ -77,9 +76,6 @@ describe('CONTRACT KB-15: серверная валидация набора (40
   });
 
   it('neededStamp: 0 ВАЛИДЕН (нулевая потребность: ключ <id>@0 из «взять всё»)', () => {
-    // Аудит KB-15 (MAJOR A): backend принимает 0 (@PositiveOrZero), значит и mock
-    // обязан: иначе в mock-режиме «взять всё» одним кликом валило весь PUT (400)
-    // и dirty-флаг оставался навсегда.
     put([{ ingredientId: 'ing1', neededStamp: 0 }]);
     expect(getAll()).toEqual([{ ingredientId: 'ing1', neededStamp: 0 }]);
   });

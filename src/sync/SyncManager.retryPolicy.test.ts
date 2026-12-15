@@ -106,7 +106,6 @@ describe('SyncManager — таблица состояний политики р�
     expect(item.needsAuth).toBeFalsy();
     expect(api.put).toHaveBeenCalledTimes(1);
 
-    // Карантин не отправляется сам: следующий прогон не делает ни одного вызова.
     await manager.forceSync();
     expect(api.put).toHaveBeenCalledTimes(1);
     expect((await itemOf(PRODUCT_A)).retries).toBe(1);
@@ -180,11 +179,9 @@ describe('SyncManager — таблица состояний политики р�
 
     expect((await itemOf(PRODUCT_A)).stuckAt).toBeTypeOf('number');
     expect((await itemOf(PRODUCT_B)).stuckAt).toBeUndefined();
-    // 400 — одна попытка; сеть — три попытки за прогон.
     expect(api.put).toHaveBeenCalledTimes(1 + ATTEMPTS_PER_RUN);
 
     await manager.forceSync();
-    // 400 больше не пробуется, сеть пробуется снова.
     expect(api.put).toHaveBeenCalledTimes(1 + ATTEMPTS_PER_RUN * 2);
   });
 
@@ -202,7 +199,6 @@ describe('SyncManager — таблица состояний политики р�
     expect(item.stuckAt).toBeTypeOf('number');
     expect(item.lastHttpStatus).toBe(CONFLICT);
 
-    // Четвёртый прогон в карантин не стучится.
     const calls = vi.mocked(api.put).mock.calls.length;
     await manager.forceSync();
     expect(vi.mocked(api.put).mock.calls.length).toBe(calls);
@@ -222,7 +218,6 @@ describe('SyncManager — таблица состояний политики р�
     expect(entry.outcome).toBe('stuck');
     expect(entry.detail).toContain('исчерпаны');
 
-    // Карантин заперт: повтор только по кнопке.
     await manager.forceSync();
     expect(api.put).toHaveBeenCalledTimes(ATTEMPTS_PER_RUN);
   });
@@ -234,7 +229,6 @@ describe('SyncManager — таблица состояний политики р�
     const stuck = await itemOf(PRODUCT_A);
     expect(stuck.stuckAt).toBeTypeOf('number');
 
-    // Кнопка «Повторить» делает ровно это, а затем запускает синк.
     await syncQueue.clearQuarantine(stuck.id);
     vi.mocked(api.put).mockResolvedValue({} as never);
     const result = await manager.forceSync();

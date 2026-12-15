@@ -58,24 +58,21 @@ describe('mock PUT /trips/:id (U36)', () => {
   });
 
   it('Fix-2 (п.1): смена дат с пересечением — общие дни сохраняются (те же id и приёмы), стираются только ушедшие', () => {
-    const trip = createTrip('2026-06-01', '2026-06-03'); // дни: 01, 02, 03
+    const trip = createTrip('2026-06-01', '2026-06-03');
     const recipes = req<any[]>('GET', '/recipes');
-    // приём во ВТОРОЙ день (06-02) — он попадёт в новый диапазон
     req('POST', `/trips/${trip.id}/days/${trip.days[1].id}/meals`, { recipeId: recipes[0].id, mealType: 'LUNCH' });
     const secondDayId = trip.days[1].id;
 
     const updated = req<any>('PUT', `/trips/${trip.id}`, {
       name: trip.name,
-      startDate: '2026-06-02', // 06-01 уходит, 06-02/03 остаются, 06-04 добавляется
+      startDate: '2026-06-02',
       endDate: '2026-06-04',
       defaultPeople: trip.defaultPeople,
     });
     expect(updated.days).toHaveLength(3);
     expect(updated.days.map((d: any) => d.dayDate)).toEqual(['2026-06-02', '2026-06-03', '2026-06-04']);
-    // пересекшийся день — ТОТ ЖЕ (id сохранён) и с приёмом
     expect(updated.days[0].id).toBe(secondDayId);
     expect(updated.days[0].meals).toHaveLength(1);
-    // новый день — пустой
     expect(updated.days[2].meals).toHaveLength(0);
   });
 
@@ -126,11 +123,11 @@ describe('mock manual-items (U40)', () => {
     const trip = createTrip('2026-06-01', '2026-06-03');
     const products = req<any>('GET', '/admin/products');
     const pid = products.content[0].id;
-    const firstDayId = trip.days[0].id;   // 06-01 — уйдёт из диапазона
-    const secondDayId = trip.days[1].id;  // 06-02 — останется
+    const firstDayId = trip.days[0].id;
+    const secondDayId = trip.days[1].id;
     req('POST', `/trips/${trip.id}/manual-items`, { ingredientId: pid, amount: 2, dayId: firstDayId });
     req('POST', `/trips/${trip.id}/manual-items`, { ingredientId: pid, amount: 1, dayId: secondDayId });
-    req('POST', `/trips/${trip.id}/manual-items`, { ingredientId: pid, amount: 1 }); // на поход
+    req('POST', `/trips/${trip.id}/manual-items`, { ingredientId: pid, amount: 1 });
 
     req<any>('PUT', `/trips/${trip.id}`, { ...trip, startDate: '2026-06-02', endDate: '2026-06-04' });
     const items = req<any[]>('GET', `/trips/${trip.id}/manual-items`);
@@ -200,9 +197,6 @@ describe('mock GET /trips/:id/substitutions — обогащение имена�
 });
 
 describe('mock POST /trips — паритет владельца (e2e navigation-п.10)', () => {
-  // Реальный бэкенд (TripService.createTrip) берёт владельца из токена.
-  // Mock раньше всегда писал users[0] (админ) — поход, созданный обычным
-  // пользователем, исчезал из его списка (TripsPage фильтрует myTrips по userId).
   it('владелец нового похода = пользователь из токена сессии', () => {
     localStorage.setItem('accessToken', 'mock-access-token-2');
     const created: any = mockServer.handleRequest('POST', '/trips', {
@@ -265,9 +259,6 @@ describe('mock PUT /trips/:id — утверждения (k1681)', () => {
     expect(updated.shoppingApproved).toBe(false);
   });
 
-  // k1647 (срез 2): переход = подтверждение, ставит флаг автоматически. После
-  // сброса правкой следующий переход обязан снова его выставить — мок ведёт
-  // себя как backend (POST — toggle, сброс k1681).
   it('после сброса повторное подтверждение снова ставит оба флага', () => {
     interface Flags { menuApproved?: boolean; shoppingApproved?: boolean }
     const trip = tripWithApprovals();

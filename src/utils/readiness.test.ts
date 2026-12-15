@@ -36,7 +36,6 @@ describe('tripReadiness (Fix-3, п.2) — сквозной статус похо
 
 describe('tripReadiness — checksTotal (Fix-4, п.11)', () => {
   it('«введено X из Y»: done только когда оплачены ВСЕ позиции закупки', () => {
-    // 12 позиций чеклиста, но в закупке (с ценами) — 10; введено 10 → done
     const r = tripReadiness({ mealsCount: 5, checklistTotal: 12, boughtCount: 12, factCount: 10, checksTotal: 10 });
     expect(r.checks).toBe('done');
     expect(r.ready).toBe(true);
@@ -91,7 +90,7 @@ describe('readiness — k1647: меню без ручного утвержден
   it('блюда есть — menu done без всякого утверждения; открыт этап ②', () => {
     const r = tripReadiness({ mealsCount: 3, checklistTotal: 0, boughtCount: 0, factCount: 0 });
     expect(r.menu).toBe('done');
-    expect(r.ready).toBe(false); // закупка/чеки ещё не закрыты
+    expect(r.ready).toBe(false);
   });
 
   it('меню собрано, закупка и чеки закрыты → menu done и ready', () => {
@@ -149,14 +148,14 @@ describe('workflowProgress — готовый поход = 100 %, а не 82 % (
     const fill = workflowProgressFill(workflowProgress(r, f));
     expect(r.ready).toBe(false);
     expect(fill).toBeLessThan(1);
-    expect(fill).toBeCloseTo(0.4, 5); // ① 1 + ② 1 из 5 сегментов
+    expect(fill).toBeCloseTo(0.4, 5);
   });
 
   it('меню собрано (без отметки) → сегмент ① = 1; полоса 40 %', () => {
     const f = { mealsCount: 3, checklistTotal: 2, boughtCount: 0, factCount: 0 };
     const segs = workflowProgress(tripReadiness(f), f);
     expect(segs[0].fill).toBe(1);
-    expect(workflowProgressFill(segs)).toBeCloseTo(0.4, 5); // ① 1 + ② 1 из 5
+    expect(workflowProgressFill(segs)).toBeCloseTo(0.4, 5);
   });
 
   it('пустой поход → полоса 0', () => {

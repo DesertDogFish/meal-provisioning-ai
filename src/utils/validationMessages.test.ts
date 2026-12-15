@@ -29,7 +29,6 @@ describe('validateTrip — RU-тексты без имён полей (подз�
     expect(messages).toContain('Укажите название похода');
     expect(messages).toContain('Укажите дату начала');
     expect(messages).toContain('Укажите дату окончания');
-    // никакого технического английского и никакого «fieldName:» внутри сообщения
     for (const m of messages) {
       expect(m).not.toMatch(/must not be|must be|blank/i);
       expect(m).not.toMatch(/^(name|startDate|endDate|defaultPeople):/);

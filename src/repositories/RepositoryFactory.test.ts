@@ -27,10 +27,8 @@ describe('RepositoryFactory — режим реактивный, а не зас�
 
   it('офлайн → Offline*-репозитории', () => {
     vi.spyOn(networkMonitor, 'isOnline').mockReturnValue(false);
-    // VITE_OFFLINE_ENABLED в тестах не задан — включаем явно через мок.
     vi.stubEnv('VITE_OFFLINE_ENABLED', 'true');
     const repos = getRepositories();
-    // Если флаг сборки выключен, проверяем хотя бы согласованность с isOfflineMode.
     if (isOfflineMode()) {
       expect(repos.products).toBeInstanceOf(OfflineProductRepository);
     }
@@ -43,7 +41,6 @@ describe('RepositoryFactory — режим реактивный, а не зас�
     const first = getRepositories();
     expect(first.products).toBeInstanceOf(OnlineProductRepository);
 
-    // Сеть пропала ПОСЛЕ первого вызова — набор обязан смениться.
     online.mockReturnValue(false);
     const second = getRepositories();
     if (isOfflineMode()) {
@@ -57,7 +54,6 @@ describe('RepositoryFactory — режим реактивный, а не зас�
     vi.spyOn(networkMonitor, 'isOnline').mockReturnValue(true);
     const a = getRepositories();
     const b = getRepositories();
-    // Кэш экземпляров: они без состояния, но аллокация на каждый вызов не нужна.
     expect(a.products).toBe(b.products);
   });
 });

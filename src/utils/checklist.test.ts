@@ -60,7 +60,6 @@ describe('checklist (U38) — закупка в упаковках', () => {
         ['i1', { category: 'Консервы', packSize: 1, roundToPacks: true }],
         ['i2', { category: 'Крупы', packSize: 0.9, roundToPacks: true }],
         ['i3', { category: 'Специи', packSize: 1, roundToPacks: true }],
-        // i4 — без информации: категория «Прочее»
       ]),
     );
     expect(groups.map(g => g.category)).toEqual(['Консервы', 'Крупы', 'Специи', OTHER_CATEGORY]);

@@ -30,7 +30,7 @@ describe('GET /trips — прогресс карточек в списке (clea
     expect(list.length).toBeGreaterThan(0);
     for (const t of list) {
       const p = t.progress;
-      if (p == null) continue; // best-effort: сервер вправе не отдать прогресс
+      if (p == null) continue;
       expect(['menu', 'shopping', 'checks']).toContain(p.stage);
       for (const k of ['meals', 'checklistTotal', 'facts', 'factsTotal'] as const) {
         expect(typeof p[k], k).toBe('number');
@@ -38,7 +38,7 @@ describe('GET /trips — прогресс карточек в списке (clea
       for (const k of ['totalCost', 'costPerPerson'] as const) {
         expect(typeof p[k], k).toBe('number');
       }
-      expect(p.factsTotal).toBe(p.checklistTotal); // инвариант клиента factsTotal == positions
+      expect(p.factsTotal).toBe(p.checklistTotal);
     }
   });
 
@@ -78,7 +78,6 @@ describe('GET /trips — прогресс карточек в списке (clea
       expect(p.stage).toBe('checks');
       expect(p.facts).toBeGreaterThanOrEqual(1);
 
-      // и снова паритет: список == пайплайн страницы (серверный override учтён обоими)
       const { view: v2 } = await loadTripView(tripId);
       expect(p.totalCost).toBeCloseTo(v2.tripSummary.totalCost, 6);
       expect(p.costPerPerson).toBeCloseTo(v2.tripSummary.costPerDefaultPerson, 6);
@@ -86,7 +85,6 @@ describe('GET /trips — прогресс карточек в списке (clea
       expect(v2.includedShoppingFinal.find(r => String(r.ingredientId) === ingId)!.actualUnitPrice).toBe(factUnit);
     } finally {
       await api.del(`/trips/${tripId}/price-overrides/${ingId}`);
-      // чистота состояния мока для соседних тестов файла
       const clean = await loadTripView(tripId);
       expect(clean.view.includedShoppingFinal.find(r => String(r.ingredientId) === ingId)!.actualUnitPrice == null).toBe(true);
     }

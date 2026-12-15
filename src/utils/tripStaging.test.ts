@@ -24,13 +24,10 @@ describe('tripStaging — факты закупки переживают сме�
   beforeEach(() => localStorage.clear());
 
   it('цена чека не аннулируется, когда «нужно» изменилось (смена числа людей)', () => {
-    // ввели чек при потребности 5 кг (legacy-запись могла содержать neededAt)
     saveActualPrice('t8', '42', { price: 100, total: 500, neededAt: neededStamp(5) });
-    // потребность стала 6 кг — запись ОБЯЗАНА остаться как есть
     const loaded = loadActualPrices('t8')['42'];
     expect(loaded.price).toBe(100);
     expect(loaded.total).toBe(500);
-    // потребитель пересчитает сумму от текущего «нужно»: 100 ₽/кг × 6 кг
     expect(loaded.price * 6).toBe(600);
   });
 
@@ -43,7 +40,6 @@ describe('tripStaging — факты закупки переживают сме�
 
   it('«Взяли» не аннулируется, когда «нужно» изменилось', () => {
     setActualQty('t8', '42', { amount: 3, unit: 'шт', neededAt: neededStamp(5) });
-    // потребность изменилась — факт на месте
     const q = loadActualQty('t8')['42'];
     expect(q.amount).toBe(3);
     expect(q.unit).toBe('шт');

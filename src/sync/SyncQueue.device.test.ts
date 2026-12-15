@@ -60,7 +60,6 @@ describe('SyncQueue k1717 — deviceId/updatedAt и дедуп по ключу',
     expect(all).toHaveLength(1);
     expect(all[0].id).toBe(first.id);
     expect(all[0].updatedAt).toBeGreaterThan(first.updatedAt);
-    // Полное тело правки заменяется целиком, а не склеивается построчно.
     expect(all[0].payload.items).toEqual([{ ingredientId: 'oil', state: 'EXTRA', amount: 50 }]);
     now.mockRestore();
   });
@@ -81,7 +80,6 @@ describe('SyncQueue k1717 — deviceId/updatedAt и дедуп по ключу',
     await queue.enqueue({ entityType: 'composition', entityId: 't1/7', action: 'update', payload: { items: [] } });
     const [sent] = await queue.getAll();
 
-    // Пока «шёл запрос», человек сделал ещё одну правку того же ключа.
     await queue.enqueue({
       entityType: 'composition',
       entityId: 't1/7',

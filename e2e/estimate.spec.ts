@@ -19,7 +19,6 @@ test('E2E-EST-01 закупка с неполными ценами: ≈ и «п�
 
   await page.goto('/trips/trip1?stage=checks');
   await expect(page.getByTestId('trip-checks')).toBeVisible({ timeout: 15_000 });
-  // ни одного введённого чека → плановая оценка: сумма «≈ … ₽» и подписи «примерно»
   await expect(page.getByText(/≈ .*₽/).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('примерно', { exact: true }).first()).toBeVisible();
 });

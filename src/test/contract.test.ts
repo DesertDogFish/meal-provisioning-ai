@@ -52,10 +52,8 @@ describe('Контрактные тесты FIX-1/FIX-2', () => {
   const target = (import.meta as any).env?.CONTRACT_TARGET || 'mock';
   
   beforeAll(async () => {
-    // Устанавливаем режим
     api.setMode(target as any);
     
-    // Ждём инициализации
     await new Promise(resolve => setTimeout(resolve, 500));
   });
   
@@ -67,7 +65,6 @@ describe('Контрактные тесты FIX-1/FIX-2', () => {
       expect(shopping.items).toBeDefined();
       expect(Array.isArray(shopping.items)).toBe(true);
       
-      // Проверяем наличие ключевых продуктов
       const grechka = shopping.items.find((i: any) => i.ingredientName === 'Гречка');
       const tushenka = shopping.items.find((i: any) => i.ingredientName === 'Тушёнка говяжья');
       const sol = shopping.items.find((i: any) => i.ingredientName === 'Соль');
@@ -76,7 +73,6 @@ describe('Контрактные тесты FIX-1/FIX-2', () => {
       expect(tushenka).toBeDefined();
       expect(sol).toBeDefined();
       
-      // Проверяем количества
       expect(grechka.totalAmount).toBeCloseTo(EXPECTED.grechka, 2);
       expect(tushenka.totalAmount).toBeCloseTo(EXPECTED.tushenka, 0);
       expect(sol.totalAmount).toBeCloseTo(EXPECTED.sol, 3);
@@ -88,7 +84,6 @@ describe('Контрактные тесты FIX-1/FIX-2', () => {
       const grechka = shopping.items.find((i: any) => i.ingredientName === 'Гречка');
       const tushenka = shopping.items.find((i: any) => i.ingredientName === 'Тушёнка говяжья');
       
-      // Плановые стоимости (без оверрайдов)
       expect(grechka.plannedCost).toBeCloseTo(EXPECTED.planGrechka, 0);
       expect(tushenka.plannedCost).toBeCloseTo(EXPECTED.planTushenka, 0);
     });
@@ -104,7 +99,6 @@ describe('Контрактные тесты FIX-1/FIX-2', () => {
   
   describe('FIX-2: Оверрайды цен', () => {
     beforeAll(async () => {
-      // Создаём оверрайды
       await api.put(`/trips/${FIX1_TRIP_ID}/price-overrides/1`, {
         ingredientId: 1,
         actualPrice: FIX2_OVERRIDES.grechka,
@@ -131,12 +125,10 @@ describe('Контрактные тесты FIX-1/FIX-2', () => {
       const tushenka = shopping.items.find((i: any) => i.ingredientName === 'Тушёнка говяжья');
       const sol = shopping.items.find((i: any) => i.ingredientName === 'Соль');
       
-      // Фактические стоимости (с оверрайдами)
       expect(grechka.actualCost).toBeCloseTo(EXPECTED.actualGrechka, 0);
       expect(tushenka.actualCost).toBeCloseTo(EXPECTED.actualTushenka, 0);
       expect(sol.actualCost).toBeCloseTo(EXPECTED.actualSol, 2);
       
-      // Проверяем, что оверрайды применены
       expect(grechka.overridden).toBe(true);
       expect(tushenka.overridden).toBe(true);
       expect(sol.overridden).toBe(true);
@@ -166,13 +158,11 @@ describe('Контрактные тесты FIX-1/FIX-2', () => {
     it('должен рассчитать калорийность по формуле ядра', async () => {
       const recipes = await api.get<any[]>('/recipes');
       
-      // Тушёнка: 250 ккал/100г, piece_weight 325г, 1 шт → 812.5 ккал
       const tushenka = recipes.find(r => r.name.includes('Тушёнка'));
       if (tushenka) {
         expect(tushenka.calculatedCaloriesPerServing).toBeCloseTo(812.5, 1);
       }
       
-      // Овсянка на воде с сухофруктами: 0.08 KG овсянки (280 ккал) + 0.02 PCS сгущёнки (24.32 ккал) + 0.01 KG сахара (40 ккал) = 344.32 ккал
       const ovsyanka = recipes.find(r => r.name.includes('Овсянка'));
       if (ovsyanka) {
         expect(ovsyanka.calculatedCaloriesPerServing).toBeCloseTo(344, 0);

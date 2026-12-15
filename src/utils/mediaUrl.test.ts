@@ -5,8 +5,6 @@ import { apiBaseUrl, mediaUrl, nonHttpUrl } from './mediaUrl';
 
 describe('mediaUrl (k1693, ADR 17)', () => {
   it('собирает адрес публичного эндпоинта байтов от базы API', () => {
-    // База — из окружения проекта (VITE_API_URL=/api/v1): адрес относительный,
-    // поэтому картинка идёт через тот же прокси, что и запросы API.
     expect(apiBaseUrl()).toBe('/api/v1');
     expect(mediaUrl(7)).toBe('/api/v1/media/7');
     expect(mediaUrl('12')).toBe('/api/v1/media/12');

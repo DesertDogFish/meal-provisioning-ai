@@ -101,12 +101,11 @@ describe('k388 — состав приёма офлайн и закупка', ()
     expect(edit).toBeDefined();
     expect(edit?.entityType).toBe('composition');
     expect(edit?.action).toBe('update');
-    expect(edit?.payload).toEqual(body); // ровно тело PUT composition
+    expect(edit?.payload).toEqual(body);
     expect(mark).toBeDefined();
     expect(mark?.entityType).toBe('composition');
-    expect(api.put).not.toHaveBeenCalled(); // офлайн ничего не отправляли
+    expect(api.put).not.toHaveBeenCalled();
 
-    // снимок запомнен — иначе офлайн-состав нечем показать
     const row = await db.compositionCache.get(TRIP);
     expect(row?.snapshot[`${TRIP}/${MEAL}`]).toMatchObject({ mealId: MEAL });
   });
@@ -123,8 +122,6 @@ describe('k388 — состав приёма офлайн и закупка', ()
     });
 
     const edits = (await syncQueue.getAll()).filter((i) => i.entityId === `${TRIP}/${MEAL}`);
-    // Правки копятся как есть (PUT — полный снимок), но на досылку уходит
-    // ТОЛЬКО последняя: устаревший снимок откатил бы новый.
     expect(edits.length).toBeGreaterThanOrEqual(1);
     expect(edits[edits.length - 1].payload).toEqual(second);
 
@@ -152,7 +149,6 @@ describe('k388 — состав приёма офлайн и закупка', ()
     net.online = true;
     const result = await new SyncManager().forceSync();
 
-    // элемент правки ушёл по адресу composition с тем же телом
     const puts = compositionPuts();
     expect(puts).toHaveLength(1);
     expect(puts[0]).toEqual([`/trips/${TRIP}/meals/${MEAL}/composition`, body]);
@@ -160,21 +156,17 @@ describe('k388 — состав приёма офлайн и закупка', ()
     expect(result.sent).toBeGreaterThanOrEqual(1);
     expect(result).toMatchObject({ skipped: false, failed: 0 });
     expect(await syncQueue.getAll()).toHaveLength(0);
-    // закупка на месте — досылка состава её не тронула
     expect(await ChecklistRepository.loadBought(TRIP)).toEqual(new Set(['1@400']));
   });
 
   it('пометка похода остаётся, пока правка состава не дослана (сорвалась — снимок не «чистый»)', async () => {
     await enqueueCompositionWrite({ tripId: TRIP, mealId: MEAL, body, local: localSnapshot() });
-    // сервер пятисотит на составе: правка остаётся в очереди
     vi.mocked(api.put).mockRejectedValue(Object.assign(new Error('boom'), { status: 500 }));
     net.online = true;
 
     await new SyncManager().forceSync();
 
     const left = await syncQueue.getAll();
-    // правка на месте с причиной, пометка НЕ снята: серверный снимок ещё не
-    // содержит этой правки, и UI не должен считать состав «серверным»
     const edit = left.find((i) => i.entityId === `${TRIP}/${MEAL}`);
     expect(edit?.lastError).toContain('500');
     expect(left.map((i) => i.entityId)).toContain(compositionOfflineEntityId(TRIP));

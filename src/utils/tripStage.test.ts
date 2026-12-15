@@ -42,7 +42,6 @@ describe('tripStage — per-trip ключ стадии', () => {
     const st = fakeStorage();
     writeSavedStage('2', 'checks', st);
     expect(readSavedStage('2', st)).toBe('checks');
-    // поход 1 стадию не сохранял — он не наследует «Чеки» похода 2
     expect(readSavedStage('1', st)).toBeNull();
     expect(resolveStage('1', null, st)).toBe(DEFAULT_STAGE);
   });
@@ -68,7 +67,6 @@ describe('tripStage — приоритет URL над сохранённой с�
     const st = fakeStorage();
     writeSavedStage('2', 'menu', st);
     expect(resolveStage('2', 'checks', st)).toBe('checks');
-    // старый id вкладки в URL тоже маппится в этап
     expect(resolveStage('2', 'checklist', st)).toBe('store');
   });
 
@@ -89,11 +87,9 @@ describe('tripStage — приоритет URL над сохранённой с�
 describe('tripStage — миграция устаревшего общего ключа', () => {
   it('старое значение применяется один раз и удаляется', () => {
     const st = fakeStorage({ [LEGACY_STAGE_KEY]: 'checks' });
-    // первое открытие любого похода: стадии ещё нет, применяем старое значение
     expect(resolveStage('2', null, st)).toBe('checks');
     expect(readLegacyStage(st)).toBe('checks');
     dropLegacyStage(st);
-    // дальше оно не «перетекает» даже в тот же поход без своей стадии
     expect(readLegacyStage(st)).toBeNull();
     expect(resolveStage('2', null, st)).toBe(DEFAULT_STAGE);
     expect(st.dump()[LEGACY_STAGE_KEY]).toBeUndefined();

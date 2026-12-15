@@ -57,8 +57,8 @@ describe('syncJournal — записи решений', () => {
     }
     const entries = await listJournal();
     expect(entries).toHaveLength(JOURNAL_LIMIT);
-    expect(entries[0].detail).toBe(`#${JOURNAL_LIMIT + 1}`); // новые сверху
-    expect(entries[entries.length - 1].detail).toBe('#2'); // #1 вытеснена
+    expect(entries[0].detail).toBe(`#${JOURNAL_LIMIT + 1}`);
+    expect(entries[entries.length - 1].detail).toBe('#2');
     expect(await db.syncJournal.count()).toBe(JOURNAL_LIMIT);
   });
 
@@ -87,7 +87,6 @@ describe('syncJournal — записи решений', () => {
     await appendJournal('sent', { entityType: 'product', entityId: 'b' });
     expect(await countStuckJournal()).toBe(1);
 
-    // повторная удачная отправка снимает «застряло» — решает последнее решение
     await appendJournal('sent', { entityType: 'product', entityId: 'a' });
     expect(await countStuckJournal()).toBe(0);
   });
@@ -180,7 +179,6 @@ describe('SyncManager — состояние для экрана синка', ()
     await enqueueProduct();
     await manager.forceSync();
     expect(manager.getState().authWaiting).toBe(1);
-    // журнал объясняет, чего ждём
     const [entry] = await listJournal();
     expect(entry.outcome).toBe('stuck');
     expect(entry.detail).toContain('вход');
@@ -191,13 +189,11 @@ describe('SyncManager — состояние для экрана синка', ()
   });
 
   it('stuckCount считает карантин, а не любую неудачу: «застряло» ≠ «сеть моргнула»', async () => {
-    // Сетевая ошибка: элемент повторяется сам, карантина нет.
     await enqueueProduct('net');
     vi.mocked(api.put).mockRejectedValue(new Error('Failed to fetch'));
     await manager.forceSync();
     expect(manager.getState().stuckCount).toBe(0);
 
-    // 400: повтор бессмыслен, пока правку не поправят → карантин.
     await enqueueProduct('bad');
     vi.mocked(api.put).mockImplementation((async (path: string) => {
       if (path === '/admin/ingredients/bad') throw httpError(400, 'invalid body');
@@ -206,7 +202,6 @@ describe('SyncManager — состояние для экрана синка', ()
     await manager.forceSync();
     expect(manager.getState().stuckCount).toBe(1);
 
-    // «Повторить» снимает карантин — счётчик возвращается к нулю.
     const bad = (await syncQueue.getAll()).find((i) => i.entityId === 'bad');
     if (!bad) throw new Error('карантинный элемент не найден');
     await syncQueue.clearQuarantine(bad.id);

@@ -45,11 +45,6 @@ describe('ApiClient — mock-ветки (R5-покрытие после деко
       .rejects.toMatchObject({ status: 400, message: 'EMPTY_FILE' });
   });
 
-  /**
-   * k1645: getBlob получил прод-защиту (мёртвая ветка PROD), иначе чанк mockServer
-   * оставался живым в прод-артефакте. Проверяем оба пути: mock отдаёт файл,
-   * прод-сборка без VITE_ENABLE_MOCK — человеческий 503 вместо демо-данных.
-   */
   it('getBlob: mock-режим отдаёт CSV-шаблон импорта', async () => {
     api.setMode('mock');
     const blob = await api.getBlob('/admin/products/import-template');
@@ -126,7 +121,6 @@ describe('Форматтеры (делегирование в format.ts и фа�
 
   it('packHint: KG-фасовка → граммы на упаковку; PCS → «упаковка × N»; pieceWeightG; иначе null', () => {
     expect(packHint({ unit: 'KG', packSize: 0.8 })).toContain('800 г / упаковка');
-    // ru-RU ставит неразрывный пробел между разрядами: «1 500»
     expect(packHint({ unit: 'L', packSize: 1.5 })).toMatch(/1[\s\u00A0]500 мл \/ упаковка/);
     expect(packHint({ unit: 'PCS', packSize: 10 })).toContain('упаковка × 10 шт');
     expect(packHint({ unit: 'PCS', pieceWeightG: 250 })).toBe('1 шт = 250 г');

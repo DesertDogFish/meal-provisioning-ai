@@ -39,7 +39,6 @@ describe('KB-15 (MAJOR B): mock-режим, строковые ingredientId', ()
     setBought(TRIP, new Set(['ing7@2000']));
     await flushBoughtPuts(TRIP);
 
-    // сервер реального mock-а принял строковый id (раньше PUT не отправлялся)
     expect(checklistBought[TRIP]).toEqual([{ ingredientId: 'ing7', neededStamp: 2000 }]);
     expect(localStorage.getItem(DIRTY_KEY)).toBeNull();
 

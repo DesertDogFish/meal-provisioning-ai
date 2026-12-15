@@ -105,7 +105,6 @@ describe('SyncManager k1717 — конфликт двух устройств п�
     expect(queued.deviceId).toBe(DEVICE_A);
     expect(queued.updatedAt).toBeGreaterThan(0);
 
-    // Второе устройство успело изменить соль на сервере.
     vi.mocked(api.get).mockResolvedValue(serverOf([item('oil', 100), item('salt', 20)]) as never);
 
     const result = await manager.forceSync();
@@ -115,8 +114,8 @@ describe('SyncManager k1717 — конфликт двух устройств п�
       items: Array<{ ingredientId: string; amount?: number }>;
     };
     const byId = new Map(body.items.map((it) => [String(it.ingredientId), it]));
-    expect(byId.get('oil')?.amount).toBe(80); // моя правка
-    expect(byId.get('salt')?.amount).toBe(20); // чужая правка другого ключа
+    expect(byId.get('oil')?.amount).toBe(80);
+    expect(byId.get('salt')?.amount).toBe(20);
 
     const [entry] = await listJournal();
     expect(entry.outcome).toBe('merged');
@@ -130,7 +129,6 @@ describe('SyncManager k1717 — конфликт двух устройств п�
     await rememberBase(compositionScope(TRIP_ID, MEAL_ID), serverOf([item('oil', 100)]));
     await enqueueComposition([putItem('oil', 80)]);
 
-    // Второе устройство поставило по тому же ключу своё значение.
     vi.mocked(api.get).mockResolvedValue(serverOf([item('oil', 70)]) as never);
 
     await manager.forceSync();

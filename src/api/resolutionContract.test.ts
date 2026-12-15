@@ -109,7 +109,6 @@ describe('CONTRACT-RESOLUTION: /admin/resolution mock ↔ real', () => {
   it('ResolutionItem: клиентский тип покрывает все поля серверного DTO', () => {
     expect(REAL_ITEM_FIELDS).toEqual(expect.arrayContaining(['nameNorm', 'status', 'confidence']));
     expect(REAL_ITEM_FIELDS.filter((f) => !TS_ITEM_FIELDS.includes(f))).toEqual([]);
-    // лишние поля клиента допустимы, но их список должен быть осознанным
     expect(TS_ITEM_FIELDS.filter((f) => !REAL_ITEM_FIELDS.includes(f)).sort())
       .toEqual(['variants']);
   });
@@ -117,7 +116,6 @@ describe('CONTRACT-RESOLUTION: /admin/resolution mock ↔ real', () => {
   it('ResolutionSummary: autoLinked сервера есть в типе; deferred — клиентское', () => {
     expect(REAL_SUMMARY_FIELDS).toContain('autoLinked');
     expect(REAL_SUMMARY_FIELDS.filter((f) => !TS_SUMMARY_FIELDS.includes(f))).toEqual([]);
-    // rejected теперь есть и на сервере (k1697), клиентским остаётся только deferred
     expect(TS_SUMMARY_FIELDS.filter((f) => !REAL_SUMMARY_FIELDS.includes(f))).toEqual(['deferred']);
   });
 
@@ -156,7 +154,6 @@ describe('CONTRACT-RESOLUTION: /admin/resolution mock ↔ real', () => {
   });
 
   it('AUTO_LINKED доезжает из мока наружу с confidence и НЕ применяется молча', () => {
-    // синтетический продукт каталога: одна буква отличается от демо-названия
     const near: Ingredient = { ...products[0], id: 'contract-near', name: 'Специи для плова узбекскиe' };
     const report = buildResolutionReport([...products, near]);
     const item = report.items.find((i) => i.nameNorm === 'специи для плова узбекские');
@@ -165,10 +162,8 @@ describe('CONTRACT-RESOLUTION: /admin/resolution mock ↔ real', () => {
     expect(item?.confidence).toBeGreaterThanOrEqual(AUTO_LINK_THRESHOLD);
     expect(item?.confidence).toBeLessThan(1);
     expect(item?.suggestedIngredientId).toBe('contract-near');
-    // аддитивная сводка: AUTO_LINKED считается и в autoLinked, и в suggested
     expect(report.summary.autoLinked).toBeGreaterThanOrEqual(1);
     expect(report.summary.suggested).toBeGreaterThanOrEqual(report.summary.autoLinked ?? 0);
-    // предложение, а не решение: карточка остаётся в работе, автоприменения нет
     expect(item?.status).not.toBe('RESOLVED');
     expect(item && isActionable(item)).toBe(true);
     expect(item && outcomeForExactMatch(item).action).toBe('VIEW');

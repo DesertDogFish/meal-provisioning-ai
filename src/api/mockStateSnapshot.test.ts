@@ -32,7 +32,6 @@ import {
 const byId = (id: string) => {
   const trip = trips.find(t => t.id === id);
   if (!trip) throw new Error(`нет похода ${id}`);
-  // checksGrandTotal живёт на походе как доп. поле контракта TripDetail
   return trip as Trip & { checksGrandTotal?: number | null };
 };
 
@@ -56,7 +55,6 @@ describe('SNAP-01: снимок и восстановление всего со�
     const seedProducts = products.length;
     const seedRecipes = recipes.length;
 
-    // пользовательские данные, которые терялись после reload
     products.push({
       id: 'ing-manual-1', name: 'Аптечка', unit: 'PCS', category: 'Прочее',
       createdAt: '2026-12-10', updatedAt: '2026-12-10',
@@ -80,7 +78,6 @@ describe('SNAP-01: снимок и восстановление всего со�
 
     const document = captureMockState();
 
-    // «перезагрузка»: состояние вернулось к демо-сиду
     resetMockStateToSeed();
     expect(products.length).toBe(seedProducts);
     expect(recipes.length).toBe(seedRecipes);
@@ -112,7 +109,6 @@ describe('SNAP-01: снимок и восстановление всего со�
     resetMockStateToSeed();
     applyMockStateDocument(document);
 
-    // Тот же объект массива (иначе mockTrips/mockState держали бы старые ссылки)
     expect(products).toBe(productsRef);
     expect(trips).toBe(tripsRef);
     expect(byId('trip1').notes).toBe('правка пользователя');
@@ -168,11 +164,9 @@ describe('SNAP-02: миграция формата документа', () => {
 
     expect(result.applied).toBe(true);
     expect(result.migratedFrom).toBe(1);
-    // каталог пришёл из сида (v1 его не хранил) — не пустой и не «схлопнутый»
     expect(products.length).toBe(seedProducts);
     expect(recipes.length).toBeGreaterThan(0);
     expect(trips.map(t => t.id)).toEqual(expect.arrayContaining(['trip1', 'trip2']));
-    // пользовательские правки сохранены
     expect(checklistBought['trip1']).toEqual([{ ingredientId: 'ing1', neededStamp: 1000 }]);
     expect(priceOverrides['trip1']?.ing1?.actualPrice).toBe(99);
     expect(substitutions['trip1']?.[0]?.id).toBe('sub-3');
@@ -222,7 +216,6 @@ describe('SNAP-03: версия демо-сида в документе (k1646)'
     const seedName = products[0].name;
     const seedProducts = products.length;
 
-    // пользовательские данные, которые обновление каталога трогать не должно
     products.push({
       id: 'ing-manual-seed-bump', name: 'Аптечка', unit: 'PCS', category: 'Прочее',
       createdAt: '2026-12-10', updatedAt: '2026-12-10',
@@ -231,8 +224,6 @@ describe('SNAP-03: версия демо-сида в документе (k1646)'
     patchTrip('trip1', { checksGrandTotal: 4200 });
 
     const document = captureMockState();
-    // «документ из прошлого релиза»: каталог старый (в сиде появились новые позиции,
-    // у существующей изменилось имя), seedVersion ещё не было
     document.seedVersion = 0;
     document.data.products = document.data.products.map(p =>
       (p as Ingredient).id === seedId ? { ...(p as Ingredient), name: 'УСТАРЕВШЕЕ ИМЯ' } : p,
@@ -245,10 +236,8 @@ describe('SNAP-03: версия демо-сида в документе (k1646)'
     expect(result.applied).toBe(true);
     expect(result.refreshedFromSeed).toBe(true);
     expect(result.savedSeedVersion).toBe(0);
-    // каталог — из текущего сида: имя вернулось сидовое, faux-правка не сохранилась
     expect(products.find(p => p.id === seedId)?.name).toBe(seedName);
     expect(products.length).toBe(seedProducts + 1);
-    // созданная вручную позиция и отметки/чеки пережили обновление каталога
     expect(products.some(p => p.id === 'ing-manual-seed-bump')).toBe(true);
     expect(checklistBought['trip1']).toEqual([{ ingredientId: 'ing1', neededStamp: 1000 }]);
     expect(byId('trip1').checksGrandTotal).toBe(4200);

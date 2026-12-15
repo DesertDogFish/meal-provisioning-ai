@@ -54,7 +54,7 @@ describe('readEnvelope', () => {
     } catch (e) {
       const err = e as ApiClientError;
       expect(err.name).toBe('ApiClientError');
-      expect(err.message).toBe('Resource in use'); // detail приоритетнее title
+      expect(err.message).toBe('Resource in use');
       expect(err.error.usedIn?.[0]).toEqual({ resourceType: 'RECIPE', resourceId: 3, resourceName: 'Каша' });
       expect(err.error.errors?.[0].field).toBe('name');
     }
@@ -66,8 +66,6 @@ describe('readEnvelope', () => {
   });
 
   it('не-JSON тело ошибки → человеческий русский текст, а не Unknown Error/statusText', async () => {
-    // Мобайл-фикс 04.12.2026: английские «Unknown Error» и сырой statusText
-    // больше не показываются человеку — только русское сообщение по статусу.
     const res = new Response('<html>boom</html>', { status: 502, statusText: 'Bad Gateway' });
     await expect(readEnvelope(res)).rejects.toMatchObject({
       name: 'ApiClientError',

@@ -29,7 +29,6 @@ describe('k708/k1657 — mock импорта товаров', () => {
     const csv = mockServer.handleRequest<string>('GET', TEMPLATE_URL);
     expect(csv.startsWith('\uFEFF')).toBe(true);
     const lines = csv.replace('\uFEFF', '').split('\r\n').filter((l) => l !== '');
-    // 1 шапка + 3 примера (как TEMPLATE_EXAMPLES бэкенда).
     expect(lines).toHaveLength(4);
     for (const line of lines) {
       expect(line.split(';')[0]).toBe(MARKER);
@@ -42,7 +41,6 @@ describe('k708/k1657 — mock импорта товаров', () => {
     const report = runImport(csv);
     expect(report.totalRows).toBe(3);
     expect(report.errors).toEqual([]);
-    // Примеры бэкенда: гречка и молоко — уже в каталоге мока, батон — новый.
     expect(report.updated).toBe(2);
     expect(report.created).toBe(1);
   });
@@ -55,8 +53,6 @@ describe('k708/k1657 — mock импорта товаров', () => {
   });
 
   it('ручной CSV без маркера в строках данных читается: маркер снимается только там, где он есть', () => {
-    // Паритет с бэкендом (withoutVersionMarker): маркер обязателен в шапке, но в строках данных
-    // его может не быть — тогда первая ячейка строки это name, а не сдвиг колонок.
     const report = runImport(`${MARKER};name;unit
 Крупа гречневая;кг
 `);

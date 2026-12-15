@@ -19,7 +19,6 @@ import { ChecklistRepository } from '../repositories/ChecklistRepository';
 import { forgetChecklistCache } from '../repositories/ChecklistStore';
 
 const st = vi.hoisted(() => ({
-  /** tripId -> набор ключей «на сервере» */
   server: new Map<string, string[]>(),
   putCalls: [] as string[][],
 }));
@@ -91,27 +90,25 @@ describe('k1648 — WAL переживает обрыв до коммита Dexi
 
     setBought(TRIP, new Set([KEY]));
 
-    // WAL записан СИНХРОННО, до возврата из обработчика клика.
     expect(localStorage.getItem(WAL_KEY)).toContain(KEY);
 
     await vi.waitFor(() => { expect(crash).toHaveBeenCalled(); });
     crash.mockRestore();
     expect(await ChecklistRepository.loadBought(TRIP)).toEqual(new Set());
 
-    // «Перезагрузка»: свежий граф модулей, но те же localStorage и IndexedDB.
     vi.resetModules();
     const store = await import('../repositories/ChecklistStore');
     const staging = await import('./tripStaging');
-    st.server.set(TRIP, []); // серверный снимок без отметки
+    st.server.set(TRIP, []);
 
     await store.hydrateChecklist(TRIP);
-    expect(store.loadBoughtCached(TRIP).has(KEY)).toBe(true); // WAL побеждает
+    expect(store.loadBoughtCached(TRIP).has(KEY)).toBe(true);
 
     await staging.refreshBoughtFromServer(TRIP);
     await staging.flushBoughtPuts(TRIP);
 
     expect(store.loadBoughtCached(TRIP).has(KEY)).toBe(true);
-    expect(st.server.get(TRIP)).toEqual([KEY]); // реплей дослал набор
-    expect(localStorage.getItem(WAL_KEY)).toBeNull(); // очищен после Dexie + реплея
+    expect(st.server.get(TRIP)).toEqual([KEY]);
+    expect(localStorage.getItem(WAL_KEY)).toBeNull();
   });
 });

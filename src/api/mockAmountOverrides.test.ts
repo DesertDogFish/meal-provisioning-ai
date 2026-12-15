@@ -31,7 +31,6 @@ const FOREIGN_TOKEN = 'mock-access-token-1';
 describe('mock: правка количества (k1681)', () => {
   beforeEach(() => {
     localStorage.setItem('accessToken', OWNER_TOKEN);
-    // чистое состояние: снимаем возможные правки
     const rows = req<Array<{ ingredientId: string }>>('GET', '/trips/trip1/amount-overrides');
     for (const row of rows ?? []) {
       req('DELETE', `/trips/trip1/amount-overrides/${row.ingredientId}`);
@@ -50,7 +49,7 @@ describe('mock: правка количества (k1681)', () => {
 
     req('PUT', '/trips/trip1/amount-overrides/ing1', { amount: 4 });
     list = req('GET', '/trips/trip1/amount-overrides');
-    expect(list).toHaveLength(1); // upsert, не дубль
+    expect(list).toHaveLength(1);
     expect(Number(list[0].amount)).toBe(4);
   });
 

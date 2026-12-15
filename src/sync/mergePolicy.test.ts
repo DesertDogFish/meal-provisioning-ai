@@ -102,14 +102,13 @@ describe('mergeComposition — тело PUT и счётчики решений',
   it('берёт локальное масло, серверный перец, серверное удаление соли', () => {
     const res = mergeComposition(side(baseItems), side(localItems), side(serverItems));
     const ids = res.body.items.map((it) => String(it.ingredientId));
-    expect(ids).not.toContain('salt'); // сервер удалил, локально не меняли
-    expect(ids).toContain('pepper'); // сервер добавил
+    expect(ids).not.toContain('salt');
+    expect(ids).toContain('pepper');
     const oil = res.body.items.find((it) => String(it.ingredientId) === 'oil');
     expect(oil?.state).toBe('EXTRA');
     expect(oil?.amount).toBeCloseTo(80, 6);
     expect(res.decisions).toMatchObject({ keptServer: 2, tookLocal: 1, removedLocal: 0 });
     expect(res.decisions.tookLocalKeys).toEqual(['oil']);
-    // Сервер масло не менял (100 = база) — это не конфликт, а просто моя правка.
     expect(res.decisions.conflictKeys).toEqual([]);
   });
 
@@ -158,14 +157,11 @@ describe('mergeComposition — тело PUT и счётчики решений',
     ];
     const res = mergeComposition(side([], baseSubs), side([], localSubs), side([], serverSubs));
     const byFrom = new Map(res.body.substitutions.map((s) => [String(s.fromIngredientId), s]));
-    expect(byFrom.get('a')?.toIngredientId).toBe('z'); // local wins
-    expect(byFrom.get('c')?.toIngredientId).toBe('q'); // server wins
+    expect(byFrom.get('a')?.toIngredientId).toBe('z');
+    expect(byFrom.get('c')?.toIngredientId).toBe('q');
   });
 
   it('конфликт помечается только там, где обе стороны меняли ключ', () => {
-    // масло: я поменял, сервер не трогал → не конфликт;
-    // соль: я не трогал, сервер удалил → серверная сторона;
-    // перец: добавил только сервер → серверная сторона.
     const res = mergeComposition(
       side([item('oil', 100), item('salt', 10)]),
       side([item('oil', 80), item('salt', 10)]),
@@ -202,7 +198,6 @@ describe('sameCompositionItem — таблица из autosolve', () => {
 
 describe('mergeBought / mergeActual', () => {
   it('«взято»: локально нетронутую серверную галочку не воскрешаем при серверном удалении', () => {
-    // base = [a, b]; локально снят a (правка), b не трогали; сервер удалил b и добавил c.
     const out = mergeBought(['a', 'b'], ['b'], ['a', 'c']);
     expect(out.sort()).toEqual(['c']);
   });
@@ -230,8 +225,8 @@ describe('mergeMealPatch', () => {
     const patch = { mealType: 'LUNCH', recipeId: 'r1', sortOrder: 1 };
     const server = { mealType: 'BREAKFAST', recipeId: 'r2', sortOrder: 3 };
     const out = mergeMealPatch(base, patch, server);
-    expect(out.mealType).toBe('LUNCH'); // трогал я
-    expect(out.recipeId).toBe('r2'); // не трогал — сервер
+    expect(out.mealType).toBe('LUNCH');
+    expect(out.recipeId).toBe('r2');
     expect(out.sortOrder).toBe(3);
   });
 });

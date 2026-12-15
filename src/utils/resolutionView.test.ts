@@ -56,7 +56,6 @@ describe('resolutionView — вкладки и статусы', () => {
     expect(isActionable({ ...base, status: 'RESOLVED' })).toBe(false);
     expect(isActionable({ ...base, status: 'DEFERRED' })).toBe(false);
     expect(isActionable({ ...base, status: 'SUGGESTED' })).toBe(true);
-    // «по вкусу» не состояние: продукт есть, количество 0, связать надо.
     expect(isActionable({ ...base, occurrences: [
       { recipeId: 'r1', recipeName: 'A', raw: 'соль по вкусу', amount: 0, unit: null },
     ] })).toBe(true);
@@ -94,10 +93,8 @@ describe('resolutionView — вкладки и статусы', () => {
         { ...base, nameNorm: 'f', status: 'AUTO_LINKED' },
       ],
     };
-    // AUTO_LINKED тоже требует человека (подтверждение) — он в «активных».
     expect(itemsForTab(report, 'active').map((i) => i.nameNorm)).toEqual(['b', 'c', 'f']);
     expect(itemsForTab(report, 'deferred').map((i) => i.nameNorm)).toEqual(['d']);
-    // k1697: четыре рабочих вкладки веба
     expect(itemsForTab(report, 'auto').map((i) => i.nameNorm)).toEqual(['f']);
     expect(itemsForTab(report, 'waiting').map((i) => i.nameNorm)).toEqual(['b', 'c', 'd']);
     expect(itemsForTab(report, 'rejected').map((i) => i.nameNorm)).toEqual(['e']);
@@ -130,9 +127,9 @@ describe('resolutionView — цифры карточки', () => {
     const it1: ResolutionItem = {
       ...base,
       occurrences: [
-        { recipeId: 'r1', recipeName: 'A', raw: 'x', amount: 1.5, unit: 'кг', mealCount: 2 }, // 3000
-        { recipeId: 'r2', recipeName: 'B', raw: 'x', amount: 200, unit: 'г', mealCount: 1 }, // 200
-        { recipeId: 'r3', recipeName: 'C', raw: 'x', amount: 2, unit: 'шт', mealCount: 5 }, // не пересчитать
+        { recipeId: 'r1', recipeName: 'A', raw: 'x', amount: 1.5, unit: 'кг', mealCount: 2 },
+        { recipeId: 'r2', recipeName: 'B', raw: 'x', amount: 200, unit: 'г', mealCount: 1 },
+        { recipeId: 'r3', recipeName: 'C', raw: 'x', amount: 2, unit: 'шт', mealCount: 5 },
       ],
     };
     expect(totalGrams(it1)).toBe(3200);
@@ -164,14 +161,11 @@ describe('resolutionView — цифры карточки', () => {
     };
     const v = variantsOf(it1);
     expect(v).toHaveLength(MAX_VARIANTS);
-    // дубль по регистру схлопнулся в один
     expect(v.filter((x) => x.toLowerCase() === 'соль')).toHaveLength(1);
   });
 
   it('variantsOf берёт написания из occurrences, если variants нет, и схлопывает регистр', () => {
-    // в occurrences «Соль» и «соль» — это одно название, показать его дважды = шум
     expect(variantsOf({ ...base, variants: undefined })).toEqual(['Соль']);
-    // при равной частоте порядок алфавитный (по-русски) — стабильный, а не «как легло»
     expect(variantsOf({ ...base, variants: [], occurrences: [
       { recipeId: 'r1', recipeName: 'A', raw: 'Соль поваренная', amount: 1, unit: 'г' },
       { recipeId: 'r2', recipeName: 'B', raw: 'соль морская', amount: 1, unit: 'г' },
@@ -254,9 +248,8 @@ describe('k2457: пачка блюд и количество', () => {
     const c = item({ nameNorm: 'c', displayName: 'В', usageCount: 2, occurrences: [inDish('r2', 'Суп', 2, 'г')] });
     const d = item({ nameNorm: 'd', displayName: 'Г', usageCount: 9, occurrences: [] });
     const groups = groupByDish([a, b, c, d]);
-    // Каша и Суп по 2 продукта: первым идёт блюдо с большим числом строк? равны — по имени «Каша»
     expect(groups.map((g) => g.recipeName)).toEqual(['Каша', 'Суп', null]);
-    expect(groups[0].items.map((i) => i.nameNorm)).toEqual(['b', 'a']); // по usageCount
+    expect(groups[0].items.map((i) => i.nameNorm)).toEqual(['b', 'a']);
     expect(groups[1].items.map((i) => i.nameNorm)).toEqual(['c']);
     expect(groups[2].items.map((i) => i.nameNorm)).toEqual(['d']);
   });
@@ -271,11 +264,8 @@ describe('k2457: пачка блюд и количество', () => {
   it('amountLabel: количество из рецепта, «по вкусу» = 0, а не пропуск', () => {
     const it1 = item({ occurrences: [inDish('r1', 'Каша', 150, 'г')] });
     expect(amountLabel(it1.occurrences[0])).toBe('150 г');
-    // без единицы число всё равно показываем
     expect(amountLabel(inDish('r1', 'Каша', 0.5, null))).toBe('0,5');
-    // «по вкусу» → 0: продукт присутствует, отдельного состояния нет
     expect(amountLabel(inDish('r1', 'Каша', null, null))).toBe('0');
-    // явный ноль тоже 0, а не пропуск
     expect(amountLabel(inDish('r1', 'Каша', 0, null))).toBe('0');
   });
 
