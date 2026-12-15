@@ -7,7 +7,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { duplicateOf, normalizeHypothesis } from './lib/hypothesis-registry.mjs';
-import { cardCategory, isProcessCard, processProductSplit, processWipIssue } from './lib/process-card.mjs';
+import { cardCategory, ciRepairContext, isCiGateRepairCard, isProcessCard, processProductSplit, processWipIssue } from './lib/process-card.mjs';
 import { cleanInjectLine, injectDeadIds } from './lib/inject-hygiene.mjs';
 import { repeatedRetroLines } from './lib/retro-quality.mjs';
 import { coverageWaiver, staleSummary } from './coverage-gate.mjs';
@@ -222,6 +222,21 @@ describe('process-14.12: добор пунктов', () => {
     expect(cardCategory({ title: 'components → api: 16 рёбер → 0 (границы слоёв)', note: 'Задача: tasks/dep-components-to-api.md\nОценка: C5 · 120 мин', label: 'tech' })).toBe('ci-red');
     expect(cardCategory({ title: 'lint: complexity 94 → 80', note: 'Задача: tasks/lint-complexity-80.md', label: 'tech' })).toBe('ci-red');
     expect(cardCategory({ title: 'новая фича экрана', note: 'Задача: tasks/feature.md', label: 'feat' })).toBe('product');
+  });
+
+  it('k3576: пул починки CI/гейтов — только пока в работе нет продуктовой карточки', () => {
+    const ci = { id: 'k1', columnId: 'c2', title: 'CI: починить Frontend Tests' };
+    const process = { id: 'k2', columnId: 'c2', title: 'process guard: лимиты' };
+    const product = { id: 'k3', columnId: 'c2', title: 'Экран каталога' };
+    const todoProduct = { id: 'k4', columnId: 'c1', title: 'Экран поездки' };
+    expect(isCiGateRepairCard(ci)).toBe(true);
+    expect(isCiGateRepairCard(process)).toBe(true);
+    expect(isCiGateRepairCard(product)).toBe(false);
+    expect(ciRepairContext([ci, process])).toEqual({ ids: ['k1', 'k2'], productIds: [], repairOnly: true });
+    expect(ciRepairContext([ci, process, todoProduct])).toEqual({ ids: ['k1', 'k2'], productIds: [], repairOnly: true });
+    expect(ciRepairContext([ci, process, product])).toEqual({ ids: ['k1', 'k2', 'k3'], productIds: ['k3'], repairOnly: false });
+    expect(ciRepairContext([ci, product], { exceptId: 'k3' }).repairOnly).toBe(true);
+    expect(ciRepairContext([]).repairOnly).toBe(true);
   });
 
   it('бюджет нельзя поднять молча', () => {

@@ -47,3 +47,24 @@ export function processWipIssue(cards, settings = {}, { exceptId = null, columnI
     .filter((c) => c.columnId === columnId && c.id !== exceptId && isProcessCard(c));
   return active.length >= limit ? { count: active.length, limit, ids: active.map((c) => c.id) } : null;
 }
+
+/**
+ * k3576 (владелец, 15.12.2026): «разрешается одновременный спавн карточек в кодеров и
+ * ревьюеров, если они все направлены на починку CI или гейтов процессов».
+ * Карточка починки CI/гейтов — всё, что не продукт (ci-red или процессный контур).
+ */
+export function isCiGateRepairCard(card) {
+  return cardCategory(card) !== 'product';
+}
+
+/**
+ * Контекст «в работе только починка CI/гейтов»: в колонке работ нет ни одной продуктовой
+ * карточки. Пока он true, флейк-гейт и WIP-лимиты к стартам починки не применяются — иначе
+ * guard требует старт ci-red карточки, а spawn-guard его запрещает (самоблокировка k3576).
+ * Появилась продуктовая карточка в работе — repairOnly=false, прежние лимиты возвращаются.
+ */
+export function ciRepairContext(cards, { columnId = 'c2', exceptId = null } = {}) {
+  const working = (Array.isArray(cards) ? cards : []).filter((c) => c.columnId === columnId && c.id !== exceptId);
+  const productIds = working.filter((c) => cardCategory(c) === 'product').map((c) => c.id);
+  return { ids: working.map((c) => c.id), productIds, repairOnly: productIds.length === 0 };
+}

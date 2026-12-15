@@ -401,6 +401,44 @@ describe('k2230: свежесть журналов подтверждается 
     expect(allowed.out).not.toMatch(/флейки в 6/);
   });
 
+  it('k3576: ci-red карточка стартует при флейках сверх лимита — флейк-гейт не применяется', () => {
+    const rows = Array.from({ length: 6 }, () => '| 2026-12-13 | k9 | 1 | 1 | 1 | 1 | 4 | 1 | 1 | 2 |  |\n').join('');
+    const ciCard = { id: 'k3295', columnId: 'c1', title: 'CI: починить красный Frontend Tests', note: 'Задача: tasks/ci-red.md\nОценка: C3 · 40 мин' };
+    makeProject({ cards: [ciCard] });
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), rows, 'utf8');
+    startTimer('coder-x', 'k3295');
+    const r = run({ card: 'k3295', brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/флейки в 6 из \d+/);
+    expect(r.out).toMatch(/CI\/гейт-карточка k3295, флейк-гейт не применяется/);
+  });
+
+  it('k3576: продуктовая карточка при тех же флейках по-прежнему блокируется', () => {
+    const rows = Array.from({ length: 6 }, () => '| 2026-12-13 | k9 | 1 | 1 | 1 | 1 | 4 | 1 | 1 | 2 |  |\n').join('');
+    const productCard = { id: 'k3296', columnId: 'c1', title: 'новая фича экрана', note: 'Задача: tasks/feature.md\nОценка: C3 · 40 мин' };
+    makeProject({ cards: [productCard] });
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), rows, 'utf8');
+    startTimer('coder-x', 'k3296');
+    const r = run({ card: 'k3296', brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/флейки в 6 из \d+/);
+    expect(r.out).not.toMatch(/не применяется/);
+  });
+
+  it('k3576: смешанный случай — продуктовая карточка в работе, ci-red старт блокируется', () => {
+    const rows = Array.from({ length: 6 }, () => '| 2026-12-13 | k9 | 1 | 1 | 1 | 1 | 4 | 1 | 1 | 2 |  |\n').join('');
+    const ciCard = { id: 'k3295', columnId: 'c1', title: 'CI: починить красный Frontend Tests', note: 'Задача: tasks/ci-red.md\nОценка: C3 · 40 мин' };
+    const workingProduct = { id: 'k3296', columnId: 'c2', title: 'новая фича экрана', note: 'Задача: tasks/feature.md\nОценка: C3 · 40 мин' };
+    makeProject({ cards: [ciCard, workingProduct] });
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), rows, 'utf8');
+    startTimer('coder-y', 'k3296');
+    startTimer('coder-x', 'k3295');
+    const r = run({ card: 'k3295', brief: writeBrief(GOOD_BRIEF) });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/флейки в 6 из \d+/);
+    expect(r.out).not.toMatch(/не применяется/);
+  });
+
   it('k1 не считается записанной из-за k10: граница id, mtime старше - блок', () => {
     makeProject();
     fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-13 | k10 | 10 |\n', 'utf8');
