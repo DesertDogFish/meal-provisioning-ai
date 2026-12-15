@@ -73,8 +73,6 @@ public class ResolutionController {
     /** Сохранить решение; повтор с тем же значением идемпотентен (upsert). */
     @PutMapping("/decisions")
     public ResponseEntity<DecisionView> setDecision(@Valid @RequestBody DecisionRequest body) {
-        // Строка на границе (ADR 18: контроллер не отдаёт JPA-сущности, включая
-        // вложенный enum сущности) → доменное значение внутри.
         return ResponseEntity.ok(resolutionService.setDecision(
                 body.nameNorm(), body.externalName(),
                 ResolutionDecision.Decision.valueOf(body.decision())));

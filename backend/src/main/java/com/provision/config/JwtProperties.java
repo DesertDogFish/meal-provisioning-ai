@@ -41,7 +41,6 @@ public class JwtProperties {
             throw new IllegalStateException(
                 "JWT_SECRET is too short: at least 32 bytes required for HS256.");
         }
-        // Плейсхолдер из .env.example проходит проверку длины — это не секрет, а публичная строка.
         String lower = secret.toLowerCase(java.util.Locale.ROOT);
         if (lower.contains("change_me") || lower.contains("change-me")
                 || lower.contains("your_own_secret") || lower.contains("your-secret")

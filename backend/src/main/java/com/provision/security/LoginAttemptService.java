@@ -128,7 +128,6 @@ public class LoginAttemptService {
         this.maxTrackedKeys = maxTrackedKeys;
         MeterRegistry registry = meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
         if (registry != null) {
-            // R10/подзадача 18 аудита: рост карты и число отказов должны быть видны в Prometheus.
             registry.gaugeMapSize("login_attempts_tracked", Tags.empty(), attempts);
             registry.gauge("login_attempts_evicted", Tags.empty(), evictedKeys);
             registry.gauge("login_attempts_swept", Tags.empty(), sweptKeys);
@@ -164,7 +163,6 @@ public class LoginAttemptService {
                 throw new TooManyRequestsException(
                         "Too many failed login attempts. Try again later.", retryAfter);
             }
-            // блокировка истекла — начинаем чистое окно
             attempts.remove(key(email));
         }
     }
@@ -192,8 +190,6 @@ public class LoginAttemptService {
         if (w == null) {
             w = newWindow(k, maxAttempts);
             if (w == null) {
-                // Потолок не отпустил место: эту попытку не учитываем. Логируем WARN —
-                // штатно ветка недостижима, её срабатывание и есть признак атаки.
                 evictedKeys.incrementAndGet();
                 log.warn("Login attempt NOT tracked (brute-force guard is full, {} keys): "
                         + "email hash={}", attempts.size(), Integer.toHexString(k.hashCode()));
@@ -203,7 +199,7 @@ public class LoginAttemptService {
         synchronized (w) {
             Instant now = Instant.now();
             if (Duration.between(w.windowStartedAt, now).toMinutes() >= WINDOW_MINUTES) {
-                w.windowStartedAt = now;   // окно истекло — счёт с нуля
+                w.windowStartedAt = now;
                 w.count.set(0);
             }
             int total = w.count.incrementAndGet();

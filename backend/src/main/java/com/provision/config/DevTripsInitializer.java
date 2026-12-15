@@ -66,10 +66,8 @@ public class DevTripsInitializer {
                                     TripCatalogSnapshotService snapshotService,
                                     DevProperties devProperties) {
         return args -> {
-            // FIX (аудит 29.10.2026, подзадача 1): гейт сида — из единого источника
-            // (DevProperties.seedDemoUsers), а не повторным чтением System.getenv.
             if (!devProperties.isSeedDemoUsers()) {
-                return; // тот же гейт, что и у демо-пользователей
+                return;
             }
 
             User admin = userRepository.findByEmail("admin@provision.app").orElse(null);
@@ -112,7 +110,6 @@ public class DevTripsInitializer {
         };
     }
 
-    // ---------------------------------------------------------------- trip 1: горы
     private List<DayPlan> mountainsMenu() {
         return List.of(
                 new DayPlan(LocalDate.of(2026, 10, 10), null, List.of(
@@ -142,7 +139,6 @@ public class DevTripsInitializer {
         );
     }
 
-    // ---------------------------------------------------------------- trip 2: яхта
     private List<DayPlan> yachtMenu() {
         return List.of(
                 new DayPlan(LocalDate.of(2026, 11, 14), null, List.of(
@@ -160,7 +156,7 @@ public class DevTripsInitializer {
                         "L=Суп сырный с сухариками", "L=Хлеб ржаной с салом и горчицей",
                         "S=Мармелад с грецким орехом",
                         "D=Сельдь с отварным картофелем (яхта)", "D=Отвар шиповника")),
-                new DayPlan(LocalDate.of(2026, 11, 17), 4, List.of( // двое сошли на берег
+                new DayPlan(LocalDate.of(2026, 11, 17), 4, List.of(
                         "B=Омлет сублимированный с сыром", "B=Кофе с сахаром",
                         "L=Суп из красной чечевицы с томатной пастой",
                         "S=Сухари ржаные со сгущёнкой",
@@ -181,7 +177,6 @@ public class DevTripsInitializer {
         );
     }
 
-    // ---------------------------------------------------------------- trip 3: ПВД
     private List<DayPlan> pvdMenu() {
         return List.of(
                 new DayPlan(LocalDate.of(2026, 11, 7), null, List.of(
@@ -196,7 +191,6 @@ public class DevTripsInitializer {
         );
     }
 
-    // ---------------------------------------------------------------- сборка Trip-графа
     private Trip createTrip(User owner,
                             TripRepository tripRepository,
                             TripMealRepository tripMealRepository,
@@ -226,7 +220,6 @@ public class DevTripsInitializer {
                     .meals(new LinkedHashSet<>())
                     .build());
         }
-        // V20: сохраняем поход и дни ДО блюд — снепшотам нужен trip.id
         trip = tripRepository.save(trip);
 
         for (DayPlan plan : dayPlans) {
@@ -243,7 +236,6 @@ public class DevTripsInitializer {
                     log.warn("Demo trip '{}': recipe '{}' not found in catalog — meal skipped", name, recipeName);
                     continue;
                 }
-                // V20: демо-походы, как и пользовательские, работают со снепшот-копиями
                 Recipe copy = snapshotService.snapshotRecipeForTrip(trip, global);
                 tripMealRepository.save(TripMeal.builder()
                         .tripDay(day)
@@ -265,7 +257,6 @@ public class DevTripsInitializer {
         };
     }
 
-    // ---------------------------------------------------------------- план/факт и замены (trip 1)
     private void seedPriceOverrides(Trip trip,
                                     IngredientRepository ingredientRepository,
                                     TripPriceOverrideRepository overrideRepository,
@@ -308,7 +299,6 @@ public class DevTripsInitializer {
         if (fromGlobal == null || toGlobal == null) {
             return;
         }
-        // V20: замены в походе указывают на trip-scoped копии (их же видит UI в закупках)
         Recipe recipe = snapshotService.snapshotRecipeForTrip(trip, globalRecipe);
         Ingredient from = snapshotService.snapshotIngredient(trip, fromGlobal);
         Ingredient to = snapshotService.snapshotIngredient(trip, toGlobal);

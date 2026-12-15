@@ -84,16 +84,10 @@ public class DevDataInitializer {
                           String name, UserRole role) {
         var existing = userRepository.findByEmail(email);
         if (existing.isPresent()) {
-            // FIX (баг 02.11.2026): существующая запись раньше пропускалась молча, поэтому
-            // пароль из env не применялся никогда (volume-БД помнит запись с 25.10).
-            // resolvePassword() вызывается ТОЛЬКО для новой записи: для существующей пустой
-            // env не должен ни генерировать, ни печатать пароль — он не сохранится.
             if (configuredPassword != null && !configuredPassword.isBlank()) {
                 User user = existing.get();
                 user.setPasswordHash(passwordEncoder.encode(configuredPassword));
                 userRepository.save(user);
-                // Email ставим ПЕРВЫМ: строка «password updated from ENV: email» читалась
-                // как «пароль = email» (репорт владельца 02.11.2026), хотя значение — из env.
                 log.info("Demo user already exists: {} — password hash refreshed from {}", email, envName);
             } else {
                 log.info("Demo user already exists: {} — password NOT changed ({} is empty)", email, envName);
@@ -104,7 +98,6 @@ public class DevDataInitializer {
         String password = resolvePassword(configuredPassword, envName, email);
         User user = User.builder()
                 .email(email)
-                // Пароль всегда хэшируется BCrypt (подзадача 2 аудита: сид не минует encoder)
                 .passwordHash(passwordEncoder.encode(password))
                 .firstName(name)
                 .lastName("")

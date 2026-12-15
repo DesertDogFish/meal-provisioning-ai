@@ -83,8 +83,6 @@ public class JwtService {
     private Claims extractAllClaims(String token) {
         return Jwts.parser()
                 .verifyWith(getSigningKey())
-                // Подзадача 5 (аудит): iss/aud обязательны, exp проверяется парсером
-                // с допуском на перекос часов.
                 .requireIssuer(jwtProperties.getIssuer())
                 .requireAudience(jwtProperties.getAudience())
                 .clockSkewSeconds(CLOCK_SKEW_SECONDS)
@@ -115,10 +113,6 @@ public class JwtService {
                     "jwt.secret is not configured. Set JWT_SECRET env var (see .env.example).");
         }
         byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
-        // FIX (подзадача 6 аудита): прежний fallback «короче 32 байт -> SHA-256(secret)»
-        // молча подписывал токены выводимым ключом (SHA-256 от короткой фразы подбирается
-        // по словарю). Теперь — fail-fast: в Spring-контексте короткий секрет не переживёт
-        // JwtProperties.validate(), а здесь ловится конструирование в обход валидации.
         if (keyBytes.length < 32) {
             throw new IllegalStateException(
                     "JWT secret is too short (" + keyBytes.length + " bytes): at least 32 bytes "

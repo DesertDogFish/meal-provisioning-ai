@@ -97,7 +97,6 @@ public class RecipeController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('ADMIN')")
     public RecipeResponse createRecipe(@Valid @RequestBody RecipeRequest request) {
-        // @PreAuthorize гарантирует ADMIN; source URL в ответе виден админу
         return recipeService.createRecipe(request, true);
     }
 
