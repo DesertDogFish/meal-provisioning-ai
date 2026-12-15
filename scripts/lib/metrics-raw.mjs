@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { mainCheckoutRoot } from './session-files.mjs';
+import { liveTimers } from '../rules/timer-journal.mjs';
 
 /** Записи журнала: по строке JSON; битая строка пропускается, а не роняет разбор. */
 export function parseRawRecords(text) {
@@ -80,16 +81,7 @@ export function stagesForCard(records, card) {
  */
 /** Открытые start-записи (без finish) с исходными полями: модель, сложность, оценка. */
 export function openStartRecords(records, { staleMin = null, now = Date.now() } = {}) {
-  const started = new Map();
-  const lastMove = new Map();
-  for (const r of records ?? []) {
-    if (r.agent && (r.kind === 'start' || r.kind === 'stage')) lastMove.set(r.agent, r.ts);
-    if (r.kind === 'start' && r.agent) started.set(r.agent, r);
-    if (r.kind === 'finish' && r.agent) {
-      started.delete(r.agent);
-      lastMove.delete(r.agent);
-    }
-  }
+  const { started, lastMove } = liveTimers(records);
   const out = [];
   for (const [agent, r] of started) {
     const moved = Date.parse(lastMove.get(agent) || r.ts);
