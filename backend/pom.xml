@@ -29,6 +29,8 @@
         <mockito.version>5.14.2</mockito.version>
         <!-- Явная версия Testcontainers: 1.19.7 иногда отдаёт 502 на Maven Central (битый кэш артефакта) -->
         <testcontainers.version>1.20.4</testcontainers.version>
+        <!-- Дефолт surefire - один форк; свойством, чтобы -DforkCount=0/2/3 с командной строки работал. -->
+        <forkCount>1</forkCount>
     </properties>
 
     <dependencies>
@@ -221,8 +223,9 @@
                          действует только в пределах JVM: два форка друг друга не видят и снова
                          сталкиваются на общем PostgreSQL и общих файлах, а каждый форк держит свой
                          набор Spring-контекстов с Hikari-пулами. Поэтому форк ровно один,
-                         и он переиспользуется для всех классов прогона. -->
-                    <forkCount>1</forkCount>
+                         и он переиспользуется для всех классов прогона. Значение берётся из свойства
+                         forkCount (дефолт 1), поэтому -DforkCount=... из командной строки продолжает работать. -->
+                    <forkCount>${forkCount}</forkCount>
                     <reuseForks>true</reuseForks>
                     <argLine>@{argLine} -XX:+EnableDynamicAgentLoading -Xshare:off -Dfile.encoding=UTF-8</argLine>
                     <!-- FIX (кодировка): без UTF-8 MockHttpServletRequest парсит query и JSON-ответы
