@@ -108,6 +108,18 @@ describe('brief.mjs', () => {
     expect(r.ms).toBeLessThan(5000);
   });
 
+  // Теория из работы агента: бриф обязан просить её в стандартном виде,
+  // иначе реестр theories.jsonl нечем пополнять.
+  it('блок отчёта «Теория для проверки»: 4 поля в каждом брифе', () => {
+    const r = runBrief([]);
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('### Теория для проверки');
+    for (const label of ['наблюдал', 'объясняет', 'как проверить', 'если подтвердится']) {
+      expect(r.brief).toContain('- ' + label + ':');
+    }
+    expect(r.brief).toContain('мерить:');
+  });
+
   it('явная гипотеза вне реестра — отказ до сборки брифа (кейс H68)', () => {
     const r = runBrief(['--inject-only', '--hypothesis', 'H999']);
     expect(r.code).not.toBe(0);
