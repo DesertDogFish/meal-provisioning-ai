@@ -1,6 +1,7 @@
 # Задача: k3291 - backend JUnit
 
-Status: REVIEW
+Status: DONE
+Closed: 2026-12-16
 Created: 2026-12-14
 Родитель: tasks/tests-parallel-epic.md
 
