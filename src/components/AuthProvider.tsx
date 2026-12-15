@@ -65,7 +65,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profileError, setProfileError] = useState(false);
   const inflight = useRef<Promise<AuthUser | null> | null>(null);
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  /** Обновление состояния после await: размонтированный компонент не трогаем. */
+  const safeSetState = useCallback((apply: () => void) => {
+    if (mounted.current) apply();
+  }, []);
 
   const verifySessionInBackground = useCallback(async (cached: AuthUser) => {
     if (!(await probeOnline())) return;
@@ -94,47 +102,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
         if (!token) {
-          setUser(null);
+          safeSetState(() => setUser(null));
           return null;
         }
 
         const [cached, online] = await Promise.all([getProfile<AuthUser>(), probeOnline()]);
         if (cached) {
-          setUser(cached);
-          setProfileError(false);
-          setLoading(false);
+          safeSetState(() => {
+            setUser(cached);
+            setProfileError(false);
+            setLoading(false);
+          });
           if (online) void verifySessionInBackground(cached);
           return cached;
         }
 
         if (!online) {
-          setUser(null);
-          setProfileError(true);
+          safeSetState(() => {
+            setUser(null);
+            setProfileError(true);
+          });
           return null;
         }
 
         try {
           const u = await fetchCurrentUser<AuthUser>();
-          setUser(u);
-          setProfileError(false);
+          safeSetState(() => {
+            setUser(u);
+            setProfileError(false);
+          });
           void saveProfile(u).catch(() => {});
           return u;
         } catch (err) {
           if (isNetworkError(err)) {
-            setUser(null);
-            setProfileError(true);
+            safeSetState(() => {
+              setUser(null);
+              setProfileError(true);
+            });
             return null;
           }
           console.error('Auth: /auth/me failed, session cleared:', err);
           localStorage.removeItem('accessToken');
           localStorage.removeItem('refreshToken');
           void clearTokens().catch(() => {});
-          setUser(null);
-          setProfileError(true);
+          safeSetState(() => {
+            setUser(null);
+            setProfileError(true);
+          });
           return null;
         }
       } finally {
-        if (mounted.current) setLoading(false);
+        safeSetState(() => setLoading(false));
       }
     })();
     inflight.current = p;
@@ -142,7 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (inflight.current === p) inflight.current = null;
     });
     return p;
-  }, [verifySessionInBackground]);
+  }, [verifySessionInBackground, safeSetState]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -171,10 +189,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
       await clearTokens().catch(() => {});
-      setUser(null);
-      setProfileError(false);
+      safeSetState(() => {
+        setUser(null);
+        setProfileError(false);
+      });
     }
-  }, []);
+  }, [safeSetState]);
 
   const value = useMemo<AuthContextValue>(() => ({
     user,
