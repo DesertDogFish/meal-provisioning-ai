@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
-import { parsePool, parseShortfallReason, poolLine, poolShortfall, poolSlotForAgent } from './coder-pool.mjs';
+import { parsePool, parseShortfallReason, poolLine, poolModelLoad, poolShortfall } from './coder-pool.mjs';
 import { mainCheckoutRoot, readSessionFile } from './lib/session-files.mjs';
 import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { repeatedIdleJustifications, validateIdleJustification } from './lib/idle-justification.mjs';
@@ -635,13 +635,17 @@ if (fs.existsSync(rawFile)) {
     } else if (!poolInfo.problems.length) {
       ok.push('пул: ' + poolLine(poolInfo) + ' · ' + poolCfg.source);
     }
-    // process-14.12: фактическая модель активного кодера обязана совпадать с объявленной моделью его слота.
-    for (const [agentName, r] of active) {
-      if ((r.role || 'coder') !== 'coder') continue;
-      const slot = poolSlotForAgent(agentName, poolInfo.pool.members);
-      const declared = slot ? poolInfo.pool.models?.[slot] : null;
-      if (declared && r.model && r.model !== declared) {
-        add('пул', `агент ${agentName} (слот ${slot}) работает на ${r.model}, объявлен ${declared}`, `перезапусти кодера на объявленной модели слота ${slot} или измени пул с разрешения владельца (${POOL_SRC})`);
+    // k3670: занятость по моделям из pool.models, а не по имени агента (имя — только метка).
+    const activeCoderRecs = active
+      .filter(([, r]) => (r.role || 'coder') === 'coder')
+      .map(([agentName, r]) => ({ ...r, agent: agentName }));
+    const modelLoad = poolModelLoad({ pool: poolInfo.pool, active: activeCoderRecs });
+    for (const rec of modelLoad.undeclared) {
+      add('пул', `агент ${rec.agent} работает на модели ${rec.model}, не объявленной в пуле (${modelLoad.rows.map((r) => r.model).join(', ')})`, `перезапусти кодера на модели из смеси пула или измени пул с разрешения владельца (${POOL_SRC})`);
+    }
+    for (const row of modelLoad.rows) {
+      if (row.busy > row.declared) {
+        add('пул', `модель ${row.model} занята ${row.busy}/${row.declared} — сверх объявленной смеси пула`, `останови лишний запуск на ${row.model}: ${modelLoad.freeLine || 'свободных слотов нет'}`);
       }
     }
     // k2529: правило владельца «пул по максимуму» - Todo>0 и свободный слот это простой,
@@ -671,7 +675,8 @@ if (fs.existsSync(rawFile)) {
     if (todoCount > 0 && just.short && !effectivelyJustified) {
       const why = idleError || just.problem;
       const rejected = just.reason ? `; обоснование «${just.reason.slice(0, 100)}» не принято: ${why}` : '';
-      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})${rejected}`, 'запусти кодера (пул: ' + POOL_SRC + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована: k####|пересечение файлов: k####>: причина)» — «заблокирована» обязана называть реально заблокированную карточку');
+      const freeHint = modelLoad.freeModels.length ? ` — ${modelLoad.freeLine}` : '';
+      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})${freeHint}${rejected}`, 'запусти кодера (пул: ' + POOL_SRC + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована: k####|пересечение файлов: k####>: причина)» — «заблокирована» обязана называть реально заблокированную карточку');
     }
     if (effectivelyJustified) ok.push(`агенты: простой обоснован: ${just.reason.slice(0, 160)}`);
     // k2429: Review - не отстойник. Простой ревьюера - красное нарушение, обоснование в ретро

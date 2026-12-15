@@ -188,11 +188,66 @@ export function poolLoad({ pool = DEFAULT_POOL, active = [] } = {}) {
   };
 }
 
+/** k3670: объявленная смесь моделей пула — сколько слотов на каждую модель (в порядке members). */
+export function poolModelMix(pool = DEFAULT_POOL) {
+  const members = Array.isArray(pool?.members) ? pool.members : [];
+  const models = pool?.models && typeof pool.models === 'object' ? pool.models : {};
+  const mix = [];
+  const byModel = new Map();
+  for (const slot of members) {
+    const model = typeof models[slot] === 'string' ? models[slot].trim() : '';
+    if (!model) continue;
+    let row = byModel.get(model);
+    if (!row) {
+      row = { model, declared: 0, slots: [] };
+      byModel.set(model, row);
+      mix.push(row);
+    }
+    row.declared++;
+    row.slots.push(slot);
+  }
+  return mix;
+}
+
+/**
+ * k3670: занятость по фактическим моделям активных кодеров. Имя агента — только метка:
+ * слот определяется моделью его замера (role reviewer слоты не занимает).
+ */
+export function poolModelLoad({ pool = DEFAULT_POOL, active = [] } = {}) {
+  const rows = poolModelMix(pool).map((r) => ({ ...r, busy: 0, free: r.declared }));
+  const byModel = new Map(rows.map((r) => [r.model, r]));
+  const undeclared = [];
+  for (const rec of active ?? []) {
+    if ((rec?.role || 'coder') !== 'coder') continue;
+    const model = typeof rec?.model === 'string' ? rec.model.trim() : '';
+    if (!model || !rows.length) continue;
+    const row = byModel.get(model);
+    if (!row) {
+      undeclared.push({ agent: String(rec?.agent ?? ''), model });
+      continue;
+    }
+    row.busy++;
+    row.free = Math.max(0, row.declared - row.busy);
+  }
+  const freeModels = rows.filter((r) => r.free > 0).map((r) => r.model);
+  return {
+    rows,
+    total: rows.reduce((n, r) => n + r.busy, 0),
+    declared: rows.reduce((n, r) => n + r.declared, 0),
+    freeModels,
+    undeclared,
+    line: rows.length ? 'смесь моделей: ' + rows.map((r) => r.model + ' ' + r.busy + '/' + r.declared).join(', ') : '',
+    freeLine: rows.length ? (freeModels.length ? 'свободен слот на ' + freeModels.join(', ') : 'свободных слотов нет') : '',
+  };
+}
+
 /** Строка для отчёта: объявлен пул или работает дефолт. */
 export function poolLine({ pool = DEFAULT_POOL, declared = false } = {}) {
   const who = pool.members.length ? pool.members.join(', ') : 'состав не объявлен';
   const rev = pool.reviewer ? ' + ревьюер ' + pool.reviewer : '';
   const wt = pool.worktreePolicy ? ' · worktree: ' + pool.worktreePolicy : '';
   const mid = pool.midSessionChange?.allowed ? ' · смена состава: ' + (pool.midSessionChange.requiresApproval || 'owner') : '';
-  return 'пул ' + pool.size + (declared ? ' (' + who + ')' + rev + wt + mid : ' по умолчанию (не объявлен: ' + POOL_FILE + ')');
+  const mix = declared ? poolModelMix(pool) : [];
+  const mixLine = mix.length ? ' · смесь: ' + mix.map((r) => r.model + ' ×' + r.declared).join(', ') : '';
+  return 'пул ' + pool.size + (declared ? ' (' + who + ')' + rev + wt + mid + mixLine : ' по умолчанию (не объявлен: ' + POOL_FILE + ')');
 }

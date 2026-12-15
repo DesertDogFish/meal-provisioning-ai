@@ -89,14 +89,14 @@ function writePool(data) {
   fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify(data), 'utf8');
 }
 
-function startTimer(agent = 'coder-x', card = 'k1') {
+function startTimer(agent = 'coder-x', card = 'k1', model = 'test/model') {
   const line = JSON.stringify({
     kind: 'start',
     ts: new Date().toISOString(),
     card,
     role: 'coder',
     agent,
-    model: 'test/model',
+    model,
     brief: 'brief.md',
     estimate_min: 10,
   });
@@ -218,13 +218,14 @@ describe('spawn-guard.mjs', () => {
     expect(r.out).toMatch(/worktreePolicy all-coders/);
   });
 
-  it('модель не слота пула (3-й savant вместо deepseek) — запрет', () => {
+  it('k3670: модель вне объявленной смеси пула — запрет с подсказкой свободного слота', () => {
     makeProject();
     writePool({ size: 1, members: ['coder-1'], models: { 'coder-1': 'declared/model' }, reviewer: 1, approvedBy: 'owner', date: '2026-12-14', worktreePolicy: '' });
     startTimer('coder-1b');
     const r = run({ agent: 'coder-1b', brief: writeBrief(GOOD_BRIEF) });
     expect(r.code).not.toBe(0);
-    expect(r.out).toMatch(/слот coder-1.*declared\/model/);
+    expect(r.out).toMatch(/модель test\/model \(агент coder-1b\) не объявлена в пуле/);
+    expect(r.out).toMatch(/свободен слот на declared\/model/);
   });
 
   it('красный CI не блокирует карточку dep-гейта (ci-red), блокирует продукт', () => {
@@ -247,6 +248,57 @@ describe('spawn-guard.mjs', () => {
     const r = run({ brief: b });
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/разрешён/);
+  });
+});
+
+describe('k3670: старт по смеси моделей пула, имя агента — только метка', () => {
+  const SAVANT = 'sub/subq-savant-1.4';
+  const DEEPSEEK = 'opencode-go/deepseek-v4.1-flash';
+  const MIX_POOL = {
+    size: 3,
+    members: ['coder-1', 'coder-2', 'coder-3'],
+    models: { 'coder-1': SAVANT, 'coder-2': SAVANT, 'coder-3': DEEPSEEK },
+    reviewer: 1,
+    approvedBy: 'owner',
+    date: '2026-12-15',
+    worktreePolicy: 'all-coders',
+  };
+  const isolatedBrief = () => writeBrief(GOOD_BRIEF + '\nИзоляция: worktree D:/wt/x\n');
+
+  it('3 суб-старта → третий отклонён, подсказка про свободный DeepSeek-слот', () => {
+    makeProject();
+    writePool(MIX_POOL);
+    startTimer('coder-1', 'k1', SAVANT);
+    startTimer('coder-2b', 'k1', SAVANT);
+    startTimer('coder-3aa', 'k1', SAVANT);
+    const r = run({ agent: 'coder-3aa', card: 'k1', brief: isolatedBrief() });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/модель sub\/subq-savant-1\.4 занята сверх объявленного: 3\/2/);
+    expect(r.out).toMatch(/свободен слот на opencode-go\/deepseek-v4\.1-flash/);
+  });
+
+  it('2 sub + 1 DS → ок; имя агента не определяет слот (coder-2ab на DeepSeek)', () => {
+    makeProject();
+    writePool(MIX_POOL);
+    startTimer('coder-1a', 'k1', SAVANT);
+    startTimer('coder-2', 'k1', SAVANT);
+    startTimer('coder-2ab', 'k1', DEEPSEEK);
+    const r = run({ agent: 'coder-2ab', card: 'k1', brief: isolatedBrief() });
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/разрешён/);
+    expect(r.out).toMatch(/модели: sub\/subq-savant-1\.4 2\/2, opencode-go\/deepseek-v4\.1-flash 1\/1/);
+    expect(r.out).toMatch(/смесь: sub\/subq-savant-1\.4 ×2, opencode-go\/deepseek-v4\.1-flash ×1/);
+  });
+
+  it('DS дважды → второй отклонён, подсказка про свободный sub-слот', () => {
+    makeProject();
+    writePool(MIX_POOL);
+    startTimer('coder-3', 'k1', DEEPSEEK);
+    startTimer('coder-1', 'k1', DEEPSEEK);
+    const r = run({ agent: 'coder-1', card: 'k1', brief: isolatedBrief() });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/модель opencode-go\/deepseek-v4\.1-flash занята сверх объявленного: 2\/1/);
+    expect(r.out).toMatch(/свободен слот на sub\/subq-savant-1\.4/);
   });
 });
 

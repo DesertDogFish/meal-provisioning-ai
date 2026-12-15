@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_POOL, MAX_POOL, parsePool, poolLine, poolLoad, poolShortfall, poolSlotForAgent, shortfallJustification } from './coder-pool.mjs';
+import { DEFAULT_POOL, MAX_POOL, parsePool, poolLine, poolLoad, poolModelLoad, poolModelMix, poolShortfall, poolSlotForAgent, shortfallJustification } from './coder-pool.mjs';
 
 const NOW = new Date('2026-12-12T12:00:00Z');
 const valid = JSON.stringify({ size: 2, members: ['coder-a', 'coder-b'], reviewer: 1, approvedBy: 'владелец', date: '2026-12-12', worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } });
@@ -45,6 +45,42 @@ describe('coder-pool: пул кодеров как файл сессии', () =>
     expect(poolSlotForAgent('coder-3b', ['coder-1', 'coder-2', 'coder-3'])).toBe('coder-3');
     expect(poolSlotForAgent('coder-1p', ['coder-1', 'coder-2'])).toBe('coder-1');
     expect(poolSlotForAgent('review-1', ['coder-1'])).toBeNull();
+  });
+
+  it('k3670: смесь моделей пула и занятость по факту модели, а не по имени агента', () => {
+    const pool = parsePool(JSON.stringify({
+      size: 3, members: ['coder-1', 'coder-2', 'coder-3'],
+      models: { 'coder-1': 'sub/subq-savant-1.4', 'coder-2': 'sub/subq-savant-1.4', 'coder-3': 'opencode-go/deepseek-v4.1-flash' },
+      reviewer: 1, approvedBy: 'owner', date: '2026-12-15', worktreePolicy: 'all-coders',
+    })).pool;
+    expect(poolModelMix(pool)).toMatchObject([
+      { model: 'sub/subq-savant-1.4', declared: 2, slots: ['coder-1', 'coder-2'] },
+      { model: 'opencode-go/deepseek-v4.1-flash', declared: 1, slots: ['coder-3'] },
+    ]);
+    const load = poolModelLoad({
+      pool,
+      active: [
+        { agent: 'coder-2aa', model: 'sub/subq-savant-1.4' },
+        { agent: 'coder-2bb', model: 'sub/subq-savant-1.4' },
+      ],
+    });
+    expect(load.line).toBe('смесь моделей: sub/subq-savant-1.4 2/2, opencode-go/deepseek-v4.1-flash 0/1');
+    expect(load.freeModels).toEqual(['opencode-go/deepseek-v4.1-flash']);
+    expect(load.freeLine).toBe('свободен слот на opencode-go/deepseek-v4.1-flash');
+    const over = poolModelLoad({
+      pool,
+      active: [
+        { agent: 'coder-1', model: 'sub/subq-savant-1.4' },
+        { agent: 'coder-2', model: 'sub/subq-savant-1.4' },
+        { agent: 'coder-3', model: 'sub/subq-savant-1.4' },
+      ],
+    });
+    expect(over.rows[0]).toMatchObject({ busy: 3, declared: 2, free: 0 });
+    const foreign = poolModelLoad({ pool, active: [{ agent: 'coder-1', model: 'other/model' }] });
+    expect(foreign.undeclared).toEqual([{ agent: 'coder-1', model: 'other/model' }]);
+    const reviewer = poolModelLoad({ pool, active: [{ agent: 'review-1', role: 'reviewer', model: 'sub/subq-savant-1.4' }] });
+    expect(reviewer.total).toBe(0);
+    expect(poolModelMix({ ...DEFAULT_POOL })).toEqual([]);
   });
 
   it('size вне 1..MAX: замечание, размер зажимается', () => {
@@ -125,9 +161,15 @@ describe('coder-pool: пул кодеров как файл сессии', () =>
     expect(shortfallJustification(retro, NOW).justified).toBe(false);
   });
 
-  it('строка отчёта: объявленный пул с составом, дефолт - с предупреждением', () => {
+  it('строка отчёта: объявленный пул с составом и смесью моделей, дефолт - с предупреждением', () => {
     expect(poolLine({ pool: { ...DEFAULT_POOL, members: ['a', 'b'] }, declared: true })).toContain('(a, b)');
     expect(poolLine({})).toMatch(/не объявлен/);
+    const modeled = parsePool(JSON.stringify({
+      size: 3, members: ['coder-1', 'coder-2', 'coder-3'],
+      models: { 'coder-1': 'm/savant', 'coder-2': 'm/savant', 'coder-3': 'm/deepseek' },
+      reviewer: 1, approvedBy: 'owner', date: '2026-12-15', worktreePolicy: 'all-coders',
+    }));
+    expect(poolLine(modeled)).toContain('смесь: m/savant ×2, m/deepseek ×1');
   });
 
   it('смена состава посреди сессии: только с отметкой согласования владельца', () => {

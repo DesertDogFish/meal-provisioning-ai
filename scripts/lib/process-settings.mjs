@@ -82,7 +82,7 @@ export function buildSettingsRows({
     push(pg, 'pool.reviewer', pool.reviewer, ps, 'ревьюеров параллельно кодерам');
     push(pg, 'pool.members', pool.members.join(', ') || '—', ps, 'слоты пула по именам');
     for (const [slot, model] of Object.entries(pool.models ?? {})) {
-      push(pg, 'pool.models:' + slot, model, ps, 'модель слота: старт на другой модели запрещён');
+      push(pg, 'pool.models:' + slot, model, ps, 'модель слота: смесь пула считается по моделям, имя агента — только метка');
     }
     push(pg, 'pool.worktreePolicy', pool.worktreePolicy || '—', ps, 'изоляция правок кодеров');
     push(pg, 'pool.midSessionChange', pool.midSessionChange?.allowed ? 'можно с апрувом ' + (pool.midSessionChange.requiresApproval || 'owner') : 'нельзя', ps, 'смена состава пула посреди сессии');
