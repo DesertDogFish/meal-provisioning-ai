@@ -67,3 +67,21 @@ export function ciRepairContext(cards, { columnId = 'c2', exceptId = null } = {}
   const productIds = working.filter((c) => cardCategory(c) === 'product').map((c) => c.id);
   return { ids: working.map((c) => c.id), productIds, repairOnly: productIds.length === 0 };
 }
+
+/**
+ * UI/вёрстка-карточка: по ней включаются ограничение «только модели с картинками»
+ * и обязательное ревью (reviewRequiredForUi).
+ */
+export function isUiCard(card) {
+  const text = [card?.title, card?.note, card?.label].join(' ');
+  return /\bui\b|вёрстк|верстк|экран|скрин|css|tailwind|jsx|tsx|layout|адаптив|responsive|дизайн|макет|фронт|frontend/i.test(text)
+    || /(?:^|[\\/])src[\\/](?:components|pages|styles)/i.test(String(card?.note || ''));
+}
+
+/** Критичность карточки: чем выше, тем обязательнее независимое ревью. */
+export const PRIORITY_RANK = { low: 0, medium: 1, high: 2, critical: 3 };
+
+/** Числовой ранг критичности; неизвестная - -1 (не выше порога). */
+export function priorityRank(priority) {
+  return PRIORITY_RANK[String(priority ?? '').toLowerCase()] ?? -1;
+}

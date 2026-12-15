@@ -9,7 +9,31 @@
  * а файл переопределяет их позже без правки кода.
  */
 export const POOL_FILE = 'tmp/coder-pool.json';
-export const DEFAULT_POOL = { size: 2, members: [], models: {}, reviewer: 1, approvedBy: '', date: '', worktreePolicy: '' };
+export const DEFAULT_POOL = {
+  size: 2, members: [], models: {}, modelUnits: [], modelsForm: null, reviewer: 1,
+  branch: 'main', deliverySince: null,
+  reviewRequiredForUi: true, uiCardsOnlyForImageModels: true, reviewMinPriority: 'high',
+  approvedBy: '', date: '', worktreePolicy: '',
+};
+
+/** Смесь моделей по слотам: [{model, declared, slots}] в порядке первого появления. */
+function mixRows(members = [], models = {}) {
+  const mix = [];
+  const byModel = new Map();
+  for (const slot of members) {
+    const model = typeof models[slot] === 'string' ? models[slot].trim() : '';
+    if (!model) continue;
+    let row = byModel.get(model);
+    if (!row) {
+      row = { model, declared: 0, slots: [] };
+      byModel.set(model, row);
+      mix.push(row);
+    }
+    row.declared++;
+    row.slots.push(slot);
+  }
+  return mix;
+}
 
 /**
  * process-14.12: слот пула для фактического агента. Имена расходятся суффиксами
@@ -38,27 +62,68 @@ export function parsePool(text) {
     return { pool: { ...DEFAULT_POOL }, declared: false, problems: ['пул не разобран: ' + e.message] };
   }
   const problems = [];
-  const size = Number(raw?.size);
-  if (!Number.isInteger(size) || size < 1) problems.push('size: нужно целое >= 1');
-  else if (size > MAX_POOL) problems.push('size ' + size + ': больше лимита платформы ' + MAX_POOL);
-  const members = Array.isArray(raw?.members) ? raw.members.filter((m) => typeof m === 'string' && m.trim()) : [];
-  if (!members.length) problems.push('members: объяви весь состав при запуске первого кодера');
-  const models = {};
-  if (raw?.models && typeof raw.models === 'object' && !Array.isArray(raw.models)) {
-    for (const [slot, model] of Object.entries(raw.models)) {
-      if (typeof model !== 'string' || !model.trim()) continue;
-      if (!members.includes(slot)) problems.push(`models: ${slot} не в members`);
-      else models[slot] = model.trim();
+  const members = [...new Set(Array.isArray(raw?.members) ? raw.members.filter((m) => typeof m === 'string' && m.trim()) : [])];
+  let models = {};
+  let modelUnits = [];
+  let modelsForm = null;
+  let size;
+  let reviewer;
+  if (Array.isArray(raw?.models)) {
+    // Новый формат: models: [{model, count}] - штука модели = 1 кодер + 1 ревьюер.
+    modelsForm = 'units';
+    for (const [i, u] of raw.models.entries()) {
+      const model = typeof u?.model === 'string' ? u.model.trim() : '';
+      const count = Number(u?.count);
+      if (!model) { problems.push(`models[${i}]: нужна модель (model)`); continue; }
+      if (!Number.isInteger(count) || count < 1) { problems.push(`models[${i}] (${model}): count - целое >= 1`); continue; }
+      const row = modelUnits.find((x) => x.model === model);
+      if (row) { row.count += count; row.supportsImages = row.supportsImages || u?.supportsImages === true; }
+      else modelUnits.push({ model, count, supportsImages: u?.supportsImages === true });
     }
-    for (const m of members) {
-      if (!models[m]) problems.push(`models: для ${m} не объявлена модель`);
+    const total = modelUnits.reduce((n, u) => n + u.count, 0);
+    if (!total) problems.push('models: ни одной штуки модели');
+    if (total > MAX_POOL) problems.push(`models: суммарно ${total} штук > лимита платформы ${MAX_POOL} (кодеров)`);
+    size = total ? Math.min(total, MAX_POOL) : DEFAULT_POOL.size;
+    reviewer = total; // каждая штука модели даёт одного ревьюера
+    if (!members.length) {
+      for (let i = 0; i < size; i++) members.push('coder-' + (i + 1));
+    } else if (members.length < size) {
+      problems.push(`members: ${members.length} имён на ${size} слотов пула`);
     }
+    let idx = 0;
+    for (const u of modelUnits) {
+      for (let k = 0; k < u.count && idx < members.length; k++, idx++) models[members[idx]] = u.model;
+    }
+  } else {
+    // Старый формат: size + members + models по слотам (legacy, обратная совместимость).
+    size = Number(raw?.size);
+    if (!Number.isInteger(size) || size < 1) problems.push('size: нужно целое >= 1');
+    else if (size > MAX_POOL) problems.push('size ' + size + ': больше лимита платформы ' + MAX_POOL);
+    if (!members.length) problems.push('members: объяви весь состав при запуске первого кодера');
+    if (raw?.models && typeof raw.models === 'object') {
+      modelsForm = 'slots';
+      for (const [slot, model] of Object.entries(raw.models)) {
+        if (typeof model !== 'string' || !model.trim()) continue;
+        if (!members.includes(slot)) problems.push(`models: ${slot} не в members`);
+        else models[slot] = model.trim();
+      }
+      for (const m of members) {
+        if (!models[m]) problems.push(`models: для ${m} не объявлена модель`);
+      }
+    }
+    reviewer = Number(raw?.reviewer ?? 1);
+    if (!Number.isInteger(reviewer) || reviewer < 0) problems.push('reviewer: нужно целое >= 0');
+    modelUnits = mixRows(members, models).map((r) => ({ model: r.model, count: r.declared, supportsImages: raw?.supportsImages?.[r.model] === true }));
   }
   if (!raw?.approvedBy) problems.push('approvedBy: кто согласовал пул');
   if (!raw?.date) problems.push('date: когда согласован');
-  const reviewer = Number(raw?.reviewer ?? 1);
-  if (!Number.isInteger(reviewer) || reviewer < 0) problems.push('reviewer: нужно целое >= 0');
   if (!raw?.worktreePolicy) problems.push('worktreePolicy: all-coders (владелец 12.12.2026)');
+  const branch = typeof raw?.branch === 'string' && raw.branch.trim() ? raw.branch.trim() : DEFAULT_POOL.branch;
+  const PRIORITIES = ['low', 'medium', 'high', 'critical'];
+  const reviewMinPriority = PRIORITIES.includes(String(raw?.reviewMinPriority ?? '')) ? String(raw.reviewMinPriority) : DEFAULT_POOL.reviewMinPriority;
+  if (raw?.reviewMinPriority != null && !PRIORITIES.includes(String(raw.reviewMinPriority))) {
+    problems.push('reviewMinPriority: одно из ' + PRIORITIES.join('|') + ' (сейчас ' + raw.reviewMinPriority + ')');
+  }
   const msc = raw?.midSessionChange;
   if (msc && msc.allowed === true && (!raw?.approvedBy || !raw?.date)) {
     problems.push('midSessionChange: смена пула посреди сессии без отметки согласования (approvedBy + date)');
@@ -71,7 +136,14 @@ export function parsePool(text) {
       size: Number.isInteger(size) && size >= 1 ? Math.min(size, MAX_POOL) : DEFAULT_POOL.size,
       members,
       models,
+      modelUnits,
+      modelsForm,
       reviewer: Number.isInteger(reviewer) && reviewer >= 0 ? reviewer : 1,
+      branch,
+      reviewRequiredForUi: raw?.reviewRequiredForUi !== false,
+      uiCardsOnlyForImageModels: raw?.uiCardsOnlyForImageModels !== false,
+      reviewMinPriority,
+      deliverySince: typeof raw?.deliverySince === 'string' && raw.deliverySince.trim() ? raw.deliverySince.trim() : null,
       approvedBy: String(raw?.approvedBy ?? ''),
       date: String(raw?.date ?? ''),
       worktreePolicy: String(raw?.worktreePolicy ?? ''),
@@ -187,21 +259,18 @@ export function poolLoad({ pool = DEFAULT_POOL, active = [] } = {}) {
 export function poolModelMix(pool = DEFAULT_POOL) {
   const members = Array.isArray(pool?.members) ? pool.members : [];
   const models = pool?.models && typeof pool.models === 'object' ? pool.models : {};
-  const mix = [];
-  const byModel = new Map();
-  for (const slot of members) {
-    const model = typeof models[slot] === 'string' ? models[slot].trim() : '';
-    if (!model) continue;
-    let row = byModel.get(model);
-    if (!row) {
-      row = { model, declared: 0, slots: [] };
-      byModel.set(model, row);
-      mix.push(row);
-    }
-    row.declared++;
-    row.slots.push(slot);
-  }
-  return mix;
+  return mixRows(members, models);
+}
+
+/** Штуки моделей пула: [{model, count}] - каждая штука = 1 кодер + 1 ревьюер. */
+export function poolUnits(pool = DEFAULT_POOL) {
+  if (Array.isArray(pool?.modelUnits) && pool.modelUnits.length) return pool.modelUnits;
+  return poolModelMix(pool).map((r) => ({ model: r.model, count: r.declared }));
+}
+
+/** Модели пула с поддержкой картинок: UI-карточки идут только им (если такие в пуле есть). */
+export function poolImageModels(pool = DEFAULT_POOL) {
+  return poolUnits(pool).filter((u) => u?.supportsImages === true).map((u) => u.model);
 }
 
 /**
@@ -242,7 +311,8 @@ export function poolLine({ pool = DEFAULT_POOL, declared = false } = {}) {
   const rev = pool.reviewer ? ' + ревьюер ' + pool.reviewer : '';
   const wt = pool.worktreePolicy ? ' · worktree: ' + pool.worktreePolicy : '';
   const mid = pool.midSessionChange?.allowed ? ' · смена состава: ' + (pool.midSessionChange.requiresApproval || 'owner') : '';
-  const mix = declared ? poolModelMix(pool) : [];
-  const mixLine = mix.length ? ' · смесь: ' + mix.map((r) => r.model + ' ×' + r.declared).join(', ') : '';
-  return 'пул ' + pool.size + (declared ? ' (' + who + ')' + rev + wt + mid + mixLine : ' по умолчанию (не объявлен: ' + POOL_FILE + ')');
+  const mix = declared ? poolUnits(pool) : [];
+  const mixLine = mix.length ? ' · смесь: ' + mix.map((r) => r.model + ' ×' + r.count).join(', ') : '';
+  const branch = pool.branch ? ' · ветка: ' + pool.branch : '';
+  return 'пул ' + pool.size + (declared ? ' (' + who + ')' + rev + wt + mid + branch + mixLine : ' по умолчанию (не объявлен: ' + POOL_FILE + ')');
 }

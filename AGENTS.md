@@ -135,7 +135,7 @@ node scripts/guard.mjs --strict   # то же, но exit 1 при нарушен
 node scripts/spawn-guard.mjs --agent <имя> --card <id> --brief <файл брифа>
 ```
 
-`guard.mjs` ловит: карточки без файла задачи и файлы без карточки, больше пула карточек In Progress (2 кодера),
+`guard.mjs` ловит: карточки без файла задачи и файлы без карточки, больше пула карточек In Progress,
 журналы метрик/ретро старше последнего коммита кода, дрейф между доской, итерациями, инжектом и
 метриками (колонка карточки ≠ `Status` файла, дубли номеров итераций, устаревшая ревизия инжекта),
 схему комментариев доски (плагин принимает `source` только `human|agent`), гипотезы вне реестра, без
@@ -164,7 +164,7 @@ brief.mjs её не генерирует; чужой/упавший worktree н�
 Правило: **бриф сабагента всегда пишется в файл** (`tmp/brief-<agent>.md`) и прогоняется через
 `spawn-guard` до запуска.
 
-Настройки процесса (пул: `size`/`members`/`models`/`reviewer`/`worktreePolicy`; воркеры:
+Настройки процесса (пул: `models` с количествами и `supportsImages`, `branch`, правила ревью, `worktreePolicy`; воркеры:
 `processWipLimit`/`reviewWipLimit`/`reviewFirst`) живут в отслеживаемом
 `scripts/process-config.json` — их видят CI и все worktree (`scripts/lib/session-settings.mjs`).
 `tmp/` — только эфемерный рантайм (брифы, dispatch, spawned, ci-status, stand-lock); legacy
@@ -315,21 +315,31 @@ provisions/        дизайн-система (design-pack) и макеты (de
 3. **Docker проверяй, а не предполагай.** `docker info` отвечает → можно полный `mvn test`
    и e2e; не отвечает → per-class прогоны с лимитами (`skills/testing.md`).
 
-## Пул кодеров и стенд (контракт сессии, 12.12.2026)
+## Пул моделей и цикл среза (контракт сессии, 15.12.2026)
 
+- **Пул = модели с количествами.** Отслеживаемый `scripts/process-config.json` → `pool`:
+  `models: [{model, count, supportsImages}]`, `branch` и настройки ревью (`reviewRequiredForUi` -
+  по умолчанию вкл, `uiCardsOnlyForImageModels`, `reviewMinPriority` - по умолчанию high).
+  Штука модели = 1 кодер + 1 ревьюер этой модели: 1 × A = 1+1; 2 × A = 2+2; A + B = 2+2.
+  Значения смотреть: `node scripts/process-settings.mjs --key pool.size` (реестр настроек процесса).
 - **Пул по максимуму:** свободный слот при работе в Todo не держим - сразу поднимаем следующий поток (лимит - размер пула). Простой слота обосновывается так же, как простой ревьюера.
 - **Смесь моделей важнее имени (k3670):** занятость считается по фактическим моделям активных замеров
-  и `pool.models` (сейчас 2 × `sub/subq-savant-1.4` + 1 × `opencode-go/deepseek-v4.1-flash`), а не по
-  имени агента; имя — только метка. Больше объявленного на модель не запустить; DeepSeek-слот не
-  оставляем пустым, пока есть готовые карточки в Todo и sub-слоты заняты.
-
-- Пул согласуется с владельцем и записывается в отслеживаемый `scripts/process-config.json` → `pool`
-  (`size`, `members`, `models`, `reviewer`, `approvedBy`, `date`, `worktreePolicy`, `midSessionChange`);
-  рядом `workers` — `processWipLimit`, `reviewWipLimit`, `reviewFirst`. Значения смотреть:
-  `node scripts/process-settings.mjs --key pool.size` (реестр настроек процесса).
+  и `pool.models`, а не по имени агента; имя — только метка. Больше объявленного на модель не
+  запустить; слот с картинками (`supportsImages`) не оставляем пустым, пока есть UI-карточки.
+- **UI-карточки - только моделям с картинками** (`uiCardsOnlyForImageModels`): кодинг и ревью UI/вёрстки
+  идут модели с `supportsImages: true`; если таких в пуле нет - любой модели (правило владельца).
 - Worktree — **всем** кодерам (`all-coders`), не только конфликтующим; основной checkout — оркестратору.
 - `guard`/`spawn-guard` читают пул: старт запрещён при «красном» цикле (незакрытая итерация,
   In Progress без замера); нехватка кодеров до пула без обоснования в ретро — проблема `guard`.
+- **Цикл среза:** кодинг → кодер коммитит в своём worktree → ревью в ТОЙ ЖЕ worktree (ревьюер не кодит,
+  только комментарии/проверки/вердикт) → мерж оркестратором в `pool.branch` → снос worktree → пуш →
+  зелёный CI → только потом Done. Отклонено - обратно в In Progress тому же кодеру. Работа с пушем/CI
+  не блокирует кодеров и ревьюеров.
+- **CI-резерв:** пул встал (CI красный / пул кончился) → временное расширение на размер пула под CI-only
+  карточки с записью в `tasks/ci-reserve.jsonl` (`node scripts/lib/ci-reserve.mjs open|close|list`);
+  после зелёного CI резерв закрывается.
+- **Done гейтится программно:** `guard --closing-card <id>` (из `iteration-close`) не закрывает карточку
+  без approve-коммита в `origin/<branch>` и зелёного CI; worktree после Done ловится по живому lease.
 - Смена состава пула посреди сессии — **только с разрешения владельца**, с отметкой `approvedBy` + `date`.
 - Общий стенд на E2E/гейты — под замком: `node scripts/stand-lock.mjs acquire|release|status`.
 - **Guard не ослабляется**: менять `guard.mjs` и правила можно только с санкции владельца; если правило

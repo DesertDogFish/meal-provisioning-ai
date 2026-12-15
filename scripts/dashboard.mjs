@@ -23,7 +23,7 @@ import {
 } from './lib/dashboard-sections.mjs';
 import { readyTodoCards } from './lib/idle-justification.mjs';
 import { BUDGET_FILE, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
-import { DEFAULT_POOL } from './coder-pool.mjs';
+import { parsePool } from './coder-pool.mjs';
 import { collectSettings } from './lib/process-settings.mjs';
 import { parsePractices } from './lib/practices.mjs';
 import { poolConfig } from './lib/session-settings.mjs';
@@ -45,7 +45,9 @@ const parseJson = (text, fallback) => {
 const retro = parseRetroIterations(read('tasks/retro-log.md'));
 const metrics = parseMetricsRows(read('tasks/metrics-log.md'));
 const board = parseJson(read(boardPath()) || '{}', {});
-const pool = parseJson(poolConfig().text || 'null', null);
+const poolInfo = parsePool(poolConfig().text);
+const pool = poolInfo.pool;
+const ciStatus = parseJson(read('tmp/ci-status.json') || 'null', null);
 const improvement = read('tasks/improvement-cycle.md');
 const inject = read('scripts/inject-template.md');
 const feedback = read('tasks/agent-feedback.md');
@@ -214,7 +216,7 @@ const out = renderDashboard({
     }),
     sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: lastMetricTs, inProgress, metrics, today: now.date, now: nowDate, poolSize: pool?.size ?? DEFAULT_POOL.size }),
     sectionBoard(board, { today: now.date, poolSize: pool?.size ?? DEFAULT_POOL.size, now: nowDate }),
-    sectionPractices({ pool, gates, activeCoders }),
+    sectionPractices({ pool, gates, activeCoders, ciStatus }),
     sectionInject(inject, { hypothesis: firstOpenHypothesis }),
     sectionHypotheses(improvement, { currentIteration, theoriesText: theories, now: nowDate, today: now.date.slice(5).split('-').reverse().join('.') }),
     sectionMetrics(metrics),

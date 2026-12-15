@@ -30,7 +30,7 @@ import { boardPath, detectLoss, readBoardSafe } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
-import { ciRepairContext, processWipIssue } from './lib/process-card.mjs';
+import { ciRepairContext, isUiCard, processWipIssue } from './lib/process-card.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
 import { countOpenFlakes } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
@@ -45,6 +45,9 @@ import { buildDriftReport } from './drift.mjs';
 import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from './rules/inject-sync.mjs';
 import { taskFileFromNote } from './rules/task-status.mjs';
 import { liveTimers } from './rules/timer-journal.mjs';
+import { deliveryProblems, requiredReviewProblems, reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
+import { CI_RESERVE_FILE, parseReserve, reserveProblems } from './lib/ci-reserve.mjs';
+import { leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 
 const strict = process.argv.includes('--strict');
 const ciMode = process.argv.includes('--ci');
@@ -61,6 +64,14 @@ const problems = []; // { rule, text, fix }
 const ok = [];
 
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
+
+/** Записи независимого ревью (tasks/reviews.jsonl): битые строки не роняют guard. */
+const readReviews = () => {
+  try {
+    return fs.readFileSync('tasks/reviews.jsonl', 'utf8').split(/\r?\n/).filter(Boolean)
+      .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  } catch { return []; }
+};
 
 const driftReport = (() => {
   try {
@@ -360,10 +371,53 @@ if (board) {
     if (inProgress.length > wipPool.pool.size) {
       const wipRepair = ciRepairContext(board.cards || []);
       if (wipRepair.repairOnly) {
-        ok.push(`WIP: карточек In Progress ${inProgress.length} > пула ${wipPool.pool.size} (${inProgress.map((c) => c.id).join(', ')}), но в работе только починка CI/гейтов — лимит пула не применяется (k3576)`);
+        // CI-резерв: сверх пула можно взять не больше, чем размер пула (временное расширение под CI-only).
+        const excess = inProgress.length - wipPool.pool.size;
+        const reserveMax = wipPool.pool.size;
+        if (excess > reserveMax) {
+          add('WIP', `карточек In Progress ${inProgress.length}: сверх пула ${excess} > CI-резерва ${reserveMax}`, `дождись мержа/пуша или закрой лишние CI-карточки: журнал — ${CI_RESERVE_FILE}`);
+        } else {
+          ok.push(`WIP: карточек In Progress ${inProgress.length} > пула ${wipPool.pool.size} (${inProgress.map((c) => c.id).join(', ')}), но в работе только починка CI/гейтов — лимит пула не применяется, сверх пула ${excess}/${reserveMax} (CI-резерв, k3576)`);
+        }
       } else {
         add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, `оставить ${wipPool.pool.size}: лимит пула (${POOL_SRC} size=${wipPool.pool.size})`);
       }
+    }
+  }
+  // CI-резерв: журнал временного расширения пула (только CI-only карточки, не больше размера пула).
+  if (!ciMode && fs.existsSync(CI_RESERVE_FILE)) {
+    try {
+      const records = parseReserve(fs.readFileSync(CI_RESERVE_FILE, 'utf8'));
+      const wipPool = parsePool(poolConfig().text);
+      const rps = reserveProblems({ records, cards: board.cards || [], pool: wipPool.pool });
+      for (const p of rps) add(p.rule, p.text, p.fix);
+      if (!rps.length) ok.push(`CI-резерв: ${records.filter((r) => !r.releasedAt).length} активных в пределах пула ${wipPool.pool.size}`);
+    } catch { /* битый журнал - проблема ниже по правилам */ }
+  }
+  // worktree после мержа: карточка в Done, а lease жив - worktree не снесён (напоминание, а не память).
+  if (!ciMode) {
+    try {
+      const common = execSync('git rev-parse --git-common-dir', { encoding: 'utf8' }).trim();
+      const leases = readLeases(leaseFileIn(path.resolve(common)));
+      if (leases.length) {
+        const wps = worktreeProblems({ leases, cards: board.cards || [], completedColumnId: board.completedColumnId ?? 'c4' });
+        for (const p of wps) add(p.rule, p.text, p.fix, { cards: p.cards || [] });
+        if (!wps.length) ok.push(`worktree: ${leases.length} lease, у Done-карточек не висят`);
+      }
+    } catch { /* нет git или реестра lease - правило не блокирует */ }
+  }
+  // Обязательное ревью: UI/вёрстка (reviewRequiredForUi) и критичность от reviewMinPriority.
+  {
+    const cyclePool = parsePool(poolConfig().text).pool;
+    if (cyclePool.deliverySince) {
+      const reviews = readReviews();
+      const rr = requiredReviewProblems({
+        cards: board.cards || [], reviews,
+        reviewRequiredForUi: cyclePool.reviewRequiredForUi, reviewMinPriority: cyclePool.reviewMinPriority,
+        isUiCard, since: cyclePool.deliverySince, completedColumnId: board.completedColumnId ?? 'c4',
+      });
+      for (const p of rr) add(p.rule, p.text, p.fix, { cards: p.cards || [] });
+      if (!rr.length) ok.push('ревью: Done-карточки UI/высокой критичности имеют approve');
     }
   }
   const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);
@@ -505,6 +559,20 @@ const rawFile = 'tasks/metrics-raw.jsonl';
 if (fs.existsSync(rawFile)) {
   const raw = fs.readFileSync(rawFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const { started, lastMove, estimates } = liveTimers(raw);
+  // Ревью: approve - только по существующему коммиту и не от того, кто кодил карточку.
+  if (!ciMode) {
+    const reviews = readReviews();
+    if (reviews.length) {
+      const coderStarts = raw.filter((r) => r && r.kind === 'start' && (r.role || 'coder') === 'coder').map((r) => ({ card: r.card, agent: r.agent }));
+      const commitExists = (sha) => {
+        try { execFileSync('git', ['cat-file', '-e', String(sha) + '^{commit}'], { stdio: 'ignore' }); return true; } catch { return false; }
+      };
+      const cyclePool = parsePool(poolConfig().text).pool;
+      const rps = reviewProblems({ reviews, coderStarts, commitExists, since: cyclePool.deliverySince });
+      for (const p of rps) add(p.rule, p.text, p.fix, { cards: p.cards || [] });
+      if (!rps.length) ok.push(`ревью: ${reviews.length} записей, approve с коммитом и не от кодившего`);
+    }
+  }
   const STALE_MIN = guardSettings.staleMin;
   const minutesSinceMove = ([a, r]) => Math.round((Date.now() - new Date(lastMove.get(a) || r.ts).getTime()) / 60000);
   const staleAll = [...started.entries()].filter((e) => minutesSinceMove(e) > STALE_MIN);
@@ -1268,6 +1336,34 @@ if (fs.existsSync('src')) {
     ok.push('тесты: заглушек нет (' + rep.checked + ' тестов, подозрений ' + rep.suspects.length + ' — не гейт)');
   }
 }
+// ------------------------------------------------------- доставка карточки (цикл: мерж → пуш → CI)
+// Правило включается только при закрытии итерации (--closing-card передаёт iteration-close.mjs):
+// карточка не считается закрытой, пока принятый коммит не в origin/<branch> и CI по нему не зелёный.
+// Исторические Done-карточки без --closing-card не судятся; deliverySince отсекает старые записи.
+if (closingCard && board) {
+  const card = (board.cards || []).find((c) => c.id === closingCard);
+  if (card && card.columnId === board.completedColumnId) {
+    const cyclePool = parsePool(poolConfig().text).pool;
+    const reviews = readReviews();
+    let ciStatus = null;
+    try { ciStatus = JSON.parse(readSessionFile('tmp/ci-status.json') ?? 'null'); } catch { ciStatus = null; }
+    const commitExists = (sha) => {
+      try { execFileSync('git', ['cat-file', '-e', String(sha) + '^{commit}'], { stdio: 'ignore' }); return true; } catch { return false; }
+    };
+    const isAncestor = (a, b) => {
+      try { execFileSync('git', ['merge-base', '--is-ancestor', String(a), String(b)], { stdio: 'ignore' }); return true; }
+      catch (e) { return e && e.status === 1 ? false : null; }
+    };
+    const remoteRefExists = (ref) => {
+      try { execFileSync('git', ['show-ref', '--verify', '--quiet', 'refs/remotes/' + ref], { stdio: 'ignore' }); return true; } catch { return false; }
+    };
+    const dep = deliveryProblems({ card, reviews, ciStatus, branch: cyclePool.branch || 'main', deliverySince: cyclePool.deliverySince, commitExists, isAncestor, remoteRefExists });
+    for (const p of dep.problems) add(p.rule, p.text, p.fix, { cards: p.cards || [] });
+    if (dep.skipped) console.log('доставка: ' + dep.skipped);
+    else if (!dep.problems.length) ok.push(`доставка: ${card.id} - коммит в origin/${cyclePool.branch || 'main'}, CI зелёный`);
+  }
+}
+
 // ------------------------------------------------------- дашборд (k2244)
 // Дашборд только генерируется. Проверяем маркер, строку даты, свежесть относительно
 // последней метрики и СОДЕРЖИМОЕ: регенерация в память и diff ловит ручную правку

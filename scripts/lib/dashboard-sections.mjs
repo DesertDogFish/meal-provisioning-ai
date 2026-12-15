@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 
 import { DEFAULT_WINDOW, MIN_TRUST, calibrateCoefficients, estimateStats, looStats, parseCardEstimate, predictFor } from './estimate-calibration.mjs';
-import { DEFAULT_POOL, poolLoad } from '../coder-pool.mjs';
+import { DEFAULT_POOL, poolLoad, poolUnits } from '../coder-pool.mjs';
 import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
 import { groupSettings } from './process-settings.mjs';
 import { isProcessCard, processProductSplit } from './process-card.mjs'; 
@@ -455,7 +455,7 @@ export function renderDashboard({ sections = [], date = null, time = null } = {}
 
 
 /** Секция 3: практики - пул, изоляция правок, гейты и что каждый защищает. */
-export function sectionPractices({ pool = null, gates = [], activeCoders = [] } = {}) {
+export function sectionPractices({ pool = null, gates = [], activeCoders = [], ciStatus = null } = {}) {
   const lines = [
     '## 3. Практики: пул, изоляция, гейты',
     '',
@@ -470,6 +470,15 @@ export function sectionPractices({ pool = null, gates = [], activeCoders = [] } 
     }
     lines.push(metricLine({ label: 'кодеров в пуле', value: pool.size, period: 'на сессию', source: 'scripts/process-config.json → pool', reading: '≤ открытых срезов; ревьюер занят, пока в Review есть карточки' }));
     lines.push(metricLine({ label: 'ревьюеров', value: pool.reviewer ?? '?', period: 'на сессию', source: 'scripts/process-config.json → pool', reading: 'ревьюит параллельно кодерам' }));
+    lines.push(metricLine({ label: 'ветка цикла', value: pool.branch ?? 'main', period: 'на сессию', source: 'scripts/process-config.json → pool', reading: 'сюда мерж и пуш; CI проверяется на этой ветке' }));
+    for (const u of poolUnits(pool)) {
+      lines.push(metricLine({ label: 'модель ' + u.model, value: u.count + ' шт · ' + (u.supportsImages ? 'картинки' : 'без картинок'), period: 'на сессию', source: 'scripts/process-config.json → pool', reading: 'штука модели = 1 кодер + 1 ревьюер этой модели; UI-карточки - только моделям с картинками' }));
+    }
+    lines.push(metricLine({ label: 'ревью для UI', value: pool.reviewRequiredForUi === false ? 'не обязательно' : 'обязательно', period: 'на сессию', source: 'scripts/process-config.json → pool', reading: 'UI/вёрстка по умолчанию идёт через ревьюера' }));
+    lines.push(metricLine({ label: 'порог ревью', value: pool.reviewMinPriority ?? 'high', period: 'на сессию', source: 'scripts/process-config.json → pool', reading: 'карточки этой критичности и выше обязательно через ревьюера' }));
+    lines.push(ciStatus
+      ? metricLine({ label: 'CI', value: (ciStatus.red ? 'красный' : (ciStatus.conclusion || 'зелёный')), period: ciStatus.at ? 'на ' + String(ciStatus.at).slice(0, 16).replace('T', ' ') : 'сейчас', source: 'tmp/ci-status.json', reading: ciStatus.sha ? 'коммит ' + String(ciStatus.sha).slice(0, 8) + ((ciStatus.jobs || []).length ? ' · упали: ' + ciStatus.jobs.join(', ') : '') : 'без sha — зелёным не считается' })
+      : metricLine({ label: 'CI', value: 'нет статуса', period: 'сейчас', source: 'tmp/ci-status.json (нет файла)', reading: 'статус не собран: node scripts/ci-status.mjs (нужен GH_TOKEN); зелёным не считается' }));
     lines.push(metricLine({ label: 'изоляция правок', value: pool.worktreePolicy ?? '?', period: 'на сессию', source: 'scripts/process-config.json → pool', reading: 'all-coders - у каждого кодера свой worktree, main checkout не трогают' }));
     lines.push(metricLine({ label: 'смена состава в сессии', value: pool.midSessionChange?.allowed ? 'можно' : 'нельзя', period: 'на сессию', source: 'scripts/process-config.json → pool', reading: pool.midSessionChange?.allowed ? 'только с апрувом ' + (pool.midSessionChange.requiresApproval ?? '?') : 'состав фиксирован до конца сессии' }));
   } else {
