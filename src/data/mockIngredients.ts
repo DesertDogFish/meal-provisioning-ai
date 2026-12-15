@@ -20,5 +20,26 @@ export const mockIngredients: Ingredient[] = [
   { id: 'ing16', name: 'Сгущёнка', unit: 'PCS', category: 'Консервы', kcalPer100g: 320, pieceWeightG: 380, emisCode: '1127', createdAt: '2024-01-01' },
   { id: 'ing17', name: 'Сухое молоко', unit: 'KG', category: 'Молочные', kcalPer100g: 500, emisCode: '1115', createdAt: '2024-01-01' },
   { id: 'ing18', name: 'Рыбные консервы', unit: 'PCS', category: 'Консервы', kcalPer100g: 150, pieceWeightG: 250, emisCode: '604', createdAt: '2024-01-01' },
+  // Домашняя номенклатура (tasks/product-data-fill.md п.5a): репрезентативная выборка
+  // из реального справочника — те позиции, на которые опираются рецепты и разбор.
+  { id: 'ing19', name: 'Куриная грудка', unit: 'KG', category: 'Мясо', kcalPer100g: 113, createdAt: '2024-01-01' },
+  { id: 'ing20', name: 'Говядина вырезка', unit: 'KG', category: 'Мясо', kcalPer100g: 180, createdAt: '2024-01-01' },
+  { id: 'ing21', name: 'Свинина шея', unit: 'KG', category: 'Мясо', kcalPer100g: 290, createdAt: '2024-01-01' },
+  { id: 'ing22', name: 'Треска', unit: 'KG', category: 'Рыба', kcalPer100g: 82, createdAt: '2024-01-01' },
+  { id: 'ing23', name: 'Сёмга', unit: 'KG', category: 'Рыба', kcalPer100g: 180, createdAt: '2024-01-01' },
+  { id: 'ing24', name: 'Молоко ультрапастеризованное 2,5% 1 л', unit: 'L', category: 'Молочное', kcalPer100g: 52, packSize: 1, createdAt: '2024-01-01' },
+  { id: 'ing25', name: 'Кефир 1%', unit: 'KG', category: 'Молочное', kcalPer100g: 38, createdAt: '2024-01-01' },
+  { id: 'ing26', name: 'Сметана 20%', unit: 'KG', category: 'Молочное', kcalPer100g: 206, createdAt: '2024-01-01' },
+  { id: 'ing27', name: 'Творог 5%', unit: 'KG', category: 'Молочное', kcalPer100g: 121, createdAt: '2024-01-01' },
+  { id: 'ing28', name: 'Масло сливочное', unit: 'KG', category: 'Молочное', kcalPer100g: 740, packSize: 0.18, createdAt: '2024-01-01' },
+  { id: 'ing29', name: 'Картофель свежий', unit: 'KG', category: 'Овощи и зелень', kcalPer100g: 77, createdAt: '2024-01-01' },
+  { id: 'ing30', name: 'Помидоры черри', unit: 'KG', category: 'Овощи и зелень', kcalPer100g: 18, createdAt: '2024-01-01' },
+  { id: 'ing31', name: 'Огурцы свежие', unit: 'KG', category: 'Овощи и зелень', kcalPer100g: 15, createdAt: '2024-01-01' },
+  { id: 'ing32', name: 'Капуста белокочанная свежая', unit: 'KG', category: 'Овощи и зелень', kcalPer100g: 28, createdAt: '2024-01-01' },
+  { id: 'ing33', name: 'Чеснок', unit: 'KG', category: 'Овощи и зелень', kcalPer100g: 140, createdAt: '2024-01-01' },
+  { id: 'ing34', name: 'Укроп сушёный', unit: 'KG', category: 'Специи', kcalPer100g: 253, createdAt: '2024-01-01' },
+  { id: 'ing35', name: 'Перец чёрный молотый', unit: 'KG', category: 'Специи', kcalPer100g: 250, createdAt: '2024-01-01' },
+  { id: 'ing36', name: 'Мука пшеничная', unit: 'KG', category: 'Бакалея', kcalPer100g: 340, packSize: 1, createdAt: '2024-01-01' },
+  { id: 'ing37', name: 'Хлеб нарезной', unit: 'PCS', category: 'Хлеб', kcalPer100g: 265, pieceWeightG: 400, createdAt: '2024-01-01' },
 ];
 
