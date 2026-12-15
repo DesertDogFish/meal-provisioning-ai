@@ -51,10 +51,8 @@ describe('k2938: DnD в мобильном меню', () => {
     expect(props.onMoveMeal).toHaveBeenCalledWith('m1', 'd2', null);
     expect(document.querySelector('.drag-ghost')).toBeNull();
 
-    // Браузер после pointerup достреливает click по строке — первый гасится.
     fireEvent.click(screen.getAllByTestId('m-meal-row')[0]);
     expect(props.onOpenComposition).not.toHaveBeenCalled();
-    // Следующий клик снова обычный.
     fireEvent.click(screen.getAllByTestId('m-meal-row')[0]);
     expect(props.onOpenComposition).toHaveBeenCalledWith('d1', 'm1');
   });

@@ -67,7 +67,6 @@ export function ResolutionCard({
     return pool.slice(0, 8);
   }, [products, query]);
 
-  // Подсказка под кнопками: что реально произойдёт с данными.
   const hint = deferred
     ? 'Отложено: в расчёте покупки не используется, в плане похода нет. Вернуть — и название снова в работе.'
     : grams === 0

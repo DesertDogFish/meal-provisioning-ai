@@ -51,8 +51,6 @@ function renderTree(initialEntry = '/x') {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <AuthProvider>
-        {/* дерево как в App: несколько ProtectedRoute + контент — каждый раньше
-            делал СВОЙ /auth/me (аудит: до 7 запросов) */}
         <ProtectedRoute><Probe /></ProtectedRoute>
       </AuthProvider>
     </MemoryRouter>
@@ -65,9 +63,6 @@ describe('AuthProvider (cleanup-п.7)', () => {
     sessionLostHandlers.length = 0;
     localStorage.clear();
     localStorage.setItem('accessToken', 'mock-access-token-1');
-    // Быстрый старт по кэшу профиля (исправление «минуты на спиннере»):
-    // если в Dexie остался профиль от прошлого теста, AuthProvider отдаст
-    // интерфейс сразу и НЕ пойдёт в /auth/me — тесты это ломало.
     await clearTokens();
     getMock.mockResolvedValue(ADMIN);
     postMock.mockResolvedValue(null);
@@ -92,7 +87,6 @@ describe('AuthProvider (cleanup-п.7)', () => {
     getMock.mockRejectedValue(new Error('401'));
     renderTree();
     await waitFor(() => expect(localStorage.getItem('accessToken')).toBeNull());
-    // ProtectedRoute редиректил — проба не рендерится; токены очищены
     expect(screen.queryByTestId('probe-user')).toBeNull();
   });
 
@@ -152,9 +146,6 @@ describe('AuthProvider (cleanup-п.7)', () => {
   });
 
   it('баг (e2e navigation-п.10): монтирование БЕЗ токена → логин → refresh() реально запрашивает /auth/me', async () => {
-    // Воспроизводит залипание «Проверяем сессию…»: старт с /login (токена нет),
-    // затем токен появился (логин) и вызван refresh. Single-flight не должен
-    // отдавать устаревший промис монтирования вместо настоящего /auth/me.
     localStorage.removeItem('accessToken');
     render(
       <MemoryRouter>
@@ -163,7 +154,6 @@ describe('AuthProvider (cleanup-п.7)', () => {
     );
     await waitFor(() => expect(screen.getByTestId('probe-loading').textContent).toBe('false'));
     expect(getMock).not.toHaveBeenCalled();
-    // «логин»: токен записан, страница НЕ перезагружалась (SPA-сценарий)
     localStorage.setItem('accessToken', 'tok-after-login');
     getMock.mockResolvedValue(ADMIN);
     const user = userEvent.setup();
@@ -181,10 +171,9 @@ describe('AuthProvider (cleanup-п.7)', () => {
         <AuthProvider><Probe /></AuthProvider>
       </MemoryRouter>
     );
-    // первичная загрузка идёт (token есть) — loading=true
     await waitFor(() => expect(screen.getByTestId('probe-loading').textContent).toBe('true'));
     const user = userEvent.setup();
-    await user.click(screen.getByTestId('probe-refresh')); // refresh во время in-flight
+    await user.click(screen.getByTestId('probe-refresh'));
     resolveMe(ADMIN);
     expect(await screen.findByText('a@b.c')).toBeTruthy();
     const meCalls = getMock.mock.calls.filter(c => c[0] === '/auth/me');

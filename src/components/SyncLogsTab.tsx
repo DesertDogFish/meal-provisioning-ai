@@ -93,20 +93,13 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
   const { showError } = useToast();
   const [syncLogs, setSyncLogs] = useState<SyncLog[]>([]);
   const [kpi, setKpi] = useState<Kpi | null>(null);
-  // bugs-app-ui п.2: loading — флаг ПЕРВОЙ загрузки (тогда и только тогда
-  // рендерится PageLoader). Обновления (поллинг RUNNING каждые 2 с, смена
-  // фильтров) флаг не трогают: таблица остаётся смонтированной, данные
-  // подменяются на месте — витрина больше не мигает.
   const [loading, setLoading] = useState(true);
   const [selectedLog, setSelectedLog] = useState<SyncLog | null>(null);
-  // Пагинация журнала (аудит 2026-12, P1-3): раньше грузился весь список.
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
-  // Текущая страница для поллинга/«ещё» без пересоздания колбэка на каждый ответ.
   const pageRef = useRef(0);
 
-  // Filters
   const [filterType, setFilterType] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterFrom, setFilterFrom] = useState('');
@@ -114,9 +107,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
 
   const loadSyncLogs = useCallback(async (targetPage?: number) => {
     const pageToLoad = targetPage ?? pageRef.current;
-    // БЕЗ setLoading(true): повторные вызовы — это «обновление», а не «первая
-    // загрузка» (bugs-app-ui п.2). setLoading(false) в finally закрывает только
-    // первый прогон (повторно — no-op).
     try {
       const params: Record<string, string> = { page: String(pageToLoad), size: String(PAGE_SIZE) };
       if (filterType) params.type = filterType;
@@ -124,7 +114,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
       if (filterFrom) params.from = filterFrom;
       if (filterTo) params.to = filterTo;
       const data = await fetchSyncLogs<PageResponse<SyncLog> | SyncLog[]>(params);
-      // Терпим массив (старый mock): бэкенд теперь отдаёт страницу.
       const content = Array.isArray(data) ? data : (data?.content ?? []);
       const current = Array.isArray(data) ? 0 : (data?.page ?? pageToLoad);
       pageRef.current = current;
@@ -133,7 +122,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
       setTotalElements(Array.isArray(data) ? data.length : (data?.totalElements ?? content.length));
       setSyncLogs(content);
     } catch (error) {
-      // R10: сбой виден в логе и тостом; 403 — отдельный человеческий текст
       console.error('Failed to load sync logs:', error);
       setSyncLogs([]);
       setTotalPages(0);
@@ -164,15 +152,11 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
   }, []);
 
   useEffect(() => {
-    // Смена фильтров = новая выборка: с первой страницы.
     pageRef.current = 0;
     void loadSyncLogs(0);
     void loadKpi();
   }, [loadSyncLogs, loadKpi]);
 
-  // Polling for RUNNING status (Fix-15): журнал оживает без F5.
-  // Зависим от boolean, а не от массива: иначе таймер пересоздаётся на каждый
-  // ответ поллинга. В фоне (document.hidden) сеть не дёргаем.
   const hasRunning = syncLogs.some(log => log.status === 'RUNNING');
   useEffect(() => {
     if (!hasRunning) return;
@@ -198,7 +182,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
   const getStatusChip = (status: string) => {
     const styles = {
       SUCCESS: { background: 'var(--success-soft)', color: 'var(--wave-600)' },
-      // Fix-15: PARTIAL — запуск с ошибками, но часть работы выполнена (янтарный)
       PARTIAL: { background: 'color-mix(in srgb, var(--amber-500) 14%, transparent)', color: 'var(--amber-600)' },
       FAILED: { background: 'var(--danger-soft)', color: 'var(--danger)' },
       RUNNING: { background: 'color-mix(in srgb, var(--wave-400) 14%, transparent)', color: 'var(--wave-300)' },
@@ -210,9 +193,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
     );
   };
 
-  /**
-   * Чип действия по продукту (SyncDetailsBuilder): CREATED / UPDATED / SKIPPED / ERROR.
-   */
   const getActionChip = (action: string) => {
     const styles: Record<string, { background: string; color: string }> = {
       UPDATED: { background: 'color-mix(in srgb, var(--wave-400) 14%, transparent)', color: 'var(--wave-300)' },
@@ -229,7 +209,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
 
   return (
     <div className="space-y-6" data-testid="sync-logs-tab">
-      {/* KPI Chips */}
       {kpi && (
         <div className="flex gap-3 flex-wrap" data-testid="sync-kpi">
           <div className="chip-delta dim">запусков за 7 дней: {kpi.totalRuns}</div>
@@ -243,7 +222,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
         </div>
       )}
 
-      {/* Toolbar */}
       <div className="flex gap-3 items-center flex-wrap">
         <CustomSelect
           value={filterType}
@@ -264,7 +242,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
         <Button variant="ghost" onClick={resetFilters}>Сбросить</Button>
       </div>
 
-      {/* Error Banner: единственный триггер синка — в «Настройке» (ссылка-действие) */}
       {lastFailed && (
         <div className="rounded-xl p-4 flex items-center gap-3" style={{
           background: 'color-mix(in srgb, var(--amber-500) 12%, transparent)',
@@ -281,7 +258,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
         </div>
       )}
 
-      {/* Table */}
       <div className="rounded-xl overflow-hidden" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
         {loading ? (
           <PageLoader />
@@ -352,7 +328,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
           </div>
         )}
 
-        {/* Пагинация: страница от сервера, поллинг обновляет её же. */}
         {!loading && totalPages > 1 && (
           <div
             className="flex items-center justify-between gap-3 px-4 py-3"
@@ -374,7 +349,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
         )}
       </div>
 
-      {/* Drawer — детали запуска */}
       {selectedLog && (
         <Modal onClose={() => setSelectedLog(null)}>
           <div
@@ -394,14 +368,12 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
               {formatDate(selectedLog.startedAt)} · {selectedLog.triggeredBy === 'MANUAL' ? `вручную: ${selectedLog.triggeredUserEmail}` : 'планово'} · {formatDuration(selectedLog.durationSeconds)} · запросов к источнику: {selectedLog.details?.requestCount ?? '—'}
             </p>
 
-            {/* Fix-15: фатальная ошибка запуска — первым блоком */}
             {selectedLog.details?.fatalError && (
               <div className="chip-delta fire" style={{ display: 'block', marginBottom: '12px' }} title={selectedLog.details.fatalError}>
                 <b>Фатальная ошибка:</b> {selectedLog.details.fatalError}
               </div>
             )}
 
-            {/* Items */}
             {selectedLog.details?.items && selectedLog.details.items.length > 0 ? (
               <div className="mob-scroll">
               <table className="w-full text-sm mb-4">
@@ -454,12 +426,10 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
               <p style={{ color: 'var(--muted)' }}>Постатейных данных нет.</p>
             )}
 
-            {/* Errors */}
             {selectedLog.details?.errors && selectedLog.details.errors.length > 0 && (
               <div className="mt-4">
                 <b style={{ color: 'var(--muted)', fontSize: '12px' }}>Ошибки</b>
                 {selectedLog.details.errors.map((err, idx) => (
-                  /* Fix-11 (п.9): длинные сообщения режем до 160 символов; полный текст — в title */
                   <div key={idx} className="chip-delta fire" style={{ display: 'block', marginTop: '6px' }} title={err.message}>
                     {err.externalCode} · {err.message && err.message.length > 160
                       ? `${err.message.slice(0, 160)}…`
@@ -469,7 +439,6 @@ export function SyncLogsTab({ onGoToSettings }: SyncLogsTabProps) {
               </div>
             )}
 
-            {/* Actions: запуск — только из «Настройки» (единственный триггер, cleanup-п.3) */}
             <div className="flex gap-3 mt-6">
               <Button variant="primary" onClick={() => { setSelectedLog(null); onGoToSettings(); }} className="flex-1" data-testid="sync-drawer-goto-settings">
                 Повторить запуск (в «Настройке»)

@@ -72,19 +72,14 @@ export default function TripSostavRow({ row, qtyText, onToggle, onQtyCommit, ove
 }) {
   const baseLabel = unitShortLabel(row.unit);
   const [editing, setEditing] = useState(false);
-  // Учётное количество (в единице продукта) — единственный источник правды.
   const [base, setBase] = useState(() => num(qtyText));
-  // Единица показа: пока пользователь сам не переключил — учётная.
   const [unit, setUnit] = useState(baseLabel);
   const [draft, setDraft] = useState(() => qtyText.replace('.', ','));
 
-  // Внешний пересчёт (люди/исключения/async) меняет qtyText — это учётное число.
-  // Единицу показа НЕ сбрасываем: 200 г остаются 200 г, метка и число согласованы.
   useEffect(() => {
     const next = num(qtyText);
     if (Number.isFinite(next)) setBase(next);
   }, [qtyText]);
-  // Смена учётной единицы продукта (редко) — показываем в ней же.
   useEffect(() => { setUnit(unitShortLabel(row.unit)); }, [row.unit]);
 
   const displayAmount = toDisplayAmount(base, baseLabel, unit);
@@ -97,7 +92,6 @@ export default function TripSostavRow({ row, qtyText, onToggle, onQtyCommit, ove
       setEditing(false);
       return;
     }
-    // Повторный коммит уже показанного значения (фокус + Tab) — не меняем число.
     const nextBase = unit === baseLabel ? parsed : toBaseAmount(parsed, unit, baseLabel);
     if (!Number.isFinite(nextBase) || Math.abs(nextBase - base) < 1e-9) {
       setEditing(false);
@@ -111,16 +105,12 @@ export default function TripSostavRow({ row, qtyText, onToggle, onQtyCommit, ove
   const switchUnit = () => {
     const nextUnit = UNIT_SWITCH[unit] ?? unit;
     if (nextUnit === unit) { setEditing(false); return; }
-    // Пересчитываем то, что видно в поле, в новую единицу (0,08 кг → 80 г).
     const shown = Number.isFinite(num(draft)) ? num(draft) : displayAmount;
     const converted = Math.round(shown * ((UNIT_FACTOR[unit] ?? 1) / (UNIT_FACTOR[nextUnit] ?? 1)) * 1000) / 1000;
     const nextBase = toBaseAmount(converted, nextUnit, baseLabel);
     setUnit(nextUnit);
     setBase(nextBase);
     setDraft(text(converted));
-    // Переключение единицы само по себе количество не меняет — на сервер уходим
-    // только если пересчёт реально сдвинул учётное значение (иначе появлялся бы
-    // ложный оверрайд и «Сбросить к расчёту» после простого тапа по «кг»).
     if (Math.abs(nextBase - base) > 1e-9) {
       onQtyCommit?.(row.ingredientId, { amount: converted, unit: nextUnit });
     }
@@ -154,7 +144,6 @@ export default function TripSostavRow({ row, qtyText, onToggle, onQtyCommit, ove
                         onClick={() => { setDraft(display); setEditing(true); }}>
                   {display} {unit}
                 </button>
-                {/* k1681/mock `data-qreset`: вернуть рассчитанное количество */}
                 {overridden && (
                   <button type="button" className="pick-info" onClick={onReset}
                           aria-label={`Сбросить к расчёту: ${row.name}`}>

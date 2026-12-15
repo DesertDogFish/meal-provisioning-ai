@@ -84,25 +84,18 @@ interface SubstDraft {
  */
 export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClose, onSaved, onEditCatalogRecipe }: Props) {
   const { showError } = useToast();
-  const { confirm, dialog: confirmDialog } = useConfirm(); // Fix-6 (п.7)
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [server, setServer] = useState<CompositionResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
   const [extraRows, setExtraRows] = useState<ExtraRow[]>([]);
   const [substitutes, setSubstitutes] = useState<SubstDraft[]>([]);
-  /** Замены, которые надо убрать из сохранённого состава (после сохранения они приходят с сервера). */
   const [removedSubs, setRemovedSubs] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveProblem, setSaveProblem] = useState<ProblemDetail | null>(null);
-  /** k388: сохранено в очередь (дослать при появлении сети) — «Сохранено офлайн». */
   const [queued, setQueued] = useState(false);
-  /**
-   * k581: прайсы похода для пересчёта плана. У офлайн-снимка состава их нет
-   * (Dexie хранит только ответ composition) — план остаётся серверным.
-   */
   const prices = useMemo(() => readCachedTripDetail(tripId)?.bundle.prices ?? [], [tripId]);
-  /** k388: состав показан из запомненного снимка, сервер не ответил. */
   const [offlineNotice, setOfflineNotice] = useState<OfflineNotice | null>(null);
   const [products, setProducts] = useState<Ingredient[]>([]);
   const [addQuery, setAddQuery] = useState('');
@@ -119,16 +112,11 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     setLoadError(null);
     setOfflineNotice(null);
     try {
-      // k388: с таймаутом — иначе без сети модуль висит в «Загрузка…» до
-      // победы fetch'а над сетевым стеком (это минуты).
       const data = await withCompositionTimeout(fetchMealComposition(tripId, mealId), LOAD_TIMEOUT_MS);
       if (data == null) {
         await loadOfflineSnapshot();
         return;
       }
-      // Ответ сервера кладём поверх запомненного снимка похода: если правки
-      // других приёмов ещё не досланы, сервер их не знает, и без наложения
-      // они бы тихо откатились в UI.
       const { response } = await composeCompositionResponse(tripId, mealId, data, prices);
       setServer(response);
       setDrafts({});
@@ -139,8 +127,6 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
         await loadOfflineSnapshot();
         return;
       }
-      // Сервер ответил ошибкой: запомненный снимок всё равно не хуже пустоты,
-      // но причину показываем (её не прячем за «офлайн»).
       const snapshot = await loadCompositionSnapshot(tripId, mealId);
       if (snapshot) setServer(snapshot);
       setLoadError(errorDetail(err) ?? 'Не удалось загрузить состав приёма');
@@ -148,7 +134,6 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       setLoading(false);
     }
 
-    /** k388: сервер недоступен — показываем запомненный снимок вместо падения. */
     async function loadOfflineSnapshot() {
       const [snapshot, pending] = await Promise.all([
         loadCompositionSnapshot(tripId, mealId),
@@ -166,8 +151,6 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
         });
         return;
       }
-      // Состава никогда не открывали — рисовать нечего, но и «пусто» врать
-      // нельзя: показываем честную причину.
       setLoadError('Нет связи с сервером, а состав этого приёма ещё не сохранён в памяти. '
         + 'Откройте его один раз при связи — дальше он будет доступен офлайн.');
     }
@@ -178,10 +161,6 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   }, [tripId]);
   useEffect(() => {
     let cancelled = false;
-    // Продукты для замены/добавки берём из САМОГО ПОХОДА: это снепшоты
-    // ингредиентов блюд похода (trip-scoped), а не админский каталог.
-    // Каталог /admin/products есть только у админа: у владельца похода он
-    // отдавал 401, и список продуктов в модалках был пустой.
     fetchTripRecipes(String(tripId))
       .then((recipes) => {
         if (cancelled) return;
@@ -206,7 +185,6 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
         setProducts([...byId.values()]);
       })
       .catch(() => {});
-    // Каталог — обогащение (категории/фасовка) и только если доступен.
     fetchAdminProducts<Ingredient>()
       .then((list) => {
         if (cancelled) return;
@@ -235,7 +213,6 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     () => deriveRows({ server, drafts, extraRows, substitutes, removedSubs }),
     [server, drafts, extraRows, substitutes, removedSubs],
   );
-  // k1687: effOf и badgeOf пришли из compositionRowModel (см. импорт выше).
   const isDirty = Object.keys(drafts).length > 0 || extraRows.length > 0 || substitutes.length > 0;
   const resetDrafts = () => {
     setDrafts({});
@@ -256,7 +233,6 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     }
     onClose();
   };
-  // k1687 (R8): действия над строками состава вынесены в createRowActions.
   const { onQuantityChange, toggleExclude, resetRow, removeExtra, setDraft } = createRowActions({
     drafts, extraRows, setDrafts, setExtraRows, parseAmount,
   });
@@ -328,7 +304,6 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       showError('Единицы различаются: замена возможна только на продукт с той же единицей');
       return;
     }
-    // k1676 п.7: коэффициента в UI нет — количество замены равно исходному (ratio 1).
     setSubstitutes((prev) => [
       ...prev.filter((s) => s.fromIngredientId !== from),
       { fromIngredientId: from, toIngredientId: to, ratio: 1 },
@@ -337,11 +312,7 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
   };
   const cancelSubst = (fromId: string) => {
     setSubstitutes((prev) => prev.filter((s) => s.fromIngredientId !== fromId));
-    // Замена могла уже сохраниться: помечаем её на удаление, иначе после
-    // сохранения «Отменить замену» ничего не делала (в buildPutBody она
-    // продолжала приезжать с сервера).
     setRemovedSubs((prev) => (prev.includes(fromId) ? prev : [...prev, fromId]));
-    // Возвращаем исходную позицию в рецепт и убираем приехавшую вместо неё.
     setDraft(fromId, { state: 'RECIPE' });
     const saved = (server?.substitutions ?? []).find((s) => String(s.fromIngredientId) === fromId);
     if (saved) setDraft(String(saved.toIngredientId), { state: 'REMOVED' });
@@ -371,19 +342,8 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     setSaving(true);
     setSaveProblem(null);
     setQueued(false);
-    // Тело PUT собирается ДО похода в сеть: и для сервера, и для очереди оно
-    // одно и то же (никакого «офлайн-формата» нет).
     let body = buildPutBody(new Map());
 
-    /**
-     * k1651: правка уходит в очередь, даже если сеть уже есть.
-     *
-     * Прямой PUT безопасен только на свежем онлайн-снимке без недосланных
-     * правок. Если модуль открылся офлайн (`offlineNotice`) или у похода уже
-     * есть недосланные правки состава, тело построено от устаревшей базы:
-     * прямой PUT затрёт чужие онлайн-правки. Тогда тем же телом пишем в очередь,
-     * а реплей при досылке сольёт по ключам.
-     */
     const enqueueInstead = async (reason: 'offline' | 'pending') => {
       const before = server ?? buildBaseFromRows();
       try {
@@ -401,7 +361,6 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
         });
         onSaved?.();
       } catch (queueErr) {
-        // Очередь недоступна (приватный режим/квота): не показываем «сохранено».
         const e = toApiError(queueErr);
         setSaveProblem({
           status: e.status ?? 503,
@@ -414,7 +373,6 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
     };
 
     try {
-      // Уже есть офлайн-снимок или недосланные правки → только очередь.
       const route = decideSaveRoute({
         offline: offlineNotice != null,
         pending: await hasPendingComposition(tripId),
@@ -425,15 +383,11 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       }
       const idMap = await withCompositionTimeout(resolveFreeRows(), SAVE_TIMEOUT_MS);
       if (idMap == null) {
-        // Свободные продукты без сети не завести (id выдаёт сервер) — уходят
-        // в черновик, остальное сохранение продолжается.
         body = buildPutBody(new Map());
       } else {
         body = buildPutBody(idMap);
       }
       const fresh = await withCompositionTimeout(saveMealComposition(tripId, mealId, body), SAVE_TIMEOUT_MS);
-      // null = сервер не успел ответить: это та же «нет связи», но не TypeError,
-      // поэтому помечаем причину нашим классом (isOfflineLikeError её узнаёт).
       if (fresh == null) throw new CompositionTimeoutError();
       const local = await applyLocalComposition({ tripId, mealId, body, before: fresh });
       setServer(local);
@@ -441,11 +395,9 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
       setExtraRows([]);
       setSubstitutes([]);
       setOfflineNotice(null);
-      onSaved?.(); // refetch summary (T6-пайплайн)
+      onSaved?.();
     } catch (err) {
       if (!isOfflineLikeError(err)) {
-        // Сервер ответил ошибкой — это НЕ офлайн: не прячем, не ставим в очередь
-        // (иначе мусорная правка уедет на сервер и вернёт ту же ошибку).
         const e = toApiError(err);
         setSaveProblem({
           status: e.status ?? 500,
@@ -455,33 +407,18 @@ export function useMealCompositionModal({ tripId, mealId, isAdmin = false, onClo
         });
         return;
       }
-      // Сети нет: правка уходит в очередь синка — тем же телом PUT. Канал
-      // записи один (SyncQueue), досылает существующий SyncManager при
-      // возврате сети. Ввод при этом НЕ теряется: снимок показан и запомнен.
       await enqueueInstead('offline');
     } finally {
       setSaving(false);
     }
   };
 
-  /**
-   * Ответ-заглушка для офлайн-ветки, когда серверного снимка ещё нет в памяти:
-   * строки — из всего, что модуль уже знает (пусто бывает только на пустом
-   * приёме, тогда и сохранять нечего).
-   */
   const buildBaseFromRows = () => buildBase(mealId, rows);
   const liveTotals = useMemo(
     () => liveTotalsOf({ server, rows, prices }),
     [server, rows, prices],
   );
   const hasExtras = rows.some((r) => (r.draft?.state ?? r.state) === 'EXTRA');
-  /**
-   * k581: рядом с планом — «с сервера, может быть устаревшим». Условие:
-   *  • снимок из памяти (offlineNotice) — открывался офлайн, у снимка нет прайсов;
-   *  • снимок с плоским планом (planUnknown) — строки без цены;
-   *  • есть черновик количества «плюс» — число заведомо расходится с серверным.
-   * Честнее лишняя пометка, чем серверное число, выданное за пересчитанное.
-   */
   const planStale = (liveTotals?.planUnknown === true && (isDirty || Boolean(offlineNotice)))
     || server?.planUnknown === true;
   return { planStale, queued, offlineNotice, loadCompositionSnapshotMap, forgetComposition, addAmount, addAsk, addAskCategory, addProduct, addQuery, addSelected, affectedResetNames, applyFreeTextAdd, badgeOf, buildPutBody, cancelSubst, categories, commitAdd, commitSubst, drafts, effOf, extraRows, hasExtras, isDirty, liveTotals, loadError, loading, mergeAsk, offerFreeTextAdd, onQuantityChange, openSubst, products, reload, removeExtra, requestClose, resetDrafts, resetRow, resolveFreeRows, rows, save, saveProblem, saving, server, setAddAmount, setAddAsk, setAddAskCategory, setAddQuery, setAddSelected, setCategories, setDraft, setDrafts, setExtraRows, setLoadError, setLoading, setMergeAsk, setProducts, setSaveProblem, setSaving, setServer, setSubstOpenFor, setSubstTarget, setSubstitutes, substOpenFor, substTarget, substitutes, toggleExclude, confirm, confirmDialog, isAdmin, onEditCatalogRecipe, }; };

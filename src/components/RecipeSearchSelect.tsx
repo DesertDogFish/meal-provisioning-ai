@@ -123,7 +123,6 @@ export default function RecipeSearchSelect({
     return options.filter(o => normalize(o.label).includes(q) || normalize(o.hint ?? '').includes(q));
   }, [options, query]);
 
-  // Клик вне компонента закрывает список
   useEffect(() => {
     if (!open) return;
     const onDocDown = (e: MouseEvent) => {
@@ -133,7 +132,6 @@ export default function RecipeSearchSelect({
     return () => document.removeEventListener('mousedown', onDocDown);
   }, [open]);
 
-  // Подсветка первой подходящей опции при изменении фильтра
   useEffect(() => {
     setActiveIdx(0);
     const el = listRef.current?.children[0] as HTMLElement | undefined;
@@ -178,7 +176,6 @@ export default function RecipeSearchSelect({
     }
   };
 
-  // Прокрутка активной опции в зону видимости при навигации стрелками
   useEffect(() => {
     if (!open) return;
     const el = listRef.current?.children[activeIdx] as HTMLElement | undefined;
@@ -189,9 +186,6 @@ export default function RecipeSearchSelect({
 
   return (
     <div ref={rootRef} style={{ position: 'relative' }}>
-      {/* U42: иконка поиска интегрирована в поле; справа только ОДИН элемент —
-          ✕ (когда выбрано и список закрыт) ИЛИ шеврон. Текст — с отступами,
-          фокус подсвечивает весь контрол (см. RecipeSearchSelect.css). */}
       <div
         className="rss-field"
         onClick={() => { setOpen(true); inputRef.current?.focus(); }}
@@ -222,11 +216,6 @@ export default function RecipeSearchSelect({
           ref={listRef}
           role="listbox"
           aria-label={searchPlaceholder ?? 'Блюда'}
-          /* Fix-5 (п.13): по умолчанию список — ОВЕРЛЕЙ (absolute): не раздвигает
-             вёрстку и не «стреляет» контентом вниз. inlineList=true — поведение
-             «в потоке» (Release-1.0) для модалок с жёстким overflow.
-             Fix-7 (п.8): inline-список — ФИКСИРОВАННАЯ высота (h-56): форма
-             «Добавить приём пищи» не прыгает при изменении числа результатов. */
           className={listClass(inlineList)}
           style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
         >
@@ -246,11 +235,6 @@ export default function RecipeSearchSelect({
           ))}
         </ul>
       ) : inlineList ? (
-        /* Fix-8 (п.4): в модалке «Добавить приём пищи» место под список
-           зарезервировано ВСЕГДА (та же фиксированная высота, что у открытого
-           списка) — клик по полю поиска больше не раздвигает модалку и экран
-           не «едет». Закрытое состояние показывает выбранное блюдо или
-           приглашение начать ввод. */
         <div
           aria-hidden
           className="rss-list-reserved mt-1 h-44 sm:h-56 overflow-hidden flex items-center justify-center px-3 text-sm text-center"

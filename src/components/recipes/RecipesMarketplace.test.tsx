@@ -86,9 +86,6 @@ describe('RecipeCategoryScreen — шаг 5: сетка категории', () 
     const card = screen.getByTestId('dish-card-r1');
     expect(card.textContent).toContain('Овсянка с сухофруктами');
     expect(card.textContent).toContain('каши · 10 мин · 4 продукта');
-    // k1691 срез 4: карточка — контейнер с двумя действиями, переход в деталь
-    // ведёт ссылка «Подробнее» (а не корень карточки).
-    // k1736 (S3): ?view= остаётся id блюда, адрес возврата в витрину — ?return=.
     expect(screen.getByTestId('dish-card-name-r1').getAttribute('href'))
       .toBe('/recipes?view=r1&return=%2Frecipes%3Fview%3Dtiles%26category%3Dkashi');
     expect(card.querySelector('a.rm-dish-act')?.getAttribute('href'))
@@ -145,7 +142,6 @@ describe('DishGrid — четыре состояния', () => {
     rerender(<MemoryRouter><DishGrid {...base} /></MemoryRouter>);
     expect(screen.getByTestId('dish-grid-empty').getAttribute('data-state')).toBe('empty');
     expect(screen.queryByTestId('dish-grid-empty-create'), 'без onCreate нет мёртвой кнопки').toBeNull();
-    // k1699 п.4: с onCreate пустое состояние даёт основное действие
     rerender(<MemoryRouter><DishGrid {...base} onCreate={() => {}} /></MemoryRouter>);
     expect(screen.getByTestId('dish-grid-empty-create')).toBeTruthy();
     rerender(<MemoryRouter><DishGrid {...base} error="boom" /></MemoryRouter>);
@@ -179,8 +175,6 @@ describe('k2536: пустой поиск в категории не врёт п�
     render(<MemoryRouter>
       <RecipeCategoryScreen
         {...categoryProps}
-        /* Сетка получает уже отфильтрованный список: в категории 16 блюд,
-           но по запросу не совпало ни одного. */
         dishes={[]}
         query="zzz-нет-такого"
         onQuery={onQuery}

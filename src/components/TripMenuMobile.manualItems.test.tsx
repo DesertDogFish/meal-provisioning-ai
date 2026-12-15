@@ -86,7 +86,6 @@ describe('TripMenuMobile — ручные позиции (k1687)', () => {
     expect(container.querySelector('.manual-h')?.textContent).toContain('Добавлено к дню');
     expect(container.querySelector('.manual-cnt')?.textContent).toBe('1');
     expect(container.querySelector('.manual-name')?.textContent).toBe('Арахис');
-    // количество — как в макете: в учётной единице («0,2 кг»), без пересчёта в «200 г»
     expect(container.querySelector('.row-amt')?.textContent).toBe('0,2 кг');
 
     fireEvent.click(screen.getByLabelText('Удалить позицию: Арахис'));
@@ -109,7 +108,6 @@ describe('TripMenuMobile — ручные позиции (k1687)', () => {
     expect(tripBlock?.querySelector('.day-date')?.textContent).toBe('не привязано к дню');
     expect(tripBlock?.querySelector('.day-num')?.textContent).toBe('∑');
     expect(tripBlock?.querySelector('.manual-name')?.textContent).toBe('Антисептик');
-    // в блоке дня её быть не должно — день рисует только свои позиции
     expect(container.querySelector('.m-trip-menu .day .manual-block')).toBeNull();
   });
 
@@ -131,11 +129,10 @@ describe('TripMenuMobile — ручные позиции (k1687)', () => {
     fireEvent.keyDown(meal, { key: 'Enter' });
     expect(props.onOpenComposition).toHaveBeenCalledTimes(2);
     const del = screen.getByLabelText('Убрать Trail mix «Энергия»');
-    // k1676 п.19: крестик приглушён (.meal-del) и НЕ открывает состав блюда.
     expect(del.className).toContain('meal-del');
     fireEvent.click(del);
     expect(props.onDeleteMeal).toHaveBeenCalledWith('112', 'm1', 'Trail mix «Энергия»', '2026-12-15');
-    expect(props.onOpenComposition).toHaveBeenCalledTimes(2); // клик/Enter выше, крестик не добавил
+    expect(props.onOpenComposition).toHaveBeenCalledTimes(2);
   });
 
   it('кнопки «Добавить блюдо/продукт» передают день дальше', () => {

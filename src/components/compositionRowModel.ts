@@ -70,7 +70,7 @@ export function compositionTotals(rows: DraftRow[]): { kcal: number; weightGrams
     if (row.kcalPer100g != null) {
       const grams = row.unit === 'KG' ? qty * 1000
         : row.unit === 'PCS' || row.unit === 'PACK' ? qty * Number(row.pieceWeightG ?? 0)
-        : qty * 1000; // L ≈ вода
+        : qty * 1000;
       kcal += (grams / 100) * Number(row.kcalPer100g);
     }
     if (row.unit === 'KG') weightGrams += qty * 1000;
@@ -86,11 +86,8 @@ export function badgeOf(row: DraftRow): { text: string; tone: string } {
   if (state === 'EXCLUDED') return { text: 'исключено', tone: 'var(--danger)' };
   if (state === 'EXTRA') return { text: 'добавлено · фикс. кол-во', tone: 'var(--w1, var(--wave-300))' };
   if (state === 'SCALED') {
-    // В макете у изменённой строки один бейдж — «изменено», без множителя.
     return { text: 'изменено', tone: 'var(--fire, #d97706)' };
   }
-  // Как в макете: у строки-замены один бейдж «замена» (направление в макете
-  // не печатается, а «заменён → X» читалось наоборот).
   if (row.substitutedFrom) return { text: 'замена', tone: 'var(--w1, var(--wave-300))' };
   return { text: 'из рецепта', tone: 'var(--text-3)' };
 }

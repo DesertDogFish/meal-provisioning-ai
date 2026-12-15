@@ -36,38 +36,23 @@ export interface TripChecksWebProps {
 }
 
 export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal, onCommitGrand }: TripChecksWebProps) {
-  // k2116: офлайн-баннер над работающим экраном.
   const { online } = useOffline();
   const [query, setQuery] = useState('');
-  // Общая сумма чека — оверрайд всех позиций одним полем (как S.grand в макете).
-  // k1679: инициализируется СОХРАНЁННЫМ значением похода и сохраняется на сервер.
   const [grand, setGrand] = useState(() => grandToText(grandTotal));
   const [priceMode, setPriceMode] = useState<'items' | 'grand'>(
     grandToText(grandTotal) ? 'grand' : 'items',
   );
-  // Серверное значение изменилось (reload/очистка) — поле догоняет.
   useEffect(() => {
     setGrand(grandToText(grandTotal));
     setPriceMode(grandToText(grandTotal) ? 'grand' : 'items');
   }, [grandTotal]);
-  // Локально введённые суммы: экран не ждёт пересборки view, иначе после
-  // подтверждения поле и итог показывали старое значение.
   const [enteredTotals, setEnteredTotals] = useState<Record<string, number>>({});
-  // P2-3: Enter и следующий за ним blur — одно действие, а не два запроса.
   const sendGuard = useRef(createRepeatGuard()).current;
-  // k1714: поле чека uncontrolled (ввод свободный, без гонки с числом на каждый
-  // символ), поэтому после 409 его DOM-значение надо вернуть руками.
   const rowInputs = useRef(new Map<string, HTMLInputElement>());
 
-  // k1644 (ревью п.4): исключённые из закупки позиции в чеках не участвуют —
-  // их не вводят, они не считаются в «вписано»/замке/итоге. Это поведение
-  // мобильных чеков И макета (`renderChecks` → `inShop()`), раньше веб рисовал
-  // их как вводимые и писал «вписано 6 из 18» по походу 2 (11 исключённых).
   const checkRows = useMemo(() => buildCheckRows(view), [view]);
   const all = useMemo(() => checkRows.filter(r => !r.excluded), [checkRows]);
   const excludedCount = checkRows.length - all.length;
-  // P0 10.12.2026: у исключённых позиций мог остаться чек, введённый ДО исключения
-  // (исторические данные). Он не учитывается — говорим об этом прямо, а не молчим.
   const excludedWithSavedSum = useMemo(
     () => checkRows.filter(r => r.excluded && r.enteredUnitPrice != null).length,
     [checkRows],
@@ -77,9 +62,6 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal
     return q ? all.filter(r => r.ingredientName.toLowerCase().includes(q)) : all;
   }, [all, query]);
   const groups = useMemo(() => groupCheckRows(rows, view), [rows, view]);
-  // Итог — ОДНА формула на «② Состав», «④ Чеки» и «⑤ Итог» (`checkMoneyTotals`):
-  // сумма введённых чеков, а пока их нет — плановая оценка с признаком «≈».
-  // Считается по ВСЕМ неисключённым позициям (не по отфильтрованным поиском).
   const totals = useMemo(
     () => checkMoneyTotals(all, enteredTotals, priceMode === 'grand' ? Number(grand.replace(',', '.')) || null : null),
     [all, enteredTotals, grand, priceMode],
@@ -93,16 +75,12 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal
     return Number.isFinite(n) && n > 0 ? n : 0;
   })();
   const useGrand = grandValue > 0;
-  // «вписано» — по всем неисключённым позициям, живо (локальный ввод), без поиска;
-  // общая сумма чека покрывает все позиции.
   const filled = useGrand ? all.length : totals.priced;
 
   const commit = async (row: CheckRow, raw: string) => {
-    if (useGrand) return; // режим общей суммы: позиции readOnly (как в макете)
+    if (useGrand) return;
     const n = Number(raw.replace(',', '.'));
     const value = Number.isFinite(n) && n > 0 ? n : null;
-    // k1644 (P2-3): Enter + blur присылают одно значение — второй запрос лишний
-    // (было PUT 200 + PUT 409, при очистке DELETE 204 + DELETE 409).
     if (sendGuard.isRepeat(String(row.ingredientId), value == null ? 'null' : String(value))) return;
     setPriceMode('items');
     setEnteredTotals((prev) => {
@@ -111,10 +89,6 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal
       else delete next[String(row.ingredientId)];
       return next;
     });
-    // k1714: false = сервер отклонил чек (409 EXCLUDED_FROM_SHOPPING) и уже
-    // откатил свои данные. Локальную сумму убираем, итог пересчитывается из
-    // серверных строк, а поле возвращаем к серверному значению — иначе оно
-    // врало бы о сохранении до перезагрузки.
     const kept = await onCommitActualTotal(row, value);
     if (kept === false) {
       setEnteredTotals((prev) => {
@@ -127,11 +101,6 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal
     }
   };
 
-  /**
-   * k1679: сохраняем общую сумму на сервере (Enter/blur — одно действие).
-   * Пусто → DELETE: снова считаем по позициям. Это же делает итог «Итога»,
-   * sticky-полосы, «Кто сколько» и печати (все читают moneyTotals).
-   */
   const commitGrand = (raw: string) => {
     const n = Number(raw.replace(',', '.'));
     const value = Number.isFinite(n) && n > 0 ? n : null;
@@ -141,7 +110,6 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal
     void onCommitGrand?.(value);
   };
 
-  // Макет trip-web.html:740 — общая сумма чека делает итог точным.
   const approx = !useGrand && totals.approx;
   const total: number = useGrand ? grandValue : totals.total;
 
@@ -225,7 +193,6 @@ export function TripChecksWeb({ view, boughtSet, onCommitActualTotal, grandTotal
           </div>
         )}
         <div className="totalbar">
-          {/* trip-web.html:772 — пока чеков нет, это ПЛАН, а не «итого по чекам» */}
           <span>{approx ? 'План закупки' : 'Итого по чекам'}</span>
           <b className="checks-sum">{total > 0 ? money(total, approx) : 'нет данных'}</b>
         </div>

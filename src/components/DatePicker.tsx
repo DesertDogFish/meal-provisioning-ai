@@ -34,7 +34,6 @@ export function DatePicker(props: DatePickerProps) {
 
   const ensureLibrary = () => setRequested(true);
 
-  // Контракт fallback-поля тот же, что у customInput библиотеки: ISO → форма.
   const inputProps: NativeInputProps = {
     value: value ?? '',
     min: toISO(minDate),

@@ -14,7 +14,6 @@ describe('InfoTip — поповер для тач-устройств (подз�
   const TEXT = 'Общая стоимость ÷ людей в походе';
 
   beforeEach(() => {
-    // fine-pointer: в happy-dom matchMedia может отсутствовать — ховер-ветка не нужна
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false } as MediaQueryList));
   });
   afterEach(() => {
@@ -76,12 +75,10 @@ describe('InfoTip — поповер для тач-устройств (подз�
   it('тач-порядок событий (focus → click) НЕ закрывает только что открытую подсказку', () => {
     render(<InfoTip text={TEXT} />);
     const tip = screen.getByTestId('info-tip');
-    // Chrome/тач: mousedown → focus → mouseup → click
     fireEvent.focus(tip);
     expect(screen.queryByRole('tooltip')).toBeTruthy();
     fireEvent.click(tip);
     expect(screen.getByRole('tooltip').textContent).toBe(TEXT);
-    // второй клик — уже за окном «фокус+клик», если прошёл таймаут
   });
 
   it('открытие с клавиатуры по фокусу (focus-visible сценарий)', () => {

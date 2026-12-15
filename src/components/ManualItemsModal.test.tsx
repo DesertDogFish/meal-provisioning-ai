@@ -82,7 +82,6 @@ describe('ManualItemsModal (k2934): поля по макету #ov-prod', () => 
     renderModal();
     await screen.findByRole('option', { name: /Соль/ });
     fireEvent.change(screen.getByLabelText('Найти продукт'), { target: { value: 'Мёд' } });
-    // не-админ: вместо кнопки создания — подсказка, но строка «создать» появляется
     expect(await screen.findByText(/нет в справочнике/)).toBeTruthy();
   });
 });

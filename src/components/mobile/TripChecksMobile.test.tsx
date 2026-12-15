@@ -106,7 +106,6 @@ describe('TripChecksMobile — k1699: пустые чеки', () => {
     const onStage = vi.fn();
     render(<TripChecksMobile view={empty} boughtSet={new Set()} onCommitActualTotal={vi.fn(async () => true)} onStage={onStage} />);
     expect(screen.getByText('Нет позиций для чека.')).toBeTruthy();
-    // при закрытых чеках рядом есть ещё «К магазину» в ноте блокировки — жмём последнюю
     const buttons = screen.getAllByRole('button', { name: 'К магазину' });
     fireEvent.click(buttons[buttons.length - 1]);
     expect(onStage).toHaveBeenCalledWith('store');
@@ -128,7 +127,6 @@ describe('TripChecksMobile — k1676 п.16: нота блокировки', () =
     expect(onStage).toHaveBeenCalledWith('store');
     first.unmount();
 
-    // частично отмечено: «отмечено N из M, осталось K»
     const all = [...boughtAll(view)];
     const partial = render(
       <TripChecksMobile view={view} boughtSet={new Set(all.slice(0, 1))}
@@ -150,7 +148,6 @@ describe('TripChecksMobile — k1676 п.16: нота блокировки', () =
 describe('TripChecksMobile — k1714: откат поля после 409', () => {
   it('отклонённый сервером ввод не остаётся в поле и не попадает в «Итого по чекам»', async () => {
     const view = deriveTripView(viewInput());
-    // закупка закрыта: все строки отмечены «куплено», поля ввода активны
     const bought = new Set(view.visibleShopping.map(i =>
       checklistRowKey({ ingredientId: String(i.ingredientId), needed: i.totalAmount })));
     const onCommitActualTotal = vi.fn(async () => false);
@@ -160,15 +157,13 @@ describe('TripChecksMobile — k1714: откат поля после 409', () =>
     );
 
     const input = screen.getByLabelText('Сумма: Гречка') as HTMLInputElement;
-    const serverValue = input.value; // прежнее серверное значение
+    const serverValue = input.value;
     fireEvent.input(input, { target: { value: '123' } });
-    // живой черновик виден до сохранения
     expect(screen.getByTestId('checks-total').textContent).toMatch(/123/);
 
     fireEvent.blur(input);
     expect(onCommitActualTotal).toHaveBeenCalledWith(expect.objectContaining({ ingredientId: 'i1' }), 123);
 
-    // после 409 поле пересоздано с серверным значением, итог снова план
     await waitFor(() =>
       expect((screen.getByLabelText('Сумма: Гречка') as HTMLInputElement).value).toBe(serverValue));
     expect(screen.getByTestId('checks-total').textContent).not.toMatch(/123/);

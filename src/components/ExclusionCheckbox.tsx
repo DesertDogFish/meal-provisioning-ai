@@ -20,12 +20,8 @@ export interface ExclusionCheckboxProps {
 }
 
 export function ExclusionCheckbox({ ingredientId, dayDate, excluded, onToggle }: ExclusionCheckboxProps) {
-  /** Fix-2 (п.5): key = ingredientId (весь поход) ИЛИ `${dayDate}::${ingredientId}` (только день). */
   const key = dayDate ? `${dayDate}::${ingredientId}` : ingredientId;
   const off = excluded.has(key) || (!!dayDate && excluded.has(ingredientId));
-  // UX-осмотр 31.10 (п.7): сам чекбокс ~20×20 — промах пальцем. Хит-зону даёт
-  // обёртка-<label> .check-hit (32px, на pointer:coarse — var(--touch-min)=40px);
-  // ::after на <input> не работает, поэтому именно label, а не псевдоэлемент.
   return (
     <label className="check-hit">
       <input

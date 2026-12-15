@@ -105,7 +105,6 @@ export default function ProductFormModal(props: ProductFormModalProps) {
     return () => { cancelled = true; };
   }, [formEmisCode]);
 
-  // синхронизация при смене редактируемого продукта
   const lastEditingId = useRef<string | number | null | undefined>(editing?.id);
   useEffect(() => {
     if (lastEditingId.current === editing?.id) return;
@@ -125,9 +124,6 @@ export default function ProductFormModal(props: ProductFormModalProps) {
     setDuplicateWarning(null);
   }, [editing?.id]);
 
-  // первичная цена при редактировании — не подставляем, как в оригинале.
-  // k1614 P0: условие по id, а не по «есть initialProduct»: для предзаполнения
-  // НОВОГО продукта (мобильный «Разбор») `editing` тоже не null.
   useEffect(() => {
     if (editing?.id != null) {
       setFormPrice('');
@@ -174,10 +170,6 @@ export default function ProductFormModal(props: ProductFormModalProps) {
     return (editing?.currentPrice?.value ?? null);
   }, [formPrice, editing]);
 
-  // k286: нормализованный ряд цен и максимум для высоты баров (ноль его не роняет).
-  // Держим ПОСЛЕ useState/useEffect выше: второй рендер (open=false → return null
-  // → снова те же хуки) обязан видеть те же useState, иначе падает с
-  // «Cannot access … before initialization».
   const priceHistory = useMemo(() => toPricePoints(emisPriceSeries), [emisPriceSeries]);
   const maxPrice = useMemo(() => Math.max(...priceHistory.map(p => p.price), 1), [priceHistory]);
 
@@ -187,15 +179,12 @@ export default function ProductFormModal(props: ProductFormModalProps) {
     close?.();
   };
 
-  // k1687 (R8): сохранение продукта вынесено в createProductSave.
   const handleSave = createProductSave({
     formName, formCategory, formUnit, formCalories, formPieceWeightG, formImageUrl, formPackSize, formRoundToPacks,
     formEmisCode, formPrice, formPriceDate, duplicateWarning, editing, showError, showSuccess, handleClose,
     onSaved: props.onSaved ?? props.onSave ?? props.onSubmitted,
   });
 
-  // k284: одно условие — одна причина. Порядок = порядок полей: название →
-  // категория → жёсткий дубль (тогда кнопка тоже недоступна).
   const saveBlockedReason = !formName
     ? 'Укажите название'
     : !formCategory
@@ -210,9 +199,6 @@ export default function ProductFormModal(props: ProductFormModalProps) {
       <div className="modal-sheet rounded-2xl shadow-xl w-full max-w-md p-6" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
         <div className="flex items-start justify-between gap-3 mb-4">
           <h2 className="text-xl font-bold" style={{ color: 'var(--text)' }}>
-            {/* k1614: режим определяется наличием id — как в `handleSave` (id → PUT,
-                иначе POST). `initialProduct` без id — это предзаполнение НОВОГО
-                продукта (мобильный «Разбор»), заголовок «Редактировать» там врал. */}
             {editing?.id != null ? 'Редактировать продукт' : 'Новый продукт'}
           </h2>
           <button
@@ -365,20 +351,12 @@ export default function ProductFormModal(props: ProductFormModalProps) {
             }}
           />
 
-          {/* k286: раньше здесь был голый <svg> из <rect> без осей и подписей —
-              владелец видел «четыре пустых бирюзовых квадрата». Теперь это
-              мини-бары с ценой над каждым и коротким месяцем под ним, с ролью
-              img и словесным описанием диапазона для скринридера. Меньше двух
-              точек — графика нет вовсе (бары из одной колонки ничего не значат). */}
           {priceHistory.length === 1 && (
             <p className="text-xs mt-2" style={{ color: 'var(--muted)' }} data-testid="emis-price-history-empty">
               История появится после 2 синхронизаций: сейчас в копии ЕМИСС одна цена — {describePricePoints(priceHistory)}.
             </p>
           )}
           {priceHistory.length >= 2 && (
-            /* role="img" — на корне блока: скринридер читает ОДНО описание графика
-               (диапазон, период, единицу), а не набор цифр из баров. Сами бары
-               помечены aria-hidden — их значения уже есть в подписи. */
             <div
               className="mt-2"
               data-testid="emis-price-chart"
@@ -392,7 +370,6 @@ export default function ProductFormModal(props: ProductFormModalProps) {
                   const edge = i === 0 || i === priceHistory.length - 1;
                   return (
                     <div
-                      // Ключ — период: он уникален в ряду по месяцам (индекс ушёл бы в React при пересортировке).
                       key={`${p.year}-${p.month}`}
                       className={`emis-hist__bar${edge ? ' emis-hist__bar--edge' : ''}`}
                       data-testid="emis-price-bar"
@@ -419,16 +396,10 @@ export default function ProductFormModal(props: ProductFormModalProps) {
 
           <div>
             <label className="block text-sm font-medium mb-1" style={{ color: 'var(--muted)' }}>
-              {/* k1614 P0: «сейчас цена» — только у существующего продукта (id),
-                  иначе у предзаполненного НОВОГО было «(сейчас не задана)». */}
               {editing?.id != null
                 ? `Цена, ₽ за ${formUnit === 'KG' ? 'кг' : formUnit === 'L' ? 'л' : formUnit === 'PCS' ? 'шт' : 'уп'}${priceMap[String(editing.id)] != null ? ` (сейчас ${priceMap[String(editing.id)]})` : ' (сейчас не задана)'}`
                 : `Цена при создании, ₽ за ${formUnit === 'KG' ? 'кг' : formUnit === 'L' ? 'л' : formUnit === 'PCS' ? 'шт' : 'уп'} (опционально)`}
             </label>
-            {/* k274: на телефоне (≤767px) цена и дата — в колонку. В одной строке
-                дате доставалось 170px, и её календарь выдавливало за лист;
-                колонкой дата занимает всю ширину, а календарь из DatePicker
-                выходит инлайн (см. useIsMobile там же). */}
             <div className={isMobile ? 'flex flex-col gap-2' : 'flex gap-2'} data-testid="price-row">
               <input
                 type="text"
@@ -454,10 +425,6 @@ export default function ProductFormModal(props: ProductFormModalProps) {
           </div>
         </div>
 
-        {/* k284: кнопка «Сохранить» приглушена — рядом причина, ПОЧЕМУ её нельзя
-            нажать (раньше владелец видел только серую кнопку). Класс .modal-foot
-            держит подвал листа: на ≤767px он static и идёт последним — кнопки
-            доступны после прокрутки листа до конца (см. modals-popups.css). */}
         <div className="modal-foot flex items-center gap-3 mt-6">
           <Button variant="ghost" size="sm" onClick={handleClose}>Отмена</Button>
           <Button
@@ -470,8 +437,6 @@ export default function ProductFormModal(props: ProductFormModalProps) {
           >
             Сохранить
           </Button>
-          {/* Причина недоступности — визуально рядом с кнопкой и голосом скринридера
-              (aria-describedby у кнопки). Кнопка активна — причины нет и span нет. */}
           {saveBlockedReason && (
             <span
               id="product-save-blocked-reason"

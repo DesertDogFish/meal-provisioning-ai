@@ -76,11 +76,6 @@ export async function sendRecipesToMeal(
     return {
       mode: 'online',
       sent: created.length,
-      // Рецепт сопоставляем по recipeId из ответа; нет поля — по порядку (бэкенд
-      // возвращает список в порядке присланных id, ADR 19).
-      // Наблюдение 11.12.2026 (стенд, k1691): живой :batch возвращает id=null —
-      // блюда сохраняются без id, id выдаётся позже. Для отправки он не нужен:
-      // пустой id остаётся пустым, а не превращается в "null"/undefined-строку.
       meals: created.map((m, i) => ({
         id: m.id == null ? '' : String(m.id),
         recipeId: String(m.recipeId ?? recipeIds[i] ?? ''),

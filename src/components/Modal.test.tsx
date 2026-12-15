@@ -47,7 +47,6 @@ describe('Modal — портал, центрирование, ограничен
     const overlay = document.body.querySelector('.modal-overlay') as HTMLElement;
     const wrap = overlay.querySelector(':scope > .modal-wrap') as HTMLElement;
     expect(wrap).toBeTruthy();
-    // лист — ПРЯМОЙ потомок обёртки: только так срабатывает `.modal-wrap > *`
     expect(wrap.firstElementChild).toBe(screen.getByRole('dialog'));
   });
 

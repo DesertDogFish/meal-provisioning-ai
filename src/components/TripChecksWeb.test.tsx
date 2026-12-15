@@ -68,11 +68,8 @@ describe('TripChecksWeb — исключённые позиции (k1644 п.4)',
   it('исключённая не рисуется и не входит в «вписано из N», но виден счётчик-пояснение', () => {
     const view = deriveTripView(viewInput({ shoppingExcluded: new Set(['i2']) }));
     render(<TripChecksWeb view={view} boughtSet={new Set()} onCommitActualTotal={vi.fn()} />);
-    // Тушёнка исключена — строки ввода нет (у мобильных так же)
     expect(screen.queryByText('Тушёнка')).toBeNull();
-    // «вписано» — по НЕисключённым: 2 позиции (Гречка, Соль), а не 3
     expect(screen.getByText(/вписано 0 из 2 позиций/)).toBeTruthy();
-    // исключение не молчаливое: сколько позиций и что они не учитываются
     expect(screen.getByTestId('checks-excluded-hint').textContent)
       .toContain('Исключено из закупки: 1 позиция — в чеках не учитываются.');
   });
@@ -87,8 +84,6 @@ describe('TripChecksWeb — исключённые позиции (k1644 п.4)',
   });
 
   it('P0 10.12.2026: сумма на исключённой позиции не учитывается, но видно, что она сохранена', () => {
-    // чек ввели ДО исключения (исторические данные) — он не должен попадать ни в
-    // «вписано», ни в итог; подсказка говорит об этом прямо, а не молчит
     const view = deriveTripView(viewInput({
       shoppingExcluded: new Set(['i2']),
       draftOverrides: { i2: { price: 50, total: 100 } },
@@ -98,8 +93,6 @@ describe('TripChecksWeb — исключённые позиции (k1644 п.4)',
     expect(screen.queryByText('Тушёнка')).toBeNull();
     expect(screen.getByTestId('checks-excluded-hint').textContent)
       .toContain('Исключено из закупки: 1 позиция — в чеках не учитываются. По 1 из них суммы уже сохранены — они тоже не учитываются.');
-    // чеков по включённым позициям нет — в итоге ПЛАН, а не «итого по чекам»;
-    // сумма сохранённого чека исключённой позиции сюда не попадает
     expect(screen.getByText('План закупки')).toBeTruthy();
   });
 
@@ -114,7 +107,6 @@ describe('TripChecksWeb — исключённые позиции (k1644 п.4)',
     expect(onCommitActualTotal).toHaveBeenCalledTimes(1);
     expect(onCommitActualTotal).toHaveBeenCalledWith(expect.objectContaining({ ingredientId: 'i1' }), 100);
 
-    // очистка тем же путём — тоже одно удаление
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.blur(input);
@@ -124,21 +116,17 @@ describe('TripChecksWeb — исключённые позиции (k1644 п.4)',
 
   it('k1714: 409 от сервера — поле чека и «Итого по чекам» откатываются к серверным данным', async () => {
     const view = deriveTripView(viewInput());
-    // Сервер отклонил сохранение (409 EXCLUDED_FROM_SHOPPING) и уже откатил
-    // свои данные: компонент обязан вернуть и поле, и итог, а не показывать 123.
     const onCommitActualTotal = vi.fn(async () => false);
     render(<TripChecksWeb view={view} boughtSet={new Set()} onCommitActualTotal={onCommitActualTotal} />);
     const input = screen.getByLabelText('Сумма: Гречка') as HTMLInputElement;
-    const serverValue = input.value; // прежнее (серверное) значение поля
+    const serverValue = input.value;
 
     fireEvent.change(input, { target: { value: '123' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    // оптимистично введённое видно сразу (это и было багом после 409)
     expect(input.value).toBe('123');
     expect(document.querySelector('.checks-sum')?.textContent).toMatch(/123/);
 
     await waitFor(() => expect(input.value).toBe(serverValue));
-    // итог пересчитан из серверных данных: снова план (100+100+30), а не 123
     expect(screen.getByText('План закупки')).toBeTruthy();
     expect(document.querySelector('.checks-sum')?.textContent).toMatch(/230/);
     expect(document.querySelector('.checks-sum')?.textContent).not.toMatch(/123/);
@@ -156,11 +144,8 @@ describe('TripChecksWeb — k1679: сохранённая общая сумма 
     );
     const grand = screen.getByLabelText('Общая сумма чека') as HTMLInputElement;
     expect(grand.value).toBe('5000');
-    // позиции в режиме общей суммы — только для чтения (как в макете)
     expect((screen.getByLabelText('Сумма: Гречка') as HTMLInputElement).readOnly).toBe(true);
-    // режим объяснён подписью, а не молчит
     expect(screen.getByTestId('checks-grand-hint').textContent).toContain('общая сумма чека');
-    // итог — общая сумма, а не план по позициям
     expect(document.querySelector('.checks-sum')?.textContent).toMatch(/5\s*000/);
   });
 

@@ -105,8 +105,6 @@ export function NumberField({
         onBlur={e => commit(e.target.value)}
         enterKeyHint="done"
         onKeyDown={e => {
-          // Владелец 07.11.2026: по «Готово» на экранной клавиатуре значение подтверждалось,
-          // но фокус оставался в поле — клавиатура не убиралась. Блюрим явно.
           if (e.key === 'Enter') {
             commit(e.currentTarget.value);
             e.currentTarget.blur();

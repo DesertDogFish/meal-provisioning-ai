@@ -66,7 +66,6 @@ export function CatalogImportTab({ askRejectReason }: CatalogImportTabProps) {
       setError(null);
       setStagingRecipes(await fetchStagingRecipes<StagingRecipe>());
     } catch (err) {
-      // R10: сбой загрузки виден в консоли и пользователю; есть путь «Повторить»
       console.error('Failed to load staging recipes:', err);
       setStagingRecipes([]);
       setError('Не удалось загрузить черновики импорта');
@@ -96,8 +95,6 @@ export function CatalogImportTab({ askRejectReason }: CatalogImportTabProps) {
   };
 
   const handleReject = async (staging: StagingRecipe) => {
-    // Наследие AdminPage — window.prompt; по умолчанию оставляем его же
-    // (поведение переносится дословно), но страница может передать свой диалог.
     const reason = askRejectReason
       ? await askRejectReason(staging.suggestedName || 'Без названия')
       : window.prompt('Причина отклонения:');

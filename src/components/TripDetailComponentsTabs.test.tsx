@@ -98,13 +98,11 @@ describe('TripDayShoppingTab', () => {
       <TripDayShoppingTab dayShopping={view.dayShopping} manualItems={[]} priceOf={view.manualPriceOf}
         excluded={new Set()} onToggleExcluded={vi.fn()} />
     );
-    // Решение владельца 04.12.2026: заголовок «Закупка: исключить лишнее — по дням»,
-  // «Итого за поход» из шапки убрано (итог живёт в сводке).
   expect(screen.getByText('Закупка: исключить лишнее — по дням')).toBeTruthy();
     expect(screen.getByLabelText('Про исключение позиций')).toBeTruthy();
     expect(screen.queryByText(/Итого за поход/)).toBeNull();
     expect(screen.getByText('есть без цены')).toBeTruthy();
-    expect(screen.getByText('—')).toBeTruthy(); // без цены — прочерк
+    expect(screen.getByText('—')).toBeTruthy();
     expect(screen.getAllByLabelText('Исключить из этого дня')).toHaveLength(2);
   });
 
@@ -113,11 +111,9 @@ describe('TripDayShoppingTab', () => {
       ...prices,
       { id: 'p9', ingredientId: 'i9', pricePerUnit: 200, currency: 'RUB', effectiveFrom: '2026-06-01' },
     ]);
-    // bugs-trip-shopping-stage п.6: лейбл карточки ручных позиций — «На весь поход поровну»
     expect(screen.getByText('На весь поход поровну')).toBeTruthy();
     expect(screen.getByText(/Аптечка · малая/)).toBeTruthy();
     expect(screen.getAllByText(/200/).length).toBeGreaterThan(0);
-    // дневная позиция в карточке дня
     expect(screen.getByText('Антисептик')).toBeTruthy();
     expect(props.priceOf('i9')).toBe(200);
   });

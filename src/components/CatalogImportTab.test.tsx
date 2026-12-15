@@ -112,7 +112,6 @@ describe('CatalogImportTab — загрузка и состояния (k786)', (
 
     expect(screen.getByText('Одобрен')).toBeInTheDocument();
     expect(screen.getByTestId('staging-card-2')).toBeInTheDocument();
-    // у не-PENDING карточек нет кнопок модерации
     expect(screen.queryByTestId('staging-approve-2')).not.toBeInTheDocument();
 
     expect(screen.getByText('Без названия')).toBeInTheDocument();

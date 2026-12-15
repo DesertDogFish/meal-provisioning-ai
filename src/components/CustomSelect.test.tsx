@@ -29,7 +29,6 @@ describe('CustomSelect — слой списка', () => {
     renderSelect();
     fireEvent.click(screen.getByRole('combobox', { name: 'Категория' }));
     const list = screen.getByRole('listbox', { name: 'Категория' });
-    // портал: список не внутри контейнера компонента
     expect(list.parentElement).toBe(document.body);
     expect(list.style.zIndex).toBe('140');
   });

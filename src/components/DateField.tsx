@@ -25,7 +25,6 @@ export default function DateField({ id, label, value, onChange, ariaLabel }: Dat
   const calRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
-  /** Календарь рендерим в портал: внутри модалки он обрезался её overflow. */
   useEffect(() => {
     if (!open || !root.current) return;
     const r = root.current.getBoundingClientRect();

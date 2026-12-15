@@ -30,7 +30,6 @@ const TEXT: Record<NetworkPillState, string> = {
 const ONLINE_FLASH_MS = 2200;
 
 export default function NetworkStatus() {
-  // k2453: online/sync/status — из одного useAppStatus, что и точка у знака.
   const { online, sync, status } = useAppStatus();
   const [justReconnected, setJustReconnected] = useState(false);
   const wasOnline = useRef(online);
@@ -51,8 +50,6 @@ export default function NetworkStatus() {
 
   if (state === null) return null;
 
-  // k1707 (срез C): в офлайне и ошибке плашка ведёт на экран синхронизации
-  // (кроме кнопки «Повторить» — она остаётся действием над очередью).
   const openSync = state === 'offline' || state === 'error';
 
   return (

@@ -105,10 +105,8 @@ beforeEach(async () => {
   await db.recipes.clear();
   await db.products.clear();
   await db.meta.clear();
-  // Кэш токенов/профиля от прошлого теста дал бы «быстрый старт» и лишний /auth/me.
   await clearTokens();
   localStorage.clear();
-  // Офлайн: баннер показывается и после успешной загрузки («доступно N блюд»).
   Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
 });
 
@@ -118,7 +116,6 @@ afterEach(() => {
 
 describe('k316 — вход состоялся ⇒ каталог в IndexedDB', () => {
   it('токен → user из /auth/me → в Dexie есть и рецепты, и продукты', async () => {
-    // «Вход состоялся»: LoginPage кладёт токены, App получает user.
     localStorage.setItem('accessToken', 'acc');
     localStorage.setItem('refreshToken', 'ref');
     serverReady();
@@ -132,7 +129,6 @@ describe('k316 — вход состоялся ⇒ каталог в IndexedDB',
   });
 
   it('токен только в Dexie (localStorage почищен) — синк всё равно стартует', async () => {
-    // Офлайн-вход: AuthProvider поднимает токен из Dexie и лишь потом ставит user.
     await saveTokens('acc', 'ref');
     serverReady();
 
@@ -147,7 +143,6 @@ describe('k316 — вход состоялся ⇒ каталог в IndexedDB',
 
     render(tree());
 
-    // Гость: AuthProvider не зовёт /auth/me, эффект синка молчит.
     await waitFor(() => expect(api.get).not.toHaveBeenCalled());
     expect(await db.recipes.count()).toBe(0);
   });
@@ -161,42 +156,28 @@ describe('k316 — синк упал ⇒ повтор из баннера гот
 
     const versionCalls = () => (api.get as unknown as ReturnType<typeof vi.fn>).mock.calls
       .filter((c) => c[0] === '/catalog/version');
-    // Синк стартует эффектом после появления user: дожидаемся самой попытки,
-    // иначе счётчик запросов читается раньше эффекта (флейк 1/15, 08.12.2026).
     await waitFor(() => expect(versionCalls()).toHaveLength(1));
 
-    // Синк упал: в Dexie пусто, плашка честно говорит об этом и даёт путь.
     const banner = await screen.findByTestId('offline-readiness');
     expect(banner.getAttribute('data-state')).toBe('empty');
-    // Офлайн — честная подсказка «откройте приложение при подключении»,
-    // без кнопки (нажимать её без сети бессмысленно).
     expect(banner.textContent).toContain('Офлайн-данных нет');
     expect(await db.recipes.count()).toBe(0);
     expect(await getLocalVersion()).toBeNull();
 
-    // Ровно одна попытка без человека: повтор — только по кнопке.
     expect(versionCalls()).toHaveLength(1);
 
-    // Сеть вернулась. Онлайн в этом дереве всегда false (мок useOffline),
-    // поэтому кнопка «Повторить» — это прямой вызов update() баннера, а сам
-    // клик по кнопке при онлайне проверен в OfflineReadinessBanner.test.tsx.
     serverReady();
-    // act: завершение синка обновляет состояние баннера через onCatalogSyncDone.
     await act(async () => { await syncCatalog({ force: true }); });
 
     expect(await db.recipes.count()).toBe(2);
     expect(await db.products.count()).toBe(2);
     expect(await getLocalVersion()).toBe(V1);
-    // Плашка узнала о завершении через onCatalogSyncDone: кэш есть → «готово».
     await waitFor(() => {
       expect(screen.getByTestId('offline-readiness').getAttribute('data-state')).toBe('ready');
     });
   });
 
   it('онлайн: сбой → «Каталог не загружен» → «Повторить» → данные в Dexie', async () => {
-    // Второй сценарий требует онлайна (иначе кнопки нет). useOffline в этом
-    // файле замокан офлайн-константой; берём онлайновую версию здесь и
-    // возвращаем прежнюю сразу после — мок hoisted, поэтому doMock + resetModules.
     vi.doMock('../hooks/useOffline', () => ({
       useOffline: () => ({ online: true, offlineMode: false }),
     }));
@@ -218,7 +199,6 @@ describe('k316 — синк упал ⇒ повтор из баннера гот
       await waitFor(async () => expect(await db.recipes.count()).toBe(2));
       expect(await db.products.count()).toBe(2);
     } finally {
-      // Даже при упавшем expect не оставляем онлайн-мок следующим тестам.
       vi.doUnmock('../hooks/useOffline');
       vi.resetModules();
     }
@@ -236,14 +216,12 @@ describe('k316 — выход и повторный вход не теряют �
     await waitFor(async () => expect(await getLocalVersion()).toBe(V1));
     expect((await getTokens())?.accessToken).toBe('acc');
 
-    // AuthProvider.logout: localStorage чистится, Dexie (каталог + meta) — нет.
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     await waitFor(async () => expect((await getTokens())?.accessToken).toBe('acc'));
     expect(await getLocalVersion()).toBe(V1);
     expect(await db.recipes.count()).toBe(2);
 
-    // Новый вход на том же устройстве: сервер на V2, дельта просится от V1.
     localStorage.setItem('accessToken', 'acc2');
     const get = api.get as unknown as ReturnType<typeof vi.fn>;
     get.mockClear();
@@ -258,8 +236,6 @@ describe('k316 — выход и повторный вход не теряют �
     await syncCatalog();
 
     const changesArg = get.mock.calls.find((c) => c[0] === '/catalog/changes')?.[1];
-    // Полной перекачки нет: since = прежняя версия, хотя токены только что были
-    // удалены выходом.
     expect(changesArg).toEqual({ params: { since: V1 } });
     expect(await getLocalVersion()).toBe('V2');
     expect(await db.recipes.count()).toBe(2);

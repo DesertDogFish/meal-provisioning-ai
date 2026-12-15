@@ -18,7 +18,6 @@ import { ErrorBoundary } from './ErrorBoundary';
 describe('ErrorBoundary — кнопка восстановления (Fix-8 п.1)', () => {
   it('«Попробовать снова» — не «голая»: фирменный градиент, цвет, обводка, центрирование', () => {
     const boundary = new ErrorBoundary({ children: null });
-    // внутреннее состояние после componentDidCatch (fallback-ветка render())
     (boundary as unknown as { state: unknown }).state = {
       hasError: true,
       error: { type: 'internal-error', title: 'Что-то пошло не так', detail: 'test' },

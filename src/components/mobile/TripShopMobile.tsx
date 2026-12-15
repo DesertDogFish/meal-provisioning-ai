@@ -25,13 +25,10 @@ export interface TripShopMobileProps {
  */
 export default function TripShopMobile(props: TripShopMobileProps) {
   const { groups, bought, onToggleRow, onSetAll, actualQty, onQtyCommit } = props;
-  // k2116: офлайн-баннер над работающим экраном.
   const { online } = useOffline();
   const [query, setQuery] = useState('');
   const [onlyLeft, setOnlyLeft] = useState(false);
   const [ask, setAsk] = useState(false);
-  // k1676 п.14: баннер-подсказка живёт до первого действия (галочка/правка/поиск)
-  // и возвращается при новом входе (компонент монтируется заново).
   const [hintShown, setHintShown] = useState(true);
   const done = () => setHintShown(false);
 
@@ -95,8 +92,6 @@ export default function TripShopMobile(props: TripShopMobileProps) {
               const key = keyOf(row);
               return (
                 <TripShopRow key={key}
-                  // k3452: фактическое количество хранится по ingredientId (как в TripShopTab),
-                  // а не по ключу отметки checklistRowKey — иначе после reload значение «терялось».
                   row={{ ...row, actual: actualQty?.[String(row.ingredientId)] ?? null }}
                   bought={bought.has(key)}
                   onToggle={() => { done(); onToggleRow(key); }}

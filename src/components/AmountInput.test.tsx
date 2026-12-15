@@ -28,7 +28,7 @@ describe('AmountInput (U31) — количество без «0,015 кг»', () 
     const onChange = vi.fn();
     render(<AmountInput value={null} unit="KG" onChange={onChange} testId="qty" />);
     fireEvent.change(screen.getByTestId('qty'), { target: { value: '1,5' } });
-    expect(onChange).toHaveBeenLastCalledWith(0.0015); // граммовый режим: 1,5 г = 0,0015 кг
+    expect(onChange).toHaveBeenLastCalledWith(0.0015);
     fireEvent.change(screen.getByTestId('qty'), { target: { value: '2.5' } });
     expect(onChange).toHaveBeenLastCalledWith(0.0025);
   });

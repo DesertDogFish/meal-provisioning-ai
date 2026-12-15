@@ -56,7 +56,6 @@ describe('Блокировка скролла фона (Fix-7 п.1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open' }));
     expect(screen.getByRole('alertdialog')).toBeTruthy();
     expect(document.body.style.overflow).toBe('hidden');
-    // закрытие (Отмена) — фон снова скроллится
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
     await new Promise(r => setTimeout(r, 0));
     expect(document.body.style.overflow).not.toBe('hidden');
@@ -70,7 +69,6 @@ describe('Блокировка скролла фона (Fix-7 п.1)', () => {
     fireEvent.click(btnA);
     fireEvent.click(btnB);
     expect(document.body.style.overflow).toBe('hidden');
-    // закрываем один из двух — блокировка ещё держится
     const cancels = screen.getAllByRole('button', { name: 'Отмена' });
     fireEvent.click(cancels[0]);
     expect(document.body.style.overflow).toBe('hidden');

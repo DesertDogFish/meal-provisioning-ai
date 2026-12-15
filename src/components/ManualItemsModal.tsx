@@ -78,19 +78,13 @@ interface ExtraOption {
 export default function ManualItemsModal({ tripId, dayId, dayLabel, items, products, isAdmin = false, onClose, onChanged }: Props) {
   const { showError, showInfo } = useToast();
   const isMobile = useIsMobile();
-  /** Ветка стилей: веб (tdf-*) или мобильный шелл (tdfm-*). */
   const p = isMobile ? 'tdfm' : 'tdf';
   const [selected, setSelected] = useState<string>('');
-  // По умолчанию 1: пустое поле количества выглядело сломанным.
   const [amount, setAmount] = useState<number | null>(1);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  // Как в макете #ov-prod: «Куда добавить» — на весь поход или в день.
   const [scope, setScope] = useState<'trip' | 'day'>(dayId == null ? 'trip' : 'day');
 
-  // Fix-6 (п.13) → bugs-recipes-catalog п.5 (R8): free-text «создать продукт»
-  // вынесен в общий FreeProductCreate (его же использует редактор блюда);
-  // здесь остаются только запрос/опции; категории — общий хук (один запрос).
   const [addQuery, setAddQuery] = useState('');
   const [extraOptions, setExtraOptions] = useState<ExtraOption[]>([]);
   const [category, setCategory] = useState('');
@@ -107,7 +101,6 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
       .map((prod): ExtraOption => ({
         value: String(prod.id),
         label: prod.name,
-        // Макет #ov-prod: «крупы · кг · 180 ₽»; цену показываем только при наличии данных.
         hint: [prod.category, UNIT_LABEL[prod.unit] ?? prod.unit,
           prod.latestPrice != null && prod.latestPrice > 0 ? formatRub(prod.latestPrice) : null]
           .filter(Boolean).join(' · ') || undefined,
@@ -127,17 +120,13 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
     return !q || o.label.toLowerCase().includes(q);
   }), [allOptions, category, addQuery]);
 
-  // единица выбранного продукта (созданные на лету помнят свою unit)
   const productUnit: UnitOfMeasure =
     products.find(prod => String(prod.id) === selected)?.unit
     ?? allOptions.find(o => o.value === selected)?.unit
     ?? 'PCS';
-  // предложение «добавить новый продукт»: запрос непустой, ничего не выбрано,
-  // точного совпадения по имени в справочнике нет
   const q = normalizeProductName(addQuery);
   const freeQuery = !selected && q.length >= 2 && !options.some(o => normalizeProductName(o.label).includes(q));
 
-  // Подсказка «уже в закупке» — по макету показывается над количеством.
   const existingQtyHint = (() => {
     if (!selected) return undefined;
     const found = items.find((mi) => String(mi.ingredientId) === selected
@@ -169,7 +158,6 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
       resetPicked();
       onChanged();
     } catch (err) {
-      // k941: без сети — локальная позиция + очередь.
       if (isNetworkError(err) && selected) {
         await createLocalManualItem({ tripId, item: {
           dayId: scope === 'day' ? (dayId ?? null) : null, ingredientId: selected,
@@ -275,7 +263,6 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
                   onClick={() => {
                     setSelected(o.value);
                     setAddQuery('');
-                    // Количество по умолчанию — 1, иначе поле выглядит пустым/битым.
                     setAmount((prev) => (prev == null || prev === 0 ? 1 : prev));
                   }}
                   onKeyDown={(e) => {

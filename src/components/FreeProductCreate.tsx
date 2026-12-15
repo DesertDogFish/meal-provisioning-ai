@@ -31,13 +31,12 @@ export function useProductCategories(isAdmin: boolean): Array<{ id: string; name
   useEffect(() => {
     if (!isAdmin) return;
     let cancelled = false;
-    // Задача «убрать any»: форма ответа категорий (Page или массив)
     fetchProductCategories()
       .then((list) => {
         if (cancelled) return;
         setCategories(list);
       })
-      .catch(() => { /* не-админ/офлайн — создание и так недоступно */ });
+      .catch(() => {});
     return () => { cancelled = true; };
   }, [isAdmin]);
   return categories;
@@ -77,7 +76,6 @@ export default function FreeProductCreate({ query, isAdmin, categories, onCreate
     setCreating(true);
     const categoryId = Number(createCategory || categories[0]?.id);
     try {
-      // k684: без сети продукт не теряется — временный id + очередь синка.
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         const draft = await createOfflineProductDraft({ name, unit: createUnit, categoryId: Number.isFinite(categoryId) ? categoryId : undefined });
         setShowCreate(false);
@@ -85,13 +83,9 @@ export default function FreeProductCreate({ query, isAdmin, categories, onCreate
         onCreated({ id: draft.id, name: draft.name, unit: draft.unit });
         return;
       }
-      // Проверка дубля: {duplicate, existingId} — без типа опечатка в существующем
-      // поле давала бы «создать дубль» вместо «выбрать существующий».
       const chk = await checkProductName(name, createUnit).catch(() => null);
       let id: string;
       if (chk?.duplicate && chk?.existingId != null) {
-        // Паритет с MealCompositionModal.resolveFreeRows: дубль не создаём —
-        // выбираем существующий продукт.
         id = String(chk.existingId);
       } else {
         if (!Number.isFinite(categoryId)) {
@@ -105,7 +99,6 @@ export default function FreeProductCreate({ query, isAdmin, categories, onCreate
       setShowCreate(false);
       onCreated({ id, name, unit: createUnit });
     } catch (err) {
-      // Сетевой сбой (нет status) — тоже черновик: создание не должно пропадать.
       const status = (err as { status?: number })?.status;
       if (status == null) {
         const draft = await createOfflineProductDraft({ name, unit: createUnit, categoryId: Number.isFinite(categoryId) ? categoryId : undefined });

@@ -63,30 +63,22 @@ describe('SyncLogsTab — обновление без мигания табли�
       if (path.endsWith('/kpi')) return Promise.resolve(KPI);
       syncCalls += 1;
       if (syncCalls === 1) return Promise.resolve([runningLog(1)]);
-      // второй (поллинг) запрос «висит» — проверяем, что таблица на месте
       return new Promise((resolve) => { resolveSecond = () => resolve([runningLog(1), { ...runningLog(2), status: 'SUCCESS' }]); });
     });
 
     render(<SyncLogsTab onGoToSettings={() => {}} />);
 
-    // первая загрузка: данных ещё нет — виден брендовый лоаджер
     expect(screen.getByTestId('page-loader')).toBeTruthy();
 
-    // первый ответ пришёл — таблица смонтирована
     await screen.findByTestId('sync-log-row-1');
     expect(screen.queryByTestId('page-loader')).toBeNull();
-    // дожидаемся пассивных эффектов: поллинг RUNNING регистрирует интервал
-    // (без этого flush эффект выполнится уже ПОСЛЕ перемотки часов)
     await act(async () => {});
 
-    // поллинг RUNNING: через 2 с уходит второй запрос (pending) —
-    // таблица НЕ должна исчезать и заменяться лоаджером
     await act(async () => { vi.advanceTimersByTime(2100); });
     expect(syncCalls).toBe(2);
     expect(screen.queryByTestId('page-loader')).toBeNull();
     expect(screen.getByTestId('sync-log-row-1')).toBeTruthy();
 
-    // ответ поллинга подменяет данные на месте
     await act(async () => { resolveSecond!(); });
     await screen.findByTestId('sync-log-row-2');
     expect(screen.queryByTestId('page-loader')).toBeNull();

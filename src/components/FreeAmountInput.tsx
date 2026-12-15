@@ -38,7 +38,6 @@ export function FreeAmountInput({
   );
   const focused = useRef(false);
 
-  // внешний сброс/загрузка (не в фокусе) — синхронизируем текст и единицу
   useEffect(() => {
     if (focused.current) return;
     if (value == null) { setText(''); return; }
@@ -65,7 +64,6 @@ export function FreeAmountInput({
       style={{
         border: '1px solid var(--border)',
         background: 'var(--elev)',
-        /* Fix-7 (п.13): внешний контур скруглён целиком, стык ввода и единиц — плоский */
         borderRadius: 'var(--r-input, 8px)',
         opacity: disabled ? 0.5 : 1,
       }}
@@ -80,8 +78,6 @@ export function FreeAmountInput({
         value={text}
         placeholder="—"
         enterKeyHint="done"
-        // Enter с экранной клавиатуры («Готово») закрывает клавиатуру:
-        // значение уже ушло в onChange, blur нормализует текст.
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         onFocus={() => { focused.current = true; }}
         onBlur={() => {

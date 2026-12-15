@@ -26,7 +26,7 @@ describe('EmisLinkPicker — cross-link «Интеграции» (navigation-п.
       </MemoryRouter>
     );
     const input = screen.getByLabelText('Поиск позиции ЕМИСС');
-    fireEvent.focus(input); // открывает панель поиска
+    fireEvent.focus(input);
     expect(await screen.findByText(/Ничего не найдено/)).toBeTruthy();
     const link = screen.getByTestId('link-integrations');
     expect(link.closest('a')?.getAttribute('href')).toBe('/integrations?tab=settings');

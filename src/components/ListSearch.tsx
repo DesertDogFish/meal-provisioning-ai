@@ -66,18 +66,11 @@ export function ListSearch({
     [items, q],
   );
 
-  /**
-   * Запрос меняем СИНХРОННО с уведомлением хозяина (React 18 батчит оба
-   * обновления): если хозяин на запрос раскрывает свёрнутые группы (ChecklistTab),
-   * строки совпадений уже в DOM к моменту, когда эффект прокрутки ищет
-   * `data-search-id` — иначе первый проход прокрутки промахивается.
-   */
   const changeQuery = (v: string) => {
     setQuery(v);
     onQueryChange?.(v);
   };
 
-  /** Подсветить + прокрутить к центру + сфокусировать строку совпадения. */
   const goTo = (idx: number) => {
     if (matches.length === 0) return;
     const next = ((idx % matches.length) + matches.length) % matches.length;
@@ -93,11 +86,8 @@ export function ListSearch({
     el.setAttribute('data-search-hit', '');
     hitRef.current = el;
     el.scrollIntoView({ block: 'center' });
-    // BUG-004: фокус НЕ переносим на строку — владелец допечатывает уточнение
-    // в поле поиска; озвучка совпадений — aria-live на счётчике.
   };
 
-  // Ввод (или смена списка) — первое совпадение; пусто — снять подсветку
   useEffect(() => {
     if (!q || matches.length === 0) {
       if (hitRef.current) {

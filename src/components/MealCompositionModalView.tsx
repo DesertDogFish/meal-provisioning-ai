@@ -93,7 +93,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
     isAdmin,
     onEditCatalogRecipe,
   } = vm;
-  /** k1563: панель добавления продукта в макете скрыта за кнопкой — по умолчанию закрыта. */
   const [addPanelOpen, setAddPanelOpen] = useState(false);
   const compRows: CompositionRowModel[] = rows.map((row) => {
     const ingId = String(row.ingredientId);
@@ -105,13 +104,10 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
     const subActive = substitutes.find((s) => s.fromIngredientId === ingId);
     const fromReplaced = (server?.substitutions ?? []).some((s) => String(s.fromIngredientId) === ingId) || !!subActive;
     const actions: CompositionRowModel['actions'] = [];
-    // Как в макете #ov-comp: у исключённой позиции одна кнопка «Вернуть».
     if (state === 'EXCLUDED') actions.push({ label: 'Вернуть', onClick: () => toggleExclude(row) });
     if (state === 'SCALED') actions.push({ label: 'Сбросить', onClick: () => resetRow(row) });
     if (state === 'EXTRA') actions.push({ label: 'Удалить', onClick: () => removeExtra(row), danger: true });
     if (fromReplaced || subActive) actions.push({ label: 'Отменить замену', onClick: () => cancelSubst(ingId) });
-    // Строка-приёмник замены: тоже даём отменить (у неё на сервере нет своего
-    // fromIngredientId, поэтому ищем замену по toIngredientId).
     const incomingSub = (server?.substitutions ?? []).find((s) => String(s.toIngredientId) === ingId)
       ?? substitutes.find((s) => String(s.toIngredientId) === ingId);
     if (incomingSub && !fromReplaced) {
@@ -146,9 +142,6 @@ export default function MealCompositionModalView({ vm }: { vm: MealCompositionVm
           </div>
           <Button variant="ghost" size="sm" onClick={() => void requestClose()} aria-label="Закрыть"><X size={18} /></Button>
         </div>
-        {/* k1563: пояснение «правки только к этому приёму» убрано — в макете #ov-comp
-            его нет. Добавление продукта спрятано за кнопкой внизу списка, как
-            .comp-foot-add в макете. */}
         {offlineNotice && !loading && (
           <p
             className="text-xs mb-3 px-2 py-1.5 rounded"

@@ -42,7 +42,6 @@ export default function RecipeCategoryTile({ category }: { category: RecipeCateg
         ) : (
           <span className="rm-cat-art-fallback">
             <RecipeCategoryArt kind={categoryArt(category)} />
-            {/* k1691 (срез 5, шаг 9): битая картинка подписана, а не молчит. */}
             {category.imageUrl && imageFailed && (
               <small className="rm-cat-art-note">Фото недоступно</small>
             )}

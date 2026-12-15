@@ -34,7 +34,6 @@ export function ProductImportSection() {
   const [status, setStatus] = useState('');
   const [statusError, setStatusError] = useState(false);
   const [report, setReport] = useState<ProductImportServiceReport | null>(null);
-  /** k1828: файл над drop-зоной — подсветка, при уходе/дропе откатывается. */
   const [dragging, setDragging] = useState(false);
 
   const downloadTemplate = async () => {
@@ -55,7 +54,6 @@ export function ProductImportSection() {
     }
   };
 
-  /** XLSX-шаблон: тот же CSV-шаблон бэкенда, только в Excel (колонки не дублируются). */
   const downloadXlsxTemplate = async () => {
     try {
       const blob = await fetchProductImportTemplate();
@@ -67,7 +65,6 @@ export function ProductImportSection() {
     }
   };
 
-  /** Общий вход выбора и drag&drop: формат и размер проверяются ДО отправки. */
   const handlePicked = (next: File | null) => {
     setFile(next);
     setStatus('');
@@ -85,7 +82,6 @@ export function ProductImportSection() {
 
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => handlePicked(e.target.files?.[0] ?? null);
 
-  /** k1828: drop-зона. Подсветка включается над файлом и ОТКАТЫВАЕТСЯ при уходе или дропе. */
   const onDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     if (!dragging) setDragging(true);
@@ -112,7 +108,6 @@ export function ProductImportSection() {
     setStatusError(false);
     setReport(null);
     try {
-      // XLSX → CSV: серверный контракт один (CsvParser + маркер версии), бэкенд не знает про Excel.
       let csv: File;
       try {
         csv = await toImportCsv(file);
@@ -132,15 +127,12 @@ export function ProductImportSection() {
       const result = await importProducts<ProductImportServiceReport>(csv);
       setReport(result);
       const rows = pluralize(result.totalRows, ROW_WORDS);
-      // Числа как в моках макета («1 842»), не «1842».
       const total = result.totalRows.toLocaleString('ru-RU');
       const created = result.created.toLocaleString('ru-RU');
       const updated = result.updated.toLocaleString('ru-RU');
       const errCount = result.errors.length.toLocaleString('ru-RU');
       setStatus(`Импорт: ${total} ${rows}, создано ${created}, обновлено ${updated}, ошибок ${errCount}`);
       setStatusError(result.errors.length > 0);
-      // Частичный успех — не сбой запроса: ошибки в строках показываем нейтрально,
-      // красной остаётся только строка статуса и список ниже.
       if (result.errors.length > 0) showInfo(`Импорт: ${total} ${rows}, ${errCount} ${pluralize(result.errors.length, ERROR_WORDS)}`);
       else showSuccess(`Импорт: ${total} ${rows}, ошибок 0`);
       setFile(null);

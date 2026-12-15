@@ -40,7 +40,6 @@ export function WhoOwesBlock({ totalActual, realPeople, days, variant = 'stage',
     : realPeople.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
 
   if (variant === 'report') {
-    // Отчёт: «Итог: поровну» — участники 1..N (округлённо вверх по людям)
     return (
       <section className="who-owes" data-testid="report-owe">
         <b style={{ color: 'var(--text)' }}>Итог: поровну</b>

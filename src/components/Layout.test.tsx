@@ -20,7 +20,7 @@ vi.mock('../api/client', () => ({
     put: vi.fn(),
     del: vi.fn(),
     getMode: () => 'mock',
-    onSessionLost: vi.fn(() => () => {}), // cleanup-п.7: подписка AuthProvider
+    onSessionLost: vi.fn(() => () => {}),
   },
 }));
 
@@ -123,7 +123,6 @@ describe('Layout — единая центрированная оболочка 
     const main = frame!.querySelector('main');
     expect(aside).toBeTruthy();
     expect(main).toBeTruthy();
-    // контент страницы — внутри той же оболочки
     expect(main!.textContent).toContain('Контент страницы');
   });
 
@@ -147,8 +146,6 @@ describe('Layout — мобильный drawer (подзадача 9)', () => {
     mockApiUser();
   });
 
-  // UX-список владельца п.13: мобильное верхнее табло убрано, меню открывают кнопки
-  // в шапках страниц — они дёргают шину openAppDrawer(), Layout слушает.
   it('шина openAppDrawer открывает drawer, затемнение закрывает', () => {
     const { baseElement } = renderLayout();
     const aside = baseElement.querySelector('aside.app-drawer') as HTMLElement;
@@ -158,7 +155,6 @@ describe('Layout — мобильный drawer (подзадача 9)', () => {
     act(() => openAppDrawer());
     expect(aside.className).toContain('app-drawer--open');
     expect(screen.getByTestId('drawer-overlay')).toBeTruthy();
-    // фон заблокирован, пока drawer открыт
     expect(document.body.style.overflow).toBe('hidden');
 
     fireEvent.click(screen.getByTestId('drawer-overlay'));
@@ -184,7 +180,6 @@ describe('Layout — мобильный drawer (подзадача 9)', () => {
   it('у контента есть оболочка .app-shell, а мобильного табло .app-topbar больше нет', () => {
     const { baseElement } = renderLayout();
     expect(baseElement.querySelector('.app-shell')).toBeTruthy();
-    // п.13: табло с гамбургером и сменой темы удалено — кнопка меню живёт в шапках страниц
     expect(baseElement.querySelector('header.app-topbar')).toBeNull();
   });
 
@@ -248,8 +243,6 @@ describe('Layout — статусный знак синхронизации (k17
 
   it('цвет точки меняется по статусу: у каждого свой токен, не «всегда зелёный»', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/styles/sidebar-shell.css'), 'utf8');
-    // Соответствие из дизайн-пака (components.md 19.4): success / warning /
-    // accent + пульс / text-3 / danger + кольцо / warning + кольцо.
     const expected: Record<string, string> = {
       online: '--success',
       pending: '--warning',
@@ -263,7 +256,6 @@ describe('Layout — статусный знак синхронизации (k17
       expect(at, status).toBeGreaterThanOrEqual(0);
       expect(css.slice(at, at + 240), status).toContain(`var(${tokenVar})`);
     }
-    // Не все статусы одинаковы: зелёный — только у online.
     const tokens = new Set(Object.values(expected));
     expect(tokens.size).toBeGreaterThanOrEqual(4);
   });

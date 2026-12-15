@@ -110,7 +110,6 @@ describe('k430: офлайн-старт не ходит в сеть', () => {
     expect(screen.getByTestId('profile-error').textContent).toBe('true');
     await flush();
     expect(api.get).not.toHaveBeenCalled();
-    // Токен сохранён: как только сеть вернётся, вход пройдёт без пароля.
     expect(localStorage.getItem('accessToken')).toBe('tok');
   });
 
@@ -123,9 +122,7 @@ describe('k430: офлайн-старт не ходит в сеть', () => {
     renderProbe();
 
     await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
-    // Интерфейс на кэше сразу...
     expect(screen.getByTestId('email').textContent).toBe('a@b.c');
-    // ...а роль догоняется с сервера.
     await flush();
     expect(api.get).toHaveBeenCalledWith('/auth/me');
   });
@@ -152,7 +149,7 @@ describe('k430: офлайн-старт не ходит в сеть', () => {
     await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
     expect(api.get).not.toHaveBeenCalled();
 
-    onlineState.value = true; // сеть вернулась
+    onlineState.value = true;
     screen.getByTestId('refresh').click();
 
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/auth/me'));

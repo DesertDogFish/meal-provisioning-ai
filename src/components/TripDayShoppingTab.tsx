@@ -38,9 +38,6 @@ export function TripDayShoppingTab({
   const tripManual = manualForTrip(manualItems);
   return (
     <div className="space-y-3 max-w-3xl">
-      {/* Fix-5 (п.2): на «по дням» теперь тоже есть заголовок — вкладки выглядят одинаково.
-          bugs-trip-shopping-stage пп.3–4: заголовок «Предварительная закупка по дням»
-          + подсказка про исключение позиций дня. */}
       <TabHeader
         title="Закупка: исключить лишнее — по дням"
         subtitle={
@@ -53,7 +50,6 @@ export function TripDayShoppingTab({
           </span>
         }
       />
-      {/* navigation-п.3: нет дней и ручных позиций — выход на этап ① */}
       {dayShopping.length === 0 && tripManual.length === 0 && (
         <EmptyState
           icon={<CalendarDays size={30} />}
@@ -74,7 +70,6 @@ export function TripDayShoppingTab({
               <p className="text-xs" style={{ color: 'var(--muted)' }}>{day.items.length} продуктов</p>
             </div>
             <div className="text-right">
-              {/* п.6: день считается с фактическими ценами и без исключённых позиций (dayShopping.effectiveCost/dayCost) */}
               <p className="font-bold" style={{ color: 'var(--text)' }}>{formatRub(day.dayCost)}</p>
               {day.hasMissingPrices && <p className="text-xs" style={{ color: 'var(--fire)' }}>есть без цены</p>}
             </div>
@@ -98,14 +93,10 @@ export function TripDayShoppingTab({
         </div>
       ))}
 
-      {/* Fix-6 (п.14): позиции «к походу» (аптечка, топливо…) не относятся ни к
-          одному дню — отдельная карточка в конце, чтобы суммы дней и итог сходились */}
       {tripManual.length > 0 && (
         <div className="rounded-xl overflow-hidden mob-scroll" style={{ background: 'var(--surface)', border: '1px dashed var(--line-strong)' }}>
           <div className="p-4 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border)' }}>
             <div>
-              {/* bugs-trip-shopping-stage п.6: «На весь поход поровну» — дневная
-                  карточка этапа ① (TripDaysList) и печать (TripPrintPage) — не трогаем */}
               <p className="font-semibold" style={{ color: 'var(--text)' }}>На весь поход поровну</p>
               <p className="text-xs" style={{ color: 'var(--muted)' }}>
                 Не привязаны к дням · учтены в итоговой сумме похода

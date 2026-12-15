@@ -58,12 +58,9 @@ describe('TripSyncBanner', () => {
 
   it('«Повторить» сначала досылает канал этапа, потом общую очередь', async () => {
     render(<TripSyncBanner />);
-    // Эффект на монтировании тоже досылает (online + pending): даём ему завершиться,
-    // дальше проверяем именно кнопку.
     await waitFor(() => expect(mocks.forceSync).toHaveBeenCalledTimes(1));
     vi.clearAllMocks();
 
-    // Флаш этапа не завершён, пока не разрешим: так видно ПОРЯДОК, а не только факт вызова.
     let releaseStage!: () => void;
     mocks.flushStage.mockImplementationOnce(
       () => new Promise<void>((resolve) => { releaseStage = resolve; }),
@@ -86,7 +83,7 @@ describe('TripSyncBanner', () => {
   });
 
   it('событие этапа пересчитывает счётчик', async () => {
-    mocks.state.pending = 0; // без авто-досылки на монтировании
+    mocks.state.pending = 0;
     render(<TripSyncBanner />);
     mocks.refreshPending.mockClear();
 

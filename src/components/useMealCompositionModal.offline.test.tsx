@@ -84,7 +84,6 @@ describe('k388 — модалка состава без сети', () => {
     await db.compositionCache.clear();
     vi.clearAllMocks();
     vi.mocked(api.get).mockResolvedValue([] as never);
-    // модалка отлеживает продукты и категории (не наш путь) — пустые списки
     vi.mocked(api.get).mockImplementation((async (path: string) => {
       if (path === '/product-categories') return [];
       return [];
@@ -93,7 +92,6 @@ describe('k388 — модалка состава без сети', () => {
 
   it('сервер не отвечает: показывает запомненный снимок вместо «Загрузка…» и помечает офлайн', async () => {
     await rememberComposition(TRIP, MEAL, COMPOSITION);
-    // сервер молчит (fetch пойдёт по таймауту — подменяем сам вызов)
     let rejectLoad: (e: unknown) => void = () => {};
     vi.mocked(getMealComposition).mockImplementation(() => new Promise((_res, rej) => { rejectLoad = rej; }) as never);
 
@@ -136,12 +134,10 @@ describe('k388 — модалка состава без сети', () => {
       items: [{ ingredientId: '1', state: 'SCALED', ratio: 2 }],
       substitutions: [],
     });
-    // ввод перенесён в снимок: черновики сброшены, строка — 0.8 кг
     expect(result.current.isDirty).toBe(false);
     expect(result.current.queued).toBe(true);
     expect(result.current.server?.items[0].effectiveAmount).toBeCloseTo(0.8, 6);
     expect(result.current.saveProblem).toBeNull();
-    // снимок запомнен в Dexie — следующий вход офлайн покажет его же
     expect((await loadCompositionSnapshot(TRIP, MEAL))?.items[0].effectiveAmount).toBeCloseTo(0.8, 6);
   });
 
@@ -157,7 +153,7 @@ describe('k388 — модалка состава без сети', () => {
 
     expect(result.current.saveProblem?.status).toBe(500);
     expect(await syncQueue.getAll()).toHaveLength(0);
-    expect(result.current.isDirty).toBe(true); // правка осталась в модуле
+    expect(result.current.isDirty).toBe(true);
   });
 
   it('адрес записи состава собирается без «%2F» (составной id не кодируется целиком)', async () => {
@@ -195,9 +191,7 @@ describe('k581 — план-стоимость: пересчёт по прайс
     expect(onlyOne).toEqual({ plannedCost: 100, covered: false });
     const all = planCostOf([{ ingredientId: '1', effectiveAmount: 0.8 }] as never, PRICES, '2026-12-05');
     expect(all).toEqual({ plannedCost: 200, covered: true });
-    // прайса «будущего» на дату дня ещё нет — цена не берётся
     expect(planCostOf([{ ingredientId: '1', effectiveAmount: 1 }] as never, PRICES, '2025-12-31').covered).toBe(false);
-    // прайсов нет вовсе
     expect(planCostOf(rows, [], '2026-12-05').covered).toBe(false);
   });
 
@@ -211,9 +205,9 @@ describe('k581 — план-стоимость: пересчёт по прайс
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => result.current.onQuantityChange(result.current.server!.items[0], '0.8'));
-    expect(result.current.liveTotals?.plannedCost).toBe(100); // серверное, не выдумано
+    expect(result.current.liveTotals?.plannedCost).toBe(100);
     expect(result.current.liveTotals?.planUnknown).toBe(true);
-    expect(result.current.planStale).toBe(true); // пометка у «план»
+    expect(result.current.planStale).toBe(true);
   });
 
   it('прайсы похода есть: план пересчитывается локально (0,8 кг × 250 ₽ = 200 ₽ ≠ 100 ₽ сервера)', async () => {
@@ -227,10 +221,8 @@ describe('k581 — план-стоимость: пересчёт по прайс
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => result.current.onQuantityChange(result.current.server!.items[0], '0.8'));
-    // план пересчитан по прайсам похода (0,8 кг × 250 ₽), а не серверное 100
     expect(result.current.liveTotals?.plannedCost).toBe(200);
     expect(result.current.liveTotals?.planUnknown).toBe(false);
-    // снимок из памяти (offlineNotice), но устаревшим план не помечен: он пересчитан
     expect(result.current.offlineNotice).not.toBeNull();
     expect(result.current.planStale).toBe(false);
   });
@@ -243,7 +235,7 @@ describe('k581 — план-стоимость: пересчёт по прайс
     await waitFor(() => expect(result.current.server?.items.length).toBe(1));
 
     expect(result.current.planStale).toBe(false);
-    expect(result.current.liveTotals?.plannedCost).toBe(100); // 0,4 кг × 250 ₽ — как на сервере
+    expect(result.current.liveTotals?.plannedCost).toBe(100);
     expect(result.current.server?.planUnknown).toBeUndefined();
   });
 });
@@ -292,7 +284,6 @@ describe('k1651 — UI показывает то же, что уедет', () =>
         substitutions: [],
       },
     });
-    // сервер сейчас: соль удалена, перец добавлен, гречка всё ещё 0,4
     const server: CompositionResponse = {
       ...COMPOSITION,
       items: [row('1', 'Гречка', 0.4), row('3', 'Перец', 5)],
@@ -302,8 +293,8 @@ describe('k1651 — UI показывает то же, что уедет', () =>
 
     expect(merged).toBe(true);
     expect(response.items.map((i) => i.name)).toEqual(['Гречка', 'Перец']);
-    expect(response.items[0].effectiveAmount).toBeCloseTo(0.8, 6); // моя правка ratio 2
-    expect(response.items.some((i) => i.name === 'Соль')).toBe(false); // серверное удаление
+    expect(response.items[0].effectiveAmount).toBeCloseTo(0.8, 6);
+    expect(response.items.some((i) => i.name === 'Соль')).toBe(false);
   });
 
   it('чистый ответ сервера становится базой слияния для будущей правки', async () => {
@@ -326,7 +317,6 @@ describe('k1651 — UI показывает то же, что уедет', () =>
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.offlineNotice).not.toBeNull();
 
-    // сеть вернулась: прямой PUT теперь прошёл бы, но тело построено от устаревшего снимка
     vi.mocked(putMealComposition).mockResolvedValue(JSON.parse(JSON.stringify(BASE)) as never);
     act(() => result.current.onQuantityChange(result.current.server!.items[0], '0.8'));
     await act(async () => { await result.current.save(); });
@@ -335,7 +325,6 @@ describe('k1651 — UI показывает то же, что уедет', () =>
     expect(result.current.queued).toBe(true);
     const mine = (await syncQueue.getAll()).filter((i) => i.entityId === `${TRIP}/${MEAL}`);
     expect(mine).toHaveLength(1);
-    // база зафиксирована первой правкой: снимок ДО правки
     expect(await getBase(compositionScope(TRIP, MEAL))).not.toBeNull();
   });
 
@@ -353,7 +342,6 @@ describe('k1651 — UI показывает то же, что уедет', () =>
         substitutions: [],
       },
     });
-    // сервер: соль удалена, перец добавлен
     vi.mocked(getMealComposition).mockResolvedValue({
       ...COMPOSITION,
       items: [row('1', 'Гречка', 0.4), row('3', 'Перец', 5)],
@@ -362,7 +350,6 @@ describe('k1651 — UI показывает то же, что уедет', () =>
 
     const { result } = renderHook(() => useMealCompositionModal(props as never));
     await waitFor(() => expect(result.current.server?.items.length).toBe(2));
-    // UI уже слитый: соли нет, перец есть
     expect(result.current.server!.items.map((i) => i.name)).toEqual(['Гречка', 'Перец']);
 
     act(() => result.current.onQuantityChange(result.current.server!.items[0], '0.9'));
@@ -373,7 +360,6 @@ describe('k1651 — UI показывает то же, что уедет', () =>
     const mine = all.filter((i) => i.entityId === `${TRIP}/${MEAL}`);
     const last = mine[mine.length - 1]!;
     const body = last.payload as { items: Array<{ ingredientId: string; state: string }> };
-    // что вижу = что уедет: соль (2) не вернулась, перец (3) сохранён, гречка (1) моя
     expect(body.items.map((i) => i.ingredientId)).toEqual(['1', '3']);
     expect(body.items[0].state).toBe('SCALED');
   });

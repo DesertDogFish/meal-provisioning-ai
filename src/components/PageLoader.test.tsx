@@ -18,13 +18,9 @@ describe('PageLoader — брендовая загрузка страниц (Fix
     expect(status.textContent).toContain('Загружаем');
     const img = status.querySelector('img');
     expect(img).toBeTruthy();
-    // E2E-3 (03.12.2026): Vite инлайнит небольшой SVG в data-URI, поэтому
-    // путь «preloader.svg» в src не попадает — тест падал на рабочем лоадере.
-    // Проверяем по смыслу: префлоадер отрисован как SVG-изображение
-    // (data:image/svg+xml) и оно декоративное (alt=""/aria-hidden).
     const src = img!.getAttribute('src') ?? '';
     expect(src.startsWith('data:image/svg+xml')).toBe(true);
-    expect(img!.getAttribute('alt')).toBe(''); // декоративен — статус озвучивает текст
+    expect(img!.getAttribute('alt')).toBe('');
   });
 
   it('подпись кастомизируется (например, «Проверяем сессию…»)', () => {

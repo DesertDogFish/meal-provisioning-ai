@@ -38,7 +38,7 @@ function showToast(kind: Kind) {
 
 describe('ToastProvider (BL-63)', () => {
   beforeEach(() => {
-    vi.useFakeTimers(); // авто-дисмисс (5 с) не должен срабатывать посреди теста
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
@@ -64,9 +64,7 @@ describe('ToastProvider (BL-63)', () => {
     showToast(kind);
     const toast = screen.getByRole(kind === 'error' ? 'alert' : 'status');
 
-    // Регрессия BL-63: bg-emerald-50 / text-red-600 / text-blue-* и т.п. не возвращаются.
     expect(toast.className).not.toMatch(/(emerald|red|blue|green|amber|slate|gray)-\d{2,3}/);
-    // Цвета заданы классами из index.css (var(--…)), а не инлайн-стилями.
     expect(toast.getAttribute('style')).toBeNull();
     expect(toast.querySelector('.toast__msg')?.getAttribute('style')).toBeNull();
   });

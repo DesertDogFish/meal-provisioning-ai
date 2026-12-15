@@ -69,8 +69,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   localStorage.clear();
-  // Очистка и после теста: поздняя запись из незавершённого промиса не должна
-  // протекать в следующий тест (флейк «expected a@b.c to be нет»).
   await db.table('auth').clear();
 });
 
@@ -85,7 +83,6 @@ describe('офлайн-логин (offline-first-mobile п.6)', () => {
     renderProbe();
 
     await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
-    // Это главное: при офлайне не выкинуло на логин.
     expect(screen.getByTestId('email').textContent).toBe('a@b.c');
     expect(screen.getByTestId('role').textContent).toBe('ADMIN');
   });
@@ -99,7 +96,6 @@ describe('офлайн-логин (offline-first-mobile п.6)', () => {
     await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
     expect(screen.getByTestId('email').textContent).toBe('нет');
     expect(screen.getByTestId('profile-error').textContent).toBe('true');
-    // Токен остался: сеть вернётся — войдём без повторного пароля.
     expect(localStorage.getItem('accessToken')).toBe('tok');
   });
 
@@ -116,19 +112,14 @@ describe('офлайн-логин (offline-first-mobile п.6)', () => {
   });
 
   it('ДО подъёма токена из Dexie loading = true (иначе редирект на первом кадре)', async () => {
-    // Регрессия: loading стартовал как Boolean(localStorage.token) → false,
-    // когда токен лежал только в Dexie. ProtectedRoute успевал увидеть
-    // «не авторизован» и дёрнуть /login до восстановления.
     await saveTokens('from-dexie', 'ref-dexie');
     await saveProfile(USER);
-    // Профиль отдаём с задержкой, чтобы поймать промежуточное состояние.
     (api.get as any).mockImplementation(
       () => new Promise((resolve) => setTimeout(() => resolve(USER), 30)),
     );
 
     renderProbe();
 
-    // Первый кадр: ещё проверяем, а НЕ «не авторизован».
     expect(screen.getByTestId('loading').textContent).toBe('true');
     await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
     expect(screen.getByTestId('email').textContent).toBe('a@b.c');
@@ -137,12 +128,7 @@ describe('офлайн-логин (offline-first-mobile п.6)', () => {
   it('401 (сессия мертва) → токены очищаются, отличие от офлайна', async () => {
     localStorage.setItem('accessToken', 'tok');
     await saveTokens('tok', 'ref');
-    // ВАЖНО: профиль в кэше должен ОТСУТСТВОВАТЬ. С быстрым стартом по кэшу
-    // (исправление «минуты на спиннере») наличие профиля означает, что до
-    // /auth/me дело не доходит вовсе — и 401 не воспроизводится. Прошлый тест
-    // в этом файле профиль как раз сохраняет, поэтому чистим явно.
     await db.table('auth').delete('profile');
-    // ApiClientError всегда со статусом — это НЕ сеть.
     (api.get as any).mockRejectedValue({ status: 401, detail: 'Unauthorized' });
 
     renderProbe();
@@ -150,7 +136,6 @@ describe('офлайн-логин (offline-first-mobile п.6)', () => {
     await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
     expect(screen.getByTestId('email').textContent).toBe('нет');
     expect(localStorage.getItem('accessToken')).toBeNull();
-    // И из Dexie тоже — иначе следующий старт поднял бы мёртвый токен.
     await waitFor(async () => {
       expect(await db.table('auth').get('tokens')).toBeUndefined();
     });

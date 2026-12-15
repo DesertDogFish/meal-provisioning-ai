@@ -70,7 +70,6 @@ export default function RecipeTargetSheet({
   const days = trip?.days ?? [];
   const dayIdx = days.findIndex((d) => String(d.id) === dayId);
   const day = dayIdx >= 0 ? days[dayIdx] : null;
-  // Шаг выводится из пройденных выборов: поход → список дней, день → список приёмов.
   const step = day ? 2 : trip ? 1 : 0;
 
   const tooMany = count > MEALS_BATCH_LIMIT;
@@ -82,9 +81,6 @@ export default function RecipeTargetSheet({
     setMealType(null);
   };
 
-  // Фокус — на первую кнопку нового шага: клавиатура не ищет, где она оказалась.
-  // Зависимости ТОЛЬКО шаг и поход: перенос фокуса на шаге дней фокусировал бы
-  // выбранный день, и браузерный клик по той же кнопке открылся бы повторно.
   useEffect(() => {
     const root = contentRef.current;
     const first = root?.querySelector<HTMLElement>('.rm-opt') ?? root?.querySelector<HTMLElement>('.rm-primary');

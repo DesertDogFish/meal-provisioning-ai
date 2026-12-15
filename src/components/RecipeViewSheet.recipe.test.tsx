@@ -42,9 +42,7 @@ describe('RecipeViewSheet — блок «Рецепт» (V41)', () => {
     renderSheet({ instructions: MULTILINE });
     const text = screen.getByTestId('recipe-sheet-instructions-text');
     expect(text.textContent).toBe(MULTILINE);
-    // переводы строк не схлопнуты — иначе рецепт превращается в кашу
     expect(text.textContent!.split('\n').length).toBe(3);
-    // и отрисованы как pre-wrap
     expect(text.style.whiteSpace).toBe('pre-wrap');
   });
 
@@ -69,10 +67,8 @@ describe('RecipeViewSheet — блок «Рецепт» (V41)', () => {
     renderSheet({ instructions: long });
     const expand = screen.getByTestId('recipe-sheet-expand');
     expect(expand).toBeTruthy();
-    // до раскрытия текст обрезан
     expect(screen.getByTestId('recipe-sheet-instructions-text').textContent!.length).toBeLessThan(long.length);
     fireEvent.click(expand);
-    // после — целиком
     expect(screen.getByTestId('recipe-sheet-instructions-text').textContent).toBe(long);
     expect(screen.queryByTestId('recipe-sheet-expand')).toBeNull();
   });

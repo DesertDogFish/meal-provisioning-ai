@@ -80,17 +80,12 @@ describe('ProductFormModal — render/open/close', () => {
     expect(screen.getByText('Редактировать продукт')).toBeTruthy();
   });
 
-  // k1614: мобильный «Разбор» предзаполняет имя через `initialProduct` без id —
-  // это СОЗДАНИЕ (handleSave идёт в POST), значит и заголовок «Новый продукт».
   it('initialProduct without id is create mode', () => {
     renderModal({ initialProduct: { name: 'Молоко ультрапастеризованное 2,5% 1 л' } });
     expect(screen.getByText('Новый продукт')).toBeTruthy();
     expect(screen.getByPlaceholderText('Например: Гречка ядрица')).toHaveValue('Молоко ультрапастеризованное 2,5% 1 л');
   });
 
-  // k1614 P0: раньше `handleSave` смотрел на `editing` (а он не null при
-  // initialProduct) и делал `PUT /admin/products/undefined`. Проверяем контракт:
-  // без id — POST, без PUT.
   it('initialProduct without id saves via POST, not PUT', async () => {
     renderModal({ initialProduct: { name: 'Молоко ультрапастеризованное 2,5% 1 л' } });
     fireEvent.click(screen.getByRole('combobox', { name: 'Категория' }));
@@ -114,10 +109,7 @@ describe('ProductFormModal — validation', () => {
     fireEvent.change(screen.getByPlaceholderText('Например: Гречка ядрица'), { target: { value: 'Яблоко' } });
     fireEvent.click(screen.getByRole('combobox', { name: 'Категория' }));
     fireEvent.click(screen.getByRole('option', { name: 'Крупы' }));
-    // unit PCS
     fireEvent.click(screen.getByRole('button', { name: 'шт' }));
-    // calories
-    // NumberField commit via change? try typing
     const calInput = screen.getAllByRole('spinbutton')[0];
     fireEvent.change(calInput, { target: { value: '100' } });
     fireEvent.blur(calInput);
@@ -182,7 +174,6 @@ describe('ProductFormModal — submit', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Крупы' }));
     fireEvent.click(screen.getByRole('button', { name: /Сохранить/ }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
-    // give time
     await new Promise(r => setTimeout(r, 50));
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -204,9 +195,6 @@ describe('ProductFormModal — submit', () => {
 describe('ProductFormModal — emis price series', () => {
   it('renders price chart when editing product with emisCode', async () => {
     (api.get as any).mockImplementation((url: string) => {
-      // k286: график рисуется от ДВУХ точек. Одна точка раньше давала ровно те
-      // самые «пустые прямоугольники», на которые жаловался владелец, — поэтому
-      // здесь две точки с периодом (форма ответа GET …/{code}/prices).
       if (String(url).includes('/prices')) {
         return Promise.resolve([
           { periodYear: 2026, periodMonth: 1, price: 95 },
@@ -232,7 +220,6 @@ describe('ProductFormModal — duplicate check', () => {
     });
     renderModal();
     fireEvent.change(screen.getByPlaceholderText('Например: Гречка ядрица'), { target: { value: 'Гречка' } });
-    // trigger duplicate check via unit change
     fireEvent.click(screen.getByRole('button', { name: 'л' }));
     await new Promise(r => setTimeout(r, 400));
     await waitFor(() => expect(screen.getByText(/уже существует/)).toBeTruthy());
@@ -353,8 +340,6 @@ describe('ProductFormModal — подсказка поиска ЕМИСС вле
   it('плейсхолдер короткий (без вводной фразы), aria-label прежний', () => {
     renderModal();
     const input = screen.getByLabelText('Поиск позиции ЕМИСС');
-    // 390px: полная фраза «Найдите позицию ЕМИСС: «гречневая», «молоко»…» обрывалась
-    // посреди слова. Короткий плейсхолдер по-прежнему показывает форму запроса.
     expect(input.getAttribute('placeholder')).toBe('«гречневая», «молоко»…');
     expect(input.getAttribute('aria-label')).toBe('Поиск позиции ЕМИСС');
   });
@@ -366,10 +351,8 @@ describe('ProductFormModal — цена и дата на телефоне в к�
   it('на ≤767px строка цены становится колонкой с полноширинной датой', () => {
     stubViewport(true);
     renderModal({ product: { id: 'p1', name: 'Гречка', categoryId: 1, unit: 'KG' } });
-    // Модалка в портале (document.body) — ищем через screen, не через container.
     const row = screen.getByTestId('price-row');
     expect(row.className).toContain('flex-col');
-    // Дата на всю ширину: inline-width 170px на телефоне задавил бы поле.
     expect(screen.getByTestId('price-date').style.width).toBe('100%');
   });
 
@@ -383,7 +366,6 @@ describe('ProductFormModal — цена и дата на телефоне в к�
 });
 
 describe('ProductFormModal — история цены ЕМИСС с подписями (k286)', () => {
-  /** Ряд цен ЕМИСС: [год, месяц, цена] — как отдаёт GET /admin/emis/products/{code}/prices. */
   const series = (points: [number, number, number][]) =>
     points.map(([y, m, price]) => ({ periodYear: y, periodMonth: m, price }));
 
@@ -401,7 +383,6 @@ describe('ProductFormModal — история цены ЕМИСС с подпи�
   it('одна точка → графика нет, вместо прямоугольников текст-подсказка', async () => {
     mockPrices([[2026, 3, 95.5]]);
     renderModal({ product });
-    // Ждём ответ по ряду цен (запрос стартует на монтировании).
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/admin/emis/products/E1/prices'));
     await waitFor(() => expect(screen.getByTestId('emis-price-history-empty')).toBeTruthy());
     expect(screen.queryByTestId('emis-price-chart')).toBeNull();
@@ -412,22 +393,18 @@ describe('ProductFormModal — история цены ЕМИСС с подпи�
     mockPrices([[2026, 1, 100], [2026, 2, 120], [2026, 3, 110]]);
     renderModal({ product });
     const chart = await screen.findByTestId('emis-price-chart');
-    // Роль и описание — скринридеру тоже видно, ЧТО нарисовано.
     expect(chart.getAttribute('role')).toBe('img');
     const label = chart.getAttribute('aria-label') ?? '';
     expect(label).toContain('янв. 2026');
     expect(label).toContain('мар. 2026');
     expect(label).toContain('100');
     expect(label).toContain('110');
-    // Подписи: месяц под баром, цена над баром — по одной на точку, по порядку.
     const bars = chart.querySelectorAll('[data-testid="emis-price-bar"]');
     expect(bars.length).toBe(3);
     const months = Array.from(chart.querySelectorAll('[data-testid="emis-price-bar-month"]')).map(el => el.textContent);
-    // Короткие подписи месяцев в стиле ru-RU («янв.», «февр.», «мар.»).
     expect(months).toEqual(['янв.', 'февр.', 'мар.']);
     const values = Array.from(chart.querySelectorAll('[data-testid="emis-price-bar-value"]')).map(el => el.textContent?.replace(/\u00a0/g, ' '));
     expect(values).toEqual(['100,00 ₽', '120,00 ₽', '110,00 ₽']);
-    // Крайние значения подсвечены (.emis-hist__bar--edge), середина — нет.
     expect(bars[0].className).toContain('emis-hist__bar--edge');
     expect(bars[2].className).toContain('emis-hist__bar--edge');
     expect(bars[1].className).not.toContain('emis-hist__bar--edge');
@@ -442,7 +419,6 @@ describe('ProductFormModal — k284: причина недоступности �
     expect(reason.textContent).toBe('Укажите название');
     const save = screen.getByRole('button', { name: /Сохранить/ });
     expect(save).toBeDisabled();
-    // Причина доступна скринридеру: кнопка ссылается на span.
     expect(save.getAttribute('aria-describedby')).toBe(reason.id);
     expect(document.getElementById(reason.id)).toBe(reason);
   });

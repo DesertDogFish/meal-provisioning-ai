@@ -39,7 +39,6 @@ describe('AddProductModal — #ov-prod (k1676 подзадача 5)', () => {
     const input = screen.getByLabelText('Количество добавляемого продукта');
     fireEvent.change(input, { target: { value: '150' } });
     expect(p.onAmount).toHaveBeenLastCalledWith(0.15);
-    // единица переключается чипом: г → кг
     expect(screen.getByLabelText(/Единица количества/)).toBeTruthy();
   });
 });

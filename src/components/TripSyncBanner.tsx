@@ -20,8 +20,6 @@ export default function TripSyncBanner() {
   useEffect(() => {
     const unsubOnline = networkMonitor.subscribe(setOnline);
     const unsubState = syncManager.subscribe(setState);
-    // k1718: «взято»/факт меняют свой dirty-флаг, минуя общую очередь, —
-    // пересчитываем счётчик по событию этапа, иначе число осталось бы старым.
     const onStage = () => { void syncManager.refreshPending(); };
     window.addEventListener(STAGE_EVENT, onStage);
     void syncManager.refreshPending();
@@ -32,8 +30,6 @@ export default function TripSyncBanner() {
     };
   }, []);
 
-  // Сеть вернулась — сразу досылаем (не ждём таймера/кнопки). Сначала канал
-  // этапа («взято»/факт), потом общую очередь: у факта записи в очереди нет.
   useEffect(() => {
     if (online && state.pending > 0 && !state.syncing) {
       void flushPendingStageWrites().then(() => syncManager.forceSync());
@@ -54,8 +50,6 @@ export default function TripSyncBanner() {
         ? `Не удалось отправить ${pending} ${pair(pending)}. Проверьте данные и повторите.`
         : `Не отправлено: ${pending}. Досылаем при подключении.`;
 
-  // k3654: плашка вне потока (StatusBanners) — её появление/исчезновение не
-  // сдвигает страницу и не уводит кнопку из-под пальца между mousedown и mouseup.
   return (
     <StatusBanner>
       <div className={`trip-sync-banner trip-sync-banner--${tone}`} role="status" aria-live="polite"

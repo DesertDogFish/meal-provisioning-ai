@@ -16,8 +16,6 @@ const updateRecipe = vi.fn();
 vi.mock('../api/client', () => ({
   createRecipe: (...a: unknown[]) => createRecipe(...a),
   updateRecipe: (...a: unknown[]) => updateRecipe(...a),
-  // Редактор грузит продукты через `api.get('/admin/products')` — отдаём
-  // постраничную форму, как реальный бэкенд ({content,...}).
   api: {
     get: vi.fn(async () => ({
       content: [{ id: 'p1', name: 'Гречка', unit: 'KG', unitLabel: 'кг', category: 'Зерновые' }],
@@ -79,7 +77,6 @@ function fillRequired() {
  * а фокус ставится явно, иначе список не открывается.
  */
 async function addIngredientRow() {
-  // ждём, пока каталог продуктов доедет (useEffect + api.get)
   await waitFor(() => expect(screen.queryByText(/Загрузка продуктов/)).toBeNull());
   const search = screen.getByLabelText('Найти и добавить продукт');
   fireEvent.focus(search);
@@ -108,11 +105,6 @@ describe('RecipeEditorModal — текст рецепта (V41)', () => {
     expect(screen.getByTestId('recipe-instructions-input')).toBeTruthy();
   });
 
-  /**
-   * k2479: прежняя заплатка k328 (textarea на 5 строк, чтобы подвал не уезжал
-   * за экран) больше не нужна — макет решает это структурно: две колонки со
-   * своим скроллом и несжимаемая шапка/подвал. Проверяем именно структуру.
-   */
   it('k2479: поле рецепта живёт в скроллящейся колонке, а подвал не сжимается', () => {
     renderNew();
     const ta = screen.getByTestId('recipe-instructions-input') as HTMLTextAreaElement;

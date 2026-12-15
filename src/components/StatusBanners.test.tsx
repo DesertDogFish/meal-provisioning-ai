@@ -35,7 +35,6 @@ describe('StatusBanners — общий слой вне потока (k3654)', ()
   it('CSS слоя: фиксированный, не перехватывает тапы, учитывает safe-area снизу', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/components/StatusBanners.css'), 'utf8');
     expect(css).toContain('position: fixed');
-    // Слой прозрачен для нажатий: кликабельны только кнопки/ссылки плашек.
     expect(css).toMatch(/\.status-banners\s*\{[^}]*pointer-events: none/);
     expect(css).toMatch(/\.status-banners button[\s\S]*?pointer-events: auto/);
     expect(css).toContain('env(safe-area-inset-bottom');

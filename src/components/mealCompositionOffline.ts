@@ -67,7 +67,7 @@ async function readCache(tripId: string): Promise<CompositionSnapshot> {
     const row = await db.compositionCache.get(tripId);
     return (row?.snapshot as CompositionSnapshot | undefined) ?? {};
   } catch {
-    return {}; // IndexedDB недоступна (приватный режим) — работаем без снимка
+    return {};
   }
 }
 
@@ -249,13 +249,9 @@ export async function composeCompositionResponse(
 
   let response = server;
   if (!merged) {
-    // Чистый объект: серверный ответ и есть база «до первой правки».
     await rememberBase(scope, server).catch(() => false);
   } else if (local) {
     const baseRow = await getBase(scope);
-    // Базы нет (кэш чистили) — берём текущий сервер и фиксируем его (как в
-    // replayChecklist): чужие удаления не воскреснут, а следующая попытка не
-    // останется совсем без базы.
     if (baseRow == null) await rememberBase(scope, server).catch(() => false);
     const base = (baseRow?.data as CompositionResponse | undefined) ?? server;
     const pendingBody = await pendingCompositionBody(tripId, mealId);
@@ -296,13 +292,9 @@ export async function applyLocalComposition(args: {
   const { tripId, mealId, body, before, prices } = args;
   const snapshot = await readCache(tripId);
   const base = snapshot[COMPOSITION_OFFLINE_MEAL] ?? before;
-  // Строки, «удалённые» из состава (их нет в PUT), уходят: сервер трактует
-  // отсутствие как удаление (keepExtra-семантика §4.2).
   const wanted = new Set(body.items.map((it) => String(it.ingredientId)));
   const rows = desiredRows(base.items.filter((it) => wanted.has(String(it.ingredientId))), body);
   const nextRows = applySubstitutes(rows, body, before);
-  // k581: у офлайн-снимка нет прайсов по определению — план остаётся последним
-  // серверным (стоимость строк считает сервер по цене дня приёма).
   const plan = prices?.length ? planCostOf(nextRows, prices, base.dayDate) : null;
   const next: CompositionResponse = {
     ...base,
@@ -371,23 +363,12 @@ export async function enqueueCompositionWrite(args: {
   const entityId = `${tripId}/${mealId}`;
   const markId = compositionOfflineEntityId(tripId);
 
-  // База фиксируется первой правкой (вторая её уже не сдвинет): реплею нужно
-  // знать, как сервер выглядел ДО неё, иначе он откатит чужие изменения.
   if (before) {
     await rememberBase(compositionScope(tripId, mealId), before).catch(() => false);
   }
 
   const existing = await syncQueue.getAll();
-  // Склейка правок НЕ удаляет старые элементы: у новых записей метка времени
-  // больше, и SyncManager, дойдя до более нового снимка того же приёма, сам
-  // выкидывает устаревший (это здесь не удалось бы: после clear() новая
-  // запись встала бы на место удалённой, перед пометкой похода).
   if (!existing.some((it) => it.entityType === 'composition' && it.entityId === markId)) {
-    // Пометка ставится ПЕРВОЙ: SyncManager проходит очередь по порядку и решает
-    // «остались ли ещё правки похода», когда ДО неё дошёл. Первой она видит
-    // все недосланные правки (отправленные в этом же прогоне уже вычтены) и
-    // снимается только если их нет; последней она видела бы хвост очереди и
-    // снялась бы сразу, даже если правка соседнего приёма сорвалась.
     await syncQueue.enqueue({
       entityType: 'composition',
       entityId: markId,
@@ -413,7 +394,7 @@ export async function enqueueCompositionWrite(args: {
 
 /** Забыть снимок похода (выход/удаление похода). */
 export async function forgetComposition(tripId: string): Promise<void> {
-  try { await db.compositionCache.delete(tripId); } catch { /* см. выше */ }
+  try { await db.compositionCache.delete(tripId); } catch { /* индекс недоступен: кэш перезапишется */ }
 }
 
 /**
@@ -453,7 +434,6 @@ export function decideSaveRoute(args: {
   /** У похода есть недосланные правки состава. */
   pending: boolean;
 }): SaveRoute {
-  // Офлайн важнее: если снимок офлайновый, неважно, есть ли очередь — база устарела.
   if (args.offline) return 'offline';
   if (args.pending) return 'pending';
   return 'direct';

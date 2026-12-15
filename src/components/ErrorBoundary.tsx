@@ -67,10 +67,8 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    // Handle error through GlobalExceptionHandler
     const problemDetail = globalExceptionHandler.handle(error);
     
-    // Add component stack info
     problemDetail.instance = errorInfo.componentStack || undefined;
     
     this.setState({ error: problemDetail });
@@ -92,10 +90,6 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   render(): ReactNode {
-    // k201: фолбэк рисуем по одному флагу. Раньше условие было `hasError && error`,
-    // а `error` заполняется только в componentDidCatch (момент ПОСЛЕ первого
-    // рендера): между ними граница возвращала пустой вывод — «белый экран» без
-    // объяснения. Теперь до прибытия деталей показываем заголовок по умолчанию.
     if (this.state.hasError) {
       const problem = this.state.error ?? {
         type: 'about:blank',
@@ -103,7 +97,6 @@ export class ErrorBoundary extends Component<Props, State> {
         status: 500,
         detail: 'Экран не смог отрисоваться. Попробуйте снова.',
       } as ProblemDetail;
-      // Custom fallback
       if (this.props.fallback) {
         if (typeof this.props.fallback === 'function') {
           return this.props.fallback(problem, this.reset);
@@ -111,7 +104,6 @@ export class ErrorBoundary extends Component<Props, State> {
         return this.props.fallback;
       }
 
-      // Default fallback UI
       return (
         <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)' }}>
           <div className="rounded-2xl shadow-lg p-8 max-w-md w-full" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
@@ -134,8 +126,6 @@ export class ErrorBoundary extends Component<Props, State> {
               </div>
             </details>
 
-            {/* Fix-8 (п.1): у кнопки потерялись фон/обводка (пустой style) —
-                возвращаем фирменный вид токенами, текст центрирован. */}
             <button
               onClick={this.handleRetry}
               className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-full transition-colors"
@@ -145,8 +135,6 @@ export class ErrorBoundary extends Component<Props, State> {
               Попробовать снова
             </button>
 
-            {/* k201: «экран сломался» не должен запирать приложение — есть путь
-                в список походов (раньше была только перезагрузка того же экрана). */}
             <button
               type="button"
               onClick={this.handleHome}
@@ -170,8 +158,6 @@ export class ErrorBoundary extends Component<Props, State> {
  * работает обычная ErrorBoundary — поведение без изменений.
  */
 export const RouteErrorBoundary: React.FC<{ children: ReactNode }> = ({ children }) => {
-  // Хуки вызываются ВСЕГДА (вне Router useLocation/useNavigate читают пустой
-  // статический контекст react-router и не бросают) — порядок хуков стабилен.
   const pathname = useLocation().pathname;
   const navigate = useNavigate();
   const retry = useCallback(() => navigate(0), [navigate]);

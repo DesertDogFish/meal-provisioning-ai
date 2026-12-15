@@ -64,8 +64,6 @@ export interface RowsDeps {
 }
 
 export function deriveRows({ server, drafts, extraRows, substitutes, removedSubs }: RowsDeps): Array<CompositionItem & { draft?: RowDraft }> {
-    // Заменённую исходную позицию не рисуем отдельной строкой: в макете замена
-    // живёт одной строкой (имя меняется), а не двумя с двумя «Отменить замену».
     const replacedSources = new Set<string>([
       ...(server?.substitutions ?? [])
         .filter((s) => !removedSubs.includes(String(s.fromIngredientId)))
@@ -139,9 +137,6 @@ export function createRowActions({ drafts, extraRows, setDrafts, setExtraRows, p
   const toggleExclude = (row: CompositionItem) => {
     const ingId = String(row.ingredientId);
     const cur = drafts[ingId]?.state ?? row.state;
-    // Возврат в рецепт — ЯВНЫЙ state RECIPE: просто удалить черновик нельзя,
-    // у сохранённой строки row.state остаётся EXCLUDED, и в PUT снова уезжает
-    // исключение (после сохранения «Вернуть» ничего не менял).
     if (cur === 'EXCLUDED') setDraft(ingId, { state: 'RECIPE' });
     else setDraft(ingId, { state: 'EXCLUDED' });
   };
@@ -255,7 +250,6 @@ export function affectedResetNamesFor({ drafts, substitutes, tripId, server, ext
 export function liveTotalsOf({ server, rows, prices }: { server: CompositionResponse | null; rows: DraftRow[]; prices: Price[] }) {
   if (!server) return null;
   const { kcal, weightGrams } = compositionTotals(rows);
-  // k581: план пересчитан по прайсам похода - тогда число живое; иначе серверное с пометкой.
   const plan = planCostOf(
     rows.map((r) => ({ ...r, effectiveAmount: effectiveAmountOf(r) })),
     prices,

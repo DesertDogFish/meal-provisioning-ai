@@ -24,11 +24,9 @@ describe('WhoOwesBlock', () => {
     );
     const block = screen.getByTestId('who-owes');
     expect(block.textContent).toContain('Кто сколько должен');
-    // поровну: 3000 / 4 = 750 ₽
     expect(block.textContent).toContain('750');
-    // дни: 2000/4 = 500 ₽/чел, 1000/2 = 500 ₽/чел
     const rows = block.querySelectorAll('.who-owes__row');
-    expect(rows.length).toBe(3); // поровну + 2 дня
+    expect(rows.length).toBe(3);
     expect(rows[1].textContent).toContain('500');
     expect(rows[2].textContent).toContain('500');
   });
@@ -38,8 +36,7 @@ describe('WhoOwesBlock', () => {
     const block = screen.getByTestId('report-owe');
     expect(block.textContent).toContain('Итог: поровну');
     const rows = block.querySelectorAll('.who-owes__row');
-    expect(rows.length).toBe(3); // round(2.5) = 3 участника (округление вверх по смыслу отчёта)
-    // 900 / 2.5 = 360 ₽ на каждого
+    expect(rows.length).toBe(3);
     for (const r of rows) expect(r.textContent).toContain('360');
     expect(block.textContent).toContain('Участник 1');
     expect(block.textContent).toContain('Участник 3');
@@ -48,7 +45,7 @@ describe('WhoOwesBlock', () => {
   it('деление на ноль защищено: realPeople=0 → делитель 1', () => {
     render(<WhoOwesBlock variant="report" totalActual={500} realPeople={0} />);
     const block = screen.getByTestId('report-owe');
-    expect(block.querySelectorAll('.who-owes__row').length).toBe(1); // max(1, round(0))
+    expect(block.querySelectorAll('.who-owes__row').length).toBe(1);
     expect(block.textContent).toContain('500');
   });
 });
