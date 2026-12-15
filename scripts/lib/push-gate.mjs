@@ -17,7 +17,7 @@ export function unpushedMainMinutesOf(settings = {}) {
 
 /**
  * aheadCommits: [{ sha, at }] — незапушенные коммиты origin/branch..branch, at в мс.
- * approveCommits: sha approve-записей из tasks/reviews.jsonl.
+ * approveCommits: sha approve-записей из tasks/reviews.jsonl (короткий sha — префикс полного).
  */
 export function pushGateProblems({
   branch = 'main',
@@ -29,8 +29,11 @@ export function pushGateProblems({
   const problems = [];
   const ahead = (aheadCommits ?? []).filter((c) => c && c.sha);
   if (!ahead.length) return problems;
-  const approved = new Set((approveCommits ?? []).filter(Boolean).map((s) => String(s).toLowerCase()));
-  const unpushedApproves = ahead.filter((c) => approved.has(String(c.sha).toLowerCase()));
+  const approves = (approveCommits ?? []).filter(Boolean).map((s) => String(s).toLowerCase());
+  const unpushedApproves = ahead.filter((c) => {
+    const sha = String(c.sha).toLowerCase();
+    return approves.some((approve) => sha.startsWith(approve));
+  });
   if (unpushedApproves.length) {
     const list = unpushedApproves.map((c) => String(c.sha).slice(0, 10)).join(', ');
     problems.push({
