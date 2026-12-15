@@ -21,6 +21,7 @@ import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { parseRawRecords } from './lib/metrics-raw.mjs';
 import { parsePractices, selectPractices } from './lib/practices.mjs';
+import { renderTheoryTemplate } from './lib/theories.mjs';
 import { VERDICT_N } from './lib/hypothesis-machine.mjs';
 
 const argv = process.argv.slice(2);
@@ -321,6 +322,8 @@ ${aegis.size ? '\n## Aegis-практики (если скилы доступн�
 
 ## Отчёт
 - что изменено (файл:строка), числа прогонов, что «не применимо»/«не проверял»
+- теория для проверки (обязательный блок, стандарт ниже):
+${renderTheoryTemplate().split('\n').map((l) => '  ' + l).join('\n')}
 - ${renderRulesReportLine(modeValue)}
 - этапы с минутами: \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --mode ${modeArg} --sec <секунды>\`
 

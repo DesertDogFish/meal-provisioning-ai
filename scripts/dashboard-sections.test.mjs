@@ -335,6 +335,28 @@ describe('dashboard-sections: остальные секции', () => {
     expect(md).toContain('открытые без наблюдений: H1 - теории без проверки');
   });
 
+  // Теории из отчётов агентов: отдельная очередь, не путать с гипотезами процесса.
+  it('теории из отчётов: очередь считает ожидающие, старейшую и авторов', () => {
+    const rows = [
+      { id: 'T-0001', at: '2026-12-10T10:00:00Z', card: 'k100', agent: 'coder-1m', status: 'ждёт проверки', observed: '3 из 5 тестов падают', mechanism: 'm', prediction: 'p', measure: 'x', impact: 'i' },
+      { id: 'T-0002', at: '2026-12-12T10:00:00Z', card: 'k101', agent: 'reviewer-1', status: 'ждёт проверки', observed: 'ревью без чисел', mechanism: 'm', prediction: 'p', measure: 'x', impact: 'i' },
+      { id: 'T-0003', at: '2026-12-13T10:00:00Z', card: 'k102', agent: 'coder-1m', status: 'подтверждена', observed: 'уже проверена', mechanism: 'm', prediction: 'p', measure: 'x', impact: 'i' },
+    ].map((r) => JSON.stringify(r)).join('\n');
+    const md = sectionHypotheses(HYPO, { theoriesText: rows, now: new Date('2026-12-15T10:00:00Z') });
+    expect(md).toContain('### Теории в ожидании проверки (2)');
+    expect(md).toContain('- **теорий в очереди: 2**');
+    expect(md).toContain('- **старейшая: T-0001**');
+    expect(md).toContain('- **от кого: coder-1m 1, reviewer-1 1**');
+    expect(md).toContain('| T-0001 | k100 | coder-1m |');
+    expect(md).not.toContain('| T-0003 |');
+  });
+
+  it('теории из отчётов: пустой реестр - честный ноль, а не пропуск', () => {
+    const md = sectionHypotheses(HYPO);
+    expect(md).toContain('### Теории в ожидании проверки (0)');
+    expect(md).toContain('очередь пуста');
+  });
+
   it('метрики: медианы последних 5, тренд к прошлой пятёрке и агрегат по журналу', () => {
     const md = sectionMetrics(ROWS);
     expect(md).toContain('- **медиана кода: 20 мин**');

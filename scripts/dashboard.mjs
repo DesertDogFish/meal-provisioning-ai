@@ -49,6 +49,7 @@ const inject = read('scripts/inject-template.md');
 const feedback = read('tasks/agent-feedback.md');
 const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, {}));
 const retroLines = read('tasks/retro-log.md').split(/\r?\n/).filter((l) => l.trim());
+const theories = read('tasks/theories.jsonl');
 // k2503: сырые замеры нужны для сверки оценки с фактом - в metrics-log этих полей нет.
 const rawRecords = parseRawRecords(read('tasks/metrics-raw.jsonl'));
 // Настройки процесса — один загрузчик (process-budget.json, дефолты = прежние числа).
@@ -199,7 +200,7 @@ const out = renderDashboard({
     sectionBoard(board, { today: now.date, poolSize: pool?.size ?? DEFAULT_POOL.size, now: nowDate }),
     sectionPractices({ pool, gates, activeCoders }),
     sectionInject(inject, { hypothesis: firstOpenHypothesis }),
-    sectionHypotheses(improvement, { currentIteration }),
+    sectionHypotheses(improvement, { currentIteration, theoriesText: theories, now: nowDate }),
     sectionMetrics(metrics),
     sectionAcceptance({ reviews, cards, now: nowDate }),
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),

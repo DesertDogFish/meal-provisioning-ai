@@ -14,7 +14,8 @@ import { DEFAULT_POOL, poolLoad } from '../coder-pool.mjs';
 import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
 import { groupSettings } from './process-settings.mjs';
 import { processProductSplit } from './process-card.mjs'; // process-14.12
-import { formatDateTimeAgo, iterationsAgo } from './dashboard-time.mjs'; // владелец: «сколько минут назад»
+import { ago, formatDateTimeAgo, iterationsAgo } from './dashboard-time.mjs'; // владелец: «сколько минут назад»
+import { parseTheoryLog, summarizeTheories } from './theories.mjs';
 
 export const DASHBOARD_MARKER = '<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править';
 
@@ -508,8 +509,33 @@ const STATUS_MEANING = [
 
 const statusMeaning = (s) => STATUS_MEANING.find(([k]) => s.startsWith(k))?.[1] ?? '—';
 
+/** Очередь теорий из отчётов: сколько, старейшая и от кого (tasks/theories.jsonl). */
+function theoryQueueLines(theoriesText, now) {
+  const queue = summarizeTheories(parseTheoryLog(theoriesText), { now });
+  const oldest = queue.oldest;
+  const agents = queue.byAgent.length ? queue.byAgent.map((a) => a.agent + ' ' + a.count).join(', ') : 'нет';
+  const out = [
+    '',
+    '### Теории в ожидании проверки (' + queue.count + ')',
+    '',
+    'Период: сейчас · источник: tasks/theories.jsonl',
+    '',
+    metricLine({ label: 'теорий в очереди', value: queue.count, period: 'сейчас', source: 'tasks/theories.jsonl', reading: queue.count ? 'каждая ждёт замера: у неё есть предсказание и мера' : 'очередь пуста - ни одна теория не ждёт проверки' }),
+    metricLine({ label: 'старейшая', value: oldest ? oldest.id : 'нет', period: 'сейчас', source: 'tasks/theories.jsonl', reading: oldest ? oldest.card + ' от ' + oldest.agent + ' · ' + ago(now, oldest.at) + ' · ' + shortTitle(oldest.observed, 60) : 'нет записей' }),
+    metricLine({ label: 'от кого', value: agents, period: 'сейчас', source: 'tasks/theories.jsonl', reading: 'кто породил теории - видно перекос между кодером и ревьюером' }),
+  ];
+  if (queue.count) {
+    out.push('', '| id | карточка | агент | создана | теория |', '|---|---|---|---|---|');
+    for (const r of queue.pending.slice(0, 10)) {
+      out.push('| ' + r.id + ' | ' + (r.card ?? '?') + ' | ' + (r.agent ?? '?') + ' | ' + formatDateTimeAgo(r.at, now) + ' | ' + shortTitle(r.observed, 70).replace(/\|/g, '/') + ' |');
+    }
+    if (queue.count > 10) out.push('', '- в таблице первые 10; все: `node scripts/theories.mjs list`');
+  }
+  return out;
+}
+
 /** Секция 5: теории - реестр гипотез, их статусы и открытые верхи. */
-export function sectionHypotheses(improvementText, { currentIteration = null } = {}) {
+export function sectionHypotheses(improvementText, { currentIteration = null, theoriesText = '', now = new Date() } = {}) {
   const text = String(improvementText ?? '');
   const rows = [];
   for (const line of text.split(/\r?\n/)) {
@@ -547,6 +573,7 @@ export function sectionHypotheses(improvementText, { currentIteration = null } =
     metricLine({ label: 'открытых', value: open.length, period: 'сейчас', source: 'tasks/improvement-cycle.md', reading: 'проверяются; раз в 5 итераций каждая обязана получить вердикт' }),
     metricLine({ label: 'открытых без наблюдений', value: blind.length, period: 'сейчас', source: 'tasks/improvement-cycle.md', reading: blind.length ? 'теория не проверяется - это потеря, а не статус' : 'у каждой открытой есть хотя бы одно наблюдение' }),
     metricLine({ label: 'подтверждённых', value: confirmed.length, period: 'весь реестр', source: 'tasks/improvement-cycle.md', reading: 'правило доказано и живёт в процессах' }),
+    ...theoryQueueLines(theoriesText, now),
     '',
     '### Статусы',
     '',
