@@ -162,4 +162,24 @@ describe('AddMealModal — макет trip-web.html (k1139)', () => {
     expect(screen.getByText('Овсянка')).toBeTruthy();
     expect(screen.queryByText('Гречка с тушёнкой')).toBeNull();
   });
+
+  it('k3452: поиск сужает список и не теряет совпадения по ингредиенту', async () => {
+    getRecipesMock.mockResolvedValue([
+      { id: 'r1', name: 'Гречка с тушёнкой', mealType: 'LUNCH', category: 'второе', cookMinutes: 25, ingredients: [] },
+      { id: 'r2', name: 'Овсянка', mealType: 'BREAKFAST', category: 'каши', cookMinutes: 10, ingredients: [] },
+      { id: 'r3', name: 'Суп', mealType: 'LUNCH', category: 'второе', cookMinutes: 30, ingredients: [{ ingredient: { name: 'Соль' } }] },
+    ]);
+    renderModal();
+    await screen.findByText('Гречка с тушёнкой');
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    const search = screen.getByLabelText('Найти блюдо');
+    fireEvent.change(search, { target: { value: 'Греч' } });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+    // сервер ищет и по ингредиенту - совпадение по «Соль» обязано остаться в списке
+    fireEvent.change(search, { target: { value: 'Соль' } });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+    expect(screen.getByText('Суп')).toBeTruthy();
+    fireEvent.change(search, { target: { value: '' } });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(3));
+  });
 });

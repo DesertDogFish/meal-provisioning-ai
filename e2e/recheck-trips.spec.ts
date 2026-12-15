@@ -31,6 +31,17 @@ test.beforeAll(async () => {
   } catch {
     standReady = false;
   }
+  if (!standReady) return;
+  const headers = { Authorization: 'Bearer ' + (await apiToken()) };
+  const getJson = async (p: string): Promise<unknown> => (await fetch(BACKEND + '/api/v1/trips/' + TRIP + p, { headers })).json();
+  const [bought, overrides, exclusions] = await Promise.all([
+    getJson('/checklist-bought'), getJson('/price-overrides'), getJson('/shopping-exclusions'),
+  ]);
+  snapshot = {
+    bought: Array.isArray(bought) ? bought : [],
+    overrides: (Array.isArray(overrides) ? overrides : []).map((o) => String((o as { ingredientId: string }).ingredientId)),
+    exclusions: Array.isArray(exclusions) ? exclusions : [],
+  };
 });
 test.beforeEach(() => {
   test.skip(!standReady, 'нужен живой стенд :8080 (перепроверка k3452)');
@@ -38,6 +49,9 @@ test.beforeEach(() => {
 
 interface Created { kind: 'meal' | 'manual'; dayId?: string; id: string }
 const created: Created[] = [];
+/** Снимок полигона до прогона: afterAll возвращает ровно его, а не «чистит всё». */
+interface PolygonSnapshot { bought: unknown[]; overrides: string[]; exclusions: unknown[] }
+let snapshot: PolygonSnapshot | null = null;
 
 async function apiToken(): Promise<string> {
   const res = await fetch(BACKEND + '/api/v1/auth/login', {
@@ -53,13 +67,20 @@ test.afterAll(async () => {
   if (!standReady || created.length === 0) return;
   const token = await apiToken();
   const headers = { Authorization: 'Bearer ' + token };
-  // ровно то, что спек мог оставить: отметки покупок и фактические количества (полигон 37)
-  await fetch(BACKEND + '/api/v1/trips/' + TRIP + '/checklist-bought', {
-    method: 'PUT', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ items: [] }),
-  });
-  const overrides = (await (await fetch(BACKEND + '/api/v1/trips/' + TRIP + '/price-overrides', { headers })).json()) as { ingredientId: string }[];
-  for (const o of overrides) {
-    await fetch(BACKEND + '/api/v1/trips/' + TRIP + '/price-overrides/' + o.ingredientId, { method: 'DELETE', headers });
+  // возвращаем только то, что спек изменил: снимок полигона из beforeAll, а не «сброс всего»
+  if (snapshot) {
+    const getJson = async (p: string): Promise<unknown> => (await fetch(BACKEND + '/api/v1/trips/' + TRIP + p, { headers })).json();
+    const put = (p: string, body: unknown) => fetch(BACKEND + '/api/v1/trips/' + TRIP + p, {
+      method: 'PUT', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const [bought, overrides, exclusions] = await Promise.all([getJson('/checklist-bought'), getJson('/price-overrides'), getJson('/shopping-exclusions')]);
+    if (JSON.stringify(bought) !== JSON.stringify(snapshot.bought)) await put('/checklist-bought', { items: snapshot.bought });
+    for (const o of (Array.isArray(overrides) ? overrides : []) as { ingredientId: string }[]) {
+      if (!snapshot.overrides.includes(String(o.ingredientId))) {
+        await fetch(BACKEND + '/api/v1/trips/' + TRIP + '/price-overrides/' + o.ingredientId, { method: 'DELETE', headers });
+      }
+    }
+    if (JSON.stringify(exclusions) !== JSON.stringify(snapshot.exclusions)) await put('/shopping-exclusions', { ingredientIds: snapshot.exclusions });
   }
   for (const c of created) {
     const url = c.kind === 'meal'
@@ -154,7 +175,9 @@ test.describe('поход: mobile 390', () => {
     const narrowed = await options.count();
     log('meal-search', { query: 'Trail', before: total, after: narrowed });
     const names = await options.allTextContents();
-    for (const n of names) expect(n.toLowerCase()).toContain('trail');
+    // сервер ищет и по ингредиенту, поэтому «все опции содержат Trail» - неверное утверждение;
+    // доказываем сужение (poll выше) и что совпадение по имени есть.
+    expect(names.some((n) => n.toLowerCase().includes('trail'))).toBe(true);
   });
 
   test('меню: добавление блюда сохраняется после reload', async ({ page }) => {
@@ -183,14 +206,25 @@ test.describe('поход: mobile 390', () => {
     await openStage(page, 'shopping');
     const search = page.getByPlaceholder(/Поиск|Найти/).first();
     await expect(search).toBeVisible();
-    const rows = page.locator('[data-testid="sostav-row"], .row-item');
+    const rows = page.getByTestId('sostav-row');
     const before = await rows.count();
     await search.fill('Арахис');
     await page.waitForTimeout(400);
     const after = await rows.count();
     log('sostav-search', { before, after });
-    expect(after).toBeLessThanOrEqual(before);
+    expect(after).toBeLessThan(before);
     await search.fill('');
+    // отметка исключения: строка уходит из закупки и возвращается обратно (самовосстановление)
+    const row = page.getByTestId('sostav-row').first();
+    const cb = row.locator('input.cb');
+    const wasChecked = await cb.isChecked();
+    await cb.click();
+    await expect(row).toHaveClass(/is-excluded/);
+    await expect(row.getByText('убрано из закупки')).toBeVisible();
+    log('sostav-exclude', { toggled: true });
+    await cb.click();
+    await expect(row).not.toHaveClass(/is-excluded/);
+    expect(await cb.isChecked()).toBe(wasChecked);
   });
 
   test('магазин: правка количества сохраняется после reload', async ({ page }) => {
