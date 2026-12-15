@@ -95,12 +95,8 @@ public class IntegrationController {
             @PathVariable String provider,
             @RequestParam("file") MultipartFile file,
             @AuthenticationPrincipal User user) {
-        // 1) Отказ, не требующий чтения тела, — до того, как файл попадёт на диск.
         integrationService.assertUploadCanStart(provider);
 
-        // 2) Копируем на диск потоком. Files.copy (а не transferTo) — намеренно:
-        //    у StandardMultipartFile.transferTo семантика rename поверх существующего файла
-        //    зависит от контейнера, а REPLACE_EXISTING однозначен.
         Path temp;
         try {
             temp = Files.createTempFile("emis-upload-", ".sdmx");
@@ -112,7 +108,6 @@ public class IntegrationController {
                     + e.getMessage());
         }
 
-        // 3) Старт синка. Если он не состоялся — файл не должен остаться на диске.
         try {
             var syncLog = integrationService.uploadSnapshot(
                     provider, user.getId(), temp, file.getSize(), file.getOriginalFilename());

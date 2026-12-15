@@ -20,7 +20,6 @@ public class JacksonConfig {
             SimpleModule module = new SimpleModule("longIdToString");
             module.addSerializer(Long.class, ToStringSerializer.instance);
             builder.addModule(module);
-            // Long.TYPE НЕ регистрируем сознательно: примитивные long (page metadata) остаются числами.
         };
     }
 }

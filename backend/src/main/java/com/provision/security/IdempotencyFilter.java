@@ -74,9 +74,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         if (key == null || key.isBlank()) return true;
         String uri = request.getRequestURI();
         if (uri == null || !uri.startsWith("/api/v1/")) return true;
-        // Логин/регистрация/refresh выдают токены — кэшировать такие тела нельзя.
         if (uri.startsWith("/api/v1/auth/")) return true;
-        // Импорт файлов: тело может быть десятками МБ, буферизовать его в память нельзя.
         String contentType = request.getContentType();
         return contentType != null && contentType.toLowerCase().startsWith("multipart/");
     }
@@ -93,7 +91,6 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         }
         Long userId = currentUserId();
         if (userId == null) {
-            // Анонимный запрос всё равно получит 401 от security; ключ не наш.
             filterChain.doFilter(request, response);
             return;
         }
@@ -121,7 +118,6 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 replay(response, stored);
                 return;
             }
-            // Строка исчезла (первый запрос упал и снял захват) — честно пробуем ещё раз.
             if (!idempotencyService.tryClaim(key, userId, method, path, ttl)) {
                 writeError(response, request, 409, "Conflict",
                         "IDEMPOTENCY_IN_PROGRESS: первый запрос с этим ключом ещё выполняется");
@@ -137,7 +133,6 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 idempotencyService.complete(key, status, body, cachedResponse.getContentType());
                 log.debug("Idempotency: сохранён ответ {} {} ({} байт)", method, path, body.length());
             } else {
-                // Ошибка не должна «залипать» на TTL — повтор вправе попробовать снова.
                 idempotencyService.release(key);
             }
         } catch (RuntimeException | Error e) {

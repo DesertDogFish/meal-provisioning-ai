@@ -235,8 +235,6 @@ public class TripController {
             @Valid @RequestBody MealCompositionDtos.CompositionPutRequest request,
             @AuthenticationPrincipal User user
     ) {
-        // Обратная совместимость: без If-Match старый клиент работает как раньше;
-        // с заголовком — строгая проверка версии (400 невалид / 412 устаревшая).
         Long expectedVersion = com.provision.util.IfMatchVersion.optional(ifMatch);
         return mealCompositionService.putComposition(tripId, mealId, request, user.getId(), expectedVersion);
     }

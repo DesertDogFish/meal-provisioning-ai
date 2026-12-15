@@ -49,11 +49,6 @@ public class SubstitutionController {
         substitutionService.deleteSubstitution(tripId, substitutionId, user.getId());
     }
 
-    // ===== Фаза 14 (N3): пер-походные правки состава блюда — ПЕРЕНЕСЕНЫ =====
-    // Канонический адрес `GET/POST /trips/{id}/ingredient-edits` живёт в
-    // TripIngredientEditController: фронт и мок зовут его, а не путь под /substitutions.
-    // Здесь оставлены лишь прежние адреса (делегируют туда же) — внешние клиенты не ломаются.
-
     /** @deprecated старый адрес: GET /trips/{id}/substitutions/ingredient-edits — делегирует канону. */
     @Deprecated
     @GetMapping("/ingredient-edits")

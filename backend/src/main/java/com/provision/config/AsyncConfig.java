@@ -48,15 +48,7 @@ public class AsyncConfig implements AsyncConfigurer {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(2);
         executor.setMaxPoolSize(5);
-        // AU-05 (внешний аудит 30.10.2026): было 100. Очередь такой глубины для пула ТЯЖЁЛЫХ
-        // синхронизаций бессмысленна и опасна: задача ждёт минуты, админ не видит причины
-        // (в журнале уже RUNNING), а каждая отложенная задача удерживает временный файл
-        // выгрузки (~65 МБ на диске) и запись журнала. При отказе AbortPolicy даёт честный
-        // 409 EXECUTOR_SATURATED («повторите позже»), поэтому глубина 2 — это «сейчас + один
-        // следующий», а не склад.
         executor.setQueueCapacity(2);
-        // "off-sync-" — наследие демонтированного провайдера Open Food Facts (V28);
-        // имя потока попадает в логи, поэтому приведено к фактическому источнику.
         executor.setThreadNamePrefix("emis-sync-");
         executor.setKeepAliveSeconds(60);
         executor.setAllowCoreThreadTimeOut(true);
