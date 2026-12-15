@@ -1,0 +1,116 @@
+// k3946: шаги slice.mjs на временном git-репозитории - без реальной доски и походов.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { copyScriptsFixture } from './lib/test-fixtures.mjs';
+
+const SLICE = path.resolve('scripts/slice.mjs');
+let dir = null;
+
+function git(args) {
+  return execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+}
+function run(args) {
+  try {
+    return { code: 0, out: execFileSync(process.execPath, [SLICE, ...args], { cwd: dir, encoding: 'utf8' }) };
+  } catch (e) {
+    return { code: e.status ?? 1, out: `${e.stdout || ''}${e.stderr || ''}` };
+  }
+}
+function writeCard({ files = 'scripts/a.mjs', note } = {}) {
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({
+    schemaVersion: 6, completedColumnId: 'c4',
+    columns: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
+    labels: [], cards: [{ id: 'k1', columnId: 'c2', title: 'тест среза', note: note ?? 'Задача: tasks/k1.md', comments: [], images: [] }],
+  }), 'utf8');
+  fs.writeFileSync(path.join(dir, 'tasks', 'k1.md'), `Status: IN_PROGRESS\nфайлы: ${files}\n`, 'utf8');
+  git(['add', '-A']);
+  git(['commit', '-q', '-m', 'chore: card']);
+}
+const commitCount = () => Number(git(['rev-list', '--count', 'HEAD']));
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slice-'));
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'scripts', 'a.mjs'), 'export const a = 1;\n', 'utf8');
+  git(['init', '-q']);
+  git(['symbolic-ref', 'HEAD', 'refs/heads/main']);
+  git(['config', 'user.email', 't@t']);
+  git(['config', 'user.name', 't']);
+  git(['add', '-A']);
+  git(['commit', '-q', '-m', 'chore: base']);
+});
+
+afterEach(() => {
+  if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  dir = null;
+});
+
+describe('slice commit', () => {
+  it('в ветку пула не коммитит (main/master - ветка цикла)', () => {
+    writeCard();
+    const before = commitCount();
+    const r = run(['commit', '--card', 'k1', '--agent', 'coder-1']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/не коммитим/);
+    expect(commitCount()).toBe(before);
+  });
+
+  it('коммитит только файлы из списка карточки и идемпотентен', () => {
+    writeCard({ files: 'scripts/a.mjs' });
+    git(['checkout', '-q', '-b', 'coder-1']);
+    const before = commitCount();
+    fs.appendFileSync(path.join(dir, 'scripts', 'a.mjs'), '// правка\n');
+    fs.writeFileSync(path.join(dir, 'scripts', 'b.mjs'), 'export const b = 2;\n', 'utf8');
+    const first = run(['commit', '--card', 'k1', '--agent', 'coder-1', '--summary', 'срез']);
+    expect(first.code).toBe(0);
+    expect(first.out).toMatch(/commit/);
+    expect(commitCount()).toBe(before + 1);
+    const shown = git(['show', '--name-only', '--format=', 'HEAD']).split(/\r?\n/).filter(Boolean);
+    expect(shown).toEqual(['scripts/a.mjs']);
+    expect(git(['log', '-1', '--pretty=%s'])).toBe('feat(k1): срез');
+    fs.rmSync(path.join(dir, 'scripts', 'b.mjs'));
+    const second = run(['commit', '--card', 'k1', '--agent', 'coder-1']);
+    expect(second.code).toBe(0);
+    expect(second.out).toMatch(/уже закоммичено/);
+    expect(commitCount()).toBe(before + 1);
+  });
+
+  it('заголовок без Conventional Commits отклоняется до коммита', () => {
+    writeCard({ files: 'scripts' });
+    git(['checkout', '-q', '-b', 'coder-1']);
+    const before = commitCount();
+    fs.appendFileSync(path.join(dir, 'scripts', 'a.mjs'), '// правка\n');
+    const r = run(['commit', '--card', 'k1', '--agent', 'coder-1', '--message', 'просто правка']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/Conventional Commits/);
+    expect(commitCount()).toBe(before);
+  });
+});
+
+describe('slice finish', () => {
+  it('закрывает замер из журнала один раз, повтор - no-op', () => {
+    writeCard();
+    copyScriptsFixture(dir, ['agent-timer.mjs', 'process-budget.mjs', 'mode-guard.mjs', 'blocked-reasons.mjs']);
+    const start = {
+      kind: 'start', ts: new Date(Date.now() - 60000).toISOString(), card: 'k1', agent: 'a1', role: 'coder',
+      model: 'provider/model', brief: 'tmp/b.md', estimate_min: 10, complexity: 2,
+    };
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify(start) + '\n', 'utf8');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'chore: journal']);
+    const first = run(['finish', '--card', 'k1', '--agent', 'a1']);
+    expect(first.code).toBe(0);
+    const countFinishes = () => fs.readFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), 'utf8')
+      .split(/\r?\n/).filter((l) => l.includes('"finish"')).length;
+    expect(countFinishes()).toBe(1);
+    const second = run(['finish', '--card', 'k1', '--agent', 'a1']);
+    expect(second.code).toBe(0);
+    expect(second.out).toMatch(/замер уже закрыт/);
+    expect(countFinishes()).toBe(1);
+  });
+});

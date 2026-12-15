@@ -248,18 +248,31 @@ describe('k2230: у каждого кодера своя итерация', () =
     expect(r.out).not.toMatch(/открытых стартов/);
   });
 
-  it('без --closing-card тот же открытый замер по-прежнему виден (правило не ослаблено)', () => {
+  it('k3946: живой открытый замер не блокирует коммит (без --closing-card)', () => {
     twoAgents();
     const r = guard();
-    expect(r.out).toMatch(/Правило:\s*дрейф/);
-    expect(r.out).toMatch(/открытых стартов: 1/);
+    expect(r.out).not.toMatch(/Правило:\s*дрейф/);
+    expect(r.out).toMatch(/дрейф: открытые замеры живых агентов \(1\)/);
   });
 
-  it('открытый замер на ЗАКРЫВАЕМОЙ карточке всё ещё замечание', () => {
+  it('k3946: живой замер на ЗАКРЫВАЕМОЙ карточке не замечание (iteration-close сам предупредит)', () => {
     twoAgents();
     const r = guard(['--closing-card', 'k2']);
+    expect(r.out).not.toMatch(/Правило:\s*дрейф/);
+    expect(r.out).toMatch(/дрейф: открытые замеры живых агентов \(1\)/);
+  });
+
+  it('k3946: мёртвый старт по-прежнему красный', () => {
+    makeProject({
+      cards: [CARD('k1', 'c3'), CARD('k2', 'c2')],
+      statuses: { k1: 'REVIEW', k2: 'IN_PROGRESS' },
+      raw: [START('k2', 'alien', { ts: new Date(Date.now() - 40 * 60000).toISOString() })],
+      pool: POOL,
+      retro: '## Итерация 1 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n',
+    });
+    const r = guard();
     expect(r.out).toMatch(/Правило:\s*дрейф/);
-    expect(r.out).toMatch(/открытых стартов: 1/);
+    expect(r.out).toMatch(/мёртвых стартов без finish: 1/);
   });
 
   it('просроченный чужой замер не блокирует закрытие, но виден обычному guard', () => {

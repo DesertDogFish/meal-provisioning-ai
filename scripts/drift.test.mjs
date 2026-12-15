@@ -15,7 +15,7 @@ function makeProject({ retro = '', cycle = '', inject = '', metrics = '', board 
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drift-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  copyScriptsFixture(dir, ['drift.mjs']);
+  copyScriptsFixture(dir, ['drift.mjs', 'process-budget.mjs']);
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), metrics, 'utf8');

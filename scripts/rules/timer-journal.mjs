@@ -66,6 +66,32 @@ export function liveTimers(records) {
   return { started, lastMove, estimates };
 }
 
+/**
+ * Живость открытых замеров: живой - агент с движением не старше staleMin (порог из process-budget).
+ * analyzeTimerJournal считает незакрытые замеры, а не живых агентов; здесь тот же разбор
+ * дополняется последним движением из liveTimers - второго цикла по журналу нет.
+ * start без агента живость доказать не может, поэтому считается мёртвым (консервативно).
+ */
+export function openTimerSummary(records, { staleMin = 15, now = Date.now() } = {}) {
+  const journal = analyzeTimerJournal(records);
+  const { lastMove } = liveTimers(records);
+  const liveByCard = {};
+  const staleByCard = {};
+  const bump = (map, card) => {
+    const key = card || '';
+    map[key] = (map[key] || 0) + 1;
+  };
+  for (const [agent, list] of journal.openByAgent) {
+    const moved = Date.parse(lastMove.get(agent) || list[list.length - 1]?.ts || '');
+    const minutes = Number.isFinite(moved) ? Math.max(0, Math.round((now - moved) / 60000)) : 0;
+    const dead = !Number.isFinite(moved) || minutes > staleMin;
+    for (const r of list) bump(dead ? staleByCard : liveByCard, r.card);
+  }
+  for (const r of journal.anonymousOpen) bump(staleByCard, r.card);
+  const sum = (map) => Object.values(map).reduce((a, n) => a + n, 0);
+  return { ...journal, live: sum(liveByCard), stale: sum(staleByCard), liveByCard, staleByCard, staleMin, now };
+}
+
 /** Записи журнала из текста файла - тот же разбор, что у metrics-raw.mjs. */
 export function readTimerJournal(text) {
   return parseRawRecords(text);
