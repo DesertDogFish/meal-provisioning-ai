@@ -645,3 +645,37 @@ test('M-15 поиск в ③: фильтрует список и объясня�
   await waitForStableDom(page);
   await expect(page.getByText(/ничего не найдено|не найдено/i).first()).toBeVisible();
 });
+
+// k3519: на мобиле «Создать продукт» из «Разбора» (меню ⋮ и лист «Связать») открывает
+// форму; react-datepicker в форме падал с invalid hook call (Cannot read properties
+// of null (reading 'useRef') в useDetectClickOutside). Калибровка — на 390px календарь
+// инлайн (k274) и ошибки выполнения не должно быть.
+test('M-16 k3519: «Создать продукт» из «Разбора» открывает форму на мобиле', async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+
+  await login(page, ADMIN);
+  await page.goto('/resolution');
+  await expect(page.getByTestId('resolution-list')).toBeVisible({ timeout: 15_000 });
+
+  // путь 1: меню ⋮ у первой строки
+  await page.locator('[data-testid^="resolution-menu-"]').first().click();
+  await page.getByRole('menuitem', { name: 'Создать продукт' }).click();
+  const modal = page.getByTestId('modal-overlay');
+  await expect(modal).toContainText('Новый продукт');
+  await expect(page.getByTestId('dp-inline-calendar')).toBeVisible();
+  await expect(page.getByText('Что-то пошло не так')).toHaveCount(0);
+  await modal.getByRole('button', { name: 'Отмена' }).click();
+  await expect(modal).toHaveCount(0);
+
+  // путь 2: лист «Связать название» → «Создать продукт»
+  await page.locator('[data-testid^="resolution-primary-"]').first().click();
+  const sheet = page.getByTestId('resolution-link-sheet');
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Создать продукт' }).click();
+  await expect(page.getByTestId('modal-overlay')).toContainText('Новый продукт');
+  await expect(page.getByTestId('dp-inline-calendar')).toBeVisible();
+  await expect(page.getByText('Что-то пошло не так')).toHaveCount(0);
+
+  expect(pageErrors, 'ошибки выполнения на экране «Разбор» → «Создать продукт»').toEqual([]);
+});
