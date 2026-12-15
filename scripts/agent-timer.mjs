@@ -29,12 +29,13 @@ import { execSync } from 'node:child_process';
 import { BLOCKED_REASONS, blockedReasonsHelp, isValidBlockedReason } from './blocked-reasons.mjs';
 import { declaredModes } from './mode-guard.mjs';
 import { leaseFileIn, touchLeases } from './lib/worktree-lease.mjs';
+import { loadProcessBudget, processSettings } from './process-budget.mjs';
 
 /** process-14.12: живой агент пишется этапами — продлеваем lease его ворктри. */
 function touchMyLeases(agent) {
   if (!agent) return;
   try {
-    const common = execSync('git rev-parse --git-common-dir', { encoding: 'utf8' }).trim();
+    const common = execSync('git rev-parse --git-common-dir', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     touchLeases({ file: leaseFileIn(path.resolve(common)), owner: agent });
   } catch { /* lease необязателен */ }
 }
@@ -42,7 +43,7 @@ function touchMyLeases(agent) {
 /** k2529: замеры пишутся в журнал ОСНОВНОГО checkout, даже если агент работает в worktree. */
 function mainCheckout(cwd) {
   try {
-    const list = execSync('git worktree list --porcelain', { cwd, encoding: 'utf8' }).split('\n');
+    const list = execSync('git worktree list --porcelain', { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n');
     const first = list.find((l) => l.startsWith('worktree '));
     return first ? first.slice('worktree '.length).trim() : cwd;
   } catch {
@@ -52,8 +53,56 @@ function mainCheckout(cwd) {
 const RAW = path.join(mainCheckout(process.cwd()), 'tasks', 'metrics-raw.jsonl');
 const STAGES = ['bootstrap', 'study', 'data', 'implement', 'tests', 'gates', 'interactive', 'report', 'blocked', 'other'];
 
+/** Карточка доски: в worktree доска лежит в главном checkout (resolveSessionFile). */
+function boardCard(cardId) {
+  if (!cardId) return null;
+  try {
+    const board = JSON.parse(fs.readFileSync(resolveSessionFile('.dsh-kanban.json').path, 'utf8'));
+    return (board.cards || []).find((c) => c.id === cardId) ?? null;
+  } catch {
+    return null; // доски нет - оценку придётся передать флагом
+  }
+}
+
+/** Оценка из note карточки «Оценка: C4 · 20 мин» - доска единственный источник правды. */
+function cardEstimate(cardId) {
+  const card = boardCard(cardId);
+  return card ? parseCardEstimate(card.note) : null;
+}
+
+/** C из флага: только целое 1..5; мусор - null (вызывающий решает, это ошибка или нет). */
+function complexityArg(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? n : null;
+}
+
+/**
+ * Объём правок из своего дерева: изменённые файлы/строки (git diff HEAD) плюс новые
+ * (untracked). Вне git или без правок - null: «не замерено» ≠ 0.
+ */
+function diffVolume() {
+  try {
+    let files = 0;
+    let lines = 0;
+    for (const row of execSync('git diff --numstat HEAD', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean)) {
+      const [add, del] = row.split('\t');
+      files += 1;
+      lines += (Number(add) || 0) + (Number(del) || 0);
+    }
+    for (const f of execSync('git ls-files --others --exclude-standard', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean)) {
+      if (!fs.existsSync(f) || !fs.statSync(f).isFile()) continue;
+      files += 1;
+      lines += fs.readFileSync(f, 'utf8').split('\n').length;
+    }
+    return files ? { files, lines } : { files: 0, lines: 0 };
+  } catch {
+    return { files: null, lines: null };
+  }
+}
+
 import { DEFAULT_IDLE_MIN, idleSince, pausedMinutes } from './lib/timer-idle.mjs';
-import { calibrateCoefficients, estimateMinutes, formatCardEstimate } from './lib/estimate-calibration.mjs';
+import { calibrateCoefficients, estimateMinutes, estimatePairs, formatCardEstimate, parseCardEstimate, predictFor } from './lib/estimate-calibration.mjs';
+import { resolveSessionFile } from './lib/session-files.mjs';
 
 const args = process.argv.slice(2);
 const cmd = args[0];
@@ -62,6 +111,8 @@ const get = (k) => {
   return i >= 0 ? args[i + 1] : '';
 };
 const now = () => new Date();
+/** Окно калибровки - из scripts/process-budget.json (та же настройка у guard и дашборда). */
+const calibrationWindowSize = () => processSettings(loadProcessBudget()).calibrationWindow;
 const minutes = (a, b) => Math.round(((b - a) / 60000) * 10) / 10;
 
 const append = (rec) => fs.appendFileSync(RAW, JSON.stringify(rec) + '\n');
@@ -86,7 +137,7 @@ function firstEditAfter(sinceIso) {
   const since = new Date(sinceIso).getTime();
   let status;
   try {
-    status = execSync('git status --porcelain=v1', { encoding: 'utf8' });
+    status = execSync('git status --porcelain=v1', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch {
     return null;
   }
@@ -117,13 +168,21 @@ if (cmd === 'start') {
     // (агент работает в worktree, а бриф лежит в основном checkout).
     briefModes = declaredModes(text);
   }
+  if (get('complexity') && complexityArg(get('complexity')) === null) {
+    console.error('--complexity: нужно целое 1-5');
+    process.exit(2);
+  }
+  // k3530: C и минуты берутся из note карточки, если не переданы флагом. Доска - источник
+  // правды об оценке, поэтому start больше не может «потерять» C, который уже объявлен.
+  const noted = cardEstimate(get('card'));
   const rec = {
     kind: 'start', ts: now().toISOString(), card: get('card'), role: get('role') || 'coder',
     agent: get('agent') || '', model: get('model') || '', brief: brief || '',
     brief_lines: briefLines, brief_bytes: briefBytes,
-    estimate_min: Number(get('estimate') || 0) || null,
+    estimate_min: Number(get('estimate') || 0) || noted?.min || null,
     // k2503: сложность - вторая ось оценки; без неё коэффициент «минут на единицу» не калибруется.
-    complexity: Number(get('complexity') || 0) || null,
+    complexity: complexityArg(get('complexity')) ?? noted?.complexity ?? null,
+    task_kind: get('kind') || '',
     ...(briefModes.length ? { modes: briefModes } : {}),
     note: get('note') || '',
     // k2089: ревьюер фиксирует, ЧТО ревьюил: ветку и worktree ревьюемого.
@@ -134,8 +193,17 @@ if (cmd === 'start') {
     console.error('нужно --card');
     process.exit(2);
   }
+  if (rec.complexity === null) {
+    console.error('сложность не задана: калибровка не получит C. Укажи --complexity 1-5 или строку «Оценка: C4 · 20 мин» в note карточки');
+  }
   append(rec);
   console.log(`старт: ${rec.role} ${rec.agent} на ${rec.card}`);
+  if (rec.complexity !== null) {
+    const prediction = predictFor(rec.complexity, rec, calibrateCoefficients(readAll(), { window: calibrationWindowSize() }));
+    if (prediction.minutes !== null) {
+      console.log(`  прогноз: C${rec.complexity} × k=${prediction.k} = ${prediction.minutes} мин (${prediction.group}, n=${prediction.n}, доверие: ${prediction.trust})`);
+    }
+  }
 } else if (cmd === 'stage') {
   const name = get('name');
   const sec = Number(get('sec') || 0);
@@ -194,22 +262,32 @@ if (cmd === 'start') {
     if (est.lowData.length) console.log(`  мало данных (<3): ${est.lowData.join(', ')}`);
     process.exit(0);
   }
-  // k2503: минуты можно не придумывать - при накопленных замерах они считаются из
-  // калибровки по сложности (медиана факта на единицу), а не из константы.
-  const complexity = Number(get('complexity') || 0) || null;
-  const explicitMin = Number(get('min') || 0) || null;
-  const calibration = calibrateCoefficients(readAll());
-  const calibrated = complexity ? estimateMinutes(complexity, calibration) : null;
-  const min = explicitMin ?? calibrated;
-  if (!min) {
-    console.error(complexity
-      ? `нет истории для C${complexity}: калибровать не из чего. Укажи --min <минуты>`
-      : 'нужно --min <минуты> (или --complexity 1-5 при накопленных замерах)');
+  // k2503/k3530: минуты можно не придумывать - при накопленных замерах они считаются из
+  // калибровки по сложности, а не из константы.
+  if (get('complexity') && complexityArg(get('complexity')) === null) {
+    console.error('--complexity: нужно целое 1-5');
     process.exit(2);
   }
-  append({ kind: 'estimate', ts: now().toISOString(), agent: get('agent') || '', min, complexity, note: get('note') || '' });
-  console.log(`оценка ${min} мин (сложность ${complexity ?? '~'}) для ${get('agent') || 'агента'}`);
-  const level = complexity ? calibration.levels[complexity] : null;
+  const cardId = get('card');
+  const noted = cardEstimate(cardId);
+  const complexity = complexityArg(get('complexity')) ?? noted?.complexity ?? null;
+  if (complexity === null) {
+    console.error('нужна сложность: --complexity 1-5 или note карточки «Оценка: C4 · 20 мин» (--card <id>)');
+    process.exit(2);
+  }
+  const explicitMin = Number(get('min') || 0) || noted?.min || null;
+  const calibration = calibrateCoefficients(readAll(), { window: calibrationWindowSize() });
+  const calibrated = estimateMinutes(complexity, calibration);
+  const min = explicitMin ?? calibrated;
+  if (!min) {
+    console.error(`нет истории для C${complexity}: калибровать не из чего. Укажи --min <минуты>`);
+    process.exit(2);
+  }
+  const model = get('model') || '';
+  const taskKind = get('kind') || '';
+  append({ kind: 'estimate', ts: now().toISOString(), agent: get('agent') || '', card: cardId || '', model, task_kind: taskKind, min, complexity, note: get('note') || '' });
+  console.log(`оценка ${min} мин (сложность C${complexity}) для ${get('agent') || 'агента'}`);
+  const level = calibration.levels[complexity];
   if (level?.coefficient != null) {
     if (explicitMin && calibrated !== null) {
       const diff = Math.round((explicitMin - calibrated) * 10) / 10;
@@ -218,7 +296,9 @@ if (cmd === 'start') {
       console.log(`  из факта: C${complexity} × ${level.coefficient} мин/ед = ${calibrated} мин (n=${level.n}, ${level.source}, окно ${calibration.window})`);
     }
   }
-  if (complexity) console.log('  в note карточки: ' + formatCardEstimate(complexity, min));
+  const prediction = predictFor(complexity, { model, kind: taskKind }, calibration);
+  console.log(`  группа: ${prediction.group ?? 'нет данных'} · k=${prediction.k ?? '~'} · n=${prediction.n} · доверие: ${prediction.trust ?? 'нет данных'}`);
+  console.log('  в note карточки: ' + formatCardEstimate(complexity, min));
 } else if (cmd === 'heartbeat') {
   const hbAgent = get('agent');
   if (!hbAgent) {
@@ -236,12 +316,28 @@ if (cmd === 'start') {
     console.error('не найден старт (--agent?)');
     process.exit(2);
   }
+  // k3530: повторный finish того же старта ничего не добавляет - замер уже закрыт.
+  const already = all.find((r) => r.kind === 'finish' && r.start_ts === started.ts);
+  if (already) {
+    console.log(`${started.card} ${started.role}: замер уже закрыт (finish ${already.ts}) - повторный finish пропущен`);
+    process.exit(0);
+  }
   const first = firstEditAfter(started.ts);
   const end = now();
   const stages = all.filter((r) => r.kind === 'stage' && (!agent || r.agent === agent) && new Date(r.ts) >= new Date(started.ts));
-  const estimateRec = [...all].reverse().find((r) => r.kind === 'estimate' && r.agent === started.agent);
+  // k3530: оценка - по СВОЕЙ карточке и только после своего старта, а не последняя у агента:
+  // иначе C и минуты перепутывались между карточками одного агента.
+  const estimatesAfter = all.filter((r) => r.kind === 'estimate' && r.agent === started.agent && new Date(r.ts) >= new Date(started.ts));
+  const estimateRec = estimatesAfter.filter((r) => r.card === started.card).at(-1)
+    ?? estimatesAfter.filter((r) => !r.card).at(-1) ?? null;
+  // k3530: только свой старт и своя карточка. Чужая оценка (другой агент/карточка) сюда не попадает.
   const estimate = started.estimate_min ?? estimateRec?.min ?? null;
   const complexity = started.complexity ?? estimateRec?.complexity ?? null;
+  // Доп признаки оценки: объём правок, состав этапов, число попыток, перезапуск, простой.
+  const volume = started.role === 'reviewer' ? { files: null, lines: null } : diffVolume();
+  const attempts = all.filter((r) => r.kind === 'start' && r.card === started.card && new Date(r.ts) <= new Date(started.ts)).length;
+  const restart = all.some((r) => r.kind === 'finish' && r.card === started.card && new Date(r.ts) < new Date(started.ts));
+  const blockedMin = Math.round((stages.filter((s) => s.name === 'blocked').reduce((a, s) => a + (Number(s.sec) || 0), 0) / 60) * 10) / 10;
   // k2151/k2187: разрыв больше порога - пауза, она не идёт в итоговые минуты. Тот же источник
   // событий, что у diagnose: heartbeat продлевает замер и снимает паузу.
   const beats = all.filter((r) => r.kind === 'heartbeat' && (!agent || r.agent === agent) && new Date(r.ts) >= new Date(started.ts));
@@ -250,6 +346,7 @@ if (cmd === 'start') {
   const rec = {
     kind: 'finish',
     ts: end.toISOString(),
+    start_ts: started.ts,
     card: started.card,
     role: started.role,
     branch: started.branch || '',
@@ -260,7 +357,15 @@ if (cmd === 'start') {
     total_min: Math.round((rawTotal - pausedMin) * 10) / 10,
     paused_min: pausedMin,
     stage_min: Object.fromEntries(stages.map((s) => [s.name, Math.round(((s.sec || 0) / 60) * 10) / 10])),
+    stages: [...new Set(stages.map((s) => s.name))],
+    stage_count: stages.length,
+    blocked_min: blockedMin,
+    attempts,
+    restart,
+    files: volume.files,
+    lines: volume.lines,
     model: started.model || '',
+    task_kind: get('kind') || started.task_kind || estimateRec?.task_kind || '',
     brief: started.brief || '',
     estimate_min: estimate,
     complexity,
@@ -328,29 +433,33 @@ if (cmd === 'start') {
   for (const [model, list] of Object.entries(byModel)) {
     console.log(`  ${model}: n=${list.length} · всего ${med(list.map((r) => r.total_min))} мин`);
   }
-  const withEst = shown.filter((r) => typeof r.estimate_min === 'number' && typeof r.total_min === 'number');
-  if (withEst.length) {
-    const deltas = withEst.map((r) => Math.abs(r.total_min - r.estimate_min));
-    const within = withEst.filter((r) => Math.abs(r.total_min - r.estimate_min) <= r.estimate_min * 0.3).length;
-    console.log(`\nоценка: n=${withEst.length} · медиана |ошибки| ${med(deltas)} мин · в пределах ±30% ${within}/${withEst.length} (${Math.round((within / withEst.length) * 100)}%)`);
+  // k3530: одна строка на карточку (последний finish) - иначе дубли удваивают выборку.
+  const pairs = estimatePairs(all)
+    .filter((p) => !cardFilter || p.card === cardFilter)
+    .slice(-Number(get('last') || 20));
+  if (pairs.length) {
+    const abs = pairs.map((p) => Math.abs(p.errorMin));
+    const within = pairs.filter((p) => p.within30).length;
+    console.log(`\nоценка: n=${pairs.length} · медиана |ошибки| ${med(abs)} мин · в пределах ±30% ${within}/${pairs.length} (${Math.round((within / pairs.length) * 100)}%) · дедуп: последний finish на карточку`);
     // k2503: по каждой итерации - не только агрегат: видно, ГДЕ именно промах.
     console.log('  карточка   C   оценка   факт   ошибка       %');
-    for (const r of withEst) {
-      const err = Math.round((r.total_min - r.estimate_min) * 10) / 10;
-      const pct = Math.round((err / r.estimate_min) * 100);
-      const mark = Math.abs(err) <= r.estimate_min * 0.3 ? ' ✓' : '';
+    for (const p of pairs) {
+      const mark = p.within30 ? ' ✓' : '';
       const sign = (n) => (n > 0 ? '+' : '') + n;
-      console.log(`  ${String(r.card).padEnd(9)} ${(typeof r.complexity === 'number' ? 'C' + r.complexity : ' ~').padEnd(3)} ${String(r.estimate_min).padStart(7)} ${String(r.total_min).padStart(6)} ${sign(err).padStart(7)} ${sign(pct).padStart(6)}%${mark}`);
+      console.log(`  ${String(p.card).padEnd(9)} ${(p.complexity === null ? ' ~' : 'C' + p.complexity).padEnd(3)} ${String(p.estimate).padStart(7)} ${String(p.fact).padStart(6)} ${sign(p.errorMin).padStart(7)} ${sign(p.errorPct).padStart(6)}%${mark}`);
     }
   }
-  // k2503: коэффициенты из факта, а не константа 3.7: медиана фактических минут на единицу C.
-  const calibration = calibrateCoefficients(all, { window: Number(get('last') || 20) });
+  // k2503/k3530: коэффициенты из факта, а не константа 3.7: k = медиана факта/C по группе
+  // (модель × тип × C) с усадкой к общему при малом n.
+  const calibration = calibrateCoefficients(all, { window: Number(get('last') || 0) || calibrationWindowSize() });
   if (calibration.n) {
-    console.log(`\nкалибровка (окно ${calibration.window} замеров, коэффициент = медиана факта / C):`);
+    console.log(`\nкалибровка (окно ${calibration.window} пар с C, период: ${calibration.period}, k = медиана факта/C с усадкой):`);
+    for (const g of calibration.groups) {
+      console.log(`  ${g.key}: k=${g.k} (сырой ${g.kRaw}) · n=${g.n} · доверие: ${g.trust}`);
+    }
     for (const level of [1, 2, 3, 4, 5]) {
       const l = calibration.levels[level];
-      const source = l.source === 'факт C' + level ? '' : ` (${l.source})`;
-      console.log(`  C${level}: ${l.coefficient ?? 'нет данных'} мин/ед · n=${l.n}${source}`);
+      console.log(`  C${level}: ${l.coefficient ?? 'нет данных'} мин/ед · n=${l.n} (${l.source})`);
     }
     console.log('  оценка = C × коэффициент; константа 3.7 не используется');
   }

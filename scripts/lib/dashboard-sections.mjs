@@ -9,7 +9,7 @@
 /** Маркер первой строки: файл только генерируется, ручные правки запрещены. */
 import { createHash } from 'node:crypto';
 
-import { calibrateCoefficients, estimateStats, parseCardEstimate } from './estimate-calibration.mjs';
+import { MIN_TRUST, calibrateCoefficients, estimateStats, looStats, parseCardEstimate, predictFor } from './estimate-calibration.mjs';
 import { DEFAULT_POOL, poolLoad } from '../coder-pool.mjs';
 import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
 import { groupSettings } from './process-settings.mjs';
@@ -887,47 +887,27 @@ export function sectionFeedback(feedbackText, metricsRows = []) {
 
 
 /**
- * Секция 11 (k2503): оценка vs факт - насколько обещание перед стартом совпало с реальностью.
- * Источник - finish-записи tasks/metrics-raw.jsonl (estimate_min, total_min, complexity).
- * Окно - последние N замеров: свежий факт важнее старого.
+ * Секция 11 (k2503/k3530): оценка vs факт и калибровка коэффициентов.
+ * Источник - finish-записи tasks/metrics-raw.jsonl (estimate_min, total_min, complexity,
+ * model, task_kind), дедуп - последний finish на карточку.
+ * Окно - последние N пар С C: сначала признак, потом окно (в этом был корень k3530).
+ * k группы = усадка медианы факта/C к общему k; LOO - коэффициент без самой пары.
  */
 export function sectionEstimateCalibration(records = [], { window: size = 20 } = {}) {
   const stats = estimateStats(records, { window: size });
   const calibration = calibrateCoefficients(records, { window: size });
-  // Скорректированный прогноз — leave-one-out: коэффициент для пары считается без неё самой,
-  // иначе прогноз «подгоняется» фактом той же итерации и ошибка выглядит нулевой.
-  const looOf = (idx) => {
-    const p = stats.pairs[idx];
-    if (p.complexity == null) return { coefficient: null, adjusted: null };
-    const others = stats.pairs.filter((q, i) => i !== idx && q.complexity != null);
-    const same = others.filter((q) => q.complexity === p.complexity);
-    let coefficient = null;
-    if (same.length) {
-      coefficient = Math.round((medianOf(same.map((q) => q.fact)) / p.complexity) * 10) / 10;
-    } else if (others.length) {
-      const byLevel = new Map();
-      for (const q of others) {
-        if (!byLevel.has(q.complexity)) byLevel.set(q.complexity, []);
-        byLevel.get(q.complexity).push(q.fact);
-      }
-      const coeffs = [...byLevel.entries()].map(([level, facts]) => medianOf(facts) / level);
-      coefficient = Math.round(medianOf(coeffs) * 10) / 10;
-    }
-    return { coefficient, adjusted: coefficient == null ? null : Math.round(p.complexity * coefficient * 10) / 10 };
-  };
-  const adjErrors = stats.pairs.map((p, i) => {
-    const adj = looOf(i).adjusted;
-    return adj == null || adj === 0 ? null : Math.round(((p.fact - adj) / adj) * 1000) / 10;
-  }).filter((x) => x != null);
+  const loo = looStats(records, { window: size });
   const out = ['## 11. Оценки: обещание vs факт', ''];
-  out.push('**Смысл:** насколько оценка перед стартом совпала с фактическими минутами - по каждой итерации, с медианой ошибки и долей попаданий в ±30%.');
+  out.push('**Смысл:** насколько оценка перед стартом совпала с фактом и насколько честно её можно скорректировать: k группы (модель × тип × C) с усадкой при малом n, LOO-прогноз (k без самой пары) и его ошибка.');
   out.push('');
   if (!stats.n) {
     out.push('нет данных: ни одного замера с оценкой и фактом');
     return out.join('\n');
   }
-  const period = 'последние ' + stats.n + ' замеров с оценкой';
-  const source = 'tasks/metrics-raw.jsonl · finish: estimate_min, total_min, complexity';
+  const source = 'tasks/metrics-raw.jsonl · finish: estimate_min, total_min, complexity, model, task_kind (дедуп: последний finish на карточку)';
+  const period = 'окно: последние ' + stats.n + ' пар из ' + stats.total + ' · период: ' + stats.period;
+  const withC = calibration.total - calibration.withoutC;
+  const calPeriod = 'окно: последние ' + calibration.n + ' пар с C из ' + withC + ' · период: ' + calibration.period;
   out.push(metricLine({
     label: 'медиана |ошибки|', value: stats.medianAbsError, unit: 'мин', period, source, n: stats.n,
     reading: 'меньше - точнее; 0 значит «оценка = факт»',
@@ -940,26 +920,49 @@ export function sectionEstimateCalibration(records = [], { window: size = 20 } =
     label: 'медиана ошибки со знаком', value: stats.medianErrorPct, unit: '%', period, source, n: stats.n,
     reading: stats.medianErrorPct < 0 ? 'отрицательная - систематически завышаю' : 'положительная - систематически занижаю',
   }));
-  const medAdj = medianOf(adjErrors);
   out.push(metricLine({
-    label: 'ошибка скорректированного прогноза', value: medAdj ?? displayValue(null, 'нет пары с коэффициентом без неё самой (LOO)'), unit: medAdj == null ? '' : '%', period, source: source + ' · C × коэффициент', n: adjErrors.length,
-    reading: 'это то, что реально ушло в планирование: базовая оценка здесь не участвует; отрицательная — завышаем, положительная — занижаем',
+    label: 'LOO-прогноз: медиана |ошибки|',
+    value: loo.medianAbsErrorPct ?? displayValue(null, 'в окне нет пар с C - LOO пуст'),
+    unit: loo.medianAbsErrorPct == null ? '' : '%',
+    period: calPeriod,
+    source: source + ' · k считается без самой пары',
+    n: loo.n,
+    reading: loo.medianAbsErrorPct == null
+      ? 'нет данных: прогноз не с чем сравнить'
+      : 'честная ошибка прогноза; в ±30%: ' + loo.within30 + ' из ' + loo.n + ' (' + loo.shareWithin30 + '%)',
   }));
-  out.push('', '### Оценка vs факт', '', 'Период: ' + period + ' · источник: ' + source, '',
-    '| карточка | C | база, мин | факт, мин | ошибка базы, % | коэффициент | прогноз C×k, мин | ошибка прогноза, % |', '|---|---|---|---|---|---|---|---|');
-  stats.pairs.forEach((p, i) => {
-    const sign = (n) => (n > 0 ? '+' : '') + n;
-    const { coefficient: k, adjusted: adj } = looOf(i);
-    const adjPct = adj ? Math.round(((p.fact - adj) / adj) * 1000) / 10 : null;
-    out.push('| ' + [p.card, p.complexity == null ? '~' : 'C' + p.complexity, p.estimate, p.fact, sign(p.errorPct) + '%', k ?? '—', adj ?? '—', adjPct == null ? '—' : sign(adjPct) + '%'].join(' | ') + ' |');
-  });
-  out.push('', '### Калибровка коэффициентов', '', 'Период: ' + period + ' · источник: ' + source + ' · коэффициент = медиана факта / C', '',
-    '| C | n | медиана факта, мин | коэффициент, мин/ед | откуда коэффициент |', '|---|---|---|---|---|');
+  out.push('', '### Оценка vs факт', '', 'Период: ' + calPeriod + ' · источник: ' + source, '',
+    '| карточка | C | группа | n группы | k группы | доверие | база, мин | факт, мин | прогноз C×k, мин | ошибка прогноза, % |',
+    '|---|---|---|---|---|---|---|---|---|---|');
+  const sign = (n) => (n > 0 ? '+' : '') + n;
+  for (const p of calibration.pairs) {
+    const pred = predictFor(p.complexity, p, calibration);
+    const errorPct = pred.minutes ? Math.round(((p.fact - pred.minutes) / pred.minutes) * 1000) / 10 : null;
+    out.push('| ' + [
+      p.card, 'C' + p.complexity, pred.group ?? '—', pred.n, pred.k ?? '—', pred.trust ?? '—',
+      p.estimate, p.fact, pred.minutes ?? '—', errorPct == null ? '—' : sign(errorPct) + '%',
+    ].join(' | ') + ' |');
+  }
+  if (calibration.withoutC) {
+    out.push('', 'Без C в окне: ' + calibration.withoutC + ' шт. - в калибровку не входят (C пишут start/finish, см. agent-timer).');
+  }
+  out.push('', '### Калибровка коэффициентов', '', 'Период: ' + calPeriod + ' · источник: ' + source + ' · k = медиана факта/C группы, усаженная к общему k', '',
+    '| C | группа | n | медиана факта, мин | k сырой, мин/ед | k с усадкой | доверие |',
+    '|---|---|---|---|---|---|---|');
+  if (calibration.groups.length) {
+    for (const g of calibration.groups) {
+      out.push('| ' + ['C' + g.complexity, g.key, g.n, g.medianFact, g.kRaw, g.k, g.trust].join(' | ') + ' |');
+    }
+  } else {
+    out.push('| — | нет пар с C | 0 | нет данных | нет данных | нет данных | нет данных |');
+  }
+  out.push('', '### Что уходит в бриф и guard', '', 'Период: ' + calPeriod + ' · источник: ' + source + ' → estimateMinutes', '',
+    '| C | коэффициент для прогноза | n | откуда |', '|---|---|---|---|');
   for (const level of [1, 2, 3, 4, 5]) {
     const l = calibration.levels[level];
-    out.push('| C' + level + ' | ' + l.n + ' | ' + (l.medianFact ?? 'нет данных') + ' | ' + (l.coefficient ?? 'нет данных') + ' | ' + l.source + ' |');
+    out.push('| C' + level + ' | ' + (l.coefficient ?? 'нет данных') + ' | ' + l.n + ' | ' + l.source + ' |');
   }
-  out.push('', 'Оценка = C × коэффициент; константа 3.7 не используется. Уровень без истории берёт ближайший C - это помечено в таблице, а не замаскировано.');
+  out.push('', 'Оценка = C × k; константа 3.7 не используется. Группа с n < ' + MIN_TRUST + ' не заслуживает доверия и берёт общий k; k пересчитывается из журнала на каждом прогоне, а не хранится зашитым.');
   return out.join('\n');
 }
 
