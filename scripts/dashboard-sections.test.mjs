@@ -357,6 +357,27 @@ describe('dashboard-sections: остальные секции', () => {
     expect(md).toContain('очередь пуста');
   });
 
+  it('теории из отчётов: пути, итоги и статусы - каждый путь виден', () => {
+    const base = { at: '2026-12-14T10:00:00Z', card: 'k100', agent: 'coder-1m', observed: 'o', mechanism: 'm', prediction: 'p', measure: 'x', impact: 'i' };
+    const rows = [
+      { ...base, id: 'T-0001', status: 'подтверждена', evidence: '5 из 5', path: 'card', pathCard: 'k3650' },
+      { ...base, id: 'T-0002', status: 'подтверждена', evidence: '3 из 3', path: 'inject', inject: { from: 32, to: 33 } },
+      { ...base, id: 'T-0003', status: 'подтверждена', evidence: '2 из 2', path: 'practices', pathReason: '3 повтора', practice: { tag: 'process' } },
+      { ...base, id: 'T-0004', status: 'подтверждена', evidence: '1 из 1' },
+      { ...base, id: 'T-0005', status: 'опровергнута', evidence: '0 из 5' },
+    ].map((r) => JSON.stringify(r)).join('\n');
+    const md = sectionHypotheses(HYPO, { theoriesText: rows, now: new Date('2026-12-15T10:00:00Z') });
+    expect(md).toContain('### Пути подтверждённых теорий (3)');
+    expect(md).toContain('- **карточка: 1**');
+    expect(md).toContain('- **инжект: 1**');
+    expect(md).toContain('- **практики: 1**');
+    expect(md).toContain('- **без пути: 1**');
+    expect(md).toContain('| T-0001 | подтверждена | карточка | k3650 |');
+    expect(md).toContain('| T-0002 | подтверждена | инжект | бюджет 32→33 |');
+    expect(md).toContain('| T-0003 | подтверждена | практики | process · 3 повтора |');
+    expect(md).toContain('| опровергнута | 1 |');
+  });
+
   it('метрики: медианы последних 5, тренд к прошлой пятёрке и агрегат по журналу', () => {
     const md = sectionMetrics(ROWS);
     expect(md).toContain('- **медиана кода: 20 мин**');

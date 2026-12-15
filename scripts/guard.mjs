@@ -38,6 +38,7 @@ import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
 import { parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
+import { parseTheoryLog, theoryGateProblems } from './lib/theories.mjs';
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 // k2914: правила - в scripts/rules/*.mjs, а drift.mjs - единственная точка отчёта о расхождениях.
 // guard читает его результат, а не держит собственные копии тех же проверок.
@@ -722,6 +723,19 @@ if (injectSync && !injectSync.error) {
     add('инжект', `инжект тащит мёртвые гипотезы без наблюдений: ${injectSync.dead.join(', ')}`, 'убрать их: node scripts/inject-clean.mjs --apply (архивные подтверждённые H не трогаются)');
   }
 }
+
+// --------------------------- 4г) теории: подтверждённая не остаётся без пути
+// Ретро-шаг: подтверждённая теория обязана получить ровно один путь (карточка / инжект / практики).
+try {
+  const theoryProblems = theoryGateProblems(parseTheoryLog(fs.readFileSync('tasks/theories.jsonl', 'utf8')));
+  if (theoryProblems.length) {
+    for (const p of theoryProblems) {
+      add('теории', p, 'node scripts/theories.mjs route --id <T-…> --path card|inject|practices --reason "…" (проверить: theories.mjs gate)');
+    }
+  } else {
+    ok.push('теории: подтверждённые разведены по путям');
+  }
+} catch { /* реестра теорий ещё нет - проверять нечего */ }
 
 // ------------------------------------- 4в) каждая итерация = новая гипотеза или наблюдение
 if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {

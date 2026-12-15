@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import {
-  addTheory, isPendingTheory, nextTheoryId, parseTheoryBlock, parseTheoryLog,
-  renderTheoryTemplate, summarizeTheories,
+  addTheory, checkTheory, isPendingTheory, latestTheories, nextTheoryId,
+  parseTheoryBlock, parseTheoryLog, planInjectRoute, planPracticesRoute, renderTheoryTemplate,
+  routeTheory, summarizeTheories, theoryCardDraft, theoryGateProblems, theoryPath,
 } from './lib/theories.mjs';
 
 const REPORT = [
@@ -129,5 +130,121 @@ describe('теории: реестр JSONL', () => {
     expect(q.oldest.id).toBe('T-0001');
     expect(q.oldest.ageMin).toBeGreaterThan(0);
     expect(q.byAgent).toEqual([{ agent: 'coder-1m', count: 1 }, { agent: 'reviewer-1', count: 1 }]);
+  });
+});
+
+describe('теории: проверка и вердикт', () => {
+  const registry = (r) => JSON.stringify(r) + '\n';
+  const confirmed = (over = {}) => rec({ status: 'подтверждена', evidence: '5 из 5 прогонов', ...over });
+
+  it('проверяется ставится без вердикта, вердикт требует чисел замера', () => {
+    const checking = checkTheory({ registryText: registry(rec()), id: 'T-0001', status: 'проверяется' });
+    expect(checking.ok).toBe(true);
+    expect(checking.entry.status).toBe('проверяется');
+    const blind = checkTheory({ registryText: registry(rec()), id: 'T-0001', status: 'подтверждена' });
+    expect(blind.ok).toBe(false);
+    expect(blind.errors.join('; ')).toContain('--evidence');
+    const proven = checkTheory({ registryText: registry(rec()), id: 'T-0001', status: 'подтверждена', evidence: '5 из 5' });
+    expect(proven.ok).toBe(true);
+    expect(proven.entry.evidence).toBe('5 из 5');
+  });
+
+  it('вынесенный вердикт не переигрывается', () => {
+    const after = checkTheory({ registryText: registry(confirmed()), id: 'T-0001', status: 'опровергнута', evidence: '0 из 5' });
+    expect(after.ok).toBe(false);
+    expect(after.errors.join('; ')).toContain('вердикт уже вынесен');
+  });
+
+  it('журнал схлопывается по id: последняя строка - истина о теории', () => {
+    const first = rec();
+    const second = { ...first, status: 'опровергнута', evidence: '0 из 5' };
+    const latest = latestTheories([first, second]);
+    expect(latest).toHaveLength(1);
+    expect(latest[0].status).toBe('опровергнута');
+  });
+});
+
+describe('теории: три пути', () => {
+  const registry = (r) => JSON.stringify(r) + '\n';
+  const confirmed = (over = {}) => rec({ status: 'подтверждена', evidence: '5 из 5 прогонов', ...over });
+
+  it('подтверждённая без пути - проблема гейта', () => {
+    expect(theoryGateProblems([confirmed()])).toEqual([
+      'T-0001: подтверждена без пути — выбери card | inject | practices',
+    ]);
+    expect(theoryGateProblems([confirmed({ path: 'card', pathCard: 'k3650' })])).toEqual([]);
+  });
+
+  it('карточка: путь только с номером уже заведённой карточки', () => {
+    const noCard = routeTheory({ registryText: registry(confirmed()), id: 'T-0001', path: 'card', reason: 'боль' });
+    expect(noCard.ok).toBe(false);
+    expect(noCard.errors.join('; ')).toContain('--card');
+    const ok = routeTheory({ registryText: registry(confirmed()), id: 'T-0001', path: 'card', reason: 'боль', card: 'k3650' });
+    expect(ok.ok).toBe(true);
+    expect(theoryPath(ok.entry)).toBe('card');
+    expect(ok.entry.pathCard).toBe('k3650');
+    expect(theoryCardDraft(ok.entry)).toMatchObject({ title: expect.stringContaining('Теория T-0001') });
+  });
+
+  it('опровергнутая не создаёт карточку и не получает путь', () => {
+    const refuted = rec({ status: 'опровергнута', evidence: '0 из 5' });
+    expect(theoryCardDraft(refuted)).toBeNull();
+    const route = routeTheory({ registryText: registry(refuted), id: 'T-0001', path: 'card', reason: 'x', card: 'k1' });
+    expect(route.ok).toBe(false);
+    expect(route.errors.join('; ')).toContain('только подтверждённой');
+  });
+
+  it('ровно один путь: второй отклоняется, повтор того же идемпотентен', () => {
+    const first = routeTheory({ registryText: registry(confirmed()), id: 'T-0001', path: 'practices', tag: 'process', reason: 'крутится' });
+    expect(first.ok).toBe(true);
+    const again = routeTheory({ registryText: registry(confirmed()) + first.line + '\n', id: 'T-0001', path: 'practices', reason: 'крутится' });
+    expect(again.already).toBe(true);
+    const second = routeTheory({ registryText: registry(confirmed()) + first.line + '\n', id: 'T-0001', path: 'inject', injectLine: 'x', reason: 'y' });
+    expect(second.ok).toBe(false);
+    expect(second.errors.join('; ')).toContain('ровно один путь');
+  });
+
+  it('инжект: строка становится блоком, бюджет растёт на 1, причина - в waiver', () => {
+    const plan = planInjectRoute({
+      injectText: '[a] x\n', budget: { injectBlocks: 3 }, theory: confirmed(),
+      line: 'Всегда проверяй путь', reason: '3 повтора', owner: 'lead', until: '2027-01-01', today: '2026-12-15',
+    });
+    expect(plan.ok).toBe(true);
+    expect(plan.block).toContain('[теория] **T-0001');
+    expect(plan.budget.injectBlocks).toBe(4);
+    expect(plan.waiver).toMatchObject({ rule: 'process-budget', id: 'injectBlocks', owner: 'lead' });
+    expect(plan.waiver.reason).toContain('3 повтора');
+  });
+
+  it('инжект идемпотентен: второй заход не удваивает бюджет', () => {
+    const first = planInjectRoute({
+      injectText: '[a] x\n', budget: { injectBlocks: 3 }, theory: confirmed(),
+      line: 'правило', reason: 'r', owner: 'lead', until: '2027-01-01', today: '2026-12-15',
+    });
+    const second = planInjectRoute({
+      injectText: first.injectText, budget: first.budget, theory: confirmed(),
+      line: 'правило', reason: 'r', owner: 'lead', until: '2027-01-01', today: '2026-12-15',
+    });
+    expect(second.already).toBe(true);
+    expect(second.budget.injectBlocks).toBe(4);
+    expect(second.waiver).toBeNull();
+  });
+
+  it('бюджет не растёт у путей карточки и практик: инжект-план для них не вызывается', () => {
+    const card = routeTheory({ registryText: registry(confirmed()), id: 'T-0001', path: 'card', reason: 'боль', card: 'k3650' });
+    const practice = routeTheory({ registryText: registry(confirmed()), id: 'T-0001', path: 'practices', tag: 'tests', reason: 'крутится' });
+    expect(card.entry.inject).toBeUndefined();
+    expect(practice.entry.inject).toBeUndefined();
+  });
+
+  it('практики: строка-кандидат дописывается, повтор не дублируется', () => {
+    const text = '## Активные\n\n- [process] a · 1\n\n## Кандидаты\n\n<!-- заметка -->\n- [tests] b · 2\n';
+    const plan = planPracticesRoute({ practicesText: text, theory: confirmed(), tag: 'process', reason: '3 повтора', date: '2026-12-15' });
+    expect(plan.ok).toBe(true);
+    expect(plan.practicesText).toContain('- [process] Теория T-0001:');
+    expect(plan.practicesText).toContain('3 повтора');
+    expect(plan.practicesText.indexOf('Теория T-0001')).toBeGreaterThan(plan.practicesText.indexOf('- [tests] b'));
+    const again = planPracticesRoute({ practicesText: plan.practicesText, theory: confirmed(), tag: 'process', reason: '3 повтора' });
+    expect(again.already).toBe(true);
   });
 });

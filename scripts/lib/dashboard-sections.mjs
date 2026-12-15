@@ -15,7 +15,7 @@ import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
 import { groupSettings } from './process-settings.mjs';
 import { isProcessCard, processProductSplit } from './process-card.mjs'; // process-14.12
 import { ago, formatDateTimeAgo, iterationsAgo } from './dashboard-time.mjs'; // владелец: «сколько минут назад»
-import { parseTheoryLog, summarizeTheories } from './theories.mjs';
+import { parseTheoryLog, pathLabel, summarizeTheories } from './theories.mjs';
 
 export const DASHBOARD_MARKER = '<!-- СГЕНЕРИРОВАНО scripts/dashboard.mjs - не править';
 
@@ -570,6 +570,38 @@ function theoryQueueLines(theoriesText, now) {
     }
     if (queue.count > 10) out.push('', '- в таблице первые 10; все: `node scripts/theories.mjs list`');
   }
+  // Этап 2: у подтверждённой есть ровно один путь - карточка, инжект или практики.
+  const paths = queue.byPath ?? {};
+  const routed = queue.routed ?? [];
+  const unrouted = queue.unrouted ?? [];
+  out.push(
+    '',
+    '### Пути подтверждённых теорий (' + routed.length + ')',
+    '',
+    'Период: сейчас · источник: tasks/theories.jsonl',
+    '',
+    metricLine({ label: 'карточка', value: paths.card ?? 0, period: 'сейчас', source: 'tasks/theories.jsonl', reading: 'подтверждённо снимает боль: карточка заведена и кодится' }),
+    metricLine({ label: 'инжект', value: paths.inject ?? 0, period: 'сейчас', source: 'tasks/theories.jsonl', reading: 'промпт-строка в инжект-ротации; бюджет растёт только с причиной и waiver' }),
+    metricLine({ label: 'практики', value: paths.practices ?? 0, period: 'сейчас', source: 'tasks/theories.jsonl', reading: 'ушла в docs/practices.md и крутится там' }),
+    metricLine({ label: 'без пути', value: unrouted.length, period: 'сейчас', source: 'tasks/theories.jsonl', reading: unrouted.length ? 'ГЕЙТ: подтверждённая не может остаться без пути - выбери один из трёх' : 'каждая подтверждённая разведена' }),
+  );
+  if (routed.length) {
+    const outcome = (r) => {
+      const p = r.path;
+      if (p === 'card') return r.pathCard ?? 'номер карточки не записан';
+      if (p === 'inject') return r.inject?.to != null ? 'бюджет ' + r.inject.from + '→' + r.inject.to : 'бюджет +1';
+      if (p === 'practices') return (r.practice?.tag ?? 'process') + ' · ' + shortTitle(r.pathReason || r.impact, 50);
+      return shortTitle(r.evidence, 60) || '—';
+    };
+    out.push('', '| id | статус | путь | итог |', '|---|---|---|---|');
+    for (const r of routed.slice(0, 10)) {
+      out.push('| ' + r.id + ' | ' + r.status + ' | ' + pathLabel(r.path) + ' | ' + String(outcome(r)).replace(/\|/g, '/') + ' |');
+    }
+    if (routed.length > 10) out.push('', '- в таблице первые 10; все: `node scripts/theories.mjs list`');
+  }
+  const statuses = Object.entries(queue.byStatus ?? {});
+  out.push('', '### Статусы теорий', '', 'Период: весь реестр · источник: tasks/theories.jsonl', '', '| статус | теорий |', '|---|---|');
+  for (const [s, n] of statuses) out.push('| ' + s + ' | ' + n + ' |');
   return out;
 }
 

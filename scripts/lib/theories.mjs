@@ -7,7 +7,19 @@
  */
 
 export const THEORY_REGISTRY = 'tasks/theories.jsonl';
+
+/** Статусы ретро-шага: теория не живёт вечно - её проверяют и выносят вердикт. */
 export const THEORY_STATUS_PENDING = 'ждёт проверки';
+export const THEORY_STATUS_CHECKING = 'проверяется';
+export const THEORY_STATUS_CONFIRMED = 'подтверждена';
+export const THEORY_STATUS_REFUTED = 'опровергнута';
+export const THEORY_STATUSES = [
+  THEORY_STATUS_PENDING, THEORY_STATUS_CHECKING, THEORY_STATUS_CONFIRMED, THEORY_STATUS_REFUTED,
+];
+
+/** Три пути подтверждённой теории: ровно один на теорию. */
+export const THEORY_PATHS = { card: 'карточка', inject: 'инжект', practices: 'практики' };
+export const THEORY_PATH_IDS = Object.keys(THEORY_PATHS);
 
 /** Стандартный блок отчёта: ровно 4 поля, которые можно проверить. */
 export function renderTheoryTemplate() {
@@ -106,8 +118,34 @@ export function parseTheoryLog(text) {
     .filter(Boolean);
 }
 
-/** Теория ещё ждёт проверки (статус этапа 1; этап 2 расширит статусы). */
-export const isPendingTheory = (record) => /^ждёт проверки/i.test(String(record?.status ?? ''));
+const statusOf = (record) => THEORY_STATUSES
+  .find((s) => String(record?.status ?? '').toLowerCase().startsWith(s.toLowerCase())) ?? String(record?.status ?? '');
+
+export const theoryStatus = statusOf;
+export const isPendingTheory = (record) => statusOf(record) === THEORY_STATUS_PENDING;
+/** Открытая теория: ждёт проверки или уже проверяется - это очередь дашборда. */
+export const isOpenTheory = (record) => [THEORY_STATUS_PENDING, THEORY_STATUS_CHECKING].includes(statusOf(record));
+export const isConfirmedTheory = (record) => statusOf(record) === THEORY_STATUS_CONFIRMED;
+export const isRefutedTheory = (record) => statusOf(record) === THEORY_STATUS_REFUTED;
+
+/** Путь теории: id (card/inject/practices) или null; принимает и русскую подпись. */
+export const pathIdOf = (value) => {
+  const v = String(value ?? '').trim().toLowerCase();
+  if (!v) return null;
+  return THEORY_PATH_IDS.find((id) => id === v || THEORY_PATHS[id] === v) ?? null;
+};
+export const theoryPath = (record) => pathIdOf(record?.path);
+export const pathLabel = (id) => THEORY_PATHS[pathIdOf(id)] ?? null;
+
+/** Реестр - журнал: истина о теории - её последняя строка, а не первая. */
+export function latestTheories(records = []) {
+  const byId = new Map();
+  for (const r of records) {
+    if (!r?.id) continue;
+    byId.set(r.id, r);
+  }
+  return [...byId.values()];
+}
 
 export function nextTheoryId(records = []) {
   let max = 0;
@@ -139,7 +177,7 @@ export function addTheory({ registryText = '', card, agent, reportText, at = new
 
   const records = parseTheoryLog(registryText);
   const key = keyOf({ card, agent, ...parsed.theory });
-  const duplicate = records.find((r) => isPendingTheory(r) && keyOf(r) === key);
+  const duplicate = latestTheories(records).find((r) => isPendingTheory(r) && keyOf(r) === key);
   if (duplicate) return { written: false, reason: 'уже в реестре', entry: duplicate };
 
   const entry = {
@@ -153,10 +191,173 @@ export function addTheory({ registryText = '', card, agent, reportText, at = new
   return { written: true, entry, line: JSON.stringify(entry) };
 }
 
-/** Очередь для дашборда: сколько, кто породил и какая старейшая. */
+const shortText = (value, max) => {
+  const s = String(value ?? '').replace(/\s+/g, ' ').trim();
+  return s.length > max ? s.slice(0, max - 1) + '…' : s;
+};
+
+/**
+ * Проверка теории: статус проверяется / подтверждена / опровергнута.
+ * Вердикт (подтверждена | опровергнута) требует чисел замера; вынесенный вердикт не переигрывается.
+ * Возвращает { ok, entry?, line?, errors? } - без исключений.
+ */
+export function checkTheory({ registryText = '', id, status, evidence = '', at = new Date().toISOString() } = {}) {
+  const errors = [];
+  const latest = latestTheories(parseTheoryLog(registryText)).find((r) => r.id === id);
+  const want = statusOf({ status });
+  if (!id) errors.push('нужно --id <T-…>');
+  else if (!latest) errors.push('теории ' + id + ' нет в реестре');
+  if (![THEORY_STATUS_CHECKING, THEORY_STATUS_CONFIRMED, THEORY_STATUS_REFUTED].includes(want)) {
+    errors.push('статус проверки: проверяется | подтверждена | опровергнута');
+  }
+  if (latest && [THEORY_STATUS_CONFIRMED, THEORY_STATUS_REFUTED].includes(statusOf(latest))) {
+    errors.push('вердикт уже вынесен: ' + latest.status);
+  }
+  if (latest && [THEORY_STATUS_CONFIRMED, THEORY_STATUS_REFUTED].includes(want) && !String(evidence).trim()) {
+    errors.push('вердикт требует --evidence с числами замера');
+  }
+  if (latest && theoryPath(latest) && want === THEORY_STATUS_REFUTED) {
+    errors.push('у теории уже есть путь «' + pathLabel(theoryPath(latest)) + '» — опровержение не отменяет путь молча');
+  }
+  if (errors.length) return { ok: false, errors };
+  const entry = { ...latest, status: want, evidence: String(evidence).trim(), checkedAt: at };
+  return { ok: true, entry, line: JSON.stringify(entry) };
+}
+
+/**
+ * Назначить ровно один путь подтверждённой теории.
+ * card требует номер уже заведённой карточки; inject - промпт-строку и причину;
+ * practices - тег практики. Повтор того же пути идемпотентен, второй другой путь - ошибка.
+ */
+export function routeTheory({
+  registryText = '', id, path, reason = '', card = '', injectLine = '', tag = 'process',
+  inject = null, practiceLine = null, at = new Date().toISOString(),
+} = {}) {
+  const errors = [];
+  const latest = latestTheories(parseTheoryLog(registryText)).find((r) => r.id === id);
+  const pathId = pathIdOf(path);
+  if (!id) errors.push('нужно --id <T-…>');
+  else if (!latest) errors.push('теории ' + id + ' нет в реестре');
+  if (!pathId) errors.push('путь: card | inject | practices (карточка | инжект | практики)');
+  if (latest && !isConfirmedTheory(latest)) errors.push('путь даётся только подтверждённой теории (сейчас: ' + latest.status + ')');
+  if (latest && pathId && theoryPath(latest)) {
+    if (theoryPath(latest) === pathId) return { ok: true, already: true, entry: latest };
+    errors.push('у теории уже есть путь «' + pathLabel(theoryPath(latest)) + '» — ровно один путь, второй не назначается');
+  }
+  if (pathId === 'inject' && !String(injectLine).trim()) errors.push('для пути «инжект» нужна --line "<промпт-строка>"');
+  if (pathId === 'inject' && !String(reason).trim()) errors.push('для пути «инжект» нужна причина --reason');
+  if (pathId === 'card' && !/^k\d+$/i.test(String(card))) errors.push('для пути «карточка» нужен --card k#### (сначала завести карточку)');
+  if (pathId === 'practices' && !/^[a-z-]+$/.test(String(tag))) errors.push('тег практики: латиница и дефис (process, backend, frontend, tests, debug)');
+  if (errors.length) return { ok: false, errors };
+  const entry = { ...latest, path: pathId, pathReason: String(reason).trim(), pathAt: at };
+  if (pathId === 'card') entry.pathCard = card;
+  if (pathId === 'inject') entry.inject = inject ?? { line: String(injectLine).trim() };
+  if (pathId === 'practices') entry.practice = { tag: String(tag), line: practiceLine };
+  return { ok: true, entry, line: JSON.stringify(entry) };
+}
+
+const countInjectBlocks = (text) => String(text ?? '').split(/\r?\n/).filter((l) => /^\[[a-zа-я-]+\]/.test(l)).length;
+
+/**
+ * План пути «инжект»: строка становится блоком инжект-ротации, а бюджет растёт на этот блок.
+ * Рост оформлен явно: новая цена + waiver с причиной (guard-храповик не пропустит молча).
+ * Идемпотентно: тот же блок второй раз не добавляется и бюджет не удваивается.
+ */
+export function planInjectRoute({
+  injectText = '', budget = {}, theory = {}, line = '', reason = '',
+  owner = '', until = '', today = new Date().toISOString().slice(0, 10),
+} = {}) {
+  const errors = [];
+  const id = String(theory?.id ?? '');
+  if (!id) errors.push('нужна теория с id');
+  if (!String(line).trim()) errors.push('нужна промпт-строка');
+  if (!String(reason).trim()) errors.push('нужна причина');
+  if (!String(owner).trim()) errors.push('нужен --owner (кто поднял бюджет)');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(until)) || String(until) < today) {
+    errors.push('нужен --until YYYY-MM-DD (не в прошлом)');
+  }
+  if (errors.length) return { ok: false, errors };
+  const block = '[теория] **' + id + ' · ' + shortText(theory?.observed, 60) + '**: ' + String(line).trim();
+  const already = String(injectText).includes('[теория] **' + id + ' ·');
+  const from = Number.isFinite(Number(budget?.injectBlocks)) ? Number(budget.injectBlocks) : countInjectBlocks(injectText);
+  const to = already ? from : from + 1;
+  const nextText = already
+    ? String(injectText)
+    : String(injectText).replace(/\s*$/, '') + '\n\n' + block + '\n';
+  const waiver = already ? null : {
+    rule: 'process-budget', id: 'injectBlocks',
+    reason: 'теория ' + id + ' → инжект: ' + String(reason).trim(),
+    owner: String(owner).trim(), until: String(until),
+  };
+  return {
+    ok: true, already, block, injectText: nextText,
+    budget: already ? budget : { ...budget, injectBlocks: to }, from, to, waiver,
+  };
+}
+
+/** План пути «практики»: строка-кандидат в docs/practices.md (поднимает писатель на интеграции). */
+export function planPracticesRoute({
+  practicesText = '', theory = {}, tag = 'process', reason = '',
+  date = new Date().toISOString().slice(0, 10),
+} = {}) {
+  const id = String(theory?.id ?? '');
+  const errors = [];
+  if (!id) errors.push('нужна теория с id');
+  if (!/^[a-z-]+$/.test(String(tag))) errors.push('тег практики: латиница и дефис');
+  const lines = String(practicesText ?? '').split(/\r?\n/);
+  const header = lines.findIndex((l) => /^##\s+Кандидаты/i.test(l));
+  if (header < 0) errors.push('в docs/practices.md нет секции «Кандидаты»');
+  if (errors.length) return { ok: false, errors };
+  const line = '- [' + tag + '] Теория ' + id + ': ' + shortText(theory?.impact || theory?.observed, 120)
+    + (String(reason).trim() ? ' — ' + String(reason).trim() : '') + ' · ' + date;
+  if (lines.some((l) => l.includes('Теория ' + id + ':'))) return { ok: true, already: true, line, practicesText };
+  let insertAt = header + 1;
+  for (let i = header + 1; i < lines.length; i++) {
+    if (/^##\s+/.test(lines[i])) break;
+    if (/^- \[/.test(lines[i]) || /^<!--/.test(lines[i])) insertAt = i + 1;
+  }
+  lines.splice(insertAt, 0, line);
+  return { ok: true, already: false, line, practicesText: lines.join('\n') };
+}
+
+/** Черновик карточки для пути «карточка»; у опровергнутой карточки нет. */
+export function theoryCardDraft(record) {
+  if (!isConfirmedTheory(record) || theoryPath(record) !== 'card') return null;
+  return {
+    title: 'Теория ' + record.id + ': ' + shortText(record.observed, 60),
+    note: [
+      'Теория ' + record.id + ' (карточка ' + (record.card ?? '?') + ', агент ' + (record.agent ?? '?') + ') подтверждена: ' + (record.evidence ?? ''),
+      '- наблюдал: ' + (record.observed ?? ''),
+      '- объясняет: ' + (record.mechanism ?? ''),
+      '- как проверить: ' + (record.prediction ?? '') + ' · мерить: ' + (record.measure ?? ''),
+      '- если подтвердится: ' + (record.impact ?? ''),
+    ].join('\n'),
+  };
+}
+
+/** Гейт: подтверждённая теория не может остаться без пути; путь не живёт без вердикта. */
+export function theoryGateProblems(records = []) {
+  const out = [];
+  for (const r of latestTheories(records)) {
+    const path = theoryPath(r);
+    if (isConfirmedTheory(r) && !path) {
+      out.push(r.id + ': подтверждена без пути — выбери card | inject | practices');
+    }
+    if (path && !isConfirmedTheory(r)) {
+      out.push(r.id + ': путь «' + pathLabel(path) + '» у неподтверждённой (' + r.status + ')');
+    }
+    if (path === 'card' && !/^k\d+$/i.test(String(r.pathCard ?? ''))) {
+      out.push(r.id + ': путь «карточка» без номера карточки');
+    }
+  }
+  return out;
+}
+
+/** Очередь и счётчики для дашборда: статусы, пути, подтверждённые без пути. */
 export function summarizeTheories(records = [], { now = new Date() } = {}) {
-  const pending = records
-    .filter(isPendingTheory)
+  const theories = latestTheories(records);
+  const pending = theories
+    .filter(isOpenTheory)
     .map((r) => ({ ...r, atMs: Date.parse(r.at) }))
     .sort((a, b) => (Number.isFinite(a.atMs) ? a.atMs : Infinity) - (Number.isFinite(b.atMs) ? b.atMs : Infinity));
   const counts = new Map();
@@ -171,11 +372,20 @@ export function summarizeTheories(records = [], { now = new Date() } = {}) {
   const ageMin = oldest && Number.isFinite(oldest.atMs)
     ? Math.max(0, Math.round((new Date(now).getTime() - oldest.atMs) / 60000))
     : null;
+  const byStatus = Object.fromEntries(THEORY_STATUSES.map((s) => [s, theories.filter((r) => statusOf(r) === s).length]));
+  const byPath = Object.fromEntries(THEORY_PATH_IDS.map((p) => [p, theories.filter((r) => theoryPath(r) === p).length]));
   return {
     total: records.length,
+    theories: theories.length,
     count: pending.length,
     pending,
     byAgent,
     oldest: oldest ? { ...oldest, ageMin } : null,
+    byStatus,
+    byPath,
+    confirmed: theories.filter(isConfirmedTheory),
+    refuted: theories.filter(isRefutedTheory),
+    routed: theories.filter((r) => theoryPath(r)),
+    unrouted: theories.filter((r) => isConfirmedTheory(r) && !theoryPath(r)),
   };
 }
