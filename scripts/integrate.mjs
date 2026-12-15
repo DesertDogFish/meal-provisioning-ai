@@ -76,4 +76,30 @@ try {
   if (e && e.status) throw e;
 }
 run(['merge', '--no-ff', '-m', `chore(${card}): merge ${from}`, from]);
+
+// Кандидаты практик не должны переживать интеграцию: поднимаем всех и коммитим отдельно.
+let promoteOut = '';
+try {
+  promoteOut = execFileSync('node', ['scripts/practices.mjs', 'promote-all'], { encoding: 'utf8' }).trim();
+} catch (e) {
+  const msg = `${e.stdout || ''}${e.stderr || ''}`.trim() || (e && e.message) || String(e);
+  console.error('срез слит, но подъём практик не выполнился: ' + msg);
+  process.exit(1);
+}
+const promoPaths = ['docs/practices.md'];
+if (fs.existsSync('tasks/archive/practices-evicted.md')) promoPaths.push('tasks/archive/practices-evicted.md');
+const promoChanged = runOr(['status', '--porcelain', '--', ...promoPaths], '').trim();
+if (promoChanged) {
+  run(['add', '--', ...promoPaths]);
+  try {
+    run(['commit', '-m', `chore(${card}): promote practices`]);
+  } catch (e) {
+    const msg = `${e.stdout || ''}${e.stderr || ''}`.trim() || (e && e.message) || String(e);
+    console.error('практики подняты в дереве, но коммит не прошёл: ' + msg + ' — закоммить docs/practices.md и архив вручную');
+    process.exit(1);
+  }
+  console.log('практики: ' + promoteOut.replace(/\r?\n/g, ' · '));
+} else {
+  console.log('практики: кандидатов на подъём нет');
+}
 console.log(`интегрировано: ${from} -> ${run(['branch', '--show-current'])}`);

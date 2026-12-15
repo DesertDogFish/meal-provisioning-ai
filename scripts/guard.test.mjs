@@ -975,5 +975,36 @@ describe('k2291: инжект доходит до агента', () => {
   });
 });
 
+describe('guard.mjs: кандидаты практик старше окна', () => {
+  beforeEach(() => {
+    dir = null;
+  });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('старый кандидат → косяк, свежий в окне — нет', () => {
+    makeProject({ retro: '## Итерация 10 · k9\nx\n\n## Итерация 12 · k12\nx\n' });
+    fs.writeFileSync(path.join(dir, 'docs', 'practices.md'), [
+      '# Практики',
+      '',
+      '## Активные',
+      '',
+      '- [process] база — k8, 1 · 14.12.2026',
+      '',
+      '## Кандидаты',
+      '',
+      '- [tests] старая — k9, 2/2 · 14.12.2026',
+      '- [process] свежая — k12, 1/1 · 15.12.2026',
+      '',
+    ].join('\n'), 'utf8');
+    const r = guard(['--strict']);
+    expect(r.out).toMatch(/кандидатов 1 старше 1 итераций — подними или выкинь/);
+    expect(r.out).toMatch(/\[tests\] старая/);
+    expect(r.out).not.toMatch(/свежая.*итер\./);
+  });
+});
+
 
 

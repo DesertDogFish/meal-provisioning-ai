@@ -27,3 +27,36 @@ Created: 2026-12-15
 
 ## Файлы среза
 файлы: scripts docs skills tasks/practices-promote-gap.md
+
+## Заметки (coder-3ai, 15.12.2026)
+
+Корень подтверждён: на базе 61b9482a в `docs/practices.md` 5 кандидатов (17 активных),
+в `scripts/integrate.mjs` не было ни одного вызова подъёма (после `git merge` только вывод),
+guard проверял лишь бюджет (`scripts/guard.mjs:172`, правило «практики»), возраст кандидатов
+не считался. `candidateAgeProblems` на текущем файле: 3 из 5 кандидатов старше окна
+(возраст 16/10/8 итераций при последней 263).
+
+Сделано:
+- `scripts/integrate.mjs`: после merge вызывает `node scripts/practices.mjs promote-all`,
+  добавляет `docs/practices.md` (+ архив вытесненных) и коммитит `chore(<card>): promote practices`;
+  при отсутствии кандидатов коммита нет.
+- `scripts/lib/practices.mjs`: `promoteAllCandidates` (порядок сохраняется, вытеснение снизу
+  по бюджету 60), `iterationDatesFromMetrics`, `candidateIteration` (k-id → итерация из
+  ретро-журнала, иначе дата → итерация из metrics-log), `candidateAgeProblems`.
+- `scripts/practices.mjs`: команда `promote-all`; архив создаёт каталог при отсутствии.
+- `scripts/guard.mjs`: правило «практики-кандидаты» — `кандидатов N старше X итераций — подними
+  или выкинь` при `age > window`.
+- Настройка `practicesCandidateWindow: 1` в `scripts/process-budget.json`,
+  `process-budget.mjs` и реестре `process-settings.mjs`.
+- Доки: `docs/practices.md` (жизненный цикл, бюджет 18 КБ), `skills/orchestrator.md` (ритуал
+  интеграции и влития).
+- Тесты: `scripts/practices-promote.test.mjs` (5: promote-all, вытеснение, CLI, возраст, интеграция
+  end-to-end), `scripts/guard.test.mjs` (1 новый на старое/свежее окно).
+
+Проверки: `npx vitest ... scripts/practices-promote.test.mjs scripts/process-guard-p1.test.mjs` —
+43 passed / 0 failed; `dashboard-sections.test.mjs` + `feedback.test.mjs` — 89 passed / 0 failed;
+`guard.test.mjs` — 71 passed / 1 failed (легаси-ожидание «несуществующие метки», не связано с
+срезом); `npm run typecheck:all` — exit 0; `npx eslint` по изменённым файлам — exit 0;
+`node scripts/typecheck-scope.mjs` — свой срез пуст. Полный `npm run test:scripts` на Windows
+красный легаси: `bash`-зависимые тесты (worktree/typecheck-scope) и таймауты guard-git.
+
