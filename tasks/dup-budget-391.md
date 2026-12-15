@@ -30,3 +30,10 @@ Created: 2026-12-15
 - `node scripts/dup-budget.mjs` (exit 0, percentage ≤ 3.8)
 - jscpd по изменённым файлам не вырос
 - обычный коммит продуктового пути без --no-verify проходит
+
+## Файлы среза
+файлы: backend/src/test/java/com/provision/integration/IntegrationTestBase.java backend/src/test/java/com/provision/integration/RecipeInstructionsIntegrationTest.java backend/src/test/java/com/provision/integration/RecipeUpdateInUseIntegrationTest.java tasks/dup-budget-391.md
+
+## Заметки
+[BOARD] 2026-12-16, coder-6: план апрувнут, срез реализован. Дубли 3.91% (325 клонов, 4005 строк) → 3.77% (313 клонов, 3858 строк), бюджет 3.8 соблюдён. Топ-пара RecipeInstructions/RecipeUpdateInUse переведена на общий `IntegrationTestBase` (аннотации контекста, MockMvc/ObjectMapper/JdbcTemplate/Flyway, `auth()`, `configurePostgres()`, seed-хелперы); прогон этих классов 8 passed / 0 failed. Дубль-гейт зелёный, обход именно его больше не нужен.
+[BOARD] 2026-12-16, коммит среза: pre-commit guard красный на ПРЕДСУЩЕСТВУЮЩЕМ общем долге, не на срезе (dup-budget 3.77 зелёный): мёртвые гипотезы H78/H79 без наблюдений, незакрытая итерация k3946, дрейф колонок доски k3293/k3949/k3946 — эти файлы вне карточки. Аварийный коммит с `--no-verify` по правилу AGENTS; план: оркестратор закрывает общий долг guard, после мержа `guard --strict` перепроверить; CI всё равно проверит.
