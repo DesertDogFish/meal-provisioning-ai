@@ -95,6 +95,7 @@ function diffVolume() {
 import { DEFAULT_IDLE_MIN, idleSince, pausedMinutes } from './lib/timer-idle.mjs';
 import { calibrateCoefficients, estimateMinutes, estimatePairs, formatCardEstimate, parseCardEstimate, predictFor } from './lib/estimate-calibration.mjs';
 import { resolveSessionFile } from './lib/session-files.mjs';
+import { analyzeTimerJournal } from './rules/timer-journal.mjs';
 
 const args = process.argv.slice(2);
 const cmd = args[0];
@@ -146,6 +147,74 @@ function firstEditAfter(sinceIso) {
   return best;
 }
 
+function openStartsSorted(journal) {
+  return [...(journal.openStarts || [])].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+}
+
+/** Сборка finish-записи для конкретного старта: общий путь для finish, автозакрытия дубля и осиротевших. */
+function buildFinishRecord(all, started, { outcome = '', closedBy = 'agent' } = {}) {
+  const startedAgent = started.agent || '';
+  const startMs = Date.parse(started.ts);
+  const nextStart = all
+    .filter((r) => r.kind === 'start' && r.agent === startedAgent && Date.parse(r.ts) > startMs)
+    .map((r) => Date.parse(r.ts))
+    .sort((a, b) => a - b)[0];
+  const closedAt = now();
+  const end = nextStart !== undefined && nextStart < closedAt.getTime() ? new Date(nextStart) : closedAt;
+  const endMs = end.getTime();
+  const within = (ts) => {
+    const t = Date.parse(ts);
+    return Number.isFinite(t) && t >= startMs && t <= endMs;
+  };
+  const first = firstEditAfter(started.ts);
+  const stages = all.filter((r) => r.kind === 'stage' && r.agent === startedAgent && within(r.ts));
+  const estimatesAfter = all.filter((r) => r.kind === 'estimate' && r.agent === started.agent && within(r.ts));
+  const estimateRec = estimatesAfter.filter((r) => r.card === started.card).at(-1)
+    ?? estimatesAfter.filter((r) => !r.card).at(-1) ?? null;
+  const estimate = started.estimate_min ?? estimateRec?.min ?? null;
+  // Сложность — только из старта этой карточки: estimate агента может быть про другую.
+  const complexity = started.complexity ?? null;
+  const volume = started.role === 'reviewer' ? { files: null, lines: null } : diffVolume();
+  const attempts = all.filter((r) => r.kind === 'start' && r.card === started.card && Date.parse(r.ts) <= startMs).length;
+  const restart = all.some((r) => r.kind === 'finish' && r.card === started.card && Date.parse(r.ts) < startMs);
+  const blockedMin = Math.round((stages.filter((s) => s.name === 'blocked').reduce((a, s) => a + (Number(s.sec) || 0), 0) / 60) * 10) / 10;
+  const beats = all.filter((r) => r.kind === 'heartbeat' && r.agent === startedAgent && within(r.ts));
+  const pausedMin = pausedMinutes([started.ts, ...stages.map((s) => s.ts), ...beats.map((b) => b.ts), end.toISOString()]);
+  const rawTotal = minutes(new Date(started.ts), end);
+  return {
+    kind: 'finish',
+    ts: closedAt.toISOString(),
+    start_ts: started.ts,
+    card: started.card,
+    role: started.role,
+    branch: started.branch || '',
+    worktree: started.worktree || '',
+    agent: started.agent,
+    start_lag_min: first ? minutes(new Date(started.ts), new Date(first)) : null,
+    work_min: first ? minutes(new Date(first), end) : null,
+    total_min: Math.round((rawTotal - pausedMin) * 10) / 10,
+    paused_min: pausedMin,
+    stage_min: Object.fromEntries(stages.map((s) => [s.name, Math.round(((s.sec || 0) / 60) * 10) / 10])),
+    stages: [...new Set(stages.map((s) => s.name))],
+    stage_count: stages.length,
+    blocked_min: blockedMin,
+    attempts,
+    restart,
+    files: volume.files,
+    lines: volume.lines,
+    model: started.model || '',
+    task_kind: get('kind') || started.task_kind || estimateRec?.task_kind || '',
+    brief: started.brief || '',
+    estimate_min: estimate,
+    complexity,
+    delta_min: estimate === null ? null : Math.round((rawTotal - pausedMin - estimate) * 10) / 10,
+    error_pct: estimate === null ? null : Math.round((((rawTotal - pausedMin) - estimate) / estimate) * 1000) / 10,
+    within30: estimate === null ? null : Math.abs((rawTotal - pausedMin) - estimate) <= estimate * 0.3,
+    closed_by: closedBy,
+    outcome,
+  };
+}
+
 if (cmd === 'start') {
   // Модель и бриф обязательны: без них метрика не отвечает на вопрос «кто и с какими инструкциями работал».
   const brief = get('brief');
@@ -181,6 +250,16 @@ if (cmd === 'start') {
   if (complexity === null) {
     console.error('нужно --complexity <1-5> или оценка «Оценка: C… · N мин» в note карточки на доске');
     process.exit(2);
+  }
+  // Один открытый замер на пару агент+карточка: предыдущий закрываем, а не плодим сирот.
+  const previousAll = readAll();
+  const previousJournal = analyzeTimerJournal(previousAll);
+  const duplicates = openStartsSorted(previousJournal)
+    .filter((r) => r.agent === startAgent && r.card === card);
+  for (const prev of duplicates) {
+    if (previousAll.some((r) => r.kind === 'finish' && r.start_ts === prev.ts)) continue;
+    append(buildFinishRecord(previousAll, prev, { outcome: 'закрыт новым стартом', closedBy: 'orphan' }));
+    console.log(`закрыт предыдущий открытый старт ${prev.agent || '(без агента)'} на ${prev.card} (${prev.ts}) — новый старт той же карточки`);
   }
   const rec = {
     kind: 'start', ts: now().toISOString(), card, role: startRole,
@@ -303,66 +382,71 @@ if (cmd === 'start') {
 } else if (cmd === 'finish') {
   const all = readAll();
   const agent = get('agent');
-  const started = [...all].reverse().find((r) => r.kind === 'start' && (!agent || r.agent === agent));
-  if (!started) {
-    console.error('не найден старт (--agent?)');
-    process.exit(2);
-  }
-  const already = all.find((r) => r.kind === 'finish' && r.start_ts === started.ts);
-  if (already) {
-    console.log(`${started.card} ${started.role}: замер уже закрыт (finish ${already.ts}) - повторный finish пропущен`);
+  const card = get('card');
+  const startTs = get('start-ts');
+  const journal = analyzeTimerJournal(all);
+  const openStarts = openStartsSorted(journal);
+  const alreadyClosed = (st) => all.find((r) => r.kind === 'finish' && r.start_ts === st.ts);
+  const reportAlready = (st, already) => {
+    console.log(`${st.card} ${st.role}: замер уже закрыт (finish ${already.ts}) - повторный finish пропущен`);
     process.exit(0);
-  }
-  const first = firstEditAfter(started.ts);
-  const end = now();
-  const stages = all.filter((r) => r.kind === 'stage' && (!agent || r.agent === agent) && new Date(r.ts) >= new Date(started.ts));
-  const estimatesAfter = all.filter((r) => r.kind === 'estimate' && r.agent === started.agent && new Date(r.ts) >= new Date(started.ts));
-  const estimateRec = estimatesAfter.filter((r) => r.card === started.card).at(-1)
-    ?? estimatesAfter.filter((r) => !r.card).at(-1) ?? null;
-  const estimate = started.estimate_min ?? estimateRec?.min ?? null;
-  // Сложность — только из старта этой карточки: estimate агента может быть про другую.
-  const complexity = started.complexity ?? null;
-  // Доп признаки оценки: объём правок, состав этапов, число попыток, перезапуск, простой.
-  const volume = started.role === 'reviewer' ? { files: null, lines: null } : diffVolume();
-  const attempts = all.filter((r) => r.kind === 'start' && r.card === started.card && new Date(r.ts) <= new Date(started.ts)).length;
-  const restart = all.some((r) => r.kind === 'finish' && r.card === started.card && new Date(r.ts) < new Date(started.ts));
-  const blockedMin = Math.round((stages.filter((s) => s.name === 'blocked').reduce((a, s) => a + (Number(s.sec) || 0), 0) / 60) * 10) / 10;
-  const beats = all.filter((r) => r.kind === 'heartbeat' && (!agent || r.agent === agent) && new Date(r.ts) >= new Date(started.ts));
-  const pausedMin = pausedMinutes([started.ts, ...stages.map((s) => s.ts), ...beats.map((b) => b.ts), end.toISOString()]);
-  const rawTotal = minutes(new Date(started.ts), end);
-  const rec = {
-    kind: 'finish',
-    ts: end.toISOString(),
-    start_ts: started.ts,
-    card: started.card,
-    role: started.role,
-    branch: started.branch || '',
-    worktree: started.worktree || '',
-    agent: started.agent,
-    start_lag_min: first ? minutes(new Date(started.ts), new Date(first)) : null,
-    work_min: first ? minutes(new Date(first), end) : null,
-    total_min: Math.round((rawTotal - pausedMin) * 10) / 10,
-    paused_min: pausedMin,
-    stage_min: Object.fromEntries(stages.map((s) => [s.name, Math.round(((s.sec || 0) / 60) * 10) / 10])),
-    stages: [...new Set(stages.map((s) => s.name))],
-    stage_count: stages.length,
-    blocked_min: blockedMin,
-    attempts,
-    restart,
-    files: volume.files,
-    lines: volume.lines,
-    model: started.model || '',
-    task_kind: get('kind') || started.task_kind || estimateRec?.task_kind || '',
-    brief: started.brief || '',
-    estimate_min: estimate,
-    complexity,
-    delta_min: estimate === null ? null : Math.round((rawTotal - pausedMin - estimate) * 10) / 10,
-    error_pct: estimate === null ? null : Math.round((((rawTotal - pausedMin) - estimate) / estimate) * 1000) / 10,
-    within30: estimate === null ? null : Math.abs((rawTotal - pausedMin) - estimate) <= estimate * 0.3,
-    outcome: get('outcome') || '',
   };
+  let started = null;
+  if (startTs) {
+    const start = all.find((r) => r.kind === 'start' && r.ts === startTs);
+    if (!start) {
+      console.error(`не найден старт с ts ${startTs}`);
+      process.exit(2);
+    }
+    if (card && start.card !== card) {
+      console.error(`старт ${startTs} относится к карточке ${start.card}, а не ${card}`);
+      process.exit(2);
+    }
+    if (agent && start.agent !== agent) {
+      console.error(`старт ${startTs} принадлежит агенту ${start.agent || '(без агента)'}, а не ${agent}`);
+      process.exit(2);
+    }
+    const already = alreadyClosed(start);
+    if (already) reportAlready(start, already);
+    if (!openStarts.some((r) => r.ts === start.ts)) {
+      console.error(`старт ${startTs} не открыт (закрыт или не найден в открытых)`);
+      process.exit(2);
+    }
+    started = start;
+  } else if (card) {
+    const candidates = openStarts.filter((r) => r.card === card && (!agent || r.agent === agent));
+    if (candidates.length) {
+      started = candidates[candidates.length - 1];
+    } else {
+      const anyStart = all.filter((r) => r.kind === 'start' && r.card === card && (!agent || r.agent === agent)).at(-1);
+      const already = anyStart ? alreadyClosed(anyStart) : null;
+      if (anyStart && already) reportAlready(anyStart, already);
+      console.error(`не найден открытый старт по карточке ${card}${agent ? ' для ' + agent : ''}`);
+      process.exit(2);
+    }
+  } else {
+    const candidates = openStarts.filter((r) => !agent || r.agent === agent);
+    if (candidates.length) {
+      started = candidates[candidates.length - 1];
+    } else {
+      const anyStart = all.filter((r) => r.kind === 'start' && (!agent || r.agent === agent)).at(-1);
+      if (!anyStart) {
+        console.error('не найден старт (--agent?)');
+        process.exit(2);
+      }
+      const already = alreadyClosed(anyStart);
+      if (already) reportAlready(anyStart, already);
+      console.error('не найден открытый старт (--agent?)');
+      process.exit(2);
+    }
+  }
+  const orphanSet = new Set(journal.orphanedStarts);
+  const rec = buildFinishRecord(all, started, {
+    outcome: get('outcome') || '',
+    closedBy: orphanSet.has(started) ? 'orphan' : 'agent',
+  });
   append(rec);
-  if (!stages.length) {
+  if (!rec.stage_count) {
     console.log('  WARNING: этапы не сняты (stage_min пуст) — iteration-close потребует stage-записи; добери задним числом из отчёта');
   }
   const parts = Object.entries(rec.stage_min)
@@ -452,34 +536,36 @@ if (cmd === 'start') {
   }
 } else if (cmd === 'diagnose') {
   // Почему замер «висит»: guard видит факт (>15 мин без движения), а решение принимает оркестратор.
-  // Здесь — факты для решения: сколько прошло, последний этап, живой ли процесс, похоже ли на
-  // «ждёт апрува» или «молча работает». Ничего не закрывает и не решает сам.
+  // Здесь — факты для решения по каждому открытому старту; ничего не закрывает и не решает сам.
   const only = get('agent');
-  const all = fs.readFileSync(RAW, 'utf8').split('\n').filter(Boolean)
-    .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-  const started = new Map();
-  const moves = new Map();
-  for (const r of all) {
-    if (!r.agent) continue;
-    if (r.kind === 'start') started.set(r.agent, r);
-    if (r.kind === 'finish') started.delete(r.agent);
-    if (r.kind === 'start' || r.kind === 'stage' || r.kind === 'heartbeat') {
-      const cur = moves.get(r.agent) || [];
-      cur.push(r);
-      moves.set(r.agent, cur);
-    }
-  }
-  const targets = only ? [[only, started.get(only)]].filter(([, r]) => r) : [...started.entries()];
-  if (!targets.length) {
+  const all = readAll();
+  const journal = analyzeTimerJournal(all);
+  const orphanSet = new Set(journal.orphanedStarts);
+  const open = openStartsSorted(journal).filter((st) => st.agent && (!only || st.agent === only));
+  if (!open.length) {
     console.log('активных замеров нет — диагностировать нечего');
   }
-  for (const [agent, st] of targets) {
-    const list = moves.get(agent) || [];
-    const last = list[list.length - 1] || st;
+  for (const st of open) {
+    const startMs = Date.parse(st.ts);
+    const nextStartMs = all
+      .filter((r) => r.kind === 'start' && r.agent === st.agent && Date.parse(r.ts) > startMs)
+      .map((r) => Date.parse(r.ts))
+      .sort((a, b) => a - b)[0] ?? Infinity;
+    const list = all
+      .filter((r) => r.agent === st.agent
+        && (r.kind === 'stage' || r.kind === 'heartbeat')
+        && Date.parse(r.ts) >= startMs && Date.parse(r.ts) < nextStartMs)
+      .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+    if (orphanSet.has(st)) {
+      console.log(`\n${st.agent} · карточка ${st.card} · ОСИРОТЕВШИЙ СТАРТ (перекрыт более поздним стартом, коммит не блокирует)`);
+      console.log(`  закрыть: node scripts/agent-timer.mjs finish --start-ts ${st.ts} --outcome FAIL`);
+      continue;
+    }
+    const last = list.length ? list[list.length - 1] : st;
     const idle = Math.round((Date.now() - new Date(last.ts).getTime()) / 60000);
     const stages = list.filter((r) => r.kind === 'stage').map((r) => r.name);
-    console.log(`\n${agent} · карточка ${st.card} · модель ${st.model || '—'}`);
-    console.log(`  идёт ${Math.round((Date.now() - new Date(st.ts).getTime()) / 60000)} мин, без движения ${idle} мин`);
+    console.log(`\n${st.agent} · карточка ${st.card} · модель ${st.model || '—'}`);
+    console.log(`  идёт ${Math.round((Date.now() - startMs) / 60000)} мин, без движения ${idle} мин`);
     const pause = idleSince(last.ts, new Date().toISOString(), DEFAULT_IDLE_MIN);
     if (pause.paused) console.log(`  ПАУЗА ${pause.idleMin} мин: нет шагов дольше ${DEFAULT_IDLE_MIN} мин — замер не должен расти (heartbeat или finish)`);
     console.log(`  оценка при старте: ${st.estimate_min || '—'} мин · этапов записано: ${stages.length}${stages.length ? ' (' + stages.join(', ') + ')' : ''}`);
@@ -491,11 +577,11 @@ if (cmd === 'start') {
       console.log('  вердикт: превышен порог 15 мин. Варианты:');
       console.log('    1) агент молча работает длинным прогоном (e2e/coverage) — пингни за промежуточным отчётом');
       console.log('    2) ждёт апрува (flow approve) — проверь node scripts/flow.mjs status ' + st.card);
-      console.log('    3) умер — закрой замер: node scripts/agent-timer.mjs finish --agent ' + agent + ' --outcome FAIL');
+      console.log(`    3) умер — закрой замер: node scripts/agent-timer.mjs finish --start-ts ${st.ts} --outcome FAIL`);
     }
   }
 } else {
-  console.log('использование: start | stage | finish | report | diagnose');
+  console.log('использование: start | stage | finish --agent <имя> | finish --card <k…> | finish --start-ts <ts> | report | diagnose');
   console.log('этапы: ' + STAGES.join(', '));
   console.log('blocked: stage --name blocked --reason <категория> --sec <секунды> --note "<что именно>"');
   console.log('категории блокировки: ' + BLOCKED_REASONS.join(', '));

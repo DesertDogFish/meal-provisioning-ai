@@ -470,9 +470,9 @@ if (stale.length) {
   console.error('ЗАБЫТО:\n  ' + stale.join('\n  '));
   process.exit(1);
 }
-// Висящий старт таймера по этой карточке: закрываем только ЗАСТРЯВШИЕ (старше staleMin
-// из process-budget.json — тот же порог, что у guard). Свежий старт может быть живым
-// агентом на этой же карточке: молчаливое закрытие обнуляло его минуты и прятало работу.
+// Висящий старт таймера по этой карточке: закрываем только ЗАСТРЯВШИЕ (нет движения
+// start/stage/heartbeat дольше staleMin из process-budget.json — тот же порог, что у guard).
+// Живой замер (свежий старт или недавний stage/heartbeat) и старты других карточек не трогаем.
 const STALE_MIN = processSettings(loadProcessBudget()).staleMin;
 try {
   const raw = 'tasks/metrics-raw.jsonl';
@@ -481,21 +481,42 @@ try {
   const now = Date.now();
   const wouldClose = [];
   const keep = [];
-  for (const [, starts] of journal.openByAgent) {
-    const st = starts[starts.length - 1]; // LIFO: finish закрывает последний start агента
-    if (st.card !== card) continue;
-    const ageMin = (now - Date.parse(st.ts)) / 60000;
-    if (!Number.isFinite(ageMin) || ageMin <= STALE_MIN) {
-      keep.push(`${st.agent} (${Number.isFinite(ageMin) ? Math.round(ageMin) : '?'} мин)`);
+  for (const st of journal.openStarts || []) {
+    if (!st.agent || st.card !== card) continue;
+    const startMs = Date.parse(st.ts);
+    if (!Number.isFinite(startMs)) {
+      keep.push(`${st.agent} (? мин)`);
       continue;
     }
-    const stageSec = {};
+    const nextStartMs = lines
+      .filter((r) => r.kind === 'start' && r.agent === st.agent && Date.parse(r.ts) > startMs)
+      .map((r) => Date.parse(r.ts))
+      .sort((a, b) => a - b)[0] ?? Infinity;
+    const stagesForStart = [];
+    let lastMoveMs = startMs;
     for (const r of lines) {
-      if (r.kind !== 'stage' || r.agent !== st.agent || Date.parse(r.ts) < Date.parse(st.ts)) continue;
+      if (r.agent !== st.agent || (r.kind !== 'stage' && r.kind !== 'heartbeat')) continue;
+      const t = Date.parse(r.ts);
+      if (!Number.isFinite(t) || t < startMs || t >= nextStartMs || t > now) continue;
+      lastMoveMs = Math.max(lastMoveMs, t);
+      if (r.kind === 'stage') stagesForStart.push(r);
+    }
+    const idleMin = (now - lastMoveMs) / 60000;
+    if (!Number.isFinite(idleMin) || idleMin <= STALE_MIN) {
+      keep.push(`${st.agent} (${Number.isFinite(idleMin) ? Math.round(idleMin) : '?'} мин без движения)`);
+      continue;
+    }
+    const ageMin = (now - startMs) / 60000;
+    const stageSec = {};
+    for (const r of stagesForStart) {
       stageSec[r.name] = (stageSec[r.name] || 0) + (Number(r.sec) || 0);
     }
     const stageMin = Object.fromEntries(Object.entries(stageSec).map(([k, v]) => [k, Math.round(v / 6) / 10]));
-    lines.push({ kind: 'finish', ts: new Date().toISOString(), card: st.card, role: st.role, agent: st.agent, start_lag_min: null, work_min: null, total_min: Math.round(ageMin * 10) / 10, stage_min: stageMin, outcome: 'закрыто итерацией (просроченный замер)' });
+    lines.push({
+      kind: 'finish', ts: new Date(now).toISOString(), start_ts: st.ts, card: st.card, role: st.role,
+      agent: st.agent, start_lag_min: null, work_min: null, total_min: Math.round(ageMin * 10) / 10,
+      stage_min: stageMin, closed_by: 'iteration', outcome: 'закрыто итерацией (просроченный замер)',
+    });
     wouldClose.push(`${st.agent} (${Math.round(ageMin)} мин)`);
   }
   if (dry) {
