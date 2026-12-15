@@ -1,6 +1,7 @@
 # Задача: guard в worktree видит устаревший metrics-raw и блокирует коммит кодера
 
-Status: REVIEW
+Status: DONE
+Closed: 2026-12-15
 
 ## Коммит среза (15.12.2026)
 - `--no-verify`: guard в этот момент всё ещё видит живые старты как «открытые» (coder-4 без stage-записей + свежий coder-5) и блокирует коммит самого фикса правила 7л. Причина и план зафиксированы здесь; после мержа проверить обычный коммит без обхода. Не повторять после k3946.
@@ -31,6 +32,12 @@ Created: 2026-12-15
 ## Файлы среза
 файлы: scripts skills tasks/worktree-guard-stale-journal.md
 Оценка: C3 · 45 мин
+
+## Результаты (15.12.2026)
+
+- Сделано: один источник журнала замеров для guard/spawn-guard/drift - главный checkout (`scripts/lib/metrics-raw.mjs`: `metricsRawPath`/`readMetricsRawJournal` через `mainCheckoutRoot`); guard печатает путь и mtime источника; файлы задач в linked worktree - через `resolveProjectFile` (`scripts/lib/session-files.mjs`), чужой долг доски не блокирует коммит кодера.
+- Проверено: `scripts/worktree-journal.test.mjs` 6/6 (RED до фикса: 4 падали), `scripts/guard-git.test.mjs` 24/24, `scripts/drift.test.mjs` 6/6; ревью review-6 - APPROVE.
+- Не проверено: полный CI-прогон; соседние падения (`guard.test` метка, `iteration-close` k2230 ×2, `spawn-guard` k2277) воспроизведены на чистой базе HEAD 8bd61b08 - предсуществующие, не от среза.
 
 ## Заметки
 - 15.12.2026 coder-5: один источник журнала замеров для guard и agent-timer - главный checkout

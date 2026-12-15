@@ -1,6 +1,7 @@
 # Задача: k3293 - изоляция неподходящих
 
-Status: REVIEW
+Status: DONE
+Closed: 2026-12-15
 Created: 2026-12-14
 Родитель: tasks/tests-parallel-epic.md
 
