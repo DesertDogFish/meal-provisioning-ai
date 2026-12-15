@@ -29,8 +29,6 @@ public class RecipeImageService {
     @Transactional
     public void applyImageUrl(Recipe recipe, String newUrl, boolean admin) {
         String url = newUrl == null ? null : newUrl.trim();
-        // null = поле не прислано: при правке блюда картинку НЕ трогаем.
-        // Пустая строка = админ явно снял картинку (see clear below).
         if (url == null) {
             return;
         }
@@ -43,13 +41,12 @@ public class RecipeImageService {
         }
         String oldUrl = recipe.getImageUrl() == null ? null : recipe.getImageUrl().trim();
         if (url.equals(oldUrl)) {
-            // Главная оптимизация: совпавший URL не должен дёргать сеть и писать в БД.
             log.debug("Recipe image URL unchanged for recipe {}: no ingest", recipe.getId());
             return;
         }
 
         MediaAsset old = recipe.getImageAsset();
-        MediaAsset fresh = ingestService.ingest(url); // исключение → старая картинка цела
+        MediaAsset fresh = ingestService.ingest(url);
         recipe.setImageAsset(fresh);
         recipe.setImageUrl(url);
         log.info("Recipe image replaced: recipeId={} from={} to={} oldAssetId={} newAssetId={}",

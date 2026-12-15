@@ -50,7 +50,6 @@ public class TripCatalogSnapshotService {
     @Transactional
     public Recipe snapshotRecipeForTrip(Trip trip, Recipe global) {
         if (global.getTripId() != null) {
-            // уже trip-scoped (повторный вызов) — используем как есть
             return global;
         }
         return recipeRepository.findByTripIdAndSnapshotOf(trip.getId(), global.getId())
@@ -79,32 +78,19 @@ public class TripCatalogSnapshotService {
         Map<Long, Ingredient> ingredientCopies = new HashMap<>();
         for (RecipeIngredient ri : sourceRows) {
             Ingredient ing = ri.getIngredient();
-            // snapshotIngredient (а не createIngredientCopy) — копия продукта УЖЕ могла
-            // быть создана другим рецептом этого похода (findByTripIdAndSnapshotOf).
-            // Прямой createIngredientCopy плодил дубли снепшотов на каждый рецепт:
-            // один продукт разъезжался на несколько строк закупки со своими ценами и
-            // упаковками («ЭК Гречка 4.2 кг» + «ЭК Гречка 1.5 кг» вместо 5.7 кг).
             ingredientCopies.computeIfAbsent(ing.getId(), id -> snapshotIngredient(trip, ing));
         }
 
         Recipe copy = Recipe.builder()
                 .name(full.getName())
                 .mealType(full.getMealType())
-                // k698: категория — общая запись справочника, копия ссылается на ту же
-                // строку; строковое зеркало сохраняем для старых читателей снепшота.
                 .category(full.getCategory())
                 .recipeCategory(full.getRecipeCategory())
                 .cookMinutes(full.getCookMinutes())
                 .baseServings(full.getBaseServings())
                 .caloriesPerServing(full.getCaloriesPerServing())
-                // V41 (recipe-instructions-ui п.4): ГЛАВНЫЙ риск задачи — если не
-                // скопировать текст в снепшот, рецепты пропадут во всех походах,
-                // созданных после миграции. Состав заморожен, а текст владелец
-                // разрешил редактировать в походе — поэтому он копируется, но
-                // потом у снепшота может меняться независимо от каталога.
                 .description(full.getDescription())
                 .instructions(full.getInstructions())
-                // k694: картинка — часть карточки блюда, снепшот похода её сохраняет.
                 .imageUrl(full.getImageUrl())
                 .source(full.getSource())
                 .tripId(trip.getId())
@@ -135,21 +121,12 @@ public class TripCatalogSnapshotService {
                 .pieceWeightG(global.getPieceWeightG())
                 .packSize(global.getPackSize())
                 .roundToPacks(global.getRoundToPacks())
-                // k968: картинка переезжает в снепшот — иначе в походе её не будет.
                 .imageUrl(global.getImageUrl())
                 .tripId(trip.getId())
                 .snapshotOf(global.getId())
                 .build();
         final Ingredient saved = ingredientRepository.save(copy);
 
-        // Заморозка плановой цены: срез, который ДЕЙСТВУЕТ на дату старта похода
-        // (фолбэк — срез на сегодня, если на старт цены ещё не было). effective_from
-        // копии прижимается к дате старта: расчёт (SummaryService.loadLatestPrices на
-        // endDate и effectivePriceFromCache по дням) и клиент (findPriceForDate по дню)
-        // видят строку только когда effective_from <= искомая дата; старое поведение
-        // («цена на сегодня» с оригинальным effective_from) оставляло прошедшие/демо-
-        // походы и походы с поздней историей цен БЕЗ плановой цены (plannedCost=null,
-        // заниженные итоги, «чушь» в KPI «на человека»).
         LocalDate freezeDate = trip.getStartDate() != null ? trip.getStartDate() : LocalDate.now();
         java.util.Optional<IngredientPrice> frozen = priceRepository.findEffectivePrice(global.getId(), freezeDate);
         if (frozen.isEmpty()) {

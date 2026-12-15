@@ -46,7 +46,6 @@ public class ProductResponseMapper {
                 : emisCatalogService.describe(List.of(code)).get(code);
         boolean synced = priceRepository.existsByIngredientIdAndSource(
                 ingredient.getId(), RecipeSource.ROSSTAT.name());
-        // KB-8: точечный путь — один запрос на продукт допустим.
         int sharedWithOthers = emisSharedWithOthers(code,
                 code == null || code.isBlank() ? Map.of() : countByEmisCodes(List.of(code)));
         ProductResponse response = toResponse(ingredient, currentPrice.orElse(null), usageCount,
@@ -91,9 +90,6 @@ public class ProductResponseMapper {
     public ProductResponse toResponse(Ingredient ingredient, IngredientPrice currentPrice,
                                       int usageCount, EmisProductDto emis, boolean synced,
                                       int emisSharedCount) {
-        // FIX P1 (аудит): N+1-версия этого метода делала findEffectivePrice +
-        // findRecipeIdsByIngredientId на каждый элемент страницы. Теперь цена, usageCount,
-        // описание ЕМИСС и признак синхронизации приходят параметрами (пакетная загрузка).
 
         ProductResponse.CurrentPriceDto priceDto = currentPrice != null ?
                 new ProductResponse.CurrentPriceDto(
@@ -104,20 +100,15 @@ public class ProductResponseMapper {
                 )
                 : null;
 
-        // V26: статус синхронизации цены — по привязке к ЕМИСС и факту записанной цены.
-        // Прежний bindingStatus смотрел на внутренний code продукта и вводил в заблуждение:
-        // «BOUND» не означало, что цена откуда-то берётся.
         String emisCode = ingredient.getEmisCode();
         String status = emisCode == null || emisCode.isBlank()
                 ? ProductResponse.NOT_LINKED
                 : (synced ? ProductResponse.SYNCED : ProductResponse.NO_DATA);
 
-        // Проверяем, что категория не null
         if (ingredient.getCategory() == null) {
             log.warn("Ingredient {} has null category, using 'Прочее'", ingredient.getId());
         }
 
-        // CR-2: unitLabel
         String unitLabel = ProductResponse.UNIT_LABELS.getOrDefault(ingredient.getUnit(), ingredient.getUnit().name());
 
         return new ProductResponse(
@@ -130,7 +121,7 @@ public class ProductResponseMapper {
                 ingredient.getRoundToPacks(),
                 ingredient.getKcalPer100g(),
                 ingredient.getPieceWeightG(),
-                null, // description
+                null,
                 priceDto,
                 usageCount,
                 emisCode,

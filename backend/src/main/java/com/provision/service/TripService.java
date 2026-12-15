@@ -47,7 +47,7 @@ public class TripService {
     private final RecipeRepository recipeRepository;
     private final TripManualItemRepository manualItemRepository;
     private final TripCatalogSnapshotService snapshotService;
-    private final TripProgressService progressService; // cleanup-п.8: прогресс карточек списка
+    private final TripProgressService progressService;
 
     /**
      * P1-1 (аудит 2026-12): список походов.
@@ -64,9 +64,6 @@ public class TripService {
             return List.of();
         }
 
-        // P1 (аудит ФАЗЫ 11, Шаг 4): было N+1 — lazy days/meals/recipe грузились
-        // по одному запросу на каждый поход/день. Теперь: ровно 2 batch-запроса,
-        // после чего коллекции уже в persistence context и toResponse не триггерит ленивую загрузку.
         List<Long> tripIds = trips.stream().map(Trip::getId).toList();
         List<TripDay> days = tripRepository.findDaysByTripIds(tripIds);
 
@@ -75,9 +72,6 @@ public class TripService {
             tripRepository.findMealsWithRecipesByDayIds(dayIds);
         }
 
-        // cleanup-п.8 (вариант A): прогресс карточек — на сервере, в этом же
-        // запросе. P1-1 (аудит 2026-12): прогресс считается батчем на весь список,
-        // а не по одному походу (O(N) запросов → O(1)).
         var progressByTrip = withProgress
                 ? progressService.computeForListBatch(trips)
                 : Map.<Long, TripProgressResponse>of();
@@ -111,7 +105,6 @@ public class TripService {
 
         trip = tripRepository.save(trip);
 
-        // Автоматически создаём дни
         LocalDate currentDate = request.startDate();
         while (!currentDate.isAfter(request.endDate())) {
             TripDay day = TripDay.builder()
@@ -144,11 +137,6 @@ public class TripService {
         trip.setDefaultPeople(request.defaultPeople());
         trip.setNotes(request.notes());
 
-        // Fix-2 (список 26.10, п.1): смена дат разрешена. Стирание — ЧАСТИЧНОЕ:
-        // удаляются только дни, ушедшие за новые границы (вместе с приёмами —
-        // orphanRemoval, и ручными позициями дня — FK ON DELETE CASCADE, V22).
-        // Пересекающиеся дни сохраняют план полностью; недостающие даты добавляются.
-        // Ранее: throw new IllegalArgumentException("Cannot change trip dates...").
         boolean datesChanged = !trip.getStartDate().equals(newStart) || !trip.getEndDate().equals(newEnd);
         if (datesChanged) {
             trip.getDays().removeIf(d -> d.getDayDate().isBefore(newStart) || d.getDayDate().isAfter(newEnd));
@@ -173,8 +161,6 @@ public class TripService {
             trip.setEndDate(newEnd);
         }
 
-        // k1681: смена дат/числа людей пересчитывает закупку — оба утверждения
-        // перестают быть верными. Смена только названия/заметок их не снимает.
         if (datesChanged || peopleChanged) {
             trip.setMenuApprovedAt(null);
             trip.setShoppingApprovedAt(null);
@@ -229,13 +215,8 @@ public class TripService {
      */
     @Transactional
     public void setChecksGrandTotal(Long tripId, java.math.BigDecimal amount, Long userId) {
-        // Владение — отдельным чтением; сама запись — массовым UPDATE без бампа
-        // @Version похода (k1651: иначе офлайн-очередь конфликтует с каналом
-        // «взято», который пишет версию похода вне очереди).
         tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
-        // k1722: 0 = снять общую сумму (паритет с DELETE); отрицательное
-        // отклоняет валидация ChecksGrandTotalRequest (@DecimalMin 0).
         if (amount.signum() == 0) {
             tripRepository.clearChecksGrandTotal(tripId);
             log.info("Checks grand total cleared for trip {} (PUT 0)", tripId);
@@ -250,7 +231,6 @@ public class TripService {
     public void clearChecksGrandTotal(Long tripId, Long userId) {
         tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
-        // Симметрично setChecksGrandTotal: без бампа версии похода (k1651).
         tripRepository.clearChecksGrandTotal(tripId);
         log.info("Checks grand total cleared for trip {}", tripId);
     }
@@ -260,12 +240,6 @@ public class TripService {
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
 
-        // k2579: удаление похода идёт каскадами БД, а их порядок не гарантирован:
-        // trips → recipes, trips → ingredients, trips → trip_days → trip_meals срабатывают
-        // в произвольном порядке, а recipe_ingredients.ingredient_id и trip_meals.recipe_id
-        // держат RESTRICT. На походе с блюдами это падало FK-нарушением (500 на DELETE
-        // /api/v1/trips/{id}). Поэтому зависимые строки снимаются явно и по порядку:
-        // блюда → рецепты → ручные позиции → сам поход (остальное уносит каскад).
         tripMealRepository.deleteByTripId(tripId);
         recipeRepository.deleteByTripId(tripId);
         manualItemRepository.deleteByTripId(tripId);
@@ -287,12 +261,9 @@ public class TripService {
         Object oldPeople = day.getPeopleOverride();
         day.setPeopleOverride(request.peopleOverride());
         tripDayRepository.save(day);
-        // B2 (#8): смена числа людей по дню пересчитывает порции и закупку —
-        // утверждение меню снимается так же, как при правке состава/продуктов.
-        // k1702: повтор того же числа (ретрай/реплей) не изменение — флаги не трогаем.
         if (!java.util.Objects.equals(oldPeople, day.getPeopleOverride())) {
             trip.setMenuApprovedAt(null);
-            trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
+            trip.setShoppingApprovedAt(null);
             tripRepository.save(trip);
         }
 
@@ -346,7 +317,6 @@ public class TripService {
             }
         }
 
-        // Владение — findByIdWithDaysAndMeals с фильтром по userId: чужой поход = 404 (IDOR).
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
 
@@ -355,12 +325,10 @@ public class TripService {
                 .findFirst()
                 .orElseThrow(() -> new NotFoundException("Day not found"));
 
-        // Все рецепты проверяются до первой записи: ошибка в любом id откатывает всю пачку.
         List<Recipe> recipes = new ArrayList<>(requested.size());
         for (Long recipeId : requested) {
             Recipe recipe = recipeRepository.findById(recipeId)
                     .orElseThrow(() -> new NotFoundException("Recipe not found"));
-            // Trip-scoped рецепт ЧУЖОГО похода для этого похода не существует (привязка V20).
             if (recipe.getTripId() != null && !recipe.getTripId().equals(tripId)) {
                 throw new NotFoundException("Recipe not found");
             }
@@ -376,8 +344,6 @@ public class TripService {
 
         List<TripMeal> meals = new ArrayList<>(recipes.size());
         for (Recipe recipe : recipes) {
-            // V20: поход работает со снепшотом блюда, а не с глобальным справочником —
-            // правки/удаления каталога и цен больше не затрагивают спланированный поход.
             Recipe scoped = snapshotService.snapshotRecipeForTrip(trip, recipe);
             TripMeal meal = TripMeal.builder()
                     .tripDay(day)
@@ -385,27 +351,12 @@ public class TripService {
                     .recipe(scoped)
                     .peopleOverride(request.peopleOverride())
                     .sortOrder(nextSortOrder)
-                    // k3059: новое блюдо встаёт в конец дня и по явной шкале порядка.
                     .position(nextSortOrder)
                     .build();
             day.getMeals().add(meal);
             meals.add(meal);
             nextSortOrder++;
         }
-        // k1691 (хвост среза 4, 11.12.2026): id блюда выдаёт INSERT (IDENTITY), поэтому
-        // ДО записи meal.getId() ещё null и ответ уходил с "id": null.
-        // Коллекционный flush пишет новые блюда JDBC-пачкой и generated keys НЕ
-        // возвращает (стенд + TripServiceBatchIntegrationTest дают id=null), поэтому
-        // каждая строка пишется явно и флашится — id есть ДО маппинга в DTO.
-        // Граница транзакции и отката не двигается: та же одна транзакция метода,
-        // просто с явной точкой записи перед сборкой ответа.
-        // Порядок ответа = порядок recipeIds (список meals собран в том же порядке).
-        // k2312: НЕ tripDayRepository.save(day) перед этим циклом. Day здесь управляемая
-        // сущность (trip загружен в этой же транзакции), а save = merge, и merge каскадит
-        // MERGE в коллекцию meals: блюдо с ещё null id вставлялось второй раз копией
-        // (trip_meals дублировался: 2 строки на один приём). Явный saveAndFlush ниже -
-        // единственный путь INSERT; add в коллекцию нужен, чтобы orphanRemoval
-        // не счёл блюдо удалённым.
         for (TripMeal meal : meals) {
             tripMealRepository.saveAndFlush(meal);
         }
@@ -413,8 +364,6 @@ public class TripService {
                 .map(meal -> TripResponseMapper.toMealResponse(meal, substitutionRepository))
                 .toList();
 
-        // B2: любая мутация состава меню снимает утверждение меню; k1681 — и закупку
-        // (она зависит от состава меню).
         trip.setMenuApprovedAt(null);
         trip.setShoppingApprovedAt(null);
         tripRepository.save(trip);
@@ -425,8 +374,6 @@ public class TripService {
 
     @Transactional
     public TripMealResponse updateMeal(Long tripId, Long dayId, Long mealId, TripMealRequest request, Long userId) {
-        // IDOR-защита: блюдо ищем только внутри загруженного похода текущего пользователя,
-        // а не через трип-агностичный tripMealRepository.findById(mealId).
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
 
@@ -440,15 +387,10 @@ public class TripService {
         Recipe recipe = recipeRepository.findById(request.recipeId())
                 .orElseThrow(() -> new NotFoundException("Recipe not found"));
 
-        // Trip-scoped рецепт ЧУЖОГО похода для этого похода не существует (привязка V20).
         if (recipe.getTripId() != null && !recipe.getTripId().equals(tripId)) {
             throw new NotFoundException("Recipe not found");
         }
 
-        // V20: как и addMeal — приём всегда указывает на trip-снепшот рецепта.
-        // Без этого редактирование приёма (смена people/блюда из пикера) возвращало
-        // meal на ГЛОБАЛЬНЫЙ каталог: изоляция похода ломалась, а правки состава
-        // (привязаны к снепшот-рецепту) молча переставали применяться.
         recipe = snapshotService.snapshotRecipeForTrip(trip, recipe);
 
         meal.setMealType(request.mealType());
@@ -457,15 +399,13 @@ public class TripService {
         meal.setSortOrder(request.sortOrder());
 
         meal = tripMealRepository.save(meal);
-        // B2: мутация состава меню снимает утверждение меню.
-        // k1702: только при реальной разнице полей — реплей того же PUT не правка.
         boolean mealChanged = !java.util.Objects.equals(oldMealType, meal.getMealType())
                 || !java.util.Objects.equals(oldRecipeId, meal.getRecipe() != null ? meal.getRecipe().getId() : null)
                 || !java.util.Objects.equals(oldPeople, meal.getPeopleOverride())
                 || !java.util.Objects.equals(oldSort, meal.getSortOrder());
         if (mealChanged) {
             trip.setMenuApprovedAt(null);
-            trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
+            trip.setShoppingApprovedAt(null);
             tripRepository.save(trip);
         }
         return TripResponseMapper.toMealResponse(meal, substitutionRepository);
@@ -507,7 +447,6 @@ public class TripService {
                     + ex.getMostSpecificCause().getMessage());
         }
 
-        // Перенос меняет состав меню дня и закупку — утверждения снимаются (B2/k1681).
         trip.setMenuApprovedAt(null);
         trip.setShoppingApprovedAt(null);
         tripRepository.save(trip);
@@ -519,17 +458,14 @@ public class TripService {
 
     @Transactional
     public void deleteMeal(Long tripId, Long dayId, Long mealId, Long userId) {
-        // IDOR-защита: удаляем блюдо из коллекции дня (orphanRemoval=true),
-        // а не через tripMealRepository.deleteById(mealId) без проверки принадлежности.
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
 
         TripMeal meal = findOwnedMeal(trip, dayId, mealId);
         TripDay day = meal.getTripDay();
         day.getMeals().remove(meal);
-        // B2: мутация состава меню снимает утверждение меню.
         trip.setMenuApprovedAt(null);
-        trip.setShoppingApprovedAt(null); // k1681: закупка зависит от состава меню
+        trip.setShoppingApprovedAt(null);
         tripRepository.save(trip);
         log.info("Deleted meal {} from day {} of trip {}", mealId, dayId, tripId);
     }

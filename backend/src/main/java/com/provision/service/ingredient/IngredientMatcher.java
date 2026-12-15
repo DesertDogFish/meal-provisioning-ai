@@ -132,7 +132,6 @@ public class IngredientMatcher {
             return MatchResult.unresolved();
         }
 
-        // --- ступень 1: точное совпадение по name_norm (+ единица, если она известна)
         List<Ingredient> exact = new ArrayList<>();
         for (Ingredient ing : candidates) {
             String norm = ing.getNameNorm() != null
@@ -148,7 +147,6 @@ public class IngredientMatcher {
                     convert(parsed, pick), 1.0);
         }
 
-        // --- ступень 2: фаззи. Берём лучшего кандидата, но НЕ применяем.
         Ingredient best = null;
         double bestScore = 0;
         for (Ingredient ing : candidates) {
@@ -162,8 +160,6 @@ public class IngredientMatcher {
             }
         }
         if (best != null && bestScore >= fuzzyThreshold) {
-            // AUTO_LINKED — только узкая полоса выше порога автосвязывания.
-            // isAutoApplicable() остаётся false: это предложение для админа, не состав.
             Status status = bestScore >= autoLinkThreshold
                     ? Status.AUTO_LINKED : Status.SUGGESTED;
             return new MatchResult(status, best, convert(parsed, best), bestScore);
@@ -190,8 +186,6 @@ public class IngredientMatcher {
         out.sort(Comparator.comparingDouble(MatchResult::confidence).reversed());
         return out;
     }
-
-    // ---------- единицы ----------
 
     /**
      * Из нескольких продуктов с одинаковым именем выбираем тот, чья единица
@@ -223,8 +217,6 @@ public class IngredientMatcher {
     BigDecimal convert(ParsedPhrase parsed, Ingredient target) {
         if (parsed == null || target == null) return null;
         if (parsed.amount() == null) {
-            // Нет количества (в т.ч. «соль по вкусу») — решение владельца:
-            // продукт присутствует с количеством 0, а не отсутствует.
             return BigDecimal.ZERO;
         }
         UnitOfMeasure to = target.getUnit();
@@ -232,8 +224,6 @@ public class IngredientMatcher {
             return parsed.amount();
         }
 
-        // Явные «малые» единицы: граммы и миллилитры. В enum их нет (там KG/L),
-        // но в рецептах они встречаются постоянно, поэтому пересчитываем здесь.
         String raw = parsed.unitRaw() == null
                 ? null
                 : parsed.unitRaw().toLowerCase(Locale.ROOT).replace(".", "").trim();
@@ -241,7 +231,6 @@ public class IngredientMatcher {
         boolean millilitres = raw != null && List.of("мл", "миллилитр", "миллилитра").contains(raw);
 
         if (grams) {
-            // г → кг; в штуках граммы допустимы только при известном весе штуки
             if (to == UnitOfMeasure.KG) {
                 return parsed.amount().divide(BigDecimal.valueOf(1000), 4, java.math.RoundingMode.HALF_UP)
                         .stripTrailingZeros();
@@ -318,10 +307,10 @@ public class IngredientMatcher {
         if (raw == null) return null;
         String u = raw.toLowerCase(Locale.ROOT).replace(".", "").trim();
         return switch (u) {
-            case "г", "гр", "грамм", "грамма", "граммов" -> null; // граммы пересчитываются отдельно
+            case "г", "гр", "грамм", "грамма", "граммов" -> null;
             case "кг", "килограмм", "килограмма" -> UnitOfMeasure.KG;
             case "л", "литр", "литра" -> UnitOfMeasure.L;
-            case "мл", "миллилитр", "миллилитра" -> null; // мл → литры по объёму
+            case "мл", "миллилитр", "миллилитра" -> null;
             case "шт", "штука", "штуки", "штук", "штучек" -> UnitOfMeasure.PCS;
             case "упаковка", "упаковки", "упаковок", "уп", "пачка", "пачки", "пачек" -> UnitOfMeasure.PACK;
             default -> null;

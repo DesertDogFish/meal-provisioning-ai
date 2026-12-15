@@ -77,7 +77,6 @@ public class ProductService {
             return new CheckNameResponse(false, null, null, false);
         }
 
-        // Ищем точный дубль (то же имя + та же единица)
         Optional<Ingredient> hardDuplicate = existing.stream()
                 .filter(i -> i.getUnit() == unit)
                 .findFirst();
@@ -87,7 +86,6 @@ public class ProductService {
             return new CheckNameResponse(true, dup.getId(), dup.getName(), true);
         }
 
-        // Мягкое предупреждение: то же имя, но другая единица
         Ingredient softDuplicate = existing.get(0);
         return new CheckNameResponse(true, softDuplicate.getId(), softDuplicate.getName(), false);
     }
@@ -105,10 +103,6 @@ public class ProductService {
             int page,
             int size
     ) {
-        // FIX P0 (аудит): раньше все фильтры игнорировались ("Упрощенная реализация")
-        // и возвращался весь справочник. Теперь фильтрация выполняется на БД через Specification.
-        // Аудит 29.10.2026 (подзадача 20): page/size — вход клиента, зажимаем в sane-диапазон
-        // (size<=200 — защита от «size=1000000» как способа положить БД/память).
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 200);
         if (sort != null && !SORTABLE_FIELDS.contains(sort)) {
@@ -128,9 +122,6 @@ public class ProductService {
 
         Page<Ingredient> ingredients = ingredientRepository.findAll(spec, pageRequest);
 
-        // FIX P1 (аудит): раньше toProductResponse делал по 2 доп. запроса на каждый
-        // элемент страницы (эффективная цена + использование в рецептах) — классический N+1.
-        // Теперь цена и usageCount грузятся пакетно: по одному запросу на всю страницу.
         List<Long> ids = ingredients.getContent().stream().map(Ingredient::getId).toList();
         Map<Long, IngredientPrice> priceByIngredient = new HashMap<>();
         for (IngredientPrice p : priceRepository.findLatestPricesAsOfForIngredients(LocalDate.now(), ids)) {
@@ -142,8 +133,6 @@ public class ProductService {
                 usageCountByIngredient.put((Long) row[0], ((Number) row[1]).intValue());
             }
         }
-        // V26: привязка к ЕМИСС и статус синхронизации — тоже пакетно (два запроса на страницу):
-        // названия позиций справочника и множество продуктов, у которых есть цена из ЕМИСС.
         List<String> emisCodes = ingredients.getContent().stream()
                 .map(Ingredient::getEmisCode)
                 .filter(c -> c != null && !c.isBlank())
@@ -153,16 +142,11 @@ public class ProductService {
         Set<Long> syncedIds = ids.isEmpty() ? Set.of()
                 : new HashSet<>(priceRepository.findIngredientIdsWithSource(
                         RecipeSource.ROSSTAT.name(), ids));
-        // KB-8: сколько продуктов сидит на каждой позиции ЕМИСС — значок «привязка уже
-        // используется» в таблице. Тот же принцип, что и выше: один запрос на страницу.
         Map<String, Integer> emisTotalByCode = productMapper.countByEmisCodes(emisCodes);
 
         Page<ProductResponse> mappedPage = ingredients.map(i -> productMapper.toResponse(i,
                 priceByIngredient.get(i.getId()),
                 usageCountByIngredient.getOrDefault(i.getId(), 0),
-                // k968: у продукта без привязки emisCode == null, а Map.of() не принимает
-                // null-ключ в get() (NPE). Список с хоть одним непривязанным продуктом
-                // падал в 500 — поймано тестом картинок.
                 i.getEmisCode() == null ? null : emisByCode.get(i.getEmisCode()),
                 syncedIds.contains(i.getId()),
                 ProductResponseMapper.emisSharedWithOthers(i.getEmisCode(), emisTotalByCode)));
@@ -183,11 +167,9 @@ public class ProductService {
 
     @Transactional
     public ProductResponse createProduct(ProductRequest request) {
-        // Проверка категории
         ProductCategory category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> new NotFoundException("Category not found"));
 
-        // Проверка дубля
         String nameNorm = normalizeName(request.name());
         if (ingredientRepository.existsByNameNormAndUnit(nameNorm, request.unit())) {
             throw new ConflictException("DUPLICATE_PRODUCT: Product with this name and unit already exists");
@@ -218,27 +200,21 @@ public class ProductService {
         Ingredient ingredient = ingredientRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Product not found"));
 
-        // Проверка категории
         ProductCategory category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> new NotFoundException("Category not found"));
 
         String newNameNorm = normalizeName(request.name());
 
-        // Проверка занятости
         List<Long> recipeIds = usageChecker.recipeIdsUsing(id);
         boolean isUsed = !recipeIds.isEmpty();
 
         if (isUsed) {
-            // Занятый продукт: нельзя менять имя и единицу
             if (!ingredient.getNameNorm().equals(newNameNorm) || ingredient.getUnit() != request.unit()) {
-                // FIX (P1): PRODUCT_IN_USE теперь отдаёт заполненный usedIn (список рецептов),
-                // фронт показывает, что блокирует переименование.
                 throw new ProductInUseConflictException(
                         "PRODUCT_IN_USE: Cannot change name or unit of product used in recipes",
                         usageChecker.usedInRecipes(recipeIds));
             }
         } else {
-            // Свободный продукт: проверяем дубль при изменении имени/единицы
             if (!ingredient.getNameNorm().equals(newNameNorm) || ingredient.getUnit() != request.unit()) {
                 if (ingredientRepository.existsByNameNormAndUnit(newNameNorm, request.unit())) {
                     throw new ConflictException("DUPLICATE_PRODUCT: Product with this name and unit already exists");
@@ -254,10 +230,7 @@ public class ProductService {
         ingredient.setRoundToPacks(request.roundToPacks() != null ? request.roundToPacks() : false);
         ingredient.setKcalPer100g(request.kcalPer100g());
         ingredient.setPieceWeightG(request.pieceWeightG());
-        // V26: привязка к позиции локального справочника ЕМИСС меняется свободно —
-        // продукт может быть занят в рецептах, на состав это не влияет.
         ingredient.setEmisCode(normalizeEmisCode(request.emisCode()));
-        // k968: пустая строка = «убрать картинку», поэтому не «если не null», а нормализация.
         ingredient.setImageUrl(normalizeImageUrl(request.imageUrl()));
 
         ingredient = ingredientRepository.save(ingredient);
@@ -273,20 +246,15 @@ public class ProductService {
         Ingredient ingredient = ingredientRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Product not found"));
 
-        // Проверка занятости
         List<Long> recipeIds = usageChecker.recipeIdsUsing(id);
         if (!recipeIds.isEmpty()) {
-            // FIX (P1): заполняем usedIn — фронт показывает список блокирующих рецептов.
             throw new ProductInUseConflictException(
                     "PRODUCT_IN_USE: Product is used in recipes",
                     usageChecker.usedInRecipes(recipeIds));
         }
 
-        // R3 (Fix-3): продукт, добавленный вручную в закупку похода (аптечка и т.п.),
-        // тоже «занят» — отдаём PRODUCT_IN_USE со списком походов.
         usageChecker.assertNotUsedAsManualItem(id);
 
-        // A1: soft-delete (tombstone для offline-клиентов), не физическое удаление.
         ingredient.setDeletedAt(java.time.LocalDateTime.now());
         ingredientRepository.save(ingredient);
         log.info("Deleted product: {} (id={})", ingredient.getName(), id);

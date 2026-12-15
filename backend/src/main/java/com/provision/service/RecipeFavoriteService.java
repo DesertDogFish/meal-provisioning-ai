@@ -29,7 +29,6 @@ public class RecipeFavoriteService {
     /** Поставить или снять отметку. Несуществующее блюдо → 404. */
     @Transactional
     public void setFavorite(Long userId, Long recipeId, boolean favorite) {
-        // @SQLRestriction на Recipe скрывает мягко удалённые: их отмечать нельзя.
         if (!recipeRepository.existsById(recipeId)) {
             throw new NotFoundException("Recipe not found with id: " + recipeId);
         }

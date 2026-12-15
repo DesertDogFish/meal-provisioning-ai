@@ -69,7 +69,6 @@ public class TripChecklistBoughtService {
             com.provision.util.IfMatchVersion.verify(expectedVersion, trip.getVersion());
         }
 
-        // Дедупликация с сохранением порядка прихода.
         Set<ChecklistBoughtDtos.Item> desired = new LinkedHashSet<>();
         for (ChecklistBoughtDtos.Item it : body.items()) {
             if (it != null && it.ingredientId() != null && it.neededStamp() != null) {
@@ -77,9 +76,6 @@ public class TripChecklistBoughtService {
             }
         }
 
-        // Один запрос на весь набор вместо findById в цикле (было N+1).
-        // Пачка проверяется ДО удаления старых строк: неизвестный ингредиент —
-        // 404 и откат всей транзакции (набор остаётся прежним).
         List<Long> ingredientIds = desired.stream()
                 .map(ChecklistBoughtDtos.Item::ingredientId)
                 .distinct()
@@ -87,8 +83,6 @@ public class TripChecklistBoughtService {
         Map<Long, Ingredient> found =
                 TripChecklistSupport.requireIngredients(ingredientRepository, ingredientIds, "bought", tripId, userId);
 
-        // Аудит: created_by заполняем актором (у trip_shopping_exclusions это поле
-        // оставалось NULL — здесь не повторяем).
         User actor = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
@@ -105,10 +99,6 @@ public class TripChecklistBoughtService {
         }
         boughtRepository.saveAll(fresh);
 
-        // k1651 (P1): версию набора поднимаем МАССОВЫМ UPDATE только колонки
-        // version — не трогаем остальные поля похода. Раньше инкремент шёл через
-        // managed-сущность: Hibernate писал всю строку, затирая параллельно
-        // сохранённую сумму чека (и давая 409 на другом канале).
         Long newVersion = TripChecklistSupport.bumpVersion(tripRepository, trip, tripId, expectedVersion);
 
         List<TripChecklistBought> saved = boughtRepository.findByTripId(tripId);

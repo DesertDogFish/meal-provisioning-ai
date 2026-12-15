@@ -23,7 +23,7 @@ public class SummaryService {
     private final RecipeRepository recipeRepository;
     private final PriceResolutionService priceResolutionService;
     private final TripIngredientSubstitutionRepository substitutionRepository;
-    private final TripIngredientEditService tripIngredientEditService; // Фаза 14 (N3)
+    private final TripIngredientEditService tripIngredientEditService;
 
     /**
      * R3 (Fix-3): ручные позиции закупки (trip_manual_items, V22).
@@ -98,8 +98,6 @@ public class SummaryService {
                 Hibernate.initialize(proxyObj);
             }
         } catch (RuntimeException | Error e) {
-            // Не критично: fallback — обычная ленивая инициализация по одному запросу,
-            // но причину видно в логе (раньше был debug без стека).
             log.warn("Batch category proxy init skipped", e);
         }
     }
@@ -152,17 +150,12 @@ public class SummaryService {
                 }
             }
         }
-        // ОДИН batch-запрос со fetch-join вместо N+1 по составу рецептов.
         Map<Long, Recipe> recipesById = new HashMap<>();
         if (!recipeIds.isEmpty()) {
             for (Recipe r : recipeRepository.findAllWithIngredientsByIds(recipeIds)) {
                 recipesById.putIfAbsent(r.getId(), r);
             }
         }
-        // Фолбэк для unit-тестов и любых ситуаций, когда batch-репозиторий не вернул
-        // рецепт: оставляем в контексте уже готовые (гидратированные) объекты из графа
-        // trips, чтобы расчёт не потерял состав. В проде Hibernate возвращает те же
-        // managed-экземпляры, поэтому putIfAbsent ниже их не перетирает.
         for (TripDay day : trip.getDays()) {
             for (TripMeal meal : day.getMeals()) {
                 Recipe r = meal.getRecipe();
@@ -172,8 +165,6 @@ public class SummaryService {
             }
         }
         ensureIngredientsLoaded(trip, recipesById);
-        // FIX (скрытый N+1): пакетная инициализация LAZY-проксей ingredient.category
-        // одним батч-запросом вместо «select ... where id=?» на каждую категорию.
         initializeCategoryProxies(recipesById.values());
         TripIngredientEditService.TripEditBundle edits =
                 tripIngredientEditService.bundleForTrip(trip.getId());
@@ -245,7 +236,6 @@ public class SummaryService {
                 recipesById.putIfAbsent(r.getId(), r);
             }
         }
-        // Фолбэк из графа (unit-тесты/недостающие строки) — как в loadCalculationContext.
         for (Trip trip : trips) {
             for (TripDay day : trip.getDays()) {
                 for (TripMeal meal : day.getMeals()) {
@@ -266,8 +256,6 @@ public class SummaryService {
             manualItemsByTrip.computeIfAbsent(mi.getTrip().getId(), k -> new ArrayList<>()).add(mi);
         }
 
-        // Объединение всех ингредиентов, для которых калькулятор спросит цену:
-        // состав рецептов + правки + ручные позиции.
         Set<Long> ingredientIds = new HashSet<>();
         for (Recipe r : recipesById.values()) {
             if (r.getIngredients() != null) {
@@ -309,7 +297,6 @@ public class SummaryService {
         TripCalculationContext ctx = new TripCalculationContext(batch.recipesById(), edits);
         ShoppingListCalculator.BatchCalcData calc = new ShoppingListCalculator.BatchCalcData(
                 batch.pricesByIngredient(),
-                // Пустая карта важна: null означал бы «не предзагружено» и вернул бы запрос в БД.
                 batch.overridesByTrip().getOrDefault(trip.getId(), Map.of()),
                 batch.manualItemsByTrip().getOrDefault(trip.getId(), List.of()));
         return shoppingListCalculator.compute(trip, ctx, trip.getId(), manualItemRepository, calc);
@@ -319,9 +306,6 @@ public class SummaryService {
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new com.provision.exception.NotFoundException("Trip not found or access denied"));
 
-        // FIX P1: состав рецептов и правки состава — одним batch-запросом каждый
-        // (см. loadCalculationContext); раньше recipe.ingredients грузился лениво
-        // по одному запросу на блюдо/ингредиент (N+1 при open-in-view:false).
         loadCalculationContext(trip);
 
         return dailySummaryCalculator.menuByDays(trip);
@@ -343,18 +327,10 @@ public class SummaryService {
     }
 
     public PersonSummaryResponse getPersonSummary(Long tripId, Long userId) {
-        // Принадлежность похода и доступность defaultPeople — из того же графа,
-        // что и раньше; сам расчёт закупки не повторяется (см. computeShopping ниже).
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new com.provision.exception.NotFoundException("Trip not found or access denied"));
-        // FIX P1: состав рецептов подгружается ОДНИМ batch-запросом (JOIN FETCH),
-        // иначе ленивые recipe.ingredients/ri.ingredient грузятся по запросу на
-        // блюдо/ингредиент прямо здесь (N+1 при open-in-view:false).
         loadCalculationContext(trip);
 
-        // FIX P1: переиспользуем ОДИН результат закупки вместо повторного вызова
-        // getShoppingList (двойная агрегация + self-invocation, обходивший прокси
-        // @Transactional). totalPersonMeals/totalCalories считаются там же за один обход.
         return perUserSummaryCalculator.summarize(trip, computeShopping(tripId, userId));
     }
 

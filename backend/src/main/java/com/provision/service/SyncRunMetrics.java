@@ -23,7 +23,7 @@ class SyncRunMetrics {
     void record(String providerCode, String status, Duration duration,
                 int created, int updated, int errors) {
         if (meterRegistry == null) {
-            return; // unit-тесты без реестра
+            return;
         }
         meterRegistry.counter("emis.sync.runs", "provider", providerCode, "status", status).increment();
         Timer.builder("emis.sync.duration")

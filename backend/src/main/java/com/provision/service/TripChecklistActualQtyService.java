@@ -66,8 +66,6 @@ public class TripChecklistActualQtyService {
             com.provision.util.IfMatchVersion.verify(expectedVersion, trip.getVersion());
         }
 
-        // Дедупликация по ingredientId: последнее значение выигрывает (клиентская
-        // карта по ingredientId в принципе не может прислать дубль, но защищаемся).
         Map<Long, ChecklistActualQtyDtos.Item> desired = new LinkedHashMap<>();
         for (ChecklistActualQtyDtos.Item it : body.items()) {
             if (it != null && it.ingredientId() != null && it.amount() != null) {
@@ -96,9 +94,6 @@ public class TripChecklistActualQtyService {
         }
         actualQtyRepository.saveAll(fresh);
 
-        // k1651 (P1): версия поднимается массовым UPDATE только колонки version
-        // (как у «взято»), иначе Hibernate пишет всю строку похода и затирает
-        // параллельно сохранённую сумму чека / даёт 409 на другом канале.
         Long newVersion = TripChecklistSupport.bumpVersion(tripRepository, trip, tripId, expectedVersion);
 
         List<TripChecklistActualQty> saved = actualQtyRepository.findByTripId(tripId);

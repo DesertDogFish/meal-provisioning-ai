@@ -92,9 +92,9 @@ public class RecipeCsvRowMapper {
                 safe(row.category()).isEmpty() ? null : safe(row.category()),
                 row.cookMinutes(),
                 servings,
-                null,   // caloriesPerServing — deprecated, считается из продуктов
-                null,   // description
-                row.steps() == null || row.steps().isBlank() ? null : row.steps(), // instructions
+                null,
+                null,
+                row.steps() == null || row.steps().isBlank() ? null : row.steps(),
                 items
         );
     }
@@ -128,8 +128,6 @@ public class RecipeCsvRowMapper {
         List<RecipeRequest.RecipeIngredientItem> items = new ArrayList<>();
         if (cell == null || cell.isBlank()) return items;
 
-        // Справочник читаем один раз на строку: импорт файла на 100 рецептов
-        // не должен делать 500 запросов findAll.
         List<Ingredient> catalog = ingredientRepository.findAllOrderByname();
 
         for (String raw : cell.split("[;\\n]")) {
@@ -171,9 +169,6 @@ public class RecipeCsvRowMapper {
                 continue;
             }
 
-            // amount из матчера уже пересчитан в единицу продукта
-            // (200 мл молока → 0.2 L); сырое число из фразы брать нельзя.
-            // Для пути через синоним матчера нет — пересчитываем сами.
             BigDecimal amount = match != null ? match.amount() : amountFor(parsed, found, warnings);
             if (amount == null) continue;
 
@@ -211,11 +206,10 @@ public class RecipeCsvRowMapper {
 
         String rawUnit = parsed.unitRaw();
         if (rawUnit == null || rawUnit.isBlank()) {
-            // Единица не указана — число уже в единице продукта.
             return amount;
         }
         String unit = rawUnit.trim().toLowerCase().replace('ё', 'е');
-        boolean grams = unit.startsWith("г");      // «г», «гр», «грамм»
+        boolean grams = unit.startsWith("г");
         boolean millis = unit.startsWith("мл");
         boolean kilos = unit.startsWith("кг");
         boolean litres = unit.equals("л") || unit.startsWith("литр");
@@ -247,7 +241,6 @@ public class RecipeCsvRowMapper {
     private MealType parseMealType(String raw, List<String> warnings) {
         String v = safe(raw).toUpperCase().replace('Ё', 'Е');
         if (v.isEmpty()) return null;
-        // Русские подписи из файла владельца, а не только коды enum.
         return switch (v) {
             case "BREAKFAST", "ЗАВТРАК" -> MealType.BREAKFAST;
             case "LUNCH", "ОБЕД" -> MealType.LUNCH;

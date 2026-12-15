@@ -66,8 +66,6 @@ public class TripShoppingExclusionService {
             }
         }
 
-        // k1681: исключение/возврат позиции меняет состав закупки — утверждение снимается.
-        // Сравниваем наборы: идемпотентный PUT того же набора (ретрай синка) не сбрасывает.
         java.util.Set<String> before = exclusionRepository.findByTripId(tripId).stream()
                 .map(e -> e.getIngredient().getId() + "|" + e.getDayDate())
                 .collect(java.util.stream.Collectors.toSet());
@@ -105,15 +103,12 @@ public class TripShoppingExclusionService {
         boolean existed = exclusionRepository
                 .findByTripIdAndIngredientIdAndDayDateIsNull(tripId, ingredientId).isPresent();
         exclusionRepository.deleteByTripIdAndIngredientId(tripId, ingredientId);
-        // k1681: возврат позиции в закупку снимает утверждение (если что-то реально сняли).
         if (existed) resetShoppingApproval(trip);
     }
 
     /** k1681: утверждение закупки перестаёт действовать при изменении её состава. */
     private void resetShoppingApproval(Trip trip) {
         if (trip.getShoppingApprovedAt() != null) {
-            // k1651: без бампа версии похода — тот же приём, что у суммы чека;
-            // иначе правка состава конфликтует с каналом «взято» вне очереди.
             tripRepository.clearShoppingApproval(trip.getId());
         }
     }

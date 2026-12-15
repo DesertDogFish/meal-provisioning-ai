@@ -97,24 +97,10 @@ public class MealCompositionService {
             com.provision.util.IfMatchVersion.verify(expectedVersion, ctx.meal().getVersion());
         }
 
-        // BL-41 (AU-13): оптимистичная блокировка АГРЕГАТА приёма.
-        // Правки состава живут в trip_ingredient_substitutions, поэтому простой
-        // диф-коммит не трогал ни одной версионированной строки: два параллельных
-        // batch-PUT на один приём молча перезаписывали друг друга (последний
-        // выигрывал). OPTIMISTIC_FORCE_INCREMENT поднимает version у TripMeal на
-        // коммите и проверяет её — вторая конкурентная запись получает
-        // OptimisticLockingFailureException → GlobalExceptionHandler отдаёт
-        // 409 CONCURRENT_MODIFICATION, а не тихую потерю чужих правок.
-        // Step 2: инкрементим версию В транзакции, чтобы свежий GET в ответе нёс
-        // уже новое значение. Hibernate всё равно делает UPDATE ... WHERE version = old
-        // (LockModeType.OPTIMISTIC), поэтому физическая гонка даёт 409 — как и раньше.
-        // Повтор того же тела меняет версию (PUT — не «тихая» запись), что и нужно
-        // клиенту для If-Match.
         entityManager.lock(ctx.meal(), LockModeType.OPTIMISTIC);
         TripMeal meal = ctx.meal();
         meal.setVersion(meal.getVersion() == null ? 1L : meal.getVersion() + 1);
 
-        // Дубли ingredientId → 400 (по сырым id запроса)
         Set<Long> seen = new HashSet<>();
         for (CompositionPutRequest.ItemDto item : request.items()) {
             if (!seen.add(item.ingredientId())) {
@@ -122,8 +108,6 @@ public class MealCompositionService {
             }
         }
 
-        // V20-привязка: резолвим ВСЕ входящие id в trip-scope (строка рецепта/её снепшот;
-        // глобальный продукт из справочника → снепшот-копия с замороженной ценой).
         Set<Long> wantedIds = new LinkedHashSet<>(seen);
         if (request.substitutions() != null) {
             for (CompositionPutRequest.SubstitutionDto s : request.substitutions()) {
@@ -136,8 +120,6 @@ public class MealCompositionService {
             resolved.put(id, tripScopedIdResolver.resolveTripScopedId(ctx, id));
         }
 
-        // Проверки дублей/самозамен — ПОСЛЕ резолва (два разных глобальных id могут
-        // отображаться в один снепшот; SUBST «на себя» после снепшота — та же позиция).
         Set<Long> resolvedSeen = new HashSet<>();
         for (CompositionPutRequest.ItemDto item : request.items()) {
             if (!resolvedSeen.add(resolved.get(item.ingredientId()))) {
@@ -167,18 +149,12 @@ public class MealCompositionService {
         }
 
         User user = userRepository.findById(userId).orElse(null);
-        // k1702: отпечаток состава ДО диффа, чтобы отличить реальную правку от ретрая
-        // (реплей синка шлёт то же тело; повтор не должен снимать утверждения).
         List<String> compositionBefore = compositionFingerprint(
                 substitutionRepository.findByTripIdAndRecipeId(ctx.trip().getId(), ctx.recipe().getId()));
         diffEngine.applyDiff(ctx, request, resolved, ingredients, user);
-        // Сравнивать можно только сброшенное на диск состояние: иначе увидим старое.
         substitutionRepository.flush();
 
-        // B2: изменение состава приёма снимает утверждение меню.
         Trip trip = ctx.trip();
-        // k1681: изменение состава влияет и на закупку — снимаем оба утверждения.
-        // k1702: только если состав реально изменился.
         boolean compositionChanged = !compositionBefore.equals(compositionFingerprint(
                 substitutionRepository.findByTripIdAndRecipeId(trip.getId(), ctx.recipe().getId())));
         if (compositionChanged && (trip.getMenuApprovedAt() != null || trip.getShoppingApprovedAt() != null)) {
@@ -187,7 +163,6 @@ public class MealCompositionService {
             tripRepository.save(trip);
         }
 
-        // Ответ = свежий GET (пересобрать контекст после изменений набора правок)
         return buildResponse(loadContext(tripId, mealId, userId));
     }
 
@@ -209,7 +184,6 @@ public class MealCompositionService {
         MealContext ctx = loadContext(tripId, mealId, userId);
         com.provision.util.IfMatchVersion.verify(request.version(), ctx.meal().getVersion());
 
-        // Валидация ключей и дублей по СЫРЫМ id (до резолва).
         Set<Long> itemKeys = new HashSet<>();
         Set<Long> subKeys = new HashSet<>();
         Map<Long, Long> subToRaw = new HashMap<>();
@@ -251,12 +225,10 @@ public class MealCompositionService {
             }
         }
 
-        // V20-привязка: все id резолвятся в trip-scope как в putComposition.
         Map<Long, Long> resolved = new LinkedHashMap<>();
         for (Long id : wantedIds) {
             resolved.put(id, tripScopedIdResolver.resolveTripScopedId(ctx, id));
         }
-        // Дубли после резолва (два глобальных id → один снепшот).
         Set<Long> resolvedItemKeys = new HashSet<>();
         for (Long raw : itemKeys) {
             if (!resolvedItemKeys.add(resolved.get(raw))) {
@@ -281,7 +253,6 @@ public class MealCompositionService {
         User user = userRepository.findById(userId).orElse(null);
         List<TripIngredientSubstitution> current =
                 substitutionRepository.findByTripIdAndRecipeId(ctx.trip().getId(), ctx.recipe().getId());
-        // k1702: отпечаток ДО операций (current — управляемые сущности, они мутируют на месте).
         List<String> compositionBefore = compositionFingerprint(current);
         Map<String, TripIngredientSubstitution> byKey = new HashMap<>();
         for (TripIngredientSubstitution s : current) {
@@ -307,8 +278,6 @@ public class MealCompositionService {
         meal.setVersion(meal.getVersion() == null ? 1L : meal.getVersion() + 1);
 
         Trip trip = ctx.trip();
-        // k1681: изменение состава влияет и на закупку — снимаем оба утверждения.
-        // k1702: только если состав реально изменился (PATCH с тем же значением — не правка).
         boolean compositionChanged = !compositionBefore.equals(compositionFingerprint(
                 substitutionRepository.findByTripIdAndRecipeId(trip.getId(), ctx.recipe().getId())));
         if (compositionChanged && (trip.getMenuApprovedAt() != null || trip.getShoppingApprovedAt() != null)) {
@@ -385,11 +354,10 @@ public class MealCompositionService {
             switch (type) {
                 case STATE_SCALED -> existing.setRatio(op.ratio());
                 case STATE_EXTRA -> existing.setAmountPerServing(op.amount());
-                default -> { /* EXCLUDED — нечего обновлять */ }
+                default -> { }
             }
             substitutionRepository.save(existing);
         }
-        // Взаимоисключающие правки одной позиции.
         for (String other : List.of(STATE_SCALED, STATE_EXTRA, STATE_EXCLUDED)) {
             if (other.equals(type)) continue;
             TripIngredientSubstitution s = byKey.remove(other + ":" + id);
@@ -430,8 +398,6 @@ public class MealCompositionService {
         }
     }
 
-    // ================= расчёт состава =================
-
     private MealContext loadContext(Long tripId, Long mealId, Long userId) {
         Trip trip = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow(() -> new NotFoundException("Trip not found or access denied"));
@@ -470,7 +436,7 @@ public class MealCompositionService {
             String st = item.state();
             if (st == null) throw new IllegalArgumentException("state is required");
             switch (st) {
-                case STATE_RECIPE, STATE_EXCLUDED -> { /* ок */ }
+                case STATE_RECIPE, STATE_EXCLUDED -> { }
                 case STATE_EXTRA -> {
                     if (item.amount() == null || item.amount().signum() <= 0) {
                         throw new IllegalArgumentException("EXTRA requires amount > 0");

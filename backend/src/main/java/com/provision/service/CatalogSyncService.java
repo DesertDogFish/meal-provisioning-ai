@@ -89,8 +89,6 @@ public class CatalogSyncService {
         return new CatalogChanges(since, newVersion, full, recipes, ingredients, LocalDateTime.now());
     }
 
-    // ---------- выборки ----------
-
     private List<ChangedRecipe> loadRecipes(LocalDateTime since) {
         StringBuilder sql = new StringBuilder("""
                 SELECT id, name, meal_type, category, base_servings, cook_minutes,
@@ -100,8 +98,6 @@ public class CatalogSyncService {
                 """);
         List<Object> args = new ArrayList<>();
         if (since != null) {
-            // Строгое «>» — см. sinceAsTimestamp(): записи с меткой, равной
-            // версии клиента, он уже получил.
             sql.append(" WHERE updated_at > ?");
             args.add(sinceAsTimestamp(since));
         }
@@ -193,8 +189,6 @@ public class CatalogSyncService {
                 rs.getTimestamp("deleted_at") == null ? null : format(rs.getTimestamp("deleted_at")),
                 List.of());
     }
-
-    // ---------- утилиты ----------
 
     private Timestamp maxUpdated(String table) {
         return jdbc.queryForObject("SELECT max(updated_at) FROM " + table, Timestamp.class);

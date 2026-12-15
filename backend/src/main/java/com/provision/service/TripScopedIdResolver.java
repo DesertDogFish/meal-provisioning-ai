@@ -55,7 +55,6 @@ class TripScopedIdResolver {
             return loaded.getId();
         }
         if (loaded.getTripId() != null) {
-            // trip-scoped продукт ЧУЖОГО похода — в этом походе его не существует
             throw new NotFoundException("Ingredient not found: " + id);
         }
         return snapshotService.snapshotIngredient(ctx.trip(), loaded).getId();

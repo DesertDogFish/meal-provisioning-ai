@@ -176,26 +176,21 @@ public class PriceSyncService {
         int updated = 0;
         int errors = 0;
         int requestCount = 0;
-        // Детали запуска (Fix-15): строка на каждый продукт + ошибки; всё уходит в
-        // SyncLog.details (jsonb) и отображается в drawer'е журнала синков.
         List<Map<String, Object>> items = new ArrayList<>();
         List<Map<String, Object>> errorEntries = new ArrayList<>();
         Map<String, Object> mirrorDetails = null;
 
         try {
-            // 1) Слепок: либо внешний HTTP (ВНЕ транзакции БД), либо разбор файла админа.
             boolean fromFile = payloadFile != null;
             requestCount = fromFile ? 0 : 1;
             EmisSnapshot snapshot = snapshotLoader.load(providerCode, payloadFile, fileName);
 
-            // 2) Локальная копия: справочник + цены за окно «два последних года».
             EmisMirrorService.MirrorOutcome mirror =
                     mirrorService.store(snapshot, catalogService.regionCode(), periodYears);
             mirrorDetails = SyncDetailsBuilder.mirror(mirror,
                     fromFile ? "файл " + (fileName == null || fileName.isBlank() ? "без имени" : fileName)
                              : "портал " + providerCode);
 
-            // 3) Применение цен к привязанным продуктам.
             List<EmisPriceApplier.LinkedProduct> linked = priceApplier.loadLinkedProducts();
             Set<String> codes = new LinkedHashSet<>();
             for (EmisPriceApplier.LinkedProduct p : linked) {
@@ -239,8 +234,6 @@ public class PriceSyncService {
 
         } catch (Exception e) {
             String message = SyncDetailsBuilder.messageOf(e);
-            // Фатальный сбой (портал недоступен, копия не записалась) — текст виден в drawer'е
-            // (fatalError) и первой записью в errors (баннер «Последний запуск упал»).
             errorEntries.add(0, SyncDetailsBuilder.error("—", message));
             self().finalizeSyncLog(syncLogId, created, updated, errors + 1,
                     SyncDetailsBuilder.details(requestCount, items, errorEntries, message, mirrorDetails));

@@ -30,19 +30,15 @@ import java.util.Map;
 @Slf4j
 public class SyncLogService {
 
-    // FIX (P1, аудит): раньше метод markRunningAsFailedOnStartup существовал, но не вызывался
-    // нигде — зависшие SYNC-логи вечно оставались в статусе RUNNING после рестарта.
     // Привязка к ApplicationReadyEvent гарантирует выполнение при каждом старте приложения.
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReady() {
         try {
             markRunningAsFailedOnStartup();
         } catch (Exception e) {
-            // Не роняем старт приложения из-за гигиены логов синхронизаций.
             log.error("Failed to mark running syncs as failed on startup", e);
         }
     }
-
 
     private final SyncLogRepository syncLogRepository;
 
@@ -56,7 +52,6 @@ public class SyncLogService {
             int page,
             int size
     ) {
-        // Аудит 2026-12 (P1-3): журнал отдаётся страницами, как продукты.
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 200);
         Page<SyncLog> logs = syncLogRepository.findAll(
@@ -75,15 +70,6 @@ public class SyncLogService {
                 .orElseThrow(() -> new NotFoundException("Sync log not found with id: " + id));
         return toResponse(syncLog);
     }
-
-    // FIX (аудит 29.10.2026, подзадача 13, plans/done/2026-10-29-full-audit.md):
-    // были удалены мёртвые startSync/completeSync/failSync — дубли жизненного цикла синка:
-    //   • старт (проверка «уже бежит» + запись RUNNING) — единственная точка входа:
-    //     IntegrationSyncLauncher.startSyncLog (в потоке запроса, 409 при конкурентном запуске);
-    //   • финализация (SUCCESS/PARTIAL/FAILED из счётчиков + last_sync_at) — единственная
-    //     точка: PriceSyncService.finalizeSyncLog (REQUIRES_NEW в фоне).
-    // Локальный completeSync не знал про PARTIAL (контракт V25) и расходился с finalizeSyncLog.
-    // Вызовов ни из кода, ни из контроллеров, ни из фронта не было (проверено grep 29.10.2026).
 
     // Намеренно БЕЗ @Transactional: каждая запись сохраняется отдельно, сбой одной
     // не мешает пометить остальные (старт приложения важнее атомарности).
@@ -143,7 +129,6 @@ public class SyncLogService {
                 ps.add(cb.lessThanOrEqualTo(root.get("startedAt"), to));
             }
             if (query != null) {
-                // Стабильный порядок для страниц: startedAt часто совпадает.
                 query.orderBy(cb.desc(root.get("startedAt")), cb.desc(root.get("id")));
             }
             return ps.isEmpty() ? cb.conjunction() : cb.and(ps.toArray(new Predicate[0]));
@@ -154,8 +139,6 @@ public class SyncLogService {
     public SyncKpiResponse getKpi(String provider, Integer days) {
         LocalDateTime since = LocalDateTime.now().minusDays(days != null ? days : 7);
 
-        // Аудит 2026-12 (P1-3): один агрегат в БД вместо findAll + stream по всем
-        // сущностям (включая JSONB details). Пустой/пробельный провайдер = все.
         List<Object[]> rows = provider != null && !provider.isBlank()
                 ? syncLogRepository.aggregateKpiByProviderSince(provider, since)
                 : syncLogRepository.aggregateKpiSince(since);
@@ -175,13 +158,12 @@ public class SyncLogService {
     private SyncLogResponse toResponse(SyncLog syncLog) {
         Double durationSeconds = null;
         if (syncLog.getFinishedAt() != null) {
-            durationSeconds = (double) (syncLog.getFinishedAt().toEpochSecond(java.time.ZoneOffset.UTC) - 
+            durationSeconds = (double) (syncLog.getFinishedAt().toEpochSecond(java.time.ZoneOffset.UTC) -
                                        syncLog.getStartedAt().toEpochSecond(java.time.ZoneOffset.UTC));
         }
 
         SyncLogResponse.SyncDetails details = null;
         if (syncLog.getDetails() != null) {
-            // Парсинг JSONB в структуру
             details = parseDetails(syncLog.getDetails());
         }
 
@@ -204,12 +186,6 @@ public class SyncLogService {
 
     @SuppressWarnings("unchecked")
     private SyncLogResponse.SyncDetails parseDetails(Map<String, Object> detailsMap) {
-        // FIX ("Не удалось загрузить журнал синков" сразу при открытии):
-        // раньше здесь были слепые касты ((Integer) ...), ((Number) item.get("productId")).longValue(),
-        // (Boolean) ... . Один неожиданный элемент в jsonb (item без productId -> NPE,
-        // requestCount как Long/строка -> ClassCastException) ронял весь GET /admin/sync-logs в 500,
-        // и страница не открывалась целиком. Теперь парсим defensively: битые поля => null,
-        // битый элемент списка => skip + warning в лог.
         Integer requestCount = asInteger(detailsMap.get("requestCount"));
 
         List<Map<String, Object>> itemsList = (List<Map<String, Object>>) detailsMap.get("items");
@@ -280,7 +256,6 @@ public class SyncLogService {
         }
     }
 
-    // --- defensive helpers для парсинга jsonb (см. FIX выше) ---
     private static String asString(Object v) {
         return v == null ? null : String.valueOf(v);
     }

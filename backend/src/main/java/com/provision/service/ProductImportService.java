@@ -99,8 +99,6 @@ public class ProductImportService {
         StringBuilder sb = new StringBuilder("\uFEFF");
         sb.append(String.join(";", TEMPLATE_HEADER)).append("\r\n");
         for (List<String> example : TEMPLATE_EXAMPLES) {
-            // Маркер первой ячейкой и в примерах: так все строки шаблона одной ширины,
-            // а индексы колонок совпадают с шапкой при импорте.
             sb.append(VERSION_MARKER).append(';').append(String.join(";", example)).append("\r\n");
         }
         return sb.toString();
@@ -158,8 +156,6 @@ public class ProductImportService {
 
         List<String> header = table.get(0);
         validateTemplateVersion(header);
-        // Маркер в шапке — не колонка данных: убираем его, чтобы индексы колонок
-        // совпадали и с файлами без маркера в строках, и с примерами шаблона.
         header = withoutVersionMarker(header);
 
         int iName = CsvParser.column(header, "name");
@@ -186,7 +182,7 @@ public class ProductImportService {
             List<String> raw = withoutVersionMarker(table.get(r));
             int line = r + 1;
             if (raw.stream().allMatch(c -> c == null || c.isBlank())) {
-                skipped++; // хвостовые пустые строки Excel — не ошибка
+                skipped++;
                 continue;
             }
             dataRows++;
@@ -276,7 +272,6 @@ public class ProductImportService {
                     .category(category != null ? category : requireDefault(fallback))
                     .build();
         } else {
-            // Обновляем только то, что явно пришло в файле: пустая ячейка = «не менять».
             if (category != null) {
                 ingredient.setCategory(category);
             }

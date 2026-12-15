@@ -65,7 +65,6 @@ public class TripProgressService {
                     exclusionRepository.findByTripId(trip.getId());
             return compute(trip, comp, exclusions);
         } catch (RuntimeException e) {
-            // Аудит 2026-12 (A5): не глотаем молча — метрика + стек в логе.
             countProgressFailure();
             log.warn("Trip {} progress unavailable", trip.getId(), e);
             return null;
@@ -122,7 +121,7 @@ public class TripProgressService {
             if (e.getDayDate() == null) {
                 globalExcl.add(ingId);
             } else {
-                dayExcl.add(e.getDayDate() + "::" + ingId); // формат ключа клиента (exclusionKey)
+                dayExcl.add(e.getDayDate() + "::" + ingId);
             }
         }
 
@@ -132,12 +131,11 @@ public class TripProgressService {
         for (ShoppingItemResponse it : comp.shoppingList().items()) {
             Long ingId = it.ingredientId();
             if (ingId == null || globalExcl.contains(ingId)) {
-                continue; // глобальное исключение — позиция не в деньгах и не в счётчиках
+                continue;
             }
             BigDecimal cost;
             boolean overridden = it.overridden();
             if (hasDayExclusion(dayExcl, ingId)) {
-                // по-дневное исключение УМЕНЬШАЕТ количество: пересбор из byDays
                 Agg agg = rebuildFromDays(comp.byDays(), ingId, dayExcl);
                 cost = agg.actual;
                 overridden = overridden || agg.overridden;
@@ -155,12 +153,10 @@ public class TripProgressService {
         for (TripDay d : trip.getDays() != null ? trip.getDays() : java.util.Collections.<TripDay>emptySet()) {
             meals += d.getMeals() != null ? d.getMeals().size() : 0;
         }
-        // k1679: «общая сумма чека» главнее построчных — на карточке списка
-        // показываем её как факт (иначе список врал бы «план», пока «Итог» = 5000).
         BigDecimal grand = trip.getChecksGrandTotal();
         if (grand != null && grand.signum() > 0) {
             totalCost = grand;
-            facts = checklistTotal; // общая сумма = все чеки закрыты
+            facts = checklistTotal;
         }
         BigDecimal realPeople = realPeople(trip);
         BigDecimal costPerPerson = realPeople.signum() > 0
@@ -214,7 +210,7 @@ public class TripProgressService {
                     continue;
                 }
                 if (dayExcl.contains(day.dayDate() + "::" + ingredientId)) {
-                    continue; // день исключён — его количество/деньги не считаются
+                    continue;
                 }
                 actual = actual.add(nz(it.actualCost(), nz(it.plannedCost(), BigDecimal.ZERO)));
                 overridden = overridden || it.overridden();

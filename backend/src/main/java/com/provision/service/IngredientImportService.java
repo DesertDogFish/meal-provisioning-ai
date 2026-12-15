@@ -68,10 +68,9 @@ public class IngredientImportService {
 
         for (int i = 0; i < request.rows().size(); i++) {
             IngredientImportRequest.IngredientImportRow row = request.rows().get(i);
-            int line = i + 2; // строка 1 — заголовок
+            int line = i + 2;
             String name = row.name() == null ? "" : row.name().trim();
 
-            // --- валидация строки (сервер проверяет заново, не доверяя клиенту) ---
             String problem = validateRow(row, name);
             if (problem != null) {
                 failed++;
@@ -128,8 +127,6 @@ public class IngredientImportService {
         } catch (IllegalArgumentException e) {
             return "Единица должна быть одна из KG, L, PCS, PACK";
         }
-        // То же правило, что в контракте (product-nomenclature п.1): без веса штуки
-        // конвертация в граммы ломается молча.
         if ((unit == UnitOfMeasure.PCS || unit == UnitOfMeasure.PACK)
                 && (row.pieceWeightG() == null || row.pieceWeightG().signum() <= 0)) {
             return "Для " + unit + " нужен вес штуки больше нуля";

@@ -69,7 +69,6 @@ class CompositionDiffEngine {
             }
         }
 
-        // --- diff по items ---
         Set<Long> keepScaled = new java.util.HashSet<>();
         Set<Long> keepExtra = new java.util.HashSet<>();
         Set<Long> keepExcluded = new java.util.HashSet<>();
@@ -90,7 +89,6 @@ class CompositionDiffEngine {
                         existing.setRatio(item.ratio());
                         substitutionRepository.save(existing);
                     }
-                    // SCALED поверх EXCLUDED — снимаем исключение
                     TripIngredientSubstitution ex = excludeByFrom.get(ingId);
                     if (ex != null) {
                         substitutionRepository.delete(ex);
@@ -99,11 +97,6 @@ class CompositionDiffEngine {
                 }
                 case STATE_EXTRA -> {
                     keepExtra.add(ingId);
-                    // §3/V21: EXTRA — АБСОЛЮТ на приём; amount_per_serving added-строки хранит
-                    // его напрямую (SummaryService не масштабирует такие строки — см.
-                    // EffectiveLine.absolute; GET composition отдаёт значение как есть).
-                    // Старая схема (abs/people) теряла точность при baseServings≠1 и давала
-                    // вклад abs/base в закупке — расчёт расходился с составом.
                     BigDecimal absolute = item.amount();
                     TripIngredientSubstitution existing = extraByTo.get(ingId);
                     if (existing == null) {
@@ -132,11 +125,10 @@ class CompositionDiffEngine {
                                 .createdBy(user).build());
                     }
                 }
-                default -> { /* RECIPE — правок нет */ }
+                default -> { }
             }
         }
 
-        // Убираем правки, которых нет в desired-состоянии (state=RECIPE или позиция исчезла)
         for (Map.Entry<Long, TripIngredientSubstitution> e : scaleByFrom.entrySet()) {
             if (!keepScaled.contains(e.getKey())) substitutionRepository.delete(e.getValue());
         }
@@ -147,7 +139,6 @@ class CompositionDiffEngine {
             if (!keepExcluded.contains(e.getKey())) substitutionRepository.delete(e.getValue());
         }
 
-        // --- diff по substitutions (полная замена набора) ---
         List<CompositionPutRequest.SubstitutionDto> wantSubs =
                 request.substitutions() == null ? List.of() : request.substitutions();
         Map<Long, TripIngredientSubstitution> keepReplace = new HashMap<>();

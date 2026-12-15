@@ -49,7 +49,6 @@ class EmisSnapshotLoader {
         if (payloadFile == null) {
             return source.downloadSnapshot();
         }
-        // AU-05: читаем потоком с диска, в heap файл не копируется.
         long size = Files.size(payloadFile);
         try (InputStream in = new BufferedInputStream(Files.newInputStream(payloadFile))) {
             return source.parseSnapshot(in, size, fileName);

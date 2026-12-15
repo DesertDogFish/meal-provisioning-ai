@@ -62,10 +62,6 @@ public class TripPriceOverrideService {
         Ingredient ingredient = ingredientRepository.findById(ingredientId)
                 .orElseThrow(() -> new NotFoundException("Ingredient not found"));
 
-        // V20: расчётное ядро работает с trip-scoped снепшотами продуктов, поэтому чек,
-        // введённый на ГЛОБАЛЬНЫЙ id (UI может прислать id из справочника), редиректится
-        // на снепшот того же продукта в этом походе. Иначе оверрайд молча не применялся:
-        // «ввёл чек — факт не изменился». Trip-scope чужого похода — не существует здесь.
         if (ingredient.getTripId() == null) {
             ingredient = ingredientRepository.findByTripIdAndSnapshotOf(tripId, ingredient.getId())
                     .orElse(ingredient);
@@ -73,12 +69,6 @@ public class TripPriceOverrideService {
             throw new NotFoundException("Ingredient not found");
         }
 
-        // P0 10.12.2026: чек по ГЛОБАЛЬНО исключённой позиции молча не считался
-        // (PUT 200, progress.facts не менялся — ловушка контракта). Отклоняем 409
-        // с машинным кодом и понятным текстом; сравнение по ОБОИМ id: исключение
-        // могло быть записано на trip-scoped копию (текущий UI) или на глобальный
-        // продукт (legacy-данные). DELETE (снять старый чек) остаётся разрешён,
-        // по-дневные исключения не блокируют — позиция остаётся в закупке.
         assertNotExcludedFromShopping(tripId, ingredient);
 
         User user = userRepository.findById(userId)
@@ -96,7 +86,7 @@ public class TripPriceOverrideService {
         override.setUpdatedBy(user);
 
         override = overrideRepository.save(override);
-        log.info("Created/updated price override for trip {} ingredient {}: {}", 
+        log.info("Created/updated price override for trip {} ingredient {}: {}",
                 tripId, ingredientId, request.actualPrice());
 
         return toResponse(override);
@@ -112,8 +102,6 @@ public class TripPriceOverrideService {
         }
 
         overrideRepository.deleteByTripIdAndIngredientId(tripId, ingredientId);
-        // V20: чек мог быть записан на снепшот (редирект при вводе на глобальный id) —
-        // удаляем и его, чтобы DELETE по любому из id был полным.
         ingredientRepository.findById(ingredientId)
                 .filter(i -> i.getTripId() == null)
                 .flatMap(i -> ingredientRepository.findByTripIdAndSnapshotOf(tripId, i.getId()))
@@ -140,8 +128,7 @@ public class TripPriceOverrideService {
         }
     }
 
-    private TripPriceOverrideResponse toResponse(TripPriceOverride override) {        // BL-10: единица продукта — часть контракта: actualPrice это ₽/единица,
-        // и клиент форматирует её как «350,00 ₽/кг», а не как сумму «350 ₽».
+    private TripPriceOverrideResponse toResponse(TripPriceOverride override) {
         String unit = override.getIngredient() != null && override.getIngredient().getUnit() != null
                 ? override.getIngredient().getUnit().name()
                 : null;

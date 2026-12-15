@@ -64,10 +64,6 @@ public class RecipeService {
         String category = resolveCategoryFilter(query.category(), query.categoryId());
         String search = query.search();
         java.util.Set<Long> favorites = recipeFavoriteService.favoriteRecipeIds(query.userId());
-        // FIX (интеграционные тесты CAT-01/02): при всех фильтрах == null JPQL-запрос
-        // findWithFilters содержит LOWER(CONCAT('%', :search, '%')) с не типизированным
-        // NULL-параметром -> PostgreSQL выводит lower(bytea) и падает (500 на GET /recipes
-        // без query-параметров). Без фильтров идём в готовый findAllWithIngredients.
         if (query.mealType() == null && category == null && query.cookMinutes() == null
                 && (search == null || search.isBlank()) && !query.favoriteOnly()) {
             return recipeRepository.findAllWithIngredients().stream()
@@ -99,7 +95,6 @@ public class RecipeService {
         String category = resolveCategoryFilter(query.category(), query.categoryId());
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
-        // Пустая строка поиска — «фильтра нет», как в getRecipesWithFilters.
         String effectiveSearch = (query.search() == null || query.search().isBlank()) ? null : query.search();
         String escapedSearch = com.provision.util.SearchEscape.like(effectiveSearch);
 
@@ -119,7 +114,7 @@ public class RecipeService {
         List<RecipeResponse> content = new ArrayList<>(ids.size());
         for (Long id : ids) {
             Recipe recipe = byId.get(id);
-            if (recipe != null) { // null — рецепт удалён между двумя запросами
+            if (recipe != null) {
                 content.add(toResponse(recipe, isAdmin, favorites.contains(id)));
             }
         }
@@ -159,20 +154,16 @@ public class RecipeService {
         Recipe recipe = Recipe.builder()
                 .name(request.name())
                 .mealType(request.mealType())
-                // Зеркало строкой: имя категории (каноническое написание из справочника).
                 .category(category != null ? category.getName() : null)
                 .recipeCategory(category)
                 .cookMinutes(request.cookMinutes() != null ? request.cookMinutes() : 0)
                 .baseServings(request.baseServings())
                 .caloriesPerServing(request.caloriesPerServing())
-                // V41 (recipe-instructions-ui п.4): текст рецепта сохраняется как есть
                 .description(request.description())
                 .instructions(request.instructions())
                 .source(RecipeSource.MANUAL)
                 .ingredients(new ArrayList<>())
                 .build();
-        // ADR 17: URL сравнивается/скачивается централизованно; прямой set imageUrl здесь
-        // обходил бы проверки и оставлял recipes.image_asset_id пустым.
         recipeImageService.applyImageUrl(recipe, request.imageUrl(), admin);
 
         for (RecipeRequest.RecipeIngredientItem item : request.ingredients()) {
@@ -190,8 +181,6 @@ public class RecipeService {
 
         recipe = recipeRepository.save(recipe);
         log.info("Created recipe: {}", recipe.getName());
-        // Отметка «в любимых» относится к пользователю, а не к блюду: в ответе
-        // админской правки каталога её нет (клиент перечитает каталог с фильтром).
         return toResponse(recipe, admin, false);
     }
 
@@ -216,26 +205,13 @@ public class RecipeService {
         recipe.setCookMinutes(request.cookMinutes() != null ? request.cookMinutes() : 0);
         recipe.setBaseServings(request.baseServings());
         recipe.setCaloriesPerServing(request.caloriesPerServing());
-        // k2112: null - не трогаем (на создании работают дефолты entity 1/false).
         if (request.complexity() != null) recipe.setComplexity(request.complexity());
         if (request.isTrip() != null) recipe.setIsTrip(request.isTrip());
 
-        // V41 (recipe-instructions-ui): текст рецепта и описание.
-        // Правка снепшота (trip_id != null) разрешена осознанно — решение владельца:
-        // шаги в походе редактируемы, в отличие от состава. Так как снепшот — отдельная
-        // строка, правка здесь физически не может изменить глобальный каталог.
         recipe.setDescription(request.description());
         recipe.setInstructions(request.instructions());
         recipeImageService.applyImageUrl(recipe, request.imageUrl(), admin);
 
-        // Fix-4 (список 26.10): раньше clear() + повторный add тех же ингредиентов
-        // давал 500 «An unexpected error occurred» на ЛЮБОМ блюде с существующим
-        // составом: Hibernate flush'ит INSERT раньше DELETE коллекции и упирается
-        // в unique(recipe_id, ingredient_id). Теперь дифф на месте:
-        //  - существующая строка → обновляем amount (UPDATE);
-        //  - отсутствующая в запросе → удаляем (orphanRemoval DELETE);
-        //  - новая → добавляем (INSERT без коллизии).
-        // Дубли ingredientId в запросе: побеждает последнее значение amount.
         java.util.Map<Long, RecipeIngredient> existingByIngredient = new java.util.HashMap<>();
         for (RecipeIngredient ri : recipe.getIngredients()) {
             existingByIngredient.put(ri.getIngredient().getId(), ri);
@@ -271,12 +247,10 @@ public class RecipeService {
             throw new NotFoundException("Recipe not found with id: " + id);
         }
 
-        // Проверка использования в походах
         if (tripMealRepository.existsByRecipeId(id)) {
             throw new ConflictException("Recipe is used in trip meals and cannot be deleted");
         }
 
-        // A1: soft-delete (tombstone для offline-клиентов), не физическое удаление.
         recipe.setDeletedAt(java.time.LocalDateTime.now());
         recipeRepository.save(recipe);
         log.info("Deleted recipe: {}", recipe.getName());
@@ -299,7 +273,6 @@ public class RecipeService {
         }
         java.util.Set<Long> favorites = recipeFavoriteService.favoriteRecipeIds(userId);
         return recipeRepository.findAllWithIngredientsByIds(copyIds).stream()
-                // trip-scoped копии отдаются пользователю — source URL тут не нужен
                 .map(r -> toResponse(r, false, favorites.contains(r.getId())))
                 .toList();
     }
@@ -316,8 +289,6 @@ public class RecipeService {
                             ing.getUnit(),
                             unitLabel,
                             ri.getAmount(),
-                            // Fix-2 (п.3/4): категория/фасовка для чека и чеклиста.
-                            // category LAZY — батчинг через hibernate.default_batch_fetch_size
                             ing.getCategory() != null ? ing.getCategory().getName() : null,
                             ing.getPackSize(),
                             ing.getRoundToPacks(),
@@ -327,12 +298,10 @@ public class RecipeService {
                 })
                 .toList();
 
-        // CR-1: расчёт калорийности из продуктов
-        com.provision.util.KcalCalculator.KcalResult kcalResult = 
+        com.provision.util.KcalCalculator.KcalResult kcalResult =
             com.provision.util.KcalCalculator.calculateRecipeKcal(
                 recipe.getIngredients(), recipe.getBaseServings());
 
-        // k698: источник истины — связь; легаси-строка отдаётся как alias.
         RecipeCategory category = recipe.getRecipeCategory();
         String categoryName = category != null ? category.getName() : recipe.getCategory();
         return new RecipeResponse(
@@ -348,22 +317,17 @@ public class RecipeService {
                 kcalResult.caloriesPerServing(),
                 kcalResult.missingKcalIngredients(),
                 recipe.getSource(),
-                // V41: null = «рецепт/описание не заполнены», UI показывает заглушку
                 recipe.getDescription(),
                 recipe.getInstructions(),
                 recipe.getSourceUrl(),
                 recipe.getSourceName(),
                 ingredients,
                 recipe.getCreatedAt(),
-                // ADR 17: ссылку-источник видит только админ. k1735: id и готовность
-                // ассета ниже — для ВСЕХ ролей (байты публичны по /api/v1/media/{id}).
                 isAdmin ? recipe.getImageUrl() : null,
                 recipe.getImageAsset() == null ? null : recipe.getImageAsset().getId(),
                 recipe.getImageAsset() != null,
-                // k2112: сложность и признак походного блюда
                 recipe.getComplexity(),
                 recipe.getIsTrip(),
-                // k2926: персональная отметка текущего пользователя
                 favorite
         );
     }

@@ -153,8 +153,6 @@ public class IntegrationSyncLauncher {
             dispatch(() -> self().executeUploadSync(providerCode, syncLog.getId(), payloadFile, fileName),
                     syncLog.getId(), providerCode);
         } catch (RuntimeException e) {
-            // Пул насыщен (AbortPolicy → 409): фоновое задание не стартовало, значит файл
-            // удалять некому, кроме нас.
             deletePayload(payloadFile, "executor отклонил задачу");
             throw e;
         }
@@ -254,8 +252,6 @@ public class IntegrationSyncLauncher {
                     .errorCount(0)
                     .build());
         } catch (DataIntegrityViolationException e) {
-            // Единственная уникальность на sync_logs — uq_sync_logs_running (V31),
-            // поэтому причина однозначна: конкурент успел создать RUNNING раньше нас.
             log.warn("Sync start lost the race for provider {}: unique RUNNING index rejected "
                     + "the insert ({})", providerCode, e.getMostSpecificCause().getMessage());
             throw new ConflictException(

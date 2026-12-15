@@ -64,12 +64,10 @@ public class SubstitutionService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
-        // Проверяем, что from и to разные
         if (request.fromIngredientId().equals(request.toIngredientId())) {
             throw new IllegalArgumentException("From and to ingredients must be different");
         }
 
-        // Проверяем, что замена не существует
         substitutionRepository.findByTripIdAndRecipeIdAndFromIngredientId(
                 tripId, request.recipeId(), request.fromIngredientId()
         ).ifPresent(existing -> {
@@ -88,7 +86,7 @@ public class SubstitutionService {
 
         substitution = substitutionRepository.save(substitution);
         resetApprovals(trip);
-        log.info("Created substitution for trip {} recipe {} from {} to {}", 
+        log.info("Created substitution for trip {} recipe {} from {} to {}",
                 tripId, request.recipeId(), request.fromIngredientId(), request.toIngredientId());
 
         return toResponse(substitution);
@@ -130,8 +128,6 @@ public class SubstitutionService {
                 substitution.getCreatedAt()
         );
     }
-
-    // ================= Фаза 14 (N3): пер-походные правки состава =================
 
     /** Все правки состава похода (замены + добавления + удаления) одним списком. */
     @Transactional(readOnly = true)
@@ -254,7 +250,6 @@ public class SubstitutionService {
                 s.isRemoved(),
                 s.getComment(),
                 s.getCreatedAt(),
-                // Fix-6: единицы from/to для клиентских расчётов закупки
                 s.getFromIngredient() != null ? s.getFromIngredient().getUnit().name() : null,
                 s.getToIngredient() != null ? s.getToIngredient().getUnit().name() : null
         );
