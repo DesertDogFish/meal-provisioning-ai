@@ -74,6 +74,8 @@ export default defineConfig({
         'src/utils/productImportFile.ts',
         // новые компоненты, выделенные в Фазе 10
         'src/components/ProductTable.tsx',
+        // k3654: фиксированный слой статус-плашек (вне потока) - зона изменения
+        'src/components/StatusBanners.tsx',
         // BL-16: extracted product create/edit modal
         'src/components/ProductFormModal.tsx',
         // bugs-products-catalog п.4: мультиселект фильтра категорий

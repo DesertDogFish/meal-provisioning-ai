@@ -1,6 +1,6 @@
 # Задача: штатная ротация tasks/metrics-raw.jsonl (журнал перерос бюджет)
 
-Status: IN_REVIEW
+Status: DONE
 Created: 2026-12-15
 Источник: guard «tasks/metrics-raw.jsonl: 120.9КБ > бюджета 120КБ», владелец 15.12.2026 отозвал поднятие бюджета как обход.
 

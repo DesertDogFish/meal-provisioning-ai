@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-15T03:35:54.049Z",
+  "archivedAt": "2026-12-15T04:07:38.457Z",
   "cards": [
     {
       "id": "k1733",
@@ -5836,6 +5836,34 @@
       "images": [],
       "completedAt": "2026-12-15T02:38:05.590Z",
       "archivedAt": "2026-12-15T02:38:25.385Z"
+    },
+    {
+      "id": "k3543",
+      "columnId": "c4",
+      "title": "Ротация metrics-raw.jsonl (журнал перерос бюджет)",
+      "note": "Задача: tasks/metrics-raw-rotation.md\nКратко: rotate-journal не умеет metrics-raw; расширить штатную ротацию, не поднимая потолок. Оценка: C2 · 30 мин",
+      "label": "tech",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-15T00:25:59.277Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3545",
+          "content": "Триаж (оркестратор): metrics-raw растёт от стартов таймеров (~1 КБ на 5-10 стартов), потолок 120 КБ, ручная резка запрещена, rotate-journal этот журнал не поддерживает. Разбор: расширить rotate-journal на metrics-raw с окном journalKeepIterations, обязательно сохранять открытые start без finish и не сдвигать номера итераций; после - iterations --check, metrics-report, guard-api; тест на идемпотентность и сохранность открытых стартов. Дальше - снять waiver, когда ротация заработает. Оценка C2 · 30 мин.",
+          "source": "agent",
+          "createdAt": "2026-12-15T00:27:40.122Z"
+        },
+        {
+          "id": "m3559",
+          "content": "coder-3t: rotate-journal теперь поддерживает tasks/metrics-raw.jsonl (journal-rotation.mjs: rawEntries/rawMeasurements/planMetricsRawRotation; граница не рвёт замер; открытые старты сохраняются; идемпотентно). Тесты: rotate-journal.test.mjs 10/10, npm test 2416 passed, typecheck 0, eslint 0. Waiver process-budget:journalKb:tasks/metrics-raw.jsonl снят штатным waivers.mjs resolve. Dry-run на живом журнале: 398 строк в архив, live 16 КБ (было 123). ВАЖНО: metrics-raw в worktree намеренно не резался - после мержа выполнить в основном checkout: node scripts/rotate-journal.mjs --file tasks/metrics-raw.jsonl --apply + iterations --check, metrics-report, guard-api. Правки в wt-coder-3t не закоммичены.",
+          "source": "agent",
+          "createdAt": "2026-12-15T00:43:35.983Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-15T03:40:05.690Z",
+      "archivedAt": "2026-12-15T03:59:57.288Z"
     }
   ]
 }
