@@ -24,7 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { boardPath } from './lib/board.mjs';
-import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
+import { dispatchedAgents, readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { resolveProjectFile } from './lib/session-files.mjs';
 import { injectDeadIds } from './lib/inject-hygiene.mjs';
 import { loadRegistry } from './lib/hypothesis-registry.mjs';
@@ -103,8 +103,10 @@ function driftMetrics() {
   const rows = metrics.split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l));
   const approximate = rows.filter((l) => /^\|[^|]*\|[^|]*\|\s*~/.test(l)).length;
   // Живость - тем же порогом, что у guard: один разбор журнала, а не второй цикл.
-  const journal = openTimerSummary(readMetricsRawJournal().records, {
+  const records = readMetricsRawJournal().records;
+  const journal = openTimerSummary(records, {
     staleMin: processSettings(loadProcessBudget()).staleMin,
+    activeAgents: dispatchedAgents(records),
   });
   return {
     rows: rows.length,

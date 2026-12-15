@@ -1,6 +1,6 @@
 # Задача: методика переноса макетов — mock-digest, полный DOM-диф и scorecard, скиллы переноса/ревью, тестовое ревью «Блюд»
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-15
 Closed:
 

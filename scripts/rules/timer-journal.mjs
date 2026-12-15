@@ -92,7 +92,7 @@ export function liveTimers(records) {
  * не старше staleMin. Осиротевшие старты считаются отдельно и коммит не блокируют.
  * start без агента живость доказать не может, поэтому считается мёртвым (консервативно).
  */
-export function openTimerSummary(records, { staleMin = 15, now = Date.now() } = {}) {
+export function openTimerSummary(records, { staleMin = 15, now = Date.now(), activeAgents = new Set() } = {}) {
   const journal = analyzeTimerJournal(records);
   const { lastMove } = liveTimers(records);
   const orphaned = new Set(journal.orphanedStarts);
@@ -114,7 +114,9 @@ export function openTimerSummary(records, { staleMin = 15, now = Date.now() } = 
     }
     const moved = Date.parse(lastMove.get(r.agent) || r.ts || '');
     const minutes = Number.isFinite(moved) ? Math.max(0, Math.round((now - moved) / 60000)) : 0;
-    const dead = !Number.isFinite(moved) || minutes > staleMin;
+    // k4086: агент с выданным и незакрытым dispatch работает, даже не пиша stage:
+    // его старт живой, а не мёртвый.
+    const dead = !activeAgents.has(r.agent) && (!Number.isFinite(moved) || minutes > staleMin);
     bump(dead ? staleByCard : liveByCard, r.card);
   }
   const sum = (map) => Object.values(map).reduce((a, n) => a + n, 0);

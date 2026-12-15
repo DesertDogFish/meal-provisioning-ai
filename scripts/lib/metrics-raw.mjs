@@ -97,6 +97,36 @@ export function activeAgents(records, opts = {}) {
 }
 
 /**
+ * k4086: агенты, которым задание выдано и ещё не закрыто: dispatch-файл новее последнего
+ * finish агента и не старше maxAgeMin. Дерево агентов скриптам недоступно, а
+ * tmp/dispatch-<агент>.json виден из всех деревьев (main checkout) - это файловый
+ * признак «агент работает», по нему drift не считает живой замер мёртвым стартом.
+ */
+export function dispatchedAgents(records, { tmpDir = path.join(mainCheckoutRoot(process.cwd()), 'tmp'), now = Date.now(), maxAgeMin = 180 } = {}) {
+  const lastFinish = new Map();
+  for (const r of records ?? []) {
+    if (!r || r.kind !== 'finish' || !r.agent) continue;
+    const ts = Date.parse(r.ts ?? '') || 0;
+    if (ts > (lastFinish.get(r.agent) || 0)) lastFinish.set(r.agent, ts);
+  }
+  const out = new Set();
+  let files;
+  try { files = fs.readdirSync(tmpDir); } catch { return out; }
+  for (const f of files) {
+    const m = /^dispatch-(.+)\.json$/.exec(f);
+    if (!m) continue;
+    try {
+      const d = JSON.parse(fs.readFileSync(path.join(tmpDir, f), 'utf8'));
+      const at = Date.parse(d.at ?? '') || 0;
+      if (!d.agent || !at || at <= (lastFinish.get(d.agent) || 0)) continue;
+      if (now - at > maxAgeMin * 60000) continue;
+      out.add(d.agent);
+    } catch { /* битый dispatch живость не доказывает */ }
+  }
+  return out;
+}
+
+/**
  * Минуты ревью по карточке из finish-записей роли reviewer.
  * work_min честнее total_min (без разгона), но при null берём total.
  * Нет замеров — null, а не 0: «ревью не было» и «ревью было, но не замерено» — разные факты.

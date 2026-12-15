@@ -1,6 +1,6 @@
 # Задача: гонка отметки bought в tripStaging (флейк M-05)
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-15
 Источник: k3599, отчёт coder-3w (воспроизведено 1/20 при 8 воркерах на HEAD ea6ccc02).
 
