@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 
 import { BUDGET_FILE, loadProcessBudget, processSettings } from '../process-budget.mjs';
-import { MAX_POOL, POOL_FILE, parsePool } from '../coder-pool.mjs';
+import { MAX_POOL, POOL_FILE, parsePool, poolUnits } from '../coder-pool.mjs';
 import { poolConfig, workerSettingsConfig } from './session-settings.mjs';
 import { DEADLINE_ROUNDS, HYPOTHESIS_STALE_AFTER, VERDICT_N } from './hypothesis-machine.mjs';
 import { PRACTICES_MAX_ACTIVE, PRACTICES_MAX_KB } from './practices.mjs';
@@ -79,11 +79,22 @@ export function buildSettingsRows({
   if (pool) {
     const ps = poolInfo.declared ? poolSource : poolSource + ' (не объявлен — дефолт coder-pool.mjs)';
     push(pg, 'pool.size', pool.size, ps, 'сколько кодеров одновременно (лимит WIP и spawn)');
-    push(pg, 'pool.reviewer', pool.reviewer, ps, 'ревьюеров параллельно кодерам');
+    push(pg, 'pool.reviewer', pool.reviewer, ps, 'ревьюеров: одна штука модели = 1 кодер + 1 ревьюер');
+    push(pg, 'pool.branch', pool.branch || 'main', ps, 'ветка цикла: сюда мерж, пуш и CI');
     push(pg, 'pool.members', pool.members.join(', ') || '—', ps, 'слоты пула по именам');
-    for (const [slot, model] of Object.entries(pool.models ?? {})) {
-      push(pg, 'pool.models:' + slot, model, ps, 'модель слота: смесь пула считается по моделям, имя агента — только метка');
+    if (pool.modelsForm === 'units') {
+      for (const u of poolUnits(pool)) {
+        push(pg, 'pool.models:' + u.model, '×' + u.count + (u.supportsImages ? ' · картинки' : ' · без картинок'), ps, 'штук модели: каждая штука = 1 кодер + 1 ревьюер');
+      }
+    } else {
+      for (const [slot, model] of Object.entries(pool.models ?? {})) {
+        push(pg, 'pool.models:' + slot, model, ps, 'модель слота: смесь пула считается по моделям, имя агента — только метка');
+      }
     }
+    if (pool.deliverySince) push(pg, 'pool.deliverySince', pool.deliverySince, ps, 'с этой даты Done требует доказанный пуш и зелёный CI');
+    push(pg, 'pool.reviewRequiredForUi', pool.reviewRequiredForUi === false ? 'выкл' : 'вкл', ps, 'ревью обязательно для UI/вёрстки (по умолчанию вкл)');
+    push(pg, 'pool.uiCardsOnlyForImageModels', pool.uiCardsOnlyForImageModels === false ? 'выкл' : 'вкл', ps, 'UI-карточки при кодинге и ревью - только моделям с картинками (если такие в пуле есть)');
+    push(pg, 'pool.reviewMinPriority', pool.reviewMinPriority || 'high', ps, 'с этой критичности карточка обязательно идёт через ревьюера');
     push(pg, 'pool.worktreePolicy', pool.worktreePolicy || '—', ps, 'изоляция правок кодеров');
     push(pg, 'pool.midSessionChange', pool.midSessionChange?.allowed ? 'можно с апрувом ' + (pool.midSessionChange.requiresApproval || 'owner') : 'нельзя', ps, 'смена состава пула посреди сессии');
     push(pg, 'pool.maxSize', MAX_POOL, 'константа coder-pool.mjs', 'потолок платформы: больше кодеров нельзя');

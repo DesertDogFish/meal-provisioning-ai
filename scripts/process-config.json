@@ -1,26 +1,36 @@
 {
   "pool": {
-    "size": 3,
-    "members": [
-      "coder-1",
-      "coder-2",
-      "coder-3"
+    "models": [
+      {
+        "model": "sub/subq-savant-1.4",
+        "count": 2,
+        "supportsImages": false
+      },
+      {
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "count": 1,
+        "supportsImages": true
+      }
     ],
-    "models": {
-      "coder-1": "sub/subq-savant-1.4",
-      "coder-2": "sub/subq-savant-1.4",
-      "coder-3": "opencode-go/deepseek-v4.1-flash"
-    },
-    "reviewer": 1,
+    "branch": "main",
+    "deliverySince": "2026-12-16",
     "approvedBy": "owner",
-    "date": "2026-12-14",
+    "date": "2026-12-15",
     "worktreePolicy": "all-coders",
     "midSessionChange": {
       "allowed": true,
       "requiresApproval": "owner",
       "note": "состав пула можно менять посреди сессии только с разрешения владельца; факт разрешения записывается в карточку"
     },
-    "note": "14.12.2026, новая сессия: владелец подтвердил, что opencode-go/deepseek-v4.1-flash доступна, и попросил поднять пул до 3 кодеров + 1 ревьюера. Третий кодер: DeepSeek Flash 4.1. worktree всем кодерам; guard при красном блокирует старт"
+    "ciReserve": {
+      "enabled": true,
+      "extra": "pool.size",
+      "journal": "tasks/ci-reserve.jsonl"
+    },
+    "note": "15.12.2026: пул задан моделями с количествами (штука модели = 1 кодер + 1 ревьюер), а не списком слотов. 2 × sub/subq-savant-1.4 (без картинок) + 1 × opencode-go/deepseek-v4.1-flash (картинки) = 3 кодера и 3 ревьюера. UI-карточки идут только моделям с картинками; reviewMinPriority - с какой критичности обязателен ревьюер. branch - ветка цикла (мерж/пуш/CI). deliverySince - с какой даты Done требует доказанный пуш и зелёный CI (карточки, закрытые в день введения, не судим задним числом). worktree всем кодерам; guard при красном блокирует старт",
+    "reviewRequiredForUi": true,
+    "uiCardsOnlyForImageModels": true,
+    "reviewMinPriority": "high"
   },
   "workers": {
     "reviewWipLimit": 3,

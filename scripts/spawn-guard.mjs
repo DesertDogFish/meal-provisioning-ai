@@ -16,12 +16,12 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { boardPath, readBoardSafe, unchanged, withBoard } from './lib/board.mjs';
-import { parsePool, poolLine, poolModelLoad } from './coder-pool.mjs';
+import { parsePool, poolImageModels, poolLine, poolModelLoad } from './coder-pool.mjs';
 import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; 
 import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; 
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
-import { cardCategory, ciRepairContext, isCiGateRepairCard, isProcessCard, processWipIssue } from './lib/process-card.mjs'; 
+import { cardCategory, ciRepairContext, isCiGateRepairCard, isProcessCard, isUiCard, processWipIssue } from './lib/process-card.mjs'; 
 import { ciRedDecision } from './lib/ci-red.mjs'; 
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { countOpenFlakes, isFlakeFixCard } from './lib/flakes-counter.mjs';
@@ -290,6 +290,25 @@ if (agent) {
             } else if (row.busy > row.declared) {
               fails.push(`модель ${myModel} занята сверх объявленного: ${row.busy}/${row.declared} (агент ${agent}) — ${modelLoad.freeLine}`);
             }
+          }
+        }
+        if (/^review/i.test(agent)) {
+          // Каждая штука модели пула даёт одного ревьюера: больше объявленного не стартует.
+          const otherReviewers = [...open.entries()].filter(([name, rec]) => name !== agent && rec.role === 'reviewer').length;
+          if (otherReviewers >= poolInfo.pool.reviewer) {
+            fails.push(`ревьюеров уже ${otherReviewers} из ${poolInfo.pool.reviewer} (пул моделей): дождись свободного ревьюера или подними пул с разрешения владельца`);
+          }
+          // Ревьюер не кодит: тот, у кого по этой карточке открыт кодерский замер, approve не даёт.
+          const coded = [...open.entries()].some(([name, rec]) => name === agent && rec.card === card && (rec.role || 'coder') === 'coder');
+          if (coded) fails.push(`${agent} сам кодил карточку ${card} - ревьюер не кодит: approve даёт другой поток`);
+        }
+        // UI-карточки (кодинг и ревью) - только моделям с картинками, если такие в пуле есть.
+        if (poolInfo.pool.uiCardsOnlyForImageModels && board) {
+          const cardRec = (board.cards || []).find((x) => x.id === card);
+          const imageModels = poolImageModels(poolInfo.pool);
+          const myModel = String(mine.model || '').trim();
+          if (cardRec && isUiCard(cardRec) && imageModels.length && !imageModels.includes(myModel)) {
+            fails.push(`UI-карточка ${card}: модель ${myModel || '?'} без поддержки картинок (в пуле с картинками: ${imageModels.join(', ')})`);
           }
         }
         if (!mine.brief) fails.push(`в замере ${agent} нет брифа: перезапусти start с --brief`);

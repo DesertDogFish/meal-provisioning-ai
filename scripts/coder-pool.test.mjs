@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_POOL, MAX_POOL, parsePool, poolLine, poolLoad, poolModelLoad, poolModelMix, poolShortfall, poolSlotForAgent, shortfallJustification } from './coder-pool.mjs';
+import { DEFAULT_POOL, MAX_POOL, parsePool, poolImageModels, poolLine, poolLoad, poolModelLoad, poolModelMix, poolShortfall, poolSlotForAgent, shortfallJustification } from './coder-pool.mjs';
 
 const NOW = new Date('2026-12-12T12:00:00Z');
 const valid = JSON.stringify({ size: 2, members: ['coder-a', 'coder-b'], reviewer: 1, approvedBy: 'владелец', date: '2026-12-12', worktreePolicy: 'all-coders', midSessionChange: { allowed: true, requiresApproval: 'owner' } });
@@ -39,6 +39,33 @@ describe('coder-pool: пул кодеров как файл сессии', () =>
     expect(withModels.problems).toEqual([]);
     const missing = parsePool(JSON.stringify({ ...JSON.parse(valid), models: { 'coder-a': 'm/x' } }));
     expect(missing.problems.join(' ')).toMatch(/coder-b.*не объявлена модель/);
+  });
+
+  it('модели с количествами: 1×1 = 1 кодер + 1 ревьюер, ×2 = 2+2, две модели ×1 = 2+2', () => {
+    const cfg = (models) => JSON.stringify({ models, approvedBy: 'owner', date: '2026-12-15', worktreePolicy: 'all-coders' });
+    const one = parsePool(cfg([{ model: 'm/a', count: 1 }]));
+    expect(one.problems).toEqual([]);
+    expect(one.pool).toMatchObject({ size: 1, reviewer: 1, members: ['coder-1'], models: { 'coder-1': 'm/a' } });
+    const two = parsePool(cfg([{ model: 'm/a', count: 2 }]));
+    expect(two.pool).toMatchObject({ size: 2, reviewer: 2, members: ['coder-1', 'coder-2'], models: { 'coder-1': 'm/a', 'coder-2': 'm/a' } });
+    expect(two.pool.modelUnits).toEqual([{ model: 'm/a', count: 2, supportsImages: false }]);
+    const mixed = parsePool(cfg([{ model: 'm/a', count: 1, supportsImages: true }, { model: 'm/b', count: 1 }]));
+    expect(mixed.pool).toMatchObject({ size: 2, reviewer: 2, members: ['coder-1', 'coder-2'], models: { 'coder-1': 'm/a', 'coder-2': 'm/b' } });
+    expect(poolImageModels(mixed.pool)).toEqual(['m/a']);
+    expect(poolLine(mixed)).toContain('ветка: main');
+  });
+
+  it('дополнение владельца: supportsImages, reviewRequiredForUi (по умолчанию вкл), uiCardsOnlyForImageModels, reviewMinPriority', () => {
+    const base = { models: [{ model: 'm/a', count: 1, supportsImages: true }], approvedBy: 'owner', date: '2026-12-15', worktreePolicy: 'all-coders' };
+    const def = parsePool(JSON.stringify(base)).pool;
+    expect(def.reviewRequiredForUi).toBe(true);
+    expect(def.uiCardsOnlyForImageModels).toBe(true);
+    expect(def.reviewMinPriority).toBe('high');
+    const off = parsePool(JSON.stringify({ ...base, reviewRequiredForUi: false, uiCardsOnlyForImageModels: false, reviewMinPriority: 'medium' })).pool;
+    expect(off).toMatchObject({ reviewRequiredForUi: false, uiCardsOnlyForImageModels: false, reviewMinPriority: 'medium' });
+    const bad = parsePool(JSON.stringify({ ...base, reviewMinPriority: 'urgent' }));
+    expect(bad.problems.join(' ')).toMatch(/reviewMinPriority/);
+    expect(bad.pool.reviewMinPriority).toBe('high');
   });
 
   it('poolSlotForAgent: суффикс запуска не ломает слот', () => {
