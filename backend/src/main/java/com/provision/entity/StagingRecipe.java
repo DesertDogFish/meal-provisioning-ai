@@ -56,8 +56,6 @@ public class StagingRecipe {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    // ---------- поля импорта (V45, recipe-import-sources п.2) ----------
-
     /** Импортёр: `jsonld:eda.ru`, `csv`, `themealdb`. NULL для ручных записей. */
     @Column(name = "source_id", length = 64)
     private String sourceId;

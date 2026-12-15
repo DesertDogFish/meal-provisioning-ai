@@ -31,7 +31,7 @@ public class TripIngredientSubstitution {
     @JoinColumn(name = "recipe_id", nullable = false)
     private Recipe recipe;
 
-    // Фаза 14 (N3): from = null => позиция добавлена руками; to = null => мягко удалена.
+    // from = null => позиция добавлена руками; to = null => мягко удалена.
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "from_ingredient_id")
     private Ingredient fromIngredient;

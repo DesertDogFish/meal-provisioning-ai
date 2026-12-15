@@ -8,15 +8,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * Точка цены ЕМИСС: позиция классификатора × регион × год × месяц (V26).
+ * Точка цены ЕМИСС: позиция классификатора × регион × год × месяц.
  *
- * <p>Это локальная копия рядов выгрузки, источник правды по ценам Росстата. Действующая цена
- * продукта по-прежнему живёт в {@code ingredient_prices} — её туда перекладывает
- * {@link com.provision.service.EmisPriceApplier}, чтобы вся математика стоимости похода
- * (SummaryService, PriceResolutionService) не знала про ЕМИСС.</p>
+ * <p>Локальная копия рядов выгрузки Росстата. Действующая цена продукта живёт в
+ * {@code ingredient_prices}: её перекладывает туда {@link com.provision.service.EmisPriceApplier},
+ * чтобы расчёт стоимости похода не знал про ЕМИСС.</p>
  *
- * <p>Глубина хранения — два последних года (конфиг {@code integration.rosstat.period-years});
- * более старые точки удаляются при каждой синхронизации.</p>
+ * <p>Хранится два последних года (конфиг {@code integration.rosstat.period-years}); более
+ * старые точки удаляются при синхронизации.</p>
  */
 @Entity
 @Table(name = "emis_prices", uniqueConstraints = {
@@ -34,11 +33,11 @@ public class EmisPrice {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Код классификатора ЕМИСС (без FK намеренно — см. комментарий V26). */
+    /** Код классификатора ЕМИСС; внешнего ключа нет намеренно. */
     @Column(name = "emis_code", nullable = false, length = 16)
     private String emisCode;
 
-    /** ОКАТО региона, например «643004.АГ» — РФ без учёта новых субъектов (с 01.01.2023). */
+    /** ОКАТО региона, например «643004.АГ». */
     @Column(name = "region_code", nullable = false, length = 16)
     private String regionCode;
 

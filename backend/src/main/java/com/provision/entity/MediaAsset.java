@@ -6,11 +6,11 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 /**
- * Картинка блюда как байты в БД (tasks/recipe-image-manual-url, ADR 17).
+ * Картинка блюда как байты в БД.
  *
  * <p>Один ряд на уникальный sha256: повторный URL с тем же содержимым не создаёт копию.
- * {@code sourceUrl} — исходный адрес, откуда байты были скачаны (для диагностики);
- * рендер идёт через {@code GET /api/v1/media/{id}}, а не по этой ссылке.</p>
+ * {@code sourceUrl} — исходный адрес для диагностики; рендер идёт через
+ * {@code GET /api/v1/media/{id}}, а не по этой ссылке.</p>
  */
 @Entity
 @Table(name = "media_assets")

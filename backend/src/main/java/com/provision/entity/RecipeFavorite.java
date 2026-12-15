@@ -12,11 +12,10 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * k2926: строка {@code recipe_favorites} — «это блюдо у меня в любимых».
+ * Строка {@code recipe_favorites} — «это блюдо у меня в любимых».
  *
- * <p>Ресурс не имеет собственного id: адрес отметки — пара из
- * {@link RecipeFavoriteId}. Поэтому у сущности только составной ключ и время
- * создания; сами блюда и пользователи читаются через него.</p>
+ * <p>Собственного id нет: адрес отметки — пара из {@link RecipeFavoriteId}. Поэтому
+ * у сущности только составной ключ и время создания.</p>
  */
 @Entity
 @Table(name = "recipe_favorites")

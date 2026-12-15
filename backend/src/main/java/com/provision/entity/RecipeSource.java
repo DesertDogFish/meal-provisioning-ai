@@ -3,9 +3,8 @@ package com.provision.entity;
 /**
  * Источник рецепта/цены.
  *
- * <p>Значение {@code OFF} (Open Food Facts) удалено вместе с провайдером: импорт рецептов
- * и цен из OFF больше не поддерживается, legacy-строки переведены в {@code MANUAL}
- * миграцией V28. CHECK-ограничения колонок {@code source} сужены там же.</p>
+ * <p>Значение {@code OFF} (Open Food Facts) удалено вместе с провайдером: импорт из OFF
+ * больше не поддерживается, legacy-строки переведены в {@code MANUAL}.</p>
  */
 public enum RecipeSource {
     MANUAL,
