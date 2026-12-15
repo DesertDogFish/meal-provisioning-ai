@@ -52,7 +52,8 @@ export function stagesForCard(records, card) {
  * staleMin - тот же порог «замер без движения», что у guard: иначе дашборд считает занятым
  * слот, который гейт уже считает зависшим.
  */
-export function activeAgents(records, { staleMin = null, now = Date.now() } = {}) {
+/** Открытые start-записи (без finish) с исходными полями: модель, сложность, оценка. */
+export function openStartRecords(records, { staleMin = null, now = Date.now() } = {}) {
   const started = new Map();
   const lastMove = new Map();
   for (const r of records ?? []) {
@@ -68,9 +69,13 @@ export function activeAgents(records, { staleMin = null, now = Date.now() } = {}
     const moved = Date.parse(lastMove.get(agent) || r.ts);
     const minutes = Number.isFinite(moved) ? Math.round((now - moved) / 60000) : 0;
     if (staleMin != null && minutes > staleMin) continue;
-    out.push({ agent, card: r.card, role: r.role || 'coder', minutes });
+    out.push({ ...r, agent, minutes });
   }
   return out;
+}
+
+export function activeAgents(records, opts = {}) {
+  return openStartRecords(records, opts).map((r) => ({ agent: r.agent, card: r.card, role: r.role || 'coder', minutes: r.minutes }));
 }
 
 /**

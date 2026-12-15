@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
+import { appendRemoval } from './lib/worktree-journal.mjs';
 
 const [cmd, name] = process.argv.slice(2);
 const root = process.cwd();
@@ -35,6 +36,11 @@ if (cmd === 'add') {
   try { run(`node scripts/worktree-lease.mjs release --worktree "${wt}" --owner "${name}"`, root); } catch { /* нет lease */ }
   run(`git worktree remove "${wt}" --force`);
   try { run(`git branch -d ${name}`); } catch { console.log('ветка не удалена (не влита?)'); }
+  try {
+    appendRemoval(root, { worktree: wt.replace(/\\/g, '/'), branch: name });
+  } catch (e) {
+    console.warn('журнал сноса worktree не записан: ' + e.message);
+  }
   console.log('worktree удалён: ' + wt);
 } else {
   console.log('использование: node scripts/worktree.mjs add|remove <имя>');
