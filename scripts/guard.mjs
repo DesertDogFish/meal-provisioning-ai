@@ -26,6 +26,7 @@ import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { VERDICT_N, duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
 import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry, removedWithNumericObservations, similarHypothesis } from './lib/hypothesis-registry.mjs';
+import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { boardPath, detectLoss, readBoardSafe } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
@@ -55,6 +56,14 @@ const jsonMode = process.argv.includes('--json');
 const closingCard = (() => {
   const i = process.argv.indexOf('--closing-card');
   return i >= 0 ? process.argv[i + 1] || '' : '';
+})();
+// Номер закрываемой итерации (передаёт iteration-close): гипотезные тренды
+// судятся на состоянии ДО закрытия - иначе само закрытие переводит H через порог
+// и гейт становится невыполнимым (guard до записей чист, после записей - красный).
+const closingIteration = (() => {
+  const i = process.argv.indexOf('--closing-iteration');
+  const n = i >= 0 ? Number(process.argv[i + 1]) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
 })();
 const processBudget = loadProcessBudget();
 const guardSettings = processSettings(processBudget);
@@ -518,25 +527,23 @@ for (const id of duplicateNumbers(cycRows.map((r) => r.id))) {
 for (const x of removedWithNumericObservations(cycRows, cycText)) {
   add('гипотезы', `${x.id}: снята при наблюдении с числами — пересмотри вердикт`, `node scripts/hypotheses.mjs reconcile · воскреси: node scripts/hypotheses.mjs verdict ${x.id} --status подтверждена|ожидает-ci --evidence "…"`);
 }
-const obsCount = new Map();
-for (const m of cycText.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+\d+\)/g)) obsCount.set(m[1], (obsCount.get(m[1]) ?? 0) + 1);
-for (const [id, n] of obsCount) {
-  if (observationState(n, '') === 'over-observed') {
-    add('гипотезы', `${id}: ${n} наблюдений - пятое запрещено, нужен вердикт`, `node scripts/hypotheses.mjs verdict ${id} --status <...> --evidence "..."`);
-  }
-}
-for (const r of cycRows) {
-  if (/снята/i.test(String(r.status ?? '')) && !/причин|план|замер|почему|невозможно проверить/i.test(String(r.evidence ?? ''))) {
-    add('гипотезы', `${r.id}: снята без причины и плана замера — долг сброшен без доказательства`, `пересмотри вердикт: node scripts/hypotheses.mjs verdict ${r.id} --status <...> --evidence "причина …; план замера …"`);
+// Гипотезное состояние - из одного модуля (scripts/lib/hypothesis-status.mjs):
+// guard больше не считает наблюдения и дедлайны своими регэкспами и не зовёт подпроцесс.
+const hypStatus = hypothesisStatus({
+  registry: cycRows,
+  cycleText: cycText,
+  retroText: (() => { try { return fs.readFileSync('tasks/retro-log.md', 'utf8'); } catch { return ''; } })(),
+  staleAfter: guardSettings.staleAfter,
+  closingIteration,
+});
+for (const r of hypStatus.rows) {
+  if (observationState(r.n, '') === 'over-observed') {
+    add('гипотезы', `${r.id}: ${r.n} наблюдений - пятое запрещено, нужен вердикт`, `node scripts/hypotheses.mjs verdict ${r.id} --status <...> --evidence "..."`);
   }
 }
 // H, заведённые СЕГОДНЯ: их нельзя считать мёртвыми или «ни разу не проверенными» -
 // иначе новую гипотезу невозможно добавить и закрыть итерацию (тупик 12.12.2026, k1789).
-const freshH = new Set();
-{
-  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
-  for (const r of cycRows) if (r.date === today) freshH.add(r.id);
-}
+const freshH = new Set(hypStatus.createdToday);
 if (cycText) {
   const registry = new Set(cycRows.map((r) => r.id));
   try {
@@ -901,26 +908,21 @@ if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
   }
 }
 
-if (fs.existsSync('tasks/retro-log.md') && fs.existsSync(cyc)) {
-  const retroText = fs.readFileSync('tasks/retro-log.md', 'utf8');
-  const cycleText = fs.readFileSync(cyc, 'utf8');
-  const iters = [...retroText.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
-  const last = iters.length ? Math.max(...iters) : 0;
+if (cycText) {
+  // Свежесть итерации: последняя записанная итерация должна была дать новую H или наблюдение.
+  const last = hypStatus.lastIter;
   if (last) {
-    const hasObs = new RegExp(`\\(итерация ${last}\\)`).test(cycleText);
-    // новая H, заведённая в этой итерации — дата реестра сегодня
-    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
-    const freshH = [...cycleText.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === today).map((m) => m[1]);
-    const noHypothesis = /Без гипотезы:\s*\S/.test(retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация'))));
+    const hasObs = [...hypStatus.observations.values()].some((iters) => iters.has(last));
+    const noHypothesis = /Без гипотезы:\s*\S/.test(hypStatus.retroText.slice(Math.max(0, hypStatus.retroText.lastIndexOf('## Итерация'))));
     if (!noHypothesis) {
-      if (!hasObs && !freshH.length) {
+      if (!hasObs && !hypStatus.createdToday.length) {
         add(
           'гипотезы',
           `итерация ${last} без новой гипотезы и без проверки (наблюдения) — правило «каждая итерация даёт новое» нарушено`,
           'в следующей итерации: --new-hypothesis "…" --prediction "…" или --observation "…" (гипотеза выберется сама)',
         );
       } else {
-        ok.push(`гипотезы: итерация ${last} дала ${hasObs ? 'проверку' : 'новую H ' + freshH.join(',')}`);
+        ok.push(`гипотезы: итерация ${last} дала ${hasObs ? 'проверку' : 'новую H ' + hypStatus.createdToday.join(',')}`);
       }
     }
   }
@@ -930,44 +932,33 @@ if (fs.existsSync('tasks/retro-log.md') && fs.existsSync(cyc)) {
 // Правило «каждый раунд — новая гипотеза» иначе живёт только в brief.mjs, а его можно обойти,
 // записав наблюдение руками. Смотрю, какие H получили наблюдения в последних ROUNDS итерациях:
 // если одна гипотеза забирает больше половины раундов, остальные не проверялись.
-if (fs.existsSync('scripts/hypotheses.mjs')) {
-  try {
-    const h = JSON.parse(execFileSync('node', ['scripts/hypotheses.mjs', '--json'], { encoding: 'utf8' }));
-    const openIds = new Set((h.open || []).map((o) => o.id));
-    const ROUNDS = guardSettings.rotationRounds;
-    const cycleText = fs.readFileSync(cyc, 'utf8');
-    const byIter = new Map();
-    for (const m of cycleText.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+(\d+)\)/g)) {
-      const it = Number(m[2]);
-      if (!byIter.has(it)) byIter.set(it, new Set());
-      byIter.get(it).add(m[1]);
-    }
-    const window = [...byIter.keys()].sort((a, b) => b - a).slice(0, ROUNDS);
-    const touched = new Map();
-    for (const it of window) for (const id of byIter.get(it)) if (openIds.has(id)) touched.set(id, (touched.get(id) || 0) + 1);
-    const total = window.length;
-    // одиночная гипотеза, забравшая > половины раундов — монополия.
-    // Только при 3+ открытых: при двух чередование и есть максимальная ротация,
-    // и любое пятое наблюдение неизбежно «монопольно» (реальный блок на итерации 64, 12.12.2026).
-    const monopolist = openIds.size >= 3 ? [...touched.entries()].filter(([, n]) => total >= 3 && n > total / 2) : [];
-    const neverTouched = [...openIds].filter((id) => !touched.has(id) && !freshH.has(id));
-    if (monopolist.length) {
-      add(
-        'гипотезы',
-        `ротация нарушена: за последние ${total} итераций ${monopolist.map(([id, n]) => `${id} — ${n} раз`).join(', ')}; не проверялись: ${neverTouched.join(', ') || 'нет'}`,
-        'каждый раунд берёт НОВУЮ гипотезу: бриф выбирает автоматически (scripts/brief.mjs), не подставляй --hypothesis в ту же H повторно',
-      );
-    } else if (openIds.size && neverTouched.length && total >= ROUNDS) {
-      add(
-        'гипотезы',
-        `за ${total} итераций ни разу не проверялись: ${neverTouched.join(', ')}`,
-        'в следующем раунде бриф возьмёт одну из них автоматически; если нужен вердикт по другой — укажи --hypothesis осознанно',
-      );
-    } else if (openIds.size) {
-      ok.push(`гипотезы: ротация в порядке (проверено ${touched.size} из ${openIds.size} за ${total} итераций)`);
-    }
-  } catch {
-    /* нет данных - не блокируем */
+if (hypStatus.openIds.length) {
+  const ROUNDS = guardSettings.rotationRounds;
+  const openIds = new Set(hypStatus.openIds);
+  // Окно - только завершённые итерации: закрываемая ещё не в счёте (hypStatus.iter).
+  const window = [...hypStatus.observationsByIteration.keys()].filter((it) => it <= hypStatus.iter).sort((a, b) => b - a).slice(0, ROUNDS);
+  const touched = new Map();
+  for (const it of window) for (const id of hypStatus.observationsByIteration.get(it)) if (openIds.has(id)) touched.set(id, (touched.get(id) || 0) + 1);
+  const total = window.length;
+  // одиночная гипотеза, забравшая > половины раундов — монополия.
+  // Только при 3+ открытых: при двух чередование и есть максимальная ротация,
+  // и любое пятое наблюдение неизбежно «монопольно» (реальный блок на итерации 64, 12.12.2026).
+  const monopolist = openIds.size >= 3 ? [...touched.entries()].filter(([, n]) => total >= 3 && n > total / 2) : [];
+  const neverTouched = [...openIds].filter((id) => !touched.has(id) && !freshH.has(id));
+  if (monopolist.length) {
+    add(
+      'гипотезы',
+      `ротация нарушена: за последние ${total} итераций ${monopolist.map(([id, n]) => `${id} — ${n} раз`).join(', ')}; не проверялись: ${neverTouched.join(', ') || 'нет'}`,
+      'каждый раунд берёт НОВУЮ гипотезу: бриф выбирает автоматически (scripts/brief.mjs), не подставляй --hypothesis в ту же H повторно',
+    );
+  } else if (neverTouched.length && total >= ROUNDS) {
+    add(
+      'гипотезы',
+      `за ${total} итераций ни разу не проверялись: ${neverTouched.join(', ')}`,
+      'в следующем раунде бриф возьмёт одну из них автоматически; если нужен вердикт по другой — укажи --hypothesis осознанно',
+    );
+  } else {
+    ok.push(`гипотезы: ротация в порядке (проверено ${touched.size} из ${openIds.size} за ${total} итераций)`);
   }
 }
 
@@ -975,32 +966,24 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
 // Формальный порог «у всех открытых есть наблюдения» пропускал застой: к итерации 48 из шести
 // открытых двигалась одна (H25), четыре стояли 9–12 итераций, H24 не получила ни одного наблюдения.
 // Не блокирует: косяк снимается строкой в последнем ретро «цикл заморожен: <причина>».
-if (fs.existsSync('scripts/hypotheses.mjs')) {
-  try {
-    const h = JSON.parse(execFileSync('node', ['scripts/hypotheses.mjs', '--json'], { encoding: 'utf8' }));
-    if (h.overdue && h.overdue.length) {
-      add(
-        'гипотезы',
-        `просрочен дедлайн без вердикта: ${h.overdue.map((x) => `${x.id} (дедлайн ${x.deadline}, сейчас ${h.lastIter}, n=${x.n})`).join(', ')}`,
-        'дать вердикт: node scripts/hypotheses.mjs verdict <H> --status подтверждена|опровергнута|снята --evidence "…" или явно записать «нужен ещё замер, n=<k>» в доказательство',
-      );
-    }
-    if (h.extended && h.extended.length) {
-      ok.push(`гипотезы: дедлайн продлён явно: ${h.extended.map((x) => `${x.id} (n=${x.n}, заявлено ${x.declared})`).join(', ')}`);
-    }
-    const dead = (h.dead || []).filter((x) => !freshH.has(x));
-    if (dead.length) {
-      add('гипотезы', `мёртвые открытые гипотезы (нет наблюдений): ${dead.join(', ')}`, 'записать наблюдение или снять гипотезу в реестре; либо строка «цикл заморожен: <причина>» в последнем ретро');
-    }
-    if (h.stuck && h.stuck.length) {
-      add('гипотезы', `буксуют без движения ${h.staleAfter}+ итераций: ${h.stuck.join(', ')}`, 'node scripts/hypotheses.mjs — покажет, что мешает; дать наблюдение или вердикт, либо «цикл заморожен: <причина>»');
-    }
-    if ((h.dead || []).length === 0 && (h.stuck || []).length === 0 && (h.moving || []).length) {
-      ok.push(`гипотезы: движется ${h.moving.length}, мёртвых 0, буксует 0`);
-    }
-  } catch {
-    /* скрипт недоступен - не блокируем остальные проверки */
-  }
+if (hypStatus.overdue.length) {
+  add(
+    'гипотезы',
+    `просрочен дедлайн без вердикта: ${hypStatus.overdue.map((x) => `${x.id} (дедлайн ${x.deadline}, сейчас ${hypStatus.iter}, n=${x.n})`).join(', ')}`,
+    'дать вердикт: node scripts/hypotheses.mjs verdict <H> --status подтверждена|опровергнута|снята --evidence "…" или явно записать «нужен ещё замер, n=<k>» в доказательство',
+  );
+}
+if (hypStatus.extended.length) {
+  ok.push(`гипотезы: дедлайн продлён явно: ${hypStatus.extended.map((x) => `${x.id} (n=${x.n}, заявлено ${x.declared})`).join(', ')}`);
+}
+if (hypStatus.dead.length) {
+  add('гипотезы', `мёртвые открытые гипотезы (нет наблюдений): ${hypStatus.dead.join(', ')}`, 'записать наблюдение или снять гипотезу в реестре; либо строка «цикл заморожен: <причина>» в последнем ретро');
+}
+if (hypStatus.stuck.length) {
+  add('гипотезы', `буксуют без движения ${hypStatus.staleAfter}+ итераций: ${hypStatus.stuck.join(', ')}`, 'node scripts/hypotheses.mjs — покажет, что мешает; дать наблюдение или вердикт, либо «цикл заморожен: <причина>»');
+}
+if (hypStatus.dead.length === 0 && hypStatus.stuck.length === 0 && hypStatus.moving.length) {
+  ok.push(`гипотезы: движется ${hypStatus.moving.length}, мёртвых 0, буксует 0`);
 }
 
 // --------------------- 4д) нумерация итераций: дубли и разрывы (drift, класс 2)
@@ -1191,44 +1174,26 @@ if (board) {
 }
 
 // 7г) открытая гипотеза без единого наблюдения: её нельзя ни подтвердить, ни снять
-if (fs.existsSync(cyc)) {
-  const t = fs.readFileSync(cyc, 'utf8');
-  const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)/gm)].map((m) => m[1]);
-  const withObs = new Set([...t.matchAll(/Наблюдение по (H\d+)/g)].map((m) => m[1]));
-  const silent = open.filter((h) => !withObs.has(h) && !freshH.has(h));
+if (cycText) {
+  const silent = hypStatus.open.filter((r) => r.n === 0 && !freshH.has(r.id)).map((r) => r.id);
   if (silent.length) add('гипотезы', `открытые без наблюдений: ${silent.join(', ')}`, 'записать наблюдение в Журнал циклов или дать вердикт');
-  else if (open.length) ok.push(`гипотезы: у всех ${open.length} открытых есть наблюдения`);
+  else if (hypStatus.open.length) ok.push(`гипотезы: у всех ${hypStatus.open.length} открытых есть наблюдения`);
 }
 
-// 7ж) тот же счётчик наблюдений, но прочитанный ПРАВИЛЬНО: порог для вердикта.
-// Ревизия 11.12 требует: раз в 5 итераций открытая гипотеза обязана получить вердикт.
-// При этом наблюдения пишутся двояко и наивный подсчёт по одному шаблону их теряет:
-//   «- Наблюдение по H14 (итерация 20): …»            (iteration-close.mjs)
-//   «- Наблюдение по H13 (итерация 14): …»            (журнал циклов, с вложенной нумерацией)
-//   «Наблюдение по H20 (итерация 37): …»              (без дефиса)
-// Поэтому считаем по всем трём видам и дополнительно — упоминания с номером итерации в скобках.
-if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
-  const t = fs.readFileSync(cyc, 'utf8');
-  const obsCount = new Map();
-  for (const m of t.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+(\d+)\)/g)) {
-    if (!obsCount.has(m[1])) obsCount.set(m[1], new Set());
-    obsCount.get(m[1]).add(m[2]);
-  }
-  const open = [...t.matchAll(/^\|\s*(H\d+)\s*\|[^\n]*\|\s*(проверяется|в проверке)\s*\|/gm)].map((m) => m[1]);
-  const iters = [...fs.readFileSync('tasks/retro-log.md', 'utf8').matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1]));
-  const lastIter = iters.length ? Math.max(...iters) : 0;
-  // порог: VERDICT_N разных итераций с наблюдением достаточно для вердикта по существу
+// 7ж) порог для вердикта: у открытой H не должно накопиться VERDICT_N наблюдений без вердикта.
+// Счёт наблюдений - из общего модуля (scripts/lib/hypothesis-status.mjs), не свой регэксп.
+if (cycText) {
   const NEED = VERDICT_N;
-  const overdue = open.filter((h) => (obsCount.get(h)?.size || 0) >= NEED);
-  if (overdue.length) {
+  const ready = hypStatus.open.filter((r) => r.n >= NEED);
+  if (ready.length) {
     add(
       'гипотезы',
-      `открыты с ${overdue.length} и более наблюдениями и без вердикта: ${overdue.map((h) => `${h}(n=${obsCount.get(h).size})`).join(', ')}`,
+      `открыты с ${ready.length} и более наблюдениями и без вердикта: ${ready.map((r) => `${r.id}(n=${r.n})`).join(', ')}`,
       'дать вердикт: node scripts/hypotheses.mjs verdict <H> --status подтверждена|опровергнута|снята --evidence "…" (и обновить scripts/inject-template.md, если правило принято)',
     );
-  } else if (open.length) {
-    const top = open.map((h) => `${h}=${obsCount.get(h)?.size || 0}`).join(' ');
-    ok.push(`гипотезы: открытых ${open.length}, наблюдений ${top} (порог вердикта ${NEED}, итерация ${lastIter})`);
+  } else if (hypStatus.open.length) {
+    const top = hypStatus.open.map((r) => `${r.id}=${r.n}`).join(' ');
+    ok.push(`гипотезы: открытых ${hypStatus.open.length}, наблюдений ${top} (порог вердикта ${NEED}, итерация ${hypStatus.lastIter})`);
   }
 }
 

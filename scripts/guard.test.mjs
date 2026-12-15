@@ -1006,5 +1006,34 @@ describe('guard.mjs: кандидаты практик старше окна', (
   });
 });
 
+describe('k3872: закрытие итерации не делает H «буксующей» само по себе', () => {
+  const REG = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
+  const cycle = (obsIter) => REG + `| H1 | 12.12 | база | p | проверяется |\n- Наблюдение по H1 (итерация ${obsIter}): x\n`;
+  const retro = (last) => Array.from({ length: last }, (_, i) => `## Итерация ${i + 1} · k1\nx\n`).join('');
+  const appendIteration = (n) => fs.appendFileSync(path.join(dir, 'tasks', 'retro-log.md'), `## Итерация ${n} · k1\nx\n`);
+  const PROBLEM = /буксуют без движения .*H1/;
+
+  beforeEach(() => { dir = null; });
+  afterEach(() => {
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it('одна и та же H: до записи итерации чисто, после записи - косяк (расхождение)', () => {
+    makeProject({ cycle: cycle(5), retro: retro(8) });
+    expect(guard().out).not.toMatch(PROBLEM);
+    appendIteration(9);
+    expect(guard().out).toMatch(PROBLEM);
+  });
+
+  it('--closing-iteration судит закрываемую итерацию на её начале: косяка нет', () => {
+    makeProject({ cycle: cycle(5), retro: retro(8) });
+    appendIteration(9);
+    const r = guard(['--closing-card', 'k1', '--closing-iteration', '9']);
+    expect(r.out).not.toMatch(PROBLEM);
+    expect(r.out).toMatch(/движется 1/);
+  });
+});
+
 
 
