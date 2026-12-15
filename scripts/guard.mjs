@@ -38,6 +38,7 @@ import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
 import { parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
+import { currentIteration, gateProblems, isKnownStatus, parseFeedback } from './lib/feedback-registry.mjs';
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 // k2914: правила - в scripts/rules/*.mjs, а drift.mjs - единственная точка отчёта о расхождениях.
 // guard читает его результат, а не держит собственные копии тех же проверок.
@@ -1251,23 +1252,31 @@ if (fs.existsSync('scripts/feedback-verify.mjs') && fs.existsSync('tasks/agent-f
   }
 }
 
-// 7е) реестр фидбека агентов: сводный, отсортирован по частоте, без забытых повторов
+// 7е) реестр фидбека агентов: сводный, отсортирован по частоте, без забытых повторов.
+// k3532: разбор - общий с feedback.mjs (lib/feedback-registry): реестр теперь 6-колоночный
+// (с итерацией), и своя регулярка guard молча перестала бы видеть строки.
 if (fs.existsSync('tasks/agent-feedback.md')) {
-  const rows = fs.readFileSync('tasks/agent-feedback.md', 'utf8').split('\n')
-    .map((l) => l.match(/^\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|$/))
-    .filter(Boolean)
-    .map((m) => ({ n: Number(m[1]), text: m[2], count: Number(m[3]), status: m[5].trim() }));
+  const rows = parseFeedback(fs.readFileSync('tasks/agent-feedback.md', 'utf8'));
   const counts = rows.map((r) => r.count);
   if (counts.some((v, i) => i > 0 && v > counts[i - 1])) {
     add('фидбек', 'реестр советов не отсортирован по частоте', 'node scripts/feedback.mjs list (перезапишет с сортировкой)');
   }
-  const noStatus = rows.filter((r) => !/^(открыт|применён|отклонён)/.test(r.status));
-  if (noStatus.length) add('фидбек', `записи без статуса: ${noStatus.map((r) => '#' + r.n).join(', ')}`, 'feedback.mjs close --id <n> --status "применён|отклонён"');
-  const repeated = rows.filter((r) => r.count >= 2 && /^открыт/.test(r.status));
-  if (repeated.length) {
-    add('фидбек', `повторяющиеся советы не применены: ${repeated.map((r) => `#${r.n} (${r.count}x) ${r.text.slice(0, 60)}`).join('; ')}`, 'примени в брифе или отметь: feedback.mjs close --id <n> --status "применён|отклонён"');
-  } else if (rows.length) {
-    ok.push(`фидбек: ${rows.length} советов, повторяющиеся разобраны`);
+  const noStatus = rows.filter((r) => !isKnownStatus(r.status));
+  if (noStatus.length) add('фидбек', `записи без статуса: ${noStatus.map((r) => '#' + r.n).join(', ')}`, 'feedback.mjs triage <n> --card k#### | --close "причина"');
+  // Гейт совета без исхода: тот же gateProblems, что у feedback.mjs и iteration-close.
+  const { gate, problems } = gateProblems(rows, {
+    current: currentIteration(),
+    window: guardSettings.feedbackWindow,
+    openMax: guardSettings.feedbackOpenMax,
+  });
+  const blocking = problems.filter((p) => p.blocking);
+  for (const p of blocking) add('фидбек', p.text, p.fix);
+  const unknown = problems.filter((p) => !p.blocking);
+  if (!blocking.length && rows.length) {
+    ok.push(`фидбек: открытых ${gate.open.length} (порог ${gate.openMax}), старше окна ${gate.window} нет`);
+  }
+  if (unknown.length) {
+    ok.push(`фидбек: ${unknown.length} советов без возраста (legacy) → node scripts/feedback.mjs backfill --apply`);
   }
 }
 

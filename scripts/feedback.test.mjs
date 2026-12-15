@@ -1,6 +1,6 @@
 // Тесты scripts/feedback.mjs: сводный реестр советов агентов.
 // Важное поведение: одинаковые советы сливаются (а не дублируются), повторяющиеся всплывают
-// наверх со счётчиком, закрытие меняет статус, а не удаляет запись.
+// наверх со счётчиком, триаж даёт исход каждому совету, а гейт краснеет на зависших/сверх порога.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,13 +10,21 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const ROOT = process.cwd();
 let dir = null;
 
-function makeProject() {
+function makeProject({ feedback = null, retro = null, budget = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'feedback.mjs'), path.join(dir, 'scripts', 'feedback.mjs'));
+  // k2265: копируем scripts целиком - фиксированный список отставал от импорт-графа feedback.mjs.
+  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
+  if (feedback !== null) fs.writeFileSync(path.join(dir, 'tasks', 'agent-feedback.md'), feedback, 'utf8');
+  if (retro !== null) fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
+  if (budget !== null) fs.writeFileSync(path.join(dir, 'scripts', 'process-budget.json'), JSON.stringify(budget), 'utf8');
   return dir;
 }
+
+const HEADER = '| n | совет | совпадений | источники | статус | итерация |\n|---|---|---:|---|---|---|';
+const row = (n, text, status = 'открыт', iteration = '', count = 1) => `| ${n} | ${text} | ${count} | agent (k1) | ${status} | ${iteration} |`;
+const REGISTRY = (...rows) => [HEADER, ...rows].join('\n') + '\n';
+const RETRO = '## Итерация 5 · k1\nx\n';
 
 function run(args) {
   let out;
@@ -76,5 +84,95 @@ describe('feedback.mjs', () => {
     makeProject();
     const r = run(['list']);
     expect(r.code).toBe(0);
+  });
+
+  it('triage --card маршрутизирует совет в карточку', () => {
+    makeProject({ feedback: REGISTRY(row(1, 'совет')) });
+    const r = run(['triage', '1', '--card', 'k3532']);
+    expect(r.code).toBe(0);
+    expect(rows()).toMatch(/в карточке k3532/);
+  });
+
+  it('triage --close закрывает с причиной', () => {
+    makeProject({ feedback: REGISTRY(row(1, 'совет')) });
+    const r = run(['triage', '1', '--close', 'не актуально']);
+    expect(r.code).toBe(0);
+    expect(rows()).toMatch(/закрыт: не актуально/);
+  });
+
+  it('triage --duplicate схлопывает в другую запись и суммирует счётчики', () => {
+    makeProject({ feedback: REGISTRY(row(1, 'основной совет', 'открыт', '', 2), row(2, 'почти тот же совет', 'открыт', '', 3)) });
+    const r = run(['triage', '2', '--duplicate', '1']);
+    expect(r.code).toBe(0);
+    const text = rows();
+    // запись-дубль помечена и не удалена; у основной счётчик 2+3
+    expect(text).toMatch(/дубль #1/);
+    expect(text).toMatch(/\|\s*5\s*\|/);
+  });
+
+  it('«применён» без карточки/коммита отклоняется', () => {
+    makeProject({ feedback: REGISTRY(row(1, 'совет')) });
+    const r = run(['triage', '1', '--apply']);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/--card k#### или --commit/);
+    expect(rows()).toMatch(/\| открыт \|/);
+  });
+
+  it('triage --apply --card пишет применён со ссылкой', () => {
+    makeProject({ feedback: REGISTRY(row(1, 'совет')) });
+    const r = run(['triage', '1', '--apply', '--card', 'k3532']);
+    expect(r.code).toBe(0);
+    expect(rows()).toMatch(/применён \(k3532\)/);
+  });
+
+  it('dedupe --apply схлопывает точные дубли по нормализации', () => {
+    makeProject({ feedback: REGISTRY(row(1, 'Один и тот же совет!', 'открыт', '', 1), row(2, 'один и тот же совет', 'открыт', '', 2)) });
+    const r = run(['dedupe', '--apply']);
+    expect(r.code).toBe(0);
+    const text = rows();
+    expect((text.match(/тот же совет/gi) || []).length).toBe(1);
+    expect(text).toMatch(/\|\s*3\s*\|/);
+  });
+
+  it('gate красный: открытый совет старше окна', () => {
+    makeProject({ feedback: REGISTRY(row(1, 'зависший совет', 'открыт', 1)), retro: RETRO, budget: { feedbackWindow: 1, feedbackOpenMax: 10 } });
+    const r = run(['gate']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/завис #1/);
+    expect(r.out).toMatch(/triage 1/);
+  });
+
+  it('gate зелёный: совет этой же итерации в пределах окна', () => {
+    // ретро заканчивается итерацией 5 → идёт 6-я; совет из 6-й ещё не «пережил» итерацию
+    makeProject({ feedback: REGISTRY(row(1, 'свежий совет', 'открыт', 6)), retro: RETRO, budget: { feedbackWindow: 1, feedbackOpenMax: 10 } });
+    const r = run(['gate']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/гейт фидбека чист/);
+  });
+
+  it('gate красный: открытых больше порога', () => {
+    makeProject({
+      feedback: REGISTRY(row(1, 'a', 'открыт', 6), row(2, 'b', 'открыт', 6), row(3, 'c', 'открыт', 6)),
+      retro: RETRO,
+      budget: { feedbackWindow: 1, feedbackOpenMax: 2 },
+    });
+    const r = run(['gate']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/больше порога 2/);
+  });
+
+  it('gate --fix закрывает устаревшие советы (код уже исправлен)', () => {
+    makeProject({ feedback: REGISTRY(row(1, 'нужен backend.mjs doctor: порты, пароль')), budget: { feedbackWindow: 1, feedbackOpenMax: 10 } });
+    fs.writeFileSync(path.join(dir, 'scripts', 'backend.mjs'), 'async function doctor() { return 0; }\n', 'utf8');
+    const r = run(['gate', '--fix']);
+    expect(r.code).toBe(0);
+    expect(rows()).toMatch(/применён \(проверено машиной/);
+  });
+
+  it('gate не блокирует совет без возраста (legacy), но говорит, как его восстановить', () => {
+    makeProject({ feedback: REGISTRY(row(1, 'старый совет')), retro: RETRO, budget: { feedbackWindow: 1, feedbackOpenMax: 10 } });
+    const r = run(['gate']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/без возраста \(legacy\): 1/);
   });
 });

@@ -204,7 +204,7 @@ const out = renderDashboard({
     sectionAcceptance({ reviews, cards, now: nowDate }),
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
     sectionTails({ guardText, guardError, flakeSum, flakeRuns, flakesMax: guardSettings.flakesMax, flakesWindow: guardSettings.flakesWindow, notRun: ['parity', 'bundle', 'e2e'] }),
-    sectionFeedback(feedback, metrics),
+    sectionFeedback(feedback, { retroText: read('tasks/retro-log.md'), openMax: guardSettings.feedbackOpenMax }),
     sectionEstimateCalibration(rawRecords, { window: guardSettings.calibrationWindow }),
     budgetsSection,
     sectionSettings(collectSettings({ bundleBaseline: DEFAULT_BASELINE, bundleLimitFactor: LIMIT_FACTOR })),

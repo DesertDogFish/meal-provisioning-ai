@@ -4,6 +4,7 @@
 //
 //   node scripts/feedback-verify.mjs            таблица: какие советы устарели, какие реальны
 //   node scripts/feedback-verify.mjs --json     для guard
+//   node scripts/feedback-verify.mjs --gate     exit 1, если есть устаревшие (гейт)
 //   node scripts/feedback-verify.mjs --apply    пометить устаревшие как «применён (проверено машиной …)»
 //
 // Почему НЕ NLP: «похоже на» даёт правдоподобное враньё. Каждое правило ниже —
@@ -11,6 +12,8 @@
 // Правило не сработало — совет остаётся открытым, и это честно.
 
 import fs from 'node:fs';
+
+import { isOpen, parseFeedback, readRegistry, writeRegistry } from './lib/feedback-registry.mjs';
 
 const FILE = 'tasks/agent-feedback.md';
 const argv = process.argv.slice(2);
@@ -93,23 +96,13 @@ const RULES = [
   },
 ];
 
-function parseRows(text) {
-  const rows = [];
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$/);
-    if (!m) continue;
-    rows.push({ n: Number(m[1]), text: m[2], count: Number(m[3]), sources: m[4], status: m[5].trim() });
-  }
-  return rows;
-}
-
-const text = readIf(FILE);
+const text = readRegistry();
 if (!text) {
   console.error(`нет ${FILE}`);
   process.exit(2);
 }
-const rows = parseRows(text);
-const open = rows.filter((r) => /^открыт/.test(r.status));
+const rows = parseFeedback(text);
+const open = rows.filter((r) => isOpen(r.status));
 
 const checked = [];
 for (const r of open) {
@@ -153,13 +146,25 @@ if (has('apply')) {
     process.exit(0);
   }
   const today = new Date().toISOString().slice(0, 10);
-  let out = text;
-  for (const s of stale) {
-    const re = new RegExp(`^(\\|\\s*${s.n}\\s*\\|.*\\|)\\s*открыт\\s*\\|\\s*$`, 'm');
-    out = out.replace(re, `$1 применён (проверено машиной ${today}: ${s.evidence}) |`);
+  // Обновляем только устаревшие строки в ПОЛНОМ реестре: раньше writeRegistry получал
+  // checked.filter(verified) и стирал все остальные советы (применённые, дубли, свежие открытые).
+  const byN = new Map(stale.map((s) => [s.n, s]));
+  for (const row of rows) {
+    const s = byN.get(row.n);
+    if (s) row.status = `применён (проверено машиной ${today}: ${s.evidence})`;
   }
-  fs.writeFileSync(FILE, out, 'utf8');
-  console.log(`помечено применёнными: ${stale.length} (${stale.map((s) => '#' + s.n).join(', ')})`);
+  writeRegistry(rows);
+  console.log(`помечено применёнными: ${stale.length} (${stale.map((s) => '#' + s.n).join(', ')}); реестр сохранён: ${rows.length} советов`);
+  process.exit(0);
+}
+
+if (has('gate')) {
+  if (stale.length) {
+    console.log(`ГЕЙТ: устаревших советов ${stale.length} (${stale.map((s) => '#' + s.n).join(', ')}) — код уже исправлен, а совет «открыт»`);
+    console.log('починить: node scripts/feedback-verify.mjs --apply');
+    process.exit(1);
+  }
+  console.log(`гейт: устаревших нет (открытых ${open.length}, проверяемых машиной ${checked.length})`);
   process.exit(0);
 }
 
