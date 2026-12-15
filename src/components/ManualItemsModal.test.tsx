@@ -84,4 +84,11 @@ describe('ManualItemsModal (k2934): поля по макету #ov-prod', () => 
     fireEvent.change(screen.getByLabelText('Найти продукт'), { target: { value: 'Мёд' } });
     expect(await screen.findByText(/нет в справочнике/)).toBeTruthy();
   });
+
+  it('кнопки «Только любимые» нет: избранного продуктов не существует', async () => {
+    renderModal();
+    await screen.findByRole('option', { name: /Соль/ });
+    expect(screen.queryByLabelText('Только любимые')).toBeNull();
+    expect(document.getElementById('p-fav')).toBeNull();
+  });
 });
