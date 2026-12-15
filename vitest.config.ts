@@ -1,9 +1,19 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
+// k3287: пул и изоляция заданы явно. pool 'forks' (дефолт) создавал happy-dom на каждый
+// файл: 309 созданий, ~130-140 с, 49-50% времени прогона. 'vmThreads' держит environment
+// на воркер, а изоляцию файла даёт VM-контекст. isolate: false нельзя - общий happy-dom
+// валит сотни файлов. 8 воркеров - только в CI (требование эпика); локально дефолт по ядрам:
+// выигрыша от 8 нет (6.16 с против 5.77-6.21 с на 16 ядрах).
+const isCI = Boolean(process.env.CI);
+
 export default defineConfig({
   plugins: [react()] as any,
   test: {
+    pool: 'vmThreads',
+    isolate: true,
+    maxWorkers: isCI ? 8 : undefined,
     environment: 'happy-dom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],

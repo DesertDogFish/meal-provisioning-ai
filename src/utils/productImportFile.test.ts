@@ -42,7 +42,8 @@ describe('k1828: productImportFile', () => {
       [cell('#template-version:1'), cell('Крупа гречневая'), cell('кг')],
     ];
     const buffer = await writeExcelFile(sheet).toArrayBuffer();
-    const csv = await toImportCsv(new File([buffer], 'products.xlsx'));
+    // Uint8Array, а не ArrayBuffer: под pool vmThreads File не принимает ArrayBuffer из чужого realm
+    const csv = await toImportCsv(new File([new Uint8Array(buffer)], 'products.xlsx'));
     expect(csv.name).toBe('products.csv');
     expect(csv.type).toBe('text/csv');
     const text = await csv.text();
