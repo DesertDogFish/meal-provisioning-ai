@@ -49,7 +49,6 @@ class JsonLdRecipeImporterTest {
         assertThat(r.sourceName()).isEqualTo("eda.ru");
         assertThat(r.sourceId()).isEqualTo("jsonld:eda.ru");
         assertThat(r.isUsable()).isTrue();
-        // шаги пронумерованы — без номеров они слипаются в один абзац
         assertThat(r.steps()).isEqualTo("1. Отварить крупу.\n2. Заправить маслом.");
     }
 
@@ -92,7 +91,6 @@ class JsonLdRecipeImporterTest {
                 {"@type":"Recipe","name":"Долгий","recipeIngredient":["1 кг"],"cookTime":"PT1H30M"}
                 """;
         ImportedRecipe r = importer.fromJsonLd(json, "https://eda.ru/r/4");
-        // наивный parseInt дал бы 1 — проверяем настоящий разбор
         assertThat(r.cookMinutes()).isEqualTo(90);
     }
 
@@ -143,7 +141,6 @@ class JsonLdRecipeImporterTest {
 
         String loaf = "{\"@type\":\"Recipe\",\"name\":\"B\",\"recipeIngredient\":[\"1\"],\"recipeYield\":\"1 loaf\"}";
         ImportedRecipe r = importer.fromJsonLd(loaf, "https://x.ru/b");
-        // «1 loaf» — это число, но не порции; принимаем 1, причина в warnings
         assertThat(r.baseServings()).isEqualTo(1);
     }
 
@@ -187,8 +184,6 @@ class JsonLdRecipeImporterTest {
         assertThat(r.rawPayload()).isNotEmpty();
         assertThat(r.rawPayload().get("name")).isEqualTo("E");
     }
-
-    // ---------- k694: картинка ----------
 
     @Test
     @DisplayName("LD-14: image строкой — картинка разобрана")

@@ -248,7 +248,6 @@ class ShoppingApprovalResetIntegrationTest {
                 .andExpect(status().isOk());
         assertShoppingRevoked("amount override");
 
-        // повтор того же числа (ретрай синка) не должен сбрасывать уже заново утверждённое
         ensureApproved();
         mockMvc.perform(put("/api/v1/trips/" + tripId + "/amount-overrides/" + ingredientId)
                         .header("Authorization", "Bearer " + token)
@@ -338,7 +337,6 @@ class ShoppingApprovalResetIntegrationTest {
                         .content("{\"actualPrice\":100,\"comment\":\"чек\"}"))
                 .andExpect(status().isOk());
 
-        // точка, снимающая утверждение закупки
         mockMvc.perform(put("/api/v1/trips/" + tripId + "/days/" + dayId)
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)

@@ -90,7 +90,7 @@ class AuthServiceTest {
     void setUp() {
         jwtProperties = new JwtProperties();
         jwtProperties.setSecret(SECRET);
-        jwtProperties.setRefreshTokenExpiration(7L * 24 * 3600 * 1000); // 7 дней, как в application.yml
+        jwtProperties.setRefreshTokenExpiration(7L * 24 * 3600 * 1000);
         lenient().when(meterRegistryProvider.getIfAvailable()).thenReturn(null);
         authService = new AuthService(userRepository, refreshTokenRepository,
                 passwordEncoder, jwtService, jwtProperties, loginAttemptService,
@@ -107,8 +107,6 @@ class AuthServiceTest {
                 .role(UserRole.USER)
                 .build();
     }
-
-    // ---------- подзадача 2: пароли хранятся только как BCrypt ----------
 
     @Test
     @DisplayName("SUB-2: register сохраняет BCrypt-хэш ($2a$), а не plaintext")
@@ -127,8 +125,6 @@ class AuthServiceTest {
         assertThat(hash).doesNotContain("password123");
     }
 
-    // ---------- подзадачи 3 + 4.3: refresh-хэш — HMAC-SHA256 от ПРОИЗВОДНОГО ключа ----------
-
     @Test
     @DisplayName("SUB-3/4.3: refresh-токен сохраняется как HMAC-SHA256 от производного ключа (не от «голого» JWT_SECRET и не SHA-256)")
     void login_storesHmacRefreshHash() throws Exception {
@@ -144,13 +140,10 @@ class AuthServiceTest {
         String rawToken = response.refreshToken();
 
         assertThat(storedHash).hasSize(64).matches("[0-9a-f]{64}");
-        // подзадача 4.3 (key separation): ключ — HMAC(JWT_SECRET, "provision-refresh-hash")
         assertThat(storedHash).isEqualTo(derivedHashHex(rawToken));
-        assertThat(storedHash).isNotEqualTo(hmacSha256Hex(SECRET, rawToken)); // signing-ключ напрямую не используется
-        assertThat(storedHash).isNotEqualTo(sha256Hex(rawToken)); // радужные таблицы SHA-256 больше не работают
+        assertThat(storedHash).isNotEqualTo(hmacSha256Hex(SECRET, rawToken));
+        assertThat(storedHash).isNotEqualTo(sha256Hex(rawToken));
     }
-
-    // ---------- подзадача 4: race при параллельном refresh ----------
 
     /** Хэш, который AuthService вычислит для RAW_REFRESH (HMAC от производного ключа). */
     private String storedHashOfRaw() throws Exception {
@@ -179,7 +172,6 @@ class AuthServiceTest {
         InOrder order = inOrder(refreshTokenRepository);
         order.verify(refreshTokenRepository).save(any(RefreshToken.class));
         order.verify(refreshTokenRepository).revokeForRotation(eq(stored.getTokenHash()), eq(99L), any(LocalDateTime.class));
-        // старый токен физически НЕ удаляется — остаётся для reuse-detection
         verify(refreshTokenRepository, never()).deleteByTokenHash(stored.getTokenHash());
     }
 
@@ -195,7 +187,6 @@ class AuthServiceTest {
             t.setId(99L);
             return t;
         });
-        // первая транзакция уже успела отозвать токен — вторая видит 0 обновлённых строк
         when(refreshTokenRepository.revokeForRotation(eq(stored.getTokenHash()), eq(99L), any(LocalDateTime.class)))
                 .thenReturn(0);
 
@@ -223,8 +214,6 @@ class AuthServiceTest {
         verify(refreshTokenRepository, never()).save(any());
     }
 
-    // ---------- подзадача 19: brute-force guard ----------
-
     @Test
     @DisplayName("SUB-19: заблокированный email — 429 до обращения к БД")
     void login_blockedEmail_rejectedBeforeDb() {
@@ -246,7 +235,6 @@ class AuthServiceTest {
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(u));
         when(jwtService.generateAccessToken(u)).thenReturn("access-token");
 
-        // 4 неудачи (не блокирует) + успех → счётчик сброшен
         for (int i = 0; i < 4; i++) {
             assertThatThrownBy(() -> authService.login(new LoginRequest("user@example.com", "wrong")))
                     .isInstanceOf(UnauthorizedException.class);
@@ -254,7 +242,6 @@ class AuthServiceTest {
         authService.login(new LoginRequest("user@example.com", "password123"));
         assertThat(loginAttemptService.isBlocked("user@example.com")).isFalse();
 
-        // ещё 5 неудач → блокировка
         for (int i = 0; i < 5; i++) {
             assertThatThrownBy(() -> authService.login(new LoginRequest("user@example.com", "wrong")))
                     .isInstanceOf(UnauthorizedException.class);
@@ -263,8 +250,6 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.login(new LoginRequest("user@example.com", "password123")))
                 .isInstanceOf(TooManyRequestsException.class);
     }
-
-    // ---------- подзадача 8: user enumeration через login ----------
 
     @Test
     @DisplayName("SUB-8: неизвестный email — то же сообщение и BCrypt-проверка (dummy-хэш)")
@@ -275,7 +260,6 @@ class AuthServiceTest {
                 .isInstanceOf(UnauthorizedException.class)
                 .hasMessage("Invalid email or password");
 
-        // ключевое: matches() вызван даже без пользователя — тайминг не отличается
         verify(passwordEncoder).matches(anyString(), anyString());
         verify(jwtService, never()).generateAccessToken(any());
     }
@@ -318,8 +302,6 @@ class AuthServiceTest {
         verify(refreshTokenRepository).delete(stored);
     }
 
-    // ---------- подзадача 4.1: refresh-reuse detection (OAuth Security BCP) ----------
-
     @Test
     @DisplayName("SUB-4.1: предъявление ОТОЗВАННОГО токена — reuse: семья отозвана, метрика, 401, новая пара НЕ выдаётся")
     void refresh_reuseDetection_revokesWholeFamily() throws Exception {
@@ -327,7 +309,7 @@ class AuthServiceTest {
         RefreshToken revoked = RefreshToken.builder()
                 .id(10L).user(u).tokenHash(storedHashOfRaw())
                 .expiresAt(LocalDateTime.now().plusDays(1))
-                .revokedAt(LocalDateTime.now().minusMinutes(5))  // уже ротирован
+                .revokedAt(LocalDateTime.now().minusMinutes(5))
                 .replacedById(11L)
                 .build();
         when(refreshTokenRepository.findByTokenHash(revoked.getTokenHash())).thenReturn(Optional.of(revoked));
@@ -342,12 +324,10 @@ class AuthServiceTest {
         verify(refreshTokenRepository, never()).save(any());
     }
 
-    // ---------- подзадача 4.2: TTL refresh-токена из конфигурации ----------
-
     @Test
     @DisplayName("SUB-4.2: expires_at = now + jwt.refresh-token-expiration (не хардкод 7 дней)")
     void saveRefreshToken_ttlFromConfig() {
-        jwtProperties.setRefreshTokenExpiration(3600_000L); // 1 час
+        jwtProperties.setRefreshTokenExpiration(3600_000L);
         User u = user("user@example.com");
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(u));
         when(jwtService.generateAccessToken(u)).thenReturn("access-token");
@@ -361,8 +341,6 @@ class AuthServiceTest {
         assertThat(expiresAt).isBetween(
                 before.plusMinutes(59), LocalDateTime.now().plusMinutes(61));
     }
-
-    // ---------- подзадача 4.4: rate-limit register и refresh ----------
 
     @Test
     @DisplayName("SUB-4.4: 5 конфликтов регистрации одного email → 429 без обращения к БД")
@@ -378,7 +356,6 @@ class AuthServiceTest {
                 new RegisterRequest("taken@example.com", "password123", "A", "B")))
                 .isInstanceOf(TooManyRequestsException.class);
 
-        // 6-й вызов отклонён ДО БД: existsByEmail вызван ровно 5 раз
         verify(userRepository, times(5)).existsByEmail("taken@example.com");
     }
 
@@ -395,12 +372,9 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.refreshTokens(new RefreshTokenRequest("bogus-final")))
                 .isInstanceOf(TooManyRequestsException.class);
 
-        // заблокированный эндпоинт не ходит в БД
         verify(refreshTokenRepository, times(LoginAttemptService.REFRESH_MAX_ATTEMPTS))
                 .findByTokenHash(anyString());
     }
-
-    // ---------- хелперы ----------
 
     /** HMAC-SHA256 от производного ключа (подзадача 4.3): derived = HMAC(SECRET, label). */
     private static String derivedHashHex(String token) throws Exception {

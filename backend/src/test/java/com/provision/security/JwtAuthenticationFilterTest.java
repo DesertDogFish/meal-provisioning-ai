@@ -80,13 +80,12 @@ class JwtAuthenticationFilterTest {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         assertThat(auth).isNotNull();
         assertThat(auth.getAuthorities()).extracting("authority").containsExactly("ROLE_USER");
-        assertThat(chain.getRequest()).isNotNull(); // запрос прошёл дальше
+        assertThat(chain.getRequest()).isNotNull();
     }
 
     @Test
     @DisplayName("битый токен — контекст очищен, запрос продолжает цепочку анонимным")
     void invalidToken_clearsContextAndContinues() throws Exception {
-        // имитируем «грязный» контекст (например, leftover в переиспользованном потоке)
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("stale", null, List.of()));
         when(jwtService.extractUsername(anyString())).thenThrow(new JwtException("bad signature"));

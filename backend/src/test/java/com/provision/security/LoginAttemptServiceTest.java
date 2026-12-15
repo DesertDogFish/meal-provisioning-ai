@@ -88,28 +88,20 @@ class LoginAttemptServiceTest {
         assertThatCode(() -> service.assertNotBlocked(null)).doesNotThrowAnyException();
         assertThatCode(() -> service.recordFailure(null)).doesNotThrowAnyException();
     }
-    // ---------------------------------------------------------------------
-    // AU-04 (внешний аудит 30.10.2026): потолок карты — guard не должен быть
-    // вектором DoS. Ключ создаётся из произвольного email, а /api/v1/auth/**
-    // открыт анонимно, поэтому без ограничения неаутентифицированный клиент
-    // раздувал heap случайными email. Потолок в тестах уменьшен, чтобы проверить
-    // эвакуацию без создания 50 000 записей.
-    // ---------------------------------------------------------------------
 
     @Test
     @DisplayName("AU-04: на потолке незаблокированные записи эвакуируются, новый ключ продолжает учитываться")
     void atCapacity_unlockedEvicted_newKeyStillTracked() {
         LoginAttemptService bounded = new LoginAttemptService(null, 20);
         for (int i = 0; i < 20; i++) {
-            bounded.recordFailure("u" + i + "@example.com");   // по одной неудаче — никто не заблокирован
+            bounded.recordFailure("u" + i + "@example.com");
         }
         assertThat(bounded.trackedKeys()).isEqualTo(20);
 
         bounded.recordFailure("overflow@example.com");
 
         assertThat(bounded.trackedKeys()).isLessThanOrEqualTo(20);
-        assertThat(bounded.evictedKeys()).isZero();            // место освободили, отказ не понадобился
-        // новый ключ действительно учитывается: доводим его до блокировки
+        assertThat(bounded.evictedKeys()).isZero();
         for (int i = 0; i < LoginAttemptService.MAX_ATTEMPTS - 1; i++) {
             bounded.recordFailure("overflow@example.com");
         }
@@ -129,7 +121,7 @@ class LoginAttemptServiceTest {
 
         bounded.recordFailure("attacker@example.com");
 
-        assertThat(bounded.trackedKeys()).isEqualTo(10);       // действующая защита не тронута
+        assertThat(bounded.trackedKeys()).isEqualTo(10);
         assertThat(bounded.evictedKeys()).isEqualTo(1);
         assertThat(bounded.isBlocked("attacker@example.com")).isFalse();
         for (int i = 0; i < 10; i++) {

@@ -82,7 +82,6 @@ class FlywayUpgradeIntegrationTest {
         USER = SharedPostgres.username();
         PASSWORD = SharedPostgres.password();
         CURRENT_MAX_VERSION = currentMaxVersion();
-        // ДО старта Spring-контекста: приложение обязано увидеть уже «старую» БД.
         seedDatabaseOfPreviousDeployment();
     }
 
@@ -111,9 +110,6 @@ class FlywayUpgradeIntegrationTest {
                 .dataSource(URL, USER, PASSWORD)
                 .locations("classpath:db/migration")
                 .baselineOnMigrate(true)
-                // Не гейт, а подготовка состояния: на повторном прогоне в истории уже лежат
-                // синтетические V14/V15, и валидация без ignore-паттерна упала бы здесь,
-                // не дойдя до проверки remedy в конфигурации приложения.
                 .ignoreMigrationPatterns("*:missing")
                 .load()
                 .migrate();
@@ -121,10 +117,6 @@ class FlywayUpgradeIntegrationTest {
         try (Connection c = DriverManager.getConnection(URL, USER, PASSWORD);
              Statement st = c.createStatement()) {
             for (String[] removed : REMOVED_MIGRATIONS) {
-                // Идемпотентно: локальный кластер PG переживает прогоны (а в CI БД свежая),
-                // поэтому строка версии добавляется только если её ещё нет. Ранг — скалярным
-                // подзапросом: с `FROM flyway_schema_history WHERE NOT EXISTS (...)` агрегат
-                // вернул бы строку с MAX=NULL даже когда вставлять нечего.
                 st.executeUpdate("""
                         INSERT INTO flyway_schema_history
                             (installed_rank, version, description, type, script, checksum,

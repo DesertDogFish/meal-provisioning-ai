@@ -133,8 +133,6 @@ class ChecksGrandTotalIntegrationTest {
     @Test
     @DisplayName("PUT 5000 → 204; GET похода отдаёт checksGrandTotal=5000; прогресс = 5000 и все чеки")
     void putStoresGrandTotal() throws Exception {
-        // k1651: сумма чека — отдельный скаляр, версия ПОХОДА не должна меняться,
-        // иначе офлайн-очередь конфликтует с каналом «взято» (checklist-bought).
         Long versionBefore = jdbc.queryForObject(
                 "SELECT version FROM trips WHERE id = ?", Long.class, tripId);
 
@@ -150,7 +148,7 @@ class ChecksGrandTotalIntegrationTest {
         JsonNode progress = progress();
         assertThat(progress.get("totalCost").decimalValue()).isEqualByComparingTo("5000");
         assertThat(progress.get("costPerPerson").decimalValue())
-                .isEqualByComparingTo("2500"); // 5000 / 2 человека
+                .isEqualByComparingTo("2500");
         assertThat(progress.get("facts").asInt()).as("общая сумма закрывает все чеки")
                 .isEqualTo(progress.get("checklistTotal").asInt());
         assertThat(progress.get("stage").asText()).isEqualTo("checks");

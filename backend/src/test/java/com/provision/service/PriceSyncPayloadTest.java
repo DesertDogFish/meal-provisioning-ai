@@ -123,7 +123,6 @@ class PriceSyncPayloadTest {
 
         service().runPriceSyncFromFile(PROVIDER, SYNC_LOG_ID, file, FILE_NAME);
 
-        // Контракт AU-05: содержимое пришло потоком (не byte[]), а размер — declared, как у файла.
         assertThat(new String(received.get(), StandardCharsets.UTF_8)).isEqualTo(PAYLOAD);
         assertThat(declaredSize).hasValue(sizeOnDisk);
         assertThat(file).doesNotExist();

@@ -109,10 +109,8 @@ class RecipeCategoryIntegrationTest {
             assertThat(category.get("name").asText()).isNotBlank();
             assertThat(category.get("slug").asText())
                     .isEqualTo(category.get("name").asText().toLowerCase());
-            // k1691: imageId — зарезервирован под media_assets, по-прежнему null.
             assertThat(category.has("imageId")).isTrue();
             assertThat(category.get("imageId").isNull()).isTrue();
-            // imageUrl — картинки в сиде нет: null, клиент рисует fallback.
             assertThat(category.has("imageUrl")).isTrue();
             assertThat(category.get("imageUrl").isNull()).isTrue();
             assertThat(category.get("dishCount").isNumber()).isTrue();
@@ -128,7 +126,6 @@ class RecipeCategoryIntegrationTest {
         JsonNode created = createRecipe(recipeBody("k1691 Счётчик суп", "СУПЫ", null));
         createRecipe(recipeBody("k1691 Счётчик каша", "КАШИ", null));
 
-        // imageUrl: NULL в сиде, после записи в БД — отдаётся как есть.
         jdbc.update("UPDATE recipe_categories SET image_url = ? WHERE id = ?",
                 "https://cdn.example.com/categories/soups.jpg", soups);
 
@@ -138,7 +135,6 @@ class RecipeCategoryIntegrationTest {
             if (category.get("id").asLong() == soups) {
                 soupsDto = category;
             }
-            // эталон счётчика — прямой COUNT по БД, а не константа сида.
             long expected = jdbc.queryForObject(
                     "SELECT count(*) FROM recipes WHERE category_id = ? AND trip_id IS NULL "
                             + "AND deleted_at IS NULL", Long.class, category.get("id").asLong());
@@ -150,10 +146,8 @@ class RecipeCategoryIntegrationTest {
         assertThat(soupsDto.get("dishCount").asLong()).isPositive();
         assertThat(soupsDto.get("imageUrl").asText())
                 .isEqualTo("https://cdn.example.com/categories/soups.jpg");
-        // imageId не трогаем: остаётся null (media_assets — отдельная задача).
         assertThat(soupsDto.get("imageId").isNull()).isTrue();
 
-        // soft-delete блюда выводит его из счётчика (иначе плитка обещает блюдо, которого нет).
         jdbc.update("UPDATE recipes SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?",
                 created.get("id").asLong());
         JsonNode after = getJson("/api/v1/recipe-categories");
@@ -175,7 +169,7 @@ class RecipeCategoryIntegrationTest {
 
         long vypechkaId = categoryIdByName("ВЫПЕЧКА");
         assertThat(created.get("categoryId").asLong()).isEqualTo(vypechkaId);
-        assertThat(created.get("category").asText()).isEqualTo("ВЫПЕЧКА");      // легаси-алиас
+        assertThat(created.get("category").asText()).isEqualTo("ВЫПЕЧКА");
         assertThat(created.get("categoryName").asText()).isEqualTo("ВЫПЕЧКА");
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM recipe_categories", Long.class))
@@ -273,8 +267,6 @@ class RecipeCategoryIntegrationTest {
         }
         assertThat(found).as("созданный суп в фильтре по categoryId").isTrue();
 
-        // Кириллица в query — как в CatalogIntegrationTest: MockMvcUtf8PostProcessor
-        // декодирует строку запроса как UTF-8 (URLEncoder давал двойное кодирование).
         JsonNode byString = getJson("/api/v1/recipes?category=СУПЫ");
         assertThat(byString.size()).isEqualTo(byId.size());
 

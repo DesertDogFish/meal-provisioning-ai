@@ -158,7 +158,6 @@ class TripManualItemsIntegrationTest {
     @Order(4)
     @DisplayName("MI-04: смена дат — ушедший день стирается вместе с позицией (CASCADE), пересекающийся день сохраняется")
     void mi04_dateChangePartialWipe() throws Exception {
-        // позиция к дню 2026-06-01 и trip-level позиция
         addItem(userToken, tripId,
                 "{\"ingredientId\":" + ingredientId + ",\"amount\":2,\"dayId\":" + firstDayId + "}")
                 .getResponse().getStatus();
@@ -166,7 +165,6 @@ class TripManualItemsIntegrationTest {
                 "{\"ingredientId\":" + ingredientId + ",\"amount\":1}").getResponse().getStatus())
                 .isEqualTo(201);
 
-        // сдвигаем диапазон: 2026-06-02..2026-06-04 → день 06-01 исчезает, 06-04 добавляется
         MvcResult updated = mockMvc.perform(put("/api/v1/trips/" + tripId)
                         .header("Authorization", "Bearer " + userToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -177,11 +175,9 @@ class TripManualItemsIntegrationTest {
         JsonNode days = tripJson.get("days");
         assertThat(days).hasSize(3);
         assertThat(days.get(0).get("dayDate").asText()).isEqualTo("2026-06-02");
-        // пересекающийся день сохранил свой id (план не пересоздан)
         assertThat(days.get(0).get("id").asLong()).isEqualTo(secondDayId);
         assertThat(days.get(2).get("dayDate").asText()).isEqualTo("2026-06-04");
 
-        // ручная позиция удалённого дня исчезла (FK CASCADE), trip-level осталась
         MvcResult list = mockMvc.perform(get("/api/v1/trips/" + tripId + "/manual-items")
                         .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isOk())

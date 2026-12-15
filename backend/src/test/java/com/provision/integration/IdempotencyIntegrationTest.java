@@ -47,7 +47,6 @@ class IdempotencyIntegrationTest {
         registry.add("spring.datasource.url", () -> SharedPostgres.jdbcUrl("provision_test_idempotency"));
         registry.add("spring.datasource.username", SharedPostgres::username);
         registry.add("spring.datasource.password", SharedPostgres::password);
-        // В тестах первый запрос выполняется миллисекунды; 5 с — с запасом на прогрев.
         registry.add("app.idempotency.max-wait-ms", () -> "5000");
     }
 
@@ -130,7 +129,6 @@ class IdempotencyIntegrationTest {
                 .content(tripBody("Новое имя"));
 
         mockMvc.perform(update).andExpect(status().isOk());
-        // Второй раз — даже с другим «телом»: ключ уже означает ту же операцию.
         mockMvc.perform(put("/api/v1/trips/" + tripId)
                         .header("Authorization", "Bearer " + token)
                         .header("Idempotency-Key", "k939-put-1")

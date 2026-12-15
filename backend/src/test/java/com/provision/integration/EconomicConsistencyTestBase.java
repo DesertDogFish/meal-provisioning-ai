@@ -81,8 +81,6 @@ public abstract class EconomicConsistencyTestBase {
         TestDataIsolation.reset(jdbc, flyway);
     }
 
-    // ==================== фикстуры (только публичное API) ====================
-
     /** Полный продуктовый сценарий: каталог → цены → рецепты → поход → приёмы → состав Д3. */
     protected void createFixtures() throws Exception {
         admin = TestUsers.createAdmin(mockMvc, objectMapper, jdbc, "econ-guardian@test.com");
@@ -101,7 +99,6 @@ public abstract class EconomicConsistencyTestBase {
         setPrice(risId, "50.00", PRICE_BASE_DATE);
         setPrice(solId, "10.00", PRICE_BASE_DATE);
         setPrice(sgushId, "300.00", PRICE_BASE_DATE);
-        // Дорожая цена внутри окна похода: план обязан остаться на замороженных 100.00.
         setPrice(grechkaId, "130.00", "2026-07-02");
 
         r1Id = createRecipe("ЭК Каша гречневая", 2, 500,
@@ -117,14 +114,12 @@ public abstract class EconomicConsistencyTestBase {
         day3Id = dayIdByDate(START.plusDays(2));
 
         mealD1R1Id = addMeal(day1Id, "BREAKFAST", r1Id, 10);
-        addMeal(day2Id, "BREAKFAST", r2Id, null);   // без оверрайда → defaultPeople=4
+        addMeal(day2Id, "BREAKFAST", r2Id, null);
         addMeal(day2Id, "DINNER", r3Id, 6);
         mealD3R1Id = addMeal(day3Id, "BREAKFAST", r1Id, 4);
 
         loadSnapshotIds();
 
-        // Состав приёма Д3-R1 — так же, как это делает Модалка B: берём строки из GET
-        // (id снепшотов), а НОВЫЙ продукт (EXTRA/SUBST-цель) — из глобального справочника.
         EconomicConsistencySupport.Composition comp = getComposition(mealD3R1Id);
         Long grechkaSnap = comp.itemId("ЭК Гречка");
         Long tushSnap = comp.itemId("ЭК Тушёнка");
@@ -137,10 +132,9 @@ public abstract class EconomicConsistencyTestBase {
                 itemDto(grechkaSnap, "SCALED", null, "1.5"),
                 itemDto(tushSnap, "RECIPE", null, null),
                 itemDto(solSnap, "EXCLUDED", null, null),
-                itemDto(sgushId, "EXTRA", "0.3", null)      // глобальный id — сервер привяжет к походу
-        ), List.of(subDto(tushSnap, sgushId, "0.1")));      // цель — глобальный id
+                itemDto(sgushId, "EXTRA", "0.3", null)
+        ), List.of(subDto(tushSnap, sgushId, "0.1")));
 
-        // PUT создал снепшот Сгущёнки — карта снепшотов обязана быть свежей.
         loadSnapshotIds();
     }
 
@@ -156,8 +150,6 @@ public abstract class EconomicConsistencyTestBase {
         assertThat(s).as("trip-снепшот продукта %d обязан существовать (V20)", globalId).isNotNull();
         return s;
     }
-
-    // ==================== HTTP-хелперы ====================
 
     protected MvcResult getTrip(String path) throws Exception {
         return mockMvc.perform(get("/api/v1/trips/" + tripId + path)

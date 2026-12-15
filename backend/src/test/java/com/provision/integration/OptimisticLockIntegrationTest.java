@@ -209,7 +209,6 @@ class OptimisticLockIntegrationTest {
         Future<?> stale = pool.submit(() -> {
             try {
                 tx.executeWithoutResult(status -> {
-                    // A: загрузить приём в СВОЕЙ транзакции (версия N) и замереть.
                     TripMeal meal = entityManager.find(TripMeal.class, mealId);
                     assertThat(meal).isNotNull();
                     loaded.countDown();
@@ -218,7 +217,6 @@ class OptimisticLockIntegrationTest {
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
-                    // B уже закоммитил более новую версию — эта правка обязана упасть.
                     compositionService.putComposition(tripId, mealId, scaledRequest(), userId);
                 });
             } catch (Throwable t) {
@@ -228,7 +226,6 @@ class OptimisticLockIntegrationTest {
 
         assertThat(loaded.await(15, TimeUnit.SECONDS)).as("транзакция A успела загрузить приём").isTrue();
 
-        // B: конкурентный batch-PUT в ОТДЕЛЬНОЙ транзакции (MockMvc → своя tx).
         mockMvc.perform(put("/api/v1/trips/" + tripId + "/meals/" + mealId + "/composition")
                         .header("Authorization", auth(userToken))
                         .header("If-Match", ifMatch())
@@ -247,7 +244,6 @@ class OptimisticLockIntegrationTest {
                 .as("причина конфликта — оптимистичная блокировка, а не что-то иное: %s", staleFailure.get())
                 .isTrue();
 
-        // Данные победителя на месте: проигравшая транзакция не применилась.
         assertThat(substitutionCount())
                 .as("правка конкурента не затёрта откатившейся записью")
                 .isEqualTo(1);

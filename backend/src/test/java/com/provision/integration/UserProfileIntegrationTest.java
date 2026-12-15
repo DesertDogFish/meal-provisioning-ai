@@ -97,8 +97,6 @@ class UserProfileIntegrationTest {
         return jdbc.queryForObject("SELECT password_hash FROM users WHERE email = ?", String.class, EMAIL);
     }
 
-    // ---------- профиль ----------
-
     @Test
     @DisplayName("PATCH: переданные поля меняются, остальные остаются как были")
     void patchUpdatesOnlyProvidedFields() throws Exception {
@@ -150,8 +148,6 @@ class UserProfileIntegrationTest {
                         .content(json(Map.of("firstName", "Иван"))))
                 .andExpect(status().isUnauthorized());
     }
-
-    // ---------- пароль ----------
 
     @Test
     @DisplayName("успешная смена: 204, новый пароль пускает, старый — 401")

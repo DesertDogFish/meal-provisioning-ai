@@ -119,8 +119,6 @@ class ProductImportIntegrationTest {
     @Test
     @DisplayName("существующий продукт из сида обновляется по паре (имя, единица)")
     void updatesSeededProduct() throws Exception {
-        // Берём реальный сидовый продукт, а не конкретное имя: состав сида зависит от миграций
-        // и должен оставаться делом миграций, а не этого теста.
         java.util.Map<String, Object> seed = jdbc.queryForMap(
                 "SELECT id, name FROM ingredients WHERE trip_id IS NULL AND unit = 'KG' "
                         + "ORDER BY id LIMIT 1");
@@ -144,10 +142,10 @@ class ProductImportIntegrationTest {
     @DisplayName("битые строки не валят файл: 3 ошибки с row/field, валидная строка создана")
     void badRowsDoNotAbortFile() throws Exception {
         JsonNode report = importJson(HEADER
-                + ";Крупы;кг;10;;\n"                    // нет названия
-                + "Творог;Молочное;фунты;100;;\n"       // плохая единица
-                + "Сметана;Молочное;кг;abc;;\n"         // цена не число
-                + "Йогурт;Молочное;кг;80;;\n");         // валидная
+                + ";Крупы;кг;10;;\n"
+                + "Творог;Молочное;фунты;100;;\n"
+                + "Сметана;Молочное;кг;abc;;\n"
+                + "Йогурт;Молочное;кг;80;;\n");
 
         assertThat(report.get("created").asInt()).isEqualTo(1);
         assertThat(report.get("errors").size()).isEqualTo(3);

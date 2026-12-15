@@ -66,7 +66,6 @@ class TripMenuMoveIntegrationTest {
         userToken = TestUsers.registerUser(mockMvc, objectMapper, "menu-move@test.com");
         otherToken = TestUsers.registerUser(mockMvc, objectMapper, "menu-move-other@test.com");
 
-        // Продукт из сида каталога: ручной позиции нужен только существующий ingredientId.
         ingredientId = ingredientRepository.findAll().stream()
                 .filter(i -> i.getTripId() == null)
                 .findFirst()
@@ -93,8 +92,6 @@ class TripMenuMoveIntegrationTest {
                 .toList();
         assertThat(recipeIds).hasSize(3);
     }
-
-    // --- блюда ---
 
     @Test
     @DisplayName("перестановка в дне: тот же id, плотные позиции 0..n-1")
@@ -124,9 +121,6 @@ class TripMenuMoveIntegrationTest {
         String movedName = patchJson("/api/v1/trips/" + tripId + "/days/" + day1 + "/meals/" + m2,
                 userToken, "{\"dayId\":" + day2 + ",\"position\":0}").get("recipeName").asText();
 
-        // Закупка и «Итог» не хранятся: они считаются из меню при чтении (у похода
-        // сохранена только общая сумма чека). Поэтому проверяем источник - сводку
-        // по дням: перенесённое блюдо ушло из первого дня во второй.
         JsonNode menu = json(mockMvc.perform(get("/api/v1/trips/" + tripId + "/summary/menu")
                         .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isOk()).andReturn());
@@ -174,8 +168,6 @@ class TripMenuMoveIntegrationTest {
                 userToken, "{\"dayId\":99999999,\"position\":0}")).as("целевой день чужой/неизвестный").isEqualTo(404);
     }
 
-    // --- ручные позиции ---
-
     @Test
     @DisplayName("ручная позиция: порядок в дне, перенос в другой день и на весь поход")
     void manualItemMove() throws Exception {
@@ -221,7 +213,6 @@ class TripMenuMoveIntegrationTest {
         Long first = addManual(day1);
         Long second = addManual(day1);
 
-        // Вторая создана позже (position 1) и переставляется в начало.
         patchJson("/api/v1/trips/" + tripId + "/manual-items/" + second,
                 userToken, "{\"tripDayId\":" + day1 + ",\"position\":0}");
 
@@ -233,8 +224,6 @@ class TripMenuMoveIntegrationTest {
                 .isEqualTo(second);
         assertThat(list.get(1).get("id").asLong()).isEqualTo(first);
     }
-
-    // --- helpers ---
 
     private JsonNode tripJson() throws Exception {
         return json(mockMvc.perform(get("/api/v1/trips/" + tripId)

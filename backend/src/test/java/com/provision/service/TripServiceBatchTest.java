@@ -81,7 +81,7 @@ class TripServiceBatchTest {
 
         day = new TripDay();
         day.setId(DAY_ID);
-        day.setTrip(trip); // toMealResponse читает trip через день
+        day.setTrip(trip);
         day.setDayDate(LocalDate.parse("2026-06-01"));
         day.setMeals(new LinkedHashSet<>());
         trip.setDays(new LinkedHashSet<>(List.of(day)));
@@ -89,25 +89,19 @@ class TripServiceBatchTest {
         when(tripRepository.findByIdWithDaysAndMeals(TRIP_ID, USER_ID)).thenReturn(Optional.of(trip));
         when(tripRepository.save(any(Trip.class))).thenAnswer(i -> i.getArgument(0));
         when(tripDayRepository.save(any(TripDay.class))).thenAnswer(i -> i.getArgument(0));
-        // k1691 (хвост): пачка пишет КАЖДОЕ блюдо (saveAndFlush) ДО маппинга в DTO —
-        // id выдаёт INSERT. Мок эмулирует IDENTITY: id присваивается в точке записи.
         when(tripMealRepository.saveAndFlush(any(TripMeal.class))).thenAnswer(i -> {
             TripMeal saved = i.getArgument(0);
             if (saved.getId() == null) saved.setId(7000L + saved.getSortOrder());
             return saved;
         });
-        // Снепшот глобального рецепта — копия «для похода» (tripId проставлен).
         when(snapshotService.snapshotRecipeForTrip(any(Trip.class), any(Recipe.class)))
                 .thenAnswer(i -> scopedCopy(i.getArgument(1)));
         when(recipeRepository.findById(any(Long.class)))
                 .thenAnswer(i -> Optional.of(globalRecipe(i.getArgument(0))));
     }
 
-    // --- атомарность -------------------------------------------------------
-
     @Test
     void unknownRecipeInBatchAddsNothing() {
-        // 999 — единственный id без рецепта в этом наборе моков.
         when(recipeRepository.findById(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.addMealsBatch(TRIP_ID, DAY_ID,
@@ -147,8 +141,6 @@ class TripServiceBatchTest {
         verify(recipeRepository, never()).findById(any(Long.class));
         verify(tripDayRepository, never()).save(any(TripDay.class));
     }
-
-    // --- валидация пачки ---------------------------------------------------
 
     @Test
     void duplicateRecipeIdsRejected() {
@@ -193,8 +185,6 @@ class TripServiceBatchTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    // --- id в ответе (хвост среза 4, стенд 11.12.2026) --------------------
-
     @Test
     void batchResponseCarriesIdsOfSavedMeals() {
         List<TripMealResponse> added = service.addMealsBatch(TRIP_ID, DAY_ID,
@@ -223,8 +213,6 @@ class TripServiceBatchTest {
         assertThat(meal.id()).as("одиночный POST и пачка отвечают одинаково: id не null").isNotNull();
     }
 
-    // --- sortOrder ---------------------------------------------------------
-
     @Test
     void sortOrderContinuesFromDayMaximum() {
         day.getMeals().add(existingMeal(10));
@@ -233,7 +221,6 @@ class TripServiceBatchTest {
                 batch(MealType.LUNCH, 101L, 102L, 103L), USER_ID);
 
         assertThat(added).extracting(TripMealResponse::sortOrder).containsExactly(11, 12, 13);
-        // Ответ несёт trip-снепшот (как и POST .../meals): id копии, а не глобального рецепта.
         assertThat(added).extracting(TripMealResponse::recipeId).containsExactly(1101L, 1102L, 1103L);
         assertThat(added).extracting(TripMealResponse::recipeName)
                 .containsExactly("Recipe 101", "Recipe 102", "Recipe 103");
@@ -257,8 +244,6 @@ class TripServiceBatchTest {
         assertThat(added).extracting(TripMealResponse::peopleOverride).containsExactly(6, 6);
     }
 
-    // --- сброс утверждений -------------------------------------------------
-
     @Test
     void batchRevokesMenuAndShoppingApproval() {
         Trip trip = tripRepository.findByIdWithDaysAndMeals(TRIP_ID, USER_ID).orElseThrow();
@@ -271,8 +256,6 @@ class TripServiceBatchTest {
         assertThat(trip.getShoppingApprovedAt()).as("закупка зависит от меню — тоже снимается").isNull();
     }
 
-    // --- addMeal = пачка из одного ----------------------------------------
-
     @Test
     void singleAddMealGoesThroughBatchOfOne() {
         TripMealResponse meal = service.addMeal(TRIP_ID, DAY_ID,
@@ -283,8 +266,6 @@ class TripServiceBatchTest {
         assertThat(day.getMeals()).hasSize(1);
         verify(tripMealRepository).saveAndFlush(any(TripMeal.class));
     }
-
-    // --- helpers -----------------------------------------------------------
 
     private static TripMealsBatchRequest batch(MealType mealType, Long... recipeIds) {
         return new TripMealsBatchRequest(mealType, new ArrayList<>(List.of(recipeIds)), null);

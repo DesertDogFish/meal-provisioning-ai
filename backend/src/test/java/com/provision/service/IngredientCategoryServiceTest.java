@@ -57,7 +57,6 @@ class IngredientCategoryServiceTest {
                 service.byIngredientIds(List.of(1L, 2L));
 
         assertThat(result.get(1L).primaryId()).isEqualTo(10L);
-        // порядок по sort_order: «Заморозка» (1) раньше «Овощи» (5)
         assertThat(result.get(1L).all()).extracting(ProductCategory::getName)
                 .containsExactly("Заморозка", "Овощи");
         assertThat(result.get(2L).primaryId()).isEqualTo(10L);
@@ -91,7 +90,6 @@ class IngredientCategoryServiceTest {
             assertThat(l.getId()).isEqualTo(new IngredientCategoryId(1L, 12L));
             assertThat(l.isPrimary()).isTrue();
         });
-        // Вторая категория продукта не потеряна.
         assertThat(saved).noneMatch(l -> l.getId().getCategoryId().equals(11L));
     }
 

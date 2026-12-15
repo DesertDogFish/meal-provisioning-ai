@@ -89,7 +89,6 @@ class IngredientImportTest {
         assertThat(out.get("created").asInt()).isEqualTo(2);
         assertThat(out.get("failed").asInt()).isEqualTo(0);
         assertThat(out.get("rows")).hasSize(2);
-        // номера строк начинаются с 2 (строка 1 — заголовок)
         assertThat(out.get("rows").get(0).get("lineNumber").asInt()).isEqualTo(2);
         assertThat(out.get("rows").get(0).get("status").asText()).isEqualTo("created");
     }
@@ -107,7 +106,6 @@ class IngredientImportTest {
         assertThat(bad.get("status").asText()).isEqualTo("failed");
         assertThat(bad.get("message").asText()).contains("вес штуки");
 
-        // валидная строка реально создана
         Integer n = jdbc.queryForObject(
                 "SELECT count(*) FROM ingredients WHERE name = 'Импорт-Мука'", Integer.class);
         assertThat(n).isEqualTo(1);
@@ -133,12 +131,9 @@ class IngredientImportTest {
     @DisplayName("IMP-04: без updateExisting существующий продукт НЕ перезаписывается")
     void imp04_noSilentOverwrite() throws Exception {
         callImport(payload(row("Импорт-Соль", "KG", "0", null), false));
-        // 777 ккал — валидное значение (в пределах 0–900), иначе строка отсеется
-        // валидацией ДО проверки существования, и тест проверял бы не то.
         JsonNode second = callImport(payload(row("Импорт-Соль", "KG", "777", null), false));
 
         assertThat(second.get("skipped").asInt()).isEqualTo(1);
-        // калорийность не перезаписана на 777
         java.math.BigDecimal kcal = jdbc.queryForObject(
                 "SELECT kcal_per_100g FROM ingredients WHERE name = 'Импорт-Соль'",
                 java.math.BigDecimal.class);
@@ -157,7 +152,6 @@ class IngredientImportTest {
                 "SELECT kcal_per_100g FROM ingredients WHERE name = 'Импорт-Перец'",
                 java.math.BigDecimal.class);
         assertThat(kcal).isEqualByComparingTo("255");
-        // и новых строк не появилось
         Integer n = jdbc.queryForObject(
                 "SELECT count(*) FROM ingredients WHERE name_norm = 'импорт-перец'", Integer.class);
         assertThat(n).isEqualTo(1);

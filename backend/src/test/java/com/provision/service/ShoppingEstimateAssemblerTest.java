@@ -83,23 +83,19 @@ class ShoppingEstimateAssemblerTest {
 
         Map<Long, ShoppingItemResponse> items = byId(list.items());
 
-        // 1) каталоговая цена — точная позиция, оценка не применяется
         assertThat(items.get(1L).estimated()).isFalse();
         assertThat(items.get(1L).avgUnitPrice()).isNull();
         assertThat(items.get(1L).plannedCost()).isEqualByComparingTo("200.00");
         assertThat(items.get(1L).hasPlannedPrice()).isTrue();
 
-        // 2) без цены, есть история (средняя 50) — оценка 3 × 50 = 150
         assertThat(items.get(2L).estimated()).isTrue();
         assertThat(items.get(2L).avgUnitPrice()).isEqualByComparingTo("50.00");
         assertThat(items.get(2L).plannedCost()).isNull();
         assertThat(items.get(2L).hasPlannedPrice()).isFalse();
 
-        // 3) без цены и без истории — оценивать нечем, точные поля не трогаем
         assertThat(items.get(3L).estimated()).isFalse();
         assertThat(items.get(3L).avgUnitPrice()).isNull();
 
-        // Плановая сумма прежняя (200), estimatedTotal = 200 + 150, флаг ≈ есть.
         assertThat(list.totalPlannedCost()).isEqualByComparingTo("200");
         assertThat(list.estimatedTotal()).isEqualByComparingTo("350");
         assertThat(list.estimated()).isTrue();
@@ -178,8 +174,6 @@ class ShoppingEstimateAssemblerTest {
     @Test
     @DisplayName("сумма дня: компактный конструктор сохраняет прежние поля, новый принимает оценку")
     void dayTotalsCarryEstimate() {
-        // Полный расчёт дня требует графа похода — здесь проверяем контракт DTO:
-        // компактный конструктор не ломает прежние вызовы, канонический принимает оценку.
         DayShoppingResponse legacy = new DayShoppingResponse("2026-06-01", List.of(), null, null, true);
         assertThat(legacy.estimated()).isTrue();
         assertThat(legacy.estimatedTotal()).isNull();

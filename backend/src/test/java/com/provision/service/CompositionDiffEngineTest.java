@@ -196,7 +196,6 @@ class CompositionDiffEngineTest {
         currentSubs(sc, ex, exc);
         engine.applyDiff(ctx, req(List.of(new ItemDto(10L, "RECIPE", null, null)), null),
                 resolved, ingredients, user);
-        // sc и exc удалены; exc ещё и в excludeByFrom, но RECIPE не keeps ничего
         verify(substitutionRepository).delete(sc);
         verify(substitutionRepository).delete(ex);
         verify(substitutionRepository).delete(exc);

@@ -55,16 +55,12 @@ class CatalogIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        // FIX: вместо userRepository.deleteAll() (удалял только users и падал на FK) —
-        // полная пересборка схемы из миграций: детерминированный каталог V3/V4 перед каждым тестом.
         TestDataIsolation.reset(jdbc, flyway);
         userToken = TestUsers.registerUser(mockMvc, objectMapper, "cat_user@test.com");
     }
 
     private MockHttpServletRequestBuilder authGet(String url) {
         return get(url).header("Authorization", "Bearer " + userToken)
-                // FIX (кодировка): кириллица в query-параметрах должна декодироваться как UTF-8,
-                // иначе фильтры search/category не матчатся (CAT-03/05/07). См. MockMvcUtf8PostProcessor.
                 .with(MockMvcUtf8PostProcessor.utf8Query());
     }
 
@@ -84,7 +80,6 @@ class CatalogIntegrationTest {
 
         assertThat(recipes).hasSizeGreaterThanOrEqualTo(50);
         
-        // Verify each recipe has non-empty ingredients
         for (RecipeResponse recipe : recipes) {
             assertThat(recipe.ingredients()).isNotEmpty();
         }
@@ -94,13 +89,6 @@ class CatalogIntegrationTest {
     @Order(2)
     @DisplayName("CAT-02: Filter mealType=BREAKFAST returns exactly 38; SNACK returns 62 (per seed)")
     void cat02_filterByMealType() throws Exception {
-        // FIX (устаревшие константы): раньше тест ожидал 15/16 — это количество блюд V3__seed_catalog
-        // ДО расширения каталога. Миграция V18__seed_catalog_ext_recipes добавляет ещё блюда тех же
-        // meal_type (BREAKFAST +23, SNACK +46), а @BeforeEach делает полный drop+Flyway migrate,
-        // т.е. фильтр возвращает актуальный размер сида. Логика фильтра при этом ВЕРНА: проверяем её
-        // напрямую — каждая возвращённая запись должна иметь искомый mealType, а количество должно
-        // совпадать с независимым COUNT(*) по тем же критериям прямо в БД (тестовая изоляция —
-        // TestDataIsolation.reset перед каждым тестом, отдельная база provision_test_catalog).
         assertMealTypeCount("BREAKFAST", 38);
         assertMealTypeCount("SNACK", 62);
     }
@@ -145,7 +133,6 @@ class CatalogIntegrationTest {
 
         assertThat(recipes).hasSizeGreaterThanOrEqualTo(10);
         
-        // Verify all returned recipes contain тушенка in ingredients
         for (RecipeResponse recipe : recipes) {
             boolean hasStew = recipe.ingredients().stream()
                     .anyMatch(ing -> ing.ingredientName().toLowerCase().contains("тушенка"));
@@ -166,22 +153,12 @@ class CatalogIntegrationTest {
                 objectMapper.getTypeFactory().constructCollectionType(List.class, RecipeResponse.class)
         );
 
-        // FIX (устаревшая константа): 18 — число «без готовки» по сиду V3 __seed_catalog
-        // ДО расширения каталога. Миграция V18__seed_catalog_ext_recipes добавляет
-        // ещё 28 блюд с cook_minutes = 0 (бутерброды/перекусы без варки) => 46 всего.
-        // Критерий фильтра при этом корректен (строгое cookMinutes == 0). Проверяем:
-        //   1) размер ответа = актуальному размеру сида;
-        //   2) количество совпадает с независимым COUNT(*) WHERE cook_minutes = 0 в БД
-        //      (изоляция: TestDataIsolation.reset делает drop + Flyway migrate перед каждым
-        //      тестом, своя база provision_test_catalog);
-        //   3) все вернувшиеся блюда действительно без готовки.
         assertThat(recipes).hasSize(46);
 
         Integer dbCount = jdbc.queryForObject(
                 "SELECT count(*) FROM recipes WHERE cook_minutes = 0", Integer.class);
         assertThat(dbCount).isEqualTo(46);
 
-        // Verify all returned recipes have cookMinutes = 0
         for (RecipeResponse recipe : recipes) {
             assertThat(recipe.cookMinutes()).isEqualTo(0);
         }
@@ -191,7 +168,6 @@ class CatalogIntegrationTest {
     @Order(5)
     @DisplayName("CAT-05: costPerServing in response is calculated by current date prices")
     void cat05_costPerServingCalculation() throws Exception {
-        // Get a specific recipe with known ingredients
         MvcResult result = mockMvc.perform(authGet("/api/v1/recipes?search=Гречка с тушенкой и луком"))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -203,12 +179,9 @@ class CatalogIntegrationTest {
 
         assertThat(recipes).isNotEmpty();
         
-        // Verify recipe has ingredients
         RecipeResponse recipe = recipes.get(0);
         assertThat(recipe.ingredients()).isNotEmpty();
         
-        // Note: costPerServing calculation would require price data
-        // This test verifies the structure is correct
         assertThat(recipe.name()).contains("Гречка");
     }
 
@@ -216,7 +189,6 @@ class CatalogIntegrationTest {
     @Order(6)
     @DisplayName("CAT-06: Sorting by calories returns ascending/descending sequence")
     void cat06_sortByCalories() throws Exception {
-        // Get all recipes
         MvcResult result = mockMvc.perform(authGet("/api/v1/recipes"))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -226,7 +198,6 @@ class CatalogIntegrationTest {
                 objectMapper.getTypeFactory().constructCollectionType(List.class, RecipeResponse.class)
         );
 
-        // Verify recipes have caloriesPerServing field
         for (RecipeResponse recipe : recipes) {
             if (recipe.caloriesPerServing() != null) {
                 assertThat(recipe.caloriesPerServing()).isGreaterThan(0);
@@ -238,7 +209,6 @@ class CatalogIntegrationTest {
     @Order(7)
     @DisplayName("CAT-07: Combined filters work correctly")
     void cat07_combinedFilters() throws Exception {
-        // Test combination: BREAKFAST + category=КАШИ
         MvcResult result = mockMvc.perform(authGet("/api/v1/recipes?mealType=BREAKFAST&category=КАШИ"))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -248,7 +218,6 @@ class CatalogIntegrationTest {
                 objectMapper.getTypeFactory().constructCollectionType(List.class, RecipeResponse.class)
         );
 
-        // Verify all recipes match both filters
         for (RecipeResponse recipe : recipes) {
             assertThat(recipe.mealType().name()).isEqualTo("BREAKFAST");
             assertThat(recipe.category()).isEqualTo("КАШИ");

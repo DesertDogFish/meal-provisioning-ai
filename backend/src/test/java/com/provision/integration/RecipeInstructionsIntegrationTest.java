@@ -151,7 +151,6 @@ class RecipeInstructionsIntegrationTest {
         assertThat(rec).isNotNull();
         assertThat(rec.get("instructions").asText()).isEqualTo(INSTRUCTIONS);
         assertThat(rec.get("description").asText()).isEqualTo(DESCRIPTION);
-        // переводы строк не схлопнулись
         assertThat(rec.get("instructions").asText().split("\n", -1).length).isGreaterThan(1);
     }
 
@@ -186,10 +185,8 @@ class RecipeInstructionsIntegrationTest {
     @Order(4)
     @DisplayName("RI-04: правка текста в походе не трогает каталог (осознанное отступление)")
     void ri04_tripEditDoesNotLeakIntoCatalog() throws Exception {
-        // актуальный текст каталога — тот, что записал RI-03
         String catalogBefore = globalRecipe().get("instructions").asText();
 
-        // правим именно снепшот похода (PUT /admin/recipes/{id} по id копии)
         JsonNode snap = tripSnapshot();
         assertThat(snap).isNotNull();
         long snapshotId = snap.get("id").asLong();
@@ -213,7 +210,6 @@ class RecipeInstructionsIntegrationTest {
     @Order(5)
     @DisplayName("RI-05: null допустим, сверхлимитный текст отклоняется (400)")
     void ri05_validation() throws Exception {
-        // null — «рецепт не заполнен», это легальное состояние
         MvcResult created = mockMvc.perform(post("/api/v1/admin/recipes")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -226,7 +222,6 @@ class RecipeInstructionsIntegrationTest {
         JsonNode body = objectMapper.readTree(created.getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(body.get("instructions").isNull()).isTrue();
 
-        // 20001 символ — сверх @Size(max = 20000)
         String tooLong = "x".repeat(20001);
         mockMvc.perform(post("/api/v1/admin/recipes")
                         .header("Authorization", auth(adminToken))
@@ -234,7 +229,6 @@ class RecipeInstructionsIntegrationTest {
                         .content(objectMapper.writeValueAsString(request(tooLong))))
                 .andExpect(status().isBadRequest());
 
-        // ровно 20000 — граница включительна
         mockMvc.perform(post("/api/v1/admin/recipes")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)

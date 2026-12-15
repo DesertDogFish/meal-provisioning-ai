@@ -46,7 +46,6 @@ class RecipeCategoryNormalizeKeyTest {
     @ResourceLock(Resources.GLOBAL) // меняет Locale.setDefault — глобальное состояние JVM
     @DisplayName("нижний регистр — по правилам PostgreSQL (Locale.ROOT), а не по локали JVM")
     void lowercaseIgnoresJvmLocale() {
-        // Турецкая локаль JVM «I» → «ı»; PostgreSQL так не делает — ключ обязан совпасть с индексом.
         Locale before = Locale.getDefault();
         try {
             Locale.setDefault(new Locale("tr", "TR"));

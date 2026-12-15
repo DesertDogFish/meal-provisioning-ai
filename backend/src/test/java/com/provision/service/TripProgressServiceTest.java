@@ -49,8 +49,6 @@ class TripProgressServiceTest {
         service = new TripProgressService(summaryService, exclusionRepository);
     }
 
-    // ---------- фикстуры ----------
-
     private static ShoppingItemResponse item(Long id, String name, String planned, String actual, boolean overridden) {
         BigDecimal plannedCost = planned != null ? new BigDecimal(planned) : null;
         BigDecimal actualCost = actual != null ? new BigDecimal(actual) : null;
@@ -106,8 +104,6 @@ class TripProgressServiceTest {
                 .build();
     }
 
-    // ---------- тесты ----------
-
     @Test
     void noFactsNoExclusions_stageShopping_totalsFromPlanned() {
         Trip trip = trip(2, null, null);
@@ -121,9 +117,9 @@ class TripProgressServiceTest {
         assertThat(p.checklistTotal()).isEqualTo(2);
         assertThat(p.facts()).isZero();
         assertThat(p.factsTotal()).isEqualTo(2);
-        assertThat(p.meals()).isEqualTo(2); // по одному приёму на день
-        assertThat(p.totalCost()).isEqualByComparingTo("100"); // null-цена честно даёт 0
-        assertThat(p.costPerPerson()).isEqualByComparingTo("50"); // 100 / 2 чел.
+        assertThat(p.meals()).isEqualTo(2);
+        assertThat(p.totalCost()).isEqualByComparingTo("100");
+        assertThat(p.costPerPerson()).isEqualByComparingTo("50");
     }
 
     @Test
@@ -159,7 +155,6 @@ class TripProgressServiceTest {
     @Test
     void dayScopedExclusion_reducesAggregateViaByDays() {
         Trip trip = trip(2, null, null);
-        // агрегат: Тушёнка 2 дня × 50 = 100; день 2026-07-02 исключён → считаем только день 1
         var comp = comp(
                 shoppingList(
                         item(1L, "Гречка", "100", "100", false),
@@ -170,19 +165,19 @@ class TripProgressServiceTest {
         TripProgressResponse p = service.compute(trip, comp,
                 List.of(exclusion(2L, LocalDate.of(2026, 7, 2))));
 
-        assertThat(p.checklistTotal()).isEqualTo(2); // позиция остаётся (день 1 не исключён)
-        assertThat(p.totalCost()).isEqualByComparingTo("150"); // 100 (Гречка) + 50 (Тушёнка, день 1)
+        assertThat(p.checklistTotal()).isEqualTo(2);
+        assertThat(p.totalCost()).isEqualByComparingTo("150");
         assertThat(p.stage()).isEqualTo("shopping");
     }
 
     @Test
     void peopleOverride_reflectedInCostPerPerson() {
-        Trip trip = trip(2, 4, null); // день 1: 4 чел., день 2: 2 чел. → среднее 3
+        Trip trip = trip(2, 4, null);
         var comp = comp(shoppingList(item(1L, "Гречка", "150", "150", false)));
 
         TripProgressResponse p = service.compute(trip, comp, List.of());
 
-        assertThat(p.costPerPerson()).isEqualByComparingTo("50"); // 150 / 3
+        assertThat(p.costPerPerson()).isEqualByComparingTo("50");
     }
 
     @Test

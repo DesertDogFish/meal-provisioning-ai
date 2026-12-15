@@ -93,7 +93,7 @@ class EmisMirrorServiceTest {
         Object[] row = rows.getValue().get(0);
         assertThat(row[0]).isEqualTo("8016");
         assertThat(row[1]).isEqualTo("Крупа гречневая, кг");
-        assertThat(row[2]).isEqualTo("MASS");      // unit_kind из суффикса «, кг»
+        assertThat(row[2]).isEqualTo("MASS");
         assertThat(row[3]).isEqualTo(BigDecimal.ONE);
         assertThat(row[4]).isEqualTo("KG");
         assertThat(out.regionCode()).isEqualTo(REGION);
@@ -104,24 +104,24 @@ class EmisMirrorServiceTest {
     @SuppressWarnings("unchecked")
     void store_windowTrimming() {
         List<PricePoint> points = new ArrayList<>();
-        points.add(new PricePoint(LocalDate.of(YEAR, 4, 1), new BigDecimal("198.32")));     // в окне
-        points.add(new PricePoint(LocalDate.of(YEAR - 1, 6, 1), new BigDecimal("180.00"))); // в окне
-        points.add(new PricePoint(LocalDate.of(YEAR - 2, 1, 1), new BigDecimal("150.00"))); // вне окна
-        points.add(new PricePoint(LocalDate.of(YEAR, 5, 1), BigDecimal.ZERO));               // price<=0
-        points.add(new PricePoint(null, new BigDecimal("10.00")));                           // без даты
+        points.add(new PricePoint(LocalDate.of(YEAR, 4, 1), new BigDecimal("198.32")));
+        points.add(new PricePoint(LocalDate.of(YEAR - 1, 6, 1), new BigDecimal("180.00")));
+        points.add(new PricePoint(LocalDate.of(YEAR - 2, 1, 1), new BigDecimal("150.00")));
+        points.add(new PricePoint(LocalDate.of(YEAR, 5, 1), BigDecimal.ZERO));
+        points.add(new PricePoint(null, new BigDecimal("10.00")));
         Map<String, List<PricePoint>> prices = Map.of("8016", points);
 
-        stubBatches(-1, 2); // каталог пуст — batch справочника не вызывается
+        stubBatches(-1, 2);
         when(jdbc.update(contains("DELETE FROM emis_prices"), eq(REGION), eq(YEAR - 1)))
                 .thenReturn(7);
 
         EmisMirrorService.MirrorOutcome out = service().store(
                 snapshot(REGION, new LinkedHashMap<>(), prices), REGION, 2);
 
-        assertThat(out.pricePoints()).isEqualTo(5);     // сколько увидели
-        assertThat(out.pricesUpserted()).isEqualTo(2);  // сколько уложено
-        assertThat(out.pricesDropped()).isEqualTo(3);   // вне окна + ноль + без даты
-        assertThat(out.pricesDeleted()).isEqualTo(7);   // ретеншен старой БД
+        assertThat(out.pricePoints()).isEqualTo(5);
+        assertThat(out.pricesUpserted()).isEqualTo(2);
+        assertThat(out.pricesDropped()).isEqualTo(3);
+        assertThat(out.pricesDeleted()).isEqualTo(7);
         assertThat(out.yearFrom()).isEqualTo(YEAR - 1);
         assertThat(out.yearTo()).isEqualTo(YEAR);
 
@@ -149,7 +149,6 @@ class EmisMirrorServiceTest {
         ArgumentCaptor<List<Object[]>> rows = ArgumentCaptor.forClass(List.class);
         verify(jdbc).batchUpdate(contains("INSERT INTO emis_prices"), rows.capture());
         assertThat(rows.getValue()).hasSize(1);
-        // последнее наблюдение месяца побеждает (setScale(2, HALF_UP))
         assertThat((BigDecimal) rows.getValue().get(0)[4]).isEqualByComparingTo("199.99");
         assertThat(out.pricesUpserted()).isEqualTo(1);
         assertThat(out.pricesDropped()).isZero();
@@ -159,8 +158,8 @@ class EmisMirrorServiceTest {
     @DisplayName("регион из слепка приоритетнее конфига; пустой код/список цен пропускаются")
     void store_regionFallbackAndBlankSkip() {
         Map<String, List<PricePoint>> prices = new java.util.HashMap<>();
-        prices.put("  ", List.of(new PricePoint(LocalDate.of(YEAR, 4, 1), BigDecimal.ONE))); // blank code
-        prices.put("105", null);                                                              // null-список
+        prices.put("  ", List.of(new PricePoint(LocalDate.of(YEAR, 4, 1), BigDecimal.ONE)));
+        prices.put("105", null);
         stubBatches(-1, -1);
         when(jdbc.update(contains("DELETE FROM emis_prices"), anyString(), org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(0);
@@ -168,9 +167,7 @@ class EmisMirrorServiceTest {
         EmisMirrorService.MirrorOutcome out = service().store(
                 snapshot(null, null, prices), REGION, 2);
 
-        // snapshot.regionCode == null → defaultRegionCode
         assertThat(out.regionCode()).isEqualTo(REGION);
-        // blank-код и null-список пропускаются ЦЕЛИКОМ — их точки не считаются вовсе
         assertThat(out.pricePoints()).isZero();
         assertThat(out.pricesUpserted()).isZero();
         assertThat(out.pricesDropped()).isZero();

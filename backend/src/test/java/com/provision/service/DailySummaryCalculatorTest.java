@@ -62,8 +62,8 @@ class DailySummaryCalculatorTest {
         trip.setDefaultPeople(4);
 
         Recipe r = recipe(10L, "Каша", 4, ing(100L, "Гречневая крупа"), "0.4");
-        TripMeal breakfast = meal(MealType.BREAKFAST, 2, r);   // override блюда = 2
-        TripMeal dinner = meal(MealType.DINNER, null, r);      // default похода = 4
+        TripMeal breakfast = meal(MealType.BREAKFAST, 2, r);
+        TripMeal dinner = meal(MealType.DINNER, null, r);
 
         TripDay day = new TripDay();
         day.setDayDate(LocalDate.of(2026, 5, 1));
@@ -75,16 +75,14 @@ class DailySummaryCalculatorTest {
         assertThat(menu).hasSize(1);
         MenuByDayResponse d = menu.get(0);
         assertThat(d.dayDate()).isEqualTo("2026-05-01");
-        assertThat(d.effectivePeople()).isEqualTo(4); // calculateEffectivePeople(trip, day, null)
+        assertThat(d.effectivePeople()).isEqualTo(4);
         assertThat(d.meals()).hasSize(2);
 
         assertThat(d.meals().get(0).servings()).isEqualTo(2);
-        // 0.4 / 4 порций × 2 чел = 0.200
         assertThat(d.meals().get(0).ingredients().get(0).amount()).isEqualByComparingTo("0.200");
         assertThat(d.meals().get(0).ingredients().get(0).name()).isEqualTo("Гречневая крупа");
 
         assertThat(d.meals().get(1).servings()).isEqualTo(4);
-        // 0.4 / 4 × 4 = 0.400
         assertThat(d.meals().get(1).ingredients().get(0).amount()).isEqualByComparingTo("0.400");
     }
 
@@ -105,7 +103,6 @@ class DailySummaryCalculatorTest {
         MenuByDayResponse d = calculator.menuByDays(trip).get(0);
         assertThat(d.effectivePeople()).isEqualTo(6);
         assertThat(d.meals().get(0).servings()).isEqualTo(6);
-        // 0.3 / 2 × 6 = 0.900
         assertThat(d.meals().get(0).ingredients().get(0).amount()).isEqualByComparingTo("0.900");
     }
 }

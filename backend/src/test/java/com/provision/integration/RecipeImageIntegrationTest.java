@@ -178,13 +178,11 @@ class RecipeImageIntegrationTest {
         long assetId = jdbc.queryForObject(
                 "SELECT image_asset_id FROM recipes WHERE id = ?", Long.class, id);
 
-        // GET /recipes/{id}: та же форма, что в списке.
         MvcResult one = mockMvc.perform(get("/api/v1/recipes/" + id)
                         .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isOk()).andReturn();
         assertVisibleWithoutUrl(json(one), assetId);
 
-        // Постраничный каталог — отдельный маппинг контроллера, проверяем и его.
         MvcResult page = mockMvc.perform(get("/api/v1/recipes")
                         .param("page", "0")
                         .header("Authorization", "Bearer " + userToken))
@@ -197,12 +195,10 @@ class RecipeImageIntegrationTest {
         assertThat(inPage).isNotNull();
         assertVisibleWithoutUrl(inPage, assetId);
 
-        // Байты по публичному адресу из ответа реально отдаются без токена.
         mockMvc.perform(get("/api/v1/media/" + assetId))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "image/png"));
 
-        // Админ по тому же блюду: ассет тот же, ссылка на месте (гейт — только на URL).
         JsonNode adminView = json(mockMvc.perform(get("/api/v1/recipes/" + id)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk()).andReturn());
@@ -240,8 +236,6 @@ class RecipeImageIntegrationTest {
         verify(ingestService, times(1)).ingest(anyString());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM media_assets", Long.class)).isEqualTo(1L);
 
-        // null = «поле не прислано»: картинку НЕ трогаем (контракт с фронтом; NON_NULL
-        // не настроен, поэтому в JSON реально уходит "imageUrl":null).
         MvcResult nulled = update(id, null);
         assertThat(nulled.getResponse().getStatus()).isEqualTo(200);
         JsonNode afterNull = json(nulled);
@@ -251,7 +245,6 @@ class RecipeImageIntegrationTest {
                 "SELECT image_asset_id FROM recipes WHERE id = ?", Long.class, id)).isEqualTo(assetId);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM media_assets", Long.class)).isEqualTo(1L);
 
-        // Пустая строка = админ явно снял картинку.
         MvcResult cleared = update(id, "");
         assertThat(cleared.getResponse().getStatus()).isEqualTo(200);
         JsonNode recipe = json(cleared);
@@ -271,8 +264,6 @@ class RecipeImageIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk()).andReturn()).get("imageAssetId").asLong();
         String bad = "http://169.254.169.254/latest/meta-data/";
-        // doThrow, не when(): иначе сам вызов when() выполнит answers из general-стаба
-        // и создаст лишнюю строку media_assets.
         doThrow(new RecipeImageIngestService.IngestException("Небезопасный URL"))
                 .when(ingestService).ingest(bad);
 

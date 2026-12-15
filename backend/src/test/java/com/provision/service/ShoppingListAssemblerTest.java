@@ -69,15 +69,12 @@ class ShoppingListAssemblerTest {
     @Test
     void packs_boundaries() {
         Ingredient ing = Ingredient.builder().packSize(new BigDecimal("2")).roundToPacks(true).build();
-        // total < packSize
         var r1 = ShoppingListAssembler.calculatePacks(ing, new BigDecimal("1"));
         assertEquals(1, r1.packsToBuy());
         assertEquals(new BigDecimal("2.000"), r1.buyAmount());
-        // exact multiple
         var r2 = ShoppingListAssembler.calculatePacks(ing, new BigDecimal("4"));
         assertEquals(2, r2.packsToBuy());
         assertEquals(new BigDecimal("0.000"), r2.leftoverAmount());
-        // zero total
         var r3 = ShoppingListAssembler.calculatePacks(ing, BigDecimal.ZERO);
         assertEquals(0, r3.packsToBuy());
     }

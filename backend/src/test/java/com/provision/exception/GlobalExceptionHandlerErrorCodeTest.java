@@ -45,7 +45,6 @@ class GlobalExceptionHandlerErrorCodeTest {
 
     @BeforeEach
     void setUp() {
-        // Профиль не активен → prod/default-политика санитизации; здесь все detail стабильные.
         MockEnvironment environment = new MockEnvironment();
         AuthExceptionsHandler auth = new AuthExceptionsHandler(environment);
         CatalogExceptionsHandler catalog = new CatalogExceptionsHandler(environment);
@@ -68,7 +67,6 @@ class GlobalExceptionHandlerErrorCodeTest {
                 .andExpect(jsonPath("$.instance").value("/probe/too-large"))
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("FILE_TOO_LARGE")))
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString(MAX_FILE_SIZE)))
-                // internals контейнера наружу не отдаём
                 .andExpect(jsonPath("$.detail").value(
                         org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("commons-fileupload"))));
     }
@@ -120,7 +118,6 @@ class GlobalExceptionHandlerErrorCodeTest {
 
         @GetMapping("/too-large")
         void tooLarge() {
-            // 96 МБ = 100663296 — тот же предел, что в EMIS_UPLOAD_MAX_FILE_SIZE
             throw new MaxUploadSizeExceededException(100_663_296L);
         }
 

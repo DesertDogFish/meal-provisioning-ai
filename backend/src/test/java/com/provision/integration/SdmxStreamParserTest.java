@@ -44,8 +44,6 @@ class SdmxStreamParserTest {
 
     private static final String RF = "Российская Федерация";
 
-    // ==================== Боевая фикстура ====================
-
     @Test
     @DisplayName("Боевая фикстура SDMX 1.0: каталог 4 позиции, регион 643, 8 точек фарша (golden)")
     void parsesRealFixtureWithGoldenValues() throws IOException {
@@ -53,20 +51,17 @@ class SdmxStreamParserTest {
 
         EmisSnapshot snap = parse(xml, RF);
 
-        // Регион — точное совпадение заголовка в словаре ОКАТО: «643», а не «643004.АГ».
         assertThat(snap.regionCode()).isEqualTo("643");
-        // Каталог — ПОЛНЫЙ словарь номенклатуры из CodeList, включая позиции без рядов.
         assertThat(snap.catalog())
                 .hasSize(4)
                 .containsEntry("105", "Фарш мясной, кг")
                 .containsEntry("2703", "Апельсины, кг");
-        // Ряды регионов «643004.АГ» и «030» отброшены, товары без рядов не появляются.
         assertThat(snap.prices()).containsOnlyKeys("105");
 
         List<PricePoint> mince = snap.prices().get("105");
-        assertThat(mince).hasSize(8); // 2 года × 4 месяца, отсортировано по дате
+        assertThat(mince).hasSize(8);
         assertThat(mince.get(0).date()).isEqualTo(LocalDate.of(2025, 1, 1));
-        assertThat(mince.get(0).price()).isEqualByComparingTo("502.55"); // «502,55» → 502.55
+        assertThat(mince.get(0).price()).isEqualByComparingTo("502.55");
         assertThat(mince.get(7).date()).isEqualTo(LocalDate.of(2026, 4, 1));
         assertThat(mince.get(7).price()).isEqualByComparingTo("557.59");
     }
@@ -83,8 +78,6 @@ class SdmxStreamParserTest {
         assertThat(viaString.catalog()).isEqualTo(stream.catalog());
         assertThat(viaString.prices()).isEqualTo(stream.prices());
     }
-
-    // ==================== Формы SDMX ====================
 
     @Test
     @DisplayName("SDMX 2.1: время из ObsDimension, значение из ObsValue")
@@ -203,8 +196,6 @@ class SdmxStreamParserTest {
         assertThat(snap.regionCode()).isEqualTo("643");
     }
 
-    // ==================== Фильтрация и отбраковка ====================
-
     @Test
     @DisplayName("Виды показателя: ряды без «цен» в заголовке отбрасываются")
     void keepsOnlyPriceSeriesWhenTypeDimensionExists() {
@@ -321,7 +312,7 @@ class SdmxStreamParserTest {
 
         assertThat(snap.regionCode()).isEqualTo("643");
         assertThat(snap.prices()).isEmpty();
-        assertThat(snap.catalog()).containsKey("105"); // справочник полон независимо от рядов
+        assertThat(snap.catalog()).containsKey("105");
     }
 
     @Test
@@ -339,8 +330,6 @@ class SdmxStreamParserTest {
                 .isInstanceOf(IntegrationUnavailableException.class)
                 .hasMessageContaining("не найдено измерение товаров");
     }
-
-    // ==================== Предохранители потокового чтения ====================
 
     @Test
     @DisplayName("maxBytes обрывает ЧТЕНИЕ: сообщение называет лимит и чем его поднять")
@@ -426,8 +415,6 @@ class SdmxStreamParserTest {
                 .hasMessageContaining("ряды идут раньше словарей");
     }
 
-    // ==================== Объём ====================
-
     @Test
     @DisplayName("Большой документ (1200 позиций × 2 региона × 12 месяцев) разбирается с верными счётчиками")
     void parsesLargeDocumentWithCorrectCounters() {
@@ -439,7 +426,7 @@ class SdmxStreamParserTest {
         assertThat(snap.regionCode()).isEqualTo("643");
         assertThat(snap.prices()).hasSize(1200);
         assertThat(snap.prices().values().stream().mapToInt(List::size).sum())
-                .isEqualTo(1200 * 12); // ряды второго региона (030) отброшены
+                .isEqualTo(1200 * 12);
         assertThat(snap.prices().get("105")).hasSize(12);
         assertThat(snap.prices().get("105").get(0).date()).isEqualTo(LocalDate.of(2025, 1, 1));
         assertThat(snap.prices().get("105").get(11).date()).isEqualTo(LocalDate.of(2025, 12, 1));

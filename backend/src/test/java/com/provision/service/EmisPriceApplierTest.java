@@ -84,8 +84,6 @@ class EmisPriceApplierTest {
                 .build();
     }
 
-    // ---------- apply: CREATED ----------
-
     @Test
     @DisplayName("новая точка — CREATED: цена пересчитана (198,32 ₽/кг), source=ROSSTAT; ручные цены стираются")
     void apply_createsPoint() {
@@ -109,11 +107,8 @@ class EmisPriceApplierTest {
         assertThat(saved.getValue().getPricePerUnit()).isEqualByComparingTo("198.32");
         assertThat(saved.getValue().getSource()).isEqualTo(SOURCE);
         assertThat(saved.getValue().getEffectiveFrom()).isEqualTo(LocalDate.of(2026, 4, 1));
-        // хоть одна точка применена → остатки ручных цен удаляются
         verify(priceRepository).deleteManualByIngredientId(1L);
     }
-
-    // ---------- apply: UPDATED + перезапись MANUAL ----------
 
     @Test
     @DisplayName("существующая точка — UPDATED: ручная цена перезаписана, счётчик стёртых в причине")
@@ -139,12 +134,9 @@ class EmisPriceApplierTest {
         verify(priceRepository).save(manual);
     }
 
-    // ---------- apply: SKIPPED ----------
-
     @Test
     @DisplayName("несовместимые единицы (цена за кг → штучный продукт без piece_weight_g) — точка отброшена")
     void apply_skipsIncompatibleUnit() {
-        // продукт в штуках без pieceWeightG → pricePerUnit(KG→PCS) = null
         LinkedProduct pcs = new LinkedProduct(2L, "Спички", "PCS", null,
                 "5701", "Спички, коробок", new EmisUnit("MASS", BigDecimal.ONE, "KG", "кг"));
         when(ingredientRepository.findById(2L)).thenReturn(Optional.of(
@@ -157,7 +149,6 @@ class EmisPriceApplierTest {
         assertThat(outcome.action()).isEqualTo("SKIPPED");
         assertThat(outcome.reason()).contains("отброшено");
         verify(priceRepository, never()).save(any());
-        // ничего не применено → ручные цены НЕ удаляются (иначе продукт остался бы без цены)
         verify(priceRepository, never()).deleteManualByIngredientId(anyLong());
     }
 
@@ -197,8 +188,6 @@ class EmisPriceApplierTest {
         verify(priceRepository, never()).save(any());
     }
 
-    // ---------- loadLinkedProducts / loadLocalPrices ----------
-
     @Test
     @DisplayName("loadLinkedProducts: только глобальные (trip_id IS NULL), отсутствующий код → EmisUnit.OTHER")
     void loadLinkedProducts_globalOnlyAndOtherForUnknown() {
@@ -206,7 +195,6 @@ class EmisPriceApplierTest {
                 .unit(UnitOfMeasure.KG).emisCode("8016").build();
         Ingredient orphan = Ingredient.builder().id(2L).name("Нечто")
                 .unit(UnitOfMeasure.KG).emisCode("9999").build();
-        // фильтр trip_id IS NULL зашит в самом методе репозитория — проверяем, что вызван именно он
         when(ingredientRepository.findByEmisCodeIsNotNullAndTripIdIsNull()).thenReturn(List.of(linked, orphan));
         EmisProduct catalogItem = mock(EmisProduct.class);
         lenient().when(catalogItem.getCode()).thenReturn("8016");
@@ -223,7 +211,6 @@ class EmisPriceApplierTest {
         assertThat(out).hasSize(2);
         assertThat(out.get(0).emisUnit().kind()).isEqualTo("MASS");
         assertThat(out.get(0).emisName()).isEqualTo("Крупа гречневая, кг");
-        // позиция не найдена в справочнике → OTHER, имя null
         assertThat(out.get(1).emisUnit()).isEqualTo(EmisUnit.OTHER);
         assertThat(out.get(1).emisName()).isNull();
         verify(ingredientRepository).findByEmisCodeIsNotNullAndTripIdIsNull();

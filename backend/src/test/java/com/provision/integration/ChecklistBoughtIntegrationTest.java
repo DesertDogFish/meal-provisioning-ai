@@ -82,7 +82,6 @@ class ChecklistBoughtIntegrationTest extends ChecklistIntegrationTestSupport {
         assertThat(hasA).isTrue();
         assertThat(hasB).isTrue();
 
-        // Аудит-поле created_by должно быть заполнено актором (не NULL).
         Integer nullCreators = jdbc.queryForObject(
                 "SELECT count(*) FROM trip_checklist_bought WHERE trip_id = ? AND created_by IS NULL",
                 Integer.class, tripId);
@@ -145,9 +144,6 @@ class ChecklistBoughtIntegrationTest extends ChecklistIntegrationTestSupport {
     @Order(6)
     @DisplayName("CB-06: повторный PUT идентичного набора идемпотентен (не 500 на unique-индексе)")
     void cb06_identicalRepeat() throws Exception {
-        // Главный прод-сценарий: фронт шлёт полную замену на каждый чекбокс,
-        // поэтому ОДИН И ТОТ ЖЕ набор прилетает многократно. Bulk-DELETE должен
-        // уйти в БД до saveAll, иначе конфликт uq_tcb_trip_ingredient_stamp -> 500.
         List<ChecklistBoughtDtos.Item> same = List.of(
                 new ChecklistBoughtDtos.Item(ingredientA, 5000L),
                 new ChecklistBoughtDtos.Item(ingredientB, 6000L));
@@ -174,7 +170,6 @@ class ChecklistBoughtIntegrationTest extends ChecklistIntegrationTestSupport {
     @Order(7)
     @DisplayName("CB-07: PUT с несуществующим ingredientId -> 404, набор не изменился (откат)")
     void cb07_unknownIngredientRollsBack() throws Exception {
-        // Исходный набор из двух отметок.
         putItems(List.of(
                 new ChecklistBoughtDtos.Item(ingredientA, 5000L),
                 new ChecklistBoughtDtos.Item(ingredientB, 6000L)));
@@ -188,7 +183,6 @@ class ChecklistBoughtIntegrationTest extends ChecklistIntegrationTestSupport {
                                 List.of(new ChecklistBoughtDtos.Item(ghostId, 5000L))))))
                 .andExpect(status().isNotFound());
 
-        // Транзакция откатилась: старые строки на месте (bulk-DELETE не «залип»).
         JsonNode list = getList();
         assertThat(list).hasSize(2);
         boolean hasA = false, hasB = false;
@@ -245,7 +239,6 @@ class ChecklistBoughtIntegrationTest extends ChecklistIntegrationTestSupport {
     void cb10_ingredientDeleteCascades() throws Exception {
         putItems(List.of(new ChecklistBoughtDtos.Item(ingredientA, 5000L)));
 
-        // MAJOR из аудита: без ON DELETE CASCADE здесь был 409 «... email ...».
         mockMvc.perform(delete("/api/v1/admin/ingredients/" + ingredientA)
                         .header("Authorization", auth(adminToken)))
                 .andExpect(status().isNoContent());
@@ -262,10 +255,6 @@ class ChecklistBoughtIntegrationTest extends ChecklistIntegrationTestSupport {
     void cb11_stampBoundsAndPayloadSize() throws Exception {
         String path = "/api/v1/trips/" + tripId + "/checklist-bought";
 
-        // MAJOR аудита: 0 — ЛЕГИТИМНЫЙ штамп (позиция с нулевой потребностью:
-        // checklistRowKey = round(needed*1000) = 0, специя < 0,5 г). С @Positive
-        // такой PUT отклонялся всем набором (400), и клиент навсегда оставался
-        // несинхронизированным.
         mockMvc.perform(put(path)
                         .header("Authorization", auth(userToken))
                         .header("If-Match", String.valueOf(currentVersion()))
@@ -282,7 +271,6 @@ class ChecklistBoughtIntegrationTest extends ChecklistIntegrationTestSupport {
                 Integer.class, tripId, ingredientA);
         assertThat(zeroRows).isEqualTo(1);
 
-        // Отрицательный штамп — по-прежнему 400 (@PositiveOrZero, не отменяет нижнюю границу).
         mockMvc.perform(put(path)
                         .header("Authorization", auth(userToken))
                         .header("If-Match", String.valueOf(currentVersion()))
@@ -290,12 +278,10 @@ class ChecklistBoughtIntegrationTest extends ChecklistIntegrationTestSupport {
                         .content("{\"items\":[{\"ingredientId\":" + ingredientA + ",\"neededStamp\":-1}]}"))
                 .andExpect(status().isBadRequest());
 
-        // 400 на валидации не трогает набор: отметка со штампом 0 осталась.
         JsonNode afterNegative = getList();
         assertThat(afterNegative).hasSize(1);
         assertThat(afterNegative.get(0).get("neededStamp").asLong()).isZero();
 
-        // Защита от раздутого payload: > 2000 items -> 400 (@Size(max = 2000)).
         StringBuilder tooMany = new StringBuilder("{\"items\":[");
         for (int i = 0; i < 2001; i++) {
             if (i > 0) tooMany.append(',');
@@ -310,7 +296,6 @@ class ChecklistBoughtIntegrationTest extends ChecklistIntegrationTestSupport {
                         .content(tooMany.toString()))
                 .andExpect(status().isBadRequest());
 
-        // Набор по-прежнему не изменился (ни один из 2001 элемента не записан).
         JsonNode afterTooMany = getList();
         assertThat(afterTooMany).hasSize(1);
         assertThat(afterTooMany.get(0).get("ingredientId").asLong()).isEqualTo(ingredientA);
@@ -326,8 +311,6 @@ class ChecklistBoughtIntegrationTest extends ChecklistIntegrationTestSupport {
     void cb12_zeroStampRepeatPut() throws Exception {
         List<ChecklistBoughtDtos.Item> zeroSet = List.of(new ChecklistBoughtDtos.Item(ingredientA, 0L));
 
-        // Повторный PUT того же набора: bulk-DELETE должен уйти в БД до saveAll,
-        // иначе needed_stamp = 0 (не NULL!) даёт конфликт уникального индекса -> 500.
         JsonNode first = putItems(zeroSet);
         assertThat(first).hasSize(1);
         assertThat(first.get(0).get("neededStamp").asLong()).isZero();

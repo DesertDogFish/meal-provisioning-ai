@@ -102,7 +102,6 @@ class ImportVolumeTest {
             if (r.isUsable()) parsed++;
             else {
                 rejected++;
-                // отказ ВСЕГДА объяснён: иначе админ не поймёт, что чинить
                 assertThat(r.warnings()).isNotEmpty();
             }
         }

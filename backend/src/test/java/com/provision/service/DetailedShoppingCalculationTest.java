@@ -45,28 +45,18 @@ class DetailedShoppingCalculationTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        // Фаза 14 (N3): конструктор SummaryService требует 6-й аргумент
-        // TripIngredientEditService. В этом тесте используются только чистые
-        // методы (calculateEffectivePeople/calculateAmountForMeal), репозитории
-        // не обращаются — передаём null, как и раньше для priceResolutionService.
         summaryService = new SummaryService(tripRepository, priceRepository, recipeRepository, null, null, null, null, null);
 
-        // === КОМПОНЕНТЫ ===
         ingGrechka = Ingredient.builder().id(1L).name("Гречка").unit(UnitOfMeasure.KG).build();
         ingTushenka = Ingredient.builder().id(2L).name("Тушенка").unit(UnitOfMeasure.PCS).build();
         ingSalt = Ingredient.builder().id(3L).name("Соль").unit(UnitOfMeasure.KG).build();
 
-        // === РЕЦЕПТ: Гречка с тушенкой (baseServings = 4) ===
         recipeGrechka = Recipe.builder()
                 .id(1L)
                 .name("Гречка с тушенкой")
                 .baseServings(4)
                 .build();
 
-        // Состав рецепта:
-        // - Гречка: 0.8 KG на 4 порции = 0.2 KG/порция
-        // - Тушенка: 4 PCS на 4 порции = 1 PCS/порция
-        // - Соль: 0.02 KG на 4 порции = 0.005 KG/порция
         RecipeIngredient ri1 = RecipeIngredient.builder()
                 .ingredient(ingGrechka)
                 .amount(new BigDecimal("0.8"))
@@ -81,7 +71,6 @@ class DetailedShoppingCalculationTest {
                 .build();
         recipeGrechka.setIngredients(Arrays.asList(ri1, ri2, ri3));
 
-        // === ПОХОД: 12-14 мая 2026, defaultPeople = 4 ===
         trip = Trip.builder()
                 .id(1L)
                 .name("Тестовый поход")
@@ -90,7 +79,6 @@ class DetailedShoppingCalculationTest {
                 .defaultPeople(4)
                 .build();
 
-        // День 1: 12 мая, 4 человека, ужин = Гречка с тушенкой
         day1 = TripDay.builder()
                 .id(1L)
                 .trip(trip)
@@ -105,7 +93,6 @@ class DetailedShoppingCalculationTest {
                 .build();
         day1.setMeals(new java.util.LinkedHashSet<>(Arrays.asList(meal1)));
 
-        // День 2: 13 мая, 3 человека (override), ужин = Гречка с тушенкой
         day2 = TripDay.builder()
                 .id(2L)
                 .trip(trip)
@@ -120,7 +107,6 @@ class DetailedShoppingCalculationTest {
                 .build();
         day2.setMeals(new java.util.LinkedHashSet<>(Arrays.asList(meal2)));
 
-        // День 3: 14 мая, 2 человека (meal override), ужин = Гречка с тушенкой
         day3 = TripDay.builder()
                 .id(3L)
                 .trip(trip)
@@ -137,8 +123,6 @@ class DetailedShoppingCalculationTest {
 
         trip.setDays(new java.util.LinkedHashSet<>(Arrays.asList(day1, day2, day3)));
 
-        // === ЦЕНЫ (меняются во время похода) ===
-        // Гречка: 180₽ до 1 мая, 200₽ с 1 мая
         grechkaPrices = Arrays.asList(
                 IngredientPrice.builder()
                         .ingredient(ingGrechka)
@@ -152,7 +136,6 @@ class DetailedShoppingCalculationTest {
                         .build()
         );
 
-        // Тушенка: 210₽ стабильно
         tushenkaPrices = Arrays.asList(
                 IngredientPrice.builder()
                         .ingredient(ingTushenka)
@@ -161,26 +144,19 @@ class DetailedShoppingCalculationTest {
                         .build()
         );
 
-        // Соль: нет цены
         saltPrices = Collections.emptyList();
 
-        // === ЦЕНЫ (меняются во время похода) ===
-        // FIX (аудит P1): сервис больше не зовёт findEffectivePrice на каждый день —
-        // getShoppingByDays грузит пакетно: базовый срез на endDate
-        // (findLatestPricesAsOfForIngredients) + полные ценовые ряды
-        // (findByIngredientIdInOrderByEffectiveFromDesc, DESC). Мокируем именно их.
-        grechkaHistory = () -> Arrays.asList(grechkaPrices.get(1), grechkaPrices.get(0)); // DESC!
+        grechkaHistory = () -> Arrays.asList(grechkaPrices.get(1), grechkaPrices.get(0));
         tushenkaHistory = () -> new ArrayList<>(tushenkaPrices);
 
-        // Настройка моков
         when(tripRepository.findByIdWithDaysAndMeals(1L, 1L)).thenReturn(java.util.Optional.of(trip));
 
         when(priceRepository.findLatestPricesAsOfForIngredients(any(), anyCollection()))
                 .thenAnswer(invocation -> {
                     Collection<Long> ids = invocation.getArgument(1);
                     List<IngredientPrice> result = new ArrayList<>();
-                    if (ids.contains(1L)) result.add(grechkaPrices.get(1));   // 200₽ срез на endDate
-                    if (ids.contains(2L)) result.add(tushenkaPrices.get(0));  // 210₽
+                    if (ids.contains(1L)) result.add(grechkaPrices.get(1));
+                    if (ids.contains(2L)) result.add(tushenkaPrices.get(0));
                     return result;
                 });
         when(priceRepository.findByIngredientIdInOrderByEffectiveFromDesc(anyCollection()))
@@ -230,7 +206,6 @@ class DetailedShoppingCalculationTest {
         System.out.println("  - Тушенка: 4 PCS / 4 порции = 1 PCS/порция");
         System.out.println("  - Соль: 0.02 KG / 4 порции = 0.005 KG/порция\n");
 
-        // === ДЕНЬ 1: 12 мая, 4 человека ===
         System.out.println("ДЕНЬ 1: 12 мая 2026");
         System.out.println("  Люди: defaultPeople = 4 (override = null)");
         
@@ -248,7 +223,6 @@ class DetailedShoppingCalculationTest {
         System.out.println("  Тушенка: 4/4 * " + people1 + " = " + tushenka1 + " PCS");
         System.out.println("  Соль: 0.02/4 * " + people1 + " = " + salt1 + " KG");
         
-        // Цена на 12 мая
         BigDecimal priceGrechka1 = effectivePriceAt(grechkaPrices, LocalDate.of(2026, 5, 12)).getPricePerUnit();
         BigDecimal priceTushenka1 = effectivePriceAt(tushenkaPrices, LocalDate.of(2026, 5, 12)).getPricePerUnit();
         
@@ -261,7 +235,6 @@ class DetailedShoppingCalculationTest {
         System.out.println("    Соль: нет цены");
         System.out.println("  ИТОГО день 1: " + costGrechka1.add(costTushenka1) + " ₽\n");
 
-        // === ДЕНЬ 2: 13 мая, 3 человека ===
         System.out.println("ДЕНЬ 2: 13 мая 2026");
         System.out.println("  Люди: dayOverride = 3");
         
@@ -290,7 +263,6 @@ class DetailedShoppingCalculationTest {
         System.out.println("    Тушенка: " + tushenka2 + " × " + priceTushenka2 + " = " + costTushenka2 + " ₽");
         System.out.println("  ИТОГО день 2: " + costGrechka2.add(costTushenka2) + " ₽\n");
 
-        // === ДЕНЬ 3: 14 мая, 2 человека ===
         System.out.println("ДЕНЬ 3: 14 мая 2026");
         System.out.println("  Люди: mealOverride = 2");
         
@@ -319,7 +291,6 @@ class DetailedShoppingCalculationTest {
         System.out.println("    Тушенка: " + tushenka3 + " × " + priceTushenka3 + " = " + costTushenka3 + " ₽");
         System.out.println("  ИТОГО день 3: " + costGrechka3.add(costTushenka3) + " ₽\n");
 
-        // === ИТОГИ ===
         System.out.println("========================================");
         System.out.println("ИТОГИ ПО ПОХОДУ:");
         System.out.println("========================================");
@@ -353,20 +324,13 @@ class DetailedShoppingCalculationTest {
 
         System.out.println("\n========================================\n");
 
-        // === ASSERTIONS ===
-        // Количества
-        assertThat(totalGrechka).isEqualByComparingTo(new BigDecimal("1.800")); // 0.8 + 0.6 + 0.4
-        assertThat(totalTushenka).isEqualByComparingTo(new BigDecimal("9.000")); // 4 + 3 + 2
-        assertThat(totalSalt).isEqualByComparingTo(new BigDecimal("0.045")); // 0.02 + 0.015 + 0.01
+        assertThat(totalGrechka).isEqualByComparingTo(new BigDecimal("1.800"));
+        assertThat(totalTushenka).isEqualByComparingTo(new BigDecimal("9.000"));
+        assertThat(totalSalt).isEqualByComparingTo(new BigDecimal("0.045"));
         
-        // Стоимость (если считаем по дням)
-        // День 1: 0.8×200 + 4×210 = 160 + 840 = 1000
-        // День 2: 0.6×200 + 3×210 = 120 + 630 = 750
-        // День 3: 0.4×200 + 2×210 = 80 + 420 = 500
-        // Итого: 2250
         assertThat(totalCost).isEqualByComparingTo(new BigDecimal("2250.00"));
         
-        assertThat(totalPersonMeals).isEqualTo(9); // 4 + 3 + 2
+        assertThat(totalPersonMeals).isEqualTo(9);
     }
 
     @Test
@@ -376,8 +340,6 @@ class DetailedShoppingCalculationTest {
         System.out.println("ЦЕНЫ МЕНЯЮТСЯ ВО ВРЕМЯ ПОХОДА");
         System.out.println("========================================\n");
 
-        // Поход 10-20 мая
-        // Гречка: 180₽ до 15 мая, 250₽ с 15 мая (скачок цены!)
         Ingredient ingGrechka2 = Ingredient.builder().id(10L).name("Гречка").unit(UnitOfMeasure.KG).build();
         
         List<IngredientPrice> grechkaPrices2 = Arrays.asList(
@@ -389,20 +351,16 @@ class DetailedShoppingCalculationTest {
                 IngredientPrice.builder()
                         .ingredient(ingGrechka2)
                         .effectiveFrom(LocalDate.of(2026, 5, 15))
-                        .pricePerUnit(new BigDecimal("250.00")) // Скачок с 180 до 250!
+                        .pricePerUnit(new BigDecimal("250.00"))
                         .build()
         );
 
-        // FIX P1: мокаем пакетные методы; эталонная цена на дату — через effectivePriceAt.
+        BigDecimal amount = new BigDecimal("0.8");
+        BigDecimal amountFor4People = summaryService.calculateAmountForMeal(amount, 4, 4);
 
-        BigDecimal amount = new BigDecimal("0.8"); // 0.8 KG на 4 порции
-        BigDecimal amountFor4People = summaryService.calculateAmountForMeal(amount, 4, 4); // 0.8 KG
-
-        // День 10 мая: цена 180₽
         BigDecimal price10 = effectivePriceAt(grechkaPrices2, LocalDate.of(2026, 5, 10)).getPricePerUnit();
         BigDecimal cost10 = amountFor4People.multiply(price10).setScale(2, RoundingMode.HALF_UP);
 
-        // День 20 мая: цена 250₽
         BigDecimal price20 = effectivePriceAt(grechkaPrices2, LocalDate.of(2026, 5, 20)).getPricePerUnit();
         BigDecimal cost20 = amountFor4People.multiply(price20).setScale(2, RoundingMode.HALF_UP);
 
@@ -416,13 +374,11 @@ class DetailedShoppingCalculationTest {
         System.out.println("  Цена: " + price20 + " ₽/KG");
         System.out.println("  Стоимость: " + cost20 + " ₽\n");
 
-        // Правильный расчёт: 144 + 200 = 344
         BigDecimal correctTotal = cost10.add(cost20);
         System.out.println("ПРАВИЛЬНЫЙ ИТОГ: " + cost10 + " + " + cost20 + " = " + correctTotal + " ₽\n");
 
-        // Проверяем, что разница есть
-        assertThat(correctTotal).isEqualByComparingTo(new BigDecimal("344.00")); // 144 + 200
-        assertThat(cost10).isEqualByComparingTo(new BigDecimal("144.00")); // 0.8 × 180
-        assertThat(cost20).isEqualByComparingTo(new BigDecimal("200.00")); // 0.8 × 250
+        assertThat(correctTotal).isEqualByComparingTo(new BigDecimal("344.00"));
+        assertThat(cost10).isEqualByComparingTo(new BigDecimal("144.00"));
+        assertThat(cost20).isEqualByComparingTo(new BigDecimal("200.00"));
     }
 }

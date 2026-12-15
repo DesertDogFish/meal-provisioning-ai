@@ -73,7 +73,6 @@ class RecipeUpdateInUseIntegrationTest {
         adminToken = TestUsers.createAdmin(mockMvc, objectMapper, jdbc, "ru-admin@test.com");
         userToken = TestUsers.registerUser(mockMvc, objectMapper, "ru-user@test.com");
 
-        // продукт
         MvcResult ing = mockMvc.perform(post("/api/v1/admin/ingredients")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -82,7 +81,6 @@ class RecipeUpdateInUseIntegrationTest {
                 .andReturn();
         ingredientId = objectMapper.readTree(ing.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("id").asLong();
 
-        // блюдо из одного ингредиента
         MvcResult rec = mockMvc.perform(post("/api/v1/admin/recipes")
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -93,7 +91,6 @@ class RecipeUpdateInUseIntegrationTest {
                 .andReturn();
         recipeId = objectMapper.readTree(rec.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("id").asLong();
 
-        // поход + приём пищи → создаётся V20-снепшот блюда (блюдо «занято»)
         MvcResult tripRes = mockMvc.perform(post("/api/v1/trips")
                         .header("Authorization", auth(userToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -132,7 +129,6 @@ class RecipeUpdateInUseIntegrationTest {
     @Order(2)
     @DisplayName("RU-02: после правки каталога снепшот похода сохраняет старое блюдо (изоляция V20)")
     void ru02_snapshotIsolation() throws Exception {
-        // правка из RU-01 не гарантирована по порядку в общем контексте — выполняем её и здесь
         mockMvc.perform(put("/api/v1/admin/recipes/" + recipeId)
                         .header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -146,7 +142,6 @@ class RecipeUpdateInUseIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         String body = tripRecipes.getResponse().getContentAsString(StandardCharsets.UTF_8);
-        // снепшот остался со СТАРЫМ именем — поход не «поехал» вслед за каталогом
         assertThat(body).contains(recipeName);
         assertThat(body).doesNotContain(updatedName);
     }

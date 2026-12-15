@@ -37,7 +37,7 @@ class RosstatEmisProviderTransportTest {
         assertThat(status.available()).isTrue();
         assertThat(status.message()).contains("31448").contains("категорий в справочнике: 3");
         assertThat(t.gets).isEqualTo(1);
-        assertThat(t.posts).isZero(); // проверка подключения НЕ качает SDMX
+        assertThat(t.posts).isZero();
     }
 
     @Test
@@ -61,7 +61,7 @@ class RosstatEmisProviderTransportTest {
         assertThat(status.message())
                 .contains("не найден одноразовый токен")
                 .contains("Показатель не найден")
-                .contains("ROSSTAT_INDICATOR_ID"); // справочника фильтров тоже нет → подсказка про id
+                .contains("ROSSTAT_INDICATOR_ID");
     }
 
     @Test
@@ -72,20 +72,16 @@ class RosstatEmisProviderTransportTest {
 
         EmisSnapshot snapshot = p.downloadSnapshot();
         assertThat(t.posts).isEqualTo(1);
-        // CSRF-токен уходит в поле с именем, прочитанным со страницы, и запрос содержит id показателя
         assertThat(t.lastFormBody).contains("struts.token.name=token");
         assertThat(t.lastFormBody).contains("token=TOKEN123");
         assertThat(t.lastFormBody).contains("id=31448");
         assertThat(t.lastFormBody).doesNotContain("struts.token=TOKEN123");
-        // справочник (CodeList товаров) и ряды цен — то, что укладывается в локальную копию
         assertThat(snapshot.catalog()).containsEntry("101", "Гречневая крупа");
         assertThat(snapshot.prices().get("101")).hasSize(2);
         assertThat(snapshot.prices().get("101").get(0).price()).isEqualByComparingTo("87.4");
         assertThat(snapshot.prices().get("101").get(0).date()).isEqualTo(LocalDate.of(2025, 8, 1));
-        // неизвестная позиция — просто отсутствует, без ошибки
         assertThat(snapshot.prices()).doesNotContainKey("999");
 
-        // кэша нет: каждый запуск синхронизации — новая выгрузка
         p.downloadSnapshot();
         assertThat(t.posts).isEqualTo(2);
     }
@@ -94,7 +90,6 @@ class RosstatEmisProviderTransportTest {
     @DisplayName("ДЕФЕКТ №1/№4: страница «CSRF блокировка» (живые 127 байт портала) → в ошибке видны Content-Type и текст заглушки")
     void htmlInsteadOfSdmx() {
         FakeTransport t = new FakeTransport();
-        // Дословный ответ fedstat.ru на POST с CSRF-токеном в поле не с тем именем (зонд A).
         t.dataBody = """
                 <!DOCTYPE html>
                 <html>
@@ -108,7 +103,6 @@ class RosstatEmisProviderTransportTest {
 
         assertThatThrownBy(p::downloadSnapshot)
                 .isInstanceOf(IntegrationUnavailableException.class)
-                // R10: по сообщению должно быть понятно, ЧТО именно ответил портал
                 .hasMessageContaining("CSRF блокировка")
                 .hasMessageContaining("text/html");
     }

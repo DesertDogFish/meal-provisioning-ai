@@ -64,8 +64,6 @@ class EmisUnitTest {
 
             assertThat(unit("Яйца куриные, 10 шт.").kind()).isEqualTo("COUNT");
             assertThat(unit("Яйца куриные, 10 шт.").amount()).isEqualByComparingTo("10");
-            // «упаковка 20 шт.» — единица наблюдения ЕМИСС сама является упаковкой,
-            // поэтому amount = 1 упаковка, а не 20 штук (решение владельца по V29).
             assertThat(unit("Салфетки влажные, упаковка 20 шт.").kind()).isEqualTo("COUNT");
             assertThat(unit("Салфетки влажные, упаковка 20 шт.").amount()).isEqualByComparingTo("1");
             assertThat(unit("Бумага туалетная, рулон").kind()).isEqualTo("COUNT");
@@ -76,7 +74,7 @@ class EmisUnitTest {
         @DisplayName("Услуга и нераспознанный суффикс — OTHER")
         void fallsBackToOther() {
             assertThat(unit("Газ сжиженный, месяц с человека").kind()).isEqualTo("OTHER");
-            assertThat(unit("Доставка воды").kind()).isEqualTo("OTHER"); // нет суффикса после запятой
+            assertThat(unit("Доставка воды").kind()).isEqualTo("OTHER");
             assertThat(unit(null).kind()).isEqualTo("OTHER");
             assertThat(EmisUnit.OTHER.kind()).isEqualTo("OTHER");
         }
@@ -111,12 +109,10 @@ class EmisUnitTest {
         @DisplayName("Штучный продукт: цена за объём приводится через piece_weight_g, прочитанный как мл")
         void pieceProductUsesPieceWeight() {
             EmisUnit antiseptic = unit("Антисептик для рук, 100 мл");
-            // Наш антисептик — штука 100 г (= 100 мл при плотности 1) → цена ряда и есть цена штуки.
             assertThat(antiseptic.rounded(antiseptic.pricePerUnit(d("198.32"), "PCS", d("100"))))
                     .isEqualByComparingTo("198.32");
 
             EmisUnit coffee = unit("Кофе натуральный растворимый, кг");
-            // Пакетик 20 г растворимого кофе: 4171.47 ₽/кг → 83.43 ₽ за пакетик.
             assertThat(coffee.rounded(coffee.pricePerUnit(d("4171.47"), "PCS", d("20"))))
                     .isEqualByComparingTo("83.43");
 
@@ -144,12 +140,9 @@ class EmisUnitTest {
         @Test
         @DisplayName("Неприводимые пары дают null — точка отбрасывается, а не искажает цену")
         void inconvertiblePairsGiveNull() {
-            // Штуки классификатора против килограммов продукта: веса штуки в классификаторе нет.
             assertThat(unit("Яйца куриные, 10 шт.").pricePerUnit(d("113.85"), "KG", null)).isNull();
-            // Услуга («месяц с человека») не переносится ни на что.
             assertThat(unit("Газ сжиженный, месяц с человека").pricePerUnit(d("391.48"), "KG", null)).isNull();
             assertThat(unit("Газ сжиженный, месяц с человека").pricePerUnit(d("391.48"), "PCS", d("220"))).isNull();
-            // Штучному продукту не хватит piece_weight_g.
             assertThat(unit("Антисептик для рук, 100 мл").pricePerUnit(d("198.32"), "PCS", null)).isNull();
             assertThat(unit("Кофе натуральный растворимый, кг").pricePerUnit(d("4171.47"), "PACK", null)).isNull();
         }
@@ -202,7 +195,6 @@ class EmisUnitTest {
         @Test
         @DisplayName("convertsTo не требует цены: у 9453 цен в копии нет, а неприводимость видна")
         void doesNotRequirePrice() {
-            // KB-7/KB-5: предупреждение структурное, поэтому отсутствие цен его не глушит.
             EmisUnit gas = unit("Газ сжиженный в баллонах, 50 л");
             assertThat(gas.convertsTo("PCS", d("220"))).isTrue();
             assertThat(gas.pricePerUnit(null, "PCS", d("220"))).isNull();
@@ -249,7 +241,6 @@ class EmisUnitTest {
         @Test
         @DisplayName("Признак 2: масштаб не сопоставим — «Газ сжиженный, 50 л» ≠ баллон 220 г (227×)")
         void warnsOnIncomparableMagnitude() {
-            // Цен у позиции в копии нет — предупреждение всё равно звучит (проверка структурная).
             String warning = unit("Газ сжиженный в баллонах, 50 л")
                     .linkWarning(null, "PCS", d("220"), d("177.53"));
 
@@ -275,7 +266,6 @@ class EmisUnitTest {
         @Test
         @DisplayName("Признак 3 (край): пересчёт округляется до 0,00 ₽ — фасовка слишком мелкая")
         void warnsWhenRoundedPriceIsZero() {
-            // Синтетическая цена-крошка: проверяем именно ветку округления до нуля.
             String warning = unit("Крем для лица, 100 г (100 мл)")
                     .linkWarning(d("0.001"), "PCS", d("99"), null);
 
@@ -285,22 +275,16 @@ class EmisUnitTest {
         @Test
         @DisplayName("Молчит на принятых владельцем привязках «цена категории» (×0,18–4,7)")
         void staysSilentOnAcceptedCategoryPrices() {
-            // Кофе: пакетик 20 г против кг — пересчёт 83.43 ₽ против текущей 17.75 ₽ (×4,7).
             assertThat(unit("Кофе натуральный растворимый, кг")
                     .linkWarning(d("4171.47"), "PCS", d("20"), d("17.75"))).isNull();
-            // Антисептик 100 мл ↔ штука 100 г — один к одному.
             assertThat(unit("Антисептик для рук, 100 мл")
                     .linkWarning(d("198.32"), "PCS", d("100"), d("147.94"))).isNull();
-            // Бумага: рулон ЕМИСС ↔ наш рулон 75 г.
             assertThat(unit("Бумага туалетная, рулон")
                     .linkWarning(d("26.49"), "PCS", d("75"), d("19.73"))).isNull();
-            // Крем для лица 100 г ↔ наша штука 100 г.
             assertThat(unit("Крем для лица, 100 г (100 мл)")
                     .linkWarning(d("702.38"), "PCS", d("100"), d("443.82"))).isNull();
-            // Вода: литр ↔ фляга 100 мл — масштаб ×10, под порогом 100.
             assertThat(unit("Вода питьевая, л")
                     .linkWarning(d("44.07"), "PCS", d("100"), d("4.4"))).isNull();
-            // Спички: коробок ↔ коробок.
             assertThat(unit("Спички, коробок")
                     .linkWarning(d("4.18"), "PCS", null, d("5.00"))).isNull();
         }
@@ -310,7 +294,6 @@ class EmisUnitTest {
         void staysSilentWithoutPricesWhenPairIsStructurallyFine() {
             assertThat(unit("Молоко сухое цельное, кг")
                     .linkWarning(null, "KG", null, d("300"))).isNull();
-            // Признаки 1 и 2 structural: без цены всё равно звучат.
             assertThat(unit("Газ сжиженный в баллонах, 50 л")
                     .linkWarning(null, "PCS", d("220"), null)).contains("Масштаб не сопоставим");
         }

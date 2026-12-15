@@ -123,7 +123,6 @@ class RecipesPaginationIntegrationTest {
         assertThat(page.get("first").asBoolean()).isTrue();
         assertThat(page.get("last").asBoolean()).isFalse();
 
-        // порядок — по имени (тот же, что у полного списка); id страницы есть в каталоге
         List<String> names = new ArrayList<>();
         for (JsonNode item : page.get("content")) {
             names.add(item.get("name").asText());

@@ -14,8 +14,6 @@ import java.util.List;
 final class EconomicConsistencySupport {
     private EconomicConsistencySupport() {}
 
-    // ==================== парсеры ответов ====================
-
     static List<MenuDay> parseMenu(ObjectMapper objectMapper, MvcResult r) throws Exception {
         String raw = body(r);
         JsonNode root = objectMapper.readTree(raw);
@@ -152,8 +150,6 @@ final class EconomicConsistencySupport {
                 dec(totals, "plannedCost", false));
     }
 
-    // ==================== модели ответов ====================
-
     record MenuDay(String dayDate, Integer effectivePeople, List<MenuMeal> meals) {}
 
     record MenuMeal(String mealType, String recipeName, Integer servings, List<MenuIngredient> ingredients) {
@@ -245,8 +241,6 @@ final class EconomicConsistencySupport {
                     .findFirst().orElse(null);
         }
     }
-
-    // ==================== утилиты ====================
 
     /** Локальная копия политики округления итогов (SummaryService.roundToRub, Фаза 14). */
     static BigDecimal roundToRub(BigDecimal value) {

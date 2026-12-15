@@ -149,14 +149,11 @@ class PriceOverrideExcludedIntegrationTest {
         assertThat(error.get("detail").asText()).contains("EXCLUDED_FROM_SHOPPING");
         assertThat(error.get("detail").asText()).contains("исключена из закупки");
 
-        // ничего не сохранилось: в чеках похода пусто
         JsonNode progress = progressOfTrip();
         assertThat(progress.get("facts").asInt()).as("facts по исключённой позиции").isZero();
-        // исключённая позиция не попадает в знаменатель «вписано X из Y»
         assertThat(progress.get("checklistTotal").asInt())
                 .isEqualTo(copyIngredientIds.size() - 1);
 
-        // снять старый чек по исключённой позиции можно (DELETE не блокируем)
         mockMvc.perform(delete("/api/v1/trips/" + tripId + "/price-overrides/" + copyId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNoContent());
@@ -169,7 +166,6 @@ class PriceOverrideExcludedIntegrationTest {
         exclude(List.of(Map.of("ingredientId", copyId)));
         assertThat(putOverride(copyId, "150.00").getResponse().getStatus()).isEqualTo(409);
 
-        // исключений нет — позиция снова в закупке
         exclude(List.of());
         assertThat(putOverride(copyId, "150.00").getResponse().getStatus()).isEqualTo(200);
 

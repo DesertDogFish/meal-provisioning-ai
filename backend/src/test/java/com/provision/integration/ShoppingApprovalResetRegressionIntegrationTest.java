@@ -115,8 +115,6 @@ class ShoppingApprovalResetRegressionIntegrationTest {
         ensureApproved();
     }
 
-    // ---------- наблюдаемое состояние похода ----------
-
     private JsonNode json(MvcResult result) throws Exception {
         return objectMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
     }
@@ -150,8 +148,6 @@ class ShoppingApprovalResetRegressionIntegrationTest {
         }
         assertApprovals(true, "предусловие");
     }
-
-    // ---------- (а) 4 точки SubstitutionService ----------
 
     @Test
     @DisplayName("(а) POST/DELETE /substitutions и /ingredient-edits снимают оба утверждения")
@@ -193,8 +189,6 @@ class ShoppingApprovalResetRegressionIntegrationTest {
         assertApprovals(false, "DELETE /ingredient-edits");
     }
 
-    // ---------- (б)/(д) composition PUT ----------
-
     @Test
     @DisplayName("(б/д) повтор composition PUT тем же телом не снимает, реальная правка снимает")
     void compositionPutIsIdempotent() throws Exception {
@@ -213,8 +207,6 @@ class ShoppingApprovalResetRegressionIntegrationTest {
         assertApprovals(false, "composition PUT с изменением");
     }
 
-    // ---------- (в)/(д) composition PATCH ----------
-
     @Test
     @DisplayName("(в/д) PATCH composition с тем же значением не снимает, новая величина снимает")
     void compositionPatchIsIdempotent() throws Exception {
@@ -229,8 +221,6 @@ class ShoppingApprovalResetRegressionIntegrationTest {
         patchComposition(version, ingredientId, 1.5);
         assertApprovals(true, "PATCH composition тем же значением");
     }
-
-    // ---------- (г)/(д) updateMeal и updateDay ----------
 
     @Test
     @DisplayName("(г/д) PUT приёма и дня с теми же полями не снимают, изменения снимают")
@@ -266,8 +256,6 @@ class ShoppingApprovalResetRegressionIntegrationTest {
         putDay(dayId, dayBody);
         assertApprovals(false, "PUT дня с изменением");
     }
-
-    // ---------- (ж) факты не снимают ----------
 
     @Test
     @DisplayName("(ж) чек, отметки «куплено» и тот же набор исключений утверждения не снимают")
@@ -311,8 +299,6 @@ class ShoppingApprovalResetRegressionIntegrationTest {
                 .andExpect(status().isOk());
         assertApprovals(true, "повтор набора исключений");
     }
-
-    // ---------- действия ----------
 
     private JsonNode composition() throws Exception {
         return json(mockMvc.perform(get("/api/v1/trips/" + tripId + "/meals/" + mealId + "/composition")

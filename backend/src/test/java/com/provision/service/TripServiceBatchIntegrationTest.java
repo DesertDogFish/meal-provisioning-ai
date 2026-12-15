@@ -83,8 +83,6 @@ class TripServiceBatchIntegrationTest {
     @BeforeEach
     void setUp() {
         TestDataIsolation.reset(jdbc, flyway);
-        // Пользователь создаётся сам: в тестовой БД (сразу после миграций) сид-юзеров нет,
-        // а из dev-БД брать их нельзя — тест не должен зависеть от данных владельца.
         User user = userRepository.findByEmail("review@provision.app").orElseGet(() ->
                 userRepository.save(User.builder()
                         .email("review@provision.app")
@@ -111,14 +109,12 @@ class TripServiceBatchIntegrationTest {
 
     @AfterEach
     void tearDown() {
-        // Через сервис, а не репозиторий: именно этот путь удаляет поход у пользователя
-        // (DELETE /api/v1/trips/{id}), и он же обязан пережить поход с блюдами (k2579).
         if (tripId != null) tripService.deleteTrip(tripId, userId);
     }
 
     @Test
     void batchResponseIdsAreNotNullWithRealDatabase() throws Exception {
-        if (tripId == null) return; // нет сид-пользователя в этой БД — тест не применим
+        if (tripId == null) return;
         List<Recipe> global = recipeRepository.findAll().stream()
                 .filter(r -> r.getTripId() == null)
                 .limit(2)
@@ -137,14 +133,11 @@ class TripServiceBatchIntegrationTest {
                 .as("id блюд обязаны прийти в ответе (живой дефект: id=null)")
                 .doesNotContainNull()
                 .doesNotHaveDuplicates();
-        // и они же — id, под которыми блюда лежат в БД
         List<Long> persisted = tripRepository.findByIdWithDaysAndMeals(tripId, userId)
                 .orElseThrow()
                 .getDays().iterator().next().getMeals().stream()
                 .map(TripMeal::getId)
                 .toList();
-        // Ответ несёт id ровно тех строк, что легли в БД (порядок — порядок recipeIds,
-        // поэтому сверяем множеством: set дня отсортирован по sortOrder).
         assertThat(persisted).containsAll(created.stream().map(TripMealResponse::id).toList());
         assertThat(created).extracting(TripMealResponse::sortOrder).containsExactly(0, 1);
     }

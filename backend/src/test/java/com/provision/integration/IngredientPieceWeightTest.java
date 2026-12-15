@@ -152,7 +152,6 @@ class IngredientPieceWeightTest {
         long id = objectMapper.readTree(created.getResponse().getContentAsString(StandardCharsets.UTF_8))
                 .get("id").asLong();
 
-        // Правка на PCS без веса — та же ловушка, только через другой путь.
         mockMvc.perform(put("/api/v1/admin/ingredients/" + id)
                         .header("Authorization", auth())
                         .contentType(MediaType.APPLICATION_JSON)

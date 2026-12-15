@@ -62,10 +62,6 @@ public final class SharedPostgres {
         synchronized (SharedPostgres.class) {
             if (container == null) {
                 container = new PostgreSQLContainer<>("postgres:15-alpine")
-                        // Контексты всех @SpringBootTest классов живут в кэше Spring до конца
-                        // прогона, каждый со своим пулом Hikari: на общем сервере 21 пул × 10
-                        // соединений упирается в дефолтный max_connections=100
-                        // («sorry, too many clients already»).
                         .withCommand("postgres", "-c", "max_connections=400")
                         .withDatabaseName("postgres")
                         .withUsername(USER)
@@ -86,13 +82,11 @@ public final class SharedPostgres {
         String adminUrl = server + "/postgres?characterEncoding=UTF-8";
         try (Connection admin = DriverManager.getConnection(adminUrl, USER, PASSWORD);
              Statement st = admin.createStatement()) {
-            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
             try (ResultSet rs = st.executeQuery("SELECT 1 FROM pg_database WHERE datname='" + database + "'")) {
                 if (rs.next()) {
                     return;
                 }
             }
-            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- имя тестовой БД из конфигурации теста, не пользовательский ввод; CREATE/DROP DATABASE не принимает параметры
             st.execute("CREATE DATABASE \"" + database + "\" WITH encoding='UTF8' TEMPLATE template0");
         } catch (SQLException e) {
             CREATED.remove(database);

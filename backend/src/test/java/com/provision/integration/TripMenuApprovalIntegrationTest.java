@@ -144,10 +144,6 @@ class TripMenuApprovalIntegrationTest {
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
-                    // конкурент уже закоммитил свою правку — коммит этой транзакции
-                    // обязан упасть конфликтом @Version (JpaTransactionManager маппит
-                    // в ObjectOptimisticLockingFailureException; поле не важно —
-                    // версия поднимается любой мутацией строки)
                     trip.setNotes("stale-tx");
                 });
             } catch (Throwable t) {
@@ -156,7 +152,7 @@ class TripMenuApprovalIntegrationTest {
         });
 
         assertThat(loaded.await(15, TimeUnit.SECONDS)).as("транзакция A успела загрузить поход").isTrue();
-        assertThat(menuApprovedPost(userToken)).isTrue(); // конкурент коммитит версию N+1
+        assertThat(menuApprovedPost(userToken)).isTrue();
         proceed.countDown();
         stale.get(20, TimeUnit.SECONDS);
 

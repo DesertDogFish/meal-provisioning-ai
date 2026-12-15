@@ -62,7 +62,6 @@ class TripManualItemMoveTest extends TripMoveTestSupport {
         when(tripDayRepository.findById(DAY_1)).thenReturn(Optional.of(day1));
         when(tripDayRepository.findById(DAY_2)).thenReturn(Optional.of(day2));
         when(manualItemRepository.saveAndFlush(any(TripManualItem.class))).thenAnswer(i -> i.getArgument(0));
-        // Тот же список, что в БД: после setDay позиция честно видна в новой группе.
         when(manualItemRepository.findByTripIdWithRefs(TRIP_ID)).thenAnswer(inv -> List.copyOf(allItems));
     }
 
@@ -144,7 +143,6 @@ class TripManualItemMoveTest extends TripMoveTestSupport {
         Trip other = new Trip();
         other.setId(TRIP_ID + 1);
         when(manualItemRepository.findById(item.getId())).thenReturn(Optional.of(item));
-        // item принадлежит TRIP_ID, а запрос идёт по чужому походу
         when(tripRepository.findByIdAndUserId(TRIP_ID + 1, USER_ID)).thenReturn(Optional.of(other));
 
         assertThatThrownBy(() -> service.moveItem(TRIP_ID + 1, item.getId(),
@@ -189,8 +187,6 @@ class TripManualItemMoveTest extends TripMoveTestSupport {
         assertMoveRevokesApprovals(() ->
                 service.moveItem(TRIP_ID, item.getId(), new ManualItemMoveRequest(DAY_2, 0), USER_ID));
     }
-
-    // --- helpers ---
 
     private Trip foreignTrip() {
         Trip other = new Trip();

@@ -58,8 +58,6 @@ class AuthIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        // FIX: deleteAll() не давал изоляции каталога (V3-сид) и падал на FK RESTRICT.
-        // Полная пересборка схемы из миграций — детерминированное состояние перед каждым тестом.
         TestDataIsolation.reset(jdbc, flyway);
     }
 
@@ -93,7 +91,6 @@ class AuthIntegrationTest {
     @Order(2)
     @DisplayName("AUTH-02: Login with valid credentials")
     void auth02_loginSuccessfully() throws Exception {
-        // Register first
         RegisterRequest registerRequest = new RegisterRequest(
                 TEST_EMAIL,
                 TEST_PASSWORD,
@@ -105,7 +102,6 @@ class AuthIntegrationTest {
                         .content(objectMapper.writeValueAsString(registerRequest)))
                 .andExpect(status().isCreated());
 
-        // Login
         LoginRequest loginRequest = new LoginRequest(TEST_EMAIL, TEST_PASSWORD);
 
         mockMvc.perform(post("/api/v1/auth/login")
@@ -121,7 +117,6 @@ class AuthIntegrationTest {
     @Order(3)
     @DisplayName("AUTH-03: Login with wrong password returns 401")
     void auth03_loginWithWrongPassword() throws Exception {
-        // Register first
         RegisterRequest registerRequest = new RegisterRequest(
                 TEST_EMAIL,
                 TEST_PASSWORD,
@@ -133,7 +128,6 @@ class AuthIntegrationTest {
                         .content(objectMapper.writeValueAsString(registerRequest)))
                 .andExpect(status().isCreated());
 
-        // Login with wrong password
         LoginRequest loginRequest = new LoginRequest(TEST_EMAIL, "wrongpassword");
 
         mockMvc.perform(post("/api/v1/auth/login")
@@ -155,13 +149,11 @@ class AuthIntegrationTest {
                 "Doe"
         );
 
-        // First registration
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated());
 
-        // Second registration with same email
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
@@ -192,11 +184,9 @@ class AuthIntegrationTest {
     @Order(6)
     @DisplayName("AUTH-06: GET /users/me requires authentication")
     void auth06_getCurrentUser() throws Exception {
-        // Without token
         mockMvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isUnauthorized());
 
-        // Register and login
         RegisterRequest registerRequest = new RegisterRequest(
                 TEST_EMAIL,
                 TEST_PASSWORD,
@@ -219,7 +209,6 @@ class AuthIntegrationTest {
         Map<String, Object> tokens = objectMapper.readValue(response, Map.class);
         String accessToken = (String) tokens.get("accessToken");
 
-        // With token
         mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
@@ -232,7 +221,6 @@ class AuthIntegrationTest {
     @Order(7)
     @DisplayName("AUTH-07: Refresh token returns new token pair")
     void auth07_refreshToken() throws Exception {
-        // Register and login
         RegisterRequest registerRequest = new RegisterRequest(
                 TEST_EMAIL,
                 TEST_PASSWORD,
@@ -255,7 +243,6 @@ class AuthIntegrationTest {
         Map<String, Object> tokens = objectMapper.readValue(response, Map.class);
         String refreshToken = (String) tokens.get("refreshToken");
 
-        // Refresh
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
@@ -268,7 +255,6 @@ class AuthIntegrationTest {
     @Order(8)
     @DisplayName("AUTH-08: Logout invalidates refresh token")
     void auth08_logout() throws Exception {
-        // Register and login
         RegisterRequest registerRequest = new RegisterRequest(
                 TEST_EMAIL,
                 TEST_PASSWORD,
@@ -291,13 +277,11 @@ class AuthIntegrationTest {
         Map<String, Object> tokens = objectMapper.readValue(response, Map.class);
         String refreshToken = (String) tokens.get("refreshToken");
 
-        // Logout
         mockMvc.perform(post("/api/v1/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
                 .andExpect(status().isOk());
 
-        // Try to refresh with old token
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
@@ -310,7 +294,7 @@ class AuthIntegrationTest {
     void auth10_registerShortPassword_returns400() throws Exception {
         RegisterRequest request = new RegisterRequest(
                 "short-pass@example.com",
-                "1234567", // 7 символов — ниже NIST SP 800-63B минимума
+                "1234567",
                 "John",
                 "Doe"
         );
@@ -327,7 +311,6 @@ class AuthIntegrationTest {
     @Order(10)
     @DisplayName("AUTH-11 (подзадача 4.1): повторное предъявление ротированного токена — reuse: 401 и ВСЯ семья отозвана")
     void auth11_refreshReuseDetection_revokesFamily() throws Exception {
-        // Register + login → токен A
         RegisterRequest registerRequest = new RegisterRequest(
                 TEST_EMAIL, TEST_PASSWORD, "John", "Doe");
         mockMvc.perform(post("/api/v1/auth/register")
@@ -345,7 +328,6 @@ class AuthIntegrationTest {
                 loginResult.getResponse().getContentAsString(StandardCharsets.UTF_8), Map.class);
         String tokenA = (String) tokens.get("refreshToken");
 
-        // Refresh(A) → 200, токен B; A помечен отозванным (не удалён)
         MvcResult refreshResult = mockMvc.perform(post("/api/v1/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"" + tokenA + "\"}"))
@@ -356,19 +338,16 @@ class AuthIntegrationTest {
         String tokenB = (String) rotated.get("refreshToken");
         assertThat(tokenB).isNotEqualTo(tokenA);
 
-        // Ключевое: повторное предъявление A (кража/replay) — 401
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"" + tokenA + "\"}"))
                 .andExpect(status().isUnauthorized());
 
-        // Семья отозвана ЦЕЛИКОМ: легитимный B тоже больше не работает
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"" + tokenB + "\"}"))
                 .andExpect(status().isUnauthorized());
 
-        // В БД все refresh-токены пользователя помечены revoked_at
         Integer active = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM refresh_tokens rt JOIN users u ON u.id = rt.user_id "
                         + "WHERE u.email = ? AND rt.revoked_at IS NULL",

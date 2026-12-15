@@ -21,8 +21,6 @@ class IngredientPhraseParserTest {
 
     private final IngredientPhraseParser parser = new IngredientPhraseParser();
 
-    // ---------- таблица реальных строк ----------
-
     private record Case(String line, String amount, String unit, String name, Vagueness vagueness) {}
 
     private static final List<Case> REAL_LINES = List.of(
@@ -103,7 +101,6 @@ class IngredientPhraseParserTest {
         assertThat(p.vagueness()).isEqualTo(Vagueness.NONE);
         assertThat(p.isVague()).isFalse();
         assertThat(p.name()).isEqualTo("соль");
-        // 0 выставляет матчер (единственный владелец пересчёта), парсер не выдумывает число
         assertThat(p.amount()).isNull();
     }
 
@@ -152,7 +149,6 @@ class IngredientPhraseParserTest {
         assertThat(IngredientPhraseParser.normalizeName("соль «экстра»")).isEqualTo("соль экстра");
         assertThat(IngredientPhraseParser.normalizeName("  Молоко   3%  "))
                 .isEqualTo("молоко 3");
-        // одна и та же сущность в разном написании → одинаковый ключ кэша
         assertThat(IngredientPhraseParser.normalizeName("ТВЁРДЫЙ сыр"))
                 .isEqualTo(IngredientPhraseParser.normalizeName("твердый  сыр"));
     }
@@ -170,7 +166,6 @@ class IngredientPhraseParserTest {
         assertThat(p.name()).isEqualTo(raw);
         assertThat(p.nameNorm()).isEqualTo(norm);
 
-        // без подсказки каталога (CSV-импорт и т.п.) поведение прежнее: хвостовая «г» уходит в единицу
         assertThat(parser.parse(raw).unitRaw()).isEqualTo("г");
     }
 

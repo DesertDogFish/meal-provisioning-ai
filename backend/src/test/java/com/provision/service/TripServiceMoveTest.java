@@ -72,7 +72,6 @@ class TripServiceMoveTest extends TripMoveTestSupport {
         when(tripRepository.save(any(Trip.class))).thenAnswer(i -> i.getArgument(0));
         when(tripMealRepository.saveAndFlush(any(TripMeal.class))).thenAnswer(i -> i.getArgument(0));
         when(substitutionRepository.findByTripIdAndRecipeId(any(), any())).thenReturn(List.of());
-        // День читается из БД заново: после смены tripDay блюдо честно видно в новом дне.
         when(tripMealRepository.findByTripDayId(any())).thenAnswer(inv -> {
             Long dayId = inv.getArgument(0);
             return allMeals.stream()
@@ -179,8 +178,6 @@ class TripServiceMoveTest extends TripMoveTestSupport {
         assertMoveRevokesApprovals(() ->
                 service.moveMeal(TRIP_ID, DAY_1, m1.getId(), new MealMoveRequest(DAY_2, 0), USER_ID));
     }
-
-    // --- helpers ---
 
     private TripMeal addMeal(TripDay day, Long id, int sortOrder, Integer position) {
         Recipe recipe = new Recipe();
