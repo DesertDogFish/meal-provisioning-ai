@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
+import { boardPath } from './lib/board.mjs';
 import { parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 
 const overrideReason = String(process.env.DSH_OWNER_COMMIT_REASON ?? '').trim();
@@ -26,7 +27,7 @@ try {
 
 let allowed = [];
 try {
-  const board = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+  const board = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
   const active = (board.cards ?? []).filter((c) => c.columnId === 'c2' || c.columnId === 'c3');
   for (const c of active) {
     const file = String(c.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0];

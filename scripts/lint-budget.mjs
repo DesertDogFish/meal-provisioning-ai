@@ -11,10 +11,10 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { boardPath } from './lib/board.mjs';
 
 export const BUDGET_FILE = 'scripts/lint-budget.json';
 export const DEBT_FILE = 'scripts/lint-budget-debt.json';
-export const BOARD_FILE = '.dsh-kanban.json';
 
 /** Сравнение факта с бюджетом: превышение = проблема (бюджет можно только уменьшать). */
 export function compareBudgets(actual, budgets) {
@@ -188,7 +188,7 @@ if (isMain) {
   const today = localDate();
   const cardIds = (() => {
     try {
-      return new Set(JSON.parse(fs.readFileSync(BOARD_FILE, 'utf8')).cards.map((c) => c.id));
+      return new Set(JSON.parse(fs.readFileSync(boardPath(), 'utf8')).cards.map((c) => c.id));
     } catch {
       return null; // нет доски - проверку владельца делает вызывающий слой
     }

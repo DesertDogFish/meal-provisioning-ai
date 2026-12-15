@@ -15,7 +15,7 @@
 
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
-import { withBoard } from './lib/board.mjs';
+import { boardPath, readBoardSafe, unchanged, withBoard } from './lib/board.mjs';
 import { parsePool, poolLine, poolSlotForAgent } from './coder-pool.mjs';
 import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; // k2230
@@ -54,7 +54,9 @@ for (const p of poolInfo.problems) console.error('предупреждение: 
 // 1) карточка и её файл задачи
 let board = null;
 try {
-  board = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+  const parsed = readBoardSafe();
+  if (!parsed.board) throw new Error(parsed.problems.slice(0, 3).join('; '));
+  board = parsed.board;
 } catch (e) {
   fails.push('доска не читается: ' + e.message);
 }
@@ -318,11 +320,11 @@ try {
   const moved = withBoard(
     (bd) => {
       const target = bd.cards.find((x) => x.id === card);
-      if (!target || target.columnId === 'c2' || /^review/i.test(agent)) return false;
+      if (!target || target.columnId === 'c2' || /^review/i.test(agent)) return unchanged(false);
       target.columnId = 'c2';
       return true;
     },
-    { file: '.dsh-kanban.json' },
+    { file: boardPath() },
   );
   if (moved) console.log(`карточка ${card} переведена в In Progress`);
 } catch (e) {

@@ -7,26 +7,36 @@
 // файл обрезается и его приходится восстанавливать ребутом харнесса.
 //
 // Правила этого модуля:
-//   1. одна блокировка на файл (каталог <файл>.cli-lock, TTL — на случай падения);
+//   1. одна блокировка на файл: каталог в общем git-каталоге (для linked worktree), иначе
+//      <файл>.cli-lock рядом с доской; TTL — на случай падения процесса;
 //   2. НИКОГДА не писать невалидную доску (сначала проверка схемы);
-//   3. копия предыдущей валидной версии в <файл>.bak перед каждой записью;
-//   4. атомарная замена через tmp + rename;
-//   5. хранить снимок «последней хорошей» (<файл>.last-good) и уметь сказать,
-//      что текущая доска меньше него (признак перезаписи устаревшей копией панели).
+//   3. одна транзакция: доска, .bak (прошлая версия), .last-good (последняя согласованная
+//      версия) и журнал транзакции (номер/хэш/карточки; в общем git-каталоге) меняются под одной блокировкой;
+//   4. атомарная замена через tmp + rename с повтором на EIO/EBUSY/EPERM (Windows);
+//   5. доска в linked worktree читается из главного checkout (общий git-каталог), а не из
+//      устаревшей копии ветки;
+//   6. detectLoss сравнивает с последней согласованной транзакцией, а не со старым снимком.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const LOCK_TTL_MS = 10_000;
 const LOCK_WAIT_TRIES = 40;
+const WRITE_RETRIES = 8;
+const OPS_LIMIT = 100;
 const BAK = '.bak';
 const LAST_GOOD = '.last-good';
-// k2429: ревизия доски. Панель держит доску в памяти и пишет её целиком; монотонный номер
-// записи позволяет увидеть, что панель пишет устаревшую копию (её ревизия меньше файла).
+const TXN_LEGACY = '.txn.json';
+const TXN_COMMON = 'dsh-kanban.txn.json';
 const REVISION = 'revision';
+// Ошибки, которыми Windows сообщает «файл занят другим процессом»; лечатся повтором.
+const TRANSIENT_CODES = new Set(['EBUSY', 'EAGAIN', 'EACCES', 'EPERM', 'EMFILE', 'ENFILE', 'EIO']);
 
-export const boardPath = (file) =>
-  file ? path.resolve(file) : process.env.KANBAN_BOARD_FILE ? path.resolve(process.env.KANBAN_BOARD_FILE) : path.resolve(process.cwd(), '.dsh-kanban.json');
+/** Сентинел «мутация ничего не изменила»: withBoard не пишет и не поднимает ревизию. */
+export const NO_CHANGE = Symbol.for('dsh.board.noChange');
+export const unchanged = (value) => ({ [NO_CHANGE]: true, value });
 
 const sleepSync = (ms) => {
   const until = Date.now() + ms;
@@ -34,6 +44,80 @@ const sleepSync = (ms) => {
     /* синхронная пауза: CLI короткий, держать блокировку дольше нельзя */
   }
 };
+
+const isTransient = (err) => Boolean(err && TRANSIENT_CODES.has(err.code));
+
+/** Повтор файловой операции на транзиентных ошибках Windows; прочие ошибки — сразу наверх. */
+function retrySync(fn) {
+  let lastErr;
+  for (let attempt = 0; attempt < WRITE_RETRIES; attempt++) {
+    try {
+      return fn();
+    } catch (err) {
+      lastErr = err;
+      if (!isTransient(err) || attempt === WRITE_RETRIES - 1) break;
+      sleepSync(30 + attempt * 25);
+    }
+  }
+  throw lastErr;
+}
+
+const gitText = (args, cwd) => {
+  try {
+    return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
+  } catch {
+    return null;
+  }
+};
+
+const rootCache = new Map();
+
+/** Корень главного checkout: для linked worktree — его worktree list, иначе родитель общего .git. */
+export function mainCheckoutRoot(cwd = process.cwd()) {
+  const key = path.resolve(cwd);
+  if (rootCache.has(key)) return rootCache.get(key);
+  let root = null;
+  const list = gitText(['worktree', 'list', '--porcelain'], key);
+  if (list) {
+    const line = list.split(/\r?\n/).find((l) => l.startsWith('worktree '));
+    if (line) root = path.resolve(line.slice('worktree '.length).trim());
+  }
+  if (!root) {
+    const common = gitText(['rev-parse', '--git-common-dir'], key);
+    if (common) root = path.dirname(path.resolve(key, common));
+  }
+  if (!root || !fs.existsSync(root)) root = key;
+  rootCache.set(key, root);
+  return root;
+}
+
+const gitCommonDir = (dir) => {
+  const common = gitText(['rev-parse', '--git-common-dir'], dir);
+  return common ? path.resolve(dir, common) : null;
+};
+
+export const boardPath = (file) => {
+  if (file) return path.resolve(file);
+  if (process.env.KANBAN_BOARD_FILE) return path.resolve(process.env.KANBAN_BOARD_FILE);
+  return path.join(mainCheckoutRoot(process.cwd()), '.dsh-kanban.json');
+};
+
+const txnPathForBoard = (p) => {
+  const common = gitCommonDir(path.dirname(p));
+  return common ? path.join(common, TXN_COMMON) : p + TXN_LEGACY;
+};
+
+/** Путь журнала последней согласованной транзакции: в общем git-каталоге, иначе рядом с доской. */
+export function boardTransactionPath(file) {
+  return txnPathForBoard(boardPath(file));
+}
+
+/** Путь блокировки: в общем git-каталоге (один замок на все worktree), иначе рядом с доской. */
+export function boardLockPath(file) {
+  const p = boardPath(file);
+  const common = gitCommonDir(path.dirname(p));
+  return common ? path.join(common, 'dsh-kanban.lock') : p + '.cli-lock';
+}
 
 /**
  * Схема доски. Возвращает список проблем (пусто = доска годная).
@@ -61,8 +145,7 @@ export function validate(board) {
 
 export function readBoard(file) {
   const p = boardPath(file);
-  const raw = fs.readFileSync(p, 'utf8');
-  return JSON.parse(raw);
+  return JSON.parse(retrySync(() => fs.readFileSync(p, 'utf8')));
 }
 
 /** Ревизия доски: монотонный номер записи. У старых досок поля нет - считаем 0. */
@@ -95,7 +178,7 @@ export function panelWriteVerdict(incoming, { file } = {}) {
 export function readBoardSafe(file) {
   const p = boardPath(file);
   try {
-    const board = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const board = JSON.parse(retrySync(() => fs.readFileSync(p, 'utf8')));
     const problems = validate(board);
     return problems.length ? { board: null, problems, path: p } : { board, problems: [], path: p };
   } catch (e) {
@@ -103,8 +186,13 @@ export function readBoardSafe(file) {
   }
 }
 
+const lockPathForBoard = (p) => {
+  const common = gitCommonDir(path.dirname(p));
+  return common ? path.join(common, 'dsh-kanban.lock') : p + '.cli-lock';
+};
+
 function acquire(p) {
-  const lockDir = p + '.cli-lock';
+  const lockDir = lockPathForBoard(p);
   for (let attempt = 0; attempt < LOCK_WAIT_TRIES; attempt++) {
     try {
       fs.mkdirSync(lockDir);
@@ -144,25 +232,73 @@ export function serializeBoard(board) {
   return JSON.stringify(board);
 }
 
-function writeAtomic(p, board) {
-  const payload = serializeBoard(board);
-  const tmp = `${p}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, payload, 'utf8');
-  fs.renameSync(tmp, p);
+const hashPayload = (text) => crypto.createHash('sha256').update(text).digest('hex');
+
+let tmpCounter = 0;
+
+function writeTemp(target, payload) {
+  const tmp = `${target}.${process.pid}.${Date.now()}.${++tmpCounter}.${Math.random().toString(36).slice(2, 6)}.tmp`;
+  retrySync(() => fs.writeFileSync(tmp, payload, 'utf8'));
+  return tmp;
+}
+
+const renameRetry = (tmp, target) => retrySync(() => fs.renameSync(tmp, target));
+
+const readIfExists = (p) => {
+  try {
+    return retrySync(() => fs.readFileSync(p, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
+function restoreRaw(target, raw) {
+  try {
+    if (raw == null) {
+      if (fs.existsSync(target)) fs.rmSync(target, { force: true });
+      return;
+    }
+    const tmp = writeTemp(target, raw);
+    retrySync(() => fs.renameSync(tmp, target));
+  } catch {
+    /* откат — best effort; основная ошибка важнее */
+  }
+}
+
+/** Последняя согласованная транзакция доски (рядом с доской): номер, хэш, карточки, ops для повторов. */
+export function readTransaction(file) {
+  const raw = readIfExists(txnPathForBoard(boardPath(file)));
+  if (raw == null) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Единственный путь изменения доски.
- *   mutator(board) -> результат мутации (может вернуть undefined)
+ *   mutator(board) -> результат мутации (может вернуть undefined или unchanged(value))
+ *   opts.opKey — ключ идемпотентности: повтор с тем же ключом вернёт сохранённый результат
+ *                и не изменит доску (нет дублей и откатов чужих изменений).
  * Возвращает результат mutator. Если после мутации доска невалидна — НЕ пишет и бросает.
  */
-export function withBoard(mutator, { file } = {}) {
+export function withBoard(mutator, { file, opKey = '' } = {}) {
   const p = boardPath(file);
   if (!fs.existsSync(p)) throw new Error('файл доски не найден: ' + p);
   const lockDir = acquire(p);
+  const temps = [];
   try {
-    const before = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const previousRaw = retrySync(() => fs.readFileSync(p, 'utf8'));
+    const before = JSON.parse(previousRaw);
+    const prevTxn = readTransaction(p);
+    const txnPath = txnPathForBoard(p);
+    const key = opKey ? String(opKey) : '';
+    if (key && prevTxn && prevTxn.ops && Object.prototype.hasOwnProperty.call(prevTxn.ops, key)) {
+      return prevTxn.ops[key].result ?? null;
+    }
     const result = mutator(before);
+    if (result && typeof result === 'object' && result[NO_CHANGE]) return result.value;
     // k2429: каждая запись поднимает ревизию - по ней видно устаревшую копию панели.
     before[REVISION] = revisionOf(before) + 1;
     const problems = validate(before);
@@ -170,46 +306,108 @@ export function withBoard(mutator, { file } = {}) {
       // Записывать «полувалидную» доску нельзя: лучше отказ с причиной, чем порча.
       throw new Error('доска НЕ записана, она невалидна: ' + problems.slice(0, 5).join('; '));
     }
-    // резервная копия предыдущей версии (для восстановления, если что-то пойдёт не так позже)
-    try {
-      fs.copyFileSync(p, p + BAK);
-    } catch {
-      /* копия не критична для записи */
+    const payload = serializeBoard(before);
+    const txn = {
+      version: 1,
+      revision: before[REVISION],
+      hash: hashPayload(payload),
+      cards: before.cards.map((c) => c.id),
+      at: new Date().toISOString(),
+      pid: process.pid,
+    };
+    const ops = prevTxn && prevTxn.ops && typeof prevTxn.ops === 'object' ? { ...prevTxn.ops } : {};
+    if (key) {
+      ops[key] = { at: txn.at, result: result === undefined ? null : result };
+      const keys = Object.keys(ops);
+      for (const oldKey of keys.slice(0, Math.max(0, keys.length - OPS_LIMIT))) delete ops[oldKey];
     }
-    writeAtomic(p, before);
+    if (Object.keys(ops).length) txn.ops = ops;
+    const old = { bak: readIfExists(p + BAK), lastGood: readIfExists(p + LAST_GOOD), txn: readIfExists(txnPath) };
+    // Одна транзакция: все файлы пишутся во временные и подменяются под блокировкой.
+    const parts = [
+      [p, payload],
+      [p + LAST_GOOD, payload],
+      [p + BAK, previousRaw],
+      [txnPath, JSON.stringify(txn)],
+    ];
+    for (const [target, body] of parts) temps.push([writeTemp(target, body), target]);
+    const renamed = [];
     try {
-      fs.copyFileSync(p, p + LAST_GOOD);
-    } catch {
-      /* снимок не критичен */
+      for (const [tmp, target] of temps) {
+        renameRetry(tmp, target);
+        renamed.push(target);
+      }
+    } catch (err) {
+      for (const target of renamed.reverse()) {
+        if (target === p) restoreRaw(p, previousRaw);
+        else if (target === p + BAK) restoreRaw(target, old.bak);
+        else if (target === p + LAST_GOOD) restoreRaw(target, old.lastGood);
+        else if (target === txnPath) restoreRaw(target, old.txn);
+      }
+      throw err;
     }
     return result;
   } finally {
+    for (const [tmp] of temps) {
+      try {
+        if (fs.existsSync(tmp)) fs.rmSync(tmp, { force: true });
+      } catch {
+        /* tmp уже переименован или недоступен */
+      }
+    }
     release(lockDir);
   }
 }
 
 /**
- * Признаки «доску перетёрли устаревшей копией»: карточек меньше, чем в снимке last-good,
- * или пропали id, которые там были. Панель держит доску в памяти и может записать старую копию.
+ * Признаки «доску перетёрли устаревшей копией»: сравниваем с последней согласованной
+ * транзакцией (.txn.json), а не со старым снимком .last-good. Если транзакции ещё нет
+ * (legacy), работает прежняя проверка по .last-good, но без ложных срабатываний:
+ *  - доска, в которой есть карточки новее снимка, — это развитие, а не потеря;
+ *  - правка панели на той же ревизии (rev > 0) — согласованный выбор пользователя.
  */
 export function detectLoss(file) {
   const p = boardPath(file);
   const cur = readBoardSafe(p);
   if (!cur.board) return { ok: false, reason: 'доска не читается: ' + cur.problems.slice(0, 3).join('; '), lost: [] };
+  const curIds = new Set(cur.board.cards.map((c) => c.id));
+  const revFile = revisionOf(cur.board);
+  const txn = readTransaction(p);
+  if (txn && Number.isInteger(txn.revision) && txn.revision > 0) {
+    if (revFile < txn.revision) {
+      const txnIds = new Set(Array.isArray(txn.cards) ? txn.cards : []);
+      const curHasUnknown = [...curIds].some((id) => !txnIds.has(id));
+      if (!curHasUnknown) {
+        const lost = [...txnIds].filter((id) => !curIds.has(id));
+        const parts = [];
+        if (lost.length) parts.push(`потеряны карточки: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''} (в транзакции ${txnIds.size}, в файле ${curIds.size})`);
+        parts.push(`ревизия откатилась: в файле ${revFile}, в последней согласованной транзакции ${txn.revision} - доску перезаписали устаревшей копией; перезагрузи панель`);
+        return { ok: false, reason: parts.join('; '), lost, revision: { file: revFile, snapshot: txn.revision } };
+      }
+    }
+    return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, транзакция ${txn.revision}, потерянных нет`, lost: [] };
+  }
+  const rawGood = readIfExists(p + LAST_GOOD);
+  if (rawGood == null) return { ok: true, reason: 'снимка прошлой версии нет — сравнивать не с чем', lost: [] };
   let good;
   try {
-    good = JSON.parse(fs.readFileSync(p + LAST_GOOD, 'utf8'));
+    good = JSON.parse(rawGood);
   } catch {
-    return { ok: true, reason: 'снимка прошлой версии нет — сравнивать не с чем', lost: [] };
+    return { ok: true, reason: 'снимок прошлой версии не читается — сравнивать не с чем', lost: [] };
   }
   const goodIds = new Set((good.cards || []).map((c) => c.id));
-  const curIds = new Set(cur.board.cards.map((c) => c.id));
   const lost = [...goodIds].filter((id) => !curIds.has(id));
   // k2429: откат ревизии - тот же признак перезаписи устаревшей копией панели, что и потеря
   // карточек, но ловит случай, когда карточки целы, а правки (комментарии/колонки) откатились.
-  const revFile = revisionOf(cur.board);
   const revSnapshot = revisionOf(good);
-  const revisionRolledBack = revFile > 0 && revSnapshot > revFile; // legacy-панель не пишет revision: сравнивать не с чем
+  const revisionRolledBack = revFile > 0 && revSnapshot > revFile;
+  const curHasUnknown = [...curIds].some((id) => !goodIds.has(id));
+  if (curHasUnknown) {
+    return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, снимок устарел (в доске есть новые карточки), потерянных нет`, lost: [] };
+  }
+  if (!revisionRolledBack && lost.length && revFile > 0 && revFile >= revSnapshot) {
+    return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, правка на той же ревизии согласована, потерянных нет`, lost: [] };
+  }
   if (lost.length || revisionRolledBack) {
     const parts = [];
     if (lost.length) parts.push(`потеряны карточки: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''} (было ${goodIds.size}, стало ${curIds.size})`);
@@ -230,17 +428,45 @@ export function detectLoss(file) {
  */
 export function repairBoard(file) {
   const p = boardPath(file);
-  const cur = readBoardSafe(p);
-  if (cur.board) return { repaired: false, reason: 'доска валидна — чинить нечего' };
-  for (const src of [p + BAK, p + LAST_GOOD]) {
-    if (!fs.existsSync(src)) continue;
-    const cand = readBoardSafe(src);
-    if (!cand.board) continue;
-    if (fs.existsSync(p)) {
-      fs.copyFileSync(p, `${p}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  const lockDir = acquire(p);
+  try {
+    const cur = readBoardSafe(p);
+    if (cur.board) return { repaired: false, reason: 'доска валидна — чинить нечего' };
+    for (const src of [p + BAK, p + LAST_GOOD]) {
+      if (!fs.existsSync(src)) continue;
+      const cand = readBoardSafe(src);
+      if (!cand.board) continue;
+      if (fs.existsSync(p)) {
+        try {
+          retrySync(() => fs.copyFileSync(p, `${p}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`));
+        } catch {
+          /* копия испорченной версии не должна мешать восстановлению */
+        }
+      }
+      const raw = retrySync(() => fs.readFileSync(src, 'utf8'));
+      const tmp = writeTemp(p, raw);
+      renameRetry(tmp, p);
+      try {
+        const payload = serializeBoard(cand.board);
+        const txn = {
+          version: 1,
+          revision: revisionOf(cand.board),
+          hash: hashPayload(payload),
+          cards: cand.board.cards.map((c) => c.id),
+          at: new Date().toISOString(),
+          pid: process.pid,
+          repairedFrom: path.basename(src),
+        };
+        const txnPath = txnPathForBoard(p);
+        const ttmp = writeTemp(txnPath, JSON.stringify(txn));
+        renameRetry(ttmp, txnPath);
+      } catch {
+        /* транзакцию добьёт следующая штатная запись */
+      }
+      return { repaired: true, from: src, cards: cand.board.cards.length };
     }
-    fs.copyFileSync(src, p);
-    return { repaired: true, from: src, cards: cand.board.cards.length };
+    return { repaired: false, reason: 'нет валидной копии (.bak / .last-good) — нужно восстановление из git' };
+  } finally {
+    release(lockDir);
   }
-  return { repaired: false, reason: 'нет валидной копии (.bak / .last-good) — нужно восстановление из git' };
 }

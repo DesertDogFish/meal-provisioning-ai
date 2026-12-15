@@ -29,8 +29,9 @@ const card = (id, columnId, { createdMin = -100, closedMin = null, label = null,
 
 function makeBoard(cards) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'metrics-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'metrics.mjs'), path.join(dir, 'scripts', 'metrics.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   const board = path.join(dir, '.dsh-kanban.json');
   fs.writeFileSync(board, JSON.stringify({ schemaVersion: 6, completedColumnId: 'c4', columns: [], labels: [], cards }), 'utf8');
   return board;

@@ -13,9 +13,9 @@
  *   node scripts/metrics.mjs --stale 60 # открытые старше 60 минут
  */
 import fs from 'node:fs';
-import path from 'node:path';
+import { boardPath } from './lib/board.mjs';
 
-const BOARD = process.env.KANBAN_BOARD_FILE || path.resolve(process.cwd(), '.dsh-kanban.json');
+const BOARD = boardPath();
 const COLUMNS = { c1: 'Todo', c2: 'In Progress', c3: 'Review', c4: 'Done' };
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');

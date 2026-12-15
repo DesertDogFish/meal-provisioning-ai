@@ -7,12 +7,13 @@
  * Критерии: Todo, файл задачи существует, нет маркера blocked, процессный WIP не занят.
  */
 import fs from 'node:fs';
+import { boardPath } from './lib/board.mjs';
 
 import { parsePool } from './coder-pool.mjs';
 import { CATEGORY_RANK, cardCategory, isProcessCard, processWipIssue } from './lib/process-card.mjs';
 import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 
-const board = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+const board = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
 let settings = null;
 try { settings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* дефолт */ }
 const wip = processWipIssue(board.cards || [], settings || {});

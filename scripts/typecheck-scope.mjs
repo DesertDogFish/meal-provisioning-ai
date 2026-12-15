@@ -17,6 +17,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { boardPath } from './lib/board.mjs';
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes('--' + f);
@@ -48,7 +49,7 @@ function changedFiles() {
 function cardFiles(cardId) {
   let board;
   try {
-    board = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+    board = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
   } catch {
     return null;
   }

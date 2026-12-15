@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { boardPath } from './lib/board.mjs';
 import { injectDeadIds } from './lib/inject-hygiene.mjs';
 import { loadRegistry } from './lib/hypothesis-registry.mjs';
 import { analyzeIterations } from './rules/iteration-log.mjs';
@@ -42,7 +43,7 @@ const readIf = (p) => {
 };
 
 // ---------------------------------------------------------------- 1) доска ↔ файлы
-function driftBoard(boardFile = '.dsh-kanban.json') {
+function driftBoard(boardFile = boardPath()) {
   const raw = readIf(boardFile);
   if (raw == null) return { error: 'файл доски не читается' };
   let board;
@@ -117,7 +118,7 @@ function driftMetrics() {
 }
 
 /** Машиночитаемый отчёт: единственный вход для guard и других потребителей. */
-export function buildDriftReport({ boardFile = '.dsh-kanban.json' } = {}) {
+export function buildDriftReport({ boardFile = boardPath() } = {}) {
   return {
     board: driftBoard(boardFile),
     iterations: driftIterations(),

@@ -16,9 +16,10 @@ function sh(cmd, cwd) {
 
 function makeProject({ cards, taskFiles = {}, codeFiles = {} }) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ctx-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'card-context.mjs'), path.join(dir, 'scripts', 'card-context.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards }), 'utf8');
   for (const [name, body] of Object.entries(taskFiles)) fs.writeFileSync(path.join(dir, 'tasks', name), body, 'utf8');
   for (const [name, body] of Object.entries(codeFiles)) {
