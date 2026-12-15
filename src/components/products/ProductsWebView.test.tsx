@@ -35,6 +35,23 @@ describe('ProductsWebView: пустые состояния с действием
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 
+  it('k3454: показывает весь список, а не первые 20 строк', () => {
+    const many = Array.from({ length: 25 }, (_, i) => ({
+      ...product, id: 'p' + i, name: 'Продукт ' + i,
+    }));
+    render(<ProductsWebView {...props({ products: many })} />);
+    expect(screen.getAllByTestId('product-row')).toHaveLength(25);
+  });
+
+  it('k3454: дата цены в строке — ДД.ММ, а не год из ISO', () => {
+    const priced = {
+      ...product,
+      currentPrice: { value: 100, currency: 'RUB', source: 'MANUAL', effectiveFrom: '2026-10-01' },
+    };
+    render(<ProductsWebView {...props({ products: [priced] })} />);
+    expect(screen.getByText('· 01.10')).toBeTruthy();
+  });
+
   it('есть данные: строка продукта вместо пустого состояния', () => {
     render(<ProductsWebView {...props({ products: [product] })} />);
     expect(screen.getByTestId('product-row')).toBeTruthy();
