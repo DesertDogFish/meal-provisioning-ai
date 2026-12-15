@@ -4,6 +4,8 @@ import { networkMonitor } from '../sync/NetworkMonitor';
 import { syncManager, type SyncState } from '../sync/SyncManager';
 import { flushPendingStageWrites, STAGE_EVENT } from '../utils/tripStaging';
 
+import StatusBanner from './StatusBanners';
+
 /**
  * offline-trip-edits: баннер состояния правок похода.
  *
@@ -52,17 +54,21 @@ export default function TripSyncBanner() {
         ? `Не удалось отправить ${pending} ${pair(pending)}. Проверьте данные и повторите.`
         : `Не отправлено: ${pending}. Досылаем при подключении.`;
 
+  // k3654: плашка вне потока (StatusBanners) — её появление/исчезновение не
+  // сдвигает страницу и не уводит кнопку из-под пальца между mousedown и mouseup.
   return (
-    <div className={`trip-sync-banner trip-sync-banner--${tone}`} role="status" aria-live="polite"
-         data-testid="trip-sync-banner">
-      <span className="trip-sync-banner__text">{text}</span>
-      {(pending > 0 || failed) && (
-        <button type="button" className="trip-sync-banner__retry" disabled={state.syncing || !online}
-                onClick={() => { void flushPendingStageWrites().then(() => syncManager.forceSync()); }}>
-          Повторить
-        </button>
-      )}
-    </div>
+    <StatusBanner>
+      <div className={`trip-sync-banner trip-sync-banner--${tone}`} role="status" aria-live="polite"
+           data-testid="trip-sync-banner">
+        <span className="trip-sync-banner__text">{text}</span>
+        {(pending > 0 || failed) && (
+          <button type="button" className="trip-sync-banner__retry" disabled={state.syncing || !online}
+                  onClick={() => { void flushPendingStageWrites().then(() => syncManager.forceSync()); }}>
+            Повторить
+          </button>
+        )}
+      </div>
+    </StatusBanner>
   );
 }
 

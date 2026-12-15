@@ -1,0 +1,29 @@
+/* k3654: слой статус-плашек (TripSyncBanner, OfflineReadinessBanner).
+   Вне потока страницы: появление плашки не сдвигает контент (k3616: сдвиг 67 px
+   терял тап между mousedown и mouseup). Нажатия слой не перехватывает —
+   pointer-events: none, кликабельны только интерактивные элементы плашек. */
+.status-banners {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: calc(var(--z-nav, 60) + 2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, calc(100vw - 24px));
+  pointer-events: none;
+  /* Над нижней навигацией (бар этапов / док) с учётом safe-area. */
+  bottom: calc(max(var(--stage-bar-h, 56px), var(--app-dock-h, 0px))
+    + max(env(safe-area-inset-bottom, 0px), var(--pv-inset-bottom, 0px)) + 10px);
+}
+/* Плашка сети (.net) висит над нижней навигацией: не наезжаем и на неё. */
+body:has(.net.is-on) .status-banners {
+  bottom: calc(118px + max(env(safe-area-inset-bottom, 0px), var(--pv-inset-bottom, 0px)) + 8px);
+}
+@media (min-width: 768px) {
+  /* На десктопе .net слева внизу (22 px) — столбцу место справа от него. */
+  .status-banners { bottom: 72px; }
+}
+.status-banners > * { pointer-events: none; }
+.status-banners button,
+.status-banners a { pointer-events: auto; }
