@@ -92,10 +92,89 @@ export function planMetricsRotation(text, { keep = 60, date = new Date().toISOSt
   };
 }
 
+/** Разбор JSONL-журнала: непустые строки с номером и попыткой JSON.parse (битые не роняют). */
+function rawEntries(raw) {
+  const { lines, eol } = splitKeepEol(raw);
+  const trailing = raw.endsWith('\n');
+  const body = trailing ? lines.slice(0, -1) : lines;
+  const entries = [];
+  body.forEach((line, i) => {
+    if (!line.trim()) return;
+    let rec = null;
+    try { rec = JSON.parse(line); } catch { /* битую строку не бросаем, двигаем как обычную */ }
+    entries.push({ line, i, rec });
+  });
+  return { body, eol, trailing, entries };
+}
+
+/** Замер = start агента и его записи до finish (или до конца файла, если замер открыт). */
+function rawMeasurements(entries) {
+  const active = new Map();
+  const measurements = new Map();
+  const ownerAt = new Map();
+  for (const e of entries) {
+    const r = e.rec;
+    if (!r || !r.agent) continue;
+    if (r.kind === 'start') {
+      active.set(r.agent, e.i);
+      measurements.set(e.i, new Set([e.i]));
+    }
+    const owner = active.get(r.agent);
+    if (owner != null && e.i >= owner) {
+      ownerAt.set(e.i, owner);
+      measurements.get(owner).add(e.i);
+    }
+    if (r.kind === 'finish') active.delete(r.agent);
+  }
+  return { active, measurements, ownerAt };
+}
+
+/**
+ * План ротации metrics-raw.jsonl: последние keep записей остаются дословно, старые строки —
+ * в архив. Замер (start → finish одного агента) не режется границей окна, открытый start
+ * (без finish) не покидает живой файл вместе со своими stage/heartbeat/estimate: иначе finish
+ * после ротации не найдёт старт или этапы потеряют карточку. Поля записей не переписываются,
+ * каждая строка попадает ровно в один файл.
+ */
+export function planMetricsRawRotation(text, { keep = 60 } = {}) {
+  const raw = String(text ?? '');
+  const { body, eol, trailing, entries } = rawEntries(raw);
+  const unchanged = { changed: false, live: raw, archive: '', moved: { count: 0, first: null, last: null } };
+  if (entries.length <= keep) return unchanged;
+
+  const { active, measurements, ownerAt } = rawMeasurements(entries);
+  // Окно — последние keep строк; замер, попавший в окно краем, остаётся целиком.
+  const keptIdx = new Set(entries.slice(-keep).map((e) => e.i));
+  for (const i of [...keptIdx]) {
+    const owner = ownerAt.get(i);
+    if (owner == null) continue;
+    for (const j of measurements.get(owner)) keptIdx.add(j);
+  }
+  // Открытые замеры (start без finish) в архив не уходят никогда.
+  for (const owner of active.values()) {
+    for (const j of measurements.get(owner)) keptIdx.add(j);
+  }
+
+  const moved = entries.filter((e) => !keptIdx.has(e.i));
+  if (!moved.length) return unchanged;
+  const movedIdx = new Set(moved.map((e) => e.i));
+  const liveLines = body.filter((_, i) => !movedIdx.has(i));
+  const dateOf = (e) => (typeof e.rec?.ts === 'string' ? e.rec.ts.slice(0, 10) : null);
+  const first = dateOf(moved[0]) ?? String(moved[0].i + 1);
+  const last = dateOf(moved[moved.length - 1]) ?? String(moved[moved.length - 1].i + 1);
+  return {
+    changed: true,
+    live: liveLines.join(eol) + (trailing ? eol : ''),
+    archive: moved.map((e) => e.line).join(eol),
+    moved: { count: moved.length, first, last },
+  };
+}
+
 /** Какой журнал и как резать — по имени файла. Неизвестный файл = ошибка, а не «резка наугад». */
 export function rotationFor(file) {
   const base = String(file).replace(/\\/g, '/').split('/').pop();
   if (base === 'retro-log.md') return { kind: 'retro', plan: planRetroRotation };
   if (base === 'metrics-log.md') return { kind: 'metrics', plan: planMetricsRotation };
+  if (base === 'metrics-raw.jsonl') return { kind: 'raw', plan: planMetricsRawRotation };
   return null;
 }
