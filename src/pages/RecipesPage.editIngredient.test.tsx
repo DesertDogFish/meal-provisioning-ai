@@ -22,15 +22,6 @@ import RecipesPage from './RecipesPage';
 vi.mock('../hooks/useOffline', () => ({ useOffline: vi.fn(() => ({ online: true, offlineMode: false })) }));
 
 beforeEach(() => {
-  // Долг тестов (03.12.2026). Тест проверяет РЕАЛЬНЫЙ mockServer, поэтому режим
-  // API обязан быть mock. Но `VITE_API_MODE=auto` из .env даёт auto-резолв с
-  // пингом `{baseUrl}/meta`, а `VITE_API_URL=/api/v1` — ОТНОСИТЕЛЬНЫЙ путь,
-  // который happy-dom резолвит против своего дефолта `http://localhost:3000`.
-  // Режим к тому же «решён» при импорте модуля — до beforeEach, поэтому
-  // localStorage/window.meta уже не помогали.
-  // Проверено экспериментом: с поднятым docker-стеком тест падал (реальный 401),
-  // без стека — проходил. Изоляция достигается прямым `api.setMode('mock')`
-  // (публичный сеттер ModeResolver) — тогда сеть не участвует вовсе.
   api.setMode('mock');
   localStorage.setItem('apiMode', 'mock');
   localStorage.setItem('accessToken', 'mock-access-token-1');
@@ -58,7 +49,6 @@ describe('k2116: офлайн-баннер на «Блюдах»', () => {
 
 describe('RecipesPage — редактирование блюда, используемого в походе', () => {
   it('открывает редактор и сохраняет блюдо, используемое в походе', async () => {
-    // создаём поход и приём → блюдо становится «занятым» (снепшот)
     const recipes = mockServer.handleRequest<any[]>('GET', '/recipes');
     const used = recipes.find(r => (r.ingredients || []).length >= 1) ?? recipes[0];
     const trip = mockServer.handleRequest<any>('POST', '/trips', {
@@ -80,11 +70,9 @@ describe('RecipesPage — редактирование блюда, исполь�
       </MemoryRouter>
     );
 
-    // редактор открылся
     const nameInput = await screen.findByLabelText('Название', {}, { timeout: 4000 });
     expect((nameInput as HTMLInputElement).value).toBe(used.name);
 
-    // меняем имя и сохраняем
     fireEvent.change(nameInput, { target: { value: used.name + ' RIGHT' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
 
@@ -92,7 +80,6 @@ describe('RecipesPage — редактирование блюда, исполь�
       const updated = mockServer.handleRequest<any[]>('GET', '/recipes').find(r => r.id === used.id);
       expect(updated.name).toBe(used.name + ' RIGHT');
     }, { timeout: 4000 });
-    // ErrorBoundary не сработал
     expect(screen.queryByText(/An unexpected error/i)).toBeNull();
   });
 });

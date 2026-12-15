@@ -50,7 +50,6 @@ describe('useOffline', () => {
 
   it('не расходится с индикатором: probeOnline не переключает online мимо networkMonitor', async () => {
     const { result } = renderHook(() => useOffline());
-    // Дать отработать возможному асинхронному оверрайду (сегодня probe → false).
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     expect(result.current.online).toBe(true);
     expect(result.current.offlineMode).toBe(false);

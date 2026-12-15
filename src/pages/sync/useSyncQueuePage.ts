@@ -37,7 +37,6 @@ export function useSyncQueuePage() {
   const { confirm, dialog } = useConfirm();
 
   const [items, setItems] = useState<SyncQueueItem[]>([]);
-  /** k1718: не досланные «взято»/факт — их может не быть в общей очереди. */
   const [dirtyScopes, setDirtyScopes] = useState<PendingChecklistScope[]>([]);
   const [journalRows, setJournalRows] = useState<SyncJournalRow[]>([]);
   const [sync, setSync] = useState<SyncState>(() => syncManager.getState());
@@ -48,8 +47,6 @@ export function useSyncQueuePage() {
   const [error, setError] = useState<string | null>(null);
 
   const loadJournal = useCallback(async () => {
-    // Журнал необязателен: его сбой не должен ронять экран (listJournal уже
-    // возвращает [] при недоступной IndexedDB).
     try {
       setJournalRows(await listJournal());
     } catch {
@@ -61,7 +58,6 @@ export function useSyncQueuePage() {
     setLoading(true);
     setError(null);
     try {
-      // Сначала очередь: её чтение открывает Dexie для остальных чтений.
       const next = await syncQueue.getAll();
       const dirty = await loadDirtyChecklistScopes();
       setItems(next);
@@ -102,7 +98,6 @@ export function useSyncQueuePage() {
     };
   }, [loadJournal, reload]);
 
-  // Текущий элемент макета раскрыт и помечен живой точкой.
   useEffect(() => {
     const id = sync.currentItemId;
     if (!id) return;
@@ -125,8 +120,6 @@ export function useSyncQueuePage() {
       showError('Нет сети — повторим, когда появится связь');
       return;
     }
-    // «Повторить» — единственный выход из карантина (`stuckAt`): политика
-    // ретраев намеренно не отправляет застрявшее сама.
     await syncQueue.clearQuarantine(row.id);
     showSuccess(`Пробуем ещё раз: ${row.title}`);
     await runSync();
@@ -175,7 +168,6 @@ export function useSyncQueuePage() {
 
   const groups = useMemo(() => {
     const base = buildQueueGroups(items, sync.currentItemId);
-    // Строки своего канала («взято»/факт) идут первыми и не дублируют очередь.
     const extra = dirtyScopeRows(items, dirtyScopes);
     return extra.length > 0 ? { ...base, pending: [...extra, ...base.pending] } : base;
   }, [items, dirtyScopes, sync.currentItemId]);

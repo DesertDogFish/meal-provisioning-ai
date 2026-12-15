@@ -15,8 +15,6 @@ type Vm = ReturnType<typeof useTripPrintPage>;
 export default function PrintDocumentView({ vm }: { vm: Vm }) {
   const { menu, shopping, checklist, days, kpi, boughtCount, boughtKeys, actualQty, manualByDay, tripManual, id, anyFact, allFact, anyFactKpi, anyFactDays, hasGrandTotal, realPeopleLabel, printCols, fmtDate, MEAL_LABELS, MEAL_PRINT_STYLE } = vm;
   const trip = vm.trip!;
-  // k1644 (ревью, п.5): «≈» ставит общая `money(v, approx)` — тот же формат,
-  // что на «Итоге»/«Чеках»; своей approxMoney больше нет.
   return (
     <div style={{ background: '#fff', minHeight: '100vh' }}>
       <div style={{ maxWidth: 820, margin: '0 auto', padding: '0 28px', fontFamily: 'Manrope, system-ui, sans-serif' }}>
@@ -33,7 +31,6 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
       </div>
 
       <div className="print-doc mx-auto" style={{ maxWidth: 820, padding: '32px 28px', color: '#10202b', fontFamily: 'Manrope, system-ui, sans-serif' }}>
-        {/* ===== Раздел 1: МЕНЮ ПО ДНЯМ — страница на день ===== */}
         <h2 style={{ fontFamily: "Unbounded, sans-serif", fontSize: 16, fontWeight: 700, margin: "22px 0 8px" }}>Меню по дням</h2>
         {menu.map((day, i) => {
           const tripDay = trip.days?.[i];
@@ -48,9 +45,6 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
                 <span className="keep-pair"><span className="print-muted">{day.effectivePeople} чел.</span> · <span className="keep-num">{mealsCountLabel(day.meals.length, { short: true })}</span></span>
                 {dayRow ? ` · план ${formatRub(dayRow.planned)}${dayRow.actual !== dayRow.planned ? `, факт ${formatRub(dayRow.actual)}` : ''}` : ''}
               </p>
-              {/* Fix-6 (п.3): меню СГРУППИРОВАНО по приёмам — «Завтрак», «Обед»,
-                  «Ужин», «Перекус» с цветными заголовками (как бейджи в приложении);
-                  внутри группы — приёмы в две колонки */}
               {(['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const)
                 .filter(mt => day.meals.some(m => m.mealType === mt))
                 .map(mt => {
@@ -108,10 +102,6 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
           );
         })}
 
-        {/* Карточка «на весь поход» — ручные позиции без дня.
-            k1662: заголовка «На весь поход» здесь нет — в макете print-web.html три h2
-            («Меню по дням», «Закупка…», «Деньги: итоги»), четвёртый гейт видел как
-            «ЛИШНЕЕ В ПРИЛОЖЕНИИ». Позиции остаются, уходит только надпись. */}
         {tripManual.length > 0 && (
         <section className="print-page" style={{ paddingTop: 18 }}>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5 }}>
@@ -122,7 +112,6 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
           </section>
         )}
 
-        {/* ===== Раздел 2: ЗАКУПКА — продукты и деньги ===== */}
         <section className="print-page" style={{ paddingTop: 18 }}>
           <h2 style={{ fontFamily: "Unbounded, sans-serif", fontSize: 16, fontWeight: 700, margin: "22px 0 8px" }}>Закупка: продукты и деньги</h2>
           <p className="print-muted" style={{ fontSize: 12, margin: '0 0 10px' }}>
@@ -139,24 +128,15 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
                   <tr>
                     <th>Продукт</th>
                     <th style={{ textAlign: 'right' }}>Нужно</th>
-                    {/* Fix-5 (п.12/21): сколько реально взяли — из чеклиста/чека */}
                     <th style={{ textAlign: 'right' }}>Взяли</th>
-                    {/* Fix-6 (п.5/21): план — только пока чеки не закрыты.
-                        UX-осмотр 31.10 (п.10): единый словарь с экраном ④ — «План/Факт» */}
                     {!allFact && <th style={{ textAlign: 'right' }}>План ₽</th>}
                     {(anyFact || allFact) && <th style={{ textAlign: 'right' }}>Факт ₽</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {group.rows.map(row => {
-                    // k1721: исключённые остаются в таблице своей категории с пометкой,
-                    // а не отдельной сноской; ищем строку во ВСЕЙ закупке, не только во включённых.
                     const src = shopping.find(r => r.ingredientId === row.ingredientId);
                     const excluded = Boolean(src?.excluded);
-                    // факт-количество: свободный ввод чеклиста («300 г») → расчёт (упаковки/нужно).
-                    // Fix-8 (п.6): сохранённый факт переживает изменение потребности.
-                    // Fix-7 (п.26): «Взяли» — ВСЕГДА с единицей («0,05 кг», а не «0,05»);
-                    // legacy-записи без единицы переводятся в единицы продукта.
                     const act = actualQty[row.ingredientId];
                     const tookStr = act
                       ? (act.unit
@@ -200,12 +180,10 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
           ))}
         </section>
 
-        {/* ===== Раздел 3: ДЕНЬГИ И ВЫВОДЫ ===== */}
         <section className="print-page" style={{ paddingTop: 18 }}>
           <h2 style={{ fontFamily: "Unbounded, sans-serif", fontSize: 16, fontWeight: 700, margin: "22px 0 8px" }}>Деньги: итоги</h2>
           <table style={{ marginBottom: 14 }}>
             <tbody>
-              {/* Fix-6 (п.5): чеки закрыты полностью — план не выводим: «Факт» и всё */}
               {!allFact && (
                 <tr>
                   <td>План (на поход)</td>
@@ -271,15 +249,11 @@ export default function PrintDocumentView({ vm }: { vm: Vm }) {
               </tr>
             </tbody>
           </table>
-          {/* k1722: разбивки факта по дням нет не молча — документ подписывает,
-              что введена общая сумма и она учтена в итогах целиком. */}
           {hasGrandTotal && (
             <p className="print-muted" style={{ fontSize: 11, marginTop: 6 }} data-testid="print-grand-total-hint">
               Общая сумма чека введена одной цифрой ({formatRub(kpi.totalActual)}) — дневной разбивки факта нет, она учтена в итогах целиком.
             </p>
           )}
-          {/* k1721: общая сумма чека не раскладывается по продуктам — «на человека
-              в день» оценка, и это видно формулой, а не только «≈». */}
           {days.some(d => d.perPersonDayApprox) && (
             <p className="print-muted" style={{ fontSize: 11, marginTop: 6 }} data-testid="print-per-person-day-hint">
               ≈ «на человека в день» — оценка: общая сумма чека ÷ человеко-дни ({kpi.personDays}).

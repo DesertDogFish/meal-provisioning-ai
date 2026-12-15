@@ -17,8 +17,6 @@ export function useTripStage(id: string | undefined) {
   const [stageState, setStageState] = useState<{ tripId?: string; stage: TabType }>(
     () => ({ tripId: id, stage: resolveStage(id, searchParams.get('stage')) }),
   );
-  // Пока принадлежность не сошлась с текущим :id, стадию разрешаем заново
-  // (URL → сохранённая этого похода → «Меню»): чужую стадию не отрисовываем.
   const activeTab: TabType = stageState.tripId === id
     ? stageState.stage
     : resolveStage(id, searchParams.get('stage'));
@@ -34,18 +32,15 @@ export function useTripStage(id: string | undefined) {
       { replace: true },
     );
   };
-  // Смена похода без размонтирования: разрешаем стадию для нового :id.
   useEffect(() => {
     if (stageState.tripId === id) return;
     const resolved = resolveStage(id, searchParams.get('stage'));
     setStageState({ tripId: id, stage: resolved });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  // Миграция: общий ключ trip:lastStage применяется один раз и удаляется.
   useEffect(() => {
     dropLegacyStage();
   }, []);
-  // URL всегда главнее: ?stage= извне, старый алиас канонизируем, иначе дописываем.
   useEffect(() => {
     const raw = searchParams.get('stage');
     if (raw) {
@@ -66,6 +61,5 @@ export function useTripStage(id: string | undefined) {
     );
   }, [id, activeTab, searchParams, setSearchParams]);
 
-  // true, когда стадия принадлежит текущему :id (можно записывать per-trip ключ).
   return { activeTab, applyStage, searchParams, setSearchParams, stageResolved: stageState.tripId === id };
 }

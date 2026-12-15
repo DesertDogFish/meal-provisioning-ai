@@ -62,29 +62,12 @@ export function useResolutionPage() {
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  /** k1614 P1: отчёт не загрузился — экран показывает ошибку с повтором, а не «всё разобрано». */
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<ResolutionTab>('waiting');
   const [decisions, setDecisions] = useState<LocalDecisionSets>(emptyDecisions);
   const [createFor, setCreateFor] = useState<ResolutionItem | null>(null);
-  /**
-   * k2447: подтверждённые связи, новые сверху.
-   *
-   * Зачем отдельное состояние, а не «перечитаем отчёт»: после apply серверный
-   * отчёт может ещё показывать AUTO_LINKED (ручная связь живёт в MANUAL-маппинге,
-   * а прогон читает кэш RECIPE_TEXT). Нажатие не должно выглядеть «ничего не
-   * сделала»: решение из ответа apply показываем сразу, отчёт догоняет позже.
-   */
   const [confirmedLinks, setConfirmedLinks] = useState<ConfirmedLink[]>([]);
 
-  /**
-   * Дослать локальные решения на сервер и забрать серверные.
-   *
-   * Порядок важен: сначала pending, потом сервер. Если сделать наоборот, серверная
-   * копия перетёрла бы ещё не отправленную локальную правку.
-   * Ошибки глотаются осознанно: офлайн не должен уронить экран, а pending
-   * останется в БД до следующей загрузки.
-   */
   const syncDecisions = useCallback(async () => {
     try {
       for (const row of await pendingDecisions()) {
@@ -110,14 +93,9 @@ export function useResolutionPage() {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      // 1) локальная БД первой: без сети экран не пустой
       await migrateLegacyDecisionKeys(LEGACY_KEYS);
-      // старые строки TASTE читаются как 0 и больше не нужны (k2484)
       await purgeLegacyTasteDecisions();
       setDecisions(await readLocalDecisions());
-      // 2) отчёт обязателен, справочник и категории — нет: без них «Разбор»
-      // работает, а лист/форма покажут пустой список (сбой одного запроса не
-      // должен превращать живой экран в «всё разобрано»).
       const [rep, prods, cats] = await Promise.allSettled([
         getResolutionReport(),
         getAllProducts(),
@@ -128,7 +106,6 @@ export function useResolutionPage() {
       setProducts(prods.status === 'fulfilled' ? prods.value : []);
       setCategories(cats.status === 'fulfilled' ? cats.value : []);
       setError(null);
-      // 3) обмен решениями не блокирует показ отчёта
       void syncDecisions();
     } catch (err: unknown) {
       const message = err instanceof Error && err.message ? err.message : 'Не удалось загрузить разбор';
@@ -143,7 +120,6 @@ export function useResolutionPage() {
     void load();
   }, [load]);
 
-  // k2116: возврат в онлайн досылает очередь решений, не дожидаясь перезагрузки экрана.
   useEffect(() => {
     const onOnline = () => { void syncDecisions(); };
     window.addEventListener('online', onOnline);
@@ -162,8 +138,6 @@ export function useResolutionPage() {
         status: rejected ? 'REJECTED' : deferred ? 'DEFERRED' : item.status,
         similar: rejected ? [] : item.similar,
       };
-      // k2447: решение, только что принятое человеком, важнее отставшего отчёта.
-      // Отклонение сервера не перетираем: оно могло прийти из другого места.
       const link = byName.get(item.nameNorm);
       if (!link || mapped.status === 'RESOLVED' || mapped.status === 'REJECTED') return mapped;
       return {
@@ -175,13 +149,11 @@ export function useResolutionPage() {
         confidence: 1,
       };
     });
-    // Новое сверху: только что подтверждённое не должно тонуть в хвосте «Связано».
     items.sort((a, b) =>
       (order.get(a.nameNorm) ?? Number.MAX_SAFE_INTEGER)
       - (order.get(b.nameNorm) ?? Number.MAX_SAFE_INTEGER));
     const resolved = items.filter((i) => i.status === 'RESOLVED').length;
     const autoLinked = items.filter((i) => i.status === 'AUTO_LINKED').length;
-    // AUTO_LINKED входит в suggested — как аддитивная сводка бэкенда
     const suggested = items.filter((i) => i.status === 'SUGGESTED' || i.status === 'AUTO_LINKED').length;
     const unresolved = items.filter((i) => i.status === 'UNRESOLVED').length;
     const rejected = items.filter((i) => i.status === 'REJECTED').length;
@@ -205,10 +177,6 @@ export function useResolutionPage() {
   const counts = useMemo(() => countResolution(view), [view]);
   const items = useMemo(() => itemsForTab(view, tab), [view, tab]);
 
-  /**
-   * Повторный разбор. `toastText` — текст тоста макета: мобильный экран шлёт
-   * «Проверяем названия заново…» (m-resolution.html:67), веб — прежнюю сводку.
-   */
   const runAgain = async (toastText?: string) => {
     setBusy(true);
     try {
@@ -223,17 +191,10 @@ export function useResolutionPage() {
     }
   };
 
-  /**
-   * Связать название с продуктом. `productName` — для тоста макета «X → Y»
-   * (m-resolution.html:73); без него — прежний текст веба.
-   */
   const handlePick = async (item: ResolutionItem, ingredientId: string | number, productName?: string) => {
     setBusy(true);
     try {
       await applyResolution(item.displayName, item.nameNorm, ingredientId);
-      // k2447: связь показываем сразу из ответа apply. Серверный отчёт может
-      // ещё отдавать AUTO_LINKED (ручная связь — в MANUAL-маппинге, а прогон
-      // читает кэш RECIPE_TEXT), и тогда клик выглядел как «ничего не делает».
       const picked = products.find((p) => String(p.id) === String(ingredientId));
       setConfirmedLinks((prev) => [
         {
@@ -268,7 +229,6 @@ export function useResolutionPage() {
     }
   };
 
-  /** Подтвердить AUTO_LINKED: связываем с предложенным продуктом (решение админа). */
   const handleConfirm = (item: ResolutionItem) => {
     if (item.suggestedIngredientId == null) {
       showError('У предложения нет продукта для связи');
@@ -277,10 +237,6 @@ export function useResolutionPage() {
     void handlePick(item, item.suggestedIngredientId, item.suggestedIngredientName ?? undefined);
   };
 
-  /**
-   * Записать решение: локальная БД сразу, сервер — best effort.
-   * При офлайне правда остаётся локальной (pending) и уйдёт при следующей загрузке.
-   */
   const applyDecision = async (item: ResolutionItem, decision: ResolutionDecisionKind, on: boolean) => {
     if (on) {
       await saveLocalDecision(item.nameNorm, item.displayName, decision);
@@ -309,13 +265,11 @@ export function useResolutionPage() {
     else showSuccess(`«${item.displayName}» вернулось из отложенных`);
   };
 
-  /** Отклонить связь: больше не предлагаем до «Вернуть в работу». */
   const handleReject = (item: ResolutionItem) => {
     void applyDecision(item, 'REJECTED', true);
     showInfo(`«${item.displayName}» отклонено`);
   };
 
-  /** Вернуть отклонённое: снять решение и перечитать отчёт (сервер мог его пометить). */
   const handleUndoReject = async (item: ResolutionItem) => {
     await applyDecision(item, 'REJECTED', false);
     try {
@@ -326,11 +280,6 @@ export function useResolutionPage() {
     showSuccess(`«${item.displayName}» вернулось в работу`);
   };
 
-  /**
-   * После сохранения формы: обновить отчёт и связать созданный продукт.
-   * P0: ищем в ПОЛНОМ справочнике (`getAllProducts`, пагинация), а не в первых
-   * 200 — иначе созданный продукт «терялся» и связывание не срабатывало.
-   */
   const handleCreated = async (it: ResolutionItem) => {
     setCreateFor(null);
     try {
@@ -347,15 +296,12 @@ export function useResolutionPage() {
 
   return {
     loading, busy, error, tab, setTab, counts, items, products, categories, createFor, setCreateFor,
-    /** k1614: все строки отчёта — мобильный экран фильтрует табы сам (2 таба макета). */
     allItems: view?.items ?? [],
     runAgain, handlePick, handleConfirm, handleToggleDefer,
     handleReject, handleUndoReject, handleCreated,
-    /** Повтор загрузки для состояния ошибки. */
     reload: load,
     deferredCount: counts.deferred,
     decisionSets: decisions,
-    /** k2447: nameNorm подтверждённых связей, новые сверху (порядок «новое сверху»). */
     recentlyLinked: confirmedLinks.map((link) => link.nameNorm),
   };
 }

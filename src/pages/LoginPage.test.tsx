@@ -46,7 +46,6 @@ describe('LoginPage — a11y иконочных кнопок (подзадача
     fireEvent.click(eye);
     const hidden = screen.getByLabelText('Скрыть пароль');
     expect(hidden.getAttribute('aria-pressed')).toBe('true');
-    // поле пароля реально переключило тип
     expect(screen.getByPlaceholderText('••••••••').getAttribute('type')).toBe('text');
     fireEvent.click(hidden);
     expect(screen.getByPlaceholderText('••••••••').getAttribute('type')).toBe('password');
@@ -82,7 +81,6 @@ describe('LoginPage — a11y полей и менеджеры паролей (п
 
   it('label связаны с input через htmlFor/id', () => {
     renderPage();
-    // getByLabelText резолвит именно связку label→control
     expect(screen.getByLabelText('Email').tagName).toBe('INPUT');
     expect(screen.getByLabelText('Пароль').tagName).toBe('INPUT');
     switchToRegister();
@@ -110,7 +108,6 @@ describe('LoginPage — a11y полей и менеджеры паролей (п
 
   it('ошибка входа объявляется скринридеру: role="alert"', async () => {
     renderPage();
-    // до ошибки live-региона нет
     expect(document.querySelector('[role="alert"]')).toBeNull();
     fireEvent.submit(screen.getByRole('button', { name: 'Войти' }).closest('form')!);
     const alert = await waitFor(() => document.querySelector('[role="alert"]'));
@@ -175,7 +172,6 @@ describe('LoginPage — атмосферный фон (design-п.3)', () => {
     expect(veil).toBeTruthy();
     expect(art!.getAttribute('aria-hidden')).toBe('true');
     expect(veil!.getAttribute('aria-hidden')).toBe('true');
-    // арт — фоновая картинка (webp-ассет подключён)
     expect((art as HTMLElement).style.backgroundImage).toContain('sea-login');
   });
 
@@ -218,8 +214,6 @@ describe('LoginPage — просьбы владельца 07.11.2026', () => {
  */
 const netState = { online: true };
 vi.mock('../sync/NetworkMonitor', () => ({
-  // k430: useOffline уточняет статус через probeOnline() — без него мок падал бы
-  // на вызове несуществующей функции.
   probeOnline: () => Promise.resolve(netState.online),
   networkMonitor: {
     isOnline: () => netState.online,

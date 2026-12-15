@@ -78,10 +78,6 @@ export function useIntegrationsPage() {
   const rosstatIntegration = integrations.find(i => i.provider === 'ROSSTAT');
   const hasRunningSync = syncLogs.some(l => l.status === 'RUNNING');
 
-  /**
-   * k1239: `successMessage` — для мобильного экрана (макет: тост «Подключено»);
-   * веб-версия вызывает без аргумента и получает прежний текст.
-   */
   const handleConnect = async (successMessage = 'Успешно подключено') => {
     setLoading(true);
     try {
@@ -106,7 +102,6 @@ export function useIntegrationsPage() {
     finally { setLoading(false); }
   };
 
-  /** k1239: `successMessage` — мобильный экран показывает текст макета «Синхронизация запущена». */
   const handleSyncPrices = async (successMessage?: string) => {
     setSyncing(true);
     try {
@@ -169,7 +164,6 @@ export function useIntegrationsPage() {
   }, [syncLogs, watchedLogId, showError, showSuccess]);
 
   return {
-    /** k1239: полный список для мобильного экрана (источников может быть больше одного). */
     integrations,
     tab, setTab, syncLogs, loading, syncing, uploading, selectedFile, fileError,
     fileInputRef, rosstatIntegration, hasRunningSync, handleConnect, handleDisconnect,

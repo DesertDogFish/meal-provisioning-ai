@@ -84,15 +84,11 @@ describe('Deep-link «В меню похода…» переносит блюд�
   it('&recipe=r1 → модалка открыта, «Уха» предвыбрана, тип приёма «Обед», параметры вычищены из URL', async () => {
     renderPage('/trips/77?stage=menu&addMeal=d1&recipe=r1');
 
-    // модалка добавления приёма открылась (по ?addMeal)
     expect(await screen.findByRole('dialog', { name: 'Добавить блюдо' })).toBeTruthy();
-    // блюдо предвыбрано — строка списка с «Уха» помечена aria-selected
     const option = await screen.findByRole('option', { name: /Уха/ });
     expect(option.getAttribute('aria-selected')).toBe('true');
-    // тип приёма — из mealType блюда (LUNCH → «Обед»)
     const lunch = screen.getByRole('button', { name: 'Обед' });
     expect(lunch.getAttribute('aria-pressed')).toBe('true');
-    // URL очищен: addMeal и recipe не остаются в адресе (shareable-ссылка одноразова)
     await waitFor(() => {
       const search = screen.getByTestId('loc-search').textContent ?? '';
       expect(search).not.toContain('addMeal');
@@ -104,9 +100,7 @@ describe('Deep-link «В меню похода…» переносит блюд�
     renderPage('/trips/77?stage=menu&addMeal=d1&recipe=r-gone');
 
     expect(await screen.findByRole('dialog', { name: 'Добавить блюдо' })).toBeTruthy();
-    // тост-пояснение (модалка открывается пустой, поиск доступен)
     expect(await screen.findByText(/не найдено/i)).toBeTruthy();
-    // блюдо НЕ предвыбрано: ни одна строка не selected, «Добавить» задизейблена
     const list = screen.getByRole('listbox', { name: 'Блюда каталога' });
     expect(within(list).queryByRole('option', { selected: true })).toBeNull();
     expect(screen.getByRole('button', { name: 'Добавить' }).hasAttribute('disabled')).toBe(true);

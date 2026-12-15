@@ -56,11 +56,9 @@ export function useTripPrintPage() {
   const [shopping, setShopping] = useState<Array<{
     ingredientId: string; ingredientName: string; unit: string;
     totalAmount: number; plannedCost?: number; actualCost?: number; excluded: boolean; manual?: boolean;
-    /** Fix-6 (п.5): чек по позиции ВВЕДЁН — план в отчёте больше не нужен */
     hasFact?: boolean;
   }>>([]);
   const [checklist, setChecklist] = useState<PrintModel['checklist']>([]);
-  // k1721: строки дней несут и «на человека в день» с признаком оценки.
   const [days, setDays] = useState<PrintModel['days']>([]);
   const [kpi, setKpi] = useState({
     totalPlanned: 0, totalActual: 0, perPerson: 0, perPersonMeal: 0,
@@ -71,7 +69,6 @@ export function useTripPrintPage() {
   const [actualQty, setActualQty] = useState<Record<string, ChecklistActual>>({});
   const [manualByDay, setManualByDay] = useState<Record<string, TripManualItem[]>>({});
   const [tripManual, setTripManual] = useState<TripManualItem[]>([]);
-  // k1679: общая сумма чека — KPI-факт печатается, дневного факта нет.
   const [hasGrandTotal, setHasGrandTotal] = useState(false);
 
   useEffect(() => {
@@ -79,28 +76,16 @@ export function useTripPrintPage() {
     void (async () => {
       try {
         const tripKey = String(id);
-        // KB-15: отметки «взято» живут на сервере, в LS — только кэш. Гидрация
-        // ДО чтения loadBought/построения view: иначе на новом устройстве
-        // (пустой LS) документ печатался с «взято 0» и без ✓ в закупке.
-        // Стартует параллельно загрузке бандла; сеть не блокирует печать —
-        // по мягкому таймауту работаем на локальном кэше.
         const boughtReady = refreshBoughtFromServer(tripKey, { timeoutMs: BOUGHT_SYNC_SOFT_TIMEOUT_MS });
-        // cleanup-п.6: один загрузчик на страницу похода, отчёт и печать;
-        // view-модели — те же, что у этапа ②/④ (серверные оверрайды и
-        // серверные исключения печать теперь тоже видит).
         const bundle = await loadTripBundle(tripKey, { withProducts: true });
-        await boughtReady; // skipBoughtRefresh ниже — гидрация уже сделана здесь
+        await boughtReady;
         const v = deriveTripView(await bundleToViewInput(bundle, tripKey, { skipBoughtRefresh: true }));
         if (cancelled) return;
-        // Отметки чеклиста/факт-количества — локальный кэш поверх серверного
-        // набора (гидратирован выше, до построения view).
         const bought = loadBought(tripKey);
         const actualQtyData = loadActualQty(tripKey);
 
-        // Модель документа — чистый маппинг view-моделей (utils/printModel)
         const model = buildPrintModel(bundle.trip, v);
 
-        // ручные позиции для меню-страниц
         const byDay: Record<string, TripManualItem[]> = {};
         for (const d of bundle.trip.days ?? []) byDay[d.id] = manualForDay(bundle.manualItems, d.id);
 
@@ -125,27 +110,17 @@ export function useTripPrintPage() {
     })();
     return () => {
       cancelled = true;
-      // KB-15: in-memory seq/очередь похода не должны течь по числу открытых
-      // экранов (LS-кэш и dirty-флаг остаются — они переживают перезагрузку).
       if (id != null) forgetTripBoughtSyncState(String(id));
     };
   }, [id]);
 
-  // Fix-5 (п.13): НЕ открываем диалог печати автоматически — только по кнопке.
-  // «Не надо автоматом открывать мне печать, пока я не хочу печатать».
 
   const included = shopping.filter(r => !r.excluded);
-  // Fix-6 (п.5): «если чек утверждён — план просто засоряет вывод».
-  // allFact — все позиции с чеком: плановые колонки не показываем вовсе.
   const anyFact = included.some(r => r.hasFact);
   const allFact = included.length > 0 && included.every(r => r.hasFact);
-  // k1679: с общей суммой чека построчного факта нет — дневные колонки «Факт»
-  // не печатаем, но KPI-факт (общая сумма) показываем.
   const anyFactKpi = anyFact || hasGrandTotal;
   const anyFactDays = anyFact && !hasGrandTotal;
   const realPeopleLabel = Number.isInteger(kpi.realPeople) ? String(kpi.realPeople) : kpi.realPeople.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
-  // Fix-7 (п.27): ОДИНАКОВЫЕ ширины колонок во всех категорийных таблицах
-  // закупки (Фрукты/Супы/… не «пляшут» друг относительно друга)
   const printCols = (
     <colgroup>
       <col />

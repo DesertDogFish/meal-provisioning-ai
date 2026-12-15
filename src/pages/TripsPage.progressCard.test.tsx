@@ -86,7 +86,7 @@ describe('TripsPage — подпись и полоса прогресса не �
     expect(barWidth('32')).toBe('100%');
     const caption = screen.getByTestId('trip-stage-32').textContent ?? '';
     expect(caption).toBe('Этап 5 из 5 · Итог · куплено 2 из 2');
-    expect(caption).not.toMatch(/%/); // процент «куплено N %» больше не показываем
+    expect(caption).not.toMatch(/%/);
   });
 
   it('меню утверждено, куплено 0 из 2 → 40 %, подпись про этап «Магазин», не 100 %', async () => {

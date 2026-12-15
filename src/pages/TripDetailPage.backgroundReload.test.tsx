@@ -99,17 +99,11 @@ beforeEach(() => {
 describe('Мутации без full-page мигания (transparency-п.5)', () => {
   it('первая загрузка показывает PageLoader, после загрузки — контент', async () => {
     renderPage();
-    // PageLoader — только на первой загрузке
     await screen.findByRole('heading', { name: 'Алтай' });
     expect(screen.queryByTestId('page-loader')).toBeNull();
   });
 
-  /** День по умолчанию свёрнут — раскрываем первый (карточки приёмов внутри).
-   *  UX-осмотр 31.10 (п.1): локатор — по data-testid шапки дня, а не по тексту
-   *  подписи: форма слова теперь зависит от числа приёмов («1 приём пищи»,
-   *  «2 приёма пищи», «5 приёмов пищи»), текстовый локатор был бы хрупким. */
   const expandFirstDay = async () => {
-    // k1132: на десктопе дни раскрыты всегда, строки меню видны сразу
     await screen.findByText('Уха');
   };
 
@@ -123,13 +117,11 @@ describe('Мутации без full-page мигания (transparency-п.5)', (
     fireEvent.click(await screen.findByTestId('confirm-yes'));
 
     await waitFor(() => expect(delMock).toHaveBeenCalledTimes(1));
-    // перечитка произошла (второй GET /trips/77) …
     await waitFor(() => {
       const tripGets = getMock.mock.calls.filter((c: any[]) => c[0] === '/trips/77');
       expect(tripGets.length).toBeGreaterThan(1);
       expect(getMock.mock.calls.length).toBeGreaterThan(getBefore);
     });
-    // … но full-page лоадер НЕ рендерился и контент этапа остался на месте
     expect(screen.queryByTestId('page-loader')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Алтай' })).toBeTruthy();
   });
@@ -141,12 +133,10 @@ describe('Мутации без full-page мигания (transparency-п.5)', (
 
     fireEvent.click(screen.getByText('Уха'));
     await screen.findByRole('dialog', { name: 'Состав блюда' });
-    // dirty: исключаем позицию — иначе «Сохранить состав» disabled
     fireEvent.click(await screen.findByLabelText('Исключить: Гречка'));
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить состав' }));
 
     await waitFor(() => expect(putCompMock).toHaveBeenCalledTimes(1));
-    // фоновая перечитка после onSaved — без снятия контента
     await waitFor(() => {
       const tripGets = getMock.mock.calls.filter((c: any[]) => c[0] === '/trips/77');
       expect(tripGets.length).toBeGreaterThan(1);

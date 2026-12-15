@@ -108,12 +108,10 @@ describe('useTripDetail — стадия при смене похода (рев�
 
     fireEvent.click(screen.getByTestId('to-1'));
 
-    // стадия похода 1 — его сохранённая «Магазин», а не «Чеки» похода 2
     await waitFor(() => expect(stage()).toBe('store'));
     await waitFor(() => expect(url()).toBe('/trips/1?stage=store'));
     await waitFor(() => expect(saved('1')).toBe('store'));
 
-    // чужой стадией ключ похода 1 не перезаписывался ни разу
     const writesToTrip1 = spy.mock.calls.filter(([key]) => key === 'trip:1:lastStage').map(([, v]) => String(v));
     expect(writesToTrip1.every((v) => v === 'store')).toBe(true);
     spy.mockRestore();

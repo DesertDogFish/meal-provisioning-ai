@@ -84,15 +84,12 @@ export default function ImportCard() {
       const report = await api.postFile<ProductImportServiceReport>('/admin/products/import', file);
       const rows = pluralize(report.totalRows, ROW_WORDS);
       const errors = pluralize(report.errors.length, ERROR_WORDS);
-      // Числа — как в макете («1 842»), не «1842».
       const total = report.totalRows.toLocaleString('ru-RU');
       const created = report.created.toLocaleString('ru-RU');
       const updated = report.updated.toLocaleString('ru-RU');
       const errorCount = report.errors.length.toLocaleString('ru-RU');
       setStatus(`Импорт: ${total} ${rows}, создано ${created}, обновлено ${updated}, ошибок ${errorCount}`);
       setStatusError(report.errors.length > 0);
-      // Макет показывает итог тостом; при ошибках в строках — нейтральный тост,
-      // красной остаётся строка статуса (частичный успех — не сбой запроса).
       if (report.errors.length > 0) showInfo(`Импорт: ${total} ${rows}, ${errorCount} ${errors}`);
       else showSuccess(`Импорт: ${total} ${rows}, ошибок 0`);
       setFile(null);

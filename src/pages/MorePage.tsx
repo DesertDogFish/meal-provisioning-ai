@@ -49,8 +49,6 @@ export default function MorePage() {
   };
 
   const syncStuck = sync.stuckCount ?? 0;
-  // Бейдж показывает РАБОТУ очереди (застряло важнее ждущих), а не «онлайн»:
-  // сеть уже видна в подписи, а число — то, что человек может разобрать на /sync.
   const syncBadge = syncStuck > 0
     ? { count: syncStuck, tone: 'warn' }
     : sync.pending > 0
@@ -63,9 +61,6 @@ export default function MorePage() {
       ? `${sync.pending} ${pluralize(sync.pending, ['ждёт', 'ждут', 'ждут'])}${syncStuck > 0 ? ` · ${syncStuck} ${pluralize(syncStuck, ['застряла', 'застряли', 'застряли'])}` : ''}`
       : 'всё отправлено · очередь пуста';
 
-  /* k1237: мобильный «Ещё» — 1:1 m-more.html: топбар, .view, две карточки
-     (Сервис/Аккаунт), в строках шеврон — глиф «›» в .row-val, бейдж —
-     только у «Синхронизации» (как в макете), без подвала. */
   if (isMobile) {
     return (
       <div className="more-page" data-testid="m-more">

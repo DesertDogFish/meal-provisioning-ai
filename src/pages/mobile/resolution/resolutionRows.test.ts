@@ -33,15 +33,12 @@ describe('resolutionRows — тексты макета', () => {
 
   it('подсказка «ждут»: кандидатов нет → «нет однозначного совпадения»', () => {
     expect(rowHint({ ...base, similar: [] })).toBe('нет однозначного совпадения');
-    // только предложение завести новый продукт (id=null, isNew) — не «похоже на»
     expect(rowHint({ ...base, similar: [{ id: null, name: 'Масло топлёное', unit: null, confidence: 0, grams: null, isNew: true }] }))
       .toBe('нет однозначного совпадения');
   });
 
   it('k2484: «по вкусу» не состояние — подсказка обычная, количество показывает строка', () => {
-    // Кандидат есть → подсказка про совпадение, а не про «по вкусу».
     expect(rowHint(base)).toBe('похоже на «Масло сливочное»');
-    // Пусто → честное «нет совпадения»; отдельного состояния «по вкусу» нет.
     expect(rowHint({ ...base, similar: [] })).toBe('нет однозначного совпадения');
   });
 
@@ -103,7 +100,6 @@ describe('resolutionRows — кандидаты листа «Связать»', 
   const ids = (list: Array<{ id: number }>): number[] => list.map((p) => p.id);
 
   it('без запроса — похожие на имя строки, а не первые по алфавиту', () => {
-    // «Молоко ультрапастеризованное 2,5% 1 л»: молочные продукты выше «Соль»/«Сахар-песок»
     expect(ids(rankProducts(products, 'Молоко ультрапастеризованное 2,5% 1 л'))).toEqual([2, 1, 3, 4]);
     expect(rankProducts(products, 'Молоко ультрапастеризованное 2,5% 1 л').length).toBe(MAX_LINK_OPTIONS);
   });
@@ -111,9 +107,7 @@ describe('resolutionRows — кандидаты листа «Связать»', 
   it('поиск — подстрока без учёта регистра и «ё/е», до 20 совпадений', () => {
     expect(ids(rankProducts(products, 'Молоко', 'молок'))).toEqual([1, 2]);
     expect(ids(rankProducts(products, 'Молоко', 'ГОВЯД'))).toEqual([3]);
-    // ё→е: «Тушёнка» находится запросом «тушенка»
     expect(ids(rankProducts([{ id: 9, name: 'Тушёнка говяжья' }], 'Тушенка', 'тушенка'))).toEqual([9]);
-    // найденных больше макетных 4 — не обрезаем до 4 (иначе «тушенка» теряла 5-ю)
     const many = Array.from({ length: 7 }, (_, i) => ({ id: 100 + i, name: `Тушенка ${i}` }));
     expect(rankProducts(many, 'Тушенка', 'тушенка').length).toBe(7);
     expect(rankProducts(Array.from({ length: 25 }, (_, i) => ({ id: i, name: `Тушенка ${i}` })), 'Тушенка', 'тушенка').length)

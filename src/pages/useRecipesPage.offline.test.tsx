@@ -75,21 +75,16 @@ beforeEach(async () => {
 describe('useRecipesPage — офлайн (k314)', () => {
   it('сеть упала, но локальный кэш не пуст: рецепты отрисованы, ошибки нет', async () => {
     await db.recipes.bulkPut([localRecipe('r1', 'Офлайн-гречка'), localRecipe('r2', 'Офлайн-суп')]);
-    // кэш реально читается модулем-владельцем
     const local = await readLocalRecipes();
     expect(local).toHaveLength(2);
 
     renderPage();
 
-    // k1691 (срез 3): офлайн-данные видит витрина — плитка категории из локального кэша
-    // («Гарниры» обеих записей) со счётчиком 2; приёмка k314 та же: ошибки нет ни в шапке, ни тостом.
     await screen.findByTestId('recipe-category-garniry');
     expect(screen.getByTestId('recipe-category-count-garniry').textContent).toBe('2 блюда');
-    // счётчик витрины считает именно локальные записи — их 2
     expect(screen.getByTestId('recipe-categories-summary').textContent).toContain('2 блюда');
     await waitFor(() => expect(screen.queryByText('Не удалось загрузить рецепты')).toBeNull());
 
-    // переход в категорию: обе офлайн-записи — карточками
     fireEvent.click(screen.getByTestId('recipe-category-garniry'));
     await screen.findByTestId('dish-card-r1');
     expect(screen.getByTestId('dish-card-r1').textContent).toContain('Офлайн-гречка');

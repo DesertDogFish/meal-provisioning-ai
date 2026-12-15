@@ -65,11 +65,9 @@ describe('TripDetailPage: error-state этапа — рабочая «Повто
     getMock.mockRejectedValue({ detail: 'Сервер недоступен' });
     renderPage();
 
-    // человекочитаемая ошибка + путь назад
     expect(await screen.findByText('Сервер недоступен', { selector: '*' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /назад к походам/i })).toBeTruthy();
 
-    // «Повторить» — живая: клик → повторный запрос похода
     const callsBefore = getMock.mock.calls.filter(c => String(c[0]).includes('/trips/77')).length;
     const retry = await screen.findByRole('button', { name: /^повторить$/i });
     const user = userEvent.setup();
@@ -100,7 +98,6 @@ describe('TripDetailPage: 404 на чужой поход — человечес�
 
     expect((await screen.findAllByText('Поход не найден или недоступен')).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Trip 77 not found/)).toBeNull();
-    // путь назад и «Повторить» на месте
     expect(screen.getByRole('button', { name: /назад к походам/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^повторить$/i })).toBeTruthy();
   });

@@ -109,7 +109,6 @@ function renderTrip(start = '/trips/37?stage=menu') {
 
 async function ready(start?: string) {
   renderTrip(start);
-  // поход загружен (не только первый рендер: `?? false` показывал флаги сразу)
   await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
 }
 
@@ -130,7 +129,6 @@ describe('useTripDetail — переход = подтверждение (k1647, 
     await waitFor(() => expect(stage()).toBe('shopping'));
     await waitFor(() => expect(menuApproved()).toBe('true'));
     expect(approvalPosts()).toEqual(['/trips/37/menu-approval']);
-    // диалогов подтверждения нет вовсе
     expect(screen.queryByText('Утвердить меню?')).toBeNull();
     expect(screen.queryByText('Утвердить состав?')).toBeNull();
     expect(screen.queryByTestId('confirm-yes')).toBeNull();
@@ -145,7 +143,7 @@ describe('useTripDetail — переход = подтверждение (k1647, 
 
     await waitFor(() => expect(stage()).toBe('menu'));
     expect(menuApproved()).toBe('true');
-    expect(approvalPosts()).toEqual(['/trips/37/menu-approval']); // только прямой переход
+    expect(approvalPosts()).toEqual(['/trips/37/menu-approval']);
   });
 
   it('следующий переход вперёд подтверждает закупку', async () => {
@@ -164,7 +162,6 @@ describe('useTripDetail — переход = подтверждение (k1647, 
     fireEvent.click(screen.getByTestId('to-shopping'));
     await waitFor(() => expect(menuApproved()).toBe('true'));
 
-    // k1681: правка меню на сервере снимает подтверждение — перечитываем поход
     server.menuApproved = false;
     fireEvent.click(screen.getByTestId('reload'));
     await waitFor(() => expect(menuApproved()).toBe('false'));
@@ -172,7 +169,6 @@ describe('useTripDetail — переход = подтверждение (k1647, 
     fireEvent.click(screen.getByTestId('to-store'));
 
     await waitFor(() => expect(menuApproved()).toBe('true'));
-    // после сброса прыжок ②→③ ставит оба флага: меню и закупку
     expect(approvalPosts()).toEqual([
       '/trips/37/menu-approval',
       '/trips/37/menu-approval',
@@ -191,21 +187,14 @@ describe('useTripDetail — переход = подтверждение (k1647, 
     expect(approvalPosts()).toEqual(['/trips/37/menu-approval', '/trips/37/shopping-approval']);
   });
 
-  /**
-   * P2 (ревью k1647): перечитка после правки упала (502 Vite-прокси) — локально
-   * остался старый `true`, сервер флаг уже снял. Переход вперёд ОБЯЗАН всё равно
-   * отправить POST, иначе «Чеки» остаются запертыми.
-   */
   it('сбой перечитки после правки: переход вперёд всё равно подтверждает', async () => {
     await ready();
     fireEvent.click(screen.getByTestId('to-shopping'));
     await waitFor(() => expect(menuApproved()).toBe('true'));
 
-    // правка сняла флаг на сервере, а фоновая перечитка «упала»
     server.menuApproved = false;
     vi.mocked(loadTripBundle).mockRejectedValueOnce(Object.assign(new Error('502'), { status: 502 }));
     fireEvent.click(screen.getByTestId('reload'));
-    // локально флаг всё ещё true — именно это раньше усыпляло postApproval
     await waitFor(() => expect(menuApproved()).toBe('true'));
 
     fireEvent.click(screen.getByTestId('to-store'));

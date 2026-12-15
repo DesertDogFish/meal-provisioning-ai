@@ -51,9 +51,6 @@ export interface SourcesCardProps {
 
 /** Карточка источников: `.card` → `.row` (row-name + row-meta + кнопка). */
 export default function SourcesCard({ rows, loading, onToggle }: SourcesCardProps) {
-  // Пустого состояния в макете нет, а строка ROSSTAT сеется миграцией V24. Пока
-  // список не пришёл (или пуст) — карточка без строк: без придуманного текста и
-  // без сдвига соседних блоков/`nth-child` в гейте.
   return (
     <div className="card" data-testid="integration-sources">
       {rows.map((s) => (

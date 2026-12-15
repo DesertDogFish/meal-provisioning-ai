@@ -22,9 +22,6 @@ export default function TripDetailModals({ d, trip, view }: TripDetailModalsProp
   const navigate = useNavigate();
   return (
     <>
-      {/* Модалка A — «Добавить приём пищи» (FORM-spec §2.1): одна commit-кнопка,
-          контекст дня, превью блюда; состав здесь НЕ редактируется.
-          Fix-7 (п.7): люди приёма = люди дня (override дня ?? defaultPeople) */}
       {d.addMealCtx && (
         <AddMealModal
           tripId={trip.id}
@@ -40,8 +37,6 @@ export default function TripDetailModals({ d, trip, view }: TripDetailModalsProp
         />
       )}
 
-      {/* Модалка B — «Состав приёма» (FORM-spec §2.2): только для существующего приёма,
-          batch PUT composition + refetch summary после сохранения */}
       {d.compositionMeal && (
         <MealCompositionModal
           tripId={trip.id}
@@ -50,16 +45,11 @@ export default function TripDetailModals({ d, trip, view }: TripDetailModalsProp
           onClose={() => d.setCompositionMeal(null)}
           onSaved={() => { d.reloadAfterMenuEdit(); }}
           onEditCatalogRecipe={(recipeId) => {
-            // Fix-2 (п.7) + navigation-п.5: резолв снепшота в глобальный каталог —
-            // общая утилита recipeRef (иначе /recipes?edit= не находит блюдо).
             navigate(`/recipes?edit=${globalCatalogRecipeId(recipeId, d.tripRecipes)}`);
           }}
         />
       )}
 
-      {/* navigation-п.5: sheet read-only просмотра блюда из меню — данные снепшота
-          (состав на людей приёма + ккал) и выход в каталог /recipes?view=<globalId>;
-          удалённое из каталога блюдо — нота вместо битой ссылки */}
       {d.viewRecipeId && (() => {
         const recipe = d.recipesMap.get(String(d.viewRecipeId));
         if (!recipe) return null;
@@ -83,9 +73,6 @@ export default function TripDetailModals({ d, trip, view }: TripDetailModalsProp
             catalogRecipeId={inCatalog ? globalId : null}
             onClose={() => d.setViewRecipeId(null)}
             onOpenInCatalog={inCatalog ? () => navigate(`/recipes?view=${globalId}`) : undefined}
-            // V41 (recipe-instructions-ui, п.8): «открыть рецепт полностью» —
-            // экран «Готовим» с крупным текстом и Wake Lock. Порции передаём,
-            // чтобы состав на кухне совпадал с тем, на сколько людей готовят.
             onOpenCook={recipe.instructions ? () => navigate(
               `/recipes/${encodeURIComponent(String(recipe.id))}/cook` +
               (mealRow?.servings ? `?servings=${mealRow.servings}` : '')
@@ -94,15 +81,10 @@ export default function TripDetailModals({ d, trip, view }: TripDetailModalsProp
         );
       })()}
 
-      {/* Fix-6 (п.7): брендовый диалог подтверждений */}
       {d.confirmDialog}
 
-      {/* BL-41 (AU-13): конфликт оптимистичной блокировки — диалог «данные изменились»
-          с повторной загрузкой. Слушает сигнал из api/client, поэтому срабатывает
-          на любой мутации похода, не только на этой вкладке. */}
       <ConflictDialog onReload={d.reloadAfterConflict} />
 
-      {/* Модалка ручных позиций (U40): продукты к дню (dayId) или ко всему походу (null) */}
       {d.manualCtx && (
         <ManualItemsModal
           tripId={trip.id}

@@ -51,7 +51,6 @@ const recipes = [
  * пишет навигация — React Router 7 строит location от провайдера парамсов маршрута.
  */
 const renderPage = (entry = '/recipes', initialEntries?: string[], width: 'desktop' | 'mobile' = 'desktop') => {
-  // Ширина — в ветку matchMedia ДО рендера: useIsMobile() читает её при монтировании.
   vi.stubGlobal('matchMedia', mediaMatch((q) => width === 'mobile' && q.includes('max-width')));
   return render(
     <MemoryRouter initialEntries={initialEntries ?? [entry]}>
@@ -80,7 +79,6 @@ const mediaMatch = (matchesFor: (query: string) => boolean) => (query: string) =
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  // Десктоп: max-width-запросы не совпадают, всё остальное — как в браузере (false).
   vi.stubGlobal('matchMedia', mediaMatch(() => false));
   await clearTokens();
   await db.recipes.clear();
@@ -105,8 +103,6 @@ describe('витрина «Блюда»: режимы плитки / рейка 
   it('переключатель вида стоит в шапке, «плитки» нажаты по умолчанию', async () => {
     renderPage();
     await screen.findByTestId('recipe-category-kashi');
-    // Кнопки переключателя отдаёт шапке срез витрины (слот), а сама шапка рисует
-    // .head-actions рядом с «Новое блюдо» — как .rm-head-side макета.
     expect(screen.getByTestId('recipes-page-head').querySelector('.head-actions [data-testid="market-view-tiles"]')).toBeTruthy();
     expect(screen.getByTestId('market-view-switch')).toBeTruthy();
     expect(screen.getByTestId('market-view-tiles').getAttribute('aria-pressed')).toBe('true');
@@ -122,8 +118,6 @@ describe('витрина «Блюда»: режимы плитки / рейка 
     expect(rail.getAttribute('aria-label')).toBe('Категории блюд');
     expect(screen.getByTestId('market-rail-kashi').getAttribute('aria-current')).toBe('true');
     expect(screen.getByTestId('market-rail-all').getAttribute('data-active')).toBe('false');
-    // Рейка — ссылки (как плитки): одна категория — один адрес, ссылка открывается
-    // в новой вкладке; режим в адресе сохраняется.
     expect(screen.getByTestId('market-rail-soups').getAttribute('href')).toBe('/recipes?view=rail&category=soups');
     expect(screen.getAllByTestId(/^dish-card-r/)).toHaveLength(2);
   });
@@ -139,8 +133,6 @@ describe('витрина «Блюда»: режимы плитки / рейка 
   });
 
   it('смена режима: категория сбрасывается, вид читается из адреса', async () => {
-    // Ссылка на рейку без категории — это и есть «смена режима» из адреса:
-    // компонент не помнит выбранную категорию, режим и категория живут в URL.
     renderPage('/recipes', ['/', '/recipes?view=rail']);
     await screen.findByTestId('market-category-rail');
     expect(screen.getByTestId('market-view-rail').getAttribute('aria-pressed')).toBe('true');
@@ -151,13 +143,9 @@ describe('витрина «Блюда»: режимы плитки / рейка 
   it('переживает переход в блюдо и возврат: режим в адресе, а не в памяти', async () => {
     renderPage('/recipes', ['/', '/recipes?view=rail&category=kashi']);
     await screen.findByTestId('market-category-rail');
-    // Деталь блюда — модалка ПОВЕРХ витрины (k1185: .modal-sheet + role=dialog),
-    // витрина под ней не размонтируется; ждём именно диалог, а не исчезновение рейки.
     fireEvent.click(screen.getByTestId('dish-card-name-r1'));
     const dialog = await screen.findByRole('dialog');
     expect(dialog.getAttribute('aria-label')).toContain('Овсянка с сухофруктами');
-    // Возврат: адрес восстановлен из ?return= — режим «рейка» и категория на месте,
-    // а не умолчание «плитки» (раньше ?view= стиралось хуком как id блюда).
     fireEvent.click(screen.getByLabelText('Закрыть'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await screen.findByTestId('market-category-rail');
@@ -168,7 +156,6 @@ describe('витрина «Блюда»: режимы плитки / рейка 
   it('возврат в «плитки» убирает ?view из адреса (значение по умолчанию)', async () => {
     renderPage('/recipes?view=list');
     await screen.findByTestId('dish-card-r1');
-    // Страница выставляет режим из адреса: «плитки» нажаты, пока ?view=list.
     await waitFor(() => expect(screen.getByTestId('market-view-tiles').getAttribute('aria-pressed')).toBe('false'));
     fireEvent.click(screen.getByTestId('market-view-tiles'));
     await screen.findByTestId('recipe-category-kashi');
@@ -196,14 +183,12 @@ describe('витрина «Блюда»: сегмент категорий', () 
     const segment = screen.getByTestId('recipe-category-segment');
     expect(segment.getAttribute('role')).toBe('tablist');
     expect(segment.getAttribute('aria-label')).toBe('Категории блюд');
-    // Порядок макета: поиск, затем сегмент (m-recipes.html: searchbar → .seg#cats).
     const search = screen.getByLabelText('Найти блюдо в категории');
     expect(search.compareDocumentPosition(segment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     expect(screen.getByTestId('recipe-cat-chip-all').textContent).toBe('Все3');
     expect(screen.getByTestId('recipe-cat-chip-kashi').getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('recipe-cat-chip-all').getAttribute('aria-selected')).toBe('false');
-    // Адреса: режим сохраняется, «Все» — тот же экран без категории.
     expect(screen.getByTestId('recipe-cat-chip-soups').getAttribute('href')).toBe('/recipes?view=tiles&category=soups');
     expect(screen.getByTestId('recipe-cat-chip-all').getAttribute('href')).toBe('/recipes?view=tiles');
     expect(screen.getAllByTestId(/^dish-card-r/)).toHaveLength(2);
@@ -212,7 +197,6 @@ describe('витрина «Блюда»: сегмент категорий', () 
   it('клик по другой категории переключает сетку, режим в адресе остаётся', async () => {
     renderPage('/recipes?view=rail&category=kashi');
     await screen.findByTestId('market-category-rail');
-    // В рейке категории уже навигацией — сегмента нет (без дублей).
     expect(screen.queryByTestId('recipe-category-segment')).toBeNull();
 
     cleanup();
@@ -221,7 +205,6 @@ describe('витрина «Блюда»: сегмент категорий', () 
     expect(chip.getAttribute('href')).toBe('/recipes?view=tiles&category=soups');
     fireEvent.click(chip);
     await screen.findByTestId('dish-card-r3');
-    // Сетка категории (а не «все блюда»): в супах только r3.
     await waitFor(() => expect(screen.queryByTestId('dish-card-r1')).toBeNull());
     expect(screen.getByTestId('recipe-cat-chip-soups').getAttribute('aria-selected')).toBe('true');
   });
@@ -254,14 +237,9 @@ describe('витрина «Блюда»: мобильная шапка — «К�
     expect(head.contains(link)).toBe(true);
     expect(link.getAttribute('aria-label')).toBe('Категории');
     expect(link.getAttribute('href')).toBe('/recipes');
-    // Иконный вид макета: в шапке оба контрола рядом (view-switch остаётся иконным).
     expect(head.querySelector('[data-testid="market-view-switch-mobile"]')).toBeTruthy();
 
     fireEvent.click(link);
-    // k1842: полный прогон идёт в несколько воркеров, и рендер после клика по ссылке
-    // (навигация React Router) под нагрузкой выходит за дефолтные 1000 мс findBy*.
-    // Явный бюджет ждём ТОЛЬКО здесь (в изоляции файл 24/24 зелёный): настоящий
-    // регресс элемента по-прежнему упадёт по таймауту, просто позже.
     await screen.findByTestId('recipe-category-kashi', {}, { timeout: 4000 });
     expect(screen.queryByTestId('recipe-category-screen-kashi')).toBeNull();
   });
@@ -336,7 +314,6 @@ describe('витрина «Блюда»: категории → сетка бл�
     fireEvent.click(await screen.findByTestId('dish-select-r1'));
     expect(screen.getByTestId('recipe-basket-count').textContent).toBe('Выбрано 1 блюдо');
 
-    // Переход в другую категорию выбор НЕ сбрасывает.
     fireEvent.click(screen.getByTestId('recipe-category-back'));
     fireEvent.click(await screen.findByTestId('recipe-category-soups'));
     fireEvent.click(await screen.findByTestId('dish-select-r3'));
@@ -354,7 +331,6 @@ describe('витрина «Блюда»: категории → сетка бл�
     expect(body).toEqual({ mealType: 'LUNCH', recipeIds: ['r1', 'r3'] });
     expect(options.headers['Idempotency-Key']).toMatch(/^rm-batch-/);
 
-    // Успех: лист закрыт, корзина пуста.
     await waitFor(() => expect(screen.queryByTestId('recipe-target-sheet')).toBeNull());
     expect(screen.getByTestId('recipe-basket').hasAttribute('hidden')).toBe(true);
   });
@@ -370,14 +346,12 @@ describe('витрина «Блюда»: категории → сетка бл�
   });
 
   it('офлайн: походы из локальной копии, отправка уходит в очередь и выбор очищается', async () => {
-    // Копия походов, сделанная в прошлый онлайн-заход.
     cacheTrips([{
       id: 't37', userId: 'u1', name: 'AGENT TEST — полигон', startDate: '2026-12-01',
       endDate: '2026-12-01', defaultPeople: 2,
       days: [{ id: 'd112', tripId: 't37', dayDate: '2026-12-01', meals: [] }],
     }] as never);
 
-    // Сети нет: список походов и отправка падают.
     (api.get as unknown as { mockImplementation: (f: (path: string) => unknown) => void })
       .mockImplementation((path: string) => {
         if (path === '/auth/me') return Promise.resolve({ role: 'USER' });
@@ -392,14 +366,12 @@ describe('витрина «Блюда»: категории → сетка бл�
     fireEvent.click(await screen.findByTestId('dish-select-r1'));
     fireEvent.click(screen.getByTestId('recipe-basket-go'));
 
-    // Лист открылся по копии: поход из кэша, не «Сначала создайте поход».
     fireEvent.click(await screen.findByTestId('recipe-target-trip-t37'));
     expect(screen.queryByTestId('recipe-target-empty-trips')).toBeNull();
     fireEvent.click(await screen.findByTestId('recipe-target-day-d112'));
     fireEvent.click(screen.getByTestId('recipe-target-meal-LUNCH'));
     fireEvent.click(screen.getByTestId('recipe-target-confirm'));
 
-    // Офлайн-ветка: сетевой POST был, но блюдо легло в очередь — успех, а не ошибка.
     await waitFor(() => expect(post.mock.calls.length).toBe(1));
     await waitFor(() => expect(screen.queryByTestId('recipe-target-sheet')).toBeNull());
     expect(screen.queryByTestId('recipe-target-error')).toBeNull();
@@ -422,7 +394,6 @@ describe('витрина «Блюда»: категории → сетка бл�
 
     expect(await screen.findByTestId('recipe-target-offline')).toBeTruthy();
     expect(screen.queryByTestId('recipe-target-empty-trips')).toBeNull();
-    // Выбор на месте: закрыли лист — блюдо всё ещё в корзине.
     fireEvent.click(screen.getByTestId('recipe-target-cancel'));
     expect(screen.getByTestId('recipe-basket-count').textContent).toBe('Выбрано 1 блюдо');
   });

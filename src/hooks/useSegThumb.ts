@@ -16,8 +16,6 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
  * @param activeKey ключ активного пункта: меняется — пересчитываем позицию
  */
 export function useSegThumb(navRef: RefObject<HTMLElement | null>, activeKey: string): void {
-  // какой бегунок уже получил геометрию: его следующий пересчёт анимируется,
-  // а первый (или после скрытого контейнера) ставится мгновенно.
   const placedRef = useRef<HTMLElement | null>(null);
 
   useLayoutEffect(() => {
@@ -27,8 +25,6 @@ export function useSegThumb(navRef: RefObject<HTMLElement | null>, activeKey: st
     if (!thumb) return;
 
     const place = (instant: boolean): void => {
-      // Скрытый контейнер (этап/вкладка не показан) не имеет геометрии:
-      // ничего не пишем, позицию поставит ResizeObserver, когда он появится.
       if (nav.offsetWidth === 0) return;
       const active = nav.querySelector<HTMLElement>('button[aria-selected="true"]');
       if (!active) return;
@@ -43,7 +39,6 @@ export function useSegThumb(navRef: RefObject<HTMLElement | null>, activeKey: st
       thumb.style.width = `${active.offsetWidth}px`;
       thumb.style.transform = `translateX(${active.offsetLeft}px)`;
       if (instant) {
-        // Принудительный reflow: размеры применяются до включения перехода.
         void thumb.offsetWidth;
         thumb.style.transition = '';
         nav.classList.add('is-live');

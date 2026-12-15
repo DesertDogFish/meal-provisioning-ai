@@ -27,7 +27,6 @@ describe('ResolutionMobile: пустой разбор (k1699)', () => {
     const runAgain = vi.fn();
     render(<MemoryRouter><ResolutionMobile vm={vm({ runAgain })} /></MemoryRouter>);
     expect(screen.getByTestId('resolution-empty')).toBeTruthy();
-    // в топбаре есть иконка с тем же aria-label — берём кнопку в пустом состоянии
     const buttons = screen.getAllByRole('button', { name: 'Проверить снова' });
     fireEvent.click(buttons[buttons.length - 1]);
     expect(runAgain).toHaveBeenCalledTimes(1);

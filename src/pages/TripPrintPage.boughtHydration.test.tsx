@@ -37,7 +37,6 @@ vi.mock('../api/client', () => ({
       if (url === '/trips/t1/prices') return Promise.resolve(pricesFixture);
       if (url === '/admin/products') return Promise.resolve({ content: [] });
       if (url === '/trips/t1/price-overrides') return Promise.resolve([]);
-      // отметки есть ТОЛЬКО на сервере (новое устройство, пустой LS)
       if (url === '/trips/t1/checklist-bought') {
         return Promise.resolve([{ ingredientId: 'i1', neededStamp: 1000 }]);
       }
@@ -72,15 +71,11 @@ describe('TripPrintPage — отметки «взято» с сервера (KB-
   it('пустой LS + серверная отметка → в документе «Отмечено «взято»: 1» и ✓ у продукта', async () => {
     renderPage();
 
-    // /Гречка/ встречается дважды (ингредиенты меню дня и таблица закупки),
-    // поэтому сужаем поиск до раздела «Закупка».
     const section = (await screen.findByText('Закупка: продукты и деньги')).closest('section') as HTMLElement;
     expect(section).not.toBeNull();
 
-    // Строка-итог раздела «Закупка» считается из гидратированного набора
     expect(within(section).getByText(/Отмечено «взято»: 1\./)).toBeInTheDocument();
 
-    // и ✓ в строке продукта (ключ '<id>@<needed*1000>' = i1@1000)
     const rows = within(section).getAllByRole('row');
     const row = rows.find(r => (r.textContent ?? '').includes('Гречка'));
     expect(row, 'в таблице закупки есть строка с «Гречка»').toBeDefined();

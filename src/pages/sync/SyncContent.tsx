@@ -24,8 +24,6 @@ export default function SyncContent({ vm, view }: { vm: Vm; view: 'desktop' | 'm
     hero, groups, journal, journalOpen, expanded, syncSettings, loading, error, reloadPage,
   } = vm;
   const queueIsEmpty = groups.stuck.length === 0 && groups.pending.length === 0;
-  // k1997: состояния экрана через единый контракт (ScreenState). Каждое — по одному
-  // входу, чтобы поведение осталось ровно прежним; приоритет описан в контракте.
   const loadingState = resolveScreenState({ loading });
   const errorState = resolveScreenState({ error });
   const emptyState = resolveScreenState({ empty: queueIsEmpty });

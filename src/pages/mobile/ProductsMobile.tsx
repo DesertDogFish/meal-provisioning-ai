@@ -36,13 +36,11 @@ export default function ProductsMobile({ vm }: { vm: Vm }) {
     openEditModal, deleteProduct, loading,
   } = vm;
 
-  // k1665: офлайн-баннер над работающим экраном (контракт ScreenStateView, k1997).
   const { online } = useOffline();
   const [cat, setCat] = useState('');
   const [bind, setBind] = useState('');
   const [toDelete, setToDelete] = useState<ProductRowModel | null>(null);
 
-  /** Счётчики категорий — по ВСЕМУ каталогу, как в макете (не по отфильтрованному). */
   const counts = useMemo(() => {
     const map = new Map<string, number>();
     products.forEach(p => map.set(p.categoryName, (map.get(p.categoryName) ?? 0) + 1));
@@ -59,7 +57,6 @@ export default function ProductsMobile({ vm }: { vm: Vm }) {
     ];
   }, [categories, products, counts]);
 
-  /** Фильтрация по логике макета: имя/штрихкод, категория, привязка к ЕМИСС. */
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter(p => {
@@ -83,10 +80,8 @@ export default function ProductsMobile({ vm }: { vm: Vm }) {
     usage: p.usageRecipes,
   }));
 
-  /** Строка → исходный продукт (для правки/удаления без повторного поиска). */
   const byId = useMemo(() => new Map(list.map(p => [String(p.id), p])), [list]);
 
-  // Нижний лист: Esc закрывает, фон не скроллится (как у остальных sheet-ов).
   useEffect(() => {
     if (!toDelete) return;
     lockBodyScroll();
@@ -163,8 +158,6 @@ export default function ProductsMobile({ vm }: { vm: Vm }) {
         )}
       </div>
 
-      {/* Лист в портале: в макете .overlay — сосед .phone, поверх нижнего дока.
-          Внутри страницы fixed-элемент попадает в её stacking context и уходит под док. */}
       {toDelete && createPortal(
         <div className="mp-sheet-overlay" onClick={() => setToDelete(null)}>
           <div className="mp-sheet" role="dialog" aria-modal="true" aria-label="Удалить продукт?" onClick={(e) => e.stopPropagation()}>
@@ -198,8 +191,6 @@ export default function ProductsMobile({ vm }: { vm: Vm }) {
         document.body,
       )}
 
-      {/* В макете кнопку «наверх» вставляет app.js на каждой мобильной странице
-          (появляется после 420px прокрутки). */}
       <ScrollTopButton />
     </div>
   );

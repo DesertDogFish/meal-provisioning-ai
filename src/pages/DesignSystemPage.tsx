@@ -10,7 +10,6 @@ export default function DesignSystemPage() {
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(32px, 5vw, 56px)', margin: '0 0 8px 0', color: 'var(--text-1)' }}>Дизайн-система «Провиант»</h1>
         <p style={{ color: 'var(--text-2)', margin: '0 0 32px 0', fontSize: '16px' }}>Все компоненты и токены в одном месте — часть проекта, живут в `provisions/design-pack/`.</p>
 
-        {/* Типографика */}
         <section style={{ marginBottom: '40px' }}>
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '24px', margin: '0 0 12px 0', color: 'var(--text-1)' }}>Типографика</h2>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(36px, 5.6vw, 64px)', margin: '0 0 10px 0', color: 'var(--text-1)' }}>Заголовок Display</h1>
@@ -19,7 +18,6 @@ export default function DesignSystemPage() {
           <p style={{ fontSize: '14px', color: 'var(--text-3)' }}>Подпись / мелкий вспомогательный текст.</p>
         </section>
 
-        {/* Кнопки */}
         <section style={{ marginBottom: '40px' }}>
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '24px', margin: '0 0 12px 0', color: 'var(--text-1)' }}>Кнопки</h2>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -32,7 +30,6 @@ export default function DesignSystemPage() {
           </div>
         </section>
 
-        {/* Карточка */}
         <section style={{ marginBottom: '40px' }}>
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '24px', margin: '0 0 12px 0', color: 'var(--text-1)' }}>Карточка</h2>
           <div style={{ background: 'var(--bg-1)', border: '1px solid var(--line)', borderRadius: 'var(--r-lg)', padding: '24px', boxShadow: 'var(--shadow-1)', maxWidth: '420px' }}>
@@ -41,7 +38,6 @@ export default function DesignSystemPage() {
           </div>
         </section>
 
-        {/* Тег и ссылка */}
         <section>
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '24px', margin: '0 0 12px 0', color: 'var(--text-1)' }}>Тег и ссылка</h2>
           <span style={{ display: 'inline-flex', alignItems: 'center', height: '24px', padding: '0 10px', borderRadius: 'var(--r-pill)', background: 'color-mix(in srgb, var(--amber-500) 12%, var(--bg-2))', color: 'var(--amber-500)', fontSize: '12px', fontWeight: 600 }}>Активно</span>

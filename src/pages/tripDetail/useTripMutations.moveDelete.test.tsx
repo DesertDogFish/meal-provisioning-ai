@@ -81,7 +81,6 @@ describe('k2938: удаление после локального перенос
   it('онлайн: DELETE уходит в ИСХОДНЫЙ серверный день, а не в локальный (204)', async () => {
     renderHarness();
     act(() => h.handleMoveMeal('m1', 'd2', null));
-    // локально блюдо уже во втором дне, но серверный адрес строки не переписан
     expect(current.days?.[1].meals?.some((m) => m.id === 'm1')).toBe(true);
     expect(current.days?.[1].meals?.find((m) => m.id === 'm1')?.tripDayId).toBe('d1');
 

@@ -75,7 +75,6 @@ export default function TripFormSheet({
   const [startDate, setStartDate] = useState(defaults.start);
   const [endDate, setEndDate] = useState(defaults.end);
   const [people, setPeople] = useState(initial?.defaultPeople ?? 4);
-  // k1672: режим похода - как в веб-форме; undefined = HIKE.
   const [kind, setKind] = useState<TripFormData['kind']>(initial?.kind);
   const applyHome = () => {
     const d = homeDefaults();
@@ -89,7 +88,6 @@ export default function TripFormSheet({
   const [submitting, setSubmitting] = useState(false);
   const [calOpen, setCalOpen] = useState(false);
 
-  // Esc закрывает верхний лист; фон не скроллится.
   useEffect(() => {
     lockBodyScroll();
     const onKey = (e: KeyboardEvent) => {

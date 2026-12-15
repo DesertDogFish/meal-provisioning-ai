@@ -41,10 +41,6 @@ import TripDetailModals from './trip/TripDetailModals';
 
 export default function TripDetailPage() {
   const { showSuccess, showInfo, showError } = useToast();
-  // trip-web.html:434 — копируем текст итога и показываем тост.
-  // Сумма — та же, что на экране «Итог»: `view.moneyTotals` уже учитывает
-  // офлайн-правки (включая ещё не отправленную общую сумму чека). Раньше здесь
-  // брался серверный `trip.checksGrandTotal`, и офлайн-сумма в шаринг не попадала.
   const shareTripSummary = async () => {
     const totals = view ? view.moneyTotals : null;
     const sumText = totals ? money(totals.total, totals.approx) : '—';
@@ -67,9 +63,6 @@ export default function TripDetailPage() {
   const isMobile = useIsMobile();
   const { trip, loading, error, activeTab, setActiveTab, view } = d;
 
-  // k1672: домашний поход - каталог блюд с составом для панели недели. Загрузчик
-  // тот же, что у остальных экранов (getRecipes), второго запроса нет. Обычный
-  // поход (kind отсутствует = HIKE) сюда не заходит и ничего не грузит.
   const home = isHomeTrip(trip);
   const [homeRecipes, setHomeRecipes] = useState<Recipe[] | null>(null);
   useEffect(() => {
@@ -81,10 +74,7 @@ export default function TripDetailPage() {
     return () => { alive = false; };
   }, [home]);
 
-  // k1651: правка снята с очереди сервером (например, позиция исключена из
-  // закупки) — объясняем причину тостом, а не оставляем «вечную ошибку».
   useEffect(() => subscribeSyncDropped((message) => showError(message)), [showError]);
-  // k1132: поиск по составу закупки (этап «Состав»)
 
   if (loading) {
     return (
@@ -92,18 +82,11 @@ export default function TripDetailPage() {
     );
   }
 
-  // k201: «Поход не найден» — только когда данные РЕАЛЬНО не пришли. Раньше
-  // любая не-error загрузка без trip (после смены :id, пока идёт повторная
-  // загрузка) рисовала «Поход не найден» — страница «переставала открываться».
-  // Теперь пока данные грузятся, экран показывает спиннер, а не «не найден».
   if ((!trip || !view) && !error && (loading || d.reloading)) {
     return <PageLoader />;
   }
 
   if (error || !trip || !view) {
-    // navigation-п.4: у ошибки загрузки ОБЯЗАНА быть рабочая «Повторить»
-    // (баг: мёртвая кнопка в error-state этапа ④ — PriceOverridesTab.tsx:446
-    // до cleanup-п.5) и путь назад к списку походов.
     return (
       <div className="text-center py-12">
         <p style={{ color: 'var(--fire)' }}>{error || 'Не удалось открыть поход. Попробуйте ещё раз.'}</p>
@@ -116,22 +99,17 @@ export default function TripDetailPage() {
   }
 
   const stage = activeTab as StageId;
-  // Статусы этапов — из единой готовности (utils/readiness): дублей нет
-  // transparency-п.1: readiness-шаг «shopping» переименован в `store` (семантика
-  // «взято N из M» = этап ③ Магазин) — маппинг выпрямлен, без перекрёстных имён.
   const done: Record<StageId, boolean> = {
     menu: view.readiness.menu === 'done',
     shopping: view.checklistRowIds.length > 0,
     store: view.readiness.store === 'done',
     checks: view.readiness.checks === 'done',
-    ready: view.readiness.ready, // redesign п.5
+    ready: view.readiness.ready,
   };
 
 
   return (
     <div className="space-y-4 md:space-y-6 stage-page">
-      {/* k1672: панель недели только для домашнего похода; пока каталог грузится -
-          честное пустое состояние, после - блюда с составом */}
       {home && (
         <HomeWeekSection
           kind={trip.kind}
