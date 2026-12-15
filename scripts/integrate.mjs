@@ -80,7 +80,7 @@ try {
   if (e && e.status) throw e;
 }
 // k4004: свежий красный CI на main блокирует мерж нового среза (кроме починки CI — ci-red).
-let ciStatus = null;
+let ciStatus;
 try { ciStatus = JSON.parse(fs.readFileSync('tmp/ci-status.json', 'utf8')); } catch { ciStatus = null; }
 const headSha = runOr(['rev-parse', '--verify', 'HEAD'], '');
 const ci = ciRedDecision({

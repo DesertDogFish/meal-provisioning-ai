@@ -89,10 +89,10 @@ if (isMain) {
   const file = arg('file') || LOCAL_QUEUE_FILE;
   const records = parseQueue(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
   const author = arg('author') || process.env.AGENT_NAME || 'orchestrator';
-  let ciStatus = null;
-  let headSha = null;
+  let ciStatus;
   try { ciStatus = JSON.parse(fs.readFileSync('tmp/ci-status.json', 'utf8')); } catch { ciStatus = null; }
   const branch = arg('branch') || 'main';
+  let headSha;
   try { headSha = execFileSync('git', ['rev-parse', '--verify', branch], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { headSha = null; }
   const state = localQueueState({ records, ciStatus, now: new Date(), headSha });
 
