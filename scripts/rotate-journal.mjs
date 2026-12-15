@@ -5,9 +5,11 @@
  *   node scripts/rotate-journal.mjs --file tasks/retro-log.md --keep 60 --apply       перенести
  *   node scripts/rotate-journal.mjs --json                                           машиночитаемый план
  *
- * Поддерживаются tasks/retro-log.md и tasks/metrics-log.md. Архив — tasks/archive/<YYYY-MM>/.
- * Живой файл теряет только перенесённые записи и получает строку-указатель; номера итераций
+ * Поддерживаются tasks/retro-log.md, tasks/metrics-log.md и tasks/metrics-raw.jsonl.
+ * Архив — tasks/archive/<YYYY-MM>/. Открытые замеры metrics-raw (start без finish) остаются в живом файле.
+ * Живой md-журнал теряет только перенесённые записи и получает строку-указатель; номера итераций
  * не сдвигаются (iterations.mjs читает максимум), guard и iteration-close продолжают работать.
+ * JSONL-журнал остаётся чистым JSONL без указателя: каждая строка живёт ровно в одном файле.
  * Ручная резка журнала — обход: форматы проверяются здесь.
  */
 import fs from 'node:fs';
@@ -31,7 +33,7 @@ const asJson = flag('json');
 
 const rotation = rotationFor(file);
 if (!rotation) {
-  console.error(`✗ ${file}: ротация поддерживается только для tasks/retro-log.md и tasks/metrics-log.md`);
+  console.error(`✗ ${file}: ротация поддерживается только для tasks/retro-log.md, tasks/metrics-log.md и tasks/metrics-raw.jsonl`);
   process.exit(2);
 }
 if (!fs.existsSync(file)) {
@@ -42,19 +44,20 @@ if (!fs.existsSync(file)) {
 const text = fs.readFileSync(file, 'utf8');
 const now = new Date();
 const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-const stem = path.basename(file, '.md');
+const ext = path.extname(file) || '.md';
+const stem = path.basename(file, ext);
 
 // Планируем сначала без пути, чтобы получить диапазон для имени архива.
 const probe = rotation.plan(text, { keep, date: now.toISOString().slice(0, 10), archiveRel: '' });
 if (!probe.changed) {
   if (asJson) console.log(JSON.stringify({ file, keep, changed: false, entries: probe.moved.count }));
-  else console.log(`${file}: ротация не нужна — записей ${rotation.kind === 'retro' ? 'итераций' : 'строк'} не больше ${keep}`);
+  else console.log(`${file}: ротация не нужна — ${rotation.kind === 'retro' ? 'итераций не больше ' + keep : 'переносить нечего (окно ' + keep + ' и открытые замеры)'}`);
   process.exit(0);
 }
 const range = rotation.kind === 'retro' ? `${probe.moved.first}-${probe.moved.last}` : `${probe.moved.first}_${probe.moved.last}`;
-let archiveRel = `tasks/archive/${month}/${stem}-rotated-${range}.md`;
+let archiveRel = `tasks/archive/${month}/${stem}-rotated-${range}${ext}`;
 let n = 2;
-while (fs.existsSync(archiveRel)) archiveRel = `tasks/archive/${month}/${stem}-rotated-${range}-${n++}.md`;
+while (fs.existsSync(archiveRel)) archiveRel = `tasks/archive/${month}/${stem}-rotated-${range}-${n++}${ext}`;
 
 const plan = rotation.plan(text, { keep, date: now.toISOString().slice(0, 10), archiveRel });
 
@@ -79,16 +82,21 @@ if (!apply) {
 
 // Запись: сначала архив (данные не теряются при сбое), потом живой файл.
 fs.mkdirSync(path.dirname(archiveRel), { recursive: true });
-const header = [
-  `# Архив ротации: ${file}`,
-  '',
-  `> Перенесено ${now.toISOString().slice(0, 10)} из \`${file}\` (живой файл хранит последние ${keep} ${rotation.kind === 'retro' ? 'итераций' : 'строк'}).`,
-  rotation.kind === 'retro' ? `> Диапазон: итерации ${plan.moved.first}–${plan.moved.last} (${plan.moved.count}).` : `> Диапазон: ${plan.moved.first}–${plan.moved.last} (${plan.moved.count} строк).`,
-  '',
-].join('\n');
-fs.writeFileSync(archiveRel, header + '\n' + plan.archive + '\n', 'utf8');
+if (rotation.kind === 'raw') {
+  fs.writeFileSync(archiveRel, plan.archive + '\n', 'utf8');
+} else {
+  const header = [
+    `# Архив ротации: ${file}`,
+    '',
+    `> Перенесено ${now.toISOString().slice(0, 10)} из \`${file}\` (живой файл хранит последние ${keep} ${rotation.kind === 'retro' ? 'итераций' : 'строк'}).`,
+    rotation.kind === 'retro' ? `> Диапазон: итерации ${plan.moved.first}–${plan.moved.last} (${plan.moved.count}).` : `> Диапазон: ${plan.moved.first}–${plan.moved.last} (${plan.moved.count} строк).`,
+    '',
+  ].join('\n');
+  fs.writeFileSync(archiveRel, header + '\n' + plan.archive + '\n', 'utf8');
+}
 fs.writeFileSync(file, plan.live, 'utf8');
 
 console.log(`✓ ротация: ${file} → ${archiveRel}`);
 console.log(`  перенесено ${plan.moved.count}; живой файл ${Math.round(Buffer.byteLength(plan.live) / 1024)} КБ`);
-console.log('дальше: node scripts/iterations.mjs --check && node scripts/guard-api.mjs');
+if (rotation.kind === 'raw') console.log('дальше: node scripts/iterations.mjs --check && node scripts/metrics-report.mjs && node scripts/guard-api.mjs --strict');
+else console.log('дальше: node scripts/iterations.mjs --check && node scripts/guard-api.mjs');

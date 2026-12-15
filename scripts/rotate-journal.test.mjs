@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { planMetricsRotation, planRetroRotation, rotationFor } from './lib/journal-rotation.mjs';
+import { planMetricsRawRotation, planMetricsRotation, planRetroRotation, rotationFor } from './lib/journal-rotation.mjs';
 import { analyzeIterations } from './rules/iteration-log.mjs';
 import { copyScriptsFixture } from './lib/test-fixtures.mjs';
 
@@ -55,6 +55,20 @@ const METRICS = [
   '',
 ].join('\n');
 
+
+const RAW_AT = (m) => `2026-12-14T10:${String(m).padStart(2, '0')}:00.000Z`;
+const RAW = [
+  { kind: 'start', ts: RAW_AT(0), card: 'k1', agent: 'a1', model: 'm/x', brief: 'tmp/b1.md' },
+  { kind: 'stage', ts: RAW_AT(1), agent: 'a1', name: 'study', sec: 60 },
+  { kind: 'finish', ts: RAW_AT(2), card: 'k1', agent: 'a1', total_min: 2 },
+  { kind: 'start', ts: RAW_AT(3), card: 'k2', agent: 'a2', model: 'm/x', brief: 'tmp/b2.md' },
+  { kind: 'stage', ts: RAW_AT(4), agent: 'a2', name: 'implement', sec: 120 },
+  { kind: 'start', ts: RAW_AT(5), card: 'k3', agent: 'a3', model: 'm/x', brief: 'tmp/b3.md' },
+  { kind: 'finish', ts: RAW_AT(6), card: 'k3', agent: 'a3', total_min: 1 },
+  { kind: 'start', ts: RAW_AT(7), card: 'k4', agent: 'a4', model: 'm/x', brief: 'tmp/b4.md' },
+  { kind: 'finish', ts: RAW_AT(8), card: 'k4', agent: 'a4', total_min: 1 },
+].map((r) => JSON.stringify(r)).join('\n') + '\n';
+
 describe('journal-rotation: чистая логика', () => {
   it('retro: режет по целым записям, шапка и последние keep остаются, номер не сдвигается', () => {
     const plan = planRetroRotation(RETRO, { keep: 2, date: '2026-12-14', archiveRel: 'tasks/archive/2026-12/retro-x.md' });
@@ -97,6 +111,47 @@ describe('journal-rotation: чистая логика', () => {
     expect(plan.live.match(/^\| 2026-/gm)).toHaveLength(2);
   });
 
+
+  it('raw: старые строки в архив, открытый start со stage остаётся, строки не дублируются', () => {
+    const plan = planMetricsRawRotation(RAW, { keep: 4 });
+    expect(plan.changed).toBe(true);
+    expect(plan.moved).toEqual({ count: 3, first: '2026-12-14', last: '2026-12-14' });
+    const orig = RAW.trim().split('\n');
+    const live = plan.live.trim().split('\n');
+    const archive = plan.archive.trim().split('\n');
+    expect(live).toContain(orig[3]);
+    expect(live).toContain(orig[4]);
+    expect(archive.join('\n')).not.toContain('"card":"k2"');
+    expect([...live, ...archive].sort()).toEqual([...orig].sort());
+    expect(new Set([...live, ...archive]).size).toBe(orig.length);
+    expect(live.every((l) => JSON.parse(l).kind)).toBe(true);
+    expect(archive.every((l) => JSON.parse(l).kind)).toBe(true);
+    const cards = [...live, ...archive].map((l) => JSON.parse(l).card).filter(Boolean);
+    expect(cards.filter((c) => c === 'k2')).toEqual(['k2']);
+  });
+
+  it('raw: граница окна не рвёт закрытый замер', () => {
+    const plan = planMetricsRawRotation(RAW, { keep: 3 });
+    const live = plan.live.trim().split('\n').map((l) => JSON.parse(l));
+    const starts = new Set(live.filter((r) => r.kind === 'start').map((r) => r.agent));
+    const finishes = live.filter((r) => r.kind === 'finish');
+    expect(finishes.length).toBeGreaterThan(0);
+    expect(finishes.every((r) => starts.has(r.agent))).toBe(true);
+    expect(live.some((r) => r.kind === 'start' && r.card === 'k2')).toBe(true);
+  });
+
+  it('raw: повторный прогон идемпотентен и ничего не переносит', () => {
+    const first = planMetricsRawRotation(RAW, { keep: 4 });
+    const second = planMetricsRawRotation(first.live, { keep: 4 });
+    expect(second.changed).toBe(false);
+    expect(second.live).toBe(first.live);
+    expect(second.archive).toBe('');
+  });
+
+  it('rotationFor: metrics-raw.jsonl поддержан', () => {
+    expect(rotationFor('tasks/metrics-raw.jsonl').kind).toBe('raw');
+  });
+
   it('rotationFor: поддерживает только журналы, не режет файлы наугад', () => {
     expect(rotationFor('tasks/retro-log.md').kind).toBe('retro');
     expect(rotationFor('tasks/metrics-log.md').kind).toBe('metrics');
@@ -131,5 +186,38 @@ describe('rotate-journal.mjs: CLI', () => {
 
     const again = run(['--keep', '2']);
     expect(again).toMatch(/ротация не нужна/);
+  });
+
+  it('metrics-raw: --apply создаёт JSONL-архив, dry-run не пишет, повтор идемпотентен', () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rotate-raw-'));
+    fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+    copyScriptsFixture(dir, ['rotate-journal.mjs', 'process-budget.mjs']);
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), RAW, 'utf8');
+    const run = (args) => execFileSync('node', ['scripts/rotate-journal.mjs', '--file', 'tasks/metrics-raw.jsonl', ...args], { cwd: dir, encoding: 'utf8' });
+    const archivesOf = () => {
+      const root = path.join(dir, 'tasks', 'archive');
+      return fs.existsSync(root) ? fs.readdirSync(root, { recursive: true }).map(String).filter((f) => f.endsWith('.jsonl')) : [];
+    };
+
+    const dry = run(['--keep', '4']);
+    expect(dry).toMatch(/план ротации/);
+    expect(fs.readFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), 'utf8')).toBe(RAW);
+    expect(archivesOf()).toHaveLength(0);
+
+    const applied = run(['--keep', '4', '--apply']);
+    expect(applied).toMatch(/✓ ротация/);
+    const live = fs.readFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), 'utf8');
+    expect(live).toContain('"card":"k2"');
+    expect(live).not.toContain('"card":"k1"');
+    expect(archivesOf()).toHaveLength(1);
+    const archiveText = fs.readFileSync(path.join(dir, 'tasks', 'archive', archivesOf()[0]), 'utf8');
+    expect(archiveText).toContain('"card":"k1"');
+    expect(archiveText).not.toContain('"card":"k2"');
+    for (const line of [...live.trim().split('\n'), ...archiveText.trim().split('\n')]) expect(() => JSON.parse(line)).not.toThrow();
+
+    const again = run(['--keep', '4']);
+    expect(again).toMatch(/ротация не нужна/);
+    run(['--keep', '4', '--apply']);
+    expect(archivesOf()).toHaveLength(1);
   });
 });
