@@ -102,4 +102,15 @@ if (promoChanged) {
 } else {
   console.log('практики: кандидатов на подъём нет');
 }
+// k3865: после мержа - те же CI-шаги локально (lint с бюджетом package.json, тесты,
+// guard --strict --ci). Тестовые фикстуры без package.json (scripts/practices-promote.test.mjs)
+// не проект: им CI-прогон не нужен.
+if (fs.existsSync('package.json')) {
+  try {
+    execFileSync('node', ['scripts/ci-local.mjs'], { stdio: 'inherit' });
+  } catch {
+    console.error('ci-local после мержа красный - срез слит, но состояние не проходит CI: починить и повторить');
+    process.exit(1);
+  }
+}
 console.log(`интегрировано: ${from} -> ${run(['branch', '--show-current'])}`);

@@ -172,6 +172,36 @@ describe('guard.mjs: доска и WIP', () => {
     expect(has(local.out, 'процессный-WIP')).toBe(true);
   });
 
+  it('--ci не красится живым состоянием: открытый замер и In Progress → --ci 0, --strict 1', () => {
+    makeProject({
+      cards: [CARD('k1', 'c2', 'Задача: tasks/t.md\nОценка: C2 · 10 мин')],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n' },
+    });
+    fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({ kind: 'start', agent: 'coder-1', card: 'k1', ts: new Date().toISOString() }) + '\n');
+    const ci = guard(['--strict', '--ci']);
+    expect(ci.code).toBe(0);
+    expect(ci.out).toMatch(/дрейф: открытые замеры пропущены в --ci/);
+    const local = guard(['--strict']);
+    expect(local.code).toBe(1);
+  });
+
+  it('--ci судит закрытое: Done без итерации красный и в --ci', () => {
+    makeProject({
+      cards: [CARD('k1', 'c4', 'Задача: tasks/done/2026-12/t.md\nОценка: C2 · 10 мин', {
+        completedAt: '2026-12-15T10:00:00Z',
+        comments: [{ id: 'm1', content: 'сделано', source: 'agent', createdAt: '2026-12-15T10:00:00Z' }],
+      })],
+      taskFiles: {},
+    });
+    fs.mkdirSync(path.join(dir, 'tasks', 'done', '2026-12'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tasks', 'done', '2026-12', 't.md'), 'Status: DONE\n', 'utf8');
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '--no-verify', '-m', 'k1: done file'], { cwd: dir });
+    const ci = guard(['--strict', '--ci']);
+    expect(ci.code).toBe(1);
+    expect(ci.out).toMatch(/Done без итерации: k1/);
+  });
+
   it('k3576: пул занят починкой CI/гейтов — WIP и процессный-WIP не блокируют', () => {
     makeProject({
       cards: [

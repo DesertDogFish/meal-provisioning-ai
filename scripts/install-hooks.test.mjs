@@ -69,6 +69,7 @@ describe('install-hooks.mjs', () => {
     const body = fs.readFileSync(p, 'utf8');
     expect(body).toMatch(/check-coverage-include\.mjs/);
     expect(body).toMatch(/guard\.mjs --strict --ci/);
+    expect(body).toMatch(/ci-local\.mjs/);
   });
 
   it('идемпотентен: второй запуск не дублирует строки', () => {
