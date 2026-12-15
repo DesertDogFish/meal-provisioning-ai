@@ -1,6 +1,6 @@
 # Задача: Docker build падает на Maven Central 429 (parent POM)
 
-Status: IN_REVIEW
+Status: DONE
 Created: 2026-12-14
 Источник: лог владельца 14.12.2026 (docker build, шаг `mvn dependency:go-offline`).
 

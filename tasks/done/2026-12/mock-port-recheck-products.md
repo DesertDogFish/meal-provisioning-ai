@@ -1,6 +1,6 @@
 # Задача: перепроверка мок-переносов - продукты и каталог (таблица, фильтры, библиотека блюд)
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-15
 Карточка: k3454
 Родитель: tasks/mock-port-recheck-epic.md

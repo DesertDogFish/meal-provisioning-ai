@@ -1,5 +1,5 @@
 {
-  "archivedAt": "2026-12-14T21:04:57.195Z",
+  "archivedAt": "2026-12-14T22:01:05.565Z",
   "cards": [
     {
       "id": "k1733",
@@ -5681,6 +5681,28 @@
       "images": [],
       "completedAt": "2026-12-14T21:04:35.679Z",
       "archivedAt": "2026-12-14T21:04:57.195Z"
+    },
+    {
+      "id": "k3261",
+      "columnId": "c4",
+      "title": "CI: unused eslint-disable в мок-хендлерах",
+      "note": "Задача: tasks/ci-unused-disable.md\nКратко: после удаления any остались файловые disable-директивы, lint красный 2 error. Оценка: C1 · 5 мин",
+      "label": "bug",
+      "priority": "high",
+      "dueDate": null,
+      "createdAt": "2026-12-14T19:44:21.985Z",
+      "createdBy": "agent",
+      "comments": [
+        {
+          "id": "m3366",
+          "content": "coder-2y: правок не потребовалось - фикс уже в HEAD (df908f8d): npm run lint exit 0, 0 errors, 177 warnings (лимит 192); по двум файлам среза пустой вывод eslint с --report-unused-disable-directives. Совет: перед спавном проверять git log -S по предмету задачи.",
+          "source": "agent",
+          "createdAt": "2026-12-14T21:29:56.842Z"
+        }
+      ],
+      "images": [],
+      "completedAt": "2026-12-14T21:29:56.858Z",
+      "archivedAt": "2026-12-14T21:42:12.882Z"
     }
   ]
 }

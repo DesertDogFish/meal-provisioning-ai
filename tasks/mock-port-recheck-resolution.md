@@ -1,6 +1,6 @@
 # Задача: перепроверка мок-переносов - разбор (форма resolution, статусы)
 
-Status: IN_PROGRESS
+Status: READY
 Created: 2026-12-15
 Карточка: k3458
 Родитель: tasks/mock-port-recheck-epic.md
