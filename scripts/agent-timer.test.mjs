@@ -28,7 +28,7 @@ afterEach(() => {
 describe('agent-timer: branch/worktree ревьюемого (k2089)', () => {
   it('start сохраняет ветку и worktree, finish переносит их в замер', () => {
     makeProject();
-    run(['start', '--card', 'k1', '--agent', 'rev-1', '--role', 'reviewer', '--branch', 'feat/x', '--worktree', '../wt-x']);
+    run(['start', '--card', 'k1', '--agent', 'rev-1', '--role', 'reviewer', '--branch', 'feat/x', '--worktree', '../wt-x', '--complexity', '2']);
     run(['finish', '--agent', 'rev-1', '--outcome', 'PASS']);
     const [start, finish] = records();
     expect(start).toMatchObject({ kind: 'start', branch: 'feat/x', worktree: '../wt-x' });
@@ -37,7 +37,7 @@ describe('agent-timer: branch/worktree ревьюемого (k2089)', () => {
 
   it('без флагов - пустые строки, а не undefined', () => {
     makeProject();
-    run(['start', '--card', 'k1', '--agent', 'coder-1']);
+    run(['start', '--card', 'k1', '--agent', 'coder-1', '--complexity', '2']);
     expect(records()[0]).toMatchObject({ branch: '', worktree: '' });
   });
 });
@@ -102,6 +102,26 @@ describe('agent-timer: калибровка оценок по факту (k2503)
     expect(finish).toMatchObject({ estimate_min: 20, complexity: 3, within30: false });
     expect(typeof finish.error_pct).toBe('number');
   });
+
+  it('start без --complexity и без оценки в note - ошибка, а не C ~', () => {
+    makeProject();
+    const res = spawnSync('node', ['scripts/agent-timer.mjs', 'start', '--card', 'k1', '--agent', 'c1'], { cwd: dir, encoding: 'utf8' });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('--complexity');
+  });
+
+  it('finish не берёт complexity из последнего estimate агента чужой карточки', () => {
+    makeProject();
+    run(['estimate', '--agent', 'c1', '--card', 'k2', '--min', '20', '--complexity', '5']);
+    // старый старт без C: finish обязан оставить null, а не взять C5 от estimate карточки k2
+    fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'),
+      JSON.stringify({ kind: 'start', ts: new Date().toISOString(), card: 'k3', role: 'coder', agent: 'c1', model: '', brief: '', estimate_min: 10, complexity: null }) + '\n' +
+      JSON.stringify({ kind: 'estimate', ts: new Date().toISOString(), agent: 'c1', card: 'k2', min: 20, complexity: 5 }) + '\n', 'utf8');
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const finish = records().filter((r) => r.kind === 'finish').at(-1);
+    expect(finish.card).toBe('k3');
+    expect(finish.complexity).toBeNull();
+  });
 });
 
 describe('agent-timer: C и минуты из карточки, идемпотентный finish (k3530)', () => {
@@ -147,14 +167,6 @@ describe('agent-timer: C и минуты из карточки, идемпоте
     expect(finishes).toHaveLength(1);
     expect(finishes[0]).toMatchObject({ complexity: 3, estimate_min: 20, start_ts: records()[0].ts });
     expect(again).toContain('уже закрыт');
-  });
-
-  it('finish не берёт C чужой карточки: оценка ищется по своей карточке', () => {
-    makeProject();
-    run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20']);
-    run(['estimate', '--card', 'k2', '--agent', 'c1', '--complexity', '5', '--min', '60']);
-    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
-    expect(records().find((r) => r.kind === 'finish')).toMatchObject({ complexity: null, estimate_min: 20 });
   });
 
   it('finish переносит доп признаки: тип, этапы, простой, попытки, перезапуск', () => {

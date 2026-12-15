@@ -3,17 +3,6 @@
   "debts": [
     {
       "card": "k3028",
-      "rule": "complexity",
-      "files": [
-        "src/sync/SyncManager.ts",
-        "src/pages/trip/TripDetailBody.tsx"
-      ],
-      "reason": "новый src-код потоков k2938/k2914/k3059 поднял факт на 1 над бюджетом; бюджет не поднимаем, разбор в k3028",
-      "until": "2026-12-28",
-      "over": 1
-    },
-    {
-      "card": "k3028",
       "rule": "max-lines",
       "files": [
         "src/sync/SyncManager.ts",

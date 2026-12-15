@@ -14,6 +14,7 @@
  *   4) одно и то же обоснование 3+ итераций подряд — не обоснование, а отсрочка.
  */
 import { cardCategory } from './process-card.mjs';
+import { parseCardEstimate } from './estimate-calibration.mjs';
 
 const ID = /\bk\d+\b/g;
 const BLOCKED_STATUS = /^Status:\s*(BLOCKED|BLOCKED_BY_OWNER)/im;
@@ -30,6 +31,24 @@ export function blockedReason(card, { taskExists = () => true, readTaskText = ()
   if (BLOCKED_STATUS.test(String(readTaskText(ref) || ''))) return 'Status: BLOCKED';
   if (BLOCKED_NOTE.test(String(card?.note || ''))) return 'пометка в note';
   return null;
+}
+
+/** Готовые карточки Todo: файл задачи есть, оценка есть, с карточкой из Review не пересекаются. */
+export function readyTodoCards(board, { taskExists = () => true, readTaskText = () => '' } = {}) {
+  const cards = board?.cards || [];
+  const columns = board?.columns || [];
+  const todoCol = columns.find((c) => /todo/i.test(c.title || ''))?.id ?? 'c1';
+  const reviewCol = columns.find((c) => /review/i.test(c.title || ''))?.id ?? 'c3';
+  const reviewRefs = new Set(cards.filter((c) => c.columnId === reviewCol).map(cardRef).filter(Boolean));
+  return cards.filter((c) => {
+    if (c.columnId !== todoCol) return false;
+    const ref = cardRef(c);
+    if (!ref || !taskExists(ref)) return false;
+    if (reviewRefs.has(ref)) return false;
+    if (!parseCardEstimate(c.note)) return false;
+    if (blockedReason(c, { taskExists, readTaskText })) return false;
+    return true;
+  });
 }
 
 /**
@@ -57,6 +76,14 @@ export function validateIdleJustification({
       if (card.columnId === doneCol) return { error: `карточка ${id} уже в Done — она не может блокировать работу` };
       const why = blockedReason(card, { taskExists, readTaskText });
       if (!why) return { error: `карточка ${id} не заблокирована (есть файл${card.columnId === 'c1' ? ', лежит в Todo' : ''}) — её можно запускать, простой не обоснован` };
+    }
+    const ready = readyTodoCards(board, { taskExists, readTaskText });
+    if (ready.length) {
+      return { error: `${ready[0].id} готова - запусти: файл есть, оценка есть, с Review не пересекается` };
+    }
+    const openTodo = todo.filter((c) => !blockedReason(c, { taskExists, readTaskText }));
+    if (openTodo.length) {
+      return { error: `${openTodo[0].id} не заблокирована — «заблокирована» принимается, только если все Todo реально заблокированы` };
     }
   }
 

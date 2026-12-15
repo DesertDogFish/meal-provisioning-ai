@@ -42,7 +42,7 @@ describe('agent-timer stage: mode', () => {
     project();
     fs.mkdirSync(path.join(dir, 'tmp'));
     fs.writeFileSync(path.join(dir, 'tmp', 'brief.md'), '## Режим среза: code\n', 'utf8');
-    run(['start', '--card', 'k1', '--agent', 'a1', '--brief', 'tmp/brief.md']);
+    run(['start', '--card', 'k1', '--agent', 'a1', '--brief', 'tmp/brief.md', '--complexity', '2']);
     expect(() => run(['stage', '--agent', 'a1', '--name', 'implement', '--sec', '60'])).toThrow();
     expect(raw().filter((r) => r.kind === 'stage')).toEqual([]);
     run(['stage', '--agent', 'a1', '--name', 'implement', '--sec', '60', '--mode', 'code']);

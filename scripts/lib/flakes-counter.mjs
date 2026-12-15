@@ -8,16 +8,18 @@
  */
 export function flakeCell(cell) {
   const text = String(cell ?? '').trim();
-  if (!text || text === '—' || /^нет данных/i.test(text)) return { present: false, bad: null, explicitBad: null };
+  if (!text || text === '—' || /^нет данных/i.test(text)) return { present: false, bad: null, explicitBad: null, quarantine: null };
   const explicit = text.match(/^(\d+)\s*(?:из|\/)\s*(\d+)/);
   if (explicit) {
     const bad = Number(explicit[1]);
-    return { present: bad > 0, bad, explicitBad: bad };
+    return { present: bad > 0, bad, explicitBad: bad, quarantine: null };
   }
   const plain = text.match(/^(\d+)/);
-  if (!plain) return { present: false, bad: null, explicitBad: null };
+  if (!plain) return { present: false, bad: null, explicitBad: null, quarantine: null };
   const n = Number(plain[1]);
-  return { present: n > 0, bad: n, explicitBad: null };
+  // Голый 0 — явный ноль, а не запись карантина; положительное голое число — размер карантина.
+  if (n === 0) return { present: false, bad: 0, explicitBad: 0, quarantine: null };
+  return { present: true, bad: null, explicitBad: null, quarantine: n };
 }
 
 /** Дефолты окна/лимита флейков; прод-конфиг — process-budget.json (flakes.*). */
@@ -29,12 +31,16 @@ export function countFlakeyIterations(cells = [], { window = FLAKE_WINDOW } = {}
   let flakey = 0;
   let explicitBad = 0;
   let explicitRows = 0;
+  let quarantine = 0;
+  let quarantineRows = 0;
   for (const cell of list) {
     const f = flakeCell(cell);
     if (f.present) flakey += 1;
     if (f.explicitBad != null) { explicitRows += 1; explicitBad += f.explicitBad; }
+    // Карантин — отдельная величина: не прибавляется к нечистым прогонам.
+    if (f.quarantine != null) { quarantineRows += 1; quarantine += f.quarantine; }
   }
-  return { rows: list.length, flakey, explicitBad, explicitRows };
+  return { rows: list.length, flakey, explicitBad, explicitRows, quarantine, quarantineRows };
 }
 
 /**

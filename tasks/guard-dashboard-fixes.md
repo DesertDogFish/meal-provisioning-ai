@@ -32,3 +32,22 @@ Created: 2026-12-14
 
 ## Файлы среза
 файлы: scripts tasks/guard-dashboard-fixes.md
+
+## Результат кодер-3s (15.12.2026)
+
+Сделаны пункты 1–8, 10 и P2 (код в scripts/):
+- 1: sectionTails печатает «N из 20 (лимит 13)» из processSettings, статус ок/превышен; реальный дашборд: «2 из 20 (лимит 13)».
+- 2: agent-timer start/estimate берут C из note карточки («Оценка: C4 · 20 мин») или требуют --complexity; finish берёт complexity только из started; estimatePairs/report дедуплицируют finish по карточке; окно калибровки = 10 пар с C, одна подпись периода для метрик и таблицы, LOO посчитан (n=10).
+- 3: coverage backend отдельной строкой «coverage бэкенд (JaCoCo) ≥ 70% | факт», в настройках coverage-back:baseline (>= 82.8%) и coverage-back:LINE (>= 70%), фронт не считает backend; guard-api согласован.
+- 4: lint-budget-debt.json: удалён протухший complexity; max-lines показывает «долг k3028 до 28.12»; сводка «превышений 0, долг 1» (проверено реальным dashboard).
+- 5: локальная isProcessCard удалена, импорт из scripts/lib/process-card.mjs; секции 2 и 8 сходятся (5/7).
+- 6: metric.mjs пишет «0 из N» (или «—»), явный 0 = ноль, голое >0 = карантин отдельной величиной; секции 6 и 9 показывают 0 и карантин раздельно.
+- 7: poolLoad считает busy/free по слотам (poolSlotForAgent), агенты вне пула отдельной строкой.
+- 8: validateIdleJustification для «заблокирована» проверяет все Todo и готовую карточку («k… готова - запусти»); сводка ВНИМАНИЕ при недогруженном пуле и готовой Todo.
+- 10: сводка 0 выводит до 3 проблем guard (текст + «Что вызвать») и «долг ревью: … (priority, Review)».
+- P2: плюрализация, возраст <24ч в часах («16 ч»), подпись заглушки H в секции 4, «Новые сегодня» отдельно от мёртвых H, скрытие дефолтов флейков при бюджете, триаж всех открытых советов, пометка «(устарел >24 ч)» для bundle.
+
+Пункт 9 (данные доски/файлов: k3298, tests-parallel-epic.md, k3302, закрытие k3243/k2920/k2922) — вне файлов среза (scripts/ + этот файл), выполняет оркестратор.
+
+Проверки: vitest scripts targeted 195/195 passed (10 файлов) + idle-justification 7/7; npm run typecheck:all exit 0; eslint изменённых scripts 0 errors; реальный dashboard: «превышений 0, долг 1», окно оценок 10/LOO 25.5%, флейки «2 из 20 (лимит 13)». Не проверялось: полный test:scripts — падает на отсутствии bash в Windows в тестах guard/iteration-close/idle-session (не по коду); guard-правила (idle-justification) требуют approve ревьюера.
+

@@ -9,11 +9,11 @@
 /** Маркер первой строки: файл только генерируется, ручные правки запрещены. */
 import { createHash } from 'node:crypto';
 
-import { MIN_TRUST, calibrateCoefficients, estimateStats, looStats, parseCardEstimate, predictFor } from './estimate-calibration.mjs';
+import { DEFAULT_WINDOW, MIN_TRUST, calibrateCoefficients, estimateStats, looStats, parseCardEstimate, predictFor } from './estimate-calibration.mjs';
 import { DEFAULT_POOL, poolLoad } from '../coder-pool.mjs';
 import { FLAKE_MAX, FLAKE_WINDOW } from './flakes-counter.mjs';
 import { groupSettings } from './process-settings.mjs';
-import { processProductSplit } from './process-card.mjs'; // process-14.12
+import { isProcessCard, processProductSplit } from './process-card.mjs'; // process-14.12
 import { ago, formatDateTimeAgo, iterationsAgo } from './dashboard-time.mjs'; // владелец: «сколько минут назад»
 import { parseTheoryLog, summarizeTheories } from './theories.mjs';
 
@@ -79,6 +79,16 @@ export function parseMetricsRows(text) {
       METRICS_COLUMNS.forEach((name, i) => { row[name] = cells[i + 1] ?? ''; });
       return row;
     });
+}
+
+/** Русская форма слова для числа: 1 карточка, 2 карточки, 5 карточек. */
+export function pluralRu(n, one, few, many) {
+  const abs = Math.abs(Number(n) || 0);
+  const n10 = abs % 10;
+  const n100 = abs % 100;
+  if (n10 === 1 && n100 !== 11) return one;
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few;
+  return many;
 }
 
 /** Карточки доски по колонкам: счётчики и плоский список. */
@@ -163,8 +173,8 @@ export function numOf(value) {
 }
 
 /**
- * Флейки из ячейки: только явный формат «1 из 4» → нечистые прогоны.
- * Голое «4» — размер карантина (автосбор), а не прогоны: bad=null, quarantine=4.
+ * Флейки из ячейки: «1 из 4» → нечистые прогоны; голый 0 → явный ноль;
+ * голое положительное число → размер карантина (отдельная величина, не прогоны).
  */
 export function flakesOf(value) {
   const text = String(value ?? '').trim();
@@ -173,7 +183,9 @@ export function flakesOf(value) {
   if (explicit) return { bad: Number(explicit[1]), total: Number(explicit[2]), quarantine: null };
   const plain = text.match(/^(\d+)/);
   if (!plain) return { bad: null, total: null, quarantine: null };
-  return { bad: null, total: null, quarantine: Number(plain[1]) };
+  const n = Number(plain[1]);
+  if (n === 0) return { bad: 0, total: 0, quarantine: null };
+  return { bad: null, total: null, quarantine: n };
 }
 
 /**
@@ -206,13 +218,17 @@ export function shortTitle(title, max = 70) {
  */
 export function sectionSummary({
   iteration = null, lastMetricAt = null, inProgressCount = 0, poolSize = DEFAULT_POOL.size,
-  guardProblems = null, budgetsOver = null, flakeRuns = null, flakesMax = FLAKE_MAX, flakesWindow = FLAKE_WINDOW,
-  practices = null, hypothesesOpen = null, now = new Date(),
+  guardProblems = null, guardList = [], budgetsOver = null, budgetsDebt = 0,
+  flakeRuns = null, flakesMax = FLAKE_MAX, flakesWindow = FLAKE_WINDOW,
+  practices = null, hypothesesOpen = null, readyTodo = [], reviewDebt = [], now = new Date(),
 } = {}) {
+  const ready = Array.isArray(readyTodo) ? readyTodo : [];
+  const underWithReady = inProgressCount < poolSize && ready.length > 0;
   const attention = [];
-  if (guardProblems != null && guardProblems > 0) attention.push('guard: ' + guardProblems + ' проблем');
+  if (guardProblems != null && guardProblems > 0) attention.push('guard: ' + guardProblems + ' ' + pluralRu(guardProblems, 'проблема', 'проблемы', 'проблем'));
   if (budgetsOver != null && budgetsOver > 0) attention.push('бюджеты превышены: ' + budgetsOver);
   if (flakeRuns != null && flakeRuns > flakesMax) attention.push('флейки: ' + flakeRuns + ' итераций (>' + flakesMax + ')');
+  if (underWithReady) attention.push('пул недогружен: ' + ready[0] + ' готова - запусти');
   const verdict = attention.length ? '**Итог:** требует внимания — ' + attention.join(' · ') : '**Итог:** спокойно — guard чист, превышений бюджетов нет';
   const st = (bad) => (bad == null ? 'не измерено' : bad ? 'ВНИМАНИЕ' : 'ок');
   const lines = [
@@ -225,13 +241,27 @@ export function sectionSummary({
     '| показатель | сейчас | статус |',
     '|---|---|---|',
     `| итерация | ${iteration ?? '—'}${lastMetricAt ? ' · метрика ' + formatDateTimeAgo(lastMetricAt, now) : ''} | ок |`,
-    `| в работе | ${inProgressCount} из пула ${poolSize} | ${st(inProgressCount > poolSize)} |`,
-    `| guard | ${guardProblems == null ? 'не запускался' : guardProblems === 0 ? 'чист' : guardProblems + ' проблем'} | ${st(guardProblems == null ? null : guardProblems > 0)} |`,
-    `| бюджеты качества | превышений: ${budgetsOver == null ? 'не измерено' : budgetsOver} | ${st(budgetsOver == null ? null : budgetsOver > 0)} |`,
+    `| в работе | ${inProgressCount} из пула ${poolSize}${underWithReady ? ' · готова ' + ready.join(', ') : ''} | ${st(inProgressCount > poolSize || underWithReady)} |`,
+    `| guard | ${guardProblems == null ? 'не запускался' : guardProblems === 0 ? 'чист' : guardProblems + ' ' + pluralRu(guardProblems, 'проблема', 'проблемы', 'проблем')} | ${st(guardProblems == null ? null : guardProblems > 0)} |`,
+    `| бюджеты качества | превышений ${budgetsOver == null ? 'не измерено' : budgetsOver}, долг ${budgetsDebt ?? 0} | ${st(budgetsOver == null ? null : budgetsOver > 0)} |`,
     `| флейки | ${flakeRuns == null ? 'не измерено' : flakeRuns + ' итер. из ' + flakesWindow} | ${st(flakeRuns == null ? null : flakeRuns > flakesMax)} |`,
     `| гипотезы открыты | ${hypothesesOpen ?? '—'} | ок |`,
     `| практики | ${practices ? (practices.active?.length ?? 0) + ' активных · ' + (practices.candidates?.length ?? 0) + ' кандидатов · обновлено ' + (practices.at ? formatDateTimeAgo(practices.at, now) : 'не измерено') : 'не измерено'} | ок |`,
   ];
+  if (Array.isArray(guardList) && guardList.length) {
+    lines.push('', '### Что чинить: guard (до 3 проблем)', '', 'Период: эта генерация · источник: node scripts/guard.mjs --json', '');
+    for (const p of guardList.slice(0, 3)) {
+      const command = p.command ?? p.fix ?? p.help?.steps?.[0]?.command ?? '';
+      lines.push('- ' + p.text + (command ? ' — Что вызвать: `' + command + '`' : ''));
+    }
+  }
+  if (Array.isArray(reviewDebt) && reviewDebt.length) {
+    const rank = { high: 0, medium: 1, low: 2 };
+    const sorted = [...reviewDebt].sort((a, b) => (rank[a.priority] ?? 3) - (rank[b.priority] ?? 3) || String(a.id).localeCompare(String(b.id)));
+    lines.push('', 'долг ревью: ' + sorted.map((c) => c.id + ' (' + (c.priority ?? '—') + ', ' + (c.columnTitle ?? 'Review') + ')').join('; '));
+  } else {
+    lines.push('', 'долг ревью: нет');
+  }
   return lines.join('\n');
 }
 
@@ -254,11 +284,11 @@ export function sectionSnapshot({ iteration = null, date = null, inProgress = []
           : 'старше сегодня на ' + staleDays + ' дн. - журнал не дописан',
     }),
     metricLine({
-      label: 'в работе', value: inProgress.length, unit: 'карточек', period: 'сейчас', source: '.dsh-kanban.json',
+      label: 'в работе', value: inProgress.length, unit: pluralRu(inProgress.length, 'карточка', 'карточки', 'карточек'), period: 'сейчас', source: '.dsh-kanban.json',
       reading: 'норма = ' + poolSize + ' кодеров в пуле; свободных слотов ' + Math.max(0, poolSize - inProgress.length),
     }),
     metricLine({
-      label: 'строк метрик', value: metrics.length, unit: 'строк', period: 'весь журнал', source: 'tasks/metrics-log.md',
+      label: 'строк метрик', value: metrics.length, unit: pluralRu(metrics.length, 'строка', 'строки', 'строк'), period: 'весь журнал', source: 'tasks/metrics-log.md',
       reading: 'одна строка = одна итерация',
     }),
   ];
@@ -271,7 +301,7 @@ export function sectionSnapshot({ iteration = null, date = null, inProgress = []
 }
 
 /** Секция 2: доска - очередь, работа, ревью-долг, закрытое и все открытые карточки. */
-export function sectionBoard(board, { today = null, poolSize = DEFAULT_POOL.size, now = new Date() } = {}) {
+export function sectionBoard(board, { poolSize = DEFAULT_POOL.size, now = new Date() } = {}) {
   const { columns, counts, cards, completedColumnId } = boardData(board);
   const columnTitle = (id) => columns.find((c) => c.id === id)?.title ?? id;
   const isDone = (c) => c.columnId === completedColumnId;
@@ -280,9 +310,15 @@ export function sectionBoard(board, { today = null, poolSize = DEFAULT_POOL.size
   const inWork = open.filter((c) => columnTitle(c.columnId) === 'In Progress');
   const review = open.filter((c) => columnTitle(c.columnId) === 'Review');
   const highReview = review.filter((c) => c.priority === 'high');
-  const ageDays = (c) => {
-    if (!today || !c.createdAt) return null;
-    return Math.max(0, Math.ceil((Date.parse(today) - Date.parse(String(c.createdAt).slice(0, 10))) / 86400000));
+  const ageOf = (c) => {
+    if (!c.createdAt) return null;
+    const ms = now.getTime() - Date.parse(c.createdAt);
+    if (!Number.isFinite(ms) || ms < 0) return null;
+    const hours = Math.floor(ms / 3600000);
+    if (hours < 1) return Math.max(0, Math.floor(ms / 60000)) + ' мин';
+    if (hours < 24) return hours + ' ч';
+    const days = Math.floor(hours / 24);
+    return days + ' дн.';
   };
   const rank = { high: 0, medium: 1, low: 2 };
   const openSorted = [...open].sort((a, b) => (rank[a.priority] ?? 3) - (rank[b.priority] ?? 3) || String(a.createdAt).localeCompare(String(b.createdAt)));
@@ -305,20 +341,20 @@ export function sectionBoard(board, { today = null, poolSize = DEFAULT_POOL.size
     '',
     '**Смысл:** сколько карточек ждёт, что в работе, что ждёт ревью и сколько закрыто - очередь и долг процесса.',
     '',
-    metricLine({ label: 'открыто', value: open.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'очередь: нарезано, но не взято; растёт - входим медленнее, чем нарезаем' }),
+    metricLine({ label: 'открыто', value: open.length, unit: pluralRu(open.length, 'карточка', 'карточки', 'карточек'), period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'очередь: нарезано, но не взято; растёт - входим медленнее, чем нарезаем' }),
     (() => {
       const split = processProductSplit(open);
       return metricLine({ label: 'процесс / продукт', value: `${split.process}/${split.product}`, period: 'снимок сейчас', source: '.dsh-kanban.json · scripts/lib/process-card.mjs', reading: 'сколько очереди съедает починка контура; растёт - цикл чинит сам себя вместо продукта' });
     })(),
-    metricLine({ label: 'в работе', value: inWork.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'норма = ' + poolSize + ' кодеров в пуле; ' + (inWork.length > poolSize ? 'свыше нормы — лишний слот занят' : 'свободных слотов ' + (poolSize - inWork.length)) }),
-    metricLine({ label: 'на ревью', value: review.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'ревью-долг: high без ревью ' + highReview.length + (highReview.length ? ' - не сдавать дальше' : ' - норма') }),
-    metricLine({ label: 'закрыто', value: done.length, unit: 'карточек', period: 'вся история доски', source: '.dsh-kanban.json', reading: 'Done - история среза, а не очередь' }),
+    metricLine({ label: 'в работе', value: inWork.length, unit: pluralRu(inWork.length, 'карточка', 'карточки', 'карточек'), period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'норма = ' + poolSize + ' кодеров в пуле; ' + (inWork.length > poolSize ? 'свыше нормы — лишний слот занят' : 'свободных слотов ' + (poolSize - inWork.length)) }),
+    metricLine({ label: 'на ревью', value: review.length, unit: pluralRu(review.length, 'карточка', 'карточки', 'карточек'), period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'ревью-долг: high без ревью ' + highReview.length + (highReview.length ? ' - не сдавать дальше' : ' - норма') }),
+    metricLine({ label: 'закрыто', value: done.length, unit: pluralRu(done.length, 'карточка', 'карточки', 'карточек'), period: 'вся история доски', source: '.dsh-kanban.json', reading: 'Done - история среза, а не очередь' }),
     metricLine({ label: 'приоритет открытых', value: priorityLine, period: 'снимок сейчас', source: '.dsh-kanban.json', reading: 'high - риск: деньги, данные, блокеры; low - косметика' }),
-    metricLine({ label: 'оценка открытых', value: estimated + ' из ' + open.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json · note «Оценка: C4 · 20 мин»', reading: estimated < open.length ? 'у ' + (open.length - estimated) + ' нет оценки (' + open.filter((c) => !estimateOf(c)).slice(0, 5).map((c) => c.id).join(', ') + '…) — оценка обязательна перед стартом, иначе не с чем сверять факт' : 'у каждой открытой карточки есть оценка' }),
+    metricLine({ label: 'оценка открытых', value: estimated + ' из ' + open.length, unit: pluralRu(open.length, 'карточки', 'карточек', 'карточек'), period: 'снимок сейчас', source: '.dsh-kanban.json · note «Оценка: C4 · 20 мин»', reading: estimated < open.length ? 'у ' + (open.length - estimated) + ' нет оценки (' + open.filter((c) => !estimateOf(c)).slice(0, 5).map((c) => c.id).join(', ') + '…) — оценка обязательна перед стартом, иначе не с чем сверять факт' : 'у каждой открытой карточки есть оценка' }),
   ];
   if (oldest) {
-    const age = ageDays(oldest);
-    lines.push(metricLine({ label: 'старейшая открытая', value: oldest.id + ' · ' + oldest.title, period: 'снимок сейчас', source: '.dsh-kanban.json', reading: age == null ? 'возраст не посчитать: нет даты' : 'ждёт ' + age + ' дн. - или забыта, или держится осознанно' }));
+    const age = ageOf(oldest);
+    lines.push(metricLine({ label: 'старейшая открытая', value: oldest.id + ' · ' + oldest.title, period: 'снимок сейчас', source: '.dsh-kanban.json', reading: age == null ? 'возраст не посчитать: нет даты' : 'ждёт ' + age + ' - или забыта, или держится осознанно' }));
   }
   lines.push('', '### Колонки', '', 'Период: снимок сейчас · источник: .dsh-kanban.json', '', '| колонка | карточек | что значит |', '|---|---|---|');
   for (const c of columns) {
@@ -328,9 +364,9 @@ export function sectionBoard(board, { today = null, poolSize = DEFAULT_POOL.size
     '| карточка | колонка | приоритет | создана | возраст | оценка |', '|---|---|---|---|---|---|');
   if (!openSorted.length) lines.push('| — | — | — | — | — | — |');
   for (const c of openSorted) {
-    const age = ageDays(c);
+    const age = ageOf(c);
     const est = estimateOf(c);
-    lines.push('| ' + c.id + ' · ' + c.title + ' | ' + columnTitle(c.columnId) + ' | ' + (c.priority ?? '—') + ' | ' + (c.createdAt ? formatDateTimeAgo(c.createdAt, now) : '?') + ' | ' + (age == null ? '?' : age + ' дн.') + ' | ' + (est ? 'C' + est.complexity + ' · ' + est.min + ' мин' : 'нет оценки') + ' |');
+    lines.push('| ' + c.id + ' · ' + c.title + ' | ' + columnTitle(c.columnId) + ' | ' + (c.priority ?? '—') + ' | ' + (c.createdAt ? formatDateTimeAgo(c.createdAt, now) : '?') + ' | ' + (age == null ? '?' : age) + ' | ' + (est ? 'C' + est.complexity + ' · ' + est.min + ' мин' : 'нет оценки') + ' |');
   }
   lines.push('', '### 5 самых свежих', '', 'Период: снимок сейчас · источник: .dsh-kanban.json', '', '| карточка | колонка | создана |', '|---|---|---|');
   for (const c of recent) lines.push('| ' + cardLine(c) + ' | ' + columnTitle(c.columnId) + ' | ' + (c.createdAt ? formatDateTimeAgo(c.createdAt, now) : '') + ' |');
@@ -435,6 +471,9 @@ export function sectionPractices({ pool = null, gates = [], activeCoders = [] } 
     // k2529: пул по максимуму - видно, сколько слотов занято и какие свободны.
     const load = poolLoad({ pool, active: activeCoders });
     lines.push(metricLine({ label: 'пул', value: 'занято ' + load.busy + ' из ' + load.size, period: 'сейчас', source: 'scripts/process-config.json → pool + tasks/metrics-raw.jsonl', reading: load.freeLine }));
+    if (load.outside?.length) {
+      lines.push(metricLine({ label: 'вне пула', value: load.outside.join(', '), period: 'сейчас', source: 'tasks/metrics-raw.jsonl', reading: load.outsideLine + ' — слот пула не занимают' }));
+    }
     lines.push(metricLine({ label: 'кодеров в пуле', value: pool.size, period: 'на сессию', source: 'scripts/process-config.json → pool', reading: '≤ открытых срезов; ревьюер занят, пока в Review есть карточки' }));
     lines.push(metricLine({ label: 'ревьюеров', value: pool.reviewer ?? '?', period: 'на сессию', source: 'scripts/process-config.json → pool', reading: 'ревьюит параллельно кодерам' }));
     lines.push(metricLine({ label: 'изоляция правок', value: pool.worktreePolicy ?? '?', period: 'на сессию', source: 'scripts/process-config.json → pool', reading: 'all-coders - у каждого кодера свой worktree, main checkout не трогают' }));
@@ -489,13 +528,13 @@ export function sectionInject(templateText, { hypothesis = 'H…' } = {}) {
   // Владелец: показываем не только «из чего собрано», но и как выглядит сообщение инжекта.
   const preview = [
     'Инжект (--inject-only):',
-    'Гипотеза цикла: ' + hypothesis,
+    'Гипотеза цикла: ' + hypothesis + ' — заглушка шаблона: реальный H цикла подставляет scripts/brief.mjs',
     'Правила:',
     ...blocks.map((b) => '  ' + b.line),
     'Проверки: skills/testing.md (копируй команды, не изобретай)',
     'Не коммить.',
   ];
-  out.push('', '### Как выглядит инжект', '', 'Период: текущий шаблон · источник: scripts/inject-template.md → scripts/brief.mjs --inject-only', '', '```text', ...preview, '```');
+  out.push('', '### Как выглядит инжект (шаблон; H цикла — заглушка, его подставляет scripts/brief.mjs)', '', 'Период: текущий шаблон · источник: scripts/inject-template.md → scripts/brief.mjs --inject-only', '', '```text', ...preview, '```');
   return out.join('\n');
 }
 
@@ -535,7 +574,8 @@ function theoryQueueLines(theoriesText, now) {
 }
 
 /** Секция 5: теории - реестр гипотез, их статусы и открытые верхи. */
-export function sectionHypotheses(improvementText, { currentIteration = null, theoriesText = '', now = new Date() } = {}) {
+export function sectionHypotheses(improvementText, { currentIteration = null, theoriesText = '', today = null, now = new Date() } = {}) {
+  const todayLabel = today ?? (String(now.getDate()).padStart(2, '0') + '.' + String(now.getMonth() + 1).padStart(2, '0'));
   const text = String(improvementText ?? '');
   const rows = [];
   for (const line of text.split(/\r?\n/)) {
@@ -563,6 +603,8 @@ export function sectionHypotheses(improvementText, { currentIteration = null, th
   const open = rows.filter((r) => /проверя/.test(statusOf(r)));
   const confirmed = rows.filter((r) => /подтвержд/.test(statusOf(r)));
   const closed = rows.filter((r) => /опровергнут|снят/.test(statusOf(r)));
+  const fresh = rows.filter((r) => r.date === todayLabel);
+  const oldClosed = closed.filter((r) => r.date !== todayLabel);
   const blind = open.filter((r) => (observations[r.id]?.n ?? 0) === 0);
   const out = [
     '## 5. Теории: что проверяем',
@@ -573,6 +615,7 @@ export function sectionHypotheses(improvementText, { currentIteration = null, th
     metricLine({ label: 'открытых', value: open.length, period: 'сейчас', source: 'tasks/improvement-cycle.md', reading: 'проверяются; раз в 5 итераций каждая обязана получить вердикт' }),
     metricLine({ label: 'открытых без наблюдений', value: blind.length, period: 'сейчас', source: 'tasks/improvement-cycle.md', reading: blind.length ? 'теория не проверяется - это потеря, а не статус' : 'у каждой открытой есть хотя бы одно наблюдение' }),
     metricLine({ label: 'подтверждённых', value: confirmed.length, period: 'весь реестр', source: 'tasks/improvement-cycle.md', reading: 'правило доказано и живёт в процессах' }),
+    metricLine({ label: 'новых сегодня', value: fresh.length, period: 'сегодня (' + todayLabel + ')', source: 'tasks/improvement-cycle.md', reading: fresh.length ? fresh.map((r) => r.id + ' (' + r.status + ')').join(', ') : 'новых гипотез сегодня нет' }),
     ...theoryQueueLines(theoriesText, now),
     '',
     '### Статусы',
@@ -601,7 +644,14 @@ export function sectionHypotheses(improvementText, { currentIteration = null, th
   for (const r of confirmed) {
     out.push('| ' + r.id + ' | ' + shortTitle(r.text, 70) + ' | ' + shortTitle(r.evidence || r.prediction, 90) + ' |');
   }
-  if (closed.length) out.push('', '- опровергнуты или сняты: ' + closed.map((r) => r.id).join(', ') + ' - разбор в tasks/improvement-cycle.md');
+  out.push('', '### Новые сегодня (' + fresh.length + ')', '', 'Период: сегодня (' + todayLabel + ') · источник: tasks/improvement-cycle.md', '');
+  if (fresh.length) {
+    out.push('| H | статус | формулировка |', '|---|---|---|');
+    for (const r of fresh) out.push('| ' + r.id + ' | ' + r.status + ' | ' + shortTitle(r.text, 80) + ' |');
+  } else {
+    out.push('новых гипотез сегодня нет.');
+  }
+  out.push('', '- опровергнуты или сняты (мёртвые): ' + (oldClosed.length ? oldClosed.map((r) => r.id).join(', ') + ' - разбор в tasks/improvement-cycle.md' : 'нет'));
   return out.join('\n');
 }
 
@@ -621,8 +671,10 @@ export function sectionMetrics(rows) {
   const share = (part, whole) => (whole ? Math.round((part / whole) * 100) : null);
   const flakes = (list) => list.reduce((acc, r) => {
     const f = flakesOf(r.flakes);
-    return { bad: acc.bad + (f.bad ?? 0), total: acc.total + (f.total ?? 0) };
-  }, { bad: 0, total: 0 });
+    if (f.bad != null) { acc.rows += 1; acc.bad += f.bad; acc.total += f.total ?? 0; }
+    if (f.quarantine != null) { acc.quarantineRows += 1; acc.quarantine += f.quarantine; }
+    return acc;
+  }, { rows: 0, bad: 0, total: 0, quarantine: 0, quarantineRows: 0 });
 
   const medCode = med(last5, 'tCode');
   const medReview = med(last5, 'tReview');
@@ -642,6 +694,7 @@ export function sectionMetrics(rows) {
   const flakePrev = flakes(prev5);
   const flakeShare = share(flake5.bad, flake5.total);
   const flakeSharePrev = share(flakePrev.bad, flakePrev.total);
+  const flakeKnown = flake5.rows > 0;
   const expensive = [...all].map((r) => ({ r, min: costOf(r) })).filter((x) => x.min != null).sort((a, b) => b.min - a.min)[0] ?? null;
   const scale = (value, opts, note) => {
     const s = readScale(value, opts);
@@ -665,25 +718,26 @@ export function sectionMetrics(rows) {
     '',
     '### Качество и доверие к данным',
     '',
-    metricLine({ label: 'флейки', value: flake5.total ? flake5.bad : displayValue(null, 'прогоны с флейками не записаны форматом «X из N» (голое число — размер карантина)'), unit: flake5.total ? 'нечистых прогонов' : '', period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «флейки»', n: flake5.total || null,
-      reading: flakeShare == null ? 'доля не посчитана: в строках нет «X из N»' : scale(flakeShare, { good: 5, normal: 12, unit: '%' }, 'доля ' + flakeShare + '%; цель < 5%, база 12%'),
+    metricLine({ label: 'флейки', value: flakeKnown ? flake5.bad : displayValue(null, 'прогоны с флейками не записаны форматом «X из N» (голое число — размер карантина)'), unit: flakeKnown ? pluralRu(flake5.bad, 'нечистый прогон', 'нечистых прогона', 'нечистых прогонов') : '', period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «флейки»', n: flakeKnown ? (flake5.total || null) : null,
+      reading: !flakeKnown ? 'доля не посчитана: в строках нет «X из N»' : flake5.total > 0 ? scale(flakeShare, { good: 5, normal: 12, unit: '%' }, 'доля ' + flakeShare + '%; цель < 5%, база 12%') : 'явный ноль: нечистых прогонов нет; карантин учитывается отдельно',
       trend: trendOf(flakeShare, flakeSharePrev, { unit: '%' }) }),
-    metricLine({ label: 'раунды ревью', ...v(medRounds, 'раундов', 'раунды не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «раунды»', n: last5.length, of: all.length,
+    ...(flake5.quarantineRows > 0 ? [metricLine({ label: 'флейки в карантине', value: flake5.quarantine, unit: pluralRu(flake5.quarantine, 'тест', 'теста', 'тестов'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · голое число = карантин e2e/flakes.json', reading: 'карантин — отдельная величина, не входит в нечистые прогоны' })] : []),
+    metricLine({ label: 'раунды ревью', ...v(medRounds, medRounds == null ? 'раундов' : pluralRu(medRounds, 'раунд', 'раунда', 'раундов'), 'раунды не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «раунды»', n: last5.length, of: all.length,
       reading: scale(medRounds, { good: 1, normal: 2 }, 'цель 1.2 - PASS с первого раунда'),
       trend: trendOf(medRounds, med(prev5, 'rounds')) }),
-    metricLine({ label: 'гейтов на итерацию', ...v(medGates, 'прогонов', 'гейты не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «гейтов»', n: last5.length, of: all.length,
+    metricLine({ label: 'гейтов на итерацию', ...v(medGates, medGates == null ? 'прогонов' : pluralRu(medGates, 'прогон', 'прогона', 'прогонов'), 'гейты не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «гейтов»', n: last5.length, of: all.length,
       reading: scale(medGates, { good: 3, normal: 6 }, 'цель 3; для косметики 1-2'),
       trend: trendOf(medGates, med(prev5, 'gates')) }),
-    metricLine({ label: 'строк без этапов', value: noStages, unit: 'из ' + all.length + ' строк', period: 'весь журнал', source: 'tasks/metrics-log.md',
+    metricLine({ label: 'строк без этапов', value: noStages, unit: 'из ' + all.length + ' ' + pluralRu(all.length, 'строки', 'строк', 'строк'), period: 'весь журнал', source: 'tasks/metrics-log.md',
       reading: scale(noStagesShare, { good: 10, normal: 30, unit: '%' }, 'доля ' + (noStagesShare ?? '?') + '%; «—» - не замерено, медиана по ним не считается'),
       trend: trendOf(noStagesShare5, noStagesSharePrev, { unit: '%' }) }),
     '',
     '### Объём диффа',
     '',
-    metricLine({ label: 'медиана файлов', ...v(medFiles, 'файлов', 'файлы не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «файлов»', n: last5.length, of: all.length,
+    metricLine({ label: 'медиана файлов', ...v(medFiles, medFiles == null ? 'файлов' : pluralRu(medFiles, 'файл', 'файла', 'файлов'), 'файлы не замерены'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · столбец «файлов»', n: last5.length, of: all.length,
       reading: scale(medFiles, medFilesAll == null ? {} : { good: medFilesAll, normal: medFilesAll * 2, unit: 'файлов' }, 'размер диффа: больше - дороже ревью'),
       trend: trendOf(medFiles, med(prev5, 'files')) }),
-    metricLine({ label: 'медиана объёма', ...v(medLines, 'строк', 'объём не записан'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · заметка «[объём: N строк]»', n: last5.filter((r) => lineCount(r) != null).length, of: all.length,
+    metricLine({ label: 'медиана объёма', ...v(medLines, medLines == null ? 'строк' : pluralRu(medLines, 'строка', 'строки', 'строк'), 'объём не записан'), period: 'последние 5 итераций', source: 'tasks/metrics-log.md · заметка «[объём: N строк]»', n: last5.filter((r) => lineCount(r) != null).length, of: all.length,
       reading: scale(medLines, medLinesAll == null ? {} : { good: medLinesAll, normal: medLinesAll * 2, unit: 'строк' }, 'только там, где объём записан'),
       trend: trendOf(medLines, medianOf(prev5.map(lineCount)), { unit: 'строк' }) }),
     '',
@@ -756,7 +810,7 @@ export function sectionAcceptance({ reviews = [], cards = [], now = new Date() }
       reading: 'block - найденные проблемы до слияния, а не брак; доля block ' + (blockShare ?? '?') + '%' }),
     metricLine({ label: 'последний вердикт', value: last ? formatDateTimeAgo(last.at, now) + ' · ' + last.verdict + ' · ' + last.card : 'нет вердиктов', period: 'последняя запись', source: 'tasks/reviews.jsonl',
       reading: 'свежесть ревью: старый вердикт = карточки стоят в Review' }),
-    metricLine({ label: 'high без ревью (Review)', value: highInReview, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json',
+    metricLine({ label: 'high без ревью (Review)', value: highInReview, unit: pluralRu(highInReview, 'карточка', 'карточки', 'карточек'), period: 'снимок сейчас', source: '.dsh-kanban.json',
       reading: highInReview ? 'долг: high нельзя сдавать без ревью' : 'норма 0' }),
     metricLine({ label: 'доказательство приёмки', value: 'прогон с числами + файл задачи + коммит', period: 'на карточку', source: 'skills/close-task.md',
       reading: 'без трёх доказательств карточка не закрывается' }),
@@ -770,18 +824,6 @@ export function sectionAcceptance({ reviews = [], cards = [], now = new Date() }
   return out.join('\n');
 }
 
-/** Слова процесса в заголовке/заметке карточки (заметка несёт путь к файлу задачи). */
-export const PROCESS_CARD_RE = /guard|итерац|процесс|улучш|качеств|метрик|гипотез|флоу|ревью/i;
-
-/**
- * Карточка процесса: метка tech ИЛИ заголовок/заметка про guard, итерации, процесс,
- * улучшение, качество, метрики, гипотезы, флоу, ревью. Открытые карточки процесса без
- * метки tech - тоже «Улучшение»: иначе они теряются и улучшение выглядит пустым.
- */
-export function isProcessCard(card) {
-  return card?.label === 'tech' || PROCESS_CARD_RE.test(String(card?.title ?? '') + ' ' + String(card?.note ?? ''));
-}
-
 /** Секция 8: улучшение - открытые карточки процесса и последнее ретро. */
 export function sectionImprovement({ cards = [], lastRetro = '' } = {}) {
   const process = cards.filter((c) => c.columnTitle !== 'Done' && isProcessCard(c));
@@ -791,7 +833,7 @@ export function sectionImprovement({ cards = [], lastRetro = '' } = {}) {
     '',
     '**Смысл:** открытые карточки процесса (guard, метрики, гипотезы, флоу) и итог последнего ретро - куда бьёт следующий цикл.',
     '',
-    metricLine({ label: 'открыто карточек процесса', value: process.length, unit: 'карточек', period: 'снимок сейчас', source: '.dsh-kanban.json',
+    metricLine({ label: 'открыто карточек процесса', value: process.length, unit: pluralRu(process.length, 'карточка', 'карточки', 'карточек'), period: 'снимок сейчас', source: '.dsh-kanban.json',
       reading: 'Todo ' + byColumn('Todo') + ' · In Progress ' + byColumn('In Progress') + ' · Review ' + byColumn('Review') + (process.length ? '' : ' - очередь улучшений пуста') }),
     '',
     '### Открытые карточки процесса',
@@ -808,7 +850,7 @@ export function sectionImprovement({ cards = [], lastRetro = '' } = {}) {
 }
 
 /** Секция 9: честные хвосты - что не проверялось и что осталось. */
-export function sectionTails({ guardText = null, guardError = null, flakeSum = null, flakeRuns = null, flakesMax = FLAKE_MAX, flakesWindow = FLAKE_WINDOW, notRun = [] } = {}) {
+export function sectionTails({ guardText = null, guardError = null, flakeSum = null, flakeRuns = null, flakeQuarantine = null, flakeQuarantineRows = 0, flakesMax = FLAKE_MAX, flakesWindow = FLAKE_WINDOW, notRun = [] } = {}) {
   const out = [
     '## 9. Честные хвосты: что не проверено',
     '',
@@ -821,14 +863,17 @@ export function sectionTails({ guardText = null, guardError = null, flakeSum = n
     const summary = String(guardText).match(/Проблемы: (\d+) штуки? \[([^\]]*)\]/);
     const checks = String(guardText).match(/Проверок пройдено: (\d+)/)?.[1] ?? '?';
     const problems = summary ? Number(summary[1]) : 0;
-    out.push(metricLine({ label: 'guard', value: problems ? problems + ' проблем' : 'чист', period: 'эта генерация', source: 'node scripts/guard.mjs', reading: problems ? '[' + summary[2] + '] - чинить до сдачи' : 'все ' + checks + ' проверок прошли' }));
+    out.push(metricLine({ label: 'guard', value: problems ? problems + ' ' + pluralRu(problems, 'проблема', 'проблемы', 'проблем') : 'чист', period: 'эта генерация', source: 'node scripts/guard.mjs', reading: problems ? '[' + summary[2] + '] - чинить до сдачи' : 'все ' + checks + ' ' + pluralRu(Number(checks), 'проверка', 'проверки', 'проверок') + ' прошли' }));
     const fresh = String(guardText).match(/Done без итерации \(новые\): ([^\n]+)/);
     const freshIds = fresh ? fresh[1].split(',').map((s) => s.trim()).filter(Boolean) : [];
     const legacy = String(guardText).match(/legacy-долг до правила - (\d+) карточек/);
     out.push(metricLine({ label: 'Done без итерации', value: freshIds.length + ' новых / ' + (legacy ? legacy[1] : '0') + ' legacy', period: 'снимок guard', source: 'node scripts/guard.mjs', reading: 'карточка закрыта без строки метрики - история итерации потеряна' }));
   }
-  out.push(metricLine({ label: 'флейки в последних ' + flakesWindow + ' итерациях', value: flakeSum == null ? 'нет источника' : flakeSum, unit: flakeSum == null ? '' : 'нечистых прогонов', period: 'последние ' + flakesWindow + ' итераций', source: 'tasks/metrics-log.md', reading: 'нечистый прогон - красный гейт не по вине кода; повторяющиеся - в карантин' }));
-  if (flakeRuns != null) out.push(metricLine({ label: 'итераций с флейками', value: flakeRuns, unit: 'из последних ' + flakesWindow, period: 'последние ' + flakesWindow + ' итераций', source: 'tasks/metrics-log.md · spawn-guard', reading: flakeRuns > flakesMax ? 'лимит ' + flakesMax + ' превышен — spawn-guard блокирует новую работу, кроме починки флейков' : 'лимит ' + flakesMax + '; выше — блокируется новая работа' }));
+  out.push(metricLine({ label: 'флейки в последних ' + flakesWindow + ' итерациях', value: flakeSum == null ? 'нет источника' : flakeSum, unit: flakeSum == null ? '' : pluralRu(flakeSum, 'нечистый прогон', 'нечистых прогона', 'нечистых прогонов'), period: 'последние ' + flakesWindow + ' итераций', source: 'tasks/metrics-log.md', reading: 'нечистый прогон - красный гейт не по вине кода; повторяющиеся - в карантин' }));
+  if (flakeQuarantineRows > 0) {
+    out.push(metricLine({ label: 'флейки в карантине', value: flakeQuarantine ?? 0, unit: pluralRu(flakeQuarantine ?? 0, 'тест', 'теста', 'тестов'), period: 'последние ' + flakesWindow + ' итераций', source: 'tasks/metrics-log.md · голое число = карантин e2e/flakes.json', reading: 'карантин — отдельная величина, не входит в нечистые прогоны' }));
+  }
+  if (flakeRuns != null) out.push(metricLine({ label: 'итераций с флейками', value: flakeRuns, unit: 'из ' + flakesWindow + ' (лимит ' + flakesMax + ')', period: 'последние ' + flakesWindow + ' итераций', source: 'tasks/metrics-log.md · spawn-guard', reading: flakeRuns > flakesMax ? 'превышен — spawn-guard блокирует новую работу, кроме починки флейков' : 'ок — выше лимита новая работа блокируется' }));
   if (notRun.length) {
     out.push(metricLine({ label: 'не запускалось в этой генерации', value: notRun.join(', '), period: 'эта генерация', source: 'scripts/dashboard.mjs', reading: 'дашборд гоняет только guard; parity, bundle и e2e проверяются отдельно' }));
   }
@@ -900,14 +945,14 @@ export function sectionFeedback(feedbackText, metricsRows = []) {
   out.push('|---|---|---|---|');
   for (const r of applied.slice(0, 10)) out.push(`| ${r.advice.slice(0, 90)} | ${r.sources.slice(0, 60)} | ${r.status.slice(0, 80)} | ${r.inWindow ? 'да' : 'ранее'} |`);
   if (!applied.length) out.push('| — | — | реестр не содержит применённых советов — фидбек теряется |');
-  const hot = [...open].sort((a, b) => b.hits - a.hits).slice(0, 5);
-  if (hot.length) {
+  const triage = [...open].sort((a, b) => b.hits - a.hits || a.n - b.n);
+  if (triage.length) {
     out.push('');
-    out.push('### Открытые советы (топ по повторениям)');
+    out.push('### Открытые советы: триаж (' + triage.length + ')');
     out.push('');
-    out.push('| совет | повторов | источники |');
-    out.push('|---|---|---|');
-    for (const r of hot) out.push(`| ${r.advice.slice(0, 90)} | ${r.hits} | ${r.sources.slice(0, 60)} |`);
+    out.push('| n | совет | повторов | источники |');
+    out.push('|---|---|---|---|');
+    for (const r of triage) out.push(`| ${r.n} | ${r.advice.slice(0, 120)} | ${r.hits} | ${r.sources.slice(0, 60)} |`);
   }
   return out.join('\n');
 }
@@ -920,7 +965,7 @@ export function sectionFeedback(feedbackText, metricsRows = []) {
  * Окно - последние N пар С C: сначала признак, потом окно (в этом был корень k3530).
  * k группы = усадка медианы факта/C к общему k; LOO - коэффициент без самой пары.
  */
-export function sectionEstimateCalibration(records = [], { window: size = 20 } = {}) {
+export function sectionEstimateCalibration(records = [], { window: size = DEFAULT_WINDOW } = {}) {
   const stats = estimateStats(records, { window: size });
   const calibration = calibrateCoefficients(records, { window: size });
   const loo = looStats(records, { window: size });
@@ -940,7 +985,7 @@ export function sectionEstimateCalibration(records = [], { window: size = 20 } =
     reading: 'меньше - точнее; 0 значит «оценка = факт»',
   }));
   out.push(metricLine({
-    label: 'в пределах ±30%', value: stats.within30 + ' из ' + stats.n, unit: 'замеров', period, source, n: stats.n,
+    label: 'в пределах ±30%', value: stats.within30 + ' из ' + stats.n, unit: pluralRu(stats.n, 'замера', 'замеров', 'замеров'), period, source, n: stats.n,
     reading: stats.shareWithin30 + '% попаданий; базовая линия честная, цель - рост',
   }));
   out.push(metricLine({
@@ -1000,6 +1045,29 @@ export function sectionEstimateCalibration(records = [], { window: size = 20 } =
  */
 const fmtNum = (v) => (v == null || !Number.isFinite(Number(v)) ? 'не измерено' : String(v));
 const budgetStatus = (over) => (over == null ? 'не измерено' : over ? 'ПРЕВЫШЕН' : 'ок');
+const shortDate = (iso) => {
+  const m = String(iso ?? '').match(/^\d{4}-(\d{2})-(\d{2})/);
+  return m ? m[2] + '.' + m[1] : String(iso ?? '?');
+};
+/** Долг линт-бюджета, покрывающий превышение правила; null — долга нет. */
+export function lintDebtFor({ debts = [], rule, fact, limit, today = null } = {}) {
+  if (fact == null || limit == null) return null;
+  const excess = Number(fact) - Number(limit);
+  if (!(excess > 0)) return null;
+  return (debts ?? []).find((d) => d && d.rule === rule && d.card && Number(d.over) >= excess && (!today || !d.until || String(d.until) >= String(today))) || null;
+}
+/** Статус линт-правила с учётом долга: «ок», «долг k3028 до 28.12» или «ПРЕВЫШЕН». */
+export function lintBudgetStatus({ rule, fact, limit, debts = [], today = null } = {}) {
+  if (fact == null) return 'не измерено';
+  if (Number(fact) <= Number(limit)) return 'ок';
+  const debt = lintDebtFor({ debts, rule, fact, limit, today });
+  return debt ? 'долг ' + debt.card + ' до ' + shortDate(debt.until) : 'ПРЕВЫШЕН';
+}
+const percentOf = (minimum) => {
+  const n = Number(minimum);
+  if (!Number.isFinite(n)) return null;
+  return n <= 1 ? Math.round(n * 1000) / 10 : n;
+};
 
 /**
  * Индустриальные стандарты-ориентиры (константы секции, не конфиги проекта):
@@ -1026,8 +1094,9 @@ export const INDUSTRY_STANDARDS = {
 };
 
 export function sectionBudgets({
-  lint = null, dep = null, dup = null, bundle = null,
+  lint = null, dep = null, dup = null, bundle = null, lintDebts = [],
   coverageFront = null, coverageBack = null, processBudget = null, practices = null,
+  now = new Date(), today = null,
 } = {}) {
   const out = ['## 12. Бюджеты качества', ''];
   out.push('**Смысл:** все ratchet-бюджеты проекта в одном месте: потолок из конфига, факт этой генерации и статус. Ослабление любого бюджета против HEAD без waiver запрещает guard; снижение — штатные `--update` скриптов.');
@@ -1060,12 +1129,14 @@ export function sectionBudgets({
     'components-not-to-api': 'компоненты импортируют api напрямую',
     'components-not-to-pages': 'компоненты импортируют страницы',
   };
-  const lastRun = (at) => (at ? formatDateTimeAgo(at) : 'не измерено');
+  const lastRun = (at) => (at ? formatDateTimeAgo(at, now) : 'не измерено');
   const lintBudget = lint?.budget ?? {};
   const lintFact = lint?.fact ?? {};
   for (const key of Object.keys(lintBudget)) {
     const fact = lintFact[key] ?? null;
-    out.push(`| lint: ${key} | ${LINT_DESC[key] ?? 'ESLint-находки по правилу'} | ≤ ${lintBudget[key]} | ${fmtNum(fact)} | ${lastRun(lint?.at)} | нет — вручную (--update) | ${LINT_STD[key] ?? '—'} | ${budgetStatus(fact == null ? null : fact > lintBudget[key])} |`);
+    const limit = lintBudget[key];
+    const status = lintBudgetStatus({ rule: key, fact, limit, debts: lintDebts, today });
+    out.push(`| lint: ${key} | ${LINT_DESC[key] ?? 'ESLint-находки по правилу'} | ≤ ${limit} | ${fmtNum(fact)} | ${lastRun(lint?.at)} | нет — вручную (--update) | ${LINT_STD[key] ?? '—'} | ${status} |`);
   }
   if (dep) {
     for (const [key, lim] of Object.entries(dep.budget ?? {})) {
@@ -1084,10 +1155,13 @@ export function sectionBudgets({
     out.push(`| practices: размер | размер docs/practices.md | ≤ 6 КБ | ${pKb == null ? 'не измерено' : pKb + ' КБ'} | ${lastRun(practices?.at)} | нет — вытеснение при promote | ${INDUSTRY_STANDARDS.process} | ${budgetStatus(pKb == null ? null : pKb > 6)} |`);
   }
   if (bundle) {
-    out.push(`| bundle app gzip | вес приложения в gzip, PWA отдельно | ≤ ${bundle.limit} КБ (baseline ${bundle.baseline}+5%) | ${bundle.fact == null ? 'не измерено (dist не собран)' : bundle.fact.app + ' КБ'} | ${lastRun(bundle?.at)} | нет — константа в bundle-size.mjs | ${INDUSTRY_STANDARDS.bundle} | ${budgetStatus(bundle.fact == null ? null : bundle.fact.app > bundle.limit)} |`);
+    const stale = bundle.fact != null && bundle.at && now.getTime() - Date.parse(bundle.at) > 24 * 3600 * 1000;
+    const factCell = bundle.fact == null ? 'не измерено (dist не собран)' : bundle.fact.app + ' КБ' + (stale ? ' (устарел >24 ч)' : '');
+    out.push(`| bundle app gzip | вес приложения в gzip, PWA отдельно | ≤ ${bundle.limit} КБ (baseline ${bundle.baseline}+5%) | ${factCell} | ${lastRun(bundle?.at)} | нет — константа в bundle-size.mjs | ${INDUSTRY_STANDARDS.bundle} | ${budgetStatus(bundle.fact == null ? null : bundle.fact.app > bundle.limit)} |`);
   }
   if (coverageFront) {
     for (const [mod, base] of Object.entries(coverageFront.budget ?? {})) {
+      if (mod === 'backend') continue; // backend меряет JaCoCo, а не measure() фронта
       const fact = coverageFront.fact?.[mod] ?? null;
       out.push(`| coverage фронт: ${mod} | покрытие тестами модуля фронта | ≥ ${base}% | ${fmtNum(fact)}${fact == null ? '' : '%'} | ${lastRun(coverageFront?.at)} | нет — вручную (--update поднимает) | ${INDUSTRY_STANDARDS.coverageFront} | ${budgetStatus(fact == null ? null : fact < base)} |`);
     }
@@ -1095,7 +1169,9 @@ export function sectionBudgets({
   }
   if (coverageBack) {
     const fact = coverageBack.fact ?? null;
-    out.push(`| coverage бэкенд LINE | покрытие бэкенда JaCoCo (LINE) | ≥ ${coverageBack.minimum} | ${fact == null ? 'не измерено (нет JaCoCo)' : fact + '%'} | ${lastRun(coverageBack?.at)} | нет — minimum в pom.xml | ${INDUSTRY_STANDARDS.coverageBack} | ${budgetStatus(fact == null ? null : fact < coverageBack.minimum)} |`);
+    const minPct = percentOf(coverageBack.minimum);
+    const budget = minPct == null ? '—' : '≥ ' + minPct + '%';
+    out.push(`| coverage бэкенд (JaCoCo) | покрытие бэкенда JaCoCo (LINE) | ${budget} | ${fact == null ? 'не измерено (нет JaCoCo)' : fact + '%'} | ${lastRun(coverageBack?.at)} | нет — minimum в pom.xml | ${INDUSTRY_STANDARDS.coverageBack} | ${budgetStatus(fact == null || minPct == null ? null : fact < minPct)} |`);
   }
   if (processBudget) {
     const over = processBudget.fact == null ? null : processBudget.fact.blocks > processBudget.budget.injectBlocks || processBudget.fact.hypotheses > processBudget.budget.injectHypotheses;
