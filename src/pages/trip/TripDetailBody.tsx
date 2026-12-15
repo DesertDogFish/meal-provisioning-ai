@@ -129,7 +129,7 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           trip={trip as unknown as Trip}
           manualItems={d.manualItems}
           onDayPeopleChange={d.setDayPeopleOverride}
-          onSaveDayPeople={(dayId) => void d.handleUpdateDayPeople(dayId)}
+          onSaveDayPeople={(dayId, value) => void d.handleUpdateDayPeople(dayId, value)}
           onAddMeal={(ctx) => d.setAddMealCtx(ctx)}
           onAddDayProduct={(dayId, dayLabel) => d.setManualCtx({ dayId, dayLabel })}
           onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
@@ -148,7 +148,7 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onStage={setActiveTab}
           onBack={() => navigate('/trips')}
           onDayPeopleChange={d.setDayPeopleOverride}
-          onSaveDayPeople={(dayId) => void d.handleUpdateDayPeople(dayId)}
+          onSaveDayPeople={(dayId, value) => void d.handleUpdateDayPeople(dayId, value)}
           onAddMeal={(ctx) => d.setAddMealCtx(ctx)}
           onAddDayProduct={(dayId, dayLabel) => d.setManualCtx({ dayId, dayLabel })}
           onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
@@ -324,6 +324,8 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
         <TripShopMobile
           groups={view.checklist}
           bought={d.checklistBought}
+          actualQty={d.actualQty}
+          onQtyCommit={d.commitActualQty}
           onToggleRow={d.toggleBought}
           onSetAll={(on) => d.setAllBought(on, view.checklistRowIds)}
         />

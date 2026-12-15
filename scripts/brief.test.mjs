@@ -45,7 +45,7 @@ function makeProject() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brief-'));
   fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  for (const f of ['brief.mjs', 'brief-env.mjs', 'blocked-reasons.mjs', 'hypotheses.mjs']) {
+  for (const f of ['brief.mjs', 'brief-env.mjs', 'blocked-reasons.mjs', 'hypotheses.mjs', 'process-budget.mjs']) {
     fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   }
   // process-14.12: копируем lib целиком — явный список отставал от импорт-графа.
@@ -106,6 +106,18 @@ describe('brief.mjs', () => {
     expect(r.out).toMatch(/Практики \(docs\/practices\.md/);
     expect(r.calls).toEqual([]); // backend.mjs не запускался ни разу
     expect(r.ms).toBeLessThan(5000);
+  });
+
+  // Теория из работы агента: бриф обязан просить её в стандартном виде,
+  // иначе реестр theories.jsonl нечем пополнять.
+  it('блок отчёта «Теория для проверки»: 4 поля в каждом брифе', () => {
+    const r = runBrief([]);
+    expect(r.code).toBe(0);
+    expect(r.brief).toContain('### Теория для проверки');
+    for (const label of ['наблюдал', 'объясняет', 'как проверить', 'если подтвердится']) {
+      expect(r.brief).toContain('- ' + label + ':');
+    }
+    expect(r.brief).toContain('мерить:');
   });
 
   it('явная гипотеза вне реестра — отказ до сборки брифа (кейс H68)', () => {

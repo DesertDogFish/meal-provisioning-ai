@@ -6,13 +6,12 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 /**
- * k698: категория блюда — сущность вместо свободной строки {@code Recipe.category}.
+ * Категория блюда — сущность вместо свободной строки {@code Recipe.category}.
  *
- * <p>Уникальность по регистру держит БД ({@code uq_recipe_categories_name_lower}, с k1692
- * ещё и {@code uq_recipe_categories_name_norm} по {@code lower(btrim(name))}):
- * «Выпечка», «ВЫПЕЧКА» и «выпечка » — одна запись; уже накопленные дубли склеивает
- * миграция V59. {@code imageId} заложен под будущую {@code media_assets}
- * (см. {@code recipe-image-sources}) и пока не заполняется.</p>
+ * <p>Уникальность по регистру держит БД ({@code uq_recipe_categories_name_lower} и
+ * {@code uq_recipe_categories_name_norm} по {@code lower(btrim(name))}): «Выпечка»,
+ * «ВЫПЕЧКА» и «выпечка » — одна запись. {@code imageId} заложен под будущую
+ * {@code media_assets} и пока не заполняется.</p>
  */
 @Entity
 @Table(name = "recipe_categories")
@@ -30,7 +29,7 @@ public class RecipeCategory {
     @Column(nullable = false, length = 40)
     private String name;
 
-    /** lower(trim(name)): детерминированный ключ без транслитерации (см. V51 и V59). */
+    /** lower(trim(name)): детерминированный ключ без транслитерации. */
     @Column(nullable = false, length = 60)
     private String slug;
 
@@ -39,9 +38,8 @@ public class RecipeCategory {
     private Long imageId;
 
     /**
-     * k1691: ссылка на картинку категории (V58, {@code VARCHAR(512)}). NULL = картинки
-     * нет — клиент показывает fallback (иконка/подпись), а не битую картинку.
-     * {@code imageId} пока не заполняется: байтовое хранилище — отдельная задача.
+     * Ссылка на картинку категории. {@code null} = картинки нет: клиент показывает
+     * fallback (иконка/подпись), а не битую картинку.
      */
     @Column(name = "image_url", length = 512)
     private String imageUrl;

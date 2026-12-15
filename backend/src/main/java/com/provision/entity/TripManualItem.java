@@ -7,12 +7,12 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * Fix-2 (список 26.10, U40 / PLAN R3): ручная позиция закупки — продукт к дню
- * похода (day != null) или ко всему походу (day == null), вне блюд.
- * Количество — абсолют в единицах продукта (не на порцию).
+ * Ручная позиция закупки — продукт к дню похода ({@code day != null}) или ко всему
+ * походу ({@code day == null}), вне блюд. Количество — абсолют в единицах продукта
+ * (не на порцию).
  *
- * AGENTS §9: ссылка ingredient указывает на trip-scoped копию продукта, если она
- * создана для похода (резолвит TripManualItemService), иначе — на глобальный продукт.
+ * <p>Ссылка {@code ingredient} указывает на trip-scoped копию продукта, если она создана
+ * для похода, иначе — на глобальный продукт.</p>
  */
 @Entity
 @Table(name = "trip_manual_items")
@@ -56,8 +56,8 @@ public class TripManualItem {
     private LocalDateTime createdAt;
 
     /**
-     * k3059 (§7а): явный порядок перетаскивания внутри дня (0..n-1).
-     * null = «не переставляли» — порядок прежний, по id/created_at.
+     * Явный порядок перетаскивания внутри дня (0..n-1).
+     * {@code null} = «не переставляли» — порядок прежний, по id/created_at.
      */
     @Column(name = "position")
     private Integer position;

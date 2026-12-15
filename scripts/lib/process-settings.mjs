@@ -38,6 +38,8 @@ const GUARD_SETTING_META = [
   ['rotationRounds', 'последних итераций в окне ротации гипотез'],
   ['reviewPeriod', 'каждые N итераций — большое ретро, вердикты и ревизия инжекта'],
   ['journalKeepIterations', 'сколько последних итераций журналы держат в живом файле (остальное — rotate-journal в архив)'],
+  ['feedbackWindow', 'итераций без исхода у открытого совета агента — дальше гейт красный'],
+  ['feedbackOpenMax', 'открытых советов агентов — больше блокирует итерацию'],
 ];
 
 /**
@@ -65,8 +67,12 @@ export function buildSettingsRows({
   for (const [key, description] of GUARD_SETTING_META) {
     push(g, key, settings[key], budgetPresent && key in budget ? bs : 'дефолт process-budget.mjs', description);
   }
-  push(g, 'flakesDefaultWindow', FLAKE_WINDOW, 'дефолт flakes-counter.mjs', 'окно счётчика, если process-budget.json не задаёт flakesWindow');
-  push(g, 'flakesDefaultMax', FLAKE_MAX, 'дефолт flakes-counter.mjs', 'лимит флейков, если process-budget.json не задаёт flakesMax');
+  if (!(budgetPresent && budget.flakesWindow != null)) {
+    push(g, 'flakesDefaultWindow', FLAKE_WINDOW, 'дефолт flakes-counter.mjs', 'окно счётчика, если process-budget.json не задаёт flakesWindow');
+  }
+  if (!(budgetPresent && budget.flakesMax != null)) {
+    push(g, 'flakesDefaultMax', FLAKE_MAX, 'дефолт flakes-counter.mjs', 'лимит флейков, если process-budget.json не задаёт flakesMax');
+  }
 
   const pg = 'Пул кодеров';
   const pool = poolInfo?.pool ?? null;
@@ -76,7 +82,7 @@ export function buildSettingsRows({
     push(pg, 'pool.reviewer', pool.reviewer, ps, 'ревьюеров параллельно кодерам');
     push(pg, 'pool.members', pool.members.join(', ') || '—', ps, 'слоты пула по именам');
     for (const [slot, model] of Object.entries(pool.models ?? {})) {
-      push(pg, 'pool.models:' + slot, model, ps, 'модель слота: старт на другой модели запрещён');
+      push(pg, 'pool.models:' + slot, model, ps, 'модель слота: смесь пула считается по моделям, имя агента — только метка');
     }
     push(pg, 'pool.worktreePolicy', pool.worktreePolicy || '—', ps, 'изоляция правок кодеров');
     push(pg, 'pool.midSessionChange', pool.midSessionChange?.allowed ? 'можно с апрувом ' + (pool.midSessionChange.requiresApproval || 'owner') : 'нельзя', ps, 'смена состава пула посреди сессии');
@@ -109,10 +115,17 @@ export function buildSettingsRows({
     push('Качество: дубли', 'dup:percentage', '<= ' + dupBudget.percentage + '%', 'scripts/dup-budget.json', 'потолок процента дублирования');
   }
   for (const [mod, base] of Object.entries(coverageModules ?? {})) {
-    push('Качество: покрытие фронта', 'coverage-front:' + mod, '>= ' + base + '%', 'scripts/coverage-baseline.json', 'порог покрытия модуля ' + mod);
+    if (mod === 'backend') {
+      push('Качество: покрытие бэка', 'coverage-back:baseline', '>= ' + base + '%', 'scripts/coverage-baseline.json', 'baseline покрытия бэкенда (JaCoCo, ratchet)');
+    } else {
+      push('Качество: покрытие фронта', 'coverage-front:' + mod, '>= ' + base + '%', 'scripts/coverage-baseline.json', 'порог покрытия модуля ' + mod);
+    }
   }
   if (vitestLines != null) push('Качество: покрытие фронта', 'coverage-front:perFile', '>= ' + vitestLines + '%', 'vitest.config.ts', 'порог покрытия по файлу (Vitest)');
-  if (jacocoMinimum != null) push('Качество: покрытие бэка', 'coverage-back:LINE', '>= ' + jacocoMinimum, 'backend/pom.xml', 'порог LINE у JaCoCo');
+  if (jacocoMinimum != null) {
+    const lineMin = Number(jacocoMinimum) <= 1 ? Math.round(Number(jacocoMinimum) * 1000) / 10 : Number(jacocoMinimum);
+    push('Качество: покрытие бэка', 'coverage-back:LINE', '>= ' + lineMin + '%', 'backend/pom.xml', 'порог LINE у JaCoCo');
+  }
   push('Качество: бандл', 'bundle:baseline', bundleBaseline == null ? 'не измерено' : bundleBaseline + ' КБ', 'константа bundle-size.mjs', 'baseline приложения; лимит = baseline × ' + bundleLimitFactor);
 
   return rows;

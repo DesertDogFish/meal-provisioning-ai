@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
-import { parsePool, parseShortfallReason, poolLine, poolShortfall, poolSlotForAgent } from './coder-pool.mjs';
+import { parsePool, parseShortfallReason, poolLine, poolModelLoad, poolShortfall } from './coder-pool.mjs';
 import { mainCheckoutRoot, readSessionFile } from './lib/session-files.mjs';
 import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { repeatedIdleJustifications, validateIdleJustification } from './lib/idle-justification.mjs';
@@ -30,7 +30,7 @@ import { boardPath, detectLoss, readBoardSafe } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
-import { processWipIssue } from './lib/process-card.mjs';
+import { ciRepairContext, processWipIssue } from './lib/process-card.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
 import { countOpenFlakes } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
@@ -38,6 +38,8 @@ import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
 import { parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
+import { parseTheoryLog, theoryGateProblems } from './lib/theories.mjs';
+import { currentIteration, gateProblems, isKnownStatus, parseFeedback } from './lib/feedback-registry.mjs';
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 // k2914: правила - в scripts/rules/*.mjs, а drift.mjs - единственная точка отчёта о расхождениях.
 // guard читает его результат, а не держит собственные копии тех же проверок.
@@ -290,6 +292,8 @@ if (board) {
     const reviewColId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
     const reviewCards = (board.cards || []).filter((x) => x.columnId === reviewColId);
     const working = (board.cards || []).filter((x) => x.columnId === 'c2');
+    // k3576: «в работе только починка CI/гейтов» — общий критерий для WIP-правил (источник — process-card).
+    const repair = ciRepairContext(board.cards || []);
     let settings = null;
     try { settings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* нет настроек - дефолт */ }
     // k2288: разбор настроек и подсказку держит один модуль с spawn-guard (лимит 0 не превращается в 2).
@@ -298,8 +302,11 @@ if (board) {
       add('ревью-первым', `в Review ${reviewCards.length} > лимита ${issue.limit}, а в работе ${issue.working.join(', ')}`, `сначала ревью: возьми карточку из Review (${issue.hint}) или подними reviewWipLimit в ${WORKERS_SRC}`);
     }
     // process-14.12 (P1-3): процессный долг не должен занимать весь пул кодеров.
+    // k3576: исключение — в работе только починка CI/гейтов: это и есть работа пула.
     const pWip = processWipIssue(board.cards || [], settings || {});
-    if (pWip) {
+    if (pWip && repair.repairOnly) {
+      ok.push(`процессный-WIP: в работе только починка CI/гейтов (${repair.ids.join(', ')}), лимит ${pWip.limit} не применяется (k3576)`);
+    } else if (pWip) {
       add('процессный-WIP', `процессных карточек в работе ${pWip.count} ≥ лимита ${pWip.limit}: ${pWip.ids.join(', ')}`, `закрой процессную карточку или явно подними processWipLimit в ${WORKERS_SRC} с причиной в задаче`);
     }
   }
@@ -377,7 +384,13 @@ if (board) {
   if (!ciMode) {
     const wipPool = parsePool(poolConfig().text);
     if (inProgress.length > wipPool.pool.size) {
-      add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, `оставить ${wipPool.pool.size}: лимит пула (${POOL_SRC} size=${wipPool.pool.size})`);
+      // k3576: одновременный спавн на починку CI/гейтов разрешён владельцем, пока в работе нет продукта.
+      const wipRepair = ciRepairContext(board.cards || []);
+      if (wipRepair.repairOnly) {
+        ok.push(`WIP: карточек In Progress ${inProgress.length} > пула ${wipPool.pool.size} (${inProgress.map((c) => c.id).join(', ')}), но в работе только починка CI/гейтов — лимит пула не применяется (k3576)`);
+      } else {
+        add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, `оставить ${wipPool.pool.size}: лимит пула (${POOL_SRC} size=${wipPool.pool.size})`);
+      }
     }
   }
   const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);
@@ -622,13 +635,17 @@ if (fs.existsSync(rawFile)) {
     } else if (!poolInfo.problems.length) {
       ok.push('пул: ' + poolLine(poolInfo) + ' · ' + poolCfg.source);
     }
-    // process-14.12: фактическая модель активного кодера обязана совпадать с объявленной моделью его слота.
-    for (const [agentName, r] of active) {
-      if ((r.role || 'coder') !== 'coder') continue;
-      const slot = poolSlotForAgent(agentName, poolInfo.pool.members);
-      const declared = slot ? poolInfo.pool.models?.[slot] : null;
-      if (declared && r.model && r.model !== declared) {
-        add('пул', `агент ${agentName} (слот ${slot}) работает на ${r.model}, объявлен ${declared}`, `перезапусти кодера на объявленной модели слота ${slot} или измени пул с разрешения владельца (${POOL_SRC})`);
+    // k3670: занятость по моделям из pool.models, а не по имени агента (имя — только метка).
+    const activeCoderRecs = active
+      .filter(([, r]) => (r.role || 'coder') === 'coder')
+      .map(([agentName, r]) => ({ ...r, agent: agentName }));
+    const modelLoad = poolModelLoad({ pool: poolInfo.pool, active: activeCoderRecs });
+    for (const rec of modelLoad.undeclared) {
+      add('пул', `агент ${rec.agent} работает на модели ${rec.model}, не объявленной в пуле (${modelLoad.rows.map((r) => r.model).join(', ')})`, `перезапусти кодера на модели из смеси пула или измени пул с разрешения владельца (${POOL_SRC})`);
+    }
+    for (const row of modelLoad.rows) {
+      if (row.busy > row.declared) {
+        add('пул', `модель ${row.model} занята ${row.busy}/${row.declared} — сверх объявленной смеси пула`, `останови лишний запуск на ${row.model}: ${modelLoad.freeLine || 'свободных слотов нет'}`);
       }
     }
     // k2529: правило владельца «пул по максимуму» - Todo>0 и свободный слот это простой,
@@ -658,7 +675,8 @@ if (fs.existsSync(rawFile)) {
     if (todoCount > 0 && just.short && !effectivelyJustified) {
       const why = idleError || just.problem;
       const rejected = just.reason ? `; обоснование «${just.reason.slice(0, 100)}» не принято: ${why}` : '';
-      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})${rejected}`, 'запусти кодера (пул: ' + POOL_SRC + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована: k####|пересечение файлов: k####>: причина)» — «заблокирована» обязана называть реально заблокированную карточку');
+      const freeHint = modelLoad.freeModels.length ? ` — ${modelLoad.freeLine}` : '';
+      add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})${freeHint}${rejected}`, 'запусти кодера (пул: ' + POOL_SRC + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована: k####|пересечение файлов: k####>: причина)» — «заблокирована» обязана называть реально заблокированную карточку');
     }
     if (effectivelyJustified) ok.push(`агенты: простой обоснован: ${just.reason.slice(0, 160)}`);
     // k2429: Review - не отстойник. Простой ревьюера - красное нарушение, обоснование в ретро
@@ -711,6 +729,19 @@ if (injectSync && !injectSync.error) {
     add('инжект', `инжект тащит мёртвые гипотезы без наблюдений: ${injectSync.dead.join(', ')}`, 'убрать их: node scripts/inject-clean.mjs --apply (архивные подтверждённые H не трогаются)');
   }
 }
+
+// --------------------------- 4г) теории: подтверждённая не остаётся без пути
+// Ретро-шаг: подтверждённая теория обязана получить ровно один путь (карточка / инжект / практики).
+try {
+  const theoryProblems = theoryGateProblems(parseTheoryLog(fs.readFileSync('tasks/theories.jsonl', 'utf8')));
+  if (theoryProblems.length) {
+    for (const p of theoryProblems) {
+      add('теории', p, 'node scripts/theories.mjs route --id <T-…> --path card|inject|practices --reason "…" (проверить: theories.mjs gate)');
+    }
+  } else {
+    ok.push('теории: подтверждённые разведены по путям');
+  }
+} catch { /* реестра теорий ещё нет - проверять нечего */ }
 
 // ------------------------------------- 4в) каждая итерация = новая гипотеза или наблюдение
 if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
@@ -1262,23 +1293,31 @@ if (fs.existsSync('scripts/feedback-verify.mjs') && fs.existsSync('tasks/agent-f
   }
 }
 
-// 7е) реестр фидбека агентов: сводный, отсортирован по частоте, без забытых повторов
+// 7е) реестр фидбека агентов: сводный, отсортирован по частоте, без забытых повторов.
+// k3532: разбор - общий с feedback.mjs (lib/feedback-registry): реестр теперь 6-колоночный
+// (с итерацией), и своя регулярка guard молча перестала бы видеть строки.
 if (fs.existsSync('tasks/agent-feedback.md')) {
-  const rows = fs.readFileSync('tasks/agent-feedback.md', 'utf8').split('\n')
-    .map((l) => l.match(/^\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|$/))
-    .filter(Boolean)
-    .map((m) => ({ n: Number(m[1]), text: m[2], count: Number(m[3]), status: m[5].trim() }));
+  const rows = parseFeedback(fs.readFileSync('tasks/agent-feedback.md', 'utf8'));
   const counts = rows.map((r) => r.count);
   if (counts.some((v, i) => i > 0 && v > counts[i - 1])) {
     add('фидбек', 'реестр советов не отсортирован по частоте', 'node scripts/feedback.mjs list (перезапишет с сортировкой)');
   }
-  const noStatus = rows.filter((r) => !/^(открыт|применён|отклонён)/.test(r.status));
-  if (noStatus.length) add('фидбек', `записи без статуса: ${noStatus.map((r) => '#' + r.n).join(', ')}`, 'feedback.mjs close --id <n> --status "применён|отклонён"');
-  const repeated = rows.filter((r) => r.count >= 2 && /^открыт/.test(r.status));
-  if (repeated.length) {
-    add('фидбек', `повторяющиеся советы не применены: ${repeated.map((r) => `#${r.n} (${r.count}x) ${r.text.slice(0, 60)}`).join('; ')}`, 'примени в брифе или отметь: feedback.mjs close --id <n> --status "применён|отклонён"');
-  } else if (rows.length) {
-    ok.push(`фидбек: ${rows.length} советов, повторяющиеся разобраны`);
+  const noStatus = rows.filter((r) => !isKnownStatus(r.status));
+  if (noStatus.length) add('фидбек', `записи без статуса: ${noStatus.map((r) => '#' + r.n).join(', ')}`, 'feedback.mjs triage <n> --card k#### | --close "причина"');
+  // Гейт совета без исхода: тот же gateProblems, что у feedback.mjs и iteration-close.
+  const { gate, problems } = gateProblems(rows, {
+    current: currentIteration(),
+    window: guardSettings.feedbackWindow,
+    openMax: guardSettings.feedbackOpenMax,
+  });
+  const blocking = problems.filter((p) => p.blocking);
+  for (const p of blocking) add('фидбек', p.text, p.fix);
+  const unknown = problems.filter((p) => !p.blocking);
+  if (!blocking.length && rows.length) {
+    ok.push(`фидбек: открытых ${gate.open.length} (порог ${gate.openMax}), старше окна ${gate.window} нет`);
+  }
+  if (unknown.length) {
+    ok.push(`фидбек: ${unknown.length} советов без возраста (legacy) → node scripts/feedback.mjs backfill --apply`);
   }
 }
 

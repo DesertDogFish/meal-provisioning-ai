@@ -278,7 +278,7 @@ export function useTripDetail() {
     })();
   };
 
-  const handleUpdateDayPeople = async (dayId: string) => {
+  const handleUpdateDayPeople = async (dayId: string, value?: number) => {
     if (!trip) return;
     // offline-trip-edits: смена состава дня пока идёт только на сервер — офлайн
     // честно говорим, что нужна сеть (локальной очереди для неё нет).
@@ -286,7 +286,8 @@ export function useTripDetail() {
       showInfo('Нет сети: изменить число участников дня можно после подключения');
       return;
     }
-    const val = dayPeopleOverride ? parseInt(dayPeopleOverride) : null;
+    // k3452: явное значение от формы главнее черновика страницы (черновик в замыкании устаревал).
+    const val = value ?? (dayPeopleOverride ? parseInt(dayPeopleOverride) : null);
     try {
       await api.put(`/trips/${trip.id}/days/${dayId}`, {
         peopleOverride: val ?? undefined

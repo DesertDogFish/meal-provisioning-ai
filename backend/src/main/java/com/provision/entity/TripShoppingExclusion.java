@@ -7,10 +7,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * Фаза 14: мягкое исключение продукта из расчёта закупки похода (без удаления).
- * Fix-5 / R2 (шаг 2): dayDate=null — исключение на весь поход; конкретная дата —
- * только на этот день. Уникальность — partial-индексы V23 (не @UniqueConstraint:
- * пара (trip, ingredient) теперь не уникальна сама по себе).
+ * Мягкое исключение продукта из расчёта закупки похода (без удаления).
+ * {@code dayDate == null} — исключение на весь поход; конкретная дата — только на этот
+ * день. Уникальность держат partial-индексы, а не {@code @UniqueConstraint}: пара
+ * (trip, ingredient) сама по себе не уникальна.
  */
 @Entity
 @Table(name = "trip_shopping_exclusions")
@@ -35,7 +35,7 @@ public class TripShoppingExclusion {
     @JoinColumn(name = "ingredient_id", nullable = false)
     private Ingredient ingredient;
 
-    /** null = на весь поход; иначе — исключение конкретного дня (Fix-5 / R2 шаг 2). */
+    /** {@code null} = на весь поход; иначе — исключение конкретного дня. */
     @Column(name = "day_date")
     private LocalDate dayDate;
 

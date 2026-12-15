@@ -203,6 +203,18 @@ jobs:
       # Гейт на PR — быстрая полоса: unit + web-слой без интеграционных (их 100 из 418 и
       # они держат время прогона в 4+ минуты). Полный набор с покрытием запускается на
       # push в main (см. следующий шаг) и PR не блокирует.
+      # k3295: число потоков JUnit не выводится само в лог CI — пишем в summary,
+      # чтобы «8 потоков» было видно в отчёте прогона, а не только в конфиге.
+      - name: Report JUnit parallelism (k3295)
+        run: |
+          par=$(grep -h 'fixed.parallelism' backend/src/test/resources/junit-platform.properties)
+          {
+            echo "### Параллельность тестов в CI (k3295)"
+            echo ""
+            echo "- JUnit Jupiter: $par"
+            echo "- surefire: forkCount не задан → 1 форк JVM, потоки JUnit внутри него"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Backend tests (fast lane, PR gate)
         if: github.event_name == 'pull_request'
         working-directory: backend
@@ -420,6 +432,10 @@ jobs:
     name: Frontend Tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      # k3295: 8 потоков vitest в CI, одно место на job. k3287 читает ту же переменную
+      # в конфиге; --maxWorkers ниже делает число действующим уже сейчас.
+      VITEST_MAX_WORKERS: 8
     
     steps:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
@@ -463,7 +479,7 @@ jobs:
       - name: Coverage gate (k2209)
         run: |
           set -euo pipefail
-          npm run test:coverage -- --coverage.reporter=json-summary
+          npm run test:coverage -- --coverage.reporter=json-summary --maxWorkers="$VITEST_MAX_WORKERS"
           node scripts/coverage-gate.mjs
 
       - name: Dependency budget (k2213)
@@ -508,23 +524,23 @@ jobs:
           name: bundle-stats
           path: dist/stats.html
 
-      - name: Frontend tests
-        run: npm run test
+      - name: Frontend tests (vitest, ${{ env.VITEST_MAX_WORKERS }} workers)
+        run: npm run test -- --maxWorkers="$VITEST_MAX_WORKERS"
       - name: Coverage include check (BL-34)
         run: npm run check:coverage-include
 
       - name: Coverage gate (whitelisted, blocking)
-        run: npm run test:coverage
+        run: npm run test:coverage -- --maxWorkers="$VITEST_MAX_WORKERS"
 
       - name: Coverage summary (two numbers, non-blocking)
         continue-on-error: true
         run: |
           set -euo pipefail
           # Число 1 — по whitelist'у (coverage.include из vitest.config.ts)
-          out1=$(npm run test:coverage 2>&1)
+          out1=$(npm run test:coverage -- --maxWorkers="$VITEST_MAX_WORKERS" 2>&1)
           cov1=$(printf '%s' "$out1" | grep 'All files' | head -1 | awk -F'|' '{gsub(/ /,"",$5); print $5}' | tr -d '%')
           # Число 2 — по всему src/
-          out2=$(npx vitest run --coverage --coverage.include='src/**/*.{ts,tsx}' 2>&1)
+          out2=$(npx vitest run --coverage --coverage.include='src/**/*.{ts,tsx}' --maxWorkers="$VITEST_MAX_WORKERS" 2>&1)
           cov2=$(printf '%s' "$out2" | grep 'All files' | head -1 | awk -F'|' '{gsub(/ /,"",$5); print $5}' | tr -d '%')
           {
             echo "### Frontend coverage (BL-34 R5)"
@@ -585,9 +601,17 @@ jobs:
           path: coverage/
 
   e2e:
-    name: E2E (Playwright, BL-32)
+    name: E2E parallel (BL-32, shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      # k3295: 8 потоков = 2 шарда × 4 воркера: у ubuntu-раннера GitHub 4 vCPU,
+      # переподписка не нужна. Спеки общего стенда не шардируются — job e2e-stand.
+      PLAYWRIGHT_WORKERS: 4
 
     steps:
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
@@ -609,15 +633,58 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
 
-      - name: Run e2e
-        run: npm run test:e2e
+      # Только параллельные проекты: stand-serial исключён выбором проектов.
+      - name: Run e2e parallel projects (shard ${{ matrix.shard }}/2, ${{ env.PLAYWRIGHT_WORKERS }} workers)
+        run: >
+          npm run test:e2e --
+          --project=chromium --project=mobile-390 --project=mobile-360
+          --workers=$PLAYWRIGHT_WORKERS
+          --shard=${{ matrix.shard }}/2
 
-      - name: Upload Playwright report
+      - name: Upload Playwright report (shard ${{ matrix.shard }})
         if: always()
         # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-shard-${{ matrix.shard }}
+          path: playwright-report/
+          retention-days: 7
+
+  # k3295: спеки общего внешнего стенда (stand-serial из k3289: real-mode / offline-real /
+  # offline-fallback) не делят состояние с параллельными: без шардинга, 1 воркер.
+  # Без окружения стенда они штатно скипаются (skip внутри спек), реальный прогон — e2e-real.
+  e2e-stand:
+    name: E2E shared stand (serial, 1 worker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # stand-serial работает только на Desktop Chrome (chromium).
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Run e2e shared-stand specs (stand-serial, 1 worker)
+        run: npm run test:e2e -- --project=stand-serial --workers=1
+
+      - name: Upload Playwright report (stand-serial)
+        if: always()
+        # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-stand
           path: playwright-report/
           retention-days: 7
 

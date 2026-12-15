@@ -11,7 +11,9 @@
 //   3) каждые 5 итераций (по числу записей метрик) требует --big-retro и пишет
 //      сводку в tasks/improvement-cycle.md;
 //   4) ПРОВЕРЯЕТ, что оба файла свежее последнего коммита кода: если нет — exit 1
-//      с перечнем того, что забыто.
+//      с перечнем того, что забыто;
+//   0б) ПРОВЕРЯЕТ гейт фидбека агентов ДО записей (k3532): совет без исхода старше окна
+//      или открытых больше порога → exit 7 с командами триажа.
 //
 // Зачем: двадцать итераций подряд я забывал вести журналы, и «улучшение процессов»
 // превращалось в пересказ по памяти. Проверка свежести делает память ненужной.
@@ -34,6 +36,7 @@ import { analyzeTimerJournal } from './rules/timer-journal.mjs';
 import { confirmedHypothesisIds, missingFromInject, readRuleIds } from './rules/inject-sync.mjs';
 import { VERDICT_N } from './lib/hypothesis-machine.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
+import { appliedInIterations, cardIterations, gateProblems, parseFeedback, readRegistry } from './lib/feedback-registry.mjs';
 
 const args = process.argv.slice(2);
 const get = (k, def = '') => {
@@ -204,6 +207,34 @@ if (!get('new-hypothesis') && get('observation')) {
   }
 }
 
+// 0б) ФИДБЕК АГЕНТОВ НЕ КОПИТСЯ (k3532): совет без исхода не переживает итерацию.
+// Проверяем ДО записей: отказ после метрики и ретро ничего бы не значил.
+const feedbackRows = fs.existsSync('tasks/agent-feedback.md') ? parseFeedback(readRegistry()) : [];
+const feedbackCardMap = (() => {
+  const map = new Map();
+  try { for (const [k, v] of cardIterations(fs.readFileSync(FILES.retro, 'utf8'))) map.set(k, v); } catch { /* ретро ещё нет */ }
+  map.set(card, iteration);
+  return map;
+})();
+if (feedbackRows.length) {
+  const fbSettings = processSettings(loadProcessBudget());
+  const { problems } = gateProblems(feedbackRows, {
+    current: iteration, window: fbSettings.feedbackWindow, openMax: fbSettings.feedbackOpenMax, cardMap: feedbackCardMap,
+  });
+  const blocking = problems.filter((p) => p.blocking);
+  let stale = [];
+  try {
+    if (fs.existsSync('scripts/feedback-verify.mjs')) stale = JSON.parse(run('node scripts/feedback-verify.mjs --json')).stale || [];
+  } catch { /* верификатор недоступен - не блокируем */ }
+  if (blocking.length || stale.length) {
+    console.error('ИТЕРАЦИЯ НЕ ЗАКРЫТА: советы агентов без исхода (k3532) — новый совет не переживает итерацию.');
+    for (const p of blocking) console.error(`  • ${p.text} → ${p.fix}`);
+    if (stale.length) console.error(`  • код уже исправлен, а совет открыт: ${stale.map((s) => '#' + s.n).join(', ')} → node scripts/feedback-verify.mjs --apply`);
+    console.error('  авторазбор: node scripts/feedback.mjs gate --fix (восстановит возраст, закроет устаревшие), потом триаж по списку');
+    process.exit(7);
+  }
+}
+
 // 1) метрика
 // k2501: обязательный минимум полей - проверяется ДО записей. Отказ после записи
 // ничего не значит: журналы уже изменены. Все недостающие поля перечисляются сразу.
@@ -315,7 +346,10 @@ const noHypothesisLines = noHypothesis
 const stagesNaLines = stagesNaReason
   ? `\n- Этапы не сняты: ${stagesNaReason}${stagesApproval ? ` (разрешение владельца: ${stagesApproval.quote})` : ''}\n`
   : '';
-const retroBlock = `\n## Итерация ${iteration} · ${card}\nСнято: ${new Date().toISOString()}\n\n${retro.trim()}\n` + stagesNaLines + noHypothesisLines;
+// k3532: метрика применения фидбека - в журнале итерации, а не только в дашборде.
+const appliedNow = appliedInIterations(feedbackRows, { iterations: [iteration], cardMap: feedbackCardMap });
+const feedbackLine = `\n- Фидбек: применено за итерацию ${iteration}: ${appliedNow.length}${appliedNow.length ? ` (${appliedNow.map((r) => `#${r.n} → ${r.card}`).join(', ')})` : ''}\n`;
+const retroBlock = `\n## Итерация ${iteration} · ${card}\nСнято: ${new Date().toISOString()}\n\n${retro.trim()}\n` + stagesNaLines + noHypothesisLines + feedbackLine;
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
 else fs.appendFileSync(FILES.retro, retroBlock);
 

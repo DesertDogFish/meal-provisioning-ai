@@ -8,7 +8,6 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
-const SRC = path.join(ROOT, 'scripts', 'feedback-verify.mjs');
 
 const FEEDBACK_HEADER = '| n | совет | совпадений | источники | статус |\n|---|---|---:|---|---|';
 const row = (n, text, status = 'открыт') => `| ${n} | ${text} | 1 | agent (k1) | ${status} |`;
@@ -24,9 +23,9 @@ let dir = null;
 
 function makeProject({ feedbackRows, files }) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fver-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  fs.copyFileSync(SRC, path.join(dir, 'scripts', 'feedback-verify.mjs'));
+  // k2265/k3532: scripts целиком - фиксированный список отстаёт от импорт-графа (lib/feedback-registry).
+  fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'scripts', name), body, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'agent-feedback.md'), [FEEDBACK_HEADER, ...feedbackRows].join('\n') + '\n', 'utf8');
   return dir;
@@ -111,6 +110,23 @@ describe('feedback-verify.mjs', () => {
     expect(r.json, `вывод не JSON: ${r.raw.slice(0, 300)}`).not.toBeNull();
     expect(r.json.open).toBe(0);
     expect(r.json.stale).toEqual([]);
+  });
+
+  it('--apply обновляет устаревшие, не стирая остальные советы', () => {
+    makeProject({
+      feedbackRows: [
+        row(1, 'backend.mjs up внутри run-кода умирает вместе с job-сессией - нужен detached/unref'),
+        row(2, 'совет без машинной пробы'),
+        row(3, 'уже применённый совет', 'применён (k1)'),
+      ],
+      files: { 'backend.mjs': DETACHED },
+    });
+    const r = run(['--apply']);
+    expect(r.code).toBe(0);
+    const text = fs.readFileSync(path.join(dir, 'tasks', 'agent-feedback.md'), 'utf8');
+    expect(text).toMatch(/применён \(проверено машиной/);
+    expect(text).toMatch(/совет без машинной пробы/);
+    expect(text).toMatch(/уже применённый совет/);
   });
 
   it('--apply помечает устаревшие и указывает доказательство', () => {

@@ -51,34 +51,30 @@ public class Ingredient {
     private Boolean roundToPacks = false;
 
     /**
-     * V26: «софт-привязка» к позиции локального справочника ЕМИСС — код классификатора
-     * (например «105» = «Фарш мясной, кг»). Декларация «откуда хотим брать цену»:
-     * внешнего ключа нет, продукт не ломается, если справочник ещё не загружен.
-     * {@code null} — цена ведётся вручную.
+     * «Софт-привязка» к позиции справочника ЕМИСС — код классификатора (например «105» =
+     * «Фарш мясной, кг»). Внешнего ключа нет: продукт не ломается, если справочник ещё не
+     * загружен. {@code null} — цена ведётся вручную.
      */
     @Column(name = "emis_code", length = 16)
     private String emisCode;
 
     /**
-     * BL-14: коэффициент фасовки на привязке («наш продукт = N упаковок ЕМИСС»).
-     * {@code null}/1 — цена переносится 1:1 (как раньше). При синхронизации цена позиции
-     * ЕМИСС умножается на этот коэффициент перед записью в {@code ingredient_prices}.
+     * Коэффициент фасовки на привязке («наш продукт = N упаковок ЕМИСС»).
+     * {@code null}/1 — цена переносится 1:1; при синхронизации цена позиции ЕМИСС
+     * умножается на коэффициент перед записью в {@code ingredient_prices}.
      */
     @Column(name = "emis_factor", precision = 10, scale = 3)
     private BigDecimal emisFactor;
 
-    /**
-     * k968: картинка продукта (http(s)-ссылка; null — без картинки). Файлового
-     * хранилища у продуктов нет — храним ссылку, как у рецептов (V52).
-     */
+    /** Картинка продукта: http(s)-ссылка; {@code null} — без картинки. */
     @Column(name = "image_url", length = 2048)
     private String imageUrl;
 
-    // V20: trip_id NULL = глобальный справочник; иначе копия продукта для похода
+    /** {@code null} = глобальный справочник; иначе копия продукта для похода. */
     @Column(name = "trip_id")
     private Long tripId;
 
-    // V20: ссылка на исходный продукт справочника (ON DELETE SET NULL на уровне БД)
+    /** Ссылка на исходный продукт справочника (ON DELETE SET NULL на уровне БД). */
     @Column(name = "snapshot_of")
     private Long snapshotOf;
 
@@ -89,8 +85,8 @@ public class Ingredient {
     private LocalDateTime updatedAt;
 
     /**
-     * A1 (аудит 2026-12): soft-delete вместо физического удаления. Строка остаётся
-     * для tombstone в /catalog/changes; {@link SQLRestriction} скрывает её из JPA.
+     * Soft-delete: строка остаётся для tombstone в /catalog/changes,
+     * {@link SQLRestriction} скрывает её из JPA.
      */
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;

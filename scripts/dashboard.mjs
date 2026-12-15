@@ -17,10 +17,11 @@ import { activeAgents, parseRawRecords } from './lib/metrics-raw.mjs';
 import { countFlakeyIterations } from './lib/flakes-counter.mjs';
 
 import {
-  boardData, dashboardLegend, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard, sectionBudgets,
+  boardData, dashboardLegend, lintDebtFor, localDate, moscowNow, parseMetricsRows, parseRetroIterations, renderDashboard, sectionAcceptance, sectionBoard, sectionBudgets,
   sectionHypotheses, sectionImprovement, sectionEstimateCalibration, sectionFeedback, sectionInject, sectionMetrics, sectionPractices, sectionSettings, sectionSnapshot,
   sectionSummary, sectionTails,
 } from './lib/dashboard-sections.mjs';
+import { readyTodoCards } from './lib/idle-justification.mjs';
 import { BUDGET_FILE, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
 import { DEFAULT_POOL } from './coder-pool.mjs';
 import { collectSettings } from './lib/process-settings.mjs';
@@ -50,6 +51,7 @@ const inject = read('scripts/inject-template.md');
 const feedback = read('tasks/agent-feedback.md');
 const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, {}));
 const retroLines = read('tasks/retro-log.md').split(/\r?\n/).filter((l) => l.trim());
+const theories = read('tasks/theories.jsonl');
 // k2503: сырые замеры нужны для сверки оценки с фактом - в metrics-log этих полей нет.
 const rawRecords = parseRawRecords(read('tasks/metrics-raw.jsonl'));
 // Настройки процесса — один загрузчик (process-budget.json, дефолты = прежние числа).
@@ -63,6 +65,8 @@ const inProgress = cards.filter((c) => c.columnTitle === 'In Progress');
 const currentIteration = Number((String(retro.at(-1)?.label ?? '').match(/\d+/) || [])[0] || 0);
 const flakeCounts = countFlakeyIterations(metrics.map((r) => r.flakes), { window: guardSettings.flakesWindow });
 const flakeRuns = flakeCounts.flakey;
+const flakeSum = flakeCounts.explicitRows ? flakeCounts.explicitBad : null;
+const readyTodos = readyTodoCards(board, { taskExists: (ref) => fs.existsSync(ref), readTaskText: (ref) => read(ref) });
 const lastMetricCard = metrics.at(-1)?.card ?? null;
 const lastMetricTs = (() => {
   const mine = rawRecords.filter((r) => r.card === lastMetricCard && r.ts && Number.isFinite(Date.parse(r.ts)));
@@ -75,20 +79,32 @@ const gates = [
   { name: 'parity', protects: 'сходство UI с макетом', command: 'node scripts/parity/full-diff.mjs', scripted: true },
   { name: 'bundle', protects: 'бюджет размера сборки', command: 'npm run build (бюджет размера)', scripted: false },
 ];
-const explicitFlakes = metrics.slice(-5).map((r) => String(r.flakes ?? '').match(/^(\d+)\s*(?:из|\/)\s*(\d+)/)).filter(Boolean);
-const flakeSum = explicitFlakes.length ? explicitFlakes.reduce((s, m) => s + Number(m[1]), 0) : null;
 // k2244: хвосты - реальный guard, а не заглушка. Из самого guard запускать нельзя (рекурсия).
+// --json даёт структурированные проблемы (текст + команда) для сводки 0.
+let guardReport = null;
 let guardText = null;
 let guardError = null;
 if (process.env.DASHBOARD_NO_GUARD) {
   guardError = 'пропущен: генерация вызвана из guard';
 } else {
   try {
-    guardText = execSync('node scripts/guard.mjs', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const raw = execSync('node scripts/guard.mjs --json', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    guardReport = JSON.parse(String(raw).trim().split('\n').at(-1) ?? '{}');
   } catch (e) {
-    guardText = String((e && e.stdout) || '') + String((e && e.stderr) || '');
+    const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
+    try { guardReport = JSON.parse(out.trim().split('\n').at(-1) ?? '{}'); } catch { guardError = out || 'guard не запустился'; }
+  }
+  if (guardReport) {
+    const byRule = guardReport.counts?.byRule ?? {};
+    const ruleCounts = Object.entries(byRule).map(([k, v]) => k + ' ' + v).join(' · ');
+    guardText = [
+      'Проблемы: ' + (guardReport.counts?.problems ?? 0) + ' штук [' + ruleCounts + '].',
+      'Проверок пройдено: ' + (guardReport.counts?.ok ?? 0) + '.',
+      ...(guardReport.problems ?? []).map((p) => '  • ' + p.text),
+    ].join('\n');
   }
 }
+const guardList = (guardReport?.problems ?? []).map((p) => ({ text: p.text, command: p.help?.steps?.[0]?.command ?? p.fix ?? '' }));
 
 // process-14.12: факты бюджетов для секции 12. Живые прогоны — только здесь (генерация
 // дашборда при закрытии итерации), guard их не пересчитывает. DASHBOARD_NO_MEASURE=1 — без замеров.
@@ -102,6 +118,8 @@ const runFactJson = (script) => {
     try { return JSON.parse((String(e.stdout || '') + String(e.stderr || '')).match(/факт: (\{.*\})/)?.[1] ?? 'null'); } catch { return null; }
   }
 };
+const coverageBaseline = parseJson(read('scripts/coverage-baseline.json') || '{}', {}).modules ?? {};
+const lintDebts = parseJson(read('scripts/lint-budget-debt.json') || '{}', {}).debts ?? [];
 const budgetsData = (() => {
   const lintBudget = parseJson(read('scripts/lint-budget.json') || '{}', {}).budgets ?? {};
   const depBudget = parseJson(read('scripts/dep-budget.json') || '{}', {});
@@ -123,9 +141,8 @@ const budgetsData = (() => {
   if (fs.existsSync('coverage/coverage-summary.json')) {
     try {
       const summary = parseJson(read('coverage/coverage-summary.json'), {});
-      const baseline = parseJson(read('scripts/coverage-baseline.json') || '{}', {}).modules ?? {};
       const perFile = Number(read('vitest.config.ts').match(/thresholds:\s*\{[^}]*lines:\s*(\d+)/s)?.[1] ?? 80);
-      coverageFront = { budget: baseline, fact: measureCoverage(summary), perFile, at: fs.statSync('coverage/coverage-summary.json').mtime.toISOString() };
+      coverageFront = { budget: coverageBaseline, fact: measureCoverage(summary), perFile, at: fs.statSync('coverage/coverage-summary.json').mtime.toISOString() };
     } catch { /* нет замера — секция честно покажет не измерено */ }
   }
   let coverageBack;
@@ -143,9 +160,9 @@ const budgetsData = (() => {
       missed += Number(p[li]) || 0;
       covered += Number(p[lc]) || 0;
     }
-    coverageBack = { minimum: jacocoMin, fact: missed + covered ? Math.round((covered / (missed + covered)) * 1000) / 10 : null, at: fs.statSync('backend/target/site/jacoco/jacoco.csv').mtime.toISOString() };
+    coverageBack = { minimum: jacocoMin, baseline: coverageBaseline.backend ?? null, fact: missed + covered ? Math.round((covered / (missed + covered)) * 1000) / 10 : null, at: fs.statSync('backend/target/site/jacoco/jacoco.csv').mtime.toISOString() };
   } else {
-    coverageBack = { minimum: jacocoMin, fact: null };
+    coverageBack = { minimum: jacocoMin, baseline: coverageBaseline.backend ?? null, fact: null };
   }
   let practices = null;
   if (fs.existsSync('docs/practices.md')) {
@@ -181,9 +198,13 @@ const budgetsData = (() => {
 
 const now = moscowNow(); // дата и время по Москве: владелец и журналы итераций там (k2423)
 const nowDate = new Date();
-const budgetsSection = sectionBudgets(budgetsData);
+const todayLocal = localDate(nowDate);
+const budgetsSection = sectionBudgets({ ...budgetsData, lintDebts, today: todayLocal, now: nowDate });
 const budgetsOver = (budgetsSection.match(/ПРЕВЫШЕН/g) || []).length;
-const guardProblems = guardError ? null : Number(guardText?.match(/Проблемы: (\d+) штуки?/)?.[1] ?? 0);
+const budgetsDebt = Object.keys(budgetsData.lint.budget ?? {}).filter((key) => lintDebtFor({
+  debts: lintDebts, rule: key, fact: budgetsData.lint.fact?.[key] ?? null, limit: budgetsData.lint.budget[key], today: todayLocal,
+})).length;
+const guardProblems = guardError ? null : guardReport ? guardReport.counts?.problems ?? 0 : Number(guardText?.match(/Проблемы: (\d+) штуки?/)?.[1] ?? 0);
 const hypothesesOpen = (improvement.match(/^\|\s*H\d+\s*\|.*\|\s*(проверяется|в проверке|ожидает-ci)/gm) || []).length;
 const out = renderDashboard({
   date: now.date,
@@ -193,19 +214,20 @@ const out = renderDashboard({
     sectionSummary({
       iteration: retro.at(-1)?.label ?? null, lastMetricAt: lastMetricTs,
       inProgressCount: inProgress.length, poolSize: pool?.size ?? DEFAULT_POOL.size,
-      guardProblems, budgetsOver, flakeRuns, flakesMax: guardSettings.flakesMax, flakesWindow: guardSettings.flakesWindow,
-      practices: budgetsData.practices, hypothesesOpen, now: nowDate,
+      guardProblems, guardList, budgetsOver, budgetsDebt, flakeRuns, flakesMax: guardSettings.flakesMax, flakesWindow: guardSettings.flakesWindow,
+      practices: budgetsData.practices, hypothesesOpen, readyTodo: readyTodos.map((c) => c.id),
+      reviewDebt: cards.filter((c) => c.columnTitle === 'Review'), now: nowDate,
     }),
     sectionSnapshot({ iteration: retro.at(-1)?.label ?? null, date: lastMetricTs, inProgress, metrics, today: now.date, now: nowDate, poolSize: pool?.size ?? DEFAULT_POOL.size }),
     sectionBoard(board, { today: now.date, poolSize: pool?.size ?? DEFAULT_POOL.size, now: nowDate }),
     sectionPractices({ pool, gates, activeCoders }),
     sectionInject(inject, { hypothesis: firstOpenHypothesis }),
-    sectionHypotheses(improvement, { currentIteration }),
+    sectionHypotheses(improvement, { currentIteration, theoriesText: theories, now: nowDate, today: now.date.slice(5).split('-').reverse().join('.') }),
     sectionMetrics(metrics),
     sectionAcceptance({ reviews, cards, now: nowDate }),
     sectionImprovement({ cards, lastRetro: retroLines.at(-1) ?? '' }),
-    sectionTails({ guardText, guardError, flakeSum, flakeRuns, flakesMax: guardSettings.flakesMax, flakesWindow: guardSettings.flakesWindow, notRun: ['parity', 'bundle', 'e2e'] }),
-    sectionFeedback(feedback, metrics),
+    sectionTails({ guardText, guardError, flakeSum, flakeRuns, flakeQuarantine: flakeCounts.quarantine, flakeQuarantineRows: flakeCounts.quarantineRows, flakesMax: guardSettings.flakesMax, flakesWindow: guardSettings.flakesWindow, notRun: ['parity', 'bundle', 'e2e'] }),
+    sectionFeedback(feedback, { retroText: read('tasks/retro-log.md'), openMax: guardSettings.feedbackOpenMax }),
     sectionEstimateCalibration(rawRecords, { window: guardSettings.calibrationWindow }),
     budgetsSection,
     sectionSettings(collectSettings({ bundleBaseline: DEFAULT_BASELINE, bundleLimitFactor: LIMIT_FACTOR })),

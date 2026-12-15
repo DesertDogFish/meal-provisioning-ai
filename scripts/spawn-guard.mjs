@@ -16,12 +16,12 @@
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { boardPath, readBoardSafe, unchanged, withBoard } from './lib/board.mjs';
-import { parsePool, poolLine, poolSlotForAgent } from './coder-pool.mjs';
+import { parsePool, poolLine, poolModelLoad } from './coder-pool.mjs';
 import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs'; // k2230
 import { DEFAULT_REVIEW_WIP_LIMIT, pickReviewHint, reviewSettingsOf } from './lib/review-first.mjs'; // k2288
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
-import { cardCategory, isProcessCard, processWipIssue } from './lib/process-card.mjs'; // process-14.12
+import { cardCategory, ciRepairContext, isCiGateRepairCard, isProcessCard, processWipIssue } from './lib/process-card.mjs'; // process-14.12; k3576
 import { ciRedDecision } from './lib/ci-red.mjs'; // process-14.12
 // process-14.12: настройки сессии общие для worktree (session-settings.mjs читает файлы сам)
 import { parseCardEstimate } from './lib/estimate-calibration.mjs';
@@ -63,6 +63,11 @@ try {
 if (board) {
   const c = board.cards.find((x) => x.id === card);
   if (c) processRepair = isProcessCard(c);
+  // k3576: пока в работе нет продуктовой карточки, пул занят починкой CI/гейтов — флейк-гейт,
+  // WIP пула и процессный-WIP к старту такой карточки не применяются (самоблокировка guard↔spawn-guard).
+  const repair = ciRepairContext(board.cards || [], { exceptId: card });
+  const repairBypass = Boolean(c) && isCiGateRepairCard(c) && repair.repairOnly;
+  const repairInWork = repair.ids.length ? repair.ids.join(', ') : 'продуктовых карточек в работе нет';
   // P2: красный CI блокирует продуктовую карточку, но не починку контура и не ci-fix
   // (карточка бюджетных гейтов dep/lint/dup — категория ci-red: блокировать саму
   // починку красного гейта нельзя, кейс k3172 14.12.2026). Статус не от текущего
@@ -80,7 +85,11 @@ if (board) {
   try { workerSettings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* нет настроек */ }
   const wipIssue = processWipIssue(board.cards || [], workerSettings, { exceptId: card });
   if (wipIssue && (processRepair || /process/i.test(String(arg('agent', ''))))) {
-    fails.push(`процессных карточек в работе ${wipIssue.count} ≥ лимита ${wipIssue.limit} (${wipIssue.ids.join(', ')}): сначала закрой контур или подними processWipLimit в scripts/process-config.json → workers`);
+    if (repairBypass) {
+      console.log(`процессный-WIP ${wipIssue.count} ≥ лимита ${wipIssue.limit} (${wipIssue.ids.join(', ')}): CI/гейт-карточка ${card}, лимит не применяется (в работе только починка CI/гейтов: ${repairInWork})`);
+    } else {
+      fails.push(`процессных карточек в работе ${wipIssue.count} ≥ лимита ${wipIssue.limit} (${wipIssue.ids.join(', ')}): сначала закрой контур или подними processWipLimit в scripts/process-config.json → workers`);
+    }
   }
   if (!c) fails.push(`карточки ${card} нет в доске — сначала создай её (нет карточки = нет задачи)`);
   else if (!/tasks\/[A-Za-z0-9_.-]+\.md/.test(c.note || '')) fails.push(`у карточки ${card} нет ссылки на файл задачи в note`);
@@ -92,7 +101,11 @@ if (board) {
   try {
     const openFlakes = countOpenFlakes(JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8')));
     if (openFlakes > guardSettings.flakesMax && c && !isFlakeFixCard(c)) {
-      fails.push(`открытых флейков ${openFlakes} (>${guardSettings.flakesMax}): новая работа заблокирована, кроме починки флейков (карточка ${card} не про флейки)`);
+      if (repairBypass) {
+        console.log(`открытых флейков ${openFlakes} (>${guardSettings.flakesMax}): CI/гейт-карточка ${card}, флейк-гейт не применяется (в работе только починка CI/гейтов: ${repairInWork})`);
+      } else {
+        fails.push(`открытых флейков ${openFlakes} (>${guardSettings.flakesMax}): новая работа заблокирована, кроме починки флейков (карточка ${card} не про флейки)`);
+      }
     }
   } catch { /* e2e/flakes.json недоступен — не блокируем */ }
   // k2147: карточка в Review без approve-ревью - кодеру там делать нечего.
@@ -132,7 +145,13 @@ if (board) {
 
   const wip = board.cards.filter((x) => x.columnId === 'c2' && x.id !== card);
   // Ревьюер - третий слот (2 кодера + ревьюер), его запуск лимит кодеров не блокирует.
-  if (wip.length >= poolInfo.pool.size && !/^review/i.test(agent)) fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит ${poolInfo.pool.size} кодера (пул)`);
+  if (wip.length >= poolInfo.pool.size && !/^review/i.test(agent)) {
+    if (repairBypass) {
+      console.log(`в работе ${wip.length} карточка(и) (${wip.map((x) => x.id).join(', ')}): CI/гейт-карточка ${card}, лимит ${poolInfo.pool.size} кодера не применяется (в работе только починка CI/гейтов: ${repairInWork})`);
+    } else {
+      fails.push(`в работе уже ${wip.length} карточка(и): ${wip.map((x) => x.id).join(', ')} — лимит ${poolInfo.pool.size} кодера (пул)`);
+    }
+  }
 }
 
 // 2) журналы свежее кода. k2230: свежесть подтверждается ЗАПИСЬЮ итерации (k-id коммита есть
@@ -276,11 +295,21 @@ if (agent) {
         fails.push(`нет открытого замера для ${agent}: сначала node scripts/agent-timer.mjs start --card ${card || '<id>'} --agent ${agent} --model <provider/model> --brief <бриф> --estimate <мин>`);
       } else {
         if (!mine.model) fails.push(`в замере ${agent} нет модели: перезапусти start с --model`);
-        // process-14.12: модель слота из пула обязательна (2×savant + 1×deepseek, а не 3 savant).
-        const slot = poolSlotForAgent(agent, poolInfo.pool.members);
-        const declaredModel = slot ? poolInfo.pool.models?.[slot] : null;
-        if (declaredModel && mine.model && mine.model !== declaredModel) {
-          fails.push(`агент ${agent} (слот ${slot}) на модели ${mine.model}, объявлен пулом ${declaredModel} — перезапусти замер с правильной моделью`);
+        // k3670: занятость считается по моделям из pool.models; имя агента — только метка.
+        if (!/^review/i.test(agent) && (mine.role || 'coder') === 'coder' && mine.model) {
+          const activeRecs = [...open.entries()].map(([name, r]) => ({ ...r, agent: name }));
+          const modelLoad = poolModelLoad({ pool: poolInfo.pool, active: activeRecs });
+          if (modelLoad.rows.length) {
+            console.log('модели: ' + modelLoad.line.replace(/^смесь моделей: /, '') + ' · ' + modelLoad.freeLine);
+            const myModel = String(mine.model).trim();
+            const row = modelLoad.rows.find((r) => r.model === myModel);
+            if (!row) {
+              const declaredModels = modelLoad.rows.map((r) => r.model).join(', ');
+              fails.push(`модель ${myModel} (агент ${agent}) не объявлена в пуле (объявлено: ${declaredModels}) — ${modelLoad.freeLine}`);
+            } else if (row.busy > row.declared) {
+              fails.push(`модель ${myModel} занята сверх объявленного: ${row.busy}/${row.declared} (агент ${agent}) — ${modelLoad.freeLine}`);
+            }
+          }
         }
         if (!mine.brief) fails.push(`в замере ${agent} нет брифа: перезапусти start с --brief`);
         if (!mine.estimate_min && !estimates.get(agent)) fails.push(`в замере ${agent} нет оценки времени: agent-timer estimate --agent ${agent} --min <мин> --complexity <1-5>`);

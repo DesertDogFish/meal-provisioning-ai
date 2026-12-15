@@ -159,17 +159,85 @@ export function poolShortfall({ pool = DEFAULT_POOL, activeCoders = 0, retroText
  * пула свободные слоты называются номерами, а не выдуманными именами.
  */
 export function poolLoad({ pool = DEFAULT_POOL, active = [] } = {}) {
-  const busyNames = [...new Set((active ?? []).filter(Boolean))];
-  const busySlots = new Set(busyNames.map((a) => poolSlotForAgent(a, pool.members) ?? a));
-  const free = pool.members.length
-    ? pool.members.filter((m) => !busySlots.has(m))
-    : Array.from({ length: Math.max(0, pool.size - busyNames.length) }, (_, i) => 'слот ' + (i + 1));
+  const activeNames = [...new Set((active ?? []).filter(Boolean))];
+  const members = Array.isArray(pool.members) ? pool.members : [];
+  const declared = members.length > 0;
+  const busySlots = new Set();
+  const outside = [];
+  for (const name of activeNames) {
+    if (!declared) {
+      busySlots.add(name);
+      continue;
+    }
+    const slot = poolSlotForAgent(name, members);
+    if (slot) busySlots.add(slot);
+    else outside.push(name);
+  }
+  const busy = declared ? busySlots.size : Math.min(busySlots.size, pool.size);
+  const free = declared
+    ? members.filter((m) => !busySlots.has(m))
+    : Array.from({ length: Math.max(0, pool.size - busy) }, (_, i) => 'слот ' + (i + 1));
   return {
-    busy: busyNames.length,
+    busy,
     size: pool.size,
     free,
-    line: 'пул: занято ' + busyNames.length + ' из ' + pool.size,
+    outside,
+    line: 'пул: занято ' + busy + ' из ' + pool.size,
     freeLine: free.length ? 'свободные слоты: ' + free.join(', ') : 'свободных слотов нет',
+    outsideLine: outside.length ? 'вне пула: ' + outside.join(', ') : '',
+  };
+}
+
+/** k3670: объявленная смесь моделей пула — сколько слотов на каждую модель (в порядке members). */
+export function poolModelMix(pool = DEFAULT_POOL) {
+  const members = Array.isArray(pool?.members) ? pool.members : [];
+  const models = pool?.models && typeof pool.models === 'object' ? pool.models : {};
+  const mix = [];
+  const byModel = new Map();
+  for (const slot of members) {
+    const model = typeof models[slot] === 'string' ? models[slot].trim() : '';
+    if (!model) continue;
+    let row = byModel.get(model);
+    if (!row) {
+      row = { model, declared: 0, slots: [] };
+      byModel.set(model, row);
+      mix.push(row);
+    }
+    row.declared++;
+    row.slots.push(slot);
+  }
+  return mix;
+}
+
+/**
+ * k3670: занятость по фактическим моделям активных кодеров. Имя агента — только метка:
+ * слот определяется моделью его замера (role reviewer слоты не занимает).
+ */
+export function poolModelLoad({ pool = DEFAULT_POOL, active = [] } = {}) {
+  const rows = poolModelMix(pool).map((r) => ({ ...r, busy: 0, free: r.declared }));
+  const byModel = new Map(rows.map((r) => [r.model, r]));
+  const undeclared = [];
+  for (const rec of active ?? []) {
+    if ((rec?.role || 'coder') !== 'coder') continue;
+    const model = typeof rec?.model === 'string' ? rec.model.trim() : '';
+    if (!model || !rows.length) continue;
+    const row = byModel.get(model);
+    if (!row) {
+      undeclared.push({ agent: String(rec?.agent ?? ''), model });
+      continue;
+    }
+    row.busy++;
+    row.free = Math.max(0, row.declared - row.busy);
+  }
+  const freeModels = rows.filter((r) => r.free > 0).map((r) => r.model);
+  return {
+    rows,
+    total: rows.reduce((n, r) => n + r.busy, 0),
+    declared: rows.reduce((n, r) => n + r.declared, 0),
+    freeModels,
+    undeclared,
+    line: rows.length ? 'смесь моделей: ' + rows.map((r) => r.model + ' ' + r.busy + '/' + r.declared).join(', ') : '',
+    freeLine: rows.length ? (freeModels.length ? 'свободен слот на ' + freeModels.join(', ') : 'свободных слотов нет') : '',
   };
 }
 
@@ -179,5 +247,7 @@ export function poolLine({ pool = DEFAULT_POOL, declared = false } = {}) {
   const rev = pool.reviewer ? ' + ревьюер ' + pool.reviewer : '';
   const wt = pool.worktreePolicy ? ' · worktree: ' + pool.worktreePolicy : '';
   const mid = pool.midSessionChange?.allowed ? ' · смена состава: ' + (pool.midSessionChange.requiresApproval || 'owner') : '';
-  return 'пул ' + pool.size + (declared ? ' (' + who + ')' + rev + wt + mid : ' по умолчанию (не объявлен: ' + POOL_FILE + ')');
+  const mix = declared ? poolModelMix(pool) : [];
+  const mixLine = mix.length ? ' · смесь: ' + mix.map((r) => r.model + ' ×' + r.declared).join(', ') : '';
+  return 'пул ' + pool.size + (declared ? ' (' + who + ')' + rev + wt + mid + mixLine : ' по умолчанию (не объявлен: ' + POOL_FILE + ')');
 }
