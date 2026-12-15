@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
+import { boardPath } from './lib/board.mjs';
 import { parseAllowedFiles, stagedScopeProblems } from './lib/staged-scope.mjs';
 import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
 
@@ -41,7 +42,7 @@ if (dirty) {
 }
 let allowed = [];
 try {
-  const board = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+  const board = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
   const found = (board.cards ?? []).find((c) => c.id === card);
   const file = String(found?.note ?? '').match(/tasks\/[A-Za-z0-9_./-]+\.md/)?.[0];
   if (file && fs.existsSync(file)) allowed = parseAllowedFiles(fs.readFileSync(file, 'utf8'));

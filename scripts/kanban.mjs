@@ -23,149 +23,53 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { boardPath, detectLoss, readBoardSafe, repairBoard, serializeBoard } from './lib/board.mjs';
+import { boardPath, detectLoss, readBoardSafe, repairBoard, unchanged, withBoard } from './lib/board.mjs';
 
-const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_BOARD_FILE = path.resolve(SCRIPT_DIR, '..', '.dsh-kanban.json');
 const COLUMN_IDS = ['c1', 'c2', 'c3', 'c4'];
 const DONE_COLUMN = 'c4';
-const WRITE_RETRIES = 5;
-const RETRY_DELAY_MIN_MS = 200;
-const RETRY_DELAY_MAX_MS = 800;
-const LOCK_TTL_MS = 10000;
-const LOCK_WAIT_TRIES = 40;
 
 class CliError extends Error {}
-
-function boardFile() {
-  const fromEnv = process.env.KANBAN_BOARD_FILE;
-  return fromEnv ? path.resolve(fromEnv) : DEFAULT_BOARD_FILE;
-}
-
-/** Ошибки, которыми Windows сообщает «файл занят другим процессом»; лечатся повтором. */
-const TRANSIENT_CODES = new Set(['EBUSY', 'EAGAIN', 'EACCES', 'EPERM', 'EMFILE', 'ENFILE', 'EIO']);
-
-function isTransientFsError(err) {
-  return Boolean(err && TRANSIENT_CODES.has(err.code));
-}
-
-/** Пауза между попытками: 200, 350, 500, 650, 800 мс. */
-function retryDelayMs(attempt) {
-  const step = (RETRY_DELAY_MAX_MS - RETRY_DELAY_MIN_MS) / (WRITE_RETRIES - 1);
-  return Math.round(RETRY_DELAY_MIN_MS + step * Math.min(attempt, WRITE_RETRIES - 1));
-}
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const sleepSync = (ms) => {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    /* короткие паузы 200–800 мс в синхронной секции */
-  }
-};
 
 function describeError(err) {
   if (!err) return 'неизвестная ошибка';
   return (err.code ? err.code + ' ' : '') + (err.message || String(err));
 }
 
+/** Канонический путь доски: из linked worktree — доска главного checkout (общий git-каталог). */
+function boardFile() {
+  return boardPath();
+}
+
 function readBoardSync() {
   const file = boardFile();
   if (!fs.existsSync(file)) throw new CliError('Файл доски не найден: ' + file);
-  let raw;
-  try {
-    raw = fs.readFileSync(file, 'utf8');
-  } catch (err) {
-    throw new CliError('Не удалось прочитать доску «' + file + '»: ' + describeError(err));
+  const parsed = readBoardSafe(file);
+  if (!parsed.board) {
+    const problems = parsed.problems.slice(0, 5).join('; ');
+    throw new CliError('Файл доски повреждён или невалиден: ' + file + ' — ' + problems);
   }
-  let board;
-  try {
-    board = JSON.parse(raw);
-  } catch (err) {
-    throw new CliError('Файл доски повреждён (невалидный JSON): ' + file + ' — ' + err.message);
-  }
-  if (!board || typeof board !== 'object' || !Array.isArray(board.cards)) {
-    throw new CliError('Неожиданный формат доски (нет массива cards): ' + file);
-  }
-  return board;
+  return parsed.board;
+}
+
+/** Ключ идемпотентности из --key/--idempotency-key: повтор возвращает сохранённый результат. */
+function idempotencyKeyOf(flags) {
+  const raw = flags.key !== undefined ? flags.key : flags['idempotency-key'] !== undefined ? flags['idempotency-key'] : flags['op-id'];
+  if (raw === undefined || raw === true) return '';
+  const key = String(raw).trim();
+  if (!key) throw new CliError('Пустое значение --key');
+  return key;
 }
 
 /**
- * Атомарная запись: сначала tmp-файл рядом, потом rename поверх доски.
- * Ретраи на Windows: в момент записи файл может держать GUI/оркестратор (EIO/EBUSY/EPERM).
- * Формат (k2620) - только из board.mjs serializeBoard: одна строка без хвостового \n, как у панели.
+ * Чтение-изменение-запись целиком в scripts/lib/board.mjs: общая блокировка
+ * (в том числе между worktree), транзакционные снимки и повтор записи на EIO.
  */
-function writeBoardSync(board) {
-  const file = boardFile();
-  const tmp = file + '.' + process.pid + '.' + Date.now() + '.tmp';
-  const payload = serializeBoard(board);
-  let lastErr;
-  for (let attempt = 0; attempt < WRITE_RETRIES; attempt++) {
-    try {
-      fs.writeFileSync(tmp, payload, 'utf8');
-      fs.renameSync(tmp, file);
-      return;
-    } catch (err) {
-      lastErr = err;
-      try {
-        if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
-      } catch {
-        /* tmp не создался — это не мешает следующей попытке */
-      }
-      if (!isTransientFsError(err) || attempt === WRITE_RETRIES - 1) break;
-      sleepSync(retryDelayMs(attempt));
-    }
-  }
-  throw new CliError(
-    'Не удалось записать доску «' + file + '» после ' + WRITE_RETRIES + ' попыток: ' + describeError(lastErr) +
-      '. Файл занят другим процессом (на Windows это бывает EIO/EBUSY) — повторите позже.',
-  );
-}
-
-/**
- * Чтение-изменение-запись:
- *  - mutator синхронный => внутри процесса гонки между чтением и записью нет;
- *  - кросс-процессная сериализация — lock-каталог рядом с доской (с TTL на аварийный случай),
- *    поэтому параллельные CLI не затирают комментарии друг друга;
- *  - сама запись повторяется при EIO/EBUSY.
- */
-async function mutateBoard(mutator) {
-  const file = boardFile();
-  const lockDir = file + '.cli-lock';
-  let locked = false;
-  for (let attempt = 0; attempt < LOCK_WAIT_TRIES && !locked; attempt++) {
-    try {
-      fs.mkdirSync(lockDir);
-      locked = true;
-    } catch (err) {
-      if (err.code !== 'EEXIST') throw new CliError('Не удалось взять блокировку доски: ' + describeError(err));
-      try {
-        if (Date.now() - fs.statSync(lockDir).mtimeMs > LOCK_TTL_MS) {
-          fs.rmSync(lockDir, { recursive: true, force: true });
-          continue;
-        }
-      } catch {
-        continue;
-      }
-      await sleep(20 + attempt * 10);
-    }
-  }
-  if (!locked) {
-    throw new CliError(
-      'Доска занята другим процессом дольше ожидаемого (' + lockDir + '). Повторите через пару секунд.',
-    );
-  }
+async function mutateBoard(mutator, opKey = '') {
   try {
-    const board = readBoardSync();
-    const result = mutator(board);
-    writeBoardSync(board);
-    return result;
-  } finally {
-    try {
-      fs.rmSync(lockDir, { recursive: true, force: true });
-    } catch {
-      /* lock устареет по TTL */
-    }
+    return withBoard(mutator, { file: boardFile(), opKey });
+  } catch (err) {
+    if (err instanceof CliError) throw err;
+    throw new CliError(err && err.message ? err.message : String(err));
   }
 }
 
@@ -334,11 +238,13 @@ function cmdShow(positional) {
   };
 }
 
-async function cmdMove(positional) {
+async function cmdMove(positional, flags) {
   const columnId = requireColumn(positional[1]);
   const result = await mutateBoard((board) => {
     const card = findCard(board, positional[0]);
     const from = card.columnId;
+    const completionReady = columnId === DONE_COLUMN ? Boolean(card.completedAt) : card.completedAt == null;
+    if (from === columnId && completionReady) return unchanged({ id: card.id, from, to: columnId, title: card.title });
     card.columnId = columnId;
     if (columnId === DONE_COLUMN) {
       if (!card.completedAt) card.completedAt = new Date().toISOString();
@@ -346,29 +252,41 @@ async function cmdMove(positional) {
       card.completedAt = null;
     }
     return { id: card.id, from, to: columnId, title: card.title };
-  });
+  }, idempotencyKeyOf(flags));
   return { command: 'move', file: boardFile(), ...result };
 }
 
 /** process-14.12 (P2): удаление старых Done — через единственного писателя доски. */
-async function cmdDelete(positional) {
+async function cmdDelete(positional, flags) {
   const result = await mutateBoard((board) => {
     const card = findCard(board, positional[0]);
     board.cards = board.cards.filter((c) => c.id !== card.id);
     return { id: card.id, title: card.title, deleted: true };
-  });
+  }, idempotencyKeyOf(flags));
   return { command: 'delete', file: boardFile(), ...result };
+}
+
+/** Комментарий, повторяющий последний (тот же автор и текст), не дублируется. */
+function appendCommentOnce(board, card, flags, text) {
+  if (!Array.isArray(card.comments)) card.comments = [];
+  const author = authorOf(flags);
+  const last = card.comments[card.comments.length - 1];
+  if (last && String(last.content ?? '') === text && (last.author ?? last.source) === author) {
+    return { comment: last, added: false };
+  }
+  const comment = makeComment(board, flags, text);
+  card.comments.push(comment);
+  return { comment, added: true };
 }
 
 async function cmdComment(positional, flags) {
   const text = textOf(flags, 'comment');
   const result = await mutateBoard((board) => {
     const card = findCard(board, positional[0]);
-    if (!Array.isArray(card.comments)) card.comments = [];
-    const comment = makeComment(board, flags, text);
-    card.comments.push(comment);
-    return { id: card.id, commentId: comment.id, author: comment.author ?? comment.source, comments: card.comments.length };
-  });
+    const { comment, added } = appendCommentOnce(board, card, flags, text);
+    const payload = { id: card.id, commentId: comment.id, author: comment.author ?? comment.source, comments: card.comments.length };
+    return added ? payload : unchanged(payload);
+  }, idempotencyKeyOf(flags));
   return { command: 'comment', file: boardFile(), ...result };
 }
 
@@ -377,15 +295,15 @@ async function cmdDone(positional, flags) {
   const result = await mutateBoard((board) => {
     const card = findCard(board, positional[0]);
     if (!Array.isArray(card.comments)) card.comments = [];
-    let comment = null;
-    if (hasText) {
-      comment = makeComment(board, flags, String(flags.text));
-      card.comments.push(comment);
-    }
     const from = card.columnId;
-    card.columnId = DONE_COLUMN;
-    if (!card.completedAt) card.completedAt = new Date().toISOString();
-    return {
+    let comment = null;
+    let added = false;
+    if (hasText) {
+      const out = appendCommentOnce(board, card, flags, String(flags.text));
+      comment = out.comment;
+      added = out.added;
+    }
+    const payload = {
       id: card.id,
       from,
       to: DONE_COLUMN,
@@ -393,7 +311,13 @@ async function cmdDone(positional, flags) {
       commentId: comment ? comment.id : null,
       comments: card.comments.length,
     };
-  });
+    // Повтор done на уже закрытой карточке с тем же комментарием ничего не меняет.
+    if (!added && from === DONE_COLUMN && card.completedAt) return unchanged(payload);
+    card.columnId = DONE_COLUMN;
+    if (!card.completedAt) card.completedAt = new Date().toISOString();
+    payload.completedAt = card.completedAt;
+    return payload;
+  }, idempotencyKeyOf(flags));
   return { command: 'done', file: boardFile(), ...result };
 }
 
@@ -419,7 +343,7 @@ async function cmdNew(flags) {
     };
     board.cards.push(card);
     return { id: card.id, columnId: card.columnId, title: card.title };
-  });
+  }, idempotencyKeyOf(flags));
   return { command: 'new', file: boardFile(), ...result };
 }
 
@@ -472,9 +396,11 @@ async function cmdNote(positional, flags) {
   const result = await mutateBoard((board) => {
     const card = findCard(board, positional[0]);
     const before = String(card.note || '');
+    const payload = { id: card.id, before: before.slice(0, 120), after: note.slice(0, 120) };
+    if (before === note) return unchanged(payload);
     card.note = note;
-    return { id: card.id, before: before.slice(0, 120), after: note.slice(0, 120) };
-  });
+    return payload;
+  }, idempotencyKeyOf(flags));
   return { command: 'note', file: boardFile(), ...result };
 }
 
@@ -533,7 +459,7 @@ async function cmdSummarize(flags) {
     return changes;
   };
   let changes;
-  if (apply) changes = await mutateBoard(plan);
+  if (apply) changes = await mutateBoard(plan, idempotencyKeyOf(flags));
   else changes = plan(readBoardSync());
   return { command: 'summarize', apply, changed: changes.length, changes };
 }
@@ -589,7 +515,7 @@ function usage() {
     '  done <id> [--text "..."] [--author X]    комментарий + перенос в c4 + completedAt',
     '  note <id> --note "..." | --note @file     обновить note карточки (после переноса файла в done/)',
   '  normalize                                привести доску к схеме плагина (source human|agent, id, поля)',
-  '  new --title "..." [--note @file]         создать тикет в c1, вывести id',
+  '  new --title "..." [--note @file] [--key K] создать тикет в c1, вывести id (--key — идемпотентный повтор)',
   '  verify                                   проверить доску: схема, потеря карточек против снимка, битые id',
   '  repair [--force]                         восстановить доску из .bak/.last-good, если она невалидна',
   ].join('\n');
@@ -638,11 +564,11 @@ async function main(argv) {
     case 'summarize':
       return await cmdSummarize(flags);
     case 'move':
-      return await cmdMove(positional);
+      return await cmdMove(positional, flags);
     case 'comment':
       return await cmdComment(positional, flags);
     case 'delete':
-      return await cmdDelete(positional);
+      return await cmdDelete(positional, flags);
     case 'done':
       return await cmdDone(positional, flags);
     case 'new':

@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { boardPath } from './lib/board.mjs';
 import { modeOfCard } from './lib/flow-mode.mjs';
 import { mergeFlowState, parseReviews, reconstructFlowState } from './lib/flow-state.mjs';
 
@@ -25,7 +26,7 @@ import { mergeFlowState, parseReviews, reconstructFlowState } from './lib/flow-s
 function modeOf(cardId) {
   let card = null;
   try {
-    card = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8')).cards.find((x) => x.id === cardId) || null;
+    card = JSON.parse(fs.readFileSync(boardPath(), 'utf8')).cards.find((x) => x.id === cardId) || null;
   } catch { /* нет доски */ }
   return modeOfCard(card);
 }
@@ -51,7 +52,7 @@ const DIR = 'tmp/flow';
 // тип карточки: у бага тест пишется вместе с фиксом (red→green), отдельной фазы тестов нет
 const cardType = (() => {
   try {
-    const b = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+    const b = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
     const c = b.cards.find((x) => x.id === card);
     const label = String(c?.label || '').toLowerCase();
     const text = ((c?.title || '') + ' ' + (c?.note || '')).toLowerCase();
@@ -64,7 +65,7 @@ const cardType = (() => {
 let boardError = '';
 const cardHigh = (() => {
   try {
-    const b = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+    const b = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
     const c = b.cards.find((x) => x.id === card);
     // k2215: ревью обязательно для medium+ (low не требует).
     return ['high', 'medium'].includes(String(c?.priority || '').toLowerCase());
@@ -161,7 +162,7 @@ const readJson = (p) => {
     return null;
   }
 };
-const boardCard = () => ((readJson('.dsh-kanban.json') || {}).cards || []).find((c) => c.id === card) || null;
+const boardCard = () => ((readJson(boardPath()) || {}).cards || []).find((c) => c.id === card) || null;
 const taskText = () => {
   const m = String(boardCard()?.note || '').match(/tasks\/((?:done\/[0-9-]+\/)?[A-Za-z0-9_.-]+\.md)/);
   if (!m) return '';

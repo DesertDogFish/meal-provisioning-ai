@@ -18,7 +18,7 @@ import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { stubReport } from './guard-test-stub.mjs';
 import { parsePool, parseShortfallReason, poolLine, poolShortfall, poolSlotForAgent } from './coder-pool.mjs';
-import { readSessionFile } from './lib/session-files.mjs';
+import { mainCheckoutRoot, readSessionFile } from './lib/session-files.mjs';
 import { poolConfig, workerSettingsConfig } from './lib/session-settings.mjs';
 import { repeatedIdleJustifications, validateIdleJustification } from './lib/idle-justification.mjs';
 import { buildProblemHelp, renderProblemHelp } from './lib/problem-help.mjs';
@@ -26,7 +26,7 @@ import { dashboardProblems } from './lib/dashboard-sections.mjs';
 import { splitDoneWithoutIteration } from './lib/done-iteration.mjs';
 import { VERDICT_N, duplicateNumbers, observationState } from './lib/hypothesis-machine.mjs';
 import { REGISTRY_MD, duplicateOf, isOpen, loadRegistry, removedWithNumericObservations, similarHypothesis } from './lib/hypothesis-registry.mjs';
-import { detectLoss } from './lib/board.mjs';
+import { boardPath, detectLoss, readBoardSafe } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
@@ -85,7 +85,7 @@ const driftReport = (() => {
 // Блокировка новой работы живёт в spawn-guard (dispatch), а не здесь: иначе guard
 // запретил бы и сам коммит починки флейков. Здесь — только честный счётчик.
 if (fs.existsSync('e2e/flakes.json')) {
-  let openFlakes = null;
+  let openFlakes;
   try { openFlakes = countOpenFlakes(JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8'))); } catch { openFlakes = null; }
   if (openFlakes != null) ok.push(openFlakes > guardSettings.flakesMax
     ? `флейки: ${openFlakes} открытых (>${guardSettings.flakesMax}) — spawn-guard блокирует новую работу, кроме починки флейков`
@@ -200,14 +200,24 @@ if (fs.existsSync('docs/practices.md')) {
 }
 
 // ---------------------------------------------------------------- 1) доска
-const BOARD = '.dsh-kanban.json';
+const BOARD = boardPath();
 let board = null;
 try {
-  board = JSON.parse(fs.readFileSync(BOARD, 'utf8'));
+  const parsed = readBoardSafe(BOARD);
+  if (!parsed.board) throw new Error(parsed.problems.slice(0, 3).join('; '));
+  board = parsed.board;
 } catch (e) {
   add('доска', 'файл доски не читается: ' + e.message, 'восстановить из tmp/kanban-valid-backup.json');
 }
-const taskFiles = new Set(fs.readdirSync('tasks').filter((f) => f.endsWith('.md')));
+// В linked worktree доска — из главного checkout: файлы задач её карточек могут лежать
+// и в текущем дереве, и в главном (чужие карточки не должны блокировать коммит своим отсутствием).
+const taskRoots = [...new Set([path.resolve('tasks'), path.resolve(mainCheckoutRoot(), 'tasks')])];
+const taskFiles = new Set();
+for (const tasksDir of taskRoots) {
+  try {
+    for (const f of fs.readdirSync(tasksDir)) if (f.endsWith('.md')) taskFiles.add(f);
+  } catch { /* нет каталога задач в этом дереве */ }
+}
 // process-14.12 (P2): Done — это история, а не очередь. Лимит doneLimit — из process-budget.json;
 // самые старые удалять средствами доски; ручное редактирование файла запрещено.
 if (board) {
@@ -309,12 +319,14 @@ try {
 // Файлы задач, уже перенесённые в tasks/done/<месяц>/: карточка в Done может ссылаться на
 // старый путь tasks/<файл>.md, пока note не обновлён, и это НЕ сирота (случай k1669, 12.12).
 const doneTaskFiles = new Set();
-try {
-  for (const f of fs.readdirSync('tasks/done', { recursive: true })) {
-    const s = String(f);
-    if (s.endsWith('.md')) doneTaskFiles.add(s.split(/[\\/]/).pop());
-  }
-} catch { /* нет tasks/done - нечего учитывать */ }
+for (const tasksDir of taskRoots) {
+  try {
+    for (const f of fs.readdirSync(path.join(tasksDir, 'done'), { recursive: true })) {
+      const s = String(f);
+      if (s.endsWith('.md')) doneTaskFiles.add(s.split(/[\\/]/).pop());
+    }
+  } catch { /* нет tasks/done - нечего учитывать */ }
+}
 if (board) {
   const refOf = (c) => {
     // ссылка может быть на активный файл или на перенесённый в tasks/done/<месяц>/
@@ -381,7 +393,7 @@ if (board) {
   // перезапись доски устаревшей копией панели (её память), из-за которой и приходится ребутать харнесс.
   // Один владелец правила - scripts/lib/board.mjs detectLoss (его же использует kanban verify).
   try {
-    const loss = detectLoss(BOARD);
+    const loss = detectLoss();
     if (!loss.ok && (loss.lost.length || loss.revision)) {
       const panel = Boolean(loss.revision);
       add(

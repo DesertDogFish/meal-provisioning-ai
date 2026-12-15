@@ -19,8 +19,9 @@ function sh(cmd, cwd) {
 /** Мини-репозиторий: git init + файлы, чтобы git diff/ls-files работали как в проекте. */
 function makeRepo(files) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scope-'));
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'typecheck-scope.mjs'), path.join(dir, 'scripts', 'typecheck-scope.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   sh('git init -q && git config user.email t@t && git config user.name t', dir);
   // базовый пустой tsconfig и пустой коммит, чтобы был HEAD
   fs.writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, jsx: 'react-jsx', moduleResolution: 'bundler', module: 'ESNext', target: 'ES2020', skipLibCheck: true }, include: ['src'] }, null, 2));

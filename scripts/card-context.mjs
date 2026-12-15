@@ -12,6 +12,7 @@
 
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
+import { boardPath } from './lib/board.mjs';
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes('--' + f);
@@ -37,7 +38,7 @@ function sh(cmd) {
 
 let board;
 try {
-  board = JSON.parse(fs.readFileSync('.dsh-kanban.json', 'utf8'));
+  board = JSON.parse(fs.readFileSync(boardPath(), 'utf8'));
 } catch (e) {
   console.error('доска не читается: ' + e.message);
   process.exit(3);
