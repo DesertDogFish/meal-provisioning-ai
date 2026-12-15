@@ -40,7 +40,6 @@ describe('brief-env: блок «Окружение»', () => {
   it('parseModeTokens не подставляет code: неизвестный токен остаётся неизвестным', () => {
     expect(parseModeTokens('research,teleport')).toEqual({ modes: ['research'], unknown: ['teleport'] });
     expect(parseModeTokens('full').modes).toEqual(MODE_PRESETS.full);
-    // parseModes сохраняет прежнюю семантику и порядок: неизвестный считается code на своём месте.
     expect(parseModes('teleport,research').modes).toEqual(['code', 'research']);
   });
 

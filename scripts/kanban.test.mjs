@@ -16,7 +16,6 @@ function makeBoard(cards = []) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kcli-'));
   fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'kanban.mjs'), path.join(dir, 'scripts', 'kanban.mjs'));
-  // kanban.mjs импортирует lib/board.mjs — без него модуль не загрузится
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
   board = path.join(dir, '.dsh-kanban.json');
@@ -52,11 +51,11 @@ function run(args) {
     code = e.status ?? 1;
     out = `${e.stdout || ''}${e.stderr || ''}`;
   }
-  let json = null;
+  let json;
   try {
     json = JSON.parse(out);
   } catch {
-    /* не JSON */
+    json = null;
   }
   return { code, out, json };
 }
@@ -81,7 +80,6 @@ describe('kanban.mjs: запись в доску', () => {
     const created = cardOf(r.json.id);
     expect(created).toBeTruthy();
     expect(created.columnId).toBe('c1');
-    // максимум 7 → следующая 8, даже если карточек всего 2
     expect(r.json.id).toBe('k8');
   });
 
@@ -106,7 +104,7 @@ describe('kanban.mjs: запись в доску', () => {
     makeBoard([CARD('k1')]);
     const r = run(['move', 'k1', 'c99']);
     expect(r.code).not.toBe(0);
-    expect(cardOf('k1').columnId).toBe('c1'); // не изменилось
+    expect(cardOf('k1').columnId).toBe('c1'); 
   });
 
   it('delete удаляет карточку через писателя доски', () => {

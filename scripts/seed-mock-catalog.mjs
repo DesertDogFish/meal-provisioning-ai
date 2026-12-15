@@ -159,12 +159,11 @@ function client(token) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await r.text();
-    let json = null;
-    try { json = text ? JSON.parse(text) : null; } catch { /* не json */ }
+    let json;
+    try { json = text ? JSON.parse(text) : null; } catch { json = null; }
     return { status: r.status, json, text };
   };
 
-  /** Массив или постраничный объект `{content, totalPages, …}` → плоский список. */
   const getAll = async (url) => {
     const first = await call('GET', url);
     if (Array.isArray(first.json)) return first.json;
@@ -215,11 +214,9 @@ async function main() {
   const token = await login();
   const api = client(token);
 
-  // категории продуктов — по именам из макета (создавать категории нечем и не нужно)
   const categories = await api.getAll('/product-categories');
   const catByName = new Map(categories.map((c) => [norm(c.name), c]));
 
-  // продукты: имена точно из SHOP
   let products = await api.getAll('/admin/products?size=200');
   const byName = new Map(products.map((p) => [norm(p.name), p]));
   const productRows = [];
@@ -257,7 +254,6 @@ async function main() {
       productsCreated += 1;
       status = 'создан';
     }
-    // цена: из `est` макета за количество `a` → за единицу. Своих цен не перебиваем.
     const existingPrices = await api.call('GET', `/admin/ingredient-prices/ingredient/${p.id}`);
     if (Array.isArray(existingPrices.json) && existingPrices.json.length === 0) {
       const pricePerUnit = round2((Number(s.est) || 0) / (Number(s.a) || 1));
@@ -275,8 +271,6 @@ async function main() {
   table(['продукт (макет)', 'ед.', 'категория', 'статус', 'id'], productRows);
   console.log(`продуктов: создано ${productsCreated}, переиспользовано ${SHOP.length - productsCreated}, цен добавлено ${pricesAdded}`);
 
-  // рецепты: имена точно из DAYS; существующий демо-рецепт приводим к целевому составу
-  // (иначе после правки таблицы количеств в каталоге остался бы старый состав).
   const recipes = await api.getAll('/recipes');
   const recipeByName = new Map(recipes.map((r) => [norm(r.name), r]));
   const prodByName = new Map(

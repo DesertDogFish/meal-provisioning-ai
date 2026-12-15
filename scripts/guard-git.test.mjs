@@ -45,15 +45,13 @@ function makeProject({ cards = [CARD('k1')], commitMsg = 'k1: base', extraFiles 
     fs.writeFileSync(full, body, 'utf8');
   }
   sh(`git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "${commitMsg}"`);
-  // process-14.12: guard проверяет хуки — ставим их, как после npm ci / worktree add.
   execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8' });
-  // журналы «свежее кода» — обычное рабочее состояние
   const t = journalAfter ? new Date(Date.now() + 60_000) : new Date(Date.now() - 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) {
     try {
       fs.utimesSync(path.join(dir, f), t, t);
     } catch {
-      /* нет файла */
+      continue;
     }
   }
   return dir;
@@ -81,9 +79,6 @@ describe('guard.mjs: git-правила', () => {
   });
 
   it('Done-карточка без записи в журнале метрик → косяк «итерации» (k2157: сверка по Done, не по mtime)', () => {
-    // k2157: правило «журналы старше коммита» снято - mtime журналов больше ничего не решает,
-    // guard требует итерацию у Done-карточки. completedAt - сегодня, иначе карточка уйдёт
-    // в legacy (граница правила 13.12.2026) и проверка станет пустой.
     makeProject({ cards: [{ ...CARD('k1', 'c4'), completedAt: new Date().toISOString() }] });
     const past = new Date(Date.now() - 120_000);
     fs.utimesSync(path.join(dir, 'tasks', 'retro-log.md'), past, past);
@@ -94,7 +89,6 @@ describe('guard.mjs: git-правила', () => {
   });
 
   it('Done-карточка с записью в журнале метрик → косяка «итерации» нет', () => {
-    // Пара к предыдущему: итерация закрыта (k-id в metrics-log) - правило «итерации» молчит.
     makeProject({ cards: [{ ...CARD('k1', 'c4'), completedAt: new Date().toISOString() }] });
     fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-12 | k1 | 10 |\n', 'utf8');
     const r = guard();
@@ -148,7 +142,6 @@ describe('guard.mjs: git-правила', () => {
       inject: 'Ревизия инжекта после итерации: 1\n',
     });
     const r = guard();
-    // k1908: формат «Правило: инжект».
     expect(r.out).toMatch(/Правило:\s*инжект/);
     expect(r.out).toMatch(/H5/);
   });
@@ -167,7 +160,6 @@ describe('guard.mjs: перегрузка дерева', () => {
     makeProject();
     for (let i = 0; i < 32; i++) fs.writeFileSync(path.join(dir, 'src', `f${i}.ts`), `export const v${i} = ${i};\n`, 'utf8');
     const r = guard();
-    // untracked countится только с «??» в фильтре — регресс, который уже исправлен
     expect(r.out).toMatch(/незакоммиченных файлов кода/);
   });
 });
@@ -181,7 +173,6 @@ describe('k2230: у каждого кодера своя итерация', () =
     dir = null;
   });
 
-  // Два агента: чужой держит открытый замер на k2, закрываем k1.
   const twoAgents = () =>
     makeProject({
       cards: [CARD('k1', 'c3'), CARD('k2', 'c2')],
@@ -302,7 +293,6 @@ describe('k2230: итерация без гипотезы с причиной', 
     expect(r.out).toMatch(/без гипотезы с причиной и разрешением владельца/);
   });
 
-  // k2498: причина без прямой цитаты владельца - не основание закрывать итерацию.
   it('«Без гипотезы» без «Владелец разрешил» - замечание класса «гипотезы»', () => {
     makeProject({ cycle: '', retro: '## Итерация 1 · k1\nБез гипотезы: пул исчерпан\n' });
     const r = guard();
@@ -359,7 +349,6 @@ describe('k2566: UTF-8 BOM в отслеживаемых файлах', () => {
     dir = null;
   });
 
-  // BOM - это первые три байта EF BB BF, а не символ в тексте: проверка читает байты файла.
   const BOM = '\uFEFF';
 
   it('отслеживаемый файл с BOM → косяк класса «дерево» с именем файла', () => {

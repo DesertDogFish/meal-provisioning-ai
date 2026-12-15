@@ -34,8 +34,6 @@ const arg = (n, d = '') => {
 const cardId = arg('card');
 const agent = arg('agent', 'subagent');
 const out = arg('out', `tmp/brief-${agent}.md`);
-// k2302: генерация брифа НЕ ждёт стенд. ensure - отдельный шаг по флагу --ensure;
-// старое --no-ensure принимается как no-op, чтобы не ломать внешние вызовы.
 const ensureRequested = argv.includes('--ensure');
 const injectOnly = argv.includes('--inject-only');
 // Любая внешняя команда в брифе ограничена по времени: недоступный стенд или
@@ -159,7 +157,6 @@ if (!hypothesis) {
 const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
 const markers = [...inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l))];
 
-// process-14.12: циклические практики — выборка под карточку в бриф, не весь файл.
 const practiceLines = (() => {
   try {
     if (!fs.existsSync('docs/practices.md')) return ['- (docs/practices.md нет — практик не инжектится)'];
@@ -173,8 +170,6 @@ const practiceLines = (() => {
   } catch { return ['- (docs/practices.md не разобран — открой файл сам)']; }
 })();
 
-// k2291 (б): только компактный блок инжекта - для вставки в сообщение агенту.
-// k2302: это строго файловая операция - ни стенда, ни git, ни ensure; выходим до них.
 if (injectOnly) {
   const ruleLines = inject.split('\n').filter((l) => /^\[[a-zа-я-]+\]/.test(l));
   console.log([
@@ -228,7 +223,6 @@ const standVerdict = (() => {
 })();
 const standStatus = !standQ.ok ? 'состояние не определено' : (standText.split('\n').find((l) => l.trim()) || '').slice(0, 120);
 const envBlock = renderEnvironmentBlock({ stand: standVerdict, standStatus });
-// process-14.12: калиброванный прогноз рядом с базой — планирование по adjusted, не по ощущению.
 const cardEstimate = parseCardEstimate(card.note);
 const calibratedLine = (() => {
   if (!cardEstimate) return '- оценка: не задана в note карточки (spawn-guard не пропустит старт без оценки)';
@@ -242,17 +236,11 @@ const calibratedLine = (() => {
     return `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; калибровка недоступна`;
   }
 })();
-// k2089: режимы среза - список или пресет (--mode code,tests,checks / full). Неизвестный токен
-// не теряем молча: предупреждаем и считаем как code.
 const modeValue = arg('mode', '');
 const modeUnknown = parseModes(modeValue).unknown;
 if (modeUnknown.length) console.error('предупреждение: неизвестные режимы ' + modeUnknown.join(', ') + ' - считаю code');
 const modeBlock = renderModeBlock(modeValue);
-// k3007: команда этапов в отчёте - шаблон, который агент копирует; без --mode этап
-// не засчитывается и iteration-close не закрывает итерацию.
 const modeArg = parseModes(modeValue).modes.join(',');
-// k2143: свод правил среза - общий контракт + профильный слой режимов. Собирается в
-// slice-rules.mjs: brief только вставляет блок и строку отчёта, правил здесь не держим.
 const sliceBlock = renderSliceRulesBlock(modeValue);
 const dirtyQ = sh('git status --porcelain=v1');
 let treeVerdict;

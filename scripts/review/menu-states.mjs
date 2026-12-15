@@ -53,7 +53,6 @@ async function main() {
     const { page, mode, width } = app;
     console.log(`проба menu-states: ${mode} · ${width}px`);
 
-    // 1) пустой день на временном походе (без блюда: такой поход удаляется)
     const empty = await createTempTrip(page, 'menu-states-empty');
     check('временный поход создан', [200, 201].includes(empty.status) && !!empty.id,
       `POST /trips → ${empty.status}, id=${empty.id}`);
@@ -68,7 +67,6 @@ async function main() {
       await textOf(page, '.day-empty'));
     check('в пустом дне нет строк блюд', (await countOf(page, MEAL)) === 0, `строк: ${await countOf(page, MEAL)}`);
 
-    // 2) состав дня на полигоне (только чтение)
     const trip = String(opts.trip);
     await guardTrip(page, trip, mode);
     await openStage(page, trip, 'menu', MENU);
@@ -81,7 +79,6 @@ async function main() {
     check('строка блюда: тип приёма и название', /Завтрак|Обед|Ужин|Перекус/.test(mealText) && mealText.length > 6,
       `«${mealText}»`);
 
-    // 3) состав блюда (модалка) — ждём строки, а не только заголовок
     if (rows) {
       await page.locator(MEAL).first().click();
       const dialog = '[role="dialog"][aria-label="Состав блюда"]';
@@ -97,7 +94,6 @@ async function main() {
       }
     }
 
-    // 4) офлайн-баннер над работающим экраном (полигон, без мутаций)
     const offline = await withOffline(page, async () => snapStates(page, MENU));
     check('офлайн: баннер «нет связи» виден', offline.offline && offline.offlineText.includes('Нет связи'),
       offline.offlineText || 'баннера нет');
@@ -106,7 +102,6 @@ async function main() {
     const online = await snapStates(page, MENU);
     check('после возврата сети баннер исчез', !online.offline, online.offline ? 'баннер остался' : '');
 
-    // 5) ошибка загрузки и рабочая «Повторить» на ВТОРОМ походе (кэша ещё нет)
     const second = await createTempTrip(page, 'menu-states-error');
     check('второй временный поход создан', [200, 201].includes(second.status) && !!second.id,
       `POST /trips → ${second.status}, id=${second.id}`);

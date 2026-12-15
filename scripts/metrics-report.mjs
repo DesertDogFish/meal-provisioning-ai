@@ -40,8 +40,6 @@ const p90 = (arr) => {
   return a[Math.min(a.length - 1, Math.floor(a.length * 0.9))];
 };
 const num = (v) => {
-  // Внимание: String('нет').replace(/[^\d.]/g,'') === '', а Number('') === 0 —
-  // именно так «нет» раньше превращалось в измеренный ноль и портило медиану.
   const s = String(v ?? '').trim();
   if (!s || /^~+$/.test(s)) return null;
   if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
@@ -89,8 +87,6 @@ const parseStages = (note) => {
   const stages = [];
   let total = 0;
   for (const part of m[1].split('·')) {
-    // k1908: этапы пишутся словами («изучение 4»), старые строки — английскими именами
-    // («study 4»). Принимаем оба вида: история журнала остаётся читаемой.
     const p = part.trim().match(/^([A-Za-z_А-Яа-яЁё\s]+?)\s+(-?\d+(?:\.\d+)?)(?:\s*мин)?$/);
     if (!p) continue;
     const name = p[1].trim();
@@ -119,7 +115,6 @@ const parseBlockers = (note) => {
   return { total, share, byReason };
 };
 
-// ----- строки журнала метрик (построчно)
 const rows = [];
 const text = readIf(METRICS) || '';
 for (const line of text.split(/\r?\n/)) {
@@ -131,7 +126,6 @@ for (const line of text.split(/\r?\n/)) {
   rows.push({ date: c[1], card: c[2], tCode: num(c[3]), tReview: num(c[4]), files: num(c[8]), tree: num(c[9]), note, stages: parseStages(note), blockers: parseBlockers(note) });
 }
 
-// ----- агрегат по карточке: берём максимум по файлам, медиану по t_code (карточка = несколько строк)
 const byCard = new Map();
 for (const r of rows) {
   if (!/^k\d+$/.test(r.card || '')) continue;
@@ -144,7 +138,6 @@ for (const r of rows) {
   if (r.tReview !== null) e.tReviews.push(r.tReview);
   if (r.files !== null) e.files.push(r.files);
   if (r.note) e.note = r.note;
-  // k2022: блокеры копятся по всем строкам карточки (одна карточка = несколько итераций)
   if (r.blockers) {
     e.blockedMin += r.blockers.total;
     for (const b of r.blockers.byReason) e.blockedReasons[b.reason] = (e.blockedReasons[b.reason] || 0) + b.min;
@@ -161,7 +154,6 @@ const cards = [...byCard.values()].map((e) => ({
   ci: e.note.match(/\[тип:\s*([^\]]+)\]/)?.[1] || '—',
 }));
 
-// ----- этапы по карточке: сумма строк карточки (каждая строка = итерация этой карточки)
 const round1 = (v) => Math.round(v * 10) / 10;
 const stageByCard = new Map();
 for (const r of rows) {
@@ -189,7 +181,6 @@ const stageTrend = (() => {
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
 })();
 
-// ----- блокеры по карточкам (k2022): из маркера [блокеры: …] в строке метрики
 const blockersByCard = [...byCard.values()]
   .filter((e) => e.blockedMin > 0)
   .map((e) => {
@@ -224,7 +215,6 @@ const blockerTrend = (() => {
 const stageMarked = rows.filter((r) => r.stages).length;
 const stageNa = rows.filter((r) => r.stages?.na).length;
 
-// ----- этапы из сырого журнала
 const stageSec = {};
 const blockedSecByReason = {};
 let stageTotal = 0;
@@ -258,8 +248,6 @@ const stages = Object.entries(stageSec)
   .sort((a, b) => b.min - a.min);
 const top2 = stages.slice(0, 2).map((s) => s.name);
 
-// k2022: блокеры отдельно от работы. interactive остаётся отдельной строкой: туда
-// исторически писали ожидание, но это не простой с причиной и путать их нельзя.
 const blockerReasons = Object.entries(blockedSecByReason)
   .map(([reason, sec]) => ({ reason, min: Math.round(sec / 60), pct: blockedTotal ? Math.round((sec / blockedTotal) * 100) : 0 }))
   .sort((a, b) => b.min - a.min);
@@ -308,7 +296,6 @@ const report = {
   },
   stages,
   top2,
-  // k1893: полный след этапов по карточкам + тренд долей между последними итерациями
   stagesByCard,
   stageTrend,
   blockers,
@@ -331,8 +318,6 @@ if (report.tReview.reliable) {
   console.log(`t_review НЕ ИЗМЕРЯЕТСЯ: значение «${report.tReview.fillerValue}» занимает ${report.tReview.suspiciousFillers} строк — заполнитель, ещё ${report.tReview.noData} строк «нет». Медиана по такой колонке бессмысленна`);
 }
 console.log(`строк с нулевым объёмом (files=0, tree=0): ${report.emptyRuns} — в средние их тянуть нельзя`);
-// k1908: этапы — словами. Владелец читает отчёт глазами; «implement» и «gates»
-// заставляли держать в голове словарь внутренних ключей.
 const ru = (name) => STAGE_LABEL[name] || name;
 console.log('этапы по времени:');
 for (const s of report.stages) console.log(`  ${ru(s.name).padEnd(16)} ${String(s.min).padStart(5)} мин  ${String(s.pct).padStart(3)}%`);
@@ -349,7 +334,6 @@ if (stagesByCard.length) {
 } else {
   console.log('этапы по карточкам: строк с этапами нет (метрика без [этапы: …])');
 }
-// k2022: блокеры отдельной секцией: «тупил N мин из M», из-за чего и тренд.
 console.log('блокеры:');
 if (report.blockers.total) {
   console.log(`  всего ${report.blockers.total} мин (${report.blockers.share}% времени этапов) · топ: ${report.blockers.top.join(', ')}`);
@@ -367,7 +351,6 @@ if (report.blockers.trend) {
 }
 console.log(`  interactive (ожидание руками, НЕ блокер): ${report.blockers.interactive.min} мин (${report.blockers.interactive.pct}%)`);
 console.log(`СЛЕДУЮЩИЙ ЦИКЛ ДОЛЖЕН БИТЬ ПО: ${report.top2.join(' и ')}`);
-// k2217: тренд качества из существующих источников (файлы, any, TODO, покрытие, дубли).
 try {
   const { fileStats, formatSection, trend, worstFiles } = await import('./lib/quality-metrics.mjs');
   const entries = [];
@@ -399,7 +382,6 @@ try {
   console.log('quality: не удалось собрать (' + (e && e.message ? e.message : e) + ')');
 }
 
-// k2099: режимы среза из stage-записей metrics-raw: медиана/среднее/n/p25-p75, тренд, комбинации.
 const { modeCombinations, modeStats, modeTrend, readModeEntries } = await import('./mode-stats.mjs');
 const modeEntries = readModeEntries();
 const modeRows = modeStats(modeEntries);

@@ -1,7 +1,5 @@
 /** k2169: текст pre-commit хука и его чистые части (для тестов). */
 
-// k2564: формат заголовка коммита - один источник правды для хука, тестов и документов.
-// Типы ровно те же, что в CI-джобе Conventional Commits (BL-39).
 export const COMMIT_TYPES = ['feat', 'fix', 'refactor', 'test', 'docs', 'chore', 'ci', 'perf'];
 export const MAX_SUBJECT_LENGTH = 100;
 // Scope как в CI: [a-z0-9._/-]+ - k-id проходит, заглавные буквы и пробелы нет.

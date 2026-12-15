@@ -61,8 +61,6 @@ describe('estimate-calibration: окно', () => {
 });
 
 describe('estimate-calibration: усадка и доверие группы', () => {
-  // Группа C2 (m1 × bug): unit = 5, 5, 5, 6 → медиана 5.
-  // Остальные пары C4 с unit = 2 тянут общий k вниз: медиана всех unit = 3.5.
   const trusted = [
     ...[10, 10, 10, 12].map((fact, i) => finish({ card: 'g' + i, complexity: 2, estimate_min: 20, total_min: fact })),
     ...[0, 1, 2, 3, 4, 5].map((i) => finish({ card: 'o' + i, complexity: 4, estimate_min: 30, total_min: 8 })),
@@ -136,7 +134,6 @@ describe('estimate-calibration: LOO', () => {
     const loo = looStats(records);
     expect(loo.n).toBe(3);
     expect(loo.total).toBe(3);
-    // для первой пары остаток: unit 20 и 30 → глобальный k = 25 → прогноз C3×25 = 75
     expect(loo.rows[0].forecast).toBe(75);
     expect(loo.rows[0].errorPct).toBe(-60);
     expect(loo.medianAbsErrorPct).toBeGreaterThan(0);

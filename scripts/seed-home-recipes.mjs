@@ -116,7 +116,6 @@ function amountFor(product, grams) {
   switch (product.unit) {
     case 'KG':
     case 'L':
-      // 3 знака: 150 г — это 0,15 кг, а не 0,1 или 0,2.
       return Math.round((grams / 1000) * 1000) / 1000;
     case 'PCS':
     case 'PACK': {
@@ -161,11 +160,9 @@ async function main() {
   const token = await login();
   const auth = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
 
-  // 1. Каталог — единственный источник ingredientId.
   const catalog = await fetchCatalog(token);
   console.log('справочник: ' + catalog.size + ' продуктов');
 
-  // 2. Локальная проверка данных до отправки (имена продуктов проверяются по каталогу).
   const invalid = [];
   for (const r of recipes) {
     const p = validate(r, catalog);
@@ -177,7 +174,6 @@ async function main() {
   }
   console.log('данные валидны: ' + recipes.length + ' рецептов');
 
-  // 3. Удаляем свои прошлые прогоны, чтобы повторный запуск не плодил дубли.
   const before = await (await fetch(base + '/recipes', { headers: auth })).json();
   const own = before.filter((r) => r.source == null && recipes.some((d) => d.name === r.name));
   for (const r of own) {
@@ -187,7 +183,6 @@ async function main() {
   }
   console.log('своих прошлых рецептов удалено: ' + own.length);
 
-  // 4. Создание.
   const created = [];
   const failed = [];
   for (const r of recipes.slice(0, LIMIT)) {
@@ -216,7 +211,6 @@ async function main() {
   console.log('создано: ' + created.length + ', ошибок: ' + failed.length);
   if (failed.length) console.error(failed.join('\n'));
 
-  // 5. Проверка итога.
   if (!dryRun) {
     const after = await (await fetch(base + '/recipes', { headers: auth })).json();
     const byName = new Map();

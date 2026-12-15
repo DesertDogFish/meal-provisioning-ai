@@ -9,7 +9,6 @@ export function repeatedRetroLines(text, { iterations = 3, minLen = 30 } = {}) {
     .slice(1)
     .slice(-iterations);
   if (sections.length < iterations) return [];
-  // Нормализация: лёгкая правка формулировки не должна обходить правило.
   const normalize = (s) => String(s ?? '').toLowerCase().replace(/ё/g, 'е')
     .replace(/[^a-zа-я0-9]+/gi, ' ').replace(/\s+/g, ' ').trim();
   const counts = new Map();

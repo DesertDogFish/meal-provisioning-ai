@@ -34,7 +34,6 @@ export function taskFileFromNote(note) {
 /** Нормализованный статус из сырой строки после «Status:». '' = статуса нет. */
 export function normalizeTaskStatus(raw) {
   const s = String(raw ?? '').toUpperCase().replace(/\*/g, '');
-  // подчёркивание входит в токен: «IN_REVIEW» раньше обрезалось до «IN» и читалось как IN_PROGRESS
   const m = s.match(/^\s*([A-Z_]+(?:\s+[A-Z_]+)?)/);
   if (!m) return '';
   const head = m[1].replace(/[\s-]+/g, '_');
@@ -68,13 +67,13 @@ export function boardStatusDrift(board, { readFile = (p) => fs.readFileSync(p, '
   }
   const items = [];
   for (const [file, cards] of byFile) {
-    if (cards.length > 1) continue; // пачка багов: один файл на 1–10 карточек
-    if (/tasks\/done\//.test(file)) continue; // файл уже закрыт
+    if (cards.length > 1) continue; 
+    if (/tasks\/done\//.test(file)) continue; 
     let text;
     try {
       text = readFile(file);
     } catch {
-      continue; // файла нет - этим занимается правило сирот, не это
+      continue; 
     }
     const fileStatus = statusFromTaskText(text);
     if (!fileStatus) continue;

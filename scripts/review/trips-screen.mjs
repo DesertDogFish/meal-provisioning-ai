@@ -52,7 +52,6 @@ async function main() {
     check('карточка: название, люди и прогресс', firstCard.length > 10 && firstCard.includes('чел')
       && /Этап|меню не собрано/.test(firstCard), `«${firstCard.slice(0, 120)}»`);
 
-    // фильтр-табы
     const tabs = page.locator('.seg[role="tablist"] [role="tab"]');
     check('фильтр: четыре таба', (await tabs.count()) === 4, `табов: ${await tabs.count()}`);
     await page.getByRole('tab', { name: 'Готовые', exact: true }).click().catch(() => {});
@@ -65,7 +64,6 @@ async function main() {
     await page.waitForTimeout(400);
     check('«Все» возвращает все карточки', (await cardCount(page)) === total, `карточек: ${await cardCount(page)}`);
 
-    // поиск
     const title = norm(await page.locator(CARD + ' .card-title').first().textContent().catch(() => ''));
     const needle = title.slice(0, Math.min(8, title.length));
     await page.fill(SEARCH, needle);
@@ -77,7 +75,6 @@ async function main() {
     await page.waitForTimeout(400);
     check('очистка поиска вернула карточки', (await cardCount(page)) === total, `карточек: ${await cardCount(page)}`);
 
-    // пусто: API отвечает [], кэш списка очищен
     await page.route(LIST_API, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
     await page.evaluate(() => localStorage.removeItem('trips-cache-v1'));
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -89,7 +86,6 @@ async function main() {
     await page.reload({ waitUntil: 'domcontentloaded' });
     check('после снятия пустого ответа карточки вернулись', await waitCards(page), `карточек: ${await cardCount(page)}`);
 
-    // ошибка: кэш очищен, API заблокирован
     await page.evaluate(() => localStorage.removeItem('trips-cache-v1'));
     await page.route(LIST_API, (route) => route.abort());
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -101,7 +97,6 @@ async function main() {
     const retried = await retryError(page);
     check('«Повторить» возвращает список', retried && await waitCards(page), `карточек: ${await cardCount(page)}`);
 
-    // офлайн-баннер
     const beforeOffline = await cardCount(page);
     const offline = await withOffline(page, async () => snapStates(page));
     check('офлайн: баннер «нет связи» виден', offline.offline && offline.offlineText.includes('Нет связи'),

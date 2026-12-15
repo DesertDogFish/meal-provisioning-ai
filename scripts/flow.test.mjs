@@ -15,7 +15,6 @@ function makeProject({ cards = [] } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  // Копируем весь scripts: flow.mjs импортирует lib/*, которые иначе отсутствуют в temp-проекте
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards }), 'utf8');
   return dir;
@@ -44,7 +43,6 @@ function goodPlan() {
 
 function goodReport() {
   const f = path.join(dir, 'report.md');
-  // минимум 80 символов: скрипт отбрасывает короткие отчёты как формальные
   fs.writeFileSync(f, 'Отчёт реализации: правка в src/a.ts (строки 10-20), поведение подтверждено. typecheck 0 ошибок, тесты 12/12 прошли, гейты 3 прогона зелёные, eslint 0.\n', 'utf8');
   return f;
 }
@@ -169,7 +167,6 @@ describe('flow.mjs: флоу и запреты', () => {
     expect(r.code).toBe(0);
     expect(state('k11').phase).toBe('done');
     expect(r.out).toMatch(/ГОТОВО \(баг\)/);
-    // и отдельная фаза тестов после этого запрещена
     const t = run(['tests', '--card', 'k11', '--file', goodTests()]);
     expect(t.code).toBe(1);
     expect(t.out).toMatch(/нет фазы тестов/);
@@ -196,13 +193,10 @@ describe('flow.mjs: флоу и запреты', () => {
 
   it('режим по карточке: lite для косметики, quick для бага, full для крупного', () => {
     makeProject({ cards: [CARD_FEATURE, CARD_BUG, CARD_LITE] });
-    // lite: start сразу говорит про дешёвые проверки (без плана)
     const lite = run(['start', '--card', 'k12', '--agent', 'a']);
     expect(lite.out).toMatch(/lite|дешёв|без плана/i);
-    // quick: баг идёт RED → GREEN
     const quick = run(['start', '--card', 'k11', '--agent', 'a']);
     expect(quick.out).toMatch(/RED|GREEN|reproduce|воспроизв/i);
-    // full: функция получает требования к плану
     const full = run(['start', '--card', 'k10', '--agent', 'a']);
     expect(full.out).toMatch(/Требования к плану/);
   });

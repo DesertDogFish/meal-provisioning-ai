@@ -22,7 +22,6 @@ export function injectDeadIds({ injectText, rows = [], observedIds = new Set(), 
     if (!row || observedIds.has(id)) return false;
     const status = String(row.status ?? '');
     if (CLOSED.test(status)) return true;
-    // Открытая H без единого наблюдения и с прошедшим дедлайном — тоже мёртвая.
     const open = /^(проверяется|в проверке)/i.test(status);
     const deadline = String([row.deadlineCell, row.status, row.evidence].filter(Boolean).join(' '))
       .match(/дедлайн[^|\d]*(\d+)/i);

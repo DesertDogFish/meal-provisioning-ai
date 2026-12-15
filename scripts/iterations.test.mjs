@@ -16,7 +16,6 @@ function makeProject({ retro, cycle = '' }) {
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'iterations.mjs'), path.join(dir, 'scripts', 'iterations.mjs'));
-  // k2914: разбор номеров вынесен в scripts/rules - фикстура повторяет импорт-граф.
   fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(dir, 'scripts', 'rules'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
@@ -56,7 +55,6 @@ describe('iterations.mjs', () => {
   it('ловит дубль номера', () => {
     makeProject({ retro: it_(1) + it_(2) + it_(2) });
     const j = JSON.parse(run().out);
-    // dups в --json — номера как есть (строки/числа), сравниваем через String
     expect(j.dups.map(String)).toContain('2');
     expect(j.uniqueCount).toBe(2);
     expect(j.entriesCount).toBe(3);
@@ -70,8 +68,6 @@ describe('iterations.mjs', () => {
   });
 
   it('суффикс 13b не считается дублем 13 (регресс: правила порядка)', () => {
-    // Это тот случай, из-за которого guard ругался на «номера не по возрастанию»,
-    // хотя файл был в порядке: 13, 13b — законная пометка вставленной задним числом записи.
     makeProject({ retro: '## Итерация 13 · a\nx\n\n## Итерация 13b · b\nx\n\n## Итерация 14 · c\nx\n\n' });
     const j = JSON.parse(run().out);
     expect(j.dups).toEqual([]);

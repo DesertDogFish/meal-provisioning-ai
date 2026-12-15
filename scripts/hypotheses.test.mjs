@@ -76,7 +76,6 @@ describe('hypotheses.mjs', () => {
   });
 
   it('свежая H без наблюдений — «новая», а не «мёртвая»', () => {
-    // k2042: иначе бриф уходил в фолбэк «все открытые мёртвые», и итерацию было нельзя закрыть
     makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5) });
     const j = JSON.parse(run().out);
     expect(j.dead).not.toContain('H1');
@@ -98,7 +97,6 @@ describe('hypotheses.mjs', () => {
   });
 
   it('статус берётся из последней непустой ячейки, даже если в предсказании есть «|»', () => {
-    // Регресс: «последняя минус два» уезжала, когда предсказание содержало лишние разделители
     const bad = '| H7 | 01.01 | гипотеза | рост 1|2 и 3|4 | проверяется |';
     makeProject({ rows: [bad], retro: ITER(3) });
     const j = JSON.parse(run().out);
@@ -106,8 +104,6 @@ describe('hypotheses.mjs', () => {
   });
 
   it('новый формат: статус из колонки «статус», а не из последней (доказательство)', () => {
-    // k2042: после нормализации таблицы последняя колонка - доказательство. Если читать её
-    // как статус, открытая H станет «вердиктом», а закрытая - «мёртвой».
     const header = ['| # | дата | гипотеза | предсказание | метрика | статус | доказательство |', '|---|---|---|---|---|---|---|'];
     const rows = [
       '| H1 | 12.12 | гипотеза | предсказание | t_code | проверяется | 10 мин без причины |',
@@ -167,7 +163,6 @@ describe('hypotheses.mjs', () => {
   });
 
   it('JSON-кэш без штампа не источник, даже если mtime свежее Markdown', () => {
-    // k2573: раньше решал mtime - кэш с чужим реестром подменял Markdown.
     makeProject({ rows: [{ id: 'H1', status: 'проверяется' }], retro: ITER(5) });
     const jsonPath = path.join(dir, 'tasks', 'improvement-cycle.json');
     fs.writeFileSync(jsonPath, JSON.stringify({ hypotheses: [{ id: 'H9', date: '12.12', text: 'из json', status: 'проверяется' }] }), 'utf8');
@@ -197,7 +192,6 @@ describe('hypotheses.mjs', () => {
     run(['--sync']);
     expect(JSON.parse(run().out).open.map((o) => o.id)).toEqual(['H1']);
     expect(runVerdict(['H1', '--status', 'подтверждена', '--evidence', 'n=1, проверено']).code).toBe(0);
-    // кэш от прошлого состояния не должен откатить вердикт: штамп не совпадает - читаем Markdown
     const afterVerdict = JSON.parse(run().out);
     expect(afterVerdict.registrySource).toBe('markdown');
     expect(afterVerdict.open).toEqual([]);

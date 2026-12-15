@@ -39,7 +39,7 @@ export function existingKeys(file) {
   for (const line of readFileSync(file, 'utf8').split('\n')) {
     const t = line.trim();
     if (!t) continue;
-    try { const j = JSON.parse(t); keys.add(j.card + '@' + j.commit); } catch { /* битая строка не ломает запись */ }
+    try { const j = JSON.parse(t); keys.add(j.card + '@' + j.commit); } catch { continue; }
   }
   return keys;
 }
@@ -49,7 +49,6 @@ export function recordReview({ file, card, reviewer, verdict, notes = '', commit
   if (existingKeys(file).has(key)) return { written: false, reason: 'уже записано (card+commit)', key };
   mkdirSync(dirname(file), { recursive: true });
   const entry = { at, card, reviewer, verdict, notes, commit };
-  // process-14.12: минуты ревью пишутся в журнал — без них медиана ревью пуста.
   if (minutes != null && Number.isFinite(Number(minutes))) entry.minutes = Number(minutes);
   appendFileSync(file, JSON.stringify(entry) + '\n', 'utf8');
   return { written: true, entry, key };

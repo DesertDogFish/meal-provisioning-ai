@@ -17,24 +17,23 @@ import { execFileSync } from 'node:child_process';
 
 /** Корень главного checkout: для linked worktree — первый worktree из git worktree list, иначе родитель общего .git. */
 export function mainCheckoutRoot(cwd = process.cwd()) {
-  try {
-    const list = execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    const first = list.split(/\r?\n/).find((l) => l.startsWith('worktree '));
-    if (first) {
-      const root = path.resolve(first.slice('worktree '.length).trim());
-      if (root && fs.existsSync(root)) return root;
+  const git = (...args) => {
+    try {
+      return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      return '';
     }
-  } catch {
-    /* дальше пробуем через git-common-dir */
+  };
+  const list = git('worktree', 'list', '--porcelain');
+  const first = list.split(/\r?\n/).find((l) => l.startsWith('worktree '));
+  if (first) {
+    const root = path.resolve(first.slice('worktree '.length).trim());
+    if (root && fs.existsSync(root)) return root;
   }
-  try {
-    const common = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    if (!common) return cwd;
-    const root = path.dirname(path.resolve(cwd, common));
-    return root && fs.existsSync(root) ? root : cwd;
-  } catch {
-    return cwd;
-  }
+  const common = git('rev-parse', '--git-common-dir');
+  if (!common) return cwd;
+  const root = path.dirname(path.resolve(cwd, common));
+  return root && fs.existsSync(root) ? root : cwd;
 }
 
 /**

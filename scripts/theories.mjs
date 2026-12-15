@@ -213,7 +213,6 @@ function cmdRoute(args) {
     console.log('  [dry-run] ' + file + ': ' + JSON.stringify(route.entry).slice(0, 200));
     return 0;
   }
-  // Сначала внешние файлы, реестр последним: сорвавшаяся запись не оставит теорию «уже разведённой».
   for (const [f, text] of writes) writeAtomic(f, text);
   appendRegistry(file, JSON.stringify(route.entry));
   console.log('✓ ' + route.entry.id + ' → путь «' + pathLabel(pathId) + '» → ' + file);

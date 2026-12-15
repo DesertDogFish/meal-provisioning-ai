@@ -44,7 +44,6 @@ export async function api(page, method, path, body, attempts = 4) {
       const token = localStorage.getItem('accessToken');
       let loginStatus = null;
       let out = await call(token);
-      // k1665: кэш сессии бывает просрочен - при 401 логинимся в странице и повторяем один раз.
       if (out.status === 401) {
         const res = await fetch(base + '/api/v1/auth/login', {
           method: 'POST',
@@ -126,8 +125,6 @@ export async function deleteTempTrip(page, tripId) {
 
 /** Открыть этап похода и дождаться корневого элемента экрана. */
 export async function openStage(page, tripId, stage, rootSelector, timeout = 20000) {
-  // k1665: APP_URL важнее APP из session.mjs (там дефолт :5173) - иначе проба открывает прод-сервер
-  // и получает 426 от мёртвого прокси.
   const base = process.env.APP_URL || APP;
   await page.goto(`${base}/trips/${tripId}?stage=${stage}&v=${Date.now()}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector(rootSelector, { timeout });
@@ -137,7 +134,6 @@ export async function openStage(page, tripId, stage, rootSelector, timeout = 200
 /** Нажать «Отметить всё купленным» и подтвердить модалку (если всё уже куплено — no-op). */
 export async function markAllBought(page) {
   const btn = page.locator(`${SHOP} button`, { hasText: 'Отметить всё купленным' });
-  // k1665: ③ после перехода ещё грузится - ждём кнопку, а не молча выходим (журнал синка был пуст).
   await btn.first().waitFor({ timeout: 15000 }).catch(() => {});
   if (!(await btn.count())) return false;
   await btn.first().click();

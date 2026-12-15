@@ -62,7 +62,6 @@ export function buildSoup(r) {
     return { instructions: steps.filter(Boolean), description: description(r, 'густой суп на бобовых' + (meat ? ' с тушёнкой' : '')) };
   }
 
-  // Мясо-овощной или рыбный суп: шаги строятся из фактического состава.
   const cabbage = find(r, /Капуста белокочанная/i);
   const beet = find(r, /Свёкла/i);
   const zucchini = find(r, /Кабачки/i);

@@ -52,12 +52,11 @@ export async function openContext(browser, width, rewriteApi, opts = {}) {
     storageState: storageStateOf(Boolean(opts.anonymous), freshAuthState()),
   });
   await ctx.addInitScript(() => {
-    try { navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {}); } catch { /* ignore */ }
+    try { navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {}); } catch { return; }
   });
   await ctx.setExtraHTTPHeaders({ 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' });
   await ctx.route('**/sw.js', (r) => r.abort());
   if (rewriteApi) {
-    // dev-прокси :5173/api → :3000 может отсутствовать; API напрямую :8080 обычно жив
     await ctx.route('**/api/v1/**', async (route) => {
       const url = route.request().url().replace(APP + '/api/v1', API);
       try {
@@ -72,7 +71,6 @@ export async function openContext(browser, width, rewriteApi, opts = {}) {
 async function login(page) {
   const email = process.env.REVIEW_EMAIL || 'review@provision.app';
   const password = process.env.REVIEW_PASSWORD || 'review12345';
-  // если контекст создан со storageState — вход уже есть, не дёргаем бэк
   await page.goto(APP + '/trips', { waitUntil: 'domcontentloaded' }).catch(() => {});
   await page.waitForTimeout(1500);
   if (/\/trips/.test(page.url()) && !/\/login/.test(page.url())) return { ok: true, cached: true };
@@ -92,11 +90,10 @@ async function login(page) {
       const rs = await navigator.serviceWorker.getRegistrations();
       await Promise.all(rs.map((r) => r.unregister()));
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); }
-    } catch { /* ignore */ }
+    } catch { return; }
   });
   await page.waitForLoadState('networkidle').catch(() => {});
-  // кэшируем сессию, чтобы следующие прогоны не упирались в троттлинг логина
-  try { fs.mkdirSync('tmp', { recursive: true }); await page.context().storageState({ path: authStatePath(email) }); } catch { /* ignore */ }
+  try { fs.mkdirSync('tmp', { recursive: true }); await page.context().storageState({ path: authStatePath(email) }); } catch { console.warn('не сохранил storageState: следующий прогон залогинится заново'); }
   return { ok: true };
 }
 
@@ -116,17 +113,14 @@ export function tripIdFrom(source) {
   if (source == null) return null;
   const value = String(source).trim();
   if (!value) return null;
-  // карточка похода: data-testid="trip-card-<id>"
   if (value.startsWith('trip-card-')) {
     const id = value.slice('trip-card-'.length);
     return id ? cleanTripId(id) : null;
   }
-  // href / pathname / абсолютный URL: /trips/<id> (список «/trips» id не даёт)
   if (value.includes('/trips/')) {
     const m = value.match(/\/trips\/([^/?#]+)/);
     return m ? cleanTripId(m[1]) : null;
   }
-  // голый id (значение data-trip-id) — только явный токен, не путь и не query
   if (/[/?#=&\s]/.test(value)) return null;
   return cleanTripId(value);
 }
@@ -134,7 +128,7 @@ export function tripIdFrom(source) {
 /** Отбрасывает служебные «иды» (`new`) и мусор; допускает числовые и uuid-подобные. */
 function cleanTripId(raw) {
   let id = String(raw);
-  try { id = decodeURIComponent(id); } catch { /* оставляем как есть */ }
+  try { id = decodeURIComponent(id); } catch { id = String(raw); }
   id = id.trim();
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) return null;
   if (/^(new|create|none|null|undefined)$/i.test(id)) return null;
@@ -159,12 +153,6 @@ const DOM_TRIP_SOURCES = `(() => {
  * 4) API `/trips` с токеном из `localStorage.accessToken`, затем legacy-IndexedDB.
  */
 export async function firstTripId(page) {
-  // Прибитый поход: PARITY_TRIP_ID или --trip у full-diff. Нужен, чтобы гейт сравнивал
-  // именно фикстуру, повторяющую данные макета, а не «первый поход списка» (это уже
-  // один раз стоило ложными красными на m-trip-menu).
-  // Поход по имени: стабильная цель для экранов с данными (полигон, фикстура).
-  // Без этого «первый поход списка» иногда оказывается чужим — было 2 нестабильных
-  // прогона из 20 и утечка сида в данные.
   const wanted = process.env.PARITY_TRIP_NAME;
   if (wanted) {
     const byName = await page
@@ -185,8 +173,6 @@ export async function firstTripId(page) {
       }, wanted)
       .catch(() => null);
     if (byName) return { id: byName, via: 'name' };
-    // k1688: прибитая фикстура «как в макете» удалена/переименована — не подставляем
-    // другой поход молча (сравнили бы макет с чужими данными), а честно говорим «нет».
     if (process.env.PARITY_TRIP_STRICT === '1') return { id: null, via: 'name-miss' };
   }
   const pinned = process.env.PARITY_TRIP_ID;
@@ -197,7 +183,6 @@ export async function firstTripId(page) {
     if (id) return { id, via: 'dom' };
   }
 
-  // Навигация кликом: карточка похода без ссылки (article.trip-card[role=button]).
   const clicked = await page.evaluate(() => {
     const card = document.querySelector('[data-testid^="trip-card-"]') || document.querySelector('.trip-card');
     if (!card) return false;
@@ -212,8 +197,6 @@ export async function firstTripId(page) {
 
   try {
     const id = await page.evaluate(async (api) => {
-      // k1569: основной источник токена — localStorage.accessToken (офлайн-рефакторинг),
-      // IndexedDB auth/tokens оставлен как legacy-фолбэк.
       let token;
       try { token = localStorage.getItem('accessToken'); } catch { token = null; }
       if (!token) {
@@ -232,9 +215,6 @@ export async function firstTripId(page) {
         });
       }
       const headers = token ? { Authorization: 'Bearer ' + token } : {};
-      // k1569: сначала путь через origin приложения (Vite-прокси; в гейте, когда прокси
-      // лежит, запрос перехватывает route `**/api/v1/**` и уводит на бэкенд), затем
-      // абсолютный API (CORS может не пустить) — второй шанс, а не единственный.
       const paths = ['/api/v1/trips', api + '/trips'];
       for (const path of paths) {
         try {
@@ -242,7 +222,7 @@ export async function firstTripId(page) {
           if (!res.ok) continue;
           const list = await res.json();
           if (Array.isArray(list) && list.length) return String(list[0].id);
-        } catch { /* пробуем следующий источник */ }
+        } catch { continue; }
       }
       return null;
     }, API);
@@ -252,15 +232,12 @@ export async function firstTripId(page) {
 
 export async function applyMockStage(page, stage) {
   if (!stage) return { ok: true };
-  // 1) ждём загрузчик макета: его финиш вызывает setStage("menu") и перебивает нас
   await page.waitForFunction(() => {
     const l = document.querySelector('.page-loader');
     if (!l) return true;
     const cs = getComputedStyle(l);
     return cs.opacity === '0' || cs.display === 'none' || l.hidden;
   }, { timeout: 8000 }).catch(() => {});
-  // 2) держим нужную стадию: пока она слетает на «Меню», ставим снова
-  //    макеты мобильные — #v-<stage> + [data-stage], веб — #st-<stage> + [data-st]
   let stable = 0;
   for (let i = 0; i < 20 && stable < 2; i += 1) {
     const hidden = await page.evaluate((st) => {

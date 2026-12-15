@@ -24,7 +24,6 @@ function makeRepo(files) {
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
   sh('git init -q && git config user.email t@t && git config user.name t', dir);
-  // базовый пустой tsconfig и пустой коммит, чтобы был HEAD
   fs.writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, jsx: 'react-jsx', moduleResolution: 'bundler', module: 'ESNext', target: 'ES2020', skipLibCheck: true }, include: ['src'] }, null, 2));
   sh('git add -A && git commit -q -m base', dir);
   for (const [rel, body] of Object.entries(files)) {
@@ -44,11 +43,11 @@ function run(args = ['--json']) {
     code = e.status ?? 1;
     out = `${e.stdout || ''}${e.stderr || ''}`;
   }
-  let json = null;
+  let json;
   try {
     json = JSON.parse(out);
   } catch {
-    /* не JSON */
+    json = null;
   }
   return { code, json, raw: out };
 }
@@ -94,7 +93,6 @@ describe('typecheck-scope.mjs', () => {
 
   it('--card без путей в задаче честно говорит, что сузить нечем', () => {
     makeRepo({ 'src/a.ts': 'export const a = 1;\n' });
-    // доска с карточкой, у которой файл задачи без путей src/
     fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'tasks', 't.md'), '# задача\n\nбез путей\n', 'utf8');
     fs.writeFileSync(

@@ -12,14 +12,12 @@
 export function problemRules(output = '') {
   const text = String(output);
   const rules = new Set();
-  // сводка: [итерации 1] / [итерации 1 · доска 1]
   for (const m of text.matchAll(/Проблемы:\s*\d+\s*штук[аи]?\s*\[([^\]]+)\]/g)) {
     for (const part of m[1].split('·')) {
       const name = part.trim().match(/^(.+?)\s+\d+$/);
       if (name) rules.add(name[1].trim());
     }
   }
-  // детали: «Правило: итерации»
   for (const m of text.matchAll(/Правило:\s*([а-яё][а-яё-]*)/gi)) rules.add(m[1].trim());
   return [...rules];
 }

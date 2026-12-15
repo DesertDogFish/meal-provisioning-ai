@@ -27,7 +27,6 @@ export async function importSeed({ seed, catalog, api, createMissingProducts = f
   const report = {
     total: list.length, created: 0, skipped: 0, rejected: 0, productsCreated: 0, rejectedDetails: [], skippedNames: [],
   };
-  // С --create-products каталог расширяем продуктами из сида: их заведёт ensureProduct.
   const catalogNames = catalog.map((p) => (typeof p === 'string' ? p : p.name));
   const declared = createMissingProducts ? list.flatMap((r) => (r.ingredients ?? []).map((i) => i.product)) : [];
   const errors = validateSeed(list, [...catalogNames, ...declared]);

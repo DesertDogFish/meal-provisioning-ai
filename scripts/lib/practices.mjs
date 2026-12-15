@@ -53,10 +53,8 @@ export function promoteCandidate(text, needle) {
   if (matchIdx < 0) return { text: String(text ?? ''), promoted: null, evicted: [] };
   const [line] = lines.splice(matchIdx, 1);
   const activeHeader = lines.findIndex((l) => ENTRY.test(l));
-  // Кандидаты могли быть единственными записями — вставляем после заголовка секции активных.
   const insertAt = activeHeader >= 0 ? activeHeader : lines.findIndex((l) => /^##\s+Активные/i.test(l)) + 1;
   lines.splice(insertAt, 0, line);
-  // Бюджет: лишние активные снизу (последние ENTRY до секции кандидатов) — в архив.
   const candHeader = lines.findIndex((l) => /^##\s+Кандидаты/i.test(l));
   const end = candHeader >= 0 ? candHeader : lines.length;
   const activeIdx = lines.map((l, i) => (i < end && ENTRY.test(l) ? i : -1)).filter((i) => i >= 0);

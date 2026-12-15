@@ -74,7 +74,6 @@ const signature = async (page, scope, opts = {}) => page.evaluate(({ sel, noise 
   const noisy = (el) => (noise ? Boolean(el.closest(noise)) : false);
   const keep = (el) => visible(el) && !noisy(el);
   const pick = (nodes) => nodes.filter(keep).map(text).filter(Boolean);
-  // Типы приёма — отдельный набор по семантике (#m-type), а не «любые .seg button».
   const typeNodes = [...root.querySelectorAll('#m-type button, [data-mt]')];
   const heads = pick([...root.querySelectorAll('h1, h2, h3, .modal-title, [role="heading"]')]);
   const tabs = pick([...root.querySelectorAll('[role="tab"], .tabs button, .seg button, [data-st], [data-rt]')]
@@ -159,7 +158,7 @@ try {
   if (cfg.mockOpen) {
     // Макет наполняет модалку своим openAddMeal(): просто is-open оставляет типы и список пустыми.
     const opened = await page.evaluate((expr) => {
-      try { (0, eval)(expr); } catch { /* проверим видимость ниже */ }
+      try { (0, eval)(expr); } catch (error) { console.warn('mock open: ' + error.message); }
       return Boolean(document.querySelector('#ov-meal')?.classList.contains('is-open'));
     }, cfg.mockOpen);
     if (!opened) {

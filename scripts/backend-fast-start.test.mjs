@@ -50,7 +50,6 @@ function upDry() {
       cwd: dir,
       encoding: 'utf8',
       timeout: 60000,
-      // свободный порт: dry-run не должен увидеть живой стенд и тем более кого-то остановить
       env: { ...process.env, BACKEND_PORT: '59996', BACKEND_DRY_RUN: '1' },
     });
   } catch (e) {

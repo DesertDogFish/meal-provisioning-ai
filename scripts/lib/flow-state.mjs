@@ -24,7 +24,7 @@ export function parseReviews(text = '') {
       const r = JSON.parse(t);
       if (r && typeof r === 'object') out.push(r);
     } catch {
-      /* битая строка */
+      continue;
     }
   }
   return out;
@@ -33,7 +33,6 @@ export function parseReviews(text = '') {
 /** Тело markdown-раздела «## <имя>» до следующего заголовка 1-2 уровня. */
 export function sectionBody(text = '', names = []) {
   const lines = String(text).split(/\r?\n/);
-  // без \\b: в JS граница слова не работает после кириллицы (известные грабли проекта)
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- names - имена секций из констант
   const re = new RegExp('^##\\s*(?:' + names.join('|') + ')(?:\\s|$)', 'i');
   const idx = lines.findIndex((l) => re.test(l));

@@ -65,7 +65,6 @@ function cardFiles(cardId) {
 function baseOptions() {
   const cfg = JSON.parse(fs.readFileSync('tsconfig.json', 'utf8'));
   const opts = { ...cfg.compilerOptions };
-  // поле include/files в опции не переносим — их задаёт срез
   delete opts.paths;
   return { opts, paths: cfg.compilerOptions.paths };
 }
@@ -80,7 +79,6 @@ function runTsc(fileList) {
   };
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-scope-'));
   const tmpCfg = path.join(tmpDir, 'tsconfig.scope.json');
-  // путь к конфигу абсолютный, а files — относительно его папки: поэтому пишем абсолютные
   tsconfig.files = fileList.map((f) => path.resolve(f));
   fs.writeFileSync(tmpCfg, JSON.stringify(tsconfig, null, 2), 'utf8');
   try {
@@ -96,7 +94,7 @@ function runTsc(fileList) {
     try {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     } catch {
-      /* чистим best-effort */
+      console.warn('не удалось удалить временный tsconfig: ' + tmpDir);
     }
   }
 }

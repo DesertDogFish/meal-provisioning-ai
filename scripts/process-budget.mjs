@@ -30,7 +30,6 @@ export const DEFAULT_GUARD_SETTINGS = {
   rotationRounds: 5,
   reviewPeriod: 5,
   journalKeepIterations: 60,
-  // k3532: фидбек агентов не копится - окно (итераций без исхода) и потолок открытых советов.
   feedbackWindow: 1,
   feedbackOpenMax: 10,
 };
@@ -88,7 +87,6 @@ export function measureProcess({ injectText = '', statFile = (p) => fs.statSync(
 /** Храповик: увеличение бюджета должно быть оформлено, молча поднимать нельзя. */
 export function budgetIncreases(before = {}, after = {}) {
   const out = [];
-  // Все ключи ниже — потолки: больше = слабее гейт, молча поднимать нельзя (waiver).
   for (const key of ['injectBlocks', 'injectHypotheses', 'doneLimit', 'staleMin', 'blockedMin', 'treeDirtyMax', 'quarantineMaxDays', 'finishedWithoutMetricMin', 'flakesMax']) {
     if (Number.isFinite(Number(before[key])) && Number(after[key]) > Number(before[key])) out.push(key);
   }

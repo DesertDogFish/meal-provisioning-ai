@@ -73,7 +73,6 @@ export function planMetricsRotation(text, { keep = 60, date = new Date().toISOSt
   const firstDate = (removed[0].match(/^\|\s*(\d{4}-\d{2}-\d{2})/) || [])[1] ?? null;
   const lastDate = (removed[removed.length - 1].match(/^\|\s*(\d{4}-\d{2}-\d{2})/) || [])[1] ?? null;
 
-  // Шапка таблицы для архива: ближайшая строка «| дата |» и разделитель под ней.
   const headerIdx = lines.slice(0, removedIdx[0]).map((l, i) => (/^\|\s*дата\s*\|/i.test(l) ? i : -1)).filter((i) => i >= 0).pop();
   const tableHeader = headerIdx != null ? [lines[headerIdx], lines[headerIdx + 1]].filter(Boolean) : [];
   const archive = [...tableHeader, ...removed].join(eol);
@@ -100,8 +99,8 @@ function rawEntries(raw) {
   const entries = [];
   body.forEach((line, i) => {
     if (!line.trim()) return;
-    let rec = null;
-    try { rec = JSON.parse(line); } catch { /* битую строку не бросаем, двигаем как обычную */ }
+    let rec;
+    try { rec = JSON.parse(line); } catch { rec = null; }
     entries.push({ line, i, rec });
   });
   return { body, eol, trailing, entries };
@@ -143,14 +142,12 @@ export function planMetricsRawRotation(text, { keep = 60 } = {}) {
   if (entries.length <= keep) return unchanged;
 
   const { active, measurements, ownerAt } = rawMeasurements(entries);
-  // Окно — последние keep строк; замер, попавший в окно краем, остаётся целиком.
   const keptIdx = new Set(entries.slice(-keep).map((e) => e.i));
   for (const i of [...keptIdx]) {
     const owner = ownerAt.get(i);
     if (owner == null) continue;
     for (const j of measurements.get(owner)) keptIdx.add(j);
   }
-  // Открытые замеры (start без finish) в архив не уходят никогда.
   for (const owner of active.values()) {
     for (const j of measurements.get(owner)) keptIdx.add(j);
   }

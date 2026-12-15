@@ -25,8 +25,6 @@ export function modeOfCard(card) {
   if (big || MIGRATION_RE.test(text)) return 'full';
   if (/радиус|отступ|формат|margin|padding|цвет|шрифт|название теста|переименова/.test(text)) return 'lite';
   if (label.includes('bug') || /баг|дефект|не работает|теряется|врёт/.test(text)) return 'quick';
-  // k2215/k2159: micro - ТОЛЬКО явно: пометка в карточке или флаг --mode micro,
-  // не по числу упомянутых файлов (эвристика молча уводила обычные карточки в micro).
   if (/\[micro\]|режим[:\s]+micro|mode[:\s]+micro/.test(text)) return 'micro';
   if (files.length >= 1 && files.length <= 2) return 'full';
   return 'full';

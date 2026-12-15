@@ -107,16 +107,11 @@ function client(token) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await r.text();
-    let json = null;
-    try { json = text ? JSON.parse(text) : null; } catch { /* не json */ }
+    let json;
+    try { json = text ? JSON.parse(text) : null; } catch { json = null; }
     return { status: r.status, json, text };
   };
 
-  /**
-   * Список из эндпоинта, который может быть массивом ( `/recipes`, `/trips` ) или
-   * постраничным объектом (`/admin/products` → `{content, totalPages, …}`).
-   * Раньше `/products` брали как массив, и ручные позиции падали на `.map` объекта.
-   */
   const getAll = async (url) => {
     const first = await call('GET', url);
     if (Array.isArray(first.json)) return first.json;
@@ -244,8 +239,6 @@ async function applyShopping(api, tripId, shop) {
       else console.warn(`  количество не переопределено: «${s.n}» → ${r.status}`);
     }
   }
-  // «куплено» ключуется парой {ingredientId, neededStamp}, stamp = потребность × 1000;
-  // потребность — уже с оверрайдом (как её видит UI), поэтому читаем оверрайды заново.
   const effective = await effectiveAmounts(api, tripId);
   const byName = shoppingByName(summary);
   const items = [];
@@ -378,8 +371,6 @@ async function main() {
     for (const n of meals.missing) console.log(`   ✘ «${n}»`);
   }
 
-  // ручные позиции — до количеств: их строки тоже должны быть в закупке, когда
-  // считаем оверрайды и печатаем «нет в закупке» (иначе Газ/Салфетки выглядят пропажей).
   const manual = await createManual(api, tripId, dayIds, MANUAL);
   console.log(`5) ручные позиции: ${manual.created} из ${MANUAL.length} (продуктов в каталоге: ${manual.products})`);
   if (manual.missing.length) {

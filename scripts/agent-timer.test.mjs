@@ -113,7 +113,6 @@ describe('agent-timer: калибровка оценок по факту (k2503)
   it('finish не берёт complexity из последнего estimate агента чужой карточки', () => {
     makeProject();
     run(['estimate', '--agent', 'c1', '--card', 'k2', '--min', '20', '--complexity', '5']);
-    // старый старт без C: finish обязан оставить null, а не взять C5 от estimate карточки k2
     fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'),
       JSON.stringify({ kind: 'start', ts: new Date().toISOString(), card: 'k3', role: 'coder', agent: 'c1', model: '', brief: '', estimate_min: 10, complexity: null }) + '\n' +
       JSON.stringify({ kind: 'estimate', ts: new Date().toISOString(), agent: 'c1', card: 'k2', min: 20, complexity: 5 }) + '\n', 'utf8');
@@ -178,7 +177,6 @@ describe('agent-timer: C и минуты из карточки, идемпоте
     const first = records().find((r) => r.kind === 'finish');
     expect(first).toMatchObject({ task_kind: 'bug', attempts: 1, restart: false, blocked_min: 1, stage_count: 2 });
     expect(first.stages).toEqual(['implement', 'blocked']);
-    // вторая попытка на ту же карточку видна как перезапуск, а не как «первый раз»
     run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20', '--complexity', '3']);
     run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
     const second = records().filter((r) => r.kind === 'finish')[1];

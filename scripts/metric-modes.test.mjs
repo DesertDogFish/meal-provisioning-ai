@@ -12,7 +12,6 @@ let dir = null;
 function project(raw) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-'));
   fs.mkdirSync(path.join(dir, 'tasks'));
-  // scripts/lib целиком: импорт-граф metric.mjs растёт, фиксированный список отстаёт.
   copyScriptsFixture(dir, ['metric.mjs']);
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), raw.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
 }
@@ -23,7 +22,6 @@ function run(args = []) {
 }
 
 const START = { kind: 'start', ts: '2026-12-12T10:00:00Z', agent: 'a1', card: 'k1' };
-// k2501: обязательный минимум строки метрики (тест - про режимы, не про полноту).
 const BASE = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech'];
 
 describe('metric.mjs: режимы среза', () => {

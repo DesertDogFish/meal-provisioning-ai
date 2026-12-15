@@ -19,7 +19,6 @@ export function isProcessCard(card) {
  */
 export function cardCategory(card) {
   const text = [card?.title, card?.note, card?.label].join(' ');
-  // «CI: …» в заголовке — прямое указание, что карточка чинит красный CI (кейс k3243).
   if (/(?:^|\s)ci[: ]|ci[- ]?red|красн.*\bci\b|\bci\b.*красн|workflows\/ci|security scans|semgrep|lint[- ]?budget|dep[- ]?budget|dup[- ]?budget|components[- ]?(?:not[- ]to[- ]api|→\s*api)|границы слоёв|coverage.*красн|красн.*coverage|tasks\/(?:dep|lint|dup|ci)-/i.test(text)) return 'ci-red';
   if (isProcessCard(card)) return 'process';
   return 'product';

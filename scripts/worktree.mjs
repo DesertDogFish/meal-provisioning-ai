@@ -27,10 +27,7 @@ if (cmd === 'add') {
   }
   const env = path.join(wt, '.env');
   if (!fs.existsSync(env) && fs.existsSync(path.join(root, '.env'))) fs.copyFileSync(path.join(root, '.env'), env);
-  // process-14.12 (P1-1): свежий worktree не остаётся без процессных хуков — guard/commit-msg
-  // ставятся сразу, иначе кодер в изоляции работает без гейтов.
   run('node scripts/install-hooks.mjs', wt);
-  // process-14.12: lease в common-dir — второй писатель сюда не встанет (spawn-guard проверяет).
   try { run(`node scripts/worktree-lease.mjs acquire --worktree "${wt}" --owner "${name}"`, root); } catch { /* lease необязателен для старого чекаута */ }
   console.log('worktree готов: ' + wt);
   console.log('в бриф добавь строку: Изоляция: worktree ' + wt.replace(/\\/g, '/'));

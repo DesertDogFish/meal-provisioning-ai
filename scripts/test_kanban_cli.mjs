@@ -147,7 +147,6 @@ test('comment: без --author автор по умолчанию subagent', asy
   const res = await runCli(['comment', 'k1', '--text', 'без автора'], file);
   assert.equal(res.code, 0, res.stderr);
   const card = cardById(readBoard(file), 'k1');
-  // Без --author автор «subagent:subagent», source для плагина всегда human|agent.
   assert.equal(card.comments.at(-1).source, 'agent');
   assert.equal(card.comments.at(-1).author, 'subagent:subagent');
 });
@@ -218,7 +217,6 @@ test('неизвестная колонка и неизвестный тикет
   assert.equal(badCmd.code, 1);
   assert.match(badCmd.stderr, /Неизвестная команда/);
 
-  // Доска после ошибок не должна измениться.
   const board = readBoard(file);
   assert.equal(cardById(board, 'k1').columnId, 'c1');
 });

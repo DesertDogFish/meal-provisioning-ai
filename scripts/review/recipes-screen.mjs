@@ -46,7 +46,6 @@ async function main() {
   try {
     const { page, mode, width } = app;
     console.log(`проба recipes-screen: ${mode} · ${width}px`);
-    // 1) экран категорий
     const opened = await gotoPath(page, '/recipes', '[data-testid="recipe-categories"]');
     check('«Блюда» открылись: шапка и категории', opened
       && (await textOf(page, '[data-testid="recipes-page-head"]')).includes('Блюда'),
@@ -57,12 +56,10 @@ async function main() {
     check('категории: плитки с числами блюд', cats.length >= 2 && cats.some((c) => /\d+\s+блюд/.test(c)),
       `категорий: ${cats.length}, первая: «${cats[0] || ''}»`);
 
-    // 2) категория → сетка блюд
     await openCategory(page);
     const total = await countOf(page, DISH);
     check('категория открылась: сетка и карточки блюд', total > 0, `карточек: ${total}`);
 
-    // 3) поиск
     const firstName = await textOf(page, '[data-testid^="dish-card-name-"]');
     const needle = firstName.slice(0, 5);
     await page.fill(SEARCH, needle);
@@ -76,7 +73,6 @@ async function main() {
     check('очистка поиска вернула все блюда', (await countOf(page, DISH)) === total,
       `карточек: ${await countOf(page, DISH)}`);
 
-    // 4) пустой поиск
     await page.fill(SEARCH, 'zzzz-нет-такого-блюда');
     await page.waitForTimeout(700);
     const emptyVisible = await page.waitForSelector('[data-testid="dish-grid-empty"]', { timeout: 10000 }).then(() => true).catch(() => false);
@@ -84,7 +80,6 @@ async function main() {
     const emptyActions = await countOf(page, '[data-testid="dish-grid-empty"] button');
     const emptyResets = await countOf(page, '[data-testid="dish-grid-empty-reset"]');
     check('пустой поиск: пустое состояние показано', emptyVisible && emptyText.length > 0, `«${emptyText}»`);
-    // k2536: поиск без совпадений не выдаёт себя за пустую категорию и даёт действие.
     check('пустой поиск: текст про запрос, а не «ещё нет блюд»',
       /ничего не найдено по запросу/i.test(emptyText) && !/ещё нет блюд/i.test(emptyText),
       `«${emptyText}»`);
@@ -100,7 +95,6 @@ async function main() {
       await page.waitForTimeout(500);
     }
 
-    // 5) офлайн
     const before = await countOf(page, DISH);
     const offline = await withOffline(page, async () => snapStates(page));
     check('офлайн: баннер «нет связи» виден', offline.offline && offline.offlineText.includes('Нет связи'),
@@ -109,7 +103,6 @@ async function main() {
     const online = await snapStates(page);
     check('после возврата сети баннер исчез', !online.offline, online.offline ? 'баннер остался' : '');
 
-    // 6) переключатель вида на корне (из категории он уводит на общий вид)
     await gotoPath(page, '/recipes', '[data-testid="recipe-categories"]');
     await page.locator('[data-testid="market-view-rail"]').click().catch(() => {});
     await page.waitForTimeout(800);

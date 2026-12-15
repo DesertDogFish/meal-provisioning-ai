@@ -13,7 +13,6 @@ let dir = null;
 function makeProject({ feedback = null, retro = null, budget = null } = {}) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-'));
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  // k2265: копируем scripts целиком - фиксированный список отставал от импорт-графа feedback.mjs.
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   if (feedback !== null) fs.writeFileSync(path.join(dir, 'tasks', 'agent-feedback.md'), feedback, 'utf8');
   if (retro !== null) fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), retro, 'utf8');
@@ -63,7 +62,6 @@ describe('feedback.mjs', () => {
     const text = rows();
     const occurrences = (text.match(/нужен doctor для стенда/g) || []).length;
     expect(occurrences).toBe(1);
-    // счётчик совпадений стал 2
     expect(text).toMatch(/\|\s*2\s*\|/);
   });
 
@@ -105,7 +103,6 @@ describe('feedback.mjs', () => {
     const r = run(['triage', '2', '--duplicate', '1']);
     expect(r.code).toBe(0);
     const text = rows();
-    // запись-дубль помечена и не удалена; у основной счётчик 2+3
     expect(text).toMatch(/дубль #1/);
     expect(text).toMatch(/\|\s*5\s*\|/);
   });
@@ -143,7 +140,6 @@ describe('feedback.mjs', () => {
   });
 
   it('gate зелёный: совет этой же итерации в пределах окна', () => {
-    // ретро заканчивается итерацией 5 → идёт 6-я; совет из 6-й ещё не «пережил» итерацию
     makeProject({ feedback: REGISTRY(row(1, 'свежий совет', 'открыт', 6)), retro: RETRO, budget: { feedbackWindow: 1, feedbackOpenMax: 10 } });
     const r = run(['gate']);
     expect(r.code).toBe(0);

@@ -26,10 +26,7 @@ function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
   fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
   for (const f of ['spawn-guard.mjs', 'coder-pool.mjs', 'process-budget.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
-  // process-14.12: spawn-guard импортирует несколько lib-модулей — копируем все подкаталоги,
-  // иначе фикстура отстаёт от импорт-графа (ERR_MODULE_NOT_FOUND).
   fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true });
-  // k2914: правила вынесены в scripts/rules - фикстура обязана повторять импорт-граф.
   fs.cpSync(path.join(ROOT, 'scripts', 'rules'), path.join(dir, 'scripts', 'rules'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards, completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '# инжект без маркеров\n', 'utf8');
@@ -40,9 +37,6 @@ function makeProject({ cards = [BOARD_CARD], dirty = false } = {}) {
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
   sh('git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m base', dir);
-  // Гонка по времени: spawn-guard сравнивает mtime журналов с временем коммита. Если коммит
-  // и файлы попали в одну секунду, сравнение «<» иногда даёт ложное «журналы старше кода» —
-  // тест флакал (1 из 3). Ставим mtime журналов явно ПОЗЖЕ коммита: состояние «итерация закрыта».
   const later = new Date(Date.now() + 60_000);
   for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md', 'tasks/improvement-cycle.md']) {
     fs.utimesSync(path.join(dir, f), later, later);
@@ -72,7 +66,6 @@ function run({ agent = 'coder-x', card = 'k1', brief, extraArgs = [] } = {}) {
   const args = ['scripts/spawn-guard.mjs', '--agent', agent, '--card', card];
   if (brief) args.push('--brief', brief);
   args.push(...extraArgs);
-  // Замер не нужен тем кейсам, где проверка падает раньше; для «проходит» создаём старт.
   let out;
   let code = 0;
   try {
@@ -146,7 +139,6 @@ describe('spawn-guard.mjs', () => {
 
     const isolated = writeBrief(GOOD_BRIEF + '\nИзоляция: worktree D:/wt/x\n');
     const ok = run({ brief: isolated });
-    // остальные правила (замер) выполнены → запуск разрешён
     expect(ok.out).not.toMatch(/незакоммиченных файлов кода/);
   });
 
@@ -402,7 +394,6 @@ describe('k2230: свежесть журналов подтверждается 
     fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-13 | k1 | 10 |\n', 'utf8');
     fs.appendFileSync(path.join(dir, 'src', 'a.ts'), '// k1\n', 'utf8');
     sh('git add -A && git commit -q -m "k1: код итерации"', dir);
-    // журналы «старше» коммита - именно это раньше давало круг после каждого коммита
     const past = new Date(Date.now() - 120_000);
     for (const f of ['tasks/metrics-log.md', 'tasks/retro-log.md']) fs.utimesSync(path.join(dir, f), past, past);
     startTimer('coder-x');

@@ -94,7 +94,6 @@ describe('board.mjs: запись', () => {
     expect(read().cards.map((c) => c.id)).toEqual(['k1', 'k2']);
     expect(fs.existsSync(board + '.bak')).toBe(true);
     expect(fs.existsSync(board + '.last-good')).toBe(true);
-    // блокировка снята
     expect(fs.existsSync(board + '.cli-lock')).toBe(false);
   });
 
@@ -120,7 +119,6 @@ describe('board.mjs: запись', () => {
     const f2 = path.join(dir, 'w2.mjs');
     fs.writeFileSync(f1, writer('kA'), 'utf8');
     fs.writeFileSync(f2, writer('kB'), 'utf8');
-    // запускаем одновременно
     execFileSync('node', [f1], { cwd: dir, encoding: 'utf8', env: { ...process.env, KANBAN_BOARD_FILE: board } });
     execFileSync('node', [f2], { cwd: dir, encoding: 'utf8', env: { ...process.env, KANBAN_BOARD_FILE: board } });
     const ids = read().cards.map((c) => c.id);
@@ -131,11 +129,9 @@ describe('board.mjs: запись', () => {
 
   it('detectLoss замечает пропавшие карточки против снимка', () => {
     setup();
-    // снимок «хорошей» версии с тремя карточками
     const good = GOOD();
     good.cards.push({ id: 'k2', columnId: 'c1', title: 'два', comments: [] }, { id: 'k3', columnId: 'c2', title: 'три', comments: [] });
     fs.writeFileSync(board + '.last-good', JSON.stringify(good), 'utf8');
-    // а текущая доска — только с одной (как будто записали устаревшую копию)
     const out = execSnippet(`import { detectLoss } from './scripts/lib/board.mjs'; console.log(JSON.stringify(detectLoss()));`);
     const r = JSON.parse(out);
     expect(r.ok).toBe(false);
@@ -219,7 +215,6 @@ describe('kanban.mjs: verify и repair', () => {
     expect(raw.endsWith('\n')).toBe(false);
     const parsed = JSON.parse(raw);
     expect(parsed.cards[0].columnId).toBe('c2');
-    // канонический вид устойчив: повторная сериализация даёт тот же текст байт в байт
     expect(JSON.stringify(parsed)).toBe(raw);
   });
 });
@@ -248,7 +243,6 @@ describe('board.mjs: канонический формат доски (k2620)', 
     const parsed = JSON.parse(raw);
     expect(parsed.cards.map((c) => c.id)).toEqual(['k1', 'k2']);
     expect(parsed.revision).toBe(2);
-    // round-trip: разбор и обратная сериализация не теряют и не меняют ни байта
     expect(JSON.stringify(parsed)).toBe(raw);
   });
 });

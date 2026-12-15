@@ -69,7 +69,6 @@ async function resetMeals(H) {
         method: 'DELETE',
         headers: H,
       });
-      // 200/204 — удалено; 404 — уже нет (повтор идемпотентен); всё прочее — провал.
       if (r.ok || r.status === 404) removed.push(String(meal.id));
       else failed.push({ id: String(meal.id), day: String(day.id), status: r.status });
     }
@@ -97,36 +96,28 @@ async function main() {
   };
 
   if (RESET) {
-    // 1) чеки
     for (const o of overrides) {
       await fetch(`${API}/trips/${TRIP}/price-overrides/${o.ingredientId}`, { method: 'DELETE', headers: H });
     }
-    // 2) общая сумма чека (если фича уже есть в билде)
     const g = await fetch(`${API}/trips/${TRIP}/checks-grand`, { method: 'DELETE', headers: H });
     state.checksGrandClear = g.status;
-    // 3) отметки «куплено» — полная замена набора
     const b = await fetch(`${API}/trips/${TRIP}/checklist-bought`, {
       method: 'PUT',
       headers: H,
       body: JSON.stringify({ items: [] }),
     });
     state.boughtClear = b.status;
-    // 4) ручные позиции (гейт может оставить сид, если прогон упал)
     const manualList = Array.isArray(manualItems) ? manualItems : [];
     for (const item of manualList) {
       await fetch(`${API}/trips/${TRIP}/manual-items/${item.id}`, { method: 'DELETE', headers: H });
     }
     state.manualItemsClear = manualList.length;
-    // 5) исключения — полная замена набора
     const e = await fetch(`${API}/trips/${TRIP}/shopping-exclusions`, {
       method: 'PUT',
       headers: H,
       body: JSON.stringify({ ingredientIds: [] }),
     });
     state.exclusionsClear = e.status;
-    // 6) блюда: эталон дня 112 — ровно одно (Trail mix, id 97). Живые проверки
-    //    (meals:batch и засылки витрины) оставляли за собой пачки блюд, и полигон
-    //    уходил в «meals=13». Удаляем всё, что не входит в эталонный набор дня.
     state.mealsClear = await resetMeals(H);
   }
 
@@ -134,7 +125,6 @@ async function main() {
   const bought2 = await (await fetch(`${API}/trips/${TRIP}/checklist-bought`, { headers: H })).json();
   const exclusions2 = await (await fetch(`${API}/trips/${TRIP}/shopping-exclusions`, { headers: H })).json();
   const trip2 = (await (await fetch(`${API}/trips`, { headers: H })).json()).find((x) => String(x.id) === TRIP);
-  // Эталон блюд: день 112 держит РОВНО свой набор, все остальные дни пусты.
   const daysAfter = await tripDays(H);
   state.mealsEtalon = daysAfter.every((d) => {
     const expected = ETALON_MEALS.get(String(d.id)) || [];
@@ -150,8 +140,6 @@ async function main() {
     checksGrandTotal: trip2?.checksGrandTotal ?? null,
     progress: trip2?.progress,
   };
-  // Инвариант - общим кодом с тестами (k2040): не только progress, но и чеки,
-  // отметки, исключения, ручные позиции, общая сумма, дни и блюда эталона.
   const deviations = invariantDiff(
     { ...state.after, days: daysAfter },
     { meals: Object.fromEntries(ETALON_MEALS) },

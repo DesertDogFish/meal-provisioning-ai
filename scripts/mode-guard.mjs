@@ -25,8 +25,6 @@ export function stageModes(records = []) {
 export function modeFindings({ records = [], briefText = '', logLine = '' } = {}) {
   const declared = declaredModes(briefText);
   const findings = [];
-  // k2224: правило действует только на этапы после старта брифа, объявившего режимы;
-  // более ранние этапы - исторические (legacy), их число отдаётся отдельной функцией.
   const briefStart = [...records].reverse().find((r) => r?.kind === 'start' && r.brief);
   const since = briefStart?.ts ? new Date(briefStart.ts).getTime() : null;
   const isLegacy = (s) => since !== null && s.ts && new Date(s.ts).getTime() < since;

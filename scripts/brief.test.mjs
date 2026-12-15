@@ -48,12 +48,10 @@ function makeProject() {
   for (const f of ['brief.mjs', 'brief-env.mjs', 'blocked-reasons.mjs', 'hypotheses.mjs', 'process-budget.mjs']) {
     fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   }
-  // process-14.12: копируем lib целиком — явный список отставал от импорт-графа.
   fs.cpSync(path.join(ROOT, 'scripts', 'lib'), path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'scripts', 'backend.mjs'), FAKE_BACKEND, 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), '[правило-один] текст правила\n[не-коммить] **Не коммить**\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
-  // Одна открытая H с наблюдением на прошлой итерации: бриф без гипотезы не собирается.
   fs.writeFileSync(
     path.join(dir, 'tasks', 'improvement-cycle.md'),
     REGISTRY + '| H1 | 12.12 | базовая | p | проверяется |\n- Наблюдение по H1 (итерация 9): x\n',
@@ -72,7 +70,6 @@ function makeProject() {
 /** Прогон брифа в фикстуре: код, вывод, миллисекунды, вызовы фейкового backend.mjs. */
 function runBrief(args = [], env = {}) {
   const t0 = Date.now();
-  // spawnSync, а не execFileSync: нужен и stderr (сообщение о таймауте), и код выхода.
   const res = spawnSync('node', ['scripts/brief.mjs', '--card', 'k1', '--agent', 'probe', '--out', 'brief.md', ...args], {
     cwd: dir,
     encoding: 'utf8',
@@ -94,7 +91,6 @@ describe('brief.mjs', () => {
     makeProject();
   });
   afterEach(() => {
-    // Windows: только что убитый процесс может ещё держать каталог - короткие повторы.
     if (dir) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     dir = null;
   });
@@ -104,12 +100,10 @@ describe('brief.mjs', () => {
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/Гипотеза цикла: H1/);
     expect(r.out).toMatch(/Практики \(docs\/practices\.md/);
-    expect(r.calls).toEqual([]); // backend.mjs не запускался ни разу
+    expect(r.calls).toEqual([]); 
     expect(r.ms).toBeLessThan(5000);
   });
 
-  // Теория из работы агента: бриф обязан просить её в стандартном виде,
-  // иначе реестр theories.jsonl нечем пополнять.
   it('блок отчёта «Теория для проверки»: 4 поля в каждом брифе', () => {
     const r = runBrief([]);
     expect(r.code).toBe(0);
@@ -129,7 +123,7 @@ describe('brief.mjs', () => {
   it('обычный бриф не поднимает стенд без --ensure', () => {
     const r = runBrief([], { FAKE_ENSURE_SLEEP_MS: '5000' });
     expect(r.code).toBe(0);
-    expect(r.calls).toEqual(['status']); // только снимок, без ensure
+    expect(r.calls).toEqual(['status']); 
     expect(r.brief).toMatch(/НЕ поднят/);
     expect(r.brief).toMatch(/--ensure/);
     expect(r.ms).toBeLessThan(3000);
@@ -157,7 +151,6 @@ describe('brief.mjs', () => {
     expect(r.calls).toEqual(['status']);
   });
 
-  // k2143: свод правил среза - контракт + профильный слой режимов, N в строке отчёта считает машина.
   it('блок «Правила среза»: контракт + режимы из --mode и строка отчёта', () => {
     const r = runBrief(['--mode', 'code,tests']);
     expect(r.code).toBe(0);
@@ -169,8 +162,6 @@ describe('brief.mjs', () => {
     expect(r.brief).toMatch(/- правила: \d+ · соблюдены: /);
   });
 
-  // k3007: агент копирует команду из брифа - без --mode в ней этап не засчитывается
-  // и iteration-close не закрывает итерацию.
   it('команда этапов в отчёте требует --mode из брифа (k3007)', () => {
     const r = runBrief(['--mode', 'code']);
     expect(r.code).toBe(0);

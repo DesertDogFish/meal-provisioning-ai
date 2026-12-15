@@ -9,8 +9,8 @@ describe('iteration-log: разбор заголовков', () => {
     expect(a.entriesCount).toBe(3);
     expect(a.dups).toEqual([]);
     expect(a.dupsLabels).toEqual([]);
-    expect(a.unique).toBe(2); // числа без суффиксов: 13, 14
-    expect(a.uniqueLabels).toBe(3); // метки: 13, 13b, 14
+    expect(a.unique).toBe(2); 
+    expect(a.uniqueLabels).toBe(3); 
     expect(a.last).toBe(14);
   });
 

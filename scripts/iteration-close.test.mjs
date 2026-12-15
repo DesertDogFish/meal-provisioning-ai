@@ -11,8 +11,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const ROOT = process.cwd();
 let dir = null;
 
-// k2501: обязательный минимум метрики; тесты про гипотезы/guard добавляют его, чтобы
-// отказ был именно по проверяемому правилу, а не по неполной строке.
 const BASE = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--gates', '2', '--model', 'm/x', '--kind', 'tech'];
 
 const REGISTRY = '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n';
@@ -21,7 +19,6 @@ function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | про�
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iclose-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  // k2294: копируем scripts целиком - фиксированный список отстал от импорт-графа iteration-close.mjs (lib/).
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), cycle, 'utf8');
   if (cycleJson !== null) fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.json'), cycleJson, 'utf8');
@@ -30,7 +27,6 @@ function makeProject({ cycle = REGISTRY + '| H1 | 12.12 | база | p | про�
   if (inject !== null) fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), inject, 'utf8');
   fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k2', columnId: 'c1', title: 't', note: 'Задача: tasks/t.md\nОценка: C2 · 10 мин', comments: [], images: [] }], completedColumnId: 'c4' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 't.md'), 'Status: READY\n', 'utf8');
-  // process-14.12: по умолчанию у карточки есть снятые этапы (start агента a + stage implement).
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), [
     JSON.stringify({ kind: 'start', ts: '2026-12-13T10:00:00Z', agent: 'a', card: 'k2', role: 'coder', model: 'm/x', brief: 'brief.md' }),
     JSON.stringify({ kind: 'stage', ts: '2026-12-13T10:05:00Z', agent: 'a', name: 'implement', sec: 60, mode: 'code' }),
@@ -73,7 +69,6 @@ describe('iteration-close.mjs: правило гипотез', () => {
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--dry-run']);
     expect(r.code).toBe(6);
     expect(r.out).toMatch(/ИТЕРАЦИЯ НЕ ЗАКРЫТА/);
-    // главное: отказ до записи
     expect(snapshot().retro).toBe(before.retro);
     expect(snapshot().cycle).toBe(before.cycle);
     expect(snapshot().metrics).toBe(before.metrics);
@@ -106,16 +101,11 @@ describe('iteration-close.mjs: правило гипотез', () => {
   });
 
   it('устаревший JSON-кэш реестра не откатывает вердикт: наблюдение идёт по Markdown', () => {
-    // k2573: в кэше H1 уже «подтверждена» - если бы iteration-close читал кэш,
-    // открытых гипотез не осталось бы и закрытие упало бы с exit 6.
     const stale = JSON.stringify({ generatedAt: '2026-12-12T00:00:00Z', source: 'tasks/improvement-cycle.md', hypotheses: [{ id: 'H1', date: '12.12', text: 'база', status: 'подтверждена' }] });
     makeProject({ cycleJson: stale });
-    // журналы свежее последнего коммита: иначе отказ будет по свежести, а не по реестру
     const later = new Date(Date.now() + 60_000);
     for (const f of ['metrics-log.md', 'retro-log.md']) fs.utimesSync(path.join(dir, 'tasks', f), later, later);
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'проверено', '--dry-run']);
-    // код может быть 1 из-за минимальной фикстуры guard'а - важен не он, а что выбор H шёл по Markdown:
-    // при чтении кэша H1 была бы закрыта и был бы отказ 6 «открытых гипотез для проверки нет»
     expect(r.code, r.out).not.toBe(6);
     expect(r.out).toMatch(/Наблюдение по H1/);
     expect(r.out).not.toMatch(/открытых гипотез для проверки нет/);
@@ -139,7 +129,6 @@ describe('iteration-close.mjs: правило гипотез', () => {
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'проверено']);
     expect(r.code, r.out).toBe(7);
     expect(r.out).toMatch(/советы агентов без исхода/);
-    // главное: отказ до записи
     expect(snapshot()).toEqual(before);
   });
 
@@ -157,7 +146,6 @@ describe('iteration-close.mjs: правило гипотез', () => {
 
   it('закрывает только просроченные висящие замеры, свежий не трогает', () => {
     makeProject();
-    // журналы свежее последнего коммита, иначе dry-run упадёт на проверке свежести до закрытия замеров
     const later = new Date(Date.now() + 60_000);
     for (const f of ['metrics-log.md', 'retro-log.md']) fs.utimesSync(path.join(dir, 'tasks', f), later, later);
     const oldTs = new Date(Date.now() - 40 * 60000).toISOString();
@@ -173,7 +161,6 @@ describe('iteration-close.mjs: правило гипотез', () => {
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'x', '--dry-run']);
     expect(r.out).toMatch(/закрыл бы просроченные замеры: a-old/);
     expect(r.out).toMatch(/оставил бы свежие замеры: a-fresh/);
-    // dry-run ничего не пишет: свежий агент не обнуляется
     expect(fs.readFileSync(rawPath, 'utf8')).toBe(before);
   });
 
@@ -188,7 +175,6 @@ describe('iteration-close.mjs: правило гипотез', () => {
     expect(r.code).toBe(5);
     expect(r.out).toMatch(/пора вердикт/);
     expect(r.out).toMatch(/hypotheses\.mjs verdict H1/);
-    // отказ до записей
     expect(snapshot().retro).toBe(before.retro);
   });
 
@@ -211,7 +197,6 @@ describe('iteration-close.mjs: правило гипотез', () => {
   });
 
   it('guard не чист после записей → записи откатаны, повтор не даст дубль', () => {
-    // в фикстуре карточка в Todo без обоснования простоя → guard --strict красный
     makeProject();
     const before = snapshot();
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'x']);
@@ -253,7 +238,6 @@ describe('k2230: свежесть журналов по записи итера�
     fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
     fs.appendFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| 2026-12-12 | k9 | 10 |\n', 'utf8');
     execFileSync('bash', ['-lc', 'git add -A && git commit -q -m "k9: код итерации"'], { cwd: dir, encoding: 'utf8' });
-    // журналы «старше» коммита - прежняя проверка mtime давала «ЗАБЫТО»
     const past = new Date(Date.now() - 120_000);
     for (const f of ['metrics-log.md', 'retro-log.md']) fs.utimesSync(path.join(dir, 'tasks', f), past, past);
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--observation', 'x', '--dry-run']);
@@ -276,14 +260,13 @@ describe('k2230: пул гипотез исчерпан - явный режим'
   });
 
   it('--no-hypothesis с причиной и разрешением владельца: обе строки уходят в ретро', () => {
-    makeProject({ cycle: REGISTRY }); // открытых гипотез нет - проверять нечего
+    makeProject({ cycle: REGISTRY }); 
     const r = run(['--card', 'k2', '--retro', 'ретро', ...BASE, '--no-hypothesis', 'пул исчерпан: новые H только после вердикта', '--owner-ok', 'владелец: можно без H', '--dry-run']);
     expect(r.out).toMatch(/Без гипотезы: пул исчерпан/);
     expect(r.out).toMatch(/Владелец разрешил: владелец: можно без H/);
     expect(r.code).not.toBe(6);
   });
 
-  // k2498: режим без гипотезы открывается только прямой цитатой владельца.
   it('--no-hypothesis без разрешения владельца - exit 4 и журналы не тронуты', () => {
     makeProject({ cycle: REGISTRY });
     const before = snapshot();
@@ -324,8 +307,6 @@ describe('k2230: пул гипотез исчерпан - явный режим'
   });
 });
 
-// k2230: полный сценарий - чужой кодер держит открытый замер на своей карточке,
-// а мы закрываем свою итерацию. Guard обязан не считать это drift-проблемой.
 function makeCleanProject() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clean-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
@@ -352,7 +333,6 @@ function makeCleanProject() {
   fs.writeFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), '| # | дата | гипотеза | предсказание | статус |\n|---|---|---|---|---|\n| H1 | 12.12 | база | p | проверяется |\n- Наблюдение по H1 (итерация 5): x\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'retro-log.md'), '## Итерация 5 · k1\nx\nпростой обоснован до 2099-01-01T00:00:00Z: тест\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-log.md'), '| дата | карточка | t_code | t_review | rounds | gates | flakes | files | tree | total | note |\n|---|---|---|---|---|---|---|---|---|---|---|\n| 2026-12-13 | k2 | 5 | 2 | 1 | 2 | 0 | 1 | 1 | 7 | [этапы: code 5] |\n', 'utf8');
-  // чужой агент: открытый замер на k9, без finish
   fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify({ kind: 'start', ts: now, card: 'k9', agent: 'alien', role: 'coder', model: 'p/m', brief: 'tmp/brief-alien.md', estimate_min: 10, complexity: 2 }) + '\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify({ size: 2, members: ['coder-1', 'coder-2'], approvedBy: 'owner', date: '2026-12-13', worktreePolicy: 'all-coders' }), 'utf8');
   fs.writeFileSync(path.join(dir, 'scripts', 'inject-template.md'), 'Ревизия инжекта после итерации: 5\n', 'utf8');
@@ -381,7 +361,6 @@ describe('k2230: закрытие своей итерации при чужом 
     expect(r.out).toMatch(/guard --strict чист/);
   });
 
-  // k2498: с разрешением владельца итерация без гипотезы закрывается, обе строки в ретро.
   it('--no-hypothesis с разрешением владельца: итерация закрыта, обе строки в ретро', () => {
     makeCleanProject();
     const r = run(['--card', 'k2', '--retro', 'ретро k2498', ...BASE, '--no-hypothesis', 'пул исчерпан', '--owner-ok', 'владелец: можно без H', '--stages-na', 'таймер не запускался']);
@@ -393,11 +372,10 @@ describe('k2230: закрытие своей итерации при чужом 
   });
 });
 
-// k2501: метрика обязана быть полной, а всё, что можно собрать из журналов, собирается само.
 describe('k2501: обязательный минимум метрики и автосбор', () => {
   const BASE_MIN = BASE;
-  const BASE_NO_REVIEW = BASE.filter((x, i) => !(i >= 2 && i <= 3)); // без --t-review 5
-  const BASE_NO_FILES = BASE.filter((x, i) => !(i >= 4 && i <= 7)); // без --files 2 --lines 12
+  const BASE_NO_REVIEW = BASE.filter((x, i) => !(i >= 2 && i <= 3)); 
+  const BASE_NO_FILES = BASE.filter((x, i) => !(i >= 4 && i <= 7)); 
   const BASE_NO_GATES_MODEL = ['--t-code', '10', '--t-review', '5', '--files', '2', '--lines', '12', '--rounds', '1', '--kind', 'tech'];
   const write = (name, text) => fs.writeFileSync(path.join(dir, name), text, 'utf8');
 

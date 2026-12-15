@@ -104,7 +104,7 @@ describe('вердикт «снята»', () => {
     expect(dup.code).toBe(3);
     expect(dup.out).toMatch(/дублирует H2/);
     const rows = [...fs.readFileSync(path.join(dir, 'tasks', 'improvement-cycle.md'), 'utf8').matchAll(/^\| H\d+\s*\|/gm)].length;
-    expect(rows).toBe(2); // H1 из фикстуры + H2 от первого add
+    expect(rows).toBe(2); 
   });
 });
 
@@ -207,12 +207,9 @@ describe('process-14.12: добор пунктов', () => {
     expect(ciRedDecision({ status: red, now }).block).toBe(true);
     expect(ciRedDecision({ status: red, processCard: true, now }).block).toBe(false);
     expect(ciRedDecision({ status: null, now }).block).toBe(false);
-    // Статус от другого коммита не блокирует: старый красный держал старт k3172 (14.12.2026).
     expect(ciRedDecision({ status: { ...red, sha: 'aaa111' }, now, currentSha: 'bbb222' }).block).toBe(false);
     expect(ciRedDecision({ status: { ...red, sha: 'bbb222' }, now, currentSha: 'bbb222' }).block).toBe(true);
-    // Незавершённый прогон не «зелёный» и не блок — мягкое решение.
     expect(ciRedDecision({ status: { red: false, conclusion: 'in_progress', at: '2026-12-14T11:00:00Z' }, now }).block).toBe(false);
-    // Статус без sha зелёным не считается (старый файл от Docker Stack Smoke маскировал красный CI).
     const legacy = ciRedDecision({ status: { red: false, conclusion: 'success', at: '2026-12-14T11:00:00Z' }, now, currentSha: 'abc123' });
     expect(legacy.block).toBe(false);
     expect(legacy.reason).toMatch(/без sha/);

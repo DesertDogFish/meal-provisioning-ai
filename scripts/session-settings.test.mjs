@@ -49,7 +49,6 @@ describe('session-settings: process-config.json вместо tmp', () => {
     fs.writeFileSync(PROCESS_CONFIG_FILE, JSON.stringify({ pool: { size: 3, members: ['coder-1'] } }), 'utf8');
     expect(poolConfig().source).toBe('scripts/process-config.json → pool');
     expect(JSON.parse(poolConfig().text).size).toBe(3);
-    // workers не заданы в конфиге → legacy tmp остаётся
     expect(workerSettingsConfig().source).toMatch(/legacy tmp/);
   });
 

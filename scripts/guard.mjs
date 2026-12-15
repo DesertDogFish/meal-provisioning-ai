@@ -41,27 +41,18 @@ import { parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
 import { parseTheoryLog, theoryGateProblems } from './lib/theories.mjs';
 import { currentIteration, gateProblems, isKnownStatus, parseFeedback } from './lib/feedback-registry.mjs';
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
-// k2914: правила - в scripts/rules/*.mjs, а drift.mjs - единственная точка отчёта о расхождениях.
-// guard читает его результат, а не держит собственные копии тех же проверок.
 import { buildDriftReport } from './drift.mjs';
 import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from './rules/inject-sync.mjs';
 import { taskFileFromNote } from './rules/task-status.mjs';
 import { liveTimers } from './rules/timer-journal.mjs';
 
 const strict = process.argv.includes('--strict');
-// process-14.12 (волна 1): --ci — проверяемо из чистого чекаута. Пропускаются только
-// локально-состояния правила (хуки, живность таймеров/пула по wall-clock); всё, что
-// читается из закоммиченных файлов, проверяется как обычно.
 const ciMode = process.argv.includes('--ci');
-// process-14.12: API-режим для оркестратора — JSON вместо текста, код guard читать не надо.
 const jsonMode = process.argv.includes('--json');
-// k1893: карточка, которую прямо сейчас закрывает iteration-close. Только для неё
-// требуем этапы в строке метрики: старые строки журнала не должны блокировать коммиты.
 const closingCard = (() => {
   const i = process.argv.indexOf('--closing-card');
   return i >= 0 ? process.argv[i + 1] || '' : '';
 })();
-// process-14.12 аудит: пороги guard — из process-budget.json (дефолты = прежние хардкоды), не из кода.
 const processBudget = loadProcessBudget();
 const guardSettings = processSettings(processBudget);
 const POOL_SRC = 'scripts/process-config.json → pool';
@@ -69,23 +60,16 @@ const WORKERS_SRC = 'scripts/process-config.json → workers';
 const problems = []; // { rule, text, fix }
 const ok = [];
 
-// k2429: cards - затронутые карточки (для группировки «одна причина - один пункт»),
-// part - короткая формулировка недостающей части для объединённого текста.
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
 
-// k2914: все расхождения собирает drift (scripts/rules/* лежат под ним). Здесь - один снимок
-// на весь прогон, чтобы guard не перепроверял доску, номера итераций и инжект своими копиями.
 const driftReport = (() => {
   try {
     return buildDriftReport();
   } catch {
-    return null; // drift недоступен - остальные правила guard должны отработать
+    return null; 
   }
 })();
 
-// process-14.12 (P2): счётчик флейков — порог и окно из process-budget.json (flakesMax/flakesWindow).
-// Блокировка новой работы живёт в spawn-guard (dispatch), а не здесь: иначе guard
-// запретил бы и сам коммит починки флейков. Здесь — только честный счётчик.
 if (fs.existsSync('e2e/flakes.json')) {
   let openFlakes;
   try { openFlakes = countOpenFlakes(JSON.parse(fs.readFileSync('e2e/flakes.json', 'utf8'))); } catch { openFlakes = null; }
@@ -94,8 +78,6 @@ if (fs.existsSync('e2e/flakes.json')) {
     : `флейки: ${openFlakes} открытых (лимит ${guardSettings.flakesMax})`);
 }
 
-// process-14.12 (P1-1): переменная «хуки кто-то поставил» перестаёт быть верой —
-// guard проверяет, что оба хука реально стоят и несут маркер генератора.
 if (ciMode) {
   ok.push('хуки: пропущено в --ci (в CI-чекауте хуки не требуются)');
 } else try {
@@ -111,8 +93,6 @@ if (ciMode) {
   if (!problems.some((p) => p.rule === 'хуки')) ok.push('хуки: pre-commit и commit-msg стоят от генератора');
 } catch { /* нет git — проверка не блокирует */ }
 
-// process-14.12: статус CI без sha — формат до правила, «зелёным» он не считается:
-// старый файл от Docker Stack Smoke маскировал красный CI на 08069944 (14.12.2026).
 if (!ciMode && fs.existsSync('tmp/ci-status.json')) {
   try {
     const ci = JSON.parse(fs.readFileSync('tmp/ci-status.json', 'utf8'));
@@ -128,7 +108,6 @@ if (!ciMode && fs.existsSync('tmp/ci-status.json')) {
   }
 }
 
-// process-14.12 (P2): стоимость инжекта и рост журналов — храповик, не блокирует текущее.
 if (fs.existsSync(BUDGET_FILE) && fs.existsSync('scripts/inject-template.md')) {
   const budget = processBudget;
   const actual = measureProcess({ injectText: fs.readFileSync('scripts/inject-template.md', 'utf8') });
@@ -146,9 +125,6 @@ if (fs.existsSync(BUDGET_FILE) && fs.existsSync('scripts/inject-template.md')) {
   } catch { /* файла ещё нет в HEAD — это первая версия */ }
 }
 
-// process-14.12: бюджеты нельзя ОСЛАБЛЯТЬ молча (потолки — вверх, пороги — вниз)
-// против HEAD; исключение — waiver в tasks/waivers.jsonl с причиной и сроком.
-// Снижение ratchet-бюджетов (--update скриптов) guard не трогает.
 {
   const headText = (file) => {
     try { return execFileSync('git', ['show', 'HEAD:' + file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch { return null; }
@@ -193,7 +169,6 @@ if (fs.existsSync(BUDGET_FILE) && fs.existsSync('scripts/inject-template.md')) {
   }
 }
 
-// process-14.12: бюджет циклических практик — записей и размер файла.
 if (fs.existsSync('docs/practices.md')) {
   const pText = fs.readFileSync('docs/practices.md', 'utf8');
   const pProblems = practicesBudgetProblems({ parsed: parsePractices(pText), bytes: Buffer.byteLength(pText) });
@@ -201,7 +176,6 @@ if (fs.existsSync('docs/practices.md')) {
   else ok.push(`практики: ${parsePractices(pText).active.length} активных, в бюджете`);
 }
 
-// ---------------------------------------------------------------- 1) доска
 const BOARD = boardPath();
 let board = null;
 try {
@@ -220,16 +194,12 @@ for (const tasksDir of taskRoots) {
     for (const f of fs.readdirSync(tasksDir)) if (f.endsWith('.md')) taskFiles.add(f);
   } catch { /* нет каталога задач в этом дереве */ }
 }
-// process-14.12 (P2): Done — это история, а не очередь. Лимит doneLimit — из process-budget.json;
-// самые старые удалять средствами доски; ручное редактирование файла запрещено.
 if (board) {
   const doneInfo = oldestDoneOverLimit(board.cards || [], guardSettings.doneLimit, board.completedColumnId ?? 'c4');
   if (doneInfo.over.length) {
     add('доска', `в Done ${doneInfo.count} карточек (лимит ${guardSettings.doneLimit}) — удали самые старые: ${doneInfo.over.slice(0, 5).map((c) => c.id).join(', ')}…`, 'чинить через доску: node scripts/kanban.mjs delete <id> (не редактируй .dsh-kanban.json руками)');
   }
 }
-// k2167: карантин флейков - у каждого теста причина и свежая дата.
-// Нет файла - тихо; битый файл/кривая структура - замечание, а не отключение правила.
 if (fs.existsSync('e2e/flakes.json')) {
   const flakesNow = Date.now();
   const MAX_DAYS = guardSettings.quarantineMaxDays;
@@ -259,15 +229,12 @@ if (fs.existsSync('e2e/flakes.json')) {
     }
   }
 }
-// process-14.12: открытая карточка без оценки — «0 из 15» в дашборде значит, что
-// работу нельзя ни спланировать, ни потом сравнить с фактом.
 if (board) {
   const noEst = (board.cards || []).filter((c) => c.columnId !== 'c4' && !parseCardEstimate(c.note));
   if (noEst.length) {
     add('доска', `открытых карточек без оценки: ${noEst.length} (${noEst.map((c) => c.id).join(', ')})`, 'добавь в note карточки строку «Оценка: C1–C5 · N мин» до старта (калибровка — scripts/lib/estimate-calibration.mjs)');
   }
 }
-// k2300: задание ушло агенту в обход spawn-guard - dispatch-запись старше брифа или про карточку не с доски.
 try {
   for (const f of fs.readdirSync('tmp').filter((f) => /^dispatch-.*\.json$/.test(f))) {
     const rec = JSON.parse(fs.readFileSync('tmp/' + f, 'utf8'));
@@ -282,9 +249,6 @@ try {
     }
   }
 } catch { /* нет tmp или битая запись */ }
-// k2277: сначала ревью - Review переполнен, а в работе есть карточка.
-// В --ci это настройки сессии (scripts/process-config.json → workers; хук/CI их не применяют к живой доске):
-// без пропуска CI падал на дефолте processWipLimit=1, хотя у владельца в сессии 3 (14.12.2026).
 if (board) {
   if (ciMode) {
     ok.push('ревью-первым / процессный-WIP: настройки сессии (' + WORKERS_SRC + ') пропущены в --ci');
@@ -292,17 +256,13 @@ if (board) {
     const reviewColId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
     const reviewCards = (board.cards || []).filter((x) => x.columnId === reviewColId);
     const working = (board.cards || []).filter((x) => x.columnId === 'c2');
-    // k3576: «в работе только починка CI/гейтов» — общий критерий для WIP-правил (источник — process-card).
     const repair = ciRepairContext(board.cards || []);
     let settings = null;
     try { settings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* нет настроек - дефолт */ }
-    // k2288: разбор настроек и подсказку держит один модуль с spawn-guard (лимит 0 не превращается в 2).
     const issue = reviewFirstIssue({ reviewCards, working, settings, agent: process.env.AGENT_NAME ?? '' });
     if (issue) {
       add('ревью-первым', `в Review ${reviewCards.length} > лимита ${issue.limit}, а в работе ${issue.working.join(', ')}`, `сначала ревью: возьми карточку из Review (${issue.hint}) или подними reviewWipLimit в ${WORKERS_SRC}`);
     }
-    // process-14.12 (P1-3): процессный долг не должен занимать весь пул кодеров.
-    // k3576: исключение — в работе только починка CI/гейтов: это и есть работа пула.
     const pWip = processWipIssue(board.cards || [], settings || {});
     if (pWip && repair.repairOnly) {
       ok.push(`процессный-WIP: в работе только починка CI/гейтов (${repair.ids.join(', ')}), лимит ${pWip.limit} не применяется (k3576)`);
@@ -311,7 +271,6 @@ if (board) {
     }
   }
 }
-// k2291 (в): бриф сгенерирован, но не передан - инжект до агента не дошёл.
 try {
   const briefFiles = fs.readdirSync('tmp').filter((f) => /^brief-.*\.md$/.test(f));
   if (briefFiles.length) {
@@ -336,7 +295,6 @@ for (const tasksDir of taskRoots) {
 }
 if (board) {
   const refOf = (c) => {
-    // ссылка может быть на активный файл или на перенесённый в tasks/done/<месяц>/
     const ref = taskFileFromNote(c.note);
     if (!ref) return null;
     const rel = ref.replace(/^tasks\//, '');
@@ -353,9 +311,6 @@ if (board) {
         : 'удалить или создать tasks/<файл>.md и прописать в note',
     );
   }
-  // process-14.12: карточка ссылается на существующий, но НЕзакоммиченный файл задачи.
-  // Локально pre-commit проходит (файл на диске), а CI в чистом чекауте падает
-  // «карточка без файла задачи» (кейс k3243, 14.12.2026: доска закоммичена, файл — нет).
   if (!ciMode) {
     try {
       const st = execFileSync('git', ['status', '--porcelain=v1', '--', 'tasks'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -377,14 +332,9 @@ if (board) {
     add('доска', `файлов задач без карточки: ${missing.length} (${missing.slice(0, 3).join(', ')})`, 'node scripts/rebuild-board.mjs (или добавить карточку вручную)');
   }
   const inProgress = board.cards.filter((c) => c.columnId === 'c2');
-  // process-14.12: лимит WIP — размер объявленного пула, а не хардкод 2
-  // (пул владельца 14.12.2026: размер 3 — два Savant-слота и один DeepSeek).
-  // В --ci пул — настройка сессии (scripts/process-config.json → pool): к закоммиченной доске не применяем
-  // дефолт 2 к закоммиченной доске, иначе 3 законных In Progress краснят CI.
   if (!ciMode) {
     const wipPool = parsePool(poolConfig().text);
     if (inProgress.length > wipPool.pool.size) {
-      // k3576: одновременный спавн на починку CI/гейтов разрешён владельцем, пока в работе нет продукта.
       const wipRepair = ciRepairContext(board.cards || []);
       if (wipRepair.repairOnly) {
         ok.push(`WIP: карточек In Progress ${inProgress.length} > пула ${wipPool.pool.size} (${inProgress.map((c) => c.id).join(', ')}), но в работе только починка CI/гейтов — лимит пула не применяется (k3576)`);
@@ -416,8 +366,6 @@ if (board) {
           ? 'перезагрузи панель доски (она пишет из памяти) и только потом правь снова; проверь: node scripts/kanban.mjs verify'
           : 'похоже на перезапись устаревшей копией панели. Сверь: node scripts/kanban.mjs verify · восстанови: node scripts/kanban.mjs repair --force',
       );
-      // process-14.12 (P1-4): расхождение без записи итерации = молчаливая потеря,
-      // её нельзя закрыть «просто восстановили» — должна быть строка в журнале.
       if (loss.lost.length) {
         const metrics = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
         if (!loss.lost.some((id) => metrics.includes(id))) {
@@ -439,9 +387,7 @@ try { boardForIter = JSON.parse(fs.readFileSync(BOARD, 'utf8')); } catch { /* н
 if (boardForIter) {
   const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
   const doneCards = (boardForIter.cards || []).filter((c) => c.columnId === boardForIter.completedColumnId);
-  // k2268 (вариант A): Done и iteration-close - одна операция; старый долг не считается новым.
   const { without, fresh, legacy } = splitDoneWithoutIteration(doneCards, metricsText);
-  // k2429: по одной карточке на пункт, чтобы группировка ниже склеила одну причину, а не дублировала её.
   for (const c of fresh) {
     add('итерации', `Done без итерации: ${c.id}`, `node scripts/iteration-close.mjs --card ${c.id} --retro "…"`, {
       cards: [c.id],
@@ -451,8 +397,6 @@ if (boardForIter) {
   // Сужение по дате, а не «ослабление»: старый долг показываем числом, но это не пройденная проверка.
   if (legacy.length) console.log(`итерации: legacy-долг до правила - ${legacy.length} карточек (сужение по дате, не новый)`);
   if (!without.length) ok.push(`итерации: Done ${doneCards.length}, все с записью в журнале`);
-  // process-14.12 (анти-заморозка): Done-проверка выше слепа после сжатия доски (Done=0),
-  // пока работа идёт. Финиш старше 2ч без строки метрики — журналы замерли.
   if (!ciMode && fs.existsSync('tasks/metrics-raw.jsonl')) {
     try {
       const rawRecs = fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
@@ -479,12 +423,9 @@ try {
   cycRows = reg.rows;
   cycCache = reg.cache;
 } catch { /* нет реестра - другие правила скажут */ }
-// k2163: реестр - машина состояний. Дубль номера = ручная запись, 5-е наблюдение запрещено.
 for (const id of duplicateNumbers(cycRows.map((r) => r.id))) {
   add('гипотезы', `H-номер задублирован: ${id} - номер выдаёт node scripts/hypotheses.mjs next-id`, 'удалить ручную строку и завести через next-id');
 }
-// process-14.12 (P1-2): дубли номеров ловятся, дубли СМЫСЛА — нет. Три одинаковые H под разными
-// номерами = инфляция реестра: машина состояний считает их «движущимися», проверок нет.
 {
   const seen = new Map();
   for (const r of cycRows) {
@@ -497,7 +438,6 @@ for (const id of duplicateNumbers(cycRows.map((r) => r.id))) {
     seen.set(r.id, r);
   }
 }
-// process-14.12: «снята» при наблюдении с числами — кандидат на воскрешение (reconcile).
 for (const x of removedWithNumericObservations(cycRows, cycText)) {
   add('гипотезы', `${x.id}: снята при наблюдении с числами — пересмотри вердикт`, `node scripts/hypotheses.mjs reconcile · воскреси: node scripts/hypotheses.mjs verdict ${x.id} --status подтверждена|ожидает-ci --evidence "…"`);
 }
@@ -508,8 +448,6 @@ for (const [id, n] of obsCount) {
     add('гипотезы', `${id}: ${n} наблюдений - пятое запрещено, нужен вердикт`, `node scripts/hypotheses.mjs verdict ${id} --status <...> --evidence "..."`);
   }
 }
-// process-14.12 (P1-2): «снята» без причины и плана замера — аварийный сброс, а не вердикт.
-// CLI не даёт такую записать; правило guard ловит и ручную правку Markdown мимо CLI.
 for (const r of cycRows) {
   if (/снята/i.test(String(r.status ?? '')) && !/причин|план|замер|почему|невозможно проверить/i.test(String(r.evidence ?? ''))) {
     add('гипотезы', `${r.id}: снята без причины и плана замера — долг сброшен без доказательства`, `пересмотри вердикт: node scripts/hypotheses.mjs verdict ${r.id} --status <...> --evidence "причина …; план замера …"`);
@@ -524,8 +462,6 @@ const freshH = new Set();
 }
 if (cycText) {
   const registry = new Set(cycRows.map((r) => r.id));
-  // k2042: итоговые H живут в архиве, но упоминаться в живом файле не перестают -
-  // без этого guard требовал вернуть их строки обратно после каждой чистки.
   try {
     const arch = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
     for (const m of arch.matchAll(/^\|\s*(H\d+)\s*\|/gm)) registry.add(m[1]);
@@ -540,37 +476,26 @@ if (cycText) {
   else ok.push(`гипотезы: JSON-кэш не используется (${cycCache.reason}) - решения читают Markdown; пересобрать: node scripts/hypotheses.mjs --sync`);
 }
 
-// ---------------------------------------------------------------- 4) агенты
 import { legacyStageCount, modeFindings } from './mode-guard.mjs';
 
 const rawFile = 'tasks/metrics-raw.jsonl';
 if (fs.existsSync(rawFile)) {
   const raw = fs.readFileSync(rawFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-  // k2914: разбор живых замеров - одно правило с spawn-guard и iteration-close
-  // (scripts/rules/timer-journal.mjs), а не четвёртая копия цикла по записям.
   const { started, lastMove, estimates } = liveTimers(raw);
-  // Правило владельца (12.12.2026): старт без движения дольше staleMin (process-budget.json) —
-  // не активный воркер, а зависший замер. Иначе мёртвый старт маскирует простой.
   const STALE_MIN = guardSettings.staleMin;
   const minutesSinceMove = ([a, r]) => Math.round((Date.now() - new Date(lastMove.get(a) || r.ts).getTime()) / 60000);
   const staleAll = [...started.entries()].filter((e) => minutesSinceMove(e) > STALE_MIN);
-  // k2230: закрытие итерации не блокируется ЧУЖИМ зависшим замером (у каждого кодера своя итерация).
-  // Обычный прогон guard по-прежнему показывает все - следующий прогон его и поймает.
   const stale = closingCard ? staleAll.filter(([, r]) => r.card === closingCard) : staleAll;
   if (!ciMode && stale.length) {
     add('агенты', `замеры без движения >${STALE_MIN} мин: ${stale.map((e) => e[0] + ' (' + minutesSinceMove(e) + ' мин)').join(', ')}`, 'закрой замер: node scripts/agent-timer.mjs finish --agent <имя> --outcome "..." или перезапусти агента');
   }
-  // k2529: задание отправлено и замер открыт, но сабагент не создан (dispatch без spawn).
-  // Лечится только фактическим tools.subagent(...) и ack: node scripts/spawn-ack.mjs --agent <имя> --card <id>.
   const noSpawn = [...started.entries()].filter(([name, r]) => {
     if (closingCard && r.card !== closingCard) return false;
     const disp = fs.existsSync(`tmp/dispatch-${name}.json`);
     if (!disp) return false;
-    // ack валиден только для ЭТОЙ карточки: старый ack от прошлого запуска того же имени не считается
     const ack = `tmp/spawned-${name.replace(/[^\w.-]/g, '_')}.json`;
     try {
       const a = JSON.parse(fs.readFileSync(ack, 'utf8'));
-      // process-14.12: ack без sessionID из tools.subagent - бумажка, а не живой агент.
       return a.card !== r.card || !/^ses/.test(String(a.session || ''));
     } catch {
       return true;
@@ -601,7 +526,6 @@ if (fs.existsSync(rawFile)) {
     // сложность - вторая ось оценки: по ней калибруется коэффициент «минут на единицу»
     const noComplexity = active.filter(([a, r]) => !(r.complexity || estimates.get(a)?.complexity)).map(([a]) => a);
     if (noComplexity.length) add('агенты', `активные запуски без оценки сложности: ${noComplexity.join(', ')}`, 'node scripts/agent-timer.mjs estimate --agent <имя> --min <минуты> --complexity <1-5>');
-    // process-14.12: калибровка в план — база вдвое выше скорректированного прогноза видна как замечание.
     try {
       const calibration = calibrateCoefficients(raw, { window: guardSettings.calibrationWindow });
       for (const [a, r] of active) {
@@ -620,8 +544,6 @@ if (fs.existsSync(rawFile)) {
     const activeReviewers = active.filter(([, r]) => r.role === 'reviewer').length;
     const retroText = fs.existsSync('tasks/retro-log.md') ? fs.readFileSync('tasks/retro-log.md', 'utf8') : '';
     const activeCoders = active.filter(([, r]) => (r.role || 'coder') === 'coder').length;
-    // k2089: размер пула — из scripts/process-config.json → pool, дефолт 2; ревьюер - отдельный слот.
-    // process-14.12: в worktree файла нет — читаем общий из главного checkout (session-files.mjs).
     const poolCfg = poolConfig();
     const poolText = poolCfg.text;
     const poolInfo = parsePool(poolText);
@@ -635,7 +557,6 @@ if (fs.existsSync(rawFile)) {
     } else if (!poolInfo.problems.length) {
       ok.push('пул: ' + poolLine(poolInfo) + ' · ' + poolCfg.source);
     }
-    // k3670: занятость по моделям из pool.models, а не по имени агента (имя — только метка).
     const activeCoderRecs = active
       .filter(([, r]) => (r.role || 'coder') === 'coder')
       .map(([agentName, r]) => ({ ...r, agent: agentName }));
@@ -648,12 +569,7 @@ if (fs.existsSync(rawFile)) {
         add('пул', `модель ${row.model} занята ${row.busy}/${row.declared} — сверх объявленной смеси пула`, `останови лишний запуск на ${row.model}: ${modelLoad.freeLine || 'свободных слотов нет'}`);
       }
     }
-    // k2529: правило владельца «пул по максимуму» - Todo>0 и свободный слот это простой,
-    // без условия todoHigh. Ретро-обоснование снимает его только для «нет подходящей карточки»
-    // (нет файла / заблокирована / пересечение файлов с карточкой в Review) с причиной и сроком.
     const just = poolShortfall({ pool: poolInfo.pool, activeCoders, retroText });
-    // process-14.12: обоснование простоя проверяется по фактам доски и CI, а не по тексту:
-    // «заблокирована» без реально заблокированной карточки и «ждёт владельца» не проходят.
     let idleError = null;
     if (just.justified) {
       let ciStatus = null;
@@ -679,8 +595,6 @@ if (fs.existsSync(rawFile)) {
       add('простой', `в Todo ${todoCount} карточек, а кодеров запущено ${activeCoders} (< пул ${poolInfo.pool.size})${freeHint}${rejected}`, 'запусти кодера (пул: ' + POOL_SRC + ') или обоснуй в ретро строкой «простой обоснован до <ISO>: нет подходящей карточки (<нет файла|заблокирована: k####|пересечение файлов: k####>: причина)» — «заблокирована» обязана называть реально заблокированную карточку');
     }
     if (effectivelyJustified) ok.push(`агенты: простой обоснован: ${just.reason.slice(0, 160)}`);
-    // k2429: Review - не отстойник. Простой ревьюера - красное нарушение, обоснование в ретро
-    // его не снимает: approve выдаёт сам ревьюер (spawn-guard специально разрешает ему старт).
     if (reviewCount > 0 && activeReviewers < 1) {
       const reviewIds = board.cards.filter((c) => c.columnId === 'c3').map((c) => c.id);
       add(
@@ -708,10 +622,10 @@ if (fs.existsSync(rawFile)) {
 // проверка «правило не потеряно» проходила вхолостую (0 подтверждённых в живом файле).
 // k2914: само правило - scripts/rules/inject-sync.mjs; отчёт уже собран drift (класс 3).
 const confirmedHypotheses = () => {
-  let archiveText = '';
+  let archiveText;
   try {
     archiveText = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
-  } catch { /* архива нет */ }
+  } catch { archiveText = ''; }
   return confirmedHypothesisIds({ rows: cycRows, archiveText });
 };
 const injectSync = driftReport?.inject;
@@ -724,7 +638,6 @@ if (injectSync && !injectSync.error) {
   if (injectSync.listed > guardSettings.injectHypotheses) {
     add('инжект', `в списке инжекта ${injectSync.listed} H (лимит ${guardSettings.injectHypotheses} — process-budget.json) — старые гипотезы должны стать правилами`, 'перенести подтверждённые в scripts/confirmed-rules.json (node scripts/rules-sync.mjs) и оставить в списке открытые + рабочие блоки');
   }
-  // process-14.12 (P1-2): symmetrically — мёртвые H (снятые без наблюдений) не должны уйти в бриф.
   if (injectSync.dead?.length) {
     add('инжект', `инжект тащит мёртвые гипотезы без наблюдений: ${injectSync.dead.join(', ')}`, 'убрать их: node scripts/inject-clean.mjs --apply (архивные подтверждённые H не трогаются)');
   }
@@ -743,7 +656,6 @@ try {
   }
 } catch { /* реестра теорий ещё нет - проверять нечего */ }
 
-// ------------------------------------- 4в) каждая итерация = новая гипотеза или наблюдение
 if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
   const retro = fs.readFileSync('tasks/retro-log.md', 'utf8');
   const cycle = fs.readFileSync(cyc, 'utf8');
@@ -753,8 +665,6 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
     const hasObservation = new RegExp(`\\(итерация ${lastIter}\\)`).test(cycle);
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
     const freshH = [...cycle.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === today).map((m) => m[1]);
-    // k2230: пул исчерпан - законный режим «Без гипотезы: причина» в записи итерации.
-    // k2498: причина без прямой цитаты владельца - не основание: разрешение обязательно.
     const lastEntry = retro.slice(Math.max(0, retro.lastIndexOf('## Итерация')));
     const noHypothesis = /Без гипотезы:\s*\S/.test(lastEntry);
     const ownerApproved = /Владелец разрешил:\s*\S/.test(lastEntry);
@@ -819,7 +729,6 @@ if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
   const lines = fs.readFileSync('tasks/metrics-log.md', 'utf8').split(/\r?\n/).filter((l) => rowRe.test(l));
   const measured = lines.filter((l) => /\[этапы:\s*[^\]]+\]/.test(l) && !/\[этапы:\s*не применимо\]/i.test(l));
   const na = lines.some((l) => /\[этапы:\s*не применимо\]/i.test(l));
-  // process-14.12: «этапы не применимо» без разрешения владельца в ретро — не закрытие, а пропуск.
   const retroText = fs.existsSync('tasks/retro-log.md') ? fs.readFileSync('tasks/retro-log.md', 'utf8') : '';
   const lastEntry = retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация')));
   const naAllowed = /Этапы не сняты:.*разрешение владельца|Владелец разрешил/i.test(lastEntry);
@@ -834,7 +743,6 @@ if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
   } else {
     ok.push(`метрика: ${closingCard} — этапы не сняты по разрешению владельца`);
   }
-  // process-14.12: NA-причины t-review/gates, которые не являются замерами.
   for (const line of lines) {
     const cells = line.split('|').map((c) => c.trim());
     const tReviewCell = cells[4] ?? '';
@@ -902,9 +810,6 @@ if (closingCard && fs.existsSync('tasks/metrics-log.md')) {
   }
 }
 
-// 7п) ПРАВИЛО ВЛАДЕЛЬЦА (12.12.2026): каждая итерация приносит новую гипотезу или проверку.
-// Раньше «проверяется» висело раз в год: H18 копила наблюдения, а H20–H25 стояли непроверенными.
-// iteration-close проверяет это до записи; guard ловит обход (итерацию, дописанную руками).
 if (fs.existsSync('tasks/retro-log.md') && fs.existsSync(cyc)) {
   const retroText = fs.readFileSync('tasks/retro-log.md', 'utf8');
   const cycleText = fs.readFileSync(cyc, 'utf8');
@@ -915,7 +820,6 @@ if (fs.existsSync('tasks/retro-log.md') && fs.existsSync(cyc)) {
     // новая H, заведённая в этой итерации — дата реестра сегодня
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
     const freshH = [...cycleText.matchAll(/^\|\s*(H\d+)\s*\|\s*(\d{2}\.\d{2})\s*\|/gm)].filter((m) => m[2] === today).map((m) => m[1]);
-    // k2498: итерацию с «Без гипотезы» ведёт 4в (причина + разрешение владельца) - не дублируем пункт.
     const noHypothesis = /Без гипотезы:\s*\S/.test(retroText.slice(Math.max(0, retroText.lastIndexOf('## Итерация'))));
     if (!noHypothesis) {
       if (!hasObs && !freshH.length) {
@@ -983,8 +887,6 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
 if (fs.existsSync('scripts/hypotheses.mjs')) {
   try {
     const h = JSON.parse(execFileSync('node', ['scripts/hypotheses.mjs', '--json'], { encoding: 'utf8' }));
-    // k2429: у каждой открытой H есть дедлайн-итерация; просрочка без вердикта и без
-    // явного «нужен ещё замер, n=k» - нарушение, а не «пусть висит».
     if (h.overdue && h.overdue.length) {
       add(
         'гипотезы',
@@ -995,7 +897,6 @@ if (fs.existsSync('scripts/hypotheses.mjs')) {
     if (h.extended && h.extended.length) {
       ok.push(`гипотезы: дедлайн продлён явно: ${h.extended.map((x) => `${x.id} (n=${x.n}, заявлено ${x.declared})`).join(', ')}`);
     }
-    // k2042: обход «цикл заморожен» убран - он отключал правило простым текстом в ретро.
     const dead = (h.dead || []).filter((x) => !freshH.has(x));
     if (dead.length) {
       add('гипотезы', `мёртвые открытые гипотезы (нет наблюдений): ${dead.join(', ')}`, 'записать наблюдение или снять гипотезу в реестре; либо строка «цикл заморожен: <причина>» в последнем ретро');
@@ -1032,11 +933,8 @@ if (iterations && !iterations.error) {
   }
 }
 
-// process-14.12 (P2): ретро, повторяющееся 3+ итераций, — это не урок, а шаблон.
 if (fs.existsSync('tasks/retro-log.md')) {
   const retroTextAll = fs.readFileSync('tasks/retro-log.md', 'utf8');
-  // process-14.12: обоснование простоя, повторённое 3+ итераций подряд (срок не в счёт),
-  // — это отсрочка, а не факт: оркестратор 4 итерации продлевал «Todo ждёт владельца».
   const idleRepeats = repeatedIdleJustifications(retroTextAll, { count: 3 });
   for (const r of idleRepeats) {
     add('простой', `обоснование простоя повторяется ${r.count}+ итераций подряд: «${r.text.slice(0, 100)}»`, 'пересмотри факты доски: если подходящая карточка появилась — запускай; если ждёшь владельца, это должно быть решением в карточке/файле разрешения, а не копипастой срока');
@@ -1062,7 +960,6 @@ if (fs.existsSync('tasks/retro-log.md')) {
   }
 }
 
-// --------------------- 4г) каждые 5 итераций: вердикт гипотезы и ревизия инжекта
 if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('scripts/inject-template.md')) {
   const retro = fs.readFileSync('tasks/retro-log.md', 'utf8');
   const inject = fs.readFileSync('scripts/inject-template.md', 'utf8');
@@ -1076,8 +973,6 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('
     const lastFive = Math.floor(last / period) * period;
     const rev = injectRevision(inject); // тот же разбор, что у drift и iteration-close
     if (lastFive >= period && rev < lastFive) {
-      // k2042: номер ревизии - не церемония. Если все подтверждённые H уже в инжекте,
-      // номер не требуем (его обновляет iteration-close); недостающие H ловит 4б.
       const declared = declaredHypothesisIds(inject);
       const missing = confirmedHypotheses().filter((h) => !declared.has(h));
       if (!missing.length) {
@@ -1089,7 +984,6 @@ if (fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md') && fs.existsSync('
   }
 }
 
-// ---------------------------------------------------------------- 5) дерево
 try {
   const status = execFileSync('git', ['status', '--porcelain=v1'], { encoding: 'utf8' }).split('\n').filter(Boolean);
   // [AMDRU?]: U — конфликт слияния, ?? — неотслеживаемый файл. Без «?» свежие файлы агента
@@ -1152,11 +1046,8 @@ if (fs.existsSync('scripts/check-coverage-include.mjs') && fs.existsSync('vitest
   }
 }
 
-// ---------------------------------------------------------------- 6) задачи со статусом DONE
 for (const f of taskFiles) {
   const rel = 'tasks/' + f;
-  // k3748: файл задачи открытой карточки может быть untracked в главном checkout и
-  // отсутствовать в worktree - читаем через общий корень, а не от cwd.
   const text = readSessionFile(rel);
   if (text === null) {
     add('доска', `${rel} числится в дереве задач, но не читается ни здесь, ни в главном checkout`, `проверь файл: git status -- ${rel} (создай или удали ссылку на него)`);
@@ -1168,8 +1059,6 @@ for (const f of taskFiles) {
   }
 }
 
-// ------------------------------------- 7) процессные проверки (введены 11.12.2026)
-// 7а) несколько ОТКРЫТЫХ карточек на один файл задачи: дубли работы (случай k1707/k1732/k1733)
 if (board) {
   const byRef = new Map();
   for (const c of board.cards) {
@@ -1191,8 +1080,7 @@ if (board) {
     const ref = taskFileFromNote(c.note);
     if (!ref) return false;
     const rel = ref.replace(/^tasks\//, '');
-    if (rel.includes('/')) return true; // note уже на путь tasks/done/
-    // note ещё на старый путь, а файл уже в done/ - тоже несведённая карточка
+    if (rel.includes('/')) return true; 
     return !taskFiles.has(rel) && doneTaskFiles.has(rel);
   });
   if (staleDone.length) add('доска', `карточки не в Done, а файл задачи в tasks/done/: ${staleDone.map((c) => c.id).join(', ')}`, 'node scripts/kanban.mjs done <id> или вернуть файл из done');
@@ -1329,7 +1217,6 @@ if (fs.existsSync('tasks/agent-feedback.md')) {
   }
 }
 
-// 7ж) схема доски как у плагина: иначе панель считает доску испорченной и открывает её пустой (11.12.2026)
 if (board) {
   const bad = [];
   const commentIds = new Set();
@@ -1434,8 +1321,6 @@ const printPassed = () => {
   for (const o of ok) console.log('  ✓ ' + o);
 };
 
-// process-14.12: унаследованные нарушения не блокируют воркфлоу, но перечислены
-// в машинном реестре с причиной и сроком; новые — блокируются как обычно.
 const { records: waivers, expired: expiredWaivers, invalid: invalidWaivers, duplicates: duplicateWaivers } = loadWaivers();
 if (invalidWaivers.length) add('waivers', `невалидные строки в tasks/waivers.jsonl: ${invalidWaivers.slice(0, 3).join(' | ')}`, 'каждая строка: {"rule","id","reason","owner","until"}');
 if (duplicateWaivers.length) add('waivers', `дубли исключений: ${duplicateWaivers.join(', ')}`, 'оставь одну строку на rule:id');
@@ -1444,9 +1329,7 @@ for (const w of expiredWaivers) {
 }
 const waived = problems.filter((p) => waivedProblem(p, waivers));
 if (waived.length) ok.push(`waivers: ${waived.length} унаследованных нарушений принято до 2027-01-31 — новые блокируются`);
-// k2429: группировка по карточке до вывода - один пункт на причину.
 const shown = groupByCard(problems.filter((p) => !waivedProblem(p, waivers)));
-// process-14.12: «что вызвать / какие параметры / откуда взять» — из фактов момента.
 const helpCtx = (() => {
   const ctx = { settings: guardSettings };
   try {
@@ -1459,8 +1342,11 @@ const helpCtx = (() => {
         return Boolean(m && fs.existsSync(m[0]));
       })
       .map((c) => c.id);
-  } catch { /* доска недоступна — подсказка без списков */ }
-  try { ctx.pool = parsePool(poolConfig().text).pool; } catch { /* пул недоступен */ }
+  } catch {
+    ctx.doneOver = [];
+    ctx.readyTodo = [];
+  }
+  try { ctx.pool = parsePool(poolConfig().text).pool; } catch { ctx.pool = null; }
   return ctx;
 })();
 const withHelp = shown.map((p) => ({ ...p, help: buildProblemHelp(p, helpCtx) }));
@@ -1482,7 +1368,6 @@ if (!shown.length) {
   printPassed();
   process.exit(0);
 }
-// k2042: сразу видно, какие правила горят и сколько раз, а не только общее число.
 const ruleCounts = [...shown.reduce((m, p) => {
   for (const rule of p.rules || [p.rule]) m.set(rule, (m.get(rule) || 0) + 1);
   return m;

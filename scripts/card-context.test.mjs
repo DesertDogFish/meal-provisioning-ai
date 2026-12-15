@@ -41,11 +41,11 @@ function run(args) {
     code = e.status ?? 1;
     out = `${e.stdout || ''}${e.stderr || ''}`;
   }
-  let json = null;
+  let json;
   try {
     json = JSON.parse(out);
   } catch {
-    /* не JSON (текстовый режим) */
+    json = null;
   }
   return { code, json, raw: out };
 }

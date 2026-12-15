@@ -30,7 +30,6 @@ import { lastStartForCard, parseRawRecords, reviewerMinutesForCard, stagesForCar
 import { parseReviewLog, reviewAutoForCard } from './lib/reviews-log.mjs';
 import { onlyIterationDebt } from './lib/guard-verdict.mjs';
 import { freshnessProblems } from './lib/iteration-freshness.mjs';
-// k2914: правила вынесены в scripts/rules - iteration-close больше не держит свои копии.
 import { analyzeIterations } from './rules/iteration-log.mjs';
 import { analyzeTimerJournal } from './rules/timer-journal.mjs';
 import { confirmedHypothesisIds, missingFromInject, readRuleIds } from './rules/inject-sync.mjs';
@@ -80,15 +79,13 @@ const countRetro = () => (fs.readFileSync(FILES.retro, 'utf8').match(/^## Ите
 // Номер итерации: единый источник — scripts/iterations.mjs (он умеет суффиксы 13b/14b и
 // не даёт двум раундам получить один номер). Фолбэк — старый подсчёт, если скрипта нет.
 function nextIteration() {
+  let last;
   try {
-    // k2914: тот же разбор номеров, что у iterations.mjs/drift/guard (scripts/rules/iteration-log.mjs).
-    const it = analyzeIterations(fs.readFileSync(FILES.retro, 'utf8'));
-    // last — максимальное ЧИСЛО в заголовках; следующий раунд всегда last+1,
-    // а не count: при вставленных задним числом записях count может быть меньше last.
-    if (Number.isFinite(it.last) && it.last > 0) return it.last + 1;
+    last = analyzeIterations(fs.readFileSync(FILES.retro, 'utf8')).last;
   } catch {
-    /* нет ретро — падаем на счётчики */
+    last = null;
   }
+  if (Number.isFinite(last) && last > 0) return last + 1;
   return Math.max(countMetrics(), countRetro()) + 1;
 }
 const iteration = nextIteration();
@@ -102,8 +99,6 @@ function pickHypothesis(exclude) {
   try {
     const h = JSON.parse(run('node scripts/hypotheses.mjs --json'));
     const NEED = VERDICT_N;
-    // «Новой в раунде» считается та, что дольше всех не проверялась; только что созданную
-    // в этом же раунде исключаем — наблюдение по ней в ту же итерацию проверкой не является.
     const open = (h.open || []).filter(
       (o) => ['движется', 'буксует', 'нет данных', 'новая'].includes(o.state) && o.id !== exclude,
     );
@@ -112,7 +107,6 @@ function pickHypothesis(exclude) {
     const pick = pool
       .map((o) => ({ ...o, last: o.lastObs ?? -1 }))
       .sort((a, b) => a.last - b.last || (a.n || 0) - (b.n || 0) || String(a.id).localeCompare(String(b.id)))[0];
-    // Возвращаем объект: вызывающему нужен lastObs для понятного сообщения.
     return pick ? { id: pick.id, lastObs: pick.lastObs ?? null, n: pick.n || 0 } : null;
   } catch {
     return null;
@@ -127,11 +121,6 @@ if (needBig && !bigRetro) {
   process.exit(1);
 }
 
-// 0) ПРАВИЛО ВЛАДЕЛЬЦА (12.12.2026): каждая итерация приносит либо НОВУЮ гипотезу,
-// либо проверку (наблюдение) по гипотезе, которая в этом раунде ещё не проверялась.
-// k2230: если проверять нечего (пул исчерпан) - явный режим --no-hypothesis с причиной,
-// а не формальное наблюдение, надувающее n.
-// Проверяем ДО любых записей: иначе метрика и ретро уже дописаны, и «отказ» ничего не значит.
 const noHypothesis = get('no-hypothesis');
 if (flag('no-hypothesis') && !noHypothesis) {
   console.error('--no-hypothesis требует причину: --no-hypothesis "почему проверять нечего" (причина попадёт в ретро)');
@@ -141,9 +130,6 @@ if (noHypothesis && (get('new-hypothesis') || get('observation'))) {
   console.error('--no-hypothesis не сочетается с --new-hypothesis/--observation: это режим «проверять нечего»');
   process.exit(4);
 }
-// k2498: режим «проверять нечего» открывается только по прямой просьбе владельца.
-// Разрешение - цитата в --owner-ok или запись tmp/owner-approvals.json {card, at, quote}.
-// Проверяем ДО записей: иначе отказ ничего не значит - метрика и ретро уже дописаны.
 const ownerOk = get('owner-ok').trim();
 function findOwnerApproval() {
   if (ownerOk) return { quote: ownerOk, source: '--owner-ok' };
@@ -178,12 +164,9 @@ if (get('new-hypothesis') && !get('prediction')) {
   console.error('--new-hypothesis требует --prediction "<что предсказываем и по какой метрике>"');
   process.exit(4);
 }
-// k2042: n=4 - пора вердикт, а не 5-е наблюдение. Проверяем ДО записей: иначе
-// метрика и ретро уже дописаны, а отказ ничего не значит.
 if (!get('new-hypothesis') && get('observation')) {
   const forced = get('hypothesis');
   const picked = forced ? { id: forced } : pickHypothesis(null);
-  // k2230: наблюдение засчитывается, только если гипотеза реально открыта.
   if (!picked?.id) {
     console.error('наблюдение не засчитано: открытых гипотез для проверки нет - заведи новую (--new-hypothesis) или закрой итерацию явно: --no-hypothesis "<причина>"');
     process.exit(6);
@@ -212,7 +195,7 @@ if (!get('new-hypothesis') && get('observation')) {
 const feedbackRows = fs.existsSync('tasks/agent-feedback.md') ? parseFeedback(readRegistry()) : [];
 const feedbackCardMap = (() => {
   const map = new Map();
-  try { for (const [k, v] of cardIterations(fs.readFileSync(FILES.retro, 'utf8'))) map.set(k, v); } catch { /* ретро ещё нет */ }
+  try { for (const [k, v] of cardIterations(fs.readFileSync(FILES.retro, 'utf8'))) map.set(k, v); } catch { map.clear(); }
   map.set(card, iteration);
   return map;
 })();
@@ -261,20 +244,14 @@ if (reviewNa) {
   na.set('t-review', reviewNa);
 }
 
-// k2157: --auto-scan - файлы и строки из git по коммитам с k-id карточки, ручных чисел не нужно.
 const auto = args.includes('--auto-scan') ? scanCommits(run, card) : null;
 if (auto) console.error(`[auto-scan] коммитов ${auto.commits}: файлов ${auto.files}, строк ${auto.lines}`);
-// k2501: автосбор из журналов - только реально записанные там числа, без догадок.
-// metrics-raw.jsonl даёт гейты (stage gates) и модель (последний start), reviews.jsonl -
-// минуты ревью и раунды, e2e/flakes.json - известные флейки в карантине.
 let rawRecords = [];
 try { rawRecords = parseRawRecords(fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
 let reviewRecords = [];
 try { reviewRecords = parseReviewLog(fs.readFileSync('tasks/reviews.jsonl', 'utf8')); } catch { /* журнала нет - авто пустое */ }
 const reviewAuto = reviewAutoForCard(reviewRecords, card);
 const stagesOfCard = stagesForCard(rawRecords, card);
-// process-14.12: этапы обязательны. Нет stage-записей по карточке — «не применимо»
-// принимается только с прямым разрешением владельца (--owner-ok), а не с отговоркой.
 let stagesApproval = null;
 if (!stagesOfCard.length) {
   const approval = findOwnerApproval();
@@ -342,21 +319,15 @@ else execFileSync('node', ['scripts/metric.mjs', ...metricArgv], { encoding: 'ut
 const noHypothesisLines = noHypothesis
   ? `\n- Без гипотезы: ${noHypothesis.trim()}\n- Владелец разрешил: ${ownerQuote}\n`
   : '';
-// k2501: «этапов нет» - с причиной, и причина остаётся в ретро, а не только в заметке метрики.
 const stagesNaLines = stagesNaReason
   ? `\n- Этапы не сняты: ${stagesNaReason}${stagesApproval ? ` (разрешение владельца: ${stagesApproval.quote})` : ''}\n`
   : '';
-// k3532: метрика применения фидбека - в журнале итерации, а не только в дашборде.
 const appliedNow = appliedInIterations(feedbackRows, { iterations: [iteration], cardMap: feedbackCardMap });
 const feedbackLine = `\n- Фидбек: применено за итерацию ${iteration}: ${appliedNow.length}${appliedNow.length ? ` (${appliedNow.map((r) => `#${r.n} → ${r.card}`).join(', ')})` : ''}\n`;
 const retroBlock = `\n## Итерация ${iteration} · ${card}\nСнято: ${new Date().toISOString()}\n\n${retro.trim()}\n` + stagesNaLines + noHypothesisLines + feedbackLine;
 if (dry) console.log(`[dry-run] дописал бы в ${FILES.retro}:\n${retroBlock}`);
 else fs.appendFileSync(FILES.retro, retroBlock);
 
-// 3) ГИПОТЕЗА КАЖДУЮ ИТЕРАЦИЮ (требование владельца 12.12.2026):
-// итерация не закрывается, если в ней нет НИ новой гипотезы, НИ наблюдения по
-// ещё непроверявшейся гипотезе. Раньше и то и другое было необязательным, и получалось
-// «новая проверка раз в год»: H18 копила наблюдения, а H20–H25 стояли без проверки.
 const newHypothesis = get('new-hypothesis');
 const prediction = get('prediction');
 const observation = get('observation');
@@ -369,8 +340,6 @@ if (newHypothesis) {
     process.exitCode = 4;
   } else {
     const cycleText = fs.readFileSync(FILES.cycle, 'utf8');
-    // process-14.12 (P1-2): дубли по тексту не создаём — вместо третьей копии той же гипотезы
-    // даём вердикт по уже существующей (номер выдаёт машина, но содержимое не дублируем).
     const dup = duplicateOf(loadRegistry().rows, newHypothesis);
     if (dup) {
       console.error(`гипотеза дословно дублирует ${dup} — дай вердикт или наблюдение по ней: node scripts/hypotheses.mjs verdict ${dup} --status <...> --evidence "…"`);
@@ -439,13 +408,9 @@ if (needBig) {
   const block = `\n### Большое ретро после итерации ${iteration} (${new Date().toISOString().slice(0, 10)})\n\n${bigRetro.trim()}\n`;
   if (dry) console.log(`[dry-run] дописал бы в ${FILES.cycle}:\n${block}`);
   else fs.appendFileSync(FILES.cycle, block);
-  // k2042: ревизия инжекта - не церемония. Номер обновляем сами, но только когда все
-  // подтверждённые H (живой реестр + архив) реально упомянуты в инжекте.
   try {
     const injectPath = 'scripts/inject-template.md';
     const injectText = fs.readFileSync(injectPath, 'utf8');
-    // k2573/k2914: живой реестр и архив разбирает одно правило с guard и drift
-    // (scripts/rules/inject-sync.mjs); «подтверждена» ищем в статусе, а не в доказательстве.
     let archiveText = '';
     try {
       archiveText = fs.readFileSync('tasks/archive/improvement-cycle-history.md', 'utf8');
@@ -504,7 +469,6 @@ const STALE_MIN = processSettings(loadProcessBudget()).staleMin;
 try {
   const raw = 'tasks/metrics-raw.jsonl';
   const lines = fs.readFileSync(raw, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  // k2914: открытые замеры - одним правилом с guard/drift/spawn-guard (scripts/rules/timer-journal.mjs).
   const journal = analyzeTimerJournal(lines);
   const now = Date.now();
   const wouldClose = [];
@@ -535,29 +499,20 @@ try {
   }
   if (!dry && keep.length) console.warn(`свежие замеры (< ${STALE_MIN} мин) не закрываю - возможно, агент ещё работает: ${keep.join(', ')}`);
 } catch { /* журнал таймеров необязателен */ }
-// k2244: хвост закрытия вынесен в функции под тест (scripts/lib/iteration-tail.test.mjs):
-// порядок «дашборд → guard» и условие галочки дашборда.
 const runGuard = () => {
-// Жёсткое правило владельца (11.12.2026): итерация не считается закрытой, пока guard не чист.
-// Причина правила: guard гонялся «периодически» и на последних итерациях его забывали -
-// теперь забыть нельзя, потому что закрытие без него падает.
 try {
-  // --closing-card: guard проверит, что у закрываемой итерации есть этапы (k1893).
   let g = '';
   let debtOnly = false;
   try {
     g = execSync(`node scripts/guard.mjs --strict --closing-card ${card}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
-    // k2230: долг итераций погашается самим закрытием - игнорируем ТОЛЬКО класс «итерации».
-    // k2294: решение об откате принимается ЗДЕСЬ. Раньше ошибка проглатывалась, а внешний catch
-    // откатывал журналы и печатал «guard чист» с exit 0 - записи терялись молча.
     if (!onlyIterationDebt(out)) {
       for (const [f, buf] of snapshot) {
         try {
           if (buf === null) fs.unlinkSync(f);
           else fs.writeFileSync(f, buf);
-        } catch { /* откат не должен скрывать исходную причину */ }
+        } catch { continue; }
       }
       console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(out));
       process.exit(1);
@@ -577,7 +532,7 @@ try {
     try {
       if (buf === null) fs.unlinkSync(f);
       else fs.writeFileSync(f, buf);
-    } catch { /* откат не должен скрывать исходную причину */ }
+    } catch { continue; }
   }
   console.error('guard НЕ чист — итерация НЕ закрыта' + (dry ? '' : ': записи откатаны, повтор безопасен') + '. Разберись с замечаниями:\n' + guardFailureExcerpt(out));
   process.exit(1);

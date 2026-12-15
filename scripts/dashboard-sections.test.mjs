@@ -232,7 +232,6 @@ describe('dashboard-sections: секции', () => {
     expect(md).toContain('- **оценка открытых: 0 из 2 карточек**');
   });
 
-  // k2503: оценка живёт в note карточки - доска её не знает, дашборд читает и показывает.
   it('доска: оценка из note «Оценка: C4 · 20 мин» видна у открытой карточки', () => {
     const board = {
       columns: [{ id: 'c1', title: 'Todo' }, { id: 'c4', title: 'Done' }],
@@ -335,7 +334,6 @@ describe('dashboard-sections: остальные секции', () => {
     expect(md).toContain('открытые без наблюдений: H1 - теории без проверки');
   });
 
-  // Теории из отчётов агентов: отдельная очередь, не путать с гипотезами процесса.
   it('теории из отчётов: очередь считает ожидающие, старейшую и авторов', () => {
     const rows = [
       { id: 'T-0001', at: '2026-12-10T10:00:00Z', card: 'k100', agent: 'coder-1m', status: 'ждёт проверки', observed: '3 из 5 тестов падают', mechanism: 'm', prediction: 'p', measure: 'x', impact: 'i' },
@@ -404,7 +402,6 @@ describe('dashboard-sections: остальные секции', () => {
     expect(md).toContain('- **медиана ревью: нет данных: минуты ревью не замерены**');
   });
 
-  // k2501: пустое значение - это не прочерк и не ноль, а «нет данных» с причиной.
   it('displayValue: пусто и «—» получают причину, причина из журнала сохраняется, 0 остаётся нулём', () => {
     expect(displayValue('', 'не замерено')).toBe('нет данных: не замерено');
     expect(displayValue('—', 'не замерено')).toBe('нет данных: не замерено');
@@ -446,7 +443,7 @@ describe('dashboard-sections: остальные секции', () => {
       ],
     });
     expect(md).toContain('| k1 | Todo |');
-    expect(md).toContain('| k2 | Todo |'); // файл improve-2.md сам по себе не матчится - матчится заметка
+    expect(md).toContain('| k2 | Todo |'); 
     expect(md).not.toContain('| k3 |');
     expect(md).not.toContain('| k4 |');
   });
@@ -524,13 +521,12 @@ describe('dashboard-sections: оценка vs факт и калибровка (
     expect(md).toContain('| k1 | C3 | модель не указана × тип не указан × C3 | 2 | 4.3 | глобальный | 30 | 12 | 13 | -7.7% |');
     expect(md).toContain('| k4 | C2 | модель не указана × тип не указан × C2 | 1 | 4.3 | глобальный | 20 | 4.5 | 9 | -50% |');
     expect(md).toContain('Без C в окне: 1 шт.');
-    expect(md).not.toContain('| k5 |'); // без C - не участвует в калибровке
-    expect(md).not.toContain('| k6 |'); // start - не замер с фактом
+    expect(md).not.toContain('| k5 |'); 
+    expect(md).not.toContain('| k6 |'); 
   });
 
   it('калибровка: k группы с усадкой, доверие по n, 3.7 не маскируется', () => {
     const md = sectionEstimateCalibration(RECORDS);
-    // n < MIN_TRUST: группа не заслуживает доверия и берёт глобальный k = медиана unit (4, 5, 4.5, 2.25) = 4.25 → 4.3
     expect(md).toContain('| C2 | модель не указана × тип не указан × C2 | 1 | 4.5 | 2.3 | 4.3 | глобальный |');
     expect(md).toContain('| C3 | модель не указана × тип не указан × C3 | 2 | 13.5 | 4.5 | 4.3 | глобальный |');
     expect(md).toContain('| C4 | модель не указана × тип не указан × C4 | 1 | 18 | 4.5 | 4.3 | глобальный |');
@@ -729,7 +725,7 @@ describe('dashboard-sections: P0/P1/P2 отчёта владельца (k3321)',
     const records = [
       { kind: 'finish', ts: '2026-12-15T10:00:00Z', card: 'k1', complexity: 2, estimate_min: 20, total_min: 10 },
       { kind: 'finish', ts: '2026-12-15T10:05:00Z', card: 'k2', complexity: 3, estimate_min: 30, total_min: 20 },
-      { kind: 'finish', ts: '2026-12-15T10:10:00Z', card: 'k1', complexity: 2, estimate_min: 20, total_min: 14 }, // повторная попытка
+      { kind: 'finish', ts: '2026-12-15T10:10:00Z', card: 'k1', complexity: 2, estimate_min: 20, total_min: 14 }, 
       { kind: 'finish', ts: '2026-12-15T10:15:00Z', card: 'k3', complexity: 3, estimate_min: 30, total_min: 24 },
     ];
     const md = sectionEstimateCalibration(records);

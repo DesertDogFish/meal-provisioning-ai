@@ -31,7 +31,6 @@ export function matchAllowed(pattern, filePath) {
   if (pat.endsWith('/')) return p.startsWith(pat);
   if (pat.includes('*')) return globToRegExp(pat).test(p);
   if (p === pat) return true;
-  // Голый каталог без расширения («src/components») — префикс.
   if (!/\.[a-z0-9]+$/i.test(pat)) return p.startsWith(pat.replace(/\/?$/, '/'));
   return false;
 }

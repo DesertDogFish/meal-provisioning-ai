@@ -52,11 +52,9 @@ const feedback = read('tasks/agent-feedback.md');
 const reviews = read('tasks/reviews.jsonl').split(/\r?\n/).filter(Boolean).map((l) => parseJson(l, {}));
 const retroLines = read('tasks/retro-log.md').split(/\r?\n/).filter((l) => l.trim());
 const theories = read('tasks/theories.jsonl');
-// k2503: сырые замеры нужны для сверки оценки с фактом - в metrics-log этих полей нет.
 const rawRecords = parseRawRecords(read('tasks/metrics-raw.jsonl'));
 // Настройки процесса — один загрузчик (process-budget.json, дефолты = прежние числа).
 const guardSettings = processSettings(loadProcessBudget());
-// k2529: занятые слоты пула - тот же staleMin «без движения», что у guard.
 const activeCoders = activeAgents(rawRecords, { staleMin: guardSettings.staleMin }).filter((a) => a.role === 'coder').map((a) => a.agent);
 
 const columns = new Map((board.columns ?? []).map((c) => [c.id, c.title]));
@@ -79,8 +77,6 @@ const gates = [
   { name: 'parity', protects: 'сходство UI с макетом', command: 'node scripts/parity/full-diff.mjs', scripted: true },
   { name: 'bundle', protects: 'бюджет размера сборки', command: 'npm run build (бюджет размера)', scripted: false },
 ];
-// k2244: хвосты - реальный guard, а не заглушка. Из самого guard запускать нельзя (рекурсия).
-// --json даёт структурированные проблемы (текст + команда) для сводки 0.
 let guardReport = null;
 let guardText = null;
 let guardError = null;
@@ -106,8 +102,6 @@ if (process.env.DASHBOARD_NO_GUARD) {
 }
 const guardList = (guardReport?.problems ?? []).map((p) => ({ text: p.text, command: p.help?.steps?.[0]?.command ?? p.fix ?? '' }));
 
-// process-14.12: факты бюджетов для секции 12. Живые прогоны — только здесь (генерация
-// дашборда при закрытии итерации), guard их не пересчитывает. DASHBOARD_NO_MEASURE=1 — без замеров.
 const noMeasure = Boolean(process.env.DASHBOARD_NO_MEASURE);
 const runFactJson = (script) => {
   if (noMeasure) return null;
@@ -143,7 +137,7 @@ const budgetsData = (() => {
       const summary = parseJson(read('coverage/coverage-summary.json'), {});
       const perFile = Number(read('vitest.config.ts').match(/thresholds:\s*\{[^}]*lines:\s*(\d+)/s)?.[1] ?? 80);
       coverageFront = { budget: coverageBaseline, fact: measureCoverage(summary), perFile, at: fs.statSync('coverage/coverage-summary.json').mtime.toISOString() };
-    } catch { /* нет замера — секция честно покажет не измерено */ }
+    } catch { coverageFront = null; }
   }
   let coverageBack;
   const pomText = read('backend/pom.xml');

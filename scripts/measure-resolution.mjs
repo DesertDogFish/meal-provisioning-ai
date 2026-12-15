@@ -52,7 +52,6 @@ for (const vp of VIEWPORTS) {
     const html = document.documentElement;
     const root = document.querySelector('[data-testid="resolution-page"]');
 
-    // 1. горизонтальный скролл + вылезающие элементы
     const overflowing = [];
     root.querySelectorAll('*').forEach((el) => {
       const r = el.getBoundingClientRect();
@@ -60,7 +59,6 @@ for (const vp of VIEWPORTS) {
         overflowing.push(`${el.tagName.toLowerCase()}.${(el.className || '').toString().split(/\s+/)[0]} right=${Math.round(r.right)}`);
       }
     });
-    // элементы, чей контент шире бокса (длинная строка без переноса)
     const contentOverflow = [];
     root.querySelectorAll('*').forEach((el) => {
       const st = getComputedStyle(el);
@@ -69,7 +67,6 @@ for (const vp of VIEWPORTS) {
       }
     });
 
-    // 2. кнопки экрана
     const buttons = [];
     root.querySelectorAll('button, [role="tab"]').forEach((el) => {
       const r = el.getBoundingClientRect();
@@ -82,7 +79,6 @@ for (const vp of VIEWPORTS) {
       });
     });
 
-    // 3. обрезка текста
     const clipped = [];
     root.querySelectorAll('[data-testid="resolution-name"], .resolution-card__stats, .resolution-tab__label, .resolution-badge, .resolution-chip, .resolution-card__hint').forEach((el) => {
       const st = getComputedStyle(el);
@@ -94,7 +90,6 @@ for (const vp of VIEWPORTS) {
       }
     });
 
-    // 4. колонки карточек
     const cards = [...root.querySelectorAll('.resolution-card')];
     const columns = cards.length < 2 ? 1 : new Set(cards.map((c) => Math.round(c.getBoundingClientRect().left))).size;
 

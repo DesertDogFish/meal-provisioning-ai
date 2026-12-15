@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
 let dir = null;
@@ -103,7 +103,7 @@ afterEach(() => {
   dir = null;
   board = null;
   for (const d of extraDirs.splice(0)) {
-    try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* git worktree уже мог удалить */ }
+    try { fs.rmSync(d, { recursive: true, force: true }); } catch { continue; }
   }
 });
 

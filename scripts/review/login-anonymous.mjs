@@ -72,7 +72,6 @@ async function main() {
       }
     }
 
-    // анонимный /trips → /login
     const ctx = await openContext(browser, 390, false, { anonymous: true });
     try {
       const page = await ctx.newPage();
@@ -84,7 +83,6 @@ async function main() {
       await ctx.close();
     }
 
-    // контраст: залогиненный контекст показывает приветствие (иначе проба была бы «зелёной всегда»)
     const cached = freshAuthState();
     if (cached) {
       const ctxAuth = await openContext(browser, 1440, false);
@@ -97,7 +95,6 @@ async function main() {
         await ctxAuth.close();
       }
     } else {
-      // кэша нет (TTL/чистый worktree) — логинимся одноразово, чтобы контраст всё равно был проверен
       const app = await openApp({ width: 1440, mode: 'real' });
       try {
         await app.page.goto(APP + '/login', { waitUntil: 'domcontentloaded' });

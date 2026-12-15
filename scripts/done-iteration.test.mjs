@@ -33,7 +33,6 @@ describe('done-iteration: Done только с итерацией (k2268)', () =
   });
 
   it('окно 00:00-03:00 МСК - это уже новый день, не legacy', () => {
-    // локальные 01:30 13.12 - в UTC это ещё 12.12 (в МСК 22:30Z)
     const at = new Date(2026, 11, 13, 1, 30).toISOString();
     const { fresh, legacy } = splitDoneWithoutIteration([{ id: 'k2116', completedAt: at }], METRICS);
     expect(fresh.map((c) => c.id)).toEqual(['k2116']);

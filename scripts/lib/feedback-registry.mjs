@@ -78,8 +78,6 @@ export function writeRegistry(rows, file = FILE) {
   fs.writeFileSync(file, serializeFeedback(rows), 'utf8');
 }
 
-// ---------------------------------------------------------------- статусы
-
 export const isOpen = (s) => /^открыт/i.test(norm(s));
 export const isApplied = (s) => /^примен[её]н/i.test(norm(s));
 export const isDuplicate = (s) => /^дубл/i.test(norm(s));
@@ -109,7 +107,6 @@ export function waitingFor(status) {
   return 'ничего';
 }
 
-// ---------------------------------------------------------------- дубли
 
 export function normalizedText(s) {
   return String(s ?? '').toLowerCase().replace(/[`*_]/g, ' ').replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -155,7 +152,6 @@ export function mergeInto(target, dup) {
   return target;
 }
 
-// ---------------------------------------------------------------- возраст
 
 /** Номер последней закрытой итерации по ретро-журналу (единый разбор, rules/iteration-log). */
 export function lastIteration(retroText) {
@@ -202,7 +198,6 @@ export function ageOf(row, current, cardMap = new Map()) {
   return it == null || !current ? null : current - it;
 }
 
-// ---------------------------------------------------------------- гейт
 
 /**
  * Правило гейта: открытый совет (без исхода) старше окна итераций - нарушение;

@@ -82,7 +82,6 @@ describe('idle-justification: факты вместо текста', () => {
     });
     expect(r.error).toMatch(/k2 готова - запусти/);
     expect(readyTodoCards(board, { taskExists: () => true, readTaskText: () => 'Status: READY\n' }).map((c) => c.id)).toEqual(['k2']);
-    // пересечение с Review — не готовая
     const overlap = { ...board, cards: board.cards.concat([{ id: 'k4', columnId: 'c1', title: 'та же задача', note: 'Задача: tasks/k3.md\nОценка: C2 · 10 мин' }]) };
     expect(readyTodoCards(overlap, { taskExists: () => true, readTaskText: () => 'Status: READY\n' }).map((c) => c.id)).toEqual(['k2']);
   });
@@ -96,7 +95,6 @@ describe('idle-justification: факты вместо текста', () => {
       board, taskExists: () => true, readTaskText: () => 'Status: BLOCKED\n', ciStatus, currentSha: 'abc123', now,
     });
     expect(r.error).toMatch(/k3243 \(ci-red\) при красном CI/);
-    // чужой sha статуса — правило не применяется (статус не про этот коммит)
     const other = validateIdleJustification({
       parsed: parsed('blocked', 'k1 — Status: BLOCKED'), reason: 'нет подходящей карточки (заблокирована: k1 — Status: BLOCKED)',
       board, taskExists: () => true, readTaskText: () => 'Status: BLOCKED\n', ciStatus, currentSha: 'zzz999', now,
@@ -109,10 +107,8 @@ describe('idle-justification: факты вместо текста', () => {
     expect(repeatedIdleJustifications(same, { count: 3 })).toHaveLength(1);
     const diff = '## Итерация 1 · k1\nпростой обоснован до 2026-12-11T23:59:00Z: нет подходящей карточки (нет файла: a)\n## Итерация 2 · k1\nпростой обоснован до 2026-12-12T23:59:00Z: нет подходящей карточки (заблокирована: k2 — Status: BLOCKED)\n## Итерация 3 · k1\nпростой обоснован до 2026-12-13T23:59:00Z: нет подходящей карточки (пересечение файлов: k3)\n';
     expect(repeatedIdleJustifications(diff, { count: 3 })).toEqual([]);
-    // Историческая серия не краснит, если последняя итерация уже с другим обоснованием.
     const history = same + '## Итерация 4 · k1\nпростой обоснован до 2026-12-14T23:59:00Z: нет подходящей карточки (пересечение файлов: k3)\n';
     expect(repeatedIdleJustifications(history, { count: 3 })).toEqual([]);
-    // Серия, которая ещё действует (последняя итерация — та же фраза), ловится.
     const active = '## Итерация 1 · k1\nпростой обоснован до 2026-12-11T23:59:00Z: нет подходящей карточки (пересечение файлов: k3)\n## Итерация 2 · k1\nпростой обоснован до 2026-12-12T23:59:00Z: нет подходящей карточки (пересечение файлов: k3)\n## Итерация 3 · k1\nпростой обоснован до 2026-12-13T23:59:00Z: нет подходящей карточки (пересечение файлов: k3)\n';
     expect(repeatedIdleJustifications(active, { count: 3 })).toHaveLength(1);
     expect(normalizeIdleReason('Нет подходящей карточки (заблокирована: k2 — Status: BLOCKED)')).toBe(normalizeIdleReason('нет подходящей карточки (заблокирована: k9 - Status: BLOCKED)'));
@@ -128,7 +124,6 @@ describe('session-files: tmp/ главного checkout общий для worktr
     fs.writeFileSync(path.join(main, 'scripts', 'guard.mjs'), '// fixture\n', 'utf8');
     const sh = (cmd, cwd) => execFileSync('bash', ['-lc', cmd], { cwd, encoding: 'utf8' });
     sh('git init -q && git config user.email t@t && git config user.name t && git add -A >/dev/null 2>&1; git commit -q --allow-empty -m base', main);
-    // tmp/ появляется ПОСЛЕ коммита — в worktree его не будет (gitignored/untracked), как в жизни.
     fs.mkdirSync(path.join(main, 'tmp'), { recursive: true });
     fs.writeFileSync(path.join(main, 'tmp', 'coder-pool.json'), JSON.stringify({ size: 3 }), 'utf8');
     sh(`git worktree add -q "${wt}" -b wt-x`, main);
@@ -139,7 +134,6 @@ describe('session-files: tmp/ главного checkout общий для worktr
     expect(JSON.parse(readSessionFile('tmp/coder-pool.json', { cwd: wt })).size).toBe(3);
     expect(sessionFileLabel('tmp/coder-pool.json', { cwd: wt })).toMatch(/главного checkout/);
 
-    // свой tmp/ в worktree перекрывает общий
     fs.mkdirSync(path.join(wt, 'tmp'), { recursive: true });
     fs.writeFileSync(path.join(wt, 'tmp', 'coder-pool.json'), JSON.stringify({ size: 1 }), 'utf8');
     expect(resolveSessionFile('tmp/coder-pool.json', { cwd: wt }).shared).toBe(false);

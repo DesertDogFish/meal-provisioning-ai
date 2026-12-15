@@ -68,7 +68,6 @@ async function main() {
   let tripId = null;
   try {
     const { page } = app;
-    // Телефонная высота: длинный список чеков должен реально прокручиваться для sticky.
     await page.setViewportSize({ width: opts.width, height: 667 });
     console.log(`проба checks-interactions: ${opts.mode} · ${opts.width}×667 · временный поход`);
 
@@ -83,7 +82,6 @@ async function main() {
       `${meal.recipeName}: ${meal.ingredients} ингр., POST meals → ${meal.mealStatus}`);
     if (![200, 201].includes(meal.mealStatus)) return;
 
-    // 1. Замок + вёрстка (зазор и sticky).
     await openStage(page, tripId, 'checks', CHECKS);
     const locked = await snapChecks(page);
     const N = locked.count;
@@ -128,13 +126,11 @@ async function main() {
       console.log('[INFO] страница короче экрана — sticky-проверка пропущена (нужен длинный список чеков)');
     }
 
-    // 2. «К магазину» из замка.
     await page.click(`${CHECKS} .note-box .btn`);
     await page.waitForSelector(`${SHOP} .row-item`, { timeout: 20000 });
     check('«К магазину» ведёт на этап «Магазин»',
       new URL(page.url()).searchParams.get('stage') === 'store', page.url());
     await markAllBought(page);
-    // k1665: отметки уходят на сервер асинхронно - ④ читает серверное состояние, поэтому ждём его.
     const shopRows = await page.$$eval(`${SHOP} .row-item`, (els) => els.length);
     await waitForBought(page, tripId, 'real', shopRows);
     await openStage(page, tripId, 'checks', CHECKS);
@@ -142,7 +138,6 @@ async function main() {
     check('закупка закрыта: замка нет, поля активны', !unlocked.lockVisible && unlocked.rows.every((r) => !r.disabled),
       `lock=${unlocked.lockVisible}`);
 
-    // 3. Цена по позиции → Enter → reload.
     const target = unlocked.rows[0];
     const input = page.locator(`${CHECKS} .inp.money[data-money="${target.id}"]`);
     await input.fill('350');
@@ -170,7 +165,6 @@ async function main() {
       Array.isArray(ov) && ov.some((o) => String(o.ingredientId) === String(target.id) && Number(o.actualPrice) > 0),
       Array.isArray(ov) ? `${ov.length} строк` : String(ov));
 
-    // 4. Общая сумма → диалог → режим grand.
     const grand = page.locator(`${CHECKS} .total-entry .inp`);
     await grand.fill('5000');
     await grand.blur();
@@ -193,7 +187,6 @@ async function main() {
       inGrand.rows.every((r) => r.readOnly === true && r.opacity === '0.55'),
       inGrand.rows.map((r) => `${r.readOnly}/${r.opacity}`).join(' '));
 
-    // 5. Клик в поле → диалог возврата → возврат к позициям.
     await page.locator(`${CHECKS} .inp.money`).first().click({ force: true });
     await page.waitForSelector('[role="alertdialog"]', { timeout: 5000 });
     const d2 = await readDialog(page);
@@ -211,7 +204,6 @@ async function main() {
       back.rows.every((r) => r.readOnly === false), back.rows.map((r) => r.readOnly).join(' '));
     check('возврат к позициям: поле общей суммы очищено', back.grand === '', back.grand);
 
-    // 6. Крестик сворачивает блок, reload возвращает.
     await page.locator(`${CHECKS} .icon-mini`).click();
     await page.waitForTimeout(400);
     check('крестик: блок общей суммы скрыт', (await snapChecks(page)).totalEntry === false);
@@ -220,11 +212,9 @@ async function main() {
     await page.waitForTimeout(1000);
     check('крестик: после reload блок снова виден', (await snapChecks(page)).totalEntry === true);
 
-    // 7. Пустой поиск.
     await page.fill(`${CHECKS} .search-wrap .inp`, 'zzz');
     await page.waitForTimeout(400);
     const empty = await snapChecks(page);
-    // k1665: в пустом блоке теперь ещё и CTA «К магазину» - проверяем начало текста.
     check('пустой поиск: «Нет позиций для чека»', (empty.empty ?? '').startsWith('Нет позиций для чека'), empty.empty);
     check('пустой поиск: строк 0', empty.count === 0, empty.count);
     check('пустой поиск: подсказка «Осталось ввести: 0 из 0»',

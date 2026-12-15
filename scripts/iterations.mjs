@@ -17,7 +17,6 @@
 
 import fs from 'node:fs';
 
-// k2914: разбор номеров - один модуль для iterations.mjs, drift, guard и iteration-close.
 import { analyzeIterations } from './rules/iteration-log.mjs';
 
 const RETRO = 'tasks/retro-log.md';
@@ -51,7 +50,6 @@ function analyze() {
   return {
     entries: a.entries,
     entriesCount: a.entriesCount,
-    // uniqueCount - метки целиком: «13» и «13b» разные записи (исторический контракт iterations.mjs).
     uniqueCount: a.uniqueLabels,
     dups: a.dupsLabels,
     gaps: a.gaps,

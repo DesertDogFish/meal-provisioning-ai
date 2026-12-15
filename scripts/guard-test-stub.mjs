@@ -23,12 +23,9 @@ export function testModuleBase(file) {
 export function importsOf(source) {
   const s = String(source);
   const out = [];
-  // import ... from '...' может занимать несколько строк: идём до from, не переходя
-  // в следующий import (иначе один многострочный импорт «съел» бы соседние).
   for (const m of s.matchAll(/^\s*import\s+(type\s+)?(?:(?!\bimport\b)[\s\S])*?\bfrom\s+['"]([^'"]+)['"]/gm)) {
     out.push({ spec: m[2], typeOnly: Boolean(m[1]) });
   }
-  // import './side-effect'
   for (const m of s.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm)) out.push({ spec: m[1], typeOnly: false });
   for (const m of s.matchAll(/^\s*export\s+(type\s+)?(?:(?!\bexport\b)[\s\S])*?\bfrom\s+['"]([^'"]+)['"]/gm)) {
     out.push({ spec: m[2], typeOnly: Boolean(m[1]) });

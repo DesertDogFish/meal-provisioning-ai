@@ -34,13 +34,13 @@ export function taskFilesOf(tasksDir = DEFAULT_TASKS) {
   const done = new Set();
   try {
     for (const f of fs.readdirSync(tasksDir)) if (String(f).endsWith('.md')) active.add(String(f));
-  } catch { /* нет каталога */ }
+  } catch { active.clear(); }
   try {
     for (const f of fs.readdirSync(path.join(tasksDir, 'done'), { recursive: true })) {
       const s = String(f);
       if (s.endsWith('.md')) done.add(s.split(/[\\/]/).pop());
     }
-  } catch { /* нет tasks/done */ }
+  } catch { done.clear(); }
   return { active, done };
 }
 
@@ -71,7 +71,7 @@ function writeArchive(file, archive) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(archive, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, file); // атомарная замена: архив не бывает наполовину записанным
+  fs.renameSync(tmp, file); 
 }
 
 /** Разделить Done на «архивировать» и «удержать» (удержание — чтобы guard не покраснел). */
@@ -128,7 +128,6 @@ export function archiveDone({ file, archiveFile, tasksDir = DEFAULT_TASKS, keepA
     const prev = readArchive(archivePath);
     const byId = new Map(prev.cards.map((c) => [c && c.id, c]));
     for (const card of remove) {
-      // merge по id: повторный прогон не перезаписывает историю карточки
       if (!byId.has(card.id)) byId.set(card.id, { ...card, archivedAt: now });
     }
     writeArchive(archivePath, { archivedAt: now, cards: [...byId.values()] });

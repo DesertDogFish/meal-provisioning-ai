@@ -65,8 +65,6 @@ function doctor(extra = []) {
   let out;
   let code = 0;
   try {
-    // BACKEND_PORT на заведомо свободный порт: иначе doctor увидит ЖИВОЙ стенд проекта
-    // на :8080 и сразу выйдет «бэкенд работает», ничего не проверив.
     out = execFileSync('node', ['scripts/backend.mjs', 'doctor', ...extra], {
       cwd: dir,
       encoding: 'utf8',
@@ -90,7 +88,6 @@ describe('backend.mjs doctor', () => {
   });
 
   it('берёт порт БД из application.yml, а не только из .env', async () => {
-    // В .env нет URL — только пароль. Регресс: doctor писал «URL БД не найден».
     const dbPort = await freePort();
     makeProject({
       env: 'POSTGRES_PASSWORD=secret\nJWT_SECRET=x\n',
@@ -98,7 +95,6 @@ describe('backend.mjs doctor', () => {
     });
     const r = doctor();
     expect(r.out).not.toMatch(/URL БД не найден/);
-    // свободный порт не слушается → doctor говорит именно про него, даже без docker-контейнеров
     expect(r.out).toMatch(new RegExp(`${dbPort}|НЕ слушается`));
   });
 
@@ -120,14 +116,12 @@ describe('backend.mjs doctor', () => {
   it('пустой лог при недоступном бэкенде — отдельная причина с командой', async () => {
     makeProject({ env: 'POSTGRES_PASSWORD=s\nJWT_SECRET=x\n', yml: ymlWithDbUrl(await freePort()), log: '' });
     const r = doctor();
-    // бэкенд на 8080 в песочнице не слушается, значит пустой лог = причина
     expect(r.out).toMatch(/backend\.log|не дошёл до вывода|не определён/);
   });
 
   it('doctor без проблем возвращает exit 0, с причинами — exit 1', async () => {
     makeProject({ env: 'POSTGRES_PASSWORD=s\nJWT_SECRET=x\n', yml: ymlWithDbUrl(await freePort()) });
     const r = doctor();
-    // порт 8080 не слушается → будут причины → exit 1
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/НАЙДЕНО причин|явных причин не найдено/);
   });
@@ -140,7 +134,6 @@ describe('backend.mjs doctor', () => {
  * событийный цикл заблокирован.
  */
 describe('backend.mjs status: живость API по ответу, а не по факту HTTP', () => {
-  /** response: код статуса или 'hang' — соединение принимается, ответа нет. */
   function fakeApi(response) {
     return new Promise((resolve) => {
       const server = http.createServer((req, res) => {
@@ -153,8 +146,6 @@ describe('backend.mjs status: живость API по ответу, а не по
 
   async function statusOf(port) {
     try {
-      // process.execPath + пустой PATH: в системе нет netstat, как на ubuntu-раннере CI.
-      // «Порт слушает» должно следовать из сетевого факта, а не из Windows-утилиты.
       const { stdout } = await execFileAsync(process.execPath, ['scripts/backend.mjs', 'status'], {
         cwd: dir,
         encoding: 'utf8',

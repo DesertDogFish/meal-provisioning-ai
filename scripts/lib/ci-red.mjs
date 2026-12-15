@@ -12,8 +12,6 @@ export function ciRedDecision({ status = null, processCard = false, now = new Da
   if (!Number.isFinite(at)) return { block: false, reason: 'нет свежего статуса CI — проверка не блокирует' };
   if (now.getTime() - at > 86400000) return { block: false, reason: 'статус CI старше суток — пересобери tmp/ci-status.json' };
   const sha = String(status.sha || status.headSha || '');
-  // Статус без sha (старый формат) зелёным не считается: он мог быть снят с другого
-  // прогона (Docker Stack Smoke вместо CI) и маскировать красный CI (14.12.2026).
   if (currentSha && !sha) {
     return { block: false, reason: 'статус CI без sha — зелёным не считается, пересобери: node scripts/ci-status.mjs' };
   }

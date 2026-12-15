@@ -68,7 +68,6 @@ async function main() {
       `${meal.recipeName}: ${meal.ingredients} ингр., POST meals → ${meal.mealStatus}`);
     if (![200, 201].includes(meal.mealStatus)) return;
 
-    // Подготовка: вся закупка отмечена, один чек 350 ₽.
     await openStage(page, tripId, 'store', SHOP);
     const shopRows = await page.$$eval(`${SHOP} .row-item`, (els) => els.length);
     await markAllBought(page);
@@ -88,7 +87,6 @@ async function main() {
     check('чек 350 ₽ введён: итог «Чеков» = 350 ₽',
       nf(checks1.total) === 350, checks1.total);
 
-    // 1. Итог: сводка.
     await openStage(page, tripId, 'ready', ITOG);
     const itog1 = await snapItog(page);
     const kv1 = kvMap(itog1);
@@ -103,12 +101,10 @@ async function main() {
     check('итог: «Без цены» = N-1', kv1['Без цены'] === String(N - 1), kv1['Без цены']);
     check('итог: открыт таб summary', itog1?.tab === 'summary', itog1?.tab);
 
-    // 2. Таб «Закупка».
     await page.click(`${ITOG} #rtabs [data-r2="shop"]`);
     await page.waitForTimeout(500);
     const shopTab = await snapItog(page);
     check(`закупка: ${N} строк`, shopTab?.rows.length === N, shopTab?.rows.length);
-    // k1665: «цена» строки - только фактическая (без «≈»); оценка у купленных - отдельное состояние.
     const priced = (shopTab?.rows ?? []).filter((t) => /₽/.test(t) && !/≈/.test(t));
     check('закупка: цена ровно у одной строки', priced.length === 1, priced.join(' | '));
     check('закупка: цена строки = 350 ₽', priced.length === 1 && /350\s*₽/.test(priced[0]), priced[0]);
@@ -116,18 +112,16 @@ async function main() {
       (shopTab?.rows ?? []).filter((t) => /куплено/.test(t) && !/не куплено/.test(t)).length === N - 1,
       (shopTab?.rows ?? []).filter((t) => /куплено/.test(t)).join(' | '));
 
-    // 3. Таб «Кто сколько».
     await page.click(`${ITOG} #rtabs [data-r2="shares"]`);
     await page.waitForTimeout(500);
     const shares = await snapItog(page);
     const sharesKv = kvMap(shares);
     check('кто сколько: «С каждого» = 175 ₽', nf(sharesKv['С каждого']) === 175, sharesKv['С каждого']);
 
-    // 4. Снять чек → снова примерная оценка.
     const del = await api(page, 'DELETE', `/api/v1/trips/${tripId}/price-overrides/${target.id}`);
     check('API: DELETE чека → 204', del.status === 204, del.status);
     await page.evaluate((id) => {
-      try { localStorage.removeItem('trip-actual-prices-' + id); } catch { /* ignore */ }
+      try { localStorage.removeItem('trip-actual-prices-' + id); } catch { return; }
     }, tripId);
     await openStage(page, tripId, 'ready', ITOG);
     const itog2 = await snapItog(page);
