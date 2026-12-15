@@ -263,17 +263,21 @@ test('M-05 чеклист ③: отметка тапом по строке, фи
   await expect(page.getByTestId('m-trip-shop')).toBeVisible();
   await expect(page.getByText(/из \d+ куплено/).first()).toBeVisible();
 
+  // k3616: сначала фильтр, потом отметка. Обратный порядок флейковал (4/100):
+  // клик по фильтру терялся, если между mousedown и mouseup исчезал баннер
+  // синхронизации TripSyncBanner и контент сдвигался вверх на 67 px (замер
+  // таймлайном: mousedown попал в кнопку, mouseup - уже в «Бакалея»).
+  // При включённом фильтре этот сдвиг не мешает, а потерянная отметка
+  // по-прежнему ловится: отмеченная строка вернулась бы в список «Осталось».
+  await page.getByRole('button', { name: /Осталось \d+/ }).click();
+
   const first = page.getByLabel(/^Куплено: /).first();
   const label = (await first.getAttribute('aria-label')) ?? '';
   await first.click();
   // Стабильный локатор по aria-label: после отметки список пересортировывается,
   // и .first() указывал бы уже на другую строку (это и было причиной флейка).
-  // Ждём состояние авторетрайным expect, а не «тишину DOM» (waitForStableDom).
-  await expect(page.getByLabel(label)).toBeChecked({ timeout: 15_000 });
-
-  // фильтр «Осталось N» скрывает отмеченную позицию (кнопка, не чекбокс)
-  await page.getByRole('button', { name: /Осталось \d+/ }).click();
   await expect(page.getByLabel(label)).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByText(/^1 из \d+ куплено$/).first()).toBeVisible();
   await expectNoHorizontalScroll(page, 'чеклист');
 });
 
