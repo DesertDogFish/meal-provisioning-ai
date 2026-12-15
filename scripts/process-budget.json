@@ -16,6 +16,7 @@
   "journalKeepIterations": 60,
   "feedbackWindow": 1,
   "feedbackOpenMax": 10,
+  "practicesCandidateWindow": 1,
   "journalKb": {
     "tasks/retro-log.md": 180,
     "tasks/metrics-raw.jsonl": 120,

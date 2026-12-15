@@ -37,9 +37,9 @@ import { oldestDoneOverLimit } from './lib/board-done.mjs';
 import { finishedWithoutMetric } from './lib/journal-freshness.mjs';
 import { loadWaivers, waivedProblem } from './lib/waivers.mjs';
 import { BUDGET_FILE, budgetIncreases, budgetProblems, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
-import { parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
+import { candidateAgeProblems, iterationDatesFromMetrics, parsePractices, practicesBudgetProblems } from './lib/practices.mjs';
 import { parseTheoryLog, theoryGateProblems } from './lib/theories.mjs';
-import { currentIteration, gateProblems, isKnownStatus, parseFeedback } from './lib/feedback-registry.mjs';
+import { cardIterations, currentIteration, gateProblems, isKnownStatus, parseFeedback } from './lib/feedback-registry.mjs';
 import { extractNumber, flattenNumbers, loosenedKeys } from './lib/budget-guard.mjs';
 import { buildDriftReport } from './drift.mjs';
 import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from './rules/inject-sync.mjs';
@@ -171,9 +171,32 @@ if (fs.existsSync(BUDGET_FILE) && fs.existsSync('scripts/inject-template.md')) {
 
 if (fs.existsSync('docs/practices.md')) {
   const pText = fs.readFileSync('docs/practices.md', 'utf8');
-  const pProblems = practicesBudgetProblems({ parsed: parsePractices(pText), bytes: Buffer.byteLength(pText) });
-  if (pProblems.length) add('практики', pProblems.join('; '), 'вытесни лишние снизу: node scripts/practices.mjs promote "<кандидат>" (архив — tasks/archive/practices-evicted.md)');
-  else ok.push(`практики: ${parsePractices(pText).active.length} активных, в бюджете`);
+  const parsed = parsePractices(pText);
+  const pProblems = practicesBudgetProblems({ parsed, bytes: Buffer.byteLength(pText) });
+  if (pProblems.length) add('практики', pProblems.join('; '), 'вытесни лишние снизу: node scripts/practices.mjs promote-all (архив — tasks/archive/practices-evicted.md)');
+  else ok.push(`практики: ${parsed.active.length} активных, в бюджете`);
+  if (parsed.candidates.length) {
+    const retroText = fs.existsSync('tasks/retro-log.md') ? fs.readFileSync('tasks/retro-log.md', 'utf8') : '';
+    const metricsText = fs.existsSync('tasks/metrics-log.md') ? fs.readFileSync('tasks/metrics-log.md', 'utf8') : '';
+    const cardMap = cardIterations(retroText);
+    const window = guardSettings.practicesCandidateWindow;
+    const { aged, unknown } = candidateAgeProblems(parsed, {
+      current: currentIteration(),
+      window,
+      cardMap,
+      iterationDates: iterationDatesFromMetrics(metricsText, cardMap),
+    });
+    if (aged.length) {
+      const list = aged.map((c) => `[${c.tag}] ${c.text.slice(0, 60)} (${c.age} итер.)`).join('; ');
+      add(
+        'практики-кандидаты',
+        `кандидатов ${aged.length} старше ${window} итераций — подними или выкинь: ${list}`,
+        'node scripts/practices.mjs promote-all (или убери лишнее из секции «Кандидаты»); на интеграции это делает scripts/integrate.mjs',
+      );
+    } else {
+      ok.push(`практики-кандидаты: ${parsed.candidates.length} в окне ${window} итер.${unknown.length ? `, ${unknown.length} без возраста` : ''}`);
+    }
+  }
 }
 
 const BOARD = boardPath();

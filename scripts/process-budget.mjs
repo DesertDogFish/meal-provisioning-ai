@@ -32,6 +32,7 @@ export const DEFAULT_GUARD_SETTINGS = {
   journalKeepIterations: 60,
   feedbackWindow: 1,
   feedbackOpenMax: 10,
+  practicesCandidateWindow: 1,
 };
 
 /** Безопасная загрузка бюджета: нет файла/битый JSON -> {} (дефолты в processSettings). */
@@ -64,6 +65,7 @@ export function processSettings(budget = {}) {
     journalKeepIterations: num(budget.journalKeepIterations, d.journalKeepIterations, { min: 1, int: true }),
     feedbackWindow: num(budget.feedbackWindow, d.feedbackWindow, { min: 1, int: true }),
     feedbackOpenMax: num(budget.feedbackOpenMax, d.feedbackOpenMax, { min: 0, int: true }),
+    practicesCandidateWindow: num(budget.practicesCandidateWindow, d.practicesCandidateWindow, { min: 0, int: true }),
   };
 }
 
