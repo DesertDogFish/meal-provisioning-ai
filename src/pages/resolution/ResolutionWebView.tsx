@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { ResolutionItem } from '../../types/resolution';
 import ProductFormModal from '../../components/ProductFormModal';
 import { ScreenStateView } from '../../components/ScreenStateViews';
+import { useOffline } from '../../hooks/useOffline';
 import { groupByDish, dishesLabel } from '../../utils/resolutionView';
 import { productsWord } from '../../utils/text';
 
@@ -32,6 +33,7 @@ const SECTION_LABEL: Record<string, string> = {
  */
 export default function ResolutionWebView({ vm }: { vm: Vm }) {
   const [linkFor, setLinkFor] = useState<ResolutionItem | null>(null);
+  const { online } = useOffline();
   const wait = vm.counts.waiting;
   const sub = wait > 0 ? `${wait} ${productsWord(wait)} ждут решения` : 'Всё разобрано';
   const dishCount = groupByDish(vm.items).length;
@@ -59,6 +61,7 @@ export default function ResolutionWebView({ vm }: { vm: Vm }) {
       </div>
 
       <ScreenStateView
+        offline={!online}
         error={Boolean(vm.error)}
         errorText={vm.error ?? undefined}
         onRetry={vm.reload}

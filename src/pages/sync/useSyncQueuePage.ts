@@ -84,7 +84,15 @@ export function useSyncQueuePage() {
 
   useEffect(() => {
     void reload();
-    const unSync = syncManager.subscribe(setSync);
+    // k3460: фоновый синк (авто по таймеру или online-событие) меняет очередь без
+    // участия экрана — по окончании прогона перечитываем строки, иначе hero и
+    // секции показывают устаревшее «Ждут отправки» вместо «Застряло».
+    let wasSyncing = syncManager.getState().syncing;
+    const unSync = syncManager.subscribe((next) => {
+      setSync(next);
+      if (wasSyncing && !next.syncing) void reload();
+      wasSyncing = next.syncing;
+    });
     const unSettings = subscribeSyncSettings(setSyncSettingsState);
     const onStage = () => { void reload(); };
     const onJournal = () => { void loadJournal(); };

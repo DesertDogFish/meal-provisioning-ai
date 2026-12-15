@@ -29,7 +29,11 @@ export default function ProductsPage() {
     return (
       <div className="space-y-6">
         {vm.isMobile ? (
-          <PageHero title="Продукты" subtitle={<span style={{ color: 'var(--fire)' }}>{vm.error}</span>} />
+          <PageHero
+            title="Продукты"
+            subtitle={<span style={{ color: 'var(--fire)' }}>{vm.error}</span>}
+            right={<Button variant="ghost" onClick={vm.loadData}>Повторить</Button>}
+          />
         ) : (
           <div className="page-head">
             <div><h1>Продукты</h1><div className="head-sub" style={{ color: 'var(--fire)' }}>{vm.error}</div></div>

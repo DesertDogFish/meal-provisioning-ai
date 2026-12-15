@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import ProductFormModal from '../../components/ProductFormModal';
 import { ScreenStateView } from '../../components/ScreenStateViews';
+import { useOffline } from '../../hooks/useOffline';
 import type { ResolutionItem } from '../../types/resolution';
 import type { useResolutionPage } from '../resolution/useResolutionPage';
 import ResolutionListPanel from '../resolution/ResolutionListPanel';
@@ -31,6 +32,7 @@ type Vm = ReturnType<typeof useResolutionPage>;
  */
 export default function ResolutionMobile({ vm }: { vm: Vm }) {
   const navigate = useNavigate();
+  const { online } = useOffline();
   const [params, setParams] = useSearchParams();
   const [linkFor, setLinkFor] = useState<ResolutionItem | null>(null);
   const tab: ResTab = params.get('tab') === 'done' ? 'done' : 'wait';
@@ -114,6 +116,7 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
 
           <div className="view" id="panel">
             <ScreenStateView
+              offline={!online}
               empty={items.length === 0}
               emptyNode={(
                 <div className="empty" data-testid="resolution-empty">
