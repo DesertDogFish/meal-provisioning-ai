@@ -6,6 +6,10 @@
 - `docker info` отвечает → полный `mvn test` и e2e можно гонять. PostgreSQL для тестов поднимает
   Testcontainers (`postgres:15-alpine`, один контейнер на JVM, БД на класс) — локальный PG не нужен.
 - Docker недоступен → полный `mvn test` может упасть OOM (137); backend-тесты гоняй per-class ниже.
+  Сначала попробуй поднять: `powershell -NoProfile -Command "Start-Process 'C:\Program Files\Docker\Docker\Docker Desktop.exe'"`,
+  затем `wsl -l -v` (`docker-desktop` Running) и `docker info` (`Server Version`); обычно 30–60 с.
+  Не поднялось — так и пиши в отчёте, не обходи проверку.
+- Не жди вслепую: бэкенд ~9 с, Docker Desktop ~60 с. Фоновый процесс, который держит сервер, не завершается никогда — проверяй готовность пробой (`curl .../actuator/health`, `netstat`), а не `wait` на job.
   Отдельно установленного PostgreSQL в окружении НЕТ: `LocalPgFallback` требует `initdb`/`pg_ctl`
   и здесь не работает — на него не рассчитывать.
 - Без Docker НЕ запускать классы с `@ContainerSuite`/Testcontainers и тяжёлые:
