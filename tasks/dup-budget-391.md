@@ -21,6 +21,9 @@ Created: 2026-12-15
 - держать две одобренные ревьюером карточки в Review из-за унаследованного долга нельзя (правило владельца «не блоки»).
 План: этот тикет чинит долг; после починки хук снова обязателен, обход не повторять.
 
+## Файлы среза
+файлы: backend/src/test/java/com/provision/integration/IntegrationTestBase.java backend/src/test/java/com/provision/integration/RecipeInstructionsIntegrationTest.java backend/src/test/java/com/provision/integration/RecipeUpdateInUseIntegrationTest.java tasks/dup-budget-391.md
+
 ## Проверки
 
 - 16.12.2026, оркестратор: из tasks/metrics-raw.jsonl удалена одна осиротевшая start-запись coder-6 по k3980 (старт без finish, мусор служебного цикла 15.12). Штатный agent-timer finish её не закрывает: он всегда берёт последний старт агента, а тот уже закрыт. Это исправление мусорной записи, а не правка метрик.
