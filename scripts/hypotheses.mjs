@@ -11,8 +11,9 @@
 
 import fs from 'node:fs';
 
-import { DEADLINE_ROUNDS, HYPOTHESIS_STALE_AFTER, VERDICT_N, nextHypothesisId } from './lib/hypothesis-machine.mjs';
-import { REGISTRY_JSON, REGISTRY_MD, duplicateOf, isClosed, isOpen, isVerdict, loadRegistry, removedWithNumericObservations, similarHypothesis, writeCache } from './lib/hypothesis-registry.mjs';
+import { HYPOTHESIS_STALE_AFTER, VERDICT_N, nextHypothesisId } from './lib/hypothesis-machine.mjs';
+import { REGISTRY_JSON, REGISTRY_MD, duplicateOf, loadRegistry, removedWithNumericObservations, similarHypothesis, writeCache } from './lib/hypothesis-registry.mjs';
+import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 
 const CYCLE = REGISTRY_MD;
 const RETRO = 'tasks/retro-log.md';
@@ -129,44 +130,6 @@ if (argv[0] === 'verdict') {
   process.exit(0);
 }
 
-const lastIter = Math.max(...[...retro.matchAll(/^## Итерация (\d+)/gm)].map((m) => Number(m[1])), 0);
-
-// Наблюдения: «Наблюдение по Hn (итерация N)».
-const obs = new Map();
-for (const m of cycle.matchAll(/Наблюдение по (H\d+)\s*\(итерация\s+(\d+)\)/g)) {
-  if (!obs.has(m[1])) obs.set(m[1], new Set());
-  obs.get(m[1]).add(Number(m[2]));
-}
-
-const retroSections = String(retro)
-  .split(/^## Итерация /m)
-  .slice(1)
-  .map((p) => ({ iter: Number((p.match(/^(\d+)/) || [])[1] || 0), text: p }));
-const firstMentionOf = (id) => {
-  const iters = retroSections
-    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- id гипотезы из реестра
-    .filter((s) => new RegExp('\\b' + id + '\\b').test(s.text))
-    .map((s) => s.iter)
-    .filter(Boolean)
-    .sort((a, b) => a - b);
-  return iters.length ? iters[0] : null;
-};
-const explicitDeadlineOf = (r) => {
-  const m = [r.deadlineCell, r.status, r.evidence].filter(Boolean).join(' ').match(/дедлайн[^|\d]*(\d+)/i);
-  return m ? Number(m[1]) : null;
-};
-const extensionOf = (r) => {
-  const m = [r.status, r.evidence].filter(Boolean).join(' ').match(/нужен ещё замер[^|]*?n\s*=\s*(\d+)/i);
-  return m ? Number(m[1]) : null;
-};
-const deadlineOf = (r) => {
-  const explicit = explicitDeadlineOf(r);
-  if (explicit) return explicit;
-  const iters = [...(obs.get(r.id) || [])].sort((a, b) => a - b);
-  const anchor = iters.length ? iters[iters.length - 1] : firstMentionOf(r.id) ?? lastIter;
-  return anchor + DEADLINE_ROUNDS;
-};
-
 const loaded = loadRegistry({ mdPath: CYCLE, jsonPath: REGISTRY_JSON });
 const mdRegistry = loaded.rows;
 if (has('next-id') || argv[0] === 'next-id') {
@@ -196,61 +159,35 @@ const registrySource = loaded.source;
 // «проверяется» - это статус ячейки, а не строка наблюдения с укушенным словом
 // (\b перед кириллицей в JS-регэкспе не работает).
 
-const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(5, 10).split('-').reverse().join('.');
-const rows = registry.map((r) => {
-  const iters = [...(obs.get(r.id) || [])].sort((a, b) => a - b);
-  const n = iters.length;
-  const lastObs = n ? iters[n - 1] : null;
-  const idle = lastObs === null || !lastIter ? null : Math.max(0, lastIter - lastObs);
-  const state = /^ожидает-ci/i.test(String(r.status ?? '').trim())
-    ? 'ожидает-ci'
-    : !isOpen(r.status)
-    ? isVerdict(r.status)
-      ? 'вердикт'
-      : isClosed(r.status)
-        ? 'закрыта'
-        : 'прочее'
-    : n === 0
-      ? r.date === today ? 'новая' : 'мёртвая'
-      : idle === null
-        ? 'нет данных'
-        : idle > STALE
-          ? 'буксует'
-          : 'движется';
-  const deadline = r.deadline ?? deadlineOf(r);
-  const extension = r.extension ?? extensionOf(r);
-  const overdue = isOpen(r.status) && state !== 'ожидает-ci' && lastIter > deadline && extension === null;
-  return { id: r.id, text: r.text, status: r.status.slice(0, 40), n, lastObs, idle, state, deadline, extension, overdue };
+const status = hypothesisStatus({
+  registry,
+  cycleText: cycle,
+  retroText: retro,
+  staleAfter: STALE,
 });
-
-const open = rows.filter((r) => ['мёртвая', 'буксует', 'движется', 'нет данных', 'новая'].includes(r.state));
-const moving = rows.filter((r) => r.state === 'движется');
-const stuck = rows.filter((r) => r.state === 'буксует');
-const dead = rows.filter((r) => r.state === 'мёртвая');
-const fresh = rows.filter((r) => r.state === 'новая');
-const noData = rows.filter((r) => r.state === 'нет данных');
 
 if (has('json')) {
   process.stdout.write(
     JSON.stringify({
-      lastIter,
+      lastIter: status.lastIter,
       registrySource,
-      staleAfter: STALE,
-      open,
-      dead: dead.map((d) => d.id),
-      fresh: fresh.map((f) => f.id),
-      stuck: stuck.map((s) => s.id),
-      moving: moving.map((m) => m.id),
-      noData: noData.map((x) => x.id),
-      waitingCi: rows.filter((r) => r.state === 'ожидает-ci').map((r) => r.id),
-      overdue: rows.filter((r) => r.overdue).map((r) => ({ id: r.id, deadline: r.deadline, n: r.n })),
-      extended: rows.filter((r) => isOpen(r.status) && r.extension !== null).map((r) => ({ id: r.id, n: r.n, declared: r.extension })),
+      staleAfter: status.staleAfter,
+      open: status.open,
+      dead: status.dead,
+      fresh: status.fresh,
+      stuck: status.stuck,
+      moving: status.moving,
+      noData: status.noData,
+      waitingCi: status.waitingCi,
+      overdue: status.overdue,
+      extended: status.extended,
     }) + '\n',
   );
   process.exit(0);
 }
 
-console.log(`итерация ${lastIter} · открытых ${open.length}: движется ${moving.length}, буксует ${stuck.length}, мёртвых ${dead.length}, новых ${fresh.length}`);
+const { open, moving, stuck, dead, fresh } = status;
+console.log(`итерация ${status.lastIter} · открытых ${open.length}: движется ${moving.length}, буксует ${stuck.length}, мёртвых ${dead.length}, новых ${fresh.length}`);
 const fmt = (r) =>
   `  ${r.id.padEnd(4)} n=${String(r.n).padEnd(2)} последнее=${String(r.lastObs ?? '—').padEnd(3)} без движения=${String(r.idle ?? '—').padEnd(3)} дедлайн=${r.deadline}${r.overdue ? ' ПРОСРОЧЕН' : ''}${r.extension !== null ? ' продлён(n=' + r.extension + ')' : ''} ${r.text}`;
 if (moving.length) {
@@ -265,5 +202,4 @@ if (dead.length) {
   console.log('мёртвые (нет ни одного наблюдения):');
   for (const r of dead) console.log(fmt(r));
 }
-const verdicts = rows.filter((r) => r.state === 'вердикт').length;
-console.log(`всего в реестре ${rows.length}, с вердиктом ${verdicts}`);
+console.log(`всего в реестре ${status.rows.length}, с вердиктом ${status.verdicts}`);

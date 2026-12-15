@@ -34,6 +34,7 @@ import { analyzeIterations } from './rules/iteration-log.mjs';
 import { analyzeTimerJournal } from './rules/timer-journal.mjs';
 import { confirmedHypothesisIds, missingFromInject, readRuleIds } from './rules/inject-sync.mjs';
 import { VERDICT_N } from './lib/hypothesis-machine.mjs';
+import { hypothesisStatus } from './lib/hypothesis-status.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { appliedInIterations, cardIterations, gateProblems, parseFeedback, readRegistry } from './lib/feedback-registry.mjs';
 
@@ -95,13 +96,21 @@ const iteration = nextIteration();
  * Приоритет: кто дольше не проверялся → у кого меньше наблюдений. Так одна гипотеза не
  * набирает концентрию наблюдений, пока остальные стоят (случай H18 против H20–H25).
  */
+// Состояние H - из того же модуля, что у guard (scripts/lib/hypothesis-status.mjs):
+// одна лексика статусов, одно правило «буксует/дедлайн», без подпроцесса.
+const readText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
+const hypothesisStatusNow = () => hypothesisStatus({
+  registry: loadRegistry().rows,
+  cycleText: readText('tasks/improvement-cycle.md'),
+  retroText: readText('tasks/retro-log.md'),
+  closingIteration: iteration,
+});
+
 function pickHypothesis(exclude) {
   try {
-    const h = JSON.parse(run('node scripts/hypotheses.mjs --json'));
+    const status = hypothesisStatusNow();
     const NEED = VERDICT_N;
-    const open = (h.open || []).filter(
-      (o) => ['движется', 'буксует', 'нет данных', 'новая'].includes(o.state) && o.id !== exclude,
-    );
+    const open = status.open.filter((o) => o.id !== exclude);
     const incomplete = open.filter((o) => (o.n || 0) < NEED);
     const pool = incomplete.length ? incomplete : open;
     const pick = pool
@@ -174,8 +183,7 @@ if (!get('new-hypothesis') && get('observation')) {
   let n = null;
   let known = null;
   try {
-    const h = JSON.parse(run('node scripts/hypotheses.mjs --json'));
-    const found = (h.open || []).find((o) => o.id === picked.id);
+    const found = hypothesisStatusNow().open.find((o) => o.id === picked.id);
     n = found?.n ?? null;
     known = Boolean(found);
   } catch { /* нет прибора - не блокируем */ }
@@ -183,7 +191,7 @@ if (!get('new-hypothesis') && get('observation')) {
     console.error(`наблюдение не засчитано: ${forced} нет среди открытых гипотез - формальная запись не проверяет ничего`);
     process.exit(6);
   }
-  if (n !== null && n >= 4) {
+  if (n !== null && n >= VERDICT_N) {
     console.error(`ИТЕРАЦИЯ НЕ ЗАКРЫТА: у ${picked.id} n=${n} - пора вердикт, а не 5-е наблюдение.`);
     console.error(`  дай вердикт: node scripts/hypotheses.mjs verdict ${picked.id} --status подтверждена|опровергнута|снята --evidence "…"`);
     process.exit(5);
@@ -504,7 +512,7 @@ try {
   let g = '';
   let debtOnly = false;
   try {
-    g = execSync(`node scripts/guard.mjs --strict --closing-card ${card}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    g = execSync(`node scripts/guard.mjs --strict --closing-card ${card} --closing-iteration ${iteration}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     const out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
     if (!onlyIterationDebt(out)) {
