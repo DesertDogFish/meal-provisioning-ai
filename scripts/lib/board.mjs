@@ -16,11 +16,26 @@
 //   5. доска в linked worktree читается из главного checkout (общий git-каталог), а не из
 //      устаревшей копии ветки;
 //   6. detectLoss сравнивает с последней согласованной транзакцией, а не со старым снимком.
+//
+// Что сериализует, а что нет:
+//   - все скрипты (kanban.mjs, spawn-guard.mjs, archive-done.mjs) пишут ТОЛЬКО через withBoard:
+//     read-modify-write целиком под общей блокировкой (dsh-kanban.lock в общем git-каталоге),
+//     атомарная подмена доски и снимков + монотонная revision + журнал транзакции;
+//   - панель DSH (kanban_*) пишет файл своей копией из памяти и lock НЕ берёт. Скрипт против
+//     скрипта сериализован lock-ом; скрипт против панели — только обнаружение: атомарный rename
+//     не оставляет полузаписи, устаревшую копию панели ловит revision < txn.revision или
+//     panelWriteVerdict, а запись панели без revision (revFile === 0) не считается откатом —
+//     состояние сверяется по contentHash (содержимое без поля revision).
+//   - Остаточная гонка (панель перезаписала файл между чтением и записью скрипта) закроется
+//     только на стороне плагина: перед записью он должен вызывать withBoard/panelWriteVerdict
+//     или брать тот же dsh-kanban.lock в общем git-каталоге и поднимать revision. Внешний
+//     плагин в этом репозитории не правится — контракт зафиксирован в задаче k3602.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { mainCheckoutRoot } from './session-files.mjs';
 
 const LOCK_TTL_MS = 10_000;
 const LOCK_WAIT_TRIES = 40;
@@ -69,27 +84,6 @@ const gitText = (args, cwd) => {
     return null;
   }
 };
-
-const rootCache = new Map();
-
-/** Корень главного checkout: для linked worktree — его worktree list, иначе родитель общего .git. */
-export function mainCheckoutRoot(cwd = process.cwd()) {
-  const key = path.resolve(cwd);
-  if (rootCache.has(key)) return rootCache.get(key);
-  let root = null;
-  const list = gitText(['worktree', 'list', '--porcelain'], key);
-  if (list) {
-    const line = list.split(/\r?\n/).find((l) => l.startsWith('worktree '));
-    if (line) root = path.resolve(line.slice('worktree '.length).trim());
-  }
-  if (!root) {
-    const common = gitText(['rev-parse', '--git-common-dir'], key);
-    if (common) root = path.dirname(path.resolve(key, common));
-  }
-  if (!root || !fs.existsSync(root)) root = key;
-  rootCache.set(key, root);
-  return root;
-}
 
 const gitCommonDir = (dir) => {
   const common = gitText(['rev-parse', '--git-common-dir'], dir);
@@ -234,6 +228,13 @@ export function serializeBoard(board) {
 
 const hashPayload = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
+/** Хэш содержимого доски без поля revision: панель может писать доску без него. */
+export function boardContentHash(board) {
+  const withoutRevision = { ...board };
+  delete withoutRevision[REVISION];
+  return hashPayload(serializeBoard(withoutRevision));
+}
+
 let tmpCounter = 0;
 
 function writeTemp(target, payload) {
@@ -311,6 +312,7 @@ export function withBoard(mutator, { file, opKey = '' } = {}) {
       version: 1,
       revision: before[REVISION],
       hash: hashPayload(payload),
+      contentHash: boardContentHash(before),
       cards: before.cards.map((c) => c.id),
       at: new Date().toISOString(),
       pid: process.pid,
@@ -361,10 +363,9 @@ export function withBoard(mutator, { file, opKey = '' } = {}) {
 
 /**
  * Признаки «доску перетёрли устаревшей копией»: сравниваем с последней согласованной
- * транзакцией (.txn.json), а не со старым снимком .last-good. Если транзакции ещё нет
- * (legacy), работает прежняя проверка по .last-good, но без ложных срабатываний:
- *  - доска, в которой есть карточки новее снимка, — это развитие, а не потеря;
- *  - правка панели на той же ревизии (rev > 0) — согласованный выбор пользователя.
+ * транзакцией (журнал в общем git-каталоге), а не со старым снимком .last-good.
+ * Сравниваются множества id карточек (потеря не маскируется добавленной карточкой),
+ * состояние — по hash/contentHash, ревизия — только если панель её пишет (revFile > 0).
  */
 export function detectLoss(file) {
   const p = boardPath(file);
@@ -374,16 +375,38 @@ export function detectLoss(file) {
   const revFile = revisionOf(cur.board);
   const txn = readTransaction(p);
   if (txn && Number.isInteger(txn.revision) && txn.revision > 0) {
-    if (revFile < txn.revision) {
-      const txnIds = new Set(Array.isArray(txn.cards) ? txn.cards : []);
-      const curHasUnknown = [...curIds].some((id) => !txnIds.has(id));
-      if (!curHasUnknown) {
-        const lost = [...txnIds].filter((id) => !curIds.has(id));
-        const parts = [];
-        if (lost.length) parts.push(`потеряны карточки: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''} (в транзакции ${txnIds.size}, в файле ${curIds.size})`);
-        parts.push(`ревизия откатилась: в файле ${revFile}, в последней согласованной транзакции ${txn.revision} - доску перезаписали устаревшей копией; перезагрузи панель`);
-        return { ok: false, reason: parts.join('; '), lost, revision: { file: revFile, snapshot: txn.revision } };
+    const txnIds = new Set(Array.isArray(txn.cards) ? txn.cards : []);
+    const lost = [...txnIds].filter((id) => !curIds.has(id));
+    const added = [...curIds].filter((id) => !txnIds.has(id));
+    const sameState = hashPayload(serializeBoard(cur.board)) === txn.hash
+      || (typeof txn.contentHash === 'string' && txn.contentHash === boardContentHash(cur.board));
+    if (sameState) {
+      return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, транзакция ${txn.revision}, потерянных нет`, lost: [] };
+    }
+    // Ревизию сравниваем только когда она есть: панель может писать доску без поля revision.
+    const revisionRolledBack = revFile > 0 && revFile < txn.revision;
+    if (lost.length) {
+      // Удаление карточек панелью без добавления новых на актуальной ревизии — согласованный выбор.
+      const panelDeletion = !revisionRolledBack && revFile > 0 && revFile >= txn.revision && added.length === 0;
+      if (panelDeletion) {
+        return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, удаление панелью на актуальной ревизии согласовано, потерянных нет`, lost: [] };
       }
+      const parts = [`потеряны карточки: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ' …' : ''} (в транзакции ${txnIds.size}, в файле ${curIds.size})`];
+      if (revisionRolledBack) parts.push(`ревизия откатилась: в файле ${revFile}, в последней согласованной транзакции ${txn.revision} - доску перезаписали устаревшей копией; перезагрузи панель`);
+      return {
+        ok: false,
+        reason: parts.join('; '),
+        lost,
+        ...(revisionRolledBack ? { revision: { file: revFile, snapshot: txn.revision } } : {}),
+      };
+    }
+    if (revisionRolledBack) {
+      return {
+        ok: false,
+        reason: `ревизия откатилась: в файле ${revFile}, в последней согласованной транзакции ${txn.revision} - доску перезаписали устаревшей копией; перезагрузи панель`,
+        lost: [],
+        revision: { file: revFile, snapshot: txn.revision },
+      };
     }
     return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, транзакция ${txn.revision}, потерянных нет`, lost: [] };
   }
@@ -397,16 +420,16 @@ export function detectLoss(file) {
   }
   const goodIds = new Set((good.cards || []).map((c) => c.id));
   const lost = [...goodIds].filter((id) => !curIds.has(id));
+  const added = [...curIds].filter((id) => !goodIds.has(id));
   // k2429: откат ревизии - тот же признак перезаписи устаревшей копией панели, что и потеря
   // карточек, но ловит случай, когда карточки целы, а правки (комментарии/колонки) откатились.
   const revSnapshot = revisionOf(good);
   const revisionRolledBack = revFile > 0 && revSnapshot > revFile;
-  const curHasUnknown = [...curIds].some((id) => !goodIds.has(id));
-  if (curHasUnknown) {
-    return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, снимок устарел (в доске есть новые карточки), потерянных нет`, lost: [] };
-  }
-  if (!revisionRolledBack && lost.length && revFile > 0 && revFile >= revSnapshot) {
-    return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, правка на той же ревизии согласована, потерянных нет`, lost: [] };
+  // Старый снимок из прежней эпохи доски: его ревизия выше, всех его карточек в доске уже нет,
+  // а в доске есть другие карточки. Это несравнимый снимок, а не потеря.
+  const staleSnapshot = revSnapshot > revFile && lost.length > 0 && lost.length === goodIds.size && added.length > 0;
+  if (staleSnapshot) {
+    return { ok: true, reason: `карточек ${curIds.size}, ревизия ${revFile}, снимок устарел (доска ушла вперёд), потерянных нет`, lost: [] };
   }
   if (lost.length || revisionRolledBack) {
     const parts = [];

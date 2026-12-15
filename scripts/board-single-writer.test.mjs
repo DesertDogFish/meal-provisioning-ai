@@ -25,6 +25,7 @@ const GOOD = () => ({
 function copyScripts(target, withKanban = true) {
   fs.mkdirSync(path.join(target, 'scripts', 'lib'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(target, 'scripts', 'lib', 'board.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(target, 'scripts', 'lib', 'session-files.mjs'));
   if (withKanban) fs.copyFileSync(path.join(ROOT, 'scripts', 'kanban.mjs'), path.join(target, 'scripts', 'kanban.mjs'));
 }
 
@@ -283,14 +284,63 @@ describe('detectLoss: сверка с транзакцией, без ложны�
     fs.writeFileSync(board, JSON.stringify(current), 'utf8');
     const stale = GOOD();
     stale.revision = 5;
-    stale.cards = [stale.cards[0], { id: 'k2', columnId: 'c1', title: 'старая', comments: [] }];
+    stale.cards = [
+      { id: 'k2', columnId: 'c1', title: 'старая 1', comments: [] },
+      { id: 'k3', columnId: 'c1', title: 'старая 2', comments: [] },
+    ];
     fs.writeFileSync(board + '.last-good', JSON.stringify(stale), 'utf8');
     const r = JSON.parse(snippet(dir, `import { detectLoss } from './scripts/lib/board.mjs'; console.log(JSON.stringify(detectLoss()));`));
     expect(r.ok).toBe(true);
     expect(r.lost).toEqual([]);
   });
 
-  it('транзакция ловит откат ревизии и потерю карточек', () => {
+  it('регрессия: панель пишет доску без поля revision — это не откат ревизии', () => {
+    setup();
+    snippet(dir, `
+      import { withBoard } from './scripts/lib/board.mjs';
+      withBoard((b) => { b.cards.push({ id: 'k2', columnId: 'c1', title: 'два', comments: [] }); });
+    `);
+    const txn = JSON.parse(fs.readFileSync(board + '.txn.json', 'utf8'));
+    expect(typeof txn.contentHash).toBe('string');
+    const panel = read();
+    delete panel.revision;
+    fs.writeFileSync(board, JSON.stringify(panel), 'utf8');
+    const r = JSON.parse(snippet(dir, `import { detectLoss } from './scripts/lib/board.mjs'; console.log(JSON.stringify(detectLoss()));`));
+    expect(r.ok).toBe(true);
+    expect(r.lost).toEqual([]);
+    expect(r.reason).not.toMatch(/перезагрузи панель/);
+  });
+
+  it('регрессия: панель добавляет карточку без revision — потеря не выдумывается', () => {
+    setup();
+    snippet(dir, `
+      import { withBoard } from './scripts/lib/board.mjs';
+      withBoard((b) => { b.cards.push({ id: 'k2', columnId: 'c1', title: 'два', comments: [] }); });
+    `);
+    const panel = read();
+    delete panel.revision;
+    panel.cards.push({ id: 'k3', columnId: 'c1', title: 'три', comments: [] });
+    fs.writeFileSync(board, JSON.stringify(panel), 'utf8');
+    const r = JSON.parse(snippet(dir, `import { detectLoss } from './scripts/lib/board.mjs'; console.log(JSON.stringify(detectLoss()));`));
+    expect(r.ok).toBe(true);
+    expect(r.lost).toEqual([]);
+  });
+
+  it('потеря карточки не маскируется добавленной новой (сравнение множеств id)', () => {
+    setup();
+    snippet(dir, `
+      import { withBoard } from './scripts/lib/board.mjs';
+      withBoard((b) => { b.cards.push({ id: 'k2', columnId: 'c1', title: 'два', comments: [] }); });
+    `);
+    const good = read();
+    const masked = { ...good, cards: [good.cards[0], { id: 'k3', columnId: 'c1', title: 'новая', comments: [] }] };
+    fs.writeFileSync(board, JSON.stringify(masked), 'utf8');
+    const r = JSON.parse(snippet(dir, `import { detectLoss } from './scripts/lib/board.mjs'; console.log(JSON.stringify(detectLoss()));`));
+    expect(r.ok).toBe(false);
+    expect(r.lost).toEqual(['k2']);
+  });
+
+  it('потеря карточки ловится и без revision (revFile === 0 не сравнивается)', () => {
     setup();
     snippet(dir, `
       import { withBoard } from './scripts/lib/board.mjs';
@@ -302,6 +352,22 @@ describe('detectLoss: сверка с транзакцией, без ложны�
     const r = JSON.parse(snippet(dir, `import { detectLoss } from './scripts/lib/board.mjs'; console.log(JSON.stringify(detectLoss()));`));
     expect(r.ok).toBe(false);
     expect(r.lost).toEqual(['k2']);
+    expect(r.reason).not.toMatch(/перезагрузи панель/);
+  });
+
+  it('транзакция ловит откат ревизии при revFile > 0 и потерю карточек', () => {
+    setup();
+    snippet(dir, `
+      import { withBoard } from './scripts/lib/board.mjs';
+      withBoard((b) => { b.cards.push({ id: 'k2', columnId: 'c1', title: 'два', comments: [] }); });
+      withBoard((b) => { b.cards.push({ id: 'k3', columnId: 'c1', title: 'три', comments: [] }); });
+    `);
+    const good = read();
+    const rolled = { ...good, revision: 1, cards: [good.cards[0], good.cards[1]] };
+    fs.writeFileSync(board, JSON.stringify(rolled), 'utf8');
+    const r = JSON.parse(snippet(dir, `import { detectLoss } from './scripts/lib/board.mjs'; console.log(JSON.stringify(detectLoss()));`));
+    expect(r.ok).toBe(false);
+    expect(r.lost).toEqual(['k3']);
     expect(r.reason).toMatch(/перезагрузи панель/);
   });
 
