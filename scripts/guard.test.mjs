@@ -47,7 +47,14 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   fs.writeFileSync(path.join(dir, 'docs', 'dashboard.md'), markerWithHash(contentHash(dashDraft)) + '\n' + dashDate + dashBody, 'utf8');
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
-  execFileSync('bash', ['-lc', 'git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -q -m "k1: base"'], { cwd: dir, encoding: 'utf8' });
+  // Прямые git-вызовы вместо bash -lc: на Windows bash может быть только WSL (сломанный),
+  // а фикстуре нужен просто локальный репозиторий.
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
+  git('init', '-q');
+  git('config', 'user.email', 't@t');
+  git('config', 'user.name', 't');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'k1: base');
   // process-14.12: guard проверяет хуки — в фикстуре они должны стоять, как после npm ci.
   execFileSync('node', ['scripts/install-hooks.mjs'], { cwd: dir, encoding: 'utf8' });
   const later = new Date(Date.now() + 60_000);
@@ -61,11 +68,11 @@ function makeProject({ cards = [], labels = [{ name: 'bug' }], schemaVersion = 6
   return dir;
 }
 
-function guard(args = []) {
+function guard(args = [], cwd = dir) {
   let out;
   let code = 0;
   try {
-    out = execFileSync('node', ['scripts/guard.mjs', ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+    out = execFileSync('node', ['scripts/guard.mjs', ...args], { cwd, encoding: 'utf8', timeout: 60000 });
   } catch (e) {
     code = e.status ?? 1;
     out = `${e.stdout || ''}${e.stderr || ''}`;
@@ -938,6 +945,37 @@ describe('k2429: простой ревьюера при Review>0 - красно�
     fs.appendFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), JSON.stringify(start) + '\n');
     const r = guard();
     expect(r.out).not.toMatch(/ревьюер не запущен/);
+  });
+});
+
+describe('k3748: guard из worktree читает файлы задач через главный checkout', () => {
+  let wt = null;
+  beforeEach(() => {
+    dir = null;
+    wt = null;
+  });
+  afterEach(() => {
+    if (wt && fs.existsSync(wt)) fs.rmSync(wt, { recursive: true, force: true });
+    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    dir = null;
+    wt = null;
+  });
+
+  it('untracked файл задачи в главном checkout не роняет guard из worktree', () => {
+    makeProject({
+      cards: [CARD('k1', 'c1', 'Задача: tasks/t.md')],
+      taskFiles: { 't.md': 'Status: READY\n' },
+    });
+    // Файл задачи открытой карточки живёт только в главном checkout (untracked):
+    // доска общая, а tasks/ в worktree его не содержит.
+    fs.writeFileSync(path.join(dir, 'tasks', 'only-main.md'), 'Status: READY\n', 'utf8');
+    wt = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-wt-'));
+    execFileSync('git', ['worktree', 'add', '--detach', wt, 'HEAD'], { cwd: dir, encoding: 'utf8' });
+    const r = guard([], wt);
+    expect(r.out, 'OUT: ' + r.out.replace(/\n/g, ' | ')).not.toMatch(/ENOENT/);
+    expect(r.out).not.toMatch(/node:fs/);
+    // Тот же результат, что в главном checkout: файл виден и отмечен как сирота, а не исключение.
+    expect(r.out).toMatch(/файлов задач без карточки/);
   });
 });
 

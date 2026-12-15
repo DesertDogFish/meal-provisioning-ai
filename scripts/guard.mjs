@@ -1154,7 +1154,15 @@ if (fs.existsSync('scripts/check-coverage-include.mjs') && fs.existsSync('vitest
 
 // ---------------------------------------------------------------- 6) задачи со статусом DONE
 for (const f of taskFiles) {
-  const head = fs.readFileSync('tasks/' + f, 'utf8').split(/\r?\n/).slice(0, 12).join('\n');
+  const rel = 'tasks/' + f;
+  // k3748: файл задачи открытой карточки может быть untracked в главном checkout и
+  // отсутствовать в worktree - читаем через общий корень, а не от cwd.
+  const text = readSessionFile(rel);
+  if (text === null) {
+    add('доска', `${rel} числится в дереве задач, но не читается ни здесь, ни в главном checkout`, `проверь файл: git status -- ${rel} (создай или удали ссылку на него)`);
+    continue;
+  }
+  const head = text.split(/\r?\n/).slice(0, 12).join('\n');
   if (/^Status:\s*(DONE|CLOSED|COMPLETE)/im.test(head)) {
     add('задачи', `tasks/${f} со статусом DONE не перенесён`, `git mv tasks/${f} tasks/done/<YYYY-MM>/`);
   }
