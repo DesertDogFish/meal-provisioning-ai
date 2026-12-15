@@ -56,7 +56,6 @@ const fileLine = (index: number) => index + 2;
 
 const num = (raw: string): number | null => {
   if (raw == null || raw.trim() === '') return null;
-  // Excel по-русски пишет десятичную запятую — «2,5» это 2.5, а не 25.
   const v = Number(raw.trim().replace(',', '.'));
   return Number.isFinite(v) ? v : null;
 };
@@ -70,7 +69,6 @@ export function validateImport(csv: ParsedCsv): ValidationResult {
   const errors: ImportRowError[] = [];
   const valid: ImportRow[] = [];
 
-  // Обязательные колонки: без них файл бессмысленно проверять построчно.
   const idx = (col: string) => csv.header.indexOf(col);
   for (const required of ['name', 'unit']) {
     if (idx(required) === -1) {

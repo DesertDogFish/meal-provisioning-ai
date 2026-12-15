@@ -37,6 +37,5 @@ export class OfflineTripRepository implements IRepository<LocalTrip> {
   }
 
   async sync(): Promise<void> {
-    // Походы тянутся в TripLoader (как и раньше). Второй путь здесь не нужен.
   }
 }

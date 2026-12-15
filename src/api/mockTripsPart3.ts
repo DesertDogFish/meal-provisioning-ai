@@ -97,11 +97,6 @@ export function handleTripsPart3(srv: TripsServer, method: string, path: string,
   const body = rawBody as TripsPart3Body | undefined;
 
 
-  // BL-27: GET/PUT /trips/:id/checklist-actual-qty — фактическое количество
-  // («сколько реально берём/взяли», {amount, unit}) по позиции чеклиста.
-  // Паритет с backend ChecklistActualQty: PUT — идемпотентная ПОЛНАЯ замена набора,
-  // GET — [{ingredientId, amount, unit}]; дубли ingredientId схлопываются
-  // (последнее значение выигрывает); неизвестный продукт → 404; кривая пара → 400.
   if (parts.length === 3 && parts[2] === 'checklist-actual-qty') {
     const tripId = parts[1];
     if (!findOwnTrip(tripId)) {

@@ -28,7 +28,6 @@ export class OfflineRecipeRepository implements IRepository<LocalRecipe> {
 
   async delete(id: string): Promise<void> {
     await db.recipes.delete(id);
-    // Без досылки удаления сервер оставит рецепт, и дельта вернёт его обратно.
     await syncQueue.enqueue({
       entityType: 'recipe',
       entityId: String(id),
@@ -38,7 +37,5 @@ export class OfflineRecipeRepository implements IRepository<LocalRecipe> {
   }
 
   async sync(): Promise<void> {
-    // Каталог сервер → локально: src/offline/catalogSync.ts (там версия и дельта).
-    // Здесь намеренно пусто, чтобы не появилось второго пути записи.
   }
 }

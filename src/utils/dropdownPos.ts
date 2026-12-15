@@ -67,7 +67,6 @@ export function computeDropdownPosition(
   const spaceBelow = Math.max(0, viewport.height - anchor.bottom - gap - margin);
   const spaceAbove = Math.max(0, anchor.top - gap - margin);
 
-  // Вверх — только если снизу тесно, а сверху просторнее
   const openUp = spaceBelow < Math.min(listHeight, minSide) && spaceAbove > spaceBelow;
 
   const available = openUp ? spaceAbove : spaceBelow;
@@ -81,7 +80,6 @@ export function computeDropdownPosition(
     anchor.width,
     Math.min(maxWidthCap, viewport.width - margin * 2),
   );
-  // список не вылезает за правый край
   const left = Math.max(
     margin,
     Math.min(anchor.left, viewport.width - margin - maxWidth),

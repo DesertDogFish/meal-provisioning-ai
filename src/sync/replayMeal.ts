@@ -179,7 +179,6 @@ export async function replayMealUpdate(item: SyncQueueItem): Promise<MealReplayR
       return changed.length > 0 ? { status: 'merged' } : { status: 'sent' };
     } catch (err) {
       const status = errorStatus(err);
-      // Конфликт версии: перечитываем и собираем тело заново, но не бесконечно.
       if (isVersionConflict(err) && attempt < REPLAY_ATTEMPTS - 1) {
         await sleep(REPLAY_BACKOFF_MS[attempt] ?? 0);
         continue;

@@ -52,7 +52,6 @@ export function humanizeNetworkError(err: unknown): ApiError {
       detail: 'Нет связи с сервером. Проверьте интернет, затем повторите.',
     };
   }
-  // Прочие сырые ошибки — не показываем английский текст в UI без перевода.
   return {
     status: 0,
     title: 'Не удалось выполнить запрос',
@@ -70,8 +69,6 @@ export async function readEnvelope<T>(response: Response): Promise<T> {
     try {
       errorData = await response.json();
     } catch {
-      // Мобайл-фикс (04.12.2026): тело не разобралось (обрыв/пусто) — не показываем
-      // английский `Unknown Error` и `statusText`. Даём человеческое сообщение по статусу.
       errorData = {
         status: response.status,
         title: response.status >= 500 ? 'Сервер отдал ошибку' : 'Не удалось выполнить запрос',
@@ -87,10 +84,6 @@ export async function readEnvelope<T>(response: Response): Promise<T> {
     return null as T;
   }
 
-  // Fix-15 (баг «Failed to execute 'json' on 'Response': Unexpected end of
-  // JSON input»): эндпоинты, отвечающие 200 с ПУСТЫМ телом, роняли парсинг —
-  // вызывающий код получал исключение при фактически успешной операции.
-  // Пустой текст → null. Ответы-фейки в тестах могут не иметь text() — фолбэк на .json().
   if (typeof response.text === 'function') {
     const text = await response.text();
     if (!text.trim()) return null as T;

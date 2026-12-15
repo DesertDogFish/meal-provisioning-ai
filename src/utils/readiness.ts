@@ -53,9 +53,6 @@ export interface TripReadiness {
 }
 
 export function tripReadiness(f: ReadinessFacts): TripReadiness {
-  // k1647: ① считается пройденным по факту сборки меню, а не по ручному
-  // утверждению: переход вперёд сам ставит флаг (срез 2), поэтому независимой
-  // «отметки утверждения» в готовности нет. Открытая проблема меню = оно пусто.
   const menu: StepState = f.mealsCount > 0 ? 'done' : 'none';
   const store: StepState =
     f.checklistTotal === 0 ? 'none'
@@ -63,9 +60,6 @@ export function tripReadiness(f: ReadinessFacts): TripReadiness {
     : f.boughtCount > 0 ? 'partial'
     : 'none';
   const checksTotal = f.checksTotal ?? f.checklistTotal;
-  // k1679: сохранённая «общая сумма чека» — полноценный факт: этап ④ закрыт,
-  // даже если построчных чеков нет (иначе зелёный этап не загорался после
-  // ввода общей суммы — жалоба владельца 10.12.2026).
   const grandChecks = f.checksGrandTotal != null && f.checksGrandTotal > 0;
   const checks: StepState =
     grandChecks ? 'done'
@@ -77,7 +71,6 @@ export function tripReadiness(f: ReadinessFacts): TripReadiness {
     store,
     checks,
     ready: menu === 'done' && store === 'done' && checks === 'done',
-    // чек вводим, только когда закупка подтверждена хоть чем-то (п.2)
     canEnterCheck: f.boughtCount > 0,
   };
 }
@@ -101,7 +94,7 @@ export function earliestOpenStage(r: TripReadiness, f: Pick<ReadinessFacts, 'che
   if (f.checklistTotal === 0) return 'shopping';
   if (r.store !== 'done') return 'store';
   if (r.checks !== 'done') return 'checks';
-  return 'ready'; // redesign п.5: вся цепочка закрыта → этап ⑤
+  return 'ready';
 }
 
 /**
@@ -120,8 +113,6 @@ export interface ProgressSegment {
 
 export function workflowProgress(r: TripReadiness, f: ReadinessFacts): ProgressSegment[] {
   const checksTotal = f.checksTotal ?? f.checklistTotal;
-  // Инвариант «готов = 100 %» — явной проверкой, а не побочным эффектом формул:
-  // иначе будущая правка любого сегмента оставит готовый поход на 82 %.
   if (r.ready) {
     return [
       { id: 'menu', fill: 1 },
@@ -132,11 +123,9 @@ export function workflowProgress(r: TripReadiness, f: ReadinessFacts): ProgressS
     ];
   }
   return [
-    // ① — по готовности меню из tripReadiness (собрано/пусто).
     { id: 'menu', fill: r.menu === 'done' ? 1 : 0 },
     { id: 'shopping', fill: f.checklistTotal > 0 ? 1 : 0 },
     { id: 'store', fill: f.checklistTotal === 0 ? 0 : Math.min(1, f.boughtCount / f.checklistTotal) },
-    // k1679: общая сумма чека = все чеки введены (иначе полоса не доходила до 100 %).
     { id: 'checks', fill: r.checks === 'done' ? 1 : checksTotal === 0 ? 0 : Math.min(1, f.factCount / checksTotal) },
     { id: 'ready', fill: r.ready ? 1 : 0 },
   ];

@@ -27,7 +27,6 @@ function normalize(raw: Partial<SyncSettings> | null | undefined): SyncSettings 
   const intervalMin = SYNC_INTERVALS_MIN.includes(rawMin as (typeof SYNC_INTERVALS_MIN)[number])
     ? rawMin
     : DEFAULT_SYNC_SETTINGS.intervalMin;
-  // «0 минут» = автосинк выключен, даже если enabled остался true
   return { enabled: enabled && intervalMin > 0, intervalMin: intervalMin > 0 ? intervalMin : DEFAULT_SYNC_SETTINGS.intervalMin };
 }
 
@@ -66,6 +65,6 @@ export function subscribeSyncSettings(cb: (s: SyncSettings) => void): () => void
 /** Для тестов: сбросить к дефолту (5 минут, включено). */
 export function resetSyncSettings(): void {
   current = { ...DEFAULT_SYNC_SETTINGS };
-  try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+  try { localStorage.removeItem(STORAGE_KEY); } catch { /* нет localStorage — сбрасывать нечего */ }
   listeners.forEach((l) => l(getSyncSettings()));
 }

@@ -98,13 +98,10 @@ export function emisPricePerUnit(
   const piece = u === 'PCS' || u === 'PACK';
   if (e.unitKind === 'MASS' || e.unitKind === 'VOLUME') {
     const bulk = e.unitScale === 'KG' || e.unitScale === 'L' ? e.unitAmount * 1000 : e.unitAmount;
-    const perBase = emisPrice / bulk; // за грамм (MASS) или за миллилитр (VOLUME)
-    // Плотность ≈ 1: кг↔л пересчитываются один к одному, piece_weight_g штучного продукта
-    // при цене за объём читается как миллилитры.
+    const perBase = emisPrice / bulk;
     if (!piece) return Math.round(perBase * 1000 * 100) / 100;
     return Math.round(perBase * (pieceWeightG as number) * 100) / 100;
   }
-  // COUNT: цена ряда указана за amount штук («10 шт.») либо за упаковку целиком (amount = 1).
   return Math.round((emisPrice / e.unitAmount) * 100) / 100;
 }
 
@@ -197,7 +194,6 @@ export function tryEmisRoutes<T>(method: string, pathWithoutQuery: string, path:
     const url = new URL(`http://localhost${path}`);
     const query = (url.searchParams.get('query') || '').trim().toLowerCase();
     const limit = Number(url.searchParams.get('limit') ?? 20);
-    // KB-5 (паритет с EmisController): контекст продукта — единица, вес штуки, текущая цена.
     const num = (v: string | null): number | null => {
       if (v == null || v.trim() === '') return null;
       const x = Number(v.replace(',', '.'));
@@ -210,7 +206,6 @@ export function tryEmisRoutes<T>(method: string, pathWithoutQuery: string, path:
       .filter(c => !query || c.name.toLowerCase().includes(query) || c.code.includes(query))
       .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
       .slice(0, Number.isFinite(limit) && limit > 0 ? limit : 20);
-    // Форма ответа — ровно EmisProductDto: служебные unitKind/unitAmount/unitScale наружу не уходят.
     return { hit: true, result: found.map(c => ({
       code: c.code,
       name: c.name,
@@ -221,7 +216,6 @@ export function tryEmisRoutes<T>(method: string, pathWithoutQuery: string, path:
       warning: unit ? emisLinkWarning(c, c.latestPrice, unit, pieceWeightG, currentPrice) : null,
     })) as T };
   }
-  // BL-11: ряд цен позиции ЕМИСС по месяцам — GET /admin/emis/products/{code}/prices
   const priceMatch = pathWithoutQuery.match(/^\/admin\/emis\/products\/([^/]+)\/prices$/);
   if (priceMatch && method === 'GET') {
     const code = decodeURIComponent(priceMatch[1]);

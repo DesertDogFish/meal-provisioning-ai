@@ -22,11 +22,6 @@ export interface ActualAmount {
 
 /** Доступные единицы ввода для продукта (учётная единица + вес штуки, если есть). */
 export function unitOptions(baseUnit: string | null | undefined, pieceWeightG?: number | null): string[] {
-  // BL-10: правило «плотность ≈ 1» на фронте (как `UnitOfMeasure.gramsPerOne`
-  // и `EmisUnit.factor` на бэкенде: 1 л ≈ 1 кг). Поэтому весовым продуктам
-  // доступен и объём, а объёмным — и вес: «купил 1 л молока» для продукта
-  // в кг, «взял 900 г» для продукта в литрах. Штучные/фасовочные получают
-  // объём через `piece_weight_g` (читается как мл у одной штуки/упаковки).
   const pw = pieceWeightG != null && Number(pieceWeightG) > 0;
   switch (String(baseUnit ?? '').toUpperCase()) {
     case 'KG': return ['г', 'кг', 'мл', 'л'];
@@ -60,7 +55,6 @@ export function toProductUnit(
 ): number | null {
   const base = convertToBase({ amount, unit }, productUnit, pieceWeightG);
   if (base == null) return null;
-  // 200 г → 0,2 кг: без float-хвостов (0.30000000000000004) и не теряем 0,001.
   return Math.round(base * 1000) / 1000;
 }
 
@@ -78,8 +72,6 @@ export function convertToBase(
   const a = actual.amount;
   const base = String(baseUnit ?? '').toUpperCase();
   const pw = Number(pieceWeightG) > 0 ? Number(pieceWeightG) : null;
-  // BL-10: плотность ≈ 1 — граммы↔миллилитры, килограммы↔литры сопоставимы
-  // (бэкенд считает так же: `MealCompositionService.weightOfGrams` — KG|L ×1000 г).
   switch (actual.unit) {
     case 'г':
     case 'мл':
@@ -91,7 +83,6 @@ export function convertToBase(
     case 'уп':
       return base === 'PACK' ? a : null;
     default:
-      // ввод в самой учётной единице (fallback для экзотики)
       return actual.unit === base || actual.unit.toLowerCase() === base.toLowerCase() ? a : null;
   }
 }

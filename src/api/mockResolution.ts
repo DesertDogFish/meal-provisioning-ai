@@ -237,7 +237,6 @@ function candidatesFor(key: string, catalog: Ingredient[] = products as Ingredie
     }
   }
   out.sort((a, b) => b.confidence - a.confidence);
-  // Своё предложение заводить новый продукт — всегда доступно и честно отделено
   out.push({
     id: null,
     name: key,

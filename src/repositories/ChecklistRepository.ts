@@ -64,8 +64,6 @@ export const ChecklistRepository = {
     const out: Record<string, ChecklistActual> = {};
     for (const r of rows) {
       if (typeof r.qty === 'number' && r.qty > 0) {
-        // unit хранится в отдельном поле строки (см. ниже) — здесь совместимость:
-        // старые записи без unit читаются как пустая единица, как в оригинале.
         out[r.key] = { amount: r.qty, unit: (r as ChecklistActualRow & { unit?: string }).unit ?? '' };
       }
     }
@@ -111,17 +109,11 @@ export const ChecklistRepository = {
    * (по строке на поход и область), поэтому полный проход дешевле миграции.
    */
   async listDirty(): Promise<Array<{ tripId: string; scope: ChecklistScope }>> {
-    // Не открываем базу ради счётчика: если IndexedDB ещё не поднята (или её
-    // нет вовсе), открытие может ждать бесконечно и повесить синк/баннер.
-    // Память текущей сессии покрывает свежие правки, а после reload базу
-    // открывает гидратация экрана похода (hydrateChecklist).
     if (!db.isOpen()) return [];
     const rows = await db.dirtyFlags.toArray();
     const out: Array<{ tripId: string; scope: ChecklistScope }> = [];
     for (const row of rows) {
       if (row.dirty !== true) continue;
-      // scope в строке — свободная строка (схема Dexie); неизвестное значение
-      // не считаем, чтобы счётчик не показывал правку, которую некому дослать.
       const scope = CHECKLIST_SCOPES.find((s) => s === row.scope);
       if (scope) out.push({ tripId: row.tripId, scope });
     }

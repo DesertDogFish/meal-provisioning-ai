@@ -41,10 +41,6 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
   const body = rawBody as TripsRequestBody | undefined;
   const parts = path.split('/').filter(Boolean);
 
-  // BL-41 (AU-13): инъекция 409 CONCURRENT_MODIFICATION для контракт-/e2e-сценариев
-  // диалога «данные изменились» (R3 mock-паритет). Срабатывает на ПЕРВОЙ не-GET
-  // мутации помеченного похода и снимается — настоящая гонка в in-memory моке
-  // невозможна (клиент не передаёт версию агрегата).
   if (method !== 'GET' && parts[0] === 'trips' && parts[1] && takeConcurrentConflict(parts[1])) {
     throw {
       status: 409,
@@ -54,8 +50,6 @@ export function handleTripsPart1(srv: TripsServer, method: string, path: string,
     };
   }
 
-  // V20: цены похода — по trip-scoped копиям продуктов; если снепшотов нет
-  // (legacy/сид-походы) — фолбэк на глобальный срез, как TripPriceController
   if (method === 'GET' && parts.length === 3 && parts[2] === 'prices') {
     const tripId = parts[1];
     if (!findOwnTrip(tripId)) {

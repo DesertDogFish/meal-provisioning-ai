@@ -18,7 +18,6 @@ import { ApiClientError } from './problemDetailParser';
 export function mockError(body: MockError): ApiClientError & MockError {
   const err = new ApiClientError(body) as unknown as ApiClientError & MockError;
   Object.assign(err, body);
-  // message остаётся контрактом мока (часто машиночитаемый код), detail - в .error и в корне.
   err.message = body.message ?? body.detail ?? body.title;
   return err;
 }

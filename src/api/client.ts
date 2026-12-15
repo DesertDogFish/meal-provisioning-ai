@@ -33,7 +33,6 @@ export class ApiClient {
   private readonly auth = new AuthInterceptor();
 
   constructor() {
-    // Канал подмены env (window.meta → import.meta.env fallback) — см. readInjectedEnv
     const env = readInjectedEnv();
     this.baseUrl = env.VITE_API_URL || 'http://localhost:8080/api/v1';
   }
@@ -69,7 +68,6 @@ export class ApiClient {
     body?: unknown,
     options?: { failMode?: string; params?: Record<string, string>; headers?: Record<string, string> }
   ): Promise<T> {
-    // Авто-резолв режима если ещё не определён
     if (!this.modes.isResolved()) {
       await this.modes.resolveMode(this.baseUrl);
     }
@@ -81,16 +79,11 @@ export class ApiClient {
     }
 
     if (this.modes.getMode() === 'mock') {
-      // Fix-10 (п.4): имитация задержки — реалистичная, но не тянущая демо
-      // (раньше 200–400 мс на КАЖДЫЙ запрос; на деплое без бэкенда каждый экран
-      // делал серию запросов и «плыл»). Дефолт 100–180 мс; полный ноль —
-      // VITE_MOCK_LATENCY_MS=0 (мгновенный mock для тестов/разработки).
       const envLat = (import.meta as any).env?.VITE_MOCK_LATENCY_MS;
       const base = envLat != null && Number.isFinite(Number(envLat)) ? Number(envLat) : 100;
       const jitter = base > 0 ? Math.random() * 80 : 0;
       await new Promise(resolve => setTimeout(resolve, base + jitter));
 
-      // Режим ошибок для тестирования
       if (options?.failMode && fullPath.includes(options.failMode)) {
         throw new ApiClientError({
           status: 500,

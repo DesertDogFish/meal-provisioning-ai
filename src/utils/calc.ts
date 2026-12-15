@@ -18,21 +18,14 @@ export function calculateKcal(
   let grams: number;
   
   if (unit === 'KG' || unit === 'L') {
-    // FIX (T0, зелёный main): контракт KG/L — БАЗОВЫЕ единицы (кг/л), как в
-    // backend KcalCalculator.java и в фикстурах contract.test.ts (гречка
-    // 1.8 KG, соль 0.045 KG) и TripForm-потоке e2e. Предыдущая правка
-    // («amount уже в граммах») противоречила этим фикстурам: расчёт падал
-    // в 1000 раз (0.08 KG → 0.28 вместо 280 ккал). Восстанавливаем кг→г.
     grams = amount * 1000;
   } else if (unit === 'PCS' || unit === 'PACK') {
-    // шт/уп → граммы: умножаем на piece_weight_g
     if (pieceWeightG == null) return null;
     grams = amount * pieceWeightG;
   } else {
     return null;
   }
   
-  // kcal = grams / 100 × kcal_per_100g
   return (grams / 100) * kcalPer100g;
 }
 

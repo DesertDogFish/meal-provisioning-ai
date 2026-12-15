@@ -34,7 +34,6 @@ async function currentUserId(): Promise<string> {
     const id = profile?.id;
     return id == null || String(id).trim() === '' ? UNKNOWN_USER : String(id);
   } catch {
-    // Сломанная/закрытая база не должна ронять экран из-за отметки.
     return UNKNOWN_USER;
   }
 }
@@ -80,7 +79,6 @@ export async function toggleLocalFavorite(recipeId: string, next: boolean): Prom
   await syncQueue.enqueue({
     entityType: 'recipe',
     entityId: id,
-    // Метод разный (PUT/DELETE), поэтому и действия два — маршруты в syncRoutes.
     action: next ? 'favorite' : 'unfavorite',
     payload: {},
   });

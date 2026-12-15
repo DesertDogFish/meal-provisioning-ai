@@ -50,7 +50,7 @@ function tripIdOf(item: SyncQueueItem): string | undefined {
     case 'checksGrand':
       return item.entityId || undefined;
     default:
-      return undefined; // product/recipe живут вне похода
+      return undefined;
   }
 }
 
@@ -73,16 +73,12 @@ async function rollbackLocal(item: SyncQueueItem, tripId: string | undefined): P
       return true;
     case 'priceOverride':
       if (!rest) return false;
-      // Пустая цена = «как будто её не было»: тот же путь, что у снятия чека.
       saveActualPrice(tripId, rest, null);
       return true;
     case 'shopping':
-      // Пустой локальный набор: серверный набор снова смержится при загрузке.
       setExcluded(tripId, new Set());
       return true;
     case 'meal': {
-      // k3059: перенос/перестановка - откат локальной перестановки кэша похода
-      // (адрес и место «до» лежат в payload, на сервер они не уходят).
       if (item.action === 'move') {
         const movedMealId = item.entityId.split('/')[2] ?? '';
         const fromDayId = String(item.payload?.fromDayId ?? '');
@@ -90,10 +86,8 @@ async function rollbackLocal(item: SyncQueueItem, tripId: string | undefined): P
         restoreMealMove(tripId, movedMealId, fromDayId, numberOrNull(item.payload?.fromPosition));
         return true;
       }
-      // Откат офлайн-создания приёма: временный приём существует только локально.
       const mealId = String(item.payload?.mealId ?? '');
       if (item.action !== 'create' || !isTempMealId(mealId)) return false;
-      // У create адрес — `tripId/dayId`, у update/delete — `tripId/dayId/mealId`.
       const dayId = rest.split('/')[0];
       if (!dayId) return false;
       await deleteLocalMeal(tripId, dayId, mealId);
@@ -113,9 +107,6 @@ async function rollbackLocal(item: SyncQueueItem, tripId: string | undefined): P
       return true;
     }
     default:
-      // composition/trip/update/delete серверных записей: своего локального
-      // стейджа нет, кэш похода перезапишется серверным ответом при следующей
-      // загрузке (как и после любого reload).
       return false;
   }
 }
@@ -141,7 +132,6 @@ async function rollbackChecklist(tripId: string): Promise<void> {
 export async function rollbackQueuedEdit(item: SyncQueueItem): Promise<RollbackResult> {
   const tripId = tripIdOf(item);
   if (item.entityType === 'checklist' && tripId) {
-    // Сначала очередь (набор читает её при слиянии), затем серверное состояние.
     await syncQueue.remove(item.id);
     const left = await syncQueue.pendingFor('checklist', tripId);
     if (left.length > 0) return { rolledBack: false, tripId };

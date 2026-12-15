@@ -37,14 +37,13 @@ export function desiredRows(base: CompositionItem[], body: CompositionPutRequest
   const out: CompositionItem[] = [];
   for (const want of body.items) {
     const row = rows.get(String(want.ingredientId));
-    if (!row) continue; // появляется в справочнике позже снимка — не выдумываем
+    if (!row) continue;
     if (want.state === 'EXCLUDED') {
       out.push({ ...row, state: 'EXCLUDED', effectiveAmount: 0, ratio: null, kcalTotal: 0 });
     } else if (want.state === 'EXTRA') {
       const amount = Number(want.amount ?? row.effectiveAmount ?? 0);
       out.push({ ...row, state: 'EXTRA', effectiveAmount: amount, ratio: null, kcalTotal: scaleKcal(row, amount) });
     } else if (want.state === 'SCALED') {
-      // Сервер считает ratio от derivedAmount; если его нет — оставляем текущее.
       const derived = Number(row.derivedAmount ?? row.effectiveAmount ?? 0);
       const amount = derived > 0 && want.ratio != null
         ? derived * Number(want.ratio)

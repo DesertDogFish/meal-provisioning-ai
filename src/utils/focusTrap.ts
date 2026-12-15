@@ -25,10 +25,7 @@ export const FOCUSABLE_SELECTOR = [
 export function focusableIn(root: HTMLElement | null): HTMLElement[] {
   if (!root) return [];
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(el => {
-    // Предки тоже важны: контент под [hidden]/[inert]/aria-hidden не должен
-    // попадать в Tab-цикл, даже если сам элемент «фокусируемый».
     if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
-    // визуально скрытые (sr-only) элементы в Tab-цикл не берём
     if (el.classList.contains('sr-only')) return false;
     return true;
   });
@@ -47,7 +44,6 @@ export function trapTab(event: { key: string; shiftKey?: boolean; preventDefault
   }
   const active = document.activeElement as HTMLElement | null;
   const idx = active ? items.indexOf(active) : -1;
-  // фокус вне цикла (например, на самом листе) — заводим внутрь
   if (idx === -1) {
     event.preventDefault();
     items[0].focus({ preventScroll: true });
@@ -56,7 +52,6 @@ export function trapTab(event: { key: string; shiftKey?: boolean; preventDefault
   const next = event.shiftKey
     ? items[(idx - 1 + items.length) % items.length]
     : items[(idx + 1) % items.length];
-  // preventDefault обязателен: иначе браузер уведёт фокус за пределы оверлея
   event.preventDefault();
   if (next !== active) next.focus({ preventScroll: true });
 }

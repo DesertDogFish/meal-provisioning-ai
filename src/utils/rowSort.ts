@@ -44,7 +44,6 @@ export function sortRows<T>(rows: readonly T[], spec: SortSpec<T> | null): T[] {
     const b = y[field];
     const kind = spec.kind ?? (typeof a === 'number' || a == null ? 'num' : 'text');
     if (kind === 'num') {
-      // null/NaN всегда в конце независимо от направления
       const an = typeof a === 'number' && Number.isFinite(a as number);
       const bn = typeof b === 'number' && Number.isFinite(b as number);
       if (!an && !bn) return 0;

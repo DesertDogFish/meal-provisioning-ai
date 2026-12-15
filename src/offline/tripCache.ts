@@ -18,8 +18,6 @@ export function cacheTrips(list: Trip[]): void {
   try {
     localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), list }));
   } catch (err) {
-    // Переполнение/приватный режим: кэш необязателен и работу не роняет,
-    // но ошибку не глотаем молча (аудит офлайн-флоу, п.7).
     console.warn('trips-cache: не удалось сохранить список походов', err);
   }
 }

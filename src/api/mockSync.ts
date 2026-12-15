@@ -70,7 +70,7 @@ export function snapshotMockSyncState(): MockSyncState {  return {
 }
 
 export function restoreMockSyncState(state: MockSyncState | null | undefined): void {
-  syncRunning = false; // незавершённая синхронизация после reload не «продолжается»
+  syncRunning = false;
   if (!state || typeof state !== 'object') return;
   if (state.integration && typeof state.integration === 'object') {
     integrationState = {
@@ -97,7 +97,6 @@ export function handleIntegrationsImpl(method: string, pathWithoutQuery: string)
     syncRunning = true;
     return { status: 'RUNNING', startedAt: new Date().toISOString() };
   }
-  // GET .../sync/status — позволяет завершить running-состояние в тестах/UI
   if (pathWithoutQuery.endsWith('/sync/status') && method === 'GET') {
     return { running: syncRunning };
   }

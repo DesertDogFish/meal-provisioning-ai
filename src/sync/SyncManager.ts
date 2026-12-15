@@ -153,18 +153,9 @@ export class SyncManager {
   async refreshPending(): Promise<number> {
     try {
       const items = await syncQueue.getAll();
-      // k1718: счёт — по логическим правкам в одном месте (pendingCount):
-      // «взято»/факт идут своим каналом (прямой PUT + dirty-флаг), их копия в
-      // очереди и dirty-флаг описывают одну правку и считаются один раз.
-      // Служебная пометка похода состава (`{tripId}/*`) не считается: это
-      // состояние, а не запрос.
       const dirtyScopes = await loadDirtyChecklistScopes();
       const pending = countPendingEdits(items, dirtyScopes);
-      // «Застряло» и «ждёт входа» считаются здесь же: это ОДНО чтение
-      // очереди + журнала, и экран получает цифры без своих запросов.
       const authWaiting = items.filter((i) => i.needsAuth).length;
-      // «Застряло» = карантин, а не любая неудача: элемент с сетевой ошибкой
-      // повторяется сам, и показывать его безнадёжным нельзя.
       const stuckCount = items.filter(isQuarantined).length;
       this.patch({ pending, authWaiting, stuckCount });
       return pending;
@@ -191,9 +182,6 @@ export class SyncManager {
       };
     }
     if (!networkMonitor.isOnline()) {
-      // Нет сети: очередь НЕ проверялась. Статус «не проверено», а не «успешно»,
-      // и время последнего успешного прогона не трогаем — иначе «Последняя: 10:00»
-      // рядом с «офлайн» читается как «в 10:00 всё уехало».
       const pending = await this.refreshPending();
       this.patch({ lastOutcome: 'offline' });
       return { sent: 0, failed: pending, total: pending, skipped: true, dropped: 0, reason: 'offline' };
@@ -202,55 +190,23 @@ export class SyncManager {
     this.patch({ syncing: true });
     let sent = 0;
     let dropped = 0;
-    // total присваивается сразу после чтения очереди — стартовый 0 не нужен
-    // (lint: no-useless-assignment); значение всё равно задаётся до первого чтения.
     let total: number;
     try {
       const items = await syncQueue.getAll();
       total = items.length;
-      // Прогресс прогона виден экрану: сколько всего и сколько обработано.
       this.patch({ runTotal: total, runDone: 0, currentItemId: null });
-      /*
-       * k388: досылка состава приёма.
-       *
-       * У типа `composition` в очереди два вида записей:
-       *  - правка приёма (payload — тело PUT composition);
-       *  - пометка похода (`{tripId}/*`, payload.offline) — это состояние, а не
-       *    запрос. Пока она стоит, офлайн-ответ состава не больше чем набор
-       *    локальных правок похода.
-       *
-       * Пометка ставится ПЕРВОЙ, поэтому к моменту её обработки уже известно,
-       * сколько правок похода дослано (sentComposition) и сколько осталось.
-       * Снимаем её только когда досылать нечего и неудач нет — иначе UI
-       * откатился бы к серверному снимку, ещё не зная о недосланной правке.
-       */
       const failedComposition = new Map<string, number>();
-      /*
-       * Пометки похода судятся В КОНЦЕ прогона, а не по месту в очереди: к тому
-       * моменту уже известно, что реально ушло, что сорвалось и что осталось.
-       * Снимаем пометку только если у похода не осталось недосланных правок
-       * состава — иначе UI откатился бы к серверному снимку, ещё не зная о правке.
-       */
-      const pendingMarks = new Map<string, string>(); // tripId -> id элемента
+      const pendingMarks = new Map<string, string>();
       for (const [position, item] of items.entries()) {
-        // Карантин (400/403/422, исчерпанный 409): сам не отправляется.
-        // Единственный выход — кнопка «Повторить», она снимает карантин.
         if (isQuarantined(item)) continue;
         this.patch({ currentItemId: item.id, runDone: position });
         try {
-          // Пометка похода распознаётся по entityId (`{tripId}/*`): payload у
-          // неё служебный, и опираться на него в коде, который его же и пишет,
-          // — лишняя точка отказа.
           if (isCompositionTripMark(item)) {
             pendingMarks.set(item.entityId.split('/')[0] ?? '', item.id);
             continue;
           }
           if (item.entityType === 'composition' || item.entityType === 'shopping'
             || item.entityType === 'checksGrand') {
-            // PUT composition / shopping-exclusions / checks-grand — полное
-            // ЖЕЛАЕМОЕ состояние, а не инкремент: если в очереди есть БОЛЕЕ
-            // ПОЗДНЯЯ правка той же сущности, этот снимок только откатил бы её —
-            // выкидываем (offline-trip-edits: исключения и общая сумма чека).
             const index = items.indexOf(item);
             const newer = index >= 0 && items.some((o, idx) => idx > index
               && o.entityType === item.entityType && o.entityId === item.entityId);
@@ -259,15 +215,7 @@ export class SyncManager {
               continue;
             }
           }
-          // Состав приёма: адрес — составной (`tripId/mealId`), владелец
-          // адреса один — compositionOffline.compositionRoutePath.
           const { api } = await import('../api/client');
-          /*
-           * offline-replay-impl (шаг 4): состав уходит не «как есть», а через
-           * автосолв — GET свежего сервера + слияние по ключам + PUT с новым
-           * ключом идемпотентности. Конфликт версии лечится перечитыванием
-           * внутри реплея, а не диалогом «Данные изменились».
-           */
           if (item.entityType === 'composition') {
             const [replayTrip = '', ...replayRest] = item.entityId.split('/');
             const replayScope = compositionScope(replayTrip, replayRest.join('/'));
@@ -279,22 +227,13 @@ export class SyncManager {
                 await clearBaseIfDrained(replayScope);
               }
             } else if (outcome.status === 'stuck') {
-              // Элемент остаётся: база нужна следующей попытке.
               await recordStuck(item, outcome);
             } else if (await syncQueue.removeIfUnchanged(item.id, item.updatedAt)) {
               sent++;
-              // База «до первой правки» больше не нужна: иначе следующее
-              // слияние примет старое серверное за «серверное сейчас».
               await clearBaseIfDrained(replayScope);
             }
             continue;
           }
-          /*
-           * offline-replay-impl (шаг 4б): «взято» уходит так же, как состав, —
-           * свежий GET + слияние с базой + PUT с новым ключом идемпотентности.
-           * Это элемент-подстраховка, который ставит tripStaging, когда прямой
-           * PUT не дошёл; исходы и база ведутся в replayChecklist.
-           */
           if (item.entityType === 'checklist') {
             const scope = checklistScope(item.entityId);
             const outcome = await replayBought(item.entityId, attributionOf(item));
@@ -305,7 +244,6 @@ export class SyncManager {
                 await clearBaseIfDrained(scope);
               }
             } else if (outcome.status === 'stuck') {
-              // Элемент остаётся: база нужна следующей попытке.
               await recordStuck(item, outcome);
             } else if (await syncQueue.removeIfUnchanged(item.id, item.updatedAt)) {
               sent++;
@@ -313,12 +251,6 @@ export class SyncManager {
             }
             continue;
           }
-          /*
-           * offline-replay-impl (шаг 7): правка приёма уходит не патчем как есть,
-           * а полным `TripMealRequest`, собранным из серверных полей и патча
-           * (сервер ждёт тип и блюдо обязательными). Приём удалён на сервере —
-           * элемент снимается с журналом, а не застревает в 404.
-           */
           if (item.entityType === 'meal' && item.action === 'update') {
             const outcome = await replayMealUpdate(item);
             if (outcome.status === 'dropped') {
@@ -335,8 +267,6 @@ export class SyncManager {
           }
           const route = resolveSyncRoute(item);
           if (route == null) {
-            // Тип/действие, для которого серверного ресурса нет: не гоняем 404
-            // по кругу, а фиксируем причину и оставляем элемент для разбора.
             await syncQueue.incrementRetry(
               item.id,
               `sync: unsupported ${item.entityType}/${item.action} (no server resource)`,

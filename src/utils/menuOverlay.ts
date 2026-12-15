@@ -86,9 +86,6 @@ export function classifyEdits(edits: OverlayEdit[]) {
     const to = e.toIngredientId == null ? null : stripSnapshotSuffix(e.toIngredientId);
     if (e.added || from == null) {
       if (to == null) continue;
-      // §3/V21: amount_per_serving added-строк хранит АБСОЛЮТ на приём (backend V21
-      // конвертировал legacy per-serving); mock дублирует его в absoluteAmount.
-      // Оба поля трактуются как абсолют — people НЕ умножается.
       extras.push({ to, amount: extraAmount(e), perServing: false, name: e.toIngredientName || to, unit: e.toUnit || 'PCS' });
     } else if (e.removed || to == null) {
       excluded.add(from);
@@ -136,7 +133,6 @@ export function overlayEditsOnIngredients(
       return ratio != null ? { ...i, amount: i.amount * ratio } : { ...i };
     });
 
-  // SUBST: количество from переносится на to × ratio; from исчезает
   for (const s of substitutions) {
     const srcIdx = out.findIndex(i => keyOf(i) === s.from);
     if (srcIdx < 0) continue;
@@ -157,9 +153,8 @@ export function overlayEditsOnIngredients(
     }
   }
 
-  // EXTRA: добавленные позиции (абсолют на приём; legacy per-serving × people)
   for (const x of extras) {
-    if (out.some(i => keyOf(i) === x.to)) continue; // уже в составе (merge) — не дублируем
+    if (out.some(i => keyOf(i) === x.to)) continue;
     const base = x.amount != null ? x.amount : 0;
     out.push({
       name: x.name,

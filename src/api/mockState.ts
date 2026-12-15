@@ -157,8 +157,7 @@ export function applyTripEditsToRows<T extends TripEditRow>(
   if (!edits.length) return rows;
   const idOf = (r: T) => String(r.catalogId ?? r.ingredientId);
   const out: T[] = rows.map(r => ({ ...r }));
-  /** Пересчёт стоимостей строки через costOf (базовые единицы × цена за базовую единицу). */
-  const recalc = (r: T) => {
+  const recalcRowCosts = (r: T) => {
     const u = r.unit || 'KG';
     r.plannedCost = r.plannedUnitPrice != null ? costOf(r.totalAmount, u, r.plannedUnitPrice) : null;
     r.actualCost = r.actualUnitPrice != null ? costOf(r.totalAmount, u, r.actualUnitPrice) : null;
@@ -166,7 +165,6 @@ export function applyTripEditsToRows<T extends TripEditRow>(
   for (const e of edits) {
     const srcIdx = e.fromIngredientId == null ? -1 : out.findIndex(r => idOf(r) === String(e.fromIngredientId));
     if (e.toIngredientId == null) {
-      // мягкое удаление позиции в рамках похода
       if (srcIdx >= 0) {
         const row = out[srcIdx];
         row.plannedCost = null;
@@ -177,7 +175,6 @@ export function applyTripEditsToRows<T extends TripEditRow>(
       continue;
     }
     if (srcIdx >= 0) {
-      // замена from→to: количество переносим на 'to' с коэффициентом ratio
       const src = out[srcIdx];
       const amount = src.totalAmount * (e.ratio || 1);
       src.plannedCost = null;
@@ -188,7 +185,7 @@ export function applyTripEditsToRows<T extends TripEditRow>(
       if (dstIdx >= 0) {
         const dst = out[dstIdx];
         dst.totalAmount = dst.totalAmount + amount;
-        recalc(dst);
+        recalcRowCosts(dst);
       } else {
         const product = products.find(pr => pr.id === String(e.toIngredientId));
         const p = priceOf(String(e.toIngredientId)) ?? src.plannedUnitPrice;
@@ -205,14 +202,11 @@ export function applyTripEditsToRows<T extends TripEditRow>(
           overridden: !!o,
           hasPlannedPrice: p != null,
         };
-        recalc(addedRow);
+        recalcRowCosts(addedRow);
         out.push(addedRow);
       }
     } else {
-      // позиция добавлена руками (from=null либо 'from' отсутствует в базовых строках)
       if (out.some(r => idOf(r) === String(e.toIngredientId))) continue;
-      // §3/V21: EXTRA — абсолют на приём (absoluteAmount); scaleAmount-фолбэк — для
-      // legacy-правок без абсолютного значения.
       const amount = e.absoluteAmount ?? scaleAmount(e.amountPerServing || 0);
       const product = products.find(pr => pr.id === String(e.toIngredientId));
       const p = priceOf(String(e.toIngredientId));
@@ -230,7 +224,7 @@ export function applyTripEditsToRows<T extends TripEditRow>(
         overridden: !!o,
         hasPlannedPrice: p != null,
       };
-      recalc(manualRow as unknown as T);
+      recalcRowCosts(manualRow as unknown as T);
       out.push(manualRow as unknown as T);
     }
   }

@@ -26,8 +26,6 @@ export async function enqueueTripEdit(
     .filter((i) => i.entityType === entityType && i.entityId === entityId);
   for (const item of pending) await syncQueue.remove(item.id);
   await syncQueue.enqueue({ entityType, entityId, action, payload });
-  // k1651 (P2): счётчик баннера обновляем сразу после постановки/замены, не
-  // дожидаясь прогона синка.
   void syncManager.refreshPending();
 }
 

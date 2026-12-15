@@ -50,7 +50,6 @@ export function countPendingEdits(
   for (const item of items) {
     if (isCompositionTripMark(item)) continue;
     if (item.entityType === 'checklist') {
-      // Копия-страховка «взято»: сворачивается в ту же единицу, что и dirty.
       checklistUnits.add(`bought:${item.entityId}`);
       continue;
     }

@@ -88,7 +88,7 @@ export function totalGrams(item: ResolutionItem): number {
     if (MASS_UNITS.has(unit)) grams = amount;
     else if (VOLUME_UNITS.has(unit)) grams = amount;
     else if (unit === 'кг' || unit === 'kg') grams = amount * 1000;
-    else continue; // штуки без веса штуки в граммы не пересчитываются — не врём числом
+    else continue;
     sum += grams * times;
   }
   return Math.round(sum);
@@ -130,14 +130,11 @@ export function countResolution(report: ResolutionReport | null): ResolutionCoun
     else if (item.status === 'REJECTED') rejected += 1;
     else active += 1;
   }
-  // «Ждут решения»: всё, что не связано, не предложено автоматом и не отклонено
-  // (отложенные тоже ждут человека, поэтому входят сюда).
   const waiting = items.length - resolved - auto - rejected;
   return {
     active,
     deferred,
     resolved,
-    // как на бэкенде: autoLinked = именно AUTO_LINKED, а не все решённые
     autoLinked: auto,
     auto,
     waiting,
@@ -210,8 +207,6 @@ export function outcomeForExactMatch(
   item: ResolutionItem,
   exactProductId?: string | number | null,
 ): ResolutionOutcome {
-  // Точное совпадение: продукт с ТЕМ ЖЕ name_norm. Сервер уже применяет такие
-  // строки и помечает их RESOLVED — клиент повторно ничего не пишет.
   if (item.status === 'RESOLVED' && (exactProductId ?? item.suggestedIngredientId) != null) {
     return { action: 'AUTO_EXACT', ingredientId: exactProductId ?? item.suggestedIngredientId ?? null };
   }
