@@ -1,6 +1,6 @@
 # Задача: push-gate не ловит незапушенный approve-коммит (короткий sha)
 
-Status: READY
+Status: IN_PROGRESS
 Created: 2026-12-16
 Источник: ревью k4004 (review-14), вердикт block
 
