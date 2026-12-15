@@ -63,3 +63,39 @@ export function sessionFileLabel(rel, opts = {}) {
   const r = resolveSessionFile(rel, opts);
   return r.shared ? `${rel} (общий из главного checkout)` : rel;
 }
+
+/** Изменённые пути этого дерева (git status --porcelain): правки среза против копии ветки. */
+export function changedFiles(cwd = process.cwd()) {
+  const out = new Set();
+  let text;
+  try {
+    text = execFileSync('git', ['status', '--porcelain=v1'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return out;
+  }
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const rest = line.slice(3).trim();
+    const file = rest.includes(' -> ') ? rest.split(' -> ').pop() : rest;
+    out.add(file.replace(/\\/g, '/').replace(/^"|"$/g, ''));
+  }
+  return out;
+}
+
+/**
+ * Файл проекта для чтения: в linked worktree незакоммиченные правки этого дерева читаются
+ * локально, остальные файлы - из главного checkout. Копия ветки в worktree устаревает,
+ * и сравнение доски с ней даёт ложные расхождения (k3949).
+ */
+export function resolveProjectFile(rel, { cwd = process.cwd(), changed = null } = {}) {
+  const local = path.resolve(cwd, rel);
+  const root = mainCheckoutRoot(cwd);
+  const same = process.platform === 'win32'
+    ? path.resolve(root).toLowerCase() === path.resolve(cwd).toLowerCase()
+    : path.resolve(root) === path.resolve(cwd);
+  if (same) return local;
+  const dirty = changed ?? changedFiles(cwd);
+  if (dirty.has(rel.replace(/\\/g, '/'))) return local;
+  const shared = path.resolve(root, rel);
+  return fs.existsSync(shared) ? shared : local;
+}

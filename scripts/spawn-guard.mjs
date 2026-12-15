@@ -27,6 +27,7 @@ import { parseCardEstimate } from './lib/estimate-calibration.mjs';
 import { countOpenFlakes, isFlakeFixCard } from './lib/flakes-counter.mjs';
 import path from 'node:path';
 import { findLiveLease, leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
+import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { liveTimers } from './rules/timer-journal.mjs'; 
 
 const argv = process.argv.slice(2);
@@ -262,10 +263,9 @@ if (agent && !/^review/i.test(agent) && poolInfo.pool.worktreePolicy === 'all-co
 // 5) замер запущен ДО спавна: иначе метрика теряет модель, бриф и время агента
 if (agent) {
   try {
-    const rawPath = 'tasks/metrics-raw.jsonl';
-    if (fs.existsSync(rawPath)) {
-      const raw = fs.readFileSync(rawPath, 'utf8').split('\n').filter(Boolean)
-        .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    const journal = readMetricsRawJournal();
+    if (journal.mtime) {
+      const raw = journal.records;
       const { started: open, estimates } = liveTimers(raw);
       if (board) {
         const inProg = board.cards.filter((c) => c.columnId === 'c2').map((c) => c.id);

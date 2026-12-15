@@ -7,6 +7,10 @@
  * её использует и iteration-close (автосбор гейтов и модели), чтобы числа не расходились.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { mainCheckoutRoot } from './session-files.mjs';
+
 /** Записи журнала: по строке JSON; битая строка пропускается, а не роняет разбор. */
 export function parseRawRecords(text) {
   return String(text ?? '')
@@ -14,6 +18,28 @@ export function parseRawRecords(text) {
     .filter(Boolean)
     .map((l) => { try { return JSON.parse(l); } catch { return null; } })
     .filter(Boolean);
+}
+
+/**
+ * Путь журнала замеров: ОДИН для всех деревьев - главный checkout, где его пишет agent-timer
+ * (k2529). В worktree своя копия ветки устаревает и судит живые замеры как закрытые (k3949).
+ */
+export function metricsRawPath(cwd = process.cwd()) {
+  return path.join(mainCheckoutRoot(cwd), 'tasks', 'metrics-raw.jsonl');
+}
+
+/**
+ * Журнал замеров с источником: записи, путь и mtime. Нет файла - пусто и mtime null,
+ * это не падение. Путь и mtime печатает guard, чтобы расхождение источников было видно сразу.
+ */
+export function readMetricsRawJournal(cwd = process.cwd()) {
+  const file = metricsRawPath(cwd);
+  try {
+    const stat = fs.statSync(file);
+    return { path: file, mtime: stat.mtime.toISOString(), records: parseRawRecords(fs.readFileSync(file, 'utf8')) };
+  } catch {
+    return { path: file, mtime: null, records: [] };
+  }
 }
 
 function startsByAgent(records) {
