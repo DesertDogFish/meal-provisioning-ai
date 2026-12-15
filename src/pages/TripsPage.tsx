@@ -19,7 +19,6 @@ import { formatRub, formatDateRange } from '../utils/format';
 import { Button } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
 import { useAuth } from '../components/AuthProvider'; // cleanup-п.7: без своего /auth/me
-import PageLoader from '../components/PageLoader';
 import '../styles/m-trips.css'; // k1221: мобильная ветка списка походов (m-trips.html)
 import { cacheTrips, cachedTripsAt, readCachedTrips } from '../offline/tripCache';
 import { ScreenStateView } from '../components/ScreenStateViews';
@@ -211,7 +210,7 @@ export default function TripsPage() {
         {isMobile ? <PageHero title="Походы" /> : (
           <div className="page-head"><div><h1>Походы</h1><div className="head-sub">Загрузка…</div></div></div>
         )}
-        <PageLoader />
+        <ScreenStateView loading skeletonRows={4} />
       </div>
     );
   }

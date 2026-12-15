@@ -29,6 +29,8 @@
  *     отправляет строковый id как есть. На боевом backend id числовые —
  *     numeric-строка по-прежнему уходит числом (Long), регресса нет.
  */
+import { toApiError } from '../utils/apiError';
+
 import { api } from './client';
 
 export interface ServerChecklistBoughtItem {
@@ -163,10 +165,10 @@ export interface SyncBoughtOptions {
 
 /** Короткое описание ошибки api-клиента для диагностики (статус + текст). */
 function describeError(err: unknown): { status?: number; detail: string } {
-  const e = err as { status?: number; detail?: string; message?: string } | null;
+  const e = toApiError(err);
   return {
-    status: typeof e?.status === 'number' ? e.status : undefined,
-    detail: String(e?.detail ?? e?.message ?? err ?? 'unknown'),
+    status: e.status,
+    detail: String(e.detail ?? e.message ?? err ?? 'unknown'),
   };
 }
 

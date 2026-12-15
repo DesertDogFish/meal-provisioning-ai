@@ -9,6 +9,7 @@ vi.mock('./client', () => ({
 }));
 
 import { api } from './client';
+import { ApiClientError } from './problemDetailParser';
 import {
   boughtKey, parseBoughtKey, isSendableBoughtKey, getServerBought, syncServerBought,
 } from './checklist';
@@ -207,5 +208,13 @@ describe('checklist — PUT /trips/:id/checklist-bought (идемпотентн�
     const logged = warn.mock.calls.map((c: any[]) => c.join(' ')).join(' | ');
     expect(logged).toContain('t1');
     expect(logged).toContain('400');
+  });
+
+  it('k3460: реальный ApiClientError (статус в error.status) → статус 422 не теряется', async () => {
+    (api.put as any).mockRejectedValue(new ApiClientError({ status: 422, title: 'Unprocessable', detail: 'Сервер не принял данные' }));
+    const res = await syncServerBought('t1', ['12@5000']);
+    expect(res.ok).toBe(false);
+    expect(res.status).toBe(422);
+    expect(res.detail).toContain('Сервер не принял данные');
   });
 });

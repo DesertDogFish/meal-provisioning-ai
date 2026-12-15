@@ -55,6 +55,21 @@ describe('k1699 P1: ошибка списка походов', () => {
   });
 });
 
+describe('k3460: загрузка списка — скелетон, а не полноэкранный спиннер', () => {
+  it('пока грузится /trips — screen-skeleton и шапка «Походы», page-loader нет', async () => {
+    const original = get.getMockImplementation();
+    get.mockImplementation(() => new Promise(() => {}));
+    try {
+      renderPage();
+      expect(await screen.findByTestId('screen-skeleton')).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'Походы' })).toBeTruthy();
+      expect(screen.queryByTestId('page-loader')).toBeNull();
+    } finally {
+      if (original) get.mockImplementation(original);
+    }
+  });
+});
+
 describe('k1699: офлайн-ветка Поездок', () => {
   it('показывает офлайн-баннер, когда сеть пропала', async () => {
     offlineState.online = false;

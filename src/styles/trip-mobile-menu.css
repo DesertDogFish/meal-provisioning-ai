@@ -140,7 +140,7 @@
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
-    gap: 10px !important;
+    gap: 8px !important;
     padding: 3px 0 !important;
     margin: 0 !important;
     height: auto !important;
@@ -346,8 +346,10 @@
    ============================================================ */
 @media (max-width: 767px) {
   body:has([data-trip-shell="mobile"]) .m-trip-menu .day-label-right { display: inline-flex; align-items: center; gap: 10px; }
-  /* Чип людей: без рамки, 12/600, пунктирное подчёркивание — «нажми меня» (задача 6.1). */
-  body:has([data-trip-shell="mobile"]) .m-trip-menu .ppl-btn { display: inline-flex; align-items: center; height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--text-2); font-family: inherit; font-size: 12px; font-weight: 600; text-decoration: underline dashed; text-underline-offset: 3px; cursor: pointer; }
+  /* Чип людей: без рамки, 12/600, пунктирное подчёркивание — «нажми меня» (задача 6.1).
+     Высота строки 18 px как в макете (day-label), а зона нажатия 44 px — невидимым ::after. */
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .ppl-btn { position: relative; display: inline-flex; align-items: center; height: 18px; line-height: 18px; padding: 0 2px; border: 0; background: transparent; color: var(--text-2); font-family: inherit; font-size: 12px; font-weight: 600; text-decoration: underline dashed; text-underline-offset: 3px; cursor: pointer; }
+  body:has([data-trip-shell="mobile"]) .m-trip-menu .ppl-btn::after { content: ""; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }
   body:has([data-trip-shell="mobile"]) .m-trip-menu .ppl-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 
   body:has([data-trip-shell="mobile"]) .m-trip-menu .meal { position: relative; }
