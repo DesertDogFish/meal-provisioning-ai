@@ -24,12 +24,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { boardPath } from './lib/board.mjs';
+import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
+import { resolveProjectFile } from './lib/session-files.mjs';
 import { injectDeadIds } from './lib/inject-hygiene.mjs';
 import { loadRegistry } from './lib/hypothesis-registry.mjs';
 import { analyzeIterations } from './rules/iteration-log.mjs';
 import { injectSyncReport, readRuleIds } from './rules/inject-sync.mjs';
 import { boardStatusDrift } from './rules/task-status.mjs';
-import { openTimerSummary, readTimerJournal } from './rules/timer-journal.mjs';
+import { openTimerSummary } from './rules/timer-journal.mjs';
 import { loadProcessBudget, processSettings } from './process-budget.mjs';
 
 const argv = process.argv.slice(2);
@@ -43,6 +45,9 @@ const readIf = (p) => {
   }
 };
 
+/** Файл задачи как он есть в проекте: в worktree незатронутые файлы - из главного checkout (k3949). */
+const readTaskFile = (p) => readIf(resolveProjectFile(p));
+
 function driftBoard(boardFile = boardPath()) {
   const raw = readIf(boardFile);
   if (raw == null) return { error: 'файл доски не читается' };
@@ -52,7 +57,7 @@ function driftBoard(boardFile = boardPath()) {
   } catch (e) {
     return { error: 'файл доски невалидный JSON: ' + e.message };
   }
-  return boardStatusDrift(board, { readFile: readIf });
+  return boardStatusDrift(board, { readFile: readTaskFile });
 }
 
 function driftIterations() {
@@ -98,7 +103,7 @@ function driftMetrics() {
   const rows = metrics.split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l));
   const approximate = rows.filter((l) => /^\|[^|]*\|[^|]*\|\s*~/.test(l)).length;
   // Живость - тем же порогом, что у guard: один разбор журнала, а не второй цикл.
-  const journal = openTimerSummary(readTimerJournal(readIf('tasks/metrics-raw.jsonl') || ''), {
+  const journal = openTimerSummary(readMetricsRawJournal().records, {
     staleMin: processSettings(loadProcessBudget()).staleMin,
   });
   return {

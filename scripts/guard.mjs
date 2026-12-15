@@ -46,6 +46,7 @@ import { buildDriftReport } from './drift.mjs';
 import { confirmedHypothesisIds, declaredHypothesisIds, injectRevision } from './rules/inject-sync.mjs';
 import { taskFileFromNote } from './rules/task-status.mjs';
 import { liveTimers } from './rules/timer-journal.mjs';
+import { readMetricsRawJournal } from './lib/metrics-raw.mjs';
 import { deliveryProblems, requiredReviewProblems, reviewProblems, worktreeProblems } from './lib/cycle-guard.mjs';
 import { CI_RESERVE_FILE, parseReserve, reserveProblems } from './lib/ci-reserve.mjs';
 import { leaseFileIn, readLeases } from './lib/worktree-lease.mjs';
@@ -71,6 +72,8 @@ const POOL_SRC = 'scripts/process-config.json → pool';
 const WORKERS_SRC = 'scripts/process-config.json → workers';
 const problems = []; // { rule, text, fix }
 const ok = [];
+// k3949: журнал замеров - из главного checkout (туда пишет agent-timer), читается один раз.
+const rawJournal = readMetricsRawJournal();
 
 const add = (rule, text, fix, { cards = [], part = '' } = {}) => problems.push({ rule, text, fix, cards, part });
 
@@ -319,8 +322,7 @@ if (board) {
 if (!ciMode) try {
   const briefFiles = fs.readdirSync('tmp').filter((f) => /^brief-.*\.md$/.test(f));
   if (briefFiles.length) {
-    const raw = fs.existsSync('tasks/metrics-raw.jsonl') ? fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8').split('\n').filter(Boolean) : [];
-    const starts = raw.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x && x.kind === 'start');
+    const starts = rawJournal.records.filter((x) => x.kind === 'start');
     const last = starts[starts.length - 1];
     if (!last || !last.brief) {
       add('инжект', `есть ${briefFiles.join(', ')}, но в последнем замере нет --brief`, 'передай бриф в старт замера: node scripts/agent-timer.mjs start ... --brief tmp/brief-<agent>.md');
@@ -485,10 +487,9 @@ if (boardForIter) {
   // Сужение по дате, а не «ослабление»: старый долг показываем числом, но это не пройденная проверка.
   if (legacy.length) console.log(`итерации: legacy-долг до правила - ${legacy.length} карточек (сужение по дате, не новый)`);
   if (!without.length) ok.push(`итерации: Done ${doneCards.length}, все с записью в журнале`);
-  if (!ciMode && fs.existsSync('tasks/metrics-raw.jsonl')) {
+  if (!ciMode && rawJournal.mtime) {
     try {
-      const rawRecs = fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-      const frozen = finishedWithoutMetric(rawRecs, metricsText, { olderThanMin: guardSettings.finishedWithoutMetricMin });
+      const frozen = finishedWithoutMetric(rawJournal.records, metricsText, { olderThanMin: guardSettings.finishedWithoutMetricMin });
       if (frozen.length) {
         add('итерации', `финиши без закрытой итерации старше ${guardSettings.finishedWithoutMetricMin} мин: ${frozen.map((f) => f.card).join(', ')} — журналы замерли`, 'закрой итерации: node scripts/iteration-close.mjs --card <id> --retro "…" (этапы добери stage-записями из отчётов агентов)', {
           cards: frozen.map((f) => f.card),
@@ -564,9 +565,12 @@ if (cycText) {
 
 import { legacyStageCount, modeFindings } from './mode-guard.mjs';
 
-const rawFile = 'tasks/metrics-raw.jsonl';
-if (fs.existsSync(rawFile)) {
-  const raw = fs.readFileSync(rawFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+// k3949: тот же журнал, что у agent-timer (главный checkout), и явная подпись источника:
+// иначе worktree судит по устаревшей копии ветки и блокирует чужой коммит молча.
+const rawFile = rawJournal.path;
+if (!ciMode) ok.push(`журнал замеров: ${rawFile} (mtime ${rawJournal.mtime ?? 'нет файла'})`);
+if (rawJournal.mtime) {
+  const raw = rawJournal.records;
   const { started, lastMove, estimates } = liveTimers(raw);
   // Ревью: approve - только по существующему коммиту и не от того, кто кодил карточку.
   if (!ciMode) {
