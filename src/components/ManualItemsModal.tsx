@@ -89,7 +89,6 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
   const [extraOptions, setExtraOptions] = useState<ExtraOption[]>([]);
   const [category, setCategory] = useState('');
   const [catOpen, setCatOpen] = useState(false);
-  const [favOnly, setFavOnly] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const ddRef = useRef<HTMLDivElement>(null);
   const categories = useProductCategories(isAdmin);
@@ -242,13 +241,6 @@ export default function ManualItemsModal({ tripId, dayId, dayLabel, items, produ
                   ))}
                 </div>
               </div>
-              <button type="button" className={`fav-toggle ${p}-fav`} id="p-fav" aria-pressed={favOnly}
-                aria-label="Только любимые" onClick={() => setFavOnly((v) => !v)}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"
-                  strokeLinejoin="round" aria-hidden>
-                  <path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z" />
-                </svg>
-              </button>
             </div>
             <span className="list-counter" id="p-count">{counter}</span>
           </div>
