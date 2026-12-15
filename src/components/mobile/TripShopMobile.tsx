@@ -95,7 +95,9 @@ export default function TripShopMobile(props: TripShopMobileProps) {
               const key = keyOf(row);
               return (
                 <TripShopRow key={key}
-                  row={{ ...row, actual: actualQty?.[key] ?? null }}
+                  // k3452: фактическое количество хранится по ingredientId (как в TripShopTab),
+                  // а не по ключу отметки checklistRowKey — иначе после reload значение «терялось».
+                  row={{ ...row, actual: actualQty?.[String(row.ingredientId)] ?? null }}
                   bought={bought.has(key)}
                   onToggle={() => { done(); onToggleRow(key); }}
                   onQtyCommit={(id, v) => { done(); onQtyCommit?.(id, v); }} />

@@ -14,7 +14,7 @@ export interface TripDayPeoplePopoverProps {
   /** Черновик значения на странице (useTripDetail.setDayPeopleOverride). */
   onChange: (value: string) => void;
   /** Сохранить день (useTripDetail.handleUpdateDayPeople). */
-  onSave: (dayId: string) => void;
+  onSave: (dayId: string, value: number) => void;
 }
 
 /**
@@ -87,7 +87,9 @@ export function TripDayPeoplePopover({ dayId, dayNumber, people, onChange, onSav
 
   const save = () => {
     onChange(String(draft));
-    window.setTimeout(() => onSave(dayId), 0);
+    // k3452: число передаём явно. Раньше onSave читал dayPeopleOverride из замыкания
+    // прошлого рендера и сохранял СТАРОЕ значение (PUT 200 без изменений).
+    onSave(dayId, draft);
     close();
   };
 
