@@ -52,8 +52,6 @@ export async function getIntegrations(): Promise<Integration[]> {
 }
 
 export async function getSyncLogs(params?: Record<string, string | number>): Promise<SyncLog[]> {
-  // Параметры запроса уходят в query-string — приводим к строкам здесь,
-  // а не полагаемся на неявное приведение в клиенте.
   const normalized: Record<string, string> | undefined = params
     ? Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]))
     : undefined;

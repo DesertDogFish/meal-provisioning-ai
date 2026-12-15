@@ -14,7 +14,6 @@ export function applyCompositionPutImpl(tripId: string, day: CompositionDay | nu
   const items: CompositionPutItem[] = body?.items ?? [];
   if (!Array.isArray(body?.items)) throw mockError({ status: 400, title: 'Bad request', message: 'Bad request', detail: 'items are required' });
 
-  // Валидации спеки §4.2: state/amount/ratio > 0, дубли ingredientId → 400
   const seen = new Set<string>();
   for (const it of items) {
     const st = String(it.state ?? '');

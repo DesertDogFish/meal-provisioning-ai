@@ -26,8 +26,6 @@ export function buildCompositionResponseImpl(trip: CompositionTrip, day: Composi
     state, ratio, substitutedFrom, kcalTotal: 0,
   });
 
-  // Продукт позиции: composition всегда отдаёт КАТАЛОЖНЫЕ id ('ingN'), даже если
-  // расчёт идёт по trip-scoped копии рецепта/продуктов ('ingN::ttripX').
   const compProduct = (id: string | null | undefined): Ingredient | null => {
     if (id == null) return null;
     const direct = products.find(x => x.id === String(id));
@@ -44,8 +42,6 @@ export function buildCompositionResponseImpl(trip: CompositionTrip, day: Composi
       continue;
     }
     const ratio = scaleRatios[String(ri.ingredientId)];
-    // §3: SCALE поверх рецептурного количества — без двойного r3 (дрейф 0,25→0,252):
-    // чистый пересчёт base/baseServings×people×ratio, нормализация к эталону r3.
     let derived = normQty(r3((ri.amount / baseServings) * people), (ri.amount / baseServings) * people);
     if (ratio != null) {
       derived = normQty(r3(derived * ratio), (ri.amount / baseServings) * people * ratio);
@@ -56,19 +52,17 @@ export function buildCompositionResponseImpl(trip: CompositionTrip, day: Composi
   for (const [id, aps] of Object.entries(extraAmounts)) {
     const p = compProduct(id);
     if (!p) continue;
-    const abs = r3(aps * people); // пер-serving обратно в абсолют на приём (legacy-фолбэк)
+    const abs = r3(aps * people);
     itemsById.set(p.id, mkItem(p, null, null, abs, 'EXTRA', null, null));
     effective.set(p.id, abs);
   }
   for (const [id, abs] of Object.entries(extraAbsolutes)) {
-    // §3: EXTRA — абсолют на приём хранится напрямую, НЕ масштабируется при смене людей
     const p = compProduct(id);
     if (!p) continue;
     itemsById.set(p.id, mkItem(p, null, null, abs, 'EXTRA', null, null));
     effective.set(p.id, abs);
   }
 
-  // substitutions: qty[to] += qty[from]×ratio; qty[from]:=0; state наследуется (§3)
   const subDtos: CompositionSubstitutionDto[] = [];
   for (const s of replacements) {
     const fromItem = itemsById.get(s.fromIngredientId);
@@ -84,8 +78,6 @@ export function buildCompositionResponseImpl(trip: CompositionTrip, day: Composi
     }
     const toP = compProduct(s.toIngredientId);
     const fromP = compProduct(s.fromIngredientId);
-    // §3: источник обнуляем ДО начисления на to — иначе при to===from в одном
-    // PUT замена и SCALE одной позиции взаимно затеняют друг друга.
     if (fromItem) {
       itemsById.set(fromItem.ingredientId, { ...fromItem, effectiveAmount: 0 });
       effective.set(s.fromIngredientId, 0);
@@ -103,7 +95,6 @@ export function buildCompositionResponseImpl(trip: CompositionTrip, day: Composi
     });
   }
 
-  // totals: ккал, вес (г), план-стоимость (₽ scale 2)
   let kcal = 0, weightGrams = 0, plannedCost = 0;
   const items = [...itemsById.values()].map(i => {
     const qty = i.effectiveAmount ?? 0;
@@ -119,9 +110,6 @@ export function buildCompositionResponseImpl(trip: CompositionTrip, day: Composi
 
   return {
     mealId: meal.id, dayDate: day?.dayDate ?? '', mealType: meal.mealType, people,
-    // recipe в mock уже резолвится к базовому каталожному блюду; catalogRecipeId —
-    // паритет с backend CompositionResponse (id ГЛОБАЛЬНОГО рецепта для «Изменить
-    // блюдо в справочнике» — meal.recipeId может быть trip-scoped снепшотом).
     baseServings, recipeId: recipe.id, catalogRecipeId: recipe.id, recipeName: recipe.name,
     items, substitutions: subDtos,
     totals: { kcal: r3(kcal), weightGrams: r3(weightGrams), plannedCost: r2(plannedCost) },

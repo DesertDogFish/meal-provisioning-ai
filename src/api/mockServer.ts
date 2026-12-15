@@ -94,10 +94,8 @@ export const mockServer = {
   },
   /** Маршрутизация мока (без персиста — см. `handleRequest`). */
   routeRequest<T>(method: string, path: string, body?: unknown): T {
-    // Отрезаем query string для матчинга маршрута
     const pathWithoutQuery = path.split('?')[0];
     
-    // Маршрутизация
     if (pathWithoutQuery === '/admin/recipes/import') {
       return handleRecipeDraftImport(method, pathWithoutQuery, body) as T;
     }
@@ -113,56 +111,40 @@ export const mockServer = {
     if (pathWithoutQuery.startsWith('/product-categories')) {
       return this.handleCategories(method, path) as T;
     }
-    // CONTRACT-P1 (PLAN.md Backlog п.1): алиас /admin/ingredients ≡ /admin/products
-    // (реальные потребители BindingWizard/SubstitutionModal ходят на ingredients)
     if (
       pathWithoutQuery.startsWith('/admin/products') ||
       pathWithoutQuery.startsWith('/admin/ingredients')
     ) {
       return this.handleProducts(method, path, body) as T;
     }
-    // CONTRACT-P1: синхронизация интеграций (SYNC_ALREADY_RUNNING)
     if (pathWithoutQuery.startsWith('/integrations/')) {
       return this.handleIntegrations(method, pathWithoutQuery) as T;
     }
-    // Подзадача 25: синк-роуты (журнал, upload, sync/prices, connect/disconnect)
-    // вынесены в mockSync.trySyncRoutes; каталог ЕМИСС — в mockEmis.tryEmisRoutes.
-    // Ветки не пересекаются по путям, поэтому порядок групп не важен.
     const syncRoute = trySyncRoutes<T>(method, pathWithoutQuery, path, body);
     if (syncRoute.hit) return syncRoute.result;
     const emisRoute = tryEmisRoutes<T>(method, pathWithoutQuery, path);
     if (emisRoute.hit) return emisRoute.result;
-    // cleanup-п.2: /admin/staging — «Импорт каталога» переехал из /admin в «Интеграции»
     const stagingRoute = tryStagingRoutes<T>(method, pathWithoutQuery, path, body);
     if (stagingRoute.hit) return stagingRoute.result;
 
-    // offline-first-mobile (п.2/п.5): контракт каталога для первичной загрузки.
-    // Без него syncCatalog() получал 404 и офлайн-кэш был вечно пуст.
     const catalogRoute = tryCatalogRoutes<T>(method, pathWithoutQuery);
     if (catalogRoute.hit) return catalogRoute.result as T;
 
-    // recipe-ingredient-resolution (п.8): экран «Разобрать» — паритет с бэкендом
     const resolutionRoute = tryResolutionRoutes(method, pathWithoutQuery, body, path);
     if (resolutionRoute.hit) return resolutionRoute.result as T;
 
-    // k1693 (ADR 17): GET /media/{id} — байты картинки блюда, как MediaController.
     const mediaRoute = tryMediaRoutes<T>(method, pathWithoutQuery);
     if (mediaRoute.hit) return mediaRoute.result;
 
-    // CONTRACT-P1: CRUD рецептов админа живёт в handleRecipes (POST/PUT/DELETE /admin/recipes)
     if (pathWithoutQuery.startsWith('/admin/recipes')) {
       return this.handleRecipes(method, pathWithoutQuery, body) as T;
     }
-    // k837: справочник категорий блюд (паритет GET /recipe-categories).
-    // k1691: imageUrl/dishCount считаются на каждый запрос из актуальных рецептов мока —
-    // как на бэкенде (один GROUP BY), а не из застывшего снимка модуля.
     if (pathWithoutQuery === '/recipe-categories' && method === 'GET') {
       return recipeCategoriesSnapshot() as T;
     }
     if (pathWithoutQuery.startsWith('/recipes')) {
       return this.handleRecipes(method, path, body) as T;
     }
-    // Подзадача 25: ценовые ветки вынесены в mockPrices.tryPriceRoutes.
     const priceRoute = tryPriceRoutes<T>(mockServer, method, pathWithoutQuery, body);
     if (priceRoute.hit) return priceRoute.result;
 
@@ -170,12 +152,6 @@ export const mockServer = {
       return this.handleTrips(method, path, body) as T;
     }
     if (pathWithoutQuery === '/meta') {
-      // Мок-паритет /meta (подзадача 10 аудита 02.11.2026, BL-65): форма как у
-      // MetaController — {version, build, db, application}, все строки.
-      // version: 'mock' — единый источник правды о версии один (backend/pom.xml
-      // → app.version), дублировать номер в моке значит дрейфовать (было '1.0.0'
-      // при 1.0.1 в pom). build — СТАТИЧНЫЙ момент старта mock-сессии: бэкенд
-      // отдаёт фиксированный startedAt, а не now() на каждый запрос.
       return { version: 'mock', build: MOCK_STARTED_AT, db: 'mock', application: 'provision' } as T;
     }
 

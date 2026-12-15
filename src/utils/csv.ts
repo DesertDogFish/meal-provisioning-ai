@@ -39,7 +39,6 @@ export function parseCsv(text: string): ParsedCsv {
   if (src.charCodeAt(0) === BOM.charCodeAt(0)) src = src.slice(1);
   if (!src.trim()) throw new Error('Файл пуст');
 
-  // Разделитель определяем по первой НЕпустой строке
   const firstLine = src.split(/\r?\n/).find((l) => l.trim()) ?? '';
   const delim = detectDelimiter(firstLine);
 
@@ -54,7 +53,6 @@ export function parseCsv(text: string): ParsedCsv {
     if (inQuotes) {
       if (ch === '"') {
         if (src[i + 1] === '"') {
-          // экранированная кавычка внутри значения
           cell += '"';
           i++;
         } else {
@@ -76,14 +74,11 @@ export function parseCsv(text: string): ParsedCsv {
       rows.push(row);
       row = [];
       cell = '';
-    } else if (ch === '\r') {
-      // CRLF: \n обработается следующим символом
-    } else {
+    } else if (ch !== '\r') {
       cell += ch;
     }
   }
 
-  // последняя ячейка/строка без завершающего перевода строки
   if (cell.length > 0 || row.length > 0) {
     row.push(cell);
     rows.push(row);
@@ -94,7 +89,6 @@ export function parseCsv(text: string): ParsedCsv {
 
   const header = nonEmpty[0].map((h) => h.trim());
   const data = nonEmpty.slice(1).map((r) => {
-    // выравниваем длину по заголовку, чтобы индексирование не падало
     const out = r.slice(0, header.length).map((c) => c.trim());
     while (out.length < header.length) out.push('');
     return out;

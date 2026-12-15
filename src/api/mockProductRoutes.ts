@@ -28,7 +28,6 @@ export function handleProductsImpl(
   rawBody?: CatalogRequestData,
 ): CatalogRouteResult {
   const body = rawBody as CatalogRequestBody | undefined;
-  // Проверяем fail из query string
   const url = new URL(`http://localhost${path}`);
   const failMode = url.searchParams.get('fail');
   if (failMode === 'products') {

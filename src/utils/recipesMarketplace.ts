@@ -92,7 +92,6 @@ export function toDishCard(recipe: ShowcaseRecipe): DishCardModel {
     imageUrl: recipe.imageUrl ?? null,
     imageAssetId: recipe.imageAssetId ?? null,
     ingredients: recipe.ingredients ?? [],
-    // k2926: сердце карточки рисуется по этому полю (истина — из каталога/очереди).
     favorite: recipe.favorite === true,
   };
 }

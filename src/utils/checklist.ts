@@ -95,8 +95,6 @@ export function buildChecklist(
 ): ChecklistGroup[] {
   const byCat = new Map<string, ChecklistRow[]>();
   for (const r of rows) {
-    // id в расчёте может быть trip-scoped ('ing5::ttrip1') — информация о фасовке
-    // ищется и по полному id, и по базовому
     const base = String(r.ingredientId).includes('::t')
       ? String(r.ingredientId).split('::t')[0]
       : String(r.ingredientId);

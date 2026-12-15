@@ -82,7 +82,6 @@ export function localActualMap(local: Record<string, ActualQtyValue>): Map<strin
   for (const [key, value] of Object.entries(local ?? {})) {
     if (value == null) continue;
     const normalized: ActualQtyValue = { amount: Number(value.amount), unit: String(value.unit) };
-    // neededAt не выдумываем: у факта его может не быть, а null менял бы форму значения.
     if (value.neededAt !== undefined) normalized.neededAt = value.neededAt;
     out.set(actualKeyOf(key), normalized);
   }

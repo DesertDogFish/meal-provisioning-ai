@@ -52,7 +52,6 @@ export { factIsFresh, neededStamp } from '../sync/checklistMerge';
 // в localStorage — единственный владелец Dexie (через ChecklistStore/DirtyFlags).
 // В памяти он остаётся, потому что читается синхронно из UI.
 function isBoughtDirty(tripId: string): boolean {
-  // память — быстрый путь; Dexie-зеркало поднято гидратацией после перезагрузки
   return isDirtyCached(tripId, 'bought');
 }
 function markBoughtDirty(tripId: string) {
@@ -90,8 +89,6 @@ function isBoughtGateCurrent(tripId: string, gate: BoughtSyncGate): boolean {
 }
 async function queueBoughtFallback(tripId: string, keys: string[]): Promise<void> {
   const { items } = buildBoughtItems(keys);
-  // Пустой набор — тоже значимая замена (сняли последнюю галочку): очередь
-  // должна дослать PUT с items: [], иначе после сети сервер останется с отметкой.
   const pending = await syncQueue.pendingFor('checklist', tripId);
   for (const item of pending) await syncQueue.remove(item.id);
   await syncQueue.enqueue({

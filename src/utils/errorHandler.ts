@@ -36,20 +36,16 @@ class GlobalExceptionHandler {
   handle(error: unknown): ProblemDetail {
     const problemDetail = this.toProblemDetail(error);
     
-    // Add to history
     this.errorHistory.unshift(problemDetail);
     if (this.errorHistory.length > this.maxHistorySize) {
       this.errorHistory.pop();
     }
 
-    // Log to console in development
     console.error('[GlobalExceptionHandler]', problemDetail);
 
-    // Route to status-specific handlers
     const statusHandlers = this.handlers.get(problemDetail.status) || [];
     statusHandlers.forEach(handler => handler(problemDetail));
 
-    // Route to global handlers
     this.globalHandlers.forEach(handler => handler(problemDetail));
 
     return problemDetail;
@@ -59,17 +55,14 @@ class GlobalExceptionHandler {
    * Convert any error to ProblemDetail
    */
   private toProblemDetail(error: unknown): ProblemDetail {
-    // Already a ProblemDetail
     if (this.isProblemDetail(error)) {
       return error as ProblemDetail;
     }
 
-    // AppError (our custom errors)
     if (error instanceof AppError) {
       return error.toProblemDetail();
     }
 
-    // Native Error
     if (error instanceof Error) {
       return {
         type: 'about:blank',
@@ -80,7 +73,6 @@ class GlobalExceptionHandler {
       };
     }
 
-    // Unknown
     return {
       type: 'about:blank',
       title: 'Unknown Error',

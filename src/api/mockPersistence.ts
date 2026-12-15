@@ -56,8 +56,6 @@ class MockStateDb extends Dexie {
 
   constructor() {
     super(MOCK_DB_NAME);
-    // Схема v1. Одна строка `main` — так документ обновляется атомарно: не бывает
-    // состояния «каталог записан, правки ещё нет».
     this.version(1).stores({ state: 'key' });
   }
 }
@@ -74,8 +72,6 @@ let writing: Promise<void> | null = null;
 let lastStatus: MockHydrationStatus | null = null;
 
 const log = (message: string, ...rest: unknown[]): void => {
-  // R10: видно, кто/что/с каким результатом (префикс + факт, без шума в прод).
-  // no-console: успешная гидратация — информационный лог, а не предупреждение.
   // eslint-disable-next-line no-console
   console.info('[mock-persist] %s', message, ...rest);
 };
@@ -140,8 +136,6 @@ async function runHydration(): Promise<MockHydrationStatus> {
   try {
     const row = await database.state.get(MOCK_STATE_ROW_KEY);
     if (!row) {
-      // Нормальный первый запуск (и любой тест без сохранённого документа):
-      // писать в лог нечего.
       lastStatus = 'seed';
       return 'seed';
     }

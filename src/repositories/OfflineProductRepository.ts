@@ -25,7 +25,6 @@ export class OfflineProductRepository implements IRepository<LocalProduct> {
   }
 
   async save(item: LocalProduct): Promise<void> {
-    // syncStatus 'pending': данные на устройстве, но сервер о них не знает.
     const local: LocalProduct = { ...item, syncStatus: 'pending' };
     await db.products.put(local);
     await syncQueue.enqueue({
@@ -38,8 +37,6 @@ export class OfflineProductRepository implements IRepository<LocalProduct> {
 
   async delete(id: string): Promise<void> {
     await db.products.delete(id);
-    // Удаление тоже надо дослать: иначе сервер оставит продукт, и он вернётся
-    // при следующей дельта-синхронизации.
     await syncQueue.enqueue({
       entityType: 'product',
       entityId: String(id),
@@ -49,8 +46,5 @@ export class OfflineProductRepository implements IRepository<LocalProduct> {
   }
 
   async sync(): Promise<void> {
-    // Синхронизация «сервер → локально» живёт в src/offline/catalogSync.ts:
-    // там контракт дельты и версия. Здесь намеренно пусто, чтобы не было
-    // ВТОРОГО пути записи каталога (именно это и породило текущий разрыв).
   }
 }

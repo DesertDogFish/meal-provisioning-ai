@@ -79,8 +79,6 @@ export interface PrintTripPeople {
 }
 
 export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintModel {
-  // Закупка: строки — из общего visibleShopping (видимы исключённые — печать
-  // честно перечисляет их в сноске «Исключено из закупки»).
   const shopping: PrintShoppingRow[] = view.visibleShopping.map(item => ({
     ingredientId: String(item.ingredientId),
     ingredientName: item.ingredientName,
@@ -93,12 +91,6 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
     hasFact: item.actualUnitPrice != null,
   }));
 
-  // По дням: план — dayPlanFacts; факт дня — по ВВЕДЁННЫМ чекам позиций этого
-  // дня (та же база, что у KPI). Пока чеков нет вовсе — плановая оценка (колонка
-  // «Факт» тогда не печатается). Иначе «Итого» (100 ₽) спорило с суммой дней (393 ₽).
-  // k1679: если задана ОБЩАЯ сумма чека, по дням факта нет (она не раскладывается
-  // на позиции) — дневные строки печатают только план, а KPI-факт берётся из
-  // moneyTotals (общая сумма). Иначе — как раньше: факт дня по введённым чекам.
   const facts = dayPlanFacts(view);
   const anyFact = view.moneyTotals.priced > 0;
   const hasGrandTotal = view.checksGrandTotal != null;
@@ -116,13 +108,10 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
       ?? trip.defaultPeople,
     planned: f.plannedCost,
     actual: hasGrandTotal || !anyFact ? f.actualCost : (enteredByDay.get(f.dayDate) ?? 0),
-    // Заполняется ниже, когда известны человеко-дни всего похода.
     perPersonDay: 0,
     perPersonDayApprox: false,
   }));
 
-  // k1721: при общей сумме чека деталей по продуктам нет, поэтому «на человека
-  // в день» — ОЦЕНКА: общая сумма ÷ человеко-дни. Делим в модели, а не в JSX.
   const personDays = days.reduce((a, d) => a + Math.max(1, d.people), 0);
   const perPersonDayEstimate = hasGrandTotal
     ? view.moneyTotals.total / Math.max(1, personDays)
@@ -134,11 +123,6 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
     perPersonDayApprox: perPersonDayEstimate != null,
   }));
 
-  // KPI: план — из строк чека (инвариант checkTotals); факт — из ЕДИНОЙ суммы
-  // страницы (`view.moneyTotals`, та же, что «Итого по чекам» и «Итог»).
-  // k1644 (ревью P1-1): раньше totalActual = shoppingTotalFinal, где effectiveCost
-  // фолбэчится в план: при чеке 100 ₽ печать показывала «Факт 393 ₽» и perPerson
-  // 65 ₽ вместо 17 ₽. Теперь факт/на человека/на приём — от moneyTotals.
   const totals = checkTotals(buildCheckRows(view));
   const totalActual = view.moneyTotals.total;
   const personMeals = view.tripSummary.totalPersonMeals;
@@ -149,14 +133,10 @@ export function buildPrintModel(trip: PrintTripPeople, view: TripView): PrintMod
     perPersonMeal: totalActual / Math.max(1, personMeals || 1),
     personMeals,
     realPeople: view.realPeople,
-    // k1644: та же единая сумма, что на «② Состав»/«④ Чеки»/«⑤ Итог».
     approx: view.moneyTotals.approx,
     personDays,
   };
 
-  // k1721: исключённые позиции остаются в общем контексте таблицы (с пометкой),
-  // поэтому чеклист печати строится по ВСЕМ видимым строкам, а не по included.
-  // Категория/фасовка берутся из того же productInfo, что у экранного чеклиста.
   const checklist = buildChecklist(
     view.visibleShopping.map(item => ({
       ingredientId: String(item.ingredientId),

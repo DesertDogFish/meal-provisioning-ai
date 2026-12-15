@@ -95,17 +95,12 @@ function toRecipe(
   });
   const recipe: Recipe = {
     id: String(local.id),
-    // tripId/snapshotOf: trip-scoped копии в локальном каталоге не живут,
-    // но поле есть в LocalRecipe — переносим как есть (undefined = справочник).
     tripId: local.tripId ?? undefined,
     name: local.name,
     mealType: toMealType(local.mealType),
     category: local.category,
     baseServings: local.baseServings ?? 2,
     caloriesPerServing: local.caloriesPerServing,
-    // V41: инструкции/описание/время готовки переносим из локальной записи
-    // (их пишет catalogSync). undefined = записи старого кэша без полей —
-    // оставляем undefined, чтобы UI показал «рецепт не заполнен», а не нули.
     instructions: local.instructions ?? undefined,
     description: local.description ?? undefined,
     cookMinutes: local.cookMinutes ?? undefined,

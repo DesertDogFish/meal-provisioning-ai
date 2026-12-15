@@ -67,64 +67,21 @@ export class ProvisionDB extends Dexie {
       syncQueue: 'id, entityType, entityId, timestamp',
       auth: 'key',
     });
-    // Задача offline-storage-unify (подзадача 2): новый владелец данных «взято»
-    // и факт. количества. Щадящая миграция: Dexie не трогает старые таблицы,
-    // поэтому открытие v1 → v2 не теряет данные (проверено тестом).
-    //
-    // Составной ключ [tripId+key] — это РОВНО тот же адрес строки, что и в
-    // localStorage-ключах trip-checklist-bought-<tripId>: поход + продукт.
-    // Отдельные таблицы (а не одна) потому что это разные типы данных с
-    // разным жизненным циклом и разной синхронизацией на бэкенде.
     this.version(2).stores({
       checklistBought: '[tripId+key], tripId, key, taken',
       checklistActual: '[tripId+key], tripId, key, qty',
       dirtyFlags: '[tripId+scope], tripId, scope, dirty',
     });
-    // Задача offline-first-mobile (подзадача 1): служебная таблица для контракта
-    // дельта-синхронизации и состояния первичной загрузки.
-    //
-    // Зачем отдельная таблица, а не localStorage: версия каталога и признак
-    // «загрузка начата» должны переживать очистку localStorage (приложение
-    // сбрасывает её при logout, а каталог при этом остаётся валидным кэшем).
-    //
-    // Щадящая миграция: v3 не трогает таблицы v1/v2 — данные не теряются.
     this.version(3).stores({
       meta: 'key',
     });
-    // k388: снимок состава приёма (офлайн-правки). Щадящая миграция: v4 не
-    // трогает таблицы v1–v3 — данные каталога и «взято» не теряются.
-    //
-    // Зачем хранить снимок, если правка и так в syncQueue: очередь хранит ТЕЛО
-    // PUT (id и состав), а модалке нужен ответ целиком — имена, единицы,
-    // ккал. Без снимка офлайн-ввод было бы нечем показать.
     this.version(4).stores({
       compositionCache: 'tripId',
     });
-    // offline-replay-impl (шаг 2): база слияния и журнал авто-решений.
-    //
-    // Щадящая миграция: v5 НЕ трогает таблицы v1–v4 — данные каталога,
-    // «взято» и снимков состава не теряются (проверено тестом с базой v4,
-    // заполненной данными). У пользователя в WebView может жить старый
-    // документ v4, поэтому версия только добавляет таблицы.
-    //
-    // Зачем отдельная таблица баз, а не поле в payload: база живёт ДОЛЬШЕ
-    // одного элемента очереди (несколько правок → один накопленный снимок) и
-    // нужна ещё до отправки — при показе состава офлайн.
     this.version(5).stores({
       syncBase: 'scope, entityType, capturedAt',
       syncJournal: 'id, at, entityType, entityId, outcome',
     });
-    /*
-     * k1717: у элемента очереди появились deviceId/updatedAt.
-     *
-     * Новая версия, а не правка старых: в WebView у пользователя может жить
-     * база v5, и Dexie применяет только версии ВЫШЕ её текущей. Старые
-     * описания v1–v5 не переписываются (это сломало бы уже открытые базы).
-     *
-     * Миграция не удаляет ни одного элемента: она лишь дописывает поля.
-     * updatedAt старых записей = их timestamp (время постановки), deviceId =
-     * текущее устройство (очередь принадлежит именно ему).
-     */
     this.version(6)
       .stores({
         syncQueue: 'id, entityType, entityId, timestamp, deviceId, updatedAt',
@@ -134,8 +91,6 @@ export class ProvisionDB extends Dexie {
         const rows = await tx.table('syncQueue').toArray();
         for (const row of rows) {
           if (row.deviceId && row.updatedAt) continue;
-          // timestamp очереди — микросекунды (SyncQueue.stamp: Date.now()*1000),
-          // а updatedAt — миллисекунды: без перевода журнал показал бы год +58 млн.
           const timestampMs = typeof row.timestamp === 'number'
             ? Math.round(row.timestamp / 1000)
             : Date.now();
@@ -145,18 +100,9 @@ export class ProvisionDB extends Dexie {
           });
         }
       });
-    /*
-     * k1697: решения разбора. Щадящая миграция: v7 не трогает таблицы v1–v6.
-     * syncStatus в индексе — чтобы выбрать недосланные без полного скана.
-     */
     this.version(7).stores({
       resolutionDecisions: '[nameNorm+decision], nameNorm, decision, syncStatus, updatedAt',
     });
-    /*
-     * k2926: любимые блюда. Щадящая миграция: v8 не трогает таблицы v1–v7.
-     * Ключ [userId+recipeId] повторяет адрес отметки на сервере
-     * (PK recipe_favorites) и не смешивает пользователей на одном устройстве.
-     */
     this.version(8).stores({
       recipeFavorites: '[userId+recipeId], userId, recipeId, favorite, updatedAt',
     });

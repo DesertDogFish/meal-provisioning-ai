@@ -96,7 +96,6 @@ export class SyncQueue {
    */
   async enqueue(item: EnqueueInput): Promise<void> {
     const run = this.chain.then(() => this.enqueueOnce(item));
-    // Ошибка одной постановки не должна запирать следующие.
     this.chain = run.catch(() => undefined);
     return run;
   }
@@ -106,11 +105,7 @@ export class SyncQueue {
     const existing = await this.findByKey(item);
     if (existing != null) {
       await db.syncQueue.update(existing.id, {
-        // Патчи дополняют друг друга (тип приёма + порядок), полные тела
-        // (состав, чеклист) перекрывают старые значения целиком.
         payload: { ...existing.payload, ...item.payload },
-        // timestamp не трогаем: элемент остаётся на своём месте в очереди,
-        // меняется только его содержимое (порядок первых постановок стабилен).
         updatedAt,
         retries: 0,
         lastError: undefined,
@@ -118,9 +113,6 @@ export class SyncQueue {
         lastAttemptAt: undefined,
         stuckAt: undefined,
         needsAuth: false,
-        // Для создания ключ остаётся прежним: это та же операция создания,
-        // и новый ключ разрешил бы серверу создать дубль. Для update/delete
-        // тело могло измениться — старый кэш ответа переиспользовать нельзя.
         idempotencyKey: existing.action === 'create'
           ? existing.idempotencyKey
           : crypto.randomUUID(),
@@ -134,7 +126,6 @@ export class SyncQueue {
       retries: 0,
       deviceId: getDeviceId(),
       updatedAt,
-      // k704: ключ живёт вместе с элементом — повторная отправка не создаёт дубль.
       idempotencyKey: crypto.randomUUID(),
     };
     await db.syncQueue.add(queueItem);
@@ -222,7 +213,6 @@ export class SyncQueue {
       lastError: error,
       lastAttemptAt: Date.now(),
       lastHttpStatus: options.status ?? undefined,
-      // снимаем пометку, когда ошибка перестала быть про вход
       needsAuth: options.needsAuth ? true : item.needsAuth,
     });
   }

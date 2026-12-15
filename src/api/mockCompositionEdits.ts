@@ -11,17 +11,16 @@ import { allTripEdits, editRecipeKey } from './mockState';
  */
 export function classifyMealEdits(tripId: string, recipeId: string) {
   const scaleRatios: Record<string, number> = {};
-  const extraAmounts: Record<string, number> = {}; // legacy: per-serving → абсолют = aps × people
-  const extraAbsolutes: Record<string, number> = {}; // §3: абсолют на приём (хранится напрямую)
+  const extraAmounts: Record<string, number> = {};
+  const extraAbsolutes: Record<string, number> = {};
   const excluded = new Set<string>();
   const replacements: { id: string; fromIngredientId: string; toIngredientId: string; ratio: number }[] = [];
-  const seenFrom = new Set<string>(); // одна замена на from-ингредиент (первая выигрывает)
+  const seenFrom = new Set<string>();
   for (const s of allTripEdits(tripId)) {
     if (editRecipeKey(s.recipeId) !== editRecipeKey(recipeId)) continue;
     const from = s.fromIngredientId == null ? null : String(s.fromIngredientId);
     const to = s.toIngredientId == null ? null : String(s.toIngredientId);
     if (s.added || from == null) {
-      // EXTRA: абсолют на приём храним напрямую (§3); amountPerServing — фолбэк для legacy-правок
       if (to != null && s.absoluteAmount != null) {
         extraAbsolutes[to] = s.absoluteAmount;
       } else if (to != null && s.amountPerServing != null) {

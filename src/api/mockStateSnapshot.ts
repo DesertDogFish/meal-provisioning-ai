@@ -120,8 +120,6 @@ export interface MockApplyResult {
  * миграция и сброс обязаны получить сид независимо от текущего состояния.
  */
 function seedStateData(): MockStateData {
-  // Глубокая копия: демо-сид — эталон, его нельзя отдавать моку «по ссылке»
-  // (иначе пользовательские правки осели бы в самом сиде и reset ничего не сбрасывал).
   return deepCopy<MockStateData>({
     products: [...mockIngredients],
     categories: [...mockProductCategories],
@@ -276,9 +274,9 @@ export function mergeCatalogWithSeed(saved: unknown[], seed: unknown[]): unknown
   const extra: unknown[] = [];
   for (const row of saved) {
     const id = rowId(row);
-    if (id !== null && seedIds.has(id)) continue; // обновляем из сида
+    if (id !== null && seedIds.has(id)) continue;
     if (id !== null) {
-      if (extraIds.has(id)) continue; // дубль в сохранённом — второй раз не нужен
+      if (extraIds.has(id)) continue;
       extraIds.add(id);
     }
     extra.push(row);
@@ -313,7 +311,6 @@ function applyMockStateData(data: MockStateData, refreshCatalogFromSeed = false)
   if (replaceRecord(removedItems, data.removedItems)) sections.push('removedItems');
   if (replaceRecord(manualItems, data.manualItems)) sections.push('manualItems');
 
-  // Счётчики — максимум из сохранённого и реально занятых id (иначе дубль id).
   restoreMockSequences({
     substitution: Math.max(data.sequences.substitution, maxIdSuffix(substitutions, /^sub-(\d+)$/)),
     removed: Math.max(data.sequences.removed, maxIdSuffix(removedItems, /^rmv-(\d+)$/)),
@@ -348,12 +345,11 @@ export function applyMockStateDocument(doc: unknown): MockApplyResult {
   const from = num(doc && (doc as Rec).schemaVersion, 1);
   if (from > MOCK_STATE_SCHEMA_VERSION) return { applied: false, reason: 'future', sections: [] };
 
-  const rawData = 'data' in doc ? doc.data : doc; // v1 мог быть без обёртки
+  const rawData = 'data' in doc ? doc.data : doc;
   if (!isRec(rawData)) return { applied: false, reason: 'invalid', sections: [] };
   const data = migrateMockStateData(rawData as Rec, from);
   if (!data) return { applied: false, reason: 'invalid', sections: [] };
 
-  // Документы до k1646 поля не имели → 0 → один обновляющий проход каталога.
   const savedSeedVersion = num((doc as Rec).seedVersion, 0);
   const refreshedFromSeed = savedSeedVersion < MOCK_SEED_VERSION;
   const sections = applyMockStateData(data, refreshedFromSeed);

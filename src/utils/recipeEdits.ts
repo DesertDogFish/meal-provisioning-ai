@@ -86,7 +86,7 @@ export function buildEffectiveIngredients(
   }
 
   for (const x of extras) {
-    if (out.some(ri => rowKey(ri) === x.to)) continue; // merge-случай: позиция уже в составе
+    if (out.some(ri => rowKey(ri) === x.to)) continue;
     out.push(mkRow(x.to, x.amount ?? 0, x.name, x.unit || 'PCS', { absolute: true, added: true }));
   }
 

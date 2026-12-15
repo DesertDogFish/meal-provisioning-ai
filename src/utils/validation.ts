@@ -34,7 +34,7 @@ export function notBlank(value: string | null | undefined, fieldName: string, su
 }
 
 export function email(value: string | null | undefined, _fieldName: string): string | null {
-  if (!value) return null; // Use notBlank for required check
+  if (!value) return null;
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!emailRegex.test(value)) {
     return 'Укажите корректный адрес эл. почты';

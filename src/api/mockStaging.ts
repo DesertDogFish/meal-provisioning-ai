@@ -110,7 +110,7 @@ export function snapshotStagingState(): MockStagingState {
 export function restoreStagingState(state: MockStagingState | null | undefined): void {
   if (!state || !Array.isArray(state.recipes)) return;
   const recipes = state.recipes.filter(r => r && typeof r === 'object' && r.id != null);
-  if (!recipes.length && state.recipes.length) return; // повреждённый вход — оставляем сид
+  if (!recipes.length && state.recipes.length) return;
   stagingRecipes = recipes.map(r => ({ ...r }));
   const maxId = recipes.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
   const saved = Number(state.nextId);
@@ -128,7 +128,6 @@ export function tryStagingRoutes<T>(
   const query = path.includes('?') ? path.slice(path.indexOf('?') + 1) : '';
   const statusFilter = new URLSearchParams(query).get('status');
 
-  // GET /admin/staging[?status=] — список (StagingController.getAllStagingRecipes)
   if (pathWithoutQuery === '/admin/staging' && method === 'GET') {
     const list = statusFilter
       ? stagingRecipes.filter(r => r.status === statusFilter)
@@ -136,7 +135,6 @@ export function tryStagingRoutes<T>(
     return { hit: true, result: list.map(r => ({ ...r })) as T };
   }
 
-  // POST /admin/staging — создание черновика (201)
   if (pathWithoutQuery === '/admin/staging' && method === 'POST') {
     const created: MockStagingRecipe = {
       id: nextStagingId++,

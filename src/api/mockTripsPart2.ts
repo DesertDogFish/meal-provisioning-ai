@@ -11,7 +11,6 @@ export function handleTripsPart2(_srv: unknown, method: string, path: string, bo
   const parts = path.split('/').filter(Boolean);
 
 
-  // GET /trips/:id/summary/shopping
   if (parts.length === 4 && parts[2] === 'summary' && parts[3] === 'shopping' && method === 'GET') {
     const tripId = parts[1];
     const trip = findOwnTrip(tripId);

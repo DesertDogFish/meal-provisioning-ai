@@ -83,7 +83,6 @@ export function sameCompositionItem(a: CompositionItem, b: CompositionItem): boo
     if (a.ratio != null && b.ratio != null) return numbersSame(a.ratio, b.ratio);
     return numbersSame(a.effectiveAmount, b.effectiveAmount);
   }
-  // RECIPE / EXCLUDED — только state.
   return true;
 }
 
@@ -235,8 +234,6 @@ export function mergeComposition(
     removedLocalKeys: [],
     conflictKeys: [],
   };
-  // Порядок: сначала серверный порядок (стабильный для идемпотентного тела),
-  // затем только локальные ключи — по порядку снимка.
   const ordered = [
     ...serverItems.keys(),
     ...[...localItems.keys()].filter((key) => !serverItems.has(key)),
@@ -244,9 +241,6 @@ export function mergeComposition(
   for (const key of ordered) {
     const decision = decisions.get(key);
     if (decision === 'local') {
-      // Конфликт = сервер тоже менял этот ключ, а итог отличается от серверного.
-      // Тогда локальная сторона перезаписывает чужую правку — это и надо
-      // показать в журнале, а не выдавать за «просто слито».
       if (changedFromBase(baseItems, serverItems, key, sameCompositionItem)
         && !sameEntry(localItems, serverItems, key, sameCompositionItem)) {
         counters.conflictKeys.push(key);
@@ -263,7 +257,7 @@ export function mergeComposition(
       continue;
     }
     const row = serverItems.get(key);
-    if (row == null) continue; // сервер удалил, я не трогал — остаётся удалённым
+    if (row == null) continue;
     counters.keptServer++;
     counters.keptServerKeys.push(key);
     items.push(toPutItem(row));
@@ -285,7 +279,6 @@ export function mergeComposition(
     if (decision === 'local'
       && changedFromBase(baseSubs, serverSubs, key, sameSubstitution)
       && !sameEntry(localSubs, serverSubs, key, sameSubstitution)) {
-      // Замены адресуются from-ключом; префикс отделяет их от строк состава.
       counters.conflictKeys.push(`замена ${key}`);
     }
   }

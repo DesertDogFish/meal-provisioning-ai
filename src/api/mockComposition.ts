@@ -18,7 +18,6 @@ import type { CompositionDay, CompositionMeal, CompositionResponse, CompositionS
    */
 
 export function handleMealCompositionImpl(srv: CompositionServer, method: string, tripId: string, mealId: string, body?: unknown): CompositionResponse {
-  // KB-34: состав приёма — тоже только своего похода (чужой → 404)
   const trip = findOwnTrip(tripId);
   if (!trip) throw mockError({ status: 404, title: 'Not found', message: 'Not found', detail: `Trip ${tripId} not found` });
   let day: CompositionDay | null = null;

@@ -11,7 +11,7 @@
 export function unitFromTotal(total: number | null | undefined, amount: number | null | undefined): number | null {
   if (total == null || !Number.isFinite(total)) return null;
   const a = Number(amount);
-  if (!Number.isFinite(a) || a <= 0) return null; // делить на ноль нельзя — позиция без количества
+  if (!Number.isFinite(a) || a <= 0) return null;
   return total / a;
 }
 

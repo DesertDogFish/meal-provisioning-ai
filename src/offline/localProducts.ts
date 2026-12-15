@@ -43,7 +43,6 @@ function toPayloadRow(p: LocalProduct): LocalProductPayloadRow {
     name: p.name,
     unit: p.unit as UnitOfMeasure,
     categoryName,
-    // Объект категории — чтобы ProductsPage понял её id, как от бэкенда.
     category: p.categoryId != null ? { id: p.categoryId, name: categoryName } : null,
     categoryId: p.categoryId,
     packSize: p.packSize,

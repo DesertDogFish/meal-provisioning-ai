@@ -72,7 +72,7 @@ function takeRecipe(
       id = pool[i % pool.length];
       tries += 1;
     }
-    if (seen.has(id)) { seen.clear(); } // пул кончился - начинаем новый круг
+    if (seen.has(id)) { seen.clear(); }
   }
   return { id, next: i + 1 };
 }

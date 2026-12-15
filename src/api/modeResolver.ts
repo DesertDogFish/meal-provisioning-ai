@@ -79,7 +79,6 @@ export class ModeResolver {
       this.mode = 'real';
       this.modeResolved = true;
     } else if (storedMode === 'mock' && allowMock) {
-      // transparency-п.4: «mock» из localStorage в прод-сборке игнорируется
       this.mode = 'mock';
       this.modeResolved = true;
     } else if (envMode === 'mock' && allowMock) {
@@ -89,14 +88,12 @@ export class ModeResolver {
       this.mode = 'real';
       this.modeResolved = true;
     } else {
-      this.mode = allowMock ? 'mock' : 'real'; // default (прод — всегда real)
+      this.mode = allowMock ? 'mock' : 'real';
     }
 
-    // Проверка seedVersion
     const storedSeed = localStorage.getItem(LS_SEED_KEY);
     if (storedSeed !== SEED_VERSION) {
       localStorage.setItem(LS_SEED_KEY, SEED_VERSION);
-      // При смене версии сида можно очистить данные
     }
   }
 
@@ -112,9 +109,6 @@ export class ModeResolver {
     if (this.modeResolved) return this.mode;
     if (this.resolvePromise) return this.resolvePromise.then(() => this.mode);
 
-    // transparency-п.4 (вариант A): в прод-сборке без VITE_ENABLE_MOCK авто-пинг
-    // не может «уронить» приложение в mock — режим всегда real; недоступность
-    // бэкенда обрабатывают error-состояния страниц («Повторить»).
     if (!mockModeAllowed()) {
       this.mode = 'real';
       this.modeResolved = true;

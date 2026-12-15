@@ -49,22 +49,13 @@ export class NetworkMonitor {
   }
 
   private async initCapacitor() {
-    // Задача «убрать any»: Capacitor приходит извне (нативная обёртка), поэтому
-    // описываем только тот узкий кусок, который реально используем.
     const cap = (window as unknown as { Capacitor?: { Plugins?: { Network?: CapacitorNetwork } } }).Capacitor;
     const Network = cap?.Plugins?.Network;
-    if (!Network) return; // web-режим
+    if (!Network) return;
     try {
       const status = await Network.getStatus();
       onlineCapabilityKnown = true;
       onlineCapability = status.connected;
-      // k430: раньше статус при старте писался в поле БЕЗ уведомления подписчиков.
-      // Если устройство стартовало «офлайн», а сеть тут же появилась, никто не
-      // узнавал об этом: syncManager не досылал очередь, useOffline врал «офлайн».
-      // k2453: будим подписчиков на ЛЮБОЕ расхождение, а не только «стало
-      // онлайн». Раньше переход в офлайн молча писал поле: точка статуса у
-      // знака, плашка сети и баннеры экранов оставались с прежним «онлайн» и
-      // горели зелёным, пока платформа уже знала, что сети нет.
       if (status.connected !== this.online) this.notify(status.connected);
       Network.addListener('networkStatusChange', (s: { connected: boolean }) => {
         onlineCapabilityKnown = true;
@@ -73,7 +64,7 @@ export class NetworkMonitor {
         this.notify(s.connected);
       });
     } catch {
-      // ignore
+      // Capacitor Network упал — остаются web-события online/offline
     }
   }
 

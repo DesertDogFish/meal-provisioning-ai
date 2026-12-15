@@ -124,7 +124,6 @@ export async function countStuckJournal(): Promise<number> {
   const entries = await listJournal();
   const seen = new Set<string>();
   let stuck = 0;
-  // Список уже от новых к старым: первое встреченное решение по объекту — последнее.
   for (const entry of entries) {
     const key = `${entry.entityType}\u0000${entry.entityId}`;
     if (seen.has(key)) continue;

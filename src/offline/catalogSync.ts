@@ -134,16 +134,12 @@ export async function syncCatalog(opts: {
   force?: boolean;
   onProgress?: (state: CatalogSyncState) => void;
 } = {}): Promise<CatalogSyncState> {
-  // k316: сбой записи (квота IndexedDB, битый DTO) тоже обязан стать состоянием,
-  // а не отвергнутым промисом — иначе подписчики не узнают о конце синка.
   let result: CatalogSyncState;
   try {
     result = await syncCatalogInner(opts);
   } catch (err) {
     result = failedState(await getSyncState(), err);
   }
-  // Фикс 04.12.2026: баннеру нужно узнать о завершении синка, иначе он держит
-  // состояние, прочитанное ДО старта, и висит в «каталог не загружен».
   emitCatalogSyncDone(result);
   return result;
 }
@@ -176,7 +172,6 @@ export function hasCatalogAccess(): boolean {
   try {
     return Boolean(localStorage.getItem('accessToken'));
   } catch {
-    // localStorage недоступен (приватный режим / worker) — пусть решает сеть.
     return true;
   }
 }
@@ -209,28 +204,20 @@ async function syncCatalogInner(opts: {
   force?: boolean;
   onProgress?: (state: CatalogSyncState) => void;
 } = {}): Promise<CatalogSyncState> {
-  // k316: 0) без токена в сеть не идём — защищённый /catalog/version ответит 401,
-  // а интерсептор впустую дёрнет refresh и завершит сессию. Ждём вход: вызов
-  // повторит CatalogSync на появлении user (App.tsx) или баннер/повтор по сети.
   if (!hasCatalogAccess()) {
     const state = await getSyncState();
-    // Уже скачанный кэш валиден и без сети — это офлайн-режим, а не ошибка.
     return state.recipes > 0 || state.products > 0
       ? { ...state, status: 'ready', error: null }
       : { ...state, status: 'idle', error: NOT_AUTHORIZED };
   }
 
-  // 1) Лёгкий запрос версии. Если совпала — не качаем ничего.
   let server: VersionDto;
   try {
     server = await api.get<VersionDto>('/catalog/version');
   } catch (err) {
     if (isUnauthorized(err)) {
-      // Токен протух между проверкой и запросом. Версию НЕ трогаем: кэш остаётся
-      // валидным, а после нового входа дельта догонит изменения.
       return { ...(await getSyncState()), status: 'idle', error: NOT_AUTHORIZED };
     }
-    // Нет сети: работаем на том, что уже лежит локально.
     const state = await getSyncState();
     return { ...state, status: state.recipes > 0 ? 'ready' : 'error',
       error: err instanceof Error ? err.message : 'Нет сети' };
@@ -242,7 +229,6 @@ async function syncCatalogInner(opts: {
     return { ...state, status: state.recipes > 0 ? 'ready' : 'idle' };
   }
 
-  // 2) Дельта (или полная выдача, если локальной версии нет).
   let changes: ChangesDto;
   try {
     changes = await api.get<ChangesDto>('/catalog/changes', {
@@ -250,14 +236,11 @@ async function syncCatalogInner(opts: {
     });
   } catch (err) {
     const state = await getSyncState();
-    // k316: 401 на дельте — это «нужен вход», а не «каталог сломан»: метка
-    // версии в meta НЕ сдвигается, и после входа докачивается ровно дельта.
     if (isUnauthorized(err)) return { ...state, status: 'idle', error: NOT_AUTHORIZED };
     return { ...state, status: 'error',
       error: err instanceof Error ? err.message : 'Не удалось загрузить каталог' };
   }
 
-  // Полная выдача — значит локальный кэш мог разъехаться: чистим перед записью.
   if (changes.full) {
     await db.transaction('rw', db.recipes, db.products, async () => {
       await db.recipes.clear();
@@ -265,7 +248,6 @@ async function syncCatalogInner(opts: {
     });
   }
 
-  // 3) Запись пачками. Версия пишется только после успеха всех пачек.
   await writeRecipes(changes.recipes ?? []);
   await writeProducts(changes.ingredients ?? []);
 
@@ -326,8 +308,6 @@ function toLocalRecipe(r: ChangedRecipeDto): LocalRecipe {
     mealType: r.mealType,
     category: r.category ?? undefined,
     baseServings: r.baseServings ?? 2,
-    // V41: инструкции/описание/время готовки — часть RecipeResponse; без переноса
-    // офлайн-карточка блюда врала бы «рецепт не заполнен». null сохраняем как null.
     instructions: r.instructions ?? null,
     description: r.description ?? null,
     cookMinutes: r.cookMinutes ?? null,

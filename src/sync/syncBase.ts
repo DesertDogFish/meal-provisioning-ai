@@ -94,9 +94,6 @@ export async function hasBase(scope: string): Promise<boolean> {
 
 /** Элементы очереди, относящиеся к этому scope (пометка похода `t/*` — не элемент). */
 async function pendingForScope(parsed: ParsedScope): Promise<number> {
-  // Адрес элемента очереди = тип базы + ключ: composition → `composition:t/m`,
-  // checklist → `checklist:t`. У checklistActual своих элементов пока нет,
-  // поэтому для него счётчик честно нулевой (база не держится вечно).
   const items = await syncQueue.getAll();
   return items.filter((it) => it.entityType === parsed.entityType && it.entityId === parsed.key).length;
 }
@@ -131,7 +128,6 @@ export async function remapScope(oldScope: string, newScope: string): Promise<nu
     if (existing == null) {
       await db.syncBase.add({ ...oldBase, scope: newScope, entityType: to.entityType });
     } else if (oldBase.capturedAt < existing.capturedAt) {
-      // Более ранняя база — более честная: она ближе к «до первой правки».
       await db.syncBase.put({ ...oldBase, scope: newScope, entityType: to.entityType });
     }
     await db.syncBase.delete(oldScope);
