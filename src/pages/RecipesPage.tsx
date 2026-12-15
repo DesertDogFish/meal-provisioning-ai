@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { Link2, Plus } from 'lucide-react';
 
 import RecipeToMenuSheet from '../components/recipes/RecipeToMenuSheet';
 import RecipeDetailsModal from '../components/recipes/RecipeDetailsModal';
 import RecipeEditorModal from '../components/RecipeEditorModal';
+import RecipeUrlImportModal from '../components/RecipeUrlImportModal';
+import Modal from '../components/Modal';
 import PageHero from '../components/PageHero';
 import PageLoader from '../components/PageLoader';
 import MarketViewSwitch from '../components/recipes/MarketViewSwitch';
@@ -32,6 +34,7 @@ export default function RecipesPage() {
   const { loading, error, loadRecipes } = vm;
   const { online } = useOffline();
   const [marketSub, setMarketSub] = useState<ReactNode | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const view = parseMarketView(searchParams.get('view'));
   const onView = useCallback(
@@ -122,6 +125,17 @@ export default function RecipesPage() {
             <>
               <RecipesCategoriesLink />
               {mobileViewSwitch}
+              {vm.isAdmin && (
+                <Button
+                  variant="soft"
+                  iconOnly
+                  onClick={() => setImportOpen(true)}
+                  aria-label="Импорт по ссылке"
+                  title="Импорт по ссылке"
+                  icon={<Link2 size={18} aria-hidden />}
+                  data-testid="recipe-import-open"
+                />
+              )}
               <button
                 type="button"
                 className="rm-new-btn"
@@ -141,6 +155,17 @@ export default function RecipesPage() {
           <div><h1>Блюда</h1>{marketSub && <div className="head-sub">{marketSub}</div>}</div>
           <div className="head-actions">
             {viewSwitch}
+            {vm.isAdmin && (
+              <Button
+                variant="soft"
+                iconOnly
+                onClick={() => setImportOpen(true)}
+                aria-label="Импорт по ссылке"
+                title="Импорт по ссылке"
+                icon={<Link2 size={18} aria-hidden />}
+                data-testid="recipe-import-open"
+              />
+            )}
             <button type="button" className="btn btn-primary" onClick={vm.openCreate}>Новое блюдо</button>
           </div>
         </div>
@@ -169,6 +194,11 @@ export default function RecipesPage() {
       {vm.editorOpen && (
         <RecipeEditorModal recipe={editRecipe} categories={vm.categories} isAdmin={vm.isAdmin}
           onClose={() => vm.setEditorOpen(false)} onSaved={() => { vm.loadRecipes(); }} />
+      )}
+      {importOpen && (
+        <Modal onClose={() => setImportOpen(false)}>
+          <RecipeUrlImportModal onClose={() => setImportOpen(false)} />
+        </Modal>
       )}
       {vm.confirmDialog}
     </div>

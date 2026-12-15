@@ -74,9 +74,13 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
 
   useEffect(() => {
     if (!categoryOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCategoryOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      setCategoryOpen(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [categoryOpen]);
 
   useEffect(() => {

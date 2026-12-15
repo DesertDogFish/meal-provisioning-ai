@@ -260,11 +260,12 @@ export function useRecipesPage() {
     setRecipes(prev => prev.map(r => String(r.id) === id ? { ...r, favorite: next } : r));
     try {
       await toggleLocalFavorite(id, next);
+      showSuccess(next ? 'Блюдо в любимых' : 'Убрали из любимых');
     } catch (err) {
       setRecipes(prev => prev.map(r => String(r.id) === id ? { ...r, favorite: !next } : r));
       showError(errorDetail(err) ?? 'Не удалось сохранить отметку «любимое»');
     }
-  }, [showError]);
+  }, [showError, showSuccess]);
 
   return {
     categories,
