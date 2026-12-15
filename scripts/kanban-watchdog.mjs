@@ -14,12 +14,9 @@
  * Код выхода: 0 — зависших нет, 1 — есть зависшие (удобно в цикле/CI).
  */
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { boardPath } from './lib/board.mjs';
 
-const BOARD_PATH = process.env.KANBAN_FILE
-  ? process.env.KANBAN_FILE
-  : join(dirname(fileURLToPath(import.meta.url)), '..', '.dsh-kanban.json');
+const BOARD_PATH = process.env.KANBAN_FILE ? process.env.KANBAN_FILE : boardPath();
 
 const args = process.argv.slice(2);
 const staleMinutes = Number(args[args.indexOf('--stale-min') + 1]) || 20;

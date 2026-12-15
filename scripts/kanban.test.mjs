@@ -18,6 +18,7 @@ function makeBoard(cards = []) {
   fs.copyFileSync(path.join(ROOT, 'scripts', 'kanban.mjs'), path.join(dir, 'scripts', 'kanban.mjs'));
   // kanban.mjs импортирует lib/board.mjs — без него модуль не загрузится
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
   board = path.join(dir, '.dsh-kanban.json');
   fs.writeFileSync(
     board,

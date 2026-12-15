@@ -24,6 +24,7 @@ function setup(initial = GOOD()) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'boardlib-'));
   fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
   board = path.join(dir, '.dsh-kanban.json');
   fs.writeFileSync(board, JSON.stringify(initial, null, 2) + '\n', 'utf8');
   return board;
@@ -170,6 +171,7 @@ describe('kanban.mjs: verify и repair', () => {
     fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'scripts', 'kanban.mjs'), path.join(dir, 'scripts', 'kanban.mjs'));
     fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'board.mjs'), path.join(dir, 'scripts', 'lib', 'board.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'session-files.mjs'), path.join(dir, 'scripts', 'lib', 'session-files.mjs'));
     board = path.join(dir, '.dsh-kanban.json');
     fs.writeFileSync(board, JSON.stringify(initial, null, 2) + '\n', 'utf8');
   }

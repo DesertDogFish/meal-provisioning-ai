@@ -12,6 +12,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { execFileSync, execSync } from 'node:child_process';
 
+import { boardPath } from './lib/board.mjs';
 import { activeAgents, parseRawRecords } from './lib/metrics-raw.mjs';
 import { countFlakeyIterations } from './lib/flakes-counter.mjs';
 
@@ -43,7 +44,7 @@ const parseJson = (text, fallback) => {
 
 const retro = parseRetroIterations(read('tasks/retro-log.md'));
 const metrics = parseMetricsRows(read('tasks/metrics-log.md'));
-const board = parseJson(read('.dsh-kanban.json') || '{}', {});
+const board = parseJson(read(boardPath()) || '{}', {});
 const pool = parseJson(poolConfig().text || 'null', null);
 const improvement = read('tasks/improvement-cycle.md');
 const inject = read('scripts/inject-template.md');
