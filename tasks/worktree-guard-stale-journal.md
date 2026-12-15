@@ -1,6 +1,6 @@
 # Задача: guard в worktree видит устаревший metrics-raw и блокирует коммит кодера
 
-Status: READY
+Status: REVIEW
 Created: 2026-12-15
 Источник: k3295, 15.12.2026 (coder-2 не смог закоммитить срез в wt-coder-2).
 
