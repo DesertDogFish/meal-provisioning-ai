@@ -11,7 +11,7 @@ function makeProject() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'timer-'));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
-  copyScriptsFixture(dir, ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs']);
+  copyScriptsFixture(dir, ['agent-timer.mjs', 'blocked-reasons.mjs', 'mode-guard.mjs', 'process-budget.mjs']);
   return dir;
 }
 function run(args) {
@@ -88,7 +88,7 @@ describe('agent-timer: калибровка оценок по факту (k2503)
     expect(out).toContain('k1');
     expect(out).toContain('-72');
     expect(out).toContain('-80%');
-    expect(out).toContain('калибровка (окно 2 замеров');
+    expect(out).toContain('калибровка (окно 2 пар с C');
     expect(out).toContain('C4: 4.8 мин/ед · n=2');
     expect(out).toContain('константа 3.7 не используется');
   });
@@ -101,5 +101,75 @@ describe('agent-timer: калибровка оценок по факту (k2503)
     expect(start).toMatchObject({ complexity: 3, estimate_min: 20 });
     expect(finish).toMatchObject({ estimate_min: 20, complexity: 3, within30: false });
     expect(typeof finish.error_pct).toBe('number');
+  });
+});
+
+describe('agent-timer: C и минуты из карточки, идемпотентный finish (k3530)', () => {
+  const board = (note) => fs.writeFileSync(path.join(dir, '.dsh-kanban.json'), JSON.stringify({ cards: [{ id: 'k1', note }] }));
+
+  it('start берёт C и минуты из note карточки, если флагов нет', () => {
+    makeProject();
+    board('Задача: tasks/x.md\nОценка: C4 · 20 мин');
+    run(['start', '--card', 'k1', '--agent', 'c1']);
+    expect(records()[0]).toMatchObject({ complexity: 4, estimate_min: 20 });
+  });
+
+  it('--complexity побеждает note; мусор в --complexity - ошибка, а не C7', () => {
+    makeProject();
+    board('Оценка: C4 · 20 мин');
+    run(['start', '--card', 'k1', '--agent', 'c1', '--complexity', '2']);
+    expect(records()[0]).toMatchObject({ complexity: 2, estimate_min: 20 });
+    const bad = spawnSync('node', ['scripts/agent-timer.mjs', 'start', '--card', 'k1', '--agent', 'c2', '--complexity', '7'], { cwd: dir, encoding: 'utf8' });
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toContain('--complexity: нужно целое 1-5');
+  });
+
+  it('estimate --card берёт C и минуты из note и пишет их в замер', () => {
+    makeProject();
+    board('Оценка: C2 · 7.5 мин');
+    run(['estimate', '--card', 'k1', '--agent', 'c1']);
+    expect(records().find((r) => r.kind === 'estimate')).toMatchObject({ card: 'k1', complexity: 2, min: 7.5 });
+  });
+
+  it('estimate без C - отказ: без сложности калибровать нечего', () => {
+    makeProject();
+    const res = spawnSync('node', ['scripts/agent-timer.mjs', 'estimate', '--agent', 'c1', '--min', '20'], { cwd: dir, encoding: 'utf8' });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('нужна сложность');
+  });
+
+  it('finish пишет C старта, а повторный finish не добавляет запись', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20', '--complexity', '3']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const again = run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const finishes = records().filter((r) => r.kind === 'finish');
+    expect(finishes).toHaveLength(1);
+    expect(finishes[0]).toMatchObject({ complexity: 3, estimate_min: 20, start_ts: records()[0].ts });
+    expect(again).toContain('уже закрыт');
+  });
+
+  it('finish не берёт C чужой карточки: оценка ищется по своей карточке', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20']);
+    run(['estimate', '--card', 'k2', '--agent', 'c1', '--complexity', '5', '--min', '60']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    expect(records().find((r) => r.kind === 'finish')).toMatchObject({ complexity: null, estimate_min: 20 });
+  });
+
+  it('finish переносит доп признаки: тип, этапы, простой, попытки, перезапуск', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20', '--complexity', '3', '--kind', 'bug']);
+    run(['stage', '--agent', 'c1', '--name', 'implement', '--sec', '120']);
+    run(['stage', '--agent', 'c1', '--name', 'blocked', '--reason', 'env', '--sec', '60']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const first = records().find((r) => r.kind === 'finish');
+    expect(first).toMatchObject({ task_kind: 'bug', attempts: 1, restart: false, blocked_min: 1, stage_count: 2 });
+    expect(first.stages).toEqual(['implement', 'blocked']);
+    // вторая попытка на ту же карточку видна как перезапуск, а не как «первый раз»
+    run(['start', '--card', 'k1', '--agent', 'c1', '--estimate', '20', '--complexity', '3']);
+    run(['finish', '--agent', 'c1', '--outcome', 'PASS']);
+    const second = records().filter((r) => r.kind === 'finish')[1];
+    expect(second).toMatchObject({ attempts: 2, restart: true });
   });
 });

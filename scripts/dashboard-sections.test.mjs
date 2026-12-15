@@ -476,22 +476,30 @@ describe('dashboard-sections: оценка vs факт и калибровка (
     expect(md).toContain('систематически завышаю');
   });
 
-  it('таблица: по каждой итерации оценка, факт, ошибка в минутах и %', () => {
+  it('таблица: по каждой паре C, группа, k, доверие, прогноз и ошибка прогноза', () => {
     const md = sectionEstimateCalibration(RECORDS);
-    expect(md).toContain('| k1 | C3 | 30 | 12 | -60% | 5 | 15 | -20% |');
-    expect(md).toContain('| k4 | C2 | 20 | 4.5 | -77.5% | 4 | 8 | -43.7% |');
-    expect(md).toContain('| k5 | ~ | 60 | 60 | 0% | — | — | — |');
+    expect(md).toContain('| k1 | C3 | модель не указана × тип не указан × C3 | 2 | 4.3 | глобальный | 30 | 12 | 13 | -7.7% |');
+    expect(md).toContain('| k4 | C2 | модель не указана × тип не указан × C2 | 1 | 4.3 | глобальный | 20 | 4.5 | 9 | -50% |');
+    expect(md).toContain('Без C в окне: 1 шт.');
+    expect(md).not.toContain('| k5 |'); // без C - не участвует в калибровке
     expect(md).not.toContain('| k6 |'); // start - не замер с фактом
   });
 
-  it('калибровка: коэффициент из факта, уровень без истории помечен, 3.7 не маскируется', () => {
+  it('калибровка: k группы с усадкой, доверие по n, 3.7 не маскируется', () => {
     const md = sectionEstimateCalibration(RECORDS);
-    expect(md).toContain('| C2 | 1 | 4.5 | 2.3 | факт C2 |');
-    expect(md).toContain('| C3 | 2 | 13.5 | 4.5 | факт C3 |');
-    expect(md).toContain('| C4 | 1 | 18 | 4.5 | факт C4 |');
-    expect(md).toContain('| C1 | 1 | 4.5 | 2.3 | ближайший C2 |');
-    expect(md).toContain('| C5 | 1 | 18 | 4.5 | ближайший C4 |');
+    // n < MIN_TRUST: группа не заслуживает доверия и берёт глобальный k = медиана unit (4, 5, 4.5, 2.25) = 4.25 → 4.3
+    expect(md).toContain('| C2 | модель не указана × тип не указан × C2 | 1 | 4.5 | 2.3 | 4.3 | глобальный |');
+    expect(md).toContain('| C3 | модель не указана × тип не указан × C3 | 2 | 13.5 | 4.5 | 4.3 | глобальный |');
+    expect(md).toContain('| C4 | модель не указана × тип не указан × C4 | 1 | 18 | 4.5 | 4.3 | глобальный |');
+    expect(md).toContain('| C1 | 4.3 | 0 | глобальный k |');
     expect(md).toContain('константа 3.7 не используется');
+  });
+
+  it('n калибровки = окну: окно режется после фильтра по C', () => {
+    const many = Array.from({ length: 14 }, (_, i) => ({ kind: 'finish', card: 'k' + i, complexity: (i % 3) + 2, estimate_min: 30, total_min: 5 + i }));
+    many.splice(0, 0, ...Array.from({ length: 5 }, (_, i) => ({ kind: 'finish', card: 'x' + i, estimate_min: 10, total_min: 1 })));
+    const md = sectionEstimateCalibration(many, { window: 10 });
+    expect(md).toContain('окно: последние 10 пар с C из 14');
   });
 
   it('пусто - честное «нет данных», а не нули', () => {

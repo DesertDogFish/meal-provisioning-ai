@@ -18,6 +18,7 @@ import { BLOCKED_REASONS, BLOCKED_REASON_HINTS } from './blocked-reasons.mjs';
 import { parseModes, renderEnvironmentBlock, renderModeBlock } from './brief-env.mjs';
 import { renderRulesReportLine, renderSliceRulesBlock } from './lib/slice-rules.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
+import { loadProcessBudget, processSettings } from './process-budget.mjs';
 import { parseRawRecords } from './lib/metrics-raw.mjs';
 import { parsePractices, selectPractices } from './lib/practices.mjs';
 import { VERDICT_N } from './lib/hypothesis-machine.mjs';
@@ -231,7 +232,7 @@ const calibratedLine = (() => {
   if (!cardEstimate) return '- оценка: не задана в note карточки (spawn-guard не пропустит старт без оценки)';
   try {
     const records = parseRawRecords(fs.existsSync('tasks/metrics-raw.jsonl') ? fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8') : '');
-    const adj = estimateMinutes(cardEstimate.complexity, calibrateCoefficients(records));
+    const adj = estimateMinutes(cardEstimate.complexity, calibrateCoefficients(records, { window: processSettings(loadProcessBudget()).calibrationWindow }));
     return adj == null
       ? `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; калиброванного прогноза нет (нет истории)`
       : `- оценка: C${cardEstimate.complexity} · база ${cardEstimate.min} мин; скорректированный прогноз ${adj} мин (C×k по истории)`;
