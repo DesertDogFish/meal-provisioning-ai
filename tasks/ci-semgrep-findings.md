@@ -16,6 +16,20 @@ ProcessBuilder("bash", "-c", cmd) в тестовом коде помечен к
 3. Починить настоящие; для ложных - минимальные nosemgrep с пояснением или правка тестовых данных (не секреты в коде).
 4. Security Scans job зелёный после пуша.
 
+## Находки из лога CI (15.12.2026, job 152874517904)
+
+| файл | правило |
+|---|---|
+| backend/src/test/java/com/provision/integration/LocalPgFallback.java | formatted-sql-string · command-injection-process-builder |
+| backend/src/test/java/com/provision/integration/SecurityIntegrationTest.java | detected-jwt-token |
+| backend/src/test/java/com/provision/integration/SharedPostgres.java | formatted-sql-string |
+| backend/src/test/java/com/provision/integration/TestDataIsolation.java | formatted-sql-string |
+| backend/src/test/java/com/provision/security/JwtServiceTest.java | jjwt-none-alg |
+| scripts/ci-local.mjs | spawn-shell-true |
+| src/pwa/swStrategies.test.ts, src/styles/brand-mark.contrast.test.ts, src/styles/contrast.test.ts, src/utils/logger.test.ts | detected-jwt-token |
+
+Всего semgrep: 22 blocking findings. Вывод: почти всё - тестовый код и скрипты (SQL-строки в тестовых фикстурах, тестовые JWT, shell в ci-local). Разбор: настоящая проблема / ложное срабатывание с точным nosemgrep и причиной; править точечно, не отключать правило целиком.
+
 ## Проверки
 - Локальный semgrep-прогон: 0 blocking.
 - CI job «Security Scans» success.
