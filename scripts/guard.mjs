@@ -30,7 +30,7 @@ import { detectLoss } from './lib/board.mjs';
 import { dashboardOkLine } from './lib/iteration-tail.mjs';
 import { reviewFirstIssue } from './lib/review-first.mjs';
 import { calibrateCoefficients, estimateMinutes, parseCardEstimate } from './lib/estimate-calibration.mjs';
-import { processWipIssue } from './lib/process-card.mjs';
+import { ciRepairContext, processWipIssue } from './lib/process-card.mjs';
 import { duplicateBigRetros, repeatedBigRetroLines, repeatedRetroLines } from './lib/retro-quality.mjs';
 import { countOpenFlakes } from './lib/flakes-counter.mjs';
 import { oldestDoneOverLimit } from './lib/board-done.mjs';
@@ -280,6 +280,8 @@ if (board) {
     const reviewColId = ((board.columns || []).find((col) => /review/i.test(col.title || '')) || { id: 'c3' }).id;
     const reviewCards = (board.cards || []).filter((x) => x.columnId === reviewColId);
     const working = (board.cards || []).filter((x) => x.columnId === 'c2');
+    // k3576: «в работе только починка CI/гейтов» — общий критерий для WIP-правил (источник — process-card).
+    const repair = ciRepairContext(board.cards || []);
     let settings = null;
     try { settings = JSON.parse(workerSettingsConfig().text ?? ''); } catch { /* нет настроек - дефолт */ }
     // k2288: разбор настроек и подсказку держит один модуль с spawn-guard (лимит 0 не превращается в 2).
@@ -288,8 +290,11 @@ if (board) {
       add('ревью-первым', `в Review ${reviewCards.length} > лимита ${issue.limit}, а в работе ${issue.working.join(', ')}`, `сначала ревью: возьми карточку из Review (${issue.hint}) или подними reviewWipLimit в ${WORKERS_SRC}`);
     }
     // process-14.12 (P1-3): процессный долг не должен занимать весь пул кодеров.
+    // k3576: исключение — в работе только починка CI/гейтов: это и есть работа пула.
     const pWip = processWipIssue(board.cards || [], settings || {});
-    if (pWip) {
+    if (pWip && repair.repairOnly) {
+      ok.push(`процессный-WIP: в работе только починка CI/гейтов (${repair.ids.join(', ')}), лимит ${pWip.limit} не применяется (k3576)`);
+    } else if (pWip) {
       add('процессный-WIP', `процессных карточек в работе ${pWip.count} ≥ лимита ${pWip.limit}: ${pWip.ids.join(', ')}`, `закрой процессную карточку или явно подними processWipLimit в ${WORKERS_SRC} с причиной в задаче`);
     }
   }
@@ -365,7 +370,13 @@ if (board) {
   if (!ciMode) {
     const wipPool = parsePool(poolConfig().text);
     if (inProgress.length > wipPool.pool.size) {
-      add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, `оставить ${wipPool.pool.size}: лимит пула (${POOL_SRC} size=${wipPool.pool.size})`);
+      // k3576: одновременный спавн на починку CI/гейтов разрешён владельцем, пока в работе нет продукта.
+      const wipRepair = ciRepairContext(board.cards || []);
+      if (wipRepair.repairOnly) {
+        ok.push(`WIP: карточек In Progress ${inProgress.length} > пула ${wipPool.pool.size} (${inProgress.map((c) => c.id).join(', ')}), но в работе только починка CI/гейтов — лимит пула не применяется (k3576)`);
+      } else {
+        add('WIP', `карточек In Progress: ${inProgress.length} (${inProgress.map((c) => c.id).join(', ')})`, `оставить ${wipPool.pool.size}: лимит пула (${POOL_SRC} size=${wipPool.pool.size})`);
+      }
     }
   }
   const badDone = board.cards.filter((c) => c.columnId !== board.completedColumnId && c.completedAt);

@@ -174,6 +174,44 @@ describe('guard.mjs: доска и WIP', () => {
     expect(has(local.out, 'процессный-WIP')).toBe(true);
   });
 
+  it('k3576: пул занят починкой CI/гейтов — WIP и процессный-WIP не блокируют', () => {
+    makeProject({
+      cards: [
+        CARD('k1', 'c2', 'Задача: tasks/t.md\nОценка: C2 · 10 мин', { title: 'CI: починить Frontend Tests' }),
+        CARD('k2', 'c2', 'Задача: tasks/u.md\nОценка: C2 · 10 мин', { title: 'CI: починить Lint Budget' }),
+        CARD('k3', 'c2', 'Задача: tasks/v.md\nОценка: C2 · 10 мин', { title: 'CI: починить Dep Budget' }),
+      ],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n', 'u.md': 'Status: IN_PROGRESS\n', 'v.md': 'Status: IN_PROGRESS\n' },
+    });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify({
+      size: 2, members: ['coder-1', 'coder-2'], models: { 'coder-1': 'm/savant', 'coder-2': 'm/savant' },
+      reviewer: 1, approvedBy: 'owner', date: '2026-12-15', worktreePolicy: 'all-coders',
+    }), 'utf8');
+    const r = guard();
+    expect(has(r.out, 'WIP')).toBe(false);
+    expect(has(r.out, 'процессный-WIP')).toBe(false);
+    expect(r.out).toMatch(/в работе только починка CI\/гейтов/);
+  });
+
+  it('k3576: продуктовая карточка в работе — прежний лимит WIP', () => {
+    makeProject({
+      cards: [
+        CARD('k1', 'c2', 'Задача: tasks/t.md\nОценка: C2 · 10 мин', { title: 'CI: починить Frontend Tests' }),
+        CARD('k2', 'c2', 'Задача: tasks/u.md\nОценка: C2 · 10 мин', { title: 'CI: починить Lint Budget' }),
+        CARD('k3', 'c2', 'Задача: tasks/v.md\nОценка: C2 · 10 мин', { title: 'Экран каталога' }),
+      ],
+      taskFiles: { 't.md': 'Status: IN_PROGRESS\n', 'u.md': 'Status: IN_PROGRESS\n', 'v.md': 'Status: IN_PROGRESS\n' },
+    });
+    fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tmp', 'coder-pool.json'), JSON.stringify({
+      size: 2, members: ['coder-1', 'coder-2'], models: { 'coder-1': 'm/savant', 'coder-2': 'm/savant' },
+      reviewer: 1, approvedBy: 'owner', date: '2026-12-15', worktreePolicy: 'all-coders',
+    }), 'utf8');
+    const r = guard();
+    expect(has(r.out, 'WIP')).toBe(true);
+  });
+
   it('пул из отслеживаемого scripts/process-config.json (а не tmp)', () => {
     makeProject({
       cards: [CARD('k1', 'c2', 'Задача: tasks/t.md\nОценка: C2 · 10 мин')],
