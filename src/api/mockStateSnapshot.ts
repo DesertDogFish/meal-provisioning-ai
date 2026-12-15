@@ -70,7 +70,7 @@ export const MOCK_STATE_SCHEMA_VERSION = 2;
  * **Поднимать при любом изменении демо-каталога** (`src/data/mockIngredients.ts`,
  * `mockRecipes*.ts`, `mockProductCategories.ts`, `mockPrices.ts`).
  */
-export const MOCK_SEED_VERSION = 1;
+export const MOCK_SEED_VERSION = 2;
 
 /** Полное состояние мока в персистентном виде (ключи — по владельцам в `mockState`). */
 export interface MockStateData {
