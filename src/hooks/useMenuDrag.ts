@@ -40,7 +40,6 @@ export function useMenuDrag(onDrop: MenuDropHandler) {
   const onDropRef = useRef(onDrop);
   onDropRef.current = onDrop;
 
-  // Ложный click после pointerup гасится в фазе захвата (см. clickSuppression).
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (!consumeClickSuppression()) return;
@@ -97,7 +96,6 @@ export function useMenuDrag(onDrop: MenuDropHandler) {
         return { dayId, beforeId: rows[idx + 1]?.getAttribute('data-drag-id') ?? null };
       }
 
-      // Указатель в дне, но не на строке своего вида: вставка в конец списка вида.
       if (rows.length === 0) {
         day.classList.add('is-over');
         return { dayId, beforeId: null };
@@ -121,7 +119,6 @@ export function useMenuDrag(onDrop: MenuDropHandler) {
       document.body.classList.remove('is-dragging');
       row?.classList.remove('is-dragging');
       clearMarks();
-      // Жест был (даже отменённый) — следующий click от браузера не должен открывать блюдо.
       armClickSuppression();
       const t = target;
       target = null;

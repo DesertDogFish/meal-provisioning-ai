@@ -21,10 +21,6 @@ vi.mock('../api/client', () => ({
 }));
 
 vi.mock('../components/ToastProvider', () => {
-  // ВАЖНО: showError должен быть СТАБИЛЬНОЙ ссылкой. Если возвращать новый
-  // объект на каждый вызов useToast(), эффект загрузки рецепта (у него
-  // showError в зависимостях) перезапускается бесконечно, и экран навсегда
-  // остаётся на PageLoader — это и было причиной падения тестов.
   const stableShowError = () => {};
   const stableShowSuccess = () => {};
   return {
@@ -99,7 +95,6 @@ describe('RecipeCookPage — экран «Готовим»', () => {
     renderCook();
 
     await waitFor(() => expect(screen.getByTestId('cook-title')).toBeTruthy());
-    // счётчиков нет — номера уже в тексте
     expect(screen.queryAllByTestId('cook-step-num')).toHaveLength(0);
     expect(screen.getAllByTestId('cook-step-text').map(e => e.textContent))
       .toEqual(['1. Промыть', '2. Залить']);
@@ -153,7 +148,6 @@ describe('RecipeCookPage — экран «Готовим»', () => {
 
     fireEvent.click(screen.getByLabelText('Больше порций'));
     expect(screen.getByTestId('cook-servings').textContent).toBe('3');
-    // 0.2 кг на 2 порции → 0.3 кг на 3
     expect(screen.getByTestId('cook-ingredients').textContent).toContain('0.3');
   });
 
@@ -162,12 +156,10 @@ describe('RecipeCookPage — экран «Готовим»', () => {
       id: 'r1', name: 'Гречка', mealType: 'LUNCH', baseServings: 2,
       ingredients: [], instructions: MULTILINE,
     });
-    // happy-dom: navigator.wakeLock отсутствует по умолчанию
     renderCook();
 
     await waitFor(() => expect(screen.getByTestId('cook-title')).toBeTruthy());
     expect(screen.queryByTestId('cook-wakelock-on')).toBeNull();
-    // главное: экран отрисован, а не упал
     expect(screen.getByTestId('cook-steps')).toBeTruthy();
   });
 
@@ -185,7 +177,6 @@ describe('RecipeCookPage — экран «Готовим»', () => {
 
     await waitFor(() => expect(screen.getByTestId('cook-wakelock-on')).toBeTruthy());
     cleanup();
-    // блокировка отпускается при уходе с экрана
     await waitFor(() => expect(release).toHaveBeenCalled());
     delete (navigator as unknown as { wakeLock?: unknown }).wakeLock;
   });

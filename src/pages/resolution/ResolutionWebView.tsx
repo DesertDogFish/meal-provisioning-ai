@@ -31,7 +31,6 @@ const SECTION_LABEL: Record<string, string> = {
  * «Всё разобрано» даже когда отчёт не загрузился.
  */
 export default function ResolutionWebView({ vm }: { vm: Vm }) {
-  /** k1614: строка, для которой открыт поиск продукта («Связать название»). */
   const [linkFor, setLinkFor] = useState<ResolutionItem | null>(null);
   const wait = vm.counts.waiting;
   const sub = wait > 0 ? `${wait} ${productsWord(wait)} ждут решения` : 'Всё разобрано';
@@ -76,12 +75,10 @@ export default function ResolutionWebView({ vm }: { vm: Vm }) {
           onUndoReject={(it) => void vm.handleUndoReject(it)}
           onToggleDefer={vm.handleToggleDefer}
           isDeferred={(n) => vm.decisionSets.DEFERRED.has(n)}
-          /* k1614: поиск по всему справочнику вместо трёх кандидатов. */
           onOpenLink={setLinkFor}
         />
       </ScreenStateView>
 
-      {/* k1614: «Связать название» с поиском (веб-аналог мобильного листа). */}
       {linkFor ? (
         <ResolutionLinkDialog
           item={linkFor}

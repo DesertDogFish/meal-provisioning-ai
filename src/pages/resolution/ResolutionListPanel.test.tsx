@@ -56,7 +56,6 @@ describe('k2457: пачка блюд', () => {
     expect(screen.getByTestId('resolution-dish-r2')).toBeTruthy();
     expect(screen.getByText('Каша гречневая')).toBeTruthy();
     expect(screen.getByText('Суп')).toBeTruthy();
-    // количество из рецепта видно в строке
     expect(screen.getByText('150 г')).toBeTruthy();
   });
 
@@ -69,7 +68,6 @@ describe('k2457: пачка блюд', () => {
       ],
     };
     render(<ResolutionListPanel items={[shared]} {...actions()} />);
-    // карточка только первая блюдо (первое упоминание), дубля по «Суп» нет
     expect(screen.getByTestId('resolution-dish-r1')).toBeTruthy();
     expect(screen.queryByTestId('resolution-dish-r2')).toBeNull();
     expect(screen.getByText('150 г · 30 г · в 2 блюдах: «Суп»')).toBeTruthy();
@@ -79,7 +77,6 @@ describe('k2457: пачка блюд', () => {
     const onOpenLink = vi.fn();
     render(<ResolutionListPanel items={[base]} {...actions({ onOpenLink })} />);
     expect(screen.getByTestId('resolution-primary-крупа гречневая')).toBeTruthy();
-    // второстепенных кнопок в ряду нет
     expect(screen.queryByText('Создать продукт')).toBeNull();
     fireEvent.click(screen.getByTestId('resolution-menu-крупа гречневая'));
     expect(screen.getByText('Создать продукт')).toBeTruthy();

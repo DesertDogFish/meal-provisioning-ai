@@ -21,8 +21,6 @@ const getOnline = () => networkMonitor.isOnline();
 
 export function useOffline() {
   const online = useSyncExternalStore(subscribe, getOnline, getOnline);
-  // offlineMode выводится из того же online (isOfflineMode читает монитор),
-  // а не хранится второй копией, которая могла разойтись.
   const offlineMode = isOfflineMode();
   return { online, offlineMode };
 }

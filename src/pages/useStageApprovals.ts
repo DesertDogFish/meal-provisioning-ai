@@ -43,19 +43,9 @@ interface Options {
 export function useStageApprovals({ trip, setTrip, showError }: Options) {
   const tripRef = useRef<Trip | null>(null);
   tripRef.current = trip;
-  // Прыжок ①→③ требует двух POST подряд: закупку бэкенд не подтвердит до меню
-  // (409), поэтому запросы идут цепочкой, а не параллельно.
   const approvals = useRef<Promise<void>>(Promise.resolve());
-  // P2 (ревью k1647): локальные флаги могут разойтись с сервером — перечитка
-  // после правки не удалась (502 прокси) или флаг сняла другая вкладка. Пока
-  // состояние stale, «локально true» НЕ основание пропускать POST.
   const approvalsStale = useRef(false);
 
-  /**
-   * Успешная правка меню/закупки снимает подтверждение на сервере (k1681) —
-   * сбрасываем и локальные флаги, чтобы следующий переход вперёд гарантированно
-   * отправил POST, даже если фоновая перечитка не удалась.
-   */
   const invalidateApprovals = () => {
     approvalsStale.current = true;
     setTrip((prev) => (prev ? { ...prev, menuApproved: false, shoppingApproved: false } : prev));
@@ -65,17 +55,12 @@ export function useStageApprovals({ trip, setTrip, showError }: Options) {
     const current = tripRef.current;
     if (!current) return;
     const flagOf = (t: Trip | null) => (kind === 'menu' ? t?.menuApproved === true : t?.shoppingApproved === true);
-    // Локально подтверждено и состояние не вызывает сомнений — POST не нужен.
     if (flagOf(current) && !approvalsStale.current) return;
-    // Без сети переход не блокируем: флаг выставится при следующем переходе вперёд.
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     const post = () => api.post<Trip>(`/trips/${current.id}/${kind}-approval`, {});
     try {
       let resp = await post();
       let approved = kind === 'menu' ? resp?.menuApproved === true : resp?.shoppingApproved === true;
-      // POST — toggle. Если локальный флаг разошёлся с сервером, первый вызов
-      // мог СНЯТЬ подтверждение — повторный ставит его. Гарантия: заканчиваем
-      // со флагом true или не трогаем поход вовсе.
       if (!approved) {
         resp = await post();
         approved = kind === 'menu' ? resp?.menuApproved === true : resp?.shoppingApproved === true;
@@ -83,7 +68,7 @@ export function useStageApprovals({ trip, setTrip, showError }: Options) {
       approvalsStale.current = false;
       if (!approved) return;
       setTrip((prev) => {
-        if (!prev || String(prev.id) !== String(current.id)) return prev; // поход уже сменился
+        if (!prev || String(prev.id) !== String(current.id)) return prev;
         return kind === 'menu' ? { ...prev, menuApproved: true } : { ...prev, shoppingApproved: true };
       });
     } catch (err) {
@@ -93,7 +78,6 @@ export function useStageApprovals({ trip, setTrip, showError }: Options) {
     }
   };
 
-  /** Переход вперёд = подтверждение пройденной части; назад флаги не трогаем. */
   const confirmTransition = (target: TripStage, current: TripStage) => {
     if (!tripRef.current || STAGE_ORDER[target] <= STAGE_ORDER[current]) return;
     const needsMenu = STAGE_ORDER[target] >= STAGE_ORDER.shopping;
@@ -106,8 +90,5 @@ export function useStageApprovals({ trip, setTrip, showError }: Options) {
       .catch(() => undefined);
   };
 
-  // k1687: флаг расхождения «локальные флаги ≠ сервер» живёт здесь, но его
-  // переключает и загрузка данных хука: сервер ответил свежим походом — снять,
-  // перечитка упала — поднять. Отдаём ref наружу, а не дублируем состояние.
   return { invalidateApprovals, confirmTransition, approvalsStale };
 }

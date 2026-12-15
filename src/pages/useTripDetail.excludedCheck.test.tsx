@@ -26,7 +26,6 @@ vi.mock('../api/client', () => ({
   api: {
     get: vi.fn(async () => []),
     post: vi.fn(async () => ({})),
-    // PUT чека отклоняется сервером: позиция исключена из закупки
     put: vi.fn(async () => {
       throw {
         status: 409,
@@ -107,11 +106,8 @@ describe('useTripDetail — чек по исключённой позиции о
 
     fireEvent.click(screen.getByTestId('enter-check'));
 
-    // причина показана пользователю, а не проглочена
     await waitFor(() => expect(screen.getByText(/EXCLUDED_FROM_SHOPPING/)).toBeTruthy());
-    // оптимистичная запись откатилась: после reload поле не покажет «сохранённую» сумму
     expect(loadActualPrices('32')).toEqual({});
-    // «куплено» не осталось висеть без чека
     expect(loadBought('32').size).toBe(0);
   });
 });

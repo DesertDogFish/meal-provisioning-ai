@@ -58,10 +58,7 @@ function renderAppRoutes() {
 beforeEach(async () => {
   vi.clearAllMocks();
   localStorage.clear();
-  // cleanup-п.7: AuthProvider идёт в /auth/me только при наличии токена
   localStorage.setItem('accessToken', 'mock-access-token-1');
-  // Без сброса Dexie-профиль от прошлого теста перебивает мок /auth/me,
-  // и роль ADMIN не применяется (паттерн RecipesPage.test.tsx).
   await clearTokens();
 });
 
@@ -72,7 +69,6 @@ describe('DesignSystemPage — доступ только для ADMIN', () => {
     renderAppRoutes();
 
     expect(await screen.findByRole('heading', { name: 'Дизайн-система «Провиант»' })).toBeTruthy();
-    // Секции на месте — это не пустая заглушка.
     expect(screen.getByRole('heading', { name: 'Типографика' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Кнопки' })).toBeTruthy();
     expect(screen.getByTestId('probe-path').textContent).toBe('/design-system');
@@ -90,7 +86,7 @@ describe('DesignSystemPage — доступ только для ADMIN', () => {
   });
 
   it('без сессии — на /login (общий ProtectedRoute, не своя защита)', async () => {
-    localStorage.clear(); // токена нет → AuthProvider не зовёт /auth/me
+    localStorage.clear();
     renderAppRoutes();
 
     expect(await screen.findByText('Вход')).toBeTruthy();

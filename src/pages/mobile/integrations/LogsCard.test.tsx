@@ -33,7 +33,6 @@ describe('LogsCard: статусы', () => {
   });
 
   it('SUCCESS → сводка «N позиций, ошибок 0», бейдж «ок»', () => {
-    // Разделитель тысяч ru-RU — неразрывный пробел, поэтому ожидание собираем тем же API.
     const total = (4146).toLocaleString('ru-RU');
     expect(logMessage(entry('SUCCESS', { updatedCount: 4146 }))).toBe(`ЕМИСС · цены — ${total} позиций, ошибок 0`);
     expect(logBadge('SUCCESS')).toEqual({ cls: 'ok', text: 'ок' });

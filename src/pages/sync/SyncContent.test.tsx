@@ -115,8 +115,6 @@ describe('SyncContent', () => {
   it('секции: «Не отправлено» только при stuck, «Ждут отправки» — при pending', () => {
     const v = renderContent('desktop', { groups: { stuck: [STUCK], pending: [ROW] }, expanded: new Set(['s1']) });
     const titles = [...document.querySelectorAll('[data-testid=sync-page] .sync-sec-title')].map((el) => el.textContent);
-    // «Ждут отправки» — и заголовок секции, и подпись hero; берём именно заголовки секций
-    // в порядке макета: очередь → очередь → журнал.
     expect(titles).toEqual(['Не отправлено', 'Ждут отправки', 'Журнал']);
     expect(v.toggleRow).not.toHaveBeenCalled();
   });

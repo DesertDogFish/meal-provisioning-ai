@@ -42,14 +42,8 @@ export default function ResolutionLinkDialog({
   item, products, busy, onPick, onCreate, onClose,
 }: ResolutionLinkDialogProps) {
   const [query, setQuery] = useState('');
-  /* Фокус в поиск при открытии — но не через autoFocus: правило
-     jsx-a11y-x/no-autofocus справедливо (автофокус ломает ожидания пользователя
-     и прокрутку). Здесь это диалог, открытый ЯВНЫМ кликом по «Связать…», и
-     поиск — единственное осмысленное поле, поэтому фокусируем после монтирования. */
   const inputRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => { inputRef.current?.focus(); }, []);
-  /* Без запроса — похожие на название строки (rankProducts сортирует по схожести),
-     с запросом — подстрока по справочнику (селф-фильтр, как в мобильном листе). */
   const matches = useMemo(
     () => rankProducts(products, item.displayName, query, SUGGEST_COUNT),
     [products, item.displayName, query],

@@ -12,7 +12,6 @@ import ProductsMobile from './mobile/ProductsMobile';
 /** k1189: тонкий контейнер каталога «Продукты»; логика — useProductsPage. */
 export default function ProductsPage() {
   const vm = useProductsPage();
-  // k1699: офлайн-состояние экрана
   const { online } = useOffline();
 
   if (vm.loading) {
@@ -56,8 +55,6 @@ export default function ProductsPage() {
         onEdit={vm.openEditModal}
         onDelete={vm.handleDelete}
       />}
-      {/* k1237: на мобильном форма продукта — нижний лист по макету (#ov-form),
-          на десктопе остаётся прежняя модалка. */}
       {vm.showModal && (vm.isMobile ? (
         <ProductFormSheet
           product={vm.editingProduct}

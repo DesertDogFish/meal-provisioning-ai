@@ -57,8 +57,6 @@ export default function ResolutionLinkSheet({
     restoreTo.current = document.activeElement as HTMLElement | null;
     const entry = pushOverlay();
     lockBodyScroll();
-    // Фокус — в сам лист, а не в поле: в макете поиск не в фокусе (иначе `:focus`
-    // перекрашивал бы рамку `.inp` и ломал паритет).
     sheetRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isTopOverlay(entry)) {

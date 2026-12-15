@@ -186,8 +186,6 @@ function tripIdFromEntity(entityType: SyncQueueItem['entityType'], id: string): 
     case 'checksGrand':
       return id;
     case 'manual': {
-      // create кладёт в entityId сам поход, update/delete — `tripId/itemId`:
-      // поход всегда первый сегмент.
       const [tripId] = id.split('/');
       return tripId?.trim() || undefined;
     }

@@ -61,7 +61,6 @@ describe('useSegThumb', () => {
     expect(nav.classList.contains('is-live')).toBe(true);
     expect(thumb.style.width).toBe('60px');
     expect(thumb.style.transform).toBe('translateX(4px)');
-    // первая установка возвращает переход обратно (не остаётся 'none')
     expect(thumb.style.transition).toBe('');
 
     rerender(<StagesNav active="shop" />);
@@ -69,7 +68,6 @@ describe('useSegThumb', () => {
     expect(thumb.style.width).toBe('70px');
     expect(thumb.style.transform).toBe('translateX(68px)');
 
-    // перенос строк: вторая кнопка уехала на другую строку → обычная заливка
     nav.querySelectorAll('button')[1].setAttribute('data-mock-top', '52');
     act(() => { window.dispatchEvent(new Event('resize')); });
     expect(nav.classList.contains('is-wrapped')).toBe(true);

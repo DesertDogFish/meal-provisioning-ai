@@ -42,66 +42,35 @@ import { useTripMutations } from './tripDetail/useTripMutations'; // k1687 (R8):
 
 export function useTripDetail() {
   const { showError, showInfo } = useToast();
-  const { confirm, dialog: confirmDialog } = useConfirm(); // Fix-6 (п.7)
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { id } = useParams<{ id: string }>();
-  // Plan plans/2026-10-30-mobile-workflow-ux.md (подзадача 2): этап живёт в
-  // URL (?stage=) — ссылкой попадаем в нужный этап, e2e детерминированы.
-  // Старые значения (dayShopping/person/checklist/overrides) маппятся в этапы.
-  // k1687 (R8): стадия этапа вынесена в useTripStage (URL приоритетнее сохранённой,
-  // стадия принадлежит походу). Старые комментарии - в модуле.
   const { activeTab, applyStage, searchParams, setSearchParams, stageResolved } = useTripStage(id);
-  const addMealHandled = useRef(false); // deep-link ?addMeal= обрабатывается один раз
+  const addMealHandled = useRef(false);
 
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
   const [editingDay, setEditingDay] = useState<string | null>(null);
   const [dayPeopleOverride, setDayPeopleOverride] = useState('');
   const [trip, setTrip] = useState<Trip | null>(null);
-  // k1647 / срез 2 (решение владельца 10.12.2026): «кнопки нам нахер не нужны,
-  // мы делаем переход в следующую стадию и подтверждаем переход, а в вебе даже
-  // не подтверждаем — это автоматом происходит».
-  //
-  // Переход ВПЕРЁД сам выставляет `menuApproved`/`shoppingApproved` (поля
-  // остаются в данных — решение владельца), переход НАЗАД их не снимает.
-  // Правка меню/закупки сбрасывает флаг на сервере (k1681), поэтому следующий
-  // переход вперёд выставляет его снова.
-  //
-  // POST-эндпоинты — toggle: вызываем их ТОЛЬКО когда флаг снят, иначе «лишний»
-  // approve снял бы подтверждение. Диалогов подтверждения нет — переход и есть
-  // подтверждение.
-  // k1687 (R8): авто-подтверждение стадий вынесено в отдельный хук — это
-  // самостоятельная ответственность («переход вперёд = подтверждение пройденной
-  // части»), и она тянула за собой логику подтверждений и две ref-очереди.
   const { invalidateApprovals, confirmTransition: confirmTransitionFor, approvalsStale } = useStageApprovals({
     trip,
     setTrip,
     showError,
   });
 
-  /** Переход вперёд = подтверждение пройденной части; назад флаги не трогаем. */
   const confirmTransition = (target: TabType) => confirmTransitionFor(target, activeTab);
 
-  /**
-   * Переключение стадии: сама стадия меняется сразу (сеть не задерживает
-   * переход), подтверждение ставится в фоне.
-   */
   const setActiveTab = (t: TabType) => {
     applyStage(t);
     confirmTransition(t);
   };
-  // Стадия похода запоминается per-trip, но только когда она РАЗРЕШЕНА для
-  // текущего `:id` и поход реально загружен: иначе ключ нового похода получал
-  // стадию предыдущего, а несуществующий поход создавал мусорный ключ.
   useEffect(() => {
     if (!id || !stageResolved) return;
     if (!trip || String(trip.id) !== String(id)) return;
     writeSavedStage(id, activeTab);
   }, [id, trip, activeTab, stageResolved]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
-  // navigation-п.5: read-only просмотр блюда из меню (sheet на данных снепшота)
   const [viewRecipeId, setViewRecipeId] = useState<string | null>(null);
-  // V20: копии блюд похода (snowshot) — нужны для рендера меню и расчётов
   const [tripRecipes, setTripRecipes] = useState<Recipe[]>([]);
-  // V20: меню ищет блюдо и по глобальному id (пикер), и по id копии (приёмы пищи)
   const recipesMap = useMemo(
     () => new Map([...recipes, ...tripRecipes].map((r: Recipe) => [r.id, r])),
     [recipes, tripRecipes]
@@ -110,50 +79,22 @@ export function useTripDetail() {
   const [prices, setPrices] = useState<Price[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // k201: идёт ФОНОВАЯ перечитка (после мутации). Новая загрузка похода (:id
-  // сменился) не должна считаться завершённой по `finally` старой — иначе
-  // экран на миг показывал «Поход не найден» до ответа своего GET.
   const [reloading, setReloading] = useState(false);
 
-  // ===== FORM-meal-composition-spec §2: Модалка A (добавление приёма) + Модалка B (состав) =====
-  // cleanup-п.7: роль редактора — из AuthContext (без своего /auth/me)
   const { isAdmin: isEditorAdmin } = useAuth();
-  /** A: { dayId, dayIndex, mealType } — контекст карточки дня (§2.1) */
   const [addMealCtx, setAddMealCtx] = useState<(AddMealDayContext & { mealType?: MealType; recipeId?: string }) | null>(null);
-  /** B: существующий приём (id + день) — состав редактируется только для него (§2.2) */
   const [compositionMeal, setCompositionMeal] = useState<{ dayId: string; mealId: string } | null>(null);
 
-  // ===== Фаза 13 (п.6/7): общий стейдж фактических цен и исключений =====
-  // Поднят на уровень страницы: виды этапа ② («На поход», «По дням»; «На человека»
-  // этап ④ «Чеки и итог» читают ОДИН источник — цифры синхронны между этапами,
-  // а черновики не теряются при размонтировании вкладок.
-  // Сохранение между сессиями — per-trip localStorage (по требованию задачи).
-  // U32 (список 26.10): ЕДИНЫЙ стейдж tripStaging + подписка на его события.
-  // Раньше страница читала localStorage один раз при монтировании и не слышала
-  // изменения из этапа ④ «Чеки и итог» — ввод чека не перерисовывал
-  // «Закупку/По дням/На человека». Теперь saveActualPrice/setExcluded рассылают
-  // событие, sync() ниже обновляет оба набора — зависимые экраны перерисовываются.
   const tripKey = String(id ?? '');
   const [draftOverrides, setDraftOverrides] = useState<Record<string, ActualPriceDraft>>({});
-  // cleanup-п.5: серверные оверрайды факт-цен (GET /trips/:id/price-overrides) —
-  // фолбэк-источник чека, введённого в другой сессии. Загружает СТРАНИЦА (единый
-  // пайплайн), этап ④ своих запросов больше не делает.
   const [serverOverrides, setServerOverrides] = useState<Record<string, ActualPriceDraft>>({});
-  /** k706: серверная оценка итога (если часть цен не введена). */
   const [shoppingEstimate, setShoppingEstimate] = useState<{ estimated: boolean; estimatedTotal: number } | undefined>();
-  /** k1680: средняя цена продукта по позициям summary (третий приоритет оценки). */
   const [avgUnitPrices, setAvgUnitPrices] = useState<Record<string, number> | undefined>();
-  /** k1681: правки количества (сервер + ещё не досланные локальные). */
   const [amountOverrides, setAmountOverrides] = useState<Record<string, number>>({});
-  /** k1679/offline: локальная (ещё не подтверждённая) общая сумма чека. */
   const [grandLocal, setGrandLocal] = useState<{ pending: boolean; value: number | null }>({ pending: false, value: null });
   const [shoppingExcluded, setShoppingExcluded] = useState<Set<string>>(new Set());
   const [checklistBought, setChecklistBought] = useState<Set<string>>(new Set());
-  // Владелец 07.11.2026: очищенная цена должна исчезнуть и с серверной части —
-  // иначе старый серверный оверрайд возвращался и строка оставалась зачёркнутой.
   const [clearedPrices, setClearedPrices] = useState<Set<string>>(new Set());
-  // Fix-6 (п.8): сколько РЕАЛЬНО берём — {amount, unit} свободно (г/кг/мл/л/шт/уп),
-  // общий стейдж с чеком («Взяли» в чеке берётся ОТСЮДА, повторного ввода нет)
   const [actualQty, setActualQtyState] = useState<Record<string, ChecklistActual>>({});
 
   useEffect(() => {
@@ -167,10 +108,6 @@ export function useTripDetail() {
     return onTripStageChange(tripKey, sync);
   }, [tripKey]);
 
-  // Fix-3 / PLAN R2: серверные исключения — источник истины для глобальных ключей.
-  // При загрузке мержим серверный набор в локальный стейдж (union), переключения
-  // синхронизируем идемпотентным PUT. По-дневные ключи ('дата::id') остаются
-  // клиентскими до расширения серверного контракта (PLAN, R2 шаг 2).
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
@@ -185,14 +122,10 @@ export function useTripDetail() {
     return () => { cancelled = true; };
   }, [id]);
 
-  // KB-15: отметки «взято» чеклиста — сервер источник истины, localStorage остаётся
-  // кэшем/буфером офлайн-записи. Сервер недоступен (null) → локальный набор не трогаем.
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
     void (async () => {
-      // BL-27: «взято» и фактическое количество — два независимых серверных набора,
-      // оба гидратируются при открытии похода (последовательно: общая очередь сети).
       await refreshBoughtFromServer(String(id));
       const qty = await refreshActualQtyFromServer(String(id));
       if (!cancelled) {
@@ -202,29 +135,18 @@ export function useTripDetail() {
     })();
     return () => {
       cancelled = true;
-      // KB-15 / BL-27: снимаем in-memory состояние синхронизации похода при
-      // размонтировании (LS-кэш и dirty-флаги остаются — офлайн-правки должны
-      // пережить перезагрузку).
       forgetTripBoughtSyncState(String(id));
       forgetTripActualQtySyncState(String(id));
     };
   }, [id]);
 
-  // ===== Патч «UX-список 26.10»: серверные правки состава (U30), ручные позиции (U40),
-  // справочник продуктов для фасовки/категорий (U38/U40), сортировка закупки (U26),
-  // чекбокс-чеклист «куплено» в рамках сессии (U38). =====
   const [tripEdits, setTripEdits] = useState<TripIngredientEdit[]>([]);
   const [manualItems, setManualItems] = useState<TripManualItem[]>([]);
-  // Задача «убрать any»: продукты — это Ingredient, а не Record<string, unknown>.
   const [products, setProducts] = useState<Ingredient[]>([]);
   const [sortSpec, setSortSpec] = useState<{ field: ShoppingSortField; dir: SortDir }>({ field: 'ingredientName', dir: 'asc' });
   const [manualCtx, setManualCtx] = useState<{ dayId: string | null; dayLabel?: string } | null>(null);
 
   useEffect(() => {
-    // k201: «взято» и факт количества — владелец Dexie, чтение СИНХРОННОЕ из
-    // кэша памяти (ChecklistStore). Без гидратации после перезагрузки кэш пуст:
-    // магазин/чеки считают по пустому набору и тут же перезаписывают его
-    // (PUT полной заменой). Гидратируем ДО загрузки бандла.
     if (!id) return;
     let cancelled = false;
     void hydrateChecklist(String(id))
@@ -236,12 +158,6 @@ export function useTripDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  /**
-   * transparency-п.5: `background=true` — перечитка после мутаций БЕЗ снятия
-   * контента (никакого full-page мигания): loading не взводим, контент этапа
-   * остаётся на месте, данные обновляются по ответу.
-   */
-  // k1687 (R8): загрузка данных похода вынесена в useTripLoadData.
   const loadData = useTripLoadData({
     id, setReloading, setLoading, setError, setTrip, approvalsStale, setRecipes, setTripRecipes, setPrices,
     setTripEdits, setManualItems, setProducts, setServerOverrides, setShoppingEstimate, setAvgUnitPrices,
@@ -255,14 +171,11 @@ export function useTripDetail() {
     setExpandedDays(next);
   };
 
-  // ===== FORM-meal-composition-spec §2: обработчики Модалок A/B =====
 
-  /** A закрыта; если шорткат «добавить и настроить состав» — открываем B для созданного приёма. */
   const handleMealAdded = (meal: { id: string }, opts: { openComposition: boolean }) => {
     if (!addMealCtx) return;
     const dayId = addMealCtx.dayId;
     setAddMealCtx(null);
-    // k941: локальный приём вставляем в state сразу, серверную перечитку не ждём.
     if (meal.id.startsWith('local-meal-')) {
       const local = meal as unknown as import('../types').TripMeal;
       setTrip((prev) => prev ? { ...prev, days: prev.days?.map((d) => String(d.id) === String(dayId)
@@ -270,8 +183,6 @@ export function useTripDetail() {
       return;
     }
     void (async () => {
-      // transparency-п.5: после мутации — фоновая перечитка (контент не гаснет)
-      // k1681: добавленный приём снимает подтверждение на сервере — локально тоже.
       invalidateApprovals();
       await loadData(true);
       if (opts.openComposition) setCompositionMeal({ dayId, mealId: meal.id });
@@ -280,13 +191,10 @@ export function useTripDetail() {
 
   const handleUpdateDayPeople = async (dayId: string, value?: number) => {
     if (!trip) return;
-    // offline-trip-edits: смена состава дня пока идёт только на сервер — офлайн
-    // честно говорим, что нужна сеть (локальной очереди для неё нет).
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       showInfo('Нет сети: изменить число участников дня можно после подключения');
       return;
     }
-    // k3452: явное значение от формы главнее черновика страницы (черновик в замыкании устаревал).
     const val = value ?? (dayPeopleOverride ? parseInt(dayPeopleOverride) : null);
     try {
       await api.put(`/trips/${trip.id}/days/${dayId}`, {
@@ -294,46 +202,33 @@ export function useTripDetail() {
       });
       setEditingDay(null);
       setDayPeopleOverride('');
-      invalidateApprovals(); // k1681/B2: пересчёт порций дня снимает подтверждение
-      await loadData(true); // transparency-п.5: фоновая перечитка
+      invalidateApprovals();
+      await loadData(true);
     } catch (err) {
       const e = err as { status?: number; error?: { status?: number }; detail?: string };
       console.error('Failed to update day:', err);
-      // ЗАДАЧА 3: действие пользователя должно давать видимый отклик
       showError(e?.detail || 'Не удалось обновить количество людей на день');
     }
   };
 
-  /** Фаза 13 (п.5) + Fix-2 (п.5): переключатель soft-disable.
-   * С dayDate — исключение ТОЛЬКО этого дня (количество дня уходит из закупки,
-   * в остальные дни позиция продолжает закупаться); без — глобальное. */
   const toggleShoppingExcluded = (key: string) => {
     const next = new Set(shoppingExcluded);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    // U32: пишем в общий стейдж — событие обновит и эту страницу, и этап ④ «Чеки и итог»
     persistExcluded(tripKey, next);
     setShoppingExcluded(next);
-    // offline-trip-edits: исключение локально применено, дальше — очередь
-    // (PUT всего набора идемпотентен). Не ушло — останется и уйдёт при связи.
     void (async () => {
       await enqueueTripEdit('shopping', tripKey, 'update', {
         items: [...next].map(parseExclusionKey),
       });
       if (await flushTripEdits()) {
-        invalidateApprovals(); // k1681: исключение меняет закупку
+        invalidateApprovals();
         await loadData(true);
       }
     })();
   };
 
-  /**
-   * k1681: «правка количества» в ② — оверрайд «нужно». Локально применяется
-   * сразу (через view), затем уходит PUT/DELETE; офлайн — очередь.
-   * `null` = «Сбросить к расчёту» (DELETE строки оверрайда).
-   */
   const handleDeleteManual = async (itemId: string, itemName: string) => {
-    // Fix-6 (п.7): удаление позиции меняет закупку/чек — предупреждаем
     const ok = await confirm({
       title: `Удалить позицию «${itemName}»?`,
       confirmLabel: 'Удалить',
@@ -344,7 +239,6 @@ export function useTripDetail() {
       await deleteManualItem(String(id), itemId);
       await refreshManual();
     } catch (err) {
-      // k941/k2934: без сети позиция удаляется локально и уходит в очередь синка.
       if (isNetworkError(err)) {
         await deleteLocalManualItem(String(id), itemId);
         showInfo('Нет сети: позиция удалена локально и уйдёт при синхронизации');
@@ -356,27 +250,15 @@ export function useTripDetail() {
     }
   };
 
-  /**
-   * k1679 (10.12.2026): «общая сумма чека» — сохранённый факт похода, а не
-   * локальный стейт экрана. Главнее построчных чеков: после сохранения
-   * `view.moneyTotals` и `readiness.checks` считаются от неё. `null` = снять
-   * (DELETE /checks-grand) — расчёт снова по позициям.
-   */
-  // k1687 (R8): цены чеков вынесены в useCheckPriceActions (локальный стейдж + сервер + офлайн-очередь).
   const { commitChecksGrand, commitCheckTotal, clearCheckPrice } = useCheckPriceActions({
     id, tripKey, checklistBought, setChecklistBought, setDraftOverrides, setClearedPrices, setGrandLocal, showError, loadData,
   });
-  // cleanup-п.5: факт-цены = локальный стейдж поверх серверных оверрайдов —
-  // ЕДИНЫЙ источник для всех этапов (②, ④, отчёт): цифры не могут разъехаться.
   const effectiveOverrides = useMemo(() => {
     const merged: Record<string, ActualPriceDraft> = { ...serverOverrides, ...draftOverrides };
-    // локально очищенные цены перебивают серверные (запись удалена пользователем)
     clearedPrices.forEach((id) => { delete merged[id]; });
     return merged;
   }, [serverOverrides, draftOverrides, clearedPrices]);
 
-  // Производные view-модели — чистый модуль (тот же порядок вычислений, что
-  // раньше был в теле страницы). До загрузки похода считать нечего.
   const view = trip
     ? deriveTripView({
         trip, recipes, tripRecipes, recipesMap, tripEdits, prices, manualItems,
@@ -388,13 +270,6 @@ export function useTripDetail() {
       })
     : null;
 
-  /**
-   * k1681 (решение владельца): отметки «куплено» НЕ теряются при изменении
-   * меню/дней/количества — пересчитывается только нехватка. Ключ отметки
-   * содержит «нужно» (id@штамп), поэтому при смене количества тот же продукт
-   * получает новый ключ: переносим отметку по ingredientId. Сервер хранит пару
-   * (id, штамп) — после переноса досылаем актуальный набор.
-   */
   useEffect(() => {
     if (!view) return;
     const currentKeyById = new Map<string, string>();
@@ -408,7 +283,7 @@ export function useTripDetail() {
       const id = ingredientKeyOf(key);
       const current = currentKeyById.get(id);
       if (current == null) {
-        next.add(key); // позиции больше нет в закупке — отметку не трогаем
+        next.add(key);
         continue;
       }
       next.add(current);
@@ -421,7 +296,6 @@ export function useTripDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- набор ключей, не массив
   }, [view?.checklistRowIds.join('|')]);
 
-  // k1687 (R8): отметки «взято» и факт количества вынесены в useChecklistMarks.
   const { toggleBought, commitActualQty, setAllBought } = useChecklistMarks({
     tripKey, view, checklistBought, setChecklistBought, setActualQtyState, clearCheckPrice,
   });
@@ -432,7 +306,6 @@ export function useTripDetail() {
     const dayId = searchParams.get('addMeal');
     if (!dayId) return;
     addMealHandled.current = true;
-    // navigation-п.1: «В меню похода…» переносит выбранное блюдо (?recipe=<id>)
     const recipeId = searchParams.get('recipe') ?? undefined;
     const idx = (trip.days ?? []).findIndex((d) => String(d.id) === dayId);
     if (idx >= 0) {
@@ -442,22 +315,14 @@ export function useTripDetail() {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete('addMeal');
-      next.delete('recipe'); // оба параметра одноразовые — URL остаётся shareable
+      next.delete('recipe');
       return next;
     }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip]);
 
-  /**
-   * BL-41 (AU-13): повторная загрузка после 409 CONCURRENT_MODIFICATION.
-   * Данные похода + серверный набор «взято» (он живёт вне trip-бандла, поэтому
-   * одного loadData недостаточно). Вызывается кнопкой «Обновить» в ConflictDialog.
-   */
 
-  // k943: «Принять серверное» теперь живёт в ConflictDialog (onReload); событие
-  // trip:rollback удалено вместе с TripSyncBadge в c3c4732d.
 
-  // k1687 (R8): мутации страницы вынесены в useTripMutations.
   const { handleDeleteMeal, commitAmountOverride, reloadAfterConflict, refreshManual, handleSortField, handleMoveMeal, handleMoveManual } = useTripMutations({
     id, confirm, trip, setTrip, view, tripKey, invalidateApprovals, loadData, setAmountOverrides, setChecklistBought, setActualQtyState,
     setManualItems, setSortSpec,
@@ -472,15 +337,9 @@ export function useTripDetail() {
     tripRecipes, manualItems, products, sortSpec,
     recipes, recipesMap, viewRecipeId, setViewRecipeId,
     checklistBought, actualQty, draftOverrides, shoppingExcluded,
-    // k201: активные ключи строк чеклиста (для «взять всё» и свежести экрана)
     checklistRowIds: view?.checklistRowIds ?? [], reloading,
     view, confirmDialog,
     loadData, reloadInBackground: () => loadData(true),
-    /**
-     * P2 (ревью k1647): состав/меню сохранены — подтверждение на сервере снято
-     * (k1681). Локальные флаги сбрасываем ДО перечитки: если GET упадёт, следующий
-     * переход вперёд всё равно отправит POST и не оставит «Чеки» запертыми.
-     */
     reloadAfterMenuEdit: () => { invalidateApprovals(); void loadData(true); },
     commitCheckTotal, commitChecksGrand,
     toggleDay, handleMealAdded, handleDeleteMeal, handleUpdateDayPeople,

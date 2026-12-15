@@ -77,7 +77,7 @@ describe('TripDetailPage — шапка trip-web.html (k1123)', () => {
     expect(head.textContent).toMatch(/чел/);
     expect(within(head).getByRole('button', { name: 'PDF' })).toBeTruthy();
     expect(screen.queryByTestId('trip-header-glass')).toBeNull();
-    expect(screen.queryByTestId('trip-strip')).toBeNull(); // k1677: полоса сводки удалена
+    expect(screen.queryByTestId('trip-strip')).toBeNull();
   });
 
   it('арт/вуаль на странице похода больше не рендерятся', async () => {
@@ -88,7 +88,6 @@ describe('TripDetailPage — шапка trip-web.html (k1123)', () => {
   });
 
   it('k1551: дробное realPeople в подписи шапки округляется до целого', async () => {
-    // два дня с override'ами 5 и 4 → среднее 4.5; в подписи не должно быть «4.5».
     getMock.mockImplementation(async (path: string) => {
       if (path === '/trips/77') {
         return {

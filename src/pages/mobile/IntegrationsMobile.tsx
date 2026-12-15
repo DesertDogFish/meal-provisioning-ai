@@ -33,17 +33,10 @@ const tabToData = (tab: Vm['tab']) => (tab === 'settings' ? 'connect' : tab);
 export default function IntegrationsMobile({ vm }: { vm: Vm }) {
   const navigate = useNavigate();
 
-  // Последний успешный синк: из него макетное «N позиций» в мете источника/автосинка.
   const lastSuccess = vm.syncLogs.find((l) => l.status === 'SUCCESS');
   const lastSyncCount = lastSuccess ? (lastSuccess.createdCount ?? 0) + (lastSuccess.updatedCount ?? 0) : null;
   const rows = buildSourceRows(vm.integrations, lastSyncCount);
 
-  /**
-   * Переключение источника. В бэке сейчас единственный провайдер `ROSSTAT`
-   * (`RosstatEmisProvider` — единственный `PriceProvider`), и эндпоинты connect/
-   * disconnect у него жёстко привязаны; для любого другого кода — no-op (guard,
-   * а не «всегда ROSSTAT»: иначе новый провайдер молча дёргал бы чужой статус).
-   */
   const toggleSource = (provider: string) => {
     if (provider !== 'ROSSTAT') return;
     const source = vm.integrations.find((i) => i.provider === provider);
@@ -56,7 +49,6 @@ export default function IntegrationsMobile({ vm }: { vm: Vm }) {
     <div className="int-m" data-testid="m-integrations">
       <div className="topbar">
         <button type="button" className="icon-btn" aria-label="Назад" onClick={() => navigate('/more')}>
-          {/* SVG дословно из m-integrations.html: строка 14 */}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M15 18l-6-6 6-6" />
           </svg>
@@ -64,7 +56,6 @@ export default function IntegrationsMobile({ vm }: { vm: Vm }) {
         <h1>Интеграции</h1>
       </div>
 
-      {/* В макете сегмент лежит в блоке с padding 12 (m-integrations.html:15). */}
       <div className="int-tabs">
         <div className="seg" id="tabs" role="tablist" aria-label="Разделы интеграций">
           {TABS.map(([dataT, label]) => (

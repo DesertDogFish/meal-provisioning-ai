@@ -28,7 +28,6 @@ export function rowHint(item: ResolutionItem): string {
     return `предложено: «${item.suggestedIngredientName}» · ${Math.round(item.confidence * 100)}%`;
   }
   const candidate = similarCandidates(item)[0];
-  // k2447: одинаковое имя не повторяем — подпись добавит отличие (единицу).
   if (candidate) return `похоже на ${candidateLabel(item, candidate)}`;
   return 'нет однозначного совпадения';
 }
@@ -82,8 +81,6 @@ export function doneItems(items: ResolutionItem[], recentFirst: string[] = []): 
 /** Подписи табов с счётчиками — макет пишет число прямо в текст кнопки. */
 export function tabLabels(counts: ResolutionCounts): { wait: string; done: string } {
   return {
-    // k1697: «ждут» = waiting + auto, «решённые» = связанные + отклонённые.
-    // Вкладка и её список считаются одной картой (countForTab), здесь — подписи.
     wait: `Требуют решения · ${counts.waiting + counts.auto}`,
     done: `Решённые · ${counts.linked + counts.rejected}`,
   };

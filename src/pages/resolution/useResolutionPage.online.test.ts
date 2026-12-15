@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const { pending, put, toast } = vi.hoisted(() => ({
   pending: vi.fn(), put: vi.fn(),
-  // стабильные функции тоста: новые идентичности на каждый render гоняли effect-цикл
   toast: { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() },
 }));
 
@@ -52,7 +51,6 @@ describe('k2116: возврат в онлайн досылает очередь 
     });
 
     renderHook(() => useResolutionPage());
-    // загрузка экрана уже пыталась дослать: офлайн - не вышло, строка осталась
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
     expect(queued).toHaveLength(1);
 

@@ -93,13 +93,7 @@ export function toProductRows(
     ? productsData
     : (productsData?.content ?? []);
 
-  // FIX: маппинг ProductResponse (бэкенд) -> ProductRow (фронтенд):
-  // category у бэкенда — объект {name}, id — число, а не строка.
-  // bindingStatus больше не приходит с бэкенда: «привязан» = выбран источник цены
-  // (emis_code), поэтому выводим его из привязки к ЕМИСС.
   return rawList.map(p => {
-    // Разбираем вложенную категорию бэкенда и НЕ тащим её дальше: в
-    // ProductRow.category — строка (имя), а не объект.
     const { category: nestedCategory, ...rest } = p;
     return {
       ...rest,
@@ -110,8 +104,6 @@ export function toProductRows(
         ? String(p.categoryId)
         : (nestedCategory?.id != null ? String(nestedCategory.id) : undefined),
       bindingStatus: p.bindingStatus ?? (p.emisCode ? 'BOUND' : 'UNBOUND'),
-      // usageRecipes обязателен в ProductRow: 0 означает «не используется»,
-      // и от него зависит, можно ли удалить продукт.
       usageRecipes: p.usageRecipes ?? 0,
     };
   });
@@ -129,7 +121,7 @@ function categoriesFromProducts(list: ProductRow[]): ProductCategory[] {
 export function useProductsPage() {
   const isMobile = useIsMobile();
   const { showError, showSuccess } = useToast();
-  const { confirm, dialog: confirmDialog } = useConfirm(); // Fix-6 (п.7)
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -137,7 +129,6 @@ export function useProductsPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   
-  // Filters
   const [query, setQuery] = useState('');
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [selectedUnit, setSelectedUnit] = useState('');
@@ -146,10 +137,8 @@ export function useProductsPage() {
   const [usageStatus, setUsageStatus] = useState('');
   
   
-    // priceByIngredient still used for displaying current price in modal
   const [priceByIngredient, setPriceByIngredient] = useState<Record<string, number>>({});
 
-  // Загрузка данных
   useEffect(() => {
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -161,40 +150,26 @@ export function useProductsPage() {
       setError(null);
       
       const [productsFirst, categoriesData, pricesData] = await Promise.all([
-        // Бэкенд отдаёт Spring Page ({content,...}), mock — массив. Тип ответа
-        // описываем честно (было `api.get<any>`), чтобы поля ниже проверялись
-        // компилятором: при 500 продуктах ошибка в маппинге не должна тихо
-        // превращаться в пустую таблицу.
         api.get<ProductPagePayload | ProductPayloadRow[]>(`/admin/products?size=${PRODUCTS_PAGE_SIZE}&page=0`),
         api.get<ProductCategory[]>('/product-categories'),
         api.get<IngredientPrice[]>('/prices').catch(() => [] as IngredientPrice[])
       ]);
-      // Сервер отдаёт максимум 200 за страницу — дочитываем остальное.
       const productsData = await withAllProductPages(productsFirst);
       const pmap: Record<string, number> = {};
       (pricesData || []).forEach(pr => { pmap[String(pr.ingredientId)] = pr.pricePerUnit; });
       setPriceByIngredient(pmap);
 
-      // FIX: бэкенд (/api/v1/admin/products) возвращает Spring Page (список в content),
-      // mock-сервер — обычный массив. Нормализуем оба варианта — в toProductRows.
       setProducts(toProductRows(productsData));
       setCategories(categoriesData);
     } catch (err) {
-      // Задача B (k318): сеть недоступна — но каталог уже лежит в IndexedDB
-      // (src/offline/catalogSync.ts). Показываем его, а не «Не удалось загрузить
-      // данные»: офлайн-экран не должен быть мёртвым.
       console.warn('Сеть недоступна, читаем локальный каталог продуктов:', err);
       const localRows = toProductRows(await readLocalProducts());
       if (localRows.length > 0) {
         setProducts(localRows);
-        // categories из успешной загрузки (если была) не трогаем; если пусто —
-        // берём уникальные категории локальных строк, иначе фильтр будет пуст.
         setCategories(prev => (prev.length > 0 ? prev : categoriesFromProducts(localRows)));
-        // Цены офлайн не грузились: пустая карта честнее «цен нет».
         setPriceByIngredient({});
         setError(null);
       } else {
-        // Локального каталога нет — прежнее поведение без изменений.
         console.error('Failed to load data:', err);
         setError('Не удалось загрузить данные');
         showError('Ошибка загрузки данных');
@@ -212,7 +187,6 @@ export function useProductsPage() {
       return;
     }
 
-    // Fix-6 (п.7): продукт участвует в ценах/чеках походов — брендовое предупреждение
     const ok = await confirm({
       title: `Удалить продукт «${product.name}»?`,
       confirmLabel: 'Удалить продукт',
@@ -229,11 +203,6 @@ export function useProductsPage() {
     }
   };
 
-  /**
-   * k1237: удаление без брендового ConfirmDialog — мобильный экран показывает
-   * свой нижний лист по макету m-products.html. Предпроверка «используется в
-   * блюдах» остаётся: это правило данных, а не оформление.
-   */
   const deleteProduct = async (product: Product) => {
     if (product.usageRecipes > 0) {
       showError(`Продукт используется в ${product.usageRecipes} ${recipesWord(product.usageRecipes)} и не может быть удалён`);
@@ -262,8 +231,6 @@ export function useProductsPage() {
     setUsageStatus('');
   };
 
-  // bugs-products-catalog п.4: опции фильтра категорий — из справочника категорий;
-  // если он пуст (например, не загрузился) — берём уникальные categoryName продуктов.
   const categoryOptions = useMemo(() => {
     const names = categories.length > 0
       ? categories.map(c => c.name)
@@ -273,7 +240,6 @@ export function useProductsPage() {
 
 
 
-  // KB-5: ...
   return {
     products, categories, selectedCategories, query, setQuery, setSelectedCategories,
     resetFilters, openEditModal, handleDelete, deleteProduct, showModal, setShowModal, editingProduct,

@@ -76,7 +76,6 @@ export function useSettingsPage() {
   const [syncing, setSyncing] = useState(false);
   const { confirm, dialog } = useConfirm();
 
-  /** Единственный владелец настройки: пишет в localStorage и уведомляет подписчиков. */
   const updateSyncSettings = (patch: Partial<SyncSettings>) => {
     setSyncSettingsState(setSyncSettings(patch));
   };
@@ -98,7 +97,6 @@ export function useSettingsPage() {
     return () => { un1(); un2(); };
   }, []);
 
-  // Системная тема может измениться, пока открыт экран с 'auto'.
   useEffect(() => {
     if (theme !== 'auto') return;
     const mq = window.matchMedia?.('(prefers-color-scheme: light)');
@@ -126,7 +124,6 @@ export function useSettingsPage() {
     setNameError('');
     setSavingName(true);
     try {
-      // Первое слово — имя, остальное — фамилия (контракт PATCH /users/me).
       await updateProfile({ firstName: parts[0], lastName: parts.slice(1).join(' ') || undefined });
       await refresh();
       showSuccess('Имя сохранено');
@@ -202,7 +199,6 @@ export function useSettingsPage() {
   const sectionTitle = useMemo(() => SECTIONS.find((s) => s.id === section)?.label ?? '', [section]);
   const isMobile = useIsMobile();
 
-  /** Открыть форму пароля с чистым текстом ошибки (модалка/лист). */
   const openPassword = () => { setPasswordError(''); setPasswordOpen(true); };
 
   return {

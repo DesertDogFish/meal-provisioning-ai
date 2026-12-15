@@ -85,24 +85,19 @@ export default function RecipesMarketplaceView({
   const slugParam = searchParams.get('category');
   const query = searchParams.get('q') ?? '';
   const sortParam = searchParams.get('sort');
-  /** k1736 (S3): режим витрины — ?view=tiles|rail|list, умолчание «плитки». */
   const view = parseMarketView(searchParams.get('view'));
-  // Режим меняется: категория из адреса больше не делит экран (макет сбрасывает её).
   const categoryMode = isCategoryView(view);
   const sort: DishGridSort = sortParam === 'name' || sortParam === 'time' || sortParam === 'products'
     ? sortParam
     : 'default';
-  /** k2926: ?fav=1 — «только любимые». В адресе, а не в useState: фильтр переживает возврат из детали. */
   const favOnly = searchParams.get('fav') === '1';
 
   const dishes = useMemo(() => globalDishes(recipes), [recipes]);
-  /** Сердце-фильтр сужает ВСЁ, что витрина показывает (категории, рейку, список). */
   const visibleDishes = useMemo(
     () => (favOnly ? dishes.filter((d) => d.favorite === true) : dishes),
     [dishes, favOnly],
   );
   const favoriteCount = useMemo(() => dishes.filter((d) => d.favorite === true).length, [dishes]);
-  /** Клик по сердцу карточки: id → блюдо страницы (у неё состояние и слой синка). */
   const toggleFavoriteById = useCallback((id: string) => {
     const target = recipes.find((r) => String(r.id) === String(id));
     if (target) onToggleFavorite?.(target);
@@ -117,39 +112,20 @@ export default function RecipesMarketplaceView({
   }, [setSearchParams]);
   const selection = useRecipeSelection(dishes);
 
-  /**
-   * k1736 (S3): адрес витрины, куда вернуться из детали блюда.
-   *
-   * ?view= занят id блюда (k1691/k1693), поэтому «куда вернуться» едет отдельным
-   * ?return=. Без параметра собираем адрес текущего экрана; категория берётся из
-   * слага, а режим — из ?view= (он ещё не перезаписан хуком к моменту рендера
-   * сетки: ссылку строим до перехода).
-   */
   const returnHref = useMemo(() => {
     const base = marketReturnHref(view === 'list' ? 'tiles' : view, slugParam, query, sort);
-    // k2926: фильтр живёт в адресе и должен пережить возврат из детали блюда.
     if (!favOnly) return base;
     return `${base}${base.includes('?') ? '&' : '?'}fav=1`;
   }, [view, slugParam, query, sort, favOnly]);
 
-  /* ---------------- выбор → корзина → лист → отправка ---------------- */
 
   const [targetOpen, setTargetOpen] = useState(false);
   const [trips, setTrips] = useState<Trip[] | null>(null);
   const [tripsLoading, setTripsLoading] = useState(false);
-  /** k1691 (срез 5, шаг 9): список походов не пришёл и кэша нет — лист говорит об этом. */
   const [tripsOffline, setTripsOffline] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
-  /**
-   * Походы для листа: кэш сразу (офлайн тоже), свежий ответ — поверх.
-   *
-   * Офлайн решается честно: упавший запрос при непустом кэше — работаем по копии
-   * (лист открывается и отправка уходит в очередь); упавший запрос с ПУСТЫМ кэшем —
-   * это не «нет походов», а «не смогли узнать», и лист не должен предлагать
-   * «Сначала создайте поход» человеку, у которого походы есть.
-   */
   const loadTrips = useCallback(async () => {
     const cached = readCachedTrips();
     if (cached.length > 0) setTrips(cached);
@@ -158,7 +134,6 @@ export default function RecipesMarketplaceView({
     try {
       const fresh = await api.get<Trip[]>('/trips');
       setTrips(fresh);
-      // Свежий ответ — новая локальная копия: следующий офлайн-заход увидит её.
       cacheTrips(fresh);
     } catch {
       if (cached.length > 0) setTrips(cached);
@@ -203,7 +178,6 @@ export default function RecipesMarketplaceView({
         target,
       );
     } catch (err) {
-      // Пачка атомарна: показываем причину и остаёмся в листе — выбор на месте.
       setSendError(errorDetail(err) ?? 'Не удалось добавить блюда в поход');
       return;
     } finally {
@@ -220,12 +194,10 @@ export default function RecipesMarketplaceView({
         `Добавлено ${result.sent} — ${dayText} похода «${choice.trip.name}»`,
       );
     }
-    // Отправлено — корзина пуста и лист закрыт; выбор сбрасывается.
     selection.clear();
     setTargetOpen(false);
   }, [dishes, selection, sending, showInfo, showSuccess]);
 
-  // Лист закрыт (в том числе Esc/кликом вне) — ошибка сервера уже не актуальна.
   useEffect(() => {
     if (!targetOpen && sendError) setSendError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -241,13 +213,7 @@ export default function RecipesMarketplaceView({
     />
   );
 
-  /* ---------------- экраны ---------------- */
 
-  /**
-   * Плитки: справочник со счётчиками. Если счётчик пришёл с сервера — он и показывается;
-   * офлайн/fallback — считаем по каталогу. Категории, которые есть у блюд, но не пришли
-   * справочником, добавляем из данных (иначе их блюда пропали бы с витрины).
-   */
   const showcaseCategories = useMemo(() => {
     const list = categoriesForShowcase(categories, dishes);
     const names = new Set(list.map((c) => c.name.trim().toLowerCase()));
@@ -296,20 +262,9 @@ export default function RecipesMarketplaceView({
     selecting: sending,
   };
 
-  /**
-   * k1736 (S3): переключатель вида отдаём в шапку после монтирования (как подпись
-   * витрины, см. headSub). Без слота (тесты, изолированный рендер) он стоит
-   * первой строкой экрана — тот же узел и тот же data-testid.
-   */
-  // Переключатель рисуется здесь только без шапки (headerView=false).
   const localSwitch = headerView ? null : <MarketViewSwitch view={view} onChange={onView} />;
 
-  // k1736 (S2): колонка витрины — .rm-page макета (max-width 900px на десктопе).
-  // Без неё .rm-screen тянулся на всю ширину main, и плитка категории выходила
-  // 302 px вместо макетных 292 (замер 1280×800).
   if (categoryMode && slugParam) {
-    // Категория из URL: пока данные не пришли — скелетон или пустая сетка без имени;
-    // неизвестный слаг после загрузки честно показывает «Пока пусто», а не ошибку.
     const categoryDishes = dishesOfCategory(visibleDishes, activeCategory);
     return (
       <div className="rm-page" data-recipe-favorites={mobile ? 'mobile' : 'web'}>
@@ -356,24 +311,10 @@ export default function RecipesMarketplaceView({
     );
   }
 
-  /**
-   * k1736 (S3): режим «рейка» БЕЗ категории в адресе.
-   *
-   * Макет recipes-market.js renderContent(): ветка `else if (rail)` стоит до
-   * `else if (category)` и всегда рисует .rm-layout = .rm-rail + сетка; без
-   * выбранной категории catName(category || 'all') и dishesOf(category) дают
-   * «Все» и весь каталог. Ссылки рейки сами несут категорию (режим в адресе
-   * сохраняется), поэтому пустой слаг — это «Все», а не «плитки».
-   * Без этой ветки ?view=rail без категории молча показывал каталог плитками
-   * (регрессия S3 части 2: рейку рисовал только RecipeCategoryScreen).
-   */
   if (view === 'rail') {
     return (
       <div className="rm-page" data-recipe-favorites={mobile ? 'mobile' : 'web'}>
         {localSwitch && <div className="rm-head-side rm-head-side--local">{localSwitch}</div>}
-        {/* k1736 (S5): порядок как в макете recipes-market.js:182-184 — СНАЧАЛА
-            .rm-search, затем .rm-label и .rm-layout (было наоборот: подпись «Блюда»
-            стояла над поиском, из-за чего блоки съезжали на 9-15 px). */}
         <div className="rm-search">
           <Search size={18} aria-hidden />
           <input
@@ -408,7 +349,6 @@ export default function RecipesMarketplaceView({
           </label>
         </div>
         <div className="rm-layout" data-testid="market-rail-layout">
-          {/* activeSlug=null — «Все»: категория не выбрана, как в макете (category || 'all'). */}
           <RecipeCategoryRail categories={showcaseCategories} activeSlug={null} totalDishes={dishes.length} />
           <div className="rm-rail-body">
             <div className="rm-label">{favOnly ? 'Любимые' : 'Все'} · {visibleDishes.length}</div>
@@ -459,9 +399,6 @@ export default function RecipesMarketplaceView({
         headSub={headSub}
         view={view === 'list' ? 'list' : 'tiles'}
         onCreate={onCreate}
-        /* k1736 (S3): веб-тулбар макета recipes-web.html — «Категория: все ⌄»,
-           «Сбросить», поиск. Только на вебе и не в «списке» (list-режим не трогаем:
-           у него свой сегмент категорий и своя строка «Все блюда · N»). */
         toolbar={!mobile}
         activeSlug={slugParam}
         onCategory={(slug) => patchParams({ category: slug })}

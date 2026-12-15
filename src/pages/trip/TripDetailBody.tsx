@@ -41,15 +41,12 @@ export interface TripDetailBodyProps {
 /** k1303: все рендер-ветки этапов похода (desktop/mobile). */
 export default function TripDetailBody({ d, trip, view, stage, done, isMobile, shareTripSummary }: TripDetailBodyProps) {
   const navigate = useNavigate();
-  // k2116: офлайн-баннер для веб-этапов (мобильные рисуют свои в m-* компонентах).
   const { online } = useOffline();
   const [manualListOpen, setManualListOpen] = useState(false);
   const setActiveTab = d.setActiveTab;
   const [sostavQuery, setSostavQuery] = useState('');
-  // k2932: бегунок этапов (заливка активного пункта едет за кнопкой).
   const stagesRef = useRef<HTMLElement>(null);
   useSegThumb(stagesRef, stage);
-  // Исключённые строки держим в ИХ категориях (а не свалкой внизу).
   const shoppingAllRows = ((view as unknown as { shoppingAll?: typeof view.visibleShopping }).shoppingAll ?? view.visibleShopping ?? []);
   const excludedRows = shoppingAllRows.filter(i => i.excluded);
   const catOf = (id: string | number) => view.productInfo.get(String(id))?.category || 'Прочее';
@@ -58,20 +55,10 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
     const c = catOf(it.ingredientId);
     excludedByCat.set(c, [...(excludedByCat.get(c) ?? []), it]);
   }
-  // k1551: realPeople — среднее по дням с переопределениями (может быть дробным,
-  // напр. 40/7); в подписи шапки печатаем целое, иначе «5.714285714285714 человек».
   const people = Math.round(view.realPeople);
   return (
     <div className="space-y-4 md:space-y-6 stage-page">
-      {/* offline-trip-edits: состояние локальных правок (сеть/счётчик/повтор) */}
       <TripSyncBanner />
-      {/* design-п.5 «стекло поверх арта» (tasks/design-atmosphere-art.md):
-          TripActions + сводка — ОДНА glass-карточка с арт-слоем обложки похода
-          (redesign п.6: десктопные сегменты из карточки удалены). На mobile
-          обёртка уходит в display:contents (CSS), чтобы sticky-шапка
-          (`.trip-header-glass`) не теряла липкость внутри обёртки. */}
-      {/* trip-web.html: шапка h1 + «даты · люди · дни · блюда», справа
-          «Поделиться итогом» / PDF / kebab. Только десктоп; мобайл — прежний. */}
       {!isMobile && (
         <>
           <div className="page-head" data-testid="trip-page-head">
@@ -112,17 +99,12 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
       <div className="trip-header-glass" data-testid="trip-header-glass" data-trip-shell="mobile">
       <div className="trip-header-glass__art" aria-hidden style={{ backgroundImage: `url(${headerArt})` }} />
       <div className="trip-header-glass__in space-y-4 md:space-y-6">
-      {/* Header — подзадача 26: TripActions (+ kebab с отчётом, подзадача 7) */}
       {isMobile && <TripActions trip={trip as unknown as Trip} onOpenManual={() => setManualListOpen(true)} />}
       </div>
       </div>
-      {/* Единственная мобильная навигация этапов — нижний таб-бар (5 этапов) */}
       <StageTabBar stage={stage} onStage={setActiveTab} done={done} />
-      {/* Кнопка «наверх» по мобильному макету (app.js/mobile-app.css): только
-          на мобильной странице похода, desktop-ветка не затронута. */}
       <ScrollTopButton />
       </>)}
-      {/* Этап ①: меню по дням */}
       {stage === 'menu' && !isMobile && (
         <TripMenuWeb
           menuByDays={view.menuByDays}
@@ -158,9 +140,6 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onMoveManual={d.handleMoveManual}
         />
       )}
-      {/* Этап ②: закупка — три вида одного списка (подзадача 3) */}
-      {/* trip-web.html, этап «Состав»: СОСТАВ ЗАКУПКИ + поиск, подсказка,
-          категории со счётчиком и строки-чекбоксы с полем количества. */}
       {stage === 'shopping' && !isMobile && (
         <div data-testid="trip-sostav">
           <ScreenStateView offline={!online} />
@@ -179,7 +158,6 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
             {view.checklist.map(group => {
               const rows = group.rows.filter(r => !sostavQuery.trim() || r.name.toLowerCase().includes(sostavQuery.trim().toLowerCase()));
               const exRows = excludedByCat.get(group.category) ?? [];
-              // Вся группа исключена → обычных строк нет, но исключённые показываем.
               if (rows.length === 0 && exRows.length === 0) return null;
               return (
                 <div key={group.category}>
@@ -285,9 +263,6 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onQtyReset={(ingredientId) => d.commitAmountOverride(ingredientId, null)}
         />
       )}
-      {/* Этап ④: чеки и итог — данные и view-модели из общего пайплайна
-          страницы (cleanup-п.5): переход на этап НЕ делает сетевых запросов,
-          суммы ② и ④ идентичны по построению */}
       {stage === 'checks' && !isMobile && (
         <TripChecksWeb
           view={view}
@@ -307,8 +282,6 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onStage={(s) => setActiveTab(s)}
         />
       )}
-      {/* Этап ③: магазин — чеклист «что беру» (U38: ЦЕЛЫЕ упаковки, группы по
-          категориям; подзадача 5: мобильный сценарий «одной рукой») */}
       {stage === 'store' && !isMobile && (
         <TripShopTab
           groups={view.checklist}
@@ -330,10 +303,6 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onSetAll={(on) => d.setAllBought(on, view.checklistRowIds)}
         />
       )}
-      {/* redesign п.5: этап ⑤ «Поход готов» — отчёт ВНУТРИ воркфлоу (R8: TripReportView);
-          оформление утверждено 03.11.2026: арт camp-ready.webp под вуалью .66→.88 + blur 3px */}
-      {/* Этап ⑤ «Итог» — 1:1 trip2.html #v-ready: шапка/этапы уже нарисованы шеллом,
-          компонент рисует только .view (табы summary/menu/shop/shares + кнопки макета). */}
       {stage === 'ready' && isMobile && (
         <TripItogMobile
           trip={trip as unknown as Trip}
@@ -351,8 +320,6 @@ export default function TripDetailBody({ d, trip, view, stage, done, isMobile, s
           onOpenComposition={(dayId, mealId) => d.setCompositionMeal({ dayId, mealId })}
         />
       )}
-      {/* Pixel-parity: в мобильном макете trip2.html нет CTA «Утвердить меню»/
-          «Подтвердить закупку» — кнопка удалена; навигация только через stage-bar. */}
       {manualListOpen && (
         <ManualItemsListModal
           items={d.manualItems}

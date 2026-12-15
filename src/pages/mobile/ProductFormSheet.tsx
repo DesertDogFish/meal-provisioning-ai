@@ -61,7 +61,6 @@ export default function ProductFormSheet({ product, categories, onClose, onSaved
   const [emisCode, setEmisCode] = useState(editing?.emisCode ?? '');
   const [saving, setSaving] = useState(false);
 
-  // Esc закрывает, фон не скроллится — как у остальных листов.
   useEffect(() => {
     lockBodyScroll();
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -107,7 +106,6 @@ export default function ProductFormSheet({ product, categories, onClose, onSaved
         name: trimmed,
         categoryId: Number(categoryId),
         unit,
-        // Поля, которых нет в макете, не теряем при правке.
         packSize: editing?.packSize ?? null,
         roundToPacks: editing?.roundToPacks ?? false,
         kcalPer100g: editing?.kcalPer100g ?? null,
@@ -124,8 +122,6 @@ export default function ProductFormSheet({ product, categories, onClose, onSaved
         savedId = created?.id ?? savedId;
       }
 
-      // Цену пишем, только если её задали и она отличается от действующей:
-      // иначе правка названия добавляла бы в историю цен ещё одну запись «на сегодня».
       const current = editing?.currentPrice?.value ?? null;
       const priceChanged = priceText !== '' && (current == null || Math.abs(priceVal - current) > 0.004);
       if (priceChanged && savedId != null) {

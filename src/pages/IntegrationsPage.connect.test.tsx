@@ -44,7 +44,7 @@ describe('IntegrationsPage: handleConnect (ROSSTAT)', () => {
           id: 1,
           provider: 'ROSSTAT',
           status: 'CONNECTED',
-          errorMessage: 'Connected successfully', // служебное сообщение бэкенда при успехе
+          errorMessage: 'Connected successfully',
         };
       }
       return null;
@@ -56,7 +56,6 @@ describe('IntegrationsPage: handleConnect (ROSSTAT)', () => {
 
     await waitFor(() => expect(showSuccess).toHaveBeenCalledWith('Успешно подключено'));
     expect(showError).not.toHaveBeenCalled();
-    // Никакого текста "Connected successfully" в красных тостах быть не должно
     const errorCalls = showError.mock.calls.map(c => String(c[0]));
     expect(errorCalls.some(t => /connected successfully/i.test(t))).toBe(false);
   });

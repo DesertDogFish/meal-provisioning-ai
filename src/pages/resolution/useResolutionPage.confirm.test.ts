@@ -104,9 +104,7 @@ describe('k2447 BUG-1: «Подтвердить» на авто-предложе
       result.current.handleConfirm(result.current.allItems[0]);
     });
 
-    // apply вызван с продуктом предложения
     expect(apply).toHaveBeenCalledWith('Тушенка говяжья 325 г', 'тушенка говяжья', '44');
-    // а карточка уже связана, хотя getReport вернул тот же AUTO_LINKED
     await waitFor(() => expect(result.current.allItems[0].status).toBe('RESOLVED'));
     expect(result.current.allItems[0].suggestedIngredientName).toBe('Тушенка говяжья 325 г');
     expect(toast.showSuccess).toHaveBeenCalled();

@@ -57,7 +57,7 @@ export function buildProgressMap(tripsData: Trip[]): Record<string, TripProgress
   const next: Record<string, TripProgress> = {};
   for (const trip of tripsData) {
     const p = trip.progress;
-    if (!p) continue; // best effort: карточка без строки этапа (как при ошибке расчёта раньше)
+    if (!p) continue;
     const bought = loadBought(trip.id).size;
     const checklistTotal = p.checklistTotal ?? 0;
     const facts = p.facts ?? 0;
@@ -65,20 +65,12 @@ export function buildProgressMap(tripsData: Trip[]): Record<string, TripProgress
     const meals = p.meals ?? (trip.days?.reduce((a: number, d: TripDay) => a + (d.meals?.length || 0), 0) || 0);
     const rfacts = {
       mealsCount: meals, checklistTotal, boughtCount: bought, factCount: facts, checksTotal: factsTotal,
-      // k1647: ручного утверждения в готовности нет — переход ставит флаг сам.
     };
     const readiness = tripReadiness(rfacts);
-    // bugs-trip-list п.3: этап — по самой ранней незакрытой части воркфлоу
-    // (utils/readiness, единый источник), а не «по нарастающей»: введённые чеки
-    // при незакрытой закупке/магазине больше не рисуют заполненную полосу.
     const stage: StageId = earliestOpenStage(readiness, { checklistTotal });
     let done: number;
     let total: number;
     if (stage === 'menu') {
-      // transparency-п.6: знаменатель «days×3» (норма «3 приёма в день») —
-      // выдуманный: у этапа ① нет реального знаменателя. Готовность ① = «меню
-      // собрано» (≥1 приём, как в utils/readiness); карточка показывает
-      // «N приёмов» БЕЗ процентной полосы (полоса — только у ②③④).
       done = meals; total = 0;
     } else if (stage === 'shopping') {
       done = 0; total = 0;
@@ -90,7 +82,6 @@ export function buildProgressMap(tripsData: Trip[]): Record<string, TripProgress
     next[trip.id] = {
       stage,
       ready: readiness.ready,
-      // redesign п.4: полоса = 5 равных сегментов (единый источник readiness)
       fill: workflowProgressFill(workflowProgress(readiness, rfacts)),
       done, total,
       totalCost: p.totalCost ?? 0,

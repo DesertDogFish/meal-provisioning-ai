@@ -43,7 +43,6 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
     setParams(next === 'wait' ? {} : { tab: next }, { replace: true });
   };
 
-  // Как в макете: «Выбрать» и «Создать продукт» сразу закрывают лист.
   const handlePick = (item: ResolutionItem, ingredientId: string | number, productName: string) => {
     setLinkFor(null);
     void vm.handlePick(item, ingredientId, productName);
@@ -52,7 +51,6 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
     setLinkFor(null);
     vm.setCreateFor(item);
   };
-  /** Строка списка знает только id продукта: имя нужно для тоста «X → Y». */
   const pickFromList = (item: ResolutionItem, ingredientId: string | number) => {
     const product = vm.products.find((p) => String(p.id) === String(ingredientId));
     handlePick(item, ingredientId, product?.name ?? '');
@@ -62,7 +60,6 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
     <div className="res-m" data-testid="resolution-page">
       <div className="topbar">
         <button type="button" className="icon-btn" aria-label="Назад" onClick={() => navigate('/more')}>
-          {/* SVG дословно из m-resolution.html:14 */}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M15 18l-6-6 6-6" />
           </svg>
@@ -74,7 +71,6 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
           aria-label="Проверить снова"
           onClick={() => void vm.runAgain('Проверяем названия заново…')}
         >
-          {/* SVG дословно из m-resolution.html:14 (#refresh) */}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <path d="M21 12a9 9 0 1 1-3-6.7" />
             <path d="M21 3v6h-6" />
@@ -93,7 +89,6 @@ export default function ResolutionMobile({ vm }: { vm: Vm }) {
         </div>
       ) : (
         <>
-          {/* В макете сегмент лежит в блоке с padding 12 (m-resolution.html:15). */}
           <div className="res-tabs-wrap">
             <div className="seg" id="tabs" role="tablist" aria-label="Списки названий">
               <button

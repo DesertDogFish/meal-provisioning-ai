@@ -39,23 +39,15 @@ export default function TripsPage() {
   const [mQuery, setMQuery] = useState('');
   const [mFilter, setMFilter] = useState<'all' | 'active' | 'ready' | 'past'>('all');
   const [showCreate, setShowCreate] = useState(false);
-  // U36 (список 26.10): карандаш открывает редактирование похода (имя/описание/даты/люди)
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
   const [trips, setTrips] = useState<Trip[]>([]);
-  const { user: currentUser } = useAuth(); // cleanup-п.7: один /auth/me на сессию
+  const { user: currentUser } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  /** Когда сохранён показанный кэш: список из памяти честно помечается датой (аудит п.7). */
   const [cachedAt, setCachedAt] = useState<number | null>(null);
-  // подзадача 4: прогресс этапа по каждой карточке (best effort, без блокировки списка)
   const [progress, setProgress] = useState<Record<string, TripProgress>>({});
 
   const loadData = useCallback(async () => {
-    // k543: экран «Походы» показывает локальную копию СРАЗУ, не дожидаясь сети.
-    // Раньше кэш читался только в catch: при медленной/пропадающей сети человек
-    // видел спиннер и «Не удалось загрузить данные», хотя список уже лежал в
-    // localStorage (владелец: «что-то грузит, а грузить нечего»). Свежий ответ
-    // сервера придёт позже и заменит копию — это не блокировка экрана.
     const cachedAtStart = readCachedTrips();
     if (cachedAtStart.length > 0) {
       setTrips(cachedAtStart);
@@ -66,28 +58,18 @@ export default function TripsPage() {
     try {
       setLoading(cachedAtStart.length === 0);
       setError(null);
-      // cleanup-п.7/п.8: список — ОДИН запрос; пользователь уже в AuthContext
       const tripsData = await api.get<Trip[]>('/trips');
       if (!aliveRef.current) return;
       setTrips(tripsData);
       cacheTrips(tripsData);
       setCachedAt(null);
-      // cleanup-п.8: прогресс — из того же ответа (без отдельных запросов на поход)
       setProgress(buildProgressMap(tripsData));
-      // KB-15: «взято» — серверный источник истины, а на новом устройстве LS
-      // пуст (0 отметок). Гидратируем отметки показываемых походов (не больше
-      // 4 GET одновременно) и пересчитываем счётчики, когда всё уляжется.
-      // Список при этом уже отрисован и НЕ ждёт сеть: refresh гасит
-      // ошибки/таймауты внутри, до завершения карточки живут на локальном кэше.
       void hydrateBoughtBounded(tripsData.map(t => String(t.id))).then(() => {
         if (aliveRef.current) setProgress(buildProgressMap(tripsData));
       });
     } catch (err) {
       const e = err as { detail?: string; error?: { detail?: string } };
       console.error('Failed to load trips:', err);
-      // Фикс 04.12.2026 (офлайн на устройстве): без сети список походов не
-      // читался ниоткуда и экран показывал «Не удалось загрузить данные».
-      // Теперь при ошибке показываем локальную копию — офлайн это штатный режим.
       const cached = readCachedTrips();
       if (cached.length > 0) {
         setTrips(cached);
@@ -96,7 +78,6 @@ export default function TripsPage() {
         setCachedAt(cachedTripsAt());
         return;
       }
-      // ЗАДАЧА 3: тост + сброс устаревшего списка
       setTrips([]);
       setProgress({});
       setError('Не удалось загрузить данные');
@@ -114,8 +95,6 @@ export default function TripsPage() {
   }, [loadData]);
 
 
-  // Deep-link из kebab похода: /trips?edit=<id> открывает форму редактирования
-  // (в макете #menu пункт «Редактировать поход» открывает её сразу).
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
     const id = searchParams.get('edit');
@@ -128,10 +107,6 @@ export default function TripsPage() {
     setSearchParams(next, { replace: true });
   }, [searchParams, trips, setSearchParams]);
 
-  // FIX: TripResponse бэкенда (/api/v1/trips) уже отфильтрован по текущему
-  // пользователю и НЕ содержит поля userId — из-за строгого сравнения
-  // undefined !== id список всегда оказывался пустым. Фильтруем только
-  // когда userId реально присутствует в ответе (mock-режим).
   const myTrips = trips.some(t => t.userId != null)
     ? trips.filter(t => String(t.userId) === String(currentUser?.id))
     : trips;
@@ -144,13 +119,9 @@ export default function TripsPage() {
         endDate: formData.endDate,
         defaultPeople: formData.defaultPeople,
         notes: formData.notes || undefined,
-        // k1672: undefined JSON отбрасывает - обычный поход остаётся HIKE
         kind: formData.kind
       });
       setShowCreate(false);
-      // navigation-п.9: воркфлоу не обрывается — после создания сразу открываем
-      // этап ① нового похода (id есть и в real TripResponse, и в mock-паритете).
-      // Фолбэк (ответ без id) — прежнее поведение: список с обновлением.
       const newId = created?.id != null ? String(created.id) : null;
       if (newId) {
         showSuccess('Поход создан — добавьте первый приём пищи');
@@ -165,17 +136,12 @@ export default function TripsPage() {
     }
   };
 
-  /** U36: сохранение правок похода. Смена дат стирает план по дням — спрашиваем
-   * подтверждение с перечислением того, что будет потеряно (и всё равно даём
-   * возможность удалить эти данные — «что поделать»). */
   const handleUpdate = async (formData: TripFormData) => {
     const trip = editingTrip;
     if (!trip) return;
     const datesChanged =
       formData.startDate !== trip.startDate || formData.endDate !== trip.endDate;
     if (datesChanged) {
-      // Fix-2 (п.1) + Fix-6 (п.7): стираются данные ТОЛЬКО дней, уходящих за новые
-      // границы; предупреждение — брендовым диалогом с перечнем потерь.
       const lostDays = (trip.days ?? []).filter(
         (d: TripDay) => d.dayDate < formData.startDate || d.dayDate > formData.endDate);
       const lostMeals = lostDays.reduce((acc: number, d: TripDay) => acc + (d.meals?.length ?? 0), 0);
@@ -214,7 +180,6 @@ export default function TripsPage() {
   };
 
   const _handleDelete = async (trip: Trip) => {
-    // Fix-6 (п.7): важное удаление — красивое предупреждение с последствиями
     const daysCount = trip.days?.length ?? 0;
     const mealsCount = (trip.days ?? []).reduce((acc: number, d: TripDay) => acc + (d.meals?.length ?? 0), 0);
     const ok = await confirm({
@@ -239,7 +204,6 @@ export default function TripsPage() {
     }
   };
 
-  // k1699: офлайн-состояние экрана - баннер над работающим контентом.
   const { online } = useOffline();
   if (loading) {
     return (
@@ -247,7 +211,6 @@ export default function TripsPage() {
         {isMobile ? <PageHero title="Походы" /> : (
           <div className="page-head"><div><h1>Походы</h1><div className="head-sub">Загрузка…</div></div></div>
         )}
-        {/* Fix-10 (п.4): брендовый лоаджер вместо «Загрузка…» */}
         <PageLoader />
       </div>
     );
@@ -294,7 +257,6 @@ export default function TripsPage() {
             const label = state === 'ready' ? 'Готов к походу' : state === 'past' ? 'Завершён' : state === 'live' ? 'Идёт сейчас' : 'Запланирован';
             const badge = `badge ${state === 'ready' ? 'ok' : state === 'live' ? 'live' : ''}`;
             const dates = formatDateRange(trip.startDate, trip.endDate);
-            // подпись полосы: этап воркфлоу, а не «процент закупки» (см. STAGE_META)
             const stMeta = STAGE_META[p?.stage ?? 'menu'] ?? { num: 1, label: 'Меню' };
             if (isMobile) {
               return (
@@ -415,7 +377,6 @@ export default function TripsPage() {
         </>
       )}
 
-      {/* k1237: на мобильном создание — нижний лист по макету (#ov) */}
       {showCreate && (isMobile ? (
         <TripFormSheet onSubmit={handleCreate} onCancel={() => setShowCreate(false)} />
       ) : (
@@ -425,7 +386,6 @@ export default function TripsPage() {
         />
       ))}
 
-      {/* U36: Edit modal — имя, описание, даты и люди; смена дат — через предупреждение */}
       {editingTrip && (isMobile ? (
         <TripFormSheet
           title="Редактирование похода"
@@ -456,7 +416,6 @@ export default function TripsPage() {
         />
       ))}
 
-      {/* Fix-6 (п.7): брендовый диалог подтверждений */}
       {confirmDialog}
     </div>
   );
