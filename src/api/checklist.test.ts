@@ -3,6 +3,7 @@
  * Ключ клиента — '<ingredientId>@<neededStamp>' (паритет с checklistRowKey).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { MockInstance } from 'vitest';
 
 vi.mock('./client', () => ({
   api: { get: vi.fn(), put: vi.fn(), post: vi.fn(), del: vi.fn() },
@@ -66,7 +67,7 @@ describe('checklist — GET /trips/:id/checklist-bought', () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
   it('читает объектную форму [{ingredientId, neededStamp}] как ключи', async () => {
-    (api.get as any).mockResolvedValue([
+    vi.mocked(api.get).mockResolvedValue([
       { ingredientId: 12, neededStamp: 5000 },
       { ingredientId: '7', neededStamp: 2000 },
     ]);
@@ -75,12 +76,12 @@ describe('checklist — GET /trips/:id/checklist-bought', () => {
   });
 
   it('пустой набор — это [] (не null): сервер доступен, отметок нет', async () => {
-    (api.get as any).mockResolvedValue([]);
+    vi.mocked(api.get).mockResolvedValue([]);
     expect(await getServerBought('t1')).toEqual([]);
   });
 
   it('пропускает битые элементы и читает legacy-строки-ключи', async () => {
-    (api.get as any).mockResolvedValue([
+    vi.mocked(api.get).mockResolvedValue([
       null,
       { ingredientId: null, neededStamp: 1 },
       { ingredientId: 1, neededStamp: 'xyz' },
@@ -91,22 +92,22 @@ describe('checklist — GET /trips/:id/checklist-bought', () => {
   });
 
   it('ошибка сети → null (НЕ пустой набор: офлайн-кэш нельзя затирать)', async () => {
-    (api.get as any).mockRejectedValue(new Error('network'));
+    vi.mocked(api.get).mockRejectedValue(new Error('network'));
     expect(await getServerBought('t1')).toBeNull();
   });
 
   it('неожиданная форма ответа (не массив) → null: неизвестный формат = недоступность', async () => {
-    (api.get as any).mockResolvedValue({ items: [] });
+    vi.mocked(api.get).mockResolvedValue({ items: [] });
     expect(await getServerBought('t1')).toBeNull();
-    (api.get as any).mockResolvedValue(null);
+    vi.mocked(api.get).mockResolvedValue(null);
     expect(await getServerBought('t1')).toBeNull();
-    (api.get as any).mockResolvedValue('oops');
+    vi.mocked(api.get).mockResolvedValue('oops');
     expect(await getServerBought('t1')).toBeNull();
   });
 });
 
 describe('checklist — PUT /trips/:id/checklist-bought (идемпотентная замена)', () => {
-  let warn: any;
+  let warn: MockInstance;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -116,7 +117,7 @@ describe('checklist — PUT /trips/:id/checklist-bought (идемпотентн�
   afterEach(() => { warn.mockRestore(); });
 
   it('числовые id уходят числом, строковые (mock-каталог) — строкой как есть', async () => {
-    (api.put as any).mockResolvedValue([]);
+    vi.mocked(api.put).mockResolvedValue([]);
     const res = await syncServerBought('t1', ['12@5000', 'ing7@2000']);
     expect(res).toEqual({ ok: true, sent: 2, rejected: [] });
     expect(api.put).toHaveBeenCalledWith('/trips/t1/checklist-bought', {
@@ -128,7 +129,7 @@ describe('checklist — PUT /trips/:id/checklist-bought (идемпотентн�
   });
 
   it('ключ <id>@0 не блокирует остальные и уходит в payload', async () => {
-    (api.put as any).mockResolvedValue([]);
+    vi.mocked(api.put).mockResolvedValue([]);
     const res = await syncServerBought('t1', ['12@0', '13@2000']);
     expect(res.ok).toBe(true);
     expect(res.rejected).toEqual([]);
@@ -141,7 +142,7 @@ describe('checklist — PUT /trips/:id/checklist-bought (идемпотентн�
   });
 
   it('отрицательный/дробный штамп не уходит и не валит остальные', async () => {
-    (api.put as any).mockResolvedValue([]);
+    vi.mocked(api.put).mockResolvedValue([]);
     const res = await syncServerBought('t1', ['12@5000', '9@-100', '10@2000.5']);
     expect(res.ok).toBe(true);
     expect(res.sent).toBe(1);
@@ -153,7 +154,7 @@ describe('checklist — PUT /trips/:id/checklist-bought (идемпотентн�
   });
 
   it('битые ключи не попадают в payload', async () => {
-    (api.put as any).mockResolvedValue([]);
+    vi.mocked(api.put).mockResolvedValue([]);
     const res = await syncServerBought('t1', ['12@5000', 'broken', '9@x']);
     expect(res.ok).toBe(true);
     expect(res.rejected).toEqual(['broken', '9@x']);
@@ -163,17 +164,17 @@ describe('checklist — PUT /trips/:id/checklist-bought (идемпотентн�
   });
 
   it('идемпотентность: повторная отправка того же набора — тот же payload', async () => {
-    (api.put as any).mockResolvedValue([]);
+    vi.mocked(api.put).mockResolvedValue([]);
     const keys = new Set(['12@5000']);
     await syncServerBought('t1', keys);
     await syncServerBought('t1', keys);
-    const calls = (api.put as any).mock.calls;
+    const calls = vi.mocked(api.put).mock.calls;
     expect(calls).toHaveLength(2);
     expect(calls[0]).toEqual(calls[1]);
   });
 
   it('вообще нет отправляемых ключей → PUT не отправляется (пустая замена стёрла бы всё)', async () => {
-    (api.put as any).mockResolvedValue([]);
+    vi.mocked(api.put).mockResolvedValue([]);
     const res = await syncServerBought('t1', ['@500', 'broken', '12@-1']);
     expect(res.ok).toBe(false);
     expect(res.sent).toBe(0);
@@ -182,22 +183,22 @@ describe('checklist — PUT /trips/:id/checklist-bought (идемпотентн�
   });
 
   it('пустой набор — это осознанная очистка: PUT с items: [] отправляется', async () => {
-    (api.put as any).mockResolvedValue([]);
+    vi.mocked(api.put).mockResolvedValue([]);
     expect((await syncServerBought('t1', [])).ok).toBe(true);
     expect(api.put).toHaveBeenCalledWith('/trips/t1/checklist-bought', { items: [] });
   });
 
   it('ошибка сети → ok:false, не бросает, пишет диагностику (статус + tripId)', async () => {
-    (api.put as any).mockRejectedValue({ status: 400, detail: 'Each item requires ingredientId' });
+    vi.mocked(api.put).mockRejectedValue({ status: 400, detail: 'Each item requires ingredientId' });
     const res = await syncServerBought('t1', ['12@5000']);
     expect(res.ok).toBe(false);
-    const logged = warn.mock.calls.map((c: any[]) => c.join(' ')).join(' | ');
+    const logged = warn.mock.calls.map((c) => c.join(' ')).join(' | ');
     expect(logged).toContain('t1');
     expect(logged).toContain('400');
   });
 
   it('k3460: реальный ApiClientError (статус в error.status) → статус 422 не теряется', async () => {
-    (api.put as any).mockRejectedValue(new ApiClientError({ status: 422, title: 'Unprocessable', detail: 'Сервер не принял данные' }));
+    vi.mocked(api.put).mockRejectedValue(new ApiClientError({ status: 422, title: 'Unprocessable', detail: 'Сервер не принял данные' }));
     const res = await syncServerBought('t1', ['12@5000']);
     expect(res.ok).toBe(false);
     expect(res.status).toBe(422);

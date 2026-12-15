@@ -32,13 +32,15 @@
 `scripts/install-hooks.mjs` ставит три хука (автоматически через `npm ci` / `prepare` / `worktree add`):
 - **pre-commit:** `check-staged-scope`, `guard --strict` (включая `coverage-include`), `lint-budget`, `coverage-gate`, `dep-budget`, `dup-budget` (по продуктовым путям), сид-валидатор.
 - **commit-msg:** Conventional Commits (`type(k####): описание`).
-- **pre-push:** `node scripts/check-coverage-include.mjs` (BL-34 R5: новые файлы `src/utils|api|components` обязаны быть в `coverage.include` или `scripts/coverage-include-legacy.txt`) и `node scripts/guard.mjs --strict --ci`.
+- **pre-push:** `node scripts/check-coverage-include.mjs` (BL-34 R5: новые файлы `src/utils|api|components` обязаны быть в `coverage.include` или `scripts/coverage-include-legacy.txt`) и `node scripts/ci-local.mjs`: lint с бюджетом из `package.json`, фронтенд-тесты с `VITEST_MAX_WORKERS=8`, `guard --strict --ci` (в `--ci` судится только закрытое состояние, живая работа кодеров не красит). `--e2e` добавляет e2e.
 
 Быстрая локальная проверка перед пушем, если хуки не сработали/обойдены:
 ```bash
+npm run ci:local     # CI-шаги до пуша: lint (бюджет из package.json) + тесты + guard --strict --ci; --e2e ещё e2e
 npm run check:coverage-include && node scripts/guard.mjs --strict --ci
 npm run gate:local   # typecheck:all + lint + check:coverage-include + test:scripts + guard --strict
 ```
+`ci:local` печатает запас lint-бюджета (`warnings N из 192`) и падает с именем шага; бюджет не хардкодится в скрипте — меняешь `--max-warnings` в `package.json`, меняется и проверка.
 Ошибка «New files … missing from coverage.include» на стороне CI значит, что файл добавлен в `src/utils|api|components`, но не внесён в `include` `vitest.config.ts` — исправляется там, а не повтором пуша.
 
 ## Backend: прогон одного класса (копировать как есть)

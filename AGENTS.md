@@ -143,7 +143,7 @@ node scripts/spawn-guard.mjs --agent <имя> --card <id> --brief <файл бр
 мусорные файлы доски, задачи со `Status: DONE`, не перенесённые в `tasks/done/`, и простой воркеров
 без обоснования в последнем ретро.
 
-`scripts/install-hooks.mjs` ставит git-хуки `pre-commit`, `commit-msg` и `pre-push` (автоматически через `npm ci`/`npm install` и при `worktree add`): коммит при нечистом `guard --strict` невозможен (включая `coverage-include`, BL-34), заголовок не по формату отклоняется до записи, а `pre-push` гоняет `check-coverage-include` и `guard --strict --ci` — то, что CI проверяет уже после отправки. `--no-verify` — не легальный обход, а аварийная мера: причина и план починки обязаны быть записаны в файл задачи, иначе коммит не принимается; в CI хуки не работают, поэтому процессные гейты продублированы job'ом `process-guard`.
+`scripts/install-hooks.mjs` ставит git-хуки `pre-commit`, `commit-msg` и `pre-push` (автоматически через `npm ci`/`npm install` и при `worktree add`): коммит при нечистом `guard --strict` невозможен (включая `coverage-include`, BL-34), заголовок не по формату отклоняется до записи, а `pre-push` гоняет `check-coverage-include` и `scripts/ci-local.mjs` (lint с бюджетом из `package.json`, фронтенд-тесты, `guard --strict --ci`) — то, что CI проверяет уже после отправки. `--no-verify` — не легальный обход, а аварийная мера: причина и план починки обязаны быть записаны в файл задачи, иначе коммит не принимается; в CI хуки не работают, поэтому процессные гейты продублированы job'ом `process-guard`.
 
 [коммит] **Заголовок коммита — Conventional Commits** (k2564, BL-39): `type(scope): описание`,
 type ∈ {feat, fix, refactor, test, docs, chore, ci, perf}; scope для работы по карточке — `k-id`

@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "src/api/checklist.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 18
-    }
-  },
   "src/api/checklistActual.mockParity.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1

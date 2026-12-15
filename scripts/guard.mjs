@@ -258,7 +258,9 @@ if (board) {
     add('доска', `открытых карточек без оценки: ${noEst.length} (${noEst.map((c) => c.id).join(', ')})`, 'добавь в note карточки строку «Оценка: C1–C5 · N мин» до старта (калибровка — scripts/lib/estimate-calibration.mjs)');
   }
 }
-try {
+// --ci судит залитое состояние, а не живую работу: dispatch-записи активных агентов пропускаются.
+if (ciMode) ok.push('диспетч: живые dispatch-записи пропущены в --ci');
+else try {
   for (const f of fs.readdirSync('tmp').filter((f) => /^dispatch-.*\.json$/.test(f))) {
     const rec = JSON.parse(fs.readFileSync('tmp/' + f, 'utf8'));
     const briefPath = String(rec.brief || '');
@@ -294,7 +296,7 @@ if (board) {
     }
   }
 }
-try {
+if (!ciMode) try {
   const briefFiles = fs.readdirSync('tmp').filter((f) => /^brief-.*\.md$/.test(f));
   if (briefFiles.length) {
     const raw = fs.existsSync('tasks/metrics-raw.jsonl') ? fs.readFileSync('tasks/metrics-raw.jsonl', 'utf8').split('\n').filter(Boolean) : [];
@@ -334,20 +336,20 @@ if (board) {
         : 'удалить или создать tasks/<файл>.md и прописать в note',
     );
   }
-  if (!ciMode) {
-    try {
-      const st = execFileSync('git', ['status', '--porcelain=v1', '--', 'tasks'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-      const untracked = new Set(st.split(/\r?\n/).filter((l) => /^\?\?\s+tasks\//.test(l)).map((l) => l.replace(/^\?\?\s+/, '').trim()));
-      if (untracked.size) {
-        for (const c of board.cards) {
-          const ref = taskFileFromNote(c.note);
-          if (ref && untracked.has(ref)) {
-            add('доска', `карточка ${c.id} ссылается на незакоммиченный файл задачи ${ref} — в CI-чекауте карточка будет «без файла»`, `git add ${ref} && закоммить вместе с доской`);
-          }
+  try {
+    const st = execFileSync('git', ['status', '--porcelain=v1', '--', 'tasks'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const untracked = new Set(st.split(/\r?\n/).filter((l) => /^\?\?\s+tasks\//.test(l)).map((l) => l.replace(/^\?\?\s+/, '').trim()));
+    if (untracked.size) {
+      // --ci судит только закрытое: у Done файл задачи обязан быть закоммичен, открытые - живая работа.
+      const scoped = ciMode ? board.cards.filter((c) => c.columnId === board.completedColumnId) : board.cards;
+      for (const c of scoped) {
+        const ref = taskFileFromNote(c.note);
+        if (ref && untracked.has(ref)) {
+          add('доска', `карточка ${c.id} ссылается на незакоммиченный файл задачи ${ref} — в CI-чекауте карточка будет «без файла»`, `git add ${ref} && закоммить вместе с доской`);
         }
       }
-    } catch { /* нет git — правило не блокирует */ }
-  }
+    }
+  } catch { /* нет git — правило не блокирует */ }
   const covered = new Set(board.cards.map(refOf).filter(Boolean));
   const docs = new Set(['BOARD-STATE.md', 'agent-test-trip.md', 'improvement-cycle.md', 'metrics-log.md', 'retro-log.md', 'agent-feedback.md']);
   const missing = [...taskFiles].filter((f) => !covered.has(f) && !docs.has(f));
@@ -708,7 +710,9 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
 // здесь остаётся только то, чего нет в других правилах, без повторного запуска drift.
 // k2230: закрытие итерации не блокируется ЧУЖИМ открытым замером - «у каждого кодера своя итерация».
 // Без --closing-card правило прежнее: видны все открытые старты.
-if (driftReport?.metrics) {
+if (ciMode) {
+  ok.push('дрейф: открытые замеры пропущены в --ci');
+} else if (driftReport?.metrics) {
   const openStarts = closingCard
     ? Number(driftReport.metrics.openByCard?.[closingCard] || 0)
     : Number(driftReport.metrics.open || 0);
@@ -1017,10 +1021,15 @@ try {
     const m = l.match(/tasks\/([A-Za-z0-9_.-]+)\.md/);
     if (m) cards.add(m[1]);
   }
-  if (code.length > guardSettings.treeDirtyMax) add('дерево', `незакоммиченных файлов кода: ${code.length} (лимит ${guardSettings.treeDirtyMax})`, 'закоммитить принятое или отложить карточку');
   const junk = status.filter((l) => /\.dsh-kanban\.json\.corrupt-/.test(l));
-  if (junk.length) add('дерево', `мусорные файлы доски в корне: ${junk.length}`, 'Move-Item их в tmp/');
-  if (code.length <= guardSettings.treeDirtyMax && !junk.length) ok.push(`дерево: ${code.length} файлов кода на диске`);
+  if (ciMode) {
+    // --ci проверяет залитое состояние: незакоммиченная локальная работа - не его предмет.
+    ok.push('дерево: незакоммиченные файлы пропущены в --ci');
+  } else {
+    if (code.length > guardSettings.treeDirtyMax) add('дерево', `незакоммиченных файлов кода: ${code.length} (лимит ${guardSettings.treeDirtyMax})`, 'закоммитить принятое или отложить карточку');
+    if (junk.length) add('дерево', `мусорные файлы доски в корне: ${junk.length}`, 'Move-Item их в tmp/');
+    if (code.length <= guardSettings.treeDirtyMax && !junk.length) ok.push(`дерево: ${code.length} файлов кода на диске`);
+  }
 } catch { /* нет git */ }
 
 // 5б) BOM в отслеживаемых файлах (k2566): шаг CI «No UTF-8 BOM in tracked files» падал,
@@ -1093,9 +1102,11 @@ if (board) {
   }
   // Один файл может обслуживать пачку карточек (AGENTS: 1-10 багов на файл) - косяк только когда
   // карточки одного файла разбрелись по колонкам: значит жизненный цикл работы рассинхронизирован.
-  const dup = [...byRef.entries()].filter(([, list]) => new Set(list.map((x) => x.column)).size > 1);
-  if (dup.length) add('доска', `карточки одного файла задачи в разных колонках: ${dup.map(([f, list]) => `${f} (${list.map((x) => `${x.id}:${x.column}`).join(', ')})`).join('; ')}`, 'оставить одну карточку на активную работу или синхронизировать колонки');
-  else ok.push('доска: у каждой открытой карточки свой файл задачи');
+  if (!ciMode) {
+    const dup = [...byRef.entries()].filter(([, list]) => new Set(list.map((x) => x.column)).size > 1);
+    if (dup.length) add('доска', `карточки одного файла задачи в разных колонках: ${dup.map(([f, list]) => `${f} (${list.map((x) => `${x.id}:${x.column}`).join(', ')})`).join('; ')}`, 'оставить одну карточку на активную работу или синхронизировать колонки');
+    else ok.push('доска: у каждой открытой карточки свой файл задачи');
+  }
 
   // 7б) карточка не в Done, а файл задачи уже перенесён в tasks/done/
   const staleDone = board.cards.filter((c) => {
@@ -1106,7 +1117,7 @@ if (board) {
     if (rel.includes('/')) return true; 
     return !taskFiles.has(rel) && doneTaskFiles.has(rel);
   });
-  if (staleDone.length) add('доска', `карточки не в Done, а файл задачи в tasks/done/: ${staleDone.map((c) => c.id).join(', ')}`, 'node scripts/kanban.mjs done <id> или вернуть файл из done');
+  if (!ciMode && staleDone.length) add('доска', `карточки не в Done, а файл задачи в tasks/done/: ${staleDone.map((c) => c.id).join(', ')}`, 'node scripts/kanban.mjs done <id> или вернуть файл из done');
 
   // 7в) свежая Done-карточка без комментария-доказательства (H21: закрытие с трекингом)
   const since = Date.now() - 2 * 24 * 3600 * 1000;
@@ -1180,7 +1191,8 @@ try {
 // Status уже расходились в нормализации («IN_REVIEW» читалось как IN_PROGRESS).
 const boardStatus = driftReport?.board;
 if (board && boardStatus && !boardStatus.error) {
-  const items = boardStatus.items || [];
+  // --ci судит только закрытое: у открытых карточек колонка - живая работа, а не расхождение.
+  const items = (boardStatus.items || []).filter((d) => !ciMode || d.column === board.completedColumnId);
   if (items.length) {
     const brief = items.slice(0, 5).map((d) => `${d.card}(${d.column}) файл=${d.fileStatus} ${d.file}`);
     add(
