@@ -1,6 +1,6 @@
 # Задача: перепроверка мок-переносов - экраны походов (поход, итог, меню/DnD, дневные формы, этапы)
 
-Status: IN_PROGRESS
+Status: READY
 Created: 2026-12-15
 Карточка: k3452
 Родитель: tasks/mock-port-recheck-epic.md

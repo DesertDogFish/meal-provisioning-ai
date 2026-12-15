@@ -5,7 +5,7 @@
  * один писатель на интеграции (оркестратор/ревьюер) — сам кодер файл не переставляет.
  */
 export const PRACTICES_MAX_ACTIVE = 60;
-export const PRACTICES_MAX_KB = 6;
+export const PRACTICES_MAX_KB = 18;
 
 const ENTRY = /^- \[([a-z-]+)\]\s+(.+)$/;
 
