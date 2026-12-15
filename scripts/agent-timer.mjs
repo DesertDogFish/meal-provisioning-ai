@@ -167,6 +167,15 @@ if (cmd === 'start') {
     console.error('нужно --card');
     process.exit(2);
   }
+  // Ревьюер не кодит (reviewer-readonly): агент с именем review* регистрируется только
+  // ревьюером. Иначе reviewer-10 стартовал кодером на k3740 и правил срез - роль в имени
+  // ничего механически не запрещала.
+  const startAgent = get('agent') || '';
+  const startRole = get('role') || 'coder';
+  if (/^review/i.test(startAgent) && startRole !== 'reviewer') {
+    console.error(`ревьюер ${startAgent} не кодит: нужен --role reviewer (получено ${startRole})`);
+    process.exit(2);
+  }
   const noted = cardEstimate(card);
   const complexity = complexityArg(get('complexity')) ?? noted?.complexity ?? null;
   if (complexity === null) {
@@ -174,8 +183,8 @@ if (cmd === 'start') {
     process.exit(2);
   }
   const rec = {
-    kind: 'start', ts: now().toISOString(), card, role: get('role') || 'coder',
-    agent: get('agent') || '', model: get('model') || '', brief: brief || '',
+    kind: 'start', ts: now().toISOString(), card, role: startRole,
+    agent: startAgent, model: get('model') || '', brief: brief || '',
     brief_lines: briefLines, brief_bytes: briefBytes,
     estimate_min: Number(get('estimate') || 0) || noted?.min || null,
     complexity,

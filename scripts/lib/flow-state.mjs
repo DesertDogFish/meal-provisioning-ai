@@ -82,7 +82,7 @@ export function reconstructFlowState({ card, boardCard = null, reviews = [], tas
   } else if (column === 'c3' || lastBlock) {
     phase = 'review';
     if (!lastApprove) {
-      missing.push('approve-запись в tasks/reviews.jsonl (node scripts/review-record.mjs --card ' + card + ' --reviewer <кто> --verdict approve --commit <sha>)');
+      missing.push('approve-запись в tasks/reviews.jsonl (node scripts/review-record.mjs --card ' + card + ' --reviewer <кто> --verdict approve --commit <sha> --review-dir <снимок>)');
     }
     if (lastBlock) missing.push('переделать замечания block-ревью');
   } else if (column === 'c2') {

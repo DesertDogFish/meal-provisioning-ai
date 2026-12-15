@@ -257,7 +257,8 @@ if (cmd === 'start') {
   if (cardHigh) {
     writeState({ ...state, phase: 'review', testsFile: file, reviewCommit: arg('commit') || state.reviewCommit || null, updatedAt: now() });
     console.log(`# Тесты приняты · карточка ${card} medium+: нужен независимый ревьюер\n`);
-    console.log(`Вердикт пишет ревьюер: node scripts/review-record.mjs --card ${card} --reviewer <кто> --verdict approve|block --notes "..." --commit <sha>`);
+    console.log(`Снимок для ревью: node scripts/review-checkout.mjs create --card ${card} --commit ${state.reviewCommit || '<sha>'} --reviewer <кто> --from <worktree кодера>`);
+    console.log(`Вердикт пишет ревьюер: node scripts/review-record.mjs --card ${card} --reviewer <кто> --verdict approve|block --notes "..." --commit <sha> [--review-dir <снимок>]`);
     console.log(`Когда approve записан: node scripts/flow.mjs review --card ${card}`);
   } else {
     writeState({ ...state, phase: 'done', testsFile: file, finishedAt: now(), updatedAt: now() });

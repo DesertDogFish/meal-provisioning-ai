@@ -42,6 +42,21 @@ describe('agent-timer: branch/worktree ревьюемого (k2089)', () => {
   });
 });
 
+describe('reviewer-readonly: имя review* стартует только ревьюером', () => {
+  it('review-1 без --role reviewer - отказ', () => {
+    makeProject();
+    const res = spawnSync('node', ['scripts/agent-timer.mjs', 'start', '--card', 'k1', '--agent', 'review-1', '--complexity', '2'], { cwd: dir, encoding: 'utf8' });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toMatch(/не кодит/);
+  });
+
+  it('review-1 с --role reviewer - старт с ролью reviewer', () => {
+    makeProject();
+    run(['start', '--card', 'k1', '--agent', 'review-1', '--role', 'reviewer', '--complexity', '2']);
+    expect(records()[0]).toMatchObject({ kind: 'start', role: 'reviewer', agent: 'review-1' });
+  });
+});
+
 describe('agent-timer: калибровка оценок по факту (k2503)', () => {
   const seed = (records) => {
     fs.writeFileSync(path.join(dir, 'tasks', 'metrics-raw.jsonl'), records.map((r) => JSON.stringify(r)).join('\n') + '\n');
