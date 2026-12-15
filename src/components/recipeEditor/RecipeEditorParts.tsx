@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Search, Trash2 } from 'lucide-react';
 
 import { mediaUrl, nonHttpUrl } from '../../utils/mediaUrl';
@@ -112,6 +112,7 @@ export function CategoryDropdown({ form }: { form: RecipeForm }) {
 
 export function ImageField({ form }: { form: RecipeForm }) {
   const [zoom, setZoom] = useState(false);
+  const pointerRef = useRef<'mouse' | 'touch'>('mouse');
   const src = mediaUrl(form.recipe?.imageAssetId) ?? (form.imageUrl.trim() && !nonHttpUrl(form.imageUrl) ? form.imageUrl.trim() : null);
   const showZoom = zoom && !!src;
   return (
@@ -122,11 +123,12 @@ export function ImageField({ form }: { form: RecipeForm }) {
           type="button"
           className="re-img-tile"
           aria-label={src ? 'Увеличить картинку' : 'Картинка блюда'}
-          onMouseEnter={() => setZoom(true)}
-          onMouseLeave={() => setZoom(false)}
-          onFocus={() => setZoom(true)}
+          onPointerDown={(e) => { pointerRef.current = e.pointerType === 'mouse' ? 'mouse' : 'touch'; }}
+          onMouseEnter={() => { if (pointerRef.current === 'mouse') setZoom(true); }}
+          onMouseLeave={() => { if (pointerRef.current === 'mouse') setZoom(false); }}
+          onFocus={() => { if (pointerRef.current === 'mouse') setZoom(true); }}
           onBlur={() => setZoom(false)}
-          onClick={() => setZoom((v) => !v)}
+          onClick={() => { if (pointerRef.current !== 'mouse') setZoom((v) => !v); }}
         >
           {form.imageUrl.trim() === (form.recipe?.imageUrl ?? '').trim() ? (
             <RecipeThumbnail imageAssetId={form.recipe?.imageAssetId} name={form.name} size={64} />
