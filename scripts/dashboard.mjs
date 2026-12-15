@@ -23,7 +23,7 @@ import {
 } from './lib/dashboard-sections.mjs';
 import { readyTodoCards } from './lib/idle-justification.mjs';
 import { BUDGET_FILE, loadProcessBudget, measureProcess, processSettings } from './process-budget.mjs';
-import { parsePool } from './coder-pool.mjs';
+import { DEFAULT_POOL, parsePool } from './coder-pool.mjs';
 import { collectSettings } from './lib/process-settings.mjs';
 import { parsePractices } from './lib/practices.mjs';
 import { poolConfig } from './lib/session-settings.mjs';

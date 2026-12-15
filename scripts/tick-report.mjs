@@ -217,7 +217,7 @@ function injectIds() {
   return [...new Set([...line.matchAll(/\bH\d+\b/g)].map((m) => m[0]))];
 }
 
-function practiceRouteIds(records) {
+function practiceRouteIds() {
   const parsed = parsePractices(readRel('docs/practices.md').text);
   const ids = new Set();
   for (const e of parsed.active) for (const m of String(e.text).matchAll(/\bH\d+\b/g)) ids.add(m[0]);

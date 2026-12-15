@@ -1,6 +1,6 @@
 # Задача: чистка комментариев - scripts (mjs)
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-15
 Родитель: tasks/code-comments-epic.md
 

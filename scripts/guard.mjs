@@ -1322,7 +1322,7 @@ if (closingCard && board) {
   if (card && card.columnId === board.completedColumnId) {
     const cyclePool = parsePool(poolConfig().text).pool;
     const reviews = readReviews();
-    let ciStatus = null;
+    let ciStatus;
     try { ciStatus = JSON.parse(readSessionFile('tmp/ci-status.json') ?? 'null'); } catch { ciStatus = null; }
     const commitExists = (sha) => {
       try { execFileSync('git', ['cat-file', '-e', String(sha) + '^{commit}'], { stdio: 'ignore' }); return true; } catch { return false; }

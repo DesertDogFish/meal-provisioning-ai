@@ -1,6 +1,6 @@
 # Задача: unhandled rejection в AuthProvider после teardown теста
 
-Status: IN_REVIEW
+Status: DONE
 Created: 2026-12-15
 Источник: красный CI Frontend Tests (Coverage gate) на 10f33a45: Vitest caught 2 unhandled errors.
 

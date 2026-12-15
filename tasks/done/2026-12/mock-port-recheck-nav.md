@@ -1,6 +1,6 @@
 # Задача: перепроверка мок-переносов - навигация и общие состояния (not-found, меню, screen states, синк, summary)
 
-Status: IN_PROGRESS
+Status: DONE
 Created: 2026-12-15
 Карточка: k3460
 Родитель: tasks/mock-port-recheck-epic.md

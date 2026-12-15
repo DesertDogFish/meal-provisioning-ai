@@ -1,6 +1,6 @@
 # Задача: чистка комментариев - frontend: api + utils + db/sync/offline
 
-Status: READY
+Status: DONE
 Created: 2026-12-15
 Родитель: tasks/code-comments-epic.md
 

@@ -1,6 +1,6 @@
 # Задача: чистка комментариев - frontend: тесты + e2e
 
-Status: READY
+Status: DONE
 Created: 2026-12-15
 Родитель: tasks/code-comments-epic.md
 

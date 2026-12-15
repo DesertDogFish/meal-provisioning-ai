@@ -1,6 +1,6 @@
 # Задача: перепроверка мок-переносов - рецепты (редактор, избранное, импорт)
 
-Status: IN_REVIEW
+Status: DONE
 Created: 2026-12-15
 Карточка: k3456
 Родитель: tasks/mock-port-recheck-epic.md
