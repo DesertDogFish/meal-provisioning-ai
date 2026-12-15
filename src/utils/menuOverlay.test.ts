@@ -21,7 +21,6 @@ describe('menuOverlay (U30) — правки состава видны в кар
     const edit = { recipeId: 'rec1' };
     expect(editMatchesRecipe(edit, 'rec1')).toBe(true);
     expect(editMatchesRecipe(edit, 'rec1::ttrip1')).toBe(true);
-    // real-режим: числовой id копии, snapshotOf указывает на оригинал
     expect(editMatchesRecipe({ recipeId: '101' }, '55', new Map([['55', '101']]))).toBe(true);
     expect(editMatchesRecipe(edit, 'rec2')).toBe(false);
   });
@@ -48,7 +47,6 @@ describe('menuOverlay (U30) — правки состава видны в кар
     const added = out.find(i => i.name === 'Сахар')!;
     expect(added.added).toBe(true);
     expect(added.amount).toBeCloseTo(0.005);
-    // старые позиции не тронуты
     expect(out[0].amount).toBeCloseTo(0.4);
   });
 

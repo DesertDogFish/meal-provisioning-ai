@@ -92,9 +92,9 @@ describe('SyncManager — автосинк по расписанию (п.14)', (
 
     manager.stopAutoSync();
 
-    expect(net.subscribers.size).toBe(0); // подписка на сеть снята (нет API-вызовов после выхода)
+    expect(net.subscribers.size).toBe(0);
     vi.advanceTimersByTime(60 * 60 * 1000);
-    expect(spy).not.toHaveBeenCalled(); // таймер снят
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('событие online дёргает forceSync синглтона: возврат сети без перезагрузки', async () => {

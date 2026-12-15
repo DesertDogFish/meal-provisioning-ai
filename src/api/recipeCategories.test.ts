@@ -37,9 +37,7 @@ describe('k837 — категории блюд', () => {
     const cats = mockServer.handleRequest<Cat[]>('GET', '/recipe-categories', null);
     expect(cats.length).toBe(7);
     for (const cat of cats) {
-      // картинок категорий в моке нет — null, клиент рисует fallback
       expect(cat.imageUrl).toBeNull();
-      // k1734: ожидание считается тем же ключом, что и мок (recipeCategoryKey), а не trim().
       const expected = recipes.filter(
         r => r.tripId == null && recipeCategoryKey(String(r.category ?? '')) === recipeCategoryKey(cat.name),
       ).length;
@@ -90,27 +88,20 @@ describe('k837 — категории блюд', () => {
   });
 
   it('k1692: ключ схлопывания — trim + lower, как UNIQUE (lower(btrim(name))) в БД', () => {
-    // «ВЫПЕЧКА», «Выпечка» и «выпечка » — одна категория (схема V59), а не три строки селекта.
     expect(recipeCategoryKey('ВЫПЕЧКА')).toBe(recipeCategoryKey('Выпечка'));
     expect(recipeCategoryKey('выпечка ')).toBe(recipeCategoryKey('ВЫПЕЧКА'));
     expect(recipeCategoryKey('  выпечка  ')).toBe(recipeCategoryKey('ВЫПЕЧКА'));
-    // Разные категории остаются разными.
     expect(recipeCategoryKey('СУПЫ')).not.toBe(recipeCategoryKey('КАШИ'));
   });
 
   it('k1734: ключ — то же определение, что btrim() в PostgreSQL: таб и NBSP не срезаются', () => {
-    // trim() срезал бы шире, чем btrim() в БД (таб, НБСП) — клиент склеил бы категории,
-    // которые бэкенд считает разными. Одно определение на три слоя — не более.
     expect(recipeCategoryKey('\tВЫПЕЧКА')).not.toBe(recipeCategoryKey('ВЫПЕЧКА'));
     expect(recipeCategoryKey('\u00A0ВЫПЕЧКА')).not.toBe(recipeCategoryKey('ВЫПЕЧКА'));
     expect(recipeCategoryKey('  ВЫПЕЧКА  ')).toBe(recipeCategoryKey('выпечка'));
-    // Регистр юникода сворачивается одинаково на любой локали (Java — Locale.ROOT).
     expect(recipeCategoryKey('ВЫПЕЧКА')).toBe('выпечка');
   });
 
   it('k1734: getRecipeCategories — реальный путь: таб и NBSP не схлопываются с «ВЫПЕЧКА»', async () => {
-    // Ловушка на дофиксовый trim() В САМОЙ ФУНКЦИИ: с ним к ключу уходят «выпечка», «выпечка»,
-    // «выпечка» — одна строка вместо трёх, и тест краснеет. Пустая (только пробелы) — отбрасывается.
     vi.mocked(api.get).mockResolvedValue([
       { id: 1, name: '\tВЫПЕЧКА' },
       { id: 2, name: 'ВЫПЕЧКА' },
@@ -119,10 +110,8 @@ describe('k837 — категории блюд', () => {
       { id: 5, name: '   ' },
     ]);
     const cats = await getRecipeCategories();
-    // таб, NBSP и одна «ВЫПЕЧКА» (id 2 или 4 — они один ключ); дубли по регистру/краевым пробелам схлопнуты.
     expect(cats.map(c => c.id).sort()).toEqual([1, 2, 3]);
     expect(cats.every(c => c.name.trim() !== '')).toBe(true);
-    // k1734: подпись селекта — без краевых обычных пробелов, таб/NBSP — часть имени, остаются.
     expect(cats.find(c => c.id === 1)?.name).toBe('\tВЫПЕЧКА');
     expect(cats.find(c => c.id === 3)?.name).toBe('\u00A0ВЫПЕЧКА');
   });

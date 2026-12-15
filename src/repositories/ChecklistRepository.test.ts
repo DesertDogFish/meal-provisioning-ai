@@ -28,15 +28,10 @@ describe('Dexie v2 — схема под «взято»/факт', () => {
     expect(db.checklistBought).toBeDefined();
     expect(db.checklistActual).toBeDefined();
     expect(db.dirtyFlags).toBeDefined();
-    // v2 добавила таблицы «взято»/факта; v3 (offline-first-mobile п.1) —
-    // служебную `meta` для версии каталога. Проверяем «не ниже», а не точное
-    // равенство: иначе каждый следующий шаг схемы ломал бы этот тест.
     expect(db.verno).toBeGreaterThanOrEqual(2);
   });
 
   it('миграция v1 → v2 сохраняет данные старых таблиц', async () => {
-    // Отдельная БД: создаём на v1, пишем данные, открываем на v2 —
-    // так проверяется именно миграция, а не свежая установка.
     const name = 'MigrationProbeDB';
     await Dexie.delete(name);
 

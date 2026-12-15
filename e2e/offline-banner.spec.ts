@@ -19,7 +19,6 @@ const TRIP = 'trip1';
 test.use({ viewport: { width: 390, height: 844 } }); // мобильные ②/④: useIsMobile = max-width 767
 
 test.beforeEach(async ({ page }) => {
-  // Детерминированный старт: mock-режим до загрузки бандла (как в других офлайн-спеках).
   await page.addInitScript(() => localStorage.setItem('apiMode', 'mock'));
 });
 
@@ -46,7 +45,6 @@ test('② Состав: офлайн-баннер виден, контент н�
 
   await setNetwork(page, context, true);
   await expect(page.getByTestId('screen-offline')).toBeVisible();
-  // баннер не заменяет экран: контент и счётчик позиций остаются
   await expect(screen).toBeVisible();
   await expect(page.getByTestId('sostav-counter')).toBeVisible();
 
@@ -72,7 +70,6 @@ test('② очередь: офлайн-правка досылается при 
   await login(page);
   await page.goto('/trips/' + TRIP + '?stage=shopping');
   await expect(page.getByTestId('m-trip-sostav')).toBeVisible({ timeout: 15_000 });
-  // маркер переживёт досылку, но не перезагрузку страницы
   await page.evaluate(() => { (window as Window & { __e2eNoReload?: string }).__e2eNoReload = 'marker'; });
 
   await setNetwork(page, context, true);
@@ -96,7 +93,6 @@ test('② очередь: офлайн-правка досылается при 
   console.log('QUEUE после онлайна: ' + pendingOnline);
   expect(pendingOnline, 'очередь дослана автоматически').toBe(0);
 
-  // без reload: маркер и локальная правка на месте
   expect(await page.evaluate(() => (window as Window & { __e2eNoReload?: string }).__e2eNoReload)).toBe('marker');
   await expect(first).not.toBeChecked();
 });

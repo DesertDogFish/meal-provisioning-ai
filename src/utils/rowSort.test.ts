@@ -8,7 +8,6 @@ describe('rowSort (U26–U28, U41) — компараторы и сортиро�
     expect(compareRu('Банан', 'арбуз')).toBeGreaterThan(0);
     expect(compareRu('Соль', 'соль')).toBe(0);
     expect(compareRu('Гречка', 'Гречка')).toBe(0);
-    // «ё» и «е» — sensitivity base: Ёлка рядом с Елка, порядок стабильный
     expect(compareRu('Ёлка', 'Елка')).toBe(0);
   });
 
@@ -29,7 +28,6 @@ describe('rowSort (U26–U28, U41) — компараторы и сортиро�
     expect(asc.map(r => r.ingredientName)).toEqual(['Гречка', 'Соль', 'Тушёнка']);
     const desc = sortRows(rows, { field: 'ingredientName', dir: 'desc' });
     expect(desc.map(r => r.ingredientName)).toEqual(['Тушёнка', 'Соль', 'Гречка']);
-    // оригинал не тронут
     expect(rows.map(r => r.ingredientName)).toEqual(['Тушёнка', 'Гречка', 'Соль']);
   });
 

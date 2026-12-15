@@ -61,18 +61,15 @@ describe('buildPrintModel — суммы печати == суммы общего
     expect(m.kpi.totalPlanned).toBe(v.shoppingTotalFinal);
     expect(m.kpi.totalActual).toBe(v.shoppingTotalFinal);
     expect(m.kpi.totalActual).toBe(v.tripSummary.totalCost);
-    expect(m.kpi.perPerson).toBe(v.tripSummary.costPerDefaultPerson); // 75 = 150/2
-    expect(m.kpi.perPersonMeal).toBe(v.tripSummary.costPerPersonMeal); // 37.5 = 150/4
-    expect(m.kpi.personMeals).toBe(v.tripSummary.totalPersonMeals);    // 4
-    expect(m.kpi.realPeople).toBe(v.realPeople);                       // 2
+    expect(m.kpi.perPerson).toBe(v.tripSummary.costPerDefaultPerson);
+    expect(m.kpi.perPersonMeal).toBe(v.tripSummary.costPerPersonMeal);
+    expect(m.kpi.personMeals).toBe(v.tripSummary.totalPersonMeals);
+    expect(m.kpi.realPeople).toBe(v.realPeople);
 
-    // сумма строк закупки документа (невключённые не считаем) == итог пайплайна
     const includedSum = m.shopping.filter(r => !r.excluded).reduce((a, r) => a + (r.actualCost ?? 0), 0);
     expect(includedSum).toBe(v.shoppingTotalFinal);
-    // «Думали/Заплатили» по дням документа == общий день
     expect(m.days.map(d => [d.planned, d.actual])).toEqual([[100, 100], [50, 50]]);
     expect(m.days.reduce((a, d) => a + d.actual, 0)).toBe(v.shoppingTotalFinal);
-    // ни одна позиция не «с фактом» — документ печатает плановые колонки
     expect(m.shopping.every(r => !r.hasFact)).toBe(true);
   });
 
@@ -84,27 +81,24 @@ describe('buildPrintModel — суммы печати == суммы общего
     const m = buildPrintModel(trip, v);
     const totals = checkTotals(buildCheckRows(v));
 
-    // инвариант п.5/п.6: ② == ④ == печать == tripSummary
     expect(totals).toEqual({ totalPlanned: 100, totalActual: 120 });
     expect(m.kpi.totalPlanned).toBe(totals.totalPlanned);
     expect(m.kpi.totalActual).toBe(v.shoppingTotalFinal);
     expect(v.shoppingTotalFinal).toBe(totals.totalActual);
     expect(v.tripSummary.totalCost).toBe(totals.totalActual);
-    expect(m.kpi.perPerson).toBe(60); // 120 / 2
+    expect(m.kpi.perPerson).toBe(60);
 
     const buckwheat = m.shopping.find(r => r.ingredientId === 'i1')!;
     expect(buckwheat.hasFact).toBe(true);
-    expect(buckwheat.actualCost).toBe(120); // факт-цена 120 ₽/кг × 1 кг
+    expect(buckwheat.actualCost).toBe(120);
     expect(buckwheat.plannedCost).toBe(100);
 
     const stew = m.shopping.find(r => r.ingredientId === 'i2')!;
     expect(stew.excluded).toBe(true);
-    // k1721: исключённая позиция остаётся в общей таблице с пометкой, а не сноской-скопом
     const checklistNames = m.checklist.flatMap(g => g.rows.map(r => r.name));
     expect(checklistNames).toContain('Тушёнка');
     expect(checklistNames).toContain('Гречка');
 
-    // дни: d1 — факт 120 (чек), d2 — исключён → 0/0; «на человека в день» из модели
     expect(m.days.map(d => [d.dayDate, d.people, d.planned, d.actual])).toEqual([
       ['2026-07-01', 2, 100, 120],
       ['2026-07-02', 2, 0, 0],
@@ -115,19 +109,15 @@ describe('buildPrintModel — суммы печати == суммы общего
   });
 
   it('P1-1: частичный чек — «Факт», «на человека», «на приём» из moneyTotals, не из shoppingTotalFinal', () => {
-    // Введён чек только по Гречке (120 ₽); остальные позиции — план (50 ₽).
-    // Экран «Чеки» показывает 120 ₽, печать обязана показать те же 120 ₽,
-    // а не 170 ₽ (shoppingTotalFinal подмешивал плановую цену невведённой позиции).
     const v = view({ draftOverrides: { i1: { price: 120, total: 0 } } });
     const m = buildPrintModel(trip, v);
     expect(v.moneyTotals.total).toBe(120);
     expect(v.shoppingTotalFinal).toBe(170);
     expect(m.kpi.totalActual).toBe(120);
-    expect(m.kpi.perPerson).toBe(120 / v.realPeople); // 60, а не 85
+    expect(m.kpi.perPerson).toBe(120 / v.realPeople);
     expect(m.kpi.perPersonMeal).toBe(120 / v.tripSummary.totalPersonMeals);
-    expect(m.kpi.totalPlanned).toBe(150); // план по строкам не меняется
+    expect(m.kpi.totalPlanned).toBe(150);
     expect(m.kpi.approx).toBe(false);
-    // дни: факт — только введённые чеки; сумма дней = «Факт» KPI (120 ₽), а не план
     expect(m.days.reduce((a, d) => a + d.actual, 0)).toBe(120);
   });
 
@@ -143,7 +133,7 @@ describe('buildPrintModel — суммы печати == суммы общего
     const m = buildPrintModel(tripOv, v);
     expect(m.days[0].people).toBe(4);
     expect(m.days[1].people).toBe(2);
-    expect(m.kpi.realPeople).toBe(v.realPeople); // среднее (4+2)/2 = 3
+    expect(m.kpi.realPeople).toBe(v.realPeople);
     expect(m.kpi.realPeople).toBe(3);
   });
 
@@ -153,8 +143,7 @@ describe('buildPrintModel — суммы печати == суммы общего
     const m = buildPrintModel(tripGrand, v);
 
     expect(m.hasGrandTotal).toBe(true);
-    expect(m.kpi.personDays).toBe(4); // 2 чел. × 2 дня
-    // 480 ₽ ÷ 4 человеко-дня = 120 ₽, и это ОЦЕНКА (печать ставит «≈»)
+    expect(m.kpi.personDays).toBe(4);
     expect(m.days.map(d => d.perPersonDay)).toEqual([120, 120]);
     expect(m.days.every(d => d.perPersonDayApprox)).toBe(true);
   });

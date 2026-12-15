@@ -56,14 +56,13 @@ describe('AuthInterceptor.refreshTokens — single-flight (P0.5#1)', () => {
 
     const p1 = auth.refreshTokens(BASE);
     const p2 = auth.refreshTokens(BASE);
-    expect(p1).toBe(p2); // тот же промис — гонки ротации нет
+    expect(p1).toBe(p2);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     release(jsonResponse(200, { accessToken: 'a-2' }));
     await expect(p1).resolves.toBe(true);
     await expect(p2).resolves.toBe(true);
 
-    // после завершения lock сброшен — следующий вызов делает новый запрос
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { accessToken: 'a-3' }));
     await expect(auth.refreshTokens(BASE)).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -96,7 +95,6 @@ describe('AuthInterceptor.refreshTokens — кросс-вкладочный ло
     localStorage.setItem('accessToken', 'a-old');
     localStorage.setItem('refreshToken', 'r-old');
 
-    // Мок Web Locks: колбэки выполняются строго по очереди, как в браузере.
     let tail: Promise<unknown> = Promise.resolve();
     const request = vi.fn((_name: string, cb: () => Promise<boolean>) => {
       const run = tail.then(cb, cb);
@@ -115,7 +113,6 @@ describe('AuthInterceptor.refreshTokens — кросс-вкладочный ло
     expect(r2).toBe(true);
     expect(request).toHaveBeenCalledTimes(2);
     expect(request.mock.calls[0][0]).toBe('provision-auth-refresh');
-    // Устаревший r-old ушёл ровно один раз: вторая вкладка увидела ротацию.
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem('accessToken')).toBe('a-new');
     expect(localStorage.getItem('refreshToken')).toBe('r-new');

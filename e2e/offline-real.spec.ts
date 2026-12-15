@@ -101,7 +101,6 @@ async function loginViaUi(page: Page, email: string, password: string, apiLog: s
   try {
     await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 20_000 });
   } catch (error) {
-    // Диагностика вместо «что-то не так»: что ответил API и что видит человек.
     const alert = await page.locator('[role="alert"]').first().textContent().catch(() => null);
     throw new Error(
       'Вход через UI не прошёл. API-ответы: ' + (apiLog.join(' | ') || '—') +
@@ -201,7 +200,6 @@ test.describe('k585: реальный бэкенд + офлайн-кэш + до�
   test('офлайн показывает кэш вместо ошибки, после онлайна очередь пустеет', async ({ page, context }) => {
     test.setTimeout(240_000);
 
-    // 0. Стенд: прод-сборка на 5173 и бэкенд за её прокси (иначе 502).
     const meta = await page.request.get(BASE + '/api/v1/meta');
     expect(
       meta.status(),
@@ -210,16 +208,13 @@ test.describe('k585: реальный бэкенд + офлайн-кэш + до�
     const metaBody = (await meta.json()) as { application?: string; db?: string };
     expect(metaBody.application, 'ответ настоящего бэкенда').toBe('provision');
 
-    // Сборка должна быть prod (иначе нет service worker -> офлайн-навигация невозможна).
     await page.goto(BASE + '/login');
     await page.evaluate(() => navigator.serviceWorker.ready).catch(() => undefined);
 
-    // 1. Подготовка данных и режим real ДО первой загрузки приложения.
     const user = await registerUser(page);
     const tripName = 'E2E Offline ' + Date.now();
     const tripId = await createTrip(page, user.token, tripName);
 
-    // modeResolver.ts: localStorage(apiMode) -> VITE_API_MODE -> auto-пинг.
     await page.addInitScript(() => {
       window.localStorage.setItem('apiMode', 'real');
     });
@@ -233,10 +228,8 @@ test.describe('k585: реальный бэкенд + офлайн-кэш + до�
       apiLogText.push(res.status() + ' ' + url.replace(/^https?:\/\/[^/]+/, ''));
     });
 
-    // 2. Вход через UI на РЕАЛЬНОМ бэкенде.
     await loginViaUi(page, user.email, user.password, apiLogText);
 
-    // Список походов загрузился ОНЛАЙН: карточка видна и это ответ бэкенда (200).
     await expect(page.getByTestId('trip-card-' + tripId)).toBeVisible({ timeout: 20_000 });
     expect(
       apiLog.some((r) => r.url.includes('/api/v1/trips') && r.status === 200),
@@ -244,7 +237,6 @@ test.describe('k585: реальный бэкенд + офлайн-кэш + до�
     ).toBe(true);
     expect(await page.evaluate(() => window.localStorage.getItem('apiMode')), 'режим real').toBe('real');
 
-    // tripCache (localStorage trips-cache-v1) — записан сразу после успешного ответа.
     const cached = await page.evaluate(() => {
       const raw = window.localStorage.getItem('trips-cache-v1');
       if (!raw) return 0;
@@ -253,42 +245,33 @@ test.describe('k585: реальный бэкенд + офлайн-кэш + до�
     });
     expect(cached, 'tripCache (trips-cache-v1) заполнен').toBeGreaterThan(0);
 
-    // Пара секунд, чтобы SW доустановил кэш оболочки (оболочка кэшируется при
-    // первой загрузке; события 'load' приложения и install воркера асинхронны).
-    // Регистрация SW есть ТОЛЬКО в prod-сборке: её отсутствие значит, что стенд
-    // собран в dev-режиме, и офлайн-навигация ниже была бы нечестной.
     const swState = await page.evaluate(
       () => navigator.serviceWorker.ready.then((r) => r.active?.state ?? 'registered', () => 'NO_SW'),
     );
     expect(swState, 'service worker зарегистрирован (prod-сборка на стенде), а не NO_SW').not.toBe('NO_SW');
     await page.waitForTimeout(1500);
 
-    // 3. Сеть выключена; запросы приложения к API реально падают.
     await context.setOffline(true);
 
     const failed: string[] = [];
     const onRequestFailed = (req: import('@playwright/test').Request) => failed.push(req.url());
     page.on('requestfailed', onRequestFailed);
 
-    // 4. Экран снова открывается БЕЗ сети и показывает КЭШ, а не ошибку.
     await page.goto(BASE + '/trips', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('trip-card-' + tripId)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText('Не удалось загрузить данные')).toHaveCount(0);
-    // Оболочка отдана service worker'ом, и браузер действительно без сети.
     const pageState = await page.evaluate(() => ({
       controlled: navigator.serviceWorker.controller !== null,
       online: navigator.onLine,
     }));
     expect(pageState.controlled, "офлайн-загрузка /trips обслужена service worker'ом").toBe(true);
     expect(pageState.online, 'браузер в офлайн-состоянии').toBe(false);
-    // Именно СЕТЬ отказала, а не что-то другое: запрос к API упал, экран выжил.
     expect(
       failed.some((u) => u.includes('/api/v1/')),
       'офлайн: запрос к API действительно не дошёл до сервера',
     ).toBe(true);
     page.off('requestfailed', onRequestFailed);
 
-    // 5. Офлайн-правка, как её делает UI: запись в trips + очередь syncQueue.
     const edit = await queueOfflineTripUpdate(page, {
       dbName: DB_NAME,
       id: tripId,
@@ -301,13 +284,9 @@ test.describe('k585: реальный бэкенд + офлайн-кэш + до�
 
     expect(await queuedFor(page, tripId), 'офлайн-правка похода стоит в db.syncQueue').toBe(1);
 
-    // В офлайне очередь НЕ проверяется (SyncManager: reason 'offline') — элемент остаётся.
     await page.waitForTimeout(1000);
     expect(await queuedFor(page, tripId), 'в офлайне элемент остаётся в очереди').toBe(1);
 
-    // 6. Сеть вернулась: событие 'online' -> networkMonitor -> syncManager.syncAll().
-    // Фиксируем ЗАПИСЬ на сервер: очередь может опустеть и от 401/404, поэтому
-    // нужен факт PUT по этому походу.
     const syncWrites: string[] = [];
     page.on('request', (req) => {
       const url = req.url();
@@ -324,7 +303,6 @@ test.describe('k585: реальный бэкенд + офлайн-кэш + до�
       })
       .toBe(0);
 
-    // Данные досыланы НА СЕРВЕР: бэкенд отдаёт обновлённое имя похода.
     const serverTrip = await page.request.get(BASE + '/api/v1/trips/' + tripId, {
       headers: { Authorization: 'Bearer ' + user.token },
     });
@@ -336,7 +314,6 @@ test.describe('k585: реальный бэкенд + офлайн-кэш + до�
       'очередь дослана записью PUT /trips/{id} (а не свалилась ошибкой). Видно: ' + (syncWrites.join(', ') || '—'),
     ).toBe(true);
 
-    // И UI после онлайн-перезагрузки показывает обновлённое имя из сети.
     await page.reload();
     await expect(page.getByTestId('trip-card-' + tripId)).toContainText('(офлайн)', { timeout: 20_000 });
   });

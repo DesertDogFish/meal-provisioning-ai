@@ -80,10 +80,8 @@ describe('ProvisionDB v8 — миграция старой базы (k1717/k1697
     expect(opened.verno).toBe(8);
     const items = await opened.syncQueue.orderBy('timestamp').toArray();
     expect(items).toHaveLength(2);
-    // timestamp (мкс) переведён в миллисекунды, а не скопирован как есть.
     expect(items[0]).toMatchObject({ id: 'q1', deviceId: 'legacy-device', updatedAt: firstMs });
     expect(items[1]).toMatchObject({ id: 'q2', deviceId: 'legacy-device', updatedAt: firstMs + 111 });
-    // Соседние таблицы v5 остались на месте.
     expect(await opened.syncBase.count()).toBe(1);
   });
 

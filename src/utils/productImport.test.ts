@@ -19,7 +19,6 @@ describe('parseCsv — разбор файла номенклатуры', () => 
 
   it('кавычки защищают запятую внутри названия', () => {
     const r = parseCsv('name,unit\n"Масло сливочное, 82,5%",KG');
-    // наивный split(',') сделал бы 3 колонки и потерял название
     expect(r.rows[0][0]).toBe('Масло сливочное, 82,5%');
     expect(r.rows[0][1]).toBe('KG');
   });
@@ -73,7 +72,6 @@ describe('validateImport — проверка строк до отправки',
   const run = (csv: string) => validateImport(parseCsv(csv));
 
   it('валидные строки проходят', () => {
-    // Для PCS обязателен вес штуки — это правило задачи, поэтому он в фикстуре.
     const r = run('name,unit,kcal,piece_weight_g\nМорковь,KG,35,\nЯйцо,PCS,155,55');
     expect(r.valid).toHaveLength(2);
     expect(r.errors).toHaveLength(0);
@@ -83,7 +81,7 @@ describe('validateImport — проверка строк до отправки',
     const r = run('name,unit,piece_weight_g\nЯйцо,PCS,');
     expect(r.valid).toHaveLength(0);
     expect(r.errors[0].field).toBe('piece_weight_g');
-    expect(r.errors[0].lineNumber).toBe(2); // строка 1 — заголовок
+    expect(r.errors[0].lineNumber).toBe(2);
     expect(r.errors[0].message).toContain('вес штуки');
   });
 

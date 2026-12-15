@@ -15,7 +15,6 @@ const summary = () => mockServer.handleRequest<{
 }>('GET', '/trips/trip1/summary/shopping', null);
 
 afterEach(() => {
-  // сброс override, чтобы кейсы не влияли друг на друга
   mockServer.handleRequest('DELETE', '/trips/trip1/price-overrides/3', null);
   mockServer.handleRequest('DELETE', '/trips/trip2/price-overrides/3', null);
 });
@@ -52,14 +51,11 @@ describe('mock summary/shopping — k706/k862 estimated', () => {
   });
 
   it('k1644 п.4: введённый чек прошлого похода корректирует среднюю цену продукта', () => {
-    // Соль (id 3) в trip1 оценивалась каталожной историей в 30 ₽;
-    // в другом походе пользователь ввёл чек 40 ₽ → средняя цена продукта стала 40.
     mockServer.handleRequest('PUT', '/trips/trip2/price-overrides/3', { actualPrice: 40 });
     const data = summary();
     const salt = data.items.find((i) => i.ingredientName === 'Соль');
     expect(salt!.avgUnitPrice).toBe(40);
     expect(salt!.estimated).toBe(true);
-    // а в самом trip2 эта позиция уже точная — медиана факт не переписывает
     const other = mockServer.handleRequest<{ items: Array<{ ingredientName: string; estimated: boolean; avgUnitPrice: number | null }> }>(
       'GET', '/trips/trip2/summary/shopping', null);
     const saltThere = other.items.find((i) => i.ingredientName === 'Соль');

@@ -41,8 +41,6 @@ describe('getInitialMode — приоритет источника режима'
   });
 
   it('без localStorage берёт режим из VITE_API_MODE', async () => {
-    // Runtime-подмена import.meta.env в Vitest невозможна (env фиксируется
-    // при transform) — поэтому env читается через injectable-обёртку.
     vi.doMock('./mode', async () => {
       const actual = await vi.importActual<typeof import('./mode')>('./mode');
       return { ...actual, getInitialMode: () => 'api' };

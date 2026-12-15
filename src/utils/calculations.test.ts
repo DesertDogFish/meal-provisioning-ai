@@ -113,8 +113,6 @@ describe('findPriceForDate — выбор актуальной цены', () => 
 });
 
 describe('formatAmount — humanize единиц измерения', () => {
-  // Release-1.0 (UI-consistency): единый формат — запятая и адаптивная точность
-  // («1,5 кг», а не legacy «1.50 кг» через точку).
   it('KG: <1 → граммы, >=1 → кг через запятую', () => {
     expect(formatAmount(0.8, 'KG')).toBe('800 г');
     expect(formatAmount(1.5, 'KG')).toBe('1,5 кг');
@@ -143,9 +141,9 @@ describe('calculateMenuByDays', () => {
     expect(menu).toHaveLength(1);
     expect(menu[0].effectivePeople).toBe(4);
     const meal = menu[0].meals[0];
-    expect(meal.recipeName).toBe('Unknown'); // name не задан в рецепте → Unknown
-    expect(meal.ingredients.find(i => i.name === 'Яйцо')!.amount).toBe(8); // 2*4
-    expect(meal.ingredients.find(i => i.name === 'Хлеб')!.amount).toBeCloseTo(0.4); // 0.2 кг × (4/2 порции) = 0.4 кг = 400 г
+    expect(meal.recipeName).toBe('Unknown');
+    expect(meal.ingredients.find(i => i.name === 'Яйцо')!.amount).toBe(8);
+    expect(meal.ingredients.find(i => i.name === 'Хлеб')!.amount).toBeCloseTo(0.4);
   });
 });
 
@@ -157,8 +155,8 @@ describe('calculateShoppingList', () => {
     const day2: TripDay = { ...day1, id: 'd2', dayDate: '2026-05-02' };
     const list = calculateShoppingList(makeTrip([day1, day2]), recipesMap, PRICES);
     const eggs = list.find(i => i.ingredientId === 'ing-egg')!;
-    expect(eggs.totalAmount).toBe(16); // 8 яиц в день × 2 дня
-    expect(eggs.estimatedCost).toBeCloseTo(240); // 8×15 + 8×15
+    expect(eggs.totalAmount).toBe(16);
+    expect(eggs.estimatedCost).toBeCloseTo(240);
     expect(eggs.hasPrice).toBe(true);
   });
   it('рецепт отсутствует в map → пропускается без падения', () => {
@@ -176,7 +174,7 @@ describe('calculateDayShopping', () => {
     const day2: TripDay = { ...day1, id: 'd2', dayDate: '2026-05-02' };
     const res = calculateDayShopping(makeTrip([day1, day2]), recipesMap, PRICES);
     expect(res).toHaveLength(2);
-    expect(res[0].dayCost).toBeCloseTo(8 * 15 + 0.4 * 200); // яйца 8шт×15₽ + хлеб 400г×200₽/кг=80₽
+    expect(res[0].dayCost).toBeCloseTo(8 * 15 + 0.4 * 200);
     expect(res[0].hasMissingPrices).toBe(false);
   });
   it('день без цены → hasMissingPrices=true', () => {
@@ -192,19 +190,17 @@ describe('calculateDayShopping', () => {
 describe('calculatePersonSummary', () => {
   it('итоги поездки: стоимость на человека и на приём пищи', () => {
     const { summary, tripSummary } = calculatePersonSummary(makeTrip([day1]), recipesMap, PRICES);
-    const dayCost = 8 * 15 + 0.4 * 200; // 120 + 80 = 200 (400 г → 0.4 кг × 200 ₽/кг)
+    const dayCost = 8 * 15 + 0.4 * 200;
     expect(tripSummary.totalCost).toBeCloseTo(dayCost);
     expect(tripSummary.costPerDefaultPerson).toBeCloseTo(dayCost / 4);
     expect(tripSummary.totalPersonMeals).toBe(4);
     expect(tripSummary.costPerPersonMeal).toBeCloseTo(dayCost / 4);
     const eggRow = summary.find(s => s.ingredientName === 'Яйцо')!;
-    expect(eggRow.amountPerDefaultPerson).toBe(2); // 8/4
+    expect(eggRow.amountPerDefaultPerson).toBe(2);
   });
 
   it('CR-1: ккал на приём пищи считается через calculateKcal (PCS через pieceWeight)', () => {
     const { tripSummary } = calculatePersonSummary(makeTrip([day1]), recipesMap, PRICES);
-    // Яйца: 8 кг-экв? нет: 8 шт × 60г = 480г → 480/100×155 = 744 ккал
-    // Хлеб: 0.4 кг = 400г → 400/100×250 = 1000 ккал. Всего 1744 на 4 person-meals.
     expect(tripSummary.caloriesPerPersonMeal).toBeCloseTo((744 + 1000) / 4);
   });
 
@@ -216,7 +212,6 @@ describe('calculatePersonSummary', () => {
     const map = new Map<string, any>([['r', recipeNoKcal]]);
     const d: TripDay = { ...day1, meals: [{ ...day1.meals![0], recipeId: 'r' }] };
     const { tripSummary } = calculatePersonSummary(makeTrip([d]), map, []);
-    // hasAllKcal=false → totalCalories не пополняется; на выходе 0 person-meal ккал.
     expect(tripSummary.caloriesPerPersonMeal).toBe(0);
   });
 
@@ -285,16 +280,13 @@ describe('calculatePersonSummary с реальным числом людей (U3
       meals: [{ id: 'm1', tripDayId: 'd1', mealType: 'BREAKFAST', recipeId: 'r-omelet', sortOrder: 1 }],
     };
     const { summary, tripSummary } = calculatePersonSummary(makeTrip([day]), recipesMap, PRICES);
-    // омлет: 4 яйца/2 порции × 2 чел. = 4 шт; хлеб 0.2/2×2 = 0.2 кг
     const egg = summary.find(s => s.ingredientName === 'Яйцо')!;
-    expect(egg.amountPerDefaultPerson).toBeCloseTo(4 / 2); // /2 чел., а не /4
-    // стоимость: яйца по цене 15 (05-01 ≥ 04-01): 4×15=60; хлеб 0.2×200=40 → итого 100
+    expect(egg.amountPerDefaultPerson).toBeCloseTo(4 / 2);
     expect(tripSummary.costPerDefaultPerson).toBeCloseTo(100 / 2);
   });
 
   it('явный параметр realPeople переопределяет среднее по дням', () => {
     const { tripSummary } = calculatePersonSummary(makeTrip([day1]), recipesMap, PRICES, 10);
-    // день без override: 4 чел. → 8 яиц ×15 = 120 + 0.4 кг хлеба ×200 = 80 → 200
     expect(tripSummary.costPerDefaultPerson).toBeCloseTo(200 / 10);
   });
 });
@@ -302,7 +294,6 @@ describe('calculatePersonSummary с реальным числом людей (U3
 // ---------- Fix-2 (список 26.10, п.5): по-дневные исключения ----------
 
 describe('по-дневные исключения (Fix-2)', () => {
-  // Два дня, один и тот же рецепт: 4 яйца/2 порции × 4 чел. = 8 яиц в день
   const mkDay = (id: string, date: string): TripDay => ({
     id, tripId: 'trip-1', dayDate: date,
     meals: [{ id: `m-${id}`, tripDayId: id, mealType: 'BREAKFAST', recipeId: 'r-omelet', sortOrder: 1 }],
@@ -327,12 +318,10 @@ describe('по-дневные исключения (Fix-2)', () => {
   });
 
   it('агрегат закупки уменьшается только на количество исключённого дня', () => {
-    // без исключений: 16 яиц (8+8); с исключением дня d1: 8
     const full = calculateShoppingList(trip2, recipesMap, PRICES);
     expect(full.find(i => i.ingredientId === 'ing-egg')!.totalAmount).toBeCloseTo(16);
     const partial = calculateShoppingList(trip2, recipesMap, PRICES, new Set(['2026-05-01::ing-egg']));
     expect(partial.find(i => i.ingredientId === 'ing-egg')!.totalAmount).toBeCloseTo(8);
-    // стоимость пересчитана: яйца d2 по цене 15 (май) → 8×15=120 (вместо 240)
     expect(partial.find(i => i.ingredientId === 'ing-egg')!.estimatedCost).toBeCloseTo(120);
   });
 
@@ -364,9 +353,7 @@ describe('calculatePersonSummary с ручными позициями (Fix-5)', 
     );
     const med = summary.find(p => p.ingredientName === 'Аптечка');
     expect(med).toBeTruthy();
-    // 2 шт × 300 ₽ = 600 ₽; на человека (4) = 150
     expect(med!.costPerDefaultPerson).toBeCloseTo(150);
-    // общая стоимость увеличилась на 600 (омлет на 4 чел.: 8 яиц×15=120 + 0.4кг×200=80 → 200)
     expect(tripSummary.totalCost).toBeCloseTo(800);
     expect(tripSummary.costPerDefaultPerson).toBeCloseTo(200);
   });

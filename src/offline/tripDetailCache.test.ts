@@ -14,7 +14,6 @@ beforeEach(() => localStorage.clear());
 
 describe('tripDetailCache — k1681 п.7: TTL и вытеснение', () => {
   it('хранит не больше MAX_CACHED_TRIPS копий, вытесняя самые старые', () => {
-    // Часы шагают, иначе все записи в одну мс и порядок вытеснения неопределён.
     let clock = 1_700_000_000_000;
     const spy = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000));
     for (let i = 0; i < MAX_CACHED_TRIPS + 3; i += 1) cacheTripDetail('t' + i, bundle('t' + i));

@@ -8,7 +8,6 @@ describe('Баг агрегации стоимости по endDate', () => {
   let prices: any[];
 
   beforeEach(() => {
-    // Поход: 10-20 мая
     trip = {
       id: '1',
       userId: '1',
@@ -49,7 +48,6 @@ describe('Баг агрегации стоимости по endDate', () => {
       ],
     };
 
-    // Рецепт: Гречка с тушёнкой
     recipes = new Map<string, any>([
       [
         '1',
@@ -69,17 +67,13 @@ describe('Баг агрегации стоимости по endDate', () => {
                 unit: 'KG',
                 category: 'Крупы',
               },
-              // FIX (T0, зелёный main): контракт единиц — KG хранит базовые
-              // единицы (кг), см. toBaseUnits в calculations.ts. Было `800`
-              // («граммы») — противоречило contract.test.ts/calc.test.ts/e2e.
-              amount: 0.8, // 0.8 кг = 800 г на рецепт (baseServings 4)
+              amount: 0.8,
             },
           ],
         },
       ],
     ]);
 
-    // Цены: 180₽ до 15 мая, 250₽ с 15 мая
     prices = [
       {
         id: '1',
@@ -101,22 +95,17 @@ describe('Баг агрегации стоимости по endDate', () => {
   it('должен считать стоимость по дням, а не по endDate', () => {
     const shoppingList = calculateShoppingList(trip, recipes, prices);
     
-    // День 10 мая: 0.8 кг × 180₽/кг = 144₽
-    // День 20 мая: 0.8 кг × 250₽/кг = 200₽
-    // Итого: 344₽
     
     const grechka = shoppingList.find(item => item.ingredientId === '1');
     expect(grechka).toBeDefined();
-    expect(grechka?.totalAmount).toBeCloseTo(1.6); // 0.8 + 0.8 (базовые единицы — кг)
-    expect(grechka?.estimatedCost).toBe(344); // 144 + 200
+    expect(grechka?.totalAmount).toBeCloseTo(1.6);
+    expect(grechka?.estimatedCost).toBe(344);
   });
 
   it('не должен использовать цену endDate для всех дней', () => {
     const shoppingList = calculateShoppingList(trip, recipes, prices);
     const grechka = shoppingList.find(item => item.ingredientId === '1');
     
-    // Если бы использовалась цена endDate (250₽), было бы: 1.6 × 250 = 400₽
-    // Но должно быть: 144 + 200 = 344₽
     expect(grechka?.estimatedCost).not.toBe(400);
     expect(grechka?.estimatedCost).toBe(344);
   });

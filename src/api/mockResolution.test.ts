@@ -58,10 +58,8 @@ describe('mockResolution — отчёт разбора', () => {
     const r = buildResolutionReport();
     const season = r.items.find((i) => i.nameNorm === 'приправа универсальная');
     expect(season).toBeTruthy();
-    // отдельного состояния «по вкусу» нет: обычная строка с количеством 0
     expect(season!.vagueness).toBe('NONE');
     expect(season!.occurrences.every((o) => o.amount === 0)).toBe(true);
-    // продукт не пропал: название всё равно требует решения
     expect(season!.status).not.toBe('REJECTED');
   });
 });

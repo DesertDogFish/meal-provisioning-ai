@@ -34,7 +34,6 @@ const EDIT_TYPES = new Set(['amountOverride', 'shopping', 'checksGrand', 'priceO
 test.use({ viewport: { width: 390, height: 844 } }); // мобильные ②/④: useIsMobile = max-width 767
 
 test.beforeEach(async ({ page }) => {
-  // Детерминированный старт: mock-режим до загрузки бандла (как bought-kill/mock-persistence).
   await page.addInitScript(() => localStorage.setItem('apiMode', 'mock'));
 });
 
@@ -223,7 +222,6 @@ test('k1716: ② количество и исключение офлайн → o
   await setNetwork(page, context, true);
   expect(await page.evaluate(() => navigator.onLine), 'браузер в офлайн-состоянии').toBe(false);
 
-  // ② правка количества: локально сразу, без ожидания сервера.
   await page.getByLabel(`Изменить количество: ${name1}`).click();
   const qtyInput = page.getByLabel(`Количество: ${name1}`);
   await qtyInput.fill('0,2');
@@ -231,7 +229,6 @@ test('k1716: ② количество и исключение офлайн → o
   await expect(page.getByLabel(`Изменить количество: ${name1}`)).toContainText('0,2');
   await expect(page.getByLabel(`Сбросить к расчёту: ${name1}`)).toBeVisible();
 
-  // ② исключение: локально сразу.
   await page.getByLabel(`В закупке: ${name2}`).click();
   await expect(page.getByText('убрано из закупки')).toHaveCount(1);
 
@@ -245,16 +242,13 @@ test('k1716: ② количество и исключение офлайн → o
   const excludedIds = ((shoppingItem!.payload.items ?? []) as Array<{ ingredientId: string | number }>)
     .map((i) => String(i.ingredientId));
   expect(excludedIds, 'исключён ровно один продукт').toHaveLength(1);
-  // У каждой правки свой ключ идемпотентности (k704) — повтор не склеится с другой правкой.
   expect(amountItem!.idempotencyKey).toBeTruthy();
   expect(shoppingItem!.idempotencyKey).toBeTruthy();
   expect(amountItem!.idempotencyKey).not.toBe(shoppingItem!.idempotencyKey);
 
-  // Локальный стейдж переживает reload до досылки (пишется сразу, синхронно).
   const amountStage = JSON.parse((await readLocal(page, `trip-amount-overrides-${TRIP}`)) ?? '{}');
   expect(amountStage[ingredientId]).toBeCloseTo(0.2, 6);
 
-  // Сеть вернулась: очередь досылается сама.
   await setNetwork(page, context, false);
   await expectQueueDrained(page);
 
@@ -264,21 +258,18 @@ test('k1716: ② количество и исключение офлайн → o
   expect(mutations.filter((m) => m.includes('/shopping-exclusions')))
     .toEqual([`PUT /trips/${TRIP}/shopping-exclusions`]);
 
-  // «Сервер» получил ровно введённые значения.
   await expect.poll(async () => {
     const state = await readMockState(page);
     const trip = state?.trips.find((t) => t.id === TRIP);
     return { amount: trip?.amountOverrides?.[ingredientId] ?? null, excluded: state?.shoppingExcluded[TRIP] ?? [] };
   }, { timeout: 10_000, message: 'mock-API сохранил правки' }).toEqual({ amount: 0.2, excluded: excludedIds });
 
-  // Повторный forceSync при пустой очереди не шлёт ничего (идемпотентность клиента).
   await resetMutations(page);
   const second = await forceSync(page);
   expect(second?.reason, 'повторный прогон: отправлять нечего').toBe('empty');
   expect(await readMutations(page), 'повторных мутаций нет').toEqual([]);
   expect(await editQueue(page), 'очередь по-прежнему пуста').toEqual([]);
 
-  // После reload значения приходят от «сервера», а не из локального стейджа.
   await page.reload();
   await expect(page.getByTestId('m-trip-sostav')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByLabel(`Изменить количество: ${name1}`)).toContainText('0,2');
@@ -299,7 +290,6 @@ test('k1716: ④ общая сумма чека офлайн → online → од
   const grand = page.getByLabel('Сумма чека целиком');
   await grand.fill('5000');
   await grand.blur();
-  // Локально сумма применена сразу: итог считает её же (один конвейер ②/④/⑤).
   await expect(page.getByTestId('checks-total')).toContainText('5 000');
 
   await expectEditQueue(page, { checksGrand: 1 });
@@ -352,9 +342,6 @@ test('k1716: ④ чек по позиции офлайн → online → одна
 
   expect((await readMutations(page)).filter((m) => m.includes(`/price-overrides/${ingredientId}`)))
     .toEqual([`PUT /trips/${TRIP}/price-overrides/${ingredientId}`]);
-  // Мок нормализует ключ оверрайда ('ing1' → '1', mockTripsPart3.ts:352-353) и хранит
-  // ЦЕНУ ЗА ЕДИНИЦУ (total → unit делает приложение), поэтому проверяем запись и
-  // положительную цену, а введённую сумму 350 сверяем по UI после reload ниже.
   const overrideKey = ingredientId.replace(/^ing/, '');
   const priceKey = `priceOverrides.${TRIP}.${overrideKey}.actualPrice`;
   await expect.poll(async () => {
@@ -380,7 +367,5 @@ async function markAllBought(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Отметить всё купленным' }).click();
   await page.getByRole('button', { name: 'Отметить всё', exact: true }).click();
   await expect(page.locator('.list-counter')).toHaveText(/(\d+) из \1 куплено/);
-  // Отметки уходят своим каналом (tripStaging) + страховочной записью в очередь:
-  // до офлайна очередь должна быть пуста, иначе «ровно один элемент» не про нашу правку.
   await expectQueueDrained(page);
 }

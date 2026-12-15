@@ -59,8 +59,6 @@ describe('Единственный канал записи: граница вл�
   });
 
   it('«взято» и факт идут СВОИМ путём и НЕ ставят задачу в SyncQueue', async () => {
-    // Если бы tripStaging ещё и enqueue-ил задачу, одна правка уехала бы дважды:
-    // сразу (PUT набора) и потом из очереди — и порядок между ними был бы случайным.
     setBought('t1', new Set(['12@5000']));
     setActualQty('t1', '12', { amount: 2, unit: 'кг' });
     await flushBoughtPuts('t1');
@@ -82,12 +80,10 @@ describe('Единственный канал записи: граница вл�
     const queued = await syncQueue.getAll();
     expect(queued).toHaveLength(1);
     expect(queued[0]).toMatchObject({ entityType: 'trip', entityId: 't1', action: 'update' });
-    // и наружу пока НИЧЕГО не ушло: отправка — ответственность SyncManager
     expect(staging.entries).toHaveLength(0);
   });
 
   it('SyncManager обслуживает только типá из карты; остальное не шлёт наугад', async () => {
-    // Это и есть «владелец адресов»: неизвестный тип не порождает запрос.
     expect(isSyncableEntityType('checklist')).toBe(true);
     expect(isSyncableEntityType('shopping')).toBe(true);
     expect(isSyncableEntityType('unknown-entity')).toBe(false);
@@ -100,11 +96,6 @@ describe('Единственный канал записи: граница вл�
   });
 
   it('порядок правок внутри похода сохраняется (очередь, а не «кто первый ответил»)', async () => {
-    // До фикса timestamp был Date.now(): две правки в одну миллисекунду
-    // склеивались в произвольном порядке.
-    // k1717: три правки ОДНОГО ключа теперь схлопываются в один элемент
-    // (последняя побеждает), поэтому порядок проверяется на разных адресах
-    // одного похода.
     await syncQueue.enqueue({ entityType: 'amountOverride', entityId: 't9/640', action: 'update', payload: { step: 1 } });
     await syncQueue.enqueue({ entityType: 'amountOverride', entityId: 't9/641', action: 'update', payload: { step: 2 } });
     await syncQueue.enqueue({ entityType: 'amountOverride', entityId: 't9/642', action: 'update', payload: { step: 3 } });

@@ -87,7 +87,6 @@ describe('CONTRACT-EMIS-01: форма EmisProductDto в поиске позиц
         expect(item.latestPriceDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       }
     }
-    // Демо-состояния NO_DATA: 1115 (сухое молоко) и 9453 (газ в баллонах) — цен в копии нет.
     expect(one(CODE.powderedMilk, { query: null }).latestPrice).toBeNull();
     expect(one(CODE.gasCylinder, { query: null }).latestPrice).toBeNull();
   });
@@ -115,8 +114,6 @@ describe('CONTRACT-EMIS-02: контекст продукта — pricePerUnit �
   });
 
   it('структурное предупреждение звучит и БЕЗ цены позиции (у 9453 цен в копии нет)', () => {
-    // Паритет с EmisCatalogServiceTest: «Без цены у позиции: pricePerUnit null, но СТРУКТУРНОЕ
-    // предупреждение звучит» — иначе «Газ 50 л» ↔ баллон 220 г молчал бы до первого синка.
     const noPrice = one(CODE.gasCylinder, { unit: 'PCS', pieceWeightG: 220 });
     expect(noPrice.latestPrice).toBeNull();
     expect(noPrice.warning).not.toBeNull();
@@ -144,7 +141,7 @@ describe('CONTRACT-EMIS-02: контекст продукта — pricePerUnit �
 
   it('тот же крем с весом штуки 50 г: цена пересчитана, предупреждения нет', () => {
     const item = one(CODE.faceCream, { unit: 'PCS', pieceWeightG: 50 });
-    expect(item.pricePerUnit).toBeCloseTo(351.19, 2); // 702.38 ₽ за 100 г → за 50 г
+    expect(item.pricePerUnit).toBeCloseTo(351.19, 2);
     expect(item.warning).toBeNull();
   });
 
@@ -156,7 +153,7 @@ describe('CONTRACT-EMIS-02: контекст продукта — pricePerUnit �
 
   it('цена уехала на порядок: кофе, кг ↔ пакетик 20 г при текущей цене 5 ₽ — 17 раз', () => {
     const item = one(CODE.coffee, { unit: 'PCS', pieceWeightG: 20, price: 5 });
-    expect(item.pricePerUnit).toBeCloseTo(83.43, 2); // 4171.47 ₽/кг → 83.43 ₽ за пакетик 20 г
+    expect(item.pricePerUnit).toBeCloseTo(83.43, 2);
     expect(item.warning).toContain('Цена после привязки');
     expect(item.warning).toContain('83,43');
     expect(item.warning).toContain('отличается в 17 раз');
@@ -171,7 +168,7 @@ describe('CONTRACT-EMIS-02: контекст продукта — pricePerUnit �
   it('дробный вес штуки доезжает и с запятой, и с точкой (12,5 г ≡ 12.5 г)', () => {
     const comma = one(CODE.coffee, { unit: 'PCS', pieceWeightG: '12,5' });
     const dot = one(CODE.coffee, { unit: 'PCS', pieceWeightG: '12.5' });
-    expect(comma.pricePerUnit).toBeCloseTo(52.14, 2); // 4.17147 ₽/г × 12.5 г
+    expect(comma.pricePerUnit).toBeCloseTo(52.14, 2);
     expect(dot.pricePerUnit).toBe(comma.pricePerUnit);
     expect(comma.warning).toBeNull();
   });
@@ -198,7 +195,6 @@ describe('CONTRACT-EMIS-03: emisSharedCount в форме ProductResponse', () =
     for (const p of items) {
       expect(typeof p.emisSharedCount).toBe('number');
       expect(['NOT_LINKED', 'NO_DATA', 'SYNCED']).toContain(p.priceSyncStatus);
-      // Список продуктов — глобальный каталог: снимки походов сюда не попадают.
       expect(p.tripId).toBeUndefined();
     }
   });
@@ -235,11 +231,9 @@ describe('CONTRACT-EMIS-03: emisSharedCount в форме ProductResponse', () =
       const buckwheat = items.find(p => p.name === 'Гречка');
       expect(items.find(p => p.id === twin.id)?.emisSharedCount).toBe(1);
       expect(buckwheat?.emisSharedCount).toBe(1);
-      // Незатронутые продукты счётчик не меняют.
       expect(items.find(p => p.emisCode === CODE.salt)?.emisSharedCount).toBe(0);
 
-      // Третий продукт на той же позиции → у всех троих по 2 (считаются ДРУГИЕ).
-      await new Promise(resolve => setTimeout(resolve, 2)); // id в моке — от времени, не сталкиваем
+      await new Promise(resolve => setTimeout(resolve, 2));
       const third = call<any>('POST', '/admin/ingredients', {
         name: 'Гречневые хлопья (контракт-тест)',
         unit: 'KG',
@@ -254,13 +248,11 @@ describe('CONTRACT-EMIS-03: emisSharedCount в форме ProductResponse', () =
         call('DELETE', `/admin/ingredients/${third.id}`, null);
       }
 
-      // Отвязка соседа гасит счётчик у оставшегося.
       call('PUT', `/admin/ingredients/${twin.id}`, { name: twin.name, unit: 'KG', emisCode: '' });
       expect(listProducts().find(p => p.name === 'Гречка')?.emisSharedCount).toBe(0);
     } finally {
       call('DELETE', `/admin/ingredients/${twin.id}`, null);
     }
-    // За собой убрали: сид снова без общих привязок.
     expect(listProducts().every(p => p.emisSharedCount === 0)).toBe(true);
   });
 });

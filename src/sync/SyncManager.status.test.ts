@@ -52,7 +52,6 @@ describe('SyncManager — статусы ответа и «пустая очер
 
   beforeEach(async () => {
     await db.syncQueue.clear();
-    // k1718: счётчик читает и dirty-флаги чеклиста — состояние между тестами не должно течь.
     await db.dirtyFlags.clear();
     vi.clearAllMocks();
     net.online = true;
@@ -64,7 +63,7 @@ describe('SyncManager — статусы ответа и «пустая очер
 
   describe('успех — только 2xx', () => {
     it('2xx с пустым телом (204 No Content) — успех, элемент уходит из очереди', async () => {
-      vi.mocked(api.put).mockResolvedValue(null as never); // 204 приходит как null
+      vi.mocked(api.put).mockResolvedValue(null as never);
       await enqueueProduct();
       const result = await manager.forceSync();
       expect(result).toMatchObject({ sent: 1, failed: 0, skipped: false });
@@ -99,9 +98,7 @@ describe('SyncManager — статусы ответа и «пустая очер
       const left = await syncQueue.getAll();
       expect(left).toHaveLength(1);
       expect(left[0].lastError).toContain('401');
-      // помечен явно — локальный путь восстановления виден из UI
       expect(left[0].needsAuth).toBe(true);
-      // вход — не карантин: элемент не заперт, следующий прогон снова попробует
       expect(left[0].stuckAt).toBeUndefined();
     });
 
@@ -131,7 +128,6 @@ describe('SyncManager — статусы ответа и «пустая очер
       await manager.forceSync();
       expect((await syncQueue.getAll())[0].needsAuth).toBe(true);
 
-      // «вход состоялся»: сеть в порядке, сервер принимает
       vi.mocked(api.put).mockResolvedValue({} as never);
       const second = await manager.forceSync();
       expect(second.sent).toBe(1);
@@ -156,11 +152,8 @@ describe('SyncManager — статусы ответа и «пустая очер
   describe('404 — не застреваем навсегда (явная политика «снять с учёта»)', () => {
     it('404 на delete: объект уже удалён на сервере → цель достигнута, элемент снимается', async () => {
       vi.mocked(api.del).mockRejectedValue(httpError(404, 'not found'));
-      // product/delete — DELETE /admin/ingredients/42: цель — убрать объект, а его уже нет.
       await syncQueue.enqueue({ entityType: 'product', entityId: '42', action: 'delete', payload: {} });
       const result = await manager.forceSync();
-      // Отправкой это не считается (sent=0), но и с «учёта» ничего не снимается:
-      // цель достигнута. Главное — элемент НЕ остался в очереди на вечный retry.
       expect(result.sent).toBe(0);
       expect(result.dropped).toBe(0);
       expect(result.failed).toBe(0);
@@ -178,7 +171,6 @@ describe('SyncManager — статусы ответа и «пустая очер
     });
 
     it('404 на create — это НЕ «объект удалён»: элемент остаётся (адрес/контракт под подозрением)', async () => {
-      // Иначе опечатка в адресе (как было с /products/{id}) молча съедала бы правку.
       vi.mocked(api.post).mockRejectedValue(httpError(404, 'no such route'));
       await syncQueue.enqueue({ entityType: 'product', entityId: '42', action: 'create', payload: BODY });
       const result = await manager.forceSync();
@@ -189,8 +181,6 @@ describe('SyncManager — статусы ответа и «пустая очер
     });
 
     it('404 снимает из очереди, но НЕ стирает локальные данные похода', async () => {
-      // Снятие с учёта касается только очереди: локальная запись остаётся,
-      // иначе офлайн-данные пропали бы из-за чужого удаления.
       vi.mocked(api.put).mockRejectedValue(httpError(404));
       await db.products.put({
         id: '42', name: 'Гречка', unit: 'KG', category: '', createdAt: '', updatedAt: '', syncStatus: 'pending',
@@ -209,7 +199,6 @@ describe('SyncManager — статусы ответа и «пустая очер
       expect(result.skipped).toBe(true);
       expect(result.sent).toBe(0);
       expect(result.total).toBe(0);
-      // ключевое: «не проверено» отделено от «успешно»
       expect(result.reason).toBe('offline');
       expect(manager.getState().lastRunAt).toBeNull();
       expect(manager.getState().lastOutcome).toBe('offline');
@@ -225,8 +214,6 @@ describe('SyncManager — статусы ответа и «пустая очер
     });
 
     it('сеть есть + пустая очередь → прогон НЕ победный: reason=empty, не succeeded', async () => {
-      // «Отправлять нечего» — это не «всё на сервере» (k272 показал, как такое
-      // чтение вводит в заблуждение рядом с «Не удалось загрузить рецепты»).
       const result = await manager.forceSync();
       expect(result.skipped).toBe(false);
       expect(result.reason).toBe('empty');
@@ -248,7 +235,6 @@ describe('SyncManager — статусы ответа и «пустая очер
       const ranAt = manager.getState().lastRunAt;
       net.online = false;
       await manager.forceSync();
-      // offline-прогон не «завершённый»: время и исход про чтение не меняются
       expect(manager.getState().lastRunAt).toBe(ranAt);
       expect(manager.getState().lastOutcome).toBe('offline');
     });
@@ -265,7 +251,6 @@ describe('SyncManager — 409: версия vs неприменимая прав
 
   beforeEach(async () => {
     await db.syncQueue.clear();
-    // k1718: счётчик читает и dirty-флаги чеклиста — состояние между тестами не должно течь.
     await db.dirtyFlags.clear();
     vi.clearAllMocks();
     net.online = true;
@@ -330,7 +315,6 @@ describe('SyncManager — 409: версия vs неприменимая прав
   });
 
   it('одна правка состава = «1 ждёт»: служебная пометка похода не считается', async () => {
-    // так их кладёт mealCompositionOffline: сначала пометка похода, потом тело PUT
     await syncQueue.enqueue({
       entityType: 'composition', entityId: `${TRIP_ID}/*`, action: 'update', payload: { offline: true, tripId: TRIP_ID },
     });

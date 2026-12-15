@@ -43,7 +43,7 @@ describe('ModeResolver — начальное состояние', () => {
   });
 
   it('мусорный apiMode в localStorage игнорируется', () => {
-    localStorage.setItem('apiMode', 'auto'); // не 'mock'/'real'
+    localStorage.setItem('apiMode', 'auto');
     const r = new ModeResolver();
     expect(r.isResolved()).toBe(false);
   });

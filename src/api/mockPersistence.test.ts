@@ -31,7 +31,6 @@ function simulateReload(): void {
 }
 
 beforeEach(async () => {
-  // Тесты в файле делят живые модули мока — возвращаем демо-сид и чистим индекс.
   resetMockStateToSeed();
   simulateReload();
   await Dexie.delete(MOCK_DB_NAME);
@@ -45,10 +44,8 @@ afterEach(async () => {
 
 describe('PERSIST-01: состояние мока переживает «перезагрузку»', () => {
   it('отметки «куплено» и сумма чека восстанавливаются из IndexedDB', async () => {
-    // 1. чистый старт: индекс пуст → мок на демо-сиде
     expect(await hydrateMockState()).toBe('seed');
 
-    // 2. пользователь отмечает «куплено» и вводит чек (маршруты мока, не прямая запись)
     const bought = mockServer.handleRequest<Array<{ ingredientId: string }>>(
       'PUT', `/trips/${TRIP}/checklist-bought`, { items: [{ ingredientId: 'ing1', neededStamp: 0 }] },
     );
@@ -56,7 +53,6 @@ describe('PERSIST-01: состояние мока переживает «пер�
     mockServer.handleRequest('PUT', `/trips/${TRIP}/checks-grand`, { amount: 5000 });
     await flushMockPersist();
 
-    // 3. «reload»: состояние в памяти сбрасывается к сиду, затем читается индекс
     checklistBought[TRIP] = [];
     simulateReload();
     expect(await hydrateMockState()).toBe('restored');
@@ -120,7 +116,6 @@ describe('PERSIST-02: миграция формата при чтении', () =
 
     expect(await hydrateMockState()).toBe('restored');
     expect(checklistBought[TRIP]).toEqual([{ ingredientId: 'ing1', neededStamp: 0 }]);
-    // каталог после миграции — из сида (v1 его не хранил)
     expect(products.length).toBe(seedProducts);
     expect(products.length).toBeGreaterThan(0);
     expect(recipes.length).toBeGreaterThan(0);
@@ -156,7 +151,6 @@ describe('PERSIST-03: сброс к демо-состоянию', () => {
     const trip = trips.find(t => t.id === TRIP) as { checksGrandTotal?: number | null } | undefined;
     expect(trip?.checksGrandTotal).toBeUndefined();
     expect(await mockStateDb()?.state.get(MOCK_STATE_ROW_KEY)).toBeUndefined();
-    // после сброса гидратация честно отдаёт «сид», а не «восстановлено»
     expect(await hydrateMockState()).toBe('seed');
   });
 
@@ -185,7 +179,6 @@ describe('PERSIST-05: мутация дожидается записи (k1646)',
   it('после await handleRequestAsync правка уже в IndexedDB (без pagehide/flush)', async () => {
     await hydrateMockState();
 
-    // ждать flush не нужно: async-точка входа сама дожидается записи
     await mockServer.handleRequestAsync('PUT', `/trips/${TRIP}/checklist-bought`, {
       items: [{ ingredientId: 'ing1', neededStamp: 0 }],
     });
@@ -195,7 +188,6 @@ describe('PERSIST-05: мутация дожидается записи (k1646)',
     expect(row?.data.checklistBought?.[TRIP]).toEqual([{ ingredientId: 'ing1', neededStamp: 0 }]);
     const trip = (row?.data.trips as Array<{ id: string; checksGrandTotal?: number }> | undefined)?.find(t => t.id === TRIP);
     expect(trip?.checksGrandTotal).toBe(1234);
-    // k1646: документ помечен версией демо-сида
     expect(row?.seedVersion).toBe(MOCK_SEED_VERSION);
   });
 
@@ -203,12 +195,10 @@ describe('PERSIST-05: мутация дожидается записи (k1646)',
     await hydrateMockState();
     const ids = products.slice(0, 10).map(p => p.id);
 
-    // UI «Отметить всё»/клик по чекбоксу шлёт PUT полной заменой набора — как здесь.
     for (let i = 0; i < ids.length; i += 1) {
       const items = ids.slice(0, i + 1).map(id => ({ ingredientId: id, neededStamp: 0 }));
       await mockServer.handleRequestAsync('PUT', `/trips/${TRIP}/checklist-bought`, { items });
 
-      // без flushMockPersist: если бы запись не дожидалась, здесь было бы меньше i+1
       const row = await mockStateDb()?.state.get(MOCK_STATE_ROW_KEY);
       expect((row?.data.checklistBought?.[TRIP] as unknown[] | undefined)?.length ?? 0).toBe(i + 1);
     }
@@ -224,7 +214,6 @@ describe('PERSIST-06: обновление каталога из нового с
       schemaVersion: MOCK_STATE_SCHEMA_VERSION,
       savedAt: '2026-01-01T00:00:00.000Z',
       data: {
-        // «старый» каталог: одна позиция с устаревшим именем + ручная позиция
         products: [
           { id: products[0].id, name: 'УСТАРЕВШЕЕ ИМЯ', unit: products[0].unit },
           { id: 'ing-manual-old', name: 'Аптечка', unit: 'PCS', category: 'Прочее' },
@@ -234,13 +223,11 @@ describe('PERSIST-06: обновление каталога из нового с
     } as never);
 
     expect(await hydrateMockState()).toBe('restored');
-    // каталог собран из текущего сида + ручная позиция сохранена
     expect(products.length).toBe(seedProducts + 1);
     expect(products.find(p => p.id === products[0].id)?.name).not.toBe('УСТАРЕВШЕЕ ИМЯ');
     expect(products.some(p => p.id === 'ing-manual-old')).toBe(true);
     expect(checklistBought[TRIP]).toEqual([{ ingredientId: 'ing1', neededStamp: 0 }]);
 
-    // переписали в текущей версии — следующий reload без обновления каталога
     await flushMockPersist();
     const row = await mockStateDb()?.state.get(MOCK_STATE_ROW_KEY);
     expect(row?.seedVersion).toBe(MOCK_SEED_VERSION);

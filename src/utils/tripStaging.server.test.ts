@@ -23,15 +23,12 @@ import {
 import { ChecklistRepository } from '../repositories/ChecklistRepository';
 
 const st = vi.hoisted(() => ({
-  /** tripId -> набор клиентских ключей «на сервере» */
   server: new Map<string, string[]>(),
-  /** задержки PUT по индексу вызова (мс) — для проверки очереди */
   putDelays: [] as number[],
   putCalls: [] as string[][],
   concurrent: 0,
   maxConcurrent: 0,
   putFails: false,
-  /** первый GET отвечает вручную (снимок уже сделан, ответ отложен) */
   holdFirstGet: false,
   releaseGet: null as null | (() => void),
   getCalls: 0,
@@ -50,7 +47,6 @@ vi.mock('../api/client', () => {
     });
   return {
     api: {
-      // GET — снимок серверного набора НА МОМЕНТ вызова (ответ может прийти позже)
       get: vi.fn((path: string) => {
         const tripId = parseTrip(path);
         st.getCalls += 1;
@@ -61,7 +57,6 @@ vi.mock('../api/client', () => {
         }
         return Promise.resolve(shot);
       }),
-      // PUT — идемпотентная ПОЛНАЯ замена
       put: vi.fn(async (path: string, body: { items: Array<{ ingredientId: number | string; neededStamp: number }> }) => {
         const tripId = parseTrip(path);
         const callIndex = st.putCalls.length;
@@ -117,15 +112,15 @@ beforeEach(() => {
 
 describe('KB-15 (A): «сервер побеждает» для чистого кэша', () => {
   it('отметка снята на сервере другим устройством → после refresh её НЕТ локально и PUT не отправляется', async () => {
-    await seedCache(['5@2000']);                       // устаревший кэш: отметка была
-    st.server.set(TRIP, []);                     // на сервере её уже сняли
+    await seedCache(['5@2000']);
+    st.server.set(TRIP, []);
     expect(loadBought(TRIP).has('5@2000')).toBe(true);
 
     const result = await refreshBoughtFromServer(TRIP);
 
     expect([...result]).toEqual([]);
-    expect([...loadBought(TRIP)]).toEqual([]);   // удаление ПРИМЕНЕНО локально
-    expect(st.putCalls).toEqual([]);             // и обратно на сервер не досылается
+    expect([...loadBought(TRIP)]).toEqual([]);
+    expect(st.putCalls).toEqual([]);
   });
 
   it('LS пуст + отметка есть на сервере → появляется локально, PUT не нужен', async () => {
@@ -149,27 +144,26 @@ describe('KB-15 (A): «сервер побеждает» для чистого �
 
 describe('KB-15 (A): dirty-флаг — union только для несинхронизированных правок', () => {
   it('офлайн-правка (dirty) → union + досылка; после успеха dirty снят', async () => {
-    st.putFails = true;                          // в магазине нет связи
+    st.putFails = true;
     setBought(TRIP, new Set(['5@2000']));
     await flushBoughtPuts(TRIP);
     expect(await isDirtyNow()).toBe(true);
     expect([...loadBought(TRIP)]).toEqual(['5@2000']);
 
     st.putFails = false;
-    st.server.set(TRIP, ['12@5000']);            // сервер успел получить отметку с другого устройства
+    st.server.set(TRIP, ['12@5000']);
     st.putCalls = [];
 
     const merged = await refreshBoughtFromServer(TRIP);
     await flushBoughtPuts(TRIP);
 
-    expect([...merged].sort()).toEqual(['12@5000', '5@2000']); // локальное не потеряно
+    expect([...merged].sort()).toEqual(['12@5000', '5@2000']);
     expect([...loadBought(TRIP)].sort()).toEqual(['12@5000', '5@2000']);
-    expect([...st.putCalls[st.putCalls.length - 1]!].sort()).toEqual(['12@5000', '5@2000']); // объединение дослано
-    expect(await isDirtyNow()).toBe(false); // dirty снят при успехе
+    expect([...st.putCalls[st.putCalls.length - 1]!].sort()).toEqual(['12@5000', '5@2000']);
+    expect(await isDirtyNow()).toBe(false);
   });
 
   it('dirty переживает перезагрузку страницы (персистентный флаг, не данные)', async () => {
-    // «перезагрузка»: память пуста, в LS — кэш + флаг синхронизации
     await seedCache(['7@700']);
     await markDirtyForTest();
     st.server.set(TRIP, []);
@@ -177,7 +171,7 @@ describe('KB-15 (A): dirty-флаг — union только для несинхр
     const result = await refreshBoughtFromServer(TRIP);
     await flushBoughtPuts(TRIP);
 
-    expect([...result]).toEqual(['7@700']);   // офлайн-отметка не затёрта серверным «пусто»
+    expect([...result]).toEqual(['7@700']);
     expect(st.putCalls[st.putCalls.length - 1]).toEqual(['7@700']);
   });
 
@@ -192,13 +186,13 @@ describe('KB-15 (A): dirty-флаг — union только для несинхр
 
     expect([...loadBought(TRIP)].sort()).toEqual(['7@1000', '9@500']);
     expect([...result].sort()).toEqual(['7@1000', '9@500']);
-    expect(st.putCalls).toEqual([]);                    // пустой набор на сервер не досылаем
-    expect(await isDirtyNow()).toBe(true);  // dirty не сброшен
+    expect(st.putCalls).toEqual([]);
+    expect(await isDirtyNow()).toBe(true);
   });
 
   it('мягкий таймаут: сервер не ответил → работаем на локальном кэше, экран не висит', async () => {
     await seedCache(['3@300']);
-    st.holdFirstGet = true;            // GET «висит»
+    st.holdFirstGet = true;
     const started = Date.now();
 
     const result = await refreshBoughtFromServer(TRIP, { timeoutMs: 20 });
@@ -212,37 +206,36 @@ describe('KB-15 (A): dirty-флаг — union только для несинхр
 
 describe('KB-15 (B): сериализация PUT и снимок refresh', () => {
   it('гонка: два быстрых setBought → на сервере ПОСЛЕДНИЙ набор, PUT-ы не параллельны', async () => {
-    st.putDelays = [15, 0];            // первый PUT медленный — без очереди он перетёр бы второй
+    st.putDelays = [15, 0];
     setBought(TRIP, new Set(['1@100']));
     setBought(TRIP, new Set(['1@100', '2@200']));
 
     await flushBoughtPuts(TRIP);
 
-    expect(st.maxConcurrent).toBe(1);                              // строго последовательно
-    expect(st.putCalls).toEqual([['1@100'], ['1@100', '2@200']]);  // порядок кликов
-    expect(st.server.get(TRIP)).toEqual(['1@100', '2@200']);       // сервер = последнее состояние
+    expect(st.maxConcurrent).toBe(1);
+    expect(st.putCalls).toEqual([['1@100'], ['1@100', '2@200']]);
+    expect(st.server.get(TRIP)).toEqual(['1@100', '2@200']);
   });
 
   it('refresh, стартовавший ДО клика, не применяет устаревший снимок', async () => {
     st.server.set(TRIP, []);
-    st.holdFirstGet = true;                  // снимок «пусто» сделан сейчас, ответ отложен
+    st.holdFirstGet = true;
     const refresh = refreshBoughtFromServer(TRIP);
 
-    setBought(TRIP, new Set(['7@700']));     // клик, пока GET летит
-    await flushBoughtPuts(TRIP);             // PUT успел: на сервере 7@700, dirty снят
-    st.releaseGet?.();                        // сервер отвечает снимком, снятым ДО клика
+    setBought(TRIP, new Set(['7@700']));
+    await flushBoughtPuts(TRIP);
+    st.releaseGet?.();
 
     const result = await refresh;
 
-    expect([...loadBought(TRIP)]).toEqual(['7@700']);   // свежий ввод не затёрт
+    expect([...loadBought(TRIP)]).toEqual(['7@700']);
     expect([...result]).toEqual(['7@700']);
   });
 
   it('setBought снимает dirty только при успехе ПОСЛЕДНЕЙ отправки', async () => {
     st.putDelays = [10, 0];
-    setBought(TRIP, new Set(['1@100']));     // первый PUT «висит» в очереди
+    setBought(TRIP, new Set(['1@100']));
     setBought(TRIP, new Set(['1@100', '2@200']));
-    // пока первый PUT в полёте, dirty обязан остаться (вторая правка ещё не на сервере)
     expect(await isDirtyNow()).toBe(true);
 
     await flushBoughtPuts(TRIP);
@@ -252,8 +245,6 @@ describe('KB-15 (B): сериализация PUT и снимок refresh', () =
 
 describe('KB-15 (MAJOR A): neededStamp=0 валиден, мусорные штампы не держат dirty', () => {
   it('ключ <id>@0 уходит на сервер вместе с остальными и не держит dirty', async () => {
-    // Нулевая потребность: «взять всё» одним кликом кладёт '<id>@0'. Если бы
-    // клиент отбрасывал 0, сервер не получил бы часть набора, а dirty остался бы.
     setBought(TRIP, new Set(['12@0', '13@2000']));
     await flushBoughtPuts(TRIP);
 
@@ -267,15 +258,11 @@ describe('KB-15 (MAJOR A): neededStamp=0 валиден, мусорные шта
     setBought(TRIP, new Set(['12@5000', '9@-100', '10@2000.5']));
     await flushBoughtPuts(TRIP);
 
-    // валидный остаток уехал целиком (один битый ключ не валит PUT)
     expect(st.putCalls).toEqual([['12@5000']]);
     expect(st.server.get(TRIP)).toEqual(['12@5000']);
-    // неотправляемые ключи вычищены из локального кэша...
     expect([...loadBought(TRIP)]).toEqual(['12@5000']);
-    // ...поэтому вечного dirty нет
     expect(await isDirtyNow()).toBe(false);
 
-    // и следующая гидрация ничего не «воскрешает»
     const after = await refreshBoughtFromServer(TRIP);
     expect([...after]).toEqual(['12@5000']);
     expect([...loadBought(TRIP)]).toEqual(['12@5000']);
@@ -284,23 +271,22 @@ describe('KB-15 (MAJOR A): neededStamp=0 валиден, мусорные шта
 
 describe('KB-15 (R12): только неотправляемые ключи при пустом сервере — dirty не вечный', () => {
   it('кэш из одних битых ключей: PUT пропущен, dirty снят, серверный снимок применяется', async () => {
-    st.server.set(TRIP, []);                      // сервер пуст — расхождения нет
-    setBought(TRIP, new Set(['9@-100']));         // в кэше ТОЛЬКО неотправляемое
+    st.server.set(TRIP, []);
+    setBought(TRIP, new Set(['9@-100']));
     await flushBoughtPuts(TRIP);
 
-    expect(st.putCalls).toEqual([]);              // ни одной валидной пары — PUT не делался
-    expect([...loadBought(TRIP)]).toEqual([]);    // ключ вычищен из локального кэша
-    expect(await isDirtyNow()).toBe(false); // вечного dirty нет
-
-    const after = await refreshBoughtFromServer(TRIP);
-    expect([...after]).toEqual([]);               // серверный «пусто» применился
+    expect(st.putCalls).toEqual([]);
     expect([...loadBought(TRIP)]).toEqual([]);
     expect(await isDirtyNow()).toBe(false);
-    expect(st.putCalls).toEqual([]);              // и повторной досылки не появилось
+
+    const after = await refreshBoughtFromServer(TRIP);
+    expect([...after]).toEqual([]);
+    expect([...loadBought(TRIP)]).toEqual([]);
+    expect(await isDirtyNow()).toBe(false);
+    expect(st.putCalls).toEqual([]);
   });
 
   it('dirty из LS + битый ключ в кэше: refresh снимает флаг за один проход', async () => {
-    // «перезагрузка» после офлайн-клика по битому ключу: память пуста, в LS кэш + флаг
     await seedCache(['9@-100']);
     await markDirtyForTest();
     st.server.set(TRIP, []);
@@ -310,10 +296,9 @@ describe('KB-15 (R12): только неотправляемые ключи пр
 
     expect([...result]).toEqual([]);
     expect([...loadBought(TRIP)]).toEqual([]);
-    expect(await isDirtyNow()).toBe(false); // без фикса флаг оставался навсегда
+    expect(await isDirtyNow()).toBe(false);
     st.putCalls = [];
 
-    // вторая гидрация — обычная «сервер побеждает», без досылки
     const again = await refreshBoughtFromServer(TRIP);
     expect([...again]).toEqual([]);
     expect(st.putCalls).toEqual([]);
@@ -330,7 +315,7 @@ describe('KB-15 (MAJOR B): строковые ingredientId (mock-каталог)
     expect(await isDirtyNow()).toBe(false);
 
     const after = await refreshBoughtFromServer(TRIP);
-    expect([...after]).toEqual(['ing7@2000']);   // серверный снимок не «стёр» строковый id
+    expect([...after]).toEqual(['ing7@2000']);
     expect([...loadBought(TRIP)]).toEqual(['ing7@2000']);
   });
 
@@ -344,22 +329,22 @@ describe('KB-15 (MAJOR B): строковые ingredientId (mock-каталог)
 
     expect([...again].sort()).toEqual(['12@5000', 'ing7@2000']);
     expect([...loadBought(TRIP)].sort()).toEqual(['12@5000', 'ing7@2000']);
-    expect(st.putCalls).toHaveLength(1);          // гидрация чистого кэша PUT не делает
+    expect(st.putCalls).toHaveLength(1);
   });
 });
 
 describe('KB-15 (R11): мягкий таймаут — свой у каждого вызывающего', () => {
   it('зависший общий GET не блокирует вызов с timeoutMs (печать ждёт не дольше таймаута)', async () => {
     await seedCache(['3@300']);
-    st.holdFirstGet = true;                     // GET «висит» навсегда
-    const first = refreshBoughtFromServer(TRIP); // страница похода: без явного таймаута
+    st.holdFirstGet = true;
+    const first = refreshBoughtFromServer(TRIP);
     const started = Date.now();
 
     const second = await refreshBoughtFromServer(TRIP, { timeoutMs: 20 });
 
     expect(Date.now() - started).toBeLessThan(1000);
-    expect([...second]).toEqual(['3@300']);      // отдали локальный кэш
-    expect(st.getCalls).toBe(1);                 // но GET остался ОДИН (не плодим запросы)
+    expect([...second]).toEqual(['3@300']);
+    expect(st.getCalls).toBe(1);
 
     st.releaseGet?.();
     await expect(first).resolves.toBeDefined();

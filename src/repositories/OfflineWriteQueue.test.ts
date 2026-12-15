@@ -87,8 +87,6 @@ describe('полный путь: офлайн-правка доезжает пр
     await new OfflineProductRepository().save(product);
     expect(await db.syncQueue.count()).toBe(1);
 
-    // Эмулируем отправку так, как её делает SyncManager: берём из очереди,
-    // «отправляем» и удаляем запись.
     const item = (await db.syncQueue.toArray())[0];
     const sent = vi.fn().mockResolvedValue(undefined);
     await sent('/products/p1', item.payload);

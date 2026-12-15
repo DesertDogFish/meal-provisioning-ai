@@ -112,8 +112,6 @@ describe('Покупка не правит справочник: только tr
   });
 
   it('«переопределение цены» — локальный стейдж, ни одного запроса вообще', async () => {
-    // Цена чека живёт в стейдже похода (tripStaging) и уходит на сервер только
-    // trip-scoped price-overrides из UI, а НЕ как правка номенклатуры.
     saveActualPrice('t1', '12', { price: 99, total: 198 });
     await flushBoughtPuts('t1');
     await flushActualQtyPuts('t1');

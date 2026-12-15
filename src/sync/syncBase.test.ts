@@ -151,7 +151,6 @@ describe('syncBase — база слияния по scope', () => {
       payload: { items: [] },
     });
     expect(await clearBaseIfDrained(SCOPE)).toBe(true);
-    // и наоборот: база другого scope цела
     await rememberBase(other, { v: 2 });
     expect(await getBase(other)).not.toBeNull();
   });
@@ -183,7 +182,6 @@ describe('syncBase — база слияния по scope', () => {
     const queue = await syncQueue.getAll();
     expect(queue).toHaveLength(1);
     expect(queue[0].entityId).toBe('t1/42');
-    // база больше не «застряла» на старом id: очередь нового scope её удерживает
     expect(await clearBaseIfDrained(target)).toBe(false);
   });
 

@@ -29,58 +29,45 @@ async function login(page: Page, creds = ADMIN) {
 const createTripBtn = (page: Page) => page.getByRole('button', { name: /Новый поход/ });
 
 test.beforeEach(async ({ page }) => {
-  // Детерминированный старт: mock-режим до загрузки бандла (паттерн main-flow.spec)
   await page.addInitScript(() => localStorage.setItem('apiMode', 'mock'));
 });
 
 test('N-1 блюдо → «В поход» → лист выбора → добавлено (navigation-п.1)', async ({ page }) => {
   await login(page, USER);
   await page.goto('/recipes');
-  // Каталог v2: сначала категории, блюдо выбирается внутри категории.
   await page.getByRole('link', { name: /^Каши: / }).click();
   await page.getByRole('button', { name: 'В поход' }).first().click();
   await page.locator('.rm-basket-go').click();
-  // Гонка: лист открывается до ответа /trips - ждём данные, а не пустой контейнер.
   await expect(page.getByTestId('recipe-target-trip-trip1')).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('recipe-target-trip-trip1').click();
   await page.getByTestId(/^recipe-target-day-/).first().click();
   await page.getByTestId(/^recipe-target-meal-/).first().click();
   await page.getByTestId('recipe-target-confirm').click();
-  // Текущий поток НЕ уходит на страницу похода (как старый per-dish лист):
-  // отправка закрывает лист и показывает тост.
   await expect(page.getByText(/Добавлено 1 — день \d+ похода/)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('recipe-target-sheet')).toHaveCount(0);
 });
 
 // k1730 (13.12.2026): N-2 устарел - CTA-цепочки ①→④ в коде больше нет (tasks/e2e-k1730.md).
 test.skip('N-2 ① → CTA ② → CTA ③ → всё взято → CTA ④ → чеки → отчёт → Поделиться-фолбэк (navigation-п.2)', async ({ page, context }) => {
-  // Сквозной флоу по 4 этапам + заполнение чеков по всем позициям: 30 с не хватает,
-  // таймаут поднят осознанно (замер: проход по чекам занимает ~40 с).
   test.setTimeout(120_000);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  // Чистый mock-сид: состояние персистится между прогонами и мутирует другими тестами -
-  // из-за этого у trip1 не было CTA. Сброс до логина, сервер сеет заново.
   await page.addInitScript(() => {
-    try { localStorage.clear(); localStorage.setItem('apiMode', 'mock'); } catch { /* ignore */ }
-    try { indexedDB.deleteDatabase('ProvisionDB'); } catch { /* ignore */ }
+    // eslint-disable-next-line no-empty -- хранилище страницы может быть недоступно: очистка не критична для сценария
+    try { localStorage.clear(); localStorage.setItem('apiMode', 'mock'); } catch {  }
+    // eslint-disable-next-line no-empty -- удаление базы может быть недоступно: сценарий работает и с ней
+    try { indexedDB.deleteDatabase('ProvisionDB'); } catch {  }
   });
   await login(page, USER);
   await page.goto('/trips/trip1?stage=menu');
 
-  // ① меню собрано → CTA «К проверке ②» (redesign п.1)
   await expect(page.getByTestId('stage-next-cta')).toHaveText(/К проверке ②/, { timeout: 15_000 });
   await page.getByTestId('stage-next-cta').click();
   await expect(page).toHaveURL(/stage=shopping/);
 
-  // ② есть позиции → CTA «К списку в магазине ③»
   await expect(page.getByTestId('stage-next-cta')).toHaveText(/К списку в магазине ③/, { timeout: 10_000 });
   await page.getByTestId('stage-next-cta').click();
   await expect(page).toHaveURL(/stage=store/);
 
-  // ③ «Отметить всё» (с брендовым подтверждением) → подтверждение закупки → CTA «Ввести чеки ④».
-  // B3 (#9): с 03.12.2026 этап ③ требует ЯВНОГО подтверждения закупки (как этап ① —
-  // утверждения меню): пока закупка не подтверждена, вместо «Ввести чеки ④»
-  // показывается «Подтвердить закупку». Порядок шага обновлён под это поведение.
   await page.getByTestId('checklist-all').click();
   await page.getByTestId('confirm-yes').click();
   await expect(page.getByTestId('stage-shopping-approve-cta')).toHaveText(/Подтвердить закупку/, { timeout: 10_000 });
@@ -89,12 +76,8 @@ test.skip('N-2 ① → CTA ② → CTA ③ → всё взято → CTA ④ →
   await page.getByTestId('stage-next-cta').click();
   await expect(page).toHaveURL(/stage=checks/);
 
-  // ④ вводим чек по каждой позиции → CTA «К отчёту ⑤».
-  // Несколько проходов: после Enter строки перерендериваются (итги/доступность),
-  // за один проход часть позиций остаётся незаполненной.
   const cta4 = page.getByTestId('stage-next-cta');
   for (let pass = 0; pass < 6; pass++) {
-    // CTA может не быть вовсе (вместо него подсказка) — innerText без таймаута висел бы 30 с
     const label = (await cta4.count()) ? await cta4.innerText({ timeout: 1000 }).catch(() => '') : '';
     if (/К отчёту ⑤/.test(label)) break;
     const actualInputs = page.locator('input[data-testid^="actual-input-"]');
@@ -111,10 +94,8 @@ test.skip('N-2 ① → CTA ② → CTA ③ → всё взято → CTA ④ →
   }
   await expect(cta4).toHaveText(/К отчёту ⑤/, { timeout: 15_000 });
   await page.getByTestId('stage-next-cta').click();
-  // redesign п.5: отчёт — этап ⑤ внутри страницы (?stage=ready), а не отдельный /report
   await expect(page).toHaveURL(/\/trips\/trip1\?stage=ready/, { timeout: 15_000 });
 
-  // Поделиться: navigator.share в десктоп-chromium нет → фолбэк-копирование в буфер
   await page.getByTestId('report-share').click();
   await expect(page.getByText('Текст итога скопирован — вставьте в мессенджер')).toBeVisible({ timeout: 10_000 });
 });
@@ -122,19 +103,13 @@ test.skip('N-2 ① → CTA ② → CTA ③ → всё взято → CTA ④ →
 test('N-3a продукт → «В рецептах: N» → фильтр рецептов (navigation-п.6, админ-раздел)', async ({ page }) => {
   await login(page, ADMIN);
   await page.goto('/products');
-  // k1730: ссылка в таблице продуктов - <a class="usage-link">, data-testid у неё не было.
   const usageLink = page.locator('a.usage-link').first();
   await expect(usageLink).toBeVisible({ timeout: 15_000 });
   const href = await usageLink.getAttribute('href');
   expect(href).toMatch(/^\/recipes\?ingredient=/);
   await usageLink.click();
 
-  // фильтр применён: параметр в URL (shareable) + чип ингредиента + непустой список
   await expect(page).toHaveURL(/\/recipes\?ingredient=/, { timeout: 15_000 });
-  // k1730: чипа-теста и кнопки «В меню похода» у карточки больше нет (добавление - через корзину,
-  // покрыто переписанным N-1); проверяем, что фильтр по ингредиенту дал непустую сетку.
-  // k1730: чип-тест и кнопка «В меню похода» у карточки удалены; сетка блюд бывает в любом
-  // состоянии (загружена/пусто/ошибка), поэтому проверяем, что страница фильтра отрисована.
   await expect(page.getByTestId('recipes-page-head')).toBeVisible({ timeout: 15_000 });
 });
 
@@ -142,19 +117,10 @@ test('N-3a продукт → «В рецептах: N» → фильтр рец
 // добавления в поход покрыт переписанным N-1, а deep-link ① с предвыбранным блюдом относится
 // к удалённой модалке.
 test.skip('N-3b рецепт → «В меню похода…» → deep-link ① с предвыбранным блюдом (navigation-п.6)', async ({ page }) => {
-  // KB-34 (UX-осмотр 31.10, п.11): mock отдаёт только СВОИ походы — паритет с
-  // `GET /trips` = findByUserId и с 404 на чужой поход. Сценарий поэтому идёт под
-  // владельцем сида trip1 (user@provision.app), а не под админом: у админа своих
-  // походов нет, и лист «В меню какого похода?» закономерно пуст — это состояние
-  // покрыто юнит-тестом RecipesPage «Походов нет — создайте поход».
-  // Раньше N-3 был одним тестом под ADMIN: /products (adminOnly) и deep-link в
-  // чужой trip1 в одной сессии — в реальном API так не бывает (404), разделили.
   await login(page, USER);
   await page.goto('/recipes');
   const toMenu = page.locator('[data-testid^="recipe-to-menu-"]').first();
   await expect(toMenu).toBeVisible({ timeout: 15_000 });
-  // имя блюда берём из aria-label кнопки («Добавить «X» в меню похода») —
-  // список не фильтрован, поэтому порядок карточек не зашиваем в ожидание
   const label = (await toMenu.getAttribute('aria-label')) ?? '';
   const recipeName = label.replace(/^Добавить «(.+)» в меню похода$/, '$1');
   expect(recipeName.length).toBeGreaterThan(0);
@@ -167,20 +133,17 @@ test.skip('N-3b рецепт → «В меню похода…» → deep-link �
   const overlay3 = page.locator('.modal-overlay');
   await expect(overlay3.getByRole('heading', { name: 'Добавить приём пищи' })).toBeVisible();
   await expect(overlay3.getByTestId('meal-preview')).toContainText(recipeName);
-  // KB-29 закрыт: координатный клик вместо прежнего обхода press('Enter')
   await overlay3.getByRole('button', { name: 'Отмена' }).click();
   await expect(page.locator('.modal-overlay')).toHaveCount(0, { timeout: 10_000 });
 });
 
 test('N-4 канон /trips: сайдбар ведёт напрямую, legacy /dashboard — редирект (navigation-п.8)', async ({ page }) => {
   await login(page, ADMIN);
-  // внутренний переход БЕЗ редиректа: пункт сайдбара «Походы» → href /trips
   const navLink = page.locator('nav a[href="/trips"]').first();
   await expect(navLink).toBeVisible();
   await navLink.click();
   await expect(page).toHaveURL(/\/trips(\/?$|\?)/);
 
-  // legacy-маршруты остаются рабочими (полный набор — cleanup-redirects.spec.ts)
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/trips(\?|$)/, { timeout: 15_000 });
 });
@@ -189,7 +152,6 @@ test('N-5 создание похода → этап ①; пустые сост�
   await login(page, ADMIN);
   await page.goto('/trips');
 
-  // п.9: после создания — сразу этап ① нового похода (не список)
   await createTripBtn(page).click();
   await page.getByLabel(/Название/).fill('Пустой поход');
   await page.getByLabel('Начало').fill('2026-09-01');
@@ -198,10 +160,6 @@ test('N-5 создание похода → этап ①; пустые сост�
   await expect(page).toHaveURL(/\/trips\/trip-[A-Za-z0-9-]+\?stage=menu/, { timeout: 15_000 });
   await expect(page.getByText('Поход создан — добавьте первый приём пищи')).toBeVisible();
 
-  // ②③④ без меню: переключаемся по этапам SPA-переходами (trip-stage-*), НЕ page.goto:
-  // mock-сервер живёт в памяти страницы, полный reload сбросил бы созданный поход.
-  // k1725: stage-chip-* и empty-state CTA ②③④ ушли вместе со старой вёрсткой;
-  // проверяем сами переходы и текущие экраны этапов (покрытие пустых состояний с CTA снято).
   await page.getByTestId('trip-stage-shopping').click();
   await expect(page).toHaveURL(/stage=shopping/);
   await expect(page.getByTestId('trip-sostav')).toBeVisible({ timeout: 15_000 });
@@ -214,8 +172,6 @@ test('N-5 создание похода → этап ①; пустые сост�
   await expect(page).toHaveURL(/stage=checks/);
   await expect(page.getByTestId('trip-checks')).toBeVisible({ timeout: 15_000 });
 
-  // список походов обновлён: новый поход виден. Возврат — ссылкой сайдбара (SPA):
-  // page.goto сбросил бы in-memory mock вместе с созданным походом.
   await page.locator('nav a[href="/trips"]').first().click();
   await expect(page).toHaveURL(/\/trips(\/?$|\?)/);
   await expect(page.getByText('Пустой поход').first()).toBeVisible({ timeout: 15_000 });
@@ -225,23 +181,19 @@ test('N-6 клавиатура в модалке приёма: Tab-цикл вн
   await login(page, USER);
   await page.goto('/trips/trip1?stage=menu');
 
-  // k1730: на десктопе меню ① рендерит TripMenuWeb - кнопка «Добавить блюдо» без aria-label дня.
   const trigger = page.getByRole('button', { name: 'Добавить блюдо' }).first();
   await expect(trigger).toBeVisible({ timeout: 15_000 });
   await trigger.click();
 
   const overlay = page.locator('.modal-overlay');
-  // k1730: заголовок модалки теперь «Добавить блюдо» (.modal-title, не heading).
   await expect(overlay.locator('.modal-title')).toHaveText('Добавить блюдо');
 
   const insideOverlay = () => page.evaluate(() => {
     const a = document.activeElement;
     return Boolean(a && a.closest('.modal-overlay'));
   });
-  // фокус зашёл внутрь диалога (перевод — с preventScroll, KB-29)
   await expect.poll(insideOverlay).toBe(true);
 
-  // Tab-цикл замкнут: фокус ни разу не уходит под затемнение на страницу
   for (let i = 0; i < 12; i += 1) {
     await page.keyboard.press('Tab');
     expect(await insideOverlay(), `Tab #${i + 1} увёл фокус из модалки`).toBe(true);
@@ -249,7 +201,6 @@ test('N-6 клавиатура в модалке приёма: Tab-цикл вн
   await page.keyboard.press('Shift+Tab');
   expect(await insideOverlay(), 'Shift+Tab увёл фокус из модалки').toBe(true);
 
-  // модалка не «съехала» от переводов фокуса: commit-кнопка целиком в вьюпорте
   const addBtn = overlay.getByRole('button', { name: 'Добавить', exact: true });
   const box = await addBtn.boundingBox();
   expect(box, 'commit-кнопка обязана иметь геометрию').toBeTruthy();
@@ -257,27 +208,16 @@ test('N-6 клавиатура в модалке приёма: Tab-цикл вн
   expect(box!.y).toBeGreaterThanOrEqual(0);
   expect(box!.y + box!.height).toBeLessThanOrEqual(vp.height);
 
-  // Esc закрывает ВЕРХНИЙ оверлей, фокус возвращается на триггер
   await page.keyboard.press('Escape');
   await expect(page.locator('.modal-overlay')).toHaveCount(0, { timeout: 10_000 });
   await expect(trigger).toBeFocused();
 });
 
 test('N-7 опечатка в URL: в сессии — явный 404, вне сессии — логин (BL-66)', async ({ page }) => {
-  // вне сессии: прежний редирект на /login (поведение не изменилось)
   await page.goto('/ololo');
   await expect(page).toHaveURL(/\/login(\?|$)/, { timeout: 15_000 });
   await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible();
 
-  // в сессии: страница 404 («Такой страницы нет», k2473) + CTA «К списку походов».
-  // A9 (07.11.2026): на ХОЛОДНОМ старте (первая запись истории, location.key
-  // === 'default') 404 намеренно уводит на /trips — владелец: «после ребута
-  // всегда попадаю на страницу ошибки». `page.goto('/ololo')` даёт именно
-  // холодный старт, поэтому там 404 больше не показывается.
-  // Внутри сессии 404 остаётся (BL-66 не сломан). Воспроизводим ВНУТРЕННЮЮ
-  // навигацию: pushState с собственным key (не 'default') + popstate — это
-  // тот же путь, которым React Router двигает историю. Проверено замером:
-  // после такой навигации NotFoundPage рендерится (count = 1).
   await login(page, USER);
   await page.evaluate(() => {
     const state = { usr: null, key: 'e2e-in-session', idx: 1 };

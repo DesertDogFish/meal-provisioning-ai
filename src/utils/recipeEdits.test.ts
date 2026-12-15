@@ -74,8 +74,8 @@ describe('recipeEdits (Fix-6, п.22/25) — серверные правки в �
       { recipeId: 'rec1', fromIngredientId: null, toIngredientId: 'ing9', added: true, absoluteAmount: 0.01, toIngredientName: 'Имбирь', toUnit: 'KG' },
     ]);
     expect(out.get('rec1')!.ingredients).toHaveLength(2);
-    expect(out.get('rec2')).toBe(map.get('rec2')); // не тронут
-    expect(map.get('rec1')!.ingredients).toHaveLength(1); // исходник не мутирован
+    expect(out.get('rec2')).toBe(map.get('rec2'));
+    expect(map.get('rec1')!.ingredients).toHaveLength(1);
   });
 });
 
@@ -108,10 +108,10 @@ describe('расчёты с effective-рецептами (Fix-6): «Имбирь
     const rows = calculateShoppingList(trip, map, prices);
     const ginger = rows.find(r => r.ingredientId === 'ing9');
     expect(ginger).toBeTruthy();
-    expect(ginger!.totalAmount).toBeCloseTo(0.015); // абсолют, не ×4 чел.
-    expect(ginger!.estimatedCost).toBeCloseTo(45); // 0.015 × 3000
+    expect(ginger!.totalAmount).toBeCloseTo(0.015);
+    expect(ginger!.estimatedCost).toBeCloseTo(45);
     const grech = rows.find(r => r.ingredientId === 'ing1')!;
-    expect(grech.totalAmount).toBeCloseTo(0.8); // 0.4/2×4 — масштабируется как раньше
+    expect(grech.totalAmount).toBeCloseTo(0.8);
   });
 
   it('меню: EXTRA видна рядом со старыми ингредиентами с флагом added', () => {
@@ -126,9 +126,6 @@ describe('расчёты с effective-рецептами (Fix-6): «Имбирь
 
 describe('recipeEdits × calculations — REAL-режим (Fix-7 п.19): числовые id', () => {
   it('EXTRA-строка (string-id из правки) находит trip-цену (number-id): позиция с ценой и без дублей', () => {
-    // real-режим: снепшот-рецепт и цены похода приходят с ЧИСЛОВЫМИ id,
-    // а mkRow из правок даёт СТРОКОВЫЙ id. До Fix-7 строгое === в поиске цены
-    // не срабатывало (512 !== '512') — добавленный продукт оставался «без цены».
     const tripRecipe = {
       id: 105, name: 'Каша', baseServings: 4, snapshotOf: 5,
       ingredients: [
@@ -158,16 +155,12 @@ describe('recipeEdits × calculations — REAL-режим (Fix-7 п.19): чис�
     const ginger = list.find(i => i.ingredientId === '512');
     expect(ginger).toBeTruthy();
     expect(ginger!.ingredientName).toBe('Имбирь сушёный');
-    // главное: цена найдена несмотря на number-id в prices
     expect(ginger!.hasPrice).toBe(true);
     expect(ginger!.estimatedCost).toBeCloseTo(0.05 * 800);
-    // EXTRA — абсолют на приём: людьми не масштабируется
     expect(ginger!.totalAmount).toBeCloseTo(0.05);
-    // базовая строка тоже на месте и с ценой
     const buckwheat = list.find(i => i.ingredientId === '501')!;
     expect(buckwheat.hasPrice).toBe(true);
-    expect(buckwheat.totalAmount).toBeCloseTo(0.4 / 4 * 4); // baseServings=4, people=4
-    // дублей одной позиции нет
+    expect(buckwheat.totalAmount).toBeCloseTo(0.4 / 4 * 4);
     expect(list.filter(i => i.ingredientName === 'Имбирь сушёный')).toHaveLength(1);
   });
 
@@ -190,7 +183,7 @@ describe('recipeEdits × calculations — REAL-режим (Fix-7 п.19): чис�
     const prices = [{ ingredientId: 501, pricePerUnit: 100, effectiveFrom: '2026-01-01', currency: 'RUB' }] as any;
     const list = calculateShoppingList(trip, recipesMap as any, prices);
     expect(list).toHaveLength(1);
-    expect(list[0].totalAmount).toBeCloseTo(0.2 / 1 * 2 * 2); // 2 приёма × 2 человека
+    expect(list[0].totalAmount).toBeCloseTo(0.2 / 1 * 2 * 2);
     expect(list[0].estimatedCost).toBeCloseTo(0.8 * 100);
   });
 });

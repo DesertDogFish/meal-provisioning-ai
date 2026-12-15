@@ -35,8 +35,6 @@ describe('SyncQueue — строгий порядок на поход', () => {
   });
 
   it('две операции в одну миллисекунду не перемешиваются', async () => {
-    // Без монотонного счётчика обе получили бы одинаковый Date.now()
-    // и порядок стал бы произвольным — это и есть тест на регрессию гонки.
     const a = queue.enqueue({ entityType: 'checklist', entityId: 't1', action: 'update', payload: { n: 'a' } });
     const b = queue.enqueue({ entityType: 'checklist', entityId: 't2', action: 'update', payload: { n: 'b' } });
     await Promise.all([a, b]);
@@ -49,10 +47,8 @@ describe('SyncQueue — строгий порядок на поход', () => {
     await queue.enqueue({ entityType: 'checklist', entityId: 't2', action: 'update', payload: { s: 9 } });
     await queue.enqueue({ entityType: 'checklist', entityId: 't1', action: 'update', payload: { s: 2 } });
 
-    // Один ключ = один элемент: у t1 осталась последняя правка, у t2 своя.
     expect((await queue.pendingFor('checklist', 't1')).map((i) => i.payload.s)).toEqual([2]);
     expect((await queue.pendingFor('checklist', 't2')).map((i) => i.payload.s)).toEqual([9]);
-    // Первая постановка t1 не переехала в конец при повторе.
     expect((await queue.getAll()).map((i) => i.entityId)).toEqual(['t1', 't2']);
   });
 

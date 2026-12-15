@@ -46,7 +46,6 @@ const asRecipeItems = (c: Composition) =>
 
 describe('FORM-meal-composition-spec §4.4 — mock composition contract', () => {
   beforeEach(() => {
-    // Чистим правки после предыдущих тестов (возврат к чистому рецепту)
     const c = getComposition();
     putComposition({ items: asRecipeItems(c), substitutions: [] });
   });
@@ -55,12 +54,10 @@ describe('FORM-meal-composition-spec §4.4 — mock composition contract', () =>
     const c = getComposition();
     expect(c.people).toBe(4);
     expect(c.baseServings).toBe(4);
-    // Гречка 0,4 кг / 4 порции × 4 чел = 0,400 на приём, state=RECIPE
     const buckwheat = itemOf(c, 'ing1');
     expect(buckwheat?.state).toBe('RECIPE');
     expect(buckwheat?.derivedAmount).toBeCloseTo(0.4, 6);
     expect(buckwheat?.effectiveAmount).toBeCloseTo(0.4, 6);
-    // ккал: 0,4 кг × 340/100г → 1360
     expect(buckwheat?.kcalTotal).toBeCloseTo(1360, 3);
   });
 
@@ -77,9 +74,8 @@ describe('FORM-meal-composition-spec §4.4 — mock composition contract', () =>
     const ing = itemOf(after, 'ing1');
     expect(ing?.state).toBe('SCALED');
     expect(ing?.ratio).toBeCloseTo(1.5, 6);
-    expect(ing?.effectiveAmount).toBeCloseTo(0.6, 6); // 0,4 × 1,5
-    expect(ing?.kcalTotal).toBeCloseTo(2040, 3); // 0,6 кг × 340
-    // SCALE переживает повторный GET (persisted как from===to правка)
+    expect(ing?.effectiveAmount).toBeCloseTo(0.6, 6);
+    expect(ing?.kcalTotal).toBeCloseTo(2040, 3);
     expect(itemOf(getComposition(), 'ing1')?.effectiveAmount).toBeCloseTo(0.6, 6);
   });
 
@@ -96,8 +92,7 @@ describe('FORM-meal-composition-spec §4.4 — mock composition contract', () =>
     expect(extra?.derivedAmount).toBeNull();
     expect(extra?.effectiveAmount).toBeCloseTo(0.25, 6);
 
-    // Смена людей вне модалки B (peopleOverride приёма): рецептурные перемасштабируются, EXTRA — нет
-    mockServer.handleRequest('PATCH', '/trips/trip1/meals/m3', undefined); // может отсутствовать роут — игнорируем
+    mockServer.handleRequest('PATCH', '/trips/trip1/meals/m3', undefined);
   });
 
   it('(2b) EXTRA фиксирован, рецептурная строка растёт с людьми (прямая проверка конвейера)', () => {
@@ -106,17 +101,13 @@ describe('FORM-meal-composition-spec §4.4 — mock composition contract', () =>
       items: [...asRecipeItems(before), { ingredientId: 'ing8', state: 'EXTRA', amount: 0.25 }],
       substitutions: [],
     });
-    // Находим приём на дне с peopleOverride через другой день того же похода?
-    // Проще: создаём новый приём с peopleOverride=6 на d1 и сравниваем composition.
     const meal = mockServer.handleRequest<{ id: string }>('POST', '/trips/trip1/days/d1/meals', {
       recipeId: 'rec1',
       mealType: 'DINNER',
       peopleOverride: 6,
     });
-    // Копия правок на новый рецепт-снепшот не переносится (recipe-scoped) — проверяем только масштабирование:
     const c = mockServer.handleRequest<Composition>('GET', `/trips/trip1/meals/${meal.id}/composition`);
     expect(c.people).toBe(6);
-    // Гречка: 0,4/4×6 = 0,600
     expect(itemOf(c, 'ing1')?.effectiveAmount).toBeCloseTo(0.6, 6);
   });
 
@@ -124,7 +115,7 @@ describe('FORM-meal-composition-spec §4.4 — mock composition contract', () =>
     const before = getComposition();
     const kcalBefore = before.totals.kcal;
     const saltKcal = itemOf(before, 'ing12')!.kcalTotal;
-    expect(saltKcal).toBe(0); // у соли 0 ккал/100г — берём лук для проверки kcal-эффекта
+    expect(saltKcal).toBe(0);
     const onionKcal = itemOf(before, 'ing14')!.kcalTotal;
     expect(onionKcal).toBeGreaterThan(0);
 
@@ -138,7 +129,6 @@ describe('FORM-meal-composition-spec §4.4 — mock composition contract', () =>
     expect(excluded?.effectiveAmount).toBe(0);
     expect(excluded?.derivedAmount).toBeNull();
     expect(after.totals.kcal).toBeCloseTo(kcalBefore - onionKcal, 3);
-    // «Вернуть» — ещё один PUT без этой позиции в EXCLUDED
     const restored = putComposition({
       items: asRecipeItems(after),
       substitutions: [],
@@ -149,7 +139,6 @@ describe('FORM-meal-composition-spec §4.4 — mock composition contract', () =>
 
   it('(4) замена переносит количество и SCALE-корректировку на to (§3)', () => {
     const before = getComposition();
-    // ing14 (лук, 0,1 на приём) — SCALE ×2 → 0,2; затем SUBST ing14→ing15 (морковь) ×1
     const scaled = putComposition({
       items: asRecipeItems(before).map(x =>
         x.ingredientId === 'ing14' ? { ingredientId: 'ing14', state: 'SCALED', ratio: 2 } : x),
@@ -163,8 +152,7 @@ describe('FORM-meal-composition-spec §4.4 — mock composition contract', () =>
     });
     const from = itemOf(after, 'ing14');
     const to = itemOf(after, 'ing15');
-    expect(from?.effectiveAmount).toBe(0); // источник обнулён
-    // морковь была 0, получившая строка = 0,2 (перенесённое SCALE-количество), state наследует SCALED
+    expect(from?.effectiveAmount).toBe(0);
     expect(to?.substitutedFrom).toBe('Лук');
     expect(to?.effectiveAmount).toBeCloseTo(0.2, 6);
     expect(to?.state).toBe('SCALED');
@@ -187,7 +175,6 @@ describe('FORM-meal-composition-spec §4.4 — mock composition contract', () =>
     expect(second.items).toEqual(first.items);
     expect(second.totals).toEqual(first.totals);
     expect(second.substitutions).toEqual(first.substitutions);
-    // и третий GET стабилен
     expect(getComposition().items).toEqual(first.items);
   });
 

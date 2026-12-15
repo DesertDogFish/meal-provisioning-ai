@@ -30,7 +30,7 @@ describe('calculateKcal', () => {
 
   it('PACK с pieceWeightG работает как PCS', () => {
     const result = calculateKcal(1, 'PACK', 300, 600);
-    expect(result).toBe(1800); // 600г * 300ккал/100г = 1800
+    expect(result).toBe(1800);
   });
 });
 
@@ -41,7 +41,7 @@ describe('calculateRecipeKcal', () => {
       { amount: 0.25, unit: 'L' as const, kcalPer100g: 60, pieceWeightG: null, name: 'Молоко' },
     ];
     const result = calculateRecipeKcal(ingredients, 1);
-    expect(result.caloriesPerServing).toBe(430); // 280 + 150
+    expect(result.caloriesPerServing).toBe(430);
     expect(result.missingKcalIngredients).toHaveLength(0);
   });
 
@@ -59,7 +59,6 @@ describe('calculateRecipeKcal', () => {
       { amount: 0.4, unit: 'KG' as const, kcalPer100g: 350, pieceWeightG: null, name: 'Гречка' },
     ];
     const result = calculateRecipeKcal(ingredients, 4);
-    // 0.4 KG = 400г * 350/100 = 1400 ккал / 4 порции = 350 ккал/порция
     expect(result.caloriesPerServing).toBe(350);
   });
 });

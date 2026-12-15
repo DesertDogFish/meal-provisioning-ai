@@ -36,7 +36,6 @@ describe('CONTRACT-META: /meta mock ↔ real', () => {
     const a = meta();
     const b = meta();
     expect(a.build).toBe(b.build);
-    // валидная ISO-дата (real отдаёт LocalDateTime.toString() — тоже ISO-8601)
     expect(new Date(a.build).toISOString()).toBe(a.build);
   });
 });

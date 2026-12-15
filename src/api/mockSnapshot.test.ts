@@ -13,9 +13,6 @@ const call = (method: string, path: string, body?: unknown) =>
 describe('MOCK-SNAPSHOT (V20): изоляция каталога похода', () => {
   it('добавление приёма пищи создаёт копии: каталог чист, план заморожен, глобал удалим', () => {
     const globals = call('GET', '/recipes', null);
-    // берём блюдо, не занятое legacy-походами сида: удаления/копии этого теста
-    // не должны пересекаться с состоянием остальных сценариев файла
-    // (U16: 409 RECIPE_IN_USE больше нет — занятый рецепт тоже удалим)
     const usedRecipeIds = new Set(
       call('GET', '/trips', null)
         .flatMap((t: any) => t.days || [])
@@ -39,7 +36,6 @@ describe('MOCK-SNAPSHOT (V20): изоляция каталога похода', 
     });
     const dayId = trip.days[0].id;
 
-    // 1) приём пищи ссылается на копию, а не на справочник
     const meal = call('POST', `/trips/${trip.id}/days/${dayId}/meals`, {
       recipeId: recipe.id,
       mealType: 'DINNER',
@@ -47,15 +43,12 @@ describe('MOCK-SNAPSHOT (V20): изоляция каталога похода', 
     expect(meal.recipeId).not.toBe(recipe.id);
     expect(String(meal.recipeId)).toContain(`::t${trip.id}`);
 
-    // 2) каталоги не засвечены копиями
     expect(call('GET', '/recipes', null).length).toBe(recipesBefore);
     expect(call('GET', '/admin/products', null).content.length).toBe(productsBefore);
 
-    // 3) цены похода — по копиям
     const tripPrices = call('GET', `/trips/${trip.id}/prices`, null);
     expect(tripPrices.some((p: any) => String(p.ingredientId).includes('::t'))).toBe(true);
 
-    // 4) правка глобальной цены не меняет план похода
     const globalIngId = recipe.ingredients[0].ingredientId;
     const frozen = tripPrices.find((p: any) => p.ingredientId === `${globalIngId}::t${trip.id}`)?.pricePerUnit;
     expect(frozen).toBeTruthy();
@@ -72,11 +65,8 @@ describe('MOCK-SNAPSHOT (V20): изоляция каталога похода', 
     const globalNow = call('GET', '/prices', null).find((p: any) => p.ingredientId === globalIngId)?.pricePerUnit;
     expect(globalNow).toBe(999.99);
 
-    // 5) админ свободно удаляет глобальное блюдо; поход продолжает считаться
     call('DELETE', `/admin/recipes/${recipe.id}`, null);
     expect(call('GET', '/recipes', null).find((r: any) => r.id === recipe.id)).toBeUndefined();
-    // копии блюд похода живы и несут состав (моковый summary/shopping — фикстура
-    // контрактных тестов, поэтому проверяем через /trips/:id/recipes)
     const tripRecipes = call('GET', `/trips/${trip.id}/recipes`, null);
     const copy = tripRecipes.find((r: any) => r.id === meal.recipeId);
     expect(copy).toBeTruthy();

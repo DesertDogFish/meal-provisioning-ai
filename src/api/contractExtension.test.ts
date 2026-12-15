@@ -73,7 +73,6 @@ describe('CONTRACT-P1-02: пагинация одной формой PageRespons
     expect(pl.first).toBe(false);
     expect(pl.last).toBe(true);
     expect(pl.content.length).toBe(p0.totalElements - lastPage * 5);
-    // страницы не пересекаются
     const ids0 = new Set(p0.content.map((p: any) => p.id));
     expect(pl.content.every((p: any) => !ids0.has(p.id))).toBe(true);
   });
@@ -110,7 +109,6 @@ describe('CONTRACT-P1-03: 409-payload с машиночитаемыми кода
   });
 
   it('PRODUCT_IN_USE при удалении продукта, занятого в рецептах (+usedIn)', () => {
-    // ing1 (Гречка) используется в рецептах сида
     const err = grab(() => mockServer.handleRequest('DELETE', '/admin/products/ing1', null));
     expect(err.status).toBe(409);
     expect(err.message).toBe('PRODUCT_IN_USE');
@@ -200,13 +198,7 @@ describe('CONTRACT-P1-04: поля контракта в сводках', () => 
     expect(typeof sub.substitutedFrom).toBe('string');
   });
 
-  /**
-   * BL-10 (01.11.2026): `actualPrice` в `trip_price_overrides` — цена за ОДНУ
-   * учётную единицу продукта. Ответ GET обязан нести `unit` (и `currency`),
-   * иначе клиент не отформатирует «350,00 ₽/кг» и покажет 350 как сумму.
-   */
   it('price-overrides отдают unit/currency — цена подписана единицей (BL-10)', () => {
-    // отдельный продукт (не Гречка) — чтобы не влиять на соседний тест actualCost
     mockServer.handleRequest('PUT', '/trips/trip1/price-overrides/ing2', {
       actualPrice: 333,
       comment: 'unit contract',
@@ -218,7 +210,7 @@ describe('CONTRACT-P1-04: поля контракта в сводках', () => 
     expect(row.currency).toBe('RUB');
     const products = mockServer.handleRequest<any>('GET', '/admin/products', null);
     const product = products.content.find((p: any) => String(p.id) === 'ing2');
-    expect(row.unit).toBe(product.unit); // паритет с TripPriceOverrideResponse.unit
+    expect(row.unit).toBe(product.unit);
     mockServer.handleRequest('DELETE', '/trips/trip1/price-overrides/ing2', null);
   });
 

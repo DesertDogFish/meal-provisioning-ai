@@ -94,7 +94,6 @@ describe('CONTRACT-MEALS-BATCH: mock ↔ real', () => {
       expect.stringMatching(/^rec3(::t.*)?$/),
       expect.stringMatching(/^rec5(::t.*)?$/),
     ]);
-    // id не null: ответ = сохранённые блюда (сам хвост среза 4)
     expect(created.every(m => typeof m.id === 'string' && m.id.length > 0)).toBe(true);
     expect(new Set(created.map(m => m.id)).size).toBe(3);
     expect(created.every(m => m.tripDayId === DAY && m.mealType === 'LUNCH')).toBe(true);
@@ -113,7 +112,6 @@ describe('CONTRACT-MEALS-BATCH: mock ↔ real', () => {
   });
 
   it('снимает утверждение меню и закупки (B2 / k1681)', () => {
-    // Своё состояние мока не трогаем: читаем, что было, и меняем знак только если нужно.
     if (!mockServer.handleRequest<{ menuApproved: boolean }>('GET', `/trips/${TRIP}`).menuApproved) {
       mockServer.handleRequest('POST', `/trips/${TRIP}/menu-approval`);
     }
@@ -132,13 +130,10 @@ describe('CONTRACT-MEALS-BATCH: mock ↔ real', () => {
 
   it('пустой список и >20 id — 400', () => {
     expectApiError(() => post({ mealType: 'LUNCH', recipeIds: [] }), 400, /must not be empty/i);
-    // 21 id: сначала ловится лимит (как @Size(max=20) на сервере — 400 до записи).
-    // 21 РАЗНЫХ id — иначе первой сработала бы проверка дублей.
     const base = mealsOfDay().map(m => m.recipeId);
     const ids21 = Array.from({ length: 21 }, (_, i) => `probe-${i}`);
     expect(base.length).toBeGreaterThan(0);
     expectApiError(() => post({ mealType: 'LUNCH', recipeIds: ids21 }), 400, /more than 20/i);
-    // ровно 20 РАЗНЫХ — верхняя граница допустима (20 повторов упали бы на дублях)
     const ids20 = Array.from({ length: 20 }, (_, i) => `rec${i + 1}`);
     expect(post({ mealType: 'LUNCH', recipeIds: ids20 })).toHaveLength(20);
   });
@@ -150,7 +145,6 @@ describe('CONTRACT-MEALS-BATCH: mock ↔ real', () => {
   it('неизвестный рецепт — 404 и АТОМАРНО: первый id не сохраняется', () => {
     const before = mealsOfDay().length;
     expectApiError(() => post({ mealType: 'LUNCH', recipeIds: ['rec1', 'no-such-recipe'] }), 404, /not found/i);
-    // всё или ничего: частичного успеха нет
     expect(mealsOfDay()).toHaveLength(before);
   });
 
@@ -179,15 +173,12 @@ describe('CONTRACT-MEALS-BATCH: mock ↔ real', () => {
   it('id блюд в пачке уникальны даже при создании в одну миллисекунду', () => {
     const created = post({ mealType: 'DINNER', recipeIds: ['rec1', 'rec2', 'rec3'] });
     expect(new Set(created.map(m => m.id)).size).toBe(created.length);
-    // повторная пачка в тот же тик тоже не переиспользует id
     const again = post({ mealType: 'DINNER', recipeIds: ['rec1', 'rec2', 'rec3'] });
     const all = [...created, ...again].map(m => m.id);
     expect(new Set(all).size).toBe(all.length);
   });
 
   it('повтор того же тела (двойной клик без Idempotency-Key) создаёт новую пачку — дублей не схлопывает', () => {
-    // На реальном сервере дедупликация делает IdempotencyFilter по ключу; без ключа
-    // сервер тоже создаст две пачки — мок обязан вести себя так же, не «умничая».
     const first = post({ mealType: 'LUNCH', recipeIds: ['rec1'] });
     const second = post({ mealType: 'LUNCH', recipeIds: ['rec1'] });
     expect(second[0].id).not.toBe(first[0].id);

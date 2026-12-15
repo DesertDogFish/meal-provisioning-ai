@@ -117,8 +117,6 @@ describe('версии кэшей', () => {
   });
 
   it('кэши старых версий (v1/v2) — не нашего префикса и не удаляются чужим правилом', () => {
-    // Их удаляет activate прошлой версии; правило v3 их не трогает, чтобы не
-    // сносить кэши соседнего приложения на том же origin.
     expect(isStaleCache('providant-shell-v1', CACHE_NAME + '-a-l3')).toBe(false);
     expect(isStaleCache('providant-shell-v2', CACHE_NAME + '-a-l3')).toBe(false);
   });

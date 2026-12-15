@@ -63,7 +63,6 @@ describe('itogTotals — три состояния суммы (mock totalsNow, t
 
   it('частично (1 чек из 2) → сумма = ТОЛЬКО введённый чек, план не подмешивается', () => {
     const view = deriveTripView(viewInput({
-      // 350 ₽ за позицию «Гречка» (1 кг) — как в ревью «1 чек из 7, 350 ₽»
       draftOverrides: { i1: { price: 350, total: 350 } },
     }));
     const t = itogTotals(view);
@@ -71,7 +70,6 @@ describe('itogTotals — три состояния суммы (mock totalsNow, t
     expect(t.approx).toBe(false);
     expect(t.priced).toBe(1);
     expect(t.unpriced).toBe(1);
-    // план (200 ₽) в сумму не попал — именно этой ошибкой «Итог» показывал 664 ₽ вместо 350 ₽
     expect(t.total).not.toBe(PLAN);
   });
 
@@ -79,7 +77,7 @@ describe('itogTotals — три состояния суммы (mock totalsNow, t
     const view = deriveTripView(viewInput({
       draftOverrides: {
         i1: { price: 350, total: 350 },
-        i2: { price: 25, total: 50 }, // 25 ₽/шт × 2 шт = 50 ₽
+        i2: { price: 25, total: 50 },
       },
     }));
     const t = itogTotals(view);
@@ -87,16 +85,12 @@ describe('itogTotals — три состояния суммы (mock totalsNow, t
   });
 
   it('deriveTripView.moneyTotals — ровно та же функция/число, что itogTotals (одна точка правды)', () => {
-    // БЛОКЕР ревью п.1: на одном мобильном экране «Итог» полоса брала серверный
-    // estimatedTotal (≈ 2 120 ₽), а сводка — план по строкам (≈ 314 ₽). Теперь
-    // и полоса, и сводка читают view.moneyTotals из этой функции.
     const view = deriveTripView(viewInput({
       draftOverrides: { i1: { price: 350, total: 350 } },
       shoppingEstimate: { estimated: true, estimatedTotal: 2120 },
     }));
     expect(view.moneyTotals).toEqual(itogTotals(view));
     expect(view.moneyTotals.total).toBe(350);
-    // серверная оценка осталась в контракте, но в деньги UI больше не попадает
     expect(view.moneyTotals.total).not.toBe(view.shoppingEstimate.estimatedTotal);
   });
 
@@ -117,7 +111,6 @@ describe('buildItogModel — подписи и производные числа
     expect(model.days).toBe(1);
     expect(model.meals).toBe(2);
     expect(model.dates).toBe('1 июля, ср — 1 июля, ср');
-    // k2936: 350 ₽ / 2 чел / 1 день
     expect(model.perDay).toBe(175);
   });
 
@@ -131,7 +124,6 @@ describe('buildItogModel — подписи и производные числа
     expect(model.totalCount).toBe(0);
     expect(model.perHead).toBe(0);
     expect(model.approx).toBe(true);
-    // k2936: дней нет — цену «в день» не считаем (0 дней = деление на ноль)
     expect(model.perDay).toBeNull();
   });
 });
@@ -168,7 +160,6 @@ describe('itogShopRows — цена строки только из введён�
   });
 
   it('отметка «куплено» ищется общим ключом checklistRowKey', () => {
-    // ключ берём из view, а не собираем руками (грабли k1239: голый id не находится)
     const base = deriveTripView(viewInput());
     const key = base.checklistRowIds[0];
     expect(key).toBeTruthy();
@@ -179,7 +170,6 @@ describe('itogShopRows — цена строки только из введён�
   });
 
   it('плановая цена идёт отдельным полем, введённого чека нет', () => {
-    // у «Тушёнки» цены в справочнике нет вовсе — именно этот случай давал ложное «не куплено»
     const view = deriveTripView(viewInput({ prices: [prices[0]] }));
     const byName = Object.fromEntries(itogShopRows(view, new Set()).map(r => [r.name, r]));
     expect(byName['Гречка'].estimatedPrice).toBe(100);
@@ -247,14 +237,12 @@ describe('k1679: общая сумма чека главнее построчн�
 
   it('построчные чеки НЕ прибавляются к общей сумме (она главнее)', () => {
     const withGrand: Trip = { ...trip, checksGrandTotal: 5000 };
-    // введён чек по позиции i1 на 350 ₽ — сумма всё равно 5000, не 5350
     const view = deriveTripView(viewInput({
       trip: withGrand,
       draftOverrides: { i1: { price: 350, total: 350 } },
     }));
     expect(view.moneyTotals.total).toBe(5000);
     expect(itogTotals(view, 5000).total).toBe(5000);
-    // и в обратную сторону: без grand сумма считается по позициям
     expect(itogTotalsFromItems(view.includedShoppingFinal, null).total).toBe(350);
   });
 
@@ -264,14 +252,11 @@ describe('k1679: общая сумма чека главнее построчн�
       trip: withGrand,
       draftOverrides: { i1: { price: 350, total: 350 } },
     }));
-    // ④ «Чеки»: checkMoneyTotals(строки, черновики, общая сумма)
     const checks = buildCheckRows(view).filter(r => !r.excluded);
     const shopTotal = checkMoneyTotals(checks, {}, 5000).total;
-    // ⑤ «Готов»: сводка модели
     const readyTotal = buildItogModel(withGrand, view).total;
     expect(shopTotal).toBe(5000);
     expect(readyTotal).toBe(shopTotal);
-    // построчная цена не прибавляется ни там, ни там
     expect(shopTotal).not.toBe(5350);
   });
 });
@@ -286,13 +271,11 @@ describe('k1680: приоритет цены — чек > каталог > ср�
     Object.fromEntries(itogShopRows(view, new Set()).map(r => [r.name, r]));
 
   it('средняя подставляется, когда нет ни чека, ни каталожной цены, и помечена «средняя»', () => {
-    // у Тушёнки цены в справочнике нет; средняя по введённым чекам — 50 ₽/шт × 2 шт
     const view = deriveTripView(viewInput({ prices: [prices[0]], avgUnitPrices: { i2: 50 } }));
     const row = rowsByName(view)['Тушёнка'];
     expect(row.estimatedPrice).toBe(100);
     expect(row.estimateSource).toBe('average');
     expect(itogShopRowView(row)).toMatchObject({ price: money(100, true), estimateLabel: 'средняя' });
-    // без средней та же позиция давала 0 ₽ (план 100), со средней план 200
     expect(itogTotals(deriveTripView(viewInput({ prices: [prices[0]] }))).total).toBe(100);
     expect(itogTotals(view).total).toBe(200);
     expect(view.shoppingTotalFinal).toBe(200);
@@ -301,7 +284,7 @@ describe('k1680: приоритет цены — чек > каталог > ср�
   it('каталожная цена главнее средней и не перезаписывается', () => {
     const view = deriveTripView(viewInput({ avgUnitPrices: { i2: 999 } }));
     const row = rowsByName(view)['Тушёнка'];
-    expect(row.estimatedPrice).toBe(100); // 2 шт × 50 ₽ из каталога
+    expect(row.estimatedPrice).toBe(100);
     expect(row.estimateSource).toBe('catalog');
     expect(itogShopRowView(row).estimateLabel).toBeUndefined();
     expect(itogTotals(view).total).toBe(200);
@@ -317,7 +300,6 @@ describe('k1680: приоритет цены — чек > каталог > ср�
     expect(row.price).toBe(50);
     expect(row.estimateSource).toBeNull();
     expect(itogShopRowView(row)).toEqual({ price: formatRub(50), estimated: false });
-    // сумма — только введённый чек, средняя к нему не прибавляется
     expect(itogTotals(view).total).toBe(50);
   });
 });

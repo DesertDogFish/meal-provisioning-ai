@@ -76,7 +76,6 @@ function ensureApproved() {
 describe('mock: сброс утверждения закупки (k1681)', () => {
   beforeEach(() => {
     localStorage.setItem('accessToken', OWNER_TOKEN);
-    // приводим поход в чистое состояние: без исключений/правок количества
     req('PUT', `/trips/${TRIP}/shopping-exclusions`, { items: [] });
     for (const row of req<Array<{ ingredientId: string }>>('GET', `/trips/${TRIP}/amount-overrides`) ?? []) {
       req('DELETE', `/trips/${TRIP}/amount-overrides/${row.ingredientId}`);
@@ -132,7 +131,6 @@ describe('mock: сброс утверждения закупки (k1681)', () =>
     req('PUT', `/trips/${TRIP}/meals/${meal.id}/composition`, changed);
     expectFlags(false, 'PUT composition с изменением');
 
-    // вернуть состав, чтобы не влиять на следующие тесты
     req('PUT', `/trips/${TRIP}/meals/${meal.id}/composition`, compositionBody(before));
   });
 
@@ -145,7 +143,7 @@ describe('mock: сброс утверждения закупки (k1681)', () =>
     req('PATCH', `/trips/${TRIP}/meals/${meal.id}`, { mealType: otherType });
     expectFlags(false, 'PATCH приёма с изменением');
 
-    req('PATCH', `/trips/${TRIP}/meals/${meal.id}`, { mealType: meal.mealType }); // вернуть
+    req('PATCH', `/trips/${TRIP}/meals/${meal.id}`, { mealType: meal.mealType });
   });
 
   it('день PUT с тем же peopleOverride не снимает; другое число снимает', () => {
@@ -156,7 +154,7 @@ describe('mock: сброс утверждения закупки (k1681)', () =>
     req('PUT', `/trips/${TRIP}/days/${day.id}`, { peopleOverride: (day.peopleOverride ?? 1) + 1 });
     expectFlags(false, 'PUT дня с изменением');
 
-    req('PUT', `/trips/${TRIP}/days/${day.id}`, { peopleOverride: day.peopleOverride ?? null }); // вернуть
+    req('PUT', `/trips/${TRIP}/days/${day.id}`, { peopleOverride: day.peopleOverride ?? null });
   });
 
   it('POST/DELETE /substitutions снимают оба утверждения', () => {
@@ -188,11 +186,10 @@ describe('mock: сброс утверждения закупки (k1681)', () =>
     });
     expectFlags(true, 'checklist-bought');
 
-    // beforeEach выставил пустой набор исключений: повтор пустого набора — не изменение
     req('PUT', `/trips/${TRIP}/shopping-exclusions`, { items: [] });
     expectFlags(true, 'повтор набора исключений');
 
-    req('PUT', `/trips/${TRIP}/checklist-bought`, { items: [] }); // уборка
+    req('PUT', `/trips/${TRIP}/checklist-bought`, { items: [] });
     req('DELETE', `/trips/${TRIP}/checks-grand`);
   });
 });

@@ -45,7 +45,6 @@ describe('MOCK-INTEGRATIONS: /admin/integrations* (U11 parity)', () => {
 
     const on = call('POST', '/admin/integrations/ROSSTAT/connect', null);
     expect(on.status).toBe('CONNECTED');
-    // Паритет с бэкендом: служебное сообщение, а не ошибка
     expect(on.errorMessage).toBe('Connected successfully');
   });
 
@@ -61,7 +60,6 @@ describe('MOCK-INTEGRATIONS: /admin/integrations* (U11 parity)', () => {
     expect(running[0]).toMatchObject({ provider: 'ROSSTAT', type: 'PRICES', status: 'RUNNING' });
     expect(running[0].finishedAt).toBeNull();
 
-    // Фоновое «завершение» синка (1.5 с) — как executePriceSync на реальном бэкенде
     await new Promise(r => setTimeout(r, 1700));
 
     const done = call('GET', '/admin/integrations/sync-logs', null);

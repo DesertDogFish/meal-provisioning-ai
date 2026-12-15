@@ -46,7 +46,6 @@ describe('CONTRACT BL-27: /trips/:id/checklist-actual-qty (mock ≡ backend)', (
     put([{ ingredientId: 'ing1', amount: 300, unit: 'г' }]);
     put([{ ingredientId: 'ing2', amount: 5, unit: 'шт' }]);
     expect(getAll()).toEqual([{ ingredientId: 'ing2', amount: 5, unit: 'шт' }]);
-    // пустой набор — валидная замена («стереть факты»)
     put([]);
     expect(getAll()).toEqual([]);
   });
@@ -81,7 +80,7 @@ describe('CONTRACT BL-27: серверная валидация набора ф�
       { ingredientId: 'ing1', amount: 300, unit: 'г' },
       { ingredientId: 'nope', amount: 1, unit: 'кг' },
     ])).toThrow(expect.objectContaining({ status: 404 }));
-    expect(getAll()).toEqual([{ ingredientId: 'ing1', amount: 300, unit: 'г' }]); // прежний набор цел
+    expect(getAll()).toEqual([{ ingredientId: 'ing1', amount: 300, unit: 'г' }]);
   });
 
   it('amount <= 0 / null / NaN / отсутствует → 400', () => {

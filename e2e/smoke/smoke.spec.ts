@@ -43,15 +43,11 @@ async function login(page: Page, creds = ADMIN) {
 const createTripBtn = (page: Page) => page.getByRole('button', { name: /Новый поход/ });
 
 test.beforeEach(async ({ page }) => {
-  // Детерминированный старт (как в main-flow/navigation): mock-режим до загрузки
-  // бандла — client читает 'apiMode' при старте. localStorage целиком не чистим:
-  // это снесло бы accessToken и залогиненные тесты отбрасывались бы на /login.
   await page.addInitScript(() => localStorage.setItem('apiMode', 'mock'));
 });
 
 test('S-1 @smoke логин админа → список походов', async ({ page }) => {
   await login(page);
-  // дошли до защищённого экрана: hero-заголовок (PageHero → h1) и кнопка создания живы
   await expect(page.getByRole('heading', { name: 'Походы' })).toBeVisible({ timeout: 15_000 });
   await expect(createTripBtn(page)).toBeVisible();
 });
@@ -64,10 +60,7 @@ test('S-2 @smoke создание похода → открывается его
   await page.getByLabel('Начало').fill('2026-07-01');
   await page.getByLabel('Конец').fill('2026-07-03');
   await page.getByLabel('Человек').fill('2');
-  // Submit модалки называется «Создать поход» — скоупим на оверлей, чтобы не поймать
-  // одноимённые кнопки под ним; модалки рендерятся порталом в .modal-overlay (см. main-flow E2E-04)
   await page.locator('.modal-overlay').getByRole('button', { name: 'Создать поход' }).click();
-  // redesign п.9: после создания приложение сразу открывает поход на этапе ① (не список)
   await expect(page).toHaveURL(/\/trips\/trip-[A-Za-z0-9-]+\?stage=menu/, { timeout: 15_000 });
 });
 
@@ -77,19 +70,13 @@ test('S-3 @smoke открытие сид-похода по карточке', as
   const karelCard = page.locator('[data-testid^="trip-card-"]', { hasText: 'Карельский' }).first();
   await expect(karelCard).toBeVisible({ timeout: 15_000 });
   await karelCard.click();
-  // карточка открывает поход на его текущем этапе — сверяем id в URL
   await expect(page).toHaveURL(/\/trips\/trip1(\?|$)/, { timeout: 15_000 });
 });
 
 test('S-4 @smoke навигация по этапам: ?stage= и таб-бар этапов', async ({ page }) => {
-  // Таб-бар этапов - мобильная навигация: на десктопе его нет (проверено прогоном 12.12).
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, USER);
   await page.goto('/trips/trip1?stage=menu');
-  // этап ① собран → CTA ведёт на ② и ③; дальше идут SPA-переходы кликом
-  // (page.goto сбросил бы in-memory mock вместе с данными страницы — navigation N-5)
-  // CTA «Далее» удалён вместе с мёртвыми CTA (dcaf4598): навигация - таб-бар этапов,
-  // на десктопе он тоже виден (web-shell.css: @media min-width 1024px).
   await expect(page.getByTestId('stage-bar-menu')).toHaveAttribute('aria-current', 'step', { timeout: 15_000 });
   await page.getByTestId('stage-bar-shopping').click();
   await expect(page).toHaveURL(/stage=shopping/);
@@ -100,15 +87,10 @@ test('S-4 @smoke навигация по этапам: ?stage= и таб-бар 
 });
 
 test('S-5 @smoke опечатка в URL: вне сессии — логин, в сессии — 404 (BL-66)', async ({ page }) => {
-  // 1) вне сессии: прежний редирект на /login (как navigation N-7)
   await page.goto('/ololo');
   await expect(page).toHaveURL(/\/login(\?|$)/, { timeout: 15_000 });
   await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible();
 
-  // 2) в сессии: 404 + CTA «К списку походов» (как navigation N-7 / cleanup-redirects R4).
-  // A9 (07.11.2026): на ХОЛОДНОМ старте (`location.key === 'default'`, что даёт
-  // `page.goto`) 404 намеренно уводит на /trips. Внутри сессии 404 остаётся —
-  // воспроизводим внутреннюю навигацию pushState с собственным key.
   await login(page, USER);
   await page.evaluate(() => {
     const state = { usr: null, key: 'e2e-in-session', idx: 1 };

@@ -36,7 +36,6 @@ const FOREIGN_TOKEN = 'mock-access-token-1';
 describe('mock: общая сумма чека (k1679)', () => {
   beforeEach(() => {
     localStorage.setItem('accessToken', OWNER_TOKEN);
-    // чистое состояние перед каждым кейсом
     req('DELETE', '/trips/trip1/checks-grand');
   });
 

@@ -19,7 +19,6 @@ describe('toApiError — сужение неизвестной ошибки', ()
   });
 
   it('разворачивает вложенную {error: {...}}', () => {
-    // Клиент иногда оборачивает ProblemDetail — без разворота будет [object Object]
     const e = toApiError({ error: { status: 500, detail: 'Внутренняя' } });
     expect(e.status).toBe(500);
     expect(e.detail).toBe('Внутренняя');

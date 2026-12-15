@@ -22,7 +22,6 @@ vi.mock('../repositories/ChecklistStore', () => ({
   setBoughtCached: (...a: unknown[]) => setBoughtCached(...a),
   loadBoughtCached: () => new Set(['ing1@100']),
   setDirtyCached: vi.fn(),
-  // «не дослано» только по отметкам: флаш этапов не должен трогать факт. количество
   isDirtyCached: (_tripId: string, scope: string) => scope === 'bought',
   loadActualQtyCached: () => ({}),
   replaceActualQtyCached: vi.fn(),
@@ -75,7 +74,6 @@ describe('k1648 — окно потери между кликом и отпра�
   it('первый PUT стартует синхронно в том же тике (до любого await)', async () => {
     setBought('t1', new Set(['ing1@100']));
 
-    // без await: очередь обязана уже начать отправку до возврата из обработчика
     expect(syncBought).toHaveBeenCalledTimes(1);
 
     await flushBoughtPuts('t1');
@@ -91,12 +89,11 @@ describe('k1648 — окно потери между кликом и отпра�
     expect(syncBought).toHaveBeenCalledTimes(1);
 
     const flushed = flushPendingStageWrites();
-    await Promise.resolve(); // дать прочитать очередь синка
+    await Promise.resolve();
     release({ ok: true, sent: 1, rejected: [] });
     await flushed;
     await flushBoughtPuts('t1');
 
-    // вторая отправка могла встать в очередь только если поход попал в stageSyncTrips
     expect(syncBought).toHaveBeenCalledTimes(2);
   });
 });

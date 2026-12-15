@@ -65,7 +65,6 @@ describe('k316 — синк ждёт входа', () => {
     expect((await syncCatalog()).status).toBe('idle');
     expect(await db.recipes.count()).toBe(0);
 
-    // «Вход состоялся»: LoginPage кладёт accessToken в localStorage, затем refresh().
     localStorage.setItem('accessToken', 'fresh');
     mockApi({
       '/catalog/version': { version: V1 },
@@ -93,7 +92,6 @@ describe('k316 — синк ждёт входа', () => {
     expect(state.status).toBe('idle');
     expect(state.error).toContain('Вход не выполнен');
     expect(state.recipes).toBe(1);
-    // Метка версии не сдвинута — после входа докачается дельта, а не всё заново.
     expect(await getLocalVersion()).toBe(V1);
   });
 
@@ -106,8 +104,6 @@ describe('k316 — синк ждёт входа', () => {
 
     const err401 = await unauthorized();
     const get = api.get as unknown as ReturnType<typeof vi.fn>;
-    // mockApi() выбирает ответ по пути ДО поиска маркера __rejected, поэтому
-    // отвергнутый промис там не срабатывает — ставим 401 очередным вызовом.
     get.mockImplementationOnce(() => Promise.resolve({ version: V2 }));
     get.mockImplementationOnce(() => Promise.reject(err401));
     const state = await syncCatalog();
@@ -127,7 +123,6 @@ describe('k316 — синк ждёт входа', () => {
       const state = await syncCatalog();
       expect(state.status).toBe('error');
       expect(state.error).toContain('QuotaExceededError');
-      // Версия не записана: следующий запуск докачает с прежней точки.
       expect(await getLocalVersion()).toBeNull();
     } finally {
       spy.mockRestore();
@@ -151,7 +146,6 @@ describe('k316 — выход и повторный вход не теряют �
     await syncCatalog();
     expect(await getLocalVersion()).toBe(V1);
 
-    // AuthProvider.logout: токены чистятся, Dexie (каталог и meta) — нет.
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     expect(await getLocalVersion()).toBe(V1);
@@ -169,14 +163,11 @@ describe('k316 — выход и повторный вход не теряют �
 
     const state = await syncCatalog();
 
-    // Какую версию спросили у дельты — проверяем по последним двум вызовам
-    // (mock.calls накапливает и первый, полный, запрос с since: undefined).
     expect(get.mock.calls.slice(-2)).toEqual([
       ['/catalog/version'],
       ['/catalog/changes', { params: { since: V1 } }],
     ]);
     expect(await getLocalVersion()).toBe(V2);
-    // Данные не потеряны повторным входом.
     expect(await db.recipes.count()).toBe(1);
     expect(await db.products.count()).toBe(1);
     expect(state.recipes).toBe(1);

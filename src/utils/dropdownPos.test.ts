@@ -9,7 +9,7 @@ describe('computeDropdownPosition (Fix-7 п.12/14: дропдаун в порт�
   it('открывается вниз под триггером, minWidth = ширина триггера', () => {
     const pos = computeDropdownPosition({ top: 100, bottom: 136, left: 200, width: 150 }, vp);
     expect(pos.openUp).toBe(false);
-    expect(pos.top).toBe(140); // bottom + gap(4)
+    expect(pos.top).toBe(140);
     expect(pos.left).toBe(200);
     expect(pos.minWidth).toBe(150);
     expect(pos.maxHeight).toBeLessThanOrEqual(280);
@@ -18,14 +18,12 @@ describe('computeDropdownPosition (Fix-7 п.12/14: дропдаун в порт�
   it('у нижнего края вьюпорта — открывается вверх', () => {
     const pos = computeDropdownPosition({ top: 740, bottom: 776, left: 200, width: 150 }, vp);
     expect(pos.openUp).toBe(true);
-    // список целиком выше триггера и не вылезает за верхний край
     expect(pos.top + pos.maxHeight).toBeLessThanOrEqual(740);
     expect(pos.top).toBeGreaterThanOrEqual(8);
   });
 
   it('maxHeight ограничен доступным местом внизу', () => {
     const pos = computeDropdownPosition({ top: 500, bottom: 536, left: 10, width: 100 }, vp);
-    // доступно 800-536-4-8=252 → maxHeight = min(280, 252)
     expect(pos.maxHeight).toBe(252);
     expect(pos.top + pos.maxHeight).toBeLessThanOrEqual(800 - 8);
   });
@@ -41,12 +39,11 @@ describe('computeDropdownPosition (Fix-7 п.12/14: дропдаун в порт�
   });
 
   it('maxWidth — не уже триггера; на широком вьюпорте — кэп 360', () => {
-    // триггер шире вьюпорта — список не может быть УЖЕ триггера (minWidth=maxWidth=900)
     const narrow = computeDropdownPosition({ top: 10, bottom: 40, left: 10, width: 900 }, { width: 400, height: 800 });
     expect(narrow.maxWidth).toBe(900);
     expect(narrow.minWidth).toBe(900);
     const wide = computeDropdownPosition({ top: 10, bottom: 40, left: 10, width: 100 }, vp);
-    expect(wide.maxWidth).toBe(360); // дефолтный кэп
+    expect(wide.maxWidth).toBe(360);
     expect(wide.minWidth).toBe(100);
   });
 
@@ -56,7 +53,7 @@ describe('computeDropdownPosition (Fix-7 п.12/14: дропдаун в порт�
       vp,
       { gap: 10, margin: 20, listHeight: 120, maxWidth: 500 },
     );
-    expect(pos.top).toBe(146); // bottom + gap 10
+    expect(pos.top).toBe(146);
     expect(pos.maxHeight).toBe(120);
     expect(pos.maxWidth).toBe(500);
   });

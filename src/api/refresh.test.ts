@@ -11,8 +11,6 @@ const BASE = 'http://test.local/api/v1';
 async function freshClient() {
   vi.resetModules();
   const { ApiClient } = await import('./client');
-  // baseUrl через конструктор не задать (env подменяется Vite на литералы при
-  // трансформации), поэтому переопределяем поле после создания экземпляра.
   const client = new ApiClient();
   (client as unknown as { baseUrl: string }).baseUrl = BASE;
   return client;
@@ -46,30 +44,27 @@ describe('ApiClient refresh mechanism (P0.5#1)', () => {
 
   it('refreshes on 401 and retries the original request with new token', async () => {
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(401, UNAUTHORIZED)) // исходный GET /products
+      .mockResolvedValueOnce(jsonResponse(401, UNAUTHORIZED))
       .mockResolvedValueOnce(
         jsonResponse(200, { accessToken: 'new-access', refreshToken: 'new-refresh', tokenType: 'Bearer' })
-      ) // POST /auth/refresh
-      .mockResolvedValueOnce(jsonResponse(200, [{ id: 1, name: 'Соль' }])); // ретраенный GET
+      )
+      .mockResolvedValueOnce(jsonResponse(200, [{ id: 1, name: 'Соль' }]));
 
     const api = await freshClient();
     const result = await api.get<Array<{ id: number; name: string }>>('/products');
 
     expect(result).toEqual([{ id: 1, name: 'Соль' }]);
 
-    // вызов refresh с old refresh-токеном
     expect(fetchMock).toHaveBeenCalledTimes(3);
     const [retryUrl, retryInit] = fetchMock.mock.calls[1];
     expect(retryUrl).toBe(`${BASE}/auth/refresh`);
     expect(retryInit.method).toBe('POST');
     expect(JSON.parse(retryInit.body)).toEqual({ refreshToken: 'old-refresh' });
 
-    // повтор оригинального запроса уже с новым access-токеном
     const [getUrl, getInit] = fetchMock.mock.calls[2];
     expect(getUrl).toBe(`${BASE}/products`);
     expect(getInit.headers.Authorization).toBe('Bearer new-access');
 
-    // оба токена обновлены в хранилище (бэкенд ротирует refresh)
     expect(localStorage.getItem('accessToken')).toBe('new-access');
     expect(localStorage.getItem('refreshToken')).toBe('new-refresh');
   });
@@ -77,7 +72,7 @@ describe('ApiClient refresh mechanism (P0.5#1)', () => {
   it('clears session and emits auth:session-lost when refresh fails', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(401, UNAUTHORIZED))
-      .mockResolvedValueOnce(jsonResponse(401, UNAUTHORIZED)); // refresh отозван
+      .mockResolvedValueOnce(jsonResponse(401, UNAUTHORIZED));
 
     const api = await freshClient();
     const lostSpy = vi.fn();
@@ -88,7 +83,6 @@ describe('ApiClient refresh mechanism (P0.5#1)', () => {
     expect(localStorage.getItem('accessToken')).toBeNull();
     expect(localStorage.getItem('refreshToken')).toBeNull();
     expect(lostSpy).toHaveBeenCalledTimes(1);
-    // только 2 вызова: оригинал + refresh, без повтора
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -100,7 +94,6 @@ describe('ApiClient refresh mechanism (P0.5#1)', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe(`${BASE}/auth/login`);
-    // сессия не чистится автоматически — за это отвечает страница логина
     expect(localStorage.getItem('accessToken')).toBe('old-access');
   });
 
@@ -109,11 +102,9 @@ describe('ApiClient refresh mechanism (P0.5#1)', () => {
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === `${BASE}/auth/refresh`) {
         refreshCalls += 1;
-        // искусственная задержка, чтобы оба запроса успели упереться в lock
         await new Promise((r) => setTimeout(r, 10));
         return jsonResponse(200, { accessToken: 'new-access', refreshToken: 'new-refresh' });
       }
-      // первый заход каждого GET — 401, после обновления токена — 200
       const auth = (init?.headers as Record<string, string>)?.Authorization;
       if (auth === 'Bearer new-access') {
         return jsonResponse(200, []);

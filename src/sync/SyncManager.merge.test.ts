@@ -84,7 +84,6 @@ describe('SyncManager — реплей состава через автосол�
 
   it('(а) 409 CONCURRENT_MODIFICATION → перечитывает, второй PUT успешен, ровно 2 PUT', async () => {
     await rememberBase(compositionScope('t1', '42'), serverOf([item('oil', 100), item('salt', 10)]));
-    // тело PUT — полный набор приёма: соль не трогали, значит она в теле как есть
     await enqueueComposition('42', { items: [putItem('oil', 80), putItem('salt', 10)], substitutions: [] });
     vi.mocked(api.get).mockResolvedValue(serverOf([item('oil', 100), item('salt', 10)]) as never);
     vi.mocked(api.put)
@@ -95,10 +94,9 @@ describe('SyncManager — реплей состава через автосол�
 
     expect(result.sent).toBe(1);
     expect(api.put).toHaveBeenCalledTimes(2);
-    expect(api.get).toHaveBeenCalledTimes(2); // перечитали перед повтором
+    expect(api.get).toHaveBeenCalledTimes(2);
     const secondBody = vi.mocked(api.put).mock.calls[1][1] as { items: unknown[] };
     expect(secondBody.items).toEqual([putItem('oil', 80), putItem('salt', 10)]);
-    // база после успеха не переживает синк
     expect(await getBase(compositionScope('t1', '42'))).toBeNull();
     expect((await listJournal())[0].outcome).toBe('merged');
   });
@@ -121,11 +119,9 @@ describe('SyncManager — реплей состава через автосол�
   });
 
   it('(в) чужие изменения в ДРУГИХ ключах живы после слияния', async () => {
-    // база: масло 100, соль 10. Я офлайн поменял масло на 80.
     await rememberBase(compositionScope('t1', '42'), serverOf([item('oil', 100), item('salt', 10)]));
     await enqueueComposition('42', { items: [putItem('oil', 80), putItem('salt', 10)], substitutions: [] });
     vi.mocked(api.get).mockResolvedValue(
-      // другое устройство тем временем убрало соль и добавило перец
       serverOf([item('oil', 100), item('pepper', 5)]) as never,
     );
 
@@ -135,9 +131,9 @@ describe('SyncManager — реплей состава через автосол�
       items: Array<{ ingredientId: string; amount?: number; state: string }>;
     };
     const byId = new Map(body.items.map((it) => [String(it.ingredientId), it]));
-    expect(byId.get('oil')?.amount).toBe(80); // моя правка жива
-    expect(byId.get('pepper')?.amount).toBe(5); // чужая правка жива
-    expect(byId.has('salt')).toBe(false); // чужое удаление не воскресло
+    expect(byId.get('oil')?.amount).toBe(80);
+    expect(byId.get('pepper')?.amount).toBe(5);
+    expect(byId.has('salt')).toBe(false);
   });
 
   it('(г) 3 попытки исчерпаны → stuck, элемент остаётся с причиной', async () => {
@@ -156,7 +152,6 @@ describe('SyncManager — реплей состава через автосол�
     const [entry] = await listJournal();
     expect(entry.outcome).toBe('stuck');
     expect(entry.detail).toContain('исчерпаны');
-    // база сохранена: следующая попытка должна сливаться от неё же
     expect(await getBase(compositionScope('t1', '42'))).not.toBeNull();
   });
 
@@ -169,7 +164,7 @@ describe('SyncManager — реплей состава через автосол�
     await manager.forceSync();
     await manager.forceSync();
 
-    expect(api.put).toHaveBeenCalledTimes(1); // второй прогон: очередь пуста
+    expect(api.put).toHaveBeenCalledTimes(1);
     expect(api.get).toHaveBeenCalledTimes(1);
   });
 

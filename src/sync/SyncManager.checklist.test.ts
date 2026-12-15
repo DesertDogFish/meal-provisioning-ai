@@ -77,7 +77,7 @@ describe('SyncManager — реплей «взято» через автосол�
 
     expect(result.sent).toBe(1);
     expect(api.put).toHaveBeenCalledTimes(2);
-    expect(api.get).toHaveBeenCalledTimes(2); // перечитали перед повтором
+    expect(api.get).toHaveBeenCalledTimes(2);
     expect(await getBase(scope())).toBeNull();
     expect(await syncQueue.getAll()).toHaveLength(0);
   });
@@ -117,7 +117,6 @@ describe('SyncManager — реплей «взято» через автосол�
     const [entry] = await listJournal();
     expect(entry.outcome).toBe('stuck');
     expect(entry.detail).toContain('исчерпаны');
-    // база сохранена: следующая попытка должна сливаться от неё же
     expect(await getBase(scope())).not.toBeNull();
   });
 
@@ -160,7 +159,6 @@ describe('SyncManager — реплей «взято» через автосол�
   });
 
   it('чужая добавленная отметка не откатывается, моя сохранена', async () => {
-    // база: a, b. Я офлайн: снял a, добавил c. Сервер: b снял, d добавил.
     await rememberBase(scope(), ['a@1', 'b@2']);
     seedChecklistCache(TRIP, new Set(['b@2', 'c@3']));
     await enqueueBought();
@@ -173,6 +171,6 @@ describe('SyncManager — реплей «взято» через автосол�
       items: Array<{ ingredientId: string; neededStamp: number }>;
     };
     const ids = body.items.map((it) => it.ingredientId).sort();
-    expect(ids).toEqual(['c', 'd']); // a и b удалены мной/сервером, d чужое живое
+    expect(ids).toEqual(['c', 'd']);
   });
 });
