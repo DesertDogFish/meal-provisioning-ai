@@ -55,6 +55,15 @@ const MEAL_TYPES: Array<{ value: MealType; label: string }> = [
 const PAGE = 20;
 
 /**
+ * k3452: совпадение запроса. Сервер ищет по имени ИЛИ ингредиенту (RecipeRepository),
+ * макет filtered() - по имени; фильтруем по обоим, иначе клиент теряет серверные совпадения.
+ */
+function matchesQuery(r: Recipe, needle: string): boolean {
+  return r.name.toLowerCase().includes(needle)
+    || (r.ingredients ?? []).some((ri) => (ri.ingredient?.name ?? '').toLowerCase().includes(needle));
+}
+
+/**
  * k1676 (подзадача 4): приём по времени суток, когда переход не задал тип.
  * Пороги бытовые: до 11 — завтрак, до 16 — обед, до 22 — ужин, позже — перекус.
  */
@@ -122,8 +131,7 @@ export default function AddMealModal({
       try { setResults(await searchRecipes(q)); } catch {
         const base = catalog.length > 0 ? catalog : await readLocalRecipes();
         const needle = q.toLowerCase();
-        const found = base.filter((r) => r.name.toLowerCase().includes(needle)
-          || (r.ingredients ?? []).some((ri) => (ri.ingredient?.name ?? '').toLowerCase().includes(needle)));
+        const found = base.filter((r) => matchesQuery(r, needle));
         if (catalog.length === 0 && base.length > 0) setCatalog(base);
         setResults(found);
       } finally { setSearching(false); }
@@ -141,11 +149,15 @@ export default function AddMealModal({
   }, [catOpen]);
 
   const pool = useMemo(() => {
-    const base = results != null ? [...results, ...catalog.filter((r) => !results.some((sr) => sr.id === r.id))] : catalog;
+    // k3452: при введённом запросе список сужается до найденного, как filtered() в trip2.html:1089;
+    // каталог целиком показываем только без запроса (иначе поиск лишь поднимал совпадения наверх).
+    const q = query.trim().toLowerCase();
+    const source = results != null ? results : catalog;
+    const base = q ? source.filter((r) => matchesQuery(r, q)) : catalog;
     const byFavorite = favOnly ? base.filter((r) => r.favorite === true) : base;
     if (!category) return byFavorite;
     return byFavorite.filter((r) => r.category === category);
-  }, [results, catalog, category, favOnly]);
+  }, [results, catalog, category, favOnly, query]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
