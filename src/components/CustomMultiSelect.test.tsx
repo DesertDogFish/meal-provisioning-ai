@@ -49,7 +49,6 @@ describe('CustomMultiSelect', () => {
     fireEvent.click(screen.getByRole('combobox', { name: 'Фильтр по категориям' }));
     fireEvent.click(screen.getByRole('option', { name: /Крупы/ }));
     expect(onChange).toHaveBeenLastCalledWith(['Крупы']);
-    // список остаётся открытым — мультиселект
     fireEvent.click(screen.getByRole('option', { name: /Мясо/ }));
     expect(onChange).toHaveBeenLastCalledWith(['Крупы', 'Мясо']);
     fireEvent.click(screen.getByRole('option', { name: /Крупы/ }));

@@ -81,11 +81,9 @@ export default function AddMealModal({
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [catOpen, setCatOpen] = useState(false);
-  /** k1676 (подзадача 4): на телефоне категории — шторка-оверлей (#ov-cats), не дропдаун. */
   const [catSheet, setCatSheet] = useState(false);
   const [catQuery, setCatQuery] = useState('');
   const isMobile = useIsMobile();
-  /** Ветка стилей: веб (tdf-*) или мобильный шелл (tdfm-*). */
   const p = isMobile ? 'tdfm' : 'tdf';
   const [favOnly, setFavOnly] = useState(false);
   const [shown, setShown] = useState(PAGE);
@@ -93,7 +91,6 @@ export default function AddMealModal({
   const [searching, setSearching] = useState(false);
   const [catalog, setCatalog] = useState<Recipe[]>([]);
   const [submitting, setSubmitting] = useState(false);
-  /** Ошибка отправки показывается под списком: модалка и выбор остаются на месте. */
   const [submitError, setSubmitError] = useState<string | null>(null);
   const ddRef = useRef<HTMLDivElement>(null);
 
@@ -145,8 +142,6 @@ export default function AddMealModal({
 
   const pool = useMemo(() => {
     const base = results != null ? [...results, ...catalog.filter((r) => !results.some((sr) => sr.id === r.id))] : catalog;
-    // k2926: «только любимые» наконец фильтрует выдачу (раньше кнопка была заглушкой).
-    // Отметка приходит в Recipe из каталога/локального кэша, а не из useState.
     const byFavorite = favOnly ? base.filter((r) => r.favorite === true) : base;
     if (!category) return byFavorite;
     return byFavorite.filter((r) => r.category === category);
@@ -177,7 +172,6 @@ export default function AddMealModal({
         onAdded(local, { openComposition: false });
         return;
       }
-      // Не тост: ошибка живёт под списком, модалка и выбранное блюдо не теряются.
       setSubmitError(errorDetail(err) ?? 'Не удалось добавить приём пищи');
     } finally {
       setSubmitting(false);
@@ -185,7 +179,6 @@ export default function AddMealModal({
   };
 
   const mealLabel = MEAL_TYPES.find((t) => t.value === mealType)?.label ?? 'Обед';
-  // Как в макете: «День 1 · Обед · на 4 человек».
   const dayLabel = `День ${day.dayIndex ?? 1} · ${mealLabel} · на ${people} человек`;
   const visible = pool.slice(0, shown);
   const counter = pool.length ? (pool.length + (pool.length === catalog.length ? ' блюд' : ` из ${catalog.length}`)) : '';
@@ -222,7 +215,6 @@ export default function AddMealModal({
                   aria-expanded={catOpen || catSheet}
                   onClick={() => (isMobile ? setCatSheet(true) : setCatOpen((v) => !v))}>
                   <span id="m-cat-name">{category || 'Все категории'}</span>
-                  {/* Макет trip2.html #m-cat-cnt есть; на вебе (trip-web.html) его нет — прячет CSS. */}
                   <span className="cat-cnt" id="m-cat-cnt">{category ? '' : String(categories.length)}</span>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                     <path d="M6 9l6 6 6-6" />
@@ -238,7 +230,6 @@ export default function AddMealModal({
                   ))}
                 </div>
               </div>
-              {/* k2926: звезда → сердце (личное избранное, не оценка). */}
               <button type="button" className={`fav-toggle ${p}-fav${favOnly ? ' is-on' : ''}`} id="m-fav" aria-pressed={favOnly}
                 aria-label="Только любимые" onClick={() => setFavOnly((v) => !v)}>
                 <Heart size={16} aria-hidden fill={favOnly ? 'currentColor' : 'none'} />

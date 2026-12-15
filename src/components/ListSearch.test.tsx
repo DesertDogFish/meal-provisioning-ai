@@ -47,10 +47,8 @@ describe('ListSearch — bugs-trip-checks-stage п.7', () => {
     expect(document.querySelector('[data-search-id="c"]')!.classList.contains('search-hit')).toBe(true);
     expect(document.querySelector('[data-search-id="a"]')!.classList.contains('search-hit')).toBe(false);
     expect(screen.getByTestId('ls-count').textContent).toBe('2/2');
-    // по кругу
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     expect(document.querySelector('[data-search-id="a"]')!.classList.contains('search-hit')).toBe(true);
-    // назад
     fireEvent.keyDown(input, { key: 'ArrowUp' });
     expect(document.querySelector('[data-search-id="c"]')!.classList.contains('search-hit')).toBe(true);
   });
@@ -73,7 +71,6 @@ describe('ListSearch — bugs-trip-checks-stage п.7', () => {
     expect((input as HTMLInputElement).value).toBe('');
     expect(document.querySelector('.search-hit')).toBeNull();
 
-    // кнопка очистки
     fireEvent.change(input, { target: { value: 'туш' } });
     fireEvent.click(screen.getByTestId('ls-clear'));
     expect((input as HTMLInputElement).value).toBe('');
@@ -85,8 +82,6 @@ describe('ListSearch — bugs-trip-checks-stage п.7', () => {
     render(
       <>
         <ListSearch items={ITEMS} testId="ls" scope={scope} />
-        {/* «чужая» копия строки с тем же id — вне scope (например, скрытый
-            мобильный дубль таблицы); поиск не должен её подсвечивать */}
         <div data-search-id="a">дубль</div>
         <div ref={scope}><Rows ids={['a']} /></div>
       </>,
@@ -123,7 +118,6 @@ describe('ListSearch — BUG-004: фокус остаётся в поле вво
     const hit = document.querySelector('[data-search-id="a"]')!;
     expect(hit.classList.contains('search-hit')).toBe(true);
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
-    // строка не получает фокусируемой обвязки tabindex
     expect(hit.getAttribute('tabindex')).toBeNull();
   });
 

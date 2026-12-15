@@ -57,7 +57,6 @@ describe('NumberField Component', () => {
       />
     );
     
-    // type=number имеет роль spinbutton, не textbox
     const input = screen.getByRole('spinbutton', { name: 'Test input' });
     fireEvent.change(input, { target: { value: '250.5' } });
     fireEvent.blur(input);
@@ -216,10 +215,8 @@ describe('NumberField — шаг, степперы и клавиши (k786)', ()
     render(
       <NumberField value={null} onCommit={onCommit} stepRef={0.5} minStep={0.1} ariaLabel="Граммы" />
     );
-    // adaptiveStep(0.5) = 0.01, но minStep=0.1 выше → шаг 0.1
     expect(screen.getByLabelText('Увеличить').getAttribute('title')).toBe('+0.1');
     fireEvent.click(screen.getByLabelText('Увеличить'));
-    // база при null — stepRef (0.5)
     expect(onCommit).toHaveBeenCalledWith(0.6);
   });
 
@@ -228,7 +225,6 @@ describe('NumberField — шаг, степперы и клавиши (k786)', ()
     render(<NumberField value={20} onCommit={onCommit} ariaLabel="Кол-во" />);
     const input = screen.getByRole('spinbutton', { name: 'Кол-во' });
 
-    // adaptiveStep(20) = 1 (порядок данных − 1)
     const up = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
     input.dispatchEvent(up);
     expect(up.defaultPrevented).toBe(true);
@@ -249,7 +245,6 @@ describe('NumberField — шаг, степперы и клавиши (k786)', ()
 
   it('нечисловой ввод откатывает черновик к value и НЕ коммитит', () => {
     const onCommit = vi.fn();
-    // type=number сам отбрасывает мусор в happy-dom, поэтому берём text-режим
     render(<NumberField value={42} onCommit={onCommit} ariaLabel="Кол-во" inputType="text" />);
     const input = screen.getByRole('textbox', { name: 'Кол-во' }) as HTMLInputElement;
 

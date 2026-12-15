@@ -75,18 +75,11 @@ export default function DishCard({
   const meta = [category ? category.toLowerCase() : 'без категории', time, `${products} ${productsWord(products)}`]
     .filter(Boolean)
     .join(' · ');
-  // k1736 (S3): ?view= — id блюда (контракт k1691/k1693), «куда вернуться» — ?return=.
   const to = dishDetailHref(String(dish.id), returnTo ?? (returnCategory ? marketReturnHref('tiles', returnCategory) : null));
-  // k1693: ассет из БД приоритетнее ссылки-источника (ссылку видит только админ).
   const imageSrc = mediaUrl(dish.imageAssetId) ?? (dish.imageUrl?.trim() ? dish.imageUrl.trim() : null);
   const hasImage = Boolean(imageSrc) && !imageFailed;
   const imageFailedNow = Boolean(imageSrc) && imageFailed;
   const favorite = dish.favorite === true;
-  /**
-   * k2926: сердце карточки. Одна и та же кнопка в обоих вариантах (карточка и
-   * строка списка): aria-pressed передаёт состояние, заливка иконки — глазам.
-   * Клик не должен открывать деталь блюда, поэтому событие гасится.
-   */
   const favoriteButton = (where: 'card' | 'row') => (onToggleFavorite ? (
     <button
       type="button"
@@ -100,9 +93,6 @@ export default function DishCard({
     </button>
   ) : null);
 
-  /* k1736 (S2): строка «списка» — та же модель, другой слепок (макет: .rowitem /
-     .row). Картинка в строке не нужна: макет её не рисует, а 150px-арт растягивал
-     строку до 281px на телефоне. Остаются имя, мета и бейдж времени справа. */
   if (variant === 'list') {
     return (
       <div

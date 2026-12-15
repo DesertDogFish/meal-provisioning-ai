@@ -64,8 +64,6 @@ export function TripDaysList(props: TripDaysListProps) {
   } = props;
   const isMobile = useIsMobile();
 
-  /* trip-web.html: .days → .day → .section-label.day-label + .panel.day-panel
-     → строки .meal → .day-foot (.day-ctrl + .day-foot-acts). */
   if (!isMobile) {
     return (
       <div className="days">
@@ -129,12 +127,10 @@ export function TripDaysList(props: TripDaysListProps) {
         const isExpanded = expandedDays.has(tripDay.id);
         const dayNum = idx + 1;
         const addMealCtx = (): AddMealDayContext => ({ dayId: tripDay.id, dayDate: tripDay.dayDate, dayIndex: dayNum });
-        // черновик поповера: состояние страницы; пока пусто — эффективное число дня
         const draftPeople = dayPeopleOverride !== '' ? dayPeopleOverride : String(day.effectivePeople);
 
         return (
           <div key={tripDay.id} className="dayblock rounded-xl overflow-hidden" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-            {/* Шапка дня (макет .day): номер, «День N», дата, чип «N чел», «+» */}
             <div
               className="day trip-day__head"
               data-testid={`day-header-${tripDay.id}`}
@@ -156,9 +152,6 @@ export function TripDaysList(props: TripDaysListProps) {
               </span>
             </div>
 
-            {/* Поповер «люди на день» (макет #pop-people): − / + / Сохранить / Отмена.
-                Открывается только у редактируемого дня — правка дня d1 не трогает d2. */}
-            {/* Приёмы пищи (макет .meal) и ручные позиции дня — только в раскрытом дне */}
             {isExpanded && (
               <div style={{ borderTop: '1px solid var(--border)' }}>
                 {day.meals.map((meal, mealIdx) => {
@@ -174,7 +167,6 @@ export function TripDaysList(props: TripDaysListProps) {
                     />
                   );
                 })}
-                {/* U40: ручные позиции дня (антисептик во вторник и т.п.) */}
                 {manualForDay(manualItems, tripDay.id).length > 0 && (
                   <div className="px-4 py-2 pl-12 flex flex-wrap gap-2" style={{ borderTop: '1px solid var(--border)' }}>
                     {manualForDay(manualItems, tripDay.id).map(mi => (
@@ -197,9 +189,6 @@ export function TripDaysList(props: TripDaysListProps) {
               </div>
             )}
 
-            {/* ux-rules 2.5: базовая точка входа дня — большая кнопка «Добавить блюдо»
-                (макет .add-row); в пустом дне она единственный контент — текста-заглушки
-                «Блюд пока нет» нет (ux-rules 2.4, подзадача 3) */}
             <div className="day-foot day-foot--mobile">
               <div className="day-stepper" role="group" aria-label={`Люди на день ${dayNum}`}>
                 <button type="button" aria-label="Меньше людей"
@@ -214,9 +203,6 @@ export function TripDaysList(props: TripDaysListProps) {
         );
       })}
 
-      {/* Fix-4 (п.3): «Продукты к походу» — не одинокая кнопка в шапке, а
-          логичная карточка-«дополнительный день» в конце списка дней: те же
-          формы/чипы, что у дней, понятно что это про ВЕСЬ поход. */}
       <div className="rounded-xl overflow-hidden" style={{ background: 'var(--surface)', border: '1px dashed var(--line-strong)' }}>
         <div className="flex items-center justify-between p-4">
           <div className="flex items-center gap-3">
@@ -224,9 +210,6 @@ export function TripDaysList(props: TripDaysListProps) {
               <PackagePlus size={18} style={{ color: 'var(--w1)' }} />
             </span>
             <div>
-              {/* bugs-trip-menu-stage пп.1–2: заголовок приглашает добавить, когда
-                  позиций ещё нет; пояснение про ручные позиции — в InfoTip, счётчик
-                  «N поз.» сохранён в заголовке */}
               <p className="font-semibold flex items-center gap-1.5 keep-pair" style={{ color: 'var(--text)' }}>
                 {manualForTrip(manualItems).length > 0
                   ? <>Продукты и товары <span className="text-xs font-normal" style={{ color: 'var(--muted)' }}>· {manualForTrip(manualItems).length} поз.</span></>
@@ -238,8 +221,6 @@ export function TripDaysList(props: TripDaysListProps) {
               </p>
             </div>
           </div>
-          {/* Fix-6 (п.2): та же иконка-кнопка, что у дня («добавить продукт»), — единообразно;
-              bugs-trip-menu-stage п.3 — та же формулировка, bugs-app-ui п.5 — .icon-action */}
           <button
             onClick={onAddTripProduct}
             className="icon-action p-1.5 rounded touch-hit shrink-0"

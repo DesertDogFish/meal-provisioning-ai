@@ -74,7 +74,6 @@ describe('TripSostavMobile — k1681', () => {
     const text = document.body.textContent ?? '';
     expect(text.indexOf('Арбуз')).toBeLessThan(text.indexOf('Банан'));
     expect(text.indexOf('Банан')).toBeLessThan(text.indexOf('Яблоко'));
-    // без сворачивания: в заголовке группы нет управляющих кнопок
     expect(document.querySelectorAll('.grp-h button')).toHaveLength(0);
   });
 
@@ -117,7 +116,6 @@ describe('TripSostavMobile — k1651: переключение единицы в
     expect((screen.getByLabelText('Количество: Арахис') as HTMLInputElement).value).toBe('0,08');
 
     fireEvent.click(screen.getByLabelText('Единица измерения'));
-    // после смены единицы поле закрывается и кнопка показывает пересчитанное «80 г»
     const afterToggle = screen.getByLabelText('Изменить количество: Арахис');
     expect(afterToggle.textContent).toContain('80');
     expect(afterToggle.textContent).toContain('г');
@@ -147,7 +145,7 @@ describe('TripSostavMobile — k1651: значение и метка едини�
     renderSostav({ allRows: gramsRows, onQtyCommit });
 
     fireEvent.click(screen.getByLabelText('Изменить количество: Арахис'));
-    fireEvent.click(screen.getByLabelText('Единица измерения')); // кг → г: 0,08 кг = 80 г
+    fireEvent.click(screen.getByLabelText('Единица измерения'));
     expect(screen.getByLabelText('Изменить количество: Арахис').textContent).toContain('80');
 
     fireEvent.click(screen.getByLabelText('Изменить количество: Арахис'));
@@ -159,7 +157,6 @@ describe('TripSostavMobile — k1651: значение и метка едини�
     expect(screen.getByLabelText('Изменить количество: Арахис').textContent).toContain('200');
     expect(screen.getByLabelText('Изменить количество: Арахис').textContent).toContain('г');
 
-    // фокус в поле + Tab (blur) без изменения значения — сервер не трогаем
     fireEvent.click(screen.getByLabelText('Изменить количество: Арахис'));
     input = screen.getByLabelText('Количество: Арахис') as HTMLInputElement;
     expect(input.value).toBe('200');
@@ -182,7 +179,6 @@ describe('TripSostavMobile — k1651: значение и метка едини�
     fireEvent.blur(input);
 
     expect(onQtyCommit).toHaveBeenLastCalledWith('i1', { amount: 200, unit: 'г' });
-    // именно это значение родитель приводит к учётной единице: 200 г → 0,2 кг
     expect(Number((200 * 1) / 1000)).toBe(0.2);
   });
 });

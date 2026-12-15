@@ -61,7 +61,6 @@ export function KebabMenu({ label, items, testId, icon }: KebabMenuProps) {
     }
     const r = btnRef.current?.getBoundingClientRect();
     if (!r) return;
-    // поповер прижимается к правому краю кнопки и не вылезает за экран
     const width = 200;
     const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
     const top = Math.min(r.bottom + 6, window.innerHeight - 8 - items.length * 48 - 8);

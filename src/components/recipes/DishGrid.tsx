@@ -55,7 +55,6 @@ function DishGridEmpty({ searching, categoryName, art, onResetSearch, onCreate }
       <RecipeCategoryArt kind={art ?? 'bowl'} className="rm-state-art" />
       <b>{searching ? 'Ничего не найдено' : 'Пока пусто'}</b>
       <span className="rm-state-text">{text}</span>
-      {/* k1699 п.4: действие есть у ЛЮБОГО пустого вида, а не только у поиска. */}
       {action}
     </div>
   );

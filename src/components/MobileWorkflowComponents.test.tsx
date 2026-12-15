@@ -86,19 +86,16 @@ describe('FilterSheet — фильтры каталога (подзадача 10
   });
 
   it('на мобильном (matchMedia true) — кнопка с бейджем и sheet с детьми', () => {
-    // happy-dom: matchMedia отсутствует → useIsMobile() === false; форсируем мобилку стабом
     const mql = {
       matches: true,
       addEventListener: () => {},
       removeEventListener: () => {},
     };
     vi.stubGlobal('matchMedia', (q: string) => ({ ...mql, media: q }));
-    // window.matchMedia проверяется через typeof window.matchMedia — дополняем window
     Object.defineProperty(window, 'matchMedia', { value: (q: string) => ({ ...mql, media: q }), configurable: true });
     render(<FilterSheet count={2}><input data-testid="f-child" /></FilterSheet>);
     const btn = screen.getByTestId('filters-fab');
     expect(btn.textContent).toContain('Фильтры · 2');
-    // дети НЕ смонтированы инлайн (нет дублей в DOM)
     expect(screen.queryByTestId('f-child')).toBeNull();
     fireEvent.click(btn);
     expect(screen.getByTestId('f-child')).toBeTruthy();

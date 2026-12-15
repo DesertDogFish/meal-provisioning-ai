@@ -67,7 +67,7 @@ async function addIngredient(query = 'греч', productName = /Гречка/, a
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubGlobal('matchMedia', mediaMatch(false)); // по умолчанию веб-ветка
+  vi.stubGlobal('matchMedia', mediaMatch(false));
   (api.get as any).mockResolvedValue({ content: products, totalElements: products.length });
   (api.post as any).mockResolvedValue({ id: 'r99' });
   (api.put as any).mockResolvedValue({ id: 'r1' });
@@ -88,7 +88,6 @@ describe('RecipeEditorModal — создание (веб)', () => {
     expect(document.querySelector('#recipe-editor .re-col--content')).toBeTruthy();
 
     await addIngredient();
-    // 100 г гречки при 313 ккал/100 г = 313 ккал на 1 порцию
     expect(screen.getByText(/313 ккал\/порция/)).toBeTruthy();
   });
 
@@ -149,12 +148,10 @@ describe('RecipeEditorModal — создание (веб)', () => {
     fireEvent.change(screen.getByTestId('recipe-instructions-input'), {
       target: { value: 'Промыть крупу.\n\nВарить 20 минут.\n' },
     });
-    // в сводке подвала: 1 позиция, 0 мин, 1 порция (число и слово в разных узлах)
     const sum = document.querySelector('.re-sum') as HTMLElement;
     expect(sum.textContent).toContain('1 позиция');
     expect(sum.textContent).toContain('0 мин');
     expect(sum.textContent).toContain('1 порция');
-    // счётчик шагов считает только непустые строки
     expect(screen.getByText('2 шага')).toBeTruthy();
   });
 });

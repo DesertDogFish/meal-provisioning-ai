@@ -80,21 +80,12 @@ export default function RecipeCategoriesScreen({
   const favoritesMode = favOnly;
   const asList = view === 'list';
   const subText = loading ? 'Загрузка категорий…' : summary;
-  /**
-   * k1736 (S3, часть 2): сегмент-фильтр категорий (`.seg#cats` m-recipes.html).
-   * Здесь категория не выбрана: в «плитках» все категории уже плитками — сегмент
-   * был бы их дублем; в «списке» (общий каталог блюд) сегмент — единственный
-   * фильтр, поэтому он есть. Пока идёт поиск, категории не делим: поиск ищет по
-   * всему каталогу, и переключатель категории под строкой «Найдено: N» врал бы.
-   */
   const segment = !searching && !favoritesMode
     && showCategorySegment(view, false)
     && !loading && !error && categories.length > 0;
 
-  /** k1736 (S3): открыт ли дропдаун «Категория» веб-тулбара макета. */
   const [ddOpen, setDdOpen] = useState(false);
   const ddRef = useRef<HTMLDivElement>(null);
-  /** Закрытие по щелчку мимо — как closeDD() в макете recipes-web.html. */
   useEffect(() => {
     if (!ddOpen) return;
     const onDoc = (e: MouseEvent) => {
@@ -104,13 +95,6 @@ export default function RecipeCategoriesScreen({
     return () => document.removeEventListener('mousedown', onDoc);
   }, [ddOpen]);
 
-  /**
-   * Подпись отдаётся наверх (в шапку страницы) только ПОСЛЕ монтирования: пока
-   * колбэка нет, строка живёт в экране. Иначе первый же рендер с headSub уносил
-   * её из DOM и тесты страницы (RecipesMarketplaceView.test, useRecipesPage.offline)
-   * искали .rm-sub по тестовому id — его не было ни в одном дереве до эффекта.
-   * Один узел за раз: строка либо здесь, либо в шапке.
-   */
   const [lifted, setLifted] = useState(false);
   useEffect(() => {
     if (!headSub) return;
@@ -119,7 +103,6 @@ export default function RecipeCategoriesScreen({
   }, [headSub, subText]);
   const hasHeadSub = lifted && headSub != null;
 
-  /** k1736 (S3): «Категория: все / <имя>» — как подпись .dd-btn макета (:39). */
   const activeCategory = activeSlug
     ? categories.find((c) => categorySlug(c) === activeSlug) ?? null
     : null;
@@ -133,10 +116,6 @@ export default function RecipeCategoriesScreen({
         </p>
       )}
 
-      {/* k1736 (S3): веб-тулбар макета recipes-web.html:37-44 — «Категория: все ⌄»,
-          «Сбросить» и поиск в ОДНОЙ строке (.toolbar). Порядок и подписи — как в макете.
-          Без `toolbar` (мобильный вид, изолированный рендер тестов) остаётся прежний
-          одиночный .rm-search: строку .toolbar макета рисует только веб. */}
       <div className={toolbar ? 'rm-toolbar' : 'rm-search'}>
         {toolbar && (
           <div className="dd" ref={ddRef}>
@@ -199,8 +178,6 @@ export default function RecipeCategoriesScreen({
             value={query}
             onChange={(e) => onQuery(e.target.value)}
             placeholder={toolbar ? 'Найти блюдо по названию…' : 'Найти блюдо…'}
-            /* aria-label стабилен: это a11y-контракт (тесты и скринридер), не
-               визуальный паритет — в макете подписи нет вовсе. */
             aria-label="Найти блюдо"
             data-testid="dish-search"
           />
@@ -240,14 +217,11 @@ export default function RecipeCategoriesScreen({
             isSelected={isSelected}
             onToggle={onToggle}
             selecting={selecting}
-            /* k1736 (S4): пусто от ПОИСКА — подсказка макета + CTA создания.
-               Пусто в списке (asList без поиска) — прежняя нейтральная подпись. */
             emptySearch={searching && !favoritesMode}
             emptyFavorites={favoritesMode && !searching}
             onToggleFavorite={onToggleFavorite}
             onResetSearch={favoritesMode ? () => { onQuery(''); onToggleFav?.(); } : undefined}
             onCreate={onCreate}
-            /* k1736 (S2): режим «список» — компактные строки в одну колонку. */
             variant={asList ? 'list' : 'grid'}
           />
           {onHome && searching && (

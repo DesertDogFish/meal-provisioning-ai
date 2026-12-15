@@ -51,7 +51,6 @@ function renderModal() {
 describe('AddMealModal — макет trip-web.html (k1139)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // По умолчанию веб (дропдаун); тест шторки переопределяет на телефон.
     vi.stubGlobal('matchMedia', mediaMatch(false));
     getRecipesMock.mockResolvedValue(RECIPES);
     apiPostMock.mockResolvedValue({ id: 'm1' });
@@ -68,7 +67,6 @@ describe('AddMealModal — макет trip-web.html (k1139)', () => {
     expect(screen.getByLabelText('Найти блюдо')).toBeTruthy();
     const trigger = screen.getByLabelText('Все категории');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    // список категорий НЕ рендерится до клика — только триггер
     expect(screen.queryByRole('listbox', { name: 'Категории блюд' })).toBeNull();
     await screen.findByText('Гречка с тушёнкой');
     expect(screen.queryByText('Количество человек')).toBeNull();

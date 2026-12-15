@@ -41,7 +41,6 @@ describe('DatePicker — ленивый календарь и ввод (k812)', 
     const field = input('dp-focus-race');
 
     fireEvent.focus(field);
-    // чанк datepicker стартует, но узел обязан остаться тем же
     expect(input('dp-focus-race')).toBe(field);
 
     fireEvent.change(field, { target: { value: '10.11.2026' } });
@@ -113,12 +112,9 @@ describe('DatePicker — брендовый попапер вместо нати
     expect(document.querySelector('.react-datepicker')).toBeNull();
     const field = input('dp-popper');
     fireEvent.click(field);
-    // k812: попапер открывается по готовности чанка, без blur/второго клика.
     await waitFor(() => expect(document.querySelector('.react-datepicker')).not.toBeNull(), { timeout: 5000 });
-    // Поле осталось тем же DOM-узлом: библиотека своего input не создаёт.
     expect(input('dp-popper')).toBe(field);
     const calendar = document.querySelector('.react-datepicker');
-    // Брендовый стиль: calendarClassName="dark-calendar" (styles/DatePicker.css)
     expect(calendar!.classList.contains('dark-calendar')).toBe(true);
   });
 });
@@ -145,24 +141,12 @@ describe('DatePicker — календарь не выходит за модал�
       matches: q === MOBILE_QUERY, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     }));
     render(<DatePicker value="2026-12-10" onChange={() => {}} id="dp-inline" />);
-    // k763: на мобилке библиотека запрашивается сразу, но чанк грузится асинхронно.
     await waitFor(() => expect(document.querySelector('.dp-inline')).not.toBeNull(), { timeout: 5000 });
     const inline = document.querySelector('.dp-inline');
     expect(inline).not.toBeNull();
-    // В инлайн-режиме ДЕРЖАТЕЛЬ и есть календарь: ему react-datepicker передаёт
-    // calendarClassName («dark-calendar»), но НЕ базовый класс .react-datepicker
-    // (его получает только контейнер поппера). Проверяем и Заголовок месяца —
-    // ровно то, что обрезалось у владельца («декабрь 2026»).
-    // Держатель несёт тему календаря (.dark-calendar) и сам заголовок месяца —
-    // именно его обрезало у владельца. Базовый .react-datepicker в инлайне
-    // не ставится вовсе (его вешает только контейнер поппера), поэтому стили
-    // фона/рамки для инлайна описаны в DatePicker.css через .dp-inline.
     expect(inline!.classList.contains('dark-calendar')).toBe(true);
     expect(inline!.querySelector('.react-datepicker__current-month')?.textContent).toContain('декабрь 2026');
-    // Поппера нет — значит, нечему позиционироваться мимо листа.
     expect(document.querySelector('.react-datepicker-popper')).toBeNull();
-    // Поле ввода в этот момент на экране нет: инлайн-календарь его заменяет.
-    // Сама дата уже в форме (значение пришло строкой ISO) — форма не страдает.
     expect(document.getElementById('dp-inline')).toBeNull();
   });
 
@@ -194,7 +178,6 @@ describe('DateRange — подсказка на заблокированном �
     expect(input('end-date')).not.toBeDisabled();
     expect(screen.getByTestId('end-date-hint').style.visibility).toBe('hidden');
     expect(input('end-date').getAttribute('aria-describedby')).toBeNull();
-    // min остаётся ISO — контракт CR-3 (e2e проверяет атрибут)
     expect(input('end-date').getAttribute('min')).toBe('2026-10-10');
   });
 

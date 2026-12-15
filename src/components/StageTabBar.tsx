@@ -56,7 +56,7 @@ export function parseStage(raw: string | null | undefined): StageId {
     case 'overrides':
     case 'checks':
       return 'checks';
-    case 'ready': // redesign п.5
+    case 'ready':
       return 'ready';
     default:
       return 'menu';
@@ -72,20 +72,14 @@ export interface StageTabBarProps {
 }
 
 export function StageTabBar({ stage, onStage, done, testId }: StageTabBarProps) {
-  // k1238: пройденные этапы закрашиваются (макет: dock b[data-done="1"]).
   return (
     <>
-      {/* Нижний таб-бар (мобильный) — ЕДИНСТВЕННЫЙ переключатель этапов на mobile */}
       <nav className="stage-bar" aria-label="Этапы похода" data-testid={testId ?? 'stage-bar'}>
         {STAGES.map((s) => (
           <button
             key={s.id}
             type="button"
-            // k2450: у текущего этапа только «здесь» — макет (trip2.html:101–106) не совмещает
-            // data-cur и data-done; подтверждённость показывает цвет у остальных этапов.
             className={`stage-bar__btn ${stage === s.id ? 'active' : ''} ${done[s.id] && stage !== s.id ? 'done' : ''}`}
-            // Активный этап: класс `.active` (цвет/фон — макет .dock b[data-cur="1"])
-            // + aria-current="step" — это шаг линейного воркфлоу, а не «страница».
             aria-current={stage === s.id ? 'step' : undefined}
             aria-label={`Этап ${s.num}: ${s.label}`}
             data-testid={`stage-bar-${s.id}`}

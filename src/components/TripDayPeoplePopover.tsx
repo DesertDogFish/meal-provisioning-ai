@@ -32,7 +32,6 @@ export function TripDayPeoplePopover({ dayId, dayNumber, people, onChange, onSav
   const popRef = useRef<HTMLDivElement>(null);
   const plusRef = useRef<HTMLButtonElement>(null);
   const minusRef = useRef<HTMLButtonElement>(null);
-  /** Фокус ставим, когда портал реально отрисован (после вычисления pos). */
   const focusPending = useRef(false);
 
   const close = useCallback(() => {
@@ -56,7 +55,6 @@ export function TripDayPeoplePopover({ dayId, dayNumber, people, onChange, onSav
     if (open) place();
   }, [open, place]);
 
-  // Фокус ставим только в момент открытия, иначе клик по «−» возвращал бы его на «+».
   useLayoutEffect(() => {
     if (!open || !pos || !focusPending.current) return;
     focusPending.current = false;
@@ -87,8 +85,6 @@ export function TripDayPeoplePopover({ dayId, dayNumber, people, onChange, onSav
 
   const save = () => {
     onChange(String(draft));
-    // k3452: число передаём явно. Раньше onSave читал dayPeopleOverride из замыкания
-    // прошлого рендера и сохранял СТАРОЕ значение (PUT 200 без изменений).
     onSave(dayId, draft);
     close();
   };

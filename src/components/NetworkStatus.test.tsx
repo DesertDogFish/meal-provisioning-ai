@@ -138,7 +138,6 @@ describe('NetworkStatus', () => {
     expect(screen.getByText(/Не удалось отправить/i)).toBeInTheDocument();
     act(() => { screen.getByRole('button', { name: /Повторить/i }).click(); });
     expect(mocks.forceSync).toHaveBeenCalledTimes(1);
-    // «Повторить» — действие над очередью, а не переход на экран
     expect(screen.queryByTestId('sync-route')).toBeNull();
   });
 

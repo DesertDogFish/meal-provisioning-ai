@@ -64,7 +64,6 @@ export function ProblemDetailAlert({ problemDetail, onClose, compact = false }: 
             <p className="text-sm opacity-90 mb-2">{problemDetail.detail}</p>
           )}
 
-          {/* Validation errors */}
           {validationErrors.length > 0 && (
             <div className="mt-3 space-y-1">
               <p className="alert__muted text-xs font-medium">Ошибки валидации:</p>
@@ -76,7 +75,6 @@ export function ProblemDetailAlert({ problemDetail, onClose, compact = false }: 
             </div>
           )}
 
-          {/* Conflict info */}
           {conflictInfo && conflictInfo.length > 0 && (
             <div className="mt-3 space-y-1">
               <p className="alert__muted text-xs font-medium">Используется в:</p>
@@ -90,7 +88,6 @@ export function ProblemDetailAlert({ problemDetail, onClose, compact = false }: 
             </div>
           )}
 
-          {/* Technical details */}
           <details className="mt-3">
             <summary className="alert__muted text-xs cursor-pointer hover:opacity-100">
               Технические детали (RFC 7807)

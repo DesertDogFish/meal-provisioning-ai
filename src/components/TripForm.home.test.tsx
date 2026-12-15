@@ -17,7 +17,6 @@ describe('TripForm: домашний режим', () => {
     expect((screen.getByLabelText('Человек') as HTMLInputElement).value).toBe('2');
     fireEvent.change(screen.getByLabelText('Название'), { target: { value: 'Домашняя неделя' } });
     fireEvent.click(screen.getByRole('button', { name: 'Создать поход' }));
-    // waitFor доводит асинхронный submitting до конца: без него React ругался act(...)
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     const data = onSubmit.mock.calls[0][0];
     expect(data.kind).toBe('HOME');

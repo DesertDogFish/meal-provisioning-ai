@@ -36,9 +36,6 @@ export function useRecipeSelection(
 ): RecipeSelection {
   const [ids, setIds] = useState<string[]>([]);
 
-  // Каталог перезагрузился — оставляем в корзине только живые блюда.
-  // Функция возвращает тот же массив, если ничего не изменилось, поэтому
-  // лишнего рендера не будет.
   useEffect(() => {
     setIds((prev) => pruneSelection(prev, dishes));
   }, [dishes]);

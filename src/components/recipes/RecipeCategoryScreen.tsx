@@ -63,14 +63,6 @@ export default function RecipeCategoryScreen({
   const name = category ? humanizeCategory(category.name) : 'Категория';
   const slugOf = category ? categorySlug(category) : slug;
   const rail = view === 'rail';
-  /**
-   * k1736 (S3, часть 2): сегмент-фильтр категорий под поиском — `.\.seg#cats`
-   * m-recipes.html. Нужен там, где категория выбрана (здесь) и есть куда
-   * переключиться: в рейке категории уже навигацией, в «плитках» — сегментом
-   * (без него из категории в соседнюю вели только «‹ Все категории» и возврат).
-   * Пока идёт поиск сегмент скрыт: поиск ищет внутри категории, и переключение
-   * категории под «Найдено: N» сбрасывало бы запрос в никуда.
-   */
   const showSegment = !rail && !query.trim() && categories.length > 0 && !loading && !error;
 
   return (
@@ -149,7 +141,6 @@ export default function RecipeCategoryScreen({
               isSelected={isSelected}
               onToggle={onToggle}
               selecting={selecting}
-              /* k2536: поиск без совпадений ≠ пустая категория. */
               emptySearch={query.trim().length > 0 && !favOnly}
               emptyFavorites={favOnly && query.trim().length === 0}
               onToggleFavorite={onToggleFavorite}
@@ -170,7 +161,6 @@ export default function RecipeCategoryScreen({
           isSelected={isSelected}
           onToggle={onToggle}
           selecting={selecting}
-          /* k2536: поиск без совпадений ≠ пустая категория. */
           emptySearch={query.trim().length > 0 && !favOnly}
           emptyFavorites={favOnly && query.trim().length === 0}
           onToggleFavorite={onToggleFavorite}

@@ -19,7 +19,6 @@ export interface RecipeDetailsModalProps {
 
 /** k1185: модалка деталей рецепта (перенесена из RecipesPageView). */
 export default function RecipeDetailsModal({ recipe, isAdmin, onClose, onEdit, onDelete, onToggleFavorite }: RecipeDetailsModalProps) {
-  // k2479 (просмотр по макету): шаги хранятся текстом, в просмотре нумеруем сами.
   const steps = (recipe.instructions ?? '').split('\n').map(s => s.trim()).filter(Boolean);
   return (
     <Modal onClose={onClose}>
@@ -73,7 +72,6 @@ export default function RecipeDetailsModal({ recipe, isAdmin, onClose, onEdit, o
             </Button>
           </div>
         </div>
-        {/* k1693: картинка из БД (видят все) — приоритетнее ссылки, которая есть только у админа. */}
         <div className="mb-3"><RecipeThumbnail imageUrl={recipe.imageUrl} imageAssetId={recipe.imageAssetId} name={recipe.name} size={160} /></div>
         <h3 className="font-semibold mb-2" style={{ color: 'var(--text)' }}>Ингредиенты:</h3>
         <div className="space-y-2">

@@ -54,8 +54,6 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
   const [baseServings, setBaseServings] = useState<string>(
     recipe?.baseServings != null ? String(recipe.baseServings) : '1',
   );
-  // V41 (recipe-instructions-ui, подзадача 6): текст рецепта ОДНИМ блоком,
-  // без разбивки на шаги — решение владельца. Переводы строк значимы.
   const [instructions, setInstructions] = useState(recipe?.instructions ?? '');
   const [description, setDescription] = useState(recipe?.description ?? '');
   const [rows, setRows] = useState<Row[]>(() =>
@@ -67,7 +65,6 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
     })),
   );
 
-  // Поиск продукта: постоянное поле над составом (макет) вместо кнопки «+ ингредиент».
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -75,7 +72,6 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
   const [errors, setErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
-  // Esc закрывает открытый список категорий (макет: состояние формы, не экран).
   useEffect(() => {
     if (!categoryOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCategoryOpen(false); };
@@ -83,7 +79,6 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
     return () => window.removeEventListener('keydown', onKey);
   }, [categoryOpen]);
 
-  // k837: legacy-рецепт без categoryId — находим id по имени в справочнике.
   useEffect(() => {
     if (categoryId || !category) return;
     const found = categories.find(c => c.name.toLowerCase() === category.trim().toLowerCase());
@@ -113,13 +108,11 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
     return m;
   }, [products]);
 
-  // k1687 (R8): расчёт предпросмотра вынесен в recipeEditorModel.
   const preview = useMemo(
     () => previewTotals({ rows, baseServings, productById, parseAmount }),
     [rows, baseServings, productById],
   );
 
-  /** Есть штучная строка без веса штуки — ккал посчитать нельзя, показываем только граммы. */
   const onlyGrams = useMemo(
     () => rows.some(r => {
       const p = r.ingredientId ? productById.get(String(r.ingredientId)) : undefined;
@@ -141,7 +134,6 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
     return hits.slice(0, q ? 5 : 4);
   }, [searchOpen, search, products, takenIds]);
 
-  /** Свободный ввод: ≥2 символа и в справочнике нет даже частичного совпадения. */
   const freeQuery = useMemo(() => {
     const q = normalizeProductName(search);
     if (q.length < 2) return '';
@@ -166,7 +158,6 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
     setRows(prev => [...prev, { key: nextRowKey++, ingredientId: String(p.id), query: p.name, amount: '' }]);
   };
 
-  /** Выбор продукта из подсказок верхнего поля: строка появляется, поле чистится и держит фокус. */
   const addProduct = (p: EditorProduct) => {
     pushRow(p);
     setSearch('');
@@ -174,7 +165,6 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
     searchRef.current?.focus();
   };
 
-  /** Продукт создан из формы: добавляем его в справочник и сразу в состав. */
   const addCreatedProduct = (p: { id: string; name: string; unit: EditorProduct['unit'] }) => {
     setProducts(prev => (prev.some(x => String(x.id) === String(p.id))
       ? prev
@@ -239,7 +229,6 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
     if (cookMinutes.trim() !== '' && (Number.isNaN(cook) || cook < 0)) {
       fieldErrors.push('Время готовки не может быть отрицательным');
     }
-    // k1693 (шаг 7): битая ссылка — вежливая ошибка в форме, а не 400 от бэкенда.
     if (isAdmin && imageUrl.trim() && nonHttpUrl(imageUrl)) {
       fieldErrors.push('Ссылка на картинку должна начинаться с http:// или https://');
     }
@@ -254,14 +243,9 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
       mealType,
       category: category.trim() || undefined,
       categoryId: categoryId ? Number(categoryId) : undefined,
-      // k1693 (шаг 7): поле картинки — админское. Не-админу его не отправляем вовсе:
-      // `undefined` уходит в JSON как отсутствующее поле = «не трогать».
-      // Админ с пустым полем шлёт '' (явная очистка): null бэкенд понимает как
-      // «поле не прислано» и картинку оставляет.
       imageUrl: isAdmin ? imageUrl.trim() : undefined,
       cookMinutes: cook,
       baseServings: servingsValue,
-      // V41: пустая строка → null («не заполнено»), чтобы UI показал заглушку.
       description: description.trim() ? description : null,
       instructions: instructions.trim() ? instructions : null,
       ingredients: meaningful.map(r => ({
@@ -286,11 +270,9 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
   };
 
   return {
-    // режим
     isEdit: recipe != null,
     title: recipe ? 'Редактирование блюда' : 'Новое блюдо',
     titleMobile: recipe ? 'Редактирование' : 'Новое блюдо',
-    // значения
     name, setName,
     mealType, setMealType,
     categoryId, categoryLabel, categoryOpen, setCategoryOpen, chooseCategory, categoryOptions,
@@ -299,15 +281,12 @@ export function useRecipeForm({ recipe, categories, isAdmin = false, onClose, on
     baseServings, setBaseServings,
     instructions, setInstructions,
     description, setDescription,
-    // состав
     rows, updateRow, removeRow, productById, rowSuggestions,
     productsLoading, products, productCategories,
     search, setSearch, searchOpen, setSearchOpen, searchRef,
     searchSuggestions, freeQuery, addProduct, addCreatedProduct,
     openRow, setOpenRow,
-    // сводка
     preview, onlyGrams, stepsCount, summary, servings, cookMins,
-    // служебное
     mealTypes: MEAL_TYPES,
     errors, saving, handleSave, bump,
     isAdmin, recipe, onClose,

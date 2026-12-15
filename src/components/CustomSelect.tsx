@@ -149,8 +149,6 @@ export function CustomSelect({ value, onChange, options, placeholder, id, name, 
   const selected = options.find(o => o.value === value);
   const label = selected ? selected.label : (placeholder ?? 'Выберите…');
 
-  // Клик вне компонента закрывает список. Список живёт в портале — клик по нему
-  // «вне» rootRef, поэтому проверяем оба контейнера.
   useEffect(() => {
     if (!open) return;
     const onDocDown = (e: MouseEvent) => {
@@ -163,7 +161,6 @@ export function CustomSelect({ value, onChange, options, placeholder, id, name, 
     return () => document.removeEventListener('mousedown', onDocDown);
   }, [open, rootRef]);
 
-  // При открытии подсвечиваем текущее значение и скроллим к нему
   useEffect(() => {
     if (!open) return;
     const idx = Math.max(0, options.findIndex(o => o.value === value));
@@ -188,9 +185,6 @@ export function CustomSelect({ value, onChange, options, placeholder, id, name, 
 
   return (
     <div ref={rootRef} className={`cselect ${className ?? ''}`} style={{ position: 'relative' }}>
-      {/* name/value проброшены на скрытом нативном input: формы и тесты
-          продолжают находить контрол по name (как у <select>), а submit
-          получает значение без изменений. */}
       <input type="hidden" name={name} value={value} readOnly />
       <button
         type="button"
@@ -223,8 +217,6 @@ export function CustomSelect({ value, onChange, options, placeholder, id, name, 
             minWidth: pos.minWidth,
             maxWidth: pos.maxWidth,
             maxHeight: pos.maxHeight,
-            // k1614: выше модалки/шита (.modal-overlay и .overlay = 120, sheet = 130),
-            // иначе список уходит ПОД модалку и по нему не кликнуть мышью.
             zIndex: 140,
           }}
         >
@@ -246,7 +238,6 @@ export function CustomSelect({ value, onChange, options, placeholder, id, name, 
                 {opt.label}
               </span>
               {typeof opt.count === 'number' && <span className="cselect-count">{opt.count}</span>}
-              {/* Fix-6 (п.1): выбранная опция помечена галочкой — видно с ходу */}
               {opt.value === value && <Check size={14} className="cselect-check" aria-hidden />}
             </li>
           ))}

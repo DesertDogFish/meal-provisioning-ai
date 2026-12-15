@@ -11,7 +11,7 @@ export default function ScrollTopButton() {
 
   useEffect(() => {
     const onScroll = () => setVisible(window.scrollY > 420);
-    onScroll(); // восстановленная позиция скролла уже может быть ниже порога
+    onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);

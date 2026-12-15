@@ -66,9 +66,6 @@ export default function RecipeBasket({
               disabled={disabled}
               data-testid="recipe-basket-go"
             >
-              {/* k1736 (S4): макет — кнопка корзины «В поход» (recipes-market.js:193
-                  .rm-basket-go). Длинная «Добавить в поход» — подпись модалки,
-                  а не кнопки. */}
               В поход
             </button>
           </>

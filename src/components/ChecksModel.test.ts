@@ -100,16 +100,13 @@ describe('ChecksModel — строки этапа ④ из общей view (clea
   it('ИНВАРИАНТ: суммы ② и ④ идентичны (исключения + ручные позиции + чек)', () => {
     const v = deriveTripView(input({
       shoppingExcluded: new Set(['i2']),
-      draftOverrides: { i1: { price: 120, total: 120 } }, // факт-цена гречки
+      draftOverrides: { i1: { price: 120, total: 120 } },
     }));
     const rows = buildCheckRows(v);
     const totals = checkTotals(rows);
-    // ④ «Заплатили» == ② «Итого» == KPI tripSummary.totalCost — один пайплайн
     expect(totals.totalActual).toBe(v.shoppingTotalFinal);
     expect(totals.totalActual).toBe(v.tripSummary.totalCost);
-    // план ④ = сумма плановых стоимостей включённых (100 гречка + 0 без цены + аптечка без цены)
     expect(totals.totalPlanned).toBe(100);
-    // факт: гречка 120 (draft), тушёнка исключена, остальные без цены → план
     expect(totals.totalActual).toBe(120);
   });
 
@@ -126,22 +123,15 @@ describe('ChecksModel — строки этапа ④ из общей view (clea
     const days = dayPlanFacts(v);
     expect(days).toHaveLength(2);
     const day1 = days.find(d => d.dayDate === '2026-07-01')!;
-    expect(day1.plannedCost).toBe(100); // гречка по плану
-    expect(day1.actualCost).toBe(200);  // гречка по факту
+    expect(day1.plannedCost).toBe(100);
+    expect(day1.actualCost).toBe(200);
   });
-
-  // bugs-trip-checks-stage п.3: calculateDelta/formatDelta/getDeltaChipClass
-  // УДАЛЕНЫ из модели (колонки «План ₽»/«Отклонение» с этапа ④ сняты —
-  // потребителей не осталось; отчёт/печать считают дельту своей локальной
-  // логикой TripReportPage/TripPrintPage — они не тронуты).
 
   it('п.5: enteredFactsTotal — null до первого чека, затем сумма ТОЛЬКО введённых', () => {
     const v0 = deriveTripView(input());
-    expect(enteredFactsTotal(buildCheckRows(v0))).toBeNull(); // план за факт не выдаётся
+    expect(enteredFactsTotal(buildCheckRows(v0))).toBeNull();
 
     const v1 = deriveTripView(input({ draftOverrides: { i1: { price: 200, total: 200 } } }));
-    // введён один чек (гречка, 200 ₽); позиция «Без цены» (i3) и тушёнка (i2)
-    // без чека — в итог не попадают (фолбэк плана не суммируется)
     expect(enteredFactsTotal(buildCheckRows(v1))).toBe(200);
   });
 

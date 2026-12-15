@@ -63,7 +63,6 @@ function EmisResultItem({ item, unit, onSelect }: { item: EmisProduct; unit: Uni
           ) : (
             ' · цен в копии пока нет'
           )}
-          {/* KB-5: сколько получится за нашу единицу после привязки. */}
           {item.pricePerUnit != null && (
             <>
               {' · после привязки '}
@@ -102,7 +101,6 @@ function EmisResults({ error, searching, results, unit, onSelect }: {
       <p className="p-3 text-sm" style={{ color: 'var(--muted)' }}>
         Ничего не найдено. Если позиции нет в справочнике — сначала выполните
         синхронизацию на странице{' '}
-        {/* navigation-п.7: текст-инструкция → ссылка */}
         <Link to="/integrations?tab=settings" style={{ color: 'var(--w1)' }} data-testid="link-integrations">«Интеграции»</Link>.
       </p>
     );
@@ -180,10 +178,6 @@ export function EmisLinkPicker({
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  /**
-   * Предупреждение выбранной позиции вместе с её кодом: список после выбора закрывается,
-   * а админ должен видеть, на что согласился, вплоть до сохранения формы.
-   */
   const [picked, setPicked] = useState<{ code: string; warning: string | null } | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seq = useRef(0);
@@ -193,7 +187,6 @@ export function EmisLinkPicker({
     setSearching(true);
     try {
       const params: Record<string, string> = { query: q, limit: '20' };
-      // KB-5: контекст продукта — сервер вернёт pricePerUnit и warning для каждой позиции.
       if (unit) params.unit = String(unit);
       if (pieceWeightG != null && Number.isFinite(pieceWeightG) && pieceWeightG > 0) {
         params.pieceWeightG = String(pieceWeightG);
@@ -202,7 +195,7 @@ export function EmisLinkPicker({
         params.price = String(currentPrice);
       }
       const data = await fetchEmisProducts<EmisProduct>(params);
-      if (my !== seq.current) return; // ответ устарел — уже идёт более новый поиск
+      if (my !== seq.current) return;
       setResults(data);
       setError(null);
     } catch (e) {
@@ -214,7 +207,6 @@ export function EmisLinkPicker({
     }
   };
 
-  // Отменяемый debounce: каждый символ не должен порождать запрос.
   useEffect(() => {
     if (!open) return;
     if (debounce.current) clearTimeout(debounce.current);
@@ -262,10 +254,6 @@ export function EmisLinkPicker({
               setOpen(true);
             }}
             onFocus={() => setOpen(true)}
-            // k274: на 390px прежняя фраза «Найдите позицию ЕМИСС: …» не влезала
-            // в поле и обрывалась посреди слова — оставляем только образец
-            // запроса. Название поля для скринридера сохранено в aria-label
-            // (на него опираются тесты и ролевые запросы).
             placeholder="«гречневая», «молоко»…"
             aria-label="Поиск позиции ЕМИСС"
             className="w-full pl-9 pr-8 py-2.5 rounded-lg outline-none"

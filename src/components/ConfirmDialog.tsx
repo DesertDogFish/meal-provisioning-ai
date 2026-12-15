@@ -70,8 +70,6 @@ export function ConfirmDialog({ state, onClose }: { state: ConfirmState; onClose
           >
             {state.confirmLabel ?? 'Удалить'}
           </Button>
-          {/* Подзадача 7: фокус по умолчанию — на ОТМЕНЕ: Enter не подтверждает
-              опасное действие случайно (Esc/Enter симметричны и безопасны). */}
           <Button variant="ghost" className="flex-1" autoFocus data-testid="confirm-cancel" onClick={() => onClose(false)}>
             {state.cancelLabel ?? 'Отмена'}
           </Button>

@@ -40,7 +40,6 @@ describe('ProductAddRow', () => {
     expect(within(row).getByLabelText('Поиск продукта')).toBeTruthy();
     expect(within(row).getByTestId('amount')).toBeTruthy();
     expect(within(row).getByRole('button', { name: 'Добавить' })).toBeTruthy();
-    // никаких <label> — подписей-заголовков нет
     expect(row.querySelectorAll('label')).toHaveLength(0);
   });
 
@@ -62,7 +61,6 @@ describe('ProductAddRow', () => {
     renderRow({ children: <div data-testid="child-slot">подтверждение</div> });
     const child = screen.getByTestId('child-slot');
     expect(child).toBeTruthy();
-    // слот — НЕ внутри строки
     expect(screen.getByTestId('product-add-row').contains(child)).toBe(false);
   });
 

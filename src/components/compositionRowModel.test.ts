@@ -28,7 +28,6 @@ describe('effectiveAmountOf: количество с учётом чернови
   });
 
   it('RECIPE возвращает количество из рецепта, а не серверное', () => {
-    // Защита от регресса: «Сбросить» показывало серверное значение.
     const r = row({ effectiveAmount: 999, derivedAmount: 100, draft: { state: 'RECIPE' } });
     expect(effectiveAmountOf(r)).toBe(100);
   });
@@ -60,7 +59,6 @@ describe('badgeOf: бейдж состояния строки', () => {
   });
 
   it('строка-замена показывает «замена», а не направление', () => {
-    // В макете направление не печатается: «заменён → X» читалось наоборот.
     expect(badgeOf(row({ substitutedFrom: 'i0' })).text).toBe('замена');
   });
 });

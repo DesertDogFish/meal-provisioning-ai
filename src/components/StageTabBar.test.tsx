@@ -27,10 +27,7 @@ describe('StageTabBar — 4 этапа воркфлоу (подзадача 2, 3
     }
     const active = screen.getByTestId('stage-bar-store');
     expect(active.getAttribute('aria-current')).toBe('step');
-    // класс `.active` — по нему макетный активный сегмент (.dock b[data-cur="1"])
-    // красится и его находит гейт паритета (роль dock-active).
     expect(active.className).toContain('active');
-    // активный ровно один: у остальных нет ни класса, ни aria-current
     for (const s of STAGES.filter((x) => x.id !== 'store')) {
       const btn = screen.getByTestId(`stage-bar-${s.id}`);
       expect(btn.className).not.toContain('active');
@@ -101,7 +98,6 @@ describe('StageTabBar — redesign п.5: пятый этап', () => {
     const btn = screen.getByTestId('stage-bar-ready');
     expect(btn.className).toContain('active');
     expect(btn.className).not.toContain('done');
-    // пройденные неактивные этапы статус сохраняют
     expect(screen.getByTestId('stage-bar-checks').className).toContain('done');
   });
 

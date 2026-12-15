@@ -85,7 +85,6 @@ export function ScreenStateView({
       </ErrorState>
     );
   }
-  // Офлайн не останавливает экран: баннер сверху, контент/скелетон под ним.
   if (state === 'offline') {
     return (
       <>

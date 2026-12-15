@@ -48,8 +48,6 @@ export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onVi
   const isMobile = useIsMobile();
   const edited = Boolean((meal as { edited?: boolean }).edited);
 
-  /* trip-web.html: .meal = тип 96px / блюдо / badge / удалить 44px;
-     клик по строке — состав (data-comp в макете). */
   if (!isMobile) {
     return (
       <div className="meal" {...dragRowProps} onClick={() => tripMeal && onOpenComposition(tripMeal.id)}>
@@ -78,7 +76,6 @@ export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onVi
       </span>
       <div className="meal-body flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          {/* navigation-п.5: название блюда открывает рецепт (все роли, 1 тап) */}
           {onViewRecipe && meal.recipeId ? (
             <button
               type="button"
@@ -96,8 +93,6 @@ export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onVi
         </div>
       </div>
         <div className="meal-actions flex items-center gap-1">
-          {/* FORM-meal-composition-spec §2.2: кнопка-иконка «Состав» на карточке приёма → Модалка B.
-              bugs-app-ui п.5: иконки действий — .icon-action (рыжие), без инлайновых JS-ховеров */}
           <button
             onClick={() => tripMeal && onOpenComposition(tripMeal.id)}
             disabled={!tripMeal}
@@ -116,11 +111,7 @@ export function TripMealCard({ meal, tripMeal, onOpenComposition, onDelete, onVi
             <Trash2 size={14} />
           </button>
         </div>
-      {/* bugs-trip-menu-stage п.5: на узком экране чипы состава — «простыня»;
-          скрыты до md (состав и так виден тапом на блюдо — RecipeViewSheet) */}
       <div className="hidden md:flex flex-wrap gap-2 mt-2">
-        {/* U30: добавленные в походе позиции видны рядом со «старыми»
-            ингредиентами (бейдж «+»), замены подписываются источником */}
         {meal.ingredients.map((ing, i) => (
           <span
             key={i}

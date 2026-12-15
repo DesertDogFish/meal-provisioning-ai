@@ -26,9 +26,6 @@ export interface TripActionsProps {
 
 export function TripActions({ trip, onOpenManual }: TripActionsProps) {
   const navigate = useNavigate();
-  // Владелец 07.11.2026: полоса похода липла на «расчётные» 96px (инсет + 60px),
-  // а фактическая высота шапки — 72px: между ними оставалась щель 24px, в которой
-  // просвечивала прокрутка. Пишем реальную высоту в --trip-head-h, липкость — по ней.
   const headRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = headRef.current;
@@ -42,9 +39,6 @@ export function TripActions({ trip, onOpenManual }: TripActionsProps) {
   return (
     <div className="trip-head-row" ref={headRef}>
       <div className="flex items-center gap-1 min-w-0 flex-1">
-        {/* Макет trip2: слева «назад» (родительский экран — список походов).
-            .ibtn: 42×42, на телефоне 44×44 (mobile-shell.css, тач-таргет ≥44),
-            скрыта на десктопе (там шапку ведёт заголовок и свои действия). */}
         <button
           type="button"
           className="ibtn shrink-0 lg:hidden"
@@ -53,16 +47,9 @@ export function TripActions({ trip, onOpenManual }: TripActionsProps) {
           title="Назад к походам"
           onClick={() => navigate('/trips')}
         >
-          {/* trip2.html:274 — шеврон, не стрелка с хвостом */}
           <ChevronLeft size={20} strokeWidth={2} aria-hidden />
         </button>
-        {/* Шаг 2 mobile-trip-parity: видимый заголовок похода в мобильной шапке
-            (макет trip2). На десктопе шапку ведёт page-head; TripActions
-            рендерится только в мобильной ветке страницы. */}
         <h1 className="trip-head-title">{trip.name}</h1>
-        {/* Макет trip2: kebab действий справа. Пункты, существующие в приложении:
-            список походов и отчёт (печать/PDF). «Поделиться итогом» и «Добавленные
-            позиции» из макета — вне подзадач 1–3 (нет экрана/контракта), отложены. */}
         <div className="lg:hidden ml-auto shrink-0 trip-head-kebab">
           <KebabMenu
             label="Действия с походом"

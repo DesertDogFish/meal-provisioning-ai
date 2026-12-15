@@ -84,7 +84,6 @@ function ImportReport({ report, onClose, onAgain }: { report: RecipeDraftReport;
     <div className="space-y-4" data-testid="recipe-import-report">
       <ImportStatus status={report.status} />
       {report.name ? <p className="text-sm" style={{ color: 'var(--text)' }} data-testid="recipe-import-name">{report.name}</p> : null}
-      {/* k694: картинка источника приезжает в отчёте imageUrl — показываем её до approve. */}
       {report.imageUrl ? (
         <div data-testid="recipe-import-image">
           <RecipeThumbnail imageUrl={report.imageUrl} name={report.name ?? 'Блюдо'} size={72} />

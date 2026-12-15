@@ -67,8 +67,6 @@ export function createProductSave({
       };
 
       let savedId: string | number | undefined = editing?.id;
-      // k1614 P0: PUT только когда есть id (иначе было `PUT /admin/products/undefined`
-      // для `initialProduct` без id — «Создать продукт» из мобильного «Разбора»).
       if (editing?.id != null) {
         await updateProduct(editing.id, body);
         showSuccess('Продукт обновлён');
@@ -101,8 +99,6 @@ export function createProductSave({
       if (cb) await cb();
       handleClose();
     } catch (error) {
-      // Сужение через общий хелпер: без него приходилось писать String(error?.message)
-      // на any, и опечатка в поле молча давала пустую строку.
       const e = toApiError(error);
       const raw = `${e.message ?? ''} ${e.detail ?? ''}`;
       if (raw.includes('DUPLICATE_PRODUCT') || /already exists/i.test(raw)) {

@@ -78,16 +78,12 @@ afterEach(() => {
 describe('TripActions — макет trip2 (решение владельца 07.12.2026, подзадача 1)', () => {
   it('мобильная шапка: назад + kebab; цены/ккал/дат/людей в шапке нет', () => {
     render(<MemoryRouter><TripActions trip={trip} /></MemoryRouter>);
-    // ux-rules 1.1: мы уже внутри похода — шапка = назад + действия; гамбургер заменён «назад»
     expect(screen.getByTestId('trip-back')).toBeTruthy();
     expect(screen.queryByTestId('app-menu-button')).toBeNull();
-    // приёмка подзадачи 1: в шапке нет цены/ккал и стройной инфы (даты, люди)
     expect(screen.queryByText(/₽/)).toBeNull();
     expect(screen.queryByText(/ккал/i)).toBeNull();
     expect(screen.queryByText(/2026/)).toBeNull();
     expect(screen.queryByText(/чел/)).toBeNull();
-    // mobile-trip-parity шаг 2: в мобильной шапке теперь есть название похода
-    // (макет trip2.html); десктопный page-head остаётся прежним.
     expect(screen.getByRole('heading', { name: 'Тестовый поход' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'К списку походов' })).toBeNull();
   });
@@ -129,7 +125,7 @@ describe('TripMealCard', () => {
       />
     );
     expect(screen.getByText('Обед', { selector: '.badge-meal-lunch' })).toBeTruthy();
-    expect(screen.getAllByText('Обед')).toHaveLength(2); // бейдж + название
+    expect(screen.getAllByText('Обед')).toHaveLength(2);
     expect(screen.getByText(/3 порц|3 порции|\(3 /)).toBeTruthy();
     expect(screen.getByText(/Соль/)).toBeTruthy();
     const ginger = screen.getByText(/Имбирь/);
@@ -162,8 +158,6 @@ describe('TripMealCard', () => {
     expect(onDelete).not.toHaveBeenCalled();
   });
 
-  // bugs-trip-menu-stage п.5: на мобильном чипы ингредиентов — «простыня»;
-  // контейнер скрыт до md (состав виден тапом на блюдо — RecipeViewSheet)
   it('контейнер чипов ингредиентов скрыт на mobile (hidden md:flex)', () => {
     render(
       <TripMealCard meal={meal} tripMeal={{ id: 'm9', tripDayId: 'd1', mealType: 'LUNCH', recipeId: 'r9', sortOrder: 1 }}
@@ -174,8 +168,6 @@ describe('TripMealCard', () => {
     expect(container.className).toContain('md:flex');
   });
 
-  // bugs-app-ui п.5: иконки действий карточки приёма — рыжие (.icon-action),
-  // без инлайнового цвета и JS-ховеров
   it('иконки «Состав»/«Удалить» — класс .icon-action без инлайнового цвета', () => {
     render(
       <TripMealCard meal={meal} tripMeal={{ id: 'm9', tripDayId: 'd1', mealType: 'LUNCH', recipeId: 'r9', sortOrder: 1 }}
@@ -248,28 +240,23 @@ describe('TripDaysList', () => {
     const p = setup();
     expect(screen.getByText('День 1')).toBeTruthy();
     expect(screen.getByText('День 2')).toBeTruthy();
-    // дата — как в макете: «ср, 1 июля» (weekday, day, month)
     expect(screen.getAllByText(/июля/).length).toBeGreaterThan(0);
     expect(screen.getByTestId('day-count-d1').textContent).toContain('1');
-    // тап по шапке сворачивает/разворачивает день
     fireEvent.click(screen.getByTestId('day-header-d1'));
     expect(p.onToggleDay).toHaveBeenCalledWith('d1');
   });
 
-  // k1157: у кнопок дня должно быть доступное имя; счётчик блюд — текст, не кнопка
   it('a11y: probe кнопок без accessible name = 0', () => {
     setup({ expandedDays: new Set(['d1']) });
     expect(screen.getAllByLabelText(/^Добавить блюдо в день/).length).toBeGreaterThan(0);
     expect(namelessButtons(document)).toEqual([]);
   });
 
-  // bugs-trip-menu-stage пп.1–2: заголовок карточки «на поход» по состоянию,
-  // пояснение про ручные позиции — в InfoTip, не в тексте карточки.
   it('карточка к походу: без позиций — «Добавить продукты и товары…», с позицией — «Продукты и товары»', () => {
-    setup({ manualItems: [...manualDay] }); // trip-позиций нет
+    setup({ manualItems: [...manualDay] });
     expect(screen.getByText('Добавить продукты и товары…')).toBeTruthy();
     cleanup();
-    setup(); // manualTrip — одна trip-позиция (Аптечка)
+    setup();
     expect(screen.getByText('Продукты и товары')).toBeTruthy();
     expect(screen.getByText(/· 1 поз\./)).toBeTruthy();
   });
@@ -287,9 +274,7 @@ describe('TripDaysList', () => {
     expect(p.onOpenComposition).toHaveBeenCalledWith('d1', 'm1');
     fireEvent.click(screen.getByLabelText('Удалить приём пищи: Каша'));
     expect(p.onDeleteMeal).toHaveBeenCalledWith('d1', 'm1', 'Каша', '2026-07-01');
-    // чип ручной позиции дня + удаление
     expect(screen.getByText(/Антисептик/)).toBeTruthy();
-    // bugs-app-ui п.5: крестик чипа — .icon-action, без инлайнового серого
     const chipX = screen.getByLabelText('Удалить позицию: Антисептик');
     expect(chipX.classList.contains('icon-action')).toBe(true);
     expect(chipX.getAttribute('style') ?? '').not.toContain('muted');
@@ -306,7 +291,7 @@ describe('TripDaysList', () => {
 
   it('футер дня: границы степпера 1…20', () => {
     const p = setup();
-    fireEvent.click(screen.getAllByLabelText('Меньше людей')[1]); // день 2: 2 чел
+    fireEvent.click(screen.getAllByLabelText('Меньше людей')[1]);
     expect(p.onDayPeopleChange).toHaveBeenCalledWith('1');
   });
 
@@ -316,7 +301,6 @@ describe('TripDaysList', () => {
       trip: { ...trip, days: [trip.days![0]] },
       expandedDays: new Set(['d1']),
     });
-    // ux-rules 2.4: пустой экран обозначается действием, а не текстом
     expect(screen.queryByText(/Нет приёмов пищи/)).toBeNull();
     expect(screen.queryByText(/Нажмите \+/)).toBeNull();
     fireEvent.click(screen.getByLabelText('Добавить блюдо в день 1'));
@@ -345,7 +329,6 @@ describe('TripItogMobile — счётчик «Куплено» (ревью mobil
     expect(row?.textContent).not.toContain(`1 из ${base.visibleShopping.length}`);
   });
 
-  // Ревью 10.12.2026, п.8: пустое состояние экрана не проверялось ничем
   it('пустой «Итог» (0 из 0): «нет данных»/«—» вместо сумм, полосы и строки «Без цены» нет', () => {
     const emptyTrip: Trip = { ...trip, days: [] };
     const view = deriveTripView(viewInput({ trip: emptyTrip, recipes: [], recipesMap: new Map(), prices: [] }));
@@ -354,7 +337,6 @@ describe('TripItogMobile — счётчик «Куплено» (ревью mobil
     expect(screen.getByText('Закупка · примерно')).toBeTruthy();
     expect(document.querySelector('.tim-sum-total')?.textContent).toBe('нет данных');
     expect(document.querySelector('.tim-sum-note')?.textContent).toContain('— на человека');
-    // суммы нет — полосу «куплено» не рисуем (делить 0 на 0 нечего)
     expect(document.querySelector('.tim-sum-bar-wrap')).toBeNull();
     expect(screen.queryByText('Без цены')).toBeNull();
   });

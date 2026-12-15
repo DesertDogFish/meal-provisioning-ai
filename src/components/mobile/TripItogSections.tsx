@@ -39,7 +39,6 @@ export function ItogSummary({ model, onShare, onPrint }: ItogSummaryProps) {
           <span>{approx ? 'Закупка · примерно' : 'Закупка · факт'}</span>
         </div>
         <div className="tim-sum-hero">
-          {/* «≈» отдельным span .52em: цифра остаётся главной */}
           <div className="tim-sum-total">
             {hasTotal && approx && <span className="tim-sum-approx">≈</span>}
             {hasTotal ? formatRub(total) : 'нет данных'}
@@ -48,12 +47,10 @@ export function ItogSummary({ model, onShare, onPrint }: ItogSummaryProps) {
             {hasTotal ? money(perHead, approx) : '—'} на человека
             {perDay != null && perDay > 0 ? ` · ≈ ${formatRub(perDay)} в день` : ''}
           </div>
-          {/* полоса скрыта, когда суммы нет (пустой поход) */}
           {hasTotal && (
             <div className="tim-sum-bar-wrap">
               <div className="tim-sum-bar-head"><span>Куплено</span><b>{bought} из {totalCount}</b></div>
               <div className="tim-sum-bar"><span style={{ width: `${pct}%` }} /></div>
-              {/* «Без цены» только когда сумма уже точная (как на веб-«Итоге») */}
               {!approx && unpriced > 0 && (
                 <div className="tim-sum-hint">{unpriced} без цены — сумма по ним не учтена</div>
               )}
@@ -115,13 +112,11 @@ export function ItogShop({ model, rows }: { model: ItogModel; rows: ItogShopRow[
       <div className="card-label day-label">
         <span>Закупка</span>
         <span className="day-label-cnt">
-          {/* k1644: «≈» в шапке — та же сумма и тот же признак, что в сводке */}
           {bought} из {totalCount} · {total > 0 ? money(total, approx) : 'суммы нет'}
         </span>
       </div>
       <div className="ready-block">
         {rows.map(r => {
-          // k1720: подпись строки решает itogModel (то же правило на веб-«Итоге»).
           const row = itogShopRowView(r);
           return (
             <div className="ready-row" key={r.id}>

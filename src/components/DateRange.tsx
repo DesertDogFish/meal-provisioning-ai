@@ -30,7 +30,6 @@ export function DateRange({
   startPlaceholder = 'ДД.ММ.ГГГГ',
   endPlaceholder = 'ДД.ММ.ГГГГ'
 }: DateRangeProps) {
-  // При первом рендере, если startDate есть, а endDate нет — ставим endDate = startDate
   useEffect(() => {
     if (startDate && !endDate) {
       onEndDateChange(startDate);
@@ -38,21 +37,12 @@ export function DateRange({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // При изменении startDate
   const handleStartDateChange = (newStartDate: string) => {
     onStartDateChange(newStartDate);
     
-    // Если endDate меньше startDate — обновляем endDate.
-    // ВАЖНО: сверяемся с prop endDate (состояние формы), а не с локальным:
-    // на маунте автоподтягивание заполняет endDate = startDate, и сравнение
-    // с ним «съедало» только что выбранную пользователем endDate (регрессия CR-3).
     if (endDate && newStartDate > endDate) {
       onEndDateChange(newStartDate);
     } else if (!endDate && newStartDate) {
-      // Пустой endDate при непустом startDate — контракт CR-3: пустое поле
-      // подтягивается к startDate (см. useEffect на маунте). Без этой ветки
-      // очистка startDate (value='') оставляла endDate навсегда пустым, и
-      // последующий выбор даты «оживлял» устаревший endDate из state формы.
       onEndDateChange(newStartDate);
     }
   };
@@ -87,10 +77,6 @@ export function DateRange({
           id="end-date"
           describedBy={!startDate ? 'end-date-hint' : undefined}
         />
-        {/* KB-32 (UX-осмотр 31.10, п.3): заблокированное поле окончания больше не
-            «молча неактивное» — видимая подпись + aria-describedby объясняют, что
-            нужно сделать. Подсказка занимает место всегда (пустая строка при
-            активной дате), чтобы форма не «прыгала» при разблокировке. */}
         <p
           id="end-date-hint"
           className="dp-hint text-xs mt-1"

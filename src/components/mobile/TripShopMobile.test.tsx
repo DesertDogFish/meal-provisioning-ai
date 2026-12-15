@@ -89,7 +89,6 @@ describe('k3452: фактическое количество по ingredientId',
     const input = screen.getByLabelText('Фактически беру: Гречка');
     fireEvent.change(input, { target: { value: '0,2' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    // happy-dom не шлёт blur от blur() в keydown-обработчике — дожимаем явно (контракт onBlur).
     fireEvent.blur(input);
     expect(onQtyCommit).toHaveBeenCalledWith('i1', { amount: 0.2, unit: 'кг' });
   });

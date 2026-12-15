@@ -68,7 +68,6 @@ let vvhListeners = 0;
 
 function syncModalViewportHeight(): void {
   const vv = window.visualViewport;
-  // height в CSS-пикселях видимой части; округляем, чтобы не дёргать layout зря.
   const h = vv ? Math.round(vv.height) : window.innerHeight;
   if (h > 0) document.documentElement.style.setProperty(MODAL_VVH_VAR, `${h}px`);
 }
@@ -99,11 +98,7 @@ export default function Modal({
   /** Вызывается при клике по затемнённому фону и по Escape. */
   onClose?: () => void;
 }) {
-  /** Обёртка .modal-wrap — корень фокус-ловушки и держатель max-height/overflow. */
   const wrapRef = useRef<HTMLDivElement>(null);
-  // UX-осмотр 31.10 (п.14): Esc закрывает только ВЕРХНИЙ оверлей — стек общий
-  // с <BottomSheet> (utils/overlayStack). Без него одно нажатие закрывало всю
-  // стопку: ConfirmDialog поверх модалки состава обнулял и несохранённый состав.
   useEffect(() => {
     const entry: OverlayEntry = pushOverlay();
     const onKey = (e: KeyboardEvent) => {
@@ -117,9 +112,6 @@ export default function Modal({
     };
   }, [onClose]);
 
-  // KB-29 + п.14: фокус заходит в лист и возвращается на триггер.
-  // restoreTo фиксируем в ref при первом рендере (до autoFocus внутри модалки),
-  // иначе cleanup может вернуть фокус не туда, если activeElement уже изменился.
   const restoreToRef = useRef<HTMLElement | null>(null);
   const restoreCapturedRef = useRef(false);
   if (!restoreCapturedRef.current) {
@@ -141,13 +133,11 @@ export default function Modal({
     };
   }, []);
 
-  // Fix-7 (п.1): блокировка скролла фона на всё время жизни оверлея
   useEffect(() => {
     lockBodyScroll();
     return unlockBodyScroll;
   }, []);
 
-  // C2 (#2): держим --modal-vvh в актуальном состоянии, пока открыта модалка
   useEffect(() => {
     connectModalViewportHeight();
     return disconnectModalViewportHeight;
@@ -160,12 +150,6 @@ export default function Modal({
       onClick={onClose}
       onKeyDown={(e) => trapTab(e, wrapRef.current)}
     >
-      {/* Клик по самой карточке не должен закрывать окно (прежнее поведение).
-          Подзадача 4 (plans/done/2026-10-29-ui-nowrap-and-mobile.md): обёртка
-          .modal-wrap держит ограничение высоты по dvh — лист модалки
-          скроллится ВНУТРИ и целиком влезает в экран телефона, а оверлей
-          больше не скроллится (overflow-y:auto убран: он и был причиной
-          «модалка не по центру, а где-то сбоку/снизу»). */}
       <div ref={wrapRef} className="modal-wrap" onClick={(e) => e.stopPropagation()}>{children}</div>
     </div>,
     document.body,

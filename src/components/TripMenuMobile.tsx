@@ -78,7 +78,6 @@ function manualAmount(amount: number, unit: string): string {
  */
 export default function TripMenuMobile(props: TripMenuMobileProps) {
   const { trip, menuByDays, manualItems, onDayPeopleChange, onSaveDayPeople, onAddMeal, onAddDayProduct, onOpenComposition, onDeleteMeal, onDeleteManual, onMoveMeal, onMoveManual } = props;
-  // k2116: офлайн-баннер над работающим экраном.
   const { online } = useOffline();
   const tripManual = manualForTrip(manualItems);
   const drag = useMenuDrag((payload, target) => {
@@ -86,7 +85,6 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
     else onMoveManual?.(payload.id, target.dayId, target.beforeId);
   });
 
-  /** draggable=false — позиции «на весь поход»: их не тащим (правило 8 задачи). */
   const manualRows = (items: TripManualItem[], draggable = true) => items.map(mi => (
     <div className="manual-row" key={mi.id} {...(draggable ? { 'data-drag-row': '', 'data-drag-kind': 'manual', 'data-drag-id': String(mi.id) } : {})}>
       {draggable && (
@@ -171,9 +169,6 @@ export default function TripMenuMobile(props: TripMenuMobileProps) {
             </div>
           );
         })}
-        {/* k1687: manualTrip() макета — позиции «на весь поход» (добавляются через
-            «Добавить продукт» → область «На весь поход»). Без этой секции такие
-            позиции в меню не видны, хотя в закупке/итоге они учитываются. */}
         {tripManual.length > 0 && (
           <section className="dayblock tripblock">
             <div className="day">

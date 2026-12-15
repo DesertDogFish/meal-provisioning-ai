@@ -26,18 +26,13 @@ export interface BottomSheetProps {
 }
 
 export function BottomSheet({ title, onClose, children, testId }: BottomSheetProps) {
-  // фокус возвращается на триггер: запоминаем элемент, открывший sheet
   const restoreTo = useRef<HTMLElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     restoreTo.current = document.activeElement as HTMLElement | null;
-    // UX-осмотр 31.10 (п.14): общий стек оверлеев — Esc закрывает только верхний
     const entry: OverlayEntry = pushOverlay();
     lockBodyScroll();
-    // фокус внутрь диалога: Esc/Tab живут в диалоге, а не на фоне.
-    // preventScroll обязателен: focus() с scroll-into-view сдвигал содержимое
-    // оверлея в момент фокуса (механизм KB-29 — координатный клик глотался).
     sheetRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isTopOverlay(entry)) {

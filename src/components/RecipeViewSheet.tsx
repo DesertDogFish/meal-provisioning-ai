@@ -60,8 +60,6 @@ export function RecipeViewSheet({
   recipe, servings, ingredients, catalogRecipeId, onClose, onOpenInCatalog, onOpenCook,
 }: RecipeViewSheetProps) {
   const people = servings ?? recipe.baseServings;
-  // V41: текст рецепта одним блоком. Длинный — сворачиваем, чтобы лист не
-  // превращался в бесконечную простыню посреди похода.
   const instructions = (recipe.instructions ?? '').trim();
   const [expanded, setExpanded] = useState(false);
   const isLong = instructions.length > COLLAPSED_CHARS;
@@ -109,8 +107,6 @@ export function RecipeViewSheet({
           ))}
         </div>
 
-        {/* V41 (recipe-instructions-ui, п.7): рецепт «чуток отдельно».
-            Если текста нет — честная заглушка, а НЕ пустой блок. */}
         <div className="mt-4 pt-4" style={{ borderTop: '1px solid var(--border)' }} data-testid="recipe-sheet-recipe-block">
           <h3 className="text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>Рецепт</h3>
           {recipe.description ? (

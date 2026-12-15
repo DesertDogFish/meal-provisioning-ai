@@ -37,7 +37,6 @@ export default function ManualItemsListModal({
   items, products, onClose, onAddProduct, onDelete,
 }: ManualItemsListModalProps) {
   const isMobile = useIsMobile();
-  /** Ветка стилей: веб (tdf-*) или мобильный шелл (tdfm-*). */
   const p = isMobile ? 'tdfm' : 'tdf';
   const [deleting, setDeleting] = useState<string | null>(null);
   const n = items.length;
@@ -88,7 +87,6 @@ export default function ManualItemsListModal({
                       {category ? `${category} · ` : ''}{formatAmount(mi.amount, mi.unit)}
                     </div>
                   </div>
-                  {/* У ручной позиции нет флага исключения: она всегда входит в закупку. */}
                   <span className="badge">в закупке</span>
                   <button
                     type="button"

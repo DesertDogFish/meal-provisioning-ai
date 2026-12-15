@@ -88,7 +88,6 @@ describe('ProblemDetailAlert — содержимое', () => {
       />,
     );
     expect(screen.getByText('Ошибки валидации:')).toBeTruthy();
-    // текст встречается дважды: в списке (humanize) и в JSON «Технических деталей»
     expect(screen.getAllByText(/не должно быть пустым/).length).toBeGreaterThanOrEqual(1);
   });
 

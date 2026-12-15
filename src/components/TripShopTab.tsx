@@ -26,7 +26,6 @@ export interface TripShopTabProps {
 export function TripShopTab({
   groups, bought, actualQty, manualIngredientIds, onToggleRow, onCommitActualQty, onSetAll,
 }: TripShopTabProps) {
-  // k2116: офлайн-баннер над работающим экраном.
   const { online } = useOffline();
   const [onlyLeft, setOnlyLeft] = useState(false);
   const [query, setQuery] = useState('');

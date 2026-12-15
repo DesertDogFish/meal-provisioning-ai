@@ -48,7 +48,6 @@ export default function ProtectedRoute({ children, adminOnly = false }: { childr
     return <Navigate to="/login" replace />;
   }
 
-  // FIX: нормализация роли (без учёта регистра) — в контексте (isAdmin)
   if (adminOnly && !isAdmin) {
     return <Navigate to="/trips" replace />;
   }

@@ -34,12 +34,10 @@ describe('RecipeSearchSelect — inline-список: постоянная вы�
   it('закрытый список: зарезервированная область той же высоты, что и открытый список', () => {
     const { container } = renderSelect();
     const input = screen.getByRole('combobox');
-    // до фокуса список закрыт
     expect(input.getAttribute('aria-expanded')).toBe('false');
     const reserved = container.querySelector('.rss-list-reserved');
     expect(reserved).toBeTruthy();
     expect(reserved!.className).toContain(H_CLASS);
-    // подсказка-приглашение в зарезервированной области
     expect(reserved!.textContent).toContain('Начните вводить название блюда');
   });
 
@@ -51,7 +49,6 @@ describe('RecipeSearchSelect — inline-список: постоянная вы�
     const list = container.querySelector('.rss-list');
     expect(list).toBeTruthy();
     expect(list!.className).toContain(H_CLASS);
-    // зарезервированная заглушка исчезла (её место занял список той же высоты)
     expect(container.querySelector('.rss-list-reserved')).toBeNull();
     expect(screen.getByRole('listbox')).toBeTruthy();
   });
@@ -63,7 +60,6 @@ describe('RecipeSearchSelect — inline-список: постоянная вы�
     fireEvent.focus(input);
     fireEvent.click(screen.getByText('Уха из рыбных консервов'));
     expect(onChange).toHaveBeenCalledWith('r1');
-    // после commit список закрыт — высота зарезервирована
     const reserved = container.querySelector('.rss-list-reserved');
     expect(reserved).toBeTruthy();
     expect(reserved!.className).toContain(H_CLASS);

@@ -10,8 +10,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../offline/catalogSync', () => ({
   getSyncState: vi.fn(),
   syncCatalog: vi.fn(),
-  // Фикс 04.12.2026: баннер подписывается на завершение синка каталога —
-  // в моке нужна та же функция, иначе «No onCatalogSyncDone export is defined».
   onCatalogSyncDone: vi.fn(() => () => {}),
 }));
 
@@ -89,15 +87,12 @@ describe('OfflineReadinessBanner', () => {
     render(<OfflineReadinessBanner />);
 
     await screen.findByTestId('offline-readiness');
-    // Кнопка есть только когда есть что обновлять и есть чем.
     expect(screen.queryByTestId('offline-update')).toBeNull();
   });
 });
 
 describe('OfflineReadinessBanner — дефекты, найденные на живом устройстве', () => {
   it('НЕ показывается до входа (иначе встречает на форме логина)', async () => {
-    // Регрессия: плашка «Офлайн-данных нет» висела на экране логина, где
-    // каталог скачать невозможно — /catalog/version отвечает 401 без токена.
     vi.doMock('./AuthProvider', () => ({
       useAuth: () => ({ user: null, isAdmin: false, loading: false }),
     }));
@@ -116,7 +111,6 @@ describe('OfflineReadinessBanner — дефекты, найденные на ж�
     const { container } = render(<OfflineReadinessBanner />);
 
     const el = await screen.findByTestId('offline-readiness');
-    // В потоке плашка сдвигала страницу при появлении/исчезновении (k3616: 67 px).
     expect(container.contains(el)).toBe(false);
     expect(document.getElementById('status-banners')?.contains(el)).toBe(true);
   });

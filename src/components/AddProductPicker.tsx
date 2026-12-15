@@ -57,7 +57,6 @@ export default function AddProductPicker({ options, selected, onSelect, amount, 
           </button>
         ))}
       </div>
-      {/* В макете блок количества появляется ТОЛЬКО после выбора продукта. */}
       {selected && (
       <div className="m-sec">
         <div className="m-sec-label">

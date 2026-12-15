@@ -74,7 +74,6 @@ describe('Modal — C2: высота под экранную клавиатур�
     render(<Modal>лист</Modal>);
     expect(document.documentElement.style.getPropertyValue(VAR)).toBe('800px');
 
-    // пользователь тапнул в поле → клавиатура открылась → visualViewport сжался
     const resizeHandler = fakeViewport.addEventListener.mock.calls.find(
       ([event]) => event === 'resize',
     )?.[1] as (() => void) | undefined;
@@ -91,7 +90,6 @@ describe('Modal — C2: высота под экранную клавиатур�
     vi.stubGlobal('visualViewport', undefined);
 
     expect(() => render(<Modal>лист</Modal>)).not.toThrow();
-    // фолбэк — CSS на dvh, переменная не нужна
     vi.unstubAllGlobals();
   });
 });

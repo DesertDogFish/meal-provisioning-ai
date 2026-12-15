@@ -36,9 +36,7 @@ export function TripMenuWeb({
   onAddMeal, onAddDayProduct, onOpenComposition, onDeleteMeal, onDeleteManual,
   onMoveMeal, onMoveManual,
 }: TripMenuWebProps) {
-  // k2116: офлайн-баннер над работающим экраном.
   const { online } = useOffline();
-  // k2938: жест общий для блюд и продуктов; строка сама говорит, что она такое.
   const drag = useMenuDrag((payload, target) => {
     if (payload.kind === 'meal') onMoveMeal?.(payload.id, target.dayId, target.beforeId);
     else onMoveManual?.(payload.id, target.dayId, target.beforeId);

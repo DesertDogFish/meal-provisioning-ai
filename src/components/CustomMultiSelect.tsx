@@ -43,7 +43,6 @@ export function CustomMultiSelect({
       ? selectedLabels[0]
       : `${selectedLabels[0]} +${selectedLabels.length - 1}`;
 
-  // Клик вне компонента закрывает список (список живёт в портале — проверяем оба контейнера).
   useEffect(() => {
     if (!open) return;
     const onDocDown = (e: MouseEvent) => {
@@ -108,7 +107,6 @@ export function CustomMultiSelect({
             minWidth: pos.minWidth,
             maxWidth: pos.maxWidth,
             maxHeight: pos.maxHeight,
-            // k1614: выше модалки/шита (.modal-overlay и .overlay = 120, sheet = 130).
             zIndex: 140,
           }}
         >

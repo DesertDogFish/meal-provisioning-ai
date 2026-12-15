@@ -55,8 +55,6 @@ const DockIcon = ({ children }: { children: React.ReactNode }) => (
 export default function AppDock() {
   const { isAdmin } = useAuth();
   const { pathname } = useLocation();
-  // k1239: подстраницы раздела «Ещё» (макеты m-integrations/m-resolution/m-settings
-  // держат вкладку «Ещё» активной — `data-cur="1"`), поэтому и в доке она активна.
   const moreSection = pathname === '/more' || pathname.startsWith('/integrations')
     || pathname.startsWith('/resolution') || pathname.startsWith('/settings')
     || pathname.startsWith('/sync');
@@ -67,10 +65,6 @@ export default function AppDock() {
     { to: '/more', label: 'Ещё', icon: DOCK_ICONS.more },
   ];
 
-  // k1736 (S2): высоту дока — в --app-dock-h. Раньше её знал только AppDock.css
-  // (padding-bottom 76px у .app-main), а экраны с собственным гуттером считали
-  // запас вслепую: витрина заканчивалась ПОД доком (замер 390×844: низ плитки
-  // 927 при доке сверху 775). Теперь запас считается от фактической высоты.
   const rootRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = rootRef.current;

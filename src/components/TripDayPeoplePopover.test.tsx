@@ -34,7 +34,6 @@ describe('k2938: чип «N чел» и поповер «Человек в дн�
     expect(onChange).toHaveBeenCalledWith('6');
     await waitFor(() => expect(onSave).toHaveBeenCalledWith('112', 6));
     expect(screen.queryByTestId('m-people-pop')).toBeNull();
-    // фокус вернулся на чип
     expect(document.activeElement).toBe(screen.getByTestId('m-people-chip-112'));
   });
 

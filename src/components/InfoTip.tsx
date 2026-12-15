@@ -47,16 +47,10 @@ const POP_MAX_HEIGHT = 240;
 export function InfoTip({ text, label }: InfoTipProps) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; maxWidth: number; maxHeight: number } | null>(null);
-  /** Триггер внутри модалки? Её слой --z-modal (90) выше --z-pop (40), а поповер
-      рендерится порталом в body — без подъёма слоя он оказался бы ПОД затемнением. */
   const [aboveModal, setAboveModal] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const byHover = useRef(false);
-  /** Момент, когда поповер открыл ФОКУС. На тач-устройстве порядок событий
-      `mousedown → focus → mouseup → click`: фокус успевает открыть поповер,
-      а догнавший его click — тут же закрыть (подсказка «не открывается»).
-      Клик в пределах этого окна игнорируем: поповер остаётся открытым. */
   const focusOpenedAt = useRef(0);
   const popId = useId();
   const ariaLabel = label ?? text;
@@ -66,8 +60,6 @@ export function InfoTip({ text, label }: InfoTipProps) {
     if (!el) return;
     const r = el.getBoundingClientRect();
     setAboveModal(el.closest('.modal-overlay') != null);
-    // visualViewport — на телефоне layout-вьюпорт может быть шире видимого
-    // (при переполнении страницы), и поповер уехал бы за правый край экрана.
     const vv = window.visualViewport;
     const p = computeDropdownPosition(
       { top: r.top, bottom: r.bottom, left: r.left, width: r.width },
@@ -91,7 +83,6 @@ export function InfoTip({ text, label }: InfoTipProps) {
     }
   }, []);
 
-  // Esc закрывает верхний оверлей (жёсткое правило дизайн-пака) + клик вне.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -105,7 +96,6 @@ export function InfoTip({ text, label }: InfoTipProps) {
       if (triggerRef.current?.contains(t) || popRef.current?.contains(t)) return;
       closePop(false);
     };
-    // Пересчёт при скролле/ресайзе: поповер фиксирован к вьюпорту, триггер — нет.
     const onMove = () => measure();
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('mousedown', onDown, true);
@@ -134,7 +124,7 @@ export function InfoTip({ text, label }: InfoTipProps) {
         aria-describedby={open ? popId : undefined}
         data-testid="info-tip"
         onClick={() => {
-          if (open && Date.now() - focusOpenedAt.current < 350) return; // клик «догнал» фокус
+          if (open && Date.now() - focusOpenedAt.current < 350) return;
           if (open) closePop(false); else openPop(false);
         }}
         onFocus={() => {

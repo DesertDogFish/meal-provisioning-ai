@@ -6,8 +6,6 @@ import type { ActualAmount } from '../utils/checkUnits';
 import FreeAmountInput from './FreeAmountInput';
 
 describe('FreeAmountInput (Fix-6, п.8) — свободные единицы факта', () => {
-  // подзадачи 5/9 (30.10.2026): юнит-стек заменён UnitChip — единица видна
-  // чипом, варианты — в bottom-sheet (цели ≥44px, Esc/клик вне)
   it('для KG чип показывает текущую единицу; в sheet — варианты «г» и «кг», текущая отмечена', () => {
     render(<FreeAmountInput value={null} baseUnit="KG" onChange={() => {}} ariaLabel="Факт" testId="fa" />);
     const chip = screen.getByTestId('fa-unit');
@@ -62,12 +60,8 @@ describe('FreeAmountInput — единый контур, плоский стык
   it('обёртка скруглена ЦЕЛИКОМ и скрывает переполнение; инпут — плоский (compact-input)', () => {
     render(<FreeAmountInput value={null} baseUnit="KG" onChange={() => {}} testId="fa-joint" />);
     const wrap = screen.getByTestId('fa-joint-wrap');
-    // внешний контур: единый радиус (инлайн) + overflow-hidden (класс) —
-    // левое скругление даёт обёртка
     expect(wrap.className).toContain('overflow-hidden');
     expect(wrap.style.borderRadius).toContain('var(--r-input');
-    // инпут: compact-input (глобальный CSS Fix-10 п.2 обнуляет его собственный радиус —
-    // справа вплотную примыкают кнопки единиц, «ступеньки» на стыке нет)
     const input = screen.getByTestId('fa-joint');
     expect(input.className).toContain('compact-input');
   });

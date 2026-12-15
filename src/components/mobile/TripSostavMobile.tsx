@@ -48,11 +48,9 @@ export interface TripSostavMobileProps {
  */
 export default function TripSostavMobile(props: TripSostavMobileProps) {
   const { checklist, allRows, query, onQuery, excluded, manualItems, onToggle, onQtyCommit, overridden, onQtyReset } = props;
-  // k1699: реальный признак сети (networkMonitor через useOffline): баннер над контентом, экран работает.
   const { online } = useOffline();
   const q = query.trim().toLowerCase();
 
-  // Источник строк: полный список (с исключёнными) либо чеклист как фолбэк.
   const source: SostavRowSource[] = allRows ?? checklist.flatMap(g => g.rows.map(r => ({
     ingredientId: String(r.ingredientId),
     name: r.name,
@@ -71,8 +69,6 @@ export default function TripSostavMobile(props: TripSostavMobileProps) {
     const cat = row.category || 'Прочее';
     groups.set(cat, [...(groups.get(cat) ?? []), row]);
   }
-  // k1676 п.12 (ux-rules 8.2/8.7): жёсткий порядок без кнопок сортировки и сворачивания —
-  // категории по алфавиту, внутри категории по алфавиту (как checklist.ts для ③④).
   const sortedGroups = [...groups.entries()]
     .sort(([a], [b]) => compareRu(a, b))
     .map(([category, catRows]) => [category, [...catRows].sort((x, y) => compareRu(x.name, y.name))] as const);

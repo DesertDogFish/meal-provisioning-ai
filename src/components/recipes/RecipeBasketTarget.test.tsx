@@ -37,8 +37,6 @@ const trips: Trip[] = [
 ];
 
 describe('RecipeBasket — липкая панель «Выбрано N»', () => {
-  /* k1736 (S4): подпись кнопки — «В поход» как в макете (recipes-market.js:193
-     .rm-basket-go); «Добавить в поход» — заголовок модалки, а не кнопки. */
   it('при выборе: счётчик, «Сбросить», «В поход»', () => {
     render(
       <RecipeBasket
@@ -103,17 +101,14 @@ describe('RecipeTargetSheet — поход → день → приём', () => {
     expect(screen.getByTestId('recipe-target-step').textContent).toContain('Шаг 1 из 3 · Выберите поход');
     expect(screen.getByTestId('recipe-target-trip-meta-t37').textContent).toBe('2 дня · 1 приём');
 
-    // Выбор похода — уже шаг «день» (шаг 1), список дней похода.
     fireEvent.click(screen.getByTestId('recipe-target-trip-t37'));
     expect(screen.getByTestId('recipe-target-sheet').getAttribute('data-step')).toBe('1');
     expect(screen.getByTestId('recipe-target-step').textContent).toContain('Шаг 2 из 3 · Выберите день');
 
-    // День выбран — шаг «приём» (шаг 2).
     fireEvent.click(screen.getByTestId('recipe-target-day-d113'));
     expect(screen.getByTestId('recipe-target-sheet').getAttribute('data-step')).toBe('2');
     expect(screen.getByTestId('recipe-target-step').textContent).toContain('Шаг 3 из 3 · Выберите приём');
 
-    // До выбора приёма отправить нельзя.
     expect((screen.getByTestId('recipe-target-confirm') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByTestId('recipe-target-meal-DINNER'));
     expect(screen.getByTestId('recipe-target-confirm').textContent).toBe('Добавить 2');

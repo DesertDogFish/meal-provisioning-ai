@@ -47,7 +47,6 @@ export default function DatePickerLibrary({
   mode = 'field', open: controlledOpen, onOpenChange,
 }: LibraryProps) {
   const selected = value ? new Date(`${value}T00:00:00`) : null;
-  /** k274: на телефоне (≤767px) календарь рендерим инлайн. */
   const isMobile = useIsMobile();
   const [fieldOpen, setFieldOpen] = React.useState(false);
   const pickerOpen = mode === 'anchor' ? Boolean(controlledOpen) : fieldOpen;
@@ -57,18 +56,14 @@ export default function DatePickerLibrary({
   };
 
   const handleChange = (date: Date | string | number | null) => {
-    // '' — явная очистка поля (текстовое поле отдаёт пустую строку).
     if (typeof date === 'string' && date === '') {
       setPickerOpen(false);
       onChange('');
       return;
     }
     const iso = dateToISO(date);
-    // null/undefined от react-datepicker (нераспознанный текст в его внутреннем
-    // handleChange) НЕ означает «очистили поле»: явная очистка приходит строкой
-    // '' выше.
     if (!iso) return;
-    setPickerOpen(false); // день выбран — закрываем попапер
+    setPickerOpen(false);
     onChange(iso);
   };
 
@@ -105,7 +100,6 @@ export default function DatePickerLibrary({
         maxDate={maxDate}
         disabled={disabled}
         showPopperArrow={false}
-        // k274: на десктопе якорь к правому краю поля — календарь растёт влево.
         popperPlacement="bottom-end"
         popperContainer={undefined}
         calendarClassName="dark-calendar"
