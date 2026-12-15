@@ -151,6 +151,7 @@ class SecurityIntegrationTest {
     @Order(6)
     @DisplayName("SEC-06: Invalid JWT signature returns 401")
     void sec06_invalidJwtSignature() throws Exception {
+        // nosemgrep: generic.secrets.security.detected-jwt-token.detected-jwt-token -- тестовый битый JWT для проверки 401, не секрет
         String invalidToken = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.invalid_signature";
 
         mockMvc.perform(get("/api/v1/auth/me")

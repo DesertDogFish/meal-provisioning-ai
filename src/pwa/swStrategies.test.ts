@@ -106,11 +106,13 @@ describe('extractIndexAssets — что входит в оболочку', () =>
 
   it('отрезает query у ссылок', () => {
     const html = '<script type="module" src="/assets/a-123.js?v=2"></script>';
+    // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- HTML-строка в тесте extractIndexAssets, не вставка скрипта в DOM
     expect(S.extractIndexAssets(html)).toEqual(['/assets/a-123.js']);
   });
 
   it('не путает as="font" у preload с адресом (регресс на «asrc»)', () => {
     const html = '<link rel="preload" as="font" href="/fonts/x.woff2"><script src="/assets/i.js"></script>';
+    // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- HTML-строка в тесте extractIndexAssets, не вставка скрипта в DOM
     expect(S.extractIndexAssets(html)).toEqual(['/assets/i.js']);
   });
 });

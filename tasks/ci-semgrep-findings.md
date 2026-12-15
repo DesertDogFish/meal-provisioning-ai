@@ -1,6 +1,6 @@
 # Задача: Security Scans красный - 22 blocking semgrep findings
 
-Status: TODO
+Status: IN_PROGRESS
 Created: 2026-12-15
 Карточка: k4000
 
@@ -33,3 +33,7 @@ ProcessBuilder("bash", "-c", cmd) в тестовом коде помечен к
 ## Проверки
 - Локальный semgrep-прогон: 0 blocking.
 - CI job «Security Scans» success.
+
+## Файлы среза
+Файлы: backend/src/test/java/com/provision/integration/LocalPgFallback.java backend/src/test/java/com/provision/integration/SecurityIntegrationTest.java backend/src/test/java/com/provision/integration/SharedPostgres.java backend/src/test/java/com/provision/integration/TestDataIsolation.java backend/src/test/java/com/provision/security/JwtServiceTest.java scripts/ci-local.mjs scripts/tick-report.mjs src/pwa/swStrategies.test.ts src/styles/brand-mark.contrast.test.ts src/styles/contrast.test.ts src/utils/logger.test.ts tasks/ci-semgrep-findings.md
+

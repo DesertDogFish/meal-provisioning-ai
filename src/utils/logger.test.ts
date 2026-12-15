@@ -76,6 +76,7 @@ describe('logRedaction', () => {
   });
 
   it('чистит строки: Bearer, JWT, секрет в URL, e-mail, телефон', () => {
+    // nosemgrep: generic.secrets.security.detected-jwt-token.detected-jwt-token -- тестовый JWT-образец для проверки редакции логов, не секрет
     const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature';
     const text = redactString(
       `Authorization: Bearer abc.def.ghi; jwx=${jwt}; url=/x?token=secret123&ok=1; mail=user@example.com; tel=+7 999 123-45-67`,
