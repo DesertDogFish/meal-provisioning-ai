@@ -180,7 +180,7 @@ if (injectOnly) {
     'Практики (docs/practices.md, выборка под карточку):',
     ...practiceLines.map((l) => '  ' + l),
     'Проверки: skills/testing.md (копируй команды, не изобретай)',
-    'Не коммить.',
+    'Не коммить в main: срез - в свою ветку кодера (node scripts/slice.mjs commit).',
   ].join('\n'));
   process.exit(0);
 }
@@ -316,7 +316,7 @@ ${renderTheoryTemplate().split('\n').map((l) => '  ' + l).join('\n')}
 - ${renderRulesReportLine(modeValue)}
 - этапы с минутами: \`node scripts/agent-timer.mjs stage --agent ${agent} --name <этап> --mode ${modeArg} --sec <секунды>\`
 
-Не коммить.
+Не коммить в main: срез коммитится в свою ветку кодера (node scripts/slice.mjs commit); мерж/пуш - оркестратор.
 `;
 
 fs.writeFileSync(out, brief);

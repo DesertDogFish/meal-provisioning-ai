@@ -29,7 +29,8 @@ import { loadRegistry } from './lib/hypothesis-registry.mjs';
 import { analyzeIterations } from './rules/iteration-log.mjs';
 import { injectSyncReport, readRuleIds } from './rules/inject-sync.mjs';
 import { boardStatusDrift } from './rules/task-status.mjs';
-import { analyzeTimerJournal, readTimerJournal } from './rules/timer-journal.mjs';
+import { openTimerSummary, readTimerJournal } from './rules/timer-journal.mjs';
+import { loadProcessBudget, processSettings } from './process-budget.mjs';
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes('--' + f);
@@ -96,7 +97,10 @@ function driftMetrics() {
   const metrics = readIf('tasks/metrics-log.md') || '';
   const rows = metrics.split(/\r?\n/).filter((l) => /^\|\s*\d{4}-\d{2}-\d{2}\s*\|/.test(l));
   const approximate = rows.filter((l) => /^\|[^|]*\|[^|]*\|\s*~/.test(l)).length;
-  const journal = analyzeTimerJournal(readTimerJournal(readIf('tasks/metrics-raw.jsonl') || ''));
+  // Живость - тем же порогом, что у guard: один разбор журнала, а не второй цикл.
+  const journal = openTimerSummary(readTimerJournal(readIf('tasks/metrics-raw.jsonl') || ''), {
+    staleMin: processSettings(loadProcessBudget()).staleMin,
+  });
   return {
     rows: rows.length,
     approximate,
@@ -104,6 +108,10 @@ function driftMetrics() {
     finishes: journal.finishes,
     open: journal.open,
     openByCard: journal.openByCard,
+    openLive: journal.live,
+    openStale: journal.stale,
+    liveByCard: journal.liveByCard,
+    staleByCard: journal.staleByCard,
   };
 }
 
@@ -177,7 +185,7 @@ function printReport(report) {
   console.log('=== 4. метрики ↔ сырой журнал');
   const m = report.metrics;
   if (m.approximate) console.log(`  ! строки с «~» (оценочные, не измеренные): ${m.approximate} из ${m.rows}`);
-  if (m.open) console.log(`  ! открытых стартов без finish: ${m.open} (агент отчитался?)`);
+  if (m.open) console.log(`  ! открытые замеры: живых ${m.openLive}, мёртвых стартов ${m.openStale}${m.openStale ? ' (агент отчитался?)' : ' - коммит не блокируют'}`);
   if (!m.approximate && !m.open) console.log(`  ✓ ${m.rows} строк, стартов ${m.starts}, закрыто ${m.finishes}`);
 
   console.log(problems ? `\nИТОГО проблем: ${problems}` : '\nрасхождений нет');

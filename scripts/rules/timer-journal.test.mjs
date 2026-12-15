@@ -1,7 +1,7 @@
 // Журнал замеров: один инвариант открытых стартов для guard, drift, spawn-guard и iteration-close.
 import { describe, expect, it } from 'vitest';
 
-import { analyzeTimerJournal, liveTimers } from './timer-journal.mjs';
+import { analyzeTimerJournal, liveTimers, openTimerSummary } from './timer-journal.mjs';
 
 const START = (agent, card, ts = '2026-12-12T10:00:00Z') => ({ kind: 'start', agent, card, ts });
 const FINISH = (agent, card) => ({ kind: 'finish', agent, card, ts: '2026-12-12T11:00:00Z' });
@@ -27,6 +27,44 @@ describe('timer-journal: открытые старты', () => {
     const j = analyzeTimerJournal([START('a', 'k1'), START('a', 'k2'), FINISH('a', 'k2')]);
     expect(j.openByCard).toEqual({ k1: 1 });
     expect(j.open).toBe(1);
+  });
+});
+
+describe('timer-journal: живость открытых замеров', () => {
+  const NOW = Date.parse('2026-12-15T12:00:00Z');
+  const ago = (min) => new Date(NOW - min * 60000).toISOString();
+
+  it('свежий start - живой, старый без движения - мёртвый', () => {
+    const j = openTimerSummary([
+      START('fresh', 'k1', ago(5)),
+      START('dead', 'k2', ago(40)),
+    ], { staleMin: 15, now: NOW });
+    expect(j.live).toBe(1);
+    expect(j.stale).toBe(1);
+    expect(j.liveByCard).toEqual({ k1: 1 });
+    expect(j.staleByCard).toEqual({ k2: 1 });
+  });
+
+  it('stage обновляет движение: старый start со свежим stage - живой', () => {
+    const j = openTimerSummary([
+      START('a', 'k1', ago(40)),
+      { kind: 'stage', agent: 'a', name: 'implement', ts: ago(2), sec: 60 },
+    ], { staleMin: 15, now: NOW });
+    expect(j.live).toBe(1);
+    expect(j.stale).toBe(0);
+  });
+
+  it('start без агента - мёртвый: живость не доказана', () => {
+    const j = openTimerSummary([{ kind: 'start', card: 'k9', ts: ago(1) }], { staleMin: 15, now: NOW });
+    expect(j.live).toBe(0);
+    expect(j.stale).toBe(1);
+    expect(j.staleByCard).toEqual({ k9: 1 });
+  });
+
+  it('finish закрывает замер: ни живых, ни мёртвых', () => {
+    const j = openTimerSummary([START('a', 'k1', ago(40)), FINISH('a', 'k1')], { staleMin: 15, now: NOW });
+    expect(j.live).toBe(0);
+    expect(j.stale).toBe(0);
   });
 });
 

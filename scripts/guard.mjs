@@ -784,15 +784,18 @@ if (board && fs.existsSync(cyc) && fs.existsSync('tasks/retro-log.md')) {
 // Доска↔файлы, номера итераций и инжект уже разобраны выше (7з, 4д, 4б) из того же отчёта -
 // здесь остаётся только то, чего нет в других правилах, без повторного запуска drift.
 // k2230: закрытие итерации не блокируется ЧУЖИМ открытым замером - «у каждого кодера своя итерация».
-// Без --closing-card правило прежнее: видны все открытые старты.
+// k3946: открытый замер ≠ мёртвый старт. Живой агент (движение не старше staleMin, тот же порог,
+// что у раздела «агенты») коммит не блокирует; красным остаётся только мёртвый старт.
 if (ciMode) {
   ok.push('дрейф: открытые замеры пропущены в --ci');
 } else if (driftReport?.metrics) {
-  const openStarts = closingCard
-    ? Number(driftReport.metrics.openByCard?.[closingCard] || 0)
-    : Number(driftReport.metrics.open || 0);
+  const dm = driftReport.metrics;
+  const openStarts = closingCard ? Number(dm.staleByCard?.[closingCard] || 0) : Number(dm.openStale || 0);
+  const liveStarts = closingCard ? Number(dm.liveByCard?.[closingCard] || 0) : Number(dm.openLive || 0);
   if (openStarts) {
-    add('дрейф', `открытых стартов: ${openStarts}`, 'node scripts/drift.mjs — полный отчёт с командами починки по каждому классу');
+    add('дрейф', `мёртвых стартов без finish: ${openStarts}`, 'node scripts/drift.mjs — полный отчёт с командами починки по каждому классу');
+  } else if (liveStarts) {
+    ok.push(`дрейф: открытые замеры живых агентов (${liveStarts}) коммит не блокируют`);
   } else {
     ok.push('дрейф: открытых замеров нет');
   }
