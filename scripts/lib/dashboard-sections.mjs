@@ -961,7 +961,7 @@ export function sectionFeedback(feedbackText, { retroText = '', openMax = null }
   if (!applied.length) out.push('| — | — | реестр не содержит применённых советов — фидбек теряется |');
   if (oldest.length) {
     out.push('');
-    out.push('### Открытые советы: чего ждут и сколько висят');
+    out.push(`### Открытые советы: триаж (${oldest.length})`);
     out.push('');
     out.push('| n | совет | повторов | ждёт | возраст | источники |');
     out.push('|---:|---|---:|---|---:|---|');
