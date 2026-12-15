@@ -19,7 +19,7 @@ export interface TripMenuWebProps {
   trip: Trip;
   manualItems: TripManualItem[];
   onDayPeopleChange: (value: string) => void;
-  onSaveDayPeople: (dayId: string) => void;
+  onSaveDayPeople: (dayId: string, value: number) => void;
   onAddMeal: (ctx: { dayId: string; dayDate: string; dayIndex: number }) => void;
   onAddDayProduct: (dayId: string, label: string) => void;
   onOpenComposition: (dayId: string, mealId: string) => void;
@@ -56,7 +56,7 @@ export function TripMenuWeb({
         const step = (delta: number) => {
           const next = Math.min(20, Math.max(1, day.effectivePeople + delta));
           onDayPeopleChange(String(next));
-          window.setTimeout(() => onSaveDayPeople(tripDay.id), 0);
+          onSaveDayPeople(tripDay.id, next);
         };
         return (
           <div className="day" key={tripDay.id} data-testid={'trip-day-' + tripDay.id}>

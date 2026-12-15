@@ -36,7 +36,7 @@ export interface TripDaysListProps {
   onToggleDay: (dayId: string) => void;
   onStartEditDay: (dayId: string, current: string) => void;
   onDayPeopleChange: (value: string) => void;
-  onSaveDayPeople: (dayId: string) => void;
+  onSaveDayPeople: (dayId: string, value: number) => void;
   onCancelEditDay: () => void;
   /** U40: добавить продукт к дню (не блюдо) */
   onAddDayProduct: (dayId: string, dayLabel: string) => void;
@@ -80,7 +80,7 @@ export function TripDaysList(props: TripDaysListProps) {
           const step = (delta: number) => {
             const n = Math.min(PEOPLE_MAX, Math.max(PEOPLE_MIN, day.effectivePeople + delta));
             onDayPeopleChange(String(n));
-            window.setTimeout(() => onSaveDayPeople(tripDay.id), 0);
+            onSaveDayPeople(tripDay.id, n);
           };
           return (
             <section className="day" key={tripDay.id} data-testid={`trip-day-${tripDay.id}`}>
@@ -203,10 +203,10 @@ export function TripDaysList(props: TripDaysListProps) {
             <div className="day-foot day-foot--mobile">
               <div className="day-stepper" role="group" aria-label={`Люди на день ${dayNum}`}>
                 <button type="button" aria-label="Меньше людей"
-                        onClick={() => { const n = Math.max(PEOPLE_MIN, day.effectivePeople - 1); onDayPeopleChange(String(n)); window.setTimeout(() => onSaveDayPeople(tripDay.id), 0); }}>−</button>
+                        onClick={() => { const n = Math.max(PEOPLE_MIN, day.effectivePeople - 1); onDayPeopleChange(String(n)); onSaveDayPeople(tripDay.id, n); }}>−</button>
                 <span>{day.effectivePeople} чел</span>
                 <button type="button" aria-label="Больше людей"
-                        onClick={() => { const n = Math.min(PEOPLE_MAX, day.effectivePeople + 1); onDayPeopleChange(String(n)); window.setTimeout(() => onSaveDayPeople(tripDay.id), 0); }}>+</button>
+                        onClick={() => { const n = Math.min(PEOPLE_MAX, day.effectivePeople + 1); onDayPeopleChange(String(n)); onSaveDayPeople(tripDay.id, n); }}>+</button>
               </div>
               <Button variant="soft" size="sm" aria-label={`Добавить блюдо в день ${dayNum}`} onClick={() => onAddMeal(addMealCtx())}>Добавить блюдо</Button>
             </div>

@@ -20,7 +20,7 @@ export interface TripMenuMobileProps {
   onStage: (s: 'menu' | 'shopping' | 'store' | 'checks' | 'ready') => void;
   onBack: () => void;
   onDayPeopleChange: (value: string) => void;
-  onSaveDayPeople: (dayId: string) => void;
+  onSaveDayPeople: (dayId: string, value: number) => void;
   onAddMeal: (ctx: { dayId: string; dayDate: string; dayIndex: number }) => void;
   onAddDayProduct: (dayId: string, label: string) => void;
   onOpenComposition: (dayId: string, mealId: string) => void;
